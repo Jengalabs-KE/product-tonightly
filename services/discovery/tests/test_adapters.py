@@ -5,7 +5,7 @@ from discovery.adapters.jsonld import extract_jsonld
 from discovery.adapters.poster import PosterReading, validate_reading
 from discovery.models import ItemKind, SourceType
 
-from helpers import collect, fixture_ctx
+from helpers import FIXTURES as FIXTURES_DIR, collect, fixture_ctx
 
 
 def by_title(items):
@@ -143,3 +143,59 @@ def test_submissions_roles_phones_and_consent(now):
     assert opening.kind == ItemKind.VENUE_CHANGE and "phone" not in opening.fields  # user-sent phone dropped
     assert "Should not appear" not in items
     assert "aimed_at_children" in items["Kids Art Saturday"].flags
+
+
+def _ics(*vevents):
+    return "BEGIN:VCALENDAR\r\n" + "".join(f"BEGIN:VEVENT\r\n{v}\r\nEND:VEVENT\r\n" for v in vevents) + "END:VCALENDAR\r\n"
+
+
+def test_moved_instances_keep_their_own_ids_and_series(now):
+    from discovery.adapters.feeds import FeedAdapter
+    c = fixture_ctx(now)
+    a = FeedAdapter(c.city.source("ical:venues"), c)
+    text = _ics(
+        "UID:s1\r\nSUMMARY:Quiz night\r\nDTSTART;TZID=Africa/Nairobi:20261203T190000\r\nDTEND;TZID=Africa/Nairobi:20261203T210000\r\nRRULE:FREQ=WEEKLY;COUNT=6",
+        "UID:s1\r\nRECURRENCE-ID;TZID=Africa/Nairobi:20261210T190000\r\nSUMMARY:Quiz night\r\nDTSTART;TZID=Africa/Nairobi:20261211T190000",
+        "UID:s1\r\nRECURRENCE-ID;TZID=Africa/Nairobi:20261217T190000\r\nSUMMARY:Quiz night\r\nDTSTART;TZID=Africa/Nairobi:20261218T190000",
+    )
+    items = a.from_ics("https://x.test/c.ics", text)
+    ids = [i.external_id for i in items]
+    assert len(ids) == len(set(ids)) == 6
+    assert {i.fields["series_id"] for i in items} == {"s1"}
+    dates = sorted(i.fields["start"].strftime("%m-%d") for i in items)
+    assert dates == ["01-07", "12-03", "12-11", "12-18", "12-24", "12-31"]  # 10 and 17 Dec moved to 11 and 18
+
+
+def test_unsupported_rule_is_flagged_not_guessed(now):
+    from discovery.adapters.feeds import FeedAdapter
+    c = fixture_ctx(now)
+    a = FeedAdapter(c.city.source("ical:venues"), c)
+    items = a.from_ics("https://x.test/c.ics", _ics(
+        "UID:m1\r\nSUMMARY:First Friday\r\nDTSTART;TZID=Africa/Nairobi:20261204T190000\r\nRRULE:FREQ=MONTHLY;BYDAY=1FR"))
+    assert len(items) == 1 and "recurrence_unsupported" in items[0].flags
+    assert a.errors
+
+
+def test_long_running_daily_series_still_expands(now):
+    start = datetime(2018, 1, 1, 7, 0, tzinfo=now.tzinfo)
+    got = expand_rrule(start, "FREQ=DAILY", now, now + __import__("datetime").timedelta(days=5))
+    assert len(got) == 5 and got[0].date() == now.date() + __import__("datetime").timedelta(days=1)
+    counted = expand_rrule(start, "FREQ=DAILY;COUNT=3000", now, now + __import__("datetime").timedelta(days=5))
+    # 1 Jan 2018 + 2999 days = 17 Mar 2026, so this series has ended
+    assert counted == []
+
+
+def test_bad_files_do_not_stop_the_run(now, tmp_path):
+    import json, shutil
+    from discovery.adapters import REGISTRY
+    root = tmp_path / "fx"
+    shutil.copytree(FIXTURES_DIR, root)
+    (root / "inbox/submissions/zz-bad.json").write_text("{not json")
+    (root / "vendor/apify-nairobi.json").write_text(json.dumps([{"title": "X", "location": "oops"}, "junk"]))
+    c = fixture_ctx(now)
+    c.data_dir = root
+    for sid in ("submissions:form", "vendor:apify"):
+        src = c.city.source(sid)
+        res = REGISTRY[src.adapter](src, c).collect()
+        assert res.errors
+    assert collect("submissions:form", c).items  # the good files still come through

@@ -121,7 +121,11 @@ class PosterAdapter(BaseAdapter):
         for meta_path in sorted(inbox.glob("*.json")):
             if meta_path.name.endswith(".reading.json"):
                 continue
-            item = self._one(meta_path)
+            try:
+                item = self._one(meta_path)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+                self.errors.append(f"{self.source.id}: {meta_path.name}: skipped ({e})")
+                continue
             if item:
                 items.append(item)
         return items

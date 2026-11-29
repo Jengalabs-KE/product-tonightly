@@ -48,6 +48,8 @@ create table if not exists discovery_items (
   hold_until      timestamptz,                    -- held items are dropped after this
   page_until      timestamptz,                    -- cancelled events keep their page 7 days
   hidden_reason   text,
+  checked_status  text,                           -- what the last re-check found; later runs keep it
+  checked_at      timestamptz,
   updated_at      timestamptz not null default now()
 );
 create index if not exists discovery_items_live_idx on discovery_items (visibility, start_at);
@@ -80,6 +82,16 @@ create table if not exists discovery_merges (
   field_winners  jsonb not null,
   created_at     timestamptz not null default now(),
   undone_at      timestamptz
+);
+
+-- A person's decisions on pairs of records: keep apart (an undone merge) or the same.
+create table if not exists discovery_merge_rules (
+  a           text not null,
+  b           text not null,
+  rule        text not null check (rule in ('keep_apart', 'same')),
+  created_at  timestamptz not null default now(),
+  created_by  text not null,
+  primary key (a, b)
 );
 
 -- The human check queue (O15).

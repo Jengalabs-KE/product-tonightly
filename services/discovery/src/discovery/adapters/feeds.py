@@ -140,6 +140,23 @@ def parse_dt(prop: Prop | None, default_tz: ZoneInfo) -> tuple[datetime | None, 
         return None, False
 
 
+SUPPORTED_RRULE_PARTS = {"FREQ", "INTERVAL", "COUNT", "UNTIL", "BYDAY", "WKST"}
+
+
+def rrule_supported(rule: str) -> bool:
+    """Only DAILY, WEEKLY (with plain BYDAY) and MONTHLY on the same date are expanded."""
+    parts = {k.upper(): v for k, v in (p.split("=", 1) for p in rule.split(";") if "=" in p)}
+    if set(parts) - SUPPORTED_RRULE_PARTS:
+        return False
+    freq = parts.get("FREQ", "").upper()
+    if freq not in ("DAILY", "WEEKLY", "MONTHLY"):
+        return False
+    byday = [d for d in parts.get("BYDAY", "").split(",") if d]
+    if byday and (freq != "WEEKLY" or any(len(d) != 2 for d in byday)):
+        return False  # "1FR" (first Friday) and similar need a full rule engine
+    return True
+
+
 WEEKDAYS = {"MO": 0, "TU": 1, "WE": 2, "TH": 3, "FR": 4, "SA": 5, "SU": 6}
 
 
@@ -147,8 +164,10 @@ def expand_rrule(
     start: datetime, rule: str, window_start: datetime, window_end: datetime, limit: int = 30
 ) -> list[datetime]:
     """Dated instances of a simple RRULE (DAILY, WEEKLY with BYDAY, MONTHLY) inside a window."""
-    parts = dict(p.split("=", 1) for p in rule.split(";") if "=" in p)
+    parts = {k.upper(): v for k, v in (p.split("=", 1) for p in rule.split(";") if "=" in p)}
     freq = parts.get("FREQ", "").upper()
+    if not rrule_supported(rule):
+        return [start] if window_start <= start <= window_end else []
     interval = max(1, int(parts.get("INTERVAL", "1") or 1))
     count = int(parts["COUNT"]) if "COUNT" in parts else None
     until = None
@@ -178,6 +197,18 @@ def expand_rrule(
                     return out
         if cur > window_end:
             return out
+        if freq in ("DAILY", "WEEKLY") and steps == 1:
+            # Jump close to the window so long-running series are not cut off by the step cap.
+            period = timedelta(days=interval) if freq == "DAILY" else timedelta(weeks=interval)
+            skip = int((window_start - cur) / period) - 1  # land one period before the window
+            if skip > 1:
+                cur += period * skip
+                n += (skip - 1) * (len(byday) if freq == "WEEKLY" and byday else 1)  # periods 1 .. skip-1
+                if until and cur > until:
+                    return out
+                if count is not None and n >= count:
+                    return out
+                continue
         if freq == "DAILY":
             cur += timedelta(days=interval)
         elif freq == "WEEKLY":
@@ -270,7 +301,17 @@ class FeedAdapter(BaseAdapter):
             uid_prop = first(ev, "UID")
             uid = uid_prop.value if uid_prop else None
             rrule = first(ev, "RRULE")
-            if rrule and not first(ev, "RECURRENCE-ID"):
+            rid_prop = first(ev, "RECURRENCE-ID")
+            unsupported = bool(rrule and not rrule_supported(rrule.value))
+            if rid_prop is not None:
+                rid, _ = parse_dt(rid_prop, tz)
+                if (end or start) < now or start > horizon:
+                    continue
+                item = self._ics_item(url, ev, uid, start, end, all_day, uid)
+                item.external_id = f"{uid}#{(rid or start).isoformat()}"
+                items.append(item)
+                continue
+            if rrule:
                 exdates = set()
                 for p in ev.get("EXDATE", []):
                     for v in p.value.split(","):
@@ -289,7 +330,12 @@ class FeedAdapter(BaseAdapter):
                 e = s + duration if duration else None
                 if (e or s) < now or s > horizon:
                     continue
-                items.append(self._ics_item(url, ev, uid, s, e, all_day, series))
+                item = self._ics_item(url, ev, uid, s, e, all_day, series)
+                if unsupported:
+                    item.flags.add("recurrence_unsupported")
+                items.append(item)
+            if unsupported:
+                self.errors.append(f"{self.source.id}: {uid}: repeat rule {rrule.value!r} not expanded; first date only, sent to a person")
         return items
 
     def ticket_url(self, ev: Component, description: str) -> str | None:

@@ -57,9 +57,17 @@ class SubmissionsAdapter(BaseAdapter):
             return []
         items = []
         for p in sorted(inbox.glob("*.json")):
-            data = json.loads(p.read_text())
+            try:
+                data = json.loads(p.read_text())
+            except (OSError, ValueError) as e:
+                self.errors.append(f"{self.source.id}: {p.name} is not valid JSON ({e}); skipped")
+                continue
             for payload in data if isinstance(data, list) else [data]:
-                item = self.from_payload(payload, origin=f"submission:{p.stem}")
+                try:
+                    item = self.from_payload(payload, origin=f"submission:{p.stem}") if isinstance(payload, dict) else None
+                except (KeyError, TypeError, ValueError, AttributeError) as e:
+                    self.errors.append(f"{self.source.id}: {p.name}: bad payload ({e}); skipped")
+                    continue
                 if item:
                     items.append(item)
         return items

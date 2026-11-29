@@ -21,6 +21,7 @@ import re
 from datetime import datetime
 from typing import Any, Callable
 
+from .. import privacy
 from ..models import ItemKind, RawItem, SourceType, stable_id
 from .base import BaseAdapter
 from .feeds import _parse_any_date
@@ -56,7 +57,7 @@ def _apify_google_maps(rec: dict[str, Any], review_text_on: bool, tz) -> dict[st
                     "author": "A Google Maps reviewer",
                     "stars": r.get("stars"),
                     "date": r.get("publishedAtDate"),
-                    "text": text[:MAX_EXCERPT_CHARS],
+                    "text": (privacy.scrub(text) or "")[:MAX_EXCERPT_CHARS],
                     "link": rec.get("url"),  # link to the place, never to the reviewer
                 }
             )
@@ -113,14 +114,25 @@ class VendorAdapter(BaseAdapter):
         if not path.is_file():
             self.errors.append(f"{self.source.id}: vendor file {path} not found (no vendor key yet; drop an export here)")
             return []
-        records = json.loads(path.read_text())
+        try:
+            records = json.loads(path.read_text())
+        except (OSError, ValueError) as e:
+            self.errors.append(f"{self.source.id}: vendor file {path.name} is not valid JSON ({e})")
+            return []
         if isinstance(records, dict):
             records = records.get("items", [])
+        if not isinstance(records, list):
+            self.errors.append(f"{self.source.id}: vendor file {path.name} is not a list of records")
+            return []
         tz = self.ctx.city.tz
         review_on = self.ctx.city.vendor_review_text
         items = []
-        for rec in records:
-            mapped = mapper(rec, review_on, tz)
+        for n, rec in enumerate(records):
+            try:
+                mapped = mapper(rec, review_on, tz) if isinstance(rec, dict) else None
+            except (KeyError, TypeError, ValueError, AttributeError) as e:
+                self.errors.append(f"{self.source.id}: record {n} skipped ({type(e).__name__}: {e})")
+                continue
             if not mapped:
                 continue
             mapped = {k: v for k, v in mapped.items() if not FORBIDDEN_KEYS.search(k)}

@@ -20,7 +20,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Protocol
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
 from .optout import OptOutList, host_of
@@ -59,16 +59,27 @@ class Response:
     text: str
     content_type: str = ""
     final_url: str = ""
+    location: str = ""  # redirect target for 3xx answers
 
 
 Transport = Callable[[str, dict[str, str], float], Response]
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Hand redirects back to PoliteFetcher, which checks robots.txt and opt-outs on every hop."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def urllib_transport(url: str, headers: dict[str, str], timeout: float) -> Response:
-    """Plain urllib GET. No cookie jar is installed, so nothing logged-in is ever sent."""
+    """Plain urllib GET, no redirects followed. No cookie jar, so nothing logged-in is ever sent."""
     req = urllib.request.Request(url, headers=headers, method="GET")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (http/https only, checked)
+        with _OPENER.open(req, timeout=timeout) as resp:  # noqa: S310 (http/https only, checked)
             body = resp.read(5_000_000)
             charset = resp.headers.get_content_charset() or "utf-8"
             return Response(
@@ -80,7 +91,8 @@ def urllib_transport(url: str, headers: dict[str, str], timeout: float) -> Respo
             )
     except urllib.error.HTTPError as e:
         body = e.read(200_000).decode("utf-8", errors="replace") if e.fp else ""
-        return Response(url=url, status=e.code, text=body, final_url=url)
+        location = e.headers.get("Location", "") if e.headers else ""
+        return Response(url=url, status=e.code, text=body, final_url=url, location=location)
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise FetchError(f"{url}: {e}") from e
 
@@ -106,14 +118,33 @@ class PoliteFetcher:
     #: keep good responses for the rest of the run, so each page is fetched once per run
     cache: bool = True
 
+    max_redirects: int = 5
+
     def get(self, url: str) -> Response:
+        start = url
+        if self.cache and url in self._pages:
+            return self._pages[url]
+        for _ in range(self.max_redirects + 1):
+            resp = self._get_one(url)
+            if resp.status in (301, 302, 303, 307, 308) and resp.location:
+                url = urljoin(url, resp.location)  # the next hop gets every check again
+                continue
+            if resp.status >= 400:
+                raise FetchError(f"{url}: HTTP {resp.status}")
+            if 300 <= resp.status < 400:
+                raise FetchError(f"{url}: HTTP {resp.status} without a usable redirect")
+            resp.final_url = resp.final_url or url
+            if self.cache:
+                self._pages[start] = resp
+            return resp
+        raise FetchError(f"{start}: more than {self.max_redirects} redirects")
+
+    def _get_one(self, url: str) -> Response:
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https"):
             raise Blocked(f"{url}: only http and https are fetched")
         if self.optout.url_blocked(url):
             raise Blocked(f"{url}: opted out")
-        if self.cache and url in self._pages:
-            return self._pages[url]
         host = host_of(url)
         if host in self._blocked_hosts:
             raise SourceBlocked(f"{url}: {host} pushed back earlier in this run; not retrying")
@@ -122,10 +153,6 @@ class PoliteFetcher:
             raise Blocked(f"{url}: disallowed by robots.txt")
         resp = self._timed(parts.netloc, robots, url)
         self._check_pushback(host, resp)
-        if resp.status >= 400:
-            raise FetchError(f"{url}: HTTP {resp.status}")
-        if self.cache:
-            self._pages[url] = resp
         return resp
 
     def _timed(self, netloc: str, robots: RobotFileParser | None, url: str) -> Response:
@@ -155,7 +182,9 @@ class PoliteFetcher:
             reason = f"HTTP {resp.status}"
         elif resp.status == 503 and any(m in low for m in CAPTCHA_MARKERS):
             reason = "challenge page"
-        elif any(m in urlsplit(final).path for m in LOGIN_MARKERS):
+        elif any(m in urlsplit(final).path for m in LOGIN_MARKERS) or (
+            resp.location and any(m in urlsplit(resp.location).path.lower() for m in LOGIN_MARKERS)
+        ):
             reason = "redirected to a login page"
         elif resp.status == 200 and "html" in resp.content_type and _looks_like_challenge(low):
             reason = "captcha or bot check"
@@ -171,13 +200,22 @@ class PoliteFetcher:
         robots_url = f"{key}/robots.txt"
         try:
             resp = self._timed(netloc, None, robots_url)
+            hops = 0
+            while resp.status in (301, 302, 303, 307, 308) and resp.location and hops < 5:
+                nxt = urljoin(robots_url, resp.location)
+                resp = self._timed(urlsplit(nxt).netloc, None, nxt)
+                hops += 1
+            if 300 <= resp.status < 400:
+                resp.status = 503  # could not reach a robots.txt: treat as "fetch nothing"
         except FetchError:
             # Cannot read robots.txt: be careful and fetch nothing from this host.
             rp.parse(["User-agent: *", "Disallow: /"])
             self._robots[key] = rp
             return rp
-        if resp.status in (401, 403):
+        if resp.status in (401, 403, 429):
             rp.parse(["User-agent: *", "Disallow: /"])
+            if resp.status == 429:
+                self._blocked_hosts.add(host_of(key))  # pushback on robots.txt itself
         elif 400 <= resp.status < 500:
             rp.parse([])  # no robots.txt: everything allowed
         elif resp.status >= 500:
@@ -217,6 +255,7 @@ def fixture_transport(fixtures_dir: Path | str) -> Transport:
             text=text,
             content_type=entry.get("content_type", _guess_type(entry.get("file", ""))),
             final_url=entry.get("final_url", url),
+            location=entry.get("location", ""),
         )
 
     return transport

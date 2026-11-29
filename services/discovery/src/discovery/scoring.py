@@ -266,6 +266,8 @@ def always_human(cluster: Cluster, ctx: ScoringContext) -> list[str]:
         out.append("aimed at children")
     if "reader_output_cleaned" in flags:
         out.append("poster reader returned unexpected fields")
+    if "recurrence_unsupported" in flags:
+        out.append("repeat rule not understood; only the first date was read")
     if "claims_partnership" in flags:
         out.append("claims a government or big-brand partnership")
     for other, s in cluster.possible_duplicates:
@@ -288,8 +290,8 @@ def always_human(cluster: Cluster, ctx: ScoringContext) -> list[str]:
                 out.append("closure needs two independent signals")
         if item.kind == ItemKind.VENUE_CHANGE and item.change_type == ChangeType.OPENING:
             out.append("venue change: opening")
-        if item.status.value == "closed" and item.kind == ItemKind.PLACE and "bulk_base_load" not in item.flags:
-            out.append("reported closed")
+        if "closure_reported" in flags:
+            out.append("a source reports this place closed (a person confirms; closures hurt venues)")
         if item.kind == ItemKind.PLACE and "bulk_base_load" not in item.flags:
             if ctx.venues.match(item.name, item.lat, item.lng) is None:
                 out.append("new venue")

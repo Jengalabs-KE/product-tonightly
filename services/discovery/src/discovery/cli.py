@@ -175,8 +175,16 @@ def cmd_queue(args) -> int:
 def cmd_resolve(args) -> int:
     city = load_city(args.city)
     store = Store(args.db or str(DEFAULT_DB))
-    store.resolve(args.item, args.resolution, args.reviewer, _now(args, city.tz))
+    store.resolve(args.item, args.resolution, args.reviewer, _now(args, city.tz), same_as=args.same_as)
     print(f"{args.item}: {args.resolution} by {args.reviewer}")
+    return 0
+
+
+def cmd_undo_merge(args) -> int:
+    city = load_city(args.city)
+    store = Store(args.db or str(DEFAULT_DB))
+    ids = store.undo_merge(args.item, _now(args, city.tz), args.reviewer)
+    print(f"Split {args.item} into {len(ids)} records, each sent to a person: {', '.join(ids)}")
     return 0
 
 
@@ -247,8 +255,15 @@ def build_parser() -> argparse.ArgumentParser:
     rs.add_argument("--item", required=True)
     rs.add_argument("--resolution", required=True, choices=["approved", "edited", "merged", "rejected"])
     rs.add_argument("--reviewer", required=True, help="staff handle")
+    rs.add_argument("--same-as", help="with --resolution merged: the item this one duplicates")
     common(rs, fixtures=False)
     rs.set_defaults(func=cmd_resolve)
+
+    um = sub.add_parser("undo-merge", help="split a merged item back into its records")
+    um.add_argument("--item", required=True)
+    um.add_argument("--reviewer", required=True)
+    common(um, fixtures=False)
+    um.set_defaults(func=cmd_undo_merge)
 
     s = sub.add_parser("sources", help="list configured sources")
     s.add_argument("--city", default="nairobi")

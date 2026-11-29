@@ -138,7 +138,8 @@ PLACE_FIELDS = [
 # Signals that must survive a merge whichever record wins.
 STICKY_FLAGS = {
     "personal_mpesa", "looks_private", "aimed_at_children", "adult", "model_disagreed",
-    "reader_output_cleaned", "claims_partnership", "bulk_base_load",
+    "reader_output_cleaned", "claims_partnership", "bulk_base_load", "closure_reported",
+    "recurrence_unsupported", "contact_link_removed",
 }
 
 
@@ -276,11 +277,20 @@ def dedupe(
     existing_ids: set[str] | None = None,
     auto_merge_at: float = 0.9,
     review_at: float = 0.6,
+    keep_apart: set[frozenset[str]] | None = None,
+    same: set[frozenset[str]] | None = None,
 ) -> DedupeResult:
-    """Group items that are the same thing. `existing_ids` keep their IDs as the canonical one."""
+    """Group items that are the same thing. `existing_ids` keep their IDs as the canonical one.
+
+    `keep_apart` and `same` are a person's decisions on pairs of record IDs (an undone
+    merge, or "yes, these are the same"); they win over the automatic rules.
+    """
     items = list(items)
     existing_ids = existing_ids or set()
+    keep_apart = keep_apart or set()
+    same = same or set()
     parent = list(range(len(items)))
+    group: dict[int, set[str]] = {i: {it.id} for i, it in enumerate(items)}
     reasons: dict[int, list[str]] = {}
     scores: dict[int, float] = {}
 
@@ -290,27 +300,44 @@ def dedupe(
             i = parent[i]
         return i
 
+    def union(i: int, j: int, why: str, score: float) -> bool:
+        ri, rj = find(i), find(j)
+        if ri == rj:
+            reasons.setdefault(ri, []).append(why)
+            return True
+        if any(frozenset((x, y)) in keep_apart for x in group[ri] for y in group[rj]):
+            return False
+        parent[rj] = ri
+        group[ri] |= group.pop(rj)
+        reasons[ri] = reasons.get(ri, []) + reasons.pop(rj, []) + [why]
+        scores[ri] = min(scores.get(ri, 1.0), scores.pop(rj, 1.0), score)
+        return True
+
     review: list[tuple[str, str, float, str]] = []
+    index = {it.id: i for i, it in enumerate(items)}
+    for pair in same:
+        a, b = tuple(pair) if len(pair) == 2 else (None, None)
+        if a in index and b in index:
+            union(index[a], index[b], "a person confirmed these are the same", 1.0)
     events = [(i, it) for i, it in enumerate(items) if isinstance(it, Event)]
     places = [(i, it) for i, it in enumerate(items) if isinstance(it, Place) and it.kind == ItemKind.PLACE]
-    # Events: bucket by day to keep this cheap.
-    by_day: dict[str, list[tuple[int, Event]]] = {}
+    # Events: bucket by day to keep this cheap; start-less events are compared with everything.
+    by_day: dict[str, list[int]] = {}
     for i, ev in events:
-        key = ev.start.date().isoformat() if ev.start else "none"
-        by_day.setdefault(key, []).append((i, ev))
+        by_day.setdefault(ev.start.date().isoformat() if ev.start else "none", []).append(i)
+    pairs: set[tuple[int, int]] = set()
     for i, a in events:
         days = {a.start.date() + timedelta(days=k) for k in (-1, 0, 1)} if a.start else set()
-        pool = [x for d in days for x in by_day.get(d.isoformat(), [])] + by_day.get("none", [])
-        for j, b in pool:
-            if j <= i:
-                continue
-            m = event_match(a, b)
-            if m:
-                ri, rj = find(i), find(j)
-                if ri != rj:
-                    parent[rj] = ri
-                reasons.setdefault(find(i), []).append(m[1])
-                scores[find(i)] = min(scores.get(find(i), 1.0), m[0])
+        pool = [j for d in days for j in by_day.get(d.isoformat(), [])] + by_day.get("none", [])
+        if a.start is None:
+            pool = [j for j, _ in events]
+        for j in pool:
+            if j != i:
+                pairs.add((min(i, j), max(i, j)))
+    for i, j in sorted(pairs):
+        m = event_match(items[i], items[j])  # type: ignore[arg-type]
+        if m:
+            union(i, j, m[1], m[0])
     # Places: compare only neighbours in a ~330 m grid, plus records sharing an identifier.
     for i, j in _place_candidate_pairs(places):
         a, b = items[i], items[j]
@@ -318,12 +345,10 @@ def dedupe(
         if not m:
             continue
         score, why = m
+        if frozenset((a.id, b.id)) in keep_apart:
+            continue
         if score >= auto_merge_at:
-            ri, rj = find(i), find(j)
-            if ri != rj:
-                parent[rj] = ri
-            reasons.setdefault(find(i), []).append(why)
-            scores[find(i)] = min(scores.get(find(i), 1.0), score)
+            union(i, j, why, score)
         elif score >= review_at:
             review.append((a.id, b.id, round(score, 3), why))
     groups: dict[int, list[int]] = {}

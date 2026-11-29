@@ -203,6 +203,8 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
         if dry_run:
             continue
         cols.update(next_check_at=next_check_at(item, now), stale=0)
+        if isinstance(item, Event) and action not in ("unchanged",):
+            cols.update(checked_status=str(item.status), checked_at=now)
         if action == "queued":
             cols.update(visibility="pending", decision="queue", human_resolved=0)
         store.update_item(item, now, **cols)
@@ -212,6 +214,7 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
             store.enqueue(item, Verdict(Decision.QUEUE, 0.0, {}, {}, [f"re-check: {after}"]), now)
         store.db.commit()
     if not dry_run:
+        store.sweep(now)
         # Stale stamps for everything live, re-checked or not.
         for it in store.items(["live"]):
             store.db.execute("update discovery_items set stale=? where id=?", (int(is_stale(it, now)), it.id))

@@ -59,6 +59,9 @@ class BaseAdapter(ABC):
         except FetchError as e:
             result.errors.append(f"{self.source.id}: {e}")
             items = []
+        except Exception as e:  # noqa: BLE001 (a broken source must not stop the run)
+            result.errors.append(f"{self.source.id}: adapter failed ({type(e).__name__}: {e})")
+            items = []
         result.errors.extend(self.errors)
         for raw in items:
             why = self.ctx.optout.item_blocked(raw)

@@ -230,6 +230,8 @@ def normalise_event(raw: RawItem, city: CityConfig) -> Event:
         flags.add("no_organiser")
     performers = [p for p in (privacy.scrub(x) for x in f.get("performers") or []) if p][:10]
     area = f.get("area") or area_for(city, address, venue)
+    if f.get("ticket_url") and not privacy.safe_link(f.get("ticket_url")):
+        flags.add("contact_link_removed")
     ext = raw.external_id or f"{f.get('ticket_url')}|{title}|{start}"
     ev = Event(
         id=stable_id("evt", raw.source, ext),
@@ -249,7 +251,7 @@ def normalise_event(raw: RawItem, city: CityConfig) -> Event:
         price_max=pmax,
         currency=currency,
         is_free=is_free,
-        ticket_url=f.get("ticket_url"),
+        ticket_url=privacy.safe_link(f.get("ticket_url")),
         organiser=organiser,
         performers=performers,
         age_limit=age_limit(f, flags, f"{title} {text}"),
@@ -317,6 +319,8 @@ def normalise_place(raw: RawItem, city: CityConfig) -> Place:
         status = PlaceStatus.CLOSED
     elif change == ChangeType.TEMPORARY_CLOSURE:
         status = PlaceStatus.TEMPORARILY_CLOSED
+    if status in (PlaceStatus.CLOSED, PlaceStatus.TEMPORARILY_CLOSED):
+        flags.add("closure_reported")
     ext = raw.external_id or f"{name}|{lat}|{lng}"
     place = Place(
         id=stable_id("plc" if raw.kind == ItemKind.PLACE else "chg", raw.source, ext),
@@ -327,7 +331,7 @@ def normalise_place(raw: RawItem, city: CityConfig) -> Place:
         address=address,
         area=f.get("area") or area_for(city, address, name),
         phone=phone,
-        website=f.get("website"),
+        website=privacy.safe_link(f.get("website")),
         instagram=f.get("instagram"),
         hours=list(f.get("hours") or []),
         price_level=f.get("price_level"),

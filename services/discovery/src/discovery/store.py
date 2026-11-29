@@ -16,7 +16,7 @@ from typing import Any, Iterable
 
 from .config import CityConfig
 from .dedupe import Cluster, KnownVenue, merge_items
-from .models import Decision, Event, Item, Place, item_from_json, to_jsonable
+from .models import Decision, Event, EventStatus, Item, Place, item_from_json, to_jsonable
 from .optout import OptOutList, host_of, norm_name, norm_url
 from .scoring import SourceHistory, Verdict
 
@@ -35,7 +35,7 @@ create table if not exists discovery_items (
   score_parts text not null default '{}', reasons text not null default '[]',
   spot_check integer not null default 0, first_seen text not null, last_checked text not null,
   next_check_at text, stale integer not null default 0, hold_until text, page_until text,
-  hidden_reason text, updated_at text not null
+  hidden_reason text, checked_status text, checked_at text, updated_at text not null
 );
 create table if not exists discovery_item_sources (
   item_id text not null, source_id text not null, member_id text not null,
@@ -47,6 +47,10 @@ create table if not exists discovery_merges (
   id integer primary key autoincrement, canonical_id text not null, member_ids text not null,
   kind text not null, score real not null, reasons text not null, field_winners text not null,
   created_at text not null, undone_at text
+);
+create table if not exists discovery_merge_rules (
+  a text not null, b text not null, rule text not null, created_at text not null,
+  created_by text not null, primary key (a, b)
 );
 create table if not exists discovery_queue (
   id integer primary key autoincrement, item_id text not null, reasons text not null,
@@ -103,6 +107,10 @@ class Store:
         self.db = sqlite3.connect(str(path))
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        cols = {r[1] for r in self.db.execute("pragma table_info(discovery_items)").fetchall()}
+        for col in ("checked_status", "checked_at"):
+            if col not in cols:
+                self.db.execute(f"alter table discovery_items add column {col} text")
 
     def close(self) -> None:
         self.db.close()
@@ -183,9 +191,19 @@ class Store:
             return "skipped"
         decision, visibility = verdict.decision, VISIBILITY.get(verdict.decision, "held" if verdict.hold_until else "off")
         outcome = "new" if not old else "updated"
+        reasons = list(verdict.reasons)
+        page_until = datetime.fromisoformat(old["page_until"]) if old and old["page_until"] else None
         if old and old["human_resolved"]:
             decision, visibility = Decision(old["decision"]), old["visibility"]
             outcome = "kept"
+        if old and decision == Decision.PUBLISH and self.has_open_queue(item.id):
+            # A person has not looked yet (for example a re-check said "moved"): it stays off the feeds.
+            decision, visibility = Decision.QUEUE, "pending"
+            reasons.append("waiting for the open human check")
+        if isinstance(item, Event) and item.status == EventStatus.CANCELLED and old and old["visibility"] == "live":
+            # Cancelled after it was live: off the feeds, page kept 7 days with "Cancelled".
+            decision, visibility = Decision.PUBLISH, "live"
+            page_until = page_until or now + timedelta(days=7)
         if old and old["first_seen"]:
             item.first_seen = min(item.first_seen or now, datetime.fromisoformat(old["first_seen"]))
         start = getattr(item, "start", None)
@@ -193,20 +211,21 @@ class Store:
         self.db.execute(
             """insert into discovery_items (id, kind, title, category, start_at, end_at, venue_name, lat, lng, status,
                  confidence, decision, visibility, payload, score_parts, reasons, spot_check, first_seen, last_checked,
-                 next_check_at, hold_until, updated_at)
-               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 next_check_at, hold_until, page_until, updated_at)
+               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                on conflict(id) do update set kind=excluded.kind, title=excluded.title, category=excluded.category,
                  start_at=excluded.start_at, end_at=excluded.end_at, venue_name=excluded.venue_name, lat=excluded.lat,
                  lng=excluded.lng, status=excluded.status, confidence=excluded.confidence, decision=excluded.decision,
                  visibility=excluded.visibility, payload=excluded.payload, score_parts=excluded.score_parts,
                  reasons=excluded.reasons, spot_check=excluded.spot_check, last_checked=excluded.last_checked,
-                 next_check_at=excluded.next_check_at, hold_until=excluded.hold_until, updated_at=excluded.updated_at""",
+                 next_check_at=excluded.next_check_at, hold_until=excluded.hold_until, page_until=excluded.page_until,
+                 updated_at=excluded.updated_at""",
             (
                 item.id, str(item.kind), item.display_name, item.category, _iso(start), _iso(end),
                 getattr(item, "venue_name", None) if isinstance(item, Event) else item.name, item.lat, item.lng,
                 str(item.status), verdict.confidence, str(decision), visibility, _j(item), _j(verdict.parts),
-                _j(verdict.reasons), int(verdict.spot_check), _iso(item.first_seen or now), _iso(item.last_checked or now),
-                _iso(next_check), _iso(verdict.hold_until), _iso(now),
+                _j(reasons), int(verdict.spot_check), _iso(item.first_seen or now), _iso(item.last_checked or now),
+                _iso(next_check), _iso(verdict.hold_until), _iso(page_until), _iso(now),
             ),
         )
         member_ids = [m.id for m in cluster.members]
@@ -234,7 +253,7 @@ class Store:
                 (mr.canonical_id, _j(mr.member_ids), str(mr.kind), mr.score, _j(mr.reasons), _j(mr.field_winners), _iso(now)),
             )
         if visibility == "pending":
-            self.enqueue(item, verdict, now)
+            self.enqueue(item, Verdict(decision, verdict.confidence, verdict.parts, verdict.penalties, reasons), now)
         self.history(item.id, now, {"new": "discovered", "updated": "updated", "kept": "seen_again"}[outcome],
                      {"decision": str(decision), "confidence": verdict.confidence, "reasons": verdict.reasons,
                       "sources": [s.source for s in item.sources]})
@@ -275,6 +294,66 @@ class Store:
             (item.id, _j(verdict.reasons), verdict.confidence, 1 if soon else 2, _iso(due), _iso(now)),
         )
 
+    def has_open_queue(self, item_id: str) -> bool:
+        return self.db.execute(
+            "select 1 from discovery_queue where item_id=? and resolved_at is null", (item_id,)
+        ).fetchone() is not None
+
+    def checked_statuses(self) -> dict[str, str]:
+        """What the last re-check found, per item. A later run must not undo it."""
+        rows = self.db.execute("select id, checked_status from discovery_items where checked_status is not null").fetchall()
+        return {r["id"]: r["checked_status"] for r in rows}
+
+    def purged_sources(self) -> set[str]:
+        return {r[0] for r in self.db.execute("select id from discovery_sources where opted_out = 1").fetchall()}
+
+    def merge_rules(self) -> tuple[set[frozenset[str]], set[frozenset[str]]]:
+        apart, same = set(), set()
+        for r in self.db.execute("select a, b, rule from discovery_merge_rules").fetchall():
+            (apart if r["rule"] == "keep_apart" else same).add(frozenset((r["a"], r["b"])))
+        return apart, same
+
+    def add_merge_rule(self, a: str, b: str, rule: str, by: str, now: datetime) -> None:
+        x, y = sorted((a, b))
+        self.db.execute(
+            """insert into discovery_merge_rules (a, b, rule, created_at, created_by) values (?, ?, ?, ?, ?)
+               on conflict(a, b) do update set rule=excluded.rule, created_at=excluded.created_at, created_by=excluded.created_by""",
+            (x, y, rule, _iso(now), by),
+        )
+
+    def undo_merge(self, canonical_id: str, now: datetime, reviewer: str) -> list[str]:
+        """Split a merged item back into its records; they are never merged again automatically."""
+        members = self.member_records(canonical_id)
+        if len(members) < 2:
+            raise ValueError(f"{canonical_id} is not a merge of several records")
+        for i in range(len(members)):
+            for j in range(i + 1, len(members)):
+                self.add_merge_rule(members[i].id, members[j].id, "keep_apart", reviewer, now)
+        self.db.execute("update discovery_merges set undone_at=? where canonical_id=? and undone_at is null", (_iso(now), canonical_id))
+        self.db.execute(
+            "update discovery_queue set resolved_at=?, resolution='rejected', reviewer=? where item_id=? and resolved_at is null",
+            (_iso(now), reviewer, canonical_id),
+        )
+        self.db.execute("delete from discovery_item_sources where item_id=?", (canonical_id,))
+        self.db.execute("delete from discovery_items where id=?", (canonical_id,))
+        self.history(canonical_id, now, "merge_undone", {"members": [m.id for m in members], "reviewer": reviewer})
+        for m in members:
+            cl = Cluster(item=m, members=[m])
+            self.save(cl, Verdict(Decision.QUEUE, 0.0, {}, {}, [f"merge of {canonical_id} undone; check this record"]), now, now)
+        self.db.commit()
+        return [m.id for m in members]
+
+    def sweep(self, now: datetime) -> dict[str, int]:
+        """Doc 16 lifecycle: cancelled pages go after 7 days; held items are dropped after 7 days."""
+        out = {}
+        for label, q in (
+            ("cancelled_pages_closed", "update discovery_items set visibility='off', hidden_reason='cancelled, page time over', updated_at=? where visibility='live' and page_until is not null and page_until < ?"),
+            ("held_dropped", "update discovery_items set visibility='off', hidden_reason='held 7 days, no second source', updated_at=? where visibility='held' and hold_until is not null and hold_until < ?"),
+        ):
+            out[label] = self.db.execute(q, (_iso(now), _iso(now))).rowcount
+        self.db.commit()
+        return out
+
     def queue(self) -> list[dict[str, Any]]:
         rows = self.db.execute(
             """select q.*, i.title, i.kind, i.start_at from discovery_queue q join discovery_items i on i.id = q.item_id
@@ -282,15 +361,26 @@ class Store:
         ).fetchall()
         return [dict(r) for r in rows]
 
-    def resolve(self, item_id: str, resolution: str, reviewer: str, now: datetime) -> None:
-        """A person's call on a queued item. Trains the source reliability numbers."""
+    def resolve(self, item_id: str, resolution: str, reviewer: str, now: datetime, same_as: str | None = None) -> None:
+        """A person's call on a queued item. Trains the source reliability numbers.
+
+        "merged" needs `same_as`: the item it duplicates. The next run merges the two.
+        """
         if resolution not in ("approved", "edited", "merged", "rejected"):
             raise ValueError(resolution)
+        if resolution == "merged":
+            if not same_as:
+                raise ValueError("resolution 'merged' needs the ID of the item it duplicates")
+            mine = [m.id for m in self.member_records(item_id)] or [item_id]
+            theirs = [m.id for m in self.member_records(same_as)] or [same_as]
+            self.add_merge_rule(mine[0], theirs[0], "same", reviewer, now)
         self.db.execute(
             "update discovery_queue set resolved_at=?, resolution=?, reviewer=? where item_id=? and resolved_at is null",
             (_iso(now), resolution, reviewer, item_id),
         )
         live = resolution in ("approved", "edited")
+        if live:
+            self.db.execute("update discovery_items set checked_status=null where id=?", (item_id,))
         self.db.execute(
             "update discovery_items set human_resolved=1, decision=?, visibility=?, updated_at=? where id=?",
             ("publish" if live else "reject", "live" if live else "off", _iso(now), item_id),

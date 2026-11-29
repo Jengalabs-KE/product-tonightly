@@ -82,3 +82,32 @@ def looks_like_organisation(name: str | None) -> bool:
         return True
     letters = [c for c in n if c.isalpha()]
     return len(letters) >= 3 and all(c.isupper() for c in letters)
+
+
+_CONTACT_HOSTS = ("wa.me", "api.whatsapp.com", "chat.whatsapp.com", "whatsapp.com")
+
+
+def safe_link(url: str | None) -> str | None:
+    """A ticket or venue link we may store, or None.
+
+    Only http(s). Never a WhatsApp, phone, SMS or email link, and never a URL
+    that carries a phone number (that is a personal contact, not a ticket page).
+    """
+    from urllib.parse import unquote, urlsplit
+
+    if not url or not isinstance(url, str):
+        return None
+    u = url.strip()
+    try:
+        parts = urlsplit(u)
+    except ValueError:
+        return None
+    if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+        return None
+    host = parts.hostname.lower().removeprefix("www.")
+    if host in _CONTACT_HOSTS or host.endswith(".whatsapp.com"):
+        return None
+    rest = unquote(f"{parts.path}?{parts.query}#{parts.fragment}")
+    if _PHONE.search(rest.replace("=", " ").replace("&", " ").replace("/", " ")):
+        return None
+    return u

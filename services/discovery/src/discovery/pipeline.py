@@ -18,7 +18,7 @@ from .config import CityConfig
 from .dedupe import Cluster, KnownVenue, VenueRegistry, dedupe
 from .fetch import Blocked, Fetcher, FetchError
 from .freshness import next_check_at
-from .models import Decision, Event, Item, to_jsonable
+from .models import Decision, Event, EventStatus, Item, to_jsonable
 from .normalise import normalise
 from .optout import OptOutList, norm_name
 from .scoring import ScoringContext, Verdict, decide
@@ -137,8 +137,10 @@ def run(
     link_check: bool = True,
     known_venues: list[KnownVenue] | None = None,
 ) -> RunReport:
-    sources = city.select(source_name)
+    purged = store.purged_sources()
+    sources = [s for s in city.select(source_name) if s.id not in purged]
     report = RunReport(city=city.id, sources=[s.id for s in sources], now=now, dry_run=dry_run)
+    report.errors.extend(f"{sid}: purged by the kill switch; not read" for sid in sorted(purged) if city.source(sid))
     if not sources:
         report.errors.append(f"no enabled source matches {source_name!r} in {city.id}")
         return report
@@ -181,7 +183,9 @@ def run(
     fresh_ids = {i.id for i in fresh}
     stored = [(iid, m) for iid, m in store.stored_members() if m.id not in fresh_ids]
     existing_ids = {iid for iid, _ in stored} | {r[0] for r in store.db.execute("select id from discovery_items").fetchall()}
-    result = dedupe(fresh + [m for _, m in stored], now, existing_ids=existing_ids)
+    keep_apart, same = store.merge_rules()
+    result = dedupe(fresh + [m for _, m in stored], now, existing_ids=existing_ids, keep_apart=keep_apart, same=same)
+    checked = store.checked_statuses()
 
     # 5. Score, decide, save
     history = store.source_history()
@@ -195,6 +199,9 @@ def run(
     for cl in result.clusters:
         if not any(m.id in fresh_ids for m in cl.members):
             continue  # nothing new about this one in this run
+        st = checked.get(cl.item.id)
+        if isinstance(cl.item, Event) and st and cl.item.status == EventStatus.SCHEDULED:
+            cl.item.status = EventStatus(st)  # the sources have not caught up with the re-check
         verdict = decide(cl, scoring)
         stored_as = ""
         if not dry_run:
@@ -205,6 +212,8 @@ def run(
                 {"canonical_id": cl.merge.canonical_id, "members": cl.merge.member_ids, "score": cl.merge.score,
                  "reasons": cl.merge.reasons, "field_winners": cl.merge.field_winners}
             )
+    if not dry_run:
+        store.sweep(now)
     report.new_venues = sorted(set(report.new_venues))
     order = {"publish": 0, "queue": 1, "reject": 2}
     report.rows.sort(key=lambda r: (order[r.decision], -r.confidence, r.title))

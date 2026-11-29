@@ -26,6 +26,7 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 | B37 | Privacy and legal pack (drafts) | Cloud | `cloud/tonightly-legal` | `docs/legal/` | Opus | Merged (draft for advocate) | 742670b |
 | B08 | Schema v1, RLS, audit | Server `tn-schema` | `oracle/tonightly-schema` | `supabase/` | Opus (Fable review) | Running | |
 | B09 | API, worker, sign-in | Server | `oracle/tonightly-api` | `apps/api/`, `packages/contracts/` | Opus | After B08 starts | |
+| B34a | CI on GitHub Actions (part 1) | Mac agent | `ci/tonightly-ci` | `.github/`, `scripts/ci/` | Sonnet | Merged | see log |
 | B07 | Merge train 1 | Mac | main | root files | Opus review | Merged (train 1: B01 + huddle-engine wired) | 96ab3a6 |
 
 ## Merge order
@@ -46,3 +47,4 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 - 30 Nov 2026: B10 merged (d00161d, wired in 0c19777), B11 merged (ef63fca, wired in 2f94eac), B33 merged (24885d7, wired in f1eb1c1; `tests/` added to pnpm-workspace.yaml). `pnpm check --filter='!@tonightly/ingest'`: 39 of 39 tasks pass. Tests: ui-web 294, ui-native 348, geo 122, fixtures 34, tests 23. Open: ui-kits still read `brand/tokens.json` plus their own `extra.json` (not a straight swap to `@tonightly/tokens`; TODO in their READMEs); eslint rule `react-hooks/refs` is switched off for the two kits until their refs are reworked; Playwright and Maestro flows in `tests/` are pending specs and not part of `pnpm check`; geo `build:*`, `fit` and `extract:wards` tool scripts not re-run on the Mac.
 - 30 Nov 2026: B37 merged (742670b) after Opus review (9 majors fixed); deletion now 14 days in docs/product/12 and plan/02; 13 questions for the advocate in docs/legal/README.md.
 - 30 Nov 2026: B23 merged after Fable review (3 blockers, 10 majors fixed; 190 tests). Sandbox only: live money needs a recorded Daraja sandbox run, plan 03 section 9.5 items, and B08 conditional-update claims for payment intents and refund sends.
+- 30 Nov 2026: B34 part 1 (CI) merged; green run 46319543213, about 3 min runner time. Open: ruff config for services/discovery (115 style errors, lint off), pnpm approve-builds allowlist, branch protection (repo setting, founder's call). Part 2 (staging, EAS builds) later.

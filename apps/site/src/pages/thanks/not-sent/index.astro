@@ -1,0 +1,11 @@
+---
+// Shown after a plain form post (JavaScript off) on the dev server that could not be saved.
+import Base from '../../../layouts/Base.astro';
+import PageIntro from '../../../components/PageIntro.astro';
+---
+<Base title="Not sent · Tonightly" noindex>
+  <PageIntro overline="Not sent" title="That didn't go through." lead="Some details were missing or wrong, or there were too many tries. Nothing was saved. Go back and try again.">
+    <a class="btn btn-glow back" href="/">Back to Tonightly</a>
+  </PageIntro>
+</Base>
+<style>.back { margin-top: 28px; }</style>

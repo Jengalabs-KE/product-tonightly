@@ -1,0 +1,60 @@
+---
+// A crew raising glasses under the moon. Faceless dot-eyed figures, a range of skin tones and hair.
+const people = [
+  { x: 76, skin: '#5C3A28', shirt: '#FF4F8B', hair: 'afro', arm: { x: 46, y: 96 } },
+  { x: 158, skin: '#C68E64', shirt: '#FFB54F', hair: 'wrap', arm: { x: 228, y: 80 } },
+  { x: 240, skin: '#3B2219', shirt: '#A68FFF', hair: 'short', arm: null },
+  { x: 322, skin: '#8D5A3B', shirt: '#3DD68C', hair: 'braids', arm: { x: 252, y: 80 } },
+  { x: 404, skin: '#6B4430', shirt: '#FF8A4C', hair: 'bun', arm: { x: 434, y: 96 } },
+];
+---
+<svg class="crew-art" viewBox="0 0 480 300" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="crew-moon" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC95C" /><stop offset="1" stop-color="#FF7A45" /></linearGradient>
+  </defs>
+  <circle cx="240" cy="96" r="96" fill="#FF8A4C" opacity=".12" />
+  <circle cx="240" cy="96" r="66" fill="url(#crew-moon)" />
+  <path d="M10 30 Q 120 62 240 34 T 470 30" fill="none" stroke="#FFB54F" stroke-width="1.5" opacity=".5" />
+  <g fill="#FFC95C">
+    <circle cx="40" cy="38" r="3.5" /><circle cx="90" cy="48" r="3.5" /><circle cx="140" cy="48" r="3.5" /><circle cx="190" cy="40" r="3.5" />
+    <circle cx="290" cy="38" r="3.5" /><circle cx="340" cy="40" r="3.5" /><circle cx="390" cy="36" r="3.5" /><circle cx="440" cy="32" r="3.5" />
+  </g>
+
+  {people.map((p) => (
+    <g>
+      {p.hair === 'afro' && <circle cx={p.x} cy="128" r="30" fill="#1C1A21" />}
+      {p.hair === 'braids' && <g fill="#1C1A21"><rect x={p.x - 26} y="118" width="10" height="56" rx="5" /><rect x={p.x + 16} y="118" width="10" height="56" rx="5" /></g>}
+      {p.hair === 'bun' && <circle cx={p.x} cy="98" r="11" fill="#2A2140" />}
+      <rect x={p.x - 32} y="158" width="64" height="90" rx="30" fill={p.shirt} />
+      {p.arm && <path d={`M${p.x + (p.arm.x < p.x ? -20 : 20)} 172 L${p.arm.x} ${p.arm.y + 18}`} stroke={p.skin} stroke-width="13" stroke-linecap="round" />}
+      <circle cx={p.x} cy="130" r="24" fill={p.skin} />
+      {p.hair === 'wrap' && <path d={`M${p.x - 26} 126 C ${p.x - 26} 96, ${p.x + 26} 96, ${p.x + 26} 126 L ${p.x + 22} 116 C ${p.x + 10} 108, ${p.x - 10} 108, ${p.x - 22} 116 Z M${p.x + 6} 104 c 10 -12 22 -6 18 4`} fill="#C8245F" />}
+      {p.hair === 'short' && <path d={`M${p.x - 24} 126 C ${p.x - 24} 100, ${p.x + 24} 100, ${p.x + 24} 126 C ${p.x + 14} 114, ${p.x - 14} 114, ${p.x - 24} 126 Z`} fill="#1C1A21" />}
+      {p.hair === 'braids' && <path d={`M${p.x - 25} 128 C ${p.x - 25} 100, ${p.x + 25} 100, ${p.x + 25} 128 C ${p.x + 12} 116, ${p.x - 12} 116, ${p.x - 25} 128 Z`} fill="#1C1A21" />}
+      {p.hair === 'bun' && <path d={`M${p.x - 24} 128 C ${p.x - 24} 102, ${p.x + 24} 102, ${p.x + 24} 128 C ${p.x + 14} 116, ${p.x - 14} 116, ${p.x - 24} 128 Z`} fill="#2A2140" />}
+      <circle cx={p.x - 8} cy="132" r="2.6" fill="#1C1A21" />
+      <circle cx={p.x + 8} cy="132" r="2.6" fill="#1C1A21" />
+      <path d={`M${p.x - 8} 141 Q ${p.x} 148 ${p.x + 8} 141`} fill="none" stroke="#1C1A21" stroke-width="2.4" stroke-linecap="round" />
+      {p.arm && (
+        <g transform={`translate(${p.arm.x - 8} ${p.arm.y - 6})`}>
+          <path d="M0 0h16l-2 20a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3Z" fill="#FAF7F2" opacity=".92" />
+          <path d="M1.2 8h13.6l-1.3 12a2 2 0 0 1-2 1.8H4.5a2 2 0 0 1-2-1.8Z" fill="#FFB54F" />
+        </g>
+      )}
+    </g>
+  ))}
+
+  <g fill="#FFC95C">
+    <path d="M240 46l3 7 7 3-7 3-3 7-3-7-7-3 7-3Z" opacity=".95" />
+    <circle cx="222" cy="58" r="2.5" /><circle cx="258" cy="58" r="2.5" />
+  </g>
+
+  <rect x="20" y="230" width="440" height="70" rx="20" fill="#231B38" />
+  <rect x="20" y="224" width="440" height="14" rx="7" fill="#E9E3FF" opacity=".9" />
+  <ellipse cx="130" cy="226" rx="34" ry="6" fill="#FAF7F2" /><ellipse cx="240" cy="226" rx="34" ry="6" fill="#FAF7F2" /><ellipse cx="350" cy="226" rx="34" ry="6" fill="#FAF7F2" />
+  <ellipse cx="130" cy="224" rx="18" ry="3" fill="#FF8A4C" /><ellipse cx="240" cy="224" rx="18" ry="3" fill="#3DD68C" /><ellipse cx="350" cy="224" rx="18" ry="3" fill="#FF4F8B" />
+</svg>
+
+<style>
+  .crew-art { width: 100%; max-width: 480px; height: auto; margin-top: 12px; }
+</style>

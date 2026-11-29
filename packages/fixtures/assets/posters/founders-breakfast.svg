@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up poster for Tonightly tests. Every name, place and number on it is invented. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="0 0 800 1000">
+  <rect width="800" height="1000" fill="#0d1b2a"/>
+  <rect x="30" y="30" width="740" height="940" fill="none" stroke="#e0e1dd" stroke-width="4" opacity="0.5"/>
+  <text x="400" y="220" font-family="Arial, Helvetica, sans-serif" font-size="58" font-weight="700" fill="#e0e1dd" text-anchor="middle">Founders' Breakfast</text>
+  <text x="400" y="324" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="400" fill="#e0e1dd" text-anchor="middle">Raising your first round in 2027</text>
+  <text x="400" y="400" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="400" fill="#e0e1dd" text-anchor="middle">Tuesday 9 Feb 2027 · 7:30am</text>
+  <text x="400" y="476" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="400" fill="#e0e1dd" text-anchor="middle">Baraza Conference Centre, Westlands</text>
+  <text x="400" y="550" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="400" fill="#e0e1dd" text-anchor="middle">Tickets KES 2,500 · tickets.example.test</text>
+  <text x="400" y="622" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#e0e1dd" text-anchor="middle">Daraja Community (fixture)</text>
+</svg>

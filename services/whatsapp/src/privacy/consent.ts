@@ -1,0 +1,101 @@
+import type { PhoneHash } from './hash.js';
+
+/**
+ * Append-only consent log (Kenya Data Protection Act 2019: record every consent with
+ * time and version; allow withdrawal at any time). Rows hold the phone hash, never the number.
+ */
+export type ConsentKind =
+  /** Plan updates and reminders on WhatsApp (utility templates) for plans the person joined. */
+  | 'wa_plan_updates'
+  /** Marketing templates (for example weekend picks, the Take prompt). Separate from plan updates. */
+  | 'wa_marketing'
+  /** Using posters the person forwards to add events to Tonightly. */
+  | 'poster_use'
+  /** A venue agreeing to receive booking requests from Tonightly on WhatsApp. */
+  | 'venue_booking_requests';
+
+export type ConsentSource = 'whatsapp_reply' | 'app_settings' | 'venue_claim_flow' | 'phone_call' | 'email' | 'ops';
+
+export interface ConsentRecord {
+  subject: PhoneHash;
+  kind: ConsentKind;
+  granted: boolean;
+  source: ConsentSource;
+  /** Version of the notice text the person saw, for example "wa-join-v1". */
+  noticeVersion: string;
+  at: Date;
+  /** Who recorded it when not the person themselves (ops staff id, venue claim id). */
+  recordedBy?: string;
+  /** Pointer to evidence (claim id, call note id). Never the evidence itself. */
+  evidenceRef?: string;
+}
+
+export class ConsentLog {
+  private readonly rows: ConsentRecord[] = [];
+  /** When the person's number was deleted; consent rows are kept a fixed time after that. */
+  private readonly goneAt = new Map<PhoneHash, Date>();
+
+  markGone(subject: PhoneHash, at: Date): void {
+    if (!this.goneAt.has(subject)) this.goneAt.set(subject, at);
+  }
+
+  /** The person wrote to us again or was registered again: their consent proof is live again. */
+  markBack(subject: PhoneHash): void {
+    this.goneAt.delete(subject);
+  }
+
+  /** Drops every row of subjects whose number went more than `keepMs` ago. */
+  purgeGone(now: Date, keepMs: number): number {
+    let removed = 0;
+    for (const [subject, at] of this.goneAt) {
+      if (now.getTime() - at.getTime() < keepMs) continue;
+      for (let i = this.rows.length - 1; i >= 0; i--) {
+        if (this.rows[i]!.subject === subject && this.rows[i]!.at <= at) {
+          this.rows.splice(i, 1);
+          removed++;
+        }
+      }
+      this.goneAt.delete(subject);
+    }
+    return removed;
+  }
+
+  record(row: ConsentRecord): void {
+    this.rows.push({ ...row });
+    if (row.granted) this.goneAt.delete(row.subject); // the person is back
+  }
+
+  /** Latest decision for this subject and kind wins. No record means no consent. */
+  has(subject: PhoneHash, kind: ConsentKind): boolean {
+    return this.latest(subject, kind)?.granted ?? false;
+  }
+
+  latest(subject: PhoneHash, kind: ConsentKind): ConsentRecord | undefined {
+    for (let i = this.rows.length - 1; i >= 0; i--) {
+      const r = this.rows[i]!;
+      if (r.subject === subject && r.kind === kind) return r;
+    }
+    return undefined;
+  }
+
+  /** Withdraw every consent at once (STOP). */
+  withdrawAll(subject: PhoneHash, source: ConsentSource, noticeVersion: string, at: Date): ConsentKind[] {
+    const withdrawn: ConsentKind[] = [];
+    for (const kind of ['wa_plan_updates', 'wa_marketing', 'poster_use', 'venue_booking_requests'] as ConsentKind[]) {
+      if (this.has(subject, kind)) {
+        this.record({ subject, kind, granted: false, source, noticeVersion, at });
+        withdrawn.push(kind);
+      }
+    }
+    return withdrawn;
+  }
+
+  history(subject: PhoneHash): ConsentRecord[] {
+    return this.rows.filter((r) => r.subject === subject).map((r) => ({ ...r }));
+  }
+
+  all(): readonly ConsentRecord[] {
+    return this.rows;
+  }
+
+}

@@ -1,0 +1,86 @@
+---
+// Questions people ask before they join. Plain words; links go to the full pages.
+const faqs: { q: string; a: string }[] = [
+  {
+    q: 'What is Tonightly?',
+    a: `<p>An app for deciding what to do tonight, together. Start a plan, your friends pitch and vote, and Tilly, our assistant, books the table or finds the tickets. It covers restaurants, bars, clubs, events, brunches and more.</p>`,
+  },
+  {
+    q: 'When can I use it?',
+    a: `<p>We open in Nairobi first, in 2027, starting with a small group from the waitlist. It will work on iPhone, Android and the web. Join the waitlist and we'll tell you when your area opens.</p>`,
+  },
+  {
+    q: 'Does it cost anything?',
+    a: `<p>No. Tonightly is free for people going out. Venues and organisers can pay for extras later, like promoted spots, and those are always labelled.</p>`,
+  },
+  {
+    q: 'Do my friends need the app to vote?',
+    a: `<p>No. Share the plan link on WhatsApp and they can vote in any browser.</p>`,
+  },
+  {
+    q: 'What do you do with my details?',
+    a: `<p>We keep what you give us on the waitlist form (your phone number or email, area, which group fits you and your name if you add it) for two things only: inviting you, and deciding which areas to open first.</p>
+        <p>We don't sell it. We don't use it for ads. We only message you about Tonightly opening. Ask us to delete it at any time, and we will. Full details: <a href="/privacy/">privacy</a>.</p>`,
+  },
+  {
+    q: 'What does the Kenya Data Protection Act mean for me?',
+    a: `<p>Kenya's Data Protection Act 2019 gives you rights over your personal data. In plain words: we only collect what we need, we tell you why, and we ask first. You can see the data we hold about you, correct it, or have it deleted. In the app we ask for your location or contacts only when you tap something that needs them, and the app still works if you say no.</p>
+        <p>If you think we got it wrong, tell us first. You can also complain to the Office of the Data Protection Commissioner (ODPC).</p>`,
+  },
+  {
+    q: 'How are listings checked?',
+    a: `<p>Our software looks for new places and events every day in public sources: venue websites, event pages, ticket sites and open map data. An automatic check looks at dates, prices and links. Then a person on our team checks anything new, unclear or popular before it goes live.</p>
+        <p>Every listing shows where its details came from and when we last checked them. Venues and organisers can claim their listing and fix it themselves. Spot a mistake? Tap "This is wrong" in the app.</p>`,
+  },
+  {
+    q: 'Where does your information come from?',
+    a: `<p>Open map data (OpenStreetMap and Overture Maps), venues and organisers who add their own details, reviews from people who use Tonightly, and data providers we pay. We keep facts like a name, address and opening hours, credit the source, and link to the original page or ticket site.</p>`,
+  },
+  {
+    q: 'How do I get something removed or fixed?',
+    a: `<p>If a listing, event, photo or text is yours or about you, <a href="/takedown/">send us a removal or correction request</a>. We act on it within 24 hours.</p>`,
+  },
+  {
+    q: 'How does the referral code work?',
+    a: `<p>When you join the waitlist you get a code. Each friend who joins with your code moves you 10 places up the list, so your crew can get in together.</p>`,
+  },
+];
+---
+<section id="faq" class="section surface" aria-labelledby="faq-title">
+  <div class="container faq-grid">
+    <div class="section-head">
+      <p class="overline">Questions</p>
+      <h2 id="faq-title" class="display">Good questions.</h2>
+      <p class="lead">Privacy, checking, removals and the rest, in plain words.</p>
+    </div>
+    <div class="faqs">
+      {faqs.map((f) => (
+        <details>
+          <summary><span>{f.q}</span><span class="chev" aria-hidden="true"></span></summary>
+          <div class="answer" set:html={f.a} />
+        </details>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .faq-grid { display: grid; gap: 16px; }
+  @media (min-width: 960px) { .faq-grid { grid-template-columns: 0.8fr 1.2fr; gap: 64px; align-items: start; } .section-head { position: sticky; top: 32px; } }
+  .faqs { display: grid; gap: 0; border-top: 1px solid var(--line); }
+  details { border-bottom: 1px solid var(--line); }
+  summary {
+    list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    padding: 22px 4px; font-weight: 700; font-size: 1.0625rem; line-height: 1.35;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary:hover span:first-child { color: var(--primary); }
+  .chev {
+    flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--primary-soft); position: relative;
+    transition: transform var(--dur-base) var(--ease-standard);
+  }
+  .chev::before, .chev::after { content: ''; position: absolute; left: 50%; top: 50%; width: 12px; height: 2px; background: var(--primary); border-radius: 2px; translate: -50% -50%; }
+  .chev::after { rotate: 90deg; transition: rotate var(--dur-base) var(--ease-standard); }
+  details[open] .chev::after { rotate: 0deg; }
+  .answer { padding: 0 4px 24px; color: var(--text-2); max-width: 64ch; }
+</style>

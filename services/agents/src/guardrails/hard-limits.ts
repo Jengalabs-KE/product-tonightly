@@ -1,0 +1,49 @@
+/**
+ * Hard limits are hard (doc 07, rule 5): diet, allergies, faith (no alcohol),
+ * age and budget cap are filters, never score terms.
+ *
+ * When we cannot know (allergens), we never claim a place is safe. We keep the
+ * place only if nothing points to the allergen, and add a plain caution.
+ */
+import type { HardLimits, Place, TonightEvent } from '../types.js';
+
+export interface LimitCheck {
+  ok: boolean;
+  reasons: string[]; // why it was dropped, in general terms (never names a member)
+  cautions: string[]; // shown on the card
+}
+
+export function checkPlace(p: Place, l: HardLimits): LimitCheck {
+  const reasons: string[] = [];
+  const cautions: string[] = [];
+  for (const d of l.diet) {
+    if (d === 'vegetarian' && (p.diet.includes('vegetarian') || p.diet.includes('vegan'))) continue;
+    if (!p.diet.includes(d)) reasons.push(`no ${d.replace('_', '-')} options listed`);
+  }
+  for (const a of l.allergies) {
+    const notes = (p.allergenNotes ?? []).join(' ').toLowerCase();
+    if (notes.includes(a.toLowerCase().replace(/s$/, ''))) reasons.push(`menu flagged for ${a}`);
+    else cautions.push(`Allergen info for ${a} not confirmed. Tell the venue before you order.`);
+  }
+  if (l.noAlcohol && p.alcoholFocus) reasons.push('mainly a drinks venue');
+  if (l.ageYears !== undefined && p.ageMin !== undefined && l.ageYears < p.ageMin) reasons.push(`${p.ageMin}+ only`);
+  if (l.budgetMaxKes !== undefined && p.avgSpendKes !== undefined && p.avgSpendKes > l.budgetMaxKes) reasons.push('over budget');
+  if (l.budgetMaxKes !== undefined && p.avgSpendKes === undefined) cautions.push('Price not listed.');
+  return { ok: reasons.length === 0, reasons, cautions };
+}
+
+export function checkEvent(e: TonightEvent, l: HardLimits, venue?: Place): LimitCheck {
+  const reasons: string[] = [];
+  const cautions: string[] = [];
+  if (e.status === 'cancelled' || e.status === 'postponed') reasons.push(e.status);
+  if (e.status === 'sold_out') reasons.push('sold out');
+  if (l.ageYears !== undefined && e.ageMin !== undefined && l.ageYears < e.ageMin) reasons.push(`${e.ageMin}+ only`);
+  if (l.budgetMaxKes !== undefined && e.priceMinKes !== undefined && e.priceMinKes > l.budgetMaxKes) reasons.push('over budget');
+  if (l.budgetMaxKes !== undefined && e.priceMinKes === undefined) cautions.push('Price not listed.');
+  if (l.noAlcohol && venue?.alcoholFocus) reasons.push('at a drinks venue');
+  return { ok: reasons.length === 0, reasons, cautions };
+}
+
+export function hasLimits(l: HardLimits): boolean {
+  return l.diet.length > 0 || l.allergies.length > 0 || l.noAlcohol || l.ageYears !== undefined || l.budgetMaxKes !== undefined;
+}

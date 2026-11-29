@@ -1,0 +1,48 @@
+{
+ "https://api.lu.ma/robots.txt": {
+  "text": "User-agent: *\nDisallow: /insights/\n",
+  "content_type": "text/plain"
+ },
+ "https://api.lu.ma/ics/get?entity=discover&id=discplace-YSx1DPerjjIyq7M": "luma-nairobi.ics",
+ "https://luma.com/robots.txt": {
+  "text": "User-agent: Googlebot\nDisallow: /social-share\n",
+  "content_type": "text/plain"
+ },
+ "https://luma.com/fx001": "pages/luma-fx001.html",
+ "https://luma.com/fx002": "pages/luma-fx002.html",
+ "https://luma.com/fx003": {
+  "status": 404
+ },
+ "https://mtaasocial.example/robots.txt": {
+  "text": "User-agent: *\nAllow: /\n",
+  "content_type": "text/plain"
+ },
+ "https://mtaasocial.example/events.ics": "mtaa-social.ics",
+ "https://comedy.example/robots.txt": {
+  "text": "User-agent: *\nAllow: /\n",
+  "content_type": "text/plain"
+ },
+ "https://comedy.example/feed.rss": "comedy-collective.rss",
+ "https://tickets.example-ke.test/robots.txt": {
+  "text": "User-agent: *\nDisallow: /account/\nCrawl-delay: 2\n",
+  "content_type": "text/plain"
+ },
+ "https://tickets.example-ke.test/e/amapiano-rooftop": "pages/ticket-amapiano.html",
+ "https://tickets.example-ke.test/e/ea-fintech-summit": "pages/ticket-business-summit.html",
+ "https://tickets.example-ke.test/e/acoustic-ngoma": "pages/ticket-soldout.html",
+ "https://tickets.example-ke.test/account/private-list": "pages/no-jsonld.html",
+ "https://jiko.example/robots.txt": {
+  "text": "User-agent: *\nAllow: /\n",
+  "content_type": "text/plain"
+ },
+ "https://jiko.example/": "pages/jiko-restaurant.html",
+ "https://jiko.example/about": "pages/no-jsonld.html",
+ "https://guarded.example/robots.txt": {
+  "text": "User-agent: *\nAllow: /\n",
+  "content_type": "text/plain"
+ },
+ "https://guarded.example/events": {
+  "file": "pages/challenge.html",
+  "status": 200
+ }
+}

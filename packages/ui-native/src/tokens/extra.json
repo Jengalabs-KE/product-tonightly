@@ -1,0 +1,39 @@
+{
+  "$description": "Kit colours the prototype (design/prototype/styles.css) uses that brand/tokens.json does not name yet. Proposed for tokens.json; live here until brand adopts them. Two differ from the prototype because they failed AA: whatsapp #1F8A4C -> #1D8248 (white text 4.38 -> 4.84) and error-strong #BE2836 for error text on its tint (4.15 -> 4.90).",
+  "light": {
+    "primary-text": "{color.brand.dusk}",
+    "success-soft": "{color.status.success-100}",
+    "warning-soft": "{color.status.warning-100}",
+    "error-soft": "{color.status.error-100}",
+    "error-strong": "#BE2836",
+    "glow-text": "{color.brand.glow-700}",
+    "glow-soft": "#FFEBDD",
+    "flare-soft": "#FFE3EE",
+    "badge-glow": "{color.brand.glow-300}",
+    "on-badge-glow": "{color.neutral.ink}",
+    "on-success": "#FFFFFF",
+    "glass": "#1C1A21B3",
+    "on-glass": "#FFFFFF",
+    "scrim": "#1C1A2180",
+    "whatsapp": "#1D8248",
+    "on-whatsapp": "#FFFFFF"
+  },
+  "dark": {
+    "primary-text": "{color.brand.dusk-300}",
+    "success-soft": "#173A2C",
+    "warning-soft": "#3D2E14",
+    "error-soft": "#45222A",
+    "error-strong": "{color.status.error-300}",
+    "glow-text": "{color.brand.glow-300}",
+    "glow-soft": "#3E2C22",
+    "flare-soft": "#432435",
+    "badge-glow": "{color.brand.glow-300}",
+    "on-badge-glow": "{color.neutral.ink}",
+    "on-success": "{color.neutral.grey-950}",
+    "glass": "#1C1A21B3",
+    "on-glass": "#FFFFFF",
+    "scrim": "#000000A3",
+    "whatsapp": "#1D8248",
+    "on-whatsapp": "#FFFFFF"
+  }
+}

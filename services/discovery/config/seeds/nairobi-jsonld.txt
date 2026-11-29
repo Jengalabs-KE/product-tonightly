@@ -1,0 +1,2 @@
+# Seed pages for the JSON-LD adapter. One public, logged-out URL per line.
+# Only pages whose robots.txt allows us. Ops adds venue, organiser and ticketing pages here.

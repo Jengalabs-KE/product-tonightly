@@ -1,0 +1,30 @@
+# F-1: see tests/e2e/flows.ts for the steps and the workstreams this waits for.
+# Fixture: person:wanjiru. Phone numbers are from the fake range (+254 000).
+# Pending: screen text and ids are from docs/product/11 and will change with B12 to B17.
+appId: ke.tonightly.app.dev
+name: "F-1 onboarding"
+tags:
+  - pending
+  - F-1
+env:
+  PHONE: "+254000100002"
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Find what's on tonight"
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      PHONE: ${PHONE}
+- tapOn: "Young professional"
+- tapOn: "KES 1,000 – 2,500"
+- tapOn: "Kilimani"
+- tapOn: "Peanuts"
+- tapOn: "Next"
+- tapOn: "Vegetarian"
+- tapOn: "Next"
+- tapOn: "Rooftops"
+- tapOn: "Live music"
+- tapOn: "Brunch"
+- tapOn: "Done"
+- assertVisible: "Ask for anything"

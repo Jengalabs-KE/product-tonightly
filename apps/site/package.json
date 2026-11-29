@@ -1,0 +1,42 @@
+{
+  "name": "@tonightly/site",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tonightly public landing page and waitlist (static).",
+  "scripts": {
+    "tokens": "node scripts/tokens-to-css.mjs",
+    "assets": "node scripts/make-assets.mjs",
+    "predev": "node scripts/make-assets.mjs",
+    "dev": "astro dev --port 5184 --host 0.0.0.0",
+    "prebuild": "node scripts/make-assets.mjs",
+    "build": "astro check && astro build",
+    "preview": "astro preview --port 5184 --host 0.0.0.0",
+    "test": "node --test --experimental-strip-types tests/*.test.ts",
+    "e2e": "node tests/e2e/forms.e2e.mjs",
+    "a11y": "node tests/e2e/a11y.e2e.mjs",
+    "shots": "node scripts/shots.mjs",
+    "lint": "eslint .",
+    "typecheck": "astro check"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.0",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.0",
+    "astro": "^5.18.2"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@fontsource/bricolage-grotesque": "^5.3.0",
+    "@fontsource/plus-jakarta-sans": "^5.3.0",
+    "@phosphor-icons/core": "^2.1.1",
+    "axe-core": "^4.14.1",
+    "lighthouse": "^13.6.0",
+    "playwright": "^1.65.1",
+    "satori": "^0.63.2",
+    "sharp": "^0.35.6",
+    "vite": "6.4.6"
+  }
+}

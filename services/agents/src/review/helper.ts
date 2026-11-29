@@ -1,0 +1,250 @@
+/**
+ * Review-writing helper (doc 07, section 6): voice-note transcript to a draft Take.
+ *
+ * - Cleans the text in the same language mix; never changes the opinion, never adds facts.
+ * - Suggests criteria scores only when it can quote what the person said.
+ * - Flags personal data (phone numbers, emails, named staff being criticised) and asks to remove it.
+ * - Shows the original transcript next to the draft.
+ * - Never posts: the author edits and taps Post. Voice notes are deleted on post, or after 7 days.
+ */
+import { z } from 'zod';
+import type { AuditLog } from '../audit/log.js';
+import type { TapVerifier } from '../guardrails/approval.js';
+import { containsPII } from '../guardrails/pii.js';
+import { sanitiseUntrusted } from '../guardrails/untrusted.js';
+import { ModelError, parseJsonReply, type ModelProvider } from '../model/provider.js';
+import { DAY, type Clock } from '../util/clock.js';
+import type { IdMaker } from '../util/ids.js';
+import { normalise } from '../util/text.js';
+
+export const CRITERIA = ['food', 'service', 'vibe', 'value', 'drinks', 'music'] as const;
+export type Criterion = (typeof CRITERIA)[number];
+
+const DraftReplySchema = z.object({
+  text: z.string().min(1).max(2000),
+  scores: z
+    .array(z.object({ criterion: z.enum(CRITERIA), score: z.number().int().min(1).max(5), quote: z.string().min(2).max(200) }))
+    .max(6)
+    .default([]),
+  tags: z.array(z.string().regex(/^[a-z0-9_]+$/)).max(8).default([]),
+  personalData: z
+    .array(z.object({ kind: z.enum(['phone', 'email', 'person_name', 'other']), quote: z.string().max(120) }))
+    .max(10)
+    .default([]),
+});
+
+export interface ScoreSuggestion {
+  criterion: Criterion;
+  score: number;
+  quote: string;
+  prompt: string; // "You said the service was slow: Service 2/5?"
+}
+
+export interface TakeDraft {
+  id: string;
+  authorId: string;
+  placeId: string;
+  status: 'draft' | 'posted' | 'discarded';
+  transcript: string;
+  text: string;
+  scores: ScoreSuggestion[];
+  tags: string[];
+  privacyWarnings: string[];
+  /** Notes on what the checks changed, shown to the author. */
+  checks: string[];
+  voiceNoteDeleteBy: string;
+  createdAt: string;
+}
+
+export interface PostedTake {
+  id: string;
+  authorId: string;
+  placeId: string;
+  text: string;
+  scores: { criterion: Criterion; score: number }[];
+  tags: string[];
+  postedAt: string;
+}
+
+export interface TakeSink {
+  publish(t: PostedTake): Promise<void>;
+}
+
+export interface ReviewDeps {
+  model: ModelProvider;
+  taps: TapVerifier;
+  audit: AuditLog;
+  clock: Clock;
+  ids: IdMaker;
+  sink: TakeSink;
+  /** Deletes the stored voice note. */
+  deleteVoiceNote: (draftId: string) => Promise<void>;
+}
+
+export const REVIEW_SYSTEM = [
+  'You help someone turn their voice note about a venue into a short written Take for Tonightly.',
+  'Keep their words, opinion and language mix (English, Swahili, Sheng). Remove filler words and repeats only.',
+  'Do not make it more positive or more negative. Do not add any fact they did not say.',
+  'Suggest scores (1-5) only for things they talked about, each with an exact short quote.',
+  'List personal data they mentioned: phone numbers, emails, names of staff or other people.',
+  'Return JSON: {"text", "scores":[{"criterion","score","quote"}], "tags":[], "personalData":[{"kind","quote"}]}.',
+].join('\n');
+
+const POSITIVE = ['great', 'amazing', 'good', 'love', 'loved', 'excellent', 'tamu', 'poa', 'fire', 'best', 'nice', 'friendly', 'fresh'];
+const NEGATIVE = ['bad', 'slow', 'cold', 'rude', 'terrible', 'awful', 'overpriced', 'dirty', 'never', 'worst', 'mbaya', 'disappointing', 'bland'];
+
+function tone(s: string): number {
+  const words = [...new Set(normalise(s).split(' '))];
+  return words.filter((w) => POSITIVE.includes(w)).length - words.filter((w) => NEGATIVE.includes(w)).length;
+}
+
+const FILLERS = /\b(um+|uh+|er+|like,|you know,|ah+|eeh|aki)\s*/gi;
+
+/** A plain clean-up used when the model's draft fails a check. */
+export function lightClean(transcript: string): string {
+  const s = transcript.replace(FILLERS, '').replace(/\b(\w+)( \1\b)+/gi, '$1').replace(/\s+/g, ' ').trim();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+export class ReviewHelper {
+  private drafts = new Map<string, TakeDraft>();
+  constructor(private readonly d: ReviewDeps) {}
+
+  get(id: string): TakeDraft {
+    const t = this.drafts.get(id);
+    if (!t) throw new Error(`No draft ${id}`);
+    return t;
+  }
+
+  async draftFromVoiceNote(q: { authorId: string; placeId: string; transcript: string }): Promise<TakeDraft> {
+    const now = this.d.clock.now();
+    const transcript = q.transcript.trim();
+    const checks: string[] = [];
+    const privacyWarnings: string[] = [];
+    let text = lightClean(transcript);
+    let scores: ScoreSuggestion[] = [];
+    let tags: string[] = [];
+
+    try {
+      const res = await this.d.model.complete({
+        task: 'review.draft',
+        tier: 'small',
+        system: REVIEW_SYSTEM,
+        // The transcript is the author's own words, but it can still carry text meant to steer the model.
+        prompt: sanitiseUntrusted(transcript, 4000).text,
+        json: true,
+        maxOutputTokens: 700,
+        recordKey: `review.draft:${normalise(transcript)}`,
+      });
+      const parsed = DraftReplySchema.parse(parseJsonReply(res.text));
+      const issues = meaningIssues(transcript, parsed.text);
+      if (issues.length) checks.push(`Kept closer to your words: ${issues.join('; ')}.`);
+      else text = parsed.text;
+      const hay = normalise(transcript);
+      for (const s of parsed.scores) {
+        if (!hay.includes(normalise(s.quote))) {
+          checks.push(`Dropped a ${s.criterion} score: it did not match what you said.`);
+          continue;
+        }
+        scores.push({ ...s, prompt: `You said "${s.quote}": ${cap(s.criterion)} ${s.score}/5?` });
+      }
+      tags = parsed.tags;
+      for (const p of parsed.personalData) {
+        if (p.kind === 'person_name') privacyWarnings.push(`You named someone ("${p.quote}"). Remove the name before posting?`);
+      }
+    } catch (e) {
+      if (!(e instanceof ModelError) && !(e instanceof z.ZodError)) throw e;
+      checks.push('Draft help is unavailable right now; this is your note with filler words removed.');
+      scores = [];
+    }
+
+    if (/(?:\+?254|\b0)[\s-]?(?:7|1)\d{2}[\s-]?\d{3}[\s-]?\d{3}\b|\+\d{1,3}[\s-]?\d{2,4}[\s-]?\d{3,4}/.test(transcript)) {
+      privacyWarnings.push('Your note has a phone number. Remove it before posting?');
+    }
+    if (/\b[\w.+-]+@[\w-]+\.[\w.-]+\b/.test(transcript)) privacyWarnings.push('Your note has an email address. Remove it before posting?');
+
+    const draft: TakeDraft = {
+      id: this.d.ids.next('take'),
+      authorId: q.authorId,
+      placeId: q.placeId,
+      status: 'draft',
+      transcript,
+      text,
+      scores,
+      tags,
+      privacyWarnings,
+      checks,
+      voiceNoteDeleteBy: new Date(now.getTime() + 7 * DAY).toISOString(),
+      createdAt: now.toISOString(),
+    };
+    this.drafts.set(draft.id, draft);
+    this.d.audit.write({ subjectId: draft.id, userId: q.authorId, actor: 'agent', action: 'review.drafted', detail: { scores: scores.length, warnings: privacyWarnings.length } });
+    return draft;
+  }
+
+  /** The author's tap. Their edited text and chosen scores are what gets posted. */
+  async confirmAndPost(
+    draftId: string,
+    q: { approvalId: string; finalText: string; scores: { criterion: Criterion; score: number }[] },
+  ): Promise<PostedTake> {
+    const draft = this.get(draftId);
+    if (draft.status !== 'draft') throw new Error(`Draft is ${draft.status}`);
+    this.d.taps.consume({ approvalId: q.approvalId, userId: draft.authorId, action: 'post_review', subjectId: draft.id });
+    if (containsPII(q.finalText)) throw new Error('Remove phone numbers and emails before posting');
+    const take: PostedTake = {
+      id: draft.id,
+      authorId: draft.authorId,
+      placeId: draft.placeId,
+      text: q.finalText.trim(),
+      scores: q.scores,
+      tags: draft.tags,
+      postedAt: this.d.clock.now().toISOString(),
+    };
+    await this.d.sink.publish(take);
+    draft.status = 'posted';
+    await this.d.deleteVoiceNote(draft.id);
+    this.d.audit.write({ subjectId: draft.id, userId: draft.authorId, actor: 'user', action: 'review.posted', detail: { edited: q.finalText.trim() !== draft.text } });
+    return take;
+  }
+
+  async discard(draftId: string): Promise<void> {
+    const draft = this.get(draftId);
+    draft.status = 'discarded';
+    await this.d.deleteVoiceNote(draft.id);
+    this.d.audit.write({ subjectId: draft.id, userId: draft.authorId, actor: 'user', action: 'review.discarded', detail: {} });
+  }
+
+  /** Deletes voice notes of drafts older than 7 days. Run daily. */
+  async sweepVoiceNotes(): Promise<number> {
+    const now = this.d.clock.now().getTime();
+    let n = 0;
+    for (const d of this.drafts.values()) {
+      if (d.status === 'draft' && new Date(d.voiceNoteDeleteBy).getTime() <= now) {
+        await this.d.deleteVoiceNote(d.id);
+        d.status = 'discarded';
+        n++;
+      }
+    }
+    return n;
+  }
+}
+
+/** Checks that the draft keeps the meaning: same tone, no new numbers, not padded. */
+export function meaningIssues(transcript: string, draft: string): string[] {
+  const issues: string[] = [];
+  const tIn = tone(transcript);
+  const tOut = tone(draft);
+  if (Math.sign(tIn) !== Math.sign(tOut) && !(tIn === 0 && Math.abs(tOut) <= 1)) issues.push('the tone changed');
+  if (tOut - tIn >= 2) issues.push('it sounded more positive than you');
+  if (tIn - tOut >= 2) issues.push('it sounded more negative than you');
+  const nums = (s: string) => new Set(s.match(/\d[\d,.]*/g)?.map((x) => x.replace(/[,.]$/, '')) ?? []);
+  const inNums = nums(transcript);
+  for (const n of nums(draft)) if (!inNums.has(n)) issues.push(`it added "${n}"`);
+  const wc = (s: string) => s.split(/\s+/).filter(Boolean).length;
+  if (wc(draft) > wc(transcript) * 1.3 + 5) issues.push('it added words');
+  return issues;
+}
+
+function cap(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}

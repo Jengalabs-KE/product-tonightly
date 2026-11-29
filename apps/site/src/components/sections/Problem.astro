@@ -1,0 +1,96 @@
+---
+import Icon from '../Icon.astro';
+// A made-up group chat. Names are invented.
+const chat = [
+  { who: 'Wanjiru', text: 'Anyone free tonight?', me: false, c: 1 },
+  { who: 'Brian', text: "I'm in. Where though", me: false, c: 2 },
+  { who: 'Me', text: 'Anywhere is fine', me: true },
+  { who: 'Kamau', text: 'You choose 😅', me: false, c: 3 },
+  { who: 'Aisha', text: 'Not the same place as last week', me: false, c: 4 },
+  { who: 'Brian', text: 'Is that rooftop thing tonight or Saturday?', me: false, c: 2 },
+];
+const pains = [
+  { icon: 'chats-circle', title: 'The group stalls.', text: 'Nobody wants to pick, because whoever picks gets the blame if the night is a flop.' },
+  { icon: 'squares-four', title: "What's on is everywhere.", text: "Flyers on Instagram, events in promoters' WhatsApp groups, menus nowhere. Half of it is out of date." },
+  { icon: 'phone-call', title: 'Someone has to sort it.', text: 'Call the venue, chase a reply, tell everyone, then split the bill over ten M-Pesa messages.' },
+];
+---
+<section class="section" aria-labelledby="problem-title">
+  <div class="container grid">
+    <div>
+      <div class="section-head">
+        <p class="overline">The problem</p>
+        <h2 id="problem-title" class="display">Friday, 5pm. "What are we doing tonight?"</h2>
+        <p class="lead">Twenty messages later, nobody has decided, and the loudest friend picks anyway.</p>
+      </div>
+      <ul class="pains">
+        {pains.map((p) => (
+          <li>
+            <span class="icon-tile"><Icon name={p.icon} /></span>
+            <div>
+              <h3 class="title-3">{p.title}</h3>
+              <p class="muted">{p.text}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+
+    <figure class="chat" role="img" aria-label="Example group chat: six messages of 'anywhere is fine' and 'you choose', and still no plan.">
+      <div class="chat-head" aria-hidden="true">
+        <span class="chat-avatar"></span>
+        <span><b>Friday crew</b><span class="members">Wanjiru, Brian, Kamau, Aisha, you</span></span>
+      </div>
+      <ol class="msgs" aria-hidden="true">
+        {chat.map((m) => (
+          <li class:list={['msg', { me: m.me }]}>
+            {!m.me && <span class={`who c${m.c}`}>{m.who}</span>}
+            {m.text}
+          </li>
+        ))}
+        <li class="typing"><span></span><span></span><span></span></li>
+      </ol>
+      <div class="stall" aria-hidden="true">20 messages. 0 plans.</div>
+    </figure>
+  </div>
+</section>
+
+<style>
+  .grid { display: grid; gap: 48px; align-items: center; }
+  @media (min-width: 960px) { .grid { grid-template-columns: 1.15fr 1fr; gap: 72px; } }
+  .pains { list-style: none; display: grid; gap: 26px; }
+  .pains li { display: grid; grid-template-columns: 48px 1fr; gap: 18px; align-items: start; }
+  .pains h3 { margin: 2px 0 4px; }
+
+  .chat {
+    margin: 0; border-radius: 28px; padding: 18px; position: relative;
+    background: #ECE5DD; color: #221C2B; max-width: 420px; justify-self: center; width: 100%;
+    box-shadow: var(--shadow-lg);
+  }
+  @media (prefers-color-scheme: dark) { .chat { background: #2B2733; color: var(--c-grey-50); } }
+  .chat-head { display: flex; gap: 12px; align-items: center; padding: 4px 6px 14px; border-bottom: 1px solid rgba(34, 28, 43, 0.1); margin-bottom: 14px; }
+  .chat-head > span:last-child { display: grid; font-size: 0.875rem; }
+  .members { color: #4A4454; }
+  @media (prefers-color-scheme: dark) { .members { color: var(--c-grey-300); } }
+  .chat-avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--grad-night); flex: none; }
+  .msgs { list-style: none; display: grid; gap: 8px; }
+  .msg {
+    max-width: 82%; padding: 8px 12px 9px; border-radius: 4px 16px 16px 16px; background: #FFFFFF;
+    font-size: 0.9375rem; line-height: 1.35; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.06);
+  }
+  .msg.me { justify-self: end; background: #E9E3FF; border-radius: 16px 4px 16px 16px; }
+  @media (prefers-color-scheme: dark) { .msg { background: #3A3644; } .msg.me { background: #3A2F5C; } }
+  .who { display: block; font-size: 0.75rem; font-weight: 700; margin-bottom: 1px; }
+  .c1 { color: #C8245F; } .c2 { color: #5B2EDB; } .c3 { color: #0E7A50; } .c4 { color: #B2490F; }
+  @media (prefers-color-scheme: dark) { .c1 { color: #FF7AA8; } .c2 { color: #B9A8FF; } .c3 { color: #3DD68C; } .c4 { color: #FFB54F; } }
+  .typing { display: inline-flex; gap: 4px; padding: 12px 14px; background: #FFFFFF; border-radius: 16px; width: fit-content; }
+  @media (prefers-color-scheme: dark) { .typing { background: #3A3644; } }
+  .typing span { width: 7px; height: 7px; border-radius: 50%; background: #A9A3B2; animation: blink 1.2s infinite both; }
+  .typing span:nth-child(2) { animation-delay: 0.2s; } .typing span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: 0.3; } 40% { opacity: 1; } }
+  .stall {
+    position: absolute; right: -10px; top: -18px; rotate: 4deg;
+    background: var(--c-flare); color: var(--c-ink); font-weight: 800; font-family: var(--font-display);
+    padding: 10px 16px; border-radius: 14px; font-size: 1.125rem; box-shadow: var(--shadow-md);
+  }
+</style>

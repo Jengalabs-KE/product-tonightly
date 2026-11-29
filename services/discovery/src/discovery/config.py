@@ -1,0 +1,109 @@
+"""City and source settings, read from `config/cities/<city>.toml`."""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from .models import SourceType
+
+PACKAGE_ROOT = Path(__file__).resolve().parents[2]
+CONFIG_DIR = PACKAGE_ROOT / "config"
+
+
+@dataclass
+class SourceConfig:
+    id: str
+    adapter: str
+    source_type: SourceType
+    licence: str
+    risk_tier: str = "low"
+    # Ops sets this once the first 20 items from a source have been checked by a
+    # person (docs/product/16: "a new source the first 20 times" goes to a human).
+    onboarded: bool = False
+    enabled: bool = True
+    options: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class Rules:
+    publish_at: float = 0.90
+    queue_at: float = 0.60
+    hold_days: int = 7
+    spot_check_share: float = 0.05
+    new_source_checks: int = 20
+    paid_business_threshold: float = 10_000.0  # KES; paid registration above this goes to a human
+    partnership_words: list[str] = field(default_factory=list)
+
+
+@dataclass
+class CityConfig:
+    id: str
+    name: str
+    country: str
+    timezone: str
+    currency: str
+    bbox: tuple[float, float, float, float]  # south, west, north, east
+    vendor_review_text: bool = False
+    areas: list[str] = field(default_factory=list)
+    sources: list[SourceConfig] = field(default_factory=list)
+    rules: Rules = field(default_factory=Rules)
+
+    @property
+    def tz(self) -> ZoneInfo:
+        return ZoneInfo(self.timezone)
+
+    def in_bbox(self, lat: float | None, lng: float | None) -> bool:
+        if lat is None or lng is None:
+            return True  # unknown location is not proof it is elsewhere
+        s, w, n, e = self.bbox
+        return s <= lat <= n and w <= lng <= e
+
+    def source(self, source_id: str) -> SourceConfig | None:
+        return next((s for s in self.sources if s.id == source_id), None)
+
+    def select(self, name: str) -> list[SourceConfig]:
+        """Sources matching an adapter name, a source id, or 'all'."""
+        enabled = [s for s in self.sources if s.enabled]
+        if name == "all":
+            return enabled
+        return [s for s in enabled if s.adapter == name or s.id == name]
+
+
+def load_city(city: str, config_dir: Path | None = None) -> CityConfig:
+    path = (config_dir or CONFIG_DIR) / "cities" / f"{city}.toml"
+    if not path.exists():
+        raise FileNotFoundError(f"no city config at {path}")
+    data = tomllib.loads(path.read_text())
+    c = data["city"]
+    sources = []
+    for s in data.get("sources", []):
+        known = {"id", "adapter", "source_type", "licence", "risk_tier", "onboarded", "enabled"}
+        sources.append(
+            SourceConfig(
+                id=s["id"],
+                adapter=s["adapter"],
+                source_type=SourceType(s["source_type"]),
+                licence=s["licence"],
+                risk_tier=s.get("risk_tier", "low"),
+                onboarded=bool(s.get("onboarded", False)),
+                enabled=bool(s.get("enabled", True)),
+                options={k: v for k, v in s.items() if k not in known},
+            )
+        )
+    rules = Rules(**data.get("rules", {}))
+    return CityConfig(
+        id=c["id"],
+        name=c["name"],
+        country=c["country"],
+        timezone=c["timezone"],
+        currency=c["currency"],
+        bbox=tuple(c["bbox"]),
+        vendor_review_text=bool(c.get("vendor_review_text", False)),
+        areas=list(c.get("areas", [])),
+        sources=sources,
+        rules=rules,
+    )

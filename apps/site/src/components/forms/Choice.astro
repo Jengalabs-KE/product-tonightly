@@ -1,0 +1,19 @@
+---
+// Radio buttons drawn as pills, inside a fieldset so screen readers hear the question.
+import type { Option } from '../../lib/forms/schema.ts';
+interface Props { name: string; legend: string; options: Option[]; required?: boolean; form: string }
+const { name, legend, options, required = false, form } = Astro.props;
+const id = `${form}-${name}`;
+---
+<fieldset class="field choice" data-field={name} aria-describedby={`${id}-error`}>
+  <legend>{legend}</legend>
+  <div class="pills">
+    {options.map((o, i) => (
+      <label class="pill-choice">
+        <input type="radio" name={name} value={o.value} required={required && i === 0} />
+        <span>{o.label}</span>
+      </label>
+    ))}
+  </div>
+  <p class="error" id={`${id}-error`} hidden></p>
+</fieldset>

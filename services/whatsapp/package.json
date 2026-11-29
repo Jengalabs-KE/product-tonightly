@@ -1,0 +1,24 @@
+{
+  "name": "@tonightly/whatsapp-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tonightly WhatsApp gateway: a narrow business service for plans, votes, bookings and forwarded posters on the WhatsApp Business Cloud API.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "sim": "tsx src/cli/simulate.ts",
+    "serve": "tsx src/cli/serve.ts",
+    "fixtures:sign": "tsx scripts/sign-fixtures.ts",
+    "templates:print": "tsx scripts/print-templates.ts",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2"
+  }
+}

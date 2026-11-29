@@ -1,0 +1,11 @@
+{
+  "status": 200,
+  "body": {
+    "ResponseCode": "0",
+    "ResponseDescription": "The service request has been accepted successsfully",
+    "MerchantRequestID": "29115-34620561-1",
+    "CheckoutRequestID": "ws_CO_29112026203001234567",
+    "ResultCode": "1032",
+    "ResultDesc": "Request cancelled by user"
+  }
+}

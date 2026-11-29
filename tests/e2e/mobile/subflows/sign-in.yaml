@@ -1,0 +1,17 @@
+# Sign in a fixture person by fake phone number.
+# The code comes from the fake SMS provider through the API's test-only hook
+# (assumption: B09 exposes GET /__test/sms/last-code in test mode only).
+appId: ke.tonightly.app.dev
+---
+- tapOn: "Sign in"
+- tapOn:
+    id: "phone-input"
+- inputText: ${PHONE}
+- tapOn: "Send code"
+- runScript:
+    file: ../scripts/last-code.js
+    env:
+      PHONE: ${PHONE}
+- tapOn:
+    id: "code-input"
+- inputText: ${output.code}

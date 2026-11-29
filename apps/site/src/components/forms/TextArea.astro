@@ -1,0 +1,12 @@
+---
+interface Props { name: string; label: string; required?: boolean; hint?: string; maxlength?: number; form: string; rows?: number }
+const { name, label, required = false, hint, maxlength, form, rows = 4 } = Astro.props;
+const id = `${form}-${name}`;
+const describedBy = [hint && `${id}-hint`, `${id}-error`].filter(Boolean).join(' ');
+---
+<div class="field" data-field={name}>
+  <label for={id}>{label}{!required && <span class="opt"> (optional)</span>}</label>
+  {hint && <p class="hint" id={`${id}-hint`}>{hint}</p>}
+  <textarea id={id} name={name} required={required} maxlength={maxlength} rows={rows} aria-describedby={describedBy}></textarea>
+  <p class="error" id={`${id}-error`} hidden></p>
+</div>

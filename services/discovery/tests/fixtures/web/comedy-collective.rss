@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:ev="http://purl.org/rss/1.0/modules/event/">
+<channel><title>Nairobi Comedy Collective (fixture)</title><link>https://comedy.example</link>
+<item><title>Stand-up Comedy Night: New Voices</title><link>https://comedy.example/shows/new-voices</link>
+<guid>https://comedy.example/shows/new-voices</guid><description>Five new comics. Tickets KES 1,000. Pay via M-Pesa Paybill 400200.</description>
+<ev:startdate>2026-12-05T19:30:00+03:00</ev:startdate><ev:enddate>2026-12-05T22:00:00+03:00</ev:enddate>
+<ev:location>The Laugh Room, Kilimani, Nairobi</ev:location><ev:organizer>Nairobi Comedy Collective</ev:organizer></item>
+<item><title>Comedy writing workshop (date to be announced)</title><link>https://comedy.example/workshops</link>
+<guid>https://comedy.example/workshops</guid><description>Sign up to hear when.</description></item>
+</channel></rss>

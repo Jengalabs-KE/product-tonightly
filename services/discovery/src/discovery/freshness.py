@@ -1,0 +1,228 @@
+"""Freshness: re-check jobs for cancelled, sold out, moved and closed.
+
+Schedule (docs/product/16, "Cancelled, moved and sold out"):
+- events: daily in the next 7 days, every 3 hours on the day, hourly in the
+  6 hours before start; weekly further out; business events also 14 and 3 days
+  before; every weekend event once more on Thursday and Friday afternoon;
+- places: weekly for busy venues, monthly for the rest (docs/product/08);
+  dated claims ("opens 5 Dec") 48 hours before the date.
+Stale rule: an event in the next 3 days not re-checked for 48 hours shows
+"Not re-checked yet".
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from datetime import datetime, time, timedelta
+
+from .adapters.jsonld import EVENT_STATUS, extract_jsonld, types_of
+from .fetch import Fetcher, FetchError, SourceBlocked
+from .models import ChangeType, Decision, Event, EventStatus, Item, Place, PlaceStatus
+from .optout import OptOutList
+from .scoring import Verdict
+from .store import Store
+from .taxonomy import EVENT_TYPES
+
+BUSY_VENUE_REVIEWS = 200  # stands in for "top 2,000 venues" until we have our own usage data
+
+
+def next_check_at(item: Item, now: datetime) -> datetime:
+    if isinstance(item, Event):
+        if item.start is None:
+            return now + timedelta(days=1)
+        until = item.start - now
+        if until <= timedelta(hours=6):
+            nxt = now + timedelta(hours=1)
+        elif until <= timedelta(hours=24) or item.start.date() == now.date():
+            nxt = now + timedelta(hours=3)
+        elif until <= timedelta(days=7):
+            nxt = now + timedelta(days=1)
+        else:
+            nxt = now + timedelta(days=7)
+        if item.category == "business":
+            for before in (timedelta(days=14), timedelta(days=3)):
+                mark = item.start - before
+                if now < mark < nxt:
+                    nxt = mark
+        return nxt
+    if item.change_date and item.change_type in (ChangeType.OPENING_SOON, ChangeType.POP_UP, ChangeType.OPENING):
+        mark = item.change_date - timedelta(hours=48)
+        if mark > now:
+            return min(mark, now + timedelta(days=7))
+    busy = (item.review_count or 0) >= BUSY_VENUE_REVIEWS
+    return now + timedelta(days=7 if busy else 30)
+
+
+def weekend_prewarm_due(item: Item, now: datetime) -> bool:
+    """Thursday and Friday afternoon: re-check every weekend event once."""
+    if not isinstance(item, Event) or item.start is None:
+        return False
+    if now.weekday() not in (3, 4) or now.hour < 12:
+        return False
+    start = item.start.astimezone(now.tzinfo)
+    if start.weekday() not in (5, 6) or start - now > timedelta(days=3) or start < now:
+        return False
+    noon = datetime.combine(now.date(), time(12), tzinfo=now.tzinfo)
+    return item.last_checked is None or item.last_checked < noon
+
+
+def is_stale(item: Item, now: datetime) -> bool:
+    if not isinstance(item, Event) or item.start is None:
+        return False
+    if not (now <= item.start <= now + timedelta(days=3)):
+        return False
+    return item.last_checked is None or now - item.last_checked > timedelta(hours=48)
+
+
+# ---------------------------------------------------------------- detection
+
+_TAGS = re.compile(r"<script.*?</script>|<style.*?</style>|<[^>]+>", re.S | re.I)
+EVENT_SIGNALS = [
+    (re.compile(r"\bsold[- ]out\b", re.I), EventStatus.SOLD_OUT),
+    (re.compile(r"\b(?:event|show|this|has been|is|now)\s+(?:cancel+ed)\b|\bcancel+ed\b(?!\s+(?:policy|orders?|tickets? will))", re.I), EventStatus.CANCELLED),
+    (re.compile(r"\bpostponed\b", re.I), EventStatus.POSTPONED),
+    (re.compile(r"\b(?:moved to|new venue|rescheduled|new date)\b", re.I), EventStatus.MOVED),
+]
+PLACE_SIGNALS = [
+    (re.compile(r"\bpermanently closed\b|\bclosed for good\b|\bwe have closed\b", re.I), PlaceStatus.CLOSED),
+    (re.compile(r"\btemporarily closed\b|\bclosed for renovations?\b", re.I), PlaceStatus.TEMPORARILY_CLOSED),
+]
+
+
+def visible_text(html: str) -> str:
+    return " ".join(_TAGS.sub(" ", html).split())
+
+
+def detect_event_status(http_status: int, html: str) -> EventStatus | None:
+    if http_status in (404, 410):
+        return EventStatus.REMOVED
+    for node in extract_jsonld(html):
+        if set(types_of(node)) & EVENT_TYPES:
+            st = EVENT_STATUS.get(str(node.get("eventStatus", "")).rsplit("/", 1)[-1])
+            if st == "cancelled":
+                return EventStatus.CANCELLED
+            if st == "postponed":
+                return EventStatus.POSTPONED
+            if st == "moved":
+                return EventStatus.MOVED
+            offers = node.get("offers")
+            offers = offers if isinstance(offers, list) else [offers] if offers else []
+            avail = [str(o.get("availability", "")).rsplit("/", 1)[-1] for o in offers if isinstance(o, dict)]
+            if avail and all(a in ("SoldOut", "OutOfStock") for a in avail):
+                return EventStatus.SOLD_OUT
+            if st == "scheduled":
+                return EventStatus.SCHEDULED
+    text = visible_text(html)[:20_000]
+    for rx, status in EVENT_SIGNALS:
+        if rx.search(text):
+            return status
+    return EventStatus.SCHEDULED
+
+
+def detect_place_status(http_status: int, html: str) -> PlaceStatus | None:
+    text = visible_text(html)[:20_000]
+    for rx, status in PLACE_SIGNALS:
+        if rx.search(text):
+            return status
+    return None  # a 404 on a venue website is not proof the venue closed
+
+
+# ---------------------------------------------------------------- the job
+
+
+@dataclass
+class RecheckResult:
+    item_id: str
+    title: str
+    url: str | None
+    http_status: int | None
+    before: str
+    after: str
+    action: str  # unchanged, sold_out, cancelled, queued, error, skipped
+
+
+def recheck_url(item: Item) -> str | None:
+    if isinstance(item, Event):
+        if item.ticket_url and item.ticket_url.startswith("http"):
+            return item.ticket_url
+        pages = [s.url for s in item.sources if s.url.startswith("http") and not s.url.endswith((".ics", ".rss", ".xml"))]
+        return pages[0] if pages else None
+    return item.website if item.website and item.website.startswith("http") else None
+
+
+def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: datetime, dry_run: bool = False) -> list[RecheckResult]:
+    due = {i.id: i for i in store.due_for_recheck(now)}
+    for it in store.items(["live", "pending"]):
+        if it.id not in due and weekend_prewarm_due(it, now):
+            due[it.id] = it
+    results: list[RecheckResult] = []
+    for item in due.values():
+        url = recheck_url(item)
+        before = str(item.status)
+        if url is None:
+            results.append(RecheckResult(item.id, item.display_name, None, None, before, before, "skipped"))
+            if not dry_run:
+                store.update_item(item, now, next_check_at=next_check_at(item, now), stale=int(is_stale(item, now)))
+            continue
+        if optout.url_blocked(url):
+            results.append(RecheckResult(item.id, item.display_name, url, None, before, before, "skipped"))
+            continue
+        try:
+            resp = fetcher.get(url)
+            status_code, html = resp.status, resp.text
+        except SourceBlocked as e:
+            results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
+            continue
+        except FetchError as e:
+            m = re.search(r"HTTP (\d{3})", str(e))
+            if not m:
+                results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
+                continue
+            status_code, html = int(m.group(1)), ""
+        detected = detect_event_status(status_code, html) if isinstance(item, Event) else detect_place_status(status_code, html)
+        after = str(detected) if detected else before
+        action = "unchanged"
+        cols: dict = {}
+        if isinstance(item, Event) and detected and detected != item.status:
+            if detected == EventStatus.CANCELLED:
+                action = "cancelled"  # hide from feeds, keep the page 7 days, tell people who saved it
+                cols["page_until"] = now + timedelta(days=7)
+            elif detected == EventStatus.SOLD_OUT:
+                action = "sold_out"  # "Sold out (checked 2h ago)"
+            elif detected == EventStatus.SCHEDULED:
+                if item.status == EventStatus.SOLD_OUT:
+                    action = "back_on_sale"
+                else:
+                    # It was cancelled, moved or postponed and the page now looks normal again.
+                    # A person confirms before it returns to the feeds; the page timer stops.
+                    action = "queued"
+                    cols["page_until"] = None
+            else:
+                action = "queued"  # moved, postponed or removed: a person checks
+            item.status = detected
+        elif isinstance(item, Place) and detected and detected != item.status:
+            action = "queued"  # closures always go to a person; never auto-close a venue
+            after = f"{before} (reported {detected})"
+        item.last_checked = now
+        results.append(RecheckResult(item.id, item.display_name, url, status_code, before, after, action))
+        if dry_run:
+            continue
+        cols.update(next_check_at=next_check_at(item, now), stale=0)
+        if isinstance(item, Event) and str(item.status) != before:
+            cols.update(checked_status=str(item.status), checked_at=now)
+        if action == "queued":
+            cols.update(visibility="pending", decision="queue", human_resolved=0)
+        store.update_item(item, now, **cols)
+        store.record_recheck(item.id, now, url, status_code, after, action not in ("unchanged",))
+        store.history(item.id, now, "recheck", {"url": url, "http_status": status_code, "before": before, "after": after, "action": action})
+        if action == "queued":
+            store.enqueue(item, Verdict(Decision.QUEUE, 0.0, {}, {}, [f"re-check: {after}"]), now)
+        store.db.commit()
+    if not dry_run:
+        store.sweep(now)
+        # Stale stamps for everything live, re-checked or not.
+        for it in store.items(["live"]):
+            store.db.execute("update discovery_items set stale=? where id=?", (int(is_stale(it, now)), it.id))
+        store.db.commit()
+    return results

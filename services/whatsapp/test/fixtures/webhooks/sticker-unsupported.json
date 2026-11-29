@@ -1,0 +1,41 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "200000000000002",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "15550100000",
+              "phone_number_id": "100000000000001"
+            },
+            "contacts": [
+              {
+                "wa_id": "15550100001",
+                "profile": {
+                  "name": "Amani Test"
+                }
+              }
+            ],
+            "messages": [
+              {
+                "from": "15550100001",
+                "id": "wamid.IN010",
+                "timestamp": "1796375110",
+                "type": "sticker",
+                "sticker": {
+                  "id": "900000000000002",
+                  "mime_type": "image/webp",
+                  "animated": false
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

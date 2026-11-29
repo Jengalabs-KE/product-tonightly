@@ -1,0 +1,48 @@
+{
+ "known_venues": [
+  {
+   "id": "plc_fx_mtaa",
+   "name": "Mtaa Social Rooftop",
+   "lat": -1.26502,
+   "lng": 36.80451,
+   "verified": true
+  },
+  {
+   "id": "plc_fx_jiko",
+   "name": "Jiko Collective Kitchen",
+   "lat": -1.29203,
+   "lng": 36.78598,
+   "verified": true
+  },
+  {
+   "id": "plc_fx_ngoma",
+   "name": "Ngoma Lounge",
+   "lat": -1.285,
+   "lng": 36.822,
+   "verified": true
+  },
+  {
+   "id": "plc_fx_kilele",
+   "name": "Kilele Hub",
+   "lat": -1.2633,
+   "lng": 36.803,
+   "verified": true
+  },
+  {
+   "id": "plc_fx_sarit",
+   "name": "Sarit Expo Centre",
+   "lat": -1.26,
+   "lng": 36.802,
+   "verified": false
+  }
+ ],
+ "source_checks": {
+  "luma:nairobi": 64,
+  "ical:venues": 31,
+  "rss:organisers": 25,
+  "jsonld:seeds": 40,
+  "vendor:apify": 500,
+  "submissions:form": 120,
+  "poster:inbox": 3
+ }
+}

@@ -1,0 +1,9 @@
+# Seed pages for the JSON-LD adapter (fixtures). One public URL per line.
+https://tickets.example-ke.test/e/amapiano-rooftop
+https://tickets.example-ke.test/e/ea-fintech-summit
+https://tickets.example-ke.test/e/acoustic-ngoma
+https://tickets.example-ke.test/account/private-list   # robots.txt disallows /account/
+https://jiko.example/
+https://jiko.example/about
+https://guarded.example/events                       # serves a bot check: source must stop
+https://optedout.example/events                      # on the opt-out list: never fetched

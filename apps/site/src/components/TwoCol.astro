@@ -1,0 +1,24 @@
+---
+// Info on the left, a form on the right. Stacks on phones with the form second.
+---
+<section class="section two-col-section">
+  <div class="container two-col">
+    <div class="info"><slot name="info" /></div>
+    <div class="form-col"><slot /></div>
+  </div>
+</section>
+
+<style>
+  .two-col-section { padding-top: clamp(40px, 6vw, 72px); }
+  .two-col { display: grid; gap: 40px; align-items: start; }
+  @media (min-width: 960px) { .two-col { grid-template-columns: 0.9fr 1.1fr; gap: 64px; } .form-col { position: relative; } }
+  .info { display: grid; gap: 28px; align-content: start; }
+  .info :global(h2) { font-family: var(--font-display); font-size: 1.5rem; line-height: 1.2; letter-spacing: -0.015em; margin-bottom: 12px; }
+  .info :global(ol.steps-small) { list-style: none; counter-reset: s; display: grid; gap: 14px; }
+  .info :global(ol.steps-small li) { counter-increment: s; display: grid; grid-template-columns: 32px 1fr; gap: 12px; color: var(--text-2); }
+  .info :global(ol.steps-small li::before) {
+    content: counter(s); width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--primary-soft); color: var(--primary); font-weight: 800; font-family: var(--font-display);
+  }
+  .info :global(.promise-note) { padding: 18px 20px; border-radius: var(--radius-lg); background: var(--primary-soft); color: var(--text); }
+</style>

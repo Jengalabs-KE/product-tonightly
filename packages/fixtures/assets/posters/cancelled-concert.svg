@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up poster for Tonightly tests. Every name, place and number on it is invented. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="0 0 800 1000">
+  <rect width="800" height="1000" fill="#263238"/>
+  <rect x="30" y="30" width="740" height="940" fill="none" stroke="#eceff1" stroke-width="4" opacity="0.5"/>
+  <text x="400" y="220" font-family="Arial, Helvetica, sans-serif" font-size="60" font-weight="800" fill="#eceff1" text-anchor="middle">Savanna Sounds</text>
+  <text x="400" y="326" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="400" fill="#eceff1" text-anchor="middle">The Marula Strings · Hornbill Horns</text>
+  <text x="400" y="400" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="400" fill="#eceff1" text-anchor="middle">Sat 20 Feb 2027 · 4pm</text>
+  <text x="400" y="476" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="400" fill="#eceff1" text-anchor="middle">Kijani Grounds, Karen</text>
+  <text x="400" y="552" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="400" fill="#eceff1" text-anchor="middle">From KES 2,000</text>
+  <text x="400" y="626" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#eceff1" text-anchor="middle">Red Earth Events (fixture)</text>
+  <g transform="rotate(-18 400 500)"><rect x="120" y="430" width="560" height="140" fill="none" stroke="#e53935" stroke-width="10"/><text x="400" y="530" font-family="Arial, Helvetica, sans-serif" font-size="96" font-weight="800" fill="#e53935" text-anchor="middle">CANCELLED</text></g>
+</svg>

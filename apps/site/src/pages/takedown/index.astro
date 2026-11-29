@@ -1,0 +1,51 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import TwoCol from '../../components/TwoCol.astro';
+import Icon from '../../components/Icon.astro';
+import FormShell from '../../components/forms/FormShell.astro';
+import Field from '../../components/forms/Field.astro';
+import Select from '../../components/forms/Select.astro';
+import Check from '../../components/forms/Check.astro';
+import TextArea from '../../components/forms/TextArea.astro';
+import { TAKEDOWN_RELATIONS, TAKEDOWN_TYPES } from '../../lib/forms/schema.ts';
+---
+<Base title="Remove or fix a listing on Tonightly" description="If a listing, event, photo or text on Tonightly is yours or about you, tell us. We act on it within 24 hours.">
+  <PageIntro
+    overline="Removals and corrections"
+    title="Remove or fix a listing."
+    lead="If a listing, event, photo or text on Tonightly is yours or about you, tell us. We act on it within 24 hours."
+  />
+  <TwoCol>
+    <Fragment slot="info">
+      <div>
+        <h2>What we do</h2>
+        <ul class="check-list">
+          <li><Icon name="check-circle" /><span>Within 24 hours we remove or correct it, or tell you why we can't.</span></li>
+          <li><Icon name="check-circle" /><span>If you ask us to stop reading your page or account, we stop for good.</span></li>
+          <li><Icon name="check-circle" /><span>We may ask you to show it's yours, for example with a message from the venue's official account.</span></li>
+          <li><Icon name="check-circle" /><span>We don't remove honest reviews just because a venue disagrees with them.</span></li>
+        </ul>
+      </div>
+      <p class="promise-note">
+        <b>Leaving the waitlist?</b> Choose "Remove my waitlist details" and use the same phone number or email you signed up with.
+      </p>
+    </Fragment>
+
+    <FormShell kind="takedown" submit="Send my request">
+      <Field form="td" name="subject" label="What is it about?" required maxlength={300} hint="The venue, event, photo or text, as it appears on Tonightly." />
+      <Field form="td" name="link" label="Link to it on Tonightly" type="url" inputmode="url" maxlength={500} placeholder="https://" />
+      <Select form="td" name="request_type" label="What should we do?" options={TAKEDOWN_TYPES} required />
+      <Select form="td" name="relation" label="How are you connected to it?" options={TAKEDOWN_RELATIONS} required />
+      <TextArea form="td" name="details" label="Anything else we should know" maxlength={1000} />
+      <Field form="td" name="contact" label="Your phone or email" required maxlength={254} autocomplete="tel" placeholder="0712 345 678 or you@example.com" hint="So we can tell you what we did." />
+      <Check form="td" name="consent" required>Use these details to handle my request and reply to me. <a href="/privacy/">Privacy</a>.</Check>
+      <Fragment slot="success">
+        <div class="success-moon" aria-hidden="true"></div>
+        <h3 tabindex="-1">Got it.</h3>
+        <p>We'll act on this within 24 hours and tell you what we did.</p>
+        <a class="btn btn-outline" href="/">Back to Tonightly</a>
+      </Fragment>
+    </FormShell>
+  </TwoCol>
+</Base>

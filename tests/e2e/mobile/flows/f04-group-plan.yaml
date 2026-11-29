@@ -1,0 +1,32 @@
+# F-4: see tests/e2e/flows.ts for the steps and the workstreams this waits for.
+# Fixture: person:amani, plan:voting-friday-tonight. Phone numbers are from the fake range (+254 000).
+# Pending: screen text and ids are from docs/product/11 and will change with B12 to B17.
+appId: ke.tonightly.app.dev
+name: "F-4 group plan"
+tags:
+  - pending
+  - F-4
+env:
+  PHONE: "+254000100001"
+---
+- launchApp
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      PHONE: ${PHONE}
+- tapOn: "Plan"
+- tapOn: "New plan"
+- tapOn: "Dinner"
+- tapOn: "Invite"
+- tapOn: "Friday Crew"
+- tapOn: "Share on WhatsApp"
+- back
+- tapOn: "Works for me"
+- tapOn: "Private needs"
+- assertVisible: "Only you can see this"
+- tapOn: "Suggest"
+- assertVisible: "2 of 3 left"
+- tapOn: "Vote"
+- swipe:
+    direction: RIGHT
+- assertVisible: "It's decided"

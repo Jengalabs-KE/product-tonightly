@@ -1,0 +1,60 @@
+---
+import Logo from './Logo.astro';
+const year = 2026;
+---
+<footer class="site-footer on-night">
+  <div class="container">
+    <div class="top">
+      <div class="about">
+        <Logo variant="wordmark-dark" class="footer-logo" label="Tonightly" />
+        <p class="tag">Tonight, sorted.<br />Made in Nairobi, for friends everywhere.</p>
+      </div>
+      <nav aria-label="Footer" class="cols">
+        <div>
+          <h2 class="col-head">Tonightly</h2>
+          <ul>
+            <li><a href="/#how">How a plan works</a></li>
+            <li><a href="/#faq">Questions</a></li>
+            <li><a href="/#join">Join the waitlist</a></li>
+          </ul>
+        </div>
+        <div>
+          <h2 class="col-head">For business</h2>
+          <ul>
+            <li><a href="/venues/">Claim your venue</a></li>
+            <li><a href="/organisers/">List your event</a></li>
+          </ul>
+        </div>
+        <div>
+          <h2 class="col-head">Trust</h2>
+          <ul>
+            <li><a href="/privacy/">Privacy</a></li>
+            <li><a href="/takedown/">Remove or fix a listing</a></li>
+          </ul>
+        </div>
+      </nav>
+    </div>
+    <div class="bottom">
+      <p>© {year} Tonightly. Places and people shown on this site are made up.</p>
+      <p>No cookies. No trackers.</p>
+    </div>
+  </div>
+</footer>
+
+<style>
+  .site-footer { padding-block: 56px 32px; }
+  .top { display: grid; gap: 40px; }
+  @media (min-width: 820px) { .top { grid-template-columns: 1.1fr 2fr; } }
+  .about :global(.footer-logo) { height: 36px; width: auto; }
+  .tag { margin-top: 16px; color: var(--text-2); }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 28px; }
+  .col-head { font-size: var(--type-overline-size); letter-spacing: 0.11em; text-transform: uppercase; color: var(--c-glow-300); margin-bottom: 12px; }
+  ul { list-style: none; display: grid; gap: 4px; }
+  ul a { color: var(--c-paper); text-decoration: none; font-weight: 500; display: inline-block; padding: 8px 0; }
+  ul a:hover { text-decoration: underline; }
+  .bottom {
+    margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--line);
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; font-size: 0.875rem; color: var(--text-muted);
+  }
+  .bottom p { margin: 0; }
+</style>

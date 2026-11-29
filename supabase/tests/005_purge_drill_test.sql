@@ -240,11 +240,17 @@ select is(pg_temp.rows('anon', 'select jsonb_array_elements(public.places_pins(3
 update public.places set source_ids = '{"overture":"drill-ov-p1","google":"drill-g-p1"}' where id = pg_temp.id('P1');
 select throws_ok(format($$update public.places set website = 'https://untraced.example' where id = %L$$, pg_temp.id('P1')),
           '23514', null, 'an unnamed writer cannot change a place with several sources (its values could not be purged)');
-select set_config('tonightly.source', 'overture', true);
+-- (Overture was purged above and stays paused, so the named writer here is our own check.)
+select set_config('tonightly.source', 'staff', true);
 update public.places set website = 'https://named.example' where id = pg_temp.id('P1');
 select set_config('tonightly.source', '', true);
 select is((select count(*)::int from public.place_field_values where place_id = pg_temp.id('P1') and field = 'website'
-           and value = '"https://named.example"' and source_id = (select id from o)), 1, 'a named writer''s change is recorded');
+           and value = '"https://named.example"' and source_id = (select id from public.sources where key = 'staff')), 1,
+          'a named writer''s change is recorded');
+select set_config('tonightly.source', 'overture', true);
+select throws_ok(format($$update public.places set website = 'https://late.example' where id = %L$$, pg_temp.id('P1')),
+          '55000', null, 'the purged source itself can no longer write');
+select set_config('tonightly.source', '', true);
 
 -- Opt-outs: nothing live comes from an opted-out pattern.
 insert into public.source_optouts (pattern, scope) values ('partner.example', 'domain');

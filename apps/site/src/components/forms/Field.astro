@@ -1,0 +1,27 @@
+---
+// One labelled input with an optional hint and a slot for an error message.
+interface Props {
+  name: string;
+  label: string;
+  type?: 'text' | 'email' | 'tel' | 'url' | 'date' | 'time';
+  required?: boolean;
+  hint?: string;
+  autocomplete?: string;
+  inputmode?: 'text' | 'tel' | 'email' | 'url' | 'numeric';
+  maxlength?: number;
+  placeholder?: string;
+  form: string;
+}
+const { name, label, type = 'text', required = false, hint, autocomplete = 'off', inputmode, maxlength, placeholder, form } = Astro.props;
+const id = `${form}-${name}`;
+const describedBy = [hint && `${id}-hint`, `${id}-error`].filter(Boolean).join(' ');
+---
+<div class="field" data-field={name}>
+  <label for={id}>{label}{!required && <span class="opt"> (optional)</span>}</label>
+  {hint && <p class="hint" id={`${id}-hint`}>{hint}</p>}
+  <input
+    id={id} name={name} type={type} required={required} autocomplete={autocomplete} inputmode={inputmode}
+    maxlength={maxlength} placeholder={placeholder} aria-describedby={describedBy}
+  />
+  <p class="error" id={`${id}-error`} hidden></p>
+</div>

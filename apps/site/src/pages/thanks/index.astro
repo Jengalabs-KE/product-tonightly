@@ -1,0 +1,11 @@
+---
+// Shown after a plain form post (JavaScript off) on the dev server.
+import Base from '../../layouts/Base.astro';
+import PageIntro from '../../components/PageIntro.astro';
+---
+<Base title="Thanks from Tonightly" noindex>
+  <PageIntro overline="Sent" title="Thanks, we've got it." lead="We'll be in touch. You can close this page, or head back to Tonightly.">
+    <a class="btn btn-glow back" href="/">Back to Tonightly</a>
+  </PageIntro>
+</Base>
+<style>.back { margin-top: 28px; }</style>

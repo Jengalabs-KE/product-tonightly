@@ -1,0 +1,60 @@
+---
+import Icon from '../Icon.astro';
+const cats = [
+  { name: 'Food', icon: 'fork-knife', text: 'Restaurants, cafés, street food, pop-ups' },
+  { name: 'Drinks', icon: 'martini', text: 'Rooftops, cocktails, happy hours' },
+  { name: 'Nightlife', icon: 'music-notes', text: 'Clubs, parties, live music, comedy' },
+  { name: 'Events', icon: 'ticket', text: 'Concerts, shows, sports, festivals' },
+  { name: 'Hospitality', icon: 'coffee', text: 'Brunches, day passes, staycations' },
+  { name: 'Business', icon: 'briefcase', text: 'Expos, meetups, networking nights' },
+  { name: 'Family', icon: 'baby', text: 'Kids, markets, parks', later: true },
+  { name: 'Culture', icon: 'palette', text: 'Art, theatre, cinema', later: true },
+  { name: 'Wellness', icon: 'flower-lotus', text: 'Spas, yoga, retreats', later: true },
+  { name: 'Getaways', icon: 'mountains', text: 'Naivasha, Nanyuki, Diani', later: true },
+];
+---
+<section id="categories" class="section surface" aria-labelledby="cat-title">
+  <div class="container">
+    <div class="section-head">
+      <p class="overline">What's in it</p>
+      <h2 id="cat-title" class="display">The whole of going out, not just dinner.</h2>
+      <p class="lead">Six kinds of night out from day one in Nairobi. Four more follow after launch.</p>
+    </div>
+    <ul class="cats">
+      {cats.map((c) => (
+        <li class:list={['cat', { later: c.later }]}>
+          <span class="icon-tile"><Icon name={c.icon} /></span>
+          <span class="cat-text">
+            <b>{c.name}{c.later && <span class="soon">Later</span>}</b>
+            <span>{c.text}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>
+
+<style>
+  .cats { list-style: none; display: grid; gap: 12px; grid-template-columns: 1fr; }
+  @media (min-width: 560px) { .cats { grid-template-columns: 1fr 1fr; } }
+  @media (min-width: 1000px) { .cats { grid-template-columns: repeat(5, 1fr); } }
+  .cat {
+    display: flex; gap: 14px; align-items: center; padding: 16px; border-radius: var(--radius-lg);
+    background: var(--bg); border: 1px solid var(--line);
+  }
+  @media (min-width: 1000px) { .cat { flex-direction: column; align-items: flex-start; padding: 20px; } }
+  .cat-text { display: grid; gap: 2px; }
+  .cat-text span { color: var(--text-muted); font-size: 0.875rem; line-height: 1.4; }
+  .cat:nth-child(5n + 1) .icon-tile { background: var(--c-dusk-100); color: var(--c-dusk); }
+  .cat:nth-child(5n + 2) .icon-tile { background: #FFE6D6; color: var(--c-glow-700); }
+  .cat:nth-child(5n + 3) .icon-tile { background: #FFE0EB; color: var(--c-flare-600); }
+  .cat:nth-child(5n + 4) .icon-tile { background: var(--c-success-100); color: var(--c-success); }
+  .cat:nth-child(5n + 5) .icon-tile { background: var(--c-warning-100); color: var(--c-warning); }
+  @media (prefers-color-scheme: dark) {
+    .cat .icon-tile { background: var(--surface-2) !important; color: var(--secondary) !important; }
+  }
+  .soon {
+    margin-left: 8px; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--text-muted); vertical-align: 2px;
+  }
+</style>

@@ -1,0 +1,57 @@
+---
+import Icon from '../Icon.astro';
+const steps = [
+  { name: 'Crew', icon: 'users-three', text: 'Start a plan and drop one link in your WhatsApp group. Friends join from the link, no app needed.' },
+  { name: 'Pitch', icon: 'map-pin-plus', text: "Everyone pitches a spot, or Tilly suggests three that fit the whole group's budget, area and diet." },
+  { name: 'Huddle', icon: 'check-square-offset', text: "Vote In, Maybe or Pass, or swipe through the options. \"Can't make it\" is always there." },
+  { name: "It's on", icon: 'moon-stars', text: 'At the deadline the plan locks and the fairest pick wins. Everyone gets the news at once.', hero: true },
+  { name: 'Tilly books', icon: 'sparkle', text: 'Tilly books the table or finds the tickets, and checks with you before anything is booked or paid.' },
+  { name: 'Square up', icon: 'receipt', text: 'Reminders and directions on the night, a "home safe?" check after, and a bill split everyone pays by M-Pesa.' },
+];
+---
+<section id="how" class="section" aria-labelledby="how-title">
+  <div class="container">
+    <div class="section-head">
+      <p class="overline">How a plan works</p>
+      <h2 id="how-title" class="display">From "what are we doing?" to a booked table in minutes.</h2>
+      <p class="lead">Six steps, most of them done for you.</p>
+    </div>
+    <ol class="steps">
+      {steps.map((s, i) => (
+        <li class:list={['step', { 'step-hero': s.hero }]}>
+          <div class="step-top">
+            <span class="icon-tile"><Icon name={s.icon} /></span>
+            <span class="step-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+          </div>
+          <h3 class="title-2"><span class="visually-hidden">Step {i + 1}: </span>{s.name}</h3>
+          <p>{s.text}</p>
+          {s.hero && <span class="moonrise" aria-hidden="true"></span>}
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>
+
+<style>
+  .steps { list-style: none; display: grid; gap: 16px; counter-reset: step; }
+  @media (min-width: 640px) { .steps { grid-template-columns: 1fr 1fr; } }
+  @media (min-width: 1000px) { .steps { grid-template-columns: repeat(3, 1fr); gap: 20px; } }
+  .step {
+    position: relative; overflow: hidden; padding: 26px; border-radius: var(--radius-xl);
+    background: var(--surface); border: 1px solid var(--line); display: grid; gap: 10px; align-content: start;
+  }
+  .step p { color: var(--text-2); margin: 0; }
+  .step-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .step-num { font-family: var(--font-display); font-weight: 800; font-size: 2rem; letter-spacing: -0.03em; color: #8E8799; }
+  @media (prefers-color-scheme: dark) { .step-num { color: #807A8B; } }
+  .step-hero { background: var(--grad-night); color: var(--c-paper); border-color: transparent; }
+  .step-hero p { color: #E2DBF5; }
+  .step-hero .icon-tile { background: rgba(255, 201, 92, 0.16); color: var(--c-glow-300); }
+  .step-hero .step-num { color: var(--c-ink); }
+  .step-hero > :not(.moonrise) { position: relative; z-index: 1; }
+  .moonrise {
+    position: absolute; width: 150px; height: 150px; right: -44px; top: -58px; border-radius: 50%;
+    background: var(--grad-moon); opacity: 0.9; box-shadow: 0 0 60px 10px rgba(255, 138, 76, 0.35);
+  }
+  @media (prefers-color-scheme: light) { .step { box-shadow: var(--shadow-sm); } }
+</style>

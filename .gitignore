@@ -22,3 +22,5 @@ services/ingest/data/
 # Supabase local state
 supabase/.branches/
 supabase/.temp/
+next-env.d.ts
+apps/web/public/maplibre/

@@ -28,8 +28,8 @@ export interface CategoryCount {
   count: number;
 }
 
-/** Compact row from the places_pins() database function. */
-interface PinRow {
+/** Compact row from the places_pins() database function (short keys keep the payload small). */
+export interface PinRow {
   id: string;
   n: string;
   c: string;
@@ -49,6 +49,10 @@ export function pinFromRow(row: PinRow): PlacePin | null {
     location: { lng: row.x, lat: row.y },
     address: row.a,
   };
+}
+
+export function pinsFromRows(rows: PinRow[]): PlacePin[] {
+  return rows.map(pinFromRow).filter((p): p is PlacePin => p !== null);
 }
 
 export class ApiError extends Error {
@@ -80,8 +84,8 @@ export function createApi(config: ApiConfig) {
   }
 
   return {
-    /** Every place pin inside a box, optionally for some categories only. */
-    async placePins(bbox: BBox, categories?: Category[]): Promise<PlacePin[]> {
+    /** Compact rows for every place inside a box (what a server passes on to a browser). */
+    async placePinRows(bbox: BBox, categories?: Category[]): Promise<PinRow[]> {
       const rows = await rpc<PinRow[] | null>("places_pins", {
         min_lng: bbox.minLng,
         min_lat: bbox.minLat,
@@ -89,7 +93,12 @@ export function createApi(config: ApiConfig) {
         max_lat: bbox.maxLat,
         cats: categories && categories.length ? categories : null,
       });
-      return (rows ?? []).map(pinFromRow).filter((p): p is PlacePin => p !== null);
+      return rows ?? [];
+    },
+
+    /** Every place pin inside a box, optionally for some categories only. */
+    async placePins(bbox: BBox, categories?: Category[]): Promise<PlacePin[]> {
+      return pinsFromRows(await this.placePinRows(bbox, categories));
     },
 
     /** Place count per category inside a box. */

@@ -24,7 +24,7 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   nightlife: "Nightlife",
   events: "Events",
   hospitality: "Stays",
-  business: "Work & meet",
+  business: "Everyday",
   family: "Family",
   culture: "Culture",
   wellness: "Wellness",

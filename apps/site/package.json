@@ -13,6 +13,7 @@
     "build": "astro check && astro build",
     "preview": "astro preview --port 5184 --host 0.0.0.0",
     "test": "node --test --experimental-strip-types tests/*.test.ts",
+    "e2e": "node tests/e2e/forms.e2e.mjs",
     "shots": "node scripts/shots.mjs"
   },
   "engines": {

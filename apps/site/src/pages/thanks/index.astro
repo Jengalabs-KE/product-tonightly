@@ -1,0 +1,30 @@
+---
+// Shown after a plain form post (JavaScript off) on the dev server.
+import Base from '../../layouts/Base.astro';
+import PageIntro from '../../components/PageIntro.astro';
+---
+<Base title="Thanks from Tonightly" noindex>
+  <PageIntro overline="Sent" title="Thanks, we've got it." lead="We'll be in touch. You can close this page, or head back to Tonightly.">
+    <p class="code" data-code-line hidden>Your referral code: <b data-code></b></p>
+    <a class="btn btn-glow back" href="/">Back to Tonightly</a>
+  </PageIntro>
+</Base>
+
+<script>
+  const q = new URLSearchParams(location.search);
+  if (q.get('sent') && q.get('sent') !== 'ok') {
+    document.querySelector('h1')!.textContent = 'That didn’t go through.';
+    document.querySelector('.lead')!.textContent = 'Some details were missing or wrong, or there were too many tries. Go back and try again.';
+  }
+  const code = q.get('code');
+  if (code && /^[A-Z0-9]{6}$/.test(code)) {
+    document.querySelector('[data-code]')!.textContent = code;
+    document.querySelector<HTMLElement>('[data-code-line]')!.hidden = false;
+  }
+</script>
+
+<style>
+  .back { margin-top: 28px; }
+  .code { margin-top: 20px; font-size: 1.125rem; }
+  .code b { font-family: var(--font-mono); letter-spacing: 0.1em; color: var(--c-glow-300); }
+</style>

@@ -13,7 +13,7 @@ const store = storeName({
   PUBLIC_SUPABASE_ANON_KEY: import.meta.env.PUBLIC_SUPABASE_ANON_KEY,
   DEV: import.meta.env.DEV,
 });
-const action = store === 'json' ? DEV_ENDPOINT + kind : undefined;
+const action = store === 'json' ? `${DEV_ENDPOINT}${kind}/` : undefined;
 ---
 <div class:list={['form-box theme-base', className]} data-form-box>
   <form data-form={kind} method="post" action={action} data-store={store}>

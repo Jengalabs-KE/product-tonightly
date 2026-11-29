@@ -25,7 +25,7 @@ export function jsonStore(fetchFn: typeof fetch = fetch): FormStore {
     name: 'json',
     async submit(kind, input) {
       try {
-        const res = await fetchFn(DEV_ENDPOINT + kind, {
+        const res = await fetchFn(`${DEV_ENDPOINT}${kind}/`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify(input),

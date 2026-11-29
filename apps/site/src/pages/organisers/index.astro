@@ -1,0 +1,71 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageIntro from '../../components/PageIntro.astro';
+import TwoCol from '../../components/TwoCol.astro';
+import Icon from '../../components/Icon.astro';
+import FormShell from '../../components/forms/FormShell.astro';
+import Field from '../../components/forms/Field.astro';
+import Select from '../../components/forms/Select.astro';
+import Check from '../../components/forms/Check.astro';
+import TextArea from '../../components/forms/TextArea.astro';
+import { AREAS, CATEGORIES } from '../../lib/forms/schema.ts';
+---
+<Base title="List your event on Tonightly" description="Tell us what's on. We check it, then it shows up for people planning their night, with a link to your own ticket page.">
+  <PageIntro
+    overline="For organisers"
+    title="List your event."
+    lead="Tell us what's on. We check it, then it shows up for people planning their night, with a link to your own ticket page."
+  />
+  <TwoCol>
+    <Fragment slot="info">
+      <div>
+        <h2>What happens next</h2>
+        <ol class="steps-small">
+          <li><span>Send the details. It takes about two minutes.</span></li>
+          <li><span>A person on our team checks the date, place, price and link.</span></li>
+          <li><span>It goes live, marked with where the details came from and when we checked them.</span></li>
+        </ol>
+      </div>
+      <div>
+        <h2>Good to know</h2>
+        <ul class="check-list">
+          <li><Icon name="check-circle" /><span>Basic listings are free.</span></li>
+          <li><Icon name="check-circle" /><span>We link to your ticket page. You keep your buyers and your sales.</span></li>
+          <li><Icon name="check-circle" /><span>Public events only. We never show a private party's address to people who aren't invited.</span></li>
+          <li><Icon name="check-circle" /><span>Your poster and words stay yours. <a href="/takedown/">Ask us to remove them</a> at any time.</span></li>
+        </ul>
+      </div>
+    </Fragment>
+
+    <FormShell kind="event_submission" submit="Send my event">
+      <Field form="ev" name="event_name" label="Event name" required maxlength={120} />
+      <Field form="ev" name="organiser" label="Who's putting it on?" required maxlength={120} autocomplete="organization" />
+      <div class="pair">
+        <Field form="ev" name="starts_on" label="Date" type="date" required />
+        <Field form="ev" name="starts_at" label="Start time" type="time" />
+      </div>
+      <Field form="ev" name="venue_name" label="Where?" required maxlength={120} hint="Venue name, or the address for a public outdoor event." />
+      <div class="pair">
+        <Select form="ev" name="area" label="Area" options={AREAS} required placeholder="Choose an area" />
+        <Select form="ev" name="category" label="Category" options={CATEGORIES} required />
+      </div>
+      <Field form="ev" name="ticket_link" label="Ticket or event page link" type="url" inputmode="url" maxlength={500} placeholder="https://" />
+      <Field form="ev" name="price" label="Price" maxlength={40} placeholder="Free, or KSh 1,500" />
+      <TextArea form="ev" name="details" label="Short description" maxlength={600} hint="Up to 600 characters. Line-up, dress code, age limit." />
+      <Field form="ev" name="contact" label="Your phone or email" required maxlength={254} autocomplete="tel" placeholder="0712 345 678 or you@example.com" hint="Only for checking the event. Not shown on the listing." />
+      <Check form="ev" name="has_rights" required>I organise this event, or I have the organiser's permission to list it.</Check>
+      <Check form="ev" name="consent" required>Use these details to check this event and to contact me about it. <a href="/privacy/">Privacy</a>.</Check>
+      <Fragment slot="success">
+        <div class="success-moon" aria-hidden="true"></div>
+        <h3 tabindex="-1">Thanks, your event is in the queue.</h3>
+        <p>We'll check it and let you know when it's live. Got another one? Reload this page to send it.</p>
+        <a class="btn btn-outline" href="/">Back to Tonightly</a>
+      </Fragment>
+    </FormShell>
+  </TwoCol>
+</Base>
+
+<style>
+  .pair { display: grid; gap: 20px; }
+  @media (min-width: 520px) { .pair { grid-template-columns: 1fr 1fr; } }
+</style>

@@ -79,7 +79,7 @@ declare
   run uuid;
   t0 timestamptz := clock_timestamp();
   n bigint;
-  report jsonb := '{}'::jsonb;
+  rep jsonb := '{}'::jsonb;
   places_hit uuid[];
   events_hit uuid[];
   lost record;
@@ -107,32 +107,32 @@ begin
     from public.event_sources where source_id = p_source;
 
   -- Which (place, field) pairs lose a value.
-  drop table if exists purge_lost;
+  if to_regclass('pg_temp.purge_lost') is not null then drop table pg_temp.purge_lost; end if;
   create temp table purge_lost on commit drop as
     select place_id, array_agg(distinct field) as fields
     from public.place_field_values where source_id = p_source group by place_id;
 
   delete from public.place_field_values where source_id = p_source;
-  get diagnostics n = row_count; report := report || jsonb_build_object('place_field_values', n);
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('place_field_values', n);
   delete from public.place_ratings_external where source_id = p_source;
-  get diagnostics n = row_count; report := report || jsonb_build_object('place_ratings_external', n);
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('place_ratings_external', n);
   delete from public.place_review_excerpts where source_id = p_source;
-  get diagnostics n = row_count; report := report || jsonb_build_object('place_review_excerpts', n);
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('place_review_excerpts', n);
   delete from public.event_sources where source_id = p_source;
-  get diagnostics n = row_count; report := report || jsonb_build_object('event_sources', n);
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('event_sources', n);
   delete from public.place_sources where source = src_key;
-  get diagnostics n = row_count; report := report || jsonb_build_object('place_sources', n);
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('place_sources', n);
   delete from public.place_photos where source_id = p_source;
-  get diagnostics n = row_count; report := report || jsonb_build_object('place_photos', n);
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('place_photos', n);
   delete from public.place_external_ids where system = src_key;
-  get diagnostics n = row_count; report := report || jsonb_build_object('place_external_ids', n);
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('place_external_ids', n);
   update public.places set source_ids = source_ids - src_key where id = any (places_hit) and source_ids ? src_key;
   delete from public.candidates where source_id = p_source;
-  get diagnostics n = row_count; report := report || jsonb_build_object('candidates', n);
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('candidates', n);
   delete from public.page_cache where source_id = p_source;
-  get diagnostics n = row_count; report := report || jsonb_build_object('page_cache', n);
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('page_cache', n);
   update public.deals set listing_status = 'removed' where source_id = p_source and listing_status <> 'removed';
-  get diagnostics n = row_count; report := report || jsonb_build_object('deals_removed', n);
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('deals_removed', n);
 
   for lost in select place_id, fields from purge_lost loop
     if private.recompute_place_fields(lost.place_id, lost.fields) then
@@ -155,21 +155,21 @@ begin
   update public.places set embedding = null where id = any (places_hit) and embedding is not null;
   update public.events set embedding = null where id = any (events_hit) and embedding is not null;
   delete from public.answer_cache where result_ids && (places_hit || events_hit);
-  get diagnostics n = row_count; report := report || jsonb_build_object('answer_cache', n);
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('answer_cache', n);
 
   insert into public.warehouse_tombstones (kind, target_id, source_id, reason)
   select 'source_rows', x, p_source, 'purge_source' from unnest(places_hit || events_hit) as x;
 
-  report := report || jsonb_build_object(
+  rep := rep || jsonb_build_object(
     'source', src_key,
     'places_affected', cardinality(places_hit),
     'events_affected', cardinality(events_hit),
     'places_hidden', places_hidden + hidden_by_field,
     'events_hidden', events_hidden,
     'seconds', round(extract(epoch from clock_timestamp() - t0)::numeric, 3));
-  update public.purge_runs set finished_at = clock_timestamp(), report = report where id = run;
-  perform private.log('purge_source', 'sources', p_source::text, report);
-  return report;
+  update public.purge_runs set finished_at = clock_timestamp(), report = rep where id = run;
+  perform private.log('purge_source', 'sources', p_source::text, rep);
+  return rep;
 end $$;
 
 -- Review-text switch: read-time hiding is in the excerpts policy (part 3). This follow-up job

@@ -21,7 +21,7 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 | B06 | WhatsApp gateway | Cloud | `claude/tonightly-whatsapp` | `services/whatsapp/` | Opus | Merged | bfd262b |
 | B10 | Design system in code | Cloud | `cloud/tonightly-ui-kits` | `packages/ui-native/`, `packages/ui-web/` | Opus | Merged | d00161d |
 | B11 | Maps, areas, travel time | Cloud | `cloud/tonightly-geo` | `packages/geo/` | Opus | Merged | ef63fca |
-| B23 | M-Pesa sandbox + Square up | Cloud | `cloud/tonightly-payments` | `services/payments/` | Opus (Fable review) | Ready, waits founder go | |
+| B23 | M-Pesa sandbox + Square up | Cloud | `cloud/tonightly-payments` | `services/payments/` | Opus (Fable review) | Merged (sandbox only) | 1481ab7 |
 | B33 | Test fixtures + harness | Cloud | `cloud/tonightly-fixtures` | `packages/fixtures/`, `tests/` | Opus | Merged | 24885d7 |
 | B37 | Privacy and legal pack (drafts) | Cloud | `cloud/tonightly-legal` | `docs/legal/` | Opus | Merged (draft for advocate) | 742670b |
 | B08 | Schema v1, RLS, audit | Server `tn-schema` | `oracle/tonightly-schema` | `supabase/` | Opus (Fable review) | Running | |
@@ -45,3 +45,4 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 - 30 Nov 2026: B06 merged after Opus review (9 majors fixed; 319 tests); before go-live move state, dedupe ids and idempotency keys to the database
 - 30 Nov 2026: B10 merged (d00161d, wired in 0c19777), B11 merged (ef63fca, wired in 2f94eac), B33 merged (24885d7, wired in f1eb1c1; `tests/` added to pnpm-workspace.yaml). `pnpm check --filter='!@tonightly/ingest'`: 39 of 39 tasks pass. Tests: ui-web 294, ui-native 348, geo 122, fixtures 34, tests 23. Open: ui-kits still read `brand/tokens.json` plus their own `extra.json` (not a straight swap to `@tonightly/tokens`; TODO in their READMEs); eslint rule `react-hooks/refs` is switched off for the two kits until their refs are reworked; Playwright and Maestro flows in `tests/` are pending specs and not part of `pnpm check`; geo `build:*`, `fit` and `extract:wards` tool scripts not re-run on the Mac.
 - 30 Nov 2026: B37 merged (742670b) after Opus review (9 majors fixed); deletion now 14 days in docs/product/12 and plan/02; 13 questions for the advocate in docs/legal/README.md.
+- 30 Nov 2026: B23 merged after Fable review (3 blockers, 10 majors fixed; 190 tests). Sandbox only: live money needs a recorded Daraja sandbox run, plan 03 section 9.5 items, and B08 conditional-update claims for payment intents and refund sends.

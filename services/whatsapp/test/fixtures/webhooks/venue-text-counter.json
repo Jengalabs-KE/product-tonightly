@@ -1,0 +1,43 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "200000000000002",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "15550100000",
+              "phone_number_id": "100000000000001"
+            },
+            "contacts": [
+              {
+                "wa_id": "15550100900",
+                "profile": {
+                  "name": "Saffron Yard Test"
+                }
+              }
+            ],
+            "messages": [
+              {
+                "from": "15550100900",
+                "id": "wamid.IN006",
+                "timestamp": "1796375500",
+                "type": "text",
+                "context": {
+                  "from": "15550100000",
+                  "id": "wamid.OUT020"
+                },
+                "text": {
+                  "body": "Sorry we are full at 8, we can do 9:30pm"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

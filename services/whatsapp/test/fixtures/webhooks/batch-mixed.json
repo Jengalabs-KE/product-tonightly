@@ -1,0 +1,79 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "200000000000002",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "15550100000",
+              "phone_number_id": "100000000000001"
+            },
+            "contacts": [
+              {
+                "wa_id": "15550100002",
+                "profile": {
+                  "name": "Brian Test"
+                }
+              }
+            ],
+            "messages": [
+              {
+                "from": "15550100002",
+                "id": "wamid.IN011",
+                "timestamp": "1796374830",
+                "type": "text",
+                "text": {
+                  "body": "join k7q2xd"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "15550100000",
+              "phone_number_id": "100000000000001"
+            },
+            "statuses": [
+              {
+                "id": "wamid.OUT010",
+                "status": "sent",
+                "timestamp": "1796374802",
+                "recipient_id": "15550100001",
+                "pricing": {
+                  "billable": true,
+                  "pricing_model": "PMP",
+                  "category": "utility",
+                  "type": "regular"
+                }
+              },
+              {
+                "id": "wamid.OUT010",
+                "status": "read",
+                "timestamp": "1796374840",
+                "recipient_id": "15550100001"
+              }
+            ]
+          }
+        },
+        {
+          "field": "account_update",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "15550100000",
+              "phone_number_id": "100000000000001"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

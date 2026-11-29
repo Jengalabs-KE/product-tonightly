@@ -15,7 +15,7 @@ The number is a **narrow business service**, not a chatbot. Since 15 Jan 2026 Me
 - Venue flows: opt-in record, booking request with Yes / No / Suggest another time, counter-offer parsing, timeouts, message cap, wa.me fallback.
 - Scope guard, cost meter (Kenya rates), privacy rules (hashed numbers, encrypted vault, consent log, retention sweep).
 - Typed clients with mocks for the Huddle engine, the Tilly agents service and the discovery queue.
-- 218 tests on recorded-style fixtures. A simulator that plays a whole Plan.
+- 238 tests on recorded-style fixtures. A simulator that plays a whole Plan.
 
 **Not done (needs the founder or other workstreams):**
 
@@ -34,7 +34,7 @@ The number is a **narrow business service**, not a chatbot. Since 15 Jan 2026 Me
 6. **Peak hours** for the venue follow-up timer are 11:30–14:30 and 17:30–22:30 Nairobi time.
 7. **Hard stop is strict:** no new booking request within 2 hours of the booking time, and open requests close at that point.
 8. **"OK" alone is not a yes.** The venue is asked once to tap Yes or No; a second unclear answer goes to a human. A time on another day goes to a human.
-9. **Only the organiser can accept a counter-offer.** If the organiser is not on WhatsApp, the agents service shows it in the app.
+9. **Only the organiser can accept a counter-offer**, by the WhatsApp button or, from the app, the `counterDecision` command.
 10. **Rates are reported, not confirmed** (Meta's rate card CSV could not be opened). Utility templates inside an open 24-hour window are free. The authentication rate is assumed equal to utility; we send none.
 11. **Budget policy:** alert at 70%; at 100% only essential messages (bookings, "It's on", booking results, reminders on the day); at 150% only free messages.
 12. **Retention periods marked * in `src/privacy/retention.ts`** are proposals for the lawyer to confirm.
@@ -112,9 +112,10 @@ every outbound message ─▶ Sender: STOP list → contact → shape → window
 
 - **STOP** (also "unsubscribe", "acha") works at once: one confirmation, consent withdrawn, nothing else sent. START turns plan updates back on. Venues can STOP too; their open bookings close and Tilly is told.
 - **Venues get nothing until they opt in** (venue claim flow, or a recorded yes by phone or email). Each opt-in is in the consent log with who recorded it and a pointer to the evidence.
-- **The organiser's tap comes first.** A booking request without `approvedAt` is refused. Accepting another time needs the organiser's tap on "Take it".
+- **The organiser's tap comes first.** A booking request without a recent `approvedAt` (in the last 15 minutes) is refused. Accepting another time needs the organiser's tap on "Take it".
 - **Every message to a venue says it is from Tilly, Tonightly's AI booking assistant.**
-- **Confirmed means a clear yes**: the Yes button, or text the parser scores at 0.9 or more.
+- **Confirmed means a clear yes**: the Yes button, or text the parser scores at 0.9 or more. "Booked", "done", "noted" or "sure" alone, "not sure", "I'll confirm", or a different party size never confirm.
+- **A counter-offer less than 2 hours away goes to a human**, and the hard stop follows the accepted new time.
 - **Timers:** follow-up after 20 minutes (30 outside peak), give up at 45 minutes, hard stop 2 hours before the booking. At most 6 messages to a venue per booking and 3 attempts per plan, then a human.
 - **Button ids** (`v1:vote:<plan>:<pitch>:in`) are checked: the person must be in the plan; only the venue a booking was sent to can answer it; only the organiser can accept a counter-offer.
 - **Free-form messages only inside the 24-hour window**; otherwise an approved template, and only with the right consent.
@@ -170,7 +171,7 @@ Our side of each contract lives in `src/clients/`. Each has a mock. When the rea
 - **Tilly agents** (`TillyClient`): booking events (request sent, confirmed, declined, counter-offer, counter accepted or declined, followed up, no reply, needs a human, delivery failed, venue opted out) and member events (joined, can't make it, back in, running late, opted out).
 - **Discovery queue** (`DiscoveryQueueClient`): poster candidates with storage key, hash, redacted caption, submitter ref and consent.
 
-Commands the other services call (in process, or `POST /internal/commands` with `Authorization: Bearer $INTERNAL_API_TOKEN`): `registerVenueOptIn`, `registerContact`, `recordConsent`, `addToPlan`, `sendPlanInvite`, `sendVoteReminders`, `notifyItsOn`, `sendPlanReminder`, `requestBooking`, `sendSquareUp`, `sendTakePrompt`, `forgetPerson`, `costReport`. Each send returns a result per person, so the caller can fall back to app push for anyone WhatsApp did not reach.
+Commands the other services call (in process, or `POST /internal/commands` with `Authorization: Bearer $INTERNAL_API_TOKEN`): `registerVenueOptIn`, `registerContact`, `recordConsent`, `addToPlan`, `sendPlanInvite`, `sendVoteReminders`, `notifyItsOn`, `sendPlanReminder`, `requestBooking`, `counterDecision`, `sendSquareUp`, `sendTakePrompt`, `forgetPerson`, `costReport`. Each send returns a result per person, so the caller can fall back to app push for anyone WhatsApp did not reach.
 
 ## Set-up for the founder (Meta Business account and number)
 
@@ -191,7 +192,7 @@ These steps are for Nilay to do. Nothing here has been signed up for. Costs are 
 
 ## Tests
 
-`npm test` runs 218 tests, all offline:
+`npm test` runs 238 tests, all offline:
 
 - Receiver on the recorded fixtures (signature, retries, batches, statuses, wrong number, failing handler).
 - Sender (window, consent, STOP, limits, budget, retry, rate limits) and status tracking.

@@ -79,7 +79,7 @@ describe('what the gateway keeps', () => {
     const A = PEOPLE.amani.phone;
     await d.say(A, `JOIN ${PLAN.code}`);
     await d.say(A, 'STOP');
-    expect(d.gw.forgetPerson(d.ref(A))).toBe(true);
+    expect(await d.gw.forgetPerson(d.ref(A))).toBe(true);
     expect(d.gw.ctx.vault.get(d.hash(A))).toBeUndefined();
     expect(d.gw.ctx.threads.members(PLAN.planId)).not.toContain(d.hash(A));
     expect(d.gw.ctx.optOut.has(d.hash(A))).toBe(true);
@@ -105,6 +105,39 @@ describe('what the gateway keeps', () => {
     await d.say(PEOPLE.amani.phone, 'hi');
     d.clock.advance(366 * DAY);
     await d.gw.tick();
+    expect(d.gw.ctx.vault.get(d.hash(PEOPLE.amani.phone))).toBeUndefined();
+  });
+});
+
+describe('review fixes: retention', () => {
+  it('keeps consent proof 24 months after the number is deleted, then drops it', async () => {
+    const d = createDemo();
+    const A = PEOPLE.amani.phone;
+    await d.say(A, `JOIN ${PLAN.code}`);
+    d.clock.advance(800 * DAY); // consent row is now over 2 years old
+    await d.gw.forgetPerson(d.ref(A));
+    await d.gw.tick();
+    expect(d.gw.ctx.consent.history(d.hash(A)).length).toBeGreaterThan(0);
+    d.clock.advance(731 * DAY);
+    await d.gw.tick();
+    expect(d.gw.ctx.consent.history(d.hash(A))).toHaveLength(0);
+  });
+  it('deleting a person removes their poster images and counters', async () => {
+    const d = createDemo();
+    const A = PEOPLE.amani.phone;
+    d.graph.addMedia('m1', Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32, 1)]), 'image/jpeg');
+    await d.deliver(d.inbound.image(A, 'm1', d.clock.now()));
+    await d.tap(A, 'v1:poster:yes', 'Yes');
+    expect(await d.gw.ctx.media.list()).toHaveLength(1);
+    await d.gw.forgetPerson(d.ref(A));
+    expect(await d.gw.ctx.media.list()).toHaveLength(0);
+    expect([...d.gw.ctx.posterCounts.keys()].some((k) => k.startsWith(d.hash(A)))).toBe(false);
+  });
+  it('ignores a message with an unreadable timestamp', async () => {
+    const d = createDemo();
+    const b = d.inbound.text(PEOPLE.amani.phone, 'hi', new Date(NaN));
+    const r = await d.gw.handleWebhook(b.raw, b.signature);
+    expect(r.ignored).toBe(1);
     expect(d.gw.ctx.vault.get(d.hash(PEOPLE.amani.phone))).toBeUndefined();
   });
 });

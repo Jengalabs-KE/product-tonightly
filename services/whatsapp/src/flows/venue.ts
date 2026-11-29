@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { PhoneHash } from '../privacy/hash.js';
+import { memberRefFor, type PhoneHash } from '../privacy/hash.js';
 import { normalisePhone } from '../privacy/redact.js';
 import type { OutboundMessage } from '../send/messages.js';
 import type { SendResult } from '../send/sender.js';
@@ -31,7 +31,14 @@ export const BOOKING_RULES = {
   hardStopBeforeSlotMs: 2 * HOUR,
   maxMessagesPerBooking: 6,
   maxAttemptsPerPlan: 3,
+  tapValidMs: 15 * MINUTE,
 } as const;
+
+/** States that end a booking. Nothing may move a booking out of these. */
+const FINAL_STATES = ['confirmed', 'declined', 'no_reply', 'closed'] as const;
+function isFinal(b: BookingRequest): boolean {
+  return (FINAL_STATES as readonly string[]).includes(b.state);
+}
 
 /** Peak hours in Nairobi (assumption, see README): 11:30–14:30 and 17:30–22:30. */
 export function isPeak(at: Date, tz: string): boolean {
@@ -103,12 +110,15 @@ export type BookingRequestResult =
 export async function requestBooking(ctx: FlowContext, input: BookingRequestInput): Promise<BookingRequestResult> {
   const now = ctx.clock.now();
   const tz = ctx.cfg.timeZone;
-  if (!input.approvedAt) return { route: 'refused', reason: 'needs_organiser_tap' };
+  if (!input.approvedAt || Number.isNaN(input.approvedAt.getTime())) return { route: 'refused', reason: 'needs_organiser_tap' };
+  // The tap must be real and recent: not in the future, not older than 15 minutes.
+  const tapAge = now.getTime() - input.approvedAt.getTime();
+  if (tapAge < -MINUTE || tapAge > BOOKING_RULES.tapValidMs) return { route: 'refused', reason: 'needs_organiser_tap' };
   if (!Number.isInteger(input.partySize) || input.partySize < 1 || input.partySize > 40) return { route: 'refused', reason: 'bad_party_size' };
   if (input.slot < input.windowStart || input.slot > input.windowEnd) return { route: 'refused', reason: 'slot_outside_window' };
   if (input.slot.getTime() - now.getTime() < BOOKING_RULES.hardStopBeforeSlotMs) return { route: 'refused', reason: 'too_late' };
   const forPlan = ctx.bookings.all().filter((b) => b.planId === input.planId);
-  if (forPlan.some((b) => ['sent', 'followed_up', 'awaiting_time', 'awaiting_confirm', 'counter_offered', 'counter_accepted'].includes(b.state))) {
+  if (forPlan.some((b) => ['sent', 'followed_up', 'awaiting_time', 'awaiting_confirm', 'counter_offered', 'counter_accepted', 'needs_human'].includes(b.state))) {
     return { route: 'refused', reason: 'already_open' };
   }
   if (forPlan.length >= BOOKING_RULES.maxAttemptsPerPlan) return { route: 'refused', reason: 'too_many_attempts' };
@@ -181,8 +191,13 @@ export function deepLink(input: Pick<BookingRequestInput, 'venuePublicPhone' | '
   return { url: `https://wa.me/${normalisePhone(input.venuePublicPhone ?? '')}?text=${encodeURIComponent(text)}`, text };
 }
 
-async function sendToVenue(ctx: FlowContext, b: BookingRequest, msg: OutboundMessage, purpose: string): Promise<SendResult | null> {
-  if (b.messagesToVenue >= BOOKING_RULES.maxMessagesPerBooking) {
+/**
+ * Every message to the venue for a booking goes through here, to keep the 6-message cap.
+ * `closing` is the one thank-you that ends a booking (confirmed, declined, closed): it may go
+ * out even at the cap, so the venue always gets the booking code.
+ */
+async function sendToVenue(ctx: FlowContext, b: BookingRequest, msg: OutboundMessage, purpose: string, closing = false): Promise<SendResult | null> {
+  if (!closing && b.messagesToVenue >= BOOKING_RULES.maxMessagesPerBooking) {
     await handOver(ctx, b, 'message cap per booking reached');
     return null;
   }
@@ -195,7 +210,7 @@ async function sendToVenue(ctx: FlowContext, b: BookingRequest, msg: OutboundMes
 }
 
 async function handOver(ctx: FlowContext, b: BookingRequest, reason: string): Promise<void> {
-  if (b.state === 'needs_human') return;
+  if (b.state === 'needs_human' || isFinal(b)) return;
   b.state = 'needs_human';
   b.lastActivityAt = ctx.clock.now();
   await ctx.tilly.bookingEvent({ type: 'needs_human', bookingId: b.bookingId, at: b.lastActivityAt, reason });
@@ -214,7 +229,7 @@ async function confirm(ctx: FlowContext, b: BookingRequest): Promise<void> {
   b.state = 'confirmed';
   b.code = bookingCode();
   b.lastActivityAt = now;
-  await sendToVenue(ctx, b, { type: 'text', body: copy.venueThanksConfirmed(b.partySize, formatDay(b.slot, tz), formatTime(b.slot, tz), b.guestFirstName, b.code) }, 'booking_thanks');
+  await sendToVenue(ctx, b, { type: 'text', body: copy.venueThanksConfirmed(b.partySize, formatDay(b.slot, tz), formatTime(b.slot, tz), b.guestFirstName, b.code) }, 'booking_thanks', true);
   await ctx.tilly.bookingEvent({ type: 'venue_confirmed', bookingId: b.bookingId, at: now, slot: b.slot, code: b.code });
   await notifyBookingConfirmed(ctx, b.planId, b.placeName, b.slot, b.partySize, b.code, b.bookingId);
 }
@@ -223,7 +238,7 @@ async function decline(ctx: FlowContext, b: BookingRequest): Promise<void> {
   const now = ctx.clock.now();
   b.state = 'declined';
   b.lastActivityAt = now;
-  await sendToVenue(ctx, b, { type: 'text', body: copy.venueThanksDeclined }, 'booking_thanks');
+  await sendToVenue(ctx, b, { type: 'text', body: copy.venueThanksDeclined }, 'booking_thanks', true);
   await ctx.tilly.bookingEvent({ type: 'venue_declined', bookingId: b.bookingId, at: now });
   await notifyBookingDeclined(ctx, b.planId, b.placeName, b.slot, b.bookingId);
 }
@@ -231,6 +246,11 @@ async function decline(ctx: FlowContext, b: BookingRequest): Promise<void> {
 async function counterOffer(ctx: FlowContext, b: BookingRequest, offered: Date, confidence: number): Promise<void> {
   const tz = ctx.cfg.timeZone;
   const now = ctx.clock.now();
+  if (offered.getTime() - now.getTime() < BOOKING_RULES.hardStopBeforeSlotMs) {
+    await handOver(ctx, b, 'venue offered a time that is past or less than 2 hours away');
+    await sendToVenue(ctx, b, { type: 'text', body: copy.venueHandedToHuman }, 'booking_handover');
+    return;
+  }
   b.state = 'counter_offered';
   b.counter = offered;
   b.lastActivityAt = now;
@@ -261,6 +281,16 @@ export async function handleVenueMessage(ctx: FlowContext, ev: Extract<InboundEv
 
   if (payload?.action === 'bk') {
     const b = ctx.bookings.get(payload.bookingId);
+    if (b && b.venueHash === venue.phoneHash && b.state === 'counter_offered') {
+      // We are asking the guest about the venue's other time. A No withdraws it; anything else waits.
+      b.lastActivityAt = now;
+      if (payload.answer === 'no') return decline(ctx, b);
+      if (payload.answer === 'alt') {
+        await handOver(ctx, b, 'venue changed its offer while the guest was deciding');
+        await sendToVenue(ctx, b, { type: 'text', body: copy.venueHandedToHuman }, 'booking_handover');
+      }
+      return;
+    }
     if (!b || b.venueHash !== venue.phoneHash || !['sent', 'followed_up', 'awaiting_time', 'awaiting_confirm', 'counter_accepted'].includes(b.state)) {
       await reply(b && b.venueHash === venue.phoneHash ? copy.venueClosed : copy.venueNoBooking);
       return;
@@ -280,8 +310,15 @@ export async function handleVenueMessage(ctx: FlowContext, ev: Extract<InboundEv
     return;
   }
   if (b.state === 'counter_offered') {
-    // We are waiting on the guest; anything the venue adds goes to a human to avoid crossed wires.
+    // We are waiting on the guest. A thanks or "ok" needs nothing; a no withdraws the offer;
+    // anything else goes to a human so wires do not cross.
     b.lastActivityAt = now;
+    if (ev.content.type !== 'text') return;
+    const r = parseVenueReply(ev.content.text, b.counter ?? b.slot, ctx.cfg.timeZone, b.partySize);
+    if (r.kind === 'wait' || (r.kind === 'yes' && r.confidence < CONFIRM_THRESHOLD) || /^\s*(thanks|thank you|asante)\b/i.test(ev.content.text)) return;
+    if (r.kind === 'no') return decline(ctx, b);
+    await handOver(ctx, b, 'venue wrote again while the guest was deciding on the other time');
+    await sendToVenue(ctx, b, { type: 'text', body: copy.venueHandedToHuman }, 'booking_handover');
     return;
   }
   if (ev.content.type !== 'text') {
@@ -292,7 +329,7 @@ export async function handleVenueMessage(ctx: FlowContext, ev: Extract<InboundEv
 
   b.venueRepliedAt = now;
   b.lastActivityAt = now;
-  const parsed = parseVenueReply(ev.content.text, b.state === 'counter_accepted' && b.counter ? b.counter : b.slot, ctx.cfg.timeZone);
+  const parsed = parseVenueReply(ev.content.text, b.state === 'counter_accepted' && b.counter ? b.counter : b.slot, ctx.cfg.timeZone, b.partySize);
   switch (parsed.kind) {
     case 'yes':
       if (parsed.confidence >= CONFIRM_THRESHOLD && b.state !== 'awaiting_time') return confirm(ctx, b);
@@ -343,35 +380,48 @@ async function venueStop(ctx: FlowContext, venue: VenueRecord, reply: (body: str
   await ctx.tilly.bookingEvent({ type: 'venue_opted_out', venueId: venue.venueId, at: now, closedBookings: closed });
 }
 
-/** Organiser's answer to a counter-offer (tap on "Take it" / "Find another"). */
-export async function handleCounterDecision(ctx: FlowContext, who: PhoneHash, bookingId: string, answer: 'accept' | 'decline', replyTo: string): Promise<void> {
+export type CounterDecisionResult = 'accepted' | 'declined' | 'not_organiser' | 'gone';
+
+/**
+ * The organiser's answer to a counter-offer. Reached from the WhatsApp "Take it" / "Find
+ * another" buttons, or from the app through the `counterDecision` command. Only the organiser
+ * of that booking may decide.
+ */
+export async function decideCounter(ctx: FlowContext, byMemberRef: string, bookingId: string, answer: 'accept' | 'decline'): Promise<CounterDecisionResult> {
   const now = ctx.clock.now();
   const tz = ctx.cfg.timeZone;
   const b = ctx.bookings.get(bookingId);
-  const say = (body: string) => ctx.sender.send(who, { type: 'text', body }, { purpose: 'counter_reply', replyTo, essential: true });
-  if (!b || ctx.contacts.resolve(b.organiserRef) !== who) {
-    await say(copy.counterNotYours);
-    return;
-  }
-  if (b.state !== 'counter_offered' || !b.counter) {
-    await say(copy.counterGone);
-    return;
-  }
-  const byMemberRef = b.organiserRef;
+  if (!b) return 'gone';
+  const organiser = ctx.contacts.resolve(b.organiserRef);
+  const caller = ctx.contacts.resolve(byMemberRef);
+  if (byMemberRef !== b.organiserRef && !(organiser && caller && organiser === caller)) return 'not_organiser';
+  if (b.state !== 'counter_offered' || !b.counter) return 'gone';
   if (answer === 'accept') {
+    if (b.counter.getTime() - now.getTime() < BOOKING_RULES.hardStopBeforeSlotMs) {
+      await handOver(ctx, b, 'counter-offer time is now less than 2 hours away');
+      return 'gone';
+    }
     b.state = 'counter_accepted';
     b.lastActivityAt = now;
     b.unclearCount = 0;
-    await say(copy.counterAccepted);
-    await ctx.tilly.bookingEvent({ type: 'counter_accepted', bookingId, at: now, byMemberRef });
+    await ctx.tilly.bookingEvent({ type: 'counter_accepted', bookingId, at: now, byMemberRef: b.organiserRef });
     await sendToVenue(ctx, b, bookingButtonMessage(copy.venueCounterAccepted(formatTime(b.counter, tz), formatDay(b.counter, tz), b.partySize, b.guestFirstName), bookingId), 'booking_counter_accept');
-    return;
+    return 'accepted';
   }
   b.state = 'closed';
   b.lastActivityAt = now;
-  await say(copy.counterDeclined);
-  await ctx.tilly.bookingEvent({ type: 'counter_declined', bookingId, at: now, byMemberRef });
-  await sendToVenue(ctx, b, { type: 'text', body: copy.venueClosed }, 'booking_closed');
+  await ctx.tilly.bookingEvent({ type: 'counter_declined', bookingId, at: now, byMemberRef: b.organiserRef });
+  await sendToVenue(ctx, b, { type: 'text', body: copy.venueClosed }, 'booking_closed', true);
+  return 'declined';
+}
+
+/** WhatsApp tap on "Take it" / "Find another". */
+export async function handleCounterDecision(ctx: FlowContext, who: PhoneHash, bookingId: string, answer: 'accept' | 'decline', replyTo: string): Promise<void> {
+  const say = (body: string) => ctx.sender.send(who, { type: 'text', body }, { purpose: 'counter_reply', replyTo, essential: true });
+  const b = ctx.bookings.get(bookingId);
+  const ref = b && ctx.contacts.resolve(b.organiserRef) === who ? b.organiserRef : memberRefFor(who);
+  const r = await decideCounter(ctx, ref, bookingId, answer);
+  await say(r === 'accepted' ? copy.counterAccepted : r === 'declined' ? copy.counterDeclined : r === 'not_organiser' ? copy.counterNotYours : copy.counterGone);
 }
 
 /** Timers: follow-up, give up, stalled, hard stop. Call every minute. */
@@ -379,7 +429,8 @@ export async function bookingTick(ctx: FlowContext): Promise<void> {
   const now = ctx.clock.now();
   const tz = ctx.cfg.timeZone;
   for (const b of ctx.bookings.open()) {
-    if (b.slot.getTime() - now.getTime() <= BOOKING_RULES.hardStopBeforeSlotMs) {
+    const target = b.state === 'counter_accepted' && b.counter ? b.counter : b.slot;
+    if (target.getTime() - now.getTime() <= BOOKING_RULES.hardStopBeforeSlotMs) {
       b.state = 'closed';
       b.lastActivityAt = now;
       await ctx.tilly.bookingEvent({ type: 'venue_no_reply', bookingId: b.bookingId, at: now, stage: 'hard_stop' });

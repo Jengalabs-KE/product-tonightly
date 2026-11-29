@@ -112,7 +112,7 @@ async function ingest(ctx: FlowContext, p: { who: PhoneHash; mediaId: string; mi
   const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
   const storageKey = `posters/${hex}.${ext}`;
   if (await ctx.media.get(storageKey)) return 'duplicate';
-  await ctx.media.put(storageKey, file.bytes, mimeType, ctx.clock.now());
+  await ctx.media.put(storageKey, file.bytes, mimeType, ctx.clock.now(), p.who);
 
   const consent = ctx.consent.latest(p.who, 'poster_use');
   const res = await ctx.discovery.submitPoster({

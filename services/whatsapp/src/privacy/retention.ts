@@ -75,26 +75,28 @@ export async function sweepRetention(ctx: FlowContext, idempotency: IdempotencyS
     const isVenue = venueHashes.has(hash) || Boolean(ctx.venues.byPhone(hash)?.optedIn);
     const expired = (stoppedAt && t - stoppedAt.getTime() >= RETENTION.contactAfterStopMs) || (!isVenue && t - lastSeen.getTime() >= RETENTION.contactInactiveMs);
     if (expired) {
-      forgetContact(ctx, hash);
+      await forgetContact(ctx, hash);
       r.contacts++;
     }
   }
   // Consent rows outlive the number by 24 months as proof of what was agreed.
-  const subjects = new Set(ctx.consent.all().map((c) => c.subject));
-  for (const s of subjects) {
-    if (ctx.vault.get(s)) continue;
-    r.consentRows += ctx.consent.purgeSubjectBefore(s, new Date(t - RETENTION.consentAfterContactMs));
-  }
+  r.consentRows = ctx.consent.purgeGone(now, RETENTION.consentAfterContactMs);
+  // Poster counters only matter for today.
+  const today = localDay(now, ctx.cfg.timeZone);
+  for (const key of ctx.posterCounts.keys()) if (!key.endsWith(`:${today}`)) ctx.posterCounts.delete(key);
   return r;
 }
 
 /**
  * Deletes what this service holds about one person: number, plan threads, pending posters,
- * delivery rows, window and contact links. The opt-out hash stays (so we never message them),
+ * delivery rows, window, contact links, poster counters and the poster images they sent. The opt-out hash stays (so we never message them),
  * and consent rows stay as proof of consent until their own retention ends.
  */
-export function forgetContact(ctx: FlowContext, hash: PhoneHash): void {
+export async function forgetContact(ctx: FlowContext, hash: PhoneHash): Promise<void> {
   ctx.vault.delete(hash);
+  ctx.consent.markGone(hash, ctx.clock.now());
+  for (const key of ctx.posterCounts.keys()) if (key.startsWith(`${hash}:`)) ctx.posterCounts.delete(key);
+  for (const m of await ctx.media.list()) if (m.owner === hash) await ctx.media.delete(m.key);
   ctx.threads.forget(hash);
   ctx.pendingPosters.take(hash);
   ctx.statuses.forgetRecipient(hash);

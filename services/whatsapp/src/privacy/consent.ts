@@ -32,6 +32,28 @@ export interface ConsentRecord {
 
 export class ConsentLog {
   private readonly rows: ConsentRecord[] = [];
+  /** When the person's number was deleted; consent rows are kept a fixed time after that. */
+  private readonly goneAt = new Map<PhoneHash, Date>();
+
+  markGone(subject: PhoneHash, at: Date): void {
+    if (!this.goneAt.has(subject)) this.goneAt.set(subject, at);
+  }
+
+  /** Drops every row of subjects whose number went more than `keepMs` ago. */
+  purgeGone(now: Date, keepMs: number): number {
+    let removed = 0;
+    for (const [subject, at] of this.goneAt) {
+      if (now.getTime() - at.getTime() < keepMs) continue;
+      for (let i = this.rows.length - 1; i >= 0; i--) {
+        if (this.rows[i]!.subject === subject) {
+          this.rows.splice(i, 1);
+          removed++;
+        }
+      }
+      this.goneAt.delete(subject);
+    }
+    return removed;
+  }
 
   record(row: ConsentRecord): void {
     this.rows.push({ ...row });
@@ -70,16 +92,4 @@ export class ConsentLog {
     return this.rows;
   }
 
-  /** Retention: drop rows for a subject (used only after the retention period ends). */
-  purgeSubjectBefore(subject: PhoneHash, before: Date): number {
-    let removed = 0;
-    for (let i = this.rows.length - 1; i >= 0; i--) {
-      const r = this.rows[i]!;
-      if (r.subject === subject && r.at < before) {
-        this.rows.splice(i, 1);
-        removed++;
-      }
-    }
-    return removed;
-  }
 }

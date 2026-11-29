@@ -6,10 +6,23 @@ const slot = new Date('2026-12-04T17:00:00Z');
 const at = (iso: string) => new Date(iso).toISOString();
 
 describe('venue reply parsing', () => {
-  it.each(['Yes', 'yes we have a table', 'Confirmed', 'Booked for 6', 'ndio', 'Sawa', 'no problem', 'Yes, 8pm is fine', 'sure, see you at 8'])('"%s" is a clear yes', (t) => {
+  it.each(['Yes', 'yes we have a table', 'Confirmed', "You're booked, see you", 'ndio', 'Sawa', 'no problem', 'Yes, 8pm is fine', 'sure, see you at 8'])('"%s" is a clear yes', (t) => {
     const r = parseVenueReply(t, slot);
     expect(r.kind).toBe('yes');
     expect(r.kind === 'yes' && r.confidence).toBeGreaterThanOrEqual(0.9);
+  });
+  it.each(['Not sure, let me check', 'I will confirm shortly', 'Let me confirm with the manager'])('"%s" is a wait, not a yes', (t) => {
+    expect(parseVenueReply(t, slot).kind).toBe('wait');
+  });
+  it.each(['Noted', 'done', 'sure'])('"%s" alone is only a weak yes', (t) => {
+    expect(parseVenueReply(t, slot)).toEqual({ kind: 'yes', confidence: 0.8 });
+  });
+  it("\"We're booked tonight\" is a no", () => {
+    expect(parseVenueReply("We're booked tonight", slot).kind).toBe('no');
+  });
+  it('a different party size is unclear, the same one is fine', () => {
+    expect(parseVenueReply('Yes for 4 only, not 6', slot, undefined, 6).kind).toBe('unclear');
+    expect(parseVenueReply('yes, 6 people is fine', slot, undefined, 6).kind).toBe('yes');
   });
   it('"ok" alone is a weak yes that needs a one-word confirmation', () => {
     const r = parseVenueReply('ok', slot);

@@ -16,10 +16,15 @@ export type VenueReply =
 
 export const CONFIRM_THRESHOLD = 0.9;
 
-const YES = /\b(yes|yeah|yep|yup|sure|confirmed|confirm|booked|done|noted|ndio|ndiyo|sawa|poa|we have (a )?(space|table)|we can (take|host) (you|them|it)|no problem|no worries)\b/;
-const WEAK_YES = /^(ok|okay|k|alright|fine|good)\b/;
-const NO = /\b(no|nope|sorry|full|fully booked|booked out|booked up|can'?t|cannot|unavailable|not available|hapana|closed|no space|no tables?)\b/;
-const WAIT = /\b(let me check|checking|will check|hold on|give me|one moment|a moment|wait|will confirm|get back|ngoja|nitaangalia)\b/;
+/** A clear yes. Words like "booked", "done", "noted" or "confirm" alone are not enough. */
+const YES = /\b(yes|yeah|yep|yup|ndio|ndiyo|sawa|poa|we have (a )?(space|table)|we can (take|host) (you|them|it)|no problem|no worries|see you|(is|are|it'?s|that'?s|you'?re|you are) (confirmed|booked|reserved))\b|^confirmed\b/;
+/** Might only mean "seen": ask the venue once to tap. */
+const WEAK_YES = /^(ok|okay|k|alright|fine|good|sure|noted|done|booked|confirm)\b/;
+const NO = /\b(no|nope|sorry|full|fully booked|booked out|booked up|(we'?re|we are) booked|booked tonight|can'?t|cannot|unavailable|not available|hapana|closed|no space|no tables?)\b/;
+/** Wait wins over yes: "not sure", "I will confirm" and "let me confirm" are not answers yet. */
+const WAIT = /\b(not sure|let me (check|confirm|ask)|checking|will (check|confirm|ask)|confirm (with|shortly|later|soon)|hold on|give me|one moment|a moment|wait|get back|ngoja|nitaangalia)\b/;
+/** "for 4", "4 people", "4 pax", "4 guests". */
+const PARTY = /\b(?:for\s+(\d{1,2})\b(?!\s*(?:am|pm|:|\.\d))|(\d{1,2})\s*(?:people|persons?|pax|guests|of you))/g;
 const OTHER_DAY = /\b(tomorrow|kesho|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next week|another day)\b/;
 
 /** Times like "9pm", "9:30pm", "9.30 pm", "21:30", "2130hrs", "half past 8", "at 9". */
@@ -61,13 +66,19 @@ function resolve(f: Found, slotMinutes: number): number {
   return Math.abs(a - slotMinutes) <= Math.abs(b - slotMinutes) ? a : b;
 }
 
-export function parseVenueReply(raw: string, slot: Date, timeZone = DEFAULT_TIME_ZONE): VenueReply {
+export function parseVenueReply(raw: string, slot: Date, timeZone = DEFAULT_TIME_ZONE, partySize?: number): VenueReply {
   const t = raw.toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, ' ').trim();
   if (!t) return { kind: 'unclear', reason: 'no_signal' };
   const { hour, minute } = localParts(slot, timeZone);
   const slotMinutes = hour * 60 + minute;
 
   const yes = YES.test(t.replace(/\b(not available|fully booked|booked (out|up))\b/g, ''));
+  if (partySize !== undefined) {
+    for (const m of t.matchAll(PARTY)) {
+      const n = Number(m[1] ?? m[2]);
+      if (n && n !== partySize) return { kind: 'unclear', reason: 'mixed' };
+    }
+  }
   const weakYes = WEAK_YES.test(t);
   const noHit = NO.test(t.replace(/\bno (problem|worries)\b/g, ''));
   const times = findTimes(t).map((f) => resolve(f, slotMinutes));
@@ -82,7 +93,7 @@ export function parseVenueReply(raw: string, slot: Date, timeZone = DEFAULT_TIME
     const confidence = noHit || yes || /\b(can do|instead|how about|what about|only|available at|from)\b/.test(t) ? 0.9 : 0.75;
     return { kind: 'counter', time, confidence };
   }
-  if (WAIT.test(t) && !yes && !noHit) return { kind: 'wait' };
+  if (WAIT.test(t)) return { kind: 'wait' };
   if (yes && noHit) return { kind: 'unclear', reason: 'mixed' };
   if (yes) return { kind: 'yes', confidence: 0.95 };
   if (noHit) return { kind: 'no', confidence: 0.95 };

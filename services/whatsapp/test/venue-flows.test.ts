@@ -244,3 +244,68 @@ describe('venue STOP', () => {
     expect(r.route).toBe('deeplink');
   });
 });
+
+describe('review fixes', () => {
+  beforeEach(() => {
+    optIn();
+  });
+  it('"Not sure, let me check" does not confirm', async () => {
+    await d.gw.requestBooking(booking());
+    await d.say(V, 'Not sure, let me check');
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('sent');
+  });
+  it('a reply for a different party size is not a confirmation', async () => {
+    await d.gw.requestBooking(booking());
+    await d.say(V, 'Yes for 4 only, not 6');
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('awaiting_confirm');
+  });
+  it('at the message cap a yes still confirms and the venue still gets the code', async () => {
+    await d.gw.requestBooking(booking());
+    d.gw.ctx.bookings.get('bk_1')!.messagesToVenue = 6;
+    await d.tapTemplate(V, 'v1:bk:bk_1:yes', 'Yes');
+    const b = d.gw.ctx.bookings.get('bk_1')!;
+    expect(b.state).toBe('confirmed');
+    expect(lastText(d, V)).toContain(b.code!);
+    expect(d.tilly.bookingEvents.some((e) => e.type === 'needs_human')).toBe(false);
+  });
+  it('a counter-offer less than 2 hours away goes to a human', async () => {
+    d.clock.set('2026-12-04T13:30:00Z'); // 4:30pm Nairobi, slot 8pm
+    await d.gw.requestBooking(booking());
+    await d.say(V, 'we can do 6pm');
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('needs_human');
+    expect(d.graph.to(W).some((m) => (m.body as any).template?.name === 'booking_counter_offer')).toBe(false);
+  });
+  it('the hard stop uses the accepted counter time', async () => {
+    await d.gw.requestBooking(booking());
+    await d.say(V, 'we can do 7:30pm');
+    await d.tapTemplate(W, 'v1:ctr:bk_1:accept', 'Take it');
+    d.clock.set('2026-12-04T14:35:00Z'); // under 2h before 7:30pm
+    await d.gw.tick();
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('closed');
+  });
+  it('the organiser can answer a counter-offer from the app; others cannot', async () => {
+    await d.gw.requestBooking(booking());
+    await d.say(V, 'we can do 9:30pm');
+    expect(await d.gw.counterDecision({ bookingId: 'bk_1', memberRef: d.ref(A), answer: 'accept' })).toBe('not_organiser');
+    expect(await d.gw.counterDecision({ bookingId: 'bk_1', memberRef: d.ref(W), answer: 'accept' })).toBe('accepted');
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('counter_accepted');
+  });
+  it('a booking with a human blocks a second request for the same plan', async () => {
+    await d.gw.requestBooking(booking());
+    await d.say(V, 'hmm');
+    await d.say(V, '???');
+    expect(await d.gw.requestBooking(booking({ bookingId: 'bk_2' }))).toEqual({ route: 'refused', reason: 'already_open' });
+  });
+  it('while the guest decides, a venue "No" withdraws and other text goes to a human', async () => {
+    await d.gw.requestBooking(booking());
+    await d.say(V, 'we can do 9:30pm');
+    await d.say(V, 'thanks');
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('counter_offered');
+    await d.say(V, 'actually 10pm would be better');
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('needs_human');
+  });
+  it('an old or future organiser tap is refused', async () => {
+    expect(await d.gw.requestBooking(booking({ approvedAt: new Date(d.clock.now().getTime() - 20 * MINUTE) }))).toEqual({ route: 'refused', reason: 'needs_organiser_tap' });
+    expect(await d.gw.requestBooking(booking({ approvedAt: new Date(d.clock.now().getTime() + 10 * MINUTE) }))).toEqual({ route: 'refused', reason: 'needs_organiser_tap' });
+  });
+});

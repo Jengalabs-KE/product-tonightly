@@ -6,7 +6,7 @@ import { CostMeter, type DailyReport } from './cost/meter.js';
 import { ContactLinks, type FlowContext } from './flows/context.js';
 import * as notify from './flows/notify.js';
 import { handleUserMessage } from './flows/user.js';
-import { bookingDeliveryFailed, bookingTick, type BookingRequestInput, handleVenueMessage, registerVenueOptIn, requestBooking, type VenueOptInInput } from './flows/venue.js';
+import { bookingDeliveryFailed, bookingTick, type BookingRequestInput, decideCounter, handleVenueMessage, registerVenueOptIn, requestBooking, type VenueOptInInput } from './flows/venue.js';
 import { type ConsentKind, ConsentLog } from './privacy/consent.js';
 import { memberRefFor, PhoneHasher } from './privacy/hash.js';
 import { OptOutList } from './privacy/optout.js';
@@ -143,7 +143,8 @@ export class Gateway {
   }
 
   private async onMessage(ev: Extract<InboundEvent, { kind: 'message' }>): Promise<boolean> {
-    if (ev.phoneNumberId && ev.phoneNumberId !== this.cfg.phoneNumberId) return false;
+    // Only messages to our own number, with a readable timestamp.
+    if (ev.phoneNumberId !== this.cfg.phoneNumberId || Number.isNaN(ev.at.getTime())) return false;
     const c = this.ctx;
     const who = c.hasher.hash(ev.from);
     // The number is needed to reply; it is kept only in the encrypted vault.
@@ -211,6 +212,10 @@ export class Gateway {
   requestBooking(input: BookingRequestInput) {
     return requestBooking(this.ctx, input);
   }
+  /** The organiser's answer to a counter-offer, from the app (same organiser check as the WhatsApp button). */
+  counterDecision(input: { bookingId: string; memberRef: string; answer: 'accept' | 'decline' }) {
+    return decideCounter(this.ctx, input.memberRef, input.bookingId, input.answer);
+  }
   sendSquareUp(input: { memberRef: string; planName: string; amount: string; payeeFirstName: string; splitLink: string; planId: string }) {
     return notify.sendSquareUp(this.ctx, input.memberRef, input.planName, input.amount, input.payeeFirstName, input.splitLink, input.planId);
   }
@@ -219,10 +224,10 @@ export class Gateway {
   }
 
   /** Data subject deletion request (account deleted in the app). */
-  forgetPerson(memberRef: string): boolean {
+  async forgetPerson(memberRef: string): Promise<boolean> {
     const h = this.ctx.contacts.resolve(memberRef);
     if (!h) return false;
-    forgetContact(this.ctx, h);
+    await forgetContact(this.ctx, h);
     return true;
   }
 

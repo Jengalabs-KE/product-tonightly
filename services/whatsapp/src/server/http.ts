@@ -22,6 +22,7 @@ export type Command =
   | { command: 'notifyItsOn'; args: { planId: string; slot: string } }
   | { command: 'sendPlanReminder'; args: { planId: string; placeName: string; slot: string; directionsLink: string } }
   | { command: 'requestBooking'; args: Record<string, unknown> }
+  | { command: 'counterDecision'; args: Parameters<Gateway['counterDecision']>[0] }
   | { command: 'sendSquareUp'; args: Parameters<Gateway['sendSquareUp']>[0] }
   | { command: 'sendTakePrompt'; args: Parameters<Gateway['sendTakePrompt']>[0] }
   | { command: 'forgetPerson'; args: { memberRef: string } }
@@ -52,12 +53,14 @@ export async function runCommand(gw: Gateway, c: Command): Promise<unknown> {
       for (const f of DATE_FIELDS) if (typeof a[f] === 'string') a[f] = date(a[f] as string);
       return gw.requestBooking(a as unknown as Parameters<Gateway['requestBooking']>[0]);
     }
+    case 'counterDecision':
+      return { result: await gw.counterDecision(c.args) };
     case 'sendSquareUp':
       return gw.sendSquareUp(c.args);
     case 'sendTakePrompt':
       return gw.sendTakePrompt(c.args);
     case 'forgetPerson':
-      return { ok: gw.forgetPerson(c.args.memberRef) };
+      return { ok: await gw.forgetPerson(c.args.memberRef) };
     case 'costReport':
       return gw.costReport();
     default:

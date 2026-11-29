@@ -186,3 +186,91 @@ def test_review_excerpts_are_scrubbed(now):
            "reviews": [{"text": "Call the owner on 0712 345 678 or a@b.co", "stars": 5, "name": "Test Reviewer"}]}
     out = _apify_google_maps(rec, True, now.tzinfo)
     assert "0712" not in out["review_excerpts"][0]["text"] and "a@b.co" not in out["review_excerpts"][0]["text"]
+
+
+# ---- review round 2
+
+
+def test_reinstated_event_clears_cancelled_state(now):
+    store = Store()
+    first = full_run(now, store)
+    party = _row(first, "Amapiano Rooftop Party")
+    _recheck(store, now, "<p>This event has been cancelled.</p>")
+    fresh_fetch_text = "<p>Back on! See you Saturday.</p>"
+    res = _recheck(store, now + timedelta(hours=1), fresh_fetch_text)
+    assert any(r.item_id == party.id and r.action == "queued" for r in res)
+    row = store.get(party.id)
+    assert row["checked_status"] == "scheduled" and row["page_until"] is None and row["visibility"] == "pending"
+    full_run(now + timedelta(hours=2), store)
+    assert store.item(party.id).status.value == "scheduled"
+    store.resolve(party.id, "approved", "ops-1", now + timedelta(hours=3))
+    store.sweep(now + timedelta(days=9))
+    assert store.get(party.id)["visibility"] == "live"
+
+
+def test_resolution_merged_keeps_one_item_and_no_shared_members(now):
+    for order in (0, 1):
+        store = Store()
+        first = full_run(now, store)
+        a, b = sorted([r for r in first.rows if r.title.startswith("Mtaa Social") and r.kind == "place"], key=lambda r: r.id)
+        dup, real = (a, b) if order == 0 else (b, a)
+        store.resolve(dup.id, "merged", "ops-1", now, same_as=real.id)
+        assert store.get(dup.id) is None and len(store.member_records(real.id)) == 2
+        full_run(now + timedelta(hours=1), store)
+        shared = store.db.execute(
+            "select member_id, count(distinct item_id) c from discovery_item_sources group by member_id having c > 1").fetchall()
+        assert shared == []
+        assert store.get(real.id) is not None and store.get(dup.id) is None
+
+
+def test_bad_field_types_do_not_stop_the_run(now, tmp_path):
+    import shutil
+    from discovery.pipeline import load_state, run
+    root = tmp_path / "fx"
+    shutil.copytree(FIXTURES, root)
+    (root / "inbox/submissions/zz-types.json").write_text(json.dumps({
+        "id": "sub-x", "kind": "event", "consent": True, "submitted_by": {"role": "promoter"},
+        "fields": {"title": "Odd Night", "start": "2026-12-05T20:00:00+03:00", "venue_name": ["a"], "lat": "x",
+                   "performers": "DJ Kim", "price_min": {"v": 1}}}))
+    c = fixture_ctx(now)
+    venues, checks = load_state(FIXTURES / "state.json")
+    report = run(c.city, "all", store=Store(), fetcher=c.fetcher, optout=c.optout, now=now, data_dir=root, dry_run=True, known_venues=venues)
+    odd = _row(report, "Odd Night")
+    assert odd.venue == ""
+    src = c.city.source("submissions:form")
+    from discovery.adapters import SubmissionsAdapter
+    item = SubmissionsAdapter(src, c).from_payload(json.loads((root / "inbox/submissions/zz-types.json").read_text()))
+    assert item.fields["performers"] == ["DJ Kim"] and "lat" not in item.fields and "venue_name" not in item.fields
+
+
+def test_robots_redirect_to_file_or_optout_is_not_followed():
+    o = OptOutList()
+    o.add("domains", "nope.test")
+
+    def transport(url, headers, timeout):
+        if url == "https://f.test/robots.txt":
+            return Response(url=url, status=301, text="", final_url=url, location="file:///etc/hostname")
+        if url == "https://g.test/robots.txt":
+            return Response(url=url, status=301, text="", final_url=url, location="https://nope.test/robots.txt")
+        assert url.startswith("https://") and "nope.test" not in url, url
+        return Response(url=url, status=200, text="ok", content_type="text/html", final_url=url)
+
+    f = PoliteFetcher(transport=transport, optout=o, min_interval=0, sleep=lambda s: None)
+    for u in ("https://f.test/page", "https://g.test/page"):
+        with pytest.raises(Blocked):
+            f.get(u)
+    from discovery.fetch import _OPENER
+    assert not any(type(h).__name__ in ("FileHandler", "FTPHandler", "DataHandler") for h in _OPENER.handlers)
+
+
+def test_hold_timer_does_not_restart_and_dropped_stays_dropped(now):
+    store = Store()
+    first = full_run(now, store)
+    held = [r for r in first.rows if r.decision == "reject" and "held" in " ".join(r.reasons)][0]
+    h1 = store.get(held.id)["hold_until"]
+    full_run(now + timedelta(days=1), store)
+    assert store.get(held.id)["hold_until"] == h1
+    store.sweep(now + timedelta(days=8))
+    assert store.get(held.id)["visibility"] == "off"
+    full_run(now + timedelta(days=8, hours=1), store)
+    assert store.get(held.id)["visibility"] == "off"

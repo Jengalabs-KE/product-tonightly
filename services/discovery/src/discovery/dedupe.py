@@ -274,7 +274,7 @@ class DedupeResult:
 def dedupe(
     items: Iterable[Item],
     now: datetime,
-    existing_ids: set[str] | None = None,
+    existing_ids: set[str] | dict[str, int] | None = None,
     auto_merge_at: float = 0.9,
     review_at: float = 0.6,
     keep_apart: set[frozenset[str]] | None = None,
@@ -286,7 +286,9 @@ def dedupe(
     merge, or "yes, these are the same"); they win over the automatic rules.
     """
     items = list(items)
-    existing_ids = existing_ids or set()
+    # A dict ranks existing IDs (0 = live first) so the canonical ID is a live item where possible.
+    rank: dict[str, int] = dict(existing_ids) if isinstance(existing_ids, dict) else {i: 0 for i in existing_ids or ()}
+    existing_ids = set(rank)
     keep_apart = keep_apart or set()
     same = same or set()
     parent = list(range(len(items)))
@@ -361,8 +363,8 @@ def dedupe(
         if len(members) == 1:
             clusters.append(Cluster(item=members[0], members=members))
             continue
-        old = sorted(m.id for m in members if m.id in existing_ids)
-        canonical = old[0] if old else sorted(members, key=lambda m: (_best_rank(m), m.id))[0].id
+        old = sorted((rank.get(m.id, 9), m.id) for m in members if m.id in existing_ids)
+        canonical = old[0][1] if old else sorted(members, key=lambda m: (_best_rank(m), m.id))[0].id
         cl = merge_items(members, canonical, now, scores.get(root, 1.0), reasons.get(root, []))
         clusters.append(cl)
         merges.append(cl.merge)  # type: ignore[arg-type]

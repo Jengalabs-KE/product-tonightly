@@ -72,11 +72,27 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
+def _http_only_opener() -> urllib.request.OpenerDirector:
+    """An opener that can only speak HTTP and HTTPS (no file://, ftp:// or data: handlers)."""
+    opener = urllib.request.OpenerDirector()
+    for h in (
+        urllib.request.HTTPHandler(),
+        urllib.request.HTTPSHandler(),
+        urllib.request.HTTPDefaultErrorHandler(),
+        urllib.request.HTTPErrorProcessor(),
+        _NoRedirect(),
+    ):
+        opener.add_handler(h)
+    return opener
+
+
+_OPENER = _http_only_opener()
 
 
 def urllib_transport(url: str, headers: dict[str, str], timeout: float) -> Response:
     """Plain urllib GET, no redirects followed. No cookie jar, so nothing logged-in is ever sent."""
+    if urlsplit(url).scheme not in ("http", "https"):
+        raise Blocked(f"{url}: only http and https are fetched")
     req = urllib.request.Request(url, headers=headers, method="GET")
     try:
         with _OPENER.open(req, timeout=timeout) as resp:  # noqa: S310 (http/https only, checked)
@@ -203,11 +219,14 @@ class PoliteFetcher:
             hops = 0
             while resp.status in (301, 302, 303, 307, 308) and resp.location and hops < 5:
                 nxt = urljoin(robots_url, resp.location)
-                resp = self._timed(urlsplit(nxt).netloc, None, nxt)
+                np = urlsplit(nxt)
+                if np.scheme not in ("http", "https") or self.optout.url_blocked(nxt) or host_of(nxt) in self._blocked_hosts:
+                    raise Blocked(f"{robots_url}: redirects somewhere we do not fetch")
+                resp = self._timed(np.netloc, None, nxt)
                 hops += 1
             if 300 <= resp.status < 400:
                 resp.status = 503  # could not reach a robots.txt: treat as "fetch nothing"
-        except FetchError:
+        except (FetchError, Blocked):
             # Cannot read robots.txt: be careful and fetch nothing from this host.
             rp.parse(["User-agent: *", "Disallow: /"])
             self._robots[key] = rp

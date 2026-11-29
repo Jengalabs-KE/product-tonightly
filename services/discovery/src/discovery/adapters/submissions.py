@@ -45,6 +45,33 @@ PLACE_KEYS = {
 }
 
 
+NUMBER_KEYS = {"lat", "lng", "price_min", "price_max"}
+LIST_KEYS = {"performers", "hours"}
+BOOL_KEYS = {"is_free"}
+
+
+def _clean_types(raw: dict[str, Any]) -> dict[str, Any]:
+    """Form input is untrusted: keep each field only in the type we expect."""
+    out: dict[str, Any] = {}
+    for k, v in raw.items():
+        if v is None:
+            continue
+        if k in NUMBER_KEYS:
+            try:
+                out[k] = float(v)
+            except (TypeError, ValueError):
+                continue
+        elif k in LIST_KEYS:
+            items = [v] if isinstance(v, str) else v if isinstance(v, list) else []
+            out[k] = [str(x).strip()[:120] for x in items if isinstance(x, (str, int, float)) and str(x).strip()][:20]
+        elif k in BOOL_KEYS:
+            if isinstance(v, bool):
+                out[k] = v
+        elif isinstance(v, str):
+            out[k] = v.strip()[:500]
+    return out
+
+
 class SubmissionsAdapter(BaseAdapter):
     """Options: `dir` (inbox folder of JSON payloads)."""
 
@@ -84,7 +111,7 @@ class SubmissionsAdapter(BaseAdapter):
             self.errors.append(f"{self.source.id}: {payload.get('id', origin)} has an unknown kind")
             return None
         allowed = EVENT_KEYS if kind == ItemKind.EVENT else PLACE_KEYS
-        raw = {k: v for k, v in (payload.get("fields") or {}).items() if k in allowed}
+        raw = _clean_types({k: v for k, v in (payload.get("fields") or {}).items() if k in allowed})
         notes = str(raw.pop("notes", "") or "")
         flags = text_flags(str(raw.get("title") or raw.get("name") or ""), notes)
         # Phones: business number only, and only from the venue itself.

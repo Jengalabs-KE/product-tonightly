@@ -163,7 +163,11 @@ def run(
     taken_down = store.taken_down_ids()
     fresh: list[Item] = []
     for raw in raws:
-        item = normalise(raw, city)
+        try:
+            item = normalise(raw, city)
+        except Exception as e:  # noqa: BLE001 (one bad record must not stop the run)
+            report.errors.append(f"{raw.source}: could not clean {raw.external_id or raw.url} ({type(e).__name__}: {e})")
+            continue
         if item.id in taken_down:
             report.dropped.append((item.display_name, "taken down earlier"))
             continue
@@ -182,7 +186,10 @@ def run(
     # 4. De-duplicate against what is stored
     fresh_ids = {i.id for i in fresh}
     stored = [(iid, m) for iid, m in store.stored_members() if m.id not in fresh_ids]
-    existing_ids = {iid for iid, _ in stored} | {r[0] for r in store.db.execute("select id from discovery_items").fetchall()}
+    vis_rank = {"live": 0, "pending": 1, "held": 2, "off": 3}
+    existing_ids = {
+        r[0]: vis_rank.get(r[1], 4) for r in store.db.execute("select id, visibility from discovery_items").fetchall()
+    }
     keep_apart, same = store.merge_rules()
     result = dedupe(fresh + [m for _, m in stored], now, existing_ids=existing_ids, keep_apart=keep_apart, same=same)
     checked = store.checked_statuses()

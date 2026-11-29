@@ -191,7 +191,13 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
             elif detected == EventStatus.SOLD_OUT:
                 action = "sold_out"  # "Sold out (checked 2h ago)"
             elif detected == EventStatus.SCHEDULED:
-                action = "back_on_sale" if item.status == EventStatus.SOLD_OUT else "unchanged"
+                if item.status == EventStatus.SOLD_OUT:
+                    action = "back_on_sale"
+                else:
+                    # It was cancelled, moved or postponed and the page now looks normal again.
+                    # A person confirms before it returns to the feeds; the page timer stops.
+                    action = "queued"
+                    cols["page_until"] = None
             else:
                 action = "queued"  # moved, postponed or removed: a person checks
             item.status = detected
@@ -203,7 +209,7 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
         if dry_run:
             continue
         cols.update(next_check_at=next_check_at(item, now), stale=0)
-        if isinstance(item, Event) and action not in ("unchanged",):
+        if isinstance(item, Event) and str(item.status) != before:
             cols.update(checked_status=str(item.status), checked_at=now)
         if action == "queued":
             cols.update(visibility="pending", decision="queue", human_resolved=0)

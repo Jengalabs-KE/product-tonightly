@@ -196,6 +196,8 @@ class Store:
         if old and old["human_resolved"]:
             decision, visibility = Decision(old["decision"]), old["visibility"]
             outcome = "kept"
+        if old and old["visibility"] == "off" and decision == Decision.REJECT:
+            visibility = "off"  # already dropped; the same weak evidence does not bring it back
         if old and decision == Decision.PUBLISH and self.has_open_queue(item.id):
             # A person has not looked yet (for example a re-check said "moved"): it stays off the feeds.
             decision, visibility = Decision.QUEUE, "pending"
@@ -218,7 +220,11 @@ class Store:
                  lng=excluded.lng, status=excluded.status, confidence=excluded.confidence, decision=excluded.decision,
                  visibility=excluded.visibility, payload=excluded.payload, score_parts=excluded.score_parts,
                  reasons=excluded.reasons, spot_check=excluded.spot_check, last_checked=excluded.last_checked,
-                 next_check_at=excluded.next_check_at, hold_until=excluded.hold_until, page_until=excluded.page_until,
+                 next_check_at=excluded.next_check_at,
+                 hold_until=case when discovery_items.visibility = 'held' and excluded.visibility = 'held'
+                                 and discovery_items.hold_until is not null then discovery_items.hold_until
+                            else excluded.hold_until end,
+                 page_until=excluded.page_until,
                  updated_at=excluded.updated_at""",
             (
                 item.id, str(item.kind), item.display_name, item.category, _iso(start), _iso(end),
@@ -263,7 +269,7 @@ class Store:
     def _absorb(self, member_id: str, canonical_id: str, now: datetime) -> None:
         """A record stored on its own before is now part of `canonical_id`."""
         old = self.get(member_id)
-        if not old or old["human_resolved"]:
+        if not old:
             return
         self.db.execute("delete from discovery_items where id = ?", (member_id,))
         self.db.execute("delete from discovery_item_sources where item_id = ?", (member_id,))
@@ -271,7 +277,8 @@ class Store:
             "update discovery_queue set resolved_at=?, resolution='merged', reviewer='pipeline' where item_id=? and resolved_at is null",
             (_iso(now), member_id),
         )
-        self.history(member_id, now, "merged_into", {"canonical_id": canonical_id})
+        self.history(member_id, now, "merged_into", {"canonical_id": canonical_id, "was": old["visibility"],
+                                                      "human_resolved": bool(old["human_resolved"])})
 
     def stored_members(self) -> list[tuple[str, Item]]:
         """(item id, member record) for every visible source row: the input for re-merging on each run."""
@@ -371,9 +378,34 @@ class Store:
         if resolution == "merged":
             if not same_as:
                 raise ValueError("resolution 'merged' needs the ID of the item it duplicates")
-            mine = [m.id for m in self.member_records(item_id)] or [item_id]
-            theirs = [m.id for m in self.member_records(same_as)] or [same_as]
-            self.add_merge_rule(mine[0], theirs[0], "same", reviewer, now)
+            mine = self.member_records(item_id)
+            theirs = self.member_records(same_as)
+            if not mine or not theirs:
+                raise ValueError("both items must exist in the store")
+            for a in mine:
+                for b in theirs:
+                    self.add_merge_rule(a.id, b.id, "same", reviewer, now)
+            target = self.get(same_as)
+            merged = merge_items(theirs + mine, same_as, now, 1.0, ["a person confirmed these are the same"])
+            self.db.execute(
+                "update discovery_queue set resolved_at=?, resolution='merged', reviewer=? where item_id=? and resolved_at is null",
+                (_iso(now), reviewer, item_id),
+            )
+            self.history(item_id, now, "resolved", {"resolution": "merged", "into": same_as, "reviewer": reviewer})
+            self.db.execute("delete from discovery_item_sources where item_id=?", (item_id,))
+            self.db.execute("delete from discovery_items where id=?", (item_id,))
+            for m in merged.members:
+                link = m.sources[0]
+                self.db.execute(
+                    """insert into discovery_item_sources (item_id, source_id, member_id, url, licence, fetched_at, facts)
+                       values (?, ?, ?, ?, ?, ?, ?) on conflict(item_id, source_id, member_id) do nothing""",
+                    (same_as, link.source, m.id, link.url, link.licence, _iso(link.fetched_at), _j(m)),
+                )
+            self.update_item(merged.item, now, title=merged.item.display_name)
+            self.history(same_as, now, "merged", {"members": merged.merge.member_ids if merged.merge else [], "by": reviewer,
+                                                  "visibility": target["visibility"] if target else None})
+            self.db.commit()
+            return
         self.db.execute(
             "update discovery_queue set resolved_at=?, resolution=?, reviewer=? where item_id=? and resolved_at is null",
             (_iso(now), resolution, reviewer, item_id),

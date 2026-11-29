@@ -1,0 +1,26 @@
+# F-3: see tests/e2e/flows.ts for the steps and the workstreams this waits for.
+# Fixture: person:wanjiru. Phone numbers are from the fake range (+254 000).
+# Pending: screen text and ids are from docs/product/11 and will change with B12 to B17.
+appId: ke.tonightly.app.dev
+name: "F-3 place page"
+tags:
+  - pending
+  - F-3
+env:
+  PHONE: "+254000100002"
+---
+- launchApp
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      PHONE: ${PHONE}
+- tapOn: "Explore"
+- tapOn:
+    id: "place-card"
+    index: 0
+- assertVisible: "Directions"
+- tapOn: "Menu"
+- tapOn: "My allergies"
+- tapOn: "Reviews"
+- scrollUntilVisible:
+    element: "Report a problem"

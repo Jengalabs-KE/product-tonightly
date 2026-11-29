@@ -1,0 +1,23 @@
+# F-6: see tests/e2e/flows.ts for the steps and the workstreams this waits for.
+# Fixture: person:amani. Phone numbers are from the fake range (+254 000).
+# Pending: screen text and ids are from docs/product/11 and will change with B12 to B17.
+appId: ke.tonightly.app.dev
+name: "F-6 concierge chat"
+tags:
+  - pending
+  - F-6
+env:
+  PHONE: "+254000100001"
+---
+- launchApp
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      PHONE: ${PHONE}
+- tapOn: "Tilly"
+- tapOn: "Plan Friday with my crew"
+- assertVisible:
+    id: "chat-card"
+- inputText: "What's the weather tomorrow?"
+- pressKey: Enter
+- assertVisible: "I can help with plans, places and events"

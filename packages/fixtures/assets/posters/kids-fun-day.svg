@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up poster for Tonightly tests. Every name, place and number on it is invented. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="0 0 800 1000">
+  <rect width="800" height="1000" fill="#e9f7ef"/>
+  <rect x="30" y="30" width="740" height="940" fill="none" stroke="#1d6b3a" stroke-width="4" opacity="0.5"/>
+  <text x="400" y="220" font-family="Arial, Helvetica, sans-serif" font-size="60" font-weight="800" fill="#1d6b3a" text-anchor="middle">Family Fun Day</text>
+  <text x="400" y="326" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="400" fill="#1d6b3a" text-anchor="middle">Bouncing castles · face painting · food stalls</text>
+  <text x="400" y="398" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="400" fill="#1d6b3a" text-anchor="middle">Sunday 14 February 2027, 10am – 4pm</text>
+  <text x="400" y="472" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="400" fill="#1d6b3a" text-anchor="middle">Little Twiga Play Park, Karen</text>
+  <text x="400" y="548" font-family="Arial, Helvetica, sans-serif" font-size="40" font-weight="800" fill="#1d6b3a" text-anchor="middle">FREE ENTRY</text>
+  <text x="400" y="634" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#1d6b3a" text-anchor="middle">Kipepeo Parents Group (fixture)</text>
+</svg>

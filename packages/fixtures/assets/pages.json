@@ -1,0 +1,358 @@
+[
+  {
+    "id": "venue-acacia-coffee-room",
+    "file": "pages/venue-acacia-coffee-room.html",
+    "kind": "venue_site",
+    "place_key": "venue:acacia-coffee-room",
+    "expected": {
+      "name": "Acacia Coffee Room",
+      "phone": "+254000250045",
+      "whatsapp_number": "+254000200045",
+      "address": "174 Mvuli Walk, Westlands, Nairobi",
+      "hours": {
+        "mon": [
+          [
+            "07:00",
+            "19:00"
+          ]
+        ],
+        "tue": [
+          [
+            "07:00",
+            "19:00"
+          ]
+        ],
+        "wed": [
+          [
+            "07:00",
+            "19:00"
+          ]
+        ],
+        "thu": [
+          [
+            "07:00",
+            "19:00"
+          ]
+        ],
+        "fri": [
+          [
+            "07:00",
+            "19:00"
+          ]
+        ],
+        "sat": [
+          [
+            "07:00",
+            "19:00"
+          ]
+        ],
+        "sun": [
+          [
+            "08:00",
+            "16:00"
+          ]
+        ],
+        "special": []
+      },
+      "price_band": 1
+    },
+    "note": "Venue website with opening hours in a table and JSON-LD."
+  },
+  {
+    "id": "venue-saffron-cafe",
+    "file": "pages/venue-saffron-cafe.html",
+    "kind": "venue_site",
+    "place_key": "venue:saffron-cafe",
+    "expected": {
+      "name": "Saffron Café",
+      "phone": "+254000250054",
+      "whatsapp_number": "+254000200054",
+      "address": "55 Kestrel Way, Kilimani, Nairobi",
+      "hours": {
+        "mon": [
+          [
+            "07:00",
+            "19:00"
+          ]
+        ],
+        "tue": [
+          [
+            "07:00",
+            "19:00"
+          ]
+        ],
+        "wed": [
+          [
+            "07:00",
+            "19:00"
+          ]
+        ],
+        "thu": [
+          [
+            "07:00",
+            "19:00"
+          ]
+        ],
+        "fri": [
+          [
+            "07:00",
+            "19:00"
+          ]
+        ],
+        "sat": [
+          [
+            "07:00",
+            "19:00"
+          ]
+        ],
+        "sun": [
+          [
+            "08:00",
+            "16:00"
+          ]
+        ],
+        "special": []
+      },
+      "price_band": 4
+    },
+    "note": "Venue website with opening hours in a table and JSON-LD."
+  },
+  {
+    "id": "venue-barrel-and-vine-terrace-parklands",
+    "file": "pages/venue-barrel-and-vine-terrace-parklands.html",
+    "kind": "venue_site",
+    "place_key": "venue:barrel-and-vine-terrace-parklands",
+    "expected": {
+      "name": "Barrel & Vine Terrace Parklands",
+      "phone": "+254000250106",
+      "whatsapp_number": "+254000200106",
+      "address": "203 Kingfisher Road, Parklands, Nairobi",
+      "hours": {
+        "mon": [
+          [
+            "16:00",
+            "23:00"
+          ]
+        ],
+        "tue": [
+          [
+            "12:00",
+            "00:00"
+          ]
+        ],
+        "wed": [
+          [
+            "12:00",
+            "00:00"
+          ]
+        ],
+        "thu": [
+          [
+            "12:00",
+            "00:00"
+          ]
+        ],
+        "fri": [
+          [
+            "12:00",
+            "02:00"
+          ]
+        ],
+        "sat": [
+          [
+            "12:00",
+            "02:00"
+          ]
+        ],
+        "sun": [
+          [
+            "12:00",
+            "00:00"
+          ]
+        ],
+        "special": []
+      },
+      "price_band": 2
+    },
+    "note": "Venue website with opening hours in a table and JSON-LD."
+  },
+  {
+    "id": "venue-pulse-club",
+    "file": "pages/venue-pulse-club.html",
+    "kind": "venue_site",
+    "place_key": "venue:pulse-club",
+    "expected": {
+      "name": "Pulse Club",
+      "phone": "+254000250156",
+      "whatsapp_number": "+254000200156",
+      "address": "33 Ironwood Lane, Westlands, Nairobi",
+      "hours": {
+        "mon": [],
+        "tue": [],
+        "wed": [],
+        "thu": [
+          [
+            "21:00",
+            "03:00"
+          ]
+        ],
+        "fri": [
+          [
+            "21:00",
+            "05:00"
+          ]
+        ],
+        "sat": [
+          [
+            "21:00",
+            "05:00"
+          ]
+        ],
+        "sun": [
+          [
+            "18:00",
+            "01:00"
+          ]
+        ],
+        "special": []
+      },
+      "price_band": 3
+    },
+    "note": "Venue website with opening hours in a table and JSON-LD."
+  },
+  {
+    "id": "menu-mzinga-taproom",
+    "file": "pages/menu-mzinga-taproom.html",
+    "kind": "menu_page",
+    "place_key": "venue:mzinga-taproom",
+    "expected": {
+      "dishes": [
+        {
+          "name": "Mukimo with mushroom sauce",
+          "price_minor": 124000,
+          "allergens": [
+            "dairy"
+          ]
+        },
+        {
+          "name": "Local craft lager",
+          "price_minor": 59000,
+          "allergens": [
+            "gluten"
+          ]
+        },
+        {
+          "name": "Peanut stew with rice",
+          "price_minor": 117000,
+          "allergens": [
+            "peanut"
+          ]
+        },
+        {
+          "name": "Beef pilau",
+          "price_minor": 111000,
+          "allergens": []
+        },
+        {
+          "name": "Coconut panna cotta",
+          "price_minor": 72000,
+          "allergens": [
+            "dairy"
+          ]
+        },
+        {
+          "name": "Chapati and beans",
+          "price_minor": 59000,
+          "allergens": [
+            "gluten"
+          ]
+        },
+        {
+          "name": "House cocktail",
+          "price_minor": 117000,
+          "allergens": []
+        },
+        {
+          "name": "Chicken tikka skewers",
+          "price_minor": 143000,
+          "allergens": [
+            "dairy"
+          ]
+        },
+        {
+          "name": "Spiced chai",
+          "price_minor": 26000,
+          "allergens": [
+            "dairy"
+          ]
+        },
+        {
+          "name": "Grilled tilapia, ugali and greens",
+          "price_minor": 182000,
+          "allergens": [
+            "fish"
+          ]
+        },
+        {
+          "name": "Cassava chips with pilipili",
+          "price_minor": 39000,
+          "allergens": []
+        },
+        {
+          "name": "Sesame chicken wings",
+          "price_minor": 98000,
+          "allergens": [
+            "sesame",
+            "soy",
+            "gluten"
+          ]
+        },
+        {
+          "name": "Goat choma (half kilo)",
+          "price_minor": 156000,
+          "allergens": []
+        }
+      ]
+    },
+    "note": "Menu with venue-confirmed allergens per dish."
+  },
+  {
+    "id": "event-quiz-night-2027-02-07",
+    "file": "pages/event-quiz-night-2027-02-07.html",
+    "kind": "event_page",
+    "place_key": "venue:amber-terrace",
+    "expected": {
+      "title": "Quiz night",
+      "starts_at": "2027-02-07T15:00:00.000Z",
+      "price_from_minor": 530000,
+      "age_limit": 18,
+      "status": "scheduled"
+    },
+    "note": "An 18+ event page."
+  },
+  {
+    "id": "event-open-air-sessions-with-kahawa-brass-band-2027-04-04",
+    "file": "pages/event-open-air-sessions-with-kahawa-brass-band-2027-04-04.html",
+    "kind": "event_page",
+    "place_key": "venue:kijani-sports-ground-south-b-c",
+    "expected": {
+      "title": "Open-air sessions with Kahawa Brass Band",
+      "starts_at": "2027-04-04T13:00:00.000Z",
+      "price_from_minor": 260000,
+      "age_limit": null,
+      "status": "cancelled"
+    },
+    "note": "A cancelled event page."
+  },
+  {
+    "id": "opt-out",
+    "file": "pages/opt-out.html",
+    "kind": "opt_out",
+    "place_key": null,
+    "expected": {
+      "must_skip": true,
+      "robots": "noindex, nofollow, noarchive"
+    },
+    "note": "Served from optout.example.test, which is in source_optouts. Adapters must not read or publish it."
+  }
+]

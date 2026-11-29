@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up poster for Tonightly tests. Every name, place and number on it is invented. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="0 0 800 1000">
+  <rect width="800" height="1000" fill="#fff3e0"/>
+  <rect x="30" y="30" width="740" height="940" fill="none" stroke="#bf360c" stroke-width="4" opacity="0.5"/>
+  <text x="400" y="220" font-family="Arial, Helvetica, sans-serif" font-size="64" font-weight="800" fill="#bf360c" text-anchor="middle">RNB NIGHT</text>
+  <text x="400" y="330" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="400" fill="#bf360c" text-anchor="middle">Saturday 13 Feb 2027 · 8pm</text>
+  <text x="400" y="406" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="400" fill="#bf360c" text-anchor="middle">Echo Lounge, Kilimani</text>
+  <text x="400" y="482" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="400" fill="#bf360c" text-anchor="middle">Reserve: send KES 1,500 to 0000 123 456</text>
+  <text x="400" y="554" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#bf360c" text-anchor="middle">Mtaa Promotions (fixture)</text>
+</svg>

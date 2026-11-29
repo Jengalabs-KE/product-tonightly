@@ -72,7 +72,7 @@ select is((select count(*)::int from public.agent_actions a join public.agent_ac
           (select count(*)::int - 1 from public.agent_actions), 'each row carries the hash of the row before it');
 select is(pg_temp.try('service', 'update public.agent_actions set result = ''done'''), '42501', 'the service key cannot change an audit row');
 select is(pg_temp.try('service', 'delete from public.agent_actions'), '42501', 'or delete one');
-select throws_ok($$ update public.agent_actions set result = 'done' $$, '42501', null, 'nor can the database owner');
+select throws_ok($$ update public.agent_actions set result = 'done' $$, '42501', null, 'nor can the database owner through SQL');
 select throws_ok($$ truncate public.agent_actions $$, '42501', null, 'truncate is refused');
 select throws_ok($$ truncate public.booking_events $$, '42501', null, 'truncate is refused on booking_events');
 insert into public.payment_events (intent_id, kind) values (pg_temp.id('intent'), 'callback');
@@ -85,7 +85,28 @@ select throws_ok($$ delete from public.agent_actions $$, '42501', null, 'the ret
 reset tonightly.audit_retention;
 select is(private.trim_audit('agent_actions'), 0::bigint, 'nothing is old enough for the retention job to trim');
 
--- Tampering (only possible by switching the guard off, which needs the database owner) is detected.
+select is((select array_agg(seq order by seq) from public.agent_actions), array[1::bigint, 2, 3],
+          'positions are handed out one by one with no gaps');
+select is(pg_temp.try('service', 'insert into public.audit_anchors (table_name, last_seq, last_hash, rows_removed) values (''agent_actions'', 1, ''\x00'', 1)'),
+          '42501', 'the service key cannot plant an anchor');
+select is(pg_temp.try('service', 'truncate public.agent_actions'), '42501', 'or truncate an audit table');
+select is(pg_temp.try('service', 'create trigger x before insert on public.agent_actions for each row execute function private.block_any_delete()'),
+          '42501', 'or add a trigger to one');
+alter table public.agent_actions add column test_extra text;
+select is(private.verify_chain('agent_actions'), null, 'adding a column later does not break the chain of old rows');
+insert into public.agent_actions (actor, action, result, test_extra) values ('booking', 'booking.transition', 'done', 'x');
+select is(private.verify_chain('agent_actions'), null, '...nor of new ones');
+create temp table cp as select * from private.audit_checkpoint() where table_name = 'agent_actions';
+select ok(private.chain_contains('agent_actions', (select last_seq from cp), (select last_hash from cp)),
+          'the daily checkpoint is found in the chain');
+
+-- Tampering needs the database owner to switch the guard off. Each kind is detected.
+alter table public.agent_actions disable trigger agent_actions_append_only;
+delete from public.agent_actions where seq = (select max(seq) from public.agent_actions);
+alter table public.agent_actions enable trigger agent_actions_append_only;
+select isnt(private.verify_chain('agent_actions'), null, 'deleting the newest row is detected (the head remembers it)');
+select ok(not private.chain_contains('agent_actions', (select last_seq from cp), (select last_hash from cp)),
+          'and the outside checkpoint no longer matches');
 alter table public.agent_actions disable trigger agent_actions_append_only;
 update public.agent_actions set result = 'done' where result = 'refused';
 alter table public.agent_actions enable trigger agent_actions_append_only;

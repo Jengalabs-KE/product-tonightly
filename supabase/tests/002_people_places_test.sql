@@ -21,7 +21,7 @@ select is(pg_temp.try('carol', format('update public.users set phone_hash = %L w
           'a user cannot set their phone hash directly');
 
 -- Public profiles ----------------------------------------------------------------------------------
-select is(pg_temp.rows('anon', 'select 1 from public.public_profiles'), 8::bigint, 'public profiles are readable signed out');
+select is(pg_temp.rows('anon', 'select 1 from public.public_profiles'), 8::bigint, 'public profiles of members are readable signed out');
 select is((select array_agg(column_name::text order by column_name) from information_schema.columns
            where table_schema = 'public' and table_name = 'public_profiles'
              and column_name in ('phone_hash', 'phone_enc', 'email', 'trust_score', 'status')),
@@ -32,6 +32,21 @@ select is(pg_temp.rows('carol', format('select 1 from public.public_profiles whe
 select is(pg_temp.rows('alice', format('select 1 from public.public_profiles where id = %L', pg_temp.uid('carol'))), 0::bigint,
           'and you no longer see theirs');
 select is(pg_temp.rows('carol', 'select 1 from public.blocks'), 0::bigint, 'the blocked person cannot see the block');
+
+update public.user_profiles set privacy = privacy || '{"hide_from_search": true}' where user_id = pg_temp.uid('alice');
+update public.users set kind = 'guest' where id = pg_temp.uid('dave');
+select is(pg_temp.rows('anon', format('select 1 from public.public_profiles where id in (%L, %L)', pg_temp.uid('alice'), pg_temp.uid('dave'))),
+          0::bigint, 'signed out, people hidden from search and web guests are not listed');
+select is(pg_temp.rows('vince', format('select 1 from public.public_profiles where id in (%L, %L)', pg_temp.uid('alice'), pg_temp.uid('dave'))),
+          0::bigint, 'nor for a signed-in stranger');
+select is(pg_temp.rows('bob', format('select 1 from public.public_profiles where id in (%L, %L)', pg_temp.uid('alice'), pg_temp.uid('dave'))),
+          2::bigint, 'people in the same Plan still see each other');
+select is(pg_temp.rows('alice', format('select 1 from public.public_profiles where id = %L', pg_temp.uid('alice'))), 1::bigint,
+          'you always see your own profile');
+update public.user_profiles set privacy = privacy || '{"hide_from_search": false}' where user_id = pg_temp.uid('alice');
+update public.users set kind = 'member' where id = pg_temp.uid('dave');
+select is(pg_temp.try('carol', 'select trust_score from public.users'), '42501', 'a user cannot read their own trust score');
+select is(pg_temp.try('carol', 'select phone_hash from public.users'), '42501', 'or their phone hash');
 
 -- Own-data tables: the owner writes, others cannot ------------------------------------------------
 select is(pg_temp.try('carol', format('insert into public.user_profiles (user_id, bio) values (%L, %L)', pg_temp.uid('carol'), 'hi')),
@@ -67,7 +82,12 @@ insert into public.consents (user_id, type, granted, wording_version, surface)
 values (pg_temp.uid('carol'), 'location', true, 'v1', 'onboarding');
 select is(pg_temp.rows('carol', 'select 1 from public.consents'), 1::bigint, 'a user sees their own consent records');
 select is(pg_temp.rows('bob', 'select 1 from public.consents'), 0::bigint, 'nobody else does');
-select throws_ok($$ update public.consents set granted = false $$, '42501', null, 'a consent record cannot be changed, even by the service key');
+select cmp_ok((select created_at from public.consents where user_id = pg_temp.uid('carol')), '>=', now(), 'consent time comes from the database clock');
+insert into public.consents (user_id, type, granted, wording_version, surface, at, created_at)
+values (pg_temp.uid('carol'), 'contacts', true, 'v1', 'onboarding', now() - interval '8 years', now() - interval '8 years');
+select is((select count(*)::int from public.consents where at < now() - interval '1 day'), 0, 'so consent proof cannot be back-dated');
+select is(pg_temp.try('service', 'update public.consents set granted = false'), '42501', 'the service key cannot change a consent record');
+select throws_ok($$ update public.consents set granted = false $$, '42501', null, 'nor can the database owner, through SQL');
 select throws_ok($$ delete from public.consents $$, '42501', null, 'or deleted');
 
 -- Places ----------------------------------------------------------------------------------------------

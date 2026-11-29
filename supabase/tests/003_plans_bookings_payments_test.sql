@@ -78,6 +78,10 @@ select is(pg_temp.rows('bob', 'select 1 from public.party_rsvps'), 1::bigint, 'a
 select is(pg_temp.rows('alice', 'select 1 from public.party_rsvps'), 2::bigint, 'the host sees every RSVP');
 select is(pg_temp.rows('dave', 'select 1 from public.party_rsvps'), 1::bigint, 'an unaccepted guest sees only their own RSVP');
 
+insert into public.plan_members (plan_id, user_id, state) values (pg_temp.id('party'), pg_temp.uid('dave'), 'invited');
+select is(pg_temp.rows('dave', 'select 1 from public.party_details'), 0::bigint,
+          'an invited guest who is not accepted yet does not see the party details');
+
 -- Crews ------------------------------------------------------------------------------------------------
 insert into public.crews (id, name, created_by) values ('00000000-0000-4000-8000-00000000cee1', 'Test crew', pg_temp.uid('alice'));
 select is(pg_temp.rows('alice', 'select 1 from public.crews'), 1::bigint, 'the crew creator is a member and sees the crew');
@@ -137,6 +141,8 @@ select is(pg_temp.rows('bob', 'select 1 from public.payment_intents'), 1::bigint
 select is(pg_temp.rows('alice', 'select 1 from public.payment_intents'), 1::bigint, 'the organiser sees it (status and amount)');
 select is(pg_temp.rows('dave', 'select 1 from public.payment_intents'), 0::bigint, 'another member does not');
 select is(pg_temp.rows('carol', 'select 1 from public.payment_intents'), 0::bigint, 'a stranger does not');
+update public.plan_members set role = 'cohost' where plan_id = pg_temp.id('plan') and user_id = pg_temp.uid('dave');
+select is(pg_temp.rows('dave', 'select 1 from public.payment_intents'), 0::bigint, 'a co-host does not see payments (organiser only)');
 select is(pg_temp.try('alice', 'select checkout_request_id from public.payment_intents'), '42501',
           'provider references are not readable by the apps');
 select is(pg_temp.try('bob', 'select receipt_hash from public.payment_intents'), '42501', 'nor is the receipt hash');

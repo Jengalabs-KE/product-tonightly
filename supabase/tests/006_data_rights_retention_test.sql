@@ -16,6 +16,20 @@ insert into public.agent_runs (id, agent, user_id, trigger) values ('00000000-00
 insert into public.ask_texts (run_id, body) values ('00000000-0000-4000-8000-0000000a6e01', 'Test ask text');
 insert into public.data_requests (user_id, type) values (pg_temp.uid('bob'), 'delete');
 
+insert into public.whatsapp_contacts (id, phone_hash, user_id) values ('00000000-0000-4000-8000-0000000c0a01', 'test-hash-bob', pg_temp.uid('bob'));
+insert into public.whatsapp_messages (contact_id, direction, body) values ('00000000-0000-4000-8000-0000000c0a01', 'inbound', 'BOB-WA-BODY');
+insert into public.take_media (take_id, storage_path) select id, 'takes/bob-photo.jpg' from public.takes where body = 'Bob test take';
+insert into public.collections (id, owner_id, title) values ('00000000-0000-4000-8000-0000000c0b01', pg_temp.uid('bob'), 'Bob list');
+insert into public.collection_items (collection_id, place_id, note) values ('00000000-0000-4000-8000-0000000c0b01', pg_temp.id('P1'), 'BOB-NOTE');
+insert into public.refunds (intent_id, amount_minor, reason, who_acts, due_by) values (pg_temp.id('intent'), 300000, 'venue_declined', 'partner', now());
+insert into public.blocks values (pg_temp.uid('carol'), pg_temp.uid('bob'));
+insert into public.contact_matches values (pg_temp.uid('dave'), pg_temp.uid('bob'));
+update public.users set photo_path = 'avatars/bob.jpg' where id = pg_temp.uid('bob');
+-- An edit made on bob's behalf, so a history row names bob.
+select set_config('tonightly.actor', pg_temp.uid('bob')::text, true);
+update public.places set description = 'Edited for bob' where id = pg_temp.id('P1');
+select set_config('tonightly.actor', '', true);
+
 -- Export ---------------------------------------------------------------------------------------
 create temp table export as select private.export_user_data(pg_temp.uid('bob')) as doc;
 select is((select doc #>> '{account,first_name}' from export), 'Test Bob', 'the export has the account');
@@ -26,6 +40,13 @@ select ok((select doc -> 'tables' ? 'takes.author_id' from export), 'the export 
 select ok((select doc -> 'tables' ? 'consents.user_id' from export), 'the export has consent records');
 select ok((select doc -> 'tables' ? 'payment_intents.payer_id' from export), 'the export has payments');
 select ok((select doc -> 'tables' ? 'agent_actions.on_behalf_of' from export), 'the export has what Tilly did');
+select ok((select doc::text like '%Test ask text%' from export), 'the export has the raw words the user said to Tilly');
+select ok((select doc::text like '%BOB-WA-BODY%' from export), 'the export has their WhatsApp messages');
+select ok((select doc::text like '%bob-photo.jpg%' from export), 'the export has their Take photos');
+select ok((select doc::text like '%BOB-NOTE%' from export), 'the export has the notes on their lists');
+select ok((select doc -> 'tables' ? 'refunds' from export), 'the export has refunds owed to them');
+select ok(not (select doc -> 'tables' ? 'blocks.blocked_id' from export), 'the export does not say who blocked them');
+select ok(not (select doc -> 'tables' ? 'contact_matches.matched_user_id' from export), 'or who has their number');
 select ok(not (select doc::text like '%Test Alice%' from export), 'the export holds nothing about other people''s names');
 select is(pg_temp.try('bob', format('select private.export_user_data(%L)', pg_temp.uid('alice'))), '42501',
           'a user cannot export someone else''s data (only the API can call it)');
@@ -56,7 +77,11 @@ select is((select array_agg(table_name || '.' || column_name) from leftovers whe
 select set_eq($$ select table_name from leftovers where kept_after_deletion and n > 0 $$,
               array['consents', 'data_requests', 'payment_intents', 'agent_actions'],
               'only proof records remain, holding an ID that links to nothing');
-select is((select status from public.data_requests where user_id = pg_temp.uid('bob')), 'done', 'the deletion request is marked done');
+select is((select count(*)::int from public.whatsapp_messages where body = 'BOB-WA-BODY'), 0, 'their WhatsApp messages are gone');
+select is((select count(*)::int from public.places_history where changed_by = pg_temp.uid('bob')), 0, 'no history row names them');
+select ok((select r -> 'storage_paths' @> '["avatars/bob.jpg", "takes/bob-photo.jpg"]'::jsonb from del),
+          'the files the API must delete from Storage are returned');
+select is((select status from public.data_requests where user_id = pg_temp.uid('bob') and type = 'delete'), 'done', 'the deletion request is marked done');
 select is((select count(*)::int from public.warehouse_tombstones where kind = 'user' and target_id = pg_temp.uid('bob')), 1,
           'the warehouse is told to remove the user');
 select is((select count(*)::int from public.audit_log where action = 'account_deleted' and target_id = pg_temp.uid('bob')::text), 1,
@@ -72,6 +97,7 @@ select is((select count(*)::int from public.takes_history where row_data ->> 'au
           'no old version names them');
 select is((select organiser_id from public.plans where id = pg_temp.id('plan')), null, 'Plans they organised lose the link to them');
 select is((select count(*)::int from public.user_sensitive where user_id = pg_temp.uid('alice')), 0, 'their sensitive profile is gone');
+select is((select table_name from public.bookings where id = pg_temp.id('booking')), null, 'the booking no longer holds their name');
 
 -- Retention sweep ----------------------------------------------------------------------------------
 insert into public.devices (user_id, push_token, platform, last_seen) values
@@ -91,7 +117,21 @@ insert into public.answer_cache (key, expires_at) values ('old', now() - interva
 select private.ensure_events_raw_partitions(1);
 insert into public.events_raw (name, occurred_at) values ('test.old', now() - interval '40 days'), ('test.new', now());
 
+insert into public.takes (id, place_id, author_id, overall, body, deleted_at)
+values ('00000000-0000-4000-8000-000000000f09', pg_temp.id('P1'), pg_temp.uid('carol'), 3, 'Deleted take', now() - interval '31 days');
+insert into public.whatsapp_contacts (phone_hash, opted_out, last_inbound_at) values ('test-optout', true, now() - interval '2 years');
+-- A phone with its clock 20 days ahead: the row waits in the default partition until its day comes.
+insert into public.events_raw (name, occurred_at) values ('test.ahead', now() + interval '20 days');
 create temp table sweep as select private.retention_sweep() as r;
+select is((select count(*)::int from public.takes where id = '00000000-0000-4000-8000-000000000f09'), 0,
+          'a Take the author deleted is hard-deleted after 30 days');
+select is((select count(*)::int from public.takes_history where row_id = '00000000-0000-4000-8000-000000000f09'), 0, '...with its old versions');
+select is((select count(*)::int from public.whatsapp_contacts where phone_hash = 'test-optout'), 1, 'a WhatsApp opt-out is never swept away');
+select is((select count(*)::int from jsonb_each_text((select r from sweep)) e where e.value like 'failed:%'), 0, 'no sweep step failed');
+select lives_ok($$ select private.ensure_events_raw_partitions(25) $$,
+                'when that day''s partition is made, the early row is moved in first, so nothing fails');
+select is((select count(*)::int from public.events_raw_default where name = 'test.ahead'), 0, '...it left the default partition');
+select is((select count(*)::int from public.events_raw where name = 'test.ahead'), 1, '...and is still there');
 select is((select count(*)::int from public.devices where push_token = 'test-token-old'), 0, 'devices unseen for 90 days are removed');
 select is((select count(*)::int from public.devices where push_token = 'test-token-new'), 1, 'recent devices stay');
 select is((select count(*)::int from public.notifications where user_id = pg_temp.uid('carol')), 0, 'notifications go after 90 days');

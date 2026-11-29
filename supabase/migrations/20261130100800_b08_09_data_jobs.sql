@@ -36,7 +36,7 @@ $$;
 -- Returns true if the place was hidden.
 create or replace function private.recompute_place_fields(p uuid, lost_fields text[] default '{}',
                                                           hide_on_required boolean default true)
-returns boolean language plpgsql security definer set search_path = '' as $$
+returns boolean language plpgsql security definer set search_path = '' set plan_cache_mode = force_custom_plan as $$
 declare
   f text;
   v jsonb;
@@ -81,46 +81,59 @@ end $$;
 -- does not, the single source in places.source_ids is taken. New or changed values become
 -- place_field_values rows from that source; values the source no longer gives are dropped; then
 -- the winners are recomputed, so a bulk load cannot overwrite a venue's own answer.
+-- plan_cache_mode: during a bulk load place_field_values grows from empty, so a plan cached at the
+-- start (a sequential scan) would make every later row slower. Plan each query fresh instead.
 create or replace function private.place_capture_fields() returns trigger
-language plpgsql security definer set search_path = '' as $$
+language plpgsql security definer set search_path = '' set plan_cache_mode = force_custom_plan as $$
 declare
   src record;
-  have jsonb;
+  have jsonb := '{}'::jsonb;
   new_j jsonb := to_jsonb(new);
   old_j jsonb := case when tg_op = 'UPDATE' then to_jsonb(old) else '{}'::jsonb end;
-  dropped text[];
-  n integer;
+  changed text[];
+  dropped text[] := '{}';
+  others boolean := false;
 begin
   if current_setting('tonightly.recompute', true) = 'on' then
     return null;
   end if;
   select id, licence_class into src from public.sources
    where key = coalesce(nullif(current_setting('tonightly.source', true), ''),
-                        (select min(k) from jsonb_object_keys(new.source_ids) k
-                         having count(*) = 1));
+                        (select min(k) from jsonb_object_keys(new.source_ids) k having count(*) = 1));
   if src.id is null then
     return null;     -- unknown writer: API edits write place_field_values themselves
   end if;
-  select coalesce(jsonb_object_agg(field, value), '{}'::jsonb) into have
-    from (select distinct on (field) field, value from public.place_field_values
-          where place_id = new.id and source_id = src.id order by field, fetched_at desc) x;
+  if tg_op = 'UPDATE' then
+    select coalesce(jsonb_object_agg(field, value), '{}'::jsonb) into have
+      from (select distinct on (field) field, value from public.place_field_values
+            where place_id = new.id and source_id = src.id order by field, fetched_at desc) x;
+    select coalesce(array_agg(f), '{}') into dropped
+      from unnest(private.place_field_columns()) f
+     where have ? f and coalesce(new_j -> f, 'null'::jsonb) = 'null'::jsonb;
+    others := exists (select 1 from public.place_field_values where place_id = new.id and source_id <> src.id);
+  end if;
+  select coalesce(array_agg(f), '{}') into changed
+    from unnest(private.place_field_columns()) f
+   where coalesce(new_j -> f, 'null'::jsonb) <> 'null'::jsonb and (have -> f) is distinct from (new_j -> f);
+  if cardinality(changed) = 0 and cardinality(dropped) = 0 then
+    return null;
+  end if;
 
-  insert into public.place_field_values (place_id, field, value, source_id, licence_class, confidence)
-  select new.id, f, new_j -> f, src.id, src.licence_class, new.confidence
-  from unnest(private.place_field_columns()) f
-  where coalesce(new_j -> f, 'null'::jsonb) <> 'null'::jsonb
-    and (have -> f) is distinct from (new_j -> f);
-  get diagnostics n = row_count;
-
-  select coalesce(array_agg(f), '{}') into dropped
-  from unnest(private.place_field_columns()) f
-  where tg_op = 'UPDATE' and have ? f and coalesce(new_j -> f, 'null'::jsonb) = 'null'::jsonb
-    and coalesce(old_j -> f, 'null'::jsonb) <> 'null'::jsonb;
   if cardinality(dropped) > 0 then
     delete from public.place_field_values where place_id = new.id and source_id = src.id and field = any (dropped);
   end if;
-
-  if n > 0 or cardinality(dropped) > 0 then
+  if not others then
+    -- The only source (every bulk-loaded place): its values are the winners and the columns
+    -- already hold them, so no recompute is needed. This keeps a full city load fast.
+    if tg_op = 'UPDATE' then
+      update public.place_field_values set is_current = false
+       where place_id = new.id and source_id = src.id and is_current and field = any (changed);
+    end if;
+    insert into public.place_field_values (place_id, field, value, source_id, licence_class, confidence, is_current)
+    select new.id, f, new_j -> f, src.id, src.licence_class, new.confidence, true from unnest(changed) f;
+  else
+    insert into public.place_field_values (place_id, field, value, source_id, licence_class, confidence)
+    select new.id, f, new_j -> f, src.id, src.licence_class, new.confidence from unnest(changed) f;
     perform private.recompute_place_fields(new.id, dropped, false);
   end if;
   return null;

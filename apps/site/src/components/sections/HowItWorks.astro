@@ -42,7 +42,8 @@ const steps = [
   }
   .step p { color: var(--text-2); margin: 0; }
   .step-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-  .step-num { font-family: var(--font-display); font-weight: 800; font-size: 2rem; letter-spacing: -0.03em; color: var(--line); }
+  .step-num { font-family: var(--font-display); font-weight: 800; font-size: 2rem; letter-spacing: -0.03em; color: #8E8799; }
+  @media (prefers-color-scheme: dark) { .step-num { color: #807A8B; } }
   .step-hero { background: var(--grad-night); color: var(--c-paper); border-color: transparent; }
   .step-hero p { color: #E2DBF5; }
   .step-hero .icon-tile { background: rgba(255, 201, 92, 0.16); color: var(--c-glow-300); }

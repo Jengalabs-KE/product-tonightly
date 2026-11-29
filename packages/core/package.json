@@ -1,0 +1,15 @@
+{
+  "name": "@tonightly/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared Tonightly types (Place, Event, Crew, Plan, Pitch, Vote, Take) and the API client.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  }
+}

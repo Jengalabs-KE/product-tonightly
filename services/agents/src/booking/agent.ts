@@ -248,6 +248,17 @@ export class BookingAgent {
     }
   }
 
+  /**
+   * A follow-up inside an existing booking (for example "we are now 5").
+   * The plan manager only calls this for changes inside what the organiser approved;
+   * bigger changes go through `change`, which needs a tap.
+   */
+  async followUp(id: string, text: string): Promise<boolean> {
+    const b = this.get(id);
+    this.need(b, ['waiting_reply', 'followed_up', 'confirming', 'confirmed']);
+    return this.sendService(b, text);
+  }
+
   /** Fires timers that are due. Call on a schedule (every minute in production). */
   async tick(): Promise<void> {
     const now = this.d.clock.now().getTime();
@@ -659,4 +670,13 @@ export class BookingAgent {
   private log(b: Booking, actor: Actor, action: string, detail: Record<string, unknown>, costUsd?: number): void {
     this.d.audit.write({ subjectId: b.id, userId: b.request.organiserId, actor, action, detail, costUsd });
   }
+}
+
+/** Lets the plan manager send follow-ups through the booking agent. */
+export function venuePortFor(agent: BookingAgent): { messageVenue(bookingId: string, text: string): Promise<void> } {
+  return {
+    async messageVenue(bookingId, text) {
+      await agent.followUp(bookingId, text);
+    },
+  };
 }

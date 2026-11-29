@@ -15,7 +15,7 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 | D7 | Pitch deck (Slides artifact, copy in `design/deck/`) | Mac agent | artifact L91odNWY84oMWnQMEBvEWw | `design/deck/` | Opus | Merged | d275925 |
 | B01 | Code skeleton + Nairobi places import | Server `tn-skeleton` | `oracle/tonightly-skeleton` | root, `apps/`, `packages/` (tokens, core), `supabase/`, `services/ingest/` | Opus | Running | |
 | B02 | Discovery pipeline | Server `tn-discovery` | `oracle/tonightly-discovery` | `services/discovery/` | Opus | Running | |
-| B03 | Huddle engine | Cloud | `claude/tonightly-huddle-engine` | `packages/huddle-engine/` | Opus | Running | |
+| B03 | Huddle engine (98 tests; review fixed 6 majors) | Cloud | `claude/tonightly-huddle-engine` | `packages/huddle-engine/` | Opus | Merged | 6d03175 |
 | B04 | Tilly agents service | Cloud | `claude/tonightly-tilly-agents` | `services/agents/` | Opus | Running | |
 | B05 | Landing page + waitlist | Server `tn-site` | `oracle/tonightly-site` | `apps/site/` | Opus | Running | |
 | B06 | WhatsApp gateway | Cloud | `claude/tonightly-whatsapp` | `services/whatsapp/` | Opus | Running | |
@@ -36,3 +36,4 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 
 - 29 Nov 2026: D1–D3 merged; B01–B04 started; B05–B06 starting.
 - 30 Nov 2026: D4 prototype, D5 review, D6 build plan, D7 deck merged; B03 done, in review; later workstreams B07–B41 are listed in plan/04-workstreams.md and get a row here when they start.
+- 30 Nov 2026: B03 merged (6d03175) after Opus review; open product question: can a place with unknown allergen data win (spec says yes, flagged, -0.1).

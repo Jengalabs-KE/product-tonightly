@@ -1,0 +1,25 @@
+{
+ "id": "sub-001",
+ "kind": "event",
+ "consent": true,
+ "received_at": "2026-12-02T10:00:00+03:00",
+ "submitted_by": {
+  "role": "claimed_venue",
+  "name": "never read",
+  "phone": "0711 111 111"
+ },
+ "fields": {
+  "title": "Chef's Table: Coastal Swahili Menu",
+  "start": "2026-12-06T19:00:00+03:00",
+  "end": "2026-12-06T22:00:00+03:00",
+  "venue_name": "Jiko Collective Kitchen",
+  "address": "Argwings Kodhek Road, Kilimani",
+  "lat": -1.292,
+  "lng": 36.786,
+  "price_min": 4500,
+  "currency": "KES",
+  "ticket_url": "https://jiko.example/chefs-table",
+  "organiser": "Jiko Collective Kitchen",
+  "notes": "Call our manager on 0722 222 222 to book."
+ }
+}

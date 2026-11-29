@@ -1,0 +1,20 @@
+{
+ "first_pass": {
+  "confidence": 0.55,
+  "fields": {
+   "title": "Mega Beach Bash",
+   "start": "2026-12-19",
+   "venue_name": "Uhuru Grounds Annex",
+   "price_text": "KES 500",
+   "payment_text": "Book now: send to M-Pesa 0700 000 000"
+  }
+ },
+ "second_pass": {
+  "confidence": 0.7,
+  "fields": {
+   "title": "Mega Beach Bash",
+   "start": "2026-12-20",
+   "venue_name": "Uhuru Grounds Annex"
+  }
+ }
+}

@@ -1,0 +1,410 @@
+"""Same event or place seen at several sources becomes one record.
+
+Events (docs/product/16, De-duplication):
+  1. same ticket URL, or
+  2. same venue, start within 3 hours and title similarity of 0.7 or more.
+Places (docs/product/08, De-duplication):
+  candidates within 100 m (300 m for hotels, malls and expo centres) or sharing a
+  phone, website, Instagram or Google place ID; score 0.9 or more merges, 0.6 to
+  0.9 goes to a person, below 0.6 stays separate. Chains (same name far apart)
+  never merge.
+Every merge keeps all source links and its members, so it can be undone.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
+from difflib import SequenceMatcher
+from typing import Iterable
+
+from .models import PRECEDENCE, Event, Item, ItemKind, Place, SourceLink
+from .optout import norm_name, norm_url
+
+PLACE_STOPWORDS = {
+    "restaurant", "bar", "nairobi", "kenya", "the", "and", "cafe", "lounge", "grill", "pub",
+    "ltd", "limited", "hotel", "club", "&",
+}
+TITLE_STOPWORDS = {"the", "a", "an", "at", "and", "&", "with", "in", "of", "nairobi"}
+LARGE_VENUE_CATEGORIES = {"hospitality", "business", "getaways"}
+EVENT_WINDOW = timedelta(hours=3)
+
+
+def _tokens(s: str | None, stop: set[str]) -> list[str]:
+    return [t for t in norm_name(s).split() if t not in stop]
+
+
+def similarity(a: str | None, b: str | None, stop: set[str] = TITLE_STOPWORDS) -> float:
+    ta, tb = _tokens(a, stop), _tokens(b, stop)
+    if not ta or not tb:
+        return 0.0
+    sa, sb = " ".join(ta), " ".join(tb)
+    ratio = SequenceMatcher(None, sa, sb).ratio()
+    sorted_ratio = SequenceMatcher(None, " ".join(sorted(ta)), " ".join(sorted(tb))).ratio()
+    best = max(ratio, sorted_ratio)
+    small, big = (set(ta), set(tb)) if len(ta) <= len(tb) else (set(tb), set(ta))
+    if small and small <= big:
+        best = max(best, 0.85)
+    return best
+
+
+def distance_m(lat1, lng1, lat2, lng2) -> float | None:
+    if None in (lat1, lng1, lat2, lng2):
+        return None
+    r = 6_371_000
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lng2 - lng1)
+    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(h))
+
+
+# ---------------------------------------------------------------- venue registry
+
+
+@dataclass
+class KnownVenue:
+    id: str
+    name: str
+    lat: float | None
+    lng: float | None
+    verified: bool = False
+
+
+@dataclass
+class VenueRegistry:
+    venues: list[KnownVenue] = field(default_factory=list)
+
+    def match(self, name: str | None, lat: float | None, lng: float | None) -> KnownVenue | None:
+        best, best_score = None, 0.0
+        for v in self.venues:
+            sim = similarity(name, v.name, PLACE_STOPWORDS) if name else 0.0
+            d = distance_m(lat, lng, v.lat, v.lng)
+            if d is not None and d > 1000:
+                continue
+            ok = (sim >= 0.8 and (d is None or d <= 150)) or (d is not None and d <= 50 and sim >= 0.6)
+            score = sim + (0.2 if d is not None and d <= 150 else 0)
+            if ok and score > best_score:
+                best, best_score = v, score
+        return best
+
+
+# ---------------------------------------------------------------- merge records
+
+
+@dataclass
+class MergeRecord:
+    canonical_id: str
+    member_ids: list[str]
+    kind: ItemKind
+    score: float
+    reasons: list[str]
+    field_winners: dict[str, str]
+    sources: list[SourceLink]
+    created_at: datetime
+
+
+@dataclass
+class Cluster:
+    """One merged item plus the records it came from (kept for undo and for scoring)."""
+
+    item: Item
+    members: list[Item]
+    merge: MergeRecord | None = None
+    possible_duplicates: list[tuple[str, float]] = field(default_factory=list)
+
+
+def _rank(link: SourceLink) -> int:
+    try:
+        return PRECEDENCE.index(link.source_type)
+    except ValueError:
+        return len(PRECEDENCE)
+
+
+def _best_rank(item: Item) -> int:
+    return min((_rank(s) for s in item.sources), default=len(PRECEDENCE))
+
+
+EVENT_FIELDS = [
+    "title", "start", "end", "venue_name", "venue_place_id", "address", "area", "lat", "lng",
+    "price_min", "price_max", "currency", "is_free", "ticket_url", "organiser", "performers",
+    "age_limit", "category", "subcategories", "series_id",
+]
+PLACE_FIELDS = [
+    "name", "category", "subcategories", "lat", "lng", "address", "area", "phone", "website",
+    "instagram", "hours", "price_level", "google_place_id", "rating", "review_count",
+    "rating_distribution", "review_excerpts", "change_type", "change_date",
+]
+# Signals that must survive a merge whichever record wins.
+STICKY_FLAGS = {
+    "personal_mpesa", "looks_private", "aimed_at_children", "adult", "model_disagreed",
+    "reader_output_cleaned", "claims_partnership", "bulk_base_load", "closure_reported",
+    "recurrence_unsupported", "contact_link_removed",
+}
+
+
+def merge_items(members: list[Item], canonical_id: str, now: datetime, score: float, reasons: list[str]) -> Cluster:
+    ordered = sorted(members, key=lambda m: (_best_rank(m), m.id))
+    base = ordered[0]
+    names = EVENT_FIELDS if isinstance(base, Event) else PLACE_FIELDS
+    winners: dict[str, str] = {}
+    values = {}
+    for name in names:
+        for m in ordered:
+            v = getattr(m, name, None)
+            if v not in (None, "", [], {}):
+                values[name] = v
+                winners[name] = m.sources[0].source if m.sources else m.id
+                break
+    seen: set[tuple[str, str]] = set()
+    sources: list[SourceLink] = []
+    for m in ordered:
+        for s in m.sources:
+            key = (s.source, s.url if not s.external_id else s.external_id)
+            if key not in seen:
+                seen.add(key)
+                sources.append(s)
+    flags = set(base.flags)
+    for m in ordered[1:]:
+        flags |= m.flags & STICKY_FLAGS
+    # A missing-data flag is dropped when another source filled the gap.
+    if values.get("start") is not None:
+        flags -= {"date_missing"}
+    if any(isinstance(m, Event) and m.start and "time_unknown" not in m.flags for m in ordered):
+        flags -= {"time_unknown"}
+    if values.get("venue_name") or values.get("lat") is not None:
+        flags -= {"location_hidden"}
+    if values.get("organiser"):
+        flags -= {"no_organiser", "organiser_withheld"}
+    evidence = {}
+    for m in reversed(ordered):
+        evidence.update(m.evidence)
+    merged = replace(
+        base,
+        id=canonical_id,
+        sources=sources,
+        flags=flags,
+        evidence=evidence,
+        first_seen=min((m.first_seen for m in ordered if m.first_seen), default=None),
+        last_checked=max((m.last_checked for m in ordered if m.last_checked), default=None),
+        **values,
+    )
+    if isinstance(merged, Event):
+        statuses = {m.status for m in ordered}
+        # A cancellation or sell-out from any source is taken seriously.
+        for st in ("cancelled", "postponed", "moved", "sold_out"):
+            if st in statuses:
+                merged.status = next(m.status for m in ordered if m.status == st)
+                break
+        from .normalise import describe_event
+
+        merged.short_description = describe_event(merged)
+    record = MergeRecord(
+        canonical_id=canonical_id,
+        member_ids=[m.id for m in ordered],
+        kind=base.kind,
+        score=round(score, 3),
+        reasons=sorted(set(reasons)),
+        field_winners=winners,
+        sources=sources,
+        created_at=now,
+    )
+    return Cluster(item=merged, members=ordered, merge=record)
+
+
+# ---------------------------------------------------------------- matching rules
+
+
+def event_match(a: Event, b: Event) -> tuple[float, str] | None:
+    ua, ub = norm_url(a.ticket_url), norm_url(b.ticket_url)
+    if ua and ua == ub and not _generic_url(ua):
+        if not (a.start and b.start) or abs(a.start - b.start) <= timedelta(hours=24):
+            return 1.0, "same ticket URL"
+    if not (a.start and b.start) or abs(a.start - b.start) > EVENT_WINDOW:
+        return None
+    title_sim = similarity(a.title, b.title)
+    same_venue = False
+    if a.venue_place_id and a.venue_place_id == b.venue_place_id:
+        same_venue = True
+    else:
+        d = distance_m(a.lat, a.lng, b.lat, b.lng)
+        vsim = similarity(a.venue_name, b.venue_name, PLACE_STOPWORDS)
+        same_venue = (d is not None and d <= 150) or vsim >= 0.8
+    if same_venue and title_sim >= 0.7:
+        return min(1.0, 0.5 + title_sim / 2), f"same venue, start within 3h, title similarity {title_sim:.2f}"
+    return None
+
+
+def _generic_url(u: str) -> bool:
+    """A home page or a feed link says nothing about which event it is."""
+    path = u.split("/", 1)[1] if "/" in u else ""
+    return path in ("", "events", "event", "tickets", "whats-on")
+
+
+def place_match(a: Place, b: Place) -> tuple[float, str] | None:
+    if a.google_place_id and a.google_place_id == b.google_place_id:
+        return 1.0, "same Google place ID"
+    d = distance_m(a.lat, a.lng, b.lat, b.lng)
+    limit = 300 if {a.category, b.category} & LARGE_VENUE_CATEGORIES else 100
+    same_phone = bool(a.phone and a.phone == b.phone)
+    same_site = bool(a.website and b.website and norm_url(a.website) == norm_url(b.website))
+    same_ig = bool(a.instagram and b.instagram and norm_url(a.instagram) == norm_url(b.instagram))
+    if not ((d is not None and d <= limit) or same_phone or same_site or same_ig):
+        return None
+    name_sim = similarity(a.name, b.name, PLACE_STOPWORDS)
+    dist_score = max(0.0, 1 - d / limit) if d is not None else 0.0
+    score = 0.55 * name_sim + 0.25 * dist_score + (0.1 if same_phone else 0) + (0.1 if same_site or same_ig else 0)
+    score += 0.05 if a.category == b.category else 0
+    if d is not None and d > 1000:
+        score = min(score, 0.5)  # chains: same name, different branches
+    score = min(1.0, score)
+    return score, f"name similarity {name_sim:.2f}, {'?' if d is None else int(d)} m apart"
+
+
+# ---------------------------------------------------------------- clustering
+
+
+@dataclass
+class DedupeResult:
+    clusters: list[Cluster]
+    merges: list[MergeRecord]
+    review_pairs: list[tuple[str, str, float, str]]  # (id a, id b, score, why) for a person
+
+
+def dedupe(
+    items: Iterable[Item],
+    now: datetime,
+    existing_ids: set[str] | dict[str, int] | None = None,
+    auto_merge_at: float = 0.9,
+    review_at: float = 0.6,
+    keep_apart: set[frozenset[str]] | None = None,
+    same: set[frozenset[str]] | None = None,
+) -> DedupeResult:
+    """Group items that are the same thing. `existing_ids` keep their IDs as the canonical one.
+
+    `keep_apart` and `same` are a person's decisions on pairs of record IDs (an undone
+    merge, or "yes, these are the same"); they win over the automatic rules.
+    """
+    items = list(items)
+    # A dict ranks existing IDs (0 = live first) so the canonical ID is a live item where possible.
+    rank: dict[str, int] = dict(existing_ids) if isinstance(existing_ids, dict) else {i: 0 for i in existing_ids or ()}
+    existing_ids = set(rank)
+    keep_apart = keep_apart or set()
+    same = same or set()
+    parent = list(range(len(items)))
+    group: dict[int, set[str]] = {i: {it.id} for i, it in enumerate(items)}
+    reasons: dict[int, list[str]] = {}
+    scores: dict[int, float] = {}
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(i: int, j: int, why: str, score: float) -> bool:
+        ri, rj = find(i), find(j)
+        if ri == rj:
+            reasons.setdefault(ri, []).append(why)
+            return True
+        if any(frozenset((x, y)) in keep_apart for x in group[ri] for y in group[rj]):
+            return False
+        parent[rj] = ri
+        group[ri] |= group.pop(rj)
+        reasons[ri] = reasons.get(ri, []) + reasons.pop(rj, []) + [why]
+        scores[ri] = min(scores.get(ri, 1.0), scores.pop(rj, 1.0), score)
+        return True
+
+    review: list[tuple[str, str, float, str]] = []
+    index = {it.id: i for i, it in enumerate(items)}
+    for pair in same:
+        a, b = tuple(pair) if len(pair) == 2 else (None, None)
+        if a in index and b in index:
+            union(index[a], index[b], "a person confirmed these are the same", 1.0)
+    events = [(i, it) for i, it in enumerate(items) if isinstance(it, Event)]
+    places = [(i, it) for i, it in enumerate(items) if isinstance(it, Place) and it.kind == ItemKind.PLACE]
+    # Events: bucket by day to keep this cheap; start-less events are compared with everything.
+    by_day: dict[str, list[int]] = {}
+    for i, ev in events:
+        by_day.setdefault(ev.start.date().isoformat() if ev.start else "none", []).append(i)
+    pairs: set[tuple[int, int]] = set()
+    for i, a in events:
+        days = {a.start.date() + timedelta(days=k) for k in (-1, 0, 1)} if a.start else set()
+        pool = [j for d in days for j in by_day.get(d.isoformat(), [])] + by_day.get("none", [])
+        if a.start is None:
+            pool = [j for j, _ in events]
+        for j in pool:
+            if j != i:
+                pairs.add((min(i, j), max(i, j)))
+    for i, j in sorted(pairs):
+        m = event_match(items[i], items[j])  # type: ignore[arg-type]
+        if m:
+            union(i, j, m[1], m[0])
+    # Places: compare only neighbours in a ~330 m grid, plus records sharing an identifier.
+    for i, j in _place_candidate_pairs(places):
+        a, b = items[i], items[j]
+        m = place_match(a, b)  # type: ignore[arg-type]
+        if not m:
+            continue
+        score, why = m
+        if frozenset((a.id, b.id)) in keep_apart:
+            continue
+        if score >= auto_merge_at:
+            union(i, j, why, score)
+        elif score >= review_at:
+            review.append((a.id, b.id, round(score, 3), why))
+    groups: dict[int, list[int]] = {}
+    for i in range(len(items)):
+        groups.setdefault(find(i), []).append(i)
+    clusters: list[Cluster] = []
+    merges: list[MergeRecord] = []
+    for root, idxs in groups.items():
+        members = [items[i] for i in idxs]
+        if len(members) == 1:
+            clusters.append(Cluster(item=members[0], members=members))
+            continue
+        old = sorted((rank.get(m.id, 9), m.id) for m in members if m.id in existing_ids)
+        canonical = old[0][1] if old else sorted(members, key=lambda m: (_best_rank(m), m.id))[0].id
+        cl = merge_items(members, canonical, now, scores.get(root, 1.0), reasons.get(root, []))
+        clusters.append(cl)
+        merges.append(cl.merge)  # type: ignore[arg-type]
+    by_id = {c.item.id: c for c in clusters}
+    member_to_canonical = {m.id: c.item.id for c in clusters for m in c.members}
+    for a, b, score, why in review:
+        ca, cb = member_to_canonical.get(a, a), member_to_canonical.get(b, b)
+        if ca == cb:
+            continue
+        by_id[ca].possible_duplicates.append((cb, score))
+        by_id[cb].possible_duplicates.append((ca, score))
+    return DedupeResult(clusters=clusters, merges=merges, review_pairs=review)
+
+
+GRID = 0.003  # degrees, about 330 m at the equator
+
+
+def _place_candidate_pairs(places: list[tuple[int, Place]]) -> list[tuple[int, int]]:
+    cells: dict[tuple[int, int], list[int]] = {}
+    keys: dict[str, list[int]] = {}
+    for i, p in places:
+        if p.lat is not None and p.lng is not None:
+            cells.setdefault((int(p.lat // GRID), int(p.lng // GRID)), []).append(i)
+        for k in (
+            f"gid:{p.google_place_id}" if p.google_place_id else None,
+            f"tel:{p.phone}" if p.phone else None,
+            f"web:{norm_url(p.website)}" if p.website else None,
+            f"ig:{norm_url(p.instagram)}" if p.instagram else None,
+        ):
+            if k:
+                keys.setdefault(k, []).append(i)
+    pairs: set[tuple[int, int]] = set()
+    for (cx, cy), idxs in cells.items():
+        near = [j for dx in (-1, 0, 1) for dy in (-1, 0, 1) for j in cells.get((cx + dx, cy + dy), [])]
+        for i in idxs:
+            for j in near:
+                if i < j:
+                    pairs.add((i, j))
+    for idxs in keys.values():
+        for x in range(len(idxs)):
+            for y in range(x + 1, len(idxs)):
+                pairs.add((min(idxs[x], idxs[y]), max(idxs[x], idxs[y])))
+    return sorted(pairs)

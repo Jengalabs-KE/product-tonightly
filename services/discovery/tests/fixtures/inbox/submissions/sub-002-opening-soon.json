@@ -1,0 +1,19 @@
+{
+ "id": "sub-002",
+ "kind": "venue_change",
+ "consent": true,
+ "received_at": "2026-12-01T12:00:00+03:00",
+ "submitted_by": {
+  "role": "user"
+ },
+ "fields": {
+  "name": "Kahawa Corner Westlands",
+  "change_type": "opening_soon",
+  "change_date": "2026-12-15",
+  "address": "Woodvale Grove, Westlands",
+  "lat": -1.264,
+  "lng": 36.804,
+  "phone": "0733 333 333",
+  "notes": "My friend's cafe opens on the 15th"
+ }
+}

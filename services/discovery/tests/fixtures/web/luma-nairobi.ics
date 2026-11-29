@@ -1,0 +1,107 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Luma//What's Happening in Nairobi (fixture)//EN
+X-WR-CALNAME:What's Happening in Nairobi
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+BEGIN:VEVENT
+DTSTART:20261204T150000Z
+DTEND:20261204T190000Z
+DTSTAMP:20261203T060000Z
+ORGANIZER;CN="Kilele Hub":MAILTO:calendar-invite@lu.ma
+UID:evt-fx001@events.lu.ma
+SUMMARY:Founders & Investors Networking Night
+DESCRIPTION:Get up-to-date information at: https://luma.com/fx001\n\nAddre
+ ss:\nKilele Hub\\nNairobi, Kenya\n\nPitches\, panels and drinks. Free ent
+ ry\, RSVP required.
+LOCATION:Kilele Hub\, Ring Road Parklands\, Westlands\, Nairobi\, Kenya
+GEO:-1.2633;36.8030
+SEQUENCE:1
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261205T170000Z
+DTEND:20261205T210000Z
+DTSTAMP:20261203T060000Z
+ORGANIZER;CN="Mtaa Social":MAILTO:calendar-invite@lu.ma
+UID:evt-fx002@events.lu.ma
+SUMMARY:Amapiano Rooftop Party
+DESCRIPTION:Get up-to-date information at: https://luma.com/fx002\n\nAddre
+ ss:\nMtaa Social Rooftop\\nNairobi, Kenya\n\nStrictly 18+. Tickets KES 1\
+ ,500 early bird\, KES 2\,000 at the door.
+LOCATION:Mtaa Social Rooftop\, Waiyaki Way\, Westlands\, Nairobi\, Kenya
+GEO:-1.2650;36.8045
+SEQUENCE:1
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261206T070000Z
+DTEND:20261206T100000Z
+DTSTAMP:20261203T060000Z
+ORGANIZER;CN="Nairobi Pacers Club":MAILTO:calendar-invite@lu.ma
+UID:evt-fx003@events.lu.ma
+SUMMARY:Sunday Run Club and Brunch
+DESCRIPTION:Get up-to-date information at: https://luma.com/fx003\n\nAddre
+ ss:\nKarura Gate C\\nNairobi, Kenya\n\nWeekly 5k loop.
+LOCATION:Karura Gate C\, Limuru Road\, Nairobi\, Kenya
+GEO:-1.2380;36.8340
+SEQUENCE:1
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261208T160000Z
+DTEND:20261208T180000Z
+DTSTAMP:20261203T060000Z
+ORGANIZER;CN="Kilele Hub":MAILTO:calendar-invite@lu.ma
+UID:evt-fx004@events.lu.ma
+SUMMARY:Online: Intro to Startup Finance
+DESCRIPTION:Get up-to-date information at: https://luma.com/fx004\n\nAddre
+ ss:\nhttps://zoom.us/j/000000000\nNairobi, Kenya\n\n
+LOCATION:https://zoom.us/j/000000000
+SEQUENCE:1
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261209T160000Z
+DTEND:20261209T190000Z
+DTSTAMP:20261203T060000Z
+ORGANIZER;CN="Jiko Collective":MAILTO:calendar-invite@lu.ma
+UID:evt-fx005@events.lu.ma
+SUMMARY:Secret Supper Club
+DESCRIPTION:Get up-to-date information at: https://luma.com/fx005\n\nAddre
+ ss:\nhttps://luma.com/event/evt-fx005\nNairobi, Kenya\n\nLocation shared 
+ after RSVP.
+LOCATION:https://luma.com/event/evt-fx005
+SEQUENCE:1
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261210T160000Z
+DTEND:20261210T200000Z
+DTSTAMP:20261203T060000Z
+ORGANIZER;CN="Ngoma Lounge":MAILTO:calendar-invite@lu.ma
+UID:evt-fx006@events.lu.ma
+SUMMARY:Jazz Thursdays
+DESCRIPTION:Get up-to-date information at: https://luma.com/fx006\n\nAddre
+ ss:\nNgoma Lounge\\nNairobi, Kenya\n\nLive band every Thursday.
+LOCATION:Ngoma Lounge\, Kenyatta Avenue\, CBD\, Nairobi\, Kenya
+GEO:-1.2850;36.8220
+RRULE:FREQ=WEEKLY;BYDAY=TH;COUNT=3
+SEQUENCE:1
+STATUS:TENTATIVE
+END:VEVENT
+BEGIN:VEVENT
+DTSTART:20261130T160000Z
+DTEND:20261130T190000Z
+DTSTAMP:20261203T060000Z
+ORGANIZER;CN="Sanaa Gallery":MAILTO:calendar-invite@lu.ma
+UID:evt-fx007@events.lu.ma
+SUMMARY:Last Week's Gallery Opening
+DESCRIPTION:Get up-to-date information at: https://luma.com/fx007\n\nAddre
+ ss:\nSanaa Gallery\\nNairobi, Kenya\n\n
+LOCATION:Sanaa Gallery\, Lavington\, Nairobi\, Kenya
+GEO:-1.2780;36.7700
+SEQUENCE:1
+STATUS:TENTATIVE
+END:VEVENT
+END:VCALENDAR

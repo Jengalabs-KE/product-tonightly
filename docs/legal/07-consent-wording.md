@@ -1,6 +1,6 @@
 # 07. Consent wording, by type and version
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.1, 29 Nov 2026.
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 30 Nov 2026.
 
 Every consent the app asks for is written here, word for word, with an ID and a version. **The app must show exactly these words**, and store the consent ID and version with each answer (`consents.type`, `consents.wording_version` in `plan/02`). B37's "done" test: every consent in the app matches a version here.
 
@@ -61,7 +61,7 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
 - **Title:** Find friends from your contacts?
-- **Body:** Your phone scrambles each number before anything leaves it, so we never see your contacts. We only learn which of them already use Tonightly. We never message anyone unless you pick them and tap Send.
+- **Body:** Your phone scrambles each number before anything leaves it, and we throw away every number that doesn't match a Tonightly user. We never see names or other details. We only learn which of your contacts already use Tonightly. We never message anyone unless you pick them and tap Send.
 - **Buttons:** [Find my friends] [Invite by link instead]
 - **If No:** Share a plan link on WhatsApp or anywhere else.
 - **Settings line:** Contacts: used to find friends already on Tonightly. [On/Off]. Turning it off deletes your matches.
@@ -145,3 +145,4 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 | Date | ID and version | Change | By |
 | --- | --- | --- | --- |
 | 29 Nov 2026 | All v1 | First draft | B37 |
+| 30 Nov 2026 | C-CON v1 (still draft, never live) | Body no longer says "we never see your contacts": scrambled numbers can be guessed (`dpia/02`), so the promise was too strong | B37 review |

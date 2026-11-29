@@ -1,6 +1,6 @@
 # 01. Privacy notice
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.1, 29 Nov 2026. Placeholders in [square brackets]. Kenya Data Protection Act 2019 ("the Act").
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 30 Nov 2026. Placeholders in [square brackets]. Kenya Data Protection Act 2019 ("the Act").
 
 ---
 
@@ -17,7 +17,7 @@ Tonightly helps you and your friends decide what to do tonight. To do that we ne
 - Your contacts never leave your phone in readable form. We only learn which of your contacts already use Tonightly.
 - Your allergies, diet and faith are used only to filter places. They are never shown to friends or venues.
 - Tilly, our AI helper, never books or pays without your tap.
-- You can download, correct or delete your data at any time in **Settings → Privacy**.
+- You can download, correct or delete your data at any time in **Settings → Privacy**, or ask for deletion on the web at [domain]/delete-account.
 
 ### 1. Who we are
 
@@ -43,6 +43,7 @@ Our data protection officer: **[name or firm]**, privacy@[domain], [phone].
 | **Bookings** | Venue, time, party size, name for the booking, the venue's reply | To request a table on your behalf, after your tap | Contract | Yes; call or walk in |
 | **Payments and bill splits** | Amounts, who owes whom, payment status, a scrambled copy of the M-Pesa receipt code | To split the bill and show receipts. We never see your PIN or card number. | Contract; legal duty to keep financial records | Yes; settle outside the app |
 | **WhatsApp messages with Tonightly** | Your number, messages you send to our number, posters you forward | To run plans, reminders and bookings by WhatsApp | Contract; your choice to message us | Yes |
+| **Notifications** | Push token, which plan updates you get | To tell you about votes, locked plans and reminders | **Your consent** (phone's notification prompt) | Yes; turn off in Settings |
 | **Device and security data** | Device type, app version, push token, IP address, crash logs | To keep the app working and secure, stop fraud and abuse | Our legitimate interest in a safe, working service | No, while you use the app |
 | **Marketing** | News and offers from Tonightly | To tell you about new features and deals | **Your consent, separate from everything else** | Yes; off by default |
 
@@ -50,7 +51,7 @@ Our data protection officer: **[name or firm]**, privacy@[domain], [phone].
 
 ### 3. Data about people who are not users
 
-- **Your contacts.** When you allow it, your phone turns each number into a one-way code (a "hash") before anything leaves your phone. We compare the codes with codes of existing users and keep only the matches. Codes that do not match are thrown away at once. We never message your contacts unless you pick them and tap Send.
+- **Your contacts.** When you allow it, your phone turns each number into a one-way code (a "hash") before anything leaves your phone. We compare the codes with codes of existing users and keep only the matches. Codes that do not match are thrown away at once. We never message your contacts unless you pick them and tap Send. If you do not want friends to find you this way, turn off **Let people find me by phone number** in Settings.
 - **People in public listings.** Tonightly lists places and events from public sources and data we buy (see section 6). We keep business facts only: names of venues and promoters' business names, dates, prices, links. We do not keep reviewers' names or photos, people's faces, or personal phone numbers. If you find your personal data in a listing, tell us at takedown@[domain] and we will remove it within 24 hours.
 - **Guests you add to a booking or party.** Only the names or numbers you choose to share, used only for that booking or party.
 
@@ -79,7 +80,7 @@ We **never sell** your personal data. We never share it with advertisers. Venues
 
 ### 6. Where place and review data comes from
 
-Places and events come from: venues and promoters themselves; open data (Overture Maps, OpenStreetMap); public web pages, ticketing pages and business social pages read without logging in; and data we buy from a third-party data vendor, including ratings and short review excerpts from Google Maps. Every listing says where its data came from and when we last checked it. Ratings from other services are labelled with their source and never mixed into Tonightly ratings.
+Places and events come from: venues and promoters themselves; open data (Overture Maps, OpenStreetMap); public web pages, ticketing pages and business social pages read without logging in; and data we buy from a third-party data vendor, including Google Maps ratings. During the closed beta only, some listings also show short review excerpts from that data, with no reviewer's name or photo; they are switched off and deleted at public launch, leaving only the rating, the number of reviews and their dates. We never log in to collect data and never get around a site's blocks. Every listing says where its data came from and when we last checked it. Ratings from other services are labelled with their source and never mixed into Tonightly ratings. Paying Tonightly or buying a promoted spot never changes a venue's reviews or ratings.
 
 ### 7. Where your data is stored
 
@@ -90,15 +91,17 @@ Our servers are in [region, country]. Some providers are in other countries, inc
 | Your right | How | How fast |
 | --- | --- | --- |
 | **Know** what we hold and why | This notice; Settings → Privacy | Now |
-| **Download** your data (access and portability) | Settings → Privacy → Download my data | Within 7 days; usually minutes |
+| **Download** your data (access) | Settings → Privacy → Download my data | Within 7 days; usually minutes |
+| **Move** your data to another service (portability) | privacy@[domain] | Within 30 days; free |
 | **Correct** it | Edit your profile, or Settings → Privacy → Correct | Within 14 days for requests by email |
-| **Delete** your account | Settings → Privacy → Delete my account | Done within 30 days (see below) |
+| **Delete** your account | Settings → Privacy → Delete my account; or on the web at [domain]/delete-account (no app needed); or privacy@[domain] | Within 14 days (see below) |
+| **Restrict** our use while a complaint or correction is checked | privacy@[domain] | We pause that use while we check |
 | **Withdraw consent** | Settings → Privacy → Permissions. Each switch turns one use off. | At once |
 | **Object** to personalisation or marketing | Settings → Privacy → Personalisation; "STOP" in any marketing message | At once |
 | **Not be subject to purely automated decisions** with legal or similar effects | privacy@[domain] | We have a person review it |
 | **Complain** | To us first at privacy@[domain]; or to the ODPC at any time ([odpc.go.ke](https://www.odpc.go.ke), [ODPC phone and address]) | — |
 
-**When you delete your account:** we remove your account, profile, contacts matches, plans you organised (members are told), saves and private answers within 30 days. Your reviews are deleted, unless you choose to keep them public as "Former user" with no name or photo. We keep a few records the law or our safety requires: bookings and payments audit rows (7 years, see section 9), proof of your consents (7 years), and reports or bans for abuse (3 years). Backups clear within [35] days. Counts that cannot identify you stay in our statistics.
+**When you delete your account:** you are signed out at once and your profile is hidden. Within 14 days we delete your account, profile, contacts matches, plans you organised (members are told), saves, private answers and your rows in our statistics store, and revoke any Apple or Google sign-in link. Your reviews are deleted, unless you choose to keep them public as "Former user" with no name or photo. We keep a few records the law or our safety requires: bookings and payments audit rows (7 years, see section 9), proof of your consents (7 years), and reports or bans for abuse (3 years). Backups clear within [35] days. Counts that cannot identify you stay in our statistics.
 
 We may ask you to confirm who you are before we act on a request. We do not charge for requests.
 
@@ -153,5 +156,7 @@ privacy@[domain] · WhatsApp [number] · [postal address]
 - Section 3 assumes the Act's indirect-collection notice duty is met by not keeping third-party personal data plus this public notice (`00` K7). Please confirm.
 - Section 5: "insights across at least 20 people" matches `plan/02` (`demand_signals`, minimum 20 users per cell).
 - Section 8 deletion exceptions rely on retention marked [A] in `plan/02`.
+- Section 8 deletion: 14 days follows reg. 12 of the General Regulations (`00` K5a). `docs/product/12` s.1 and `plan/02` (`users`, `dim_user`, the account-deletion job) still say 30 days; their owners must change to 14 days. Backups age out in [35] days and are never restored into use; please confirm that is acceptable.
+- Section 8 restriction (Act s.34) and portability (reg. 11, 30 days) were added on 30 Nov 2026.
 - Section 10 assumes 18+ only (README A3).
 - Swahili version to follow (V1).

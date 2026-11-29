@@ -1,6 +1,6 @@
 # 16. Risk acceptance template: place, review and public-source data
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.1, 29 Nov 2026.
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 30 Nov 2026.
 
 **How to use it.** The founder fills this in, signs and dates it, and keeps the signed copy in the company files. **Do not commit the signed copy to git.** Sign before the first vendor purchase (target 18 Jan 2027, decision 4). Re-sign when the decision changes, before each new country, and after the advocate's review.
 
@@ -18,7 +18,7 @@
 I have decided that Tonightly will:
 
 1. Buy places, ratings and Google Maps review data from a paid third-party data vendor ([vendor name]), as a one-off fill of about [10,000] Nairobi venues and a monthly refresh, at a cost of about [USD 75] once and [USD 15] a month.
-2. Show vendor review excerpts in [Kenya]: ☐ during the closed beta only ☐ also at public launch ☐ not at all.
+2. Show vendor review excerpts in [Kenya]: ☐ during the closed beta only (the product decision of 29 Nov 2026) ☐ not at all. Excerpts are off and deleted at public launch; showing them after launch needs a new decision and a new signature.
 3. Read public web pages, ticketing pages, venue websites and public Instagram and Facebook business pages, logged out, directly or through a vendor, for a curated list of about [300–500] business accounts.
 
 alongside lawful sources: Overture Maps, OpenStreetMap, venue claims, partner feeds and our own reviews.
@@ -44,7 +44,7 @@ I have read `docs/product/08`, `docs/product/16`, `docs/product/12` section 3 an
 - We never build our own scraper that gets around bot protection, captchas, logins or rate limits, and never collect logged in.
 - We store facts and links, credit every source, and never blend vendor ratings into Tonightly ratings.
 - We strip reviewer names, photos and IDs on import.
-- Excerpts: at most 300 characters, at most 5 per place, labelled, linked to the original, switchable per market, planned end of life [12 months after launch].
+- Excerpts: at most 300 characters, at most 5 per place, labelled, linked to the original, switchable per market, off and deleted at public launch in Kenya.
 - Every source can be purged in one step within 24 hours, without breaking the app.
 - Takedowns within 24 hours; source opt-outs honoured forever.
 - No Google Maps Platform key while vendor Google data is in use [unless I decide otherwise in writing].

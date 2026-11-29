@@ -1,6 +1,6 @@
 # DPIA 3. Discovery agents and vendor data
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.1, 29 Nov 2026. Record of processing rows P21, P22, P23. Sources: `docs/product/08`, `docs/product/16`, `docs/product/12` s.3.
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 30 Nov 2026. Record of processing rows P21, P22, P23. Sources: `docs/product/08`, `docs/product/16`, `docs/product/12` s.3.
 
 ## 1. What and why
 
@@ -21,7 +21,7 @@ Our line, which does not move: we never log in to collect; never get around capt
 ## 2. Necessary and proportionate?
 
 - Facts about businesses and events are what users need; people's personal data is not. So the design **drops personal data at the import step**, before storage.
-- Review excerpts are switchable per market, planned to end 12 months after launch, and off at public launch in Kenya (README A6).
+- Review excerpts are switchable per market, shown in the closed beta only, and switched off and deleted at public launch in Kenya (decision 4, README A6). After that only ratings, counts and date ranges stay.
 - A whole source can be purged in one job without breaking listings with other sources.
 - Lawful sources (open data, venue claims, partner feeds, our own reviews) are built first and are the long-term base.
 

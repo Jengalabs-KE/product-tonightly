@@ -1,6 +1,6 @@
 # 02. Terms of use
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.1, 29 Nov 2026. Placeholders in [square brackets].
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 30 Nov 2026. Placeholders in [square brackets].
 
 ---
 
@@ -44,6 +44,7 @@ Allergen and diet information comes **from the venue only**. Tilly may say a dis
 - The bill split is a calculator. Each person pays from their own M-Pesa or card. We are not party to payments between friends.
 - Where you pay a venue through Tonightly (deposits, from V1), the payment is made through [licensed payment partner] and needs your PIN or card confirmation. Fees and refund rules are shown before you pay.
 - Some links to tickets, rides and stays earn us a fee. We say so next to the link. It never changes rankings.
+- Venues can pay for promoted spots, which are always labelled "Promoted". **Paying Tonightly never changes a venue's reviews, ratings or place in group votes.**
 
 ### 6. Your content
 
@@ -72,12 +73,12 @@ Listings link to the original ticket or venue page and say where they came from.
 
 ### 10. Paid plans
 
-If you buy a paid plan, the price, what it includes and how to cancel are shown before you pay. You can cancel any time; it runs to the end of the paid period. Refunds follow the law and the store's rules where you bought it.
+If you buy a paid plan, the price, what it includes and how to cancel are shown before you pay. After you pay we send you a copy of what you agreed to (a receipt and the version of these terms) in the app or by email. You can cancel any time; it runs to the end of the paid period. Refunds follow the law and the store's rules where you bought it.
 
 ### 11. Changes and ending
 
 - We may change Tonightly or these terms. For changes that matter, we tell you in the app at least [14] days before. If you keep using Tonightly after that, the new terms apply. If you do not agree, you can delete your account.
-- You can delete your account at any time (Settings → Privacy).
+- You can delete your account at any time: Settings → Privacy → Delete my account, or on the web at [domain]/delete-account. We complete it within 14 days (privacy notice, section 8).
 - We may suspend or close an account that seriously or repeatedly breaks these terms, with notice where we can.
 
 ### 12. Our responsibility
@@ -101,5 +102,6 @@ Tell us first: support@[domain]. We aim to reply within 5 working days. If we ca
 - Section 2 and 5: our position that we do not hold money relies on the payment design in `dpia/06`. Please confirm no CBK licence is needed.
 - Section 6: licence scope and the 48-hour removal target.
 - Section 12: liability cap amount and whether it survives the Consumer Protection Act.
+- Section 10: paid plans are internet agreements under the Consumer Protection Act ss.31–33 (`00` O3a). Please confirm what must be disclosed and the cancellation rights.
 - Section 13: should we offer mediation before court? Consider the small claims court.
 - Store terms (Apple, Google) add their own clauses; B36 will add the required ones.

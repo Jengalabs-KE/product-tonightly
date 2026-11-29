@@ -1,6 +1,6 @@
 # Tonightly legal and privacy pack (B37 drafts)
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.1, 29 Nov 2026.
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 30 Nov 2026 (review pass; first draft 29 Nov 2026).
 
 This folder holds the drafts the advocate and the Office of the Data Protection Commissioner (ODPC) need. The aim: send it to a Kenyan advocate by **18 Jan 2027**, get one fixed-fee review (decision 19), and register with the ODPC before public launch (file by 15 Mar 2027, decision 20).
 
@@ -47,7 +47,7 @@ Each is a gap the founder or the advocate should close. Square brackets in the d
 | A8 | Product analytics uses **our own event store and warehouse only**; no outside analytics tool. | Decision 14, recommended option (a). | Founder, by 10 Jan |
 | A9 | Sign-in codes go by **SMS** from a Kenyan provider; Google and Apple sign-in beside it. | Decision 9, recommended option (a). | Founder, by 14 Dec |
 | A10 | Retention periods come from `plan/02-data-model.md`. Periods marked [A] there are assumptions for the advocate. | Single source of truth. | Advocate |
-| A11 | Response times follow the stricter Kenyan rules as reported: **7 days** for access, **14 days** for correction; we aim for the same on deletion and objection. | `00` K5, K6. | Advocate to confirm |
+| A11 | Response times follow the General Regulations 2021: **7 days** for access (reg. 9), **14 days** for correction and for erasure (regs. 10 and 12), **30 days** for portability to another recipient (reg. 11); objection and withdrawal at once. | `00` K5, K5a, K5b, K6. | Advocate to confirm |
 | A12 | Voice notes are transcribed by the AI model provider (or a speech-to-text provider) outside Kenya; audio is not used to train models. | `docs/product/06`, `plan/03`. | Founder, when picking the provider |
 | A13 | Consent wording versions start at **v1**. A version becomes "live" when the app ships it; the date in `07` is the drafting date until then. | No app release yet. | Build team (B12, B37 endpoints) |
 | A14 | We appoint a **part-time or outsourced data protection officer** before public launch. | Location, profiling and allergy data (`00` K14). | Founder |
@@ -55,7 +55,7 @@ Each is a gap the founder or the advocate should close. Square brackets in the d
 
 ## How the sources were checked
 
-On 29 Nov 2026 the official sites (`odpc.go.ke`, `new.kenyalaw.org`) could not be opened from the drafting session. Facts in `00` come from dated law-firm notes, news reports and the regulator's own file listings, and are marked "confirm" where the advocate should check the primary text. Nothing in this pack should be relied on as a statement of the law until the advocate has done that.
+On 29 Nov 2026 the official sites (`odpc.go.ke`, `new.kenyalaw.org`) could not be opened from the drafting session. On 30 Nov 2026 a review pass checked the main points again by web search (time limits in the General Regulations, the Jul 2026 court ruling on the cybercrime amendments, the Consumer Protection Act's internet-agreement sections, and the Apple and Google account-deletion rules); the full regulation PDFs still would not open. Facts in `00` come from dated law-firm notes, news reports and the regulator's own file listings, and are marked "confirm" where the advocate should check the primary text. Nothing in this pack should be relied on as a statement of the law until the advocate has done that.
 
 ## Rules for editing this folder
 
@@ -65,15 +65,56 @@ On 29 Nov 2026 the official sites (`odpc.go.ke`, `new.kenyalaw.org`) could not b
 - No real people's names, numbers or locations in any example.
 - Change log at the bottom of each file once the advocate starts marking it up.
 
-## Questions for the advocate (summary)
+## Review notes
 
-1. ODPC registration: are we in a listed sector, and which fee tier (`17`)?
-2. Must DPIAs be filed with the ODPC, and how far ahead (`dpia/`)?
-3. Cross-border transfers: which safeguard per provider, and must we notify the ODPC (`08` s.3)?
-4. Vendor and discovery data: is our "no personal data of third parties" design enough, and what is our exposure on Google's terms, copyright in review text and the Computer Misuse and Cybercrimes Act (`dpia/03`, `16`)?
-5. Are retention periods marked [A] right, especially 7 years for consents, approvals and audit rows?
-6. Under-18 users: allowed or not (A3)?
-7. Holding money: confirm that our payment design needs no CBK licence (`dpia/06`).
-8. Call recording and automated calls (V1 voice agent).
-9. Alcohol promotions and county rules.
-10. Defamation and intermediary liability for user reviews (`04`, `05`).
+Review pass on 30 Nov 2026 against the Data Protection Act 2019 and its 2021 regulations, the Consumer Protection Act 2012, the Computer Misuse and Cybercrimes Act 2018 (as amended 2025), Apple's and Google's account-deletion rules, and the product as built and planned (`docs/product/08`, `12`, `16`; `plan/04`, `plan/07`).
+
+### Fixed in this pass (blockers and majors)
+
+| # | Severity | Issue | Fix |
+| --- | --- | --- | --- |
+| F1 | Major | Account deletion promised "within 30 days"; reg. 12 of the General Regulations sets **14 days** for erasure. | `01` s.8, `02` s.11, `08` P1 and s.4, `18`, `00` K5a: 14 days; backups age out and are never restored into use. |
+| F2 | Major | No way to delete an account without the app. Google Play requires a web deletion page; Apple requires in-app deletion and Sign in with Apple token revocation. | Web route `[domain]/delete-account` and email added to `01`, `02`, `08` s.4; token revocation in the delete job; new `00` s.6a. |
+| F3 | Major | Review text did not match the data decision: the privacy notice showed Google review excerpts with no time limit, and `08` P22, `16` and `dpia/03` said "end of life 12 months after launch". | Excerpts now **closed beta only, off and deleted at public launch** in Kenya everywhere; `16` checkboxes match the decision. |
+| F4 | Major | C-CON consent said "we never see your contacts". Hashed phone numbers can be guessed (`dpia/02`), so this was a promise we could not keep. | Body rewritten (still draft v1, never live); change logged in `07`. |
+| F5 | Major | The "60 days before processing" DPIA rule was treated as a filing deadline. Reg. 51 gives the ODPC 60 days to answer a prior consultation. | `00` K9 and `dpia/README` corrected; the 31 Jan 2027 target stays. |
+| F6 | Major | Paid plans, venue tools and deposits are "internet agreements" under the Consumer Protection Act ss.31–33 (disclosure, copy, cancellation); nothing covered this. | `00` O3a; `02` s.10 now promises a copy of the agreement. |
+| F7 | Major | The privacy notice and the terms did not say that paying Tonightly never changes reviews or ratings; only the venue terms did. | Added to `01` s.6 and `02` s.5. |
+| F8 | Major | Rights were missing from the notice: restriction (Act s.34) and portability to another service (reg. 11, 30 days). | Added to `01` s.8 and `08` s.4. |
+| F9 | Major | The cybercrime amendments were described as "reportedly struck down". | `00` O1: the High Court ruling of 2 Jul 2026 struck down two provisions; the rest stand. |
+
+Also fixed: a notifications row in `01` s.2; the "Let people find me by phone number" switch in `01` s.3; the note in `01` s.6 that we never log in or get around blocks.
+
+### Minors (not fixed; for the owners)
+
+1. `docs/product/12` s.1 and `plan/02` (`users`, `dim_user`, account-deletion job) still say deletion within 30 days. Their owners should change this to 14 days, plus the web deletion page (B08, B09, B12).
+2. `docs/product/12` s.7 lets under-18s in with 18+ venues hidden; this pack assumes 18+ only (A3). The founder should settle this, then align one of the two.
+3. C-MIC and `01` s.9 say audio is deleted "when your review is posted". For a spoken Ask there is no review; set a rule, for example deleted once turned into text.
+4. `06` says web page counts use "pseudonymous IDs without cookies". Say how (for example a daily-rotating hash), or drop the claim.
+5. `08` P14 gives "legal duty" as the basis for approval and agent logs; legitimate interest (proof and security) is likely the better fit.
+6. `01` s.2 gives WhatsApp the basis "Contract", but `07` asks consent for WhatsApp reminders (C-WAR). Name both in the notice.
+7. `03` s.4 says slow replies make a venue less likely to be suggested. The "How we decide" page must list response time as a ranking factor.
+8. `05` has no copyright counter-notice or put-back step (advocate question 11).
+9. `00` K6 (correction in 14 days) and K15 ("whichever is lower") are still secondary sources; reg. 49's DPIA list has not been read.
+10. Reports differ on the section number of the blocking power struck down on 2 Jul 2026 (s.6(1)(jA) or s.6(1)(j)(a)).
+11. The 24-hour takedown clock runs at weekends (`05`); staffing for this is not yet planned.
+12. Swahili versions are still to come (V1).
+13. Deleting an account does not cancel an App Store or Play subscription. The delete screen and `02` s.10 should tell paying users to cancel in the store first (Apple's account-deletion guidance).
+
+## Questions for the advocate
+
+Most important first.
+
+1. **Registration:** are we in a listed sector (hospitality, transport) that removes the small-business exemption, and which fee tier applies? Do we also register as a processor (`17`)?
+2. **Vendor and discovery data:** what is our exposure under Google's terms, copyright in review excerpts during the beta, and s.14 of the Computer Misuse and Cybercrimes Act for logged-out reading? Is "keep no personal data of third parties" enough to meet the indirect-collection notice rule (`00` K7, `dpia/03`, `16`)?
+3. **DPIAs:** which of our six fall under reg. 49's list? Must any be filed or go to prior consultation (reg. 51), and when (`dpia/`)?
+4. **Cross-border transfers:** which safeguard for each provider, and must we notify the ODPC under the Sep 2026 guidance (`00` T2, `08` s.3)?
+5. **Deletion in 14 days (reg. 12):** is it enough to delete live data in 14 days while backups age out in [35] days? Which kept records (bookings, payments, consents, abuse reports) are lawful exceptions, and for how long (`01` s.8)?
+6. **Payments:** confirm that the MVP calculator and V1 deposits to the venue's own till, or through a licensed partner, need no CBK licence, now and under the draft National Payment System Bill 2026 (`dpia/06`).
+7. **Consumer Protection Act ss.31–33:** what must we disclose before a paid plan, venue tools or a deposit, how fast must the copy go out, and what cancellation rights apply (`02` s.10, `03` s.7)?
+8. **Under-18 users:** allowed or not (A3)?
+9. **Retention marked [A]:** especially 7 years for consents, approvals, audit rows and venue opt-ins.
+10. **Venues:** separate controller for guest data (our view) or our processor (`03` s.5)? Is a recorded phone call enough proof of a WhatsApp opt-in?
+11. **User content:** defamation and intermediary liability for reviews; do we need a formal copyright counter-notice step; whom do we report child sexual abuse material to, and how fast (`04`, `05`)?
+12. **Cybercrime amendments:** which 2025 provisions now bind platforms like us after the 2 Jul 2026 ruling, and was it appealed (`00` O1)?
+13. **Other:** call recording and automated calls (V1 voice agent); alcohol promotions and county rules; legitimate interest as the basis for security logs and discovery (`08` P21, P22, P28).

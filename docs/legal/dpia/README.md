@@ -1,6 +1,6 @@
 # Data protection impact assessments (DPIAs)
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.1, 29 Nov 2026.
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 30 Nov 2026.
 
 The Act (s.31) and the General Regulations 2021 (Part VIII) require an impact assessment before processing likely to create high risk. The ODPC's DPIA guidance note (adopted 28 Nov 2023) gives a template, and the draft AI guidance note (July 2026) says recommendation engines and several other AI uses need one outright (`00` K9, G1).
 
@@ -28,4 +28,4 @@ Before launch in a new country; when a new data source, provider or feature chan
 
 ## Open question for the advocate
 
-Must these be filed with the ODPC, and how many days before processing starts? The often-quoted 60-day rule could not be confirmed on 29 Nov 2026. Until confirmed, plan to send DPIA 1, 3 and 4 to the ODPC by **31 Jan 2027** (60 days before the 1 Mar 2027 closed beta).
+Must these be filed with the ODPC, and how many days before processing starts? On 30 Nov 2026 the 60 days in the General Regulations turned out to be the ODPC's time to answer a **prior consultation** (reg. 51), not a general filing deadline (`00` K9). Regulation 49's list of processing that needs a DPIA has not been read yet. Until the advocate confirms, plan to send DPIA 1, 3 and 4 to the ODPC by **31 Jan 2027**, so that a consultation, if needed, ends before the 1 Mar 2027 closed beta.

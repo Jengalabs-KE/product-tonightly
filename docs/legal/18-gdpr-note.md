@@ -1,6 +1,6 @@
 # 18. GDPR note for later markets
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.1, 29 Nov 2026. For the EU and UK, a local data-protection lawyer must review before launch. This is a planning list, not an assessment.
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 30 Nov 2026. For the EU and UK, a local data-protection lawyer must review before launch. This is a planning list, not an assessment.
 
 Tonightly launches in Nairobi only. If we serve people in the EU or UK (or target them, for example tourists planning a Nairobi trip from Europe), the EU GDPR or UK GDPR can apply even before we "launch" there. The Kenyan pack covers most of the ground: the Act was modelled closely on the GDPR. This note lists what changes.
 
@@ -13,7 +13,7 @@ Tonightly launches in Nairobi only. If we serve people in the EU or UK (or targe
 
 | Area | Kenya (this pack) | EU / UK GDPR |
 | --- | --- | --- |
-| Rights deadlines | Access 7 days; correction 14 days (as reported) | One month, extendable by two. Keep the Kenyan, shorter times everywhere: simpler. |
+| Rights deadlines | Access 7 days; correction and erasure 14 days; portability 30 days (General Regulations 2021) | One month, extendable by two. Keep the Kenyan, shorter times everywhere: simpler. |
 | Representative | Not needed | **EU representative** (Art. 27) and **UK representative** if we have no office there |
 | Supervisory authority | ODPC | Lead authority in the EU country of main establishment, or each country's authority; the ICO in the UK |
 | Registration | ODPC registration | No general registration in the EU; the **ICO data protection fee** in the UK |

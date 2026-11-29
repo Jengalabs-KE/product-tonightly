@@ -1,6 +1,6 @@
 # 08. Record of processing
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.1, 29 Nov 2026. Retention comes from `plan/02-data-model.md`; [A] marks periods the advocate should confirm. Providers are by type with candidates (README A5).
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 30 Nov 2026. Retention comes from `plan/02-data-model.md`; [A] marks periods the advocate should confirm. Providers are by type with candidates (README A5).
 
 This is our record of every processing activity: what data, about whom, why, on what legal basis, who receives it, where it goes and how long we keep it. The ODPC registration form asks for most of this (`17`). The DPO keeps it current; any new feature that touches personal data adds or changes a row before it ships.
 
@@ -10,7 +10,7 @@ This is our record of every processing activity: what data, about whom, why, on 
 
 | # | Activity | People | Data | Purpose | Legal basis (Act s.30) | Recipients | Transfers | Kept for | DPIA |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| P1 | Accounts and sign-in | Users | Phone, name, photo, date of birth, sign-in codes, Google or Apple ID | Run accounts; age gate | Contract; legal duty (age) | Database host; SMS provider; Apple, Google sign-in | Host region; SMS provider (Kenya) | Until deletion, done within 30 days | — |
+| P1 | Accounts and sign-in | Users | Phone, name, photo, date of birth, sign-in codes, Google or Apple ID | Run accounts; age gate | Contract; legal duty (age) | Database host; SMS provider; Apple, Google sign-in | Host region; SMS provider (Kenya) | Until deletion, done within 14 days | — |
 | P2 | Waitlist | Prospective users | Phone or email (encrypted), area, persona, referral | Tell them when we open | Consent (C-WL) | Database host | Host region | 90 days after public launch unless converted | — |
 | P3 | Plans and crews | Users, guests by link | Plans, availability, votes, pitches, chat, RSVPs | Run group plans | Contract | Other plan members; database host; AI model provider (plan suggestions) | Host; model provider | Plans and chat 12 months after the date; party answers and RSVPs 90 days after | — |
 | P4 | Private plan answers | Users | Budget cap, "not tonight" items, start area (rounded to ~500 m) | Fair group choice without showing others | Contract | No other user; database host; Huddle engine runs in our API | Host | 30 days after the plan date | DPIA 1 |
@@ -31,7 +31,7 @@ This is our record of every processing activity: what data, about whom, why, on 
 | P19 | Venue claims and staff | Venue owners and staff | Name, role, phone, email, verification evidence, terms version | Claim listings, run venue tools | Contract | Database host | Host | Claims 7 years after end [A]; staff while active | — |
 | P20 | Venue messaging opt-ins | Venue staff | WhatsApp number, opt-in method and evidence, opt-out | Prove consent for booking messages | Consent of the business; proof | None outside us | Host | 7 years after opt-out [A] | — |
 | P21 | Discovery of places and events | Promoters, performers, venue contacts (business data only) | Business names, stage names, business contacts, source URLs; **no faces, no personal numbers, no comments** | Keep the hub fresh | Legitimate interest [advocate to confirm] | Page readers, search APIs, model provider (extraction) | Providers' regions | Candidates 7 days (held) or 12 months; events kept | **DPIA 3** |
-| P22 | Vendor place and review data | Reviewers (stripped), venues | Ratings, counts, short excerpts (switchable); reviewer identity **stripped on import** | Fill the map; fresh ratings | Legitimate interest [founder's risk; advocate to confirm] | Data vendor (Apify-type, DataForSEO) | Vendor region | Excerpts end of life 12 months after launch; purged with the source | **DPIA 3** |
+| P22 | Vendor place and review data | Reviewers (stripped), venues | Ratings, counts; short excerpts in the closed beta only; reviewer identity **stripped on import** | Fill the map; fresh ratings | Legitimate interest [founder's risk; advocate to confirm] | Data vendor (Apify-type, DataForSEO) | Vendor region | Excerpt text off and deleted at public launch in Kenya (decision 4); ratings and counts until purged with the source | **DPIA 3** |
 | P23 | Submissions and posters | Promoters, users who forward posters | Submitter contact, poster image, extracted fields | List events | Consent (C-POS) for reuse; contract | Model provider (extraction) | Provider | Poster deleted 30 days after decision unless reuse agreed | DPIA 3 (part) |
 | P24 | Moderation and reports | Users; reported people | Reports, decisions, appeals | Keep the community safe | Legitimate interest; legal duty | Authorities where required | — | 3 years | — |
 | P25 | Takedowns and opt-outs | Requesters | Name, contact, request, action | Prove we acted | Legal duty; legitimate interest | Advocate where needed | — | Takedowns 7 years; opt-outs forever | — |
@@ -70,9 +70,11 @@ This is our record of every processing activity: what data, about whom, why, on 
 
 | Right | Endpoint (planned) | Must do | Deadline |
 | --- | --- | --- | --- |
-| Access and portability | `export` | All rows about the user across P1–P30 that are not about other people, in JSON and a readable summary | 7 days (aim: minutes) |
+| Access | `export` | All rows about the user across P1–P30 that are not about other people, in JSON and a readable summary | 7 days (aim: minutes) |
+| Portability to another recipient | request route | Same export, sent to the recipient the user names | 30 days (reg. 11) |
 | Correction | `correct` | Self-serve edits; request route for anything not editable | 14 days |
-| Deletion | `delete` | Soft delete at once; hard delete by the nightly job within 30 days; keep only rows listed as exceptions (P13 audit, P14, P15, P24, P25, P26, P30); remove from warehouse (`dim_user`, pseudonym key) | 30 days |
+| Deletion | `delete`, plus the web page `[domain]/delete-account` (Google Play) and email | Soft delete and sign-out at once; hard delete by the nightly job within 14 days; keep only rows listed as exceptions (P13 audit, P14, P15, P24, P25, P26, P30); remove from warehouse (`dim_user`, pseudonym key); revoke Apple and Google sign-in tokens | 14 days (reg. 12; `00` K5a) |
+| Restriction | request route | Flag the rows; pause that processing while a correction or objection is checked | At once |
 | Withdraw consent | `withdraw` | Writes a withdrawal row; stops the processing at once; clears dependent data (C-SEN clears the field; C-PER deletes the taste profile within 24 h; C-CON deletes matches) | At once |
 | Object | via `withdraw` (personalisation, marketing) and a request route | — | At once |
 
@@ -83,3 +85,4 @@ Each request writes a `data_requests` row with a due date. A weekly report lists
 | Date | Change | By |
 | --- | --- | --- |
 | 29 Nov 2026 | First draft from `plan/02` | B37 |
+| 30 Nov 2026 | Deletion 14 days; portability and restriction rows; web deletion route; P22 excerpts beta-only | B37 review |

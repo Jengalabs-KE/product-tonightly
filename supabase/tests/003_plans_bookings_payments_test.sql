@@ -99,24 +99,38 @@ select throws_ok(format($$update public.bookings set state = 'confirmed' where i
           '23514', null, 'a booking cannot be confirmed without saying who confirmed it');
 
 -- Approvals: single use ------------------------------------------------------------------------------
-insert into public.user_approvals (id, user_id, action, target_table, target_id, details, details_hash, expires_at)
+insert into public.user_approvals (id, user_id, action, target_table, target_id, details, details_hash, expires_at, created_at)
 values ('00000000-0000-4000-8000-0000000aa001', pg_temp.uid('alice'), 'booking_send', 'bookings', pg_temp.id('booking'),
-        '{"size":3}', 'hash-1', now() + interval '30 minutes');
+        '{"size":3}', 'a hash the API made up', now() + interval '30 minutes', now() - interval '1 year');
+select is((select details_hash from public.user_approvals), private.approval_hash('{"size":3}'),
+          'the database sets the details hash from the details the user saw');
+select cmp_ok((select created_at from public.user_approvals), '>=', now(), 'and the time from its own clock');
 select is(pg_temp.rows('alice', 'select 1 from public.user_approvals'), 1::bigint, 'a user sees their own approvals');
 select is(pg_temp.rows('bob', 'select 1 from public.user_approvals'), 0::bigint, 'nobody else does');
-select is(private.use_approval('00000000-0000-4000-8000-0000000aa001', pg_temp.uid('alice'), 'booking_send', 'wrong-hash'), false,
-          'the tool gate refuses when the details hash does not match');
-select is(private.use_approval('00000000-0000-4000-8000-0000000aa001', pg_temp.uid('bob'), 'booking_send', 'hash-1'), false,
-          'or when it is someone else''s approval');
-select is(private.use_approval('00000000-0000-4000-8000-0000000aa001', pg_temp.uid('alice'), 'booking_send', 'hash-1'), true,
-          'a matching approval is used once');
-select is(private.use_approval('00000000-0000-4000-8000-0000000aa001', pg_temp.uid('alice'), 'booking_send', 'hash-1'), false,
-          'and never twice');
+select is(private.use_approval('00000000-0000-4000-8000-0000000aa001', pg_temp.uid('alice'), 'booking_send', 'bookings',
+          pg_temp.id('booking'), '{"size":9}'), false, 'the tool gate refuses when the details to send differ from the tap');
+select is(private.use_approval('00000000-0000-4000-8000-0000000aa001', pg_temp.uid('alice'), 'booking_send', 'bookings',
+          pg_temp.id('intent'), '{"size":3}'), false, 'or when the target differs');
+select is(private.use_approval('00000000-0000-4000-8000-0000000aa001', pg_temp.uid('bob'), 'booking_send', 'bookings',
+          pg_temp.id('booking'), '{"size":3}'), false, 'or when it is someone else''s approval');
+select is(private.use_approval('00000000-0000-4000-8000-0000000aa001', pg_temp.uid('alice'), 'booking_send', 'bookings',
+          pg_temp.id('booking'), '{"size":3}'), true, 'a matching approval is used once');
+select is(private.use_approval('00000000-0000-4000-8000-0000000aa001', pg_temp.uid('alice'), 'booking_send', 'bookings',
+          pg_temp.id('booking'), '{"size":3}'), false, 'and never twice');
 select throws_ok($$ update public.user_approvals set details = '{"size":9}' $$, '42501', null, 'an approval''s details cannot be changed');
 select throws_ok($$ delete from public.user_approvals $$, '42501', null, 'an approval cannot be deleted');
 select throws_ok(format($$insert into public.user_approvals (user_id, action, target_table, target_id, details, details_hash, expires_at)
-                         values (%L, 'payment_start', 'payment_intents', %L, '{}', 'h', now() + interval '2 hours')$$, pg_temp.uid('bob'), pg_temp.id('intent')),
-          '23514', null, 'an approval lasts at most 30 minutes');
+                         values (%L, 'booking_send', 'bookings', %L, '{}', 'h', now() + interval '2 hours')$$, pg_temp.uid('bob'), pg_temp.id('booking')),
+          '23514', null, 'a booking approval lasts at most 30 minutes');
+select throws_ok(format($$insert into public.user_approvals (user_id, action, target_table, target_id, details, details_hash, expires_at)
+                         values (%L, 'payment_start', 'payment_intents', %L, '{}', 'h', now() + interval '20 minutes')$$, pg_temp.uid('bob'), pg_temp.id('intent')),
+          '23514', null, 'a payment approval lasts at most 10 minutes');
+insert into public.user_approvals (id, user_id, action, target_table, target_id, details, details_hash, expires_at)
+values ('00000000-0000-4000-8000-0000000aa002', pg_temp.uid('bob'), 'payment_start', 'payment_intents', pg_temp.id('intent'),
+        '{}', 'h', now() + interval '5 minutes');
+update public.user_approvals set used_at = created_at - interval '1 hour' where id = '00000000-0000-4000-8000-0000000aa002';
+select cmp_ok((select used_at from public.user_approvals where id = '00000000-0000-4000-8000-0000000aa002'), '>=', now(),
+          'a use is stamped with the database clock, so it cannot be back-dated');
 
 -- Payments ---------------------------------------------------------------------------------------------
 select is(pg_temp.rows('bob', 'select 1 from public.payment_intents'), 1::bigint, 'the payer sees their payment');

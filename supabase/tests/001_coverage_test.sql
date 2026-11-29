@@ -78,13 +78,13 @@ select set_eq(
   array['places_pins', 'place_category_counts', 'actor', 'is_staff', 'is_blocked_between', 'flag_on',
         'flag_on_country', 'place_is_live', 'source_readable', 'is_venue_staff', 'review_text_on', 'event_is_live',
         'is_crew_member', 'is_plan_member', 'is_plan_host', 'plan_setting', 'has_accepted_rsvp',
-        'audience_allows', 'take_visible', 'booking_plan'],
+        'audience_allows', 'take_visible', 'booking_plan', 'caller_role', 'shares_group', 'is_plan_organiser'],
   'the app roles can call only the map reads and the yes/no policy helpers');
 select ok(not has_function_privilege('authenticated', 'private.delete_account(uuid, boolean)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.purge_source(uuid, uuid)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.export_user_data(uuid)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.retention_sweep()', 'EXECUTE')
-          and not has_function_privilege('authenticated', 'private.use_approval(uuid, uuid, text, text)', 'EXECUTE'),
+          and not has_function_privilege('authenticated', 'private.use_approval(uuid, uuid, text, text, uuid, jsonb)', 'EXECUTE'),
   'data-rights, purge, sweep and approval functions are for the service key only');
 
 -- 4. Each wrong role tries every table and fails ---------------------------------------------------
@@ -123,16 +123,55 @@ select is(pg_temp.rows('anon', format('select 1 from public.%I', name)), -1::big
           format('anon cannot read %s', name))
 from rel where name not in (select name from anon_readable);
 
--- Reads as a signed-in stranger: in every non-public table and view, Carol sees no row that is not
--- about Carol (the fixture fills plans, votes, needs, bookings, payments, audit rows and more).
+-- More rows about other people, so the stranger check below has something to find in most tables.
+insert into public.crews (id, name, created_by) values ('00000000-0000-4000-8000-00000000cee1', 'Test crew', pg_temp.uid('alice'));
+insert into public.crew_members (crew_id, user_id) values ('00000000-0000-4000-8000-00000000cee1', pg_temp.uid('bob'));
+insert into public.plan_availability (plan_id, user_id, answer) values (pg_temp.id('plan'), pg_temp.uid('bob'), 'works');
+insert into public.plan_results (plan_id, winning_pitch_id, locked_how, engine_version, weights_version)
+values (pg_temp.id('plan'), pg_temp.id('pitch'), 'deadline', 'test', 'test');
+insert into public.square_ups (id, plan_id, created_by, total_minor, currency, mode, pay_to)
+values ('00000000-0000-4000-8000-0000000005a1', pg_temp.id('plan'), pg_temp.uid('alice'), 600000, 'KES', 'even', 'organiser');
+insert into public.square_up_shares (square_up_id, user_id, amount_minor) values ('00000000-0000-4000-8000-0000000005a1', pg_temp.uid('bob'), 200000);
+insert into public.refunds (intent_id, amount_minor, reason, who_acts, due_by) values (pg_temp.id('intent'), 300000, 'venue_declined', 'partner', now());
+insert into public.payment_events (intent_id, kind) values (pg_temp.id('intent'), 'callback');
+insert into public.user_approvals (user_id, action, target_table, target_id, details, details_hash, expires_at)
+values (pg_temp.uid('alice'), 'booking_send', 'bookings', pg_temp.id('booking'), '{}', 'x', now() + interval '5 minutes');
+insert into public.visits (user_id, place_id, visit_date, evidence) values (pg_temp.uid('bob'), pg_temp.id('P1'), current_date, 'self');
+insert into public.venue_claims (place_id, user_id, method, terms_version) values (pg_temp.id('P1'), pg_temp.uid('vince'), 'code', 'v1');
+insert into public.data_requests (user_id, type) values (pg_temp.uid('bob'), 'export');
+insert into public.reports (reporter_id, target_table, target_id, reason) values (pg_temp.uid('bob'), 'takes', pg_temp.id('take_live'), 'test');
+insert into public.notifications (user_id, type) values (pg_temp.uid('bob'), 'test');
+insert into public.notification_prefs (user_id, type) values (pg_temp.uid('bob'), 'test');
+insert into public.devices (user_id, push_token, platform) values (pg_temp.uid('bob'), 'test-token', 'ios');
+insert into public.follows values (pg_temp.uid('alice'), pg_temp.uid('bob'));
+insert into public.blocks values (pg_temp.uid('alice'), pg_temp.uid('dave'));
+insert into public.contact_matches values (pg_temp.uid('alice'), pg_temp.uid('bob'));
+insert into public.take_drafts (author_id, draft_text) values (pg_temp.uid('bob'), 'x');
+insert into public.take_reactions values (pg_temp.id('take_pending'), pg_temp.uid('bob'), 'helpful');
+insert into public.usage_counters (user_id, day, meter) values (pg_temp.uid('bob'), current_date, 'asks');
+insert into public.saves (user_id, place_id) values (pg_temp.uid('bob'), pg_temp.id('P1'));
+insert into public.taste_profiles (user_id) values (pg_temp.uid('bob'));
+insert into public.consents (user_id, type, granted, wording_version, surface) values (pg_temp.uid('bob'), 'location', true, 'v1', 'test');
+insert into public.field_reports (user_id, target_table, target_id, claim) values (pg_temp.uid('bob'), 'places', pg_temp.id('P1'), 'closed');
+insert into public.event_submissions (submitter_id, channel) values (pg_temp.uid('bob'), 'app');
+insert into public.collections (owner_id, title) values (pg_temp.uid('bob'), 'Private list');
+insert into public.whatsapp_contacts (phone_hash, user_id) values ('test-hash', pg_temp.uid('bob'));
+insert into public.agent_runs (agent, user_id, trigger) values ('finder', pg_temp.uid('bob'), 'ask');
+update public.places set phone = '+000 test' where id = pg_temp.id('P2');   -- writes places_history
+
+-- Reads as a signed-in stranger: in every non-public table and view Carol may read, Carol sees no
+-- row that is not about Carol. Tables the role may not read at all must refuse (-1).
 create temp table own_cols as
-  select table_name, array_agg(column_name) as cols from private.user_columns() group by table_name;
+  select table_name, array_agg(column_name) as cols from private.user_columns()
+  where has_column_privilege('authenticated', 'public.' || quote_ident(table_name), column_name, 'SELECT')
+  group by table_name;
 insert into own_cols values ('users', array['id']) on conflict do nothing;
-select cmp_ok(
+select is(
   pg_temp.rows('carol', format('select 1 from public.%I t where true %s', r.name,
     coalesce((select string_agg(format(' and %I is distinct from %L', c, pg_temp.uid('carol')), '')
               from own_cols o, unnest(o.cols) c where o.table_name = r.name), ''))),
-  '<=', 0::bigint, format('a stranger sees nothing of other people in %s (0 rows, or refused)', r.name))
+  case when has_any_column_privilege('authenticated', 'public.' || quote_ident(r.name), 'SELECT') then 0 else -1 end::bigint,
+  format('a stranger sees nothing of other people in %s', r.name))
 from rel r where r.name not in (select name from anon_readable);
 
 -- Sanity: the fixture really has rows there, so the zeros above mean something.
@@ -140,7 +179,12 @@ select cmp_ok(pg_temp.rows('service', format('select 1 from public.%I', name)), 
               format('fixture has rows in %s', name))
 from unnest(array['plans', 'plan_members', 'votes', 'plan_private_needs', 'pitches', 'plan_messages', 'party_details',
                   'party_rsvps', 'bookings', 'booking_messages', 'booking_events', 'payment_intents', 'user_sensitive',
-                  'user_profiles', 'staff_roles', 'venue_staff', 'agent_actions', 'audit_log']) as name;
+                  'user_profiles', 'staff_roles', 'venue_staff', 'agent_actions', 'audit_log', 'crews', 'crew_members',
+                  'plan_availability', 'plan_results', 'square_ups', 'square_up_shares', 'refunds', 'payment_events',
+                  'user_approvals', 'visits', 'venue_claims', 'data_requests', 'reports', 'notifications',
+                  'notification_prefs', 'devices', 'follows', 'blocks', 'contact_matches', 'take_drafts', 'take_reactions',
+                  'usage_counters', 'saves', 'taste_profiles', 'consents', 'field_reports', 'event_submissions',
+                  'whatsapp_contacts', 'agent_runs', 'places_history', 'users']) as name;
 
 select * from finish();
 rollback;

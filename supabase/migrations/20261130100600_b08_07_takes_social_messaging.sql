@@ -9,7 +9,9 @@ language sql stable security definer set search_path = '' as $$
     when owner is null then true                          -- "former user" Takes
     when owner = auth.uid() then true
     when auth.uid() is not null and private.is_blocked_between(owner, auth.uid()) then false
-    else case coalesce((select p.privacy ->> setting from public.user_profiles p where p.user_id = owner), 'friends')
+    -- Same defaults as a new user_profiles row: Takes for everyone, the rest for friends.
+    else case coalesce((select p.privacy ->> setting from public.user_profiles p where p.user_id = owner),
+                       case setting when 'takes' then 'everyone' else 'friends' end)
            when 'everyone' then true
            when 'friends' then auth.uid() is not null
                 and exists (select 1 from public.follows a where a.follower_id = owner and a.followed_id = auth.uid())

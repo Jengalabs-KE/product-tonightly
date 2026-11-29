@@ -1,6 +1,6 @@
--- B08 schema v1, part 9: purge by source, winning values, review-text switch, retention sweep,
--- account deletion and data export (plan/02 section 14, plan/03 section 11).
--- Every function here runs with the service key only (the worker, the API or ops).
+-- B08 schema v1, part 9: winning values and field provenance, purge by source, review-text switch,
+-- retention sweep, account deletion and data export (plan/02 section 14, plan/03 section 11).
+-- Every job here runs with the service key only (the worker, the API or ops).
 
 -- updated_at on every table that has it -------------------------------------------------------
 do $$
@@ -19,9 +19,9 @@ begin
 end $$;
 
 -- Winning values ---------------------------------------------------------------------------------
--- The value shown is the winner among place_field_values: venue claim, our checks, open data,
--- partner, public page, vendor; then higher confidence, then newer. Losers stay, so a purge never
--- leaves a hole where another source exists.
+-- The value shown is the winner among place_field_values from sources that are not paused or
+-- opted out: venue claim, our checks, open data, partner, public page, vendor; then higher
+-- confidence, then newer. Losers stay, so a purge never leaves a hole where another source exists.
 
 create or replace function private.place_field_columns() returns text[]
 language sql immutable set search_path = '' as $$
@@ -30,21 +30,26 @@ language sql immutable set search_path = '' as $$
                'price_per_head_minor', 'currency', 'booking_method', 'group_capacity', 'age_limit', 'description']
 $$;
 
--- Recomputes winners for one place. `lost_fields` are fields that had values from a purged source:
--- with no value left, a nullable column is cleared; a required one (name, category, location)
--- hides the place instead. Returns true if the place was hidden.
-create or replace function private.recompute_place_fields(p uuid, lost_fields text[] default '{}')
+-- Recomputes winners for one place and writes them into the places row. `lost_fields` are fields
+-- that lost values (purge, pause, the source dropping them): with no value left, a nullable column
+-- is cleared; a required one (name, category, location) hides the place if `hide_on_required`.
+-- Returns true if the place was hidden.
+create or replace function private.recompute_place_fields(p uuid, lost_fields text[] default '{}',
+                                                          hide_on_required boolean default true)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare
   f text;
   v jsonb;
   hide boolean := false;
+  was text := current_setting('tonightly.recompute', true);
 begin
+  perform set_config('tonightly.recompute', 'on', true);
   update public.place_field_values set is_current = false where place_id = p and is_current;
   update public.place_field_values v set is_current = true
-    from (select id, row_number() over (partition by field
-                   order by private.licence_rank(licence_class), confidence desc nulls last, fetched_at desc) as rn
-          from public.place_field_values where place_id = p) r
+    from (select pv.id, row_number() over (partition by pv.field
+                   order by private.licence_rank(pv.licence_class), pv.confidence desc nulls last, pv.fetched_at desc) as rn
+          from public.place_field_values pv join public.sources s on s.id = pv.source_id
+          where pv.place_id = p and not s.paused and not s.opted_out) r
    where r.id = v.id and r.rn = 1;
 
   foreach f in array private.place_field_columns() loop
@@ -55,9 +60,11 @@ begin
                      f, f) using v, p;
     elsif f = any (lost_fields) then
       if f in ('name', 'category', 'location') then
-        hide := true;
+        hide := hide_on_required;
+      elsif f = 'status' then
+        update public.places set status = 'unverified' where id = p and status <> 'unverified';
       else
-        execute format('update public.places set %I = null where id = $1', f) using p;
+        execute format('update public.places set %1$I = null where id = $1 and %1$I is not null', f) using p;
       end if;
     end if;
   end loop;
@@ -65,13 +72,90 @@ begin
   if hide then
     update public.places set listing_status = 'hidden' where id = p and listing_status = 'live';
   end if;
+  perform set_config('tonightly.recompute', coalesce(was, 'off'), true);
   return hide;
 end $$;
 
+-- Field provenance for writers that set places columns directly (the B01 Overture loader).
+-- The writer can name itself with set_config('tonightly.source', '<sources.key>', true); if it
+-- does not, the single source in places.source_ids is taken. New or changed values become
+-- place_field_values rows from that source; values the source no longer gives are dropped; then
+-- the winners are recomputed, so a bulk load cannot overwrite a venue's own answer.
+create or replace function private.place_capture_fields() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  src record;
+  have jsonb;
+  new_j jsonb := to_jsonb(new);
+  old_j jsonb := case when tg_op = 'UPDATE' then to_jsonb(old) else '{}'::jsonb end;
+  dropped text[];
+  n integer;
+begin
+  if current_setting('tonightly.recompute', true) = 'on' then
+    return null;
+  end if;
+  select id, licence_class into src from public.sources
+   where key = coalesce(nullif(current_setting('tonightly.source', true), ''),
+                        (select min(k) from jsonb_object_keys(new.source_ids) k
+                         having count(*) = 1));
+  if src.id is null then
+    return null;     -- unknown writer: API edits write place_field_values themselves
+  end if;
+  select coalesce(jsonb_object_agg(field, value), '{}'::jsonb) into have
+    from (select distinct on (field) field, value from public.place_field_values
+          where place_id = new.id and source_id = src.id order by field, fetched_at desc) x;
+
+  insert into public.place_field_values (place_id, field, value, source_id, licence_class, confidence)
+  select new.id, f, new_j -> f, src.id, src.licence_class, new.confidence
+  from unnest(private.place_field_columns()) f
+  where coalesce(new_j -> f, 'null'::jsonb) <> 'null'::jsonb
+    and (have -> f) is distinct from (new_j -> f);
+  get diagnostics n = row_count;
+
+  select coalesce(array_agg(f), '{}') into dropped
+  from unnest(private.place_field_columns()) f
+  where tg_op = 'UPDATE' and have ? f and coalesce(new_j -> f, 'null'::jsonb) = 'null'::jsonb
+    and coalesce(old_j -> f, 'null'::jsonb) <> 'null'::jsonb;
+  if cardinality(dropped) > 0 then
+    delete from public.place_field_values where place_id = new.id and source_id = src.id and field = any (dropped);
+  end if;
+
+  if n > 0 or cardinality(dropped) > 0 then
+    perform private.recompute_place_fields(new.id, dropped, false);
+  end if;
+  return null;
+end $$;
+create trigger places_capture_fields after insert or update on public.places
+  for each row execute function private.place_capture_fields();
+
+-- Places loaded before this migration (schema v0) get their field values too.
+insert into public.place_field_values (place_id, field, value, source_id, licence_class, confidence, is_current)
+select p.id, f, to_jsonb(p) -> f, s.id, s.licence_class, p.confidence, true
+from public.places p
+join public.sources s on s.key = (select min(k) from jsonb_object_keys(p.source_ids) k having count(*) = 1)
+cross join unnest(private.place_field_columns()) f
+where coalesce(to_jsonb(p) -> f, 'null'::jsonb) <> 'null'::jsonb;
+
+-- Pausing a source stops its values being served at once; unpausing brings them back.
+create or replace function private.source_pause_changed() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare r record;
+begin
+  for r in select place_id, array_agg(distinct field) as fields
+           from public.place_field_values where source_id = new.id group by place_id loop
+    perform private.recompute_place_fields(r.place_id, r.fields, false);
+  end loop;
+  return null;
+end $$;
+create trigger sources_pause_changed after update of paused, opted_out on public.sources
+  for each row when (old.paused is distinct from new.paused or old.opted_out is distinct from new.opted_out)
+  execute function private.source_pause_changed();
+
 -- Purge by source ------------------------------------------------------------------------------
 -- Stops reads at once (paused), deletes every row that came from the source, recomputes winners,
--- hides listings with no source left, clears embeddings and cached answers, tombstones the
--- warehouse rows, and returns a report kept in purge_runs and the audit log.
+-- hides listings with no source left and clears their content, deletes the old versions of every
+-- touched listing, clears embeddings and cached answers, tombstones the warehouse rows, and returns
+-- a report kept in purge_runs and the audit log.
 create or replace function private.purge_source(p_source uuid, p_takedown uuid default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -82,6 +166,7 @@ declare
   rep jsonb := '{}'::jsonb;
   places_hit uuid[];
   events_hit uuid[];
+  deals_hit uuid[];
   lost record;
   hidden_by_field integer := 0;
   places_hidden bigint;
@@ -92,7 +177,7 @@ begin
     raise exception 'no source %', p_source;
   end if;
 
-  update public.sources set paused = true where id = p_source;
+  update public.sources set paused = true where id = p_source and not paused;
   insert into public.purge_runs (source_id, takedown_request_id, requested_by)
   values (p_source, p_takedown, private.actor()) returning id into run;
 
@@ -102,9 +187,11 @@ begin
     union select place_id from public.place_review_excerpts where source_id = p_source
     union select place_id from public.place_photos where source_id = p_source
     union select place_id from public.place_sources where source = src_key
-    union select place_id from public.place_external_ids where system = src_key) s;
+    union select place_id from public.place_external_ids where system = src_key
+    union select place_id from public.venue_changes where source_id = p_source) s;
   select coalesce(array_agg(distinct event_id), '{}') into events_hit
     from public.event_sources where source_id = p_source;
+  select coalesce(array_agg(id), '{}') into deals_hit from public.deals where source_id = p_source;
 
   -- Which (place, field) pairs lose a value.
   if to_regclass('pg_temp.purge_lost') is not null then drop table pg_temp.purge_lost; end if;
@@ -126,13 +213,20 @@ begin
   get diagnostics n = row_count; rep := rep || jsonb_build_object('place_photos', n);
   delete from public.place_external_ids where system = src_key;
   get diagnostics n = row_count; rep := rep || jsonb_build_object('place_external_ids', n);
-  update public.places set source_ids = source_ids - src_key where id = any (places_hit) and source_ids ? src_key;
+  delete from public.deals where id = any (deals_hit);
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('deals', n);
   delete from public.candidates where source_id = p_source;
   get diagnostics n = row_count; rep := rep || jsonb_build_object('candidates', n);
   delete from public.page_cache where source_id = p_source;
   get diagnostics n = row_count; rep := rep || jsonb_build_object('page_cache', n);
-  update public.deals set listing_status = 'removed' where source_id = p_source and listing_status <> 'removed';
-  get diagnostics n = row_count; rep := rep || jsonb_build_object('deals_removed', n);
+  perform set_config('tonightly.purging_source', p_source::text, true);
+  delete from public.venue_changes where source_id = p_source;
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('venue_changes', n);
+  perform set_config('tonightly.purging_source', '', true);
+
+  perform set_config('tonightly.recompute', 'on', true);   -- no re-capture while we tidy up
+  update public.places set source_ids = source_ids - src_key where id = any (places_hit) and source_ids ? src_key;
+  perform set_config('tonightly.recompute', 'off', true);
 
   for lost in select place_id, fields from purge_lost loop
     if private.recompute_place_fields(lost.place_id, lost.fields) then
@@ -150,12 +244,26 @@ begin
    where e.id = any (events_hit) and e.listing_status = 'live'
      and not exists (select 1 from public.event_sources s where s.event_id = e.id);
   get diagnostics events_hidden = row_count;
+  -- An event with no source left keeps only the bare facts that hold the page (title, time, venue).
+  update public.events e set description = null, ticket_url = null, affiliate_tag = null, organiser_name = null,
+         performers = '{}', dress_code = null, price_tiers = '[]'::jsonb, price_from_minor = null
+   where e.id = any (events_hit) and not exists (select 1 from public.event_sources s where s.event_id = e.id);
 
   -- Search text is a generated column and rebuilds itself; embeddings are cleared for re-embedding.
+  perform set_config('tonightly.recompute', 'on', true);
   update public.places set embedding = null where id = any (places_hit) and embedding is not null;
+  perform set_config('tonightly.recompute', 'off', true);
   update public.events set embedding = null where id = any (events_hit) and embedding is not null;
   delete from public.answer_cache where result_ids && (places_hit || events_hit);
   get diagnostics n = row_count; rep := rep || jsonb_build_object('answer_cache', n);
+
+  -- Old versions of touched listings may hold the source's values: they go too.
+  delete from public.places_history where row_id = any (places_hit);
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('places_history', n);
+  delete from public.events_history where row_id = any (events_hit);
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('events_history', n);
+  delete from public.deals_history where row_id = any (deals_hit);
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('deals_history', n);
 
   insert into public.warehouse_tombstones (kind, target_id, source_id, reason)
   select 'source_rows', x, p_source, 'purge_source' from unnest(places_hit || events_hit) as x;
@@ -184,172 +292,155 @@ begin
 end $$;
 
 -- Audit tables: remove rows past 7 years, oldest first, leaving an anchor for the chain check.
+-- Positions follow the database clock (set inside the chain lock), so seq order is time order.
 create or replace function private.trim_audit(tbl text) returns bigint
 language plpgsql security definer set search_path = '' as $$
 declare
-  last_seq bigint;
-  last_hash bytea;
+  cut_seq bigint;
+  cut_hash bytea;
   n bigint := 0;
 begin
   execute format('select seq, row_hash from public.%I where created_at < now() - interval ''7 years''
-                  order by seq desc limit 1', tbl) into last_seq, last_hash;
-  if last_seq is null then
+                  order by seq desc limit 1', tbl) into cut_seq, cut_hash;
+  if cut_seq is null then
     return 0;
   end if;
   perform set_config('tonightly.audit_retention', 'on', true);
-  execute format('delete from public.%I where seq <= $1', tbl) using last_seq;
+  execute format('delete from public.%I where seq <= $1', tbl) using cut_seq;
   get diagnostics n = row_count;
   perform set_config('tonightly.audit_retention', 'off', true);
-  insert into public.audit_anchors (table_name, last_seq, last_hash, rows_removed) values (tbl, last_seq, last_hash, n);
+  insert into public.audit_anchors (table_name, last_seq, last_hash, rows_removed) values (tbl, cut_seq, cut_hash, n);
   return n;
 end $$;
 
+-- Hard delete of Takes, with their old versions.
+create or replace function private.hard_delete_takes(ids uuid[]) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare n bigint;
+begin
+  delete from public.takes where id = any (ids);
+  get diagnostics n = row_count;
+  delete from public.takes_history where row_id = any (ids);
+  return n;
+end $$;
+
+-- One sweep step: DML returns rows touched; a SELECT returns its own count. Used by the sweep.
+create or replace function private.sweep_step(sql text) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare n bigint;
+begin
+  if sql ~* '^\s*select' then
+    execute sql into n;
+  else
+    execute sql;
+    get diagnostics n = row_count;
+  end if;
+  return coalesce(n, 0);
+end $$;
+
 -- Retention sweep --------------------------------------------------------------------------------
--- Applies every "kept for" rule in plan/02 nightly. Returns rows removed (or cleared) per table.
+-- Applies every "kept for" rule in plan/02 nightly. Each step runs in its own savepoint: one
+-- failing step is reported and the others still run. Returns rows removed (or cleared) per step.
 create or replace function private.retention_sweep() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
-  report jsonb := '{}'::jsonb;
-  n bigint;
-  part record;
+  rep jsonb := '{}'::jsonb;
+  step record;
 begin
-  -- Places and sources
-  update public.place_sources set raw_facts = '{}'::jsonb
-   where fetched_at < now() - interval '24 months' and raw_facts <> '{}'::jsonb;
-  get diagnostics n = row_count; report := report || jsonb_build_object('place_sources.raw_facts', n);
-  report := report || jsonb_build_object('place_review_excerpts', private.delete_switched_off_excerpts());
-  delete from public.menus m using (
-    select id, row_number() over (partition by place_id order by fetched_at desc) as rn from public.menus) r
-   where m.id = r.id and r.rn > 5;
-  get diagnostics n = row_count; report := report || jsonb_build_object('menus', n);
-  delete from public.deals where valid_to < current_date - interval '12 months';
-  get diagnostics n = row_count; report := report || jsonb_build_object('deals', n);
-  delete from public.venue_claims where ended_at < now() - interval '7 years';
-  get diagnostics n = row_count; report := report || jsonb_build_object('venue_claims', n);
-  delete from public.venue_messaging_optins where opted_out_at < now() - interval '7 years';
-  get diagnostics n = row_count; report := report || jsonb_build_object('venue_messaging_optins', n);
-
-  -- Events
-  update public.event_submissions set poster_path = null
-   where poster_path is not null and not consent_reuse_poster and decided_at < now() - interval '30 days';
-  get diagnostics n = row_count; report := report || jsonb_build_object('event_submissions.poster_path', n);
-
-  -- People
-  delete from public.devices where last_seen < now() - interval '90 days';
-  get diagnostics n = row_count; report := report || jsonb_build_object('devices', n);
-  delete from public.data_requests where created_at < now() - interval '3 years';
-  get diagnostics n = row_count; report := report || jsonb_build_object('data_requests', n);
-  perform set_config('tonightly.audit_retention', 'on', true);
-  delete from public.consents where created_at < now() - interval '7 years';
-  get diagnostics n = row_count; report := report || jsonb_build_object('consents', n);
-  delete from public.user_approvals where created_at < now() - interval '7 years';
-  get diagnostics n = row_count; report := report || jsonb_build_object('user_approvals', n);
-  perform set_config('tonightly.audit_retention', 'off', true);
-
-  -- Plans (private needs first: they go 30 days after the date, the Plan after 12 months)
-  delete from public.plan_private_needs n2 using public.plans p
-   where p.id = n2.plan_id and coalesce(p.plan_date, p.created_at::date) < current_date - 30;
-  get diagnostics n = row_count; report := report || jsonb_build_object('plan_private_needs', n);
-  delete from public.party_rsvps r using public.plans p
-   where p.id = r.plan_id and coalesce(p.plan_date, p.created_at::date) < current_date - 90;
-  get diagnostics n = row_count; report := report || jsonb_build_object('party_rsvps', n);
-  update public.party_details d set questions = '[]'::jsonb from public.plans p
-   where p.id = d.plan_id and coalesce(p.plan_date, p.created_at::date) < current_date - 90 and d.questions <> '[]'::jsonb;
-  delete from public.plans
-   where not saved_as_memory and coalesce(plan_date, created_at::date) < current_date - interval '12 months';
-  get diagnostics n = row_count; report := report || jsonb_build_object('plans', n);
-
-  -- Bookings and payments
-  update public.booking_messages set body = null where body is not null and created_at < now() - interval '90 days';
-  get diagnostics n = row_count; report := report || jsonb_build_object('booking_messages.body', n);
-  delete from public.bookings where created_at < now() - interval '24 months';
-  get diagnostics n = row_count; report := report || jsonb_build_object('bookings', n);
-  delete from public.job_timers where fired_at < now() - interval '30 days';
-  get diagnostics n = row_count; report := report || jsonb_build_object('job_timers', n);
-  delete from public.square_ups where created_at < now() - interval '24 months';
-  get diagnostics n = row_count; report := report || jsonb_build_object('square_ups', n);
-  delete from public.refunds where created_at < now() - interval '7 years';
-  get diagnostics n = row_count; report := report || jsonb_build_object('refunds', n);
-  delete from public.payment_intents i where created_at < now() - interval '7 years'
-   and not exists (select 1 from public.refunds r where r.intent_id = i.id);
-  get diagnostics n = row_count; report := report || jsonb_build_object('payment_intents', n);
-
-  -- Takes and social
-  delete from public.take_drafts where created_at < now() - interval '7 days';
-  get diagnostics n = row_count; report := report || jsonb_build_object('take_drafts', n);
-  delete from public.visits where visit_date < current_date - interval '24 months';
-  get diagnostics n = row_count; report := report || jsonb_build_object('visits', n);
-  delete from public.reports where created_at < now() - interval '3 years';
-  get diagnostics n = row_count; report := report || jsonb_build_object('reports', n);
-  delete from public.moderation_actions where created_at < now() - interval '3 years';
-  get diagnostics n = row_count; report := report || jsonb_build_object('moderation_actions', n);
-
-  -- Notifications and messaging
-  delete from public.notifications where created_at < now() - interval '90 days';
-  get diagnostics n = row_count; report := report || jsonb_build_object('notifications', n);
-  update public.whatsapp_messages set body = null where body is not null and created_at < now() - interval '30 days';
-  get diagnostics n = row_count; report := report || jsonb_build_object('whatsapp_messages.body', n);
-  delete from public.whatsapp_messages where created_at < now() - interval '12 months';
-  get diagnostics n = row_count; report := report || jsonb_build_object('whatsapp_messages', n);
-  delete from public.whatsapp_contacts where coalesce(last_inbound_at, created_at) < now() - interval '12 months';
-  get diagnostics n = row_count; report := report || jsonb_build_object('whatsapp_contacts', n);
-
-  -- Verification and data operations
-  delete from public.discovery_runs where started_at < now() - interval '12 months';
-  get diagnostics n = row_count; report := report || jsonb_build_object('discovery_runs', n);
-  delete from public.candidates where (decision = 'held' and created_at < now() - interval '7 days')
-                                   or created_at < now() - interval '12 months';
-  get diagnostics n = row_count; report := report || jsonb_build_object('candidates', n);
-  delete from public.verification_queue where created_at < now() - interval '24 months';
-  get diagnostics n = row_count; report := report || jsonb_build_object('verification_queue', n);
-  delete from public.spot_checks where created_at < now() - interval '24 months';
-  get diagnostics n = row_count; report := report || jsonb_build_object('spot_checks', n);
-  delete from public.field_reports where created_at < now() - interval '12 months';
-  get diagnostics n = row_count; report := report || jsonb_build_object('field_reports', n);
-  delete from public.takedown_requests where created_at < now() - interval '7 years';
-  get diagnostics n = row_count; report := report || jsonb_build_object('takedown_requests', n);
-  delete from public.purge_runs where created_at < now() - interval '7 years';
-  get diagnostics n = row_count; report := report || jsonb_build_object('purge_runs', n);
-  delete from public.warehouse_tombstones where exported_at < now() - interval '90 days';
-  get diagnostics n = row_count; report := report || jsonb_build_object('warehouse_tombstones', n);
-
-  -- Agents and caches
-  delete from public.ask_texts where created_at < now() - interval '90 days';
-  get diagnostics n = row_count; report := report || jsonb_build_object('ask_texts', n);
-  delete from public.agent_runs where started_at < now() - interval '12 months';
-  get diagnostics n = row_count; report := report || jsonb_build_object('agent_runs', n);
-  delete from public.usage_counters where day < current_date - interval '13 months';
-  get diagnostics n = row_count; report := report || jsonb_build_object('usage_counters', n);
-  delete from public.answer_cache where expires_at < now();
-  get diagnostics n = row_count; report := report || jsonb_build_object('answer_cache', n);
-  delete from public.page_cache where fetched_at < now() - interval '24 hours';
-  get diagnostics n = row_count; report := report || jsonb_build_object('page_cache', n);
-
-  -- Audit chains: 7 years, with an anchor
-  report := report || jsonb_build_object(
-    'agent_actions', private.trim_audit('agent_actions'),
-    'booking_events', private.trim_audit('booking_events'),
-    'payment_events', private.trim_audit('payment_events'),
-    'audit_log', private.trim_audit('audit_log'));
-
-  -- Analytics: 30 days in Postgres
-  n := 0;
-  for part in
-    select c.relname from pg_inherits i
-    join pg_class c on c.oid = i.inhrelid join pg_class p on p.oid = i.inhparent
-    where p.relname = 'events_raw' and c.relname ~ '^events_raw_[0-9]{8}$'
-      and to_date(right(c.relname, 8), 'YYYYMMDD') < current_date - 30
-  loop
-    execute format('drop table public.%I', part.relname);
-    n := n + 1;
+  perform set_config('tonightly.audit_retention', 'on', true);   -- lets the 7-year proof rules run
+  for step in select * from (values
+    -- Accounts marked for deletion are completed (within the 30-day promise).
+    ('users.deleted', $q$select count(private.delete_account(u.id, coalesce((select (r.detail ->> 'keep_takes')::boolean
+        from public.data_requests r where r.user_id = u.id and r.type = 'delete' order by r.created_at desc limit 1), false)))
+        from public.users u where u.deleted_at is not null and u.deleted_at <= now()$q$),
+    -- Places and sources
+    ('place_sources.raw_facts', $q$update public.place_sources set raw_facts = '{}'::jsonb
+        where fetched_at < now() - interval '24 months' and raw_facts <> '{}'::jsonb$q$),
+    ('place_review_excerpts', $q$select private.delete_switched_off_excerpts()$q$),
+    ('menus', $q$delete from public.menus m using (select id, row_number() over (partition by place_id order by fetched_at desc) as rn
+        from public.menus) r where m.id = r.id and r.rn > 5$q$),
+    ('deals', $q$delete from public.deals where valid_to < current_date - interval '12 months'$q$),
+    ('venue_claims', $q$delete from public.venue_claims where ended_at < now() - interval '7 years'$q$),
+    ('venue_messaging_optins', $q$delete from public.venue_messaging_optins where opted_out_at < now() - interval '7 years'$q$),
+    -- Events
+    ('event_submissions.poster_path', $q$update public.event_submissions set poster_path = null
+        where poster_path is not null and not consent_reuse_poster and decided_at < now() - interval '30 days'$q$),
+    -- People
+    ('devices', $q$delete from public.devices where last_seen < now() - interval '90 days'$q$),
+    ('data_requests', $q$delete from public.data_requests where created_at < now() - interval '3 years'$q$),
+    ('consents', $q$delete from public.consents where created_at < now() - interval '7 years'$q$),
+    ('user_approvals', $q$delete from public.user_approvals where created_at < now() - interval '7 years'$q$),
+    -- Plans: private needs 30 days after the date; party answers and the address 90 days after;
+    -- chat 12 months after; the Plan 12 months after unless saved as a memory.
+    ('plan_private_needs', $q$delete from public.plan_private_needs n using public.plans p
+        where p.id = n.plan_id and coalesce(p.plan_date, p.created_at::date) < current_date - 30$q$),
+    ('party_rsvps', $q$delete from public.party_rsvps r using public.plans p
+        where p.id = r.plan_id and not p.saved_as_memory and coalesce(p.plan_date, p.created_at::date) < current_date - 90$q$),
+    ('party_details.answers_and_address', $q$update public.party_details d set questions = '[]'::jsonb, private_address_enc = null
+        from public.plans p where p.id = d.plan_id and coalesce(p.plan_date, p.created_at::date) < current_date - 90
+          and (d.questions <> '[]'::jsonb or d.private_address_enc is not null)$q$),
+    ('plan_messages', $q$delete from public.plan_messages m using public.plans p
+        where p.id = m.plan_id and coalesce(p.plan_date, p.created_at::date) < current_date - interval '12 months'$q$),
+    ('plans', $q$delete from public.plans
+        where not saved_as_memory and coalesce(plan_date, created_at::date) < current_date - interval '12 months'$q$),
+    ('crews.deleted', $q$delete from public.crews where deleted_at < now() - interval '30 days'$q$),
+    -- Bookings and payments
+    ('booking_messages.body', $q$update public.booking_messages set body = null
+        where body is not null and created_at < now() - interval '90 days'$q$),
+    ('bookings', $q$delete from public.bookings where created_at < now() - interval '24 months'$q$),
+    ('job_timers', $q$delete from public.job_timers where fired_at < now() - interval '30 days'$q$),
+    ('square_ups', $q$delete from public.square_ups where created_at < now() - interval '24 months'$q$),
+    ('refunds', $q$delete from public.refunds where created_at < now() - interval '7 years'$q$),
+    ('payment_intents', $q$delete from public.payment_intents i where created_at < now() - interval '7 years'
+        and not exists (select 1 from public.refunds r where r.intent_id = i.id)$q$),
+    -- Takes and social
+    ('takes.deleted', $q$select private.hard_delete_takes(array(select id from public.takes
+        where deleted_at < now() - interval '30 days'))$q$),
+    ('take_drafts', $q$delete from public.take_drafts where created_at < now() - interval '7 days'$q$),
+    ('visits', $q$delete from public.visits where visit_date < current_date - interval '24 months'$q$),
+    ('reports', $q$delete from public.reports where created_at < now() - interval '3 years'$q$),
+    ('moderation_actions', $q$delete from public.moderation_actions where created_at < now() - interval '3 years'$q$),
+    -- Notifications and messaging (opt-outs are kept: they are what stops us messaging again)
+    ('notifications', $q$delete from public.notifications where created_at < now() - interval '90 days'$q$),
+    ('whatsapp_messages.body', $q$update public.whatsapp_messages set body = null
+        where body is not null and created_at < now() - interval '30 days'$q$),
+    ('whatsapp_messages', $q$delete from public.whatsapp_messages where created_at < now() - interval '12 months'$q$),
+    ('whatsapp_contacts', $q$delete from public.whatsapp_contacts
+        where not opted_out and coalesce(last_inbound_at, created_at) < now() - interval '12 months'$q$),
+    -- Verification and data operations
+    ('discovery_runs', $q$delete from public.discovery_runs where started_at < now() - interval '12 months'$q$),
+    ('candidates', $q$delete from public.candidates where (decision = 'held' and created_at < now() - interval '7 days')
+        or created_at < now() - interval '12 months'$q$),
+    ('verification_queue', $q$delete from public.verification_queue where created_at < now() - interval '24 months'$q$),
+    ('spot_checks', $q$delete from public.spot_checks where created_at < now() - interval '24 months'$q$),
+    ('field_reports', $q$delete from public.field_reports where created_at < now() - interval '12 months'$q$),
+    ('takedown_requests', $q$delete from public.takedown_requests where created_at < now() - interval '7 years'$q$),
+    ('purge_runs', $q$delete from public.purge_runs where created_at < now() - interval '7 years'$q$),
+    ('warehouse_tombstones', $q$delete from public.warehouse_tombstones where exported_at < now() - interval '90 days'$q$),
+    -- Agents and caches
+    ('ask_texts', $q$delete from public.ask_texts where created_at < now() - interval '90 days'$q$),
+    ('agent_runs', $q$delete from public.agent_runs where started_at < now() - interval '12 months'$q$),
+    ('usage_counters', $q$delete from public.usage_counters where day < current_date - interval '13 months'$q$),
+    ('answer_cache', $q$delete from public.answer_cache where expires_at < now()$q$),
+    ('page_cache', $q$delete from public.page_cache where fetched_at < now() - interval '24 hours'$q$),
+    -- Audit chains: 7 years, with an anchor
+    ('agent_actions', $q$select private.trim_audit('agent_actions')$q$),
+    ('booking_events', $q$select private.trim_audit('booking_events')$q$),
+    ('payment_events', $q$select private.trim_audit('payment_events')$q$),
+    ('audit_log', $q$select private.trim_audit('audit_log')$q$),
+    -- Analytics: 30 days in Postgres, then make the coming days' partitions
+    ('events_raw', $q$select private.drop_old_events_raw(30)$q$),
+    ('events_raw_partitions_made', $q$select private.ensure_events_raw_partitions(7)$q$)
+  ) as s(label, sql) loop
+    begin
+      rep := rep || jsonb_build_object(step.label, private.sweep_step(step.sql));
+    exception when others then
+      rep := rep || jsonb_build_object(step.label, 'failed: ' || sqlerrm);
+    end;
   end loop;
-  report := report || jsonb_build_object('events_raw_partitions_dropped', n);
-  delete from public.events_raw_default where occurred_at < now() - interval '30 days';
-  get diagnostics n = row_count; report := report || jsonb_build_object('events_raw_default', n);
-  perform private.ensure_events_raw_partitions(7);
-
-  perform private.log('retention_sweep', null, null, report);
-  return report;
+  perform set_config('tonightly.audit_retention', 'off', true);
+  perform private.log('retention_sweep', null, null, rep);
+  return rep;
 end $$;
 
 -- Opt-outs honoured: live listings whose sources match an opt-out pattern. Should return none.
@@ -371,7 +462,7 @@ $$;
 
 -- Personal data map ---------------------------------------------------------------------------
 -- Every column that points at a user: each foreign key to public.users, plus the record tables
--- that keep a bare user ID on purpose (proof that outlives the account).
+-- that keep a bare user ID on purpose (proof that outlives the account, staff decisions).
 create or replace function private.user_columns()
 returns table (table_name text, column_name text, kept_after_deletion boolean)
 language sql stable set search_path = '' as $$
@@ -404,13 +495,38 @@ language sql stable set search_path = '' as $$
     ('staff_roles', 'granted_by', true),
     ('purge_runs', 'requested_by', true)) v(t, c, k)
   union all
-  -- Who changed a row, in every history table.
-  select c.relname::text, 'changed_by', true
+  -- Who changed a row, in every history table (cleared when the account is deleted).
+  select c.relname::text, 'changed_by', false
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where n.nspname = 'public' and c.relkind = 'r' and c.relname like '%\_history'
 $$;
 
--- Data export: one JSON document with everything held about the user.
+-- Data that belongs to the user through another row (no direct user column).
+create or replace function private.user_linked_rows(p_user uuid)
+returns table (section text, rows jsonb)
+language sql stable security definer set search_path = '' as $$
+  select 'ask_texts', coalesce(jsonb_agg(to_jsonb(a)), '[]') from public.ask_texts a
+    join public.agent_runs r on r.id = a.run_id where r.user_id = p_user
+  union all
+  select 'whatsapp_messages', coalesce(jsonb_agg(to_jsonb(m)), '[]') from public.whatsapp_messages m
+    join public.whatsapp_contacts c on c.id = m.contact_id where c.user_id = p_user
+  union all
+  select 'take_media', coalesce(jsonb_agg(to_jsonb(t)), '[]') from public.take_media t
+    join public.takes k on k.id = t.take_id where k.author_id = p_user
+  union all
+  select 'collection_items', coalesce(jsonb_agg(to_jsonb(i)), '[]') from public.collection_items i
+    join public.collections c on c.id = i.collection_id where c.owner_id = p_user
+  union all
+  select 'refunds', coalesce(jsonb_agg(to_jsonb(f)), '[]') from public.refunds f
+    join public.payment_intents i on i.id = f.intent_id where i.payer_id = p_user
+  union all
+  select 'payment_events', coalesce(jsonb_agg(jsonb_build_object('intent_id', e.intent_id, 'kind', e.kind,
+           'raw_result_code', e.raw_result_code, 'created_at', e.created_at)), '[]')
+    from public.payment_events e join public.payment_intents i on i.id = e.intent_id where i.payer_id = p_user
+$$;
+
+-- Data export: one JSON document with everything held about the user. Rows where the user is
+-- only the other side and was not told (who blocked them, who has their number) are left out.
 create or replace function private.export_user_data(p_user uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -423,27 +539,37 @@ begin
   end if;
   select to_jsonb(u) into rows from public.users u where u.id = p_user;
   out_doc := jsonb_set(out_doc, '{account}', rows);
-  for r in select * from private.user_columns() order by 1, 2 loop
+  for r in select * from private.user_columns()
+           where (table_name, column_name) not in (('blocks', 'blocked_id'), ('contact_matches', 'matched_user_id'))
+           order by 1, 2 loop
     execute format('select coalesce(jsonb_agg(to_jsonb(t)), ''[]''::jsonb) from public.%I t where %I = $1',
                    r.table_name, r.column_name) into rows using p_user;
     if rows <> '[]'::jsonb then
       out_doc := jsonb_set(out_doc, array['tables', r.table_name || '.' || r.column_name], rows);
     end if;
   end loop;
+  for r in select * from private.user_linked_rows(p_user) loop
+    if r.rows <> '[]'::jsonb then
+      out_doc := jsonb_set(out_doc, array['tables', r.section], r.rows);
+    end if;
+  end loop;
   perform private.log('data_export', 'users', p_user::text, '{}'::jsonb);
   return out_doc;
 end $$;
 
--- Account deletion: removes the account, sensitive rows, sessions, devices, drafts and chat lines;
--- removes or anonymises Takes by the user's choice; removes the pseudonym key so warehouse rows
--- can no longer be linked; leaves only the records listed as kept_after_deletion in
--- private.user_columns(), which hold a bare ID that now links to nothing.
+-- Account deletion: removes the account, sensitive rows, sessions, devices, drafts, chat lines and
+-- messages; removes or anonymises Takes by the user's choice; removes the pseudonym key so
+-- warehouse rows can no longer be linked; clears the user's ID from every history table. Leaves
+-- only the records listed as kept_after_deletion in private.user_columns(), which hold a bare ID
+-- that now links to nothing. Returns the storage paths the API must delete from Storage.
 create or replace function private.delete_account(p_user uuid, keep_takes boolean default false)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  report jsonb := '{}'::jsonb;
+  rep jsonb := '{}'::jsonb;
   n bigint;
   take_ids uuid[];
+  paths text[];
+  h record;
 begin
   if not exists (select 1 from public.users where id = p_user) then
     raise exception 'no user %', p_user;
@@ -451,23 +577,40 @@ begin
   update public.users set status = 'deletion_pending' where id = p_user;
 
   select coalesce(array_agg(id), '{}') into take_ids from public.takes where author_id = p_user;
+  -- Files in Storage that belong to the user (the API deletes them).
+  select coalesce(array_agg(x) filter (where x is not null), '{}') into paths from (
+    select photo_path as x from public.users where id = p_user
+    union all select audio_path from public.take_drafts where author_id = p_user
+    union all select storage_path from public.place_photos where uploaded_by = p_user
+    union all select poster_path from public.event_submissions where submitter_id = p_user
+    union all select m.storage_path from public.take_media m where m.take_id = any (take_ids) and not keep_takes) s;
+
   if keep_takes then
     update public.takes set author_id = null, former_user = true where id = any (take_ids);
-    get diagnostics n = row_count; report := report || jsonb_build_object('takes_anonymised', n);
-    update public.takes_history set row_data = row_data || '{"author_id": null}'::jsonb
-     where row_id = any (take_ids);
+    get diagnostics n = row_count; rep := rep || jsonb_build_object('takes_anonymised', n);
+    update public.takes_history set row_data = row_data || '{"author_id": null}'::jsonb where row_id = any (take_ids);
   else
-    delete from public.takes where id = any (take_ids);
-    get diagnostics n = row_count; report := report || jsonb_build_object('takes_deleted', n);
-    delete from public.takes_history where row_id = any (take_ids);
+    rep := rep || jsonb_build_object('takes_deleted', private.hard_delete_takes(take_ids));
   end if;
 
   delete from public.plan_messages where author_id = p_user;
-  get diagnostics n = row_count; report := report || jsonb_build_object('plan_messages', n);
-  delete from public.whatsapp_contacts where user_id = p_user;
-  get diagnostics n = row_count; report := report || jsonb_build_object('whatsapp_contacts', n);
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('plan_messages', n);
+  delete from public.whatsapp_messages m using public.whatsapp_contacts c where c.id = m.contact_id and c.user_id = p_user;
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('whatsapp_messages', n);
+  delete from public.whatsapp_contacts where user_id = p_user and not opted_out;
+  update public.whatsapp_contacts set user_id = null where user_id = p_user;   -- an opt-out stays, unlinked
   delete from public.event_submissions where submitter_id = p_user and status in ('received', 'rejected');
   delete from public.ask_texts a using public.agent_runs r where r.id = a.run_id and r.user_id = p_user;
+  update public.bookings set table_name = null where requested_by = p_user and table_name is not null;
+  update public.party_details set private_address_enc = null where host_id = p_user;
+
+  -- History tables: no old version may name the user.
+  for h in select c.relname from pg_class c join pg_namespace s on s.oid = c.relnamespace
+           where s.nspname = 'public' and c.relkind = 'r' and c.relname like '%\_history' loop
+    execute format('update public.%I set changed_by = null where changed_by = $1', h.relname) using p_user;
+  end loop;
+  update public.places_history set row_data = row_data || '{"claimed_by": null}'::jsonb
+   where row_data ->> 'claimed_by' = p_user::text;
 
   insert into public.warehouse_tombstones (kind, target_id, reason) values ('user', p_user, 'account_deletion');
 
@@ -478,18 +621,28 @@ begin
 
   update public.data_requests set status = 'done', done_date = current_date
    where user_id = p_user and type = 'delete' and status <> 'done';
-  perform private.log('account_deleted', 'users', p_user::text, report);
-  return report;
+  perform private.log('account_deleted', 'users', p_user::text, rep);
+  return rep || jsonb_build_object('storage_paths', to_jsonb(paths));
 end $$;
+
+-- Rights ---------------------------------------------------------------------------------------
+
+-- Audit tables: the service key may insert and read, nothing else. Anchors only come from the
+-- retention job.
+revoke update, delete, truncate, trigger, references on public.agent_actions, public.booking_events,
+  public.payment_events, public.audit_log, public.audit_anchors, public.consents, public.venue_changes,
+  public.user_approvals from service_role;
+revoke insert on public.audit_anchors from service_role;
 
 revoke execute on all functions in schema private from public, anon, authenticated;
 grant execute on all functions in schema private to service_role;
--- Policy helpers stay callable by the app roles (they only answer yes or no about the caller).
-grant execute on function private.actor(), private.is_staff(text[]), private.is_blocked_between(uuid, uuid),
-  private.flag_on(text, uuid), private.flag_on_country(text, char), private.place_is_live(uuid),
-  private.source_readable(uuid), private.is_venue_staff(uuid, text[]), private.review_text_on(uuid, char),
-  private.event_is_live(uuid), private.is_crew_member(uuid), private.is_plan_member(uuid),
-  private.is_plan_host(uuid), private.plan_setting(uuid, text), private.has_accepted_rsvp(uuid),
-  private.audience_allows(uuid, text), private.take_visible(uuid), private.booking_plan(uuid)
+-- Policy helpers stay callable by the app roles. Schema `private` is not exposed through the API,
+-- so they are reachable only from inside policies and views.
+grant execute on function private.actor(), private.caller_role(), private.is_staff(text[]),
+  private.is_blocked_between(uuid, uuid), private.flag_on(text, uuid), private.flag_on_country(text, char),
+  private.place_is_live(uuid), private.source_readable(uuid), private.is_venue_staff(uuid, text[]),
+  private.review_text_on(uuid, char), private.event_is_live(uuid), private.is_crew_member(uuid),
+  private.is_plan_member(uuid), private.is_plan_host(uuid), private.is_plan_organiser(uuid),
+  private.plan_setting(uuid, text), private.has_accepted_rsvp(uuid), private.audience_allows(uuid, text),
+  private.take_visible(uuid), private.booking_plan(uuid), private.shares_group(uuid)
   to anon, authenticated;
--- config_value is used by flag_on (security definer); the apps read public settings directly.

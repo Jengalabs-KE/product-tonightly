@@ -43,7 +43,7 @@ create unique index bookings_one_active_per_plan on public.bookings (plan_id)
     'cancelled_by_user', 'cancelled_by_venue', 'venue_opted_out', 'completed', 'no_show');
 
 create table public.booking_events (
-  seq         bigint generated always as identity primary key,
+  seq          bigint primary key,      -- set by the chain trigger, in commit order
   booking_id  uuid not null,
   plan_id     uuid,
   from_state  text,
@@ -83,15 +83,42 @@ create table public.user_approvals (
   target_table  text not null,
   target_id     uuid not null,
   details       jsonb not null,           -- exactly what the user saw
-  details_hash  text not null,            -- hex sha256 of the canonical details
+  details_hash  text not null,            -- hex sha256 of details::text, set by the database
   expires_at    timestamptz not null,
   used_at       timestamptz,
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
-  check (expires_at > created_at and expires_at <= created_at + interval '30 minutes')
+  check (expires_at > created_at)
 );
 create index user_approvals_user_idx on public.user_approvals (user_id, created_at);
 
+-- The details hash is computed here from what the user saw, so the API cannot store a hash that
+-- does not match the details. Times come from the database clock.
+create or replace function private.approval_hash(details jsonb) returns text
+language sql immutable set search_path = '' as $$
+  select encode(extensions.digest(convert_to(details::text, 'UTF8'), 'sha256'), 'hex')
+$$;
+
+create or replace function private.approval_insert() returns trigger
+language plpgsql set search_path = '' as $$
+declare
+  max_life interval := interval '30 minutes';
+begin
+  if new.action = 'payment_start' then
+    max_life := interval '10 minutes';
+  end if;
+  new.created_at := now();
+  new.used_at := null;
+  new.details_hash := private.approval_hash(new.details);
+  if new.expires_at > now() + max_life then
+    raise exception 'an approval for % lasts at most %', new.action, max_life using errcode = 'check_violation';
+  end if;
+  return new;
+end $$;
+create trigger user_approvals_insert before insert on public.user_approvals
+  for each row execute function private.approval_insert();
+
+-- After insert, the only change allowed is marking it used, once, now, before it expires.
 create or replace function private.approval_guard() returns trigger
 language plpgsql set search_path = '' as $$
 begin
@@ -103,7 +130,8 @@ begin
   end if;
   if old.used_at is null and new.used_at is not null
      and (to_jsonb(new) - 'used_at' - 'updated_at') = (to_jsonb(old) - 'used_at' - 'updated_at') then
-    if old.expires_at < new.used_at then
+    new.used_at := now();
+    if old.expires_at < now() then
       raise exception 'approval % has expired', old.id using errcode = 'check_violation';
     end if;
     return new;
@@ -115,14 +143,18 @@ create trigger user_approvals_guard before update or delete on public.user_appro
 create trigger user_approvals_no_truncate before truncate on public.user_approvals
   for each statement execute function private.block_truncate();
 
--- The tool gate (plan/01 6.4 step 2): marks an approval used if it matches. Returns true once.
-create or replace function private.use_approval(approval uuid, for_user uuid, for_action text, hash text)
+-- The tool gate (plan/01 6.4 step 2). The tool passes exactly what it is about to send; the gate
+-- checks user, action, target and details against the tap, and marks it used. True once only.
+create or replace function private.use_approval(approval uuid, for_user uuid, for_action text,
+                                                for_table text, for_target uuid, details_to_send jsonb)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare
   n integer;
 begin
   update public.user_approvals set used_at = now()
-   where id = approval and user_id = for_user and action = for_action and details_hash = hash
+   where id = approval and user_id = for_user and action = for_action
+     and target_table = for_table and target_id = for_target
+     and details_hash = private.approval_hash(details_to_send)
      and used_at is null and expires_at >= now();
   get diagnostics n = row_count;
   return n = 1;
@@ -206,7 +238,7 @@ create unique index payment_intents_one_open_prompt on public.payment_intents (p
 create index payment_intents_state_idx on public.payment_intents (state) where state in ('prompt_sent', 'unknown');
 
 create table public.payment_events (
-  seq              bigint generated always as identity primary key,
+  seq          bigint primary key,      -- set by the chain trigger, in commit order
   intent_id        uuid not null,
   kind             text not null check (kind in ('callback', 'status_query', 'state_change', 'reconciliation')),
   raw_result_code  text,
@@ -288,7 +320,7 @@ create policy square_up_shares_member_read on public.square_up_shares for select
                  and s.plan_id is not null and private.is_plan_member(s.plan_id)));
 -- Payments: the payer and the organiser see status and amount.
 create policy payment_intents_read on public.payment_intents for select to authenticated
-  using (payer_id = auth.uid() or (plan_id is not null and private.is_plan_host(plan_id))
+  using (payer_id = auth.uid() or (plan_id is not null and private.is_plan_organiser(plan_id))
          or private.is_staff(array['ops', 'founder']));
 create policy payment_events_staff_read on public.payment_events for select to authenticated
   using (private.is_staff(array['ops', 'founder']));

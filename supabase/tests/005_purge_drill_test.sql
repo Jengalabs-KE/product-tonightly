@@ -79,10 +79,17 @@ select is((select website from public.places where id = pg_temp.p('A')), 'https:
 select is(pg_temp.rows('anon', 'select jsonb_array_elements(public.places_pins(36.7, -1.3, 36.85, -1.2))'), 4::bigint,
           'before: the map shows P1, A, B and C');
 
+insert into public.venue_changes (place_id, type, source_id, evidence)
+values (pg_temp.p('A'), 'new_menu', (select id from v), '{"quote":"Drill vendor quote"}');
+update public.events set description = 'Drill vendor blurb' where id = pg_temp.p('F');
+create temp table before_counts as
+  select (select count(*)::int from public.place_field_values where source_id = (select id from v)) as fv;
+
 -- Purge -----------------------------------------------------------------------------------------
 create temp table report as select private.purge_source((select id from v)) as r;
 
-select is((select (r ->> 'place_field_values')::int from report), 6, 'report: 6 field values removed');
+select is((select (r ->> 'place_field_values')::int from report), (select fv from before_counts),
+          'report: every field value from the vendor removed (including what B''s direct insert recorded)');
 select is((select (r ->> 'place_sources')::int from report), 2, 'report: 2 source records removed');
 select is((select (r ->> 'event_sources')::int from report), 2, 'report: 2 event sightings removed');
 select is((select (r ->> 'places_hidden')::int from report), 1, 'report: 1 place hidden');
@@ -100,7 +107,16 @@ select is((select count(*)::int from public.place_external_ids where system = 'v
 select is((select count(*)::int from public.places where source_ids ? 'vendor_drill'), 0, 'no vendor IDs in places.source_ids');
 select is((select count(*)::int from public.candidates where source_id = (select id from v)), 0, 'no vendor candidates left');
 select is((select count(*)::int from public.page_cache where source_id = (select id from v)), 0, 'no cached vendor pages left');
-select is((select listing_status from public.deals where title = 'Drill happy hour'), 'removed', 'the vendor''s deal is removed');
+select is((select count(*)::int from public.deals where title = 'Drill happy hour'), 0, 'the vendor''s deal is deleted, text and all');
+select is((select count(*)::int from public.venue_changes where source_id = (select id from v)), 0,
+          'the vendor''s venue-change evidence is deleted (the one exception to append-only)');
+select is((select count(*)::int from public.places_history where row_id in (pg_temp.p('A'), pg_temp.p('B'))), 0,
+          'no old version of a touched place is left (they held vendor values)');
+select is((select count(*)::int from public.events_history where row_id in (pg_temp.p('E'), pg_temp.p('F'))), 0,
+          'no old version of a touched event is left');
+select is((select count(*)::int from public.deals_history), 0, 'no old version of the deal is left');
+select is((select description from public.events where id = pg_temp.p('F')), null,
+          'F, hidden, keeps only its bare facts: the vendor''s description is gone');
 select ok((select paused from public.sources where key = 'vendor_drill'), 'the source is paused, so no adapter reads it again');
 
 -- A keeps its page with its other values; B is hidden, not broken; C is untouched.
@@ -139,6 +155,48 @@ select is(private.verify_chain('audit_log'), null, 'the audit chain still checks
 
 -- A second run is harmless.
 select is((private.purge_source((select id from v)) ->> 'place_field_values')::int, 0, 'running the purge again removes nothing more');
+
+-- Pause: a paused source stops being served at once, and comes back when unpaused.
+insert into public.sources (key, type, name, url_or_handle, licence_class)
+values ('vendor_pause', 'vendor', 'Pause vendor', 'vendor-pause', 'vendor');
+insert into public.place_field_values (place_id, field, value, source_id, licence_class)
+values (pg_temp.p('C'), 'website', '"https://pause.example"', (select id from public.sources where key = 'vendor_pause'), 'vendor');
+select private.recompute_place_fields(pg_temp.p('C'));
+select is((select website from public.places where id = pg_temp.p('C')), 'https://pause.example', 'before pausing: the value is served');
+update public.sources set paused = true where key = 'vendor_pause';
+select is((select website from public.places where id = pg_temp.p('C')), null, 'paused: the value is no longer served');
+update public.sources set paused = false where key = 'vendor_pause';
+select is((select website from public.places where id = pg_temp.p('C')), 'https://pause.example', 'unpaused: it is back');
+
+-- The real loader's shape: columns written straight into places, the source named only in
+-- source_ids. The values are recorded as field values from that source, so they can be purged,
+-- and a venue's own answer beats a bulk reload.
+insert into public.places (id, name, category, location, phone, website, source_ids) values
+  ('00000000-0000-4000-8000-0000000d1111', 'Drill Loaded', 'food',
+   extensions.st_setsrid(extensions.st_makepoint(36.76, -1.26), 4326)::extensions.geography,
+   '+000 overture phone', 'https://overture.example', '{"overture":"drill-ov-l"}');
+insert into public.place_sources (place_id, source, source_id, licence) values
+  ('00000000-0000-4000-8000-0000000d1111', 'overture', 'drill-ov-l', 'CDLA-Permissive-2.0');
+select cmp_ok((select count(*)::int from public.place_field_values where place_id = '00000000-0000-4000-8000-0000000d1111'
+               and source_id = (select id from o) and field in ('phone', 'website', 'name')), '=', 3,
+              'a direct load records its values as field values from Overture');
+insert into public.place_field_values (place_id, field, value, source_id, licence_class)
+values ('00000000-0000-4000-8000-0000000d1111', 'phone', '"+000 venue phone"', (select id from public.sources where key = 'venue'), 'venue');
+select private.recompute_place_fields('00000000-0000-4000-8000-0000000d1111');
+update public.places set phone = '+000 overture new', last_seen = now() where id = '00000000-0000-4000-8000-0000000d1111';
+select is((select phone from public.places where id = '00000000-0000-4000-8000-0000000d1111'), '+000 venue phone',
+          'a bulk reload cannot overwrite the venue''s own phone');
+select private.purge_source((select id from o));
+select is((select phone from public.places where id = '00000000-0000-4000-8000-0000000d1111'), '+000 venue phone',
+          'after purging Overture the venue''s phone stays');
+select is((select website from public.places where id = '00000000-0000-4000-8000-0000000d1111'), null,
+          'and the Overture-only website is gone');
+select is((select listing_status from public.places where id = '00000000-0000-4000-8000-0000000d1111'), 'hidden',
+          'with no name left from any live source, the place is hidden');
+select is((select count(*)::int from public.place_field_values where source_id = (select id from o)), 0, 'no Overture value is left');
+select is((select listing_status from public.places where id = pg_temp.p('C')), 'hidden', 'C, Overture only, is hidden too');
+select is(pg_temp.rows('anon', 'select jsonb_array_elements(public.places_pins(36.7, -1.3, 36.85, -1.2))'), 1::bigint,
+          'the map still loads: only P1 is left');
 
 -- Opt-outs: nothing live comes from an opted-out pattern.
 insert into public.source_optouts (pattern, scope) values ('partner.example', 'domain');

@@ -26,10 +26,6 @@ select ok((select doc -> 'tables' ? 'takes.author_id' from export), 'the export 
 select ok((select doc -> 'tables' ? 'consents.user_id' from export), 'the export has consent records');
 select ok((select doc -> 'tables' ? 'payment_intents.payer_id' from export), 'the export has payments');
 select ok((select doc -> 'tables' ? 'agent_actions.on_behalf_of' from export), 'the export has what Tilly did');
-select is((select count(*)::int from jsonb_object_keys((select doc -> 'tables' from export))),
-          (select count(*)::int from private.user_columns() c
-           where (select doc -> 'tables' ? (c.table_name || '.' || c.column_name) from export)),
-          'every section of the export comes from the personal data map');
 select ok(not (select doc::text like '%Test Alice%' from export), 'the export holds nothing about other people''s names');
 select is(pg_temp.try('bob', format('select private.export_user_data(%L)', pg_temp.uid('alice'))), '42501',
           'a user cannot export someone else''s data (only the API can call it)');

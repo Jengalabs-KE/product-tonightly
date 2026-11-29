@@ -229,7 +229,7 @@ create index agent_tool_calls_run_idx on public.agent_tool_calls (run_id);
 -- The audit row for any step that messages a venue, changes a booking or touches a payment.
 -- Insert only, hash-chained, kept 7 years [A]. IDs and digests, never message bodies.
 create table public.agent_actions (
-  seq              bigint generated always as identity primary key,
+  seq          bigint primary key,      -- set by the chain trigger, in commit order
   run_id           uuid,
   actor            text not null,                      -- agent name, 'staff' or 'system'
   on_behalf_of     uuid,
@@ -342,25 +342,59 @@ create table public.events_raw (
 create index events_raw_name_time_idx on public.events_raw (name, occurred_at);
 create table public.events_raw_default partition of public.events_raw default;
 
--- Creates the daily partitions from today to `days_ahead`. The worker calls it nightly.
+-- Creates the daily partitions (UTC days) from today to `days_ahead`. Rows that already landed in
+-- the default partition for that day (a phone with its clock ahead) are moved in first, so the
+-- attach cannot fail. The retention sweep calls it nightly.
 create or replace function private.ensure_events_raw_partitions(days_ahead integer default 7) returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
   d date;
+  lo timestamptz;
+  hi timestamptz;
   part text;
   made integer := 0;
 begin
-  for d in select generate_series(current_date, current_date + days_ahead, interval '1 day')::date loop
+  for d in select generate_series((now() at time zone 'UTC')::date, (now() at time zone 'UTC')::date + days_ahead,
+                                  interval '1 day')::date loop
     part := 'events_raw_' || to_char(d, 'YYYYMMDD');
+    lo := (d::text || ' 00:00:00+00')::timestamptz;
+    hi := ((d + 1)::text || ' 00:00:00+00')::timestamptz;
     if to_regclass('public.' || part) is null then
-      execute format('create table public.%I partition of public.events_raw for values from (%L) to (%L)',
-                     part, d::timestamptz, (d + 1)::timestamptz);
+      execute format('create table public.%I (like public.events_raw including defaults including constraints)', part);
+      execute format('insert into public.%I select * from public.events_raw_default where occurred_at >= $1 and occurred_at < $2', part)
+        using lo, hi;
+      delete from public.events_raw_default where occurred_at >= lo and occurred_at < hi;
+      execute format('alter table public.events_raw attach partition public.%I for values from (%L) to (%L)', part, lo, hi);
       execute format('alter table public.%I enable row level security', part);
       made := made + 1;
     end if;
   end loop;
   return made;
 end $$;
+
+-- Drops day partitions older than `keep_days` and old rows in the default partition.
+create or replace function private.drop_old_events_raw(keep_days integer default 30) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare
+  part record;
+  n bigint := 0;
+  m bigint;
+begin
+  for part in
+    select c.relname from pg_inherits i
+    join pg_class c on c.oid = i.inhrelid join pg_class p on p.oid = i.inhparent
+    where p.relname = 'events_raw' and c.relname ~ '^events_raw_[0-9]{8}$'
+      and to_date(right(c.relname, 8), 'YYYYMMDD') < (now() at time zone 'UTC')::date - keep_days
+  loop
+    execute format('select count(*) from public.%I', part.relname) into m;
+    execute format('drop table public.%I', part.relname);
+    n := n + m;
+  end loop;
+  delete from public.events_raw_default where occurred_at < now() - make_interval(days => keep_days);
+  get diagnostics m = row_count;
+  return n + m;
+end $$;
+
 select private.ensure_events_raw_partitions(7);
 
 -- Pseudonymous IDs: a separate schema the app roles cannot even see.

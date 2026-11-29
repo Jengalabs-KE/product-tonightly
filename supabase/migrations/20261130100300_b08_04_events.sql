@@ -105,8 +105,21 @@ create table public.venue_changes (
   updated_at      timestamptz not null default now()
 );
 create index venue_changes_city_date_idx on public.venue_changes (city_id, effective_date);
+-- Append-only, except that a purge of a source may delete that source's rows (takedowns).
+create or replace function private.venue_changes_guard() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if tg_op = 'DELETE' and old.source_id is not null
+     and current_setting('tonightly.purging_source', true) = old.source_id::text then
+    return old;
+  end if;
+  raise exception 'table venue_changes is append-only (% refused)', lower(tg_op)
+    using errcode = 'insufficient_privilege';
+end $$;
 create trigger venue_changes_append_only before update or delete on public.venue_changes
-  for each row execute function private.block_change();
+  for each row execute function private.venue_changes_guard();
+create trigger venue_changes_created_at before insert on public.venue_changes
+  for each row execute function private.force_created_at();
 create trigger venue_changes_no_truncate before truncate on public.venue_changes
   for each statement execute function private.block_truncate();
 

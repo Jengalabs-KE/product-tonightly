@@ -149,6 +149,16 @@ create table public.consents (
 create index consents_user_type_idx on public.consents (user_id, type, at desc);
 create trigger consents_append_only before update or delete on public.consents
   for each row execute function private.block_change();
+-- Proof times come from the database clock, not the caller.
+create or replace function private.consent_times() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  new.at := now();
+  new.created_at := now();
+  return new;
+end $$;
+create trigger consents_times before insert on public.consents
+  for each row execute function private.consent_times();
 
 create table public.devices (
   id           uuid primary key default gen_random_uuid(),
@@ -216,9 +226,9 @@ create index data_requests_status_idx on public.data_requests (status, due_date)
 -- General audit log: staff actions, role changes, purges, sweeps, account deletions.
 -- Append-only and hash-chained like agent_actions.
 create table public.audit_log (
-  seq          bigint generated always as identity primary key,
+  seq          bigint primary key,      -- set by the chain trigger, in commit order
   actor        uuid,
-  actor_role   text not null default current_user,
+  actor_role   text not null default private.caller_role(),
   action       text not null,
   target_table text,
   target_id    text,
@@ -328,7 +338,9 @@ create policy users_own_read on public.users for select to authenticated
   using (id = auth.uid() or private.is_staff(array['ops', 'founder', 'moderator']));
 create policy users_own_update on public.users for update to authenticated
   using (id = auth.uid()) with check (id = auth.uid());
-grant select on public.users to authenticated;
+-- Internal fields (trust score, phone hash and ciphertext) are not readable by the apps.
+grant select (id, handle, first_name, photo_path, city_id, kind, email, declared_18_plus, language, status,
+  created_at, updated_at, deleted_at) on public.users to authenticated;
 grant update (first_name, photo_path, city_id, language) on public.users to authenticated;
 
 create policy user_profiles_own on public.user_profiles for all to authenticated
@@ -376,17 +388,7 @@ create policy audit_log_staff_read on public.audit_log for select to authenticat
   using (private.is_staff(array['ops', 'founder']));
 grant select on public.audit_log to authenticated;
 
--- Public part of a profile, for everyone, honouring blocks and account status. A view owned by
--- the migration role, so it filters on purpose instead of through the users policy.
-create view public.public_profiles with (security_barrier = true) as
-  select u.id, u.handle, u.first_name, u.photo_path, u.city_id, u.kind,
-         p.bio, p.favourite_cuisine, p.persona,
-         coalesce((p.privacy ->> 'hide_from_search')::boolean, false) as hide_from_search
-  from public.users u
-  left join public.user_profiles p on p.user_id = u.id
-  where u.status = 'active' and u.deleted_at is null
-    and (auth.uid() is null or not private.is_blocked_between(auth.uid(), u.id));
-grant select on public.public_profiles to anon, authenticated;
+-- The public_profiles view is created in part 5, once Plans and Crews exist.
 
 grant execute on function private.is_staff(text[]) to anon, authenticated;
 grant execute on function private.is_blocked_between(uuid, uuid) to anon, authenticated;

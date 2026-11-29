@@ -115,12 +115,17 @@ language sql stable security definer set search_path = '' as $$
                  where m.plan_id = p and m.user_id = auth.uid() and m.role in ('organiser', 'cohost'))
 $$;
 
+create or replace function private.is_plan_organiser(p uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.plans where id = p and organiser_id = auth.uid())
+$$;
+
 create or replace function private.plan_setting(p uuid, setting text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select coalesce((select (settings ->> setting)::boolean from public.plans where id = p), false)
 $$;
 grant execute on function private.is_plan_member(uuid), private.is_plan_host(uuid),
-  private.plan_setting(uuid, text) to authenticated;
+  private.is_plan_organiser(uuid), private.plan_setting(uuid, text) to authenticated;
 
 create table public.plan_availability (
   plan_id     uuid not null,
@@ -298,9 +303,9 @@ create policy plan_results_member_read on public.plan_results for select to auth
   using (private.is_plan_member(plan_id));
 create policy plan_messages_member_read on public.plan_messages for select to authenticated
   using (private.is_plan_member(plan_id));
+-- Host, co-hosts and accepted guests (plan/01 6.2); public parties for everyone signed in.
 create policy party_details_read on public.party_details for select to authenticated
-  using (visibility = 'public' or private.is_plan_host(plan_id) or private.has_accepted_rsvp(plan_id)
-         or private.is_plan_member(plan_id));
+  using (visibility = 'public' or private.is_plan_host(plan_id) or private.has_accepted_rsvp(plan_id));
 create policy party_rsvps_read on public.party_rsvps for select to authenticated
   using (user_id = auth.uid() or private.is_plan_host(plan_id));
 
@@ -340,3 +345,28 @@ create view public.plan_pitches with (security_barrier = true) as
   from public.pitches p
   where private.is_plan_member(p.plan_id);
 grant select on public.plan_pitches to authenticated;
+
+-- Public part of a profile. Members who have not hidden themselves are listed for everyone.
+-- People who chose "hide from search", and web guests, are shown only to themselves and to people
+-- they share a Plan or a Crew with. Blocked pairs never see each other.
+create or replace function private.shares_group(other uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select auth.uid() is not null and (
+    exists (select 1 from public.plan_members a join public.plan_members b on b.plan_id = a.plan_id
+            where a.user_id = auth.uid() and a.join_approved and b.user_id = other and b.join_approved)
+    or exists (select 1 from public.crew_members a join public.crew_members b on b.crew_id = a.crew_id
+               where a.user_id = auth.uid() and b.user_id = other))
+$$;
+grant execute on function private.shares_group(uuid) to anon, authenticated;
+
+create view public.public_profiles with (security_barrier = true) as
+  select u.id, u.handle, u.first_name, u.photo_path, u.city_id, u.kind,
+         p.bio, p.favourite_cuisine, p.persona
+  from public.users u
+  left join public.user_profiles p on p.user_id = u.id
+  where u.status = 'active' and u.deleted_at is null
+    and (auth.uid() is null or not private.is_blocked_between(auth.uid(), u.id))
+    and (u.id = auth.uid()
+         or (u.kind = 'member' and not coalesce((p.privacy ->> 'hide_from_search')::boolean, false))
+         or private.shares_group(u.id));
+grant select on public.public_profiles to anon, authenticated;

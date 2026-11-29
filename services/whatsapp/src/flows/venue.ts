@@ -300,6 +300,14 @@ export async function handleVenueMessage(ctx: FlowContext, ev: Extract<InboundEv
     }
     b.venueRepliedAt = now;
     b.lastActivityAt = now;
+    if (payload.answer === 'yes' && b.state === 'counter_accepted') {
+      // Only a Yes on a message about the new time agrees to the new time. A Yes on the
+      // original request (for the first time) gets the new time restated instead.
+      const idx = ev.replyTo ? b.messageIds.indexOf(ev.replyTo) : -1;
+      if (b.counterFromIndex === undefined || idx < b.counterFromIndex) {
+        return askOnce(ctx, b, copy.venueTapToConfirm(b.partySize, formatDay(b.counter ?? b.slot, ctx.cfg.timeZone), formatTime(b.counter ?? b.slot, ctx.cfg.timeZone), b.guestFirstName));
+      }
+    }
     if (payload.answer === 'yes') return confirm(ctx, b);
     if (payload.answer === 'no') return decline(ctx, b);
     b.state = 'awaiting_time';
@@ -418,6 +426,7 @@ export async function decideCounter(ctx: FlowContext, byMemberRef: string, booki
     b.state = 'counter_accepted';
     b.lastActivityAt = now;
     b.unclearCount = 0;
+    b.counterFromIndex = b.messageIds.length; // a Yes must answer a message from here on
     await ctx.tilly.bookingEvent({ type: 'counter_accepted', bookingId, at: now, byMemberRef: b.organiserRef });
     await sendToVenue(ctx, b, bookingButtonMessage(copy.venueCounterAccepted(formatTime(b.counter, tz), formatDay(b.counter, tz), b.partySize, b.guestFirstName), bookingId), 'booking_counter_accept');
     return 'accepted';

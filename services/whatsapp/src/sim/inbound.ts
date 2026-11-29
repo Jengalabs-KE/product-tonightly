@@ -41,13 +41,13 @@ export class InboundBuilder {
   }
 
   /** A tap on an interactive reply button we sent. */
-  button(from: string, id: string, title: string, at: Date, name?: string) {
-    return this.message(from, at, name, { type: 'interactive', interactive: { type: 'button_reply', button_reply: { id, title } } });
+  button(from: string, id: string, title: string, at: Date, name?: string, replyTo?: string) {
+    return this.message(from, at, name, { type: 'interactive', ...(replyTo ? { context: { from: this.o.displayNumber, id: replyTo } } : {}), interactive: { type: 'button_reply', button_reply: { id, title } } });
   }
 
   /** A tap on a quick-reply button of a template we sent. */
-  templateButton(from: string, payload: string, text: string, at: Date, name?: string) {
-    return this.message(from, at, name, { type: 'button', button: { payload, text } });
+  templateButton(from: string, payload: string, text: string, at: Date, name?: string, replyTo?: string) {
+    return this.message(from, at, name, { type: 'button', ...(replyTo ? { context: { from: this.o.displayNumber, id: replyTo } } : {}), button: { payload, text } });
   }
 
   listPick(from: string, id: string, title: string, at: Date, name?: string) {

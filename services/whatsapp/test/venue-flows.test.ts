@@ -360,3 +360,20 @@ describe('only a tap confirms', () => {
     expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('needs_human');
   });
 });
+
+describe('fourth review round: stale Yes after a counter-offer', () => {
+  it('a Yes on the original 8pm request does not confirm the accepted 9:30pm', async () => {
+    optIn();
+    const r = await d.gw.requestBooking(booking());
+    if (r.route !== 'whatsapp') throw new Error('expected whatsapp');
+    await d.say(V, 'we can do 9:30pm');
+    await d.tapTemplate(W, 'v1:ctr:bk_1:accept', 'Take it');
+    await d.tapTemplate(V, 'v1:bk:bk_1:yes', 'Yes', r.messageId); // tap on the first message
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('counter_accepted');
+    expect(lastText(d, V)).toContain('at 9:30pm');
+    await d.tap(V, 'v1:bk:bk_1:yes', 'Yes'); // tap on the restatement
+    const b = d.gw.ctx.bookings.get('bk_1')!;
+    expect(b.state).toBe('confirmed');
+    expect(b.slot.toISOString()).toBe('2026-12-04T18:30:00.000Z');
+  });
+});

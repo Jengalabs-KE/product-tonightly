@@ -69,8 +69,10 @@ export function createDemo(overrides: Partial<GatewayConfig> = {}, start = '2026
   /** Deliver a signed webhook body through the real receiver. */
   const deliver = async (b: { raw: string; signature: string }) => gw.handleWebhook(b.raw, b.signature);
   const say = async (phone: string, text: string, name?: string) => deliver(inbound.text(phone, text, clock.now(), name));
-  const tap = async (phone: string, id: string, title = 'tap') => deliver(inbound.button(phone, id, title, clock.now()));
-  const tapTemplate = async (phone: string, payload: string, text = 'tap') => deliver(inbound.templateButton(phone, payload, text, clock.now()));
+  /** A tap answers a message we sent; by default the last one sent to that number (as WhatsApp reports in context.id). */
+  const lastId = (phone: string) => graph.last(phone)?.messageId;
+  const tap = async (phone: string, id: string, title = 'tap', replyTo = lastId(phone)) => deliver(inbound.button(phone, id, title, clock.now(), undefined, replyTo));
+  const tapTemplate = async (phone: string, payload: string, text = 'tap', replyTo = lastId(phone)) => deliver(inbound.templateButton(phone, payload, text, clock.now(), undefined, replyTo));
   const pick = async (phone: string, id: string, title = 'pick') => deliver(inbound.listPick(phone, id, title, clock.now()));
 
   return { cfg, clock, graph, huddle, tilly, discovery, logger, gw, inbound, hash, ref, deliver, say, tap, tapTemplate, pick };

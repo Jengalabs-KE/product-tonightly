@@ -145,6 +145,8 @@ export interface BookingRequest {
   code?: string;
   /** Our message ids for this booking, to match replies and failures. */
   messageIds: string[];
+  /** After a counter-offer is accepted: index in messageIds of the first message about the new time. */
+  counterFromIndex?: number;
 }
 
 export class BookingStore {

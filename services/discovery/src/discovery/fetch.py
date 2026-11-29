@@ -1,6 +1,6 @@
 """Polite, logged-out fetching.
 
-Rules this enforces (CLAUDE.md hard rule 1, briefs/B02 rules):
+Rules this enforces (repo rules file, hard rule 1, and briefs/B02 rules):
 - robots.txt is read and obeyed for every host, including Crawl-delay;
 - one request per host at a time, at least `min_interval` seconds apart;
 - no cookies, no login, no proxies, no retries around a block: a 401, 403,

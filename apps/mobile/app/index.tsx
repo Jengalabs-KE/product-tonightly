@@ -28,7 +28,9 @@ export default function TonightScreen() {
     };
   }, []);
 
-  const total = counts?.reduce((sum, c) => sum + c.count, 0) ?? null;
+  // Only the 10 categories; everyday places ("other") are not going-out picks.
+  const total =
+    counts?.filter((c) => c.category !== "other").reduce((sum, c) => sum + c.count, 0) ?? null;
 
   return (
     <ScrollView
@@ -63,7 +65,7 @@ export default function TonightScreen() {
             ? "Places will show here once the database is running."
             : total === null
               ? "Counting places…"
-              : `${formatCount(total)} places, all open data.`}
+              : `${formatCount(total)} places to go, all open data.`}
         </Text>
         <View style={styles.grid}>
           {BROWSE_CATEGORIES.map((c) => {

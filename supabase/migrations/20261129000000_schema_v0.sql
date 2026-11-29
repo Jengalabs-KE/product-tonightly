@@ -77,7 +77,7 @@ create table public.events (
   id          uuid primary key default gen_random_uuid(),
   place_id    uuid references public.places (id) on delete set null,
   title       text not null,
-  category    text not null default 'events' check (public.is_category(category)),
+  category    text not null default 'events' check (public.is_category(category) and category <> 'other'),
   description text,
   starts_at   timestamptz not null,
   ends_at     timestamptz,

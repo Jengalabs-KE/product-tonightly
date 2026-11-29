@@ -24,7 +24,8 @@
 - **Review:** one Opus review round found 2 majors (category mapping against the research
   taxonomy; security rules let a user put a plan in someone else's crew and vote on pitches they
   can't see) and 7 minors. Both majors and 6 minors are fixed; the pin payload size is a known limit
-  (item 8 below). A second round follows.
+  (item 8 below). Round 2 was **clean** (no blocker or major); its small points are fixed too
+  (sports fields and bridges to Everyday, flea markets to Family, events can't be Everyday).
 - **Merged `main` into the branch** (product docs, data plan, build plan, B03 Huddle engine) so the
   mapping could follow the research. `packages/huddle-engine` is left out of the pnpm workspace;
   merge train 1 (B07) adds it.
@@ -35,16 +36,16 @@
 | Category | Places |
 |---|---:|
 | food | 3,040 |
-| wellness | 1,382 |
 | hospitality (shown as "Stays") | 1,367 |
+| wellness | 1,345 |
 | culture | 1,220 |
 | drinks | 817 |
 | nightlife | 573 |
 | events | 323 |
-| family | 286 |
-| getaways | 195 |
+| family | 313 |
+| getaways | 163 |
 | business | 10 |
-| other (shown as "Everyday": shops, services, offices, salons) | 48,624 |
+| other (shown as "Everyday": shops, services, offices, salons, sports fields) | 48,666 |
 | **total** | **57,837** |
 
 Business is small on purpose: in the research it means expos, conferences and meetups, so from
@@ -111,7 +112,9 @@ pnpm check             # lint, type-check, tests
 - Mark places that drop out of a new Overture release; schedule a quarterly re-sync.
 - Build plan (Fable) may change the stack; the code is split so apps, packages and services move
   separately.
-- Sign-in and the first group flow (crews, plans, pitches, votes) on top of schema v0.
+- Sign-in and the first group flow (crews, plans, pitches, votes) on top of schema v0. For the
+  crews brief: schema v0 lets a crew owner add any user directly; members should accept an invite
+  first (consent).
 - Google Places live look-up by place ID (needs a key; Google bills per call, so the cost needs a
   decision by Nilay).
 - CI for `pnpm check` (GitHub Actions minutes on a private repo are limited on the free plan).

@@ -124,6 +124,7 @@ OVERTURE_NODES: dict[str, str] = {
     "recreational_trail_or_path": "family",
     "farmers_market": "family",
     "market": "family",
+    "flea_market": "family",
     # wellness (spas, gyms, yoga, retreats). Salons and barbers are everyday services: other.
     "wellness_service": "wellness",
     "spa": "wellness",
@@ -171,6 +172,9 @@ OVERTURE_NODES: dict[str, str] = {
     "sport_league": OTHER,
     "sport_team": OTHER,
     "choir": OTHER,
+    "sport_field": OTHER,
+    "sport_court": OTHER,
+    "soccer_field": OTHER,
 }
 
 # When nothing more specific matches, the top of the hierarchy decides.
@@ -179,7 +183,6 @@ OVERTURE_ROOTS: dict[str, str] = {
     "arts_and_entertainment": "events",
     "lodging": "hospitality",
     "sports_and_recreation": "wellness",
-    "geographic_entities": "getaways",
 }
 # Note: the type of a place cannot tell how far it is from town. Getaways by distance and drive
 # time (Naivasha, Nanyuki, Diani) come from the getaways workstream, not from this mapping.

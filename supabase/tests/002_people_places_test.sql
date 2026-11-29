@@ -101,6 +101,14 @@ select is(pg_temp.rows('anon', 'select jsonb_array_elements(public.places_pins(3
           'the map read returns only live places');
 select is((select city_id from public.places where id = pg_temp.id('P1')), (select id from public.cities where slug = 'nairobi'),
           'a new place gets its city from its location');
+insert into public.places (id, name, category, location, source_ids)
+select '00000000-0000-4000-8000-0000000000e9', 'Test Westlands Bar', 'drinks',
+       extensions.st_pointonsurface(polygon::extensions.geometry)::extensions.geography, '{}'
+from public.areas where slug = 'westlands';
+select is((select a.slug from public.places p join public.areas a on a.id = p.area_id where p.id = '00000000-0000-4000-8000-0000000000e9'),
+          'westlands', 'a new place gets its area from B11''s shapes');
+select is((select count(*)::int from public.areas where polygon is null or attribution is null), 0,
+          'every area has a shape and the attribution its licence asks for');
 select is(pg_temp.rows('anon', 'select 1 from public.place_sources'), -1::bigint, 'raw source facts are not public');
 select is(pg_temp.rows('carol', 'select 1 from public.sources'), 0::bigint, 'nor is the source list');
 

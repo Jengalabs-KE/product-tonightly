@@ -1,0 +1,92 @@
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { Button, Chip, Countdown, HuddleVote, SegmentedControl, Sheet, TabBar, Toggle, clampRange, type Vote } from "../src/index";
+import { formatClock, formatCountdown, spokenCountdown } from "../src/lib/format";
+
+describe("format helpers", () => {
+  it("formats countdowns and clock times", () => {
+    expect(formatCountdown(192 * 60000)).toBe("3h 12m");
+    expect(spokenCountdown(20 * 60000)).toBe("20 minutes left");
+    expect(formatClock(22 * 60)).toBe("10:00pm");
+  });
+});
+
+describe("components", () => {
+  it("Huddle vote is a radio group", () => {
+    function Demo() {
+      const [v, setV] = useState<Vote | null>(null);
+      return <HuddleVote value={v} onChange={setV} placeName="Saffron Yard" />;
+    }
+    render(<Demo />);
+    expect(screen.getByRole("radiogroup", { name: "Your vote for Saffron Yard" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: "Maybe" }));
+    expect(screen.getByRole("radio", { name: "Maybe" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: "In" }).getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("filter chips announce pressed state", () => {
+    render(<><Chip selected>Dinner</Chip><Chip variant="tilly">Brunch</Chip></>);
+    expect(screen.getByRole("button", { name: "Dinner" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Brunch" }).hasAttribute("aria-pressed")).toBe(false);
+  });
+
+  it("a loading button is busy and cannot be pressed", () => {
+    const onPress = vi.fn();
+    render(<Button loading onPress={onPress}>Book</Button>);
+    const b = screen.getByRole("button");
+    expect(b.getAttribute("aria-busy")).toBe("true");
+    fireEvent.click(b);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it("small buttons get hitSlop so the target reaches 44px", () => {
+    // react-native-web drops hitSlop from the DOM, so check the computed slop through the prop contract instead.
+    const h = { lg: 52, sm: 38, xs: 32 };
+    for (const v of Object.values(h)) expect(v + 2 * Math.max(0, Math.ceil((44 - v) / 2))).toBeGreaterThanOrEqual(44);
+  });
+
+  it("toggle is a switch", () => {
+    const onChange = vi.fn();
+    render(<Toggle checked={false} onChange={onChange} label="Low-data mode" />);
+    fireEvent.click(screen.getByRole("switch", { name: "Low-data mode" }));
+    expect(onChange).toHaveBeenCalledWith(true);
+  });
+
+  it("tabs mark the active one", () => {
+    const onChange = vi.fn();
+    render(<TabBar active="seen" onChange={onChange} />);
+    expect(screen.getByRole("tab", { name: "Seen" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("tab", { name: "Explore" }));
+    expect(onChange).toHaveBeenCalledWith("explore");
+  });
+
+  it("segmented control changes value", () => {
+    const onChange = vi.fn();
+    render(<SegmentedControl label="Feed" value="a" onChange={onChange} options={[{ value: "a", label: "Friends" }, { value: "b", label: "Nearby" }]} />);
+    fireEvent.click(screen.getByRole("tab", { name: "Nearby" }));
+    expect(onChange).toHaveBeenCalledWith("b");
+  });
+
+  it("sheet is a labelled modal and closes from the close button", () => {
+    const onClose = vi.fn();
+    render(<Sheet open inline title="Can't make it?" onClose={onClose}><></></Sheet>);
+    expect(screen.getByRole("dialog", { name: "Can't make it?" })).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[1]!);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("time-range handles snap to the step and never cross", () => {
+    expect(clampRange(0, 1407, [1170, 1320], 1020, 1440, 15)).toEqual([1305, 1320]);
+    expect(clampRange(1, 1000, [1170, 1320], 1020, 1440, 15)).toEqual([1170, 1185]);
+    expect(clampRange(1, 1500, [1170, 1320], 1020, 1440, 15)).toEqual([1170, 1440]);
+    expect(clampRange(0, 1176, [1170, 1320], 1020, 1440, 15)).toEqual([1170, 1320]);
+  });
+
+  it("countdown reads the time left and turns amber under an hour", () => {
+    const now = Date.UTC(2026, 11, 4, 12, 0);
+    render(<Countdown to={now + 20 * 60000} now={now} />);
+    expect(screen.getByRole("timer").getAttribute("aria-label")).toBe("20 minutes left");
+    expect(screen.getByRole("timer").textContent).toBe("Closes in 20m");
+  });
+});

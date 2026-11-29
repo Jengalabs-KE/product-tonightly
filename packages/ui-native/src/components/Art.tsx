@@ -1,0 +1,62 @@
+import type { ReactNode } from "react";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { SvgXml } from "react-native-svg";
+import { appIconSvg, artSvg, crewSvg, markSvg, tillySvg, wordmarkSvg, type ArtKind } from "../art/svg";
+import { useSvgUid } from "../lib/util";
+
+const a11y = (label?: string | null) => (label ? ({ role: "img", "aria-label": label } as const) : ({ "aria-hidden": true } as const));
+
+export type IllustrationProps = {
+  kind: ArtKind;
+  variant?: number;
+  label?: string;
+  style?: StyleProp<ViewStyle>;
+  topLeft?: ReactNode;
+  topRight?: ReactNode;
+};
+
+/** Brand illustration, the stand-in for venue photos. Fills its box (slice). */
+export function Illustration({ kind, variant = 0, label, style, topLeft, topRight }: IllustrationProps) {
+  const uid = useSvgUid();
+  return (
+    <View style={[{ overflow: "hidden", backgroundColor: "#2A2140" }, style]} {...a11y(label)}>
+      <View style={StyleSheet.absoluteFill} aria-hidden>
+        <SvgXml xml={artSvg(uid, kind, variant)} width="100%" height="100%" />
+      </View>
+      {topLeft ? <View style={{ position: "absolute", left: 10, top: 10, flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{topLeft}</View> : null}
+      {topRight ? <View style={{ position: "absolute", right: 10, top: 10 }}>{topRight}</View> : null}
+    </View>
+  );
+}
+
+export function CrewArt({ width = 176, label }: { width?: number; label?: string }) {
+  const uid = useSvgUid();
+  return <View style={{ width, height: (width * 300) / 353 }} {...a11y(label)}><SvgXml xml={crewSvg(uid)} width="100%" height="100%" /></View>;
+}
+
+export function Mark({ size = 48, disc, discOpacity, label = "Tonightly" }: { size?: number; disc?: string; discOpacity?: number; label?: string | null }) {
+  const uid = useSvgUid();
+  return <View style={{ width: size, height: size }} {...a11y(label)}><SvgXml xml={markSvg(uid, disc, discOpacity)} width="100%" height="100%" /></View>;
+}
+
+/** The drawn wordmark. Never set "Tonightly" in a font as a logo. */
+export function Wordmark({ height = 32, dark }: { height?: number; dark?: boolean }) {
+  const uid = useSvgUid();
+  return <View style={{ height, width: (height * 550) / 112 }} {...a11y("Tonightly")}><SvgXml xml={wordmarkSvg(uid, dark)} width="100%" height="100%" /></View>;
+}
+
+export function AppIcon({ size = 64 }: { size?: number }) {
+  const uid = useSvgUid();
+  return <View style={{ width: size, height: size }} {...a11y("Tonightly app icon")}><SvgXml xml={appIconSvg(uid)} width="100%" height="100%" /></View>;
+}
+
+/** Tilly's avatar: the moon bubble with two dot eyes on night plum. */
+export function TillyAvatar({ size = 32, label = "Tilly" }: { size?: number; label?: string | null }) {
+  const uid = useSvgUid();
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: "#2A2140" }} {...a11y(label)}>
+      <SvgXml xml={`<svg viewBox="0 0 10 10"><defs><linearGradient id="n${uid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A2140"/><stop offset="1" stop-color="#4A2A90"/></linearGradient></defs><rect width="10" height="10" fill="url(#n${uid})"/></svg>`} width="100%" height="100%" style={StyleSheet.absoluteFill} />
+      <SvgXml xml={tillySvg(uid)} width={size * 0.82} height={size * 0.82} />
+    </View>
+  );
+}

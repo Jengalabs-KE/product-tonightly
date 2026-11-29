@@ -92,7 +92,7 @@ export const EVENTS: TonightEvent[] = [
 
   // Networking, next week
   e('ev_022', 'Founders and Funders Breakfast', 'Acacia Grand Hotel', 'Upper Hill', '2026-12-07T07:30:00+03:00', 'business', ['networking', 'startups'], { venueId: 'pl_050', priceMinKes: 2500 }),
-  e('ev_023', 'Women in Tech Mixer', 'Loft 9 Events Space', 'Westlands', '2026-12-09T18:00:00+03:00', 'business', ['networking', 'tech'], { venueId: 'pl_054', priceMinKes: 0 }),
+  e('ev_023', 'Women in Tech Mixer', 'Loft 9 Events Space', 'Westlands', '2026-12-09T18:00:00+03:00', 'business', ['networking', 'women_in_tech'], { venueId: 'pl_054', priceMinKes: 0 }),
   e('ev_024', 'Young Professionals Networking', 'Altitude Lounge', 'Westlands', '2026-12-11T18:30:00+03:00', 'business', ['networking'], { venueId: 'pl_035', priceMinKes: 1000 }),
 
   // Salsa, Friday only (the Thursday-in-Karen request finds nothing)

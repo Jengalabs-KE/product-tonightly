@@ -188,7 +188,7 @@ export const SOCIAL: SocialFixture[] = [
         account: 'altitude.lounge.nbi',
         postedAt: '2026-12-02T15:00:00+03:00',
         caption: 'This FRIDAY: DJ Kaze takes over the rooftop. Free entry before 10pm. 18+',
-        imageText: 'DJ KAZE LIVE | FRI 4 DEC | ALTITUDE LOUNGE | FREE B4 10PM',
+        imageText: 'DJ KAZE LIVE | FRI 4 DEC | 9PM TILL LATE | ALTITUDE LOUNGE | FREE B4 10PM',
       },
     ],
   },

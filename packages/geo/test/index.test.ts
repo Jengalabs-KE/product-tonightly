@@ -10,7 +10,6 @@ describe("public API", () => {
       "snapToArea",
       "estimateMinutes",
       "estimateTrip",
-      "estimatorProvider",
       "createOsrmProvider",
       "withFallback",
       "travelMinutesByPlace",
@@ -18,6 +17,7 @@ describe("public API", () => {
     ]) {
       expect(typeof (geo as Record<string, unknown>)[name], name).toBe("function");
     }
+    expect(typeof geo.estimatorProvider.travel).toBe("function");
     expect(geo.LAUNCH_AREAS).toHaveLength(9);
   });
 });

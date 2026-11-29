@@ -6,6 +6,7 @@
 import type { Level } from "./contrast";
 import type { ThemeColors } from "../tokens/extra";
 import { tokens } from "../tokens/generated";
+import { AVATAR_COLORS } from "../lib/format";
 
 type Key = keyof ThemeColors;
 export type Pair = { use: string; fg: Key | `#${string}`; bg: Key | `#${string}`; level: Level; base?: Key | `#${string}` };
@@ -88,7 +89,7 @@ export const pairs: Pair[] = [
   { use: "Stamp: Dusk", fg: white, bg: dusk, level: "text" },
   { use: "Stamp: Verified", fg: white, bg: success, level: "text" },
   // Avatars use 42% of their size in a black-weight face, so 3:1 large text applies at 32px and up; the palette passes 4.5 anyway.
-  { use: "Avatar initial on Dusk", fg: white, bg: dusk, level: "text" },
+  ...AVATAR_COLORS.map((c): Pair => ({ use: `Avatar initial on ${c}`, fg: white, bg: c, level: "text" })),
   // Tracker
   { use: "Tracker done dot", fg: "on-success", bg: "success", level: "ui" },
   { use: "Tracker now dot", fg: "on-primary", bg: "primary", level: "ui" },

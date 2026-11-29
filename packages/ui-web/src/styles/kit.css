@@ -252,7 +252,7 @@
 .tn-swipe-ghost { position: absolute; inset: 1rem 1rem auto; height: 92%; }
 .tn-swipe-top { position: absolute; inset: 0; box-shadow: var(--shadow-lg); cursor: grab; user-select: none; }
 .tn-swipe-stamp {
-  position: absolute; top: 1.5rem; z-index: 3; border: 3px solid; border-radius: 0.75rem; padding: 0.25rem 0.75rem;
+  position: absolute; top: 3.25rem; z-index: 3; border: 3px solid; border-radius: 0.75rem; padding: 0.25rem 0.75rem;
   font: 800 1.5rem/1 var(--font-display); background: #1C1A2166;
 }
 .tn-swipe-stamp-in { left: 1.125rem; transform: rotate(-12deg); color: var(--color-brand-flare-300); }

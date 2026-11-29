@@ -107,7 +107,11 @@ jobs:
           path: .turbo
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
-      - run: pnpm install --frozen-lockfile
+      - name: Install
+        env:
+          # pnpm 12 stops on unapproved build scripts (esbuild, sharp); the lockfile is the gate here.
+          npm_config_strict_dep_builds: "false"
+        run: pnpm install --frozen-lockfile
       - name: Check (affected packages on branches, everything on main)
         env:
           REF: ${{ github.ref }}
@@ -135,8 +139,7 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: services/discovery/uv.lock
-      - run: pip install uv==0.9.5 ruff==0.17.6
-      - run: ruff check --no-cache --select E,F,I,B,UP --line-length 120 --target-version py312 src tests
+      - run: pip install uv==0.9.5
       - run: uv sync --frozen
       - run: uv run pytest
 

@@ -6,7 +6,7 @@ Tilly is the Tonightly concierge. This service is its core: the ask-anything fin
 
 **Done, reviewed and fixed.** Brief B04 is built and tested on fixtures. A review against `plan/03-ai-and-agents.md` on 30 Nov found 2 blockers and 9 majors; all are fixed with a test that failed first (`test/review-fixes.test.ts`). Minor points and the plan rules not built yet are in [Review notes](#review-notes).
 
-- 179 tests pass, including the 50-request evaluation set. Type-check is clean. `npm run build` works.
+- 179 tests pass, including the 50-request evaluation set. Type-check is clean. `pnpm build` works.
 - Everything runs on a recorded-fixture model and mock tools. No real model or vendor was called. Nothing was bought or signed up for.
 
 **Assumptions I made** (no questions were asked mid-run):
@@ -37,18 +37,18 @@ cd services/agents
 ```
 
 ```bash
-npm install
+pnpm install   # from the repo root
 ```
 
 ```bash
-npm run check
+pnpm --filter @tonightly/agents typecheck && pnpm --filter @tonightly/agents test
 ```
 
 ```bash
-npm run eval
+pnpm --filter @tonightly/agents eval
 ```
 
-`npm run check` runs the type-check and every test. `npm run eval` runs the 50 requests and prints the routing table.
+The first command runs the type-check and every test. `pnpm eval` runs the 50 requests and prints the routing table.
 
 ## What it does
 
@@ -180,7 +180,7 @@ A vendor with a different request shape needs one small class that implements `M
 1. Set the `http` variables and `TILLY_RECORD=1`.
 2. Run the evaluation. The recording provider keeps every answer under its record key (for example `finder.classify:best biryani near parklands`).
 3. Save `recorded` to a JSON file and point `TILLY_FIXTURES_PATH` at it, or paste the parses into `eval/cases.ts`.
-4. Run `npm run eval` again on fixtures. If a case now fails, either the model parsed it worse (fix the prompt) or the expectation was wrong (fix the case and say why in the commit).
+4. Run `pnpm eval` again on fixtures. If a case now fails, either the model parsed it worse (fix the prompt) or the expectation was wrong (fix the case and say why in the commit).
 
 ## Plugging in real tools
 

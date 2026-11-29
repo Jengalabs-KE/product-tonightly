@@ -16,6 +16,7 @@ export default tseslint.config(
       "**/next-env.d.ts",
       "**/expo-env.d.ts",
       "services/ingest/**",
+      "tests/e2e/mobile/scripts/**", // Maestro scripts run in its own runtime (globals like http, output)
     ],
   },
   js.configs.recommended,
@@ -34,6 +35,11 @@ export default tseslint.config(
     // which the new react-hooks/refs rule flags. Fix in the kits, then remove this override.
     files: ["packages/ui-native/src/**", "packages/ui-web/src/**"],
     rules: { "react-hooks/refs": "off" },
+  },
+  {
+    // Playwright fixtures call a function named `use`, which the hooks rule mistakes for React's.
+    files: ["tests/e2e/web/**"],
+    rules: { "react-hooks/rules-of-hooks": "off" },
   },
   {
     files: ["**/*.cjs", "**/babel.config.js", "**/metro.config.js"],

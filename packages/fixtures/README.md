@@ -40,11 +40,11 @@ Change the moment everything is built around with `buildWorld({ anchor })`. The 
 ## Seed command
 
 ```bash
-npm install
+pnpm install   # from the repo root
 ```
 
 ```bash
-npm run seed
+pnpm seed
 ```
 
 That writes `out/json/<table>.json` (one file per table, plus `_meta.json` with counts, `_venue_replies.json`, `_fake_venues.json`, `_posters.json`, `_pages.json`) and `out/sql/seed.sql`.
@@ -52,7 +52,7 @@ That writes `out/json/<table>.json` (one file per table, plus `_meta.json` with 
 Options:
 
 ```bash
-npm run seed -- --anchor now --out ../../tmp/seed
+pnpm seed -- --anchor now --out ../../tmp/seed
 ```
 
 - `--anchor now | YYYY-MM-DD | ISO time`: move every date so "tonight" is that day (snapped to midday Nairobi time).
@@ -63,7 +63,7 @@ npm run seed -- --anchor now --out ../../tmp/seed
 To prove the SQL loads (syntax, casts, insert order, foreign keys) into a throwaway Postgres:
 
 ```bash
-npm run check:sql -- "postgres://postgres@localhost:5433/postgres"
+pnpm check:sql -- "postgres://postgres@localhost:5433/postgres"
 ```
 
 It creates and drops its own `fixtures_check` database and builds a shadow schema from the rows, because the real schema is B08's.
@@ -71,7 +71,7 @@ It creates and drops its own `fixtures_check` database and builds a shadow schem
 After changing `src/media.ts`, rebuild the committed posters and pages:
 
 ```bash
-npm run assets
+pnpm assets
 ```
 
 ## The fake ranges
@@ -162,7 +162,7 @@ src/
   sql.ts         SQL writer (insert order, renames, dropped helper fields)
   world.ts       buildWorld()
   cli/           seed, assets, check-sql
-assets/          committed posters and pages (rebuilt by npm run assets)
+assets/          committed posters and pages (rebuilt by pnpm assets)
 test/            34 tests
 ```
 
@@ -170,7 +170,7 @@ test/            34 tests
 
 29 Nov 2026, branch `cloud/tonightly-fixtures` (workstream B33, first part).
 
-**Done.** Everything in the table above. `npm test` passes (34 tests: counts, coverage of every category, area, stage and reply class; referential integrity; one Love per member; Square up sums; approvals before every send; no real numbers, web addresses or well-known venue names; committed assets match the code; SQL shape). `npm run check:sql` loads the seed into Postgres 16 cleanly, with foreign keys.
+**Done.** Everything in the table above. `pnpm test` passes (34 tests: counts, coverage of every category, area, stage and reply class; referential integrity; one Love per member; Square up sums; approvals before every send; no real numbers, web addresses or well-known venue names; committed assets match the code; SQL shape). `pnpm check:sql` loads the seed into Postgres 16 cleanly, with foreign keys.
 
 **Assumptions** (change them here if the founder or a later workstream decides otherwise):
 

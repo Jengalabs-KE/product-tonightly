@@ -4,7 +4,7 @@ import { fakeTill } from "./phones.js";
 import { CREWS, ageOn, crewId, personId, personSeed } from "./people.js";
 import { NAIROBI, areaId } from "./reference.js";
 import type { Rng } from "./rng.js";
-import { addMinutes, eat, fromAnchor, localDate, type Clock } from "./time.js";
+import { addMinutes, eat, localDate, type Clock } from "./time.js";
 import type {
   BookingEventRow,
   BookingMessageRow,

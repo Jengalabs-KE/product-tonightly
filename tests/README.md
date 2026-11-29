@@ -24,15 +24,15 @@ unit/                  tests for the fakes and for the flow files (23 tests)
 ## Run
 
 ```bash
-npm install
+pnpm install   # from the repo root
 ```
 
 ```bash
-npm test
+pnpm test
 ```
 
 ```bash
-npm run e2e:web
+pnpm e2e:web
 ```
 
 `e2e:web` runs 115 Playwright tests today: 14 pass (each checks the fixture data its flow needs, no browser) and 101 are `fixme` steps waiting for screens. It expects the web app on port 5180 and admin on 5181 (`TONIGHTLY_WEB_URL`, `TONIGHTLY_ADMIN_URL` override them). Add `--trace off` unless you need traces.
@@ -40,7 +40,7 @@ npm run e2e:web
 Maestro runs on the Mac with a simulator or emulator. Every flow is tagged `pending`, so this runs nothing until a tag is removed:
 
 ```bash
-npm run e2e:mobile
+pnpm e2e:mobile
 ```
 
 ## The fakes
@@ -73,7 +73,7 @@ Every fake refuses a number outside the fake range (`RealNumberError`).
 
 29 Nov 2026, branch `cloud/tonightly-fixtures` (workstream B33, first part).
 
-**Done.** Fakes for SMS, WhatsApp, model and payments with 17 tests. F-1 to F-12 as pending Playwright specs (web, guest, venue, admin) and F-1 to F-9 as pending Maestro flows, all from one catalogue, with 6 tests that keep them in step. `npm test` passes (23 tests); `tsc --noEmit` is clean; `npm run e2e:web` passes its 14 fixture checks.
+**Done.** Fakes for SMS, WhatsApp, model and payments with 17 tests. F-1 to F-12 as pending Playwright specs (web, guest, venue, admin) and F-1 to F-9 as pending Maestro flows, all from one catalogue, with 6 tests that keep them in step. `pnpm test` passes (23 tests); `tsc --noEmit` is clean; `pnpm e2e:web` passes its 14 fixture checks.
 
 **Assumptions:**
 

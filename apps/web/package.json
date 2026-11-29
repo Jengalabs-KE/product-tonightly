@@ -1,0 +1,26 @@
+{
+  "name": "@tonightly/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/copy-maplibre-worker.mjs && NEXT_TELEMETRY_DISABLED=1 next dev --port 5180 --hostname 127.0.0.1",
+    "build": "node scripts/copy-maplibre-worker.mjs && NEXT_TELEMETRY_DISABLED=1 next build",
+    "start": "next start --port 5180 --hostname 127.0.0.1",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tonightly/core": "workspace:*",
+    "@tonightly/tokens": "workspace:*",
+    "maplibre-gl": "^6.20.0",
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0"
+  }
+}

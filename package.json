@@ -1,0 +1,36 @@
+{
+  "name": "tonightly",
+  "private": true,
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "check": "turbo run lint typecheck test",
+    "tokens": "pnpm --filter @tonightly/tokens generate",
+    "db:start": "bash scripts/db-start.sh",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "import:nairobi": "bash services/ingest/run-nairobi.sh",
+    "env:local": "bash scripts/write-env.sh"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^22.20.7",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^16.4.0",
+    "playwright-core": "1.65.1",
+    "prettier": "^3.10.1",
+    "supabase": "^3.4.0",
+    "turbo": "^2.11.13",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}

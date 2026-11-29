@@ -1,7 +1,27 @@
 .DS_Store
 node_modules/
 .env*
+!.env.example
 *.zip
 *.mp4
 *.heic
 *.HEIC
+.turbo/
+dist/
+.next/
+.expo/
+web-build/
+*.tsbuildinfo
+# Python
+__pycache__/
+.venv/
+.pytest_cache/
+*.duckdb
+*.duckdb.wal
+services/ingest/data/
+# Supabase local state
+supabase/.branches/
+supabase/.temp/
+next-env.d.ts
+apps/web/public/maplibre/
+apps/mobile/expo-env.d.ts

@@ -21,7 +21,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "seed": "tsx src/cli/seed.ts",
-    "assets": "tsx src/cli/assets.ts"
+    "assets": "tsx src/cli/assets.ts",
+    "check:sql": "tsx src/cli/check-sql.ts"
   },
   "engines": {
     "node": ">=20"

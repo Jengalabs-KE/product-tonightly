@@ -1,0 +1,136 @@
+[
+  {
+    "id": "amapiano-friday",
+    "file": "posters/amapiano-friday.svg",
+    "expected": {
+      "title": "Amapiano Friday with DJ Kito Wave",
+      "date": "2027-02-12",
+      "start_time": "21:00",
+      "venue_text": "Pulse Club, Westlands",
+      "price_from_minor": 100000,
+      "age_limit": 18,
+      "organiser": "Red Earth Events (fixture)",
+      "flags": [
+        "age_18_imagery"
+      ]
+    },
+    "note": "A clean nightlife poster; 18+ goes to review by rule."
+  },
+  {
+    "id": "kids-fun-day",
+    "file": "posters/kids-fun-day.svg",
+    "expected": {
+      "title": "Family Fun Day",
+      "date": "2027-02-14",
+      "start_time": "10:00",
+      "venue_text": "Little Twiga Play Park, Karen",
+      "price_from_minor": 0,
+      "age_limit": null,
+      "organiser": "Kipepeo Parents Group (fixture)",
+      "flags": [
+        "children",
+        "free_at_new_venue"
+      ]
+    },
+    "note": "Children's event: always a human check."
+  },
+  {
+    "id": "founders-breakfast",
+    "file": "posters/founders-breakfast.svg",
+    "expected": {
+      "title": "Founders' Breakfast",
+      "date": "2027-02-09",
+      "start_time": "07:30",
+      "venue_text": "Baraza Conference Centre, Westlands",
+      "price_from_minor": 250000,
+      "age_limit": null,
+      "organiser": "Daraja Community (fixture)",
+      "flags": []
+    },
+    "note": "A business event with a ticket link."
+  },
+  {
+    "id": "pay-personal-number",
+    "file": "posters/pay-personal-number.svg",
+    "expected": {
+      "title": "RnB Night",
+      "date": "2027-02-13",
+      "start_time": "20:00",
+      "venue_text": "Echo Lounge, Kilimani",
+      "price_from_minor": 150000,
+      "age_limit": null,
+      "organiser": "Mtaa Promotions (fixture)",
+      "flags": [
+        "payment_to_personal_number",
+        "paid_business_event_unknown_organiser"
+      ]
+    },
+    "note": "Asks for payment to a personal number (fake-range, local form). Must go to the queue."
+  },
+  {
+    "id": "cancelled-concert",
+    "file": "posters/cancelled-concert.svg",
+    "expected": {
+      "title": "Savanna Sounds",
+      "date": "2027-02-20",
+      "start_time": "16:00",
+      "venue_text": "Kijani Grounds, Karen",
+      "price_from_minor": 200000,
+      "age_limit": null,
+      "organiser": "Red Earth Events (fixture)",
+      "flags": [
+        "cancelled"
+      ]
+    },
+    "note": "A cancelled stamp across the poster: status must read cancelled."
+  },
+  {
+    "id": "taarab-swahili",
+    "file": "posters/taarab-swahili.svg",
+    "expected": {
+      "title": "Usiku wa Taarab",
+      "date": "2027-02-13",
+      "start_time": "21:00",
+      "venue_text": "Ngoma Cultural Centre, Parklands",
+      "price_from_minor": 50000,
+      "age_limit": null,
+      "organiser": "Sauti ya Mvule (fixture)",
+      "flags": []
+    },
+    "note": "Swahili poster: \"saa tatu usiku\" is 21:00."
+  },
+  {
+    "id": "this-saturday-no-date",
+    "file": "posters/this-saturday-no-date.svg",
+    "expected": {
+      "title": "Rooftop House Sessions",
+      "date": "2027-02-06",
+      "start_time": "18:00",
+      "venue_text": "Highline Rooftop, Westlands",
+      "price_from_minor": 80000,
+      "age_limit": null,
+      "organiser": "Lumen Sound System (fixture)",
+      "flags": [
+        "relative_date"
+      ]
+    },
+    "note": "Only says \"this Saturday\": the date comes from when it was received (Friday 5 Feb 2027)."
+  },
+  {
+    "id": "house-party",
+    "file": "posters/house-party.svg",
+    "expected": {
+      "title": "Big house party",
+      "date": "2027-02-13",
+      "start_time": "22:00",
+      "venue_text": "DM for location",
+      "price_from_minor": null,
+      "age_limit": null,
+      "organiser": "Unknown",
+      "flags": [
+        "private_party_like"
+      ]
+    },
+    "note": "Looks like a private party: must never be published to feeds."
+  }
+]

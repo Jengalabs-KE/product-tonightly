@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up poster for Tonightly tests. Every name, place and number on it is invented. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="0 0 800 1000">
+  <rect width="800" height="1000" fill="#f3e5f5"/>
+  <rect x="30" y="30" width="740" height="940" fill="none" stroke="#4a148c" stroke-width="4" opacity="0.5"/>
+  <text x="400" y="220" font-family="Arial, Helvetica, sans-serif" font-size="60" font-weight="800" fill="#4a148c" text-anchor="middle">Usiku wa Taarab</text>
+  <text x="400" y="326" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="400" fill="#4a148c" text-anchor="middle">Jumamosi 13 Februari 2027</text>
+  <text x="400" y="402" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="400" fill="#4a148c" text-anchor="middle">Saa tatu usiku</text>
+  <text x="400" y="478" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="400" fill="#4a148c" text-anchor="middle">Ngoma Cultural Centre, Parklands</text>
+  <text x="400" y="552" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="400" fill="#4a148c" text-anchor="middle">Kiingilio KES 500</text>
+  <text x="400" y="626" font-family="Arial, Helvetica, sans-serif" font-size="20" font-weight="400" fill="#4a148c" text-anchor="middle">Sauti ya Mvule (fixture)</text>
+</svg>

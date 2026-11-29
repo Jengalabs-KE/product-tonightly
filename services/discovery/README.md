@@ -28,7 +28,8 @@ Other commands:
 | `discovery run --source all` | Collect, clean, score and save to `var/discovery.db` |
 | `discovery recheck` | Re-check due items for cancelled, sold out, moved, closed |
 | `discovery queue` | List items waiting for a person |
-| `discovery resolve --item ID --resolution approved --reviewer ops-1` | Record a person's decision; trains source reliability |
+| `discovery resolve --item ID --resolution approved --reviewer ops-1` | Record a person's decision; trains source reliability. `--resolution merged --same-as OTHER_ID` merges a duplicate into the other item |
+| `discovery undo-merge --item ID --reviewer ops-1` | Split a wrong merge back into its records; they are never merged again automatically |
 | `discovery takedown --domain X` (or `--item`, `--url`, `--venue`, `--organiser`) `--reason ...` | Hide it and its sources now; add to the opt-out list |
 | `discovery purge-source --source vendor:apify --reason ...` | Kill switch: remove one source everywhere |
 | `discovery sources` | List the sources set up for a city |
@@ -111,6 +112,9 @@ Always sent to a person whatever the score: the first 20 items from a new source
 - Places: weekly for busy venues, monthly for the rest. Dated claims ("opens 15 Dec") 48 hours before.
 - What it looks for: schema.org `eventStatus` and offer availability first, then "sold out", "cancelled", "postponed", "moved to", "new date", and a 404 or 410.
 - Cancelled: the event leaves the feeds and its page stays 7 days. Sold out: stays, labelled. Moved, postponed, removed, or a venue that says it closed: goes to a person. A venue is never marked closed automatically.
+- A cancelled or moved event whose page later looks normal again goes to a person before it returns to the feeds.
+- What a re-check found is kept (`checked_status`), so the next run does not undo it while the sources catch up. An item with an open human check never goes live without a person.
+- A sweep closes cancelled pages after 7 days and drops held items after their 7 days.
 - Every item has `last_checked`. An event in the next 3 days not re-checked for 48 hours is marked stale ("Not re-checked yet").
 
 ## Takedown and opt-out

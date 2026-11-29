@@ -258,6 +258,11 @@ class Store:
                    values (?, ?, ?, ?, ?, ?, ?)""",
                 (mr.canonical_id, _j(mr.member_ids), str(mr.kind), mr.score, _j(mr.reasons), _j(mr.field_winners), _iso(now)),
             )
+        if visibility in ("off", "held"):
+            self.db.execute(
+                "update discovery_queue set resolved_at=?, resolution='rejected', reviewer='pipeline' where item_id=? and resolved_at is null",
+                (_iso(now), item.id),
+            )
         if visibility == "pending":
             self.enqueue(item, Verdict(decision, verdict.confidence, verdict.parts, verdict.penalties, reasons), now)
         self.history(item.id, now, {"new": "discovered", "updated": "updated", "kept": "seen_again"}[outcome],
@@ -378,6 +383,8 @@ class Store:
         if resolution == "merged":
             if not same_as:
                 raise ValueError("resolution 'merged' needs the ID of the item it duplicates")
+            if same_as == item_id:
+                raise ValueError("an item cannot be merged into itself")
             mine = self.member_records(item_id)
             theirs = self.member_records(same_as)
             if not mine or not theirs:

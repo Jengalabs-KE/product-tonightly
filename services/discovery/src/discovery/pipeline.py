@@ -188,7 +188,9 @@ def run(
     stored = [(iid, m) for iid, m in store.stored_members() if m.id not in fresh_ids]
     vis_rank = {"live": 0, "pending": 1, "held": 2, "off": 3}
     existing_ids = {
-        r[0]: vis_rank.get(r[1], 4) for r in store.db.execute("select id, visibility from discovery_items").fetchall()
+        # a person's approval wins: approved live items rank ahead of auto-published ones
+        r[0]: vis_rank.get(r[1], 4) * 2 - (1 if r[2] else 0)
+        for r in store.db.execute("select id, visibility, human_resolved from discovery_items").fetchall()
     }
     keep_apart, same = store.merge_rules()
     result = dedupe(fresh + [m for _, m in stored], now, existing_ids=existing_ids, keep_apart=keep_apart, same=same)

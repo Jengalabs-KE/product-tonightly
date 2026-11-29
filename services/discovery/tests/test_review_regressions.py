@@ -274,3 +274,21 @@ def test_hold_timer_does_not_restart_and_dropped_stays_dropped(now):
     assert store.get(held.id)["visibility"] == "off"
     full_run(now + timedelta(days=8, hours=1), store)
     assert store.get(held.id)["visibility"] == "off"
+
+
+# ---- review round 3 (minor)
+
+
+def test_cannot_merge_into_itself_and_off_items_leave_the_queue(now):
+    store = Store()
+    first = full_run(now, store)
+    q = store.queue()[0]["item_id"]
+    with pytest.raises(ValueError):
+        store.resolve(q, "merged", "ops-1", now, same_as=q)
+    assert store.get(q) is not None
+    # an item that ends up off no longer sits in the queue
+    from discovery.scoring import Verdict
+    from discovery.models import Decision
+    cl = dedupe([store.item(q)], now).clusters[0]
+    store.save(cl, Verdict(Decision.REJECT, 0.1, {}, {}, ["test"]), now, None)
+    assert not store.has_open_queue(q)

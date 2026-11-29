@@ -4,7 +4,7 @@
 
 ### Done and working
 
-- `services/discovery/`: Python 3.12 package (uv, pytest). 50 tests pass offline in about 1 second.
+- `services/discovery/`: Python 3.12 package (uv, pytest). 71 tests pass offline in about 2 seconds.
 - Six adapters behind one interface (`fetch() -> list[RawItem]`), each recording source, URL, licence and fetched_at:
   - Luma city and calendar iCal feeds. **Live:** the public Nairobi city feed returned 9 real events.
   - Generic iCal and RSS/Atom feeds. **Live:** one public Luma organiser calendar read through it.
@@ -18,13 +18,20 @@
 - Freshness re-check job (cancelled, sold out, moved, removed, closed), the doc 16 schedule, the stale rule, and `last_checked` on every item.
 - Takedown (item, domain, URL, venue, organiser) that hides the item and its sources at once and adds the target to the opt-out list; vendor kill switch (`purge-source`).
 - SQL for the sources, items, item sources, merges, queue, history, opt-outs, takedowns and re-checks tables in `services/discovery/sql/`. Applied twice without errors on Postgres 17 with PostGIS (the Supabase image already on the server, in a throwaway container).
-- CLI: `discovery run --source luma --city nairobi --dry-run` prints what would be published, queued or rejected. Also `recheck`, `queue`, `resolve`, `takedown`, `purge-source`, `sources`.
+- CLI: `discovery run --source luma --city nairobi --dry-run` prints what would be published, queued or rejected. Also `recheck`, `queue`, `resolve` (including merging a duplicate), `undo-merge`, `takedown`, `purge-source`, `sources`.
 - `services/discovery/README.md`: adapters, scoring, freshness, takedown, how to add a source.
 
 ### Results
 
-- Offline, all adapters (`--fixtures tests/fixtures --now 2026-12-03T09:00+03:00`): 27 raw items, 24 records, 2 merges. 1 publish (0.97), 18 to a person, 5 rejected or held. robots.txt block, bot-check page and opt-out all honoured.
+- Offline, all adapters (`--fixtures tests/fixtures --now 2026-12-03T09:00+03:00`): 27 raw items, 24 records, 2 merges. 2 published (0.97 each: a party seen on 3 sources, a restaurant whose own page agrees with the vendor), 17 to a person, 5 rejected or held. robots.txt block, bot-check page and opt-out all honoured.
 - Live, Luma Nairobi (30 Nov): 9 events, all to a person, because a new source's first 20 items always go to a person. Score 0.68 to 0.72. Hosts who may be private people are withheld.
+
+### Reviews (CLAUDE.md rule 7)
+
+- Round 1 (Opus): 2 blockers, 5 major, 7 minor. Blockers: a purged source came back on the next run; the next run could undo a re-check (a "moved" event could go live without a person). All fixed.
+- Round 2 (Opus): 3 major, 3 minor, all from round-1 fixes (reinstated events stuck as cancelled, the "merged" resolution, one bad form field stopping a run). All fixed.
+- Round 3 (Opus): clean, no blocker or major. Its 3 minor points are fixed too.
+- Every finding has a regression test in `services/discovery/tests/test_review_regressions.py`.
 
 ### Stubbed
 
@@ -48,7 +55,7 @@
 2. Feed B01's verified Overture places into the venue registry, and match vendor places to them.
 3. Ops: check the first 20 Luma items so `luma:nairobi` can be onboarded; build the seed list of venue, organiser and ticketing pages (robots.txt checked).
 4. Plug in a real poster reader (vision model) and the vendor key when the founder decides.
-5. Add a WHOIS or domain-age check for the "brand-new domain" business-event rule (not built yet).
+5. Two doc 16 always-human rules are not built: "brand-new domain" for business events (needs a WHOIS or domain-age check) and "18+ with explicit imagery" (we never download images, so it needs the poster reader).
 6. Schedule `run` and `recheck` (cron on jenga-cloud) once the database is shared.
 
 ## Founder said

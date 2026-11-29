@@ -13,7 +13,7 @@ import psycopg
 
 from . import overture
 from .areas import AREAS
-from .categories import CATEGORIES
+from .categories import PLACE_CATEGORIES
 from .load import category_counts, load_places
 
 DATA_DIR = Path(os.environ.get("INGEST_DATA_DIR", Path(__file__).resolve().parent.parent / "data"))
@@ -22,7 +22,7 @@ DATA_DIR = Path(os.environ.get("INGEST_DATA_DIR", Path(__file__).resolve().paren
 def print_counts(title: str, counts: dict[str, int]) -> None:
     total = sum(counts.values())
     print(f"\n{title}")
-    for cat in sorted(CATEGORIES, key=lambda c: -counts.get(c, 0)):
+    for cat in sorted(PLACE_CATEGORIES, key=lambda c: -counts.get(c, 0)):
         print(f"  {cat:<12} {counts.get(cat, 0):>7,}")
     print(f"  {'total':<12} {total:>7,}")
 

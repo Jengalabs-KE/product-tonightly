@@ -18,14 +18,14 @@ def test_transform_shapes_fixture(src_con):
     by_id = {r.overture_id: r for r in rows}
     assert by_id["fixture-01"].category == "drinks"
     assert by_id["fixture-01"].subcategory == "hotel_bar"
-    assert by_id["fixture-06"].category == "business"  # airport lounge
-    assert by_id["fixture-07"].category == "business"  # no taxonomy at all
+    assert by_id["fixture-06"].category == "other"  # airport lounge
+    assert by_id["fixture-07"].category == "other"  # no taxonomy at all
     assert by_id["fixture-08"].status == "closed_permanently"
     assert by_id["fixture-03"].status == "open"
     assert by_id["fixture-04"].status == "unverified"
 
     assert Counter(r.category for r in rows) == Counter(
-        {"business": 2, "drinks": 1, "food": 1, "nightlife": 1, "hospitality": 1, "getaways": 1, "culture": 1}
+        {"other": 2, "drinks": 1, "food": 1, "nightlife": 1, "hospitality": 1, "getaways": 1, "culture": 1}
     )
 
 

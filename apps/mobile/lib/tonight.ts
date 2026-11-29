@@ -10,8 +10,8 @@ export function tonightLabel(now: Date, city = "Nairobi"): string {
   return `${day} ${part} · ${city}`.toUpperCase();
 }
 
-/** Going-out categories, in the order the home screen shows them. */
-export const BROWSE_CATEGORIES: Category[] = CATEGORIES.filter((c) => c !== "business");
+/** The 10 top-level categories, in the order the home screen shows them. */
+export const BROWSE_CATEGORIES: readonly Category[] = CATEGORIES;
 
 export function countFor(counts: CategoryCount[] | null, category: Category): number | null {
   if (!counts) return null;

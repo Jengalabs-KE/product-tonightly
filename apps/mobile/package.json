@@ -5,9 +5,10 @@
   "main": "expo-router/entry",
   "scripts": {
     "dev": "EXPO_NO_TELEMETRY=1 expo start --web --localhost --port 5181",
-    "start": "EXPO_NO_TELEMETRY=1 expo start --port 5181",
-    "ios": "EXPO_NO_TELEMETRY=1 expo start --ios --port 5181",
-    "android": "EXPO_NO_TELEMETRY=1 expo start --android --port 5181",
+    "start": "EXPO_NO_TELEMETRY=1 expo start --localhost --port 5181",
+    "start:lan": "EXPO_NO_TELEMETRY=1 expo start --lan --port 5181",
+    "ios": "EXPO_NO_TELEMETRY=1 expo start --localhost --ios --port 5181",
+    "android": "EXPO_NO_TELEMETRY=1 expo start --localhost --android --port 5181",
     "build:web": "EXPO_NO_TELEMETRY=1 expo export --platform web --output-dir dist",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

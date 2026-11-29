@@ -1,4 +1,4 @@
-import type { Category, PlacePin } from "@tonightly/core";
+import type { PlaceCategory, PlacePin } from "@tonightly/core";
 
 export interface Bounds {
   west: number;
@@ -7,15 +7,15 @@ export interface Bounds {
   north: number;
 }
 
-export function countByCategory(pins: PlacePin[]): Partial<Record<Category, number>> {
-  const out: Partial<Record<Category, number>> = {};
+export function countByCategory(pins: PlacePin[]): Partial<Record<PlaceCategory, number>> {
+  const out: Partial<Record<PlaceCategory, number>> = {};
   for (const p of pins) out[p.category] = (out[p.category] ?? 0) + 1;
   return out;
 }
 
 export function filterPins(
   pins: PlacePin[],
-  categories: ReadonlySet<Category>,
+  categories: ReadonlySet<PlaceCategory>,
   query = "",
 ): PlacePin[] {
   const q = query.trim().toLowerCase();
@@ -37,7 +37,7 @@ export function inBounds(pins: PlacePin[], b: Bounds): PlacePin[] {
 export interface PinFeature {
   type: "Feature";
   geometry: { type: "Point"; coordinates: [number, number] };
-  properties: { id: string; name: string; category: Category; subcategory: string | null };
+  properties: { id: string; name: string; category: PlaceCategory; subcategory: string | null };
 }
 
 export function toFeatureCollection(pins: PlacePin[]) {

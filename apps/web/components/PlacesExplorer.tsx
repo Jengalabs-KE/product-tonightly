@@ -1,10 +1,10 @@
 "use client";
 
 import {
-  CATEGORIES,
   CATEGORY_LABELS,
+  PLACE_CATEGORIES,
   pinsFromRows,
-  type Category,
+  type PlaceCategory,
   type PinRow,
   type PlacePin,
 } from "@tonightly/core";
@@ -38,7 +38,7 @@ type Point = { coordinates: number[] };
 const colorMatch = [
   "match",
   ["get", "category"],
-  ...CATEGORIES.flatMap((c) => [c, CATEGORY_COLORS[c]]),
+  ...PLACE_CATEGORIES.flatMap((c) => [c, CATEGORY_COLORS[c]]),
   "#888888",
 ] as unknown as CircleColor;
 
@@ -49,7 +49,7 @@ export function PlacesExplorer() {
   const [mapReady, setMapReady] = useState(false);
   const [pins, setPins] = useState<PlacePin[]>([]);
   const [load, setLoad] = useState<LoadState>({ status: "loading" });
-  const [selected, setSelected] = useState<Set<Category>>(() => new Set(DEFAULT_CATEGORIES));
+  const [selected, setSelected] = useState<Set<PlaceCategory>>(() => new Set(DEFAULT_CATEGORIES));
   const [query, setQuery] = useState("");
   const [bounds, setBounds] = useState<Bounds | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -175,15 +175,20 @@ export function PlacesExplorer() {
         const f = e.features?.[0] as MapGeoJSONFeature | undefined;
         if (!f) return;
         const source = map.getSource("places") as GeoJSONSource;
-        const zoom = await source.getClusterExpansionZoom(f.properties.cluster_id as number);
         const [lng, lat] = (f.geometry as unknown as Point).coordinates as [number, number];
-        map.easeTo({ center: [lng, lat], zoom });
+        try {
+          // The cluster can vanish if the filters change mid-click; then just zoom in a step.
+          const zoom = await source.getClusterExpansionZoom(f.properties.cluster_id as number);
+          map.easeTo({ center: [lng, lat], zoom });
+        } catch {
+          map.easeTo({ center: [lng, lat], zoom: map.getZoom() + 2 });
+        }
       });
       map.on("click", "place", (e: MapLayerMouseEvent) => {
         const f = e.features?.[0] as MapGeoJSONFeature | undefined;
         if (!f) return;
         const coords = (f.geometry as unknown as Point).coordinates as [number, number];
-        const p = f.properties as { id: string; name: string; category: Category; subcategory: string | null };
+        const p = f.properties as { id: string; name: string; category: PlaceCategory; subcategory: string | null };
         setActiveId(p.id);
         showPopup({ name: p.name, category: p.category, subcategory: p.subcategory || null }, coords);
       });
@@ -210,7 +215,7 @@ export function PlacesExplorer() {
     source?.setData(toFeatureCollection(filtered));
   }, [filtered, mapReady]);
 
-  const toggle = (c: Category) =>
+  const toggle = (c: PlaceCategory) =>
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(c)) next.delete(c);
@@ -248,7 +253,7 @@ export function PlacesExplorer() {
             aria-label="Search places by name"
           />
           <div className="chips" role="group" aria-label="Filter by category">
-            {CATEGORIES.map((c) => (
+            {PLACE_CATEGORIES.map((c) => (
               <button
                 key={c}
                 type="button"

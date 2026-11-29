@@ -9,7 +9,8 @@ From the repo root, with the database up and env files written (`pnpm db:start &
 
 ```bash
 pnpm --filter @tonightly/mobile dev      # Expo web on http://127.0.0.1:5181 (localhost only)
-pnpm --filter @tonightly/mobile start    # QR code for Expo Go on a phone on the same network
+pnpm --filter @tonightly/mobile start    # Expo dev server on 127.0.0.1 (simulators on this machine)
+pnpm --filter @tonightly/mobile start:lan  # QR code for Expo Go on a phone on the same network
 pnpm --filter @tonightly/mobile ios      # iOS simulator (Mac with Xcode)
 pnpm --filter @tonightly/mobile android  # Android emulator
 ```

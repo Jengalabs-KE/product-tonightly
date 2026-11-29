@@ -7,9 +7,9 @@ describe("tonight helpers", () => {
     expect(tonightLabel(new Date(2026, 10, 28, 1, 0))).toBe("SATURDAY LATE NIGHT · NAIROBI");
   });
 
-  it("shows going-out categories only", () => {
-    expect(BROWSE_CATEGORIES).toHaveLength(9);
-    expect(BROWSE_CATEGORIES).not.toContain("business");
+  it("shows the 10 top-level categories, not the everyday catch-all", () => {
+    expect(BROWSE_CATEGORIES).toHaveLength(10);
+    expect(BROWSE_CATEGORIES).not.toContain("other");
   });
 
   it("formats counts and finds them", () => {

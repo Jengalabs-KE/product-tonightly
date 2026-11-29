@@ -1,4 +1,4 @@
-import { isCategory, type Category } from "./categories";
+import { isPlaceCategory, type Category, type PlaceCategory } from "./categories";
 import type { PlacePin } from "./types";
 
 /**
@@ -24,7 +24,7 @@ export interface BBox {
 export const NAIROBI_BBOX: BBox = { minLng: 36.65, minLat: -1.45, maxLng: 37.1, maxLat: -1.16 };
 
 export interface CategoryCount {
-  category: Category;
+  category: PlaceCategory;
   count: number;
 }
 
@@ -40,7 +40,7 @@ export interface PinRow {
 }
 
 export function pinFromRow(row: PinRow): PlacePin | null {
-  if (!isCategory(row.c)) return null;
+  if (!isPlaceCategory(row.c)) return null;
   return {
     id: row.id,
     name: row.n,
@@ -110,8 +110,8 @@ export function createApi(config: ApiConfig) {
         max_lat: bbox.maxLat,
       });
       return rows
-        .filter((r) => isCategory(r.category))
-        .map((r) => ({ category: r.category as Category, count: Number(r.count) }));
+        .filter((r) => isPlaceCategory(r.category))
+        .map((r) => ({ category: r.category as PlaceCategory, count: Number(r.count) }));
     },
   };
 }

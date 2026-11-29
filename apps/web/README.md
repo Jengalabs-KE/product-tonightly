@@ -24,7 +24,8 @@ pnpm --filter @tonightly/web dev    # http://127.0.0.1:5180
 - `components/PlacesExplorer.tsx` draws the map with MapLibre GL and OpenFreeMap tiles
   (OpenStreetMap data, free, no key). Places are clustered; click a cluster to zoom in, click a
   place for its name and type. The list shows up to 200 places in the current view.
-- "Everyday" (shops, services, offices) is off by default so going-out places stand out.
+- "Everyday" (category `other`: shops, services, offices, salons) is off by default so going-out
+  places stand out.
 - Colours, spacing and fonts come from `@tonightly/tokens`. Fonts: Bricolage Grotesque and
   Plus Jakarta Sans (Google Fonts, OFL), loaded by `next/font`.
 - MapLibre v6 runs in a module worker. `scripts/copy-maplibre-worker.mjs` copies it to

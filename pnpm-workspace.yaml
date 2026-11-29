@@ -2,3 +2,5 @@ packages:
   - apps/*
   - packages/*
   - services/*
+  # Built on its own branch with npm; merge train 1 (B07) adds it to the workspace.
+  - "!packages/huddle-engine"

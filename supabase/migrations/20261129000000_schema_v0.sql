@@ -5,12 +5,13 @@
 create extension if not exists postgis with schema extensions;
 create extension if not exists vector with schema extensions;
 
--- The 10 top-level categories. Keep in step with packages/core/src/categories.ts
--- and services/ingest/tonightly_ingest/categories.py.
+-- The 10 top-level categories (research taxonomy, knowledge/research/2026-11-29-venues-...),
+-- plus 'other' for everyday places that fit none of them (shops, services, offices, clinics).
+-- Keep in step with packages/core/src/categories.ts and services/ingest/tonightly_ingest/categories.py.
 create or replace function public.is_category(c text) returns boolean
 language sql immutable as $$
   select c in ('food','drinks','nightlife','events','hospitality',
-               'business','family','culture','wellness','getaways')
+               'business','family','culture','wellness','getaways','other')
 $$;
 
 create or replace function public.touch_updated_at() returns trigger
@@ -97,14 +98,13 @@ create trigger events_touch before update on public.events
 
 -- People and crews ---------------------------------------------------------------------------
 
--- Public profile for a signed-in user. Contacts and location are never stored here
--- without explicit consent (Kenya Data Protection Act 2019).
+-- Public profile for a signed-in user. No location or contacts here: those need explicit consent
+-- (Kenya Data Protection Act 2019) and a private table, which schema v1 (B08) adds.
 create table public.users (
   id           uuid primary key references auth.users (id) on delete cascade,
   handle       text not null unique check (handle ~ '^[a-z0-9_.]{3,30}$'),
   display_name text not null,
   avatar_url   text,
-  home_city    text,
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now()
 );
@@ -227,6 +227,22 @@ language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.crew_members m where m.crew_id = c and m.user_id = auth.uid())
 $$;
 
+create or replace function public.is_crew_owner(c uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.crew_members m
+                 where m.crew_id = c and m.user_id = auth.uid() and m.role = 'owner')
+$$;
+
+-- Whoever creates a crew becomes its owner.
+create or replace function public.add_crew_owner() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.crew_members (crew_id, user_id, role) values (new.id, new.created_by, 'owner');
+  return new;
+end $$;
+create trigger crews_add_owner after insert on public.crews
+  for each row execute function public.add_crew_owner();
+
 create policy "crew visible to members" on public.crews
   for select to authenticated using (public.is_crew_member(id) or created_by = auth.uid());
 create policy "create own crew" on public.crews
@@ -234,12 +250,17 @@ create policy "create own crew" on public.crews
 
 create policy "members see members" on public.crew_members
   for select to authenticated using (public.is_crew_member(crew_id));
+-- Owners add members. Invite links and accepting an invite come with the crews workstream.
+create policy "owners add members" on public.crew_members
+  for insert to authenticated with check (public.is_crew_owner(crew_id) and role = 'member');
 
 create policy "plan visible to crew or owner" on public.plans
   for select to authenticated
   using (created_by = auth.uid() or (crew_id is not null and public.is_crew_member(crew_id)));
+-- A plan can only be put in a crew you belong to.
 create policy "create own plan" on public.plans
-  for insert to authenticated with check (created_by = auth.uid());
+  for insert to authenticated
+  with check (created_by = auth.uid() and (crew_id is null or public.is_crew_member(crew_id)));
 
 create policy "pitches follow plan" on public.pitches
   for select to authenticated
@@ -247,12 +268,16 @@ create policy "pitches follow plan" on public.pitches
 create policy "votes follow pitch" on public.votes
   for select to authenticated
   using (exists (select 1 from public.pitches x where x.id = pitch_id));
+-- You can only vote on a pitch you can see (the pitches policy follows plan visibility).
 create policy "own vote" on public.votes
-  for insert to authenticated with check (user_id = auth.uid());
+  for insert to authenticated
+  with check (user_id = auth.uid() and exists (select 1 from public.pitches x where x.id = pitch_id));
 
 create policy "takes are public" on public.takes for select using (true);
 create policy "own take" on public.takes
-  for insert to authenticated with check (user_id = auth.uid());
+  for insert to authenticated
+  with check (user_id = auth.uid()
+              and (plan_id is null or exists (select 1 from public.plans p where p.id = plan_id)));
 
 create policy "own saves" on public.saves
   for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());

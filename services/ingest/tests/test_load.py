@@ -22,14 +22,23 @@ def test_load_upserts_and_keeps_first_seen(src_con, db_conn):
         assert category == "food"
         assert licence == "Apache-2.0, CDLA-Permissive-2.0"
 
-    # A second run updates in place: same row count, first_seen kept, last_seen moves on.
-    db_conn.execute("SAVEPOINT again")
+    # Pretend the first load happened yesterday, then load again. The second run must update in
+    # place: same row count, first_seen kept from the first load, last_seen moved on.
+    db_conn.execute(
+        "UPDATE places SET first_seen = first_seen - interval '1 day', last_seen = last_seen - interval '1 day' "
+        "WHERE source_ids ->> 'overture' LIKE 'fixture-%'"
+    )
     load_places(db_conn, rows, "fixture-release-2")
     with db_conn.cursor() as cur:
-        cur.execute("SELECT count(*), min(first_seen) FROM places WHERE source_ids ->> 'overture' LIKE 'fixture-%'")
-        n, min_first_seen = cur.fetchone()
+        cur.execute(
+            "SELECT count(*), bool_and(first_seen = %s - interval '1 day'), bool_and(last_seen > first_seen) "
+            "FROM places WHERE source_ids ->> 'overture' LIKE 'fixture-%%'",
+            (first_seen,),
+        )
+        n, first_seen_kept, last_seen_moved = cur.fetchone()
         assert n == 8
-        assert min_first_seen <= first_seen
+        assert first_seen_kept
+        assert last_seen_moved
         cur.execute(
             "SELECT release FROM place_sources WHERE source = 'overture' AND source_id = 'fixture-02'"
         )

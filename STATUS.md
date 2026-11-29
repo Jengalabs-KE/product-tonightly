@@ -19,24 +19,36 @@
 - **Packages:** `@tonightly/tokens` (from `brand/tokens.json`, for React Native and CSS variables),
   `@tonightly/core` (shared types Place, Event, Crew, Plan, Pitch, Vote, Take, and the API client).
 - **Checks:** `pnpm check` runs lint, type-check and tests in every package: 14 of 14 pass
-  (tokens 4, core 4, web 5, mobile 3, ingest 21 including a load test on a small fake fixture).
+  (tokens 4, core 4, web 5, mobile 3, ingest 31: category rules, a transform and load test on a
+  small fake fixture, and row level security tests as signed-in users).
+- **Review:** one Opus review round found 2 majors (category mapping against the research
+  taxonomy; security rules let a user put a plan in someone else's crew and vote on pitches they
+  can't see) and 7 minors. Both majors and 6 minors are fixed; the pin payload size is a known limit
+  (item 8 below). A second round follows.
+- **Merged `main` into the branch** (product docs, data plan, build plan, B03 Huddle engine) so the
+  mapping could follow the research. `packages/huddle-engine` is left out of the pnpm workspace;
+  merge train 1 (B07) adds it.
 - READMEs in each app, package and service, and in `supabase/`.
 
 ### Nairobi place counts (Overture 2026-11-18.0)
 
 | Category | Places |
 |---|---:|
-| business (shown as "Everyday") | 46,127 |
 | food | 3,040 |
-| wellness | 3,032 |
-| getaways | 1,257 |
-| hospitality (shown as "Stays") | 1,227 |
+| wellness | 1,382 |
+| hospitality (shown as "Stays") | 1,367 |
 | culture | 1,220 |
 | drinks | 817 |
 | nightlife | 573 |
 | events | 323 |
-| family | 221 |
+| family | 286 |
+| getaways | 195 |
+| business | 10 |
+| other (shown as "Everyday": shops, services, offices, salons) | 48,624 |
 | **total** | **57,837** |
+
+Business is small on purpose: in the research it means expos, conferences and meetups, so from
+Overture it only gets the venues (10 coworking spaces). Business events come from discovery (B02).
 
 Licences: 57,251 places CDLA-Permissive-2.0 only; 366 also CC0-1.0 (AllThePlaces); 220 also
 Apache-2.0 (Foursquare, attribution kept).
@@ -60,14 +72,16 @@ pnpm check             # lint, type-check, tests
 
 ### Assumptions and choices (made without asking, as the brief said)
 
-1. **Categories.** The brief points to `knowledge/research/2026-11-29-venues-hospitality-business-discovery.md`,
-   but that file does not exist. I wrote the mapping from Overture's taxonomy myself
-   (`services/ingest/tonightly_ingest/categories.py`). `business` is the catch-all for everyday
-   places (shops, services, offices, clinics, places of worship): 80% of all places. The map labels
-   it "Everyday" and starts with it switched off. Party and event vendors (1,168) count as business,
-   not events. The Overture category is kept as `subcategory`, so remapping loses nothing.
-2. **Field names.** `docs/product/` is still empty, so the schema uses the brief's names. I added
-   `locality`, `country`, and on `place_sources` `attribution` and `release`.
+1. **Categories.** The 10 follow the research taxonomy (merged from `main` mid-run). Places that fit
+   none of them go to an 11th value, `other` (84% of places), shown as "Everyday" and switched off
+   on the map by default. Salons, barbers and tattoo parlours are `other`, not wellness. Tour-operator
+   offices are `other`, not getaways. Markets are family. Party and event vendors are `other`.
+   Getaways by drive time cannot come from a place's type; that is later work. The Overture
+   category is kept as `subcategory`, so a remap loses nothing.
+2. **Field names.** Schema v0 keeps the brief's names (plus `locality`, `country`, and on
+   `place_sources` `attribution` and `release`). `plan/02-data-model.md` says schema v1 (B08)
+   extends v0 with per-field provenance, `place_external_ids` and `last_verified`, so I did not
+   build v1 here. `users.home_city` was dropped: location needs consent and a private table (B08).
 3. **Ingest runs in Docker.** The server has no pip. Installing `uv` or pip on the host was blocked
    by the permission check, so the Python 3.12 + DuckDB worker runs in a `python:3.12-slim`
    container (`services/ingest/bin/run.sh`). Only Docker is needed on any machine.

@@ -1,8 +1,11 @@
 """Map source categories onto Tonightly's 10 top-level categories.
 
-Keep CATEGORIES in step with packages/core/src/categories.ts and public.is_category() in the
-database. "business" is the catch-all for everyday places (shops, services, offices, clinics,
-places of worship): they are in the app so every place exists, but they are not going-out picks.
+The 10 follow the taxonomy in knowledge/research/2026-11-29-venues-hospitality-business-discovery.md
+(section 2). Places that fit none of them (shops, services, offices, clinics, places of worship)
+go to OTHER: they are in the app so every place exists, but they are not going-out picks.
+
+Keep CATEGORIES and OTHER in step with packages/core/src/categories.ts and
+public.is_category() in the database.
 """
 
 from __future__ import annotations
@@ -21,8 +24,10 @@ CATEGORIES = (
     "wellness",
     "getaways",
 )
+OTHER = "other"
+PLACE_CATEGORIES = (*CATEGORIES, OTHER)
 
-FALLBACK = "business"
+FALLBACK = OTHER
 
 # Overture taxonomy node -> our category. The most specific node in a place's hierarchy that is
 # listed here wins, so "hotel_bar" (food_and_drink > alcoholic_beverage_venue > bar > hotel_bar)
@@ -61,15 +66,20 @@ OVERTURE_NODES: dict[str, str] = {
     "comedy_club": "nightlife",
     "casino": "nightlife",
     "adult_entertainment_venue": "nightlife",
-    # events (venues that host events)
+    # events (concerts, shows, sports: venues that host them)
     "event_venue": "events",
     "stadium_arena": "events",
     "auditorium": "events",
     "fairgrounds": "events",
     "circus_venue": "events",
-    "convention_center": "events",
     "race_track": "events",
-    # culture
+    # business (expos, conferences, networking, meetups: the venues for them)
+    "convention_center": "business",
+    "conference_center": "business",
+    "exhibition_center": "business",
+    "coworking_space": "business",
+    "business_center": "business",
+    # culture (art, theatre, festivals)
     "museum": "culture",
     "art_gallery": "culture",
     "theatre_venue": "culture",
@@ -83,7 +93,7 @@ OVERTURE_NODES: dict[str, str] = {
     "castle": "culture",
     "palace": "culture",
     "library": "culture",
-    # family
+    # family (kids, markets, parks)
     "amusement_park": "family",
     "amusement_attraction": "family",
     "water_park": "family",
@@ -109,9 +119,13 @@ OVERTURE_NODES: dict[str, str] = {
     "dog_park": "family",
     "garden": "family",
     "botanical_garden": "family",
-    # wellness
+    "forest": "family",
+    "hiking_trail": "family",
+    "recreational_trail_or_path": "family",
+    "farmers_market": "family",
+    "market": "family",
+    # wellness (spas, gyms, yoga, retreats). Salons and barbers are everyday services: other.
     "wellness_service": "wellness",
-    "personal_or_beauty_service": "wellness",
     "spa": "wellness",
     "day_spa": "wellness",
     "health_spa": "wellness",
@@ -122,10 +136,8 @@ OVERTURE_NODES: dict[str, str] = {
     "sport_or_fitness_facility": "wellness",
     "swimming_pool": "wellness",
     "sport_or_recreation_club": "wellness",
-    "sport_field": "wellness",
-    "sport_court": "wellness",
     "golf_course": "wellness",
-    # hospitality (places to stay in town)
+    # hospitality (hotels, staycations, day passes)
     "lodging": "hospitality",
     "hotel": "hospitality",
     "guest_house": "hospitality",
@@ -134,12 +146,13 @@ OVERTURE_NODES: dict[str, str] = {
     "inn": "hospitality",
     "service_apartment": "hospitality",
     "private_lodging": "hospitality",
-    # getaways (out of town, nature, trips)
+    "holiday_rental_home": "hospitality",
+    "cabin": "hospitality",
+    "cottage": "hospitality",
+    # getaways (out-of-town trips: resorts, lodges, parks and nature). Tour-operator offices are
+    # businesses, not trips, so they go to other.
     "resort": "getaways",
     "lodge": "getaways",
-    "cabin": "getaways",
-    "cottage": "getaways",
-    "holiday_rental_home": "getaways",
     "campground": "getaways",
     "rv_park": "getaways",
     "national_park": "getaways",
@@ -148,23 +161,16 @@ OVERTURE_NODES: dict[str, str] = {
     "lake": "getaways",
     "waterfall": "getaways",
     "mountain": "getaways",
-    "forest": "getaways",
     "cave": "getaways",
-    "hiking_trail": "getaways",
-    "recreational_trail_or_path": "getaways",
-    "tour_operator": "getaways",
-    "sightseeing_tour_agency": "getaways",
-    "boat_tour": "getaways",
-    "bus_tour": "getaways",
     # exceptions to a parent rule
-    "airport_lounge": "business",
-    "internet_cafe": "business",
-    "betting_center": "business",
-    "lottery_vendor": "business",
-    "psychic_advising": "business",
-    "sport_league": "business",
-    "sport_team": "business",
-    "choir": "business",
+    "airport_lounge": OTHER,
+    "internet_cafe": OTHER,
+    "betting_center": OTHER,
+    "lottery_vendor": OTHER,
+    "psychic_advising": OTHER,
+    "sport_league": OTHER,
+    "sport_team": OTHER,
+    "choir": OTHER,
 }
 
 # When nothing more specific matches, the top of the hierarchy decides.
@@ -175,6 +181,8 @@ OVERTURE_ROOTS: dict[str, str] = {
     "sports_and_recreation": "wellness",
     "geographic_entities": "getaways",
 }
+# Note: the type of a place cannot tell how far it is from town. Getaways by distance and drive
+# time (Naivasha, Nanyuki, Diani) come from the getaways workstream, not from this mapping.
 
 
 def classify_overture(

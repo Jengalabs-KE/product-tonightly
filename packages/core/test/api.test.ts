@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { CATEGORIES, createApi, isCategory, NAIROBI_BBOX, pinFromRow } from "../src";
+import { CATEGORIES, createApi, isCategory, isPlaceCategory, NAIROBI_BBOX, pinFromRow } from "../src";
 
 describe("categories", () => {
   it("has the 10 top-level categories", () => {
     expect(CATEGORIES).toHaveLength(10);
     expect(isCategory("nightlife")).toBe(true);
     expect(isCategory("casino")).toBe(false);
+    expect(isCategory("other")).toBe(false);
+    expect(isPlaceCategory("other")).toBe(true);
   });
 });
 
@@ -20,7 +22,7 @@ describe("api client", () => {
         location: { lng: 36.8, lat: -1.28 },
         address: null,
       });
-    expect(pinFromRow({ id: "2", n: "X", c: "other", s: null, x: 0, y: 0, a: null })).toBeNull();
+    expect(pinFromRow({ id: "2", n: "X", c: "casino", s: null, x: 0, y: 0, a: null })).toBeNull();
   });
 
   it("calls the places_pins function with the bounding box and categories", async () => {

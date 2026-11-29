@@ -43,9 +43,17 @@ It skips itself when the database is not running.
 
 ## Categories
 
-The most specific Overture taxonomy node that has a rule wins (`hotel_bar` goes to drinks via
-`bar`). Then the top of the hierarchy decides (`food_and_drink` goes to food). Anything else goes to
-`business`, the catch-all for everyday places. The Overture category is kept as `subcategory`.
+Our 10 categories follow the taxonomy in
+`knowledge/research/2026-11-29-venues-hospitality-business-discovery.md` (section 2). The most
+specific Overture taxonomy node that has a rule wins (`hotel_bar` goes to drinks via `bar`). Then
+the top of the hierarchy decides (`food_and_drink` goes to food). Anything else goes to `other`:
+everyday places such as shops, services, offices, clinics and salons. The Overture category is kept
+as `subcategory`, so a remap loses nothing.
+
+Business means expos, conferences, networking and meetups, so from Overture it only picks up the
+venues for them (coworking spaces, conference and exhibition centres). Business events come from
+the discovery pipeline. Getaways by drive time (Naivasha, Nanyuki, Diani) come from the getaways
+work; from Overture it only picks up resorts, lodges, campgrounds and nature.
 
 ## Add a city
 

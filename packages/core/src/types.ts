@@ -1,4 +1,4 @@
-import type { Category } from "./categories";
+import type { Category, PlaceCategory } from "./categories";
 
 /** ISO 8601 timestamp string as sent by the API. */
 export type Timestamp = string;
@@ -28,7 +28,7 @@ export type OpeningHours = Partial<Record<0 | 1 | 2 | 3 | 4 | 5 | 6, string[]>>;
 export interface Place {
   id: Uuid;
   name: string;
-  category: Category;
+  category: PlaceCategory;
   subcategory: string | null;
   location: LngLat;
   address: string | null;
@@ -49,7 +49,7 @@ export interface Place {
 export interface PlacePin {
   id: Uuid;
   name: string;
-  category: Category;
+  category: PlaceCategory;
   subcategory: string | null;
   location: LngLat;
   address: string | null;
@@ -83,7 +83,6 @@ export interface User {
   handle: string;
   displayName: string;
   avatarUrl: string | null;
-  homeCity: string | null;
   createdAt: Timestamp;
 }
 

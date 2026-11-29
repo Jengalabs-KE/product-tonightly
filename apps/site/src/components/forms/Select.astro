@@ -1,0 +1,18 @@
+---
+import type { Option } from '../../lib/forms/schema.ts';
+interface Props { name: string; label: string; options: Option[]; required?: boolean; hint?: string; form: string; placeholder?: string }
+const { name, label, options, required = false, hint, form, placeholder = 'Choose one' } = Astro.props;
+const id = `${form}-${name}`;
+const describedBy = [hint && `${id}-hint`, `${id}-error`].filter(Boolean).join(' ');
+---
+<div class="field" data-field={name}>
+  <label for={id}>{label}{!required && <span class="opt"> (optional)</span>}</label>
+  {hint && <p class="hint" id={`${id}-hint`}>{hint}</p>}
+  <div class="select-wrap">
+    <select id={id} name={name} required={required} aria-describedby={describedBy}>
+      <option value="" selected>{placeholder}</option>
+      {options.map((o) => <option value={o.value}>{o.label}</option>)}
+    </select>
+  </div>
+  <p class="error" id={`${id}-error`} hidden></p>
+</div>

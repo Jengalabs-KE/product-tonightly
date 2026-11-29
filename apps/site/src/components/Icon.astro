@@ -1,0 +1,13 @@
+---
+// Phosphor icons (MIT), "regular" weight, as the brand iconography spec asks. Inlined, decorative.
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+interface Props { name: string; class?: string; weight?: 'regular' | 'fill' | 'bold' }
+const { name, class: className = 'icon', weight = 'regular' } = Astro.props;
+// Astro runs from apps/site in dev and build.
+const base = resolve(process.cwd(), 'node_modules/@phosphor-icons/core/assets', weight);
+const file = weight === 'regular' ? `${name}.svg` : `${name}-${weight}.svg`;
+const svg = readFileSync(resolve(base, file), 'utf8').replace('<svg ', `<svg class="${className}" aria-hidden="true" focusable="false" `);
+---
+<Fragment set:html={svg} />

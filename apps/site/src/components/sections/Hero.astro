@@ -1,0 +1,114 @@
+---
+import PhoneHuddle from '../art/PhoneHuddle.astro';
+import Icon from '../Icon.astro';
+---
+<section class="hero on-night" aria-labelledby="hero-title">
+  <svg class="sky" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+    <defs>
+      <radialGradient id="hero-haze" cx="0.72" cy="0.38" r="0.55">
+        <stop offset="0" stop-color="#FF8A4C" stop-opacity="0.32" />
+        <stop offset="0.45" stop-color="#7B5CF0" stop-opacity="0.18" />
+        <stop offset="1" stop-color="#2A2140" stop-opacity="0" />
+      </radialGradient>
+    </defs>
+    <rect width="1440" height="900" fill="url(#hero-haze)" />
+  </svg>
+
+  <div class="container grid">
+    <div class="copy">
+      <p class="overline"><span class="dot" aria-hidden="true"></span>Coming to Nairobi first</p>
+      <h1 id="hero-title" class="display-xl">Tonight, sorted.</h1>
+      <p class="lead">
+        Suggest a spot, vote with your crew, and Tilly books it. Everything on tonight in one app,
+        checked today.
+      </p>
+      <div class="btn-row">
+        <a class="btn btn-glow" href="#join">Join the waitlist</a>
+        <a class="btn btn-outline" href="#how">How a plan works <Icon name="arrow-down" /></a>
+      </div>
+      <p class="note small">Free for people going out. Friends vote from a WhatsApp link, no app needed.</p>
+    </div>
+
+    <div class="art">
+      <div class="moon" aria-hidden="true"></div>
+      <div class="phone-wrap">
+        <PhoneHuddle />
+        <div class="chip chip-a" aria-hidden="true">
+          <Icon name="link" />
+          <span><b>1 link</b> · 6 friends · 0 installs</span>
+        </div>
+        <div class="chip chip-b" aria-hidden="true">
+          <span class="mini-moon"></span>
+          <span><b>It's on.</b> Friday, 8pm</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <svg class="skyline" viewBox="0 0 1440 160" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
+    <g fill="#3A2A6B" opacity="0.75">
+      <path d="M0 160V96h40v-20h36v30h28V70h22v-18h10v18h22v90ZM190 160V88h52v-30h44v102ZM300 160V60h18V34h6v26h18v100ZM360 160V92h70v68ZM700 160V80h40V48h50v112ZM880 160V70h34v-26h40v116ZM1010 160V96h60v64ZM1180 160V58h26V30h24v28h26v102ZM1300 160V84h72v76ZM1380 160V100h60v60Z" />
+    </g>
+    <g fill="#1F1830">
+      <path d="M0 160v-38h70v-22h44v60ZM120 160v-64h30V74h46v86ZM210 160v-44h80v44ZM440 160V54c0-14 22-20 33-20s33 6 33 20v106ZM520 160v-58h60v58ZM590 160V78h40v-14h30v96ZM680 160v-36h90v36ZM780 160V96h56v64ZM850 160V40h46v120ZM910 160v-52h88v52ZM1010 160V86h44V64h40v96ZM1110 160v-40h80v40ZM1200 160V92h50v68ZM1260 160V70h36V50h40v110ZM1350 160v-50h90v50Z" />
+    </g>
+    <g fill="#FFC95C">
+      <rect x="452" y="64" width="4" height="6" rx="1" opacity=".8" /><rect x="468" y="64" width="4" height="6" rx="1" opacity=".5" /><rect x="484" y="64" width="4" height="6" rx="1" opacity=".8" />
+      <rect x="452" y="84" width="4" height="6" rx="1" opacity=".5" /><rect x="484" y="84" width="4" height="6" rx="1" opacity=".9" /><rect x="468" y="104" width="4" height="6" rx="1" opacity=".7" />
+      <rect x="862" y="56" width="5" height="7" rx="1" opacity=".8" /><rect x="878" y="72" width="5" height="7" rx="1" opacity=".6" /><rect x="862" y="96" width="5" height="7" rx="1" opacity=".9" />
+      <rect x="1274" y="84" width="5" height="7" rx="1" opacity=".7" /><rect x="1310" y="66" width="5" height="7" rx="1" opacity=".9" /><rect x="1310" y="98" width="5" height="7" rx="1" opacity=".5" />
+      <rect x="134" y="110" width="5" height="7" rx="1" opacity=".8" /><rect x="160" y="90" width="5" height="7" rx="1" opacity=".6" /><rect x="1026" y="100" width="5" height="7" rx="1" opacity=".8" />
+    </g>
+    <path d="M0 124 Q 180 146 360 124 T 720 124 T 1080 124 T 1440 124" fill="none" stroke="#FFB54F" stroke-width="1.5" opacity=".55" />
+    <g fill="#FFC95C">
+      <circle cx="60" cy="130" r="3" /><circle cx="150" cy="138" r="3" /><circle cx="240" cy="136" r="3" /><circle cx="330" cy="127" r="3" />
+      <circle cx="420" cy="130" r="3" /><circle cx="510" cy="138" r="3" /><circle cx="600" cy="136" r="3" /><circle cx="690" cy="127" r="3" />
+      <circle cx="780" cy="130" r="3" /><circle cx="870" cy="138" r="3" /><circle cx="960" cy="136" r="3" /><circle cx="1050" cy="127" r="3" />
+      <circle cx="1140" cy="130" r="3" /><circle cx="1230" cy="138" r="3" /><circle cx="1320" cy="136" r="3" /><circle cx="1410" cy="127" r="3" />
+    </g>
+  </svg>
+</section>
+
+<style>
+  .hero { position: relative; overflow: hidden; padding-top: clamp(104px, 14vw, 148px); }
+  .sky { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .grid { position: relative; z-index: 1; display: grid; gap: 40px; align-items: center; padding-bottom: 72px; }
+  @media (min-width: 960px) { .grid { grid-template-columns: 1.05fr 1fr; gap: 24px; padding-bottom: 96px; } }
+
+  .copy { max-width: 600px; }
+  .overline { margin: 0 0 18px; }
+  .overline .dot { color: var(--c-flare); box-shadow: 0 0 0 5px rgba(255, 79, 139, 0.22); }
+  h1 { margin-bottom: 22px; }
+  .lead { margin-bottom: 30px; max-width: 34ch; }
+  .note { margin-top: 18px; color: var(--text-muted); }
+
+  .art { position: relative; display: grid; place-items: center; min-height: 560px; }
+  .moon {
+    position: absolute; width: min(440px, 90vw); aspect-ratio: 1; border-radius: 50%;
+    top: 50%; left: 50%; translate: -50% -56%;
+    background: radial-gradient(circle at 50% 35%, #FFC95C 0%, #FF8A4C 52%, #FF7A45 70%, rgba(255, 122, 69, 0) 71%);
+    box-shadow: 0 0 120px 30px rgba(255, 138, 76, 0.28);
+    animation: rise var(--dur-celebrate) var(--ease-bounce) both;
+  }
+  @keyframes rise { from { transform: translateY(120px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  .phone-wrap { position: relative; animation: lift 700ms var(--ease-enter) 120ms both; }
+  @keyframes lift { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  .chip {
+    position: absolute; display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 999px;
+    background: rgba(250, 247, 242, 0.96); color: #221C2B; font-size: 13px; white-space: nowrap;
+    box-shadow: 0 16px 32px -12px rgba(10, 6, 20, 0.6);
+  }
+  .chip :global(.icon) { width: 18px; height: 18px; color: #5B2EDB; }
+  .chip-a { top: -18px; left: -110px; }
+  .chip-b { bottom: 150px; right: -88px; }
+  .mini-moon { width: 16px; height: 16px; border-radius: 50%; background: linear-gradient(#FFC95C, #FF7A45); }
+  @media (max-width: 560px) {
+    .chip-a { left: -6px; top: -22px; }
+    .chip-b { right: -10px; bottom: 120px; }
+    .art { min-height: 0; }
+  }
+
+  .skyline { position: absolute; left: 0; right: 0; bottom: -1px; width: 100%; height: 120px; }
+  @media (min-width: 960px) { .skyline { height: 160px; } }
+</style>

@@ -1,0 +1,73 @@
+---
+// Small square venue pictures in the illustration style: flat shapes, one gradient, brand colours.
+// Made-up places only; these are not photos of real venues.
+interface Props { kind: 'rooftop' | 'pasta' | 'trattoria' | 'brunch' | 'music' | 'party'; size?: number }
+const { kind, size = 48 } = Astro.props;
+const id = `th${Math.random().toString(36).slice(2, 7)}`;
+const bg: Record<Props['kind'], [string, string]> = {
+  rooftop: ['#4A2A90', '#2A2140'],
+  pasta: ['#FFC95C', '#FF7A45'],
+  trattoria: ['#FF7AA8', '#C8245F'],
+  brunch: ['#E9E3FF', '#A68FFF'],
+  music: ['#5B2EDB', '#2A2140'],
+  party: ['#FF4F8B', '#5B2EDB'],
+};
+const [a, b] = bg[kind];
+---
+<svg class="thumb" width={size} height={size} viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color={a} /><stop offset="1" stop-color={b} /></linearGradient>
+  </defs>
+  <rect width="48" height="48" rx="12" fill={`url(#${id})`} />
+  {kind === 'rooftop' && (
+    <g>
+      <circle cx="33" cy="15" r="6" fill="#FFC95C" />
+      <path d="M6 48V30h8v-6h7v8h6V22h9v8h6v18Z" fill="#1C1A21" opacity=".85" />
+      <path d="M6 30h36" stroke="#FFB54F" stroke-width="1.6" stroke-dasharray="1.5 3.5" stroke-linecap="round" />
+    </g>
+  )}
+  {kind === 'pasta' && (
+    <g>
+      <ellipse cx="24" cy="28" rx="15" ry="6" fill="#FAF7F2" />
+      <path d="M13 28c2-7 20-7 22 0" fill="#FFF1D6" />
+      <path d="M16 26c3-3 5 2 8-1s5 2 8-1" fill="none" stroke="#B2490F" stroke-width="2" stroke-linecap="round" />
+      <path d="M31 10l-4 13" stroke="#221C2B" stroke-width="2" stroke-linecap="round" />
+    </g>
+  )}
+  {kind === 'trattoria' && (
+    <g>
+      <circle cx="24" cy="25" r="13" fill="#FFC95C" />
+      <circle cx="24" cy="25" r="10" fill="#FF8A4C" />
+      <circle cx="20" cy="21" r="2.2" fill="#C8245F" /><circle cx="28" cy="23" r="2.2" fill="#C8245F" /><circle cx="22" cy="30" r="2.2" fill="#C8245F" />
+      <path d="M24 25 24 12" stroke="#FAF7F2" stroke-width="1.5" opacity=".7" />
+    </g>
+  )}
+  {kind === 'brunch' && (
+    <g>
+      <circle cx="24" cy="26" r="13" fill="#FAF7F2" />
+      <ellipse cx="22" cy="26" rx="7" ry="6" fill="#FFF1D6" />
+      <circle cx="23" cy="26" r="3.6" fill="#FF8A4C" />
+      <path d="M34 12v10M37 12v10M40 12v10M37 22v14" stroke="#4A2A90" stroke-width="1.6" stroke-linecap="round" />
+    </g>
+  )}
+  {kind === 'music' && (
+    <g>
+      <circle cx="24" cy="24" r="12" fill="#1C1A21" />
+      <circle cx="24" cy="24" r="8" fill="none" stroke="#3A3644" stroke-width="1" />
+      <circle cx="24" cy="24" r="4" fill="#FF8A4C" />
+      <path d="M37 9v14" stroke="#FFC95C" stroke-width="2" stroke-linecap="round" />
+      <circle cx="34.5" cy="23" r="3" fill="#FFC95C" />
+    </g>
+  )}
+  {kind === 'party' && (
+    <g>
+      <path d="M12 40 22 12l14 22Z" fill="#FFC95C" />
+      <path d="M17 26l11 4M14 34l13 4" stroke="#C8245F" stroke-width="2.5" stroke-linecap="round" />
+      <circle cx="36" cy="12" r="2.5" fill="#FAF7F2" /><circle cx="40" cy="22" r="2" fill="#FFB54F" /><circle cx="30" cy="8" r="1.6" fill="#E9E3FF" />
+    </g>
+  )}
+</svg>
+
+<style>
+  .thumb { flex: none; border-radius: 12px; }
+</style>

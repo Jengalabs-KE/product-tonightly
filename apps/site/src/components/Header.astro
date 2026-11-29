@@ -1,0 +1,48 @@
+---
+import Logo from './Logo.astro';
+interface Props { variant?: 'night' | 'plain' }
+const { variant = 'night' } = Astro.props;
+const night = variant === 'night';
+---
+<header class:list={['site-header', night ? 'is-night on-night' : 'is-plain']}>
+  <div class="container bar">
+    <a href="/" class="brand" aria-label="Tonightly home">
+      {night ? <Logo variant="wordmark-dark" class="brand-logo" decorative /> : (
+        <>
+          <Logo variant="wordmark" class="brand-logo only-light" decorative />
+          <Logo variant="wordmark-dark" class="brand-logo only-dark" decorative />
+        </>
+      )}
+    </a>
+    <nav aria-label="Main">
+      <ul>
+        <li class="hide-sm"><a href="/#how">How it works</a></li>
+        <li class="hide-sm"><a href="/venues/">Venues</a></li>
+        <li class="hide-sm"><a href="/organisers/">Organisers</a></li>
+        <li class="hide-sm"><a href="/#faq">FAQ</a></li>
+        <li><a class="btn btn-glow btn-sm" href="/#join">Join the waitlist</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<style>
+  .site-header { position: relative; z-index: 10; }
+  .is-night { background: transparent; }
+  .is-plain { background: var(--bg); border-bottom: 1px solid var(--line); }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; }
+  .brand { display: inline-flex; padding: 6px 0; }
+  .brand :global(.brand-logo) { height: 34px; width: auto; }
+  nav ul { list-style: none; display: flex; align-items: center; gap: clamp(12px, 2.4vw, 28px); }
+  nav a:not(.btn) { color: var(--text); text-decoration: none; font-weight: 600; font-size: 0.9375rem; }
+  nav a:not(.btn):hover { text-decoration: underline; }
+  .btn-sm { min-height: 44px; padding: 0 18px; font-size: 0.9375rem; box-shadow: none; }
+  .hide-sm { display: none; }
+  @media (min-width: 900px) { .hide-sm { display: list-item; } }
+  .is-night { position: absolute; inset: 0 0 auto 0; }
+  .only-dark { display: none; }
+  @media (prefers-color-scheme: dark) {
+    .is-plain :global(.only-light) { display: none; }
+    .is-plain :global(.only-dark) { display: block; }
+  }
+</style>

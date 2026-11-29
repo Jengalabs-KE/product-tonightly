@@ -54,14 +54,14 @@ const css = `/* Generated from brand/tokens.json by scripts/tokens-to-css.mjs. D
 ${lines.join('\n')}
 }
 
-/* Semantic theme: light */
-:root {
+/* Semantic theme: light. .theme-base resets it inside coloured bands (for example a form on the night band). */
+:root, .theme-base {
 ${theme('light')}
 }
 
 /* Semantic theme: dark (follows the device setting) */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root, .theme-base {
 ${theme('dark').replace(/^/gm, '  ')}
   }
 }

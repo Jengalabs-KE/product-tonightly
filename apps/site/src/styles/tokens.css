@@ -114,8 +114,8 @@
   --type-overline-track: 0.1091em;
 }
 
-/* Semantic theme: light */
-:root {
+/* Semantic theme: light. .theme-base resets it inside coloured bands (for example a form on the night band). */
+:root, .theme-base {
   --bg: #FAF7F2;
   --surface: #FFFFFF;
   --surface-2: #F1EDF4;
@@ -138,7 +138,7 @@
 
 /* Semantic theme: dark (follows the device setting) */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root, .theme-base {
     --bg: #1C1A21;
     --surface: #26232D;
     --surface-2: #312D3A;

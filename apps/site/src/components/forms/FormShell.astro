@@ -1,0 +1,107 @@
+---
+// Shared frame for every site form: spam guard fields, status line, submit button, success panel.
+// Reading works without JavaScript. Sending needs JavaScript, except on the dev server, which also
+// takes a plain form post.
+import { HONEYPOT_FIELD, STARTED_FIELD, type FormKind } from '../../lib/forms/schema.ts';
+import { DEV_ENDPOINT, storeName } from '../../lib/forms/store.ts';
+
+interface Props { kind: FormKind; submit: string; class?: string }
+const { kind, submit, class: className } = Astro.props;
+const store = storeName({
+  PUBLIC_STORE: import.meta.env.PUBLIC_STORE,
+  PUBLIC_SUPABASE_URL: import.meta.env.PUBLIC_SUPABASE_URL,
+  PUBLIC_SUPABASE_ANON_KEY: import.meta.env.PUBLIC_SUPABASE_ANON_KEY,
+  DEV: import.meta.env.DEV,
+});
+const action = store === 'json' ? DEV_ENDPOINT + kind : undefined;
+---
+<div class:list={['form-box theme-base', className]} data-form-box>
+  <form data-form={kind} method="post" action={action} data-store={store}>
+    <slot />
+
+    <div class="hp" aria-hidden="true">
+      <label>Leave this empty <input type="text" name={HONEYPOT_FIELD} tabindex="-1" autocomplete="off" /></label>
+    </div>
+    <input type="hidden" name={STARTED_FIELD} value="" />
+
+    <p class="form-status" role="status" aria-live="polite" hidden></p>
+    {store !== 'json' && (
+      <noscript><p class="form-status is-info">This form needs JavaScript to send. Everything else on this site works without it.</p></noscript>
+    )}
+    <button class="btn btn-glow submit" type="submit"><span class="label">{submit}</span></button>
+  </form>
+
+  <div class="success" data-success hidden>
+    <slot name="success" />
+  </div>
+</div>
+
+<script>
+  import '../../scripts/forms.ts';
+</script>
+
+<style is:global>
+  .form-box { background: var(--surface); color: var(--text); border-radius: var(--radius-xl); padding: clamp(22px, 4vw, 36px); box-shadow: var(--shadow-lg); }
+  .form-box form { display: grid; gap: 20px; }
+  .field { display: grid; gap: 6px; min-width: 0; }
+  .field label, .field legend { font-weight: 700; font-size: 0.9375rem; }
+  .field .opt { font-weight: 500; color: var(--text-muted); }
+  .field .hint { margin: 0; font-size: 0.875rem; color: var(--text-muted); }
+  .field input[type='text'], .field input[type='email'], .field input[type='tel'], .field input[type='url'],
+  .field input[type='date'], .field input[type='time'], .field select, .field textarea {
+    width: 100%; min-height: 52px; padding: 12px 16px; border-radius: var(--radius-md);
+    border: 1.5px solid var(--line); background: var(--surface-2); color: var(--text); font-size: 1rem;
+    transition: border-color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard);
+    appearance: none;
+  }
+  .field textarea { resize: vertical; min-height: 110px; line-height: 1.5; }
+  .field input:hover, .field select:hover, .field textarea:hover { border-color: var(--text-muted); }
+  .field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: var(--primary); background: var(--surface); box-shadow: 0 0 0 4px var(--primary-soft); }
+  .select-wrap { position: relative; }
+  .select-wrap::after {
+    content: ''; position: absolute; right: 18px; top: 50%; width: 9px; height: 9px; pointer-events: none;
+    border-right: 2px solid var(--text-muted); border-bottom: 2px solid var(--text-muted); translate: 0 -70%; rotate: 45deg;
+  }
+  .field select { padding-right: 44px; cursor: pointer; }
+  .field .error { margin: 0; color: var(--error); font-size: 0.875rem; font-weight: 600; }
+  .field.invalid input, .field.invalid select, .field.invalid textarea { border-color: var(--error); }
+
+  fieldset.field { border: 0; padding: 0; margin: 0; }
+  fieldset.field legend { padding: 0; margin-bottom: 10px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill-choice { position: relative; cursor: pointer; }
+  .pill-choice input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .pill-choice span {
+    display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: var(--radius-pill);
+    border: 1.5px solid var(--line); background: var(--surface-2); font-weight: 600; font-size: 0.9375rem;
+    transition: all var(--dur-fast) var(--ease-standard);
+  }
+  .pill-choice:hover span { border-color: var(--text-muted); }
+  .pill-choice input:checked + span { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+  .pill-choice input:focus-visible + span { outline: 3px solid var(--primary); outline-offset: 2px; }
+
+  .field.check { grid-template-columns: 24px 1fr; column-gap: 12px; align-items: start; }
+  .field.check input { width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--c-dusk); cursor: pointer; }
+  .field.check label { font-weight: 500; font-size: 0.9375rem; line-height: 1.45; color: var(--text-2); }
+  .field.check .error { grid-column: 2; }
+
+  .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+  .form-status { margin: 0; padding: 12px 14px; border-radius: var(--radius-md); font-weight: 600; font-size: 0.9375rem; background: var(--c-error-100); color: #8F1C27; }
+  .form-status.is-info { background: var(--primary-soft); color: var(--text); }
+  @media (prefers-color-scheme: dark) { .form-status { background: rgba(255, 107, 118, 0.14); color: var(--c-error-300); } }
+  .submit { width: 100%; min-height: 56px; font-size: 1.0625rem; }
+  .submit[aria-busy='true'] { opacity: 0.75; cursor: progress; }
+  .submit[aria-busy='true'] .label::after { content: '…'; }
+
+  .success { display: grid; gap: 16px; text-align: left; }
+  .success h3 { font-family: var(--font-display); font-weight: 800; font-size: 2rem; letter-spacing: -0.02em; line-height: 1.1; }
+  .success h3:focus { outline: none; }
+  .code-box {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px;
+    border-radius: var(--radius-lg); background: var(--primary-soft); flex-wrap: wrap;
+  }
+  .code-box .code { font-family: var(--font-mono); font-size: 1.75rem; font-weight: 700; letter-spacing: 0.12em; }
+  .success .btn-row .btn { flex: 1 1 200px; }
+  .success-moon { width: 56px; height: 56px; border-radius: 50%; background: var(--grad-moon); box-shadow: var(--shadow-glow); animation: rise var(--dur-celebrate) var(--ease-bounce) both; }
+  @keyframes rise { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+</style>

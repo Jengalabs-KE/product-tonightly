@@ -1,0 +1,48 @@
+---
+import Icon from '../Icon.astro';
+import Storefront from '../art/Storefront.astro';
+import Ticket from '../art/Ticket.astro';
+---
+<section id="business" class="section" aria-labelledby="biz-title">
+  <div class="container">
+    <div class="section-head">
+      <p class="overline">For venues and organisers</p>
+      <h2 id="biz-title" class="display">Groups are looking for you tonight.</h2>
+    </div>
+
+    <div class="biz">
+      <article class="card biz-card" aria-labelledby="venues-title">
+        <Storefront />
+        <div class="biz-copy">
+          <h3 id="venues-title" class="title-1">Run a venue? Claim your page. It's free.</h3>
+          <ul class="check-list">
+            <li><Icon name="check-circle" /><span>Fix your hours, menu, photos and allergy info. Changes go live at once.</span></li>
+            <li><Icon name="check-circle" /><span>Get group booking requests on WhatsApp. Reply yes, no or another time. No new app to learn.</span></li>
+            <li><Icon name="check-circle" /><span>Ads and payments never change your reviews, and no one can buy a better rating.</span></li>
+          </ul>
+          <a class="btn btn-primary" href="/venues/">Claim your venue <Icon name="arrow-right" /></a>
+        </div>
+      </article>
+
+      <article class="card biz-card" aria-labelledby="org-title">
+        <Ticket />
+        <div class="biz-copy">
+          <h3 id="org-title" class="title-1">Putting on an event? List it.</h3>
+          <ul class="check-list">
+            <li><Icon name="check-circle" /><span>Add your event in two minutes. We check it, then it shows up for people planning their night.</span></li>
+            <li><Icon name="check-circle" /><span>We link to your own ticket page, so you keep your buyers and your sales.</span></li>
+            <li><Icon name="check-circle" /><span>Basic listings are free. Your poster and details stay yours; ask us to take them down at any time.</span></li>
+          </ul>
+          <a class="btn btn-primary" href="/organisers/">List your event <Icon name="arrow-right" /></a>
+        </div>
+      </article>
+    </div>
+  </div>
+</section>
+
+<style>
+  .biz { display: grid; gap: 24px; }
+  @media (min-width: 960px) { .biz { grid-template-columns: 1fr 1fr; } }
+  .biz-card { display: grid; gap: 28px; align-content: start; }
+  .biz-copy { display: grid; gap: 22px; justify-items: start; }
+</style>

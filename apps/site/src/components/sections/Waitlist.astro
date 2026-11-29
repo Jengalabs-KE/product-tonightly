@@ -1,0 +1,67 @@
+---
+import FormShell from '../forms/FormShell.astro';
+import Field from '../forms/Field.astro';
+import Select from '../forms/Select.astro';
+import Choice from '../forms/Choice.astro';
+import Check from '../forms/Check.astro';
+import Icon from '../Icon.astro';
+import CrewArt from '../art/CrewArt.astro';
+import { AREAS, PERSONAS } from '../../lib/forms/schema.ts';
+---
+<section id="join" class="section on-night join" aria-labelledby="join-title">
+  <div class="container grid">
+    <div class="pitch">
+      <p class="overline">The waitlist</p>
+      <h2 id="join-title" class="display">Get in early.</h2>
+      <p class="lead">We'll let people in area by area, starting in Nairobi. Bring your crew: every friend who joins with your code moves you up the list.</p>
+      <ul class="check-list">
+        <li><Icon name="check-circle" /><span>Free, and it stays free for people going out.</span></li>
+        <li><Icon name="check-circle" /><span>One message when your area opens. No spam, no ads.</span></li>
+        <li><Icon name="check-circle" /><span>Delete your details any time.</span></li>
+      </ul>
+      <CrewArt />
+    </div>
+
+    <FormShell kind="waitlist" submit="Join the waitlist">
+      <Field form="wl" name="name" label="Your name" autocomplete="given-name" maxlength={60} />
+      <Field
+        form="wl" name="contact" label="Phone or email" required autocomplete="tel"
+        hint="We'll only use it to invite you." maxlength={254} placeholder="0712 345 678 or you@example.com"
+      />
+      <Select form="wl" name="area" label="Where do you go out most?" options={AREAS} required placeholder="Choose an area" />
+      <Choice form="wl" name="persona" legend="Which fits you best?" options={PERSONAS} required />
+      <Field form="wl" name="referred_by" label="Friend's referral code" maxlength={12} autocomplete="off" placeholder="K7Q2XA" />
+      <Check form="wl" name="consent" required>
+        Keep my details to invite me to Tonightly and tell me when it opens in my area. Nothing else.
+        I can ask you to delete them at any time. <a href="/privacy/">How we handle your data</a>.
+      </Check>
+
+      <Fragment slot="success">
+        <div class="success-moon" aria-hidden="true"></div>
+        <h3 tabindex="-1" data-when="new">You're on the list.</h3>
+        <h3 tabindex="-1" data-when="duplicate" hidden>You're already on the list.</h3>
+        <p data-when="duplicate" hidden>We've kept your first sign-up, with its place and code. We'll be in touch when your area opens.</p>
+        <p data-when="position" hidden>You're number <b data-position></b> in line right now.</p>
+        <div data-when="code" hidden>
+          <p>Your code. Each friend who joins with it moves you 10 places up.</p>
+          <div class="code-box"><span class="code" data-code></span></div>
+        </div>
+        <div class="btn-row" data-when="code" hidden>
+          <a class="btn btn-primary" href="https://wa.me/" data-share-whatsapp target="_blank" rel="noopener">
+            <Icon name="chat-circle-dots" /><span>Share on WhatsApp</span>
+          </a>
+          <button class="btn btn-outline" type="button" data-copy><Icon name="copy" /><span class="label">Copy your link</span></button>
+        </div>
+      </Fragment>
+    </FormShell>
+  </div>
+</section>
+
+<style>
+  .join { position: relative; overflow: hidden; }
+  .grid { display: grid; gap: 48px; align-items: start; }
+  @media (min-width: 960px) { .grid { grid-template-columns: 1fr 1fr; gap: 72px; } }
+  .pitch { display: grid; gap: 22px; align-content: start; }
+  .pitch .overline, .pitch h2, .pitch .lead { margin: 0; }
+  .pitch .check-list { margin-top: 6px; }
+</style>

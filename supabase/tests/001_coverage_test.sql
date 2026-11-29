@@ -31,9 +31,13 @@ select set_eq(
   'signed-out visitors can read exactly the public tables');
 
 select set_eq(
-  $$ select name from rel where has_table_privilege('authenticated', 'public.' || quote_ident(name), 'INSERT') $$,
-  array['user_profiles', 'user_sensitive', 'saves', 'notification_prefs'],
-  'signed-in users can insert only into their own profile, sensitive profile, saves and notification settings');
+  $$ select name from rel where has_any_column_privilege('authenticated', 'public.' || quote_ident(name), 'INSERT') $$,
+  array['user_profiles', 'user_sensitive', 'saves', 'notification_prefs', 'waitlist', 'venue_claims', 'event_submissions', 'takedown_requests'],
+  'signed-in users can insert only into their own profile, sensitive profile, saves, notification settings and the four site forms');
+select set_eq(
+  $$ select name from rel where has_any_column_privilege('anon', 'public.' || quote_ident(name), 'INSERT') $$,
+  array['waitlist', 'venue_claims', 'event_submissions', 'takedown_requests'],
+  'signed-out visitors can insert only into the four site forms (tested in 007)');
 select set_eq(
   $$ select name from rel where has_any_column_privilege('authenticated', 'public.' || quote_ident(name), 'UPDATE') $$,
   array['users', 'user_profiles', 'user_sensitive', 'saves', 'notification_prefs'],
@@ -49,10 +53,9 @@ select set_eq(
   'on their account, users can change only name, photo, city and language');
 select is(
   (select count(*)::int from rel where
-     has_table_privilege('anon', 'public.' || quote_ident(name), 'INSERT')
-     or has_any_column_privilege('anon', 'public.' || quote_ident(name), 'UPDATE')
+     has_any_column_privilege('anon', 'public.' || quote_ident(name), 'UPDATE')
      or has_table_privilege('anon', 'public.' || quote_ident(name), 'DELETE')),
-  0, 'signed-out visitors can write nothing');
+  0, 'signed-out visitors can change or delete nothing');
 select is(
   (select count(*)::int from rel, unnest(array['anon', 'authenticated']) r where
      has_table_privilege(r, 'public.' || quote_ident(name), 'TRUNCATE')
@@ -92,7 +95,8 @@ select ok(not has_function_privilege('authenticated', 'private.delete_account(uu
 -- 4. Each wrong role tries every table and fails ---------------------------------------------------
 -- Writes as a signed-out visitor.
 select is(pg_temp.try('anon', format('insert into public.%I default values', name)), '42501',
-          format('anon cannot insert into %s', name)) from rel where not is_view;
+          format('anon cannot insert into %s', name)) from rel
+where not is_view and name not in ('waitlist', 'venue_claims', 'event_submissions', 'takedown_requests');
 select is(pg_temp.try('anon', format('delete from public.%I where false', name)), '42501',
           format('anon cannot delete from %s', name)) from rel where not is_view;
 select is(pg_temp.try('anon', format('update public.%I set %I = %I where false', r.name, a.attname, a.attname)), '42501',
@@ -107,7 +111,8 @@ select isnt(pg_temp.try('anon', format('insert into public.%I default values', n
 -- Writes as a signed-in stranger, except the few own-data tables (tested by row in 002 to 007).
 select is(pg_temp.try('carol', format('insert into public.%I default values', name)), '42501',
           format('a signed-in user cannot insert into %s', name))
-from rel where not is_view and name not in ('user_profiles', 'user_sensitive', 'saves', 'notification_prefs');
+from rel where not is_view and name not in ('user_profiles', 'user_sensitive', 'saves', 'notification_prefs',
+                                            'waitlist', 'venue_claims', 'event_submissions', 'takedown_requests');
 select is(pg_temp.try('carol', format('delete from public.%I where false', name)), '42501',
           format('a signed-in user cannot delete from %s', name))
 from rel where not is_view and name not in ('user_sensitive', 'saves', 'notification_prefs');

@@ -376,6 +376,18 @@ begin
     ('deals', $q$delete from public.deals where valid_to < current_date - interval '12 months'$q$),
     ('venue_claims', $q$delete from public.venue_claims where ended_at < now() - interval '7 years'$q$),
     ('venue_messaging_optins', $q$delete from public.venue_messaging_optins where opted_out_at < now() - interval '7 years'$q$),
+    -- Site forms (B05): the waitlist goes 90 days after launch unless the person joined; contact
+    -- details on claims, events and takedowns go 12 months after the last contact.
+    ('waitlist', $q$delete from public.waitlist where converted_user_id is null
+        and exists (select 1 from public.cities c where c.launched_on is not null
+                    and c.launched_on + coalesce((private.config_value('waitlist.keep_days_after_launch') #>> '{}')::int, 90) < current_date)$q$),
+    ('venue_claims.contact', $q$update public.venue_claims set contact_enc = null, contact_hash = null
+        where channel = 'site' and contact_enc is not null and updated_at < now() - interval '12 months'$q$),
+    ('event_submissions.contact', $q$update public.event_submissions set contact_enc = null, contact_hash = null
+        where channel = 'site' and contact_enc is not null and updated_at < now() - interval '12 months'$q$),
+    ('takedown_requests.contact', $q$update public.takedown_requests set requester_contact_enc = null, contact_hash = null
+        where requester_contact_enc is not null and state in ('removed', 'corrected', 'rejected')
+          and updated_at < now() - interval '12 months'$q$),
     -- Events
     ('event_submissions.poster_path', $q$update public.event_submissions set poster_path = null
         where poster_path is not null and not consent_reuse_poster and decided_at < now() - interval '30 days'$q$),

@@ -120,8 +120,12 @@ const fair = [
   .tilly { background: var(--c-night); color: var(--c-paper); border-radius: 18px 18px 18px 4px; display: grid; gap: 8px; }
   .tilly-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 0.6875rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c-glow-300); }
   .spark { width: 10px; height: 10px; background: var(--c-glow-300); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
-  .result { display: flex; align-items: center; gap: 10px; background: rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 8px; }
-  .result > span:nth-child(2) { display: grid; flex: 1; min-width: 0; font-size: 0.875rem; }
+  .result { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 10px; background: rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 8px; }
+  .result > span:nth-child(2) { display: grid; min-width: 0; font-size: 0.875rem; }
+  @media (max-width: 480px) {
+    .result { grid-template-columns: 40px 1fr; }
+    .go { grid-column: 2; justify-self: start; }
+  }
   .result > span:nth-child(2) span { color: #C9BFE6; font-size: 0.8125rem; }
   .go { background: var(--c-glow); color: var(--c-ink); font-weight: 700; font-size: 0.75rem; padding: 7px 11px; border-radius: 999px; white-space: nowrap; }
 

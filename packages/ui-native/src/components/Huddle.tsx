@@ -5,6 +5,7 @@ import { tokens } from "../tokens/generated";
 import { fontFor, useTheme } from "../theme";
 import { shadow } from "../lib/util";
 import { Illustration } from "./Art";
+import { a11yText } from "../lib/a11yText";
 import { Card } from "./Cards";
 import { Icon, type IconName } from "./Icon";
 import { Text } from "./Text";
@@ -126,7 +127,7 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
         {...pan.panHandlers}
         accessible
         role="group"
-        aria-label={`${name}. ${meta}. ${reasons.map((r) => r.text).join(". ")}`}
+        aria-label={[name, a11yText(badge), meta, ...reasons.map((r) => r.text)].filter(Boolean).join(". ")}
         accessibilityActions={[{ name: "in", label: "In" }, { name: "maybe", label: "Maybe" }, { name: "pass", label: "Pass" }]}
         onAccessibilityAction={(e) => live.current.onVote?.(e.nativeEvent.actionName as Vote)}
         style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, transform: [{ translateX: x }, { rotate }] }]}

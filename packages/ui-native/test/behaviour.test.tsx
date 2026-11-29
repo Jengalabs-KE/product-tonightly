@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { Button, Chip, Countdown, ErrorState, EventCard, Freshness, PlaceCard, SourceLine, TrustLabel, trustText, HuddleVote, SegmentedControl, Sheet, TabBar, Toggle, clampRange, type Vote } from "../src/index";
+import { Button, SwipeCard, Chip, Countdown, ErrorState, EventCard, Freshness, PlaceCard, SourceLine, TrustLabel, trustText, HuddleVote, SegmentedControl, Sheet, TabBar, Toggle, clampRange, type Vote } from "../src/index";
 import { formatClock, formatCountdown, spokenCountdown } from "../src/lib/format";
 
 describe("format helpers", () => {
@@ -36,8 +36,8 @@ describe("components", () => {
       badges={<TrustLabel kind="unconfirmed" />} footer={<><Freshness stale>Checked 3 days ago</Freshness><SourceLine source="their Instagram" checked="1 day ago" /></>} />);
     const label = screen.getByRole("button", { name: /Kanzi Rooftop/ }).getAttribute("aria-label")!;
     expect(label).toContain("Unconfirmed");
-    expect(label).toContain("Checked 3 days ago, may be out of date");
-    expect(label).toContain("Found on their Instagram, checked 1 day ago");
+    // The footer (freshness, source) renders outside the pressable, so it is read on its own.
+    expect(screen.getByLabelText("Checked 3 days ago, may be out of date")).toBeTruthy();
   });
 
   it("an event card's label reads the freshness once and includes a countdown badge", () => {
@@ -55,6 +55,22 @@ describe("components", () => {
     const btn = screen.getByRole("button", { name: "Use M-Pesa" });
     expect(btn.closest("[role=alert]")).toBeNull();
     expect(screen.getByRole("alert").textContent).toContain("Card declined");
+  });
+
+  it("badges on a card that cannot be tapped are not hidden from screen readers", () => {
+    render(<PlaceCard name="Kanzi Rooftop" meta="Cocktails" art="rooftop" badges={<TrustLabel kind="unconfirmed" />} />);
+    expect(screen.getByText("Unconfirmed").closest("[aria-hidden=true]")).toBeNull();
+  });
+
+  it("a tappable place card does not repeat its footer in the label (the footer sits outside)", () => {
+    render(<PlaceCard name="Lantern House" meta="Grill" art="rooftop" onPress={() => undefined} footer={<Freshness>Checked 2h ago</Freshness>} />);
+    expect(screen.getByRole("button", { name: /Lantern House/ }).getAttribute("aria-label")).not.toContain("Checked 2h ago");
+    expect(screen.getByText("Checked 2h ago").closest("[role=button]")).toBeNull();
+  });
+
+  it("the swipe card speaks its badge", () => {
+    render(<SwipeCard name="Lantern House" meta="Grill" art="rooftop" reasons={[]} badge={<TrustLabel kind="found" />} />);
+    expect(screen.getByRole("group", { name: /Lantern House/ }).getAttribute("aria-label")).toContain("Found");
   });
 
   it("a trust label always leads with its kind", () => {

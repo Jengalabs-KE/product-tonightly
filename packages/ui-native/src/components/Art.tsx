@@ -19,8 +19,9 @@ export type IllustrationProps = {
 export function Illustration({ kind, variant = 0, label, style, topLeft, topRight }: IllustrationProps) {
   const uid = useSvgUid();
   return (
-    <View style={[{ overflow: "hidden", backgroundColor: "#2A2140" }, style]} {...a11y(label)}>
-      <View style={StyleSheet.absoluteFill} aria-hidden>
+    // Only the drawing is hidden (or labelled); the outer view stays plain so badges laid over it are read.
+    <View style={[{ overflow: "hidden", backgroundColor: "#2A2140" }, style]}>
+      <View style={StyleSheet.absoluteFill} {...a11y(label)}>
         <SvgXml xml={artSvg(uid, kind, variant)} width="100%" height="100%" />
       </View>
       {topLeft ? <View style={{ position: "absolute", left: 10, top: 10, flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{topLeft}</View> : null}

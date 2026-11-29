@@ -39,7 +39,7 @@ export function PlaceCard({ name, meta, art, artVariant, badges, why, footer, wi
   const c = useTheme().colors;
   return (
     <Card width={width}>
-      <Press onPress={onPress} label={[name, meta, why, a11yText(badges), a11yText(footer)].filter(Boolean).join(". ")}>
+      <Press onPress={onPress} label={[name, meta, why, a11yText(badges)].filter(Boolean).join(". ")}>
         <Illustration kind={art} variant={artVariant} style={{ height: 120 }} topLeft={badges} />
         <View style={{ paddingHorizontal: 13, paddingTop: 11, paddingBottom: 13 }}>
           <Text variant="label" truncate heading style={{ fontSize: 15 }}>{name}</Text>

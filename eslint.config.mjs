@@ -10,6 +10,7 @@ export default tseslint.config(
       "**/dist/**",
       "**/.next/**",
       "**/.expo/**",
+      "**/.astro/**",
       "**/public/maplibre/**",
       "**/web-build/**",
       "**/next-env.d.ts",

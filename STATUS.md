@@ -1,5 +1,117 @@
 # Status
 
+## 30 Nov 2026: B08 schema v1, row-level security, audit (done, on `oracle/tonightly-schema`)
+
+Waiting for the orchestrator's Fable review, then merge. Details for developers: `supabase/README.md`.
+
+### Done
+
+- **Schema v1 = `plan/02` as 14 new migrations** on top of B01's v0 (v0 extended in place, so the
+  Overture import and the web map keep working). 124 tables in `public` (plus daily analytics partitions) and `pseudo.pseudonym_keys`.
+  `supabase db reset` builds from zero.
+- **Safe by default.** Row-level security on every table; the app roles get no table or function
+  rights unless granted on purpose (Supabase's automatic grants are off for migrations). Signed-in
+  users write only their own profile, sensitive profile, saves and notification settings; the public
+  site key only inserts into its four forms. Everything else goes through the API.
+- **Who sees what** follows `plan/01` 6.2: members-only Plans, owner-only private needs and sensitive
+  profile (no staff access), own vote plus totals (`plan_vote_totals`), hidden pitcher
+  (`plan_pitches`), venue view of bookings (`venue_bookings`), payer and organiser for payments,
+  host and accepted guests for parties (never the address), staff roles for queues and logs.
+  Public profiles hide people who chose "hide from search" and web guests, except from people
+  they share a Plan or Crew with.
+- **History** twins for the eight **H** tables. **Audit tables** (`agent_actions`, `booking_events`,
+  `payment_events`, `audit_log`) are append-only and hash-chained; positions are handed out under a
+  lock; `private.verify_chain` finds gaps and edits; daily checkpoints for a copy outside the database.
+- **Data jobs:** purge by source (with per-field provenance and winning values, also reaching B02's
+  discovery store), review-text switch (read time, at once), retention sweep (every "kept for" rule,
+  each step isolated), account deletion (**within 14 days**, reg. 12 of the Data Protection (General)
+  Regulations 2021, per the legal review), data export, opt-out check.
+- **Payments (B23):** tables match `services/payments`; the two conditional claims it asked for:
+  `private.claim_payment_intent` (created → prompt_sent with the tap spent in one step) and
+  `private.claim_refund_send` (only one worker can claim a refund for sending). Plus payer pauses and
+  the transaction-reference vault.
+- **Folded in:** B05's site forms (waitlist and site claims, events and takedowns; contacts encrypted
+  on arrival with a Supabase Vault key; B05's spam limit), B02's discovery queue and history (same
+  names), B11's 88 area shapes (nine launch areas as drafts, 79 wards, CC BY 4.0 with attribution).
+- **Seeds and settings:** Nairobi, areas, 44 categories (the 10 plus Everyday, with subcategories),
+  53 tags (Respia 2020 vocabulary plus the research's cross-cutting tags), 39 `app_config` launch
+  values from `plan/03` (caps, booking timers, deposit limits, verification thresholds for Nairobi,
+  takedown clock, feature flags).
+- **Tests:** 7 pgTAP files, **1,403 checks, all pass** (`supabase test db`). The coverage test tries
+  every table and view as a signed-out visitor and as a signed-in stranger (insert, update, delete,
+  read) and pins the grant matrix; the rest test members, organisers, hosts, venue staff and each
+  staff role row by row. **Purge drill passes** on fixture data: the vendor's rows are gone
+  everywhere, shared places keep their other values, vendor-only listings are hidden, the map and
+  pages still load.
+- **Real data check:** `pnpm import:nairobi` loads 57,837 places on schema v1 (same counts as B01) in
+  about 90 s, re-run 63 s (was 25 s: the extra time is per-field provenance, 533,007 field values).
+- **Review:** Opus, three rounds. Round 1: 10 majors, 12 minors. Round 2: 4 majors. All fixed.
+  **Round 3 clean** (no blocker or major).
+
+### Running now
+
+- Local Supabase stack on `jenga-cloud` (127.0.0.1:54421 to 54424), on schema v1 with the Nairobi
+  places loaded. No preview servers.
+
+### For other workstreams (outside `supabase/`, so not changed here)
+
+1. **Ingest (`services/ingest`):** delete `tests/test_rls.py` (v0 rules; its own docstring says B08
+   replaces it): its 4 tests error on v1, the other 27 pass. In `load.py`, add
+   `set_config('tonightly.source', 'overture', true)` to the load transaction; without it, a place that
+   later gets a second outside ID (for example a Google place ID) refuses Overture updates.
+2. **`packages/core` types** still describe v0. Renames are listed in `supabase/README.md`
+   (for example `display_name` → `first_name`, votes `love`/`in`/`maybe`/`pass`).
+3. **B09 API:** use `private.use_approval` with the exact details to send, the payment claims, and
+   `tonightly.actor` when acting for a user. Account deletion: set `users.deleted_at`; the nightly
+   sweep completes it and returns Storage paths to delete.
+4. **B26 discovery go-live:** set `discovery_sources.source_ref` for every source; publish into
+   places, events and venue changes; re-merge items a purge sends back to `pending`.
+5. **B32/B35:** a daily job that copies `private.audit_checkpoint()` and `audit_anchors` outside the
+   database from go-live, keeping every copy. Until then the audit chain does not protect against
+   the database owner.
+6. **B25:** vector indexes on `places.embedding` and `events.embedding` once the embedding size is
+   chosen.
+
+### Assumptions (made without asking)
+
+1. Rows in `places` are publications, so new places default to `live` (raw finds wait in
+   `candidates`); events and deals default to `candidate`.
+2. A row's `id` in `users` is the auth ID. Phone numbers are encrypted by the API (`phone_enc`) with a
+   salted hash; the sensitive profile is protected by owner-only access and disk encryption, not
+   column encryption (the owner must be able to write it directly).
+3. Proof records outlive the account with a bare ID that links to nothing: consents, approvals,
+   payments, venue claims, data requests, agent actions and staff decisions.
+4. Data requests are due in 7 days by default; a deletion can never be due later than 14.
+5. Soft-deleted Takes and Crews are hard-deleted after 14 days. A purge removes every old version of
+   each touched listing, not only the purged source's values (simpler and safe for takedowns).
+6. Pausing a source clears its values from places at once but does not hide places (unpausing
+   restores them); a purge hides.
+7. Site contact details are encrypted with a key held in Supabase Vault and created by the first
+   migration in each environment.
+
+### Founder decisions waiting
+
+- **Vendor review text in Kenya** (`vendor_review_text`, `country:KE`): set **off** until you decide
+  (the data plan recommends on in closed beta, off at public launch).
+- **Waitlist retention:** plan/02 says 90 days after launch unless they joined (built); B05's privacy
+  page says 12 months. The page should match before launch.
+- **Takedown records:** plan/02 keeps them 7 years as proof (built); B05's page says 12 months. Built
+  as: the record stays 7 years, the requester's contact is deleted 12 months after closing.
+- **M-Pesa transaction codes for reversals** (B23 question 1): built as an encrypted vault kept 30
+  days; drop it if refunds go through the partner's own reference.
+- **Launch areas:** the nine shapes are B11's drafts; they need your check on the map (decision 17).
+
+### Next
+
+- Fable review of policies and audit design (orchestrator), then merge.
+- The handovers above.
+
+### Founder said
+
+- Nothing from Nilay directly in this run. Orchestrator notes during the run: account deletion within
+  14 days (legal review, reg. 12); payment intent and refund-send claims must be conditional updates.
+  Both are built and tested.
+
 ## 30 Nov 2026: B01 code skeleton and Nairobi places import (done, on `oracle/tonightly-skeleton`)
 
 ### Done

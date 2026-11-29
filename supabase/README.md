@@ -107,8 +107,10 @@ and test people live only inside the tests.
 - **The database owner can still switch triggers off and rewrite a chain with its head.** That is
   caught only from outside: the worker must copy `select * from private.audit_checkpoint()` daily to
   storage outside this database (warehouse or object storage, B32/B35), and a check runs
-  `private.chain_contains(table, seq, hash)` against each copied head. Until that job exists, the
-  chain is tamper-evident against everyone except the owner.
+  `private.chain_contains(table, seq, hash, taken_at)` against each copied head. The job must take its
+  first copy at go-live and keep every daily copy, and copy `audit_anchors` too: rows older than the
+  oldest kept copy are otherwise not protected from the owner. Until that job exists, the chain is
+  tamper-evident against everyone except the owner.
 - `consents`, `venue_changes` and `user_approvals` are append-only too (an approval may only be marked
   used, once, before it expires).
 
@@ -162,5 +164,8 @@ For `packages/core` and anyone reading v0 columns: `users.display_name` → `fir
   `areas.attribution` wherever shapes are drawn. Launch areas stay `draft` until the founder checks them.
 - B26 writes the discovery store (`discovery_*`) and publishes into places, events and venue changes;
   set `discovery_sources.source_ref` for every source so purges reach it.
+- Loaders that write `places` columns directly must name themselves:
+  `select set_config('tonightly.source', 'overture', true)` in the load transaction. Without it, a
+  place with more than one source refuses the change (its values could not be traced or purged).
 - B09: use `private.use_approval(...)` with the exact details about to be sent, and the two payment
   claims above; set `tonightly.actor` when acting for a user with the service key.

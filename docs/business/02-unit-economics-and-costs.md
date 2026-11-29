@@ -21,6 +21,7 @@ All [A]. These drive both cost (this file) and fees (file 03). Replace them with
 | Group plans made or joined | 0.6, average 4 people | 600 plans |
 | Table bookings through Tonightly | 0.15 | 150 |
 | Of which: WhatsApp to venue / AI phone call / link-out to a partner booking system (earns the booking affiliate fee) | 55% / 10% / 35% | 83 / 15 / 52 |
+| Note | AI calls and partner booking systems are V1 (from Jul 2027, `docs/product/14`); before then the 45% share goes to WhatsApp, "call it yourself" and the human desk. The mix above is the V1 mix. | |
 | Seated (not cancelled, not no-show) | 80% of bookings | 120 |
 | M-Pesa deposits | 0.05, average KES 2,500 | 50 |
 | Ticket buyers via link-out | 0.03, 2.5 tickets each, average KES 1,500 a ticket | 30 buyers |
@@ -40,7 +41,7 @@ All [A]. These drive both cost (this file) and fees (file 03). Replace them with
 | AI, stronger model (booking agent, hard extraction cases) | $2 per million input, $10 per million output | [S] same |
 | "Find me" live request, blended (70% from our database, 25% one web search, 5% deep search) | about $0.02 per request ($15–25 per 1,000) | [S/A] ask-anything finder research, section 6 (the researcher's own cost model) |
 | AI extraction of events | $1–4 per 1,000 events including a second-opinion pass; about $0.60 per 1,000 for the first pass alone | [S/A] always-fresh hub research, section 5 |
-| Instagram public-post collection via a scraping platform | about $1.50–2.30 per 1,000 results | [S] ask-anything finder research, section 3 (Apify listings) |
+| Instagram and Facebook public-post collection (logged out) via a third-party data vendor | about $1.50–2.30 per 1,000 results | [S] ask-anything finder research, section 3 (Apify listings) |
 | WhatsApp utility template, Kenya | about KES 0.6 per message (reported about KES 0.52 from 1 Oct 2026) | [S] Nation report, unverified, research 3; rounded up [A] |
 | WhatsApp marketing template, Kenya | about KES 3 ($0.0225) | [S] Kenyans.co.ke. **We send none without opt-in.** |
 | SMS, Kenya bulk | about KES 0.8 | [A] check provider quotes |
@@ -99,9 +100,9 @@ The hub is a fixed cost per city, not per user: the same venues, events, opening
 
 | Item | Value | Mark |
 | --- | --- | --- |
-| Human checking needed in Nairobi (events, venues, openings, hospitality offers, business events, takedowns, "this is wrong" reports) | about 31 hours a week at launch, rising to about 47 hours by month 6 | [S] hospitality research (researcher's estimate); events alone about 15–20 hours [S] hub research |
+| Human work needed in Nairobi | Venues, openings, hospitality offers, business events, source upkeep and partner outreach: about 31 hours a week at launch, about 47 by month 6 (of which outreach 8–15) [S, hospitality research estimate]. Events, takedowns and "this is wrong" reports: about 15–20 hours more [S, hub research estimate]. With overlap, plan for about 45 hours a week at launch and about 60 by month 6 | [S/A] |
 | Steady case | 2 verifiers (about 80 hours a week), who also share the Thu–Sat night booking desk | [A] |
-| Fun-project case | 1 verifier about 30 hours a week; founder covers the gap | [A] |
+| Fun-project case | 1 verifier about 30 hours a week; the founder covers the gap (about 15 hours a week at launch, about 30 by month 6) and outreach | [A] |
 | Pay per full-time verifier | KES 60,000 a month ($465) in 2027; KES 70,000 in 2028; KES 75,000 in 2029 | [A] |
 | Fun-project verifier | KES 45,000 a month | [A] |
 

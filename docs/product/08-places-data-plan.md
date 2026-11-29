@@ -10,6 +10,8 @@ The founder has decided to **bulk-fill places and Google reviews from a paid thi
 
 Our own line, which does not change: **we never build our own scraper that gets around Google's (or anyone's) bot protection**, and we never collect from logged-in or private pages.
 
+The whole data decision has three parts: (1) the paid vendor for Google Maps places and reviews (this file); (2) logged-out discovery of public pages, such as Instagram and Facebook business pages, event and ticket pages and venue websites (`16`); (3) lawful sources: Overture, OpenStreetMap, the Google Places API where used, venue claims, partner feeds and our own reviews. This is hard rule 1 in the repo's `CLAUDE.md`.
+
 ## The options side by side
 
 | | A. Lawful base | B. Vendor bulk fill (founder's choice) | C. Licensed partners |
@@ -128,11 +130,13 @@ Assumptions: Nairobi has about 10,000 relevant venues (to be measured); 100,000 
 | Discovery agents (`16`) | see `16` | see `16` | |
 | **Total, recommended setup** | **about $400 a month + $275 once** | **about $4,000 a month + $1,400 once** | Excludes discovery, messaging and AI chat |
 
-If vendor data is used and Google live is turned off (linking to Google Maps instead, which is free), the 10,000-user cost falls to about $150 a month. That is cheaper but loses live, attributed Google data and does not reduce the B risks.
+The business model (`docs/business/02`) uses different usage drivers (20 page opens per user, 2% of them tapping Google reviews, a $50 monthly cap at first), which gives about $100 a month at 10,000 users. Use the business figures for budgets; re-measure both drivers in the beta.
+
+If vendor data is used and Google live is turned off (linking to Google Maps instead, which is free), the 10,000-user cost falls to about $150 a month. That is cheaper but loses live, attributed Google data and does not reduce the B risks. It is option (b) in `15`, Q2, the MVP recommendation.
 
 ## Open points for the founder
 
 - Whether to run Google Places API (A) and vendor Google data (B) together, given the key-suspension risk (`15`, Q2).
 - Review text on or off in Kenya at public launch (`15`, Q3).
 - Lawyer review of Google terms, copyright in review text, ODbL mixing and the Kenya DPA before public launch.
-- The repo rules file (hard rule 1, "No Google review scraping") was written before this decision. It still matches what we build (we do not scrape), but its wording on stored Google data should be updated by the founder to reflect option B.
+- Done: hard rule 1 in the repo rules file now records this decision (vendor at the founder's risk, logged-out public pages, lawful sources, no bypass scrapers, 24-hour takedowns).

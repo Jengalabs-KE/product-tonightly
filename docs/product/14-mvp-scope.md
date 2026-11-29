@@ -60,18 +60,18 @@ Venue AI agent, promoted placement, story reels, venue stories, own ticketing, s
 
 | Step | What |
 | --- | --- |
-| Weeks −8 to −4 | Load Overture, OSM and vendor data; hand-verify the top 500 venues; fieldwork list of top 150 venues and 50 promoters and their channels; sign 20–30 partner hotels; set up the recurring-events table and business sources. |
-| Weeks −4 to 0 | Closed beta with about 300 testers (friend groups, a few offices); 20 venues on WhatsApp booking pilot; human queue running daily. |
-| Launch | Public launch in Nairobi before a big weekend (for example the start of the December holidays or Nairobi Restaurant Week), with creators' lists and "You're on Tonightly, claim it free" messages to every listed venue. |
+| Weeks −8 to −4 | Load Overture, OSM and vendor data; verify the top venues (300 by week −4, 500 by about 3 weeks after launch, `docs/business/04` week 12); fieldwork list of top 150 venues and 50 promoters and their channels; sign 20–30 partner hotels; set up the recurring-events table and business sources. |
+| Weeks −4 to 0 | Closed beta with about 300 testers (friend groups, a few offices); 60 to 100 venues on WhatsApp booking; human queue running daily. |
+| Launch | Public launch in Nairobi on the weekend of Fri 2 Apr 2027 (Easter; `docs/business/04`, week 9), with creators' lists, a launch party and "You're on Tonightly, claim it free" messages to every listed venue. The weeks above map to Feb–Mar 2027 in the business playbook. |
 
 ## Assumptions to test
 
 | # | Assumption | How we test it | Pass mark |
 | --- | --- | --- | --- |
 | H1 | Groups will make plans in an app if the invite works in WhatsApp without install | Beta: plans created, invite open rate, web guest participation | 60% invites opened, 70% plans lock |
-| H2 | Our hub can be "complete and fresh" at a cost we can carry | Weekly hand sample of tonight's true list; cost and human hours per week | 90% coverage; under 35 human hours a week |
+| H2 | Our hub can be "complete and fresh" at a cost we can carry | Weekly hand sample of tonight's true list; cost and human hours per week | 90% coverage; human hours within the plan (about 45 a week at launch, `16`) |
 | H3 | People will use the Ask bar and it answers well | Answer rate, repeat use | 60% answer rate; 30% of weekly users ask weekly |
-| H4 | Venues reply to structured WhatsApp booking requests quickly | 20-venue pilot | 75% confirmed, median reply under 15 min |
+| H4 | Venues reply to structured WhatsApp booking requests quickly | Beta venues (60 or more) | 75% confirmed, median reply under 15 min |
 | H5 | The fairness rules make groups happier than WhatsApp threads | Post-plan survey and group ratings | 80% say "easier than usual" |
 | H6 | Voice-note reviews lift review rates | Review rate with and without voice | 2× text-only rate |
 | H7 | Vendor data plus Overture/OSM covers Nairobi well enough | Spot-check 200 random venues | 90% exist and are correct |
@@ -79,4 +79,4 @@ Venue AI agent, promoted placement, story reels, venue stories, own ticketing, s
 | H9 | Venues will pay for the full dashboard | V1 pricing test with 20 venues | 10 say yes at the test price |
 | H10 | Partner hotels and the business feed bring a second audience | Use by persona | 15% of weekly users open Business or Hospitality feeds |
 | H11 | Discovery risk stays manageable | Blocks, letters, takedowns per month | No unresolved legal notice; takedowns all within 24 h |
-| H12 | AI and data costs stay small per user | Cost dashboard | Under US$0.30 per monthly active user |
+| H12 | AI and data costs stay small per user | Cost dashboard | Under KES 25 (about US$0.19) per monthly active user all in; planning figure KES 18 (`docs/business/02`) |

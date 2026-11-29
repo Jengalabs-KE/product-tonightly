@@ -20,7 +20,7 @@ Principles behind every tier:
 | Tonight hub, map, events, openings, hospitality, business events | Yes | Yes | Yes |
 | Group plans, voting, swipe | Yes, unlimited | Yes | Yes, plus up to 10 members get Plus perks inside the organiser's plans |
 | AI concierge turns from our database | Up to 40 a month (soft cap) | Up to 200 | Up to 400, shared across the crew's plans |
-| Live "find me anything" searches | 10 a month | 60 a month | 120 a month |
+| Live "find me anything" searches (finder levels 2 and 3, `docs/product/17`) | 10 a month | 60 a month | 120 a month |
 | Bookings by WhatsApp, deposits, bill split | Yes | Yes | Yes |
 | Priority booking (our booking desk and AI try your request first on busy nights) | No | Yes | Yes |
 | Early access to event tickets and venue launch nights (where partners offer it) | No | Yes | Yes |
@@ -79,7 +79,9 @@ For promoters, party hosts, expo and conference organisers, networking groups.
 | Exhibitor and speaker pages; agenda; "who's going from my network" | No | No | Yes | No |
 | Group ticket and team-outing links | No | No | Yes | Yes |
 | Insights (views, saves, clicks to tickets) | Basic | Yes | Yes | Yes |
-| Starts | Launch | Month 5 | Month 5 | 2028 |
+| Starts | Launch | Month 5 (see OD-1) | Month 5 (see OD-1) | 2028 |
+
+Featured events are promoted placement. The product docs phase promoted placement in V2 (Dec 2027); this plan starts it in month 5. Open decision OD-1 (`docs/REVIEW-2026-11-29.md`).
 
 **Reasoning.**
 - Business events are the easiest items to verify and the best business-to-business revenue: organisers have budgets and want attendees [S, hospitality research].

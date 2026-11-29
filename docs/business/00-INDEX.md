@@ -51,5 +51,5 @@ The old plan (`knowledge/respia-2020/B-business-record.md`) had these problems. 
 
 ## Founder decisions recorded here (29 Nov 2026)
 
-- The hub is filled by AI agents reading Google, Instagram, event pages and ticket sites, plus a paid Google Maps data vendor. The founder accepts the scraping risk himself. This goes against hard rule 1 in the repo rules file; the risk and the limits we put on it are in file 01, section 12.
+- The hub is filled from three kinds of source: (1) a paid third-party data vendor (Apify-type) for Google Maps places, ratings and reviews, bought at the founder's own risk; (2) logged-out reading of public pages (Instagram and Facebook business pages, event pages, ticket sites, venue websites); (3) lawful sources (Overture Maps, OpenStreetMap, venue claims, partner feeds, our own reviews). We never build a scraper that gets around bot protection, captchas, logins or rate limits, and never collect logged in. This matches hard rule 1 in the repo rules file (`CLAUDE.md`) and `docs/product/08-places-data-plan.md`; the risks and limits are in file 01, section 12.
 - No venue app at launch: venues are booked by WhatsApp and get a light web page to claim listings. The paid venue dashboard comes in V1 (July 2027) and V2 (December 2027).

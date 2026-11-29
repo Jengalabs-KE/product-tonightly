@@ -15,7 +15,7 @@ The core of Tonightly. This builds on the Respia 2020 group spec (`App_Specs_` i
 | Organiser | Whoever starts the plan | Set occasion, time window, deadline, area; confirm the time; lock early; pick in a tie (only if the tie-break rules cannot); hand over the organiser role. |
 | Member | Anyone who joined | Answer availability, set private budget, suggest within the limit, vote, say "can't make it", chat. |
 | Web guest | Joined by link, no app | Same as member, in the browser. Identified by first name and phone number (one-time code) so the plan can send reminders. |
-| Concierge | Tonightly AI | Add up to 3 picks, summarise, answer questions, run the booking after the lock. Never votes. |
+| Concierge | Tilly, the AI concierge (`07`) | Add up to 3 picks, summarise, answer questions, run the booking after the lock. Never votes. |
 
 The organiser has **no extra vote weight**.
 
@@ -60,7 +60,7 @@ Nobody sees anyone else's private settings. The group only sees the effect: "Som
 
 ### Step 6. Vote or swipe (D11, D12)
 - Voting runs in parallel with suggesting, as in 2020.
-- For each place: **Love** (max one per member per plan), **Yes**, **Fine by me**, **No**.
+- For each place: **Love** (max one per member per plan), **Yes**, **Fine by me**, **No**. In the app the vote is the **Huddle** and the labels follow `brand/BRAND.md` (In, Maybe, Pass; see `03`, names in the app).
 - **Swipe mode:** cards one by one: right Yes, left No, up Love, tap Fine. New suggestions appear at the end of the stack.
 - Each card shows: photo, name, type, price per head, travel time for *you*, rating by source, tags, booking method, and why it is here (if a concierge pick).
 - Live results show totals only ("4 yes, 1 fine, 0 no"), not names, unless open voting is on.

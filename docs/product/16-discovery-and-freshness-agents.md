@@ -6,7 +6,7 @@ Inputs: `knowledge/research/2026-11-29-always-fresh-hub-research.md`, `knowledge
 
 ## Founder decision and our line
 
-- The founder has decided that discovery agents will read public sources, including Google Maps data (bought from a vendor, `08`), Instagram, Facebook events, venue websites, event pages and ticketing sites. **He accepts the scraping risk himself.** The risks are listed plainly below and in `12`.
+- The founder has decided that discovery agents will use Google Maps data bought from a paid third-party vendor (`08`) and read public pages logged out: Instagram and Facebook business pages and events (through a vendor), venue websites, event pages and ticketing sites, alongside lawful sources (submissions, official APIs, open data). **He accepts the risk of the vendor data and of logged-out collection himself.** The risks are listed plainly below and in `12`.
 - Our line, which does not move:
   - We never log in (with a real, fake or "burner" account) to collect data.
   - We never get around captchas, login walls, rate limits or IP blocks, and never buy "unblocker" proxy services.
@@ -19,8 +19,6 @@ Inputs: `knowledge/research/2026-11-29-always-fresh-hub-research.md`, `knowledge
 
 The whole app uses one taxonomy (also in `03`, section P). Discovery agents tag every item with a category and sub-categories.
 
-| Category | Examples | Launch |
-| --- | --- | --- |
 | # | Category | Examples | Launch |
 | --- | --- | --- | --- |
 | 1 | Food | Restaurants, cafés, street food, new openings, pop-ups, new menus, chef moves | MVP |
@@ -161,7 +159,7 @@ confidence = 0.30 × source_reliability
 | Confidence | What happens |
 | --- | --- |
 | 0.90 and above | **Auto-publish**, marked with its source. Spot-checked: humans review a random 5% sample daily. |
-| 0.60 to 0.90 | **Human check** in the queue (O15). Target time: within 2 hours from 9am to 11pm for events in the next 48 hours; same day otherwise. |
+| 0.60 to 0.90 | **Human check** in the queue (O15). Target time: within 2 hours during verifier shifts (a daily day shift plus Thu–Sat evenings, `docs/business/01`, section 9) for events in the next 48 hours; same day otherwise. Wider cover is open decision OD-3. |
 | Below 0.60 | Held; dropped after 7 days unless a second source raises it. |
 
 Always human, whatever the score:
@@ -176,7 +174,7 @@ Always human, whatever the score:
 
 ### The human team
 - Tools: side-by-side view of the source and the extracted fields, one-tap approve, edit, merge or reject, and "message the organiser" to confirm.
-- Workload estimate (research): about **31 hours a week at launch**, rising to about **47 hours by month 6**, across events, new venues and closures, partner hotel offers, business events, source upkeep, partner outreach and quality sweeps. That is about one full-time curator plus part-time sales, or two part-timers.
+- Workload estimate (research): about **31 hours a week at launch**, rising to about **47 by month 6**, for new venues and closures, partner hotel offers, business events, source upkeep, partner outreach (8–15 of those hours) and quality sweeps (venues research); plus about **15–20 hours** for the events queue, takedowns and reports (hub research). With overlap, plan for about **45 hours a week at launch and 60 by month 6**: two verifiers (steady case) or one verifier plus the founder (fun-project case).
 - Each reviewer's decisions train the source reliability numbers.
 
 ## Cancelled, moved and sold out
@@ -213,7 +211,7 @@ On cancel: hide from feeds, keep the page with "Cancelled" for 7 days, tell peop
 | Google Maps venue refresh (S7) | about $15 | See `08` |
 | Page fetching and search | $20–50 | Firecrawl or Jina plus a search API |
 | Hosting, queues, storage | $20–50 | |
-| Human verification and outreach | about 31 hours a week at launch, 47 by month 6 | The largest cost; set in the business plan |
+| Human verification and outreach | about 45 hours a week at launch, 60 by month 6 (see above) | The largest cost; set in the business plan |
 
 ## Risks, stated plainly
 

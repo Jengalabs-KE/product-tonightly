@@ -52,8 +52,8 @@ Users can upload or forward a poster (app or WhatsApp). A vision model reads it 
 | Limit | Free user | Notes |
 | --- | --- | --- |
 | Requests per day | 20 | Then "come back tomorrow, or browse the feeds" |
-| Live web (level 2) per day | 5 | Most requests stay at level 1 once the hub is full |
-| Deep search (level 3) per day | 0 at MVP; 2 in V1 (signed in, phone verified) | Candidate for a paid "Plus" or credits later |
+| Live searches (levels 2 and 3) per month | 10 (Plus 60, Crew 120, from 2028; `docs/business/06`) | At most 5 a day. When the allowance is used, the finder answers from our database and says so. Most requests stay at level 1 once the hub is full |
+| Deep search (level 3) per day | 0 at MVP; up to 2 in V1 (signed in, phone verified), inside the monthly allowance | |
 | Pages fetched per request | 4 | |
 | Wall-clock limit per request | 15 s (level 2), 90 s (level 3) | |
 

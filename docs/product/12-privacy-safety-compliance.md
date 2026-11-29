@@ -63,7 +63,7 @@ Before launching in the EU or UK: lawful basis per purpose, a DPO, records, DPIA
 
 ## 3. Scraping, vendor data and platform terms (founder's risk)
 
-The founder has decided to use vendor-sourced Google Maps data and public social sources and **accepts the risk himself**. Stated plainly:
+The founder has decided to buy Google Maps data from a paid third-party vendor and to read public social pages logged out, alongside lawful sources, and **accepts the risk himself**. We never build our own scraper that bypasses bot protection and never collect logged in (`08`, `16`). Stated plainly:
 
 | Risk | Summary | Our limits |
 | --- | --- | --- |

@@ -6,7 +6,7 @@ Date: 29 Nov 2026. Draft for the founder's review. Feature IDs (A1, D12, O9...) 
 | --- | --- |
 | `01-vision-and-goals.md` | The two promises (always fresh, finds anything), the problem, who it is for, winning, principles, the data flywheel, what changed since Respia 2020 and why now. |
 | `02-users-and-jobs.md` | Personas (Nairobi first), jobs to be done and key scenarios. |
-| `03-feature-catalogue.md` | Every feature by area with origin (Respia 2020, research, new), priority (MVP, V1, V2, Later) and AI involvement, plus the 10-category taxonomy. |
+| `03-feature-catalogue.md` | Every feature by area with origin (Respia 2020, research, new), priority (MVP, V1, V2, Later) and AI involvement, plus the 10-category taxonomy, the names used in the app (from `brand/`) and user tiers (section R). |
 | `04-group-decision.md` | Full group flow from invite to booking, fairness rules, the scoring formula and tie-breaks. |
 | `05-feeds-and-ranking.md` | Every feed, ranking inputs and weights, preference bubbles, cold start and anti-gaming. |
 | `06-reviews-and-trust.md` | Review types, verification (booking, location, M-Pesa receipt), fake-review defence, reactions, comments, moderation, venue replies, badges. |

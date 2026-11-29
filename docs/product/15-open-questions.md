@@ -18,7 +18,7 @@ Each question has options and a recommendation. Decisions already made on 29 Nov
 - **Recommendation: (c).** Ratings and counts give most of the value; review text carries the copyright and takedown risk. Our own reviews replace it over 12 months.
 
 ### Q4. How much human checking to pay for at launch
-- Options: (a) one full-time curator plus part-time sales (about 31 hours a week of checking and outreach at launch, rising to about 47 by month 6); (b) founder and one part-timer; (c) auto-publish more (threshold 0.8) and check less.
+- Options: (a) two verifiers, or one full-time curator plus part-time sales (about 45 hours a week of checking and outreach at launch, rising to about 60 by month 6, `16`); (b) founder and one part-timer; (c) auto-publish more (threshold 0.8) and check less.
 - **Recommendation: (a).** Wrong listings kill the "always fresh" promise faster than missing ones. Keep the 0.9 auto-publish threshold for the first 3 months.
 
 ### Q5. Launch scope beyond food, drinks, nightlife and events
@@ -29,7 +29,7 @@ Each question has options and a recommendation. Decisions already made on 29 Nov
 
 ### Q6. Venue pricing for the V1 dashboard
 - Options: KES 1,500 / 2,500 / 5,000 a month for Pro; or a per-booking fee only; or free until 6 months of bookings.
-- **Recommendation:** test KES 2,500 Pro with 20 venues in month 3, alongside a KES 50 fee per confirmed group booking with deposit. Final pricing in `docs/business/`.
+- **Recommendation (aligned with `docs/business/06`):** Pro at KES 2,500 a month, a KES 100 fee per seated booking on the free plan, 3% on deposits; ask the first 50 WhatsApp-booking venues in Jun 2027 and offer Pro at the founding price in Jul 2027 (V1). Final pricing in `docs/business/`.
 
 ### Q7. Instagram-only events: automated or human-assisted?
 - Options: (a) scheduled logged-out vendor collection of 300–500 curated accounts (founder's risk); (b) human team reads public posts and types facts with a credit link; (c) only consented sources (claimed accounts, Business Discovery API, forwarded posters).
@@ -67,19 +67,18 @@ Each question has options and a recommendation. Decisions already made on 29 Nov
 ### Q16. Concierge picks in group plans
 - **Recommendation:** on by default, up to 3, organiser can turn off. Watch the win rate; if it goes above 50%, reduce to 2 so members keep suggesting.
 
-### Q17. Repo rule on Google data
-- Hard rule 1 in the repo's rules file ("No Google review scraping") predates the vendor decision. We still do not scrape ourselves, but storing vendor-sourced Google data conflicts with the rule's wording ("store only what each licence allows").
-- **Recommendation:** the founder updates that rule to record the vendor decision and its limits (`08`), so future sessions follow it.
+### Q17. Repo rule on Google data (resolved 29 Nov 2026)
+- Hard rule 1 in the repo's rules file now records the vendor decision and its limits (`08`): paid vendor at the founder's risk, logged-out public pages, lawful sources, no bypass scrapers, no logged-in collection, 24-hour takedowns. Nothing left to decide.
 
 ### Q18. First partner conversations
 - **Recommendation:** EatOut (partner or acquirer; Eat App reservations), Quicket (Ticketmaster-owned, new in Kenya), Bolt (ride home; already works with Mookh), and 20–30 hotels. Start in month one.
 
 ### Q19. Second city
-- **Recommendation:** decide at month 6 based on retention in Nairobi; Mombasa (tourism, hotels) or Kampala (similar nightlife, Quicket present) are the candidates.
+- **Recommendation:** decide at the month-10 gate (Oct 2027, `docs/business/01`, section 11) based on retention in Nairobi; the business plan prepares Mombasa (tourism, hotels) for Dec 2027; Kampala (similar nightlife, Quicket present) is the alternative.
 
-### Q20. Plus subscription for users
-- Options: none; "Plus" with more deep searches, priority booking help, no limits.
-- **Recommendation:** none at launch; test a small Plus at month 6 if deep search costs are high.
+### Q20. Paid user tiers
+- The business plan (`docs/business/06`) sets Free, Plus (KES 299 a month) and Crew (KES 799 a month) from 2028, with a priced waitlist test in early 2028. Free users get 40 concierge turns and 10 live finder searches a month; Plus and Crew get more, plus priority booking and crew perks (`03`, section R).
+- **Recommendation:** none at launch, as planned; open decision OD-4: rename the "Crew" tier, because "crew" is the brand word for any friend group (`brand/BRAND.md`).
 
 ## Decisions already made (29 Nov 2026)
 
@@ -88,7 +87,7 @@ Each question has options and a recommendation. Decisions already made on 29 Nov
 | D-A | Name: Tonightly (working name; trademark and domain checks owed). |
 | D-B | Two core promises: always-fresh hub and ask-anything finder (`01`, `16`, `17`). |
 | D-C | Bulk-fill places and Google reviews from a paid third-party vendor, at the founder's own risk, swappable, with review text switchable per market; lawful base alongside (`08`). Apify first (about $75 for 10,000 venues with 20 reviews each; about $15 a month refresh). |
-| D-D | Discovery agents read public sources including Google Maps data, Instagram, Facebook events, venue sites, event pages and ticketing sites; the founder accepts the scraping risk; we never build our own scraper that bypasses bot protection, never log in, never read private groups (`16`). |
+| D-D | Discovery agents use Google Maps data only through the paid vendor (D-C), read Instagram and Facebook public pages logged out (through a vendor), and read venue sites, event pages and ticketing sites politely (robots.txt respected); the founder accepts the risk; we never build our own scraper that bypasses bot protection, never log in, never read private groups (`16`). |
 | D-E | No ticket selling at first; link out, with affiliate links where available. |
 | D-F | MVP has no venue app: WhatsApp booking replies plus a light venue page; the full dashboard is V1/V2 and is the paid subscription (`10`). |
 | D-G | Discovery and finder cover food, drinks, nightlife, events, hospitality, business, family, culture, wellness and getaways; a whole-app taxonomy (`03`, section P). |

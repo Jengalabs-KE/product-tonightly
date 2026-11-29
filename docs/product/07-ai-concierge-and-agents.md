@@ -1,6 +1,6 @@
 # 07. AI concierge and agents
 
-The AI layer is called **the concierge** (or "Tonightly AI") in the product. Behind it are several agents with narrow jobs, shared tools and one set of rules. The language model provider is chosen in the build plan (`plan/`); nothing here depends on one provider.
+The AI layer is called **the concierge** in these docs; in the app its name is **Tilly** (`brand/BRAND.md`). Behind it are several agents with narrow jobs, shared tools and one set of rules. The language model provider is chosen in the build plan (`plan/`); nothing here depends on one provider.
 
 ## Rules for every agent
 
@@ -42,7 +42,7 @@ The AI layer is called **the concierge** (or "Tonightly AI") in the product. Beh
 - **Does alone:** answers, suggests, starts a draft plan, drafts invites.
 - **Needs yes:** booking, paying, sending to a venue.
 - **Failure handling:** if it cannot find a good answer, it says so, offers the closest options and "I'll keep looking and message you" (O13, V1).
-- **Cost guardrails:** see the finder depth levels in `17`. Daily limit per user of 30 chat turns using the large model; then a smaller model.
+- **Cost guardrails:** see the finder depth levels in `17`. Monthly allowance of concierge turns by tier (`docs/business/06`): Free 40 (soft cap), Plus 200, Crew 400 (paid tiers from 2028). Within that, at most 30 large-model turns a day; then a smaller model.
 - **Tone:** short, warm, local. Understands English, Swahili and Sheng; answers in the user's language.
 
 ## 2. Group concierge (I2)
@@ -76,7 +76,7 @@ Routes, tried in order of reliability for the venue (from the place's booking me
 | Waitlist (V1) | Walk-in venues using our waitlist (K5) | Join the list for the party size; show quoted wait; message 5–10 min before ready. | If the wait goes past the window, offer other places. |
 | Walk-in guidance (MVP) | No booking at all | "No booking needed; usually 10–20 min wait on Fridays." | n/a |
 | Tickets (MVP) | Events | Link to the original ticket page (affiliate link where available). V1: group purchase. | If sold out: show the waitlist or resale on the official site, or similar events. |
-| Human concierge (MVP) | Groups over 15, corporate, stuck bookings | Ops team handles it with the same tools. | Target reply 15 min, 10am–11pm. |
+| Human concierge (MVP) | Groups over 15, corporate, stuck bookings | Ops team handles it with the same tools. | Target reply 15 min during desk hours (Thu–Sat 5pm–midnight in year one, `docs/business/01`, section 9); outside them, the next shift, and the user is told when to expect a reply. Wider cover: open decision OD-3. |
 
 - **WhatsApp rules:** the booking agent messages only venues that have **opted in** (through the claim flow on the light venue page, or a recorded yes by phone or email). For venues that have not opted in, the user gets a "Message the venue" deep link (wa.me) that opens their own WhatsApp with the request pre-written; no API, no cost, no policy risk. The first message to an opted-in venue uses an approved template. We stop at once if a venue says stop.
 - **Confirmation:** a booking counts as confirmed only on a clear "yes" from the venue (or partner API success). The agent reads the reply; when unsure (confidence below 0.9), it asks the venue to confirm in one word, or passes to a human.
@@ -145,7 +145,8 @@ Flags spam, hate, threats, personal data and fake-review patterns for a human. M
 | --- | --- |
 | AI spend per monthly active user | Target under US$0.15 a month on average (see `08` and the business plan for totals) |
 | Chat turns on the large model per user per day | 30, then a smaller model |
-| Finder deep searches per user per day | See `17` (3 free deep searches a day) |
+| Finder live and deep searches per user | See `17` (10 live searches a month on Free; deep search none at MVP, up to 2 a day from V1 inside the monthly allowance) |
+| Concierge turns per user per month | Free 40 (soft cap), Plus 200, Crew 400 (`docs/business/06`) |
 | WhatsApp messages per booking | 6 |
 | Voice calls per booking | 2, max 4 minutes each |
 | Booking attempts per plan before a human | 3 |

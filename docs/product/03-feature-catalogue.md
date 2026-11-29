@@ -12,6 +12,22 @@ Every feature, grouped by area. Feature IDs (A1, D12...) are used in every other
 
 **AI key:** None, Light (classification, extraction, ranking signals), Core (the feature is the AI).
 
+**Names in the app** (from `brand/BRAND.md`; these docs use the plain words on the left):
+
+| In these docs | In the app |
+| --- | --- |
+| Group of friends | Crew |
+| Group plan | Plan |
+| Suggest a place; suggestion limit (D8) | Pitch; pitch limit |
+| Vote and swipe (D11, D12) | Huddle. Yes shows as **In**, Fine by me as **Maybe**, No as **Pass**. Love has no brand name yet (open decision OD-2). |
+| Decided screen (D16) | It's on |
+| Concierge; "Tonightly pick" | **Tilly**; "Tilly's pick" |
+| Friends feed (H1) | Seen |
+| Review | Take |
+| Badges (A12, H12) | Stamps |
+| Split the bill (E6) | Square up |
+| Home tab | Tonight |
+
 ## A. Account, onboarding and profile
 
 | ID | Feature | What it does | Origin | Priority | AI |
@@ -259,7 +275,7 @@ MVP has no venue app: a light venue page (K0) plus WhatsApp replies. The full da
 | --- | --- | --- | --- | --- | --- |
 | N1 | iOS and Android apps | One shared code base. | R20 (iOS/Android) | MVP | None |
 | N2 | Web app | Full app on the web; the no-install link (D3) is part of it. | R20 Features doc; go-to-market | MVP | None |
-| N3 | WhatsApp bot | Start a plan, vote and get reminders inside WhatsApp. | RS-26 | V1 | Core |
+| N3 | Fuller WhatsApp flows | Beyond the MVP narrow service (O10): vote with list messages inside WhatsApp, edit a plan, check in on the night. Same narrow-service rules (no open assistant). | RS-26 | V1 | Core |
 | N4 | Venue web portal | The venue side runs on the web, works on a phone. | New | MVP | None |
 | N5 | Corporate accounts | Company billing, invoices, team plans. | RS-29 | V2 | None |
 | N6 | Multi-city and currency | City, currency, language, payment and booking routes are settings, not code. | Founder brief (worldwide) | MVP (built in), Later (more cities) | None |
@@ -335,6 +351,16 @@ Cross-cutting tags: new, free, outdoor, budget band, group size, dress code, alc
 | Q9 | Crew birthday reminder | Reminds the crew 10 days before a member's birthday (if shared) and offers a party plan. | Founder decision 29 Nov | V1 | None |
 | Q10 | Notification limits | Max 1 push a day and 5 a week per user, quiet hours, per-type switches. | New | MVP | None |
 
+## R. User tiers (prices and full inclusions in `docs/business/06-tiers-and-pricing.md`)
+
+The core app stays free: hub, finder, plans, voting, booking, bill split and reviews. Paid tiers add convenience, never trust (no tier changes ratings, review order or the group pick).
+
+| ID | Feature | What it does | Origin | Priority | AI |
+| --- | --- | --- | --- | --- | --- |
+| R1 | Free allowances | Monthly allowances with a visible counter: 40 concierge turns (soft cap) and 10 live finder searches; past them, answers come from our database. | Business plan 06; `17` | MVP | None |
+| R2 | Plus | More concierge turns (200) and live searches (60) a month, priority booking on busy nights, early access to tickets where partners offer it, fewer promoted cards. | Business plan 06 | Later (2028) | None |
+| R3 | Crew tier (name under review, OD-4) | For the organiser: Plus perks for up to 10 members inside their plans, partner venues' crew offers, shared 400 turns and 120 live searches. | Business plan 06 | Later (2028) | None |
+
 ## Count
 
-216 features. 152 start in MVP (19 of them only in a basic form, finished later), 47 start in V1, 12 in V2, 4 Later, 1 Dropped. That MVP list is the long list; `14-mvp-scope.md` cuts it to what a small team can ship well in the first Nairobi release.
+219 features. 153 start in MVP (19 of them only in a basic form, finished later), 47 start in V1, 12 in V2, 6 Later, 1 Dropped. That MVP list is the long list; `14-mvp-scope.md` cuts it to what a small team can ship well in the first Nairobi release.

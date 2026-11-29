@@ -101,7 +101,7 @@ A new user is **activated** when, within 7 days, they do any two of: join or sta
 
 ## Unit economics to watch
 
-AI and data spend per monthly active user (target under US$0.30 all in), WhatsApp cost per plan, Google and vendor data cost per month, human verification hours per 1,000 listings, revenue per paid venue, affiliate revenue per 1,000 click-outs.
+User cost per monthly active user (planning figure KES 18, about US$0.14, all in; cut features if it stays above KES 25 for two months, `docs/business/02`), WhatsApp cost per plan, Google and vendor data cost per month, human verification hours per 1,000 listings, revenue per paid venue, affiliate revenue per 1,000 click-outs.
 
 ## Guardrail metrics (must not get worse)
 

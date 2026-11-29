@@ -12,7 +12,7 @@ All sources, schedules and checks are in `16-discovery-and-freshness-agents.md`.
 
 | Source | Notes |
 | --- | --- |
-| Discovery agents | Ticketing pages, venue sites, structured event markup, curated Instagram and Facebook accounts (founder's risk), Luma iCal, newsletters, press. |
+| Discovery agents | Ticketing pages, venue sites, structured event markup, curated Instagram and Facebook public pages read logged out through a vendor (founder's risk), Luma iCal, newsletters, press. |
 | Promoter and venue submissions (J2) | A "Submit an event" form on web and in the app: upload a poster or paste a link; AI fills the fields; the promoter checks and submits; human approval for new promoters. |
 | Forwarded posters | Anyone can forward a poster to the Tonightly WhatsApp number or upload it in the app (O16). |
 | Partnerships | Feeds or tracked links with Quicket, Mookh, Ticketsasa, Hustlesasa, EatOut (Nairobi Restaurant Week), the tourism board, festival organisers. Pursued from month one. |

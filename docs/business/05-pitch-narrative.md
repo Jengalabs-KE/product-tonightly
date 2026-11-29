@@ -24,19 +24,19 @@ Two things changed. AI agents can now read a flyer, an event page or a ticket li
 
 ### Slide 4. Product
 
-Open the app: tonight's feed and map, every item marked "checked today". Start a plan, share a WhatsApp link, friends vote or swipe without installing anything. The concierge books the table by WhatsApp or links you to the ticket or hotel page. On the night: reminders, an M-Pesa deposit if needed, a bill split where each friend pays their share by STK Push, a ride home, and next day a one-tap review that shows up for your friends. Venues need no app at launch: they get clean WhatsApp bookings and a free page to claim their listing.
+Open the app: tonight's feed and map, every item marked "checked today". Or ask for anything ("Afrobeats party Saturday under 1,500") and the finder searches our hub, then the live web and social pages. Start a plan, share a WhatsApp link, friends vote or swipe without installing anything. The concierge books the table by WhatsApp or links you to the ticket or hotel page. On the night: reminders, a bill split (at launch a calculator; from V1 each friend pays their share by STK Push, and M-Pesa deposits), a ride home, and next day a one-tap review that shows up for your friends. Venues need no app at launch: they get clean WhatsApp bookings and a free page to claim their listing.
 
 **Key number:** "1 link, whole group, 0 installs needed to vote".
 
 ### Slide 5. How the AI works
 
-Three kinds of agent. **Finders** run every day: they read Google place data, public Instagram posts, event pages, ticket sites, hotel offer pages and expo sites, and write each item with a source, a confidence score and a "last checked" time. **Checkers**: AI checks dates, prices and links; a small human team checks anything new, unclear or popular (about 31 hours a week at launch in Nairobi, rising to 47 [S, hospitality research estimate]). **Concierge**: answers from our own database first (about 40 times cheaper than a live web search [C, file 02]), proposes three options that fit the whole group's budget, area and diet, then books by WhatsApp message to the venue, with a phone call or a person as fallback.
+Three kinds of agent. **Finders** run every day: they use Google Maps data bought from a third-party vendor, read public Instagram and Facebook pages logged out, and read event pages, ticket sites, hotel offer pages and expo sites, and write each item with a source, a confidence score and a "last checked" time. **Checkers**: AI checks dates, prices and links; a small human team checks anything new, unclear or popular (about 45 hours a week at launch in Nairobi including outreach, rising to about 60 [S/A, hub and hospitality research estimates]). The **Ask** finder runs the same pipeline on demand for any request. **Concierge**: answers from our own database first (about 40 times cheaper than a live web search [C, file 02]), proposes three options that fit the whole group's budget, area and diet, then books by WhatsApp message to the venue, with a phone call or a person as fallback.
 
 **Key number:** "about $300 a month of AI and crawling per city" [C, file 02].
 
 ### Slide 6. Demo flow
 
-Show one real Friday. 5:02pm: Amina opens Tonightly, filters "Westlands, under KES 2,000, halal options, groups of 6". 5:04pm: she starts a plan and drops the link in her WhatsApp group. 5:20pm: five friends have swiped; the vote locks on a rooftop with a live DJ. 5:21pm: the concierge sends the venue a WhatsApp booking for 6 at 8pm. 5:38pm: venue confirms; KES 500 deposit each by STK Push. 11:40pm: bill split in two taps; Bolt link home; "everyone home" check. Saturday 10am: voice-note review, shared to friends. (Amina is a made-up persona for the demo, not a real person.)
+Show one real Friday. 5:02pm: Amina opens Tonightly, filters "Westlands, under KES 2,000, halal options, groups of 6". 5:04pm: she starts a plan and drops the link in her WhatsApp group. 5:20pm: five friends have swiped; the vote locks on a rooftop with a live DJ. 5:21pm: the concierge sends the venue a WhatsApp booking for 6 at 8pm. 5:38pm: venue confirms (a KES 500 deposit each by STK Push comes with V1). 11:40pm: bill split in two taps; Bolt link home; "everyone home" check. Saturday 10am: voice-note review, shared to friends. (Amina is a made-up persona for the demo, not a real person.)
 
 **Key number:** "36 minutes from question to confirmed table" [A, demo target].
 

@@ -23,6 +23,8 @@ Every number in the tables is [C]: computed from the [A] drivers below by one si
 | Venue Premium (V2, venue AI agent) | Dec 2027 |
 | Plus and Crew tiers | 2028 |
 
+**Phasing note (open decision OD-1, `docs/REVIEW-2026-11-29.md`).** The product docs (`docs/product/10`, `14`) put promoted placement in V2 (Dec 2027). This model starts promoted placements and featured organiser listings in May 2027. If the founder keeps the product phasing, 2027 revenue in the steady case falls by about KES 0.2M (promoted) plus the featured part of organiser listings; 2028 onward is almost unchanged.
+
 ### 1.2 Fees per monthly user (KES a month)
 
 From file 02. Later years rise because active users book more often [A].
@@ -57,7 +59,7 @@ From file 02. Later years rise because active users book more often [A].
 
 | Driver | Fun project | Steady | Breakout |
 | --- | --- | --- | --- |
-| Who | Founder in spare time, AI tools, 1 verifier about 30 hours a week (human checking needs about 31 hours a week at launch rising to about 47 by month 6 [S, hospitality research]; the founder covers the gap) | Small paid team in Nairobi, then 2 more Kenyan cities and 2 African cities | Funded team, fast growth to 10 cities |
+| Who | Founder in spare time, AI tools, 1 verifier about 30 hours a week (human work needs about 45 hours a week at launch rising to about 60 by month 6, combining the hospitality and hub research estimates [S/A]; the founder covers the gap) | Small paid team in Nairobi, then 2 more Kenyan cities and 2 African cities | Funded team, fast growth to 10 cities |
 | MAU Dec 2027 / 2028 / 2029 | 5,000 / 15,000 / 30,000 | 30,000 / 120,000 / 400,000 | 100,000 / 600,000 / 2,000,000 |
 | Paying venues Dec 2027 / 2028 / 2029 | 14 / 70 / 140 | 140 / 600 / 1,800 | 380 / 2,000 / 7,000 |
 | Corporate outings a month (Dec 2027 / 2028 / 2029) | 0 / 1 / 2 | 8 / 30 / 80 | 25 / 80 / 250 |

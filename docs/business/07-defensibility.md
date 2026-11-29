@@ -26,12 +26,12 @@ The honest short answer: **the app itself is not defensible.** Screens, voting, 
 
 ### 2.1 The data warehouse (strongest we can build, if we keep at it)
 
-**What it is.** Every venue, event, opening, hotel offer and business event in the city, checked by AI agents every day and by people where it matters, with its history: when it opened, when it was busy, what it cost, which nights sell out, which promoters' events actually happen, which venues answer bookings fast. Built from Google place data, public Instagram posts, event pages, ticket sites, venue and promoter submissions, and our own users' reports.
+**What it is.** Every venue, event, opening, hotel offer and business event in the city, checked by AI agents every day and by people where it matters, with its history: when it opened, when it was busy, what it cost, which nights sell out, which promoters' events actually happen, which venues answer bookings fast. Built from Google Maps data bought from a third-party vendor, public Instagram and Facebook pages read logged out, event pages, ticket sites, venue and promoter submissions, open data (Overture, OpenStreetMap) and our own users' reports.
 
-**Why it is hard to copy.** A copier can scrape today's listings. It cannot scrape last year's: the history only exists if you were collecting it. Accuracy comes from the verification team and user reports, which take months to tune. Per the research, AI extraction is cheap (about $1–4 per 1,000 events [S, hub research]) but human checking takes about 31–47 hours a week in Nairobi alone [S, hospitality research estimate]; the cost is people and habit, not code.
+**Why it is hard to copy.** A copier can scrape today's listings. It cannot scrape last year's: the history only exists if you were collecting it. Accuracy comes from the verification team and user reports, which take months to tune. Per the research, AI extraction is cheap (about $1–4 per 1,000 events [S, hub research]) but human checking and outreach take about 45–60 hours a week in Nairobi alone [S/A, hub and hospitality research estimates]; the cost is people and habit, not code.
 
 **Weak points.**
-- Much of today's raw material is scraped. The founder accepts that risk (file 01, section 12), but scraped data is also available to any rival who scrapes, and could be cut off by Google or Meta. The defensible part is what we add: verification, history, our own reviews and venue-submitted data. Moving sources to licensed feeds and direct submissions makes this stronger over time.
+- Much of today's raw material is bought from a data vendor (which scrapes Google Maps) or read logged out from public social pages. The founder accepts that risk (file 01, section 12); we never build our own scraper that bypasses bot protection and never collect logged in. The same raw material is open to any rival who buys or collects it, and could be cut off by Google or Meta. The defensible part is what we add: verification, history, our own reviews and venue-submitted data. Moving sources to licensed feeds and direct submissions makes this stronger over time.
 - Google Maps and Ask Maps already hold the biggest place dataset in the world [S, research 1.1]. If Google chooses to verify Nairobi nightlife events daily, it can. Our bet is that it will not staff one city's nightlife at this depth soon.
 
 **Time to build:** 6 months to be clearly better than anything else in Nairobi; 18 months for history that matters (a full year of seasons, festive peaks, openings and closures).
@@ -122,6 +122,6 @@ The honest short answer: **the app itself is not defensible.** Screens, voting, 
 
 1. **Pick density over coverage.** One city, then one campus and office cluster at a time, until friend groups use us weekly. Moats 2 and 3 only work when dense.
 2. **Start the history clock now.** Moat 1 depends on time. Collect and keep dated, verified records from the first month.
-3. **Own the first-party data.** Grow our reviews and venue-submitted data and move scraped sources to licensed ones, so the warehouse is ours to keep.
+3. **Own the first-party data.** Grow our reviews and venue-submitted data and move vendor and collected sources to licensed ones, so the warehouse is ours to keep.
 4. **Partner with the giants' gaps, not against their strengths.** Link to Google, live inside WhatsApp, supply AI assistants later.
 5. **Measure the moats.** Track: share of listings verified in the last 24 hours; months of history per venue; reviews per venue; share of users with 5+ active friends; share of plans that bring a new user; venues answering bookings within 30 minutes.

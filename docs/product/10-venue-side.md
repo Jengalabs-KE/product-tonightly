@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | **MVP** | **No venue app.** The concierge books by WhatsApp message and the venue simply replies yes, no or another time. A **light venue page inside the web app** (K0) to claim the listing, fix hours, menu, photos and allergy info, and see the bookings that came from Tonightly. | Free |
 | **V1** (months 3–6) | The **full venue dashboard**: bookings inbox, ETA-style waitlist, deals, insights, review replies with drafts, staff accounts, deposits. | Paid subscription (Pro) |
-| **V2** (months 6–12) | Venue-side AI agent on the venue's own WhatsApp, promoted placement, polls and Q&A, venue stories. | Paid (Plus) and add-ons |
+| **V2** (months 6–12) | Venue-side AI agent on the venue's own WhatsApp, promoted placement, polls and Q&A, venue stories. | Paid (Premium) and add-ons |
 
 The full dashboard is the paid product. The free page exists so data stays fresh and venues have a reason to claim.
 
@@ -58,27 +58,28 @@ Web, phone-friendly, tablet-first at the host stand.
 | Module | What it does |
 | --- | --- |
 | Venue AI agent (K9, I7) | Answers the venue's WhatsApp booking messages and questions from the venue's own data; puts bookings in the inbox; hands over to staff when unsure (`07`). |
-| Promoted placement (K14) | Flat-priced, clearly labelled "Promoted" slots in feeds. Never in reviews, ratings, group scoring, Trending or collections. |
+| Promoted placement (K14) | Fixed-price (per day per area slot, or per tap; no bidding; prices in `docs/business/06`), clearly labelled "Promoted" slots in feeds. Never in reviews, ratings, group scoring, Trending or collections. |
 | Polls and Q&A (K11) | Ask regulars about a new menu; answer common questions. |
 | Venue stories (C15) | One post a day: dish stories, chef notes, ingredient origins. |
 | Partner integrations (F1) | Eat App and other reservation systems, POS for table states. |
 
-## Pricing (hypotheses to test, KES per month)
+## Pricing (from `docs/business/06-tiers-and-pricing.md`, which owns prices; all to be tested)
 
 | Tier | Price | Includes |
 | --- | --- | --- |
-| Free | 0 | Claim, edit listing, menu and allergens, see Tonightly bookings, reply to reviews, WhatsApp booking requests. |
-| Pro (V1) | about 2,500 | Bookings inbox, waitlist, deals, insights, staff accounts, deposits. |
-| Plus (V2) | about 7,500 | Pro plus the venue AI agent (message cap), promoted credits, priority support. |
-| Per booking fee (test) | about KES 50 per confirmed group booking with deposit | Only where Tonightly took the deposit through a partner. |
+| Free claim | 0 a month; KES 100 per seated booking from Tonightly (from V1, Jul 2027; free until then) | Claim, edit listing, menu and allergens, see Tonightly bookings, reply to reviews, WhatsApp booking requests. Deals at KES 50 per redeemed deal (V1). |
+| Pro (V1) | KES 2,500 a month | Bookings inbox, waitlist, deals, insights, staff accounts, deposits. |
+| Premium (V2) | KES 7,500 a month | Pro plus the venue AI agent (message cap), table plan and guest list, promoted credit (KES 2,000 a month), multi-site (KES 4,000 per extra site). |
+| Deposit fee | 3% of deposits (2% on Premium), min KES 10 | Deposits paid to the venue's own till through a licensed partner. |
 
-These numbers are guesses based on the research (restaurant software abroad costs US$99–899 a month; Nairobi budgets are much smaller; a 2017 Nairobi directory charged KES 5,000 a month). They must be tested with 20 venues before launch of V1 (`15`, Q6). The business plan in `docs/business/` owns final pricing.
+Founding offer: the first 100 paying venues get 25% off for 12 months. These numbers are guesses based on the research (restaurant software abroad costs US$99–899 a month; Nairobi budgets are much smaller; a 2017 Nairobi directory charged KES 5,000 a month). They are tested with the first venues in Jun–Jul 2027 (`15`, Q6; `docs/business/06`, section 6).
 
 ## Venue onboarding plan
 
-- Month 0: hand-verify the top 500 venues; message them "You're on Tonightly, claim it free"; aim for 100 claims.
-- Month 1–2: pilot WhatsApp booking with 20 venues; measure reply time and confirmation rate.
-- Month 3: offer Pro to venues that get 10 or more bookings a month from us.
+Numbers follow the launch playbook (`docs/business/04-go-to-market-nairobi.md`).
+- Before launch (Feb 2027): verify the top 300 venues by week 4 (500 by week 12); message them "You're on Tonightly, claim it free"; 100 claims and 60 venues on WhatsApp booking by the end of week 4.
+- Beta and first weeks: test-book each venue; measure reply time and confirmation rate; 150 venues on WhatsApp booking by week 12.
+- V1 (Jul 2027): offer Pro (founding price) to venues that get the most bookings from us; above about 25 seated bookings a month Pro is cheaper than the per-booking fee.
 - Sales: a part-time venue partnerships person (also covers hotels and promoters).
 
 ## Rules for venues

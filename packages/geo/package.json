@@ -23,12 +23,13 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "build:areas": "node --experimental-strip-types scripts/build-areas.ts",
-    "build:style": "node --experimental-strip-types scripts/build-style.ts",
+    "build:style": "vitest run --config vitest.tools.config.ts tools/write-styles.test.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "fit": "vitest run --config vitest.tools.config.ts",
-    "extract:wards": "node --experimental-strip-types scripts/extract-nairobi-wards.ts"
+    "fit": "vitest run --config vitest.tools.config.ts tools/fit-factors.test.ts",
+    "extract:wards": "node --experimental-strip-types scripts/extract-nairobi-wards.ts",
+    "build:brand": "node --experimental-strip-types scripts/build-brand.ts"
   },
   "engines": {
     "node": ">=22"

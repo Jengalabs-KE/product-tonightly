@@ -1,0 +1,2057 @@
+{
+  "version": 8,
+  "name": "Tonightly light",
+  "metadata": {
+    "tonightly:theme": "light",
+    "tonightly:schema": "openmaptiles-3"
+  },
+  "center": [
+    36.8,
+    -1.282
+  ],
+  "zoom": 12,
+  "glyphs": "https://TILES_HOST/fonts/{fontstack}/{range}.pbf",
+  "sources": {
+    "openmaptiles": {
+      "type": "vector",
+      "url": "pmtiles://https://TILES_HOST/kenya.pmtiles",
+      "attribution": "© <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors · © <a href=\"https://openmaptiles.org/\">OpenMapTiles</a>"
+    },
+    "areas": {
+      "type": "geojson",
+      "data": "https://TILES_HOST/areas.geojson",
+      "attribution": "Ward boundaries: Omare & Omare via geoBoundaries (CC BY 4.0); launch-area cuts: Tonightly (draft)"
+    },
+    "area-labels": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "cbd",
+              "name": "CBD",
+              "kind": "launch"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.82544,
+                -1.28652
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "westlands",
+              "name": "Westlands",
+              "kind": "launch"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.7973,
+                -1.25615
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "parklands",
+              "name": "Parklands",
+              "kind": "launch"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.82191,
+                -1.2573
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "gigiri",
+              "name": "Gigiri",
+              "kind": "launch"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.80882,
+                -1.2305
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "lavington",
+              "name": "Lavington",
+              "kind": "launch"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.76891,
+                -1.28405
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "kileleshwa",
+              "name": "Kileleshwa",
+              "kind": "launch"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.79254,
+                -1.26975
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "kilimani",
+              "name": "Kilimani",
+              "kind": "launch"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.79679,
+                -1.29035
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "karen",
+              "name": "Karen",
+              "kind": "launch"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.73337,
+                -1.33796
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "south-b-c",
+              "name": "South B/C",
+              "kind": "launch"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.83656,
+                -1.31568
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "airbase",
+              "name": "Airbase",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.86025,
+                -1.27523
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "babadogo",
+              "name": "Babadogo",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.8832,
+                -1.24426
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "california",
+              "name": "California",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.84972,
+                -1.28701
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "claycity",
+              "name": "Claycity",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.91127,
+                -1.22467
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "dandora-area-i",
+              "name": "Dandora Area I",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.89039,
+                -1.25728
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "dandora-area-ii",
+              "name": "Dandora Area Ii",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.89784,
+                -1.25248
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "dandora-area-iii",
+              "name": "Dandora Area Iii",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.90416,
+                -1.24697
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "dandora-area-iv",
+              "name": "Dandora Area Iv",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.91124,
+                -1.24201
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "eastleigh-north",
+              "name": "Eastleigh North",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.8477,
+                -1.27333
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "eastleigh-south",
+              "name": "Eastleigh South",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.8538,
+                -1.28721
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "embakasi",
+              "name": "Embakasi",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.95624,
+                -1.3211
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "gatina",
+              "name": "Gatina",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.75485,
+                -1.27898
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "githurai",
+              "name": "Githurai",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.905,
+                -1.20379
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "harambee",
+              "name": "Harambee",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.87921,
+                -1.28737
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "hospital",
+              "name": "Hospital",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.85014,
+                -1.26137
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "huruma",
+              "name": "Huruma",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.87192,
+                -1.25974
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "imara-daima",
+              "name": "Imara Daima",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.88102,
+                -1.343
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "kabiro",
+              "name": "Kabiro",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.73908,
+                -1.28378
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "kahawa",
+              "name": "Kahawa",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.89509,
+                -1.1889
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "kahawa-west",
+              "name": "Kahawa West",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.91776,
+                -1.18181
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "kangemi",
+              "name": "Kangemi",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.75416,
+                -1.26964
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "kariobangi-north",
+              "name": "Kariobangi North",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.88351,
+                -1.25401
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "kariobangi-south",
+              "name": "Kariobangi South",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.88265,
+                -1.2668
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "karura-and-muthaiga",
+              "name": "Karura and Muthaiga",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.78326,
+                -1.22807
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "kasarani",
+              "name": "Kasarani",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.89527,
+                -1.227
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "kawangware",
+              "name": "Kawangware",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.74566,
+                -1.28289
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "kayole-central",
+              "name": "Kayole Central",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.91466,
+                -1.27654
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "kayole-north",
+              "name": "Kayole North",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.92166,
+                -1.26818
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "kayole-south",
+              "name": "Kayole South",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.91293,
+                -1.28438
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "kiamaiko",
+              "name": "Kiamaiko",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.8765,
+                -1.26002
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "milimani",
+              "name": "Milimani",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.81209,
+                -1.28946
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "kitisuru",
+              "name": "Kitisuru",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.75315,
+                -1.24965
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "komarock",
+              "name": "Komarock",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.90607,
+                -1.27149
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "korogocho",
+              "name": "Korogocho",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.89015,
+                -1.24942
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "kwa-njenga",
+              "name": "Kwa Njenga",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.88166,
+                -1.32676
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "kwa-reuben",
+              "name": "Kwa Reuben",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.8634,
+                -1.3237
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "kware",
+              "name": "Kware",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.8848,
+                -1.31616
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "laini-saba",
+              "name": "Laini Saba",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.80745,
+                -1.31341
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "landimawe",
+              "name": "Landimawe",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.83266,
+                -1.29875
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "lindi",
+              "name": "Lindi",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.79404,
+                -1.31535
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "lower-savannah",
+              "name": "Lower Savannah",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.89228,
+                -1.29799
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "lucky-summer",
+              "name": "Lucky Summer",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.89839,
+                -1.23919
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "mabatini",
+              "name": "Mabatini",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.86327,
+                -1.26166
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "makina",
+              "name": "Makina",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.78239,
+                -1.30991
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "makongeni",
+              "name": "Makongeni",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.85699,
+                -1.29622
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "maringo-hamza",
+              "name": "Maringo/Hamza",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.86472,
+                -1.29396
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "mathare-north",
+              "name": "Mathare North",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.87229,
+                -1.25
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "matopeni",
+              "name": "Matopeni",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.93032,
+                -1.26064
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "mihango",
+              "name": "Mihango",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.93775,
+                -1.284
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "mlango-kubwa",
+              "name": "Mlango Kubwa",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.84554,
+                -1.26511
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "mountain-view",
+              "name": "Mountain View",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.7352,
+                -1.26985
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "mowlem",
+              "name": "Mowlem",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.89698,
+                -1.26467
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "mugumo-ini",
+              "name": "Mugumo-Ini",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.84169,
+                -1.35924
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "mutuini",
+              "name": "Mutuini",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.69437,
+                -1.29237
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "mwiki",
+              "name": "Mwiki",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.96655,
+                -1.24069
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "nairobi-west",
+              "name": "Nairobi West",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.81971,
+                -1.32074
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "ngando",
+              "name": "Ngando",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.75005,
+                -1.29867
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "ngara",
+              "name": "Ngara",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.82798,
+                -1.2738
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "ngei",
+              "name": "Ngei",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.86634,
+                -1.25919
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "njiru",
+              "name": "Njiru",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.92056,
+                -1.24996
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "nyayo-highrise",
+              "name": "Nyayo Highrise",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.81137,
+                -1.31222
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "pangani",
+              "name": "Pangani",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.84037,
+                -1.27426
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "pipeline",
+              "name": "Pipeline",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.8885,
+                -1.30989
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "pumwani",
+              "name": "Pumwani",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.8448,
+                -1.28544
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "riruta",
+              "name": "Riruta",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.73718,
+                -1.29144
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "roysambu",
+              "name": "Roysambu",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.85687,
+                -1.23027
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "ruai",
+              "name": "Ruai",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                37.04558,
+                -1.25601
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "sarangombe",
+              "name": "Sarangombe",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.77405,
+                -1.31065
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "umoja-i",
+              "name": "Umoja I",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.88739,
+                -1.28077
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "umoja-ii",
+              "name": "Umoja II",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.89667,
+                -1.28102
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "upper-savannah",
+              "name": "Upper Savannah",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.90834,
+                -1.28953
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "utalii",
+              "name": "Utalii",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.86305,
+                -1.25448
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "utawala",
+              "name": "Utawala",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.89876,
+                -1.31194
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "uthiru-ruthimitu",
+              "name": "Uthiru/Ruthimitu",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.70559,
+                -1.27105
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "viwandani",
+              "name": "Viwandani",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.87361,
+                -1.30536
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "waithaka",
+              "name": "Waithaka",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.71653,
+                -1.2871
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "woodley-kenyatta-golf",
+              "name": "Woodley/Kenyatta Golf",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.7998,
+                -1.30582
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "zimmerman",
+              "name": "Zimmerman",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.86349,
+                -1.2035
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "id": "ziwani-kariokor",
+              "name": "Ziwani/Kariokor",
+              "kind": "ward"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                36.83648,
+                -1.28166
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#FAF7F2"
+      }
+    },
+    {
+      "id": "landuse",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "landuse",
+      "filter": [
+        "match",
+        [
+          "get",
+          "class"
+        ],
+        [
+          "residential",
+          "commercial",
+          "retail",
+          "industrial",
+          "hospital",
+          "school",
+          "university"
+        ],
+        true,
+        false
+      ],
+      "paint": {
+        "fill-color": "#F5F1F3",
+        "fill-opacity": 0.7
+      }
+    },
+    {
+      "id": "landcover-wood",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "landcover",
+      "filter": [
+        "==",
+        [
+          "get",
+          "class"
+        ],
+        "wood"
+      ],
+      "paint": {
+        "fill-color": "#C4E6D7"
+      }
+    },
+    {
+      "id": "landcover-grass",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "landcover",
+      "filter": [
+        "match",
+        [
+          "get",
+          "class"
+        ],
+        [
+          "grass",
+          "farmland",
+          "wetland"
+        ],
+        true,
+        false
+      ],
+      "paint": {
+        "fill-color": "#E7F6EC",
+        "fill-opacity": 0.8
+      }
+    },
+    {
+      "id": "park",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "park",
+      "paint": {
+        "fill-color": "#E7F6EC"
+      }
+    },
+    {
+      "id": "water",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "water",
+      "paint": {
+        "fill-color": "#ECE7FF"
+      }
+    },
+    {
+      "id": "waterway",
+      "type": "line",
+      "source": "openmaptiles",
+      "source-layer": "waterway",
+      "paint": {
+        "line-color": "#D2C6FF",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.4
+          ],
+          [
+            "zoom"
+          ],
+          10,
+          0.5,
+          16,
+          3
+        ]
+      }
+    },
+    {
+      "id": "aeroway",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "aeroway",
+      "filter": [
+        "==",
+        [
+          "geometry-type"
+        ],
+        "Polygon"
+      ],
+      "paint": {
+        "fill-color": "#EBE6EE"
+      }
+    },
+    {
+      "id": "building",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "building",
+      "minzoom": 14,
+      "paint": {
+        "fill-color": "#F1EDF4",
+        "fill-outline-color": "#E4DFE8"
+      }
+    },
+    {
+      "id": "path",
+      "type": "line",
+      "source": "openmaptiles",
+      "source-layer": "transportation",
+      "minzoom": 14,
+      "filter": [
+        "match",
+        [
+          "get",
+          "class"
+        ],
+        [
+          "path",
+          "track"
+        ],
+        true,
+        false
+      ],
+      "paint": {
+        "line-color": "#C7C1CC",
+        "line-width": 1,
+        "line-dasharray": [
+          2,
+          1.5
+        ]
+      }
+    },
+    {
+      "id": "rail",
+      "type": "line",
+      "source": "openmaptiles",
+      "source-layer": "transportation",
+      "filter": [
+        "==",
+        [
+          "get",
+          "class"
+        ],
+        "rail"
+      ],
+      "paint": {
+        "line-color": "#B5AFBB",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.4
+          ],
+          [
+            "zoom"
+          ],
+          10,
+          0.6,
+          16,
+          2
+        ]
+      }
+    },
+    {
+      "id": "road-major-casing",
+      "type": "line",
+      "source": "openmaptiles",
+      "source-layer": "transportation",
+      "minzoom": 11,
+      "filter": [
+        "all",
+        [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "motorway",
+            "trunk",
+            "primary",
+            "secondary"
+          ],
+          true,
+          false
+        ],
+        [
+          "!=",
+          [
+            "get",
+            "brunnel"
+          ],
+          "tunnel"
+        ]
+      ],
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#E4DFE8",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.4
+          ],
+          [
+            "zoom"
+          ],
+          11,
+          2,
+          18,
+          24
+        ]
+      }
+    },
+    {
+      "id": "road-minor",
+      "type": "line",
+      "source": "openmaptiles",
+      "source-layer": "transportation",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "tertiary",
+            "minor",
+            "service"
+          ],
+          true,
+          false
+        ],
+        [
+          "!=",
+          [
+            "get",
+            "brunnel"
+          ],
+          "tunnel"
+        ]
+      ],
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#FFFFFF",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.4
+          ],
+          [
+            "zoom"
+          ],
+          12,
+          0.75,
+          18,
+          14
+        ]
+      }
+    },
+    {
+      "id": "road-major",
+      "type": "line",
+      "source": "openmaptiles",
+      "source-layer": "transportation",
+      "minzoom": 8,
+      "filter": [
+        "all",
+        [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "primary",
+            "secondary"
+          ],
+          true,
+          false
+        ],
+        [
+          "!=",
+          [
+            "get",
+            "brunnel"
+          ],
+          "tunnel"
+        ]
+      ],
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#FFFFFF",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.4
+          ],
+          [
+            "zoom"
+          ],
+          8,
+          0.75,
+          18,
+          20
+        ]
+      }
+    },
+    {
+      "id": "road-motorway",
+      "type": "line",
+      "source": "openmaptiles",
+      "source-layer": "transportation",
+      "minzoom": 5,
+      "filter": [
+        "all",
+        [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "motorway",
+            "trunk"
+          ],
+          true,
+          false
+        ],
+        [
+          "!=",
+          [
+            "get",
+            "brunnel"
+          ],
+          "tunnel"
+        ]
+      ],
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#FFE7B6",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.4
+          ],
+          [
+            "zoom"
+          ],
+          5,
+          0.75,
+          18,
+          22
+        ]
+      }
+    },
+    {
+      "id": "boundary",
+      "type": "line",
+      "source": "openmaptiles",
+      "source-layer": "boundary",
+      "filter": [
+        "<=",
+        [
+          "get",
+          "admin_level"
+        ],
+        4
+      ],
+      "paint": {
+        "line-color": "#A6A1A9",
+        "line-width": 1,
+        "line-dasharray": [
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "id": "areas-launch-fill",
+      "type": "fill",
+      "source": "areas",
+      "filter": [
+        "==",
+        [
+          "get",
+          "kind"
+        ],
+        "launch"
+      ],
+      "paint": {
+        "fill-color": "#5B2EDB",
+        "fill-opacity": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          10,
+          0.1,
+          15,
+          0.03
+        ]
+      }
+    },
+    {
+      "id": "areas-launch-line",
+      "type": "line",
+      "source": "areas",
+      "filter": [
+        "==",
+        [
+          "get",
+          "kind"
+        ],
+        "launch"
+      ],
+      "paint": {
+        "line-color": "#5B2EDB",
+        "line-opacity": 0.6,
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.4
+          ],
+          [
+            "zoom"
+          ],
+          10,
+          1,
+          16,
+          2.5
+        ]
+      }
+    },
+    {
+      "id": "areas-ward-line",
+      "type": "line",
+      "source": "areas",
+      "minzoom": 11,
+      "filter": [
+        "==",
+        [
+          "get",
+          "kind"
+        ],
+        "ward"
+      ],
+      "paint": {
+        "line-color": "#A6A1A9",
+        "line-opacity": 0.5,
+        "line-width": 0.75,
+        "line-dasharray": [
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "id": "label-water",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "water_name",
+      "layout": {
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "Plus Jakarta Sans Regular"
+        ],
+        "text-size": 12
+      },
+      "paint": {
+        "text-color": "#584286",
+        "text-halo-color": "#FAF7F2",
+        "text-halo-width": 1
+      }
+    },
+    {
+      "id": "label-road",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "transportation_name",
+      "minzoom": 13,
+      "layout": {
+        "symbol-placement": "line",
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "Plus Jakarta Sans Regular"
+        ],
+        "text-size": [
+          "interpolate",
+          [
+            "exponential",
+            1.4
+          ],
+          [
+            "zoom"
+          ],
+          13,
+          10,
+          18,
+          14
+        ]
+      },
+      "paint": {
+        "text-color": "#4A4454",
+        "text-halo-color": "#FAF7F2",
+        "text-halo-width": 1.5
+      }
+    },
+    {
+      "id": "label-place-minor",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "place",
+      "minzoom": 12,
+      "filter": [
+        "match",
+        [
+          "get",
+          "class"
+        ],
+        [
+          "suburb",
+          "neighbourhood",
+          "quarter"
+        ],
+        true,
+        false
+      ],
+      "layout": {
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "Plus Jakarta Sans Regular"
+        ],
+        "text-size": 12,
+        "text-max-width": 8
+      },
+      "paint": {
+        "text-color": "#4A4454",
+        "text-halo-color": "#FAF7F2",
+        "text-halo-width": 1.5
+      }
+    },
+    {
+      "id": "label-area",
+      "type": "symbol",
+      "source": "area-labels",
+      "maxzoom": 15,
+      "filter": [
+        "==",
+        [
+          "get",
+          "kind"
+        ],
+        "launch"
+      ],
+      "layout": {
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "Plus Jakarta Sans SemiBold"
+        ],
+        "text-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          10,
+          12,
+          14,
+          16
+        ],
+        "text-letter-spacing": 0.02
+      },
+      "paint": {
+        "text-color": "#4A2A90",
+        "text-halo-color": "#FAF7F2",
+        "text-halo-width": 2
+      }
+    },
+    {
+      "id": "label-place-major",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "place",
+      "filter": [
+        "match",
+        [
+          "get",
+          "class"
+        ],
+        [
+          "city",
+          "town"
+        ],
+        true,
+        false
+      ],
+      "layout": {
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "Plus Jakarta Sans SemiBold"
+        ],
+        "text-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          12,
+          12,
+          18
+        ]
+      },
+      "paint": {
+        "text-color": "#221C2B",
+        "text-halo-color": "#FAF7F2",
+        "text-halo-width": 2
+      }
+    }
+  ]
+}

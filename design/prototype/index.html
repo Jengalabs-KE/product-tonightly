@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tonightly prototype</title>
+<link rel="icon" href="../../brand/logo/tonightly-icon-rounded.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/@phosphor-icons/web@2.1.1"></script>
+<link rel="stylesheet" href="styles.css">
+<style>
+  :root{--z:.8}
+  html,body{margin:0}
+  body{background:#EEE9F1;background-image:radial-gradient(#D9D1E0 1px,transparent 1px);background-size:22px 22px;font-family:var(--f-b);color:var(--ink);-webkit-font-smoothing:antialiased}
+  .top{position:sticky;top:0;z-index:100;display:flex;align-items:center;gap:20px;padding:14px 40px;background:#FAF7F2E6;backdrop-filter:blur(14px);border-bottom:1px solid #E4DFE8}
+  .top h1{font:800 20px/1 var(--f-d);letter-spacing:-.4px;margin:0}
+  .top .meta{font:500 13px/1 var(--f-b);color:var(--muted)}
+  .top nav{display:flex;gap:4px;flex-wrap:wrap}
+  .top nav a{font:600 13px/1 var(--f-b);color:var(--ink-2);text-decoration:none;padding:8px 10px;border-radius:999px}
+  .top nav a:hover{background:#E9E3FF;color:var(--dusk)}
+  .gbtn{height:40px;border-radius:999px;border:0;padding:0 18px;display:inline-flex;align-items:center;gap:8px;font:700 14px/1 var(--f-b);background:var(--dusk);color:#fff;cursor:pointer;white-space:nowrap}
+  .gbtn.glow{background:var(--moon);color:var(--ink);box-shadow:0 8px 24px -6px #FF8A4C80}
+  .zoom{display:flex;background:#F1EDF4;border-radius:999px;padding:3px}
+  .zoom button{border:0;background:none;font:700 12px/1 var(--f-b);color:var(--muted);height:30px;padding:0 10px;border-radius:999px;cursor:pointer}
+  .zoom button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px #2A21401A}
+  .intro{padding:36px 40px 0;display:flex;gap:28px;align-items:center}
+  .intro .t{max-width:760px}
+  .intro h2{font:800 44px/48px var(--f-d);letter-spacing:-1px;margin:0}
+  .intro p{font:500 16px/24px var(--f-b);color:var(--ink-2);margin:10px 0 0}
+  .flow{padding:44px 40px 10px}
+  .fh{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:22px;max-width:1500px}
+  .fh h2{font:800 28px/32px var(--f-d);letter-spacing:-.5px;margin:0}
+  .fh p{font:500 15px/22px var(--f-b);color:var(--ink-2);margin:6px 0 0;max-width:760px}
+  .board{display:flex;flex-wrap:wrap;gap:44px 36px;zoom:var(--z)}
+  .board.web{zoom:calc(var(--z) * .62)}
+  .board.web figcaption{font-size:22px}
+  .fr{margin:0;cursor:zoom-in}
+  .fr figcaption{font:700 14px/18px var(--f-b);color:var(--ink);margin:0 0 12px 6px;display:flex;gap:8px;align-items:center;max-width:417px;flex-wrap:wrap}
+  .board.web .fr figcaption{max-width:1440px}
+  .fr .num{font:800 12px/1 var(--f-d);background:var(--ink);color:#fff;border-radius:6px;padding:4px 6px}
+  .fr .num.dk{background:var(--g700)}
+  .fr .dk-tag{font:700 11px/1 var(--f-b);background:var(--g950);color:var(--g50);padding:4px 7px;border-radius:999px}
+  .fr .to{font:600 12px/1 var(--f-b);color:var(--muted);width:100%;margin-top:2px}
+  .fr:hover .phone,.fr:hover .desk{box-shadow:0 0 0 3px var(--dusk),0 30px 60px -20px #2A214055}
+  footer{padding:50px 40px 70px;font:500 13px/20px var(--f-b);color:var(--muted)}
+  /* player */
+  #player{display:none;position:fixed;inset:0;z-index:200;background:#1C1A21F2;backdrop-filter:blur(8px);flex-direction:column;align-items:center}
+  body.playing{overflow:hidden}
+  body.playing #player{display:flex}
+  .pbar{width:100%;display:flex;align-items:center;gap:12px;padding:14px 24px;color:#F4F1F7;box-sizing:border-box}
+  .pbar .ttl{flex:1;min-width:0}
+  .pbar .ttl b{display:block;font:800 18px/22px var(--f-d)}
+  .pbar .ttl span{font:500 13px/18px var(--f-b);color:#A9A3B2}
+  .pbtn{height:38px;border-radius:999px;border:0;padding:0 14px;display:inline-flex;align-items:center;gap:6px;font:700 13px/1 var(--f-b);background:#312D3A;color:#F4F1F7;cursor:pointer}
+  .pbtn.pr{background:var(--moon);color:var(--ink)}
+  .prog{position:absolute;top:0;left:0;height:3px;background:var(--moon);transition:width .24s var(--e-std)}
+  #stage{flex:1;display:flex;align-items:center;justify-content:center;padding-bottom:20px}
+  #stage.hint [data-go]{outline:2px dashed #FFB54F;outline-offset:2px}
+  .keys{font:500 12px/1 var(--f-b);color:#A9A3B2;padding-bottom:14px}
+  body.solo{background:#EEE9F1}
+  body.solo .top,body.solo .intro,body.solo footer{display:none}
+  #solo{padding:24px;display:inline-block}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Tonightly · prototype v1</h1>
+  <span class="meta" id="count"></span>
+  <nav>
+    <a href="#flow-start">Onboarding</a><a href="#flow-tonight">Tonight</a><a href="#flow-detail">Pages</a><a href="#flow-decide">Decide</a><a href="#flow-book">Book</a><a href="#flow-night">The night</a><a href="#flow-social">Social</a><a href="#flow-web">Web</a>
+  </nav>
+  <span style="flex:1"></span>
+  <div class="zoom"><button data-z=".5">50%</button><button data-z=".65">65%</button><button data-z=".8" class="on">80%</button><button data-z="1">100%</button></div>
+  <button class="gbtn glow" data-play="main"><i class="ph-fill ph-play"></i>Play main flow</button>
+</header>
+<section class="intro">
+  <div id="introMark"></div>
+  <div class="t"><h2>Tonight, sorted.</h2><p>Every screen of the first Tonightly app, grouped by flow. Click any screen to open it, then tap buttons to move through the flow. Arrow keys step, H shows tap targets, T flips light and dark, Esc closes. All venues, people and events are made up.</p></div>
+</section>
+<main id="boards"></main>
+<div id="solo"></div>
+<footer>Brand: brand/BRAND.md and brand/tokens.json. Notes: design/DESIGN-NOTES.md. Icons: Phosphor (MIT). Fonts: Bricolage Grotesque and Plus Jakarta Sans (OFL, Google Fonts).</footer>
+<div id="player">
+  <div class="prog" id="pl-prog"></div>
+  <div class="pbar">
+    <div class="ttl"><b id="pl-title"></b><span id="pl-step"></span></div>
+    <button class="pbtn" id="pl-hint"><i class="ph ph-hand-tap"></i>Tap targets</button>
+    <button class="pbtn" id="pl-theme"></button>
+    <button class="pbtn" id="pl-prev"><i class="ph ph-arrow-left"></i>Back</button>
+    <button class="pbtn pr" id="pl-next">Next<i class="ph ph-arrow-right"></i></button>
+    <button class="pbtn" id="pl-close"><i class="ph ph-x"></i></button>
+  </div>
+  <div id="stage"></div>
+  <div class="keys">← → step · H tap targets · T light or dark · Esc close</div>
+</div>
+<script src="kit.js"></script>
+<script src="screens-app.js"></script>
+<script src="screens-web.js"></script>
+<script src="gallery.js"></script>
+<script>document.getElementById('introMark').innerHTML = appIcon(96);</script>
+</body>
+</html>

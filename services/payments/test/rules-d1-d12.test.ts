@@ -574,3 +574,36 @@ describe("D12: reconciliation", () => {
     expect(h.provider.prompts.length).toBe(before);
   });
 });
+
+describe("Review fixes", () => {
+  it("a provider error while sending the prompt leaves the payment unknown, never retried blindly", async () => {
+    const h = harness();
+    h.provider.startPrompt = async () => {
+      throw new Error("socket hang up");
+    };
+    const p = await h.payments.prepare(h.depositInput());
+    const tap = h.tap(ORGANISER, p.intent.id, p.sheet);
+    const res = await h.payments.startPayment({ intentId: p.intent.id, approvalId: tap, actor: user(ORGANISER) });
+    expect(res.ok).toBe(false);
+    expect(h.store.getIntent(p.intent.id)).toMatchObject({ state: "unknown", opsFlag: "start_error" });
+    expect(h.payments.isDepositPaid("booking-1")).toBe(false);
+    const again = await h.payments.prepare(h.depositInput());
+    const tap2 = h.tap(ORGANISER, again.intent.id, again.sheet);
+    const second = await h.payments.startPayment({ intentId: again.intent.id, approvalId: tap2, actor: user(ORGANISER) });
+    expect(second.ok ? "" : second.message).toMatch(/don't pay again/);
+    const report = await reconcile(h);
+    expect(report.stillUnknown).toBe(1);
+  });
+
+  it("after an amount mismatch, a later callback or reconciliation does not mark it paid", async () => {
+    const h = harness();
+    const { intent, checkout } = await paidPrompt(h);
+    h.payments.handleCallback(h.provider.callbackFor(checkout, { status: "succeeded", resultCode: "0", amount: 30, receiptCode: "R1" }));
+    h.payments.handleCallback(h.provider.callbackFor(checkout, { status: "succeeded", resultCode: "0", amount: 3000, receiptCode: "R2" }));
+    h.provider.setStatus(checkout, { status: "succeeded", resultCode: "0" });
+    const report = await reconcile(h);
+    expect(report.mismatches).toBeGreaterThanOrEqual(1);
+    expect(h.store.getIntent(intent.id)!.state).toBe("unknown");
+    expect(h.payments.isDepositPaid("booking-1")).toBe(false);
+  });
+});

@@ -55,6 +55,12 @@ export async function reconcileNightly(deps: {
     if (result === "mismatch") report.mismatches++;
   }
 
+  // Unknown with nothing to query (the provider failed while we sent the prompt).
+  for (const intent of store.listIntents((i) => i.state === "unknown" && !i.checkoutRequestId)) {
+    store.pushOutbox({ type: "ops_alert", intentId: intent.id, issue: "unknown payment with no provider reference; check the statement" });
+    report.stillUnknown++;
+  }
+
   // Successes without a receipt code (confirmed by a status query only).
   for (const intent of store.listIntents((i) => i.state === "succeeded" && i.opsFlag === "receipt_missing")) {
     store.pushOutbox({ type: "ops_alert", intentId: intent.id, issue: "paid, but no M-Pesa receipt code came back; match it on the statement" });

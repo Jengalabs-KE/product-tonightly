@@ -301,7 +301,25 @@ export class PaymentService {
       payee: { reference: payeeReference(intent.payee) },
       description: intent.purpose === "deposit" ? "Deposit" : "Tonightly",
     };
-    const response = await this.provider.startPrompt(request);
+    let response;
+    try {
+      response = await this.provider.startPrompt(request);
+    } catch {
+      // We cannot tell whether the prompt reached the phone. Treat it as
+      // unknown so nobody is asked to pay again, and hand it to ops.
+      intent.state = "unknown";
+      intent.opsFlag = "start_error";
+      intent.promptSentAt = now;
+      this.store.updateIntent(intent);
+      this.audit.append(
+        { actor: actorLabel(req.actor), onBehalfOf: intent.payerUserId, action: "payment_start", target: intent.id, approvalId: consumed.approval.id, result: "provider_error" },
+        now,
+      );
+      this.store.addEvent({ intentId: intent.id, kind: "state_change", detail: "unknown (provider error on start)", at: now });
+      this.store.pushOutbox({ type: "ops_alert", intentId: intent.id, issue: "provider error while sending the prompt; check the statement" });
+      this.store.pushOutbox({ type: "payment_unknown", intentId: intent.id, text: UNKNOWN_TEXT });
+      return { ok: false, refusal: "provider_refused", message: UNKNOWN_TEXT, intent };
+    }
     this.audit.append(
       {
         actor: actorLabel(req.actor),
@@ -481,6 +499,11 @@ export class PaymentService {
   /** Applies a final result from the provider. Used by callbacks, status checks and reconciliation. */
   private applyOutcome(intent: PaymentIntent, outcome: Exclude<ProviderOutcome, { status: "pending" }>, now: Date, source: string): void {
     if (!OPEN_STATES.has(intent.state)) return;
+    // Once ops has an amount mismatch, no automatic result overrules it.
+    if (intent.opsFlag === "amount_mismatch") {
+      this.store.addEvent({ intentId: intent.id, kind: "state_change", detail: `ignored ${outcome.status} via ${source}: mismatch open`, at: now });
+      return;
+    }
     intent.resultCode = outcome.resultCode;
     if (outcome.status === "succeeded") {
       if (outcome.amount !== undefined && outcome.amount !== intent.amount) {

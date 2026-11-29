@@ -80,7 +80,7 @@ const SPECS: readonly PlanSpec[] = [
   { key: "draft-friday-dinner", why: "Draft: organiser has not sent invites yet", crew: "friday-crew", organiser: "amani", kind: "plan", occasion: "dinner", title: "Dinner next Friday", day: 7, window: ["19:00", "22:00"], area: "westlands", status: "draft", deadlineMin: 7 * 24 * 60 - 300, categories: ["food"], pitchCount: 0 },
   { key: "gathering-campus-munchies", why: "Gathering: answers coming in; one member under 18", crew: "campus-squad", organiser: "baraka", kind: "plan", occasion: "munchies", title: "Cheap eats tonight", day: 0, window: ["18:00", "21:00"], area: "cbd", status: "gathering", deadlineMin: 240, categories: ["food"], pitchCount: 2 },
   { key: "voting-friday-tonight", why: "Voting: the main demo Plan, with a web guest and a peanut allergy", crew: "friday-crew", organiser: "amani", extra: [{ key: "dennis", via: "link" }], kind: "plan", occasion: "dinner", title: "Friday dinner and drinks", day: 0, window: ["19:00", "23:30"], area: "westlands", status: "voting", deadlineMin: 120, categories: ["food", "drinks"], pitchCount: 5 },
-  { key: "locked-parklands-dinner", why: "Locked: halal, Hindu vegetarian and Jain all satisfied", crew: "parklands-table", organiser: "farah", kind: "plan", occasion: "dinner", title: "Saturday dinner", day: 1, window: ["19:00", "22:00"], area: "parklands", status: "locked", deadlineMin: -30, categories: ["food"], pitchCount: 4 },
+  { key: "locked-parklands-dinner", why: "Locked: the winner meets halal, Hindu vegetarian, Jain and no-pork rules", crew: "parklands-table", organiser: "farah", kind: "plan", occasion: "dinner", title: "Saturday dinner", day: 1, window: ["19:00", "22:00"], area: "parklands", status: "locked", deadlineMin: -30, categories: ["food"], pitchCount: 4 },
   { key: "booking-office-drinks", why: "Booking: request sent, venue has not answered", crew: "office-afterwork", organiser: "kevin", extra: [{ key: "grace", via: "whatsapp" }], kind: "plan", occasion: "drinks", title: "Thursday afterwork", day: 0, window: ["18:00", "21:00"], area: "westlands", status: "booking", deadlineMin: -60, categories: ["drinks"], pitchCount: 4, booking: { behaviour: "slow_confirm", outcome: "waiting" } },
   { key: "booking-board-counter", why: "Booking: the venue offered another time", crew: "board-dinner", organiser: "kamau", kind: "plan", occasion: "dinner", title: "Board dinner", day: 1, window: ["19:30", "22:30"], area: "westlands", status: "booking", deadlineMin: -120, categories: ["food", "hospitality"], pitchCount: 4, booking: { behaviour: "counter_offer", outcome: "counter_offered" } },
   { key: "booked-karen-brunch", why: "Booked: confirmed with a deposit paid in the sandbox", crew: "karen-parents", organiser: "mwangi", kind: "plan", occasion: "brunch", title: "Sunday brunch with the kids", day: 2, window: ["10:30", "13:30"], area: "karen", status: "booked", deadlineMin: -24 * 60, categories: ["food", "hospitality", "family"], pitchCount: 3, booking: { behaviour: "deposit_first", outcome: "confirmed" } },
@@ -437,6 +437,25 @@ export function buildPlans(
         }
         if (a.outcome === "completed") ev("confirmed", "completed", "timer", addMinutes(requestedSlot, 6 * 60));
       });
+    }
+
+    // A decided winner never breaks a diet or age rule (the engine filters those out first).
+    // The fixture place is given the diets the group needs; unknown allergen data stays flagged,
+    // which the engine allows with a penalty (open product question in TRACKER.md).
+    if (winner && winner.target_type === "place") {
+      const place = places.find((p) => p.id === winner!.target_id)!;
+      for (const k of inKeys) {
+        const s = personSeed(k);
+        for (const r of [...s.diet, ...s.faith]) {
+          if (r === "no_alcohol") continue;
+          const need = r === "hindu_vegetarian" || r === "jain" ? "vegetarian" : r;
+          if (!place.diet_support.includes(need)) place.diet_support.push(need);
+        }
+      }
+      if (inKeys.some((k) => breaksLimits(place, k, date).includes("age"))) place.age_limit = null;
+      const flags: Record<string, boolean> = {};
+      for (const k of inKeys) for (const f of breaksLimits(place, k, date)) flags[f] = true;
+      winner.hard_limit_flags = flags;
     }
 
     // Square up after a Plan that happened.

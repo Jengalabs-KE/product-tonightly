@@ -125,6 +125,14 @@ describe("plans", () => {
     }
   });
 
+  it("never decides on a place that breaks a member's diet or age rule", () => {
+    for (const r of t.plan_results) {
+      const w = t.pitches.find((p) => p.id === r.winning_pitch_id)!;
+      const broken = Object.keys(w.hard_limit_flags).filter((f) => f.startsWith("diet_") || f === "age");
+      expect(broken, r.plan_id).toEqual([]);
+    }
+  });
+
   it("makes Square up shares add up to the bill", () => {
     for (const s of t.square_ups) {
       const sum = t.square_up_shares.filter((x) => x.square_up_id === s.id).reduce((a, x) => a + x.amount_minor, 0);

@@ -14,7 +14,7 @@ Read `HANDOFF.md` first. It says where the project stopped and what to do next.
 
 ## Hard rules
 
-1. **No Google review scraping.** It breaks Google's terms (Google sued SerpApi, Dec 2025). Place data follows `docs/product/` data plan: Overture Maps and OpenStreetMap as the base, Google Places only live by place ID for display with attribution, licensed partner APIs, venue-claimed listings and our own users' reviews. Store only what each licence allows.
+1. **Place and review data follows `docs/product/08-places-data-plan.md`.** Founder's decision (29 Nov 2026, at his own risk): bulk-fill places and reviews from a paid third-party data vendor (Apify-type), swappable, with review text switchable off per market. Alongside it: Overture Maps and OpenStreetMap, venue claims, partner feeds and our own reviews. We never write our own scraper that bypasses bot protection, CAPTCHAs, logins or rate limits, and never scrape logged in. Store facts and links, credit sources, honour takedowns within 24 hours.
 2. **No personal data in git.** No real users' names, phone numbers, contacts or locations in fixtures. Kenya Data Protection Act 2019: contacts and location need explicit consent.
 3. **Decisions are Nilay's.** Never buy, sign up, create accounts, register domains or spend money. Free tools first; name the cost of anything paid.
 4. **Model choice on every launch, always explicit:** Haiku for reading, inventories, status and hand-over updates; Sonnet for web look-ups, small fixes and page checks; Opus for product docs, design, feature builds and reviews; Fable only for the build plan and the hardest rules (booking agent, payments, data licensing).

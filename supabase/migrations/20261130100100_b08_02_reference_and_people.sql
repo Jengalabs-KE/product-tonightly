@@ -216,10 +216,12 @@ create table public.data_requests (
   type        text not null check (type in ('export', 'delete', 'correct', 'withdraw')),
   status      text not null default 'received' check (status in ('received', 'in_progress', 'done', 'rejected')),
   detail      jsonb not null default '{}'::jsonb,
-  due_date    date not null default (current_date + 30),
+  due_date    date not null default (current_date + 7),    -- docs/product/12: plan for 7 to 14 days
   done_date   date,
   created_at  timestamptz not null default now(),
-  updated_at  timestamptz not null default now()
+  updated_at  timestamptz not null default now(),
+  -- Account deletion completes within 14 days (reg. 12, Data Protection (General) Regulations 2021).
+  check (type <> 'delete' or due_date <= created_at::date + 14)
 );
 create index data_requests_status_idx on public.data_requests (status, due_date);
 

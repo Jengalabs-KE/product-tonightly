@@ -362,7 +362,8 @@ declare
 begin
   perform set_config('tonightly.audit_retention', 'on', true);   -- lets the 7-year proof rules run
   for step in select * from (values
-    -- Accounts marked for deletion are completed (within the 30-day promise).
+    -- Accounts marked for deletion are completed at the next nightly run: well inside the 14 days
+    -- of reg. 12 (Data Protection (General) Regulations 2021). The API sets deleted_at on request.
     ('users.deleted', $q$select count(private.delete_account(u.id, coalesce((select (r.detail ->> 'keep_takes')::boolean
         from public.data_requests r where r.user_id = u.id and r.type = 'delete' order by r.created_at desc limit 1), false)))
         from public.users u where u.deleted_at is not null and u.deleted_at <= now()$q$),
@@ -396,7 +397,7 @@ begin
         where p.id = m.plan_id and coalesce(p.plan_date, p.created_at::date) < current_date - interval '12 months'$q$),
     ('plans', $q$delete from public.plans
         where not saved_as_memory and coalesce(plan_date, created_at::date) < current_date - interval '12 months'$q$),
-    ('crews.deleted', $q$delete from public.crews where deleted_at < now() - interval '30 days'$q$),
+    ('crews.deleted', $q$delete from public.crews where deleted_at < now() - interval '14 days'$q$),
     -- Bookings and payments
     ('booking_messages.body', $q$update public.booking_messages set body = null
         where body is not null and created_at < now() - interval '90 days'$q$),
@@ -404,11 +405,12 @@ begin
     ('job_timers', $q$delete from public.job_timers where fired_at < now() - interval '30 days'$q$),
     ('square_ups', $q$delete from public.square_ups where created_at < now() - interval '24 months'$q$),
     ('refunds', $q$delete from public.refunds where created_at < now() - interval '7 years'$q$),
+    ('payment_txn_refs', $q$delete from public.payment_txn_refs where delete_after < now()$q$),
     ('payment_intents', $q$delete from public.payment_intents i where created_at < now() - interval '7 years'
         and not exists (select 1 from public.refunds r where r.intent_id = i.id)$q$),
     -- Takes and social
     ('takes.deleted', $q$select private.hard_delete_takes(array(select id from public.takes
-        where deleted_at < now() - interval '30 days'))$q$),
+        where deleted_at < now() - interval '14 days'))$q$),
     ('take_drafts', $q$delete from public.take_drafts where created_at < now() - interval '7 days'$q$),
     ('visits', $q$delete from public.visits where visit_date < current_date - interval '24 months'$q$),
     ('reports', $q$delete from public.reports where created_at < now() - interval '3 years'$q$),
@@ -492,6 +494,8 @@ language sql stable set search_path = '' as $$
     ('data_requests', 'user_id', true),
     ('user_approvals', 'user_id', true),
     ('payment_intents', 'payer_id', true),
+    ('payment_intents', 'organiser_id', true),
+    ('payer_pauses', 'lifted_by', true),
     ('venue_claims', 'user_id', true),
     ('agent_actions', 'on_behalf_of', true),
     -- Staff IDs on decisions, kept for accountability.

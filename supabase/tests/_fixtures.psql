@@ -109,11 +109,12 @@ values (pg_temp.id('booking'), pg_temp.id('plan'), pg_temp.id('P1'), pg_temp.uid
 insert into public.booking_messages (booking_id, direction, body) values (pg_temp.id('booking'), 'inbound', 'Test reply');
 insert into public.booking_events (booking_id, plan_id, from_state, to_state, cause)
 values (pg_temp.id('booking'), pg_temp.id('plan'), 'sent', 'waiting', 'timer');
-insert into public.payment_intents (id, purpose, payer_id, plan_id, target_id, payee_type, payee_ref, amount_minor,
-                                    currency, provider, approval_id, idempotency_key, refund_rule, checkout_request_id)
-values (pg_temp.id('intent'), 'deposit', pg_temp.uid('bob'), pg_temp.id('plan'), pg_temp.id('booking'),
-        'venue_till', 'TEST-TILL', 300000, 'KES', 'daraja_sandbox', gen_random_uuid(), 'test-key-1',
-        '{"venue_fault_pct":100}', 'ws_CO_TEST');
+insert into public.payment_intents (id, purpose, payer_id, organiser_id, plan_id, target_id, payee_type, payee_ref, amount_minor,
+                                    currency, provider, approval_id, idempotency_key, account_reference, refund_rule,
+                                    refund_rule_text, checkout_request_id)
+values (pg_temp.id('intent'), 'deposit', pg_temp.uid('bob'), pg_temp.uid('alice'), pg_temp.id('plan'), pg_temp.id('booking'),
+        'venue_own_till', 'TEST-TILL', 300000, 'KES', 'daraja_sandbox', gen_random_uuid(), 'test-key-1', 'TNL-ACC-1',
+        '{"venue_fault_pct":100}', 'Full refund if the venue cannot seat you', 'ws_CO_TEST');
 
 -- Takes on P1: one live, one waiting for moderation; both by alice.
 insert into public.takes (id, place_id, author_id, overall, body, status) values

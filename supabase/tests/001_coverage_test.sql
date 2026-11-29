@@ -63,7 +63,7 @@ select ok(not has_schema_privilege('anon', 'pseudo', 'USAGE') and not has_schema
   'the pseudonym schema is invisible to the app roles');
 select set_eq(
   $$ select name from rel where not has_any_column_privilege('authenticated', 'public.' || quote_ident(name), 'SELECT') $$,
-  array['answer_cache', 'audit_anchors', 'events_raw', 'page_cache', 'warehouse_tombstones'],
+  array['answer_cache', 'audit_anchors', 'events_raw', 'page_cache', 'payment_txn_refs', 'warehouse_tombstones'],
   'service-only tables are not granted to anyone');
 
 -- 3. Functions -------------------------------------------------------------------------------------
@@ -84,7 +84,9 @@ select ok(not has_function_privilege('authenticated', 'private.delete_account(uu
           and not has_function_privilege('authenticated', 'private.purge_source(uuid, uuid)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.export_user_data(uuid)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.retention_sweep()', 'EXECUTE')
-          and not has_function_privilege('authenticated', 'private.use_approval(uuid, uuid, text, text, uuid, jsonb)', 'EXECUTE'),
+          and not has_function_privilege('authenticated', 'private.use_approval(uuid, uuid, text, text, uuid, jsonb)', 'EXECUTE')
+          and not has_function_privilege('authenticated', 'private.claim_payment_intent(uuid, uuid, uuid, jsonb)', 'EXECUTE')
+          and not has_function_privilege('authenticated', 'private.claim_refund_send(uuid)', 'EXECUTE'),
   'data-rights, purge, sweep and approval functions are for the service key only');
 
 -- 4. Each wrong role tries every table and fails ---------------------------------------------------

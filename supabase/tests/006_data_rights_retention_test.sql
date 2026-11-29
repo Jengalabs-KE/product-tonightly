@@ -118,13 +118,22 @@ select private.ensure_events_raw_partitions(1);
 insert into public.events_raw (name, occurred_at) values ('test.old', now() - interval '40 days'), ('test.new', now());
 
 insert into public.takes (id, place_id, author_id, overall, body, deleted_at)
-values ('00000000-0000-4000-8000-000000000f09', pg_temp.id('P1'), pg_temp.uid('carol'), 3, 'Deleted take', now() - interval '31 days');
+values ('00000000-0000-4000-8000-000000000f09', pg_temp.id('P1'), pg_temp.uid('carol'), 3, 'Deleted take', now() - interval '15 days');
 insert into public.whatsapp_contacts (phone_hash, opted_out, last_inbound_at) values ('test-optout', true, now() - interval '2 years');
 -- A phone with its clock 20 days ahead: the row waits in the default partition until its day comes.
 insert into public.events_raw (name, occurred_at) values ('test.ahead', now() + interval '20 days');
+select throws_ok(format($$insert into public.data_requests (user_id, type, due_date) values (%L, 'delete', current_date + 20)$$, pg_temp.uid('dave')),
+          '23514', null, 'a deletion request can never be due later than 14 days (reg. 12)');
+select is((select due_date from public.data_requests where user_id = pg_temp.uid('bob') and type = 'delete'), current_date + 7,
+          'requests are due in 7 days by default');
+insert into public.data_requests (user_id, type, detail) values (pg_temp.uid('dave'), 'delete', '{"keep_takes": false}');
+update public.users set deleted_at = now() where id = pg_temp.uid('dave');
 create temp table sweep as select private.retention_sweep() as r;
+select is((select count(*)::int from public.users where id = pg_temp.uid('dave')), 0,
+          'an account marked for deletion is completed by the next nightly sweep, well inside 14 days');
+select is((select status from public.data_requests where user_id = pg_temp.uid('dave')), 'done', '...and its request is marked done');
 select is((select count(*)::int from public.takes where id = '00000000-0000-4000-8000-000000000f09'), 0,
-          'a Take the author deleted is hard-deleted after 30 days');
+          'a Take the author deleted is hard-deleted after 14 days');
 select is((select count(*)::int from public.takes_history where row_id = '00000000-0000-4000-8000-000000000f09'), 0, '...with its old versions');
 select is((select count(*)::int from public.whatsapp_contacts where phone_hash = 'test-optout'), 1, 'a WhatsApp opt-out is never swept away');
 select is((select count(*)::int from jsonb_each_text((select r from sweep)) e where e.value like 'failed:%'), 0, 'no sweep step failed');

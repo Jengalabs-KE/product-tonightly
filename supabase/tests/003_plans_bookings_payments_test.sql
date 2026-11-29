@@ -146,19 +146,68 @@ select is(pg_temp.rows('dave', 'select 1 from public.payment_intents'), 0::bigin
 select is(pg_temp.try('alice', 'select checkout_request_id from public.payment_intents'), '42501',
           'provider references are not readable by the apps');
 select is(pg_temp.try('bob', 'select receipt_hash from public.payment_intents'), '42501', 'nor is the receipt hash');
-select throws_ok(format($$insert into public.payment_intents (purpose, payer_id, payee_type, payee_ref, amount_minor, currency, provider,
-                         approval_id, idempotency_key, refund_rule) values ('deposit', %L, 'tonightly', 'OUR-TILL', 300000, 'KES',
-                         'daraja_sandbox', gen_random_uuid(), 'k2', '{}')$$, pg_temp.uid('bob')),
-          '23514', null, 'a deposit can never be paid to a Tonightly account (we never hold customer money)');
-select throws_ok(format($$insert into public.payment_intents (purpose, payer_id, payee_type, payee_ref, amount_minor, currency, provider,
-                         approval_id, idempotency_key, refund_rule) values ('deposit', %L, 'venue_till', 'T', 300050, 'KES',
-                         'daraja_sandbox', gen_random_uuid(), 'k3', '{}')$$, pg_temp.uid('bob')),
-          '23514', null, 'Kenyan shilling amounts are whole shillings');
-update public.payment_intents set state = 'prompt_sent' where id = pg_temp.id('intent');
-select throws_ok(format($$insert into public.payment_intents (purpose, payer_id, target_id, payee_type, payee_ref, amount_minor, currency,
-                         provider, approval_id, idempotency_key, refund_rule, state) values ('deposit', %L, %L, 'venue_till', 'T', 300000,
-                         'KES', 'daraja_sandbox', gen_random_uuid(), 'k4', '{}', 'prompt_sent')$$, pg_temp.uid('bob'), pg_temp.id('booking')),
+create or replace function pg_temp.intent_sql(payee text, amount bigint, key text, state text default 'created',
+                                              target uuid default null) returns text language sql as $f$
+  select format($$insert into public.payment_intents (purpose, payer_id, target_id, payee_type, payee_ref, amount_minor, currency,
+    provider, approval_id, idempotency_key, account_reference, refund_rule, refund_rule_text, state)
+    values ('deposit', %L, %L, %L, 'T', %s, 'KES', 'daraja_sandbox', gen_random_uuid(), %L, %L, '{}', 'rule', %L)$$,
+    pg_temp.uid('bob'), target, payee, amount, key, 'ACC-' || key, state)
+$f$;
+select throws_ok(pg_temp.intent_sql('tonightly_own_till', 300000, 'k2'), '23514', null,
+          'a deposit can never be paid to a Tonightly till (we never hold customer money)');
+select throws_ok(pg_temp.intent_sql('venue_own_till', 300050, 'k3'), '23514', null, 'Kenyan shilling amounts are whole shillings');
+select throws_ok(replace(pg_temp.intent_sql('venue_own_till', 300000, 'k5'), '''daraja_sandbox''', '''daraja_live'''), '23514', null,
+          'no live payment provider can be used at MVP');
+
+-- Claiming an intent for its PIN prompt: one conditional update, with the tap spent in the same step.
+insert into public.user_approvals (id, user_id, action, target_table, target_id, details, details_hash, expires_at)
+values ('00000000-0000-4000-8000-0000000aa003', pg_temp.uid('bob'), 'payment_start', 'payment_intents', pg_temp.id('intent'),
+        '{"amount":"KSh 3,000"}', 'h', now() + interval '5 minutes'),
+       ('00000000-0000-4000-8000-0000000aa004', pg_temp.uid('bob'), 'payment_start', 'payment_intents', pg_temp.id('intent'),
+        '{"amount":"KSh 3,000"}', 'h', now() + interval '5 minutes');
+select is((select count(*)::int from private.claim_payment_intent(pg_temp.id('intent'), '00000000-0000-4000-8000-0000000aa003',
+          pg_temp.uid('bob'), '{"amount":"KSh 3,000"}')), 1, 'the first request claims the intent');
+select is((select state from public.payment_intents where id = pg_temp.id('intent')), 'prompt_sent', '...which is now prompt_sent');
+select is((select count(*)::int from private.claim_payment_intent(pg_temp.id('intent'), '00000000-0000-4000-8000-0000000aa004',
+          pg_temp.uid('bob'), '{"amount":"KSh 3,000"}')), 0, 'a second request at the same time gets nothing: no second prompt');
+select is((select used_at from public.user_approvals where id = '00000000-0000-4000-8000-0000000aa004'), null,
+          '...and its tap stays unspent');
+select is(pg_temp.try('service', format('update public.payment_intents set state = %L where id = %L and state = %L returning id',
+          'prompt_sent', pg_temp.id('intent'), 'created')), 'ok', 'a plain conditional update by the API also finds nothing to claim');
+-- A claim with a tap that does not match is undone.
+insert into public.payment_intents (id, purpose, payer_id, payee_type, payee_ref, amount_minor, currency, provider, approval_id,
+                                    idempotency_key, account_reference, refund_rule, refund_rule_text)
+values ('00000000-0000-4000-8000-000000000d02', 'deposit', pg_temp.uid('bob'), 'venue_own_till', 'T', 300000, 'KES',
+        'daraja_sandbox', gen_random_uuid(), 'k6', 'ACC-k6', '{}', 'rule');
+select is((select count(*)::int from private.claim_payment_intent('00000000-0000-4000-8000-000000000d02',
+          '00000000-0000-4000-8000-0000000aa004', pg_temp.uid('bob'), '{"amount":"KSh 3,000"}')), 0,
+          'a claim with a tap for another payment is refused');
+select is((select state from public.payment_intents where id = '00000000-0000-4000-8000-000000000d02'), 'created',
+          '...and the intent is left as it was');
+select throws_ok(pg_temp.intent_sql('venue_own_till', 300000, 'k4', 'prompt_sent', pg_temp.id('booking')),
           '23505', null, 'one open payment prompt per payer per deposit');
+
+-- Claiming a refund for sending.
+update public.payment_intents set state = 'succeeded' where id = pg_temp.id('intent');
+insert into public.refunds (id, intent_id, amount_minor, reason, who_acts, due_by)
+values ('00000000-0000-4000-8000-0000000ef001', pg_temp.id('intent'), 300000, 'venue_declined', 'partner', now() + interval '1 hour');
+select is((select count(*)::int from private.claim_refund_send('00000000-0000-4000-8000-0000000ef001')), 1,
+          'the first worker claims the refund for sending');
+select is((select count(*)::int from private.claim_refund_send('00000000-0000-4000-8000-0000000ef001')), 0,
+          'a second worker gets nothing and must not send it again');
+select is((select attempts from public.refunds where id = '00000000-0000-4000-8000-0000000ef001'), 1, 'one send attempt is recorded');
+select throws_ok($$ select private.release_refund_claim('00000000-0000-4000-8000-0000000ef001', '00000000-0000-4000-8000-000000000b0b', 'x') $$,
+          '42501', null, 'only ops or the founder may release a stuck claim');
+select ok(private.release_refund_claim('00000000-0000-4000-8000-0000000ef001', pg_temp.uid('fran'), 'provider error checked'),
+          'the founder releases it');
+select is((select count(*)::int from public.audit_log where action = 'refund_claim_released'), 1, '...and the release is logged');
+select is((select count(*)::int from private.claim_refund_send('00000000-0000-4000-8000-0000000ef001')), 1, 'then it can be claimed again');
+insert into public.refunds (intent_id, amount_minor, reason, who_acts, due_by) values (pg_temp.id('intent'), 150000, 'guest_cancelled_in_time', 'partner', now());
+select throws_ok(format($$insert into public.refunds (intent_id, amount_minor, reason, who_acts, due_by)
+                         values (%L, 75000, 'guest_cancelled_in_time', 'partner', now())$$, pg_temp.id('intent')),
+          '23505', null, 'a guest cancellation is refunded once per payment');
+select is(pg_temp.rows('bob', 'select 1 from public.payer_pauses'), 0::bigint, 'payers see their own pauses (none here)');
+select is(pg_temp.rows('bob', 'select 1 from public.payment_txn_refs'), -1::bigint, 'the transaction reference vault is service-only');
 
 select * from finish();
 rollback;

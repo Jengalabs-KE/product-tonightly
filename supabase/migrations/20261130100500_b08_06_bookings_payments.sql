@@ -203,44 +203,86 @@ create table public.square_up_shares (
   primary key (square_up_id, user_id)
 );
 
--- One attempt to collect one amount from one payer. Kept 7 years [A, confirm]. payer_id and
--- plan_id have no foreign key so the financial record outlives the account and the Plan.
--- No M-Pesa message text, no PIN, no balance; the receipt code is stored only as a hash.
+-- One attempt to collect one amount from one payer. Kept 7 years [A, confirm]. payer_id,
+-- organiser_id and plan_id have no foreign key so the financial record outlives the account and the
+-- Plan. No M-Pesa message text, no PIN, no balance; the receipt code is stored only as a hash.
+-- Shapes follow services/payments (B23): amounts here are minor units (shillings x 100).
 create table public.payment_intents (
   id                   uuid primary key default gen_random_uuid(),
   purpose              text not null check (purpose in ('deposit', 'bill_share', 'chip_in', 'venue_subscription')),
   payer_id             uuid not null,
+  payer_phone_ref      text,                       -- a reference to the number, never the number
+  organiser_id         uuid,
   plan_id              uuid,
-  target_id            uuid,                       -- booking, share or party
-  payee_type           text not null check (payee_type in ('venue_till', 'partner_submerchant', 'tonightly')),
-  payee_ref            text not null,
+  target_kind          text not null default 'booking' check (target_kind in ('booking', 'square_up', 'party', 'subscription')),
+  target_id            uuid,
+  payee_type           text not null check (payee_type in ('venue_own_till', 'partner_sub_merchant', 'tonightly_own_till')),
+  payee_ref            text not null,              -- till, paybill or merchant reference
+  payee_name           text,                       -- registered name shown on the sheet
   amount_minor         bigint not null check (amount_minor > 0),
   currency             char(3) not null,
-  provider             text not null,              -- daraja_sandbox or a partner name
+  venue_fee_minor      bigint not null default 0 check (venue_fee_minor >= 0),
+  payer_fee_minor      bigint not null default 0 check (payer_fee_minor >= 0),
+  refunded_minor       bigint not null default 0 check (refunded_minor >= 0),
+  provider             text not null check (provider in ('mock', 'daraja_sandbox')),   -- no live provider at MVP
   approval_id          uuid not null,              -- the user's tap (D3)
   idempotency_key      text not null unique,
+  account_reference    text not null unique,
   state                text not null default 'created' check (state in ('created', 'prompt_sent', 'succeeded',
                          'failed', 'cancelled', 'timed_out', 'unknown', 'refund_requested', 'refunded')),
   merchant_request_id  text,
   checkout_request_id  text unique,
   result_code          text,
+  failure_reason       text check (failure_reason in ('cancelled_by_user', 'wrong_pin', 'insufficient_funds',
+                         'unreachable', 'timed_out', 'in_progress_elsewhere', 'provider_error')),
   receipt_hash         text,
   refund_rule          jsonb not null,             -- the rule shown before the tap
+  refund_rule_text     text not null,
+  ops_flag             text,
+  prompt_sent_at       timestamptz,
+  final_at             timestamptz,
   created_at           timestamptz not null default now(),
   updated_at           timestamptz not null default now(),
   -- D1: Tonightly never receives customer money; only our own subscriptions go to our till.
-  check (payee_type <> 'tonightly' or purpose = 'venue_subscription'),
+  check (payee_type <> 'tonightly_own_till' or purpose = 'venue_subscription'),
   -- D8: whole shillings.
-  check (currency <> 'KES' or amount_minor % 100 = 0)
+  check (currency <> 'KES' or amount_minor % 100 = 0),
+  check (refunded_minor <= amount_minor)
 );
 create unique index payment_intents_one_open_prompt on public.payment_intents (payer_id, purpose, target_id)
   where state = 'prompt_sent';
-create index payment_intents_state_idx on public.payment_intents (state) where state in ('prompt_sent', 'unknown');
+create index payment_intents_state_idx on public.payment_intents (state) where state in ('created', 'prompt_sent', 'unknown');
+
+-- Claim an intent for its PIN prompt (B23 blocker B1). One conditional update moves it from
+-- `created` to `prompt_sent` and spends the approval in the same step. Two requests at once:
+-- the second finds the state already moved and gets no row back, and its tap stays unspent.
+-- Returns the claimed row, or nothing.
+create or replace function private.claim_payment_intent(p_intent uuid, p_approval uuid, p_payer uuid, p_details jsonb)
+returns setof public.payment_intents language plpgsql security definer set search_path = '' as $$
+declare
+  r public.payment_intents;
+begin
+  begin
+    update public.payment_intents set state = 'prompt_sent', prompt_sent_at = now(), approval_id = p_approval
+     where id = p_intent and payer_id = p_payer and state = 'created'
+    returning * into r;
+    if not found then
+      return;
+    end if;
+    if not private.use_approval(p_approval, p_payer, 'payment_start', 'payment_intents', p_intent, p_details) then
+      raise exception 'approval refused' using errcode = 'P0001';
+    end if;
+  exception when sqlstate 'P0001' then
+    return;            -- the claim is undone with the block; nothing was spent
+  end;
+  return next r;
+end $$;
 
 create table public.payment_events (
-  seq          bigint primary key,      -- set by the chain trigger, in commit order
-  intent_id        uuid not null,
-  kind             text not null check (kind in ('callback', 'status_query', 'state_change', 'reconciliation')),
+  seq              bigint primary key,      -- set by the chain trigger, in commit order
+  intent_id        uuid,                     -- null for a callback that matches no intent
+  kind             text not null check (kind in ('created', 'prompt_sent', 'prompt_refused', 'callback',
+                     'duplicate_callback', 'rejected_callback', 'status_query', 'state_change', 'reconciliation', 'refund')),
   raw_result_code  text,
   payload_digest   text,                     -- hex sha256 of the provider payload
   detail           jsonb not null default '{}'::jsonb,
@@ -252,18 +294,84 @@ create index payment_events_intent_idx on public.payment_events (intent_id, crea
 select private.make_audit('payment_events');
 
 create table public.refunds (
-  id            uuid primary key default gen_random_uuid(),
-  intent_id     uuid not null references public.payment_intents (id) on delete restrict,
-  amount_minor  bigint not null check (amount_minor > 0),
-  reason        text not null check (reason in ('venue_declined', 'venue_cancelled', 'guest_cancelled_in_time',
-                  'shortfall', 'dispute')),
-  state         text not null default 'requested' check (state in ('requested', 'sent', 'confirmed', 'failed')),
-  who_acts      text not null check (who_acts in ('partner', 'venue')),
-  due_by        timestamptz not null,
+  id                   uuid primary key default gen_random_uuid(),
+  intent_id            uuid not null references public.payment_intents (id) on delete restrict,
+  amount_minor         bigint not null check (amount_minor > 0),
+  percent              smallint not null default 100 check (percent between 1 and 100),
+  reason               text not null check (reason in ('venue_declined', 'venue_cancelled', 'venue_could_not_seat',
+                         'guest_cancelled_in_time', 'group_shrank', 'shortfall', 'event_cancelled', 'dispute')),
+  state                text not null default 'requested' check (state in ('requested', 'sent', 'confirmed', 'failed')),
+  who_acts             text not null check (who_acts in ('partner', 'venue')),
+  venue_fee_refunded   boolean not null default false,
+  due_by               timestamptz not null,
+  limit_by             timestamptz,                  -- 72 hours
+  provider_refund_ref  text,
+  attempts             integer not null default 0,
+  failure_code         text,
+  sending_since        timestamptz,                  -- set by the send claim; cleared only by staff or a result
+  request_key          text,                         -- a repeated request returns the same refund
+  dropped_people       smallint check (dropped_people > 0),
+  sent_at              timestamptz,
+  confirmed_at         timestamptz,
+  failed_at            timestamptz,
+  created_at           timestamptz not null default now(),
+  updated_at           timestamptz not null default now(),
+  unique (intent_id, request_key)
+);
+create index refunds_state_idx on public.refunds (state);
+-- A guest cancellation is refunded once per payment (B23 blocker B2).
+create unique index refunds_one_guest_cancel on public.refunds (intent_id) where reason = 'guest_cancelled_in_time';
+
+-- Claim a refund for sending (B23 blocker B3): only a `requested` refund nobody is sending can be
+-- claimed. Two workers at once: the second gets no row back and must not call the provider.
+create or replace function private.claim_refund_send(p_refund uuid)
+returns setof public.refunds language sql security definer set search_path = '' as $$
+  update public.refunds set sending_since = now(), attempts = attempts + 1
+   where id = p_refund and state = 'requested' and sending_since is null
+  returning *
+$$;
+
+-- After a provider error a refund stays claimed; only staff release it, and that is logged.
+create or replace function private.release_refund_claim(p_refund uuid, p_staff uuid, p_reason text) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare n integer;
+begin
+  if not exists (select 1 from public.staff_roles where user_id = p_staff and role in ('ops', 'founder')) then
+    raise exception 'only ops or the founder release a refund claim' using errcode = 'insufficient_privilege';
+  end if;
+  update public.refunds set sending_since = null where id = p_refund and state in ('requested', 'failed')
+                                                   and sending_since is not null;
+  get diagnostics n = row_count;
+  if n = 1 then
+    update public.refunds set state = 'requested' where id = p_refund and state = 'failed';
+    perform private.log('refund_claim_released', 'refunds', p_refund::text,
+                        jsonb_build_object('staff', p_staff, 'reason', p_reason));
+  end if;
+  return n = 1;
+end $$;
+
+-- Three failed payments in a day pause the payer until staff lift it (D10).
+create table public.payer_pauses (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references public.users (id) on delete cascade,
+  since       timestamptz not null default now(),
+  reason      text not null check (reason in ('three_failures_in_a_day')),
+  lifted_at   timestamptz,
+  lifted_by   uuid,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create unique index payer_pauses_one_open on public.payer_pauses (user_id) where lifted_at is null;
+
+-- The M-Pesa transaction code, needed for a Daraja reversal, kept encrypted by the API apart from
+-- the intent and deleted after 30 days [A] (B23 open question 1, a founder decision).
+create table public.payment_txn_refs (
+  intent_id     uuid primary key references public.payment_intents (id) on delete cascade,
+  ref_enc       bytea not null,
+  delete_after  timestamptz not null default now() + interval '30 days',
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now()
 );
-create index refunds_state_idx on public.refunds (state);
 
 create table public.deposit_rules (
   id               uuid primary key default gen_random_uuid(),
@@ -300,6 +408,8 @@ alter table public.payment_intents   enable row level security;
 alter table public.payment_events    enable row level security;
 alter table public.refunds           enable row level security;
 alter table public.deposit_rules     enable row level security;
+alter table public.payer_pauses      enable row level security;
+alter table public.payment_txn_refs  enable row level security;
 
 -- Bookings: Plan members see status and details; venue staff use the venue_bookings view.
 create policy bookings_member_read on public.bookings for select to authenticated
@@ -320,7 +430,7 @@ create policy square_up_shares_member_read on public.square_up_shares for select
                  and s.plan_id is not null and private.is_plan_member(s.plan_id)));
 -- Payments: the payer and the organiser see status and amount.
 create policy payment_intents_read on public.payment_intents for select to authenticated
-  using (payer_id = auth.uid() or (plan_id is not null and private.is_plan_organiser(plan_id))
+  using (payer_id = auth.uid() or organiser_id = auth.uid() or (plan_id is not null and private.is_plan_organiser(plan_id))
          or private.is_staff(array['ops', 'founder']));
 create policy payment_events_staff_read on public.payment_events for select to authenticated
   using (private.is_staff(array['ops', 'founder']));
@@ -336,8 +446,13 @@ grant select on public.bookings, public.booking_events, public.booking_messages,
   public.job_timers, public.square_ups, public.square_up_shares, public.payment_events, public.refunds,
   public.deposit_rules_history to authenticated;
 grant select on public.deposit_rules to anon, authenticated;
-grant select (id, purpose, payer_id, plan_id, target_id, amount_minor, currency, state, refund_rule,
-  created_at, updated_at) on public.payment_intents to authenticated;
+grant select (id, purpose, payer_id, organiser_id, plan_id, target_kind, target_id, payee_name, amount_minor, currency,
+  venue_fee_minor, payer_fee_minor, refunded_minor, state, failure_reason, refund_rule, refund_rule_text,
+  prompt_sent_at, final_at, created_at, updated_at) on public.payment_intents to authenticated;
+create policy payer_pauses_read on public.payer_pauses for select to authenticated
+  using (user_id = auth.uid() or private.is_staff(array['ops', 'founder']));
+grant select on public.payer_pauses to authenticated;
+-- payment_txn_refs: service key only (no policy).
 
 -- Venue staff see bookings at their place: party size, time and first name only.
 create view public.venue_bookings with (security_barrier = true) as

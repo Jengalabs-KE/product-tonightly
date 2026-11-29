@@ -6,7 +6,7 @@ The huddle engine decides a group plan fairly. It is a pure TypeScript package w
 
 It covers the whole decision in `docs/product/04-group-decision.md`: finding the time that works for most people, pitch limits, hard filters (diet, faith, allergies, budget, hours, capacity, age), the scoring formula with every part exposed, the veto rule, tie-breaks, fairness memory, deadline, quorum and auto-lock, and re-planning when the winner is full.
 
-- `npm test`: 80 tests pass, including 9 property tests for fairness.
+- `npm test`: 98 tests pass, including 9 property tests for fairness and 18 regression tests from the code review.
 - `npm run typecheck`: clean.
 - It stands alone (own `package.json`, `tsconfig.json`, vitest), so it can move into the monorepo as it is.
 
@@ -24,7 +24,7 @@ It covers the whole decision in `docs/product/04-group-decision.md`: finding the
 | 6. Fairness: veto, fairness credits (history-aware), tie-breaks, auto-lock, quorum | `src/fairness.ts`, `src/lock.ts` |
 | 7. Re-plan when full | `src/replan.ts` |
 | 8. Group taste merge | `src/taste.ts` |
-| 9. Tests: 80 cases plus property tests | `test/` |
+| 9. Tests: 98 cases plus property tests | `test/` |
 | 10. README with API and worked examples | this file |
 
 **Rules in the spec that were unclear, and the choice made**
@@ -50,6 +50,9 @@ It covers the whole decision in `docs/product/04-group-decision.md`: finding the
 19. **Re-plan step 2** "booking route likely to succeed" means bookability of 0.7 or more (call, WhatsApp or instant).
 20. **Walk-in fallback** returns places with a known queue that pass the hard filters and are not vetoed.
 21. **Privacy.** `Constraint.memberIds` and `PlaceScore.members` hold per-person detail for the server. The app must never show them to the group; use `publicText`, `reasons` and `summary`, which name nobody.
+22. **Short-notice deadline.** The spec's default deadline (the earlier of window start minus 2 hours, or creation plus 3 hours) is already over for a plan made less than 2 hours before the window, which would extend and lock it at once with no votes. The default deadline is therefore never earlier than 30 minutes after creation (`lock.minOpenMs`), and never later than the window start. An organiser-set `deadline` is used as given.
+23. **Missing member profiles.** An in member whose profile is not passed to `decide` cannot have their allergies or diet checked. They still count for group size (capacity), every place gets a "needs not confirmed for everyone" flag (with the 0.1 "not confirmed" penalty), and their ids are listed in `Result.missingProfileIds`. The caller should load the profile or ask the organiser to confirm before booking.
+24. **Messy data.** Diets, allergens, "not tonight" items and the place's diet, allergen and tag keys are matched after trimming, lower-casing and turning spaces and hyphens into `_` ("Tree nut" matches `tree_nut`). If the same allergen or diet appears twice on a place with different answers, "not safe" wins. Opening ranges that touch or overlap are joined first, so a place open 6pm–midnight and midnight–2am is open for a 10pm–1am window. Non-finite numbers (NaN, Infinity) and negative travel are treated as unknown; unknown vote values are ignored.
 
 **Not in this package (by design)**: storage, notifications, travel-time look-ups, place data, booking calls and the quick re-vote timer. The caller supplies travel minutes and place facts, and acts on the results.
 
@@ -107,6 +110,7 @@ All times are epoch milliseconds. Money is a number in the local currency. Trave
 
 | Function | What it does |
 | --- | --- |
+| `mergeRanges(ranges)`, `openFor(opening, range)` | Join touching or overlapping ranges; check a place is open for a whole range. |
 | `timeOptions(plan)` | Bands best first: most people, then longest, then earliest. Each lists `available` and `missing`. Bands under 60 minutes only if nothing longer exists. |
 | `confirmWindow(plan, by, range)` | Organiser only. Sets `agreedWindow`. |
 | `autoConfirmWindow(plan, now)` | After 2 hours without a confirm, takes the best band. |
@@ -175,6 +179,7 @@ Returns a `Result`:
 | `tie` | Which tie-break decided, and the coin-flip message if it came to that. |
 | `blockers`, `help` | When nothing could win. |
 | `needsOrganiserConfirm` | True after a lock without quorum. |
+| `missingProfileIds` | In members whose profile was not passed in (server only, see choice 23). |
 
 Also: `pickOther(result, plan, by)` (organiser's one tap after a coin flip), `nextBest(result, exclude, n)`, `scoreAll(input)`.
 
@@ -191,7 +196,7 @@ Veto: a place where more than a third of members in said No cannot win. This is 
 
 | Function | What it does |
 | --- | --- |
-| `defaultDeadline(plan)` | Earlier of 2 hours before the window starts, or 3 hours after creation. |
+| `defaultDeadline(plan)` | Earlier of 2 hours before the window starts, or 3 hours after creation; never less than 30 minutes after creation unless the window starts sooner (choice 22). |
 | `effectiveDeadline(plan)` | Organiser's deadline or the default, plus 30 minutes if extended. |
 | `turnout(plan, pool, votes)` | Quorum: at least half of members in voted on 3 places (or all if fewer); at least 2 voters when 2 or more are in. |
 | `lockStatus(plan, pool, votes, now)` | `open` (with `canLockEarly`), `lock` (`all_voted`, `deadline_quorum`), `extend` (once, 30 minutes), or `lock_needs_confirm`. |
@@ -336,5 +341,35 @@ const next = replan({ decision: input, result, fullPlaceId: result.winner.placeI
 | `test/lock-replan.test.ts` | Default deadline, lock when all voted, lock early, quorum, extension then confirm, one voter in two, nudges, every re-plan step, quick re-vote. |
 | `test/properties.test.ts` | Property tests over random groups: veto never ignored, hard limits never broken, order and organiser do not matter, raising your vote never hurts the winner, all parts in 0..1, same input same answer, credits stay in 0..0.2, a member who keeps losing a close call gets a win, merged taste stays inside members' range. |
 | `test/readme-example.test.ts` | The worked example above. |
+| `test/review-fixes.test.ts` | Regression tests from the code review: allergy, diet and tag matching with messy keys, missing and duplicate profiles, opening hours across midnight, short-notice deadlines, NaN and bad values, frozen inputs. |
 
 Test data is made up. No real people, phone numbers or locations.
+
+## Review notes
+
+Code review on 29 Nov 2026 against `docs/product/04-group-decision.md`, the B03 brief and the 2020 group flow.
+
+**Fixed (each with a failing test first, in `test/review-fixes.test.ts`)**
+
+1. Major, safety: allergies, diets and "not tonight" items were matched as exact strings, so `"Peanut"` against a place marked `peanut: false` was treated as unknown and the place could win with only a 0.1 penalty. Keys are now normalised on both sides (choice 24).
+2. Major, safety: an in member with no profile passed to `decide` was dropped silently, so their allergies were never checked and the group size for capacity was too small. Now flagged and reported (choice 23). Duplicate profiles are counted once.
+3. Major: opening hours split at midnight (or into touching ranges) failed the "open for the whole window" filter, wrongly excluding late-night places. Ranges are joined first, in the filter and in `bookingSlots`.
+4. Major: for plans made less than 2 hours before the window, the default deadline was before the plan was created, so `lockStatus` extended and then locked straight away with no votes. Fixed with a 30-minute floor (choice 22). One old test that asserted the past deadline was changed.
+5. Major: bad numbers from clients (an unknown vote word such as `"in"`, NaN taste weights, prices, ratings, counts or last-checked times, an unknown bookability value) produced NaN scores, which break sorting and could let a NaN place win. NaN prices also passed the budget filter. All now treated as unknown; negative travel no longer pushes travel fairness above 1; a NaN pitch-limit override no longer removes the limit.
+
+**Minor, not fixed (for a later pass)**
+
+1. Unknown allergen data is allowed (as the spec says) with a flag and a 0.1 penalty. For severe allergies the product may want "unknown" to count as a fail; worth a product decision before launch.
+2. `summaryFor` and the "fair travel for all" reason use the 30-minute default when no travel time is known, so "everyone can get there in under 35 minutes" can be said without data. Similarly "fits everyone's budget" is said when nobody set a budget.
+3. The fairness "bottom third" counts every pooled place, including ones that fail hard filters or are vetoed. Counting only places that could win may be closer to the intent.
+4. `replan` uses the original `result.ranking` for the runner-up. If someone joined or left after the lock, call `decide` again first so the runner-up is re-filtered for the current group.
+5. `replan` step 1 accepts any venue-offered time inside the window, even if the stay would run past the window end.
+6. `resolveQuickRevote` takes the last answer in array order, not by time.
+7. Pitches from a member who said "can't make it" stay in the stored pool and come back if they rejoin, which can take the active pool past the 12 cap.
+8. `turnout` counts votes on pitched places that have no place data, which `decide` then skips.
+9. A vote from an in member whose profile is missing is not scored and does not count towards the veto (the veto share uses members with profiles). Choice 23 flags the case; loading the profile fixes it.
+10. Members are scored in input order; floating-point sums can differ by input order in the last digits. Scores are rounded to 4 decimals, so this only matters exactly at a rounding or tie-margin boundary.
+11. `explainBlockers` orders limits with the same count by first appearance, so the help text can depend on place order.
+12. Booking slots start at the window start (for example 7:37pm), not on the half hour.
+13. Time is epoch milliseconds throughout; the engine never needs local dates. Africa/Nairobi has no daylight saving, but callers must still convert local times with the right offset (UTC+3) before calling.
+14. Config values are not validated: `reachMinutes: 0` would give NaN for reach.

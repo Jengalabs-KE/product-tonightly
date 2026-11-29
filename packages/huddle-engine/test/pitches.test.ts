@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+import {
+  addPitch,
+  cantMakeIt,
+  checkPlace,
+  pitchLimit,
+  pitchesLeft,
+  pooledPlaceIds,
+  removePitch,
+  type Pitch,
+} from "../src/index.js";
+import { T0, member, pitch, place, plan } from "./fixtures.js";
+
+describe("pitch limit", () => {
+  it("is 3 up to 4 people, 2 for 5 to 8, 1 for 9 or more", () => {
+    expect([1, 4, 5, 8, 9, 12].map((n) => pitchLimit(n))).toEqual([3, 3, 2, 2, 1, 1]);
+  });
+  it("the organiser can raise it to 5 but no further, and never above 1 for groups over 12", () => {
+    expect(pitchLimit(6, 5)).toBe(5);
+    expect(pitchLimit(6, 9)).toBe(5);
+    expect(pitchLimit(3, 1)).toBe(3); // raise only
+    expect(pitchLimit(13, 5)).toBe(1);
+  });
+});
+
+describe("adding pitches", () => {
+  const p = plan(["a", "b", "c"]);
+
+  it("counts down: 2 of 3 left", () => {
+    const r = addPitch([], pitch("x", "a"), { plan: p });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(pitchesLeft(r.pool, p, "a")).toEqual({ used: 1, limit: 3, left: 2 });
+  });
+
+  it("blocks a fourth pitch in a group of 3", () => {
+    let pool: Pitch[] = [];
+    for (const id of ["x", "y", "z"]) {
+      const r = addPitch(pool, pitch(id, "a"), { plan: p });
+      if (r.ok) pool = r.pool;
+    }
+    const r = addPitch(pool, pitch("w", "a"), { plan: p });
+    expect(r).toMatchObject({ ok: false, reason: "limit_reached" });
+  });
+
+  it("de-dups by place and returns the existing pitch", () => {
+    const first = addPitch([], pitch("x", "a"), { plan: p });
+    if (!first.ok) throw new Error();
+    const r = addPitch(first.pool, pitch("x", "b"), { plan: p });
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.reason).toBe("duplicate");
+      expect(r.existing?.by).toBe("a");
+    }
+  });
+
+  it("someone who can't make it cannot pitch, and their pitches stop counting", () => {
+    const first = addPitch([], pitch("x", "c"), { plan: p });
+    if (!first.ok) throw new Error();
+    const out = cantMakeIt(p, "c", T0);
+    expect(addPitch(first.pool, pitch("y", "c"), { plan: out })).toMatchObject({ ok: false, reason: "cant_make_it" });
+    expect(pooledPlaceIds(first.pool, out)).toEqual([]);
+  });
+
+  it("concierge adds up to 3 picks, and none when turned off", () => {
+    let pool: Pitch[] = [];
+    for (const id of ["x", "y", "z"]) {
+      const r = addPitch(pool, pitch(id, "concierge"), { plan: p });
+      if (r.ok) pool = r.pool;
+    }
+    expect(pool).toHaveLength(3);
+    expect(addPitch(pool, pitch("w", "concierge"), { plan: p })).toMatchObject({ reason: "concierge_limit" });
+    const off = { ...p, conciergePicks: false };
+    expect(addPitch([], pitch("w", "concierge"), { plan: off })).toMatchObject({ reason: "concierge_off" });
+  });
+
+  it("a full pool of 12 replaces the suggester's own oldest pitch", () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `m${i}`);
+    // 12 people: base limit 1, the organiser raised it to 5.
+    const big = { ...plan(ids), pitchLimitOverride: 5 };
+    let pool: Pitch[] = [];
+    // m0 pitches 2, ten others pitch 1 each = 12.
+    for (const [pl, by] of [["p0", "m0"], ["p1", "m0"], ...ids.slice(1, 11).map((m, i) => [`q${i}`, m])] as [string, string][]) {
+      const r = addPitch(pool, pitch(pl, by), { plan: big });
+      if (!r.ok) throw new Error(r.reason);
+      pool = r.pool;
+    }
+    expect(pool).toHaveLength(12);
+    const r = addPitch(pool, pitch("new", "m0"), { plan: big });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.replaced?.placeId).toBe("p0");
+      expect(r.pool).toHaveLength(12);
+    }
+    expect(addPitch(pool, pitch("new2", "m11"), { plan: big })).toMatchObject({ reason: "pool_full" });
+  });
+
+  it("warns the suggester privately when a place breaks someone's limits, but keeps it", () => {
+    const members = [member("a"), member("veg1", { diets: ["vegetarian"] })];
+    const meat = place("grill", { diets: { vegetarian: false } });
+    const r = addPitch([], pitch("grill", "a"), {
+      plan: plan(["a", "veg1"]),
+      check: () => checkPlace(meat, { members, window: plan(["a"]).suggestedWindow }),
+    });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.warning).toContain("no vegetarian options");
+      expect(r.warning).not.toContain("veg1");
+      expect(r.pool).toHaveLength(1);
+    }
+  });
+
+  it("only the suggester can take a pitch back", () => {
+    const pool = [pitch("x", "a")];
+    expect(() => removePitch(pool, pool[0]!.id, "b")).toThrow();
+    expect(removePitch(pool, pool[0]!.id, "a")).toEqual([]);
+  });
+});

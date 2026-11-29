@@ -111,7 +111,7 @@ jobs:
         env:
           # pnpm 12 stops on unapproved build scripts (esbuild, sharp); the lockfile is the gate here.
           npm_config_strict_dep_builds: "false"
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --config.strict-dep-builds=false
       - name: Check (affected packages on branches, everything on main)
         env:
           REF: ${{ github.ref }}

@@ -18,7 +18,7 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 | B03 | Huddle engine (98 tests; review fixed 6 majors) | Cloud | `claude/tonightly-huddle-engine` | `packages/huddle-engine/` | Opus | Merged | 6d03175 |
 | B04 | Tilly agents service | Cloud | `claude/tonightly-tilly-agents` | `services/agents/` | Opus | Running | |
 | B05 | Landing page + waitlist | Server `tn-site` | `oracle/tonightly-site` | `apps/site/` | Opus | Merged | 4bf75e6 |
-| B06 | WhatsApp gateway | Cloud | `claude/tonightly-whatsapp` | `services/whatsapp/` | Opus | Running | |
+| B06 | WhatsApp gateway | Cloud | `claude/tonightly-whatsapp` | `services/whatsapp/` | Opus | Merged | bfd262b |
 | B10 | Design system in code | Cloud | `cloud/tonightly-ui-kits` | `packages/ui-native/`, `packages/ui-web/` | Opus | Ready, waits founder go | |
 | B11 | Maps, areas, travel time | Cloud | `cloud/tonightly-geo` | `packages/geo/` | Opus | Ready, waits founder go | |
 | B23 | M-Pesa sandbox + Square up | Cloud | `cloud/tonightly-payments` | `services/payments/` | Opus (Fable review) | Ready, waits founder go | |
@@ -42,3 +42,4 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 - 30 Nov 2026: B04 merged after Opus review (2 blockers, 9 majors fixed; 179 tests); not ready for live use until plan 03 rules in its README are built
 - 30 Nov 2026: B02 merged (901b5a8; STATUS.md kept both sections). Python tests (71) passed on the server per its STATUS.md; no Python 3.12 or uv on this Mac, so re-run in CI (B34). Turborepo ignores `services/discovery/` (no package.json); `pnpm check` still passes. Open: its SQL stays in `services/discovery/sql/`; B08 (schema) folds it into `supabase/migrations`.
 - 30 Nov 2026: B05 merged (4bf75e6) and wired into the workspace (ada1388: npm lockfile removed, lint and typecheck scripts, shared TypeScript, `vite` added as a dev dependency because `astro.config.ts` imports it; one unused import fixed). `pnpm check --filter='!@tonightly/ingest'`: 21 of 21 tasks pass, site tests 12 of 12, astro check 0 errors, site build 8 pages. Open: site still uses its own `--c-*` CSS copy of the tokens (shared `@tonightly/tokens` uses `--color-brand-*`, not a simple swap); site e2e and a11y runs (need browsers and a running server) not re-run on the Mac; pnpm reports ignored build scripts for esbuild and sharp (build works).
+- 30 Nov 2026: B06 merged after Opus review (9 majors fixed; 319 tests); before go-live move state, dedupe ids and idempotency keys to the database

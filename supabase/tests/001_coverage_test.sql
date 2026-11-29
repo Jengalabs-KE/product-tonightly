@@ -26,7 +26,7 @@ select is(
 
 -- 2. Grants are exactly the planned ones -----------------------------------------------------------
 select set_eq(
-  $$ select name from rel where has_table_privilege('anon', 'public.' || quote_ident(name), 'SELECT') $$,
+  $$ select name from rel where has_any_column_privilege('anon', 'public.' || quote_ident(name), 'SELECT') $$,
   $$ select name from anon_readable $$,
   'signed-out visitors can read exactly the public tables');
 

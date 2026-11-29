@@ -25,6 +25,7 @@ insert into public.refunds (intent_id, amount_minor, reason, who_acts, due_by) v
 insert into public.blocks values (pg_temp.uid('carol'), pg_temp.uid('bob'));
 insert into public.contact_matches values (pg_temp.uid('dave'), pg_temp.uid('bob'));
 update public.users set photo_path = 'avatars/bob.jpg' where id = pg_temp.uid('bob');
+update public.places set claimed_by = pg_temp.uid('bob') where id = pg_temp.id('P1');
 -- An edit made on bob's behalf, so a history row names bob.
 select set_config('tonightly.actor', pg_temp.uid('bob')::text, true);
 update public.places set description = 'Edited for bob' where id = pg_temp.id('P1');
@@ -79,6 +80,8 @@ select set_eq($$ select table_name from leftovers where kept_after_deletion and 
               'only proof records remain, holding an ID that links to nothing');
 select is((select count(*)::int from public.whatsapp_messages where body = 'BOB-WA-BODY'), 0, 'their WhatsApp messages are gone');
 select is((select count(*)::int from public.places_history where changed_by = pg_temp.uid('bob')), 0, 'no history row names them');
+select is((select count(*)::int from public.places_history where row_data ->> 'claimed_by' = pg_temp.uid('bob')::text), 0,
+          'no old version of a place they claimed names them, including the one the deletion itself wrote');
 select ok((select r -> 'storage_paths' @> '["avatars/bob.jpg", "takes/bob-photo.jpg"]'::jsonb from del),
           'the files the API must delete from Storage are returned');
 select is((select status from public.data_requests where user_id = pg_temp.uid('bob') and type = 'delete'), 'done', 'the deletion request is marked done');

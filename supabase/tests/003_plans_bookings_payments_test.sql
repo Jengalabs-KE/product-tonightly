@@ -206,6 +206,8 @@ insert into public.refunds (intent_id, amount_minor, reason, who_acts, due_by) v
 select throws_ok(format($$insert into public.refunds (intent_id, amount_minor, reason, who_acts, due_by)
                          values (%L, 75000, 'guest_cancelled_in_time', 'partner', now())$$, pg_temp.id('intent')),
           '23505', null, 'a guest cancellation is refunded once per payment');
+select is(pg_temp.rows('bob', 'select 1 from public.refunds'), 2::bigint, 'the payer sees their refunds');
+select is(pg_temp.try('bob', 'select provider_refund_ref from public.refunds'), '42501', '...but not the provider''s reference');
 select is(pg_temp.rows('bob', 'select 1 from public.payer_pauses'), 0::bigint, 'payers see their own pauses (none here)');
 select is(pg_temp.rows('bob', 'select 1 from public.payment_txn_refs'), -1::bigint, 'the transaction reference vault is service-only');
 

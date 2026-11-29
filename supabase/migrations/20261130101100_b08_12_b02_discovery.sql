@@ -164,7 +164,10 @@ create index discovery_rechecks_item_idx on public.discovery_rechecks (item_id, 
 create or replace function private.discovery_append_only() returns trigger
 language plpgsql set search_path = '' as $$
 begin
-  if tg_op = 'DELETE' and current_setting('tonightly.purging_source', true) <> '' then
+  -- Only discovery_history, and only inside a purge of a real source.
+  if tg_op = 'DELETE' and tg_table_name = 'discovery_history'
+     and exists (select 1 from public.purge_runs r
+                 where r.source_id::text = current_setting('tonightly.purging_source', true) and r.finished_at is null) then
     return old;
   end if;
   raise exception 'table % is append-only (% refused)', tg_table_name, lower(tg_op)
@@ -208,13 +211,20 @@ begin
   select coalesce(array_agg(distinct item_id), '{}') into items from public.discovery_item_sources where source_id = any (ids);
   delete from public.discovery_item_sources where source_id = any (ids);
   get diagnostics n = row_count; rep := rep || jsonb_build_object('discovery_item_sources', n);
+  -- Items with no sighting left are taken down and emptied.
   update public.discovery_items i set visibility = 'taken_down', payload = '{}'::jsonb, score_parts = '{}'::jsonb,
          reasons = '[]'::jsonb, venue_name = null, hidden_reason = 'source purged'
    where i.id = any (items) and not exists (select 1 from public.discovery_item_sources s where s.item_id = i.id);
   get diagnostics n = row_count; rep := rep || jsonb_build_object('discovery_items_taken_down', n);
+  -- Items other sources also saw: the merged record mixes every source, so it is emptied and the
+  -- item goes back for a re-merge from the sightings that remain (their facts are kept per source).
+  update public.discovery_items i set visibility = 'pending', payload = '{}'::jsonb, score_parts = '{}'::jsonb,
+         reasons = '[]'::jsonb, hidden_reason = 'source purged: re-merge from the remaining sources'
+   where i.id = any (items) and exists (select 1 from public.discovery_item_sources s where s.item_id = i.id);
+  get diagnostics n = row_count; rep := rep || jsonb_build_object('discovery_items_remerge', n);
+  update public.discovery_merges set field_winners = '{}'::jsonb where canonical_id = any (items);
   perform set_config('tonightly.purging_source', p_source::text, true);
-  delete from public.discovery_history h where h.item_id = any (items)
-    and exists (select 1 from public.discovery_items i where i.id = h.item_id and i.visibility = 'taken_down');
+  delete from public.discovery_history h where h.item_id = any (items);
   get diagnostics n = row_count; rep := rep || jsonb_build_object('discovery_history', n);
   perform set_config('tonightly.purging_source', '', true);
   return rep;

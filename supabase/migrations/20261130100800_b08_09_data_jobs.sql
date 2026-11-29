@@ -101,7 +101,16 @@ begin
    where key = coalesce(nullif(current_setting('tonightly.source', true), ''),
                         (select min(k) from jsonb_object_keys(new.source_ids) k having count(*) = 1));
   if src.id is null then
-    return null;     -- unknown writer: API edits write place_field_values themselves
+    -- A writer that does not name itself may not change the fields of a place with several
+    -- sources: its values could not be traced or purged. The API writes place_field_values and
+    -- calls recompute_place_fields; a loader sets tonightly.source.
+    if (select count(*) from jsonb_object_keys(new.source_ids)) > 1
+       and exists (select 1 from unnest(private.place_field_columns()) f
+                   where (new_j -> f) is distinct from (old_j -> f) and (tg_op = 'UPDATE' or coalesce(new_j -> f, 'null'::jsonb) <> 'null'::jsonb)) then
+      raise exception 'place % has several sources: set tonightly.source before changing its fields', new.id
+        using errcode = 'check_violation';
+    end if;
+    return null;
   end if;
   if tg_op = 'UPDATE' then
     select coalesce(jsonb_object_agg(field, value), '{}'::jsonb) into have
@@ -576,7 +585,8 @@ begin
   select to_jsonb(u) into rows from public.users u where u.id = p_user;
   out_doc := jsonb_set(out_doc, '{account}', rows);
   for r in select * from private.user_columns()
-           where (table_name, column_name) not in (('blocks', 'blocked_id'), ('contact_matches', 'matched_user_id'))
+           where (table_name, column_name) not in (('blocks', 'blocked_id'), ('contact_matches', 'matched_user_id'),
+                                                   ('payment_intents', 'organiser_id'))   -- other people's payments
            order by 1, 2 loop
     execute format('select coalesce(jsonb_agg(to_jsonb(t)), ''[]''::jsonb) from public.%I t where %I = $1',
                    r.table_name, r.column_name) into rows using p_user;
@@ -640,7 +650,15 @@ begin
   update public.bookings set table_name = null where requested_by = p_user and table_name is not null;
   update public.party_details set private_address_enc = null where host_id = p_user;
 
-  -- History tables: no old version may name the user.
+  update public.places set claimed_by = null where claimed_by = p_user;
+  insert into public.warehouse_tombstones (kind, target_id, reason) values ('user', p_user, 'account_deletion');
+
+  -- Everything with a foreign key to users cascades or is set to null from here, including the
+  -- pseudonym key, sensitive profile, devices, drafts, memberships, votes and private needs.
+  delete from public.users where id = p_user;
+  delete from auth.users where id = p_user;           -- sessions and identities go with it
+
+  -- History tables (after the delete, whose cascades write history too): no version names the user.
   for h in select c.relname from pg_class c join pg_namespace s on s.oid = c.relnamespace
            join pg_attribute a on a.attrelid = c.oid and a.attname = 'changed_by' and not a.attisdropped
            where s.nspname = 'public' and c.relkind = 'r' and c.relname like '%\_history' loop
@@ -648,13 +666,6 @@ begin
   end loop;
   update public.places_history set row_data = row_data || '{"claimed_by": null}'::jsonb
    where row_data ->> 'claimed_by' = p_user::text;
-
-  insert into public.warehouse_tombstones (kind, target_id, reason) values ('user', p_user, 'account_deletion');
-
-  -- Everything with a foreign key to users cascades or is set to null from here, including the
-  -- pseudonym key, sensitive profile, devices, drafts, memberships, votes and private needs.
-  delete from public.users where id = p_user;
-  delete from auth.users where id = p_user;           -- sessions and identities go with it
 
   update public.data_requests set status = 'done', done_date = current_date
    where user_id = p_user and type = 'delete' and status <> 'done';

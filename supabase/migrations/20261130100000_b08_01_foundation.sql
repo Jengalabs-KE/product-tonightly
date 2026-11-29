@@ -253,8 +253,11 @@ language sql stable security definer set search_path = '' as $$
   select h.table_name, h.last_seq, encode(h.last_hash, 'hex'), now() from private.audit_heads h order by 1
 $$;
 
--- True when a head copied earlier is still in the chain and the chain is whole.
-create or replace function private.chain_contains(tbl text, at_seq bigint, hash_hex text) returns boolean
+-- True when a head copied earlier (with the time it was taken) is still in the chain and the
+-- chain is whole. A copied head that is no longer there counts as trimmed only if the copy itself
+-- is older than the 7-year retention, so a planted anchor cannot explain recent rows away. The
+-- anchors should be copied outside with the checkpoint and compared too.
+create or replace function private.chain_contains(tbl text, at_seq bigint, hash_hex text, taken_at timestamptz) returns boolean
 language plpgsql stable security definer set search_path = '' as $$
 declare
   found_hash bytea;
@@ -267,9 +270,8 @@ begin
   if found_hash is not null then
     return encode(found_hash, 'hex') = hash_hex;
   end if;
-  -- Trimmed by retention: only acceptable if an anchor covers it.
   select max(last_seq) into anchor_seq from public.audit_anchors where table_name = tbl;
-  return anchor_seq is not null and at_seq <= anchor_seq;
+  return anchor_seq is not null and at_seq <= anchor_seq and taken_at < now() - interval '7 years';
 end $$;
 
 revoke execute on all functions in schema private from public, anon, authenticated;

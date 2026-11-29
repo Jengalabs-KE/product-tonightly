@@ -97,7 +97,7 @@ select is(private.verify_chain('agent_actions'), null, 'adding a column later do
 insert into public.agent_actions (actor, action, result, test_extra) values ('booking', 'booking.transition', 'done', 'x');
 select is(private.verify_chain('agent_actions'), null, '...nor of new ones');
 create temp table cp as select * from private.audit_checkpoint() where table_name = 'agent_actions';
-select ok(private.chain_contains('agent_actions', (select last_seq from cp), (select last_hash from cp)),
+select ok(private.chain_contains('agent_actions', (select last_seq from cp), (select last_hash from cp), (select taken_at from cp)),
           'the daily checkpoint is found in the chain');
 
 -- Tampering needs the database owner to switch the guard off. Each kind is detected.
@@ -105,12 +105,26 @@ alter table public.agent_actions disable trigger agent_actions_append_only;
 delete from public.agent_actions where seq = (select max(seq) from public.agent_actions);
 alter table public.agent_actions enable trigger agent_actions_append_only;
 select isnt(private.verify_chain('agent_actions'), null, 'deleting the newest row is detected (the head remembers it)');
-select ok(not private.chain_contains('agent_actions', (select last_seq from cp), (select last_hash from cp)),
+
+select ok(not private.chain_contains('agent_actions', (select last_seq from cp), (select last_hash from cp), (select taken_at from cp)),
           'and the outside checkpoint no longer matches');
 alter table public.agent_actions disable trigger agent_actions_append_only;
 update public.agent_actions set result = 'done' where result = 'refused';
 alter table public.agent_actions enable trigger agent_actions_append_only;
 select isnt(private.verify_chain('agent_actions'), null, 'an edited audit row breaks the chain and is found');
+
+-- The owner deletes old rows and plants an anchor that explains them away: the recent outside copy still disagrees.
+alter table public.agent_actions disable trigger agent_actions_append_only;
+delete from public.agent_actions;
+alter table public.agent_actions enable trigger agent_actions_append_only;
+insert into public.audit_anchors (table_name, last_seq, last_hash, rows_removed)
+select 'agent_actions', h.last_seq, h.last_hash, 3 from private.audit_heads h where h.table_name = 'agent_actions';
+select ok(not private.chain_contains('agent_actions', (select last_seq from cp), (select last_hash from cp), (select taken_at from cp)),
+          'a planted anchor cannot explain away rows newer than 7 years: the outside copy still disagrees');
+select is(pg_temp.try('service', 'select private.sweep_step(''select 1'')'), '42501', 'the service key cannot run SQL through the sweep helper');
+select is(pg_temp.try('service', 'select private.make_audit(''places'')'), '42501', 'or call the audit-table builder');
+select is(pg_temp.try('service', 'select * from private.audit_heads'), '42501', 'or read the chain heads directly');
+select is(pg_temp.try('service', 'select private.verify_chain(''audit_log'')'), 'ok', 'but it can check a chain');
 
 select * from finish();
 rollback;

@@ -22,9 +22,14 @@ create temp table v as select id from public.sources where key = 'vendor_drill';
 create temp table o as select id from public.sources where key = 'overture';
 create temp table pa as select id from public.sources where key = 'partner';
 
+-- Set-up writes its own field values below, so the automatic capture is off while the rows go in.
+-- A is set up with its own field values below, so the automatic capture is off for its insert.
+select set_config('tonightly.recompute', 'on', true);
 insert into public.places (id, name, category, location, listing_status, source_ids) values
   (pg_temp.p('A'), 'Drill Cafe', 'food', extensions.st_setsrid(extensions.st_makepoint(36.79, -1.29), 4326)::extensions.geography, 'live',
-   '{"overture":"drill-ov-a","vendor_drill":"drill-v-a"}'),
+   '{"overture":"drill-ov-a","vendor_drill":"drill-v-a"}');
+select set_config('tonightly.recompute', 'off', true);
+insert into public.places (id, name, category, location, listing_status, source_ids) values
   (pg_temp.p('B'), 'Drill Lounge', 'drinks', extensions.st_setsrid(extensions.st_makepoint(36.78, -1.28), 4326)::extensions.geography, 'live',
    '{"vendor_drill":"drill-v-b"}'),
   (pg_temp.p('C'), 'Drill Park', 'family', extensions.st_setsrid(extensions.st_makepoint(36.77, -1.27), 4326)::extensions.geography, 'live',
@@ -80,6 +85,15 @@ values ('evt_drill', 'event', 'Drill Gig', 'nightlife', 'scheduled', 0.9, 'publi
 insert into public.discovery_item_sources (item_id, source_id, member_id, url, licence, fetched_at, facts)
 values ('evt_drill', 'vendor:drill', 'v1', 'https://vendor.example/f', 'vendor-test', now(), '{"title":"Drill Gig"}');
 insert into public.discovery_history (item_id, action, detail) values ('evt_drill', 'discovered', '{"title":"Drill Gig"}');
+insert into public.discovery_sources (id, adapter, source_type, licence) values ('partner:drill', 'ical', 'partner', 'partner');
+insert into public.discovery_items (id, kind, title, category, status, confidence, decision, visibility, payload, first_seen, last_checked)
+values ('evt_shared', 'event', 'Drill Night', 'nightlife', 'scheduled', 0.9, 'publish', 'live', '{"price":"VENDOR-PRICE"}', now(), now());
+insert into public.discovery_item_sources (item_id, source_id, member_id, url, licence, fetched_at, facts) values
+  ('evt_shared', 'vendor:drill', 'v2', 'https://vendor.example/e', 'vendor-test', now(), '{"price":"VENDOR-PRICE"}'),
+  ('evt_shared', 'partner:drill', 'p2', 'https://partner.example/e', 'partner', now(), '{"title":"Drill Night"}');
+insert into public.discovery_history (item_id, action, detail) values ('evt_shared', 'merged', '{"quote":"VENDOR-QUOTE"}');
+insert into public.discovery_takedowns (target_kind, target, reason, requested_by, requested_at, completed_at)
+values ('url', 'https://x.example', 'test', 'venue', now(), now());
 select throws_ok($$ delete from public.discovery_history $$, '42501', null, 'discovery history is append-only');
 
 -- Before ------------------------------------------------------------------------------------------
@@ -150,6 +164,14 @@ select is((select count(*)::int from public.discovery_item_sources where source_
 select is((select visibility || ':' || payload::text from public.discovery_items where id = 'evt_drill'), 'taken_down:{}',
           'its vendor-only item is taken down and emptied');
 select is((select count(*)::int from public.discovery_history where item_id = 'evt_drill'), 0, '...and its history is gone');
+select is((select visibility || ':' || payload::text from public.discovery_items where id = 'evt_shared'), 'pending:{}',
+          'an item another source also saw is emptied and sent back for a re-merge from what remains');
+select is((select count(*)::int from public.discovery_history where detail::text like '%VENDOR-QUOTE%'), 0, 'no history quotes the vendor');
+select is((select count(*)::int from public.discovery_item_sources where item_id = 'evt_shared'), 1, 'the partner''s sighting stays');
+select is(pg_temp.try('service', 'delete from public.discovery_takedowns'), '42501', 'takedown proof cannot be deleted by the service key');
+select set_config('tonightly.purging_source', (select id::text from v), true);
+select throws_ok($$ delete from public.discovery_takedowns $$, '42501', null, '...nor by the owner, even posing as a purge');
+select set_config('tonightly.purging_source', '', true);
 
 -- Pages still work for the public.
 select is(pg_temp.rows('anon', 'select jsonb_array_elements(public.places_pins(36.7, -1.3, 36.85, -1.2))'), 3::bigint,
@@ -213,6 +235,16 @@ select is((select count(*)::int from public.place_field_values where source_id =
 select is((select listing_status from public.places where id = pg_temp.p('C')), 'hidden', 'C, Overture only, is hidden too');
 select is(pg_temp.rows('anon', 'select jsonb_array_elements(public.places_pins(36.7, -1.3, 36.85, -1.2))'), 1::bigint,
           'the map still loads: only P1 is left');
+
+-- A place with several sources cannot be changed by a writer that does not name itself.
+update public.places set source_ids = '{"overture":"drill-ov-p1","google":"drill-g-p1"}' where id = pg_temp.id('P1');
+select throws_ok(format($$update public.places set website = 'https://untraced.example' where id = %L$$, pg_temp.id('P1')),
+          '23514', null, 'an unnamed writer cannot change a place with several sources (its values could not be purged)');
+select set_config('tonightly.source', 'overture', true);
+update public.places set website = 'https://named.example' where id = pg_temp.id('P1');
+select set_config('tonightly.source', '', true);
+select is((select count(*)::int from public.place_field_values where place_id = pg_temp.id('P1') and field = 'website'
+           and value = '"https://named.example"' and source_id = (select id from o)), 1, 'a named writer''s change is recorded');
 
 -- Opt-outs: nothing live comes from an opted-out pattern.
 insert into public.source_optouts (pattern, scope) values ('partner.example', 'domain');

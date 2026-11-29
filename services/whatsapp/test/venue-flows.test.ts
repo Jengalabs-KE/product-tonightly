@@ -339,3 +339,24 @@ describe('second review round', () => {
     expect(d.graph.to(W).some((m) => (m.body as any).template?.name === 'booking_counter_offer')).toBe(false);
   });
 });
+
+describe('only a tap confirms', () => {
+  beforeEach(() => {
+    optIn();
+  });
+  it('a typed "Yes" gets the booking restated with buttons; the tap confirms', async () => {
+    await d.gw.requestBooking(booking());
+    await d.say(V, 'Yes we have a table');
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('awaiting_confirm');
+    expect(lastText(d, V)).toContain('To confirm, please tap Yes for this booking: table for 6 on Fri 4 Dec at 8pm, guest name Wanjiru.');
+    expect(d.tilly.bookingEvents.some((e) => e.type === 'venue_confirmed')).toBe(false);
+    await d.tap(V, 'v1:bk:bk_1:yes', 'Yes');
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('confirmed');
+  });
+  it('typing yes twice instead of tapping goes to a human', async () => {
+    await d.gw.requestBooking(booking());
+    await d.say(V, 'Yes');
+    await d.say(V, 'yes yes');
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('needs_human');
+  });
+});

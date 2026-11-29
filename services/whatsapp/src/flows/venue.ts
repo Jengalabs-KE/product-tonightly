@@ -17,6 +17,8 @@ import type { BookingRequest, OptInMethod, VenueRecord } from '../store/state.js
  * Venue side of booking over WhatsApp (docs/product/07, booking agent, "WhatsApp request").
  * - Only venues with a recorded opt-in get messages from our number.
  * - The organiser's tap ("Book") must come before the first message.
+ * - Only a tap on Yes confirms. Typed replies are read to route no, other times and waits;
+ *   a typed yes gets one message restating the booking with Yes / No / Another time buttons.
  * - Follow-up once after 20 min (30 min outside peak); give up at 45 min; hard stop 2 hours
  *   before the booking time; at most 6 messages to the venue per booking; at most 3 booking
  *   attempts per plan before a human helps.
@@ -340,9 +342,12 @@ export async function handleVenueMessage(ctx: FlowContext, ev: Extract<InboundEv
   b.lastActivityAt = now;
   const parsed = parseVenueReply(ev.content.text, b.state === 'counter_accepted' && b.counter ? b.counter : b.slot, ctx.cfg.timeZone, b.partySize);
   switch (parsed.kind) {
-    case 'yes':
-      if (parsed.confidence >= CONFIRM_THRESHOLD && b.state !== 'awaiting_time') return confirm(ctx, b);
-      return askOnce(ctx, b);
+    case 'yes': {
+      // Typed text never confirms on its own: the venue is shown the exact booking and asked
+      // to tap Yes. Only the tap confirms (a false "confirmed" would send guests to no table).
+      const at = b.state === 'counter_accepted' && b.counter ? b.counter : b.slot;
+      return askOnce(ctx, b, copy.venueTapToConfirm(b.partySize, formatDay(at, ctx.cfg.timeZone), formatTime(at, ctx.cfg.timeZone), b.guestFirstName));
+    }
     case 'no':
       return decline(ctx, b);
     case 'counter':
@@ -361,7 +366,7 @@ export async function handleVenueMessage(ctx: FlowContext, ev: Extract<InboundEv
 }
 
 /** Ask the venue once to tap a clear answer; after that, a human takes over. */
-async function askOnce(ctx: FlowContext, b: BookingRequest): Promise<void> {
+async function askOnce(ctx: FlowContext, b: BookingRequest, body: string = copy.venueConfirmUnclear): Promise<void> {
   if (b.unclearCount >= 1) {
     await handOver(ctx, b, 'venue reply unclear twice');
     await sendToVenue(ctx, b, { type: 'text', body: copy.venueHandedToHuman }, 'booking_handover');
@@ -369,7 +374,7 @@ async function askOnce(ctx: FlowContext, b: BookingRequest): Promise<void> {
   }
   b.unclearCount++;
   if (b.state !== 'counter_accepted') b.state = 'awaiting_confirm';
-  await sendToVenue(ctx, b, bookingButtonMessage(copy.venueConfirmUnclear, b.bookingId), 'booking_clarify');
+  await sendToVenue(ctx, b, bookingButtonMessage(body, b.bookingId), 'booking_clarify');
 }
 
 async function venueStop(ctx: FlowContext, venue: VenueRecord, reply: (body: string) => Promise<SendResult>): Promise<void> {

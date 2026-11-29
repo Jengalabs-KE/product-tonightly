@@ -15,7 +15,7 @@ The number is a **narrow business service**, not a chatbot. Since 15 Jan 2026 Me
 - Venue flows: opt-in record, booking request with Yes / No / Suggest another time, counter-offer parsing, timeouts, message cap, wa.me fallback.
 - Scope guard, cost meter (Kenya rates), privacy rules (hashed numbers, encrypted vault, consent log, retention sweep).
 - Typed clients with mocks for the Huddle engine, the Tilly agents service and the discovery queue.
-- 256 tests on recorded-style fixtures. A simulator that plays a whole Plan.
+- 276 tests on recorded-style fixtures. A simulator that plays a whole Plan.
 
 **Not done (needs the founder or other workstreams):**
 
@@ -33,7 +33,7 @@ The number is a **narrow business service**, not a chatbot. Since 15 Jan 2026 Me
 5. **The Take prompt is a marketing template.** It needs separate marketing consent.
 6. **Peak hours** for the venue follow-up timer are 11:30–14:30 and 17:30–22:30 Nairobi time.
 7. **Hard stop is strict:** no new booking request within 2 hours of the booking time, and open requests close at that point.
-8. **"OK" alone is not a yes.** The venue is asked once to tap Yes or No; a second unclear answer goes to a human. A time on another day goes to a human.
+8. **Typed text never confirms.** Venues confirm by tapping Yes (see "Rules the code enforces"). A time on another day, or a Swahili clock time ("saa tatu"), goes to a human; reading Swahili times is a next step.
 9. **Only the organiser can accept a counter-offer**, by the WhatsApp button or, from the app, the `counterDecision` command.
 10. **Rates are reported, not confirmed** (Meta's rate card CSV could not be opened). Utility templates inside an open 24-hour window are free. The authentication rate is assumed equal to utility; we send none.
 11. **Budget policy:** alert at 70%; at 100% only essential messages (bookings, "It's on", booking results, reminders on the day); at 150% only free messages.
@@ -114,7 +114,7 @@ every outbound message ─▶ Sender: STOP list → contact → shape → window
 - **Venues get nothing until they opt in** (venue claim flow, or a recorded yes by phone or email). Each opt-in is in the consent log with who recorded it and a pointer to the evidence.
 - **The organiser's tap comes first.** A booking request without a recent `approvedAt` (in the last 15 minutes) is refused. Accepting another time needs the organiser's tap on "Take it".
 - **Every message to a venue says it is from Tilly, Tonightly's AI booking assistant.**
-- **Confirmed means a clear yes**: the Yes button, or text the parser scores at 0.9 or more. "Booked", "done", "noted" or "sure" alone, "not sure", "I'll confirm", or a different party size never confirm.
+- **Only a tap on Yes confirms a booking.** Typed replies are read to spot a no, another time, a "let me check" or something for a human. A typed yes gets one message restating the booking (size, day, time, guest name) with Yes / No / Another time buttons. A second typed reply instead of a tap goes to a human. Free text in English, Swahili and Sheng is too varied to trust for a confirmation.
 - **A counter-offer less than 2 hours away goes to a human**, and the hard stop follows the accepted new time.
 - **Timers:** follow-up after 20 minutes (30 outside peak), give up at 45 minutes, hard stop 2 hours before the booking. At most 6 messages to a venue per booking and 3 attempts per plan, then a human.
 - **Button ids** (`v1:vote:<plan>:<pitch>:in`) are checked: the person must be in the plan; only the venue a booking was sent to can answer it; only the organiser can accept a counter-offer.
@@ -192,7 +192,7 @@ These steps are for Nilay to do. Nothing here has been signed up for. Costs are 
 
 ## Tests
 
-`npm test` runs 256 tests, all offline:
+`npm test` runs 276 tests, all offline:
 
 - Receiver on the recorded fixtures (signature, retries, batches, statuses, wrong number, failing handler).
 - Sender (window, consent, STOP, limits, budget, retry, rate limits) and status tracking.

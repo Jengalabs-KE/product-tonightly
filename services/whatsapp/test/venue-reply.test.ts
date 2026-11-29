@@ -89,3 +89,23 @@ describe('second review round: no false yes', () => {
     expect(parseVenueReply('Yes, table for 6 is fine', slot, undefined, 6)).toEqual({ kind: 'yes', confidence: 0.95 });
   });
 });
+
+describe('third review round', () => {
+  it.each([
+    ['Yes at 8:30', '2026-12-04T17:30:00.000Z'],
+    ['Yes from 8:30', '2026-12-04T17:30:00.000Z'],
+    ['Yes at 8.30pm', '2026-12-04T17:30:00.000Z'],
+  ])('"%s" is a counter-offer at the right minute', (t, iso) => {
+    const r = parseVenueReply(t, slot, undefined, 6);
+    expect(r.kind === 'counter' && r.time.toISOString()).toBe(iso);
+  });
+  it.each([
+    "Yes I'll check and revert", 'Yes received, will revert', 'Yes one sec', 'Sawa, nitakujulisha', 'Poa nitacheck', 'Yes how can we help you',
+  ])('"%s" is a wait', (t) => expect(parseVenueReply(t, slot, undefined, 6).kind).toBe('wait'));
+  it.each([
+    'Ndiyo lakini ni watu 4 tu', 'Yes, minimum spend 20k', 'Sawa, tuma pesa kwanza', 'Yes pending manager approval', 'Yes, subject to availability', 'Yes we can do Saturday', 'Ndio saa tatu', 'Unfortunately not tonight, see you next time', 'See you next time',
+  ])('"%s" is never a clear yes', (t) => {
+    const r = parseVenueReply(t, slot, undefined, 6);
+    expect(r.kind === 'yes' && r.confidence >= 0.9).toBe(false);
+  });
+});

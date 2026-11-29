@@ -1,0 +1,208 @@
+/**
+ * Tool interfaces. Agents only touch the outside world through these.
+ * Each has a mock in `tools/mocks/` backed by made-up Nairobi fixtures.
+ *
+ * Shapes follow the vendors named in doc 17 (Brave or Serper for search,
+ * Firecrawl or Jina for page reading, an Apify-type vendor for social), so a
+ * real adapter is a thin mapping.
+ */
+import type { Category, Place, TonightEvent } from '../types.js';
+
+/** Every tool call reports its own cost so the cost ledger can add it up. */
+export interface Costed<T> {
+  data: T;
+  costUsd: number;
+}
+
+// ---------- Our database (level 1) ----------
+
+export interface PlaceQuery {
+  city: string;
+  categories?: Category[];
+  tags?: string[]; // any-of match
+  areas?: string[]; // any-of; empty = whole city
+  /** Free-text name search, used when a request names a venue. */
+  nameContains?: string;
+  limit?: number;
+}
+
+export interface PlacesSearch {
+  search(q: PlaceQuery): Promise<Costed<Place[]>>;
+  get(id: string): Promise<Place | undefined>;
+  /** Exact-ish name match, used to match live finds to known places. */
+  findByName(city: string, name: string): Promise<Place | undefined>;
+}
+
+export interface EventQuery {
+  city: string;
+  from: string; // ISO
+  to: string; // ISO
+  categories?: Category[];
+  tags?: string[];
+  areas?: string[];
+  venueId?: string;
+  limit?: number;
+}
+
+export interface EventsSearch {
+  search(q: EventQuery): Promise<Costed<TonightEvent[]>>;
+  findByTitle(city: string, title: string, onDay: string): Promise<TonightEvent | undefined>;
+}
+
+// ---------- Live web (level 2) ----------
+
+/** Brave / Serper result shape, reduced to what we use. */
+export interface WebResult {
+  title: string;
+  url: string;
+  snippet: string;
+  /** Publication or crawl date when the API gives one. */
+  age?: string;
+}
+
+export interface WebSearch {
+  search(q: { query: string; count: number; country: string }): Promise<Costed<WebResult[]>>;
+}
+
+/** Firecrawl / Jina Reader shape: URL in, clean markdown out. */
+export interface ExtractedPage {
+  url: string;
+  title: string;
+  markdown: string;
+  fetchedAt: string;
+  /** What kind of site this is, judged by the domain list in the adapter. */
+  sourceType: 'venue_site' | 'ticketing' | 'listing' | 'blog' | 'news' | 'social' | 'unknown';
+}
+
+export interface PageExtract {
+  fetch(url: string, opts: { timeoutMs: number }): Promise<Costed<ExtractedPage>>;
+}
+
+// ---------- Social (level 3, V1) ----------
+
+/** Apify-type vendor: public posts of public business accounts, logged out. */
+export interface SocialPost {
+  url: string;
+  platform: 'instagram' | 'facebook' | 'tiktok';
+  account: string; // business handle, never a private person
+  postedAt: string;
+  caption: string;
+  /** Text read off a poster image by the vendor or our vision step. */
+  imageText?: string;
+}
+
+export interface SocialSearch {
+  search(q: { query: string; city: string; maxPosts: number }): Promise<Costed<SocialPost[]>>;
+}
+
+// ---------- Maps ----------
+
+export interface MapsTravel {
+  travelMinutes(q: { fromArea: string; toArea: string; mode: 'drive' | 'walk' | 'matatu'; at: string }): Promise<Costed<number>>;
+  directionsUrl(placeName: string, area: string): string;
+  rideLink(toArea: string): string;
+}
+
+// ---------- Booking routes ----------
+
+export interface Slot {
+  start: string; // ISO
+  partySize: number;
+}
+
+export interface AvailabilityCheck {
+  /** Partner reservation systems only. */
+  slots(q: { venueRef: string; from: string; to: string; partySize: number }): Promise<Costed<Slot[]>>;
+  book(q: { venueRef: string; slot: Slot; guestFirstName: string; approvalId: string }): Promise<Costed<{ ok: boolean; reference?: string }>>;
+}
+
+/** A business message to a venue that has opted in. */
+export interface WhatsAppMessage {
+  to: string; // venueRef or opted-in member ref, never a raw number in agent code
+  kind: 'template' | 'service';
+  template?: { name: string; params: Record<string, string> };
+  text?: string;
+  /** Booking or plan this message belongs to, for audit and caps. */
+  subjectId: string;
+  /** The tap that allowed this message, when one is needed. */
+  approvalId?: string;
+}
+
+export interface WhatsAppSend {
+  send(msg: WhatsAppMessage): Promise<Costed<{ messageId: string }>>;
+  /** Whether the recipient has opted in and not said stop. */
+  canMessage(to: string): Promise<boolean>;
+  /** A wa.me link with the request pre-written, for venues that have not opted in. */
+  deepLink(venueRef: string, text: string): string;
+}
+
+/** M-Pesa STK push: asks the payer's phone to show the PIN prompt. We never hold the PIN or money. */
+export interface MpesaStkPush {
+  request(q: {
+    payerRef: string;
+    amountKes: number;
+    payeeTill: string; // the venue's own till or paybill
+    reference: string;
+    approvalId: string;
+  }): Promise<Costed<{ checkoutRequestId: string }>>;
+}
+
+export interface CalendarEvent {
+  title: string;
+  start: string;
+  end: string;
+  location: string;
+}
+
+export interface Calendar {
+  invite(q: { userRef: string; event: CalendarEvent }): Promise<Costed<{ ok: boolean }>>;
+}
+
+// ---------- Write-back ----------
+
+export type QueueItem =
+  | {
+      kind: 'place' | 'event';
+      name: string;
+      fields: Record<string, unknown>;
+      sources: { url: string; seenAt: string }[];
+      confidence: number;
+      foundBy: string; // request id
+    }
+  | {
+      kind: 'demand';
+      query: string;
+      structured: Record<string, unknown>;
+      foundBy: string;
+    }
+  | {
+      kind: 'correction';
+      subjectId: string;
+      note: string;
+      foundBy: string;
+    };
+
+export interface VerificationQueue {
+  insert(item: QueueItem): Promise<{ queueId: string }>;
+}
+
+/** Notifications to users inside the app (push). */
+export interface Notifier {
+  notify(q: { userRef: string; text: string; buttons?: string[]; subjectId: string }): Promise<void>;
+}
+
+/** The full tool belt handed to agents. */
+export interface Tools {
+  places: PlacesSearch;
+  events: EventsSearch;
+  web: WebSearch;
+  pages: PageExtract;
+  social: SocialSearch;
+  maps: MapsTravel;
+  availability: AvailabilityCheck;
+  whatsapp: WhatsAppSend;
+  mpesa: MpesaStkPush;
+  calendar: Calendar;
+  queue: VerificationQueue;
+  notifier: Notifier;
+}

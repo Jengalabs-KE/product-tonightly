@@ -140,8 +140,10 @@ def test_robots_429_and_redirect_to_nowhere_mean_fetch_nothing():
         return Response(url=url, status=200, text="ok", content_type="text/html", final_url=url)
 
     f = PoliteFetcher(transport=transport, min_interval=0, sleep=lambda s: None)
-    with pytest.raises(SourceBlocked):
+    with pytest.raises(Blocked):  # robots.txt answered 429: fetch nothing ...
         f.get("https://r.test/page")
+    with pytest.raises(SourceBlocked):  # ... and treat the host as pushing back for the rest of the run
+        f.get("https://r.test/other")
     with pytest.raises(Blocked):
         f.get("https://q.test/page")
 

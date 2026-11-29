@@ -16,7 +16,10 @@ const store = storeName({
 const action = store === 'json' ? `${DEV_ENDPOINT}${kind}/` : undefined;
 ---
 <div class:list={['form-box theme-base', className]} data-form-box>
-  <form data-form={kind} method="post" action={action} data-store={store}>
+  <form data-form={kind} method={action ? 'post' : undefined} action={action} data-store={store}>
+    {store === 'none' && (
+      <p class="form-status is-info">Sign-ups open very soon. You can read everything here, but this form doesn't send yet.</p>
+    )}
     <slot />
 
     <div class="hp" aria-hidden="true">
@@ -24,11 +27,11 @@ const action = store === 'json' ? `${DEV_ENDPOINT}${kind}/` : undefined;
     </div>
     <input type="hidden" name={STARTED_FIELD} value="" />
 
-    <p class="form-status" role="status" aria-live="polite" hidden></p>
+    <p class="form-status live" role="status" aria-live="polite"></p>
     {store !== 'json' && (
       <noscript><p class="form-status is-info">This form needs JavaScript to send. Everything else on this site works without it.</p></noscript>
     )}
-    <button class="btn btn-glow submit" type="submit"><span class="label">{submit}</span></button>
+    <button class="btn btn-glow submit" type="submit" disabled={store !== 'json'}><span class="label">{submit}</span></button>
   </form>
 
   <div class="success" data-success hidden>
@@ -87,10 +90,12 @@ const action = store === 'json' ? `${DEV_ENDPOINT}${kind}/` : undefined;
 
   .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
   .form-status { margin: 0; padding: 12px 14px; border-radius: var(--radius-md); font-weight: 600; font-size: 0.9375rem; background: var(--c-error-100); color: #8F1C27; }
+  .form-status.live:empty { display: none; }
   .form-status.is-info { background: var(--primary-soft); color: var(--text); }
   @media (prefers-color-scheme: dark) { .form-status { background: rgba(255, 107, 118, 0.14); color: var(--c-error-300); } }
   .submit { width: 100%; min-height: 56px; font-size: 1.0625rem; }
   .submit[aria-busy='true'] { opacity: 0.75; cursor: progress; }
+  .submit:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; transform: none; }
   .submit[aria-busy='true'] .label::after { content: '…'; }
 
   .success { display: grid; gap: 16px; text-align: left; }

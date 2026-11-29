@@ -10,7 +10,7 @@ export type RawInput = Record<string, unknown>;
 
 export type SubmitResult =
   | { ok: true; referralCode?: string; position?: number; duplicate?: boolean }
-  | { ok: false; error: 'rate_limited' | 'invalid' | 'network' | 'not_configured' | 'server'; fieldErrors?: Record<string, string> };
+  | { ok: false; error: 'rate_limited' | 'busy' | 'invalid' | 'network' | 'not_configured' | 'server'; fieldErrors?: Record<string, string> };
 
 export interface FormStore {
   readonly name: 'json' | 'supabase' | 'none';
@@ -74,6 +74,7 @@ export function supabaseStore(url: string, anonKey: string, fetchFn: typeof fetc
         if (res.ok) return { ok: true, referralCode };
         const err = (await res.json().catch(() => ({}))) as PgError;
         const text = `${err.message ?? ''} ${err.details ?? ''}`;
+        if (/\bbusy\b/.test(text)) return { ok: false, error: 'busy' };
         if (res.status === 429 || /rate_limited/.test(text)) return { ok: false, error: 'rate_limited' };
         if (err.code === '23505' && /referral_code/.test(text)) continue;
         if (err.code === '23505' && /contact/.test(text)) return { ok: true, duplicate: true };

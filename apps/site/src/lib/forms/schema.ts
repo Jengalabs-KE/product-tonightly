@@ -14,7 +14,7 @@ export const TABLES: Record<FormKind, string> = {
 };
 
 /** Bump when the consent wording changes; every entry stores the version the person agreed to. */
-export const CONSENT_VERSION = '2026-11-29';
+export const CONSENT_VERSION = '2026-11-30';
 
 export type Option = { value: string; label: string };
 
@@ -229,6 +229,9 @@ export function validate(kind: FormKind, input: Record<string, unknown>, now = n
       }
     }
   }
+  if (kind === 'venue_claim' && row.whatsapp_bookings === true && row.contact_type === 'email') {
+    errors.whatsapp_bookings = 'Booking requests come by WhatsApp, so add a phone number above, or untick this box.';
+  }
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, row };
 }
 
@@ -236,7 +239,7 @@ export function validate(kind: FormKind, input: Record<string, unknown>, now = n
 // Spam guard, without a third-party CAPTCHA: a hidden honeypot field and a minimum fill time.
 // The stores add a rate limit on top (dev: in memory; Supabase: a trigger, see the SQL file).
 
-export const HONEYPOT_FIELD = 'company_website';
+export const HONEYPOT_FIELD = 'leave_blank';
 export const STARTED_FIELD = 'started_at';
 export const MIN_FILL_MS = 2500;
 

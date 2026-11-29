@@ -7,10 +7,14 @@
 -- Ops read the tables with the service role (dashboard or server code), never from the browser.
 --
 -- Spam guard: a trigger limits entries per connection (5 an hour per form) and per form overall
--- (60 a minute). The connection is kept only as a salted hash for at most a day.
+-- (60 a minute). The connection is kept only as a hash with a salt that is replaced every day, and
+-- a daily job deletes the counters (pg_cron; Supabase has it on the free plan).
+-- Known limit: a refused insert (duplicate, bad data) rolls its counter back, so failed tries are
+-- not counted. Moving the insert into a security-definer function that catches errors would fix it.
 --
--- Retention (privacy FAQ): waitlist rows are deleted on request, and no later than 12 months after
--- the app opens in the person's city. Claims, events and takedowns are kept while the listing exists.
+-- Retention (privacy page): waitlist rows are deleted on request, and no later than 12 months after
+-- the app opens in the person's city. Claims and events: while the listing exists; contact details
+-- 12 months after last contact. Takedown requests: 12 months after they are closed.
 
 create schema if not exists private;
 revoke all on schema private from public, anon, authenticated;
@@ -48,7 +52,8 @@ create table public.venue_claims (
   contact_type      text not null check (contact_type in ('phone', 'email')),
   venue_link        text check (char_length(venue_link) <= 500 and venue_link ~* '^https?://'),
   whatsapp_bookings boolean not null default false,
-  consent_version   text not null check (char_length(consent_version) <= 20)
+  consent_version   text not null check (char_length(consent_version) <= 20),
+  constraint venue_claims_whatsapp_needs_phone check (not whatsapp_bookings or contact_type = 'phone')
 );
 
 create table public.event_submissions (
@@ -57,7 +62,7 @@ create table public.event_submissions (
   status          text not null default 'new' check (status in ('new', 'checking', 'verified', 'rejected')),
   event_name      text not null check (char_length(event_name) between 1 and 120),
   organiser       text not null check (char_length(organiser) between 1 and 120),
-  starts_on       date not null check (starts_on >= (now() at time zone 'Africa/Nairobi')::date - 1),
+  starts_on       date not null,  -- "today or later" is checked on insert only (trigger below)
   starts_at       time,
   venue_name      text not null check (char_length(venue_name) between 1 and 120),
   area            text not null check (char_length(area) between 2 and 40),
@@ -113,8 +118,8 @@ create policy site_insert on public.takedown_requests for insert to anon, authen
 
 -- ---------------------------------------------------------------- rate limit
 
-create table private.secrets (name text primary key, value text not null);
-insert into private.secrets (name, value) values ('rate_salt', gen_random_uuid()::text);
+-- One salt per day. Yesterday's salt is overwritten, so old hashes can't be matched to an address.
+create table private.secrets (name text primary key, value text not null, day date not null);
 
 create table private.form_rate (
   bucket       text primary key,           -- salted hash of connection + form, or 'all:<form>'
@@ -139,15 +144,23 @@ language plpgsql security definer set search_path = '' as $$
 declare
   headers json := nullif(current_setting('request.headers', true), '')::json;
   conn    text;
+  hops    text[];
   salt    text;
 begin
   if headers is null then return new; end if;  -- not from the web API (for example an ops import)
-  -- Check on the live project which header carries the visitor's address; Supabase sits behind Cloudflare.
-  conn := coalesce(headers->>'cf-connecting-ip', headers->>'x-real-ip', split_part(headers->>'x-forwarded-for', ',', 1), '');
-  select value into salt from private.secrets where name = 'rate_salt';
+  -- Supabase sits behind Cloudflare, which sets cf-connecting-ip. Otherwise take the LAST
+  -- x-forwarded-for hop (added by the proxy); the first one can be typed in by the visitor.
+  -- Check on the live project which header is present.
+  hops := string_to_array(coalesce(headers->>'x-forwarded-for', ''), ',');
+  conn := btrim(coalesce(headers->>'cf-connecting-ip', hops[cardinality(hops)], ''));
+
+  insert into private.secrets as s (name, value, day) values ('rate_salt', gen_random_uuid()::text, current_date)
+  on conflict (name) do update set value = case when s.day = current_date then s.value else excluded.value end,
+                                   day = current_date
+  returning value into salt;
 
   if private.bump('all:' || tg_table_name, interval '1 minute') > 60 then
-    raise exception 'rate_limited' using hint = 'Too many entries right now. Try again in a minute.';
+    raise exception 'busy' using hint = 'Too many entries right now. Try again in a minute.';
   end if;
   if conn <> '' and private.bump(encode(sha256(convert_to(salt || conn || tg_table_name, 'UTF8')), 'hex'), interval '1 hour') > 5 then
     raise exception 'rate_limited' using hint = 'Too many entries from one connection. Try again in an hour.';
@@ -161,6 +174,27 @@ create trigger site_rate_limit before insert on public.waitlist          for eac
 create trigger site_rate_limit before insert on public.venue_claims      for each row execute function private.site_rate_limit();
 create trigger site_rate_limit before insert on public.event_submissions for each row execute function private.site_rate_limit();
 create trigger site_rate_limit before insert on public.takedown_requests for each row execute function private.site_rate_limit();
+
+-- Events must be dated from yesterday (Nairobi time) onwards when they are sent in. A trigger, not
+-- a CHECK, so later status updates and restores of past events still work.
+create or replace function private.event_date_on_insert() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if new.starts_on < (now() at time zone 'Africa/Nairobi')::date - 1 then
+    raise exception 'event date is in the past' using errcode = '23514';
+  end if;
+  return new;
+end $$;
+create trigger event_date_on_insert before insert on public.event_submissions for each row execute function private.event_date_on_insert();
+
+-- Daily clean-up of the spam counters, where pg_cron is available (it is on Supabase).
+do $$
+begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_cron;
+    perform cron.schedule('site-form-rate-cleanup', '17 * * * *', $job$delete from private.form_rate where window_start < now() - interval '1 day'$job$);
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------- ops view (service role only)
 

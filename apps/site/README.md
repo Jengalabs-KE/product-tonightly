@@ -22,7 +22,7 @@ npm run preview    # serve dist/ on http://localhost:5184
 
 | Command | What it checks |
 | --- | --- |
-| `npm test` | Form rules, contact clean-up, referral codes, spam guard, the Supabase and dev stores (11 tests) |
+| `npm test` | Form rules, contact clean-up, referral codes, spam guard, the Supabase and dev stores (12 tests) |
 | `npm run e2e` | Every form end to end in a browser against `npm run dev`, plus reading with JavaScript off (9 checks). Restart the dev server first: its rate limit remembers earlier runs. |
 | `npm run a11y` | axe-core WCAG 2.1 A and AA on every page, phone and desktop, light and dark. Needs `npm run preview` running. |
 | `npm run shots` | Screenshots into `shots/`, phone (390 px) and desktop (1440 px), light and dark. Needs a server running. |
@@ -51,13 +51,17 @@ One interface, three stores (`src/lib/forms/store.ts`):
 | --- | --- | --- |
 | `json` | `npm run dev` | The dev server appends entries to `apps/site/.data/<table>.json`. Never part of the built site. |
 | `supabase` | A build with `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY` set | The browser inserts into Supabase with the public key. Row-level security lets that key insert only: it cannot read, change or delete anything. |
-| `none` | A build with no Supabase settings | The form says sign-ups open soon and keeps nothing. |
+| `none` | A build with no Supabase settings | The form says up front that sign-ups open soon, and its button stays off. Nothing is kept. |
 
 Force one with `PUBLIC_STORE=json|supabase|none`. See `.env.example`.
 
 The forms: waitlist (`waitlist`), venue claims (`venue_claims`), event submissions (`event_submissions`) and removal or correction requests (`takedown_requests`, with a 24-hour `due_by`). The last three are the verification team's queues (`status`: new, checking, verified or done, rejected).
 
-**Spam guard, no third-party CAPTCHA:** a hidden honeypot field, a minimum fill time of 2.5 seconds, and a rate limit (5 entries per connection per form per hour, 60 per form per minute overall) in a database trigger. The trigger keeps only a salted hash of the connection, for at most a day.
+**Spam guard, no third-party CAPTCHA:** a hidden honeypot field, a minimum fill time of 2.5 seconds, and a rate limit (5 entries per connection per form per hour, 60 per form per minute overall) in a database trigger. The trigger keeps only a hash of the connection with a salt that changes daily, and an hourly pg_cron job deletes counters older than a day. Known limit: a refused insert (for example a duplicate) rolls its counter back, so failed tries are not counted; moving the insert into a database function that catches errors would close that.
+
+**Without JavaScript:** every page reads fine. On the live site the send button stays off and a note says the form needs JavaScript (a static host has no server to post to). The dev server also takes plain form posts and answers with `/thanks/` or `/thanks/not-sent/`.
+
+Screenshots in `shots/` are of a build without Supabase, so the forms show the "sign-ups open very soon" note.
 
 **Referral codes:** each waitlist sign-up gets a 6-character code. Each friend who joins with it moves them 10 places up. The ops view `private.waitlist_ranked` works out the order.
 
@@ -66,8 +70,8 @@ The forms: waitlist (`waitlist`), venue claims (`venue_claims`), event submissio
 Free tier is enough for a waitlist. Nothing here has been created.
 
 1. Create a Supabase project (the founder's account).
-2. Run `supabase/migrations/0001_site_forms.sql` in the SQL editor. It has been tested on Postgres 16: insert works; read, update, delete and protected columns are refused; the 6th entry in an hour is refused; referrals move people up.
-3. Check which request header carries the visitor's address (the trigger reads `cf-connecting-ip`, then `x-real-ip`, then the first `x-forwarded-for`).
+2. Run `supabase/migrations/0001_site_forms.sql` in the SQL editor. It has been tested on Postgres 16: insert works; read, update, delete and protected columns are refused; the 6th entry in an hour is refused, even with a faked first `x-forwarded-for` hop; past event dates are refused on insert but staff can still update old rows; WhatsApp opt-in needs a phone number; referrals move people up.
+3. Check which request header carries the visitor's address (the trigger reads `cf-connecting-ip`, then the last `x-forwarded-for` hop), and that pg_cron is on so the hourly clean-up job exists.
 4. Set `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY` in the host's build settings and rebuild.
 5. Read entries in the Supabase table editor, or with the service role from server code. Never put the service role key in this site.
 
@@ -85,7 +89,7 @@ Build settings for either host:
 | Build command | `npm ci && npm run build` |
 | Output directory | `dist` |
 | Node version | 20 or newer (`NODE_VERSION=22`) |
-| Environment | `SITE_URL=https://<your domain>`, plus the Supabase settings when ready |
+| Environment | `SITE_URL=https://<your domain>`, plus the Supabase settings when ready (also read from `apps/site/.env` for local builds) |
 
 ### Cloudflare Pages
 

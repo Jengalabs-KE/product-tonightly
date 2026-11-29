@@ -55,6 +55,7 @@ await step('waitlist: the same contact again says "already on the list"', async 
   await page.click('#join button[type=submit]');
   await page.waitForSelector('#join [data-success]:not([hidden])');
   assert.ok(await page.isVisible('h3:has-text("already on the list")'));
+  assert.match(await page.evaluate(() => document.activeElement?.textContent ?? ''), /already on the list/);
   assert.ok(await page.isHidden('#join .code-box'));
 });
 
@@ -81,6 +82,9 @@ await step('venue claim: stored with WhatsApp opt-in', async () => {
   await page.fill('#vc-contact', 'owner@example.com');
   await page.check('#vc-whatsapp_bookings');
   await page.check('#vc-consent');
+  await page.click('button[type=submit]');
+  assert.ok(await page.isVisible('[data-field="whatsapp_bookings"] .error'), 'WhatsApp opt-in needs a phone');
+  await page.fill('#vc-contact', '0712 000 222');
   await page.click('button[type=submit]');
   await page.waitForSelector('[data-success]:not([hidden])');
   const rows = JSON.parse(readFileSync('.data/venue_claims.json', 'utf8'));
@@ -145,7 +149,7 @@ await step('no JavaScript: pages read fine, and the dev form still posts', async
   await p.check('#wl-consent');
   await p.click('#join button[type=submit]');
   await p.waitForURL(/\/thanks\//);
-  assert.ok(p.url().includes('sent=ok'));
+  assert.ok(!p.url().includes('not-sent'));
   await ctx.close();
 });
 

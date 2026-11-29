@@ -13,10 +13,11 @@ const store = pickStore({
 
 const MESSAGES: Record<Exclude<SubmitResult, { ok: true }>['error'], string> = {
   rate_limited: 'Too many tries from this connection. Wait a few minutes, then try again.',
+  busy: 'Lots of people are sending this right now. Try again in a minute.',
   network: "We can't reach the internet. Check your connection and try again. Nothing was sent.",
   not_configured: 'Sign-ups open very soon. Nothing was sent, so please come back in a few days.',
   server: "That didn't work on our side. Try again in a moment.",
-  invalid: 'Some details need a fix. Check the messages above.',
+  invalid: "Some details didn't look right to us. Check them and try again.",
 };
 
 function fieldBox(form: HTMLFormElement, name: string) {
@@ -49,8 +50,7 @@ function showErrors(form: HTMLFormElement, errors: Record<string, string>) {
 function setStatus(form: HTMLFormElement, text: string) {
   const status = form.querySelector<HTMLElement>('.form-status[role="status"]');
   if (!status) return;
-  status.textContent = text;
-  status.hidden = !text;
+  status.textContent = text; // the region stays in the page so screen readers announce changes
 }
 
 function showSuccess(form: HTMLFormElement, kind: FormKind, result: Extract<SubmitResult, { ok: true }>) {
@@ -71,7 +71,7 @@ function showSuccess(form: HTMLFormElement, kind: FormKind, result: Extract<Subm
     });
     if (code) {
       const link = `${location.origin}/?ref=${code}#join`;
-      const text = `I'm on the Tonightly waitlist. Join with my code ${code} and we both move up: ${link}`;
+      const text = `I'm on the Tonightly waitlist. Join with my code ${code} to help me move up: ${link}`;
       success.querySelectorAll<HTMLElement>('[data-code]').forEach((el) => (el.textContent = code));
       const wa = success.querySelector<HTMLAnchorElement>('[data-share-whatsapp]');
       if (wa) wa.href = `https://wa.me/?text=${encodeURIComponent(text)}`;
@@ -90,12 +90,14 @@ function showSuccess(form: HTMLFormElement, kind: FormKind, result: Extract<Subm
 
   form.hidden = true;
   success.hidden = false;
-  success.querySelector<HTMLElement>('h3')?.focus();
+  success.querySelector<HTMLElement>('h3:not([hidden])')?.focus();
 }
 
 for (const form of document.querySelectorAll<HTMLFormElement>('form[data-form]')) {
   const kind = form.dataset.form as FormKind;
   form.noValidate = true; // we show our own, plainer messages
+  // The button starts disabled when sending needs JavaScript; now it can be used.
+  if (form.dataset.store !== 'none') form.querySelector<HTMLButtonElement>('button[type="submit"]')?.removeAttribute('disabled');
   const started = form.elements.namedItem(STARTED_FIELD);
   if (started instanceof HTMLInputElement) started.value = String(Date.now());
 
@@ -138,7 +140,9 @@ for (const form of document.querySelectorAll<HTMLFormElement>('form[data-form]')
     button?.removeAttribute('aria-busy');
 
     if (result.ok) return showSuccess(form, kind, result);
-    if (result.fieldErrors) showErrors(form, result.fieldErrors);
-    setStatus(form, MESSAGES[result.error]);
+    if (result.fieldErrors) {
+      showErrors(form, result.fieldErrors);
+      setStatus(form, 'Some details need a fix. Check the messages above.');
+    } else setStatus(form, MESSAGES[result.error]);
   });
 }

@@ -102,10 +102,8 @@ export function devFormStore(): Plugin {
           return res.end(JSON.stringify(result));
         }
         // Plain form post (no JavaScript): show the thank-you page, or say what went wrong.
-        const to = new URLSearchParams({ form: kind, sent: result.ok ? 'ok' : result.error });
-        if (result.ok && result.referralCode) to.set('code', result.referralCode);
         res.statusCode = 303;
-        res.setHeader('Location', `/thanks/?${to}`);
+        res.setHeader('Location', result.ok ? '/thanks/' : '/thanks/not-sent/');
         res.end();
       });
     },

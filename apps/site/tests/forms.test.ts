@@ -29,7 +29,7 @@ test('waitlist: a good entry becomes a clean row', () => {
   assert.ok(r.ok);
   assert.deepEqual(r.row, {
     name: 'Test Person', contact: '+254712345678', contact_type: 'phone', area: 'Westlands', persona: 'student',
-    referred_by: 'K7Q2XA', consent_version: '2026-11-29',
+    referred_by: 'K7Q2XA', consent_version: '2026-11-30',
   });
 });
 
@@ -53,9 +53,17 @@ test('event: dates must be today or later, links must be web links', () => {
   assert.ok(!noRights.ok && 'has_rights' in noRights.errors);
 });
 
+test('venue claim: WhatsApp booking requests need a phone number', () => {
+  const base = { venue_name: 'Saffron Yard', area: 'Westlands', claimant_name: 'Test Owner', role: 'owner', whatsapp_bookings: 'on', consent: 'on' };
+  const email = validate('venue_claim', { ...base, contact: 'owner@example.com' }, NOW);
+  assert.ok(!email.ok && 'whatsapp_bookings' in email.errors);
+  const phone = validate('venue_claim', { ...base, contact: '0712 000 222' }, NOW);
+  assert.ok(phone.ok && phone.row.whatsapp_bookings === true);
+});
+
 test('spam guard: honeypot or a too-fast send looks like a bot', () => {
   const t = 1_000_000;
-  assert.equal(looksLikeBot({ company_website: 'http://spam' }, t), true);
+  assert.equal(looksLikeBot({ leave_blank: 'http://spam' }, t), true);
   assert.equal(looksLikeBot({ started_at: String(t - 500) }, t), true);
   assert.equal(looksLikeBot({ started_at: String(t - MIN_FILL_MS - 1) }, t), false);
   assert.equal(looksLikeBot({}, t), false);
@@ -91,7 +99,7 @@ test('supabase store: inserts only, with the public key, and returns the referra
   const sent = JSON.parse(String(calls[0].init.body));
   assert.equal(sent.contact, '+254712345678');
   assert.equal(sent.referral_code, res.ok ? res.referralCode : '');
-  assert.ok(!('consent' in sent) && !('started_at' in sent) && !('company_website' in sent));
+  assert.ok(!('consent' in sent) && !('started_at' in sent) && !('leave_blank' in sent));
 });
 
 test('supabase store: retries a taken code, reports duplicates, rate limits and bots', async () => {
@@ -105,11 +113,14 @@ test('supabase store: retries a taken code, reports duplicates, rate limits and 
   const dup = { status: 409, body: { code: '23505', message: 'duplicate key value violates unique constraint "waitlist_contact_key"' } };
   assert.deepEqual(await supabaseStore('https://p', 'k', fakeFetch([dup], [])).submit('waitlist', waitlist), { ok: true, duplicate: true });
 
+  const busy = { status: 400, body: { code: 'P0001', message: 'busy' } };
+  assert.deepEqual(await supabaseStore('https://p', 'k', fakeFetch([busy], [])).submit('waitlist', waitlist), { ok: false, error: 'busy' });
+
   const limited = { status: 400, body: { code: 'P0001', message: 'rate_limited' } };
   assert.deepEqual(await supabaseStore('https://p', 'k', fakeFetch([limited], [])).submit('waitlist', waitlist), { ok: false, error: 'rate_limited' });
 
   const botCalls: Array<{ url: string; init: RequestInit }> = [];
-  assert.deepEqual(await supabaseStore('https://p', 'k', fakeFetch([], botCalls)).submit('waitlist', { ...waitlist, company_website: 'x' }), { ok: true });
+  assert.deepEqual(await supabaseStore('https://p', 'k', fakeFetch([], botCalls)).submit('waitlist', { ...waitlist, leave_blank: 'x' }), { ok: true });
   assert.equal(botCalls.length, 0);
 });
 

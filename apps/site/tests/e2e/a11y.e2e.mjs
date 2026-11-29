@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const axe = readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const base = process.env.BASE_URL || 'http://localhost:5184';
-const pages = ['/', '/venues/', '/organisers/', '/takedown/', '/privacy/', '/thanks/', '/404/'];
+const pages = ['/', '/venues/', '/organisers/', '/takedown/', '/privacy/', '/thanks/', '/thanks/not-sent/', '/404/'];
 const browser = await chromium.launch();
 let problems = 0;
 for (const colorScheme of ['light', 'dark']) {

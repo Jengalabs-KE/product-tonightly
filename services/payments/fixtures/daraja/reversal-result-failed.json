@@ -1,0 +1,10 @@
+{
+  "Result": {
+    "ResultType": 0,
+    "ResultCode": "R000001",
+    "ResultDesc": "The transaction has already been reversed.",
+    "OriginatorConversationID": "f1e2-4b95-a71d-b30d3cdbb7a7942864",
+    "ConversationID": "AG_20261129_20106fe6c2d3a6f8a6b2",
+    "TransactionID": "SBX7RT62AB"
+  }
+}

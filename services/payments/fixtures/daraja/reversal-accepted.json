@@ -1,0 +1,9 @@
+{
+  "status": 200,
+  "body": {
+    "OriginatorConversationID": "f1e2-4b95-a71d-b30d3cdbb7a7942864",
+    "ConversationID": "AG_20261129_20106fe6c2d3a6f8a6b2",
+    "ResponseCode": "0",
+    "ResponseDescription": "Accept the service request successfully."
+  }
+}

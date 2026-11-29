@@ -1,0 +1,10 @@
+{
+  "Body": {
+    "stkCallback": {
+      "MerchantRequestID": "29115-34620561-1",
+      "CheckoutRequestID": "ws_CO_29112026203001234567",
+      "ResultCode": 1025,
+      "ResultDesc": "An error occurred while sending a push request"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "status": 500,
+  "body": {
+    "requestId": "ws_CO_29112026203001234567",
+    "errorCode": "500.001.1001",
+    "errorMessage": "The transaction is being processed"
+  }
+}

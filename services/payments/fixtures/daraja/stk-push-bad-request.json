@@ -1,0 +1,8 @@
+{
+  "status": 400,
+  "body": {
+    "requestId": "11728-2929992-1",
+    "errorCode": "400.002.02",
+    "errorMessage": "Bad Request - Invalid PhoneNumber"
+  }
+}

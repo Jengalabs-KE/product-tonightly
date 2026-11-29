@@ -90,6 +90,8 @@ Review round 2 (Opus): 1 new blocker, fixed. Making the error state one accessib
 
 Review round 3 (Opus): 1 major found and fixed. Illustrations hid the badges laid over them from screen readers, so a non-tappable card's "Unconfirmed" was never read. Now only the drawing is hidden. Minors fixed: a tappable place card no longer reads its footer twice, and the swipe card speaks its badge. Tests added.
 
+Review round 4 (Opus): no blockers or majors. Done under the review cap.
+
 Next:
 
 - B12: mount `Gallery` on a dev screen; check on the iOS simulator and an Android emulator on the Mac (gestures, text size, VoiceOver, TalkBack).

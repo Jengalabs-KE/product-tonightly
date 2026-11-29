@@ -80,6 +80,8 @@ Assumptions and choices made without asking:
 
 Review round 1 (Opus, 29 Nov 2026): 1 blocker and 5 majors found and fixed. Web sheet kept stealing focus from fields on re-render (now a focus trap with a stable close handler). Native views with labels or actions now set `accessible`, so VoiceOver reaches slider handles, swipe actions, stars, stamps, avatars, the countdown and tracker steps. Native chips use `aria-selected` (iOS and Android drop `aria-pressed`). Swipe and slider gestures read the latest props through refs. Tappable cards now carry trust labels and freshness: web uses a stretched link on the title, and native puts them in the spoken label. Stars use `glow-text` (3:1+). Minors fixed too: toggle off track, error icon pair, soft selected reaction chips, `TrustLabel` takes a `detail` and always leads with its kind, iOS tracker spinner size, and from no vote the first arrow on web Huddle picks In. Tests added for each.
 
+Review rounds 2 to 4 (Opus) found nothing more in this kit; round 4 was clean.
+
 Next:
 
 - Founder's taste review of `gallery/shots/` (B10 done criterion).

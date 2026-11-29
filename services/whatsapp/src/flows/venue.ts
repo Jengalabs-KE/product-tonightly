@@ -401,6 +401,12 @@ async function askOnce(ctx: FlowContext, b: BookingRequest): Promise<void> {
     await sendToVenue(ctx, b, { type: 'text', body: copy.venueHandedToHuman }, 'booking_handover');
     return;
   }
+  if (b.state === 'awaiting_time' && b.counter) {
+    // The organiser last chose the venue's other time; never fall back to the first one without them.
+    await handOver(ctx, b, 'venue moved away from an accepted counter-offer');
+    await sendToVenue(ctx, b, { type: 'text', body: copy.venueHandedToHuman }, 'booking_handover');
+    return;
+  }
   b.unclearCount++;
   if (b.state === 'awaiting_time') b.state = 'awaiting_confirm';
   const at = currentProposal(b) ?? b.slot;

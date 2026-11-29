@@ -184,6 +184,7 @@ declare
   hidden_by_field integer := 0;
   places_hidden bigint;
   events_hidden bigint;
+  disc jsonb;
 begin
   select key into src_key from public.sources where id = p_source;
   if src_key is null then
@@ -236,6 +237,11 @@ begin
   delete from public.venue_changes where source_id = p_source;
   get diagnostics n = row_count; rep := rep || jsonb_build_object('venue_changes', n);
   perform set_config('tonightly.purging_source', '', true);
+  -- B02's discovery store (part 12), when it exists.
+  if to_regprocedure('private.purge_discovery_source(uuid)') is not null then
+    execute 'select private.purge_discovery_source($1)' into disc using p_source;
+    rep := rep || coalesce(disc, '{}'::jsonb);
+  end if;
 
   perform set_config('tonightly.recompute', 'on', true);   -- no re-capture while we tidy up
   update public.places set source_ids = source_ids - src_key where id = any (places_hit) and source_ids ? src_key;
@@ -527,6 +533,7 @@ language sql stable set search_path = '' as $$
   -- Who changed a row, in every history table (cleared when the account is deleted).
   select c.relname::text, 'changed_by', false
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  join pg_attribute a on a.attrelid = c.oid and a.attname = 'changed_by' and not a.attisdropped
   where n.nspname = 'public' and c.relkind = 'r' and c.relname like '%\_history'
 $$;
 
@@ -635,6 +642,7 @@ begin
 
   -- History tables: no old version may name the user.
   for h in select c.relname from pg_class c join pg_namespace s on s.oid = c.relnamespace
+           join pg_attribute a on a.attrelid = c.oid and a.attname = 'changed_by' and not a.attisdropped
            where s.nspname = 'public' and c.relkind = 'r' and c.relname like '%\_history' loop
     execute format('update public.%I set changed_by = null where changed_by = $1', h.relname) using p_user;
   end loop;

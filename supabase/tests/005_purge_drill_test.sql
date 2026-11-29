@@ -72,6 +72,16 @@ insert into public.answer_cache (key, result_ids, expires_at) values
   ('other-answer', array[pg_temp.p('C')], now() + interval '1 day');
 update public.places set embedding = '[1,0,0]' where id in (pg_temp.p('A'), pg_temp.p('B'));
 
+-- B02's discovery store has the same vendor, linked through source_ref.
+insert into public.discovery_sources (id, adapter, source_type, licence, source_ref)
+values ('vendor:drill', 'vendor', 'vendor', 'vendor-test', (select id from v));
+insert into public.discovery_items (id, kind, title, category, status, confidence, decision, visibility, payload, first_seen, last_checked)
+values ('evt_drill', 'event', 'Drill Gig', 'nightlife', 'scheduled', 0.9, 'publish', 'live', '{"facts":"vendor"}', now(), now());
+insert into public.discovery_item_sources (item_id, source_id, member_id, url, licence, fetched_at, facts)
+values ('evt_drill', 'vendor:drill', 'v1', 'https://vendor.example/f', 'vendor-test', now(), '{"title":"Drill Gig"}');
+insert into public.discovery_history (item_id, action, detail) values ('evt_drill', 'discovered', '{"title":"Drill Gig"}');
+select throws_ok($$ delete from public.discovery_history $$, '42501', null, 'discovery history is append-only');
+
 -- Before ------------------------------------------------------------------------------------------
 select is((select phone from public.places where id = pg_temp.p('A')), '+000 open',
           'before: open data beats the vendor for A''s phone, though the vendor is more confident');
@@ -134,6 +144,12 @@ select is((select count(*)::int from public.places where id in (pg_temp.p('A'), 
 select ok((select search_text @@ to_tsquery('simple', 'drill') from public.places where id = pg_temp.p('A')), 'A''s search text still works');
 select is((select count(*)::int from public.answer_cache where key = 'drill-answer'), 0, 'cached answers that showed a touched place are cleared');
 select is((select count(*)::int from public.answer_cache where key = 'other-answer'), 1, 'other cached answers stay');
+
+select is((select count(*)::int from public.discovery_item_sources where source_id = 'vendor:drill'), 0,
+          'the discovery store keeps no sighting from the vendor');
+select is((select visibility || ':' || payload::text from public.discovery_items where id = 'evt_drill'), 'taken_down:{}',
+          'its vendor-only item is taken down and emptied');
+select is((select count(*)::int from public.discovery_history where item_id = 'evt_drill'), 0, '...and its history is gone');
 
 -- Pages still work for the public.
 select is(pg_temp.rows('anon', 'select jsonb_array_elements(public.places_pins(36.7, -1.3, 36.85, -1.2))'), 3::bigint,

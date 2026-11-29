@@ -10,22 +10,22 @@ Node 20 or newer.
 
 ```sh
 cd apps/site
-npm install
-npm run dev        # http://localhost:5184, forms save to apps/site/.data/*.json
-npm run build      # type check, then static site in apps/site/dist/
-npm run preview    # serve dist/ on http://localhost:5184
+pnpm install      # from the repo root
+pnpm dev        # http://localhost:5184, forms save to apps/site/.data/*.json
+pnpm build      # type check, then static site in apps/site/dist/
+pnpm preview    # serve dist/ on http://localhost:5184
 ```
 
-`npm run dev` and `npm run build` first run `npm run assets`. That builds the share card, favicons and app icons from `brand/logo/` into `public/generated/` (not stored in git).
+`pnpm dev` and `pnpm build` first run `pnpm assets`. That builds the share card, favicons and app icons from `brand/logo/` into `public/generated/` (not stored in git).
 
 ## Checks
 
 | Command | What it checks |
 | --- | --- |
-| `npm test` | Form rules, contact clean-up, referral codes, spam guard, the Supabase and dev stores (12 tests) |
-| `npm run e2e` | Every form end to end in a browser against `npm run dev`, plus reading with JavaScript off (9 checks). Restart the dev server first: its rate limit remembers earlier runs. |
-| `npm run a11y` | axe-core WCAG 2.1 A and AA on every page, phone and desktop, light and dark. Needs `npm run preview` running. |
-| `npm run shots` | Screenshots into `shots/`, phone (390 px) and desktop (1440 px), light and dark. Needs a server running. |
+| `pnpm test` | Form rules, contact clean-up, referral codes, spam guard, the Supabase and dev stores (12 tests) |
+| `npm run e2e` | Every form end to end in a browser against `pnpm dev`, plus reading with JavaScript off (9 checks). Restart the dev server first: its rate limit remembers earlier runs. |
+| `npm run a11y` | axe-core WCAG 2.1 A and AA on every page, phone and desktop, light and dark. Needs `pnpm preview` running. |
+| `pnpm shots` | Screenshots into `shots/`, phone (390 px) and desktop (1440 px), light and dark. Needs a server running. |
 
 The browser checks use Playwright's Chromium: run `npx playwright install chromium` once.
 
@@ -49,7 +49,7 @@ One interface, three stores (`src/lib/forms/store.ts`):
 
 | Store | When | What it does |
 | --- | --- | --- |
-| `json` | `npm run dev` | The dev server appends entries to `apps/site/.data/<table>.json`. Never part of the built site. |
+| `json` | `pnpm dev` | The dev server appends entries to `apps/site/.data/<table>.json`. Never part of the built site. |
 | `supabase` | A build with `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY` set | The browser inserts into Supabase with the public key. Row-level security lets that key insert only: it cannot read, change or delete anything. |
 | `none` | A build with no Supabase settings | The form says up front that sign-ups open soon, and its button stays off. Nothing is kept. |
 
@@ -86,7 +86,7 @@ Build settings for either host:
 | Setting | Value |
 | --- | --- |
 | Root directory | `apps/site` |
-| Build command | `npm ci && npm run build` |
+| Build command | `pnpm install --frozen-lockfile && pnpm build` |
 | Output directory | `dist` |
 | Node version | 20 or newer (`NODE_VERSION=22`) |
 | Environment | `SITE_URL=https://<your domain>`, plus the Supabase settings when ready (also read from `apps/site/.env` for local builds) |
@@ -97,12 +97,12 @@ Build settings for either host:
 2. Production branch `main`. Use the build settings above.
 3. Add the custom domain under the project's Custom domains tab.
 
-Or upload a build by hand: `npm run build`, then `npx wrangler pages deploy dist --project-name tonightly` (asks you to log in).
+Or upload a build by hand: `pnpm build`, then `npx wrangler pages deploy dist --project-name tonightly` (asks you to log in).
 
 ### Netlify
 
 1. Add new site → Import an existing project → GitHub → `Jengalabs-KE/product-tonightly`.
-2. Base directory `apps/site`, build command `npm run build`, publish directory `apps/site/dist`.
+2. Base directory `apps/site`, build command `pnpm build`, publish directory `apps/site/dist`.
 3. Add the domain under Domain management.
 
 Or drag the `dist/` folder onto the Netlify dashboard.
@@ -117,7 +117,7 @@ Or drag the `dist/` folder onto the Netlify dashboard.
 ## How it is built
 
 - **Astro, not Next.js:** the site is mostly reading. Astro sends plain HTML and CSS and no framework, so it reads without JavaScript and loads fast on low-end Android phones.
-- **Brand tokens** are copied from `brand/tokens.json` into `src/styles/tokens.css` as CSS variables by `npm run tokens`. Switch to the shared tokens package from B01 when it lands.
+- **Brand tokens** are copied from `brand/tokens.json` into `src/styles/tokens.css` as CSS variables by `pnpm tokens`. TODO (B10 or later): swap to `@tonightly/tokens`; not a simple swap because the shared package names variables `--color-brand-*` and the site uses `--c-*`.
 - **Fonts:** Bricolage Grotesque and Plus Jakarta Sans (OFL), self-hosted from Fontsource. No requests to other sites; no cookies; no trackers.
 - **Icons:** Phosphor (MIT), regular weight, as the brand spec asks.
 - **Illustrations:** inline SVG in the brand style (`src/components/art/`). Venues, people and events shown are made up.

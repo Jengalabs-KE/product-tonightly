@@ -15,7 +15,9 @@
     "test": "node --test --experimental-strip-types tests/*.test.ts",
     "e2e": "node tests/e2e/forms.e2e.mjs",
     "a11y": "node tests/e2e/a11y.e2e.mjs",
-    "shots": "node scripts/shots.mjs"
+    "shots": "node scripts/shots.mjs",
+    "lint": "eslint .",
+    "typecheck": "astro check"
   },
   "engines": {
     "node": ">=20"
@@ -30,12 +32,11 @@
     "@fontsource/bricolage-grotesque": "^5.3.0",
     "@fontsource/plus-jakarta-sans": "^5.3.0",
     "@phosphor-icons/core": "^2.1.1",
-    "@types/node": "^22.20.7",
     "axe-core": "^4.14.1",
     "lighthouse": "^13.6.0",
     "playwright": "^1.65.1",
     "satori": "^0.63.2",
     "sharp": "^0.35.6",
-    "typescript": "^5.9.3"
+    "vite": "6.4.6"
   }
 }

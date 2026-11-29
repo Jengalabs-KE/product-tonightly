@@ -1,7 +1,7 @@
 // End-to-end check of the forms against the dev server's JSON store.
 // Run with the dev server up: npm run dev, then node tests/e2e/forms.e2e.mjs
 import { chromium } from 'playwright';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const base = process.env.BASE_URL || 'http://localhost:5184';

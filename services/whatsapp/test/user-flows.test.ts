@@ -110,7 +110,7 @@ describe("can't make it, back in, running late", () => {
   it('running late tells Tilly', async () => {
     await d.say(A, 'running late, stuck in traffic');
     expect(d.tilly.memberEvents.at(-1)).toMatchObject({ type: 'running_late' });
-    expect(lastText(d, A)).toContain('running late');
+    expect(lastText(d, A)).toContain("you're running late");
   });
 });
 

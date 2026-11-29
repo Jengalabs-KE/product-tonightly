@@ -34,7 +34,7 @@ export const copy = {
   noPitches: 'Nobody has pitched a spot yet. Pitch the first one in the app.',
   cantMakeIt: (occasion: string) => `No worries, you're out of the ${occasion} plan. Tap below if that changes.`,
   backIn: (occasion: string) => `Welcome back. You're in the ${occasion} plan again.`,
-  runningLate: "Thanks, I've told the crew you're running late.",
+  runningLate: "Thanks. Tilly will let the crew know you're running late.",
   counterAccepted: 'Done. Tilly is confirming the new time with the venue.',
   counterDeclined: 'OK. Tilly will line up other options in the plan.',
   counterNotYours: 'Only the organiser can change the booking.',

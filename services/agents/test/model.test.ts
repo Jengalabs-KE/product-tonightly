@@ -112,3 +112,18 @@ describe('json reply parsing', () => {
     expect(() => parseJsonReply('sorry')).toThrow(ModelError);
   });
 });
+
+describe('tier gate', () => {
+  it('gives 30 large turns a day, then medium, and resets the next day', async () => {
+    const { TierGate } = await import('../src/model/tier-gate.js');
+    const { ManualClock } = await import('../src/util/clock.js');
+    const clock = new ManualClock('2026-12-03T11:00:00Z');
+    const g = new TierGate(clock);
+    for (let i = 0; i < 30; i++) expect(g.tierFor('u1', 'large')).toBe('large');
+    expect(g.tierFor('u1', 'large')).toBe('medium');
+    expect(g.tierFor('u2', 'large')).toBe('large');
+    expect(g.tierFor('u1', 'small')).toBe('small');
+    clock.advanceMinutes(24 * 60);
+    expect(g.tierFor('u1', 'large')).toBe('large');
+  });
+});

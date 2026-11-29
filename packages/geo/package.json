@@ -1,0 +1,42 @@
+{
+  "name": "@tonightly/geo",
+  "version": "0.1.0",
+  "description": "Nairobi areas, point-to-area lookup, MapLibre map style and travel-time estimates for Tonightly.",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./data/areas.geojson": "./data/areas.geojson",
+    "./style/light.json": "./style/light.json",
+    "./style/dark.json": "./style/dark.json"
+  },
+  "files": [
+    "dist",
+    "data/areas.geojson",
+    "style"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "build:areas": "node --experimental-strip-types scripts/build-areas.ts",
+    "build:style": "node --experimental-strip-types scripts/build-style.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@maplibre/maplibre-gl-style-spec": "^20.4.0",
+    "@types/node": "^22.20.7",
+    "polygon-clipping": "^0.15.7",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.9"
+  }
+}

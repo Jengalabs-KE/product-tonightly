@@ -5,6 +5,7 @@
 - Repo created. The old Respia work is read and filed in `knowledge/` (four readouts plus the text of every file).
 - 2026 market, data and booking research done (`knowledge/research/`).
 - Name chosen: **Tonightly** (working name; trademark and domain checks still owed, see `brand/NAME.md`).
+- 30 Nov: B01 done on branch `oracle/tonightly-skeleton`: monorepo, local database with schema v0, 57,837 Nairobi places from Overture on a web map, Expo app on the Tonight screen. Details, counts and assumptions in `STATUS.md`.
 
 ## Work order
 

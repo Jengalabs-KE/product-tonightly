@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
-import { FORM_KINDS, TABLES, looksLikeBot, makeReferralCode, validate, type FormKind, type Row } from './schema.ts';
+import { FORM_KINDS, TABLES, looksLikeBot, makeReferralCode, validate, type FormKind } from './schema.ts';
 import type { SubmitResult } from './store.ts';
 
 const PREFIX = '/api/dev/forms/';
@@ -14,7 +14,7 @@ const LIMIT = 5; // entries per connection per form
 const WINDOW_MS = 10 * 60_000; // in 10 minutes
 const REFERRAL_BONUS = 10; // places moved up per friend who joins with your code
 
-type Stored = Row & { id: number; created_at: string };
+type Stored = Record<string, string | number | boolean | null>;
 
 export function createDevStore(dir: string, now: () => number = Date.now) {
   const hits = new Map<string, number[]>();

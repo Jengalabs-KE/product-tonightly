@@ -4,7 +4,7 @@ Version 1, 29 Nov 2026. Marks: **[S]** sourced, **[A]** assumed. All targets are
 
 **Timing [A]:** week 1 starts Monday 1 Feb 2027. Weeks 1–4 fill the hub and sign venues; weeks 5–8 closed beta; week 9 public launch (weekend of Fri 2 Apr 2027); weeks 10–12 grow. This playbook is written to be reused for every new city.
 
-**Who [A]:** founder, venue lead (from week 1, the steady case hires from March; in the fun case the founder does this), two verifiers, community lead (from week 5), 10 campus ambassadors, 20 creators.
+**Who [A]:** founder, venue lead (the founder until the steady-case hire in March; the founder throughout in the fun case), two verifiers, community lead (from week 5), 10 campus ambassadors, 20 creators.
 
 **What we never do:** pay for reviews; send unsolicited WhatsApp messages from an unofficial number; promise a venue a better rating; publish a private party's location before RSVP.
 

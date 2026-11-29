@@ -1,0 +1,159 @@
+-- Shared made-up fixture for the policy tests. Included with \ir at the start of a test, inside
+-- the test's transaction, so it is rolled back. No real people: names are "Test ...".
+--
+-- People:  alice  organiser of plan P (and host of party Q)
+--          bob    member of plan P, accepted guest at party Q, payer of a deposit
+--          carol  signed in, in nothing (the stranger)
+--          dave   member of plan P, not a host; invited to party Q but not accepted
+--          vince  venue staff (owner) at place P1
+--          sam    staff: curator      mo  staff: moderator      fran  staff: founder
+
+create or replace function pg_temp.uid(name text) returns uuid language sql immutable as $$
+  select case name
+    when 'alice' then '00000000-0000-4000-8000-00000000a11c'::uuid
+    when 'bob'   then '00000000-0000-4000-8000-000000000b0b'::uuid
+    when 'carol' then '00000000-0000-4000-8000-0000000ca201'::uuid
+    when 'dave'  then '00000000-0000-4000-8000-000000000dae'::uuid
+    when 'vince' then '00000000-0000-4000-8000-00000000f1ce'::uuid
+    when 'sam'   then '00000000-0000-4000-8000-000000005a11'::uuid
+    when 'mo'    then '00000000-0000-4000-8000-00000000000a'::uuid
+    when 'fran'  then '00000000-0000-4000-8000-00000000f4a1'::uuid
+  end
+$$;
+
+-- Switch identity. Always call after `reset role` (the app roles cannot run these helpers).
+create or replace function pg_temp.login(name text) returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', pg_temp.uid(name), 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claim.sub', pg_temp.uid(name)::text, true);
+  execute 'set local role authenticated';
+end $$;
+
+create or replace function pg_temp.anon() returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  perform set_config('request.jwt.claim.sub', '', true);
+  execute 'set local role anon';
+end $$;
+
+create or replace function pg_temp.service() returns void language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  perform set_config('request.jwt.claim.sub', '', true);
+  execute 'set local role service_role';
+end $$;
+
+
+insert into auth.users (id, email)
+select pg_temp.uid(n), n || '@example.test'
+from unnest(array['alice', 'bob', 'carol', 'dave', 'vince', 'sam', 'mo', 'fran']) as n;
+insert into public.users (id, handle, first_name, city_id)
+select pg_temp.uid(n), 'test_' || n, 'Test ' || initcap(n), (select id from public.cities where slug = 'nairobi')
+from unnest(array['alice', 'bob', 'carol', 'dave', 'vince', 'sam', 'mo', 'fran']) as n;
+insert into public.staff_roles (user_id, role) values
+  (pg_temp.uid('sam'), 'curator'), (pg_temp.uid('mo'), 'moderator'), (pg_temp.uid('fran'), 'founder');
+
+-- Fixed IDs for the shared rows.
+create or replace function pg_temp.id(name text) returns uuid language sql immutable as $$
+  select case name
+    when 'P1' then '00000000-0000-4000-8000-0000000000e1'::uuid   -- live place
+    when 'P2' then '00000000-0000-4000-8000-0000000000e2'::uuid   -- hidden place
+    when 'plan' then '00000000-0000-4000-8000-000000000a01'::uuid
+    when 'party' then '00000000-0000-4000-8000-000000000a02'::uuid
+    when 'pitch' then '00000000-0000-4000-8000-000000000b01'::uuid
+    when 'booking' then '00000000-0000-4000-8000-000000000c01'::uuid
+    when 'intent' then '00000000-0000-4000-8000-000000000d01'::uuid
+    when 'take_live' then '00000000-0000-4000-8000-000000000f01'::uuid
+    when 'take_pending' then '00000000-0000-4000-8000-000000000f02'::uuid
+  end
+$$;
+
+insert into public.places (id, name, category, location, listing_status, source_ids) values
+  (pg_temp.id('P1'), 'Test Grill', 'food',
+   extensions.st_setsrid(extensions.st_makepoint(36.80, -1.26), 4326)::extensions.geography, 'live', '{}'),
+  (pg_temp.id('P2'), 'Test Hidden Bar', 'drinks',
+   extensions.st_setsrid(extensions.st_makepoint(36.81, -1.27), 4326)::extensions.geography, 'hidden', '{}');
+insert into public.venue_staff (place_id, user_id, role) values (pg_temp.id('P1'), pg_temp.uid('vince'), 'owner');
+
+-- Plan P: alice organises (added as a member by trigger), bob and dave are in.
+insert into public.plans (id, organiser_id, title, status, plan_date)
+values (pg_temp.id('plan'), pg_temp.uid('alice'), 'Test Friday', 'voting', current_date + 3);
+insert into public.plan_members (plan_id, user_id, role, state) values
+  (pg_temp.id('plan'), pg_temp.uid('bob'), 'member', 'in'),
+  (pg_temp.id('plan'), pg_temp.uid('dave'), 'member', 'in');
+insert into public.pitches (id, plan_id, place_id, pitched_by)
+values (pg_temp.id('pitch'), pg_temp.id('plan'), pg_temp.id('P1'), pg_temp.uid('alice'));
+insert into public.votes (pitch_id, user_id, value) values
+  (pg_temp.id('pitch'), pg_temp.uid('alice'), 'love'),
+  (pg_temp.id('pitch'), pg_temp.uid('bob'), 'pass');
+insert into public.plan_private_needs (plan_id, user_id, budget_cap_minor, currency, not_tonight, start_point)
+values (pg_temp.id('plan'), pg_temp.uid('bob'), 250000, 'KES', array['seafood'],
+        extensions.st_setsrid(extensions.st_makepoint(36.812345, -1.263456), 4326)::extensions.geography);
+insert into public.plan_messages (plan_id, author_id, body) values (pg_temp.id('plan'), pg_temp.uid('bob'), 'Test message');
+
+-- Party Q: alice hosts; bob accepted; dave answered but not accepted.
+insert into public.plans (id, organiser_id, title, kind, status, plan_date)
+values (pg_temp.id('party'), pg_temp.uid('alice'), 'Test party', 'party', 'gathering', current_date + 10);
+insert into public.party_details (plan_id, host_id, visibility, private_address_enc)
+values (pg_temp.id('party'), pg_temp.uid('alice'), 'private', '\x0102'::bytea);
+insert into public.party_rsvps (plan_id, user_id, answer, accepted) values
+  (pg_temp.id('party'), pg_temp.uid('bob'), 'going', true),
+  (pg_temp.id('party'), pg_temp.uid('dave'), 'going', false);
+
+-- A booking for plan P at P1, and bob's deposit attempt.
+insert into public.bookings (id, plan_id, place_id, requested_by, attempt, route, state, requested_slot,
+                             party_size, table_name, code)
+values (pg_temp.id('booking'), pg_temp.id('plan'), pg_temp.id('P1'), pg_temp.uid('alice'), 1, 'whatsapp',
+        'waiting', now() + interval '3 days', 3, 'Test Alice', 'TNL-TEST');
+insert into public.booking_messages (booking_id, direction, body) values (pg_temp.id('booking'), 'inbound', 'Test reply');
+insert into public.booking_events (booking_id, plan_id, from_state, to_state, cause)
+values (pg_temp.id('booking'), pg_temp.id('plan'), 'sent', 'waiting', 'timer');
+insert into public.payment_intents (id, purpose, payer_id, plan_id, target_id, payee_type, payee_ref, amount_minor,
+                                    currency, provider, approval_id, idempotency_key, refund_rule, checkout_request_id)
+values (pg_temp.id('intent'), 'deposit', pg_temp.uid('bob'), pg_temp.id('plan'), pg_temp.id('booking'),
+        'venue_till', 'TEST-TILL', 300000, 'KES', 'daraja_sandbox', gen_random_uuid(), 'test-key-1',
+        '{"venue_fault_pct":100}', 'ws_CO_TEST');
+
+-- Takes on P1: one live, one waiting for moderation; both by alice.
+insert into public.takes (id, place_id, author_id, overall, body, status) values
+  (pg_temp.id('take_live'), pg_temp.id('P1'), pg_temp.uid('alice'), 4.5, 'Test take', 'live'),
+  (pg_temp.id('take_pending'), pg_temp.id('P1'), pg_temp.uid('alice'), 2.0, 'Test pending take', 'hidden_pending');
+insert into public.user_profiles (user_id, privacy) values
+  (pg_temp.uid('alice'), '{"visits":"friends","takes":"everyone","plans":"friends","hide_from_search":false}');
+
+-- Sensitive profile for alice; an agent action on bob's behalf.
+insert into public.user_sensitive (user_id, allergies, diet) values (pg_temp.uid('alice'), array['peanut'], array['vegetarian']);
+insert into public.agent_actions (actor, on_behalf_of, action, target_table, target_id, result)
+values ('booking', pg_temp.uid('bob'), 'whatsapp.sendTemplate', 'bookings', pg_temp.id('booking'), 'done');
+
+-- Run `sql` as `who` ('anon', 'service' or a fixture name). Returns 'ok' or the SQLSTATE.
+-- Runs as the migration role around the call, so pgTAP itself never needs app-role rights.
+create or replace function pg_temp.try(who text, sql text) returns text language plpgsql as $$
+declare st text := 'ok';
+begin
+  if who = 'anon' then perform pg_temp.anon();
+  elsif who = 'service' then perform pg_temp.service();
+  else perform pg_temp.login(who); end if;
+  begin
+    execute sql;
+  exception when others then st := sqlstate;
+  end;
+  execute 'reset role';
+  return st;
+end $$;
+
+-- Rows `who` can see from `sql`, or -1 when the role may not read it at all.
+create or replace function pg_temp.rows(who text, sql text) returns bigint language plpgsql as $$
+declare n bigint;
+begin
+  if who = 'anon' then perform pg_temp.anon();
+  elsif who = 'service' then perform pg_temp.service();
+  else perform pg_temp.login(who); end if;
+  begin
+    execute 'select count(*) from (' || sql || ') x' into n;
+  exception when insufficient_privilege then n := -1;
+  end;
+  execute 'reset role';
+  return n;
+end $$;

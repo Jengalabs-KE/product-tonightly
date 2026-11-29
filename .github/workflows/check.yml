@@ -2,7 +2,7 @@ name: check
 
 on:
   push:
-    branches: [main, "oracle/**", "cloud/**", "claude/**"]
+    branches: [main, "oracle/**", "cloud/**", "claude/**", "ci/**"]
   pull_request:
     branches: [main]
 

@@ -9,7 +9,7 @@ Read `HANDOFF.md` first. It says where the project stopped and what to do next.
 ## Where work happens
 
 - Repo: `Jengalabs-KE/product-tonightly` (private). Mac copy: `~/Work/repos/Jengalabs-KE/product-tonightly`.
-- `main` moves only on Nilay's Mac. On the Oracle server (`jenga-cloud`) work on `oracle/tonightly-<task>`; in Claude cloud sessions work on `claude/tonightly-<task>`. Push only that branch. Never force-push.
+- `main` moves only on Nilay's Mac. On the Oracle server (`jenga-cloud`) work on `oracle/tonightly-<task>`; in cloud sessions work on `cloud/tonightly-<task>` (never a branch name that names the AI vendor, decision 146; the three early `claude/tonightly-*` branches are renamed when merged). Push only that branch. Never force-push.
 - Commit after every finished step and push the branch. Work that is not pushed does not exist.
 
 ## Hard rules

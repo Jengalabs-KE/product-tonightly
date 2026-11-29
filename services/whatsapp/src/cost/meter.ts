@@ -10,6 +10,8 @@ export interface SpendCheck {
   level: BudgetLevel;
   estimateUsd: number;
   reason?: string;
+  /** Set when the check held spend for this send. Pass it to `record`, or to `release` if the send fails. */
+  reservation?: string;
 }
 
 interface Charge {
@@ -44,6 +46,9 @@ export class CostMeter {
   private readonly charges = new Map<string, Charge>();
   private readonly serviceCount = new Map<string, number>();
   private readonly alerted = new Set<string>();
+  /** Spend held by sends that passed the check but are not sent yet, so sends running at once cannot overshoot. */
+  private readonly held = new Map<string, { day: string; estimateUsd: number }>();
+  private holdSeq = 0;
   readonly hardStopRatio = 1.5;
   readonly warnRatio = 0.7;
 
@@ -80,11 +85,21 @@ export class CostMeter {
     if (estimateUsd === 0) return { allowed: true, level, estimateUsd };
     if (level === 'hard_stop') return { allowed: false, level, estimateUsd, reason: 'daily WhatsApp budget hard stop reached' };
     if (level === 'over' && !opts.essential) return { allowed: false, level, estimateUsd, reason: 'daily WhatsApp budget used up; only essential messages go out' };
-    return { allowed: true, level, estimateUsd };
+    // Hold the spend now (the level above counts held spend), so sends running at the same time
+    // see each other and cannot all pass a budget that only fits some of them.
+    const reservation = `hold_${++this.holdSeq}`;
+    this.held.set(reservation, { day: localDay(now, this.timeZone), estimateUsd });
+    return { allowed: true, level, estimateUsd, reservation };
+  }
+
+  /** The send did not go out: give the held spend back. */
+  release(reservation: string | undefined): void {
+    if (reservation) this.held.delete(reservation);
   }
 
   /** Call once the API has accepted the message. */
-  record(messageId: string, category: BillingCategory, estimateUsd: number, now: Date): void {
+  record(messageId: string, category: BillingCategory, estimateUsd: number, now: Date, reservation?: string): void {
+    this.release(reservation);
     this.charges.set(messageId, { day: localDay(now, this.timeZone), category, estimateUsd });
     if (category === 'service') {
       const m = localMonth(now, this.timeZone);
@@ -115,6 +130,14 @@ export class CostMeter {
     }
   }
 
+  private spent(now: Date): number {
+    const day = localDay(now, this.timeZone);
+    let total = 0;
+    for (const c of this.charges.values()) if (c.day === day && c.settled !== 'refunded' && c.settled !== 'free') total += c.estimateUsd;
+    for (const h of this.held.values()) if (h.day === day) total += h.estimateUsd;
+    return total;
+  }
+
   report(now: Date): DailyReport {
     const day = localDay(now, this.timeZone);
     const counts = zero();
@@ -139,7 +162,7 @@ export class CostMeter {
   }
 
   level(now: Date): BudgetLevel {
-    return this.report(now).level;
+    return levelFor(this.spent(now), this.budgetUsd, this.warnRatio, this.hardStopRatio);
   }
 
   private maybeAlert(now: Date): void {
@@ -165,7 +188,8 @@ export class CostMeter {
 }
 
 function levelFor(spent: number, budget: number, warn: number, hard: number): BudgetLevel {
-  if (budget <= 0) return 'hard_stop';
+  // A missing or broken budget (NaN, negative, zero) stops paid sends instead of removing the limit.
+  if (!Number.isFinite(budget) || budget <= 0) return 'hard_stop';
   if (spent >= budget * hard) return 'hard_stop';
   if (spent >= budget) return 'over';
   if (spent >= budget * warn) return 'warn';

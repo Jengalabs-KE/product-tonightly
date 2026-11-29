@@ -24,6 +24,25 @@ export type Intent =
   | { kind: 'stale_tap' };
 
 const STOP = new Set(['stop', 'unsubscribe', 'opt out', 'optout', 'stop all', 'acha', 'quit', 'end']);
+/**
+ * Longer ways of saying stop, in English, Swahili and Sheng (plan 03, 8.5: "Stop", "don't
+ * message", "remove us"). Each needs a stop word next to a messaging word, so "the bus stop" or
+ * "can't stop dancing" are not opt-outs.
+ */
+const STOP_PHRASE = new RegExp(
+  [
+    "^(please |pls |kindly )?(stop|unsubscribe)( me| us)?( please| now| pls)?$",
+    "\\b(stop|quit|cease) (messaging|texting|sending|contacting|writing to|spamming)\\b",
+    "\\b(don'?t|do not|dont|never) (message|text|contact|write to|whatsapp|send messages to) (me|us|again|any ?more)\\b",
+    "\\b(no more) (messages|texts|whatsapps?)\\b",
+    "\\bremove (me|us|my number|our number)\\b(?! from (the|this|that|our|my) (plan|booking|group|table))",
+    "\\b(take|delete) (me|us|my number|our number) (off|from)\\b",
+    "\\bunsubscribe (me|us)\\b",
+    "\\b(acha|wacha|ache) (kunitumia|kututumia|kutuma|kuniandikia|kutuandikia|messages|meseji|jumbe)\\b",
+    "\\b(msinitumie|usinitumie|msitutumie|usitutumie|msiniandikie|msituandikie)\\b",
+    "\\b(niondoe|mtuondoe|tuondoe|niondoeni)\\b",
+  ].join('|'),
+);
 const START = new Set(['start', 'unstop', 'resume', 'subscribe']);
 const HELP = new Set(['help', 'menu', 'hi', 'hello', 'hey', 'habari', 'niaje', 'mambo', 'sasa', 'info', '?']);
 const VOTE_WORDS = new Set(['vote', 'votes', 'in', "i'm in", 'im in', 'maybe', 'pass', 'poll']);
@@ -73,7 +92,7 @@ export function classifyText(raw: string): Intent {
   const link = PLAN_LINK.exec(raw);
   const t = normaliseText(raw);
   const bare = t.replace(/[.!?]+$/, '').trim();
-  if (STOP.has(bare)) return { kind: 'stop' };
+  if (STOP.has(bare) || STOP_PHRASE.test(bare)) return { kind: 'stop' };
   if (START.has(bare)) return { kind: 'start' };
   const join = JOIN.exec(t);
   if (join) return { kind: 'join', code: join[1]!.toUpperCase() };

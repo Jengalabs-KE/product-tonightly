@@ -26,6 +26,12 @@ import { IdempotencyStore } from './webhook/dedupe.js';
 import { type InboundEvent, parseWebhook, PayloadError } from './webhook/parse.js';
 import { verifySignature, verifySubscription } from './webhook/verify.js';
 
+/** Hosts that template links may point to: our own sites, plus Google Maps for directions. */
+function linkHosts(cfg: GatewayConfig): string[] {
+  const own = [cfg.appLinkBase, cfg.planLinkBase].map((u) => new URL(u).hostname.toLowerCase());
+  return [...new Set([...own, 'maps.google.com', 'www.google.com', 'google.com', 'maps.app.goo.gl'])];
+}
+
 export interface GatewayDeps {
   clock?: Clock;
   logger?: Logger;
@@ -68,7 +74,7 @@ export class Gateway {
       deps.onBudgetAlert?.(level, report);
     }, undefined, cfg.timeZone);
     const limiter = new SendRateLimiter(clock, cfg.sendRatePerSecond, cfg.perRecipientGapMs);
-    const sender = new Sender({ transport, phoneNumberId: cfg.phoneNumberId, clock, meter, limiter, statuses, windows, vault, optOut, consent, logger, ...(deps.random ? { random: deps.random } : {}) });
+    const sender = new Sender({ transport, phoneNumberId: cfg.phoneNumberId, clock, meter, limiter, statuses, windows, vault, optOut, consent, logger, allowedLinkHosts: linkHosts(cfg), ...(deps.random ? { random: deps.random } : {}) });
     this.ctx = {
       cfg,
       clock,
@@ -122,7 +128,15 @@ export class Gateway {
       // Signed by Meta but not for us (another field): acknowledge so it is not retried forever.
       return { ...result, status: 200, ignored: 1, error: msg };
     }
+    const now = this.ctx.clock.now();
     for (const ev of events) {
+      // Signed bodies carry no expiry. An event older than the de-duplication window could be a
+      // replay we no longer remember, so it is acknowledged and not acted on.
+      if (!(now.getTime() - ev.at.getTime() < this.idempotency.ttlMs)) {
+        this.ctx.logger.warn('webhook.too_old', { kind: ev.kind });
+        result.ignored++;
+        continue;
+      }
       const key = ev.kind === 'message' ? `m:${ev.messageId}` : `s:${ev.messageId}:${ev.status}`;
       if (!this.idempotency.claim(key, this.ctx.clock.now())) {
         result.duplicates++;
@@ -201,8 +215,8 @@ export class Gateway {
   sendPlanInvite(planId: string, memberRef: string) {
     return notify.sendPlanInvite(this.ctx, planId, memberRef);
   }
-  sendVoteReminders(planId: string) {
-    return notify.sendVoteReminders(this.ctx, planId);
+  sendVoteReminders(planId: string, requestId?: string) {
+    return notify.sendVoteReminders(this.ctx, planId, requestId);
   }
   notifyItsOn(planId: string, slot: Date) {
     return notify.notifyItsOn(this.ctx, planId, slot);
@@ -240,5 +254,6 @@ export class Gateway {
   async tick(): Promise<void> {
     await bookingTick(this.ctx);
     await sweepRetention(this.ctx, this.idempotency);
+    this.ctx.sender.sweepKeys(this.ctx.clock.now());
   }
 }

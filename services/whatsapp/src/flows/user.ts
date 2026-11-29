@@ -21,7 +21,7 @@ type MessageEvent = Extract<InboundEvent, { kind: 'message' }>;
 export async function handleUserMessage(ctx: FlowContext, ev: MessageEvent, who: PhoneHash): Promise<void> {
   const intent = classify(ev.content);
   const say = (m: OutboundMessage | string, purpose: string, extra: { allowOptedOut?: boolean } = {}) =>
-    ctx.sender.send(who, typeof m === 'string' ? { type: 'text', body: m } : m, { purpose, replyTo: ev.messageId, ...extra });
+    ctx.sender.send(who, typeof m === 'string' ? { type: 'text', body: m } : m, { purpose, replyTo: ev.messageId, idempotencyKey: `reply:${ev.messageId}:${purpose}`, ...extra });
 
   if (intent.kind === 'stop') return stop(ctx, who, say);
   if (intent.kind === 'start') return start(ctx, who, say);

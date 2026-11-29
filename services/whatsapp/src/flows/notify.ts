@@ -1,6 +1,6 @@
 import type { PhoneHash } from '../privacy/hash.js';
 import type { SendResult } from '../send/sender.js';
-import { formatDay, formatTime } from '../util/clock.js';
+import { formatDay, formatTime, localDay, localParts } from '../util/clock.js';
 import type { FlowContext } from './context.js';
 import { occasionLabel, planLink, planWhen } from './format.js';
 import { encodePayload } from './payloads.js';
@@ -44,16 +44,19 @@ export async function sendPlanInvite(ctx: FlowContext, planId: string, memberRef
         vars: [plan.organiserFirstName, occasionLabel(plan.occasion), planWhen(plan, ctx.cfg.timeZone), planLink(ctx.cfg.planLinkBase, plan.code)],
         buttonPayloads: [encodePayload({ action: 'join', planId }), encodePayload({ action: 'out', planId })],
       },
-      { purpose: 'plan_invite', planId },
+      { purpose: 'plan_invite', planId, idempotencyKey: `plan_invite:${planId}:${h}` },
     ),
   );
 }
 
-export async function sendVoteReminders(ctx: FlowContext, planId: string): Promise<NotifyResult[]> {
+export async function sendVoteReminders(ctx: FlowContext, planId: string, requestId?: string): Promise<NotifyResult[]> {
   const plan = await ctx.huddle.getPlan(planId);
   if (!plan || plan.status !== 'open') return [];
   const pending = new Set(await ctx.huddle.pendingVoters(planId));
   const voted = await ctx.huddle.votedCount(planId);
+  // One reminder round per caller request; without a request id, at most one per plan per hour.
+  const now = ctx.clock.now();
+  const round = requestId ?? `${localDay(now, ctx.cfg.timeZone)}T${localParts(now, ctx.cfg.timeZone).hour}`;
   const out: NotifyResult[] = [];
   for (const ref of await activeRefs(ctx, planId)) {
     const h = ctx.contacts.resolve(ref)!;
@@ -68,7 +71,7 @@ export async function sendVoteReminders(ctx: FlowContext, planId: string): Promi
             vars: [String(voted), String(plan.inCount), occasionLabel(plan.occasion), formatTime(plan.deadline, ctx.cfg.timeZone)],
             buttonPayloads: [encodePayload({ action: 'votemenu', planId }), encodePayload({ action: 'out', planId })],
           },
-          { purpose: 'vote_reminder', planId },
+          { purpose: 'vote_reminder', planId, idempotencyKey: `vote_reminder:${planId}:${hh}:${round}` },
         ),
       ),
     );
@@ -91,7 +94,7 @@ export async function notifyItsOn(ctx: FlowContext, planId: string, slot: Date):
             vars: [plan.winner!.placeName, formatDay(slot, ctx.cfg.timeZone), formatTime(slot, ctx.cfg.timeZone)],
             buttonPayloads: [encodePayload({ action: 'out', planId })],
           },
-          { purpose: 'its_on', planId },
+          { purpose: 'its_on', planId, idempotencyKey: `its_on:${planId}:${slot.toISOString()}:${h}` },
         ),
       ),
     );
@@ -112,7 +115,7 @@ export async function sendPlanReminder(ctx: FlowContext, planId: string, placeNa
             vars: [placeName, formatTime(slot, ctx.cfg.timeZone), formatDay(slot, ctx.cfg.timeZone), directionsLink],
             buttonPayloads: [encodePayload({ action: 'late', planId }), encodePayload({ action: 'out', planId })],
           },
-          { purpose: 'plan_reminder', planId },
+          { purpose: 'plan_reminder', planId, idempotencyKey: `plan_reminder:${planId}:${slot.toISOString()}:${h}` },
         ),
       ),
     );
@@ -133,7 +136,7 @@ export async function notifyBookingConfirmed(ctx: FlowContext, planId: string, p
             vars: [placeName, formatDay(slot, ctx.cfg.timeZone), formatTime(slot, ctx.cfg.timeZone), String(partySize), code],
             buttonPayloads: [encodePayload({ action: 'out', planId })],
           },
-          { purpose: 'booking_confirmed', planId, bookingId },
+          { purpose: 'booking_confirmed', planId, bookingId, idempotencyKey: `booking_confirmed:${bookingId}:${h}` },
         ),
       ),
     );
@@ -151,7 +154,7 @@ export async function notifyBookingDeclined(ctx: FlowContext, planId: string, pl
         ctx.sender.send(
           h,
           { type: 'template', name: 'booking_declined', vars: [placeName, formatDay(slot, ctx.cfg.timeZone), link] },
-          { purpose: 'booking_declined', planId, bookingId },
+          { purpose: 'booking_declined', planId, bookingId, idempotencyKey: `booking_declined:${bookingId}:${h}` },
         ),
       ),
     );
@@ -171,18 +174,18 @@ export async function notifyCounterOffer(ctx: FlowContext, organiserRef: string,
         vars: [placeName, formatTime(requested, tz), formatTime(offered, tz), formatDay(offered, tz)],
         buttonPayloads: [encodePayload({ action: 'ctr', bookingId, answer: 'accept' }), encodePayload({ action: 'ctr', bookingId, answer: 'decline' })],
       },
-      { purpose: 'booking_counter_offer', planId, bookingId },
+      { purpose: 'booking_counter_offer', planId, bookingId, idempotencyKey: `counter_offer:${bookingId}:${offered.toISOString()}` },
     ),
   );
 }
 
 export async function sendSquareUp(ctx: FlowContext, memberRef: string, planName: string, amount: string, payeeFirstName: string, splitLink: string, planId: string): Promise<NotifyResult> {
   return toRef(ctx, memberRef, (h) =>
-    ctx.sender.send(h, { type: 'template', name: 'square_up_request', vars: [planName, amount, payeeFirstName, splitLink] }, { purpose: 'square_up', planId }),
+    ctx.sender.send(h, { type: 'template', name: 'square_up_request', vars: [planName, amount, payeeFirstName, splitLink] }, { purpose: 'square_up', planId, idempotencyKey: `square_up:${planId}:${h}:${amount}:${payeeFirstName}` }),
   );
 }
 
 /** Marketing category: needs separate marketing consent (given in app settings). */
 export async function sendTakePrompt(ctx: FlowContext, memberRef: string, placeName: string, takeLink: string): Promise<NotifyResult> {
-  return toRef(ctx, memberRef, (h) => ctx.sender.send(h, { type: 'template', name: 'take_prompt', vars: [placeName, takeLink] }, { purpose: 'take_prompt' }));
+  return toRef(ctx, memberRef, (h) => ctx.sender.send(h, { type: 'template', name: 'take_prompt', vars: [placeName, takeLink] }, { purpose: 'take_prompt', idempotencyKey: `take_prompt:${h}:${takeLink}` }));
 }

@@ -78,7 +78,7 @@ describe('sender checks', () => {
     const reminder = { type: 'template' as const, name: 'vote_reminder' as const, vars: ['1', '2', 'Dinner', '6pm'], buttonPayloads: ['v1:votemenu:p1', 'v1:out:p1'] };
     expect(await k.sender.send(k.h, reminder, { purpose: 't' })).toMatchObject({ ok: true });
     expect(await k.sender.send(k.h, reminder, { purpose: 't' })).toMatchObject({ ok: false, reason: 'budget' });
-    const itsOn = { type: 'template' as const, name: 'its_on' as const, vars: ['A', 'B', 'C'], buttonPayloads: ['v1:out:p1'] };
+    const itsOn = { type: 'template' as const, name: 'its_on' as const, vars: ['Saffron Yard', 'Fri 4 Dec', '8pm'], buttonPayloads: ['v1:out:p1'] };
     expect(await k.sender.send(k.h, itsOn, { purpose: 't' })).toMatchObject({ ok: true });
   });
 });

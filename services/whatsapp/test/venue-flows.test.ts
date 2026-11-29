@@ -174,7 +174,7 @@ describe('timeouts and caps', () => {
     optIn();
   });
   it('follow-up at 20 min in peak hours, then gives up at 45 min', async () => {
-    d.clock.set('2026-12-04T08:40:00Z'); // 11:40am Nairobi: lunch peak
+    d.clock.set('2026-12-04T14:10:00Z'); // Fri 5:10pm Nairobi: peak (plan 03, 8.3)
     await d.gw.requestBooking(booking());
     d.clock.advance(19 * MINUTE);
     await d.gw.tick();

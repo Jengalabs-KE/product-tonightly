@@ -3,8 +3,9 @@ import { memberRefFor, type PhoneHash } from '../privacy/hash.js';
 import { normalisePhone } from '../privacy/redact.js';
 import type { OutboundMessage } from '../send/messages.js';
 import type { SendResult } from '../send/sender.js';
+import { checkParam } from '../templates/catalogue.js';
 import { copy, NOTICE_VERSIONS } from '../templates/copy.js';
-import { formatDay, formatTime, HOUR, localParts, MINUTE } from '../util/clock.js';
+import { formatDay, formatTime, HOUR, localDay, localParts, MINUTE } from '../util/clock.js';
 import type { InboundEvent } from '../webhook/parse.js';
 import type { FlowContext } from './context.js';
 import { notifyBookingConfirmed, notifyBookingDeclined, notifyCounterOffer } from './notify.js';
@@ -36,17 +37,41 @@ export const BOOKING_RULES = {
   tapValidMs: 15 * MINUTE,
 } as const;
 
+/** Plan 03, 8.1: requests and follow-ups go to venues only between 09:00 and 21:00 local time. */
+export const SENDING_HOURS = { fromMinute: 9 * 60, toMinute: 21 * 60 } as const;
+
+export function inSendingHours(at: Date, tz: string): boolean {
+  const { hour, minute } = localParts(at, tz);
+  const m = hour * 60 + minute;
+  return m >= SENDING_HOURS.fromMinute && m < SENDING_HOURS.toMinute;
+}
+
+/** The next 09:00 local time at or after `at` (whole minutes; fixed-offset zones such as Nairobi). */
+export function nextSendingStart(at: Date, tz: string): Date {
+  const { hour, minute } = localParts(at, tz);
+  const m = hour * 60 + minute;
+  const wait = m < SENDING_HOURS.fromMinute ? SENDING_HOURS.fromMinute - m : 24 * 60 - m + SENDING_HOURS.fromMinute;
+  const startOfMinute = at.getTime() - (at.getTime() % MINUTE);
+  return new Date(startOfMinute + wait * MINUTE);
+}
+
+/** Thrown when a command is refused for a reason the caller must see (HTTP 409). */
+export class RefusedError extends Error {}
+
 /** States that end a booking. Nothing may move a booking out of these. */
 const FINAL_STATES = ['confirmed', 'declined', 'no_reply', 'closed'] as const;
 function isFinal(b: BookingRequest): boolean {
   return (FINAL_STATES as readonly string[]).includes(b.state);
 }
 
-/** Peak hours in Nairobi (assumption, see README): 11:30–14:30 and 17:30–22:30. */
-export function isPeak(at: Date, tz: string): boolean {
-  const { hour, minute } = localParts(at, tz);
-  const m = hour * 60 + minute;
-  return (m >= 690 && m < 870) || (m >= 1050 && m < 1350);
+/**
+ * Peak for the reply timer (plan 03, 8.3): Thursday to Saturday 17:00–23:00, and any same-day
+ * request made after 16:00.
+ */
+export function isPeak(sentAt: Date, slot: Date, tz: string): boolean {
+  const { hour, weekday } = localParts(sentAt, tz);
+  if (weekday >= 4 && weekday <= 6 && hour >= 17 && hour < 23) return true;
+  return localDay(sentAt, tz) === localDay(slot, tz) && hour >= 16;
 }
 
 export interface VenueOptInInput {
@@ -61,6 +86,10 @@ export interface VenueOptInInput {
 export function registerVenueOptIn(ctx: FlowContext, input: VenueOptInInput): VenueRecord {
   const now = ctx.clock.now();
   const phoneHash = ctx.hasher.hash(input.phone);
+  // A venue's own STOP can only be undone by the venue (START, or its own claim flow), never by staff.
+  if (ctx.optOut.has(phoneHash) && input.method !== 'whatsapp_reply' && input.method !== 'venue_claim_flow') {
+    throw new RefusedError('this venue sent STOP; only the venue can turn booking requests back on (reply START or the claim flow)');
+  }
   ctx.vault.put(phoneHash, normalisePhone(input.phone), now);
   const rec: VenueRecord = {
     venueId: input.venueId,
@@ -106,10 +135,41 @@ export interface BookingRequestInput {
 
 export type BookingRequestResult =
   | { route: 'whatsapp'; bookingId: string; messageId: string }
+  | { route: 'queued'; bookingId: string; sendAt: Date }
   | { route: 'deeplink'; url: string; text: string; reason: 'venue_not_opted_in' | 'send_failed' }
-  | { route: 'refused'; reason: 'needs_organiser_tap' | 'slot_outside_window' | 'too_late' | 'already_open' | 'too_many_attempts' | 'bad_party_size' | 'no_route' };
+  | { route: 'refused'; reason: 'needs_organiser_tap' | 'slot_outside_window' | 'too_late' | 'already_open' | 'too_many_attempts' | 'bad_party_size' | 'bad_details' | 'outside_sending_hours' | 'no_route' };
 
-export async function requestBooking(ctx: FlowContext, input: BookingRequestInput): Promise<BookingRequestResult> {
+/** Requests being handled right now, so a repeated or parallel command never sends twice. */
+const inFlight = new WeakMap<FlowContext, { byBooking: Map<string, Promise<BookingRequestResult>>; plans: Set<string> }>();
+
+function existingResult(b: BookingRequest): BookingRequestResult {
+  if (b.state === 'queued') return { route: 'queued', bookingId: b.bookingId, sendAt: b.sendAt ?? b.sentAt };
+  return b.messageIds[0] ? { route: 'whatsapp', bookingId: b.bookingId, messageId: b.messageIds[0] } : { route: 'refused', reason: 'already_open' };
+}
+
+/**
+ * Idempotent by booking id: the same request again (a retry, or two at once) returns the first
+ * result and sends nothing more. Only one request per plan is handled at a time.
+ */
+export function requestBooking(ctx: FlowContext, input: BookingRequestInput): Promise<BookingRequestResult> {
+  let state = inFlight.get(ctx);
+  if (!state) inFlight.set(ctx, (state = { byBooking: new Map(), plans: new Set() }));
+  const running = state.byBooking.get(input.bookingId);
+  if (running) return running;
+  const existing = ctx.bookings.get(input.bookingId);
+  if (existing) return Promise.resolve(existingResult(existing));
+  if (state.plans.has(input.planId)) return Promise.resolve({ route: 'refused', reason: 'already_open' });
+  const s = state;
+  s.plans.add(input.planId);
+  const p = requestBookingOnce(ctx, input).finally(() => {
+    s.byBooking.delete(input.bookingId);
+    s.plans.delete(input.planId);
+  });
+  s.byBooking.set(input.bookingId, p);
+  return p;
+}
+
+async function requestBookingOnce(ctx: FlowContext, input: BookingRequestInput): Promise<BookingRequestResult> {
   const now = ctx.clock.now();
   const tz = ctx.cfg.timeZone;
   if (!input.approvedAt || Number.isNaN(input.approvedAt.getTime())) return { route: 'refused', reason: 'needs_organiser_tap' };
@@ -117,10 +177,14 @@ export async function requestBooking(ctx: FlowContext, input: BookingRequestInpu
   const tapAge = now.getTime() - input.approvedAt.getTime();
   if (tapAge < -MINUTE || tapAge > BOOKING_RULES.tapValidMs) return { route: 'refused', reason: 'needs_organiser_tap' };
   if (!Number.isInteger(input.partySize) || input.partySize < 1 || input.partySize > 40) return { route: 'refused', reason: 'bad_party_size' };
+  // The guest name and place go into messages to the venue and the crew: they must be a plain name.
+  if (typeof input.guestFirstName !== 'string' || checkParam('name', input.guestFirstName) || typeof input.placeName !== 'string' || checkParam('label', input.placeName)) {
+    return { route: 'refused', reason: 'bad_details' };
+  }
   if (input.slot < input.windowStart || input.slot > input.windowEnd) return { route: 'refused', reason: 'slot_outside_window' };
   if (input.slot.getTime() - now.getTime() < BOOKING_RULES.hardStopBeforeSlotMs) return { route: 'refused', reason: 'too_late' };
   const forPlan = ctx.bookings.all().filter((b) => b.planId === input.planId);
-  if (forPlan.some((b) => ['sent', 'followed_up', 'awaiting_time', 'awaiting_confirm', 'counter_offered', 'counter_accepted', 'needs_human'].includes(b.state))) {
+  if (forPlan.some((b) => ['queued', 'sent', 'followed_up', 'awaiting_time', 'awaiting_confirm', 'counter_offered', 'counter_accepted', 'needs_human'].includes(b.state))) {
     return { route: 'refused', reason: 'already_open' };
   }
   if (forPlan.length >= BOOKING_RULES.maxAttemptsPerPlan) return { route: 'refused', reason: 'too_many_attempts' };
@@ -132,23 +196,38 @@ export async function requestBooking(ctx: FlowContext, input: BookingRequestInpu
     return link ? { route: 'deeplink', ...link, reason: 'venue_not_opted_in' } : { route: 'refused', reason: 'no_route' };
   }
 
-  const msg: OutboundMessage = {
-    type: 'template',
-    name: 'venue_booking_request',
-    vars: [String(input.partySize), formatDay(input.slot, tz), formatTime(input.slot, tz), `${formatTime(input.windowStart, tz)} to ${formatTime(input.windowEnd, tz)}`, input.guestFirstName],
-    buttonPayloads: bookingButtons(input.bookingId),
-  };
-  const r = await ctx.sender.send(venue.phoneHash, msg, { purpose: 'booking_request', bookingId: input.bookingId, planId: input.planId, essential: true });
+  if (!inSendingHours(now, tz)) {
+    // Outside 09:00–21:00: queue for 9am if that still leaves 2 hours, else the organiser calls.
+    const sendAt = nextSendingStart(now, tz);
+    if (input.slot.getTime() - sendAt.getTime() < BOOKING_RULES.hardStopBeforeSlotMs) return { route: 'refused', reason: 'outside_sending_hours' };
+    const q = newBooking(input, venue.phoneHash, now);
+    q.state = 'queued';
+    q.sendAt = sendAt;
+    ctx.bookings.put(q);
+    await ctx.tilly.bookingEvent({ type: 'request_queued', bookingId: q.bookingId, at: now, sendAt });
+    return { route: 'queued', bookingId: q.bookingId, sendAt };
+  }
+
+  const b = newBooking(input, venue.phoneHash, now);
+  const r = await sendRequestTemplate(ctx, b);
   if (!r.ok) {
     ctx.logger.warn('booking.request_failed', { bookingId: input.bookingId, reason: r.reason });
     const link = fallback();
     return link ? { route: 'deeplink', ...link, reason: 'send_failed' } : { route: 'refused', reason: 'no_route' };
   }
-  const b: BookingRequest = {
+  b.messageIds.push(r.messageId);
+  b.asked[r.messageId] = input.slot.getTime();
+  ctx.bookings.put(b);
+  await ctx.tilly.bookingEvent({ type: 'request_sent', bookingId: b.bookingId, at: now });
+  return { route: 'whatsapp', bookingId: b.bookingId, messageId: r.messageId };
+}
+
+function newBooking(input: BookingRequestInput, venueHash: PhoneHash, now: Date): BookingRequest {
+  return {
     bookingId: input.bookingId,
     planId: input.planId,
     venueId: input.venueId,
-    venueHash: venue.phoneHash,
+    venueHash,
     placeName: input.placeName,
     partySize: input.partySize,
     slot: input.slot,
@@ -156,19 +235,58 @@ export async function requestBooking(ctx: FlowContext, input: BookingRequestInpu
     windowEnd: input.windowEnd,
     guestFirstName: input.guestFirstName,
     organiserRef: input.organiserRef,
-    approvedAt: input.approvedAt,
+    approvedAt: input.approvedAt!,
     state: 'sent',
     sentAt: now,
     lastActivityAt: now,
     messagesToVenue: 1,
     unclearCount: 0,
-    messageIds: [r.messageId],
-    asked: { [r.messageId]: input.slot.getTime() },
+    messageIds: [],
+    asked: {},
     offeredToOrganiser: {},
   };
-  ctx.bookings.put(b);
+}
+
+function sendRequestTemplate(ctx: FlowContext, b: BookingRequest): Promise<SendResult> {
+  const tz = ctx.cfg.timeZone;
+  const msg: OutboundMessage = {
+    type: 'template',
+    name: 'venue_booking_request',
+    vars: [String(b.partySize), formatDay(b.slot, tz), formatTime(b.slot, tz), `${formatTime(b.windowStart, tz)} to ${formatTime(b.windowEnd, tz)}`, b.guestFirstName],
+    buttonPayloads: bookingButtons(b.bookingId),
+  };
+  return ctx.sender.send(b.venueHash, msg, { purpose: 'booking_request', bookingId: b.bookingId, planId: b.planId, essential: true, idempotencyKey: `bk:${b.bookingId}:request` });
+}
+
+/** A queued request at or after 9am: send it if the venue is still opted in and there is time. */
+async function sendQueued(ctx: FlowContext, b: BookingRequest, now: Date): Promise<void> {
+  if (b.slot.getTime() - now.getTime() < BOOKING_RULES.hardStopBeforeSlotMs) {
+    b.state = 'closed';
+    b.lastActivityAt = now;
+    await ctx.tilly.bookingEvent({ type: 'venue_no_reply', bookingId: b.bookingId, at: now, stage: 'hard_stop' });
+    return;
+  }
+  if (!b.sendAt || now < b.sendAt || !inSendingHours(now, ctx.cfg.timeZone)) return;
+  const venue = ctx.venues.get(b.venueId);
+  if (!venue || !ctx.venues.isOptedIn(b.venueId) || ctx.optOut.has(b.venueHash)) {
+    b.state = 'closed';
+    b.lastActivityAt = now;
+    await ctx.tilly.bookingEvent({ type: 'needs_human', bookingId: b.bookingId, at: now, reason: 'venue is no longer opted in; queued request not sent' });
+    return;
+  }
+  b.state = 'sent'; // claimed before the await, so a second tick cannot send it again
+  const r = await sendRequestTemplate(ctx, b);
+  if (!r.ok) {
+    b.state = 'closed';
+    b.lastActivityAt = now;
+    await ctx.tilly.bookingEvent({ type: 'delivery_failed', bookingId: b.bookingId, at: now, errorCodes: r.errorCode !== undefined ? [r.errorCode] : [] });
+    return;
+  }
+  b.sentAt = now;
+  b.lastActivityAt = now;
+  b.messageIds.push(r.messageId);
+  b.asked[r.messageId] = b.slot.getTime();
   await ctx.tilly.bookingEvent({ type: 'request_sent', bookingId: b.bookingId, at: now });
-  return { route: 'whatsapp', bookingId: b.bookingId, messageId: r.messageId };
 }
 
 function bookingButtons(bookingId: string): string[] {
@@ -205,7 +323,7 @@ async function sendToVenue(ctx: FlowContext, b: BookingRequest, msg: OutboundMes
     await handOver(ctx, b, 'message cap per booking reached');
     return null;
   }
-  const r = await ctx.sender.send(b.venueHash, msg, { purpose, bookingId: b.bookingId, planId: b.planId, essential: true });
+  const r = await ctx.sender.send(b.venueHash, msg, { purpose, bookingId: b.bookingId, planId: b.planId, essential: true, idempotencyKey: `bk:${b.bookingId}:${purpose}:${b.messagesToVenue}` });
   if (r.ok) {
     b.messagesToVenue++;
     b.messageIds.push(r.messageId);
@@ -271,7 +389,7 @@ async function counterOffer(ctx: FlowContext, b: BookingRequest, offered: Date, 
 /** A message from a number in the venue directory. */
 export async function handleVenueMessage(ctx: FlowContext, ev: Extract<InboundEvent, { kind: 'message' }>, venue: VenueRecord): Promise<void> {
   const now = ctx.clock.now();
-  const reply = (body: string) => ctx.sender.send(venue.phoneHash, { type: 'text', body }, { purpose: 'venue_reply', replyTo: ev.messageId, essential: true, allowOptedOut: true });
+  const reply = (body: string) => ctx.sender.send(venue.phoneHash, { type: 'text', body }, { purpose: 'venue_reply', replyTo: ev.messageId, essential: true, allowOptedOut: true, idempotencyKey: `reply:${ev.messageId}` });
 
   if (ev.content.type === 'text') {
     const intent = classifyText(ev.content.text);
@@ -484,6 +602,10 @@ export async function bookingTick(ctx: FlowContext): Promise<void> {
   const now = ctx.clock.now();
   const tz = ctx.cfg.timeZone;
   for (const b of ctx.bookings.open()) {
+    if (b.state === 'queued') {
+      await sendQueued(ctx, b, now);
+      continue;
+    }
     const target = (b.state === 'counter_accepted' || b.state === 'counter_offered') && b.counter ? b.counter : b.slot;
     if (target.getTime() - now.getTime() <= BOOKING_RULES.hardStopBeforeSlotMs) {
       b.state = 'closed';
@@ -502,8 +624,8 @@ export async function bookingTick(ctx: FlowContext): Promise<void> {
         await ctx.tilly.bookingEvent({ type: 'venue_no_reply', bookingId: b.bookingId, at: now, stage: 'gave_up' });
         continue;
       }
-      const followAfter = isPeak(b.sentAt, tz) ? BOOKING_RULES.followUpPeakMs : BOOKING_RULES.followUpOffPeakMs;
-      if (b.state === 'sent' && elapsed >= followAfter) {
+      const followAfter = isPeak(b.sentAt, b.slot, tz) ? BOOKING_RULES.followUpPeakMs : BOOKING_RULES.followUpOffPeakMs;
+      if (b.state === 'sent' && elapsed >= followAfter && inSendingHours(now, tz)) {
         const r = await sendToVenue(
           ctx,
           b,

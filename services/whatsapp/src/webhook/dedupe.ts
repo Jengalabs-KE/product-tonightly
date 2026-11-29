@@ -7,7 +7,7 @@ import { DAY } from '../util/clock.js';
  */
 export class IdempotencyStore {
   private readonly seen = new Map<string, number>();
-  constructor(private readonly ttlMs = 7 * DAY) {}
+  constructor(readonly ttlMs = 7 * DAY) {}
 
   /** Returns true the first time a key is seen, false for repeats. */
   claim(key: string, now: Date): boolean {

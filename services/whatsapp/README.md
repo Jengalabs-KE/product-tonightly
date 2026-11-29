@@ -4,7 +4,7 @@ The service that connects Tonightly to the WhatsApp Business Platform (Cloud API
 
 The number is a **narrow business service**, not a chatbot. Since 15 Jan 2026 Meta's WhatsApp Business Solution Terms bar general-purpose AI assistants. Every reply comes from fixed copy or an approved template. Anything outside plans, votes, bookings and posters gets one short line pointing to the app.
 
-## Status (29 Nov 2026)
+## Status (30 Nov 2026)
 
 **Done.** Everything in the brief, running on mocks:
 
@@ -15,7 +15,8 @@ The number is a **narrow business service**, not a chatbot. Since 15 Jan 2026 Me
 - Venue flows: opt-in record, booking request with Yes / No / Suggest another time, counter-offer parsing, timeouts, message cap, wa.me fallback.
 - Scope guard, cost meter (Kenya rates), privacy rules (hashed numbers, encrypted vault, consent log, retention sweep).
 - Typed clients with mocks for the Huddle engine, the Tilly agents service and the discovery queue.
-- 282 tests on recorded-style fixtures. A simulator that plays a whole Plan.
+- 319 tests on recorded-style fixtures. A simulator that plays a whole Plan.
+- Reviewed on 30 Nov 2026: 0 blockers and 9 majors found, all fixed with a test that failed first (`test/review-fixes.test.ts`). See [Review notes](#review-notes).
 
 **Not done (needs the founder or other workstreams):**
 
@@ -31,7 +32,7 @@ The number is a **narrow business service**, not a chatbot. Since 15 Jan 2026 Me
 3. **"Find me…" requests get no answer on WhatsApp**, only a link to Ask in the app. The brief is narrower than `docs/product/17` (which allowed short finds). This is the safer side of Meta's rule.
 4. **The plan invite template goes only to people who already opted in** (for example a crew member who turned on WhatsApp updates in the app). First invites go from the organiser's own WhatsApp through the share sheet.
 5. **The Take prompt is a marketing template.** It needs separate marketing consent.
-6. **Peak hours** for the venue follow-up timer are 11:30–14:30 and 17:30–22:30 Nairobi time.
+6. **Peak hours** for the venue follow-up timer follow `plan/03`, 8.3: Thursday to Saturday 17:00–23:00, and any same-day request made after 16:00.
 7. **Hard stop is strict:** no new booking request within 2 hours of the booking time, and open requests close at that point.
 8. **Typed text never confirms.** Venues confirm by tapping Yes (see "Rules the code enforces"). A time on another day, or a Swahili clock time ("saa tatu"), goes to a human; reading Swahili times is a next step.
 9. **Only the organiser can accept a counter-offer**, by the WhatsApp button or, from the app, the `counterDecision` command. The decision must name the time on the offer it answers; a tap on an older offer is refused.
@@ -110,8 +111,11 @@ every outbound message ─▶ Sender: STOP list → contact → shape → window
 
 ### Rules the code enforces
 
-- **STOP** (also "unsubscribe", "acha") works at once: one confirmation, consent withdrawn, nothing else sent. START turns plan updates back on. Venues can STOP too; their open bookings close and Tilly is told.
+- **STOP** (also "unsubscribe", "acha", and phrases such as "please stop messaging us", "don't message me again", "remove us", "acha kunitumia", "msinitumie") works at once, including for a message already waiting to send: one confirmation, consent withdrawn, nothing else sent. START turns plan updates back on. Venues can STOP too; their open bookings close and Tilly is told. Only the venue can undo its STOP (START, or its own claim flow); an opt-in recorded by staff for a venue that sent STOP is refused (HTTP 409).
 - **Venues get nothing until they opt in** (venue claim flow, or a recorded yes by phone or email). Each opt-in is in the consent log with who recorded it and a pointer to the evidence.
+- **Venues get requests only between 09:00 and 21:00 Nairobi time** (`plan/03`, 8.1). A request approved outside those hours is queued for 9am (`route: 'queued'`, Tilly gets `request_queued`) if that still leaves 2 hours; otherwise it is refused (`outside_sending_hours`) so the organiser can call. No follow-up goes out after 21:00.
+- **Duplicates never double-act.** Inbound webhooks are de-duplicated by message id; events older than the 7-day de-duplication window are ignored. Every outbound message has an idempotency key (booking, step and sequence; plan, slot and person; or the inbound message it answers), and a repeat is refused as `duplicate`. `requestBooking` is idempotent by booking id, and only one request per plan is handled at a time.
+- **Template values are checked by kind** (name, place, day, time, amount, count, code, link) before sending. Links may point only to our own sites and Google Maps. A guest name or place that is not a plain name is refused (`bad_details`).
 - **The organiser's tap comes first.** A booking request without a recent `approvedAt` (in the last 15 minutes) is refused. Accepting another time needs the organiser's tap on "Take it".
 - **Every message to a venue says it is from Tilly, Tonightly's AI booking assistant.**
 - **Only a tap on Yes confirms a booking.** Typed replies are read to spot a no, another time, a "let me check" or something for a human. A typed yes gets one message restating the booking (size, day, time, guest name) with Yes / No / Another time buttons. A second typed reply instead of a tap goes to a human. Every message with a Yes button records the exact time it asks about, and a Yes confirms only if that is the time now on offer; otherwise the booking is restated or handed to a human. Free text in English, Swahili and Sheng is too varied to trust for a confirmation.
@@ -168,7 +172,7 @@ The simulator's whole plan (39 messages) costs under one US cent. The daily budg
 Our side of each contract lives in `src/clients/`. Each has a mock. When the real packages land, write an adapter; do not change their code from here.
 
 - **Huddle engine** (`HuddleClient`): find a plan by code, join, vote (In / Maybe / Pass), can't make it, rejoin, pending voters, tally (totals only).
-- **Tilly agents** (`TillyClient`): booking events (request sent, confirmed, declined, counter-offer, counter accepted or declined, followed up, no reply, needs a human, delivery failed, venue opted out) and member events (joined, can't make it, back in, running late, opted out).
+- **Tilly agents** (`TillyClient`): booking events (request queued, request sent, confirmed, declined, counter-offer, counter accepted or declined, followed up, no reply, needs a human, delivery failed, venue opted out) and member events (joined, can't make it, back in, running late, opted out).
 - **Discovery queue** (`DiscoveryQueueClient`): poster candidates with storage key, hash, redacted caption, submitter ref and consent.
 
 Commands the other services call (in process, or `POST /internal/commands` with `Authorization: Bearer $INTERNAL_API_TOKEN`): `registerVenueOptIn`, `registerContact`, `recordConsent`, `addToPlan`, `sendPlanInvite`, `sendVoteReminders`, `notifyItsOn`, `sendPlanReminder`, `requestBooking`, `counterDecision`, `sendSquareUp`, `sendTakePrompt`, `forgetPerson`, `costReport`. Each send returns a result per person, so the caller can fall back to app push for anyone WhatsApp did not reach.
@@ -192,7 +196,7 @@ These steps are for Nilay to do. Nothing here has been signed up for. Costs are 
 
 ## Tests
 
-`npm test` runs 282 tests, all offline:
+`npm test` runs 319 tests, all offline:
 
 - Receiver on the recorded fixtures (signature, retries, batches, statuses, wrong number, failing handler).
 - Sender (window, consent, STOP, limits, budget, retry, rate limits) and status tracking.
@@ -201,5 +205,38 @@ These steps are for Nilay to do. Nothing here has been signed up for. Costs are 
 - User flows, poster flow, venue flows (opt-in, buttons, counter-offers, unclear replies, timers, caps, STOP).
 - Privacy (hashing, vault, redaction, consent, nothing raw in logs or stores, retention, deletion).
 - Cost meter, HTTP edge, and the simulator's full plan.
+- The review fixes of 30 Nov 2026 (`test/review-fixes.test.ts`).
+
+## Review notes
+
+Review of 30 Nov 2026 against brief B06, `docs/product/07` and `12`, `plan/03-ai-and-agents.md` (sections 5, 7, 8) and the 29 Nov finder research (Meta's rule against general-purpose AI bots; Kenya rates). The booking-reply rules (only a tap on Yes confirms; a counter-offer needs the organiser's tap; old taps refused) were already right after earlier rounds and are unchanged.
+
+**Fixed (majors), each with a failing test first:**
+
+| # | Severity | Issue | Fix |
+| --- | --- | --- | --- |
+| 1 | Major | No sending window for venues: a booking request or follow-up could go out at 2am (plan 03, 8.1 says venue open or 09:00–21:00). | Requests outside 09:00–21:00 are queued for 9am if that leaves 2 hours, else refused `outside_sending_hours`. Queued requests re-check opt-in and the hard stop before sending. No follow-up after 21:00. |
+| 2 | Major | `requestBooking` was not idempotent: the same command twice at once sent two requests to the venue; two different requests for one plan at once asked two venues. | Idempotent by booking id (a repeat returns the first result); one request per plan in flight. |
+| 3 | Major | No outbound idempotency key (plan 03, 8.4): a retried command ("It's on", reminders, booking results) or a re-delivered webhook whose handler failed after replying sent the message again. | `idempotencyKey` on every send; the sender claims it before any wait and refuses repeats as `duplicate`. Keys kept 7 days. |
+| 4 | Major | The daily budget checked but did not reserve, so sends running at once (or waiting on the per-person rate limit) all passed it. | The check holds the spend; sending settles it, failure gives it back. |
+| 5 | Major | A `DAILY_BUDGET_USD` that is not a number turned the budget off (every comparison with NaN is false). | `loadConfig` refuses it; the meter treats a broken budget as a hard stop. |
+| 6 | Major | STOP was only matched as a bare word. "Please stop messaging us", "don't message me again", "remove us", "acha kunitumia" were answered as off-topic, or read as booking replies from a venue. A STOP that landed while a message waited for the rate limiter did not stop that message. | Phrase rules in English, Swahili and Sheng (with guards for "bus stop", "remove me from the plan", "don't send more than 6"). The sender re-checks STOP and consent right before each attempt. |
+| 7 | Major | A staff-recorded venue opt-in (phone or email) silently removed the venue's own STOP. | Only the venue can undo its STOP; staff opt-ins for it are refused. |
+| 8 | Major | Template values were checked only for new lines and tabs. A guest name, place or organiser name could carry a link, a phone number or instructions ("…please reply YES for 20 people") into messages to venues and crews, and link values could point anywhere. | Each value is checked by kind; links only to our own hosts and Google Maps; bad guest name or place refuses the booking request. |
+| 9 | Major | Follow-up peak window was 11:30–14:30 and 17:30–22:30 every day, not plan 03's Thursday to Saturday 17:00–23:00 plus same-day after 16:00 (the agents service fixed the same point). A signed webhook replayed after the 7-day de-duplication window would be acted on again. | Peak per plan 03; events older than the de-duplication window are acknowledged and ignored. |
+
+**Minor (not fixed):**
+
+- State, de-duplication ids and idempotency keys are in memory, so a restart forgets them; a replay within 7 days after a restart would act again. They move to the database with the rest of the state (B01), with one transaction and version check per state change (plan 03, 8.4).
+- "Venue is open now" is not known here, so the window is 09:00–21:00 only. The 09:00 calculation assumes a fixed-offset zone (true for Nairobi).
+- A failed or deep-linked request does not count toward the 3 attempts per plan; only requests that reached the venue (or were queued) do.
+- Retries follow the Graph API with exponential backoff from 0.5 s (4 tries), not plan 03's 10 s, 60 s, 5 min; the agents service owns the booking-level `send_failed` retries. A network timeout can still rarely duplicate a message, because the Cloud API has no idempotency key of its own.
+- The hard-stop "this request has closed" text to a venue is sent at any hour (free-form, inside the window the venue opened).
+- `duplicate` results come back as not sent, so a caller that falls back to app push for every failure would push again; callers should skip `duplicate`.
+- One `plan_invite` per person per plan; a second invite is refused as a duplicate. Vote reminders are limited to one round per hour unless the caller passes a `requestId`.
+- Place and organiser names with characters outside letters, digits and `' & . , ( ) -` (for example "@" or an emoji) are refused by the template check, so that message falls back to app push.
+- `venue_claim_flow` opt-ins are trusted as coming from the venue; the claim flow (another workstream) must prove that.
+- Plan 03 states differ from ours (`no_reply` vs `stalled`, `human_review` vs `needs_human`, no `expired`, `send_failed`, `withdrawn`); the agents service maps them. No 10-minute clarify timer, no 5-minute "not delivered" check, no counter-offer hold timer here (the agents service runs those).
+- Typed STOP detection is rules only; unusual phrasings still get the off-topic line. The STOP button and the template footers remain.
 
 To refresh fixture signatures after editing a fixture: `npm run fixtures:sign`. To regenerate the fixtures: `node scripts/make-fixtures.mjs`.

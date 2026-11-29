@@ -218,6 +218,61 @@ export const TEMPLATES: Record<TemplateName, TemplateDef> = {
 
 export class TemplateError extends Error {}
 
+/**
+ * What kind of value each variable is, from its description in `params`. Every value is checked
+ * against its kind before it is sent, so a name, place or link from another service (or typed by
+ * a user) cannot carry a link, a phone number, formatting or extra instructions into a message.
+ */
+export type ParamKind = 'link' | 'name' | 'label' | 'amount' | 'count' | 'day' | 'time' | 'window' | 'code';
+
+export function paramKind(label: string): ParamKind {
+  if (/link/.test(label)) return 'link';
+  if (/first name/.test(label)) return 'name';
+  if (/amount/.test(label)) return 'amount';
+  if (/party size|votes so far|people in/.test(label)) return 'count';
+  if (/window/.test(label)) return 'window';
+  if (/code/.test(label)) return 'code';
+  if (/time/.test(label)) return 'time';
+  if (label === 'day') return 'day';
+  return 'label';
+}
+
+export function paramKinds(name: TemplateName): ParamKind[] {
+  return TEMPLATES[name].params.map(paramKind);
+}
+
+const PHONE_OR_LONG_NUMBER = /\d(?:[\s.\-()]*\d){6,}/;
+const LOOKS_LIKE_LINK = /https?:|www\.|\b[a-z0-9-]+\.(com|net|org|ke|io|co|me|app|ly|link|example)\b/i;
+
+const KIND_RULES: Record<ParamKind, { max: number; pattern: RegExp }> = {
+  link: { max: 200, pattern: /^https:\/\/[A-Za-z0-9.-]+(?::\d+)?(?:\/[A-Za-z0-9._~%!$&'()*+,;=:@\/-]*)?(?:\?[A-Za-z0-9._~%!$&'()*+,;=:@\/?-]*)?$/ },
+  name: { max: 30, pattern: /^\p{L}[\p{L}' .-]*$/u },
+  label: { max: 60, pattern: /^[\p{L}\p{N}][\p{L}\p{N} '&.,()-]*$/u },
+  amount: { max: 20, pattern: /^KSh \d{1,3}(,\d{3})*(\.\d{2})?$/ },
+  count: { max: 3, pattern: /^\d{1,3}$/ },
+  day: { max: 12, pattern: /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} [A-Z][a-z]{2}$/ },
+  time: { max: 7, pattern: /^\d{1,2}(:\d{2})?(am|pm)$/ },
+  window: { max: 40, pattern: /^[A-Za-z0-9 :,–-]+$/ },
+  code: { max: 12, pattern: /^TNL-[A-Z0-9]{4,8}$/ },
+};
+
+export function checkParam(kind: ParamKind, value: string): string | null {
+  const rule = KIND_RULES[kind];
+  if ([...value].length > rule.max) return `longer than ${rule.max} characters`;
+  if (!rule.pattern.test(value)) return `not a valid ${kind}`;
+  if (kind === 'link') {
+    try {
+      if (new URL(value).protocol !== 'https:') return 'not an https link';
+    } catch {
+      return 'not a link';
+    }
+    return null;
+  }
+  if ((kind === 'name' || kind === 'label' || kind === 'window') && LOOKS_LIKE_LINK.test(value)) return 'contains a link';
+  if ((kind === 'name' || kind === 'label') && PHONE_OR_LONG_NUMBER.test(value)) return 'contains a phone number';
+  return null;
+}
+
 /** Fills {{n}} with values, for previews, logs and the simulator. */
 export function renderTemplate(name: TemplateName, vars: string[]): string {
   const t = TEMPLATES[name];
@@ -226,6 +281,8 @@ export function renderTemplate(name: TemplateName, vars: string[]): string {
   vars.forEach((v, i) => {
     if (!v || !v.trim()) throw new TemplateError(`${name}: value ${i + 1} (${t.params[i]}) is empty`);
     if (/[\n\t]| {5,}/.test(v)) throw new TemplateError(`${name}: value ${i + 1} has a new line, tab or more than 4 spaces`);
+    const why = checkParam(paramKind(t.params[i]!), v);
+    if (why) throw new TemplateError(`${name}: value ${i + 1} (${t.params[i]}) ${why}`);
   });
   const body = t.body.replace(/\{\{(\d+)\}\}/g, (_, n: string) => vars[Number(n) - 1] ?? '');
   return [t.header, body, t.footer].filter(Boolean).join('\n');

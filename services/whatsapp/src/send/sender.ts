@@ -3,7 +3,7 @@ import type { ConsentLog } from '../privacy/consent.js';
 import type { PhoneHash } from '../privacy/hash.js';
 import type { OptOutList } from '../privacy/optout.js';
 import type { ContactVault } from '../privacy/vault.js';
-import { TEMPLATES, templateComponents } from '../templates/catalogue.js';
+import { paramKinds, TEMPLATES, type TemplateName, templateComponents } from '../templates/catalogue.js';
 import type { Clock } from '../util/clock.js';
 import type { Logger } from '../util/logger.js';
 import { type OutboundMessage, validateMessage } from './messages.js';
@@ -23,6 +23,11 @@ export interface SendOptions {
   allowOptedOut?: boolean;
   /** Free-form message counts as essential for the budget (booking talk with a venue). */
   essential?: boolean;
+  /**
+   * One key per logical message (for example "its_on:<plan>:<slot>:<member>"). A send with a key
+   * that already went out, or is going out now, is refused as a duplicate (plan 03, 8.4).
+   */
+  idempotencyKey?: string;
 }
 
 export type SendFailure =
@@ -32,6 +37,7 @@ export type SendFailure =
   | 'no_consent'
   | 'budget'
   | 'invalid'
+  | 'duplicate'
   | 'api_error';
 
 export type SendResult =
@@ -58,7 +64,12 @@ export interface SenderDeps {
   maxAttempts?: number;
   baseBackoffMs?: number;
   random?: () => number;
+  /** Hosts that link variables in templates may point to. Empty or missing: any https host. */
+  allowedLinkHosts?: string[];
 }
+
+/** How long a sent message's idempotency key is remembered. */
+const IDEMPOTENCY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * The only way a message leaves this service. Before every send it checks, in order:
@@ -69,6 +80,8 @@ export class Sender {
   private readonly maxAttempts: number;
   private readonly baseBackoffMs: number;
   private readonly random: () => number;
+  /** Idempotency keys: in flight (0) or sent (time sent, ms). */
+  private readonly keys = new Map<string, number>();
 
   constructor(private readonly d: SenderDeps) {
     this.maxAttempts = d.maxAttempts ?? 4;
@@ -77,6 +90,40 @@ export class Sender {
   }
 
   async send(to: PhoneHash, message: OutboundMessage, opts: SendOptions): Promise<SendResult> {
+    const key = opts.idempotencyKey;
+    if (key !== undefined) {
+      const seen = this.keys.get(key);
+      if (seen !== undefined) {
+        this.d.logger.info('send.blocked', { to, purpose: opts.purpose, reason: 'duplicate' });
+        return { ok: false, reason: 'duplicate', detail: 'this message was already sent', attempts: 0 };
+      }
+      this.keys.set(key, 0); // claimed before any await, so a send running at the same time is refused too
+    }
+    let r: SendResult | undefined;
+    try {
+      r = await this.sendOnce(to, message, opts);
+      return r;
+    } finally {
+      if (key !== undefined) {
+        if (r?.ok) this.keys.set(key, this.d.clock.now().getTime());
+        else this.keys.delete(key); // not sent: a later retry may try again
+      }
+    }
+  }
+
+  /** Retention for idempotency keys. */
+  sweepKeys(now: Date): number {
+    let removed = 0;
+    for (const [k, at] of this.keys) {
+      if (at > 0 && now.getTime() - at >= IDEMPOTENCY_TTL_MS) {
+        this.keys.delete(k);
+        removed++;
+      }
+    }
+    return removed;
+  }
+
+  private async sendOnce(to: PhoneHash, message: OutboundMessage, opts: SendOptions): Promise<SendResult> {
     const now = this.d.clock.now();
     const fail = (reason: SendFailure, detail: string, attempts = 0, errorCode?: number): SendResult => {
       this.d.logger.info('send.blocked', { to, purpose: opts.purpose, reason, detail });
@@ -100,6 +147,8 @@ export class Sender {
       const t = TEMPLATES[message.name];
       if (!t) return fail('invalid', `unknown template ${message.name}`);
       if (!this.d.consent.has(to, t.needs)) return fail('no_consent', `no ${t.needs} consent`);
+      const badLink = this.disallowedLink(message.name, message.vars);
+      if (badLink) return fail('invalid', badLink);
       category = t.category;
       essential = essential || t.essential;
     } else {
@@ -114,6 +163,7 @@ export class Sender {
     try {
       body = this.toApiPayload(phone, message, opts.replyTo);
     } catch (e) {
+      this.d.meter.release(spend.reservation);
       return fail('invalid', (e as Error).message);
     }
 
@@ -123,6 +173,12 @@ export class Sender {
     let lastCode: number | undefined;
     let lastDetail = '';
     while (attempts < this.maxAttempts) {
+      // A STOP or a consent withdrawal can land while we wait for the limiter or a retry: check again.
+      const stillAllowed = this.stillAllowed(to, message, opts);
+      if (stillAllowed) {
+        this.d.meter.release(spend.reservation);
+        return fail(stillAllowed, 'recipient opted out while the message was waiting', attempts);
+      }
       attempts++;
       let status = 0;
       let json: unknown = null;
@@ -139,9 +195,12 @@ export class Sender {
       }
       if (status >= 200 && status < 300) {
         const messageId = (json as { messages?: Array<{ id?: string }> })?.messages?.[0]?.id;
-        if (!messageId) return fail('api_error', 'no message id in response', attempts);
+        if (!messageId) {
+          this.d.meter.release(spend.reservation);
+          return fail('api_error', 'no message id in response', attempts);
+        }
         const sentAt = this.d.clock.now();
-        this.d.meter.record(messageId, category, spend.estimateUsd, sentAt);
+        this.d.meter.record(messageId, category, spend.estimateUsd, sentAt, spend.reservation);
         this.d.statuses.track({
           messageId,
           to,
@@ -158,16 +217,45 @@ export class Sender {
       lastCode = err?.code;
       lastDetail = err?.message ?? `HTTP ${status}`;
       if (lastCode === MARKETING_OPTED_OUT) {
+        this.d.meter.release(spend.reservation);
         this.d.consent.record({ subject: to, kind: 'wa_marketing', granted: false, source: 'whatsapp_reply', noticeVersion: 'meta-131050', at: now });
         return fail('opted_out', 'recipient stopped marketing messages in WhatsApp', attempts, lastCode);
       }
-      if (lastCode === 131047) return fail('window_closed', lastDetail, attempts, lastCode);
+      if (lastCode === 131047) {
+        this.d.meter.release(spend.reservation);
+        return fail('window_closed', lastDetail, attempts, lastCode);
+      }
       const retryable = status === 429 || status >= 500 || (lastCode !== undefined && RETRYABLE_CODES.has(lastCode));
       if (!retryable) break;
       await this.backoff(attempts);
     }
+    this.d.meter.release(spend.reservation);
     this.d.logger.warn('send.failed', { to, purpose: opts.purpose, code: lastCode, detail: lastDetail, attempts });
     return fail('api_error', lastDetail, attempts, lastCode);
+  }
+
+  private stillAllowed(to: PhoneHash, message: OutboundMessage, opts: SendOptions): SendFailure | null {
+    if (this.d.optOut.has(to) && !opts.allowOptedOut) return 'opted_out';
+    if (message.type === 'template' && !this.d.consent.has(to, TEMPLATES[message.name].needs)) return 'no_consent';
+    return null;
+  }
+
+  /** Link variables may point only to our own sites (and maps for directions). */
+  private disallowedLink(name: TemplateName, vars: string[]): string | null {
+    const hosts = this.d.allowedLinkHosts;
+    if (!hosts?.length) return null;
+    const kinds = paramKinds(name);
+    for (let i = 0; i < vars.length; i++) {
+      if (kinds[i] !== 'link') continue;
+      let host: string;
+      try {
+        host = new URL(vars[i]!).hostname.toLowerCase();
+      } catch {
+        return `value ${i + 1} is not a link`;
+      }
+      if (!hosts.includes(host)) return `value ${i + 1} links to ${host}, which is not one of our sites`;
+    }
+    return null;
   }
 
   private async backoff(attempt: number): Promise<void> {

@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import type { Gateway } from '../gateway.js';
+import { RefusedError } from '../flows/venue.js';
 
 /**
  * HTTP edge:
@@ -18,7 +19,7 @@ export type Command =
   | { command: 'recordConsent'; args: Parameters<Gateway['recordConsent']>[0] }
   | { command: 'addToPlan'; args: { planId: string; memberRef: string; planEnd: string } }
   | { command: 'sendPlanInvite'; args: { planId: string; memberRef: string } }
-  | { command: 'sendVoteReminders'; args: { planId: string } }
+  | { command: 'sendVoteReminders'; args: { planId: string; requestId?: string } }
   | { command: 'notifyItsOn'; args: { planId: string; slot: string } }
   | { command: 'sendPlanReminder'; args: { planId: string; placeName: string; slot: string; directionsLink: string } }
   | { command: 'requestBooking'; args: Record<string, unknown> }
@@ -43,7 +44,7 @@ export async function runCommand(gw: Gateway, c: Command): Promise<unknown> {
     case 'sendPlanInvite':
       return gw.sendPlanInvite(c.args.planId, c.args.memberRef);
     case 'sendVoteReminders':
-      return gw.sendVoteReminders(c.args.planId);
+      return gw.sendVoteReminders(c.args.planId, c.args.requestId);
     case 'notifyItsOn':
       return gw.notifyItsOn(c.args.planId, date(c.args.slot));
     case 'sendPlanReminder':
@@ -128,6 +129,7 @@ export function createHttpServer(gw: Gateway): Server {
       return send(res, 404, { error: 'not found' });
     } catch (e) {
       if (e instanceof BadRequest || e instanceof SyntaxError) return send(res, 400, { error: e.message });
+      if (e instanceof RefusedError) return send(res, 409, { error: e.message });
       gw.ctx.logger.error('http.error', { error: (e as Error).message });
       return send(res, 500, { error: 'internal error' });
     }

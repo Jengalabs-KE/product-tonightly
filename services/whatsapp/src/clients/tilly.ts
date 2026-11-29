@@ -5,6 +5,7 @@
  */
 export type BookingEvent =
   | { type: 'request_sent'; bookingId: string; at: Date }
+  | { type: 'request_queued'; bookingId: string; at: Date; sendAt: Date }
   | { type: 'venue_confirmed'; bookingId: string; at: Date; slot: Date; code: string }
   | { type: 'venue_declined'; bookingId: string; at: Date }
   | { type: 'venue_counter_offer'; bookingId: string; at: Date; offered: Date; confidence: number }

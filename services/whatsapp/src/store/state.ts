@@ -107,6 +107,8 @@ export class VenueDirectory {
 }
 
 export type BookingState =
+  /** Approved outside 09:00–21:00; goes to the venue at `sendAt`. The venue has heard nothing yet. */
+  | 'queued'
   | 'sent'
   | 'followed_up'
   | 'awaiting_time'
@@ -119,7 +121,7 @@ export type BookingState =
   | 'needs_human'
   | 'closed';
 
-export const OPEN_BOOKING_STATES: BookingState[] = ['sent', 'followed_up', 'awaiting_time', 'awaiting_confirm', 'counter_offered', 'counter_accepted'];
+export const OPEN_BOOKING_STATES: BookingState[] = ['queued', 'sent', 'followed_up', 'awaiting_time', 'awaiting_confirm', 'counter_offered', 'counter_accepted'];
 
 export interface BookingRequest {
   bookingId: string;
@@ -136,6 +138,8 @@ export interface BookingRequest {
   approvedAt: Date;
   state: BookingState;
   sentAt: Date;
+  /** For a queued request: when it will be sent (09:00 local). */
+  sendAt?: Date;
   lastActivityAt: Date;
   venueRepliedAt?: Date;
   followedUpAt?: Date;
@@ -164,7 +168,7 @@ export class BookingStore {
   }
   /** The open booking a venue's free-text reply most likely answers: the one replied-to, else the latest. */
   openForVenue(venueHash: PhoneHash, replyTo?: string): BookingRequest | undefined {
-    const open = this.open().filter((b) => b.venueHash === venueHash);
+    const open = this.open().filter((b) => b.venueHash === venueHash && b.state !== 'queued');
     if (replyTo) {
       const hit = open.find((b) => b.messageIds.includes(replyTo));
       if (hit) return hit;

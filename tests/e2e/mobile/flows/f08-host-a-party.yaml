@@ -1,0 +1,24 @@
+# F-8: see tests/e2e/flows.ts for the steps and the workstreams this waits for.
+# Fixture: person:kevin, plan:party-kevin-birthday. Phone numbers are from the fake range (+254 000).
+# Pending: screen text and ids are from docs/product/11 and will change with B12 to B17.
+appId: ke.tonightly.app.dev
+name: "F-8 host a party"
+tags:
+  - pending
+  - F-8
+env:
+  PHONE: "+254000100013"
+---
+- launchApp
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      PHONE: ${PHONE}
+- tapOn: "Plan"
+- tapOn: "Host a party"
+- tapOn: "Birthday"
+- inputText: "Kevin's birthday"
+- tapOn: "Invite only"
+- tapOn: "Share link"
+- back
+- assertVisible: "Guest list"

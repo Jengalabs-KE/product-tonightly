@@ -1,0 +1,23 @@
+# F-5: see tests/e2e/flows.ts for the steps and the workstreams this waits for.
+# Fixture: person:kevin, plan:booking-office-drinks. Phone numbers are from the fake range (+254 000).
+# Pending: screen text and ids are from docs/product/11 and will change with B12 to B17.
+appId: ke.tonightly.app.dev
+name: "F-5 booking"
+tags:
+  - pending
+  - F-5
+env:
+  PHONE: "+254000100013"
+---
+- launchApp
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      PHONE: ${PHONE}
+- tapOn: "Plan"
+- tapOn: "Thursday afterwork"
+- tapOn: "Book this"
+- assertVisible: "Tonightly will WhatsApp the venue"
+- tapOn: "Send request"
+- assertVisible: "Sent"
+- assertVisible: "You're booked"

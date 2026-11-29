@@ -12,7 +12,7 @@
     "prebuild": "node scripts/make-assets.mjs",
     "build": "astro check && astro build",
     "preview": "astro preview --port 5184 --host 0.0.0.0",
-    "test": "node --test --experimental-strip-types tests/",
+    "test": "node --test --experimental-strip-types tests/*.test.ts",
     "shots": "node scripts/shots.mjs"
   },
   "engines": {

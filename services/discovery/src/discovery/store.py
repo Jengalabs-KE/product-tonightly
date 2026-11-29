@@ -1,0 +1,472 @@
+"""Local store (SQLite) with the same tables as sql/001_discovery_queue_and_history.sql.
+
+Holds the clean records, every source's own facts, merges, the human check
+queue, history, opt-outs, takedowns and re-checks. Postgres (Supabase) takes
+over when B01's database is merged; the table and column names match.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Iterable
+
+from .config import CityConfig
+from .dedupe import Cluster, KnownVenue, merge_items
+from .models import Decision, Event, Item, Place, item_from_json, to_jsonable
+from .optout import OptOutList, host_of, norm_name, norm_url
+from .scoring import SourceHistory, Verdict
+
+SCHEMA = """
+create table if not exists discovery_sources (
+  id text primary key, adapter text not null, source_type text not null, licence text not null,
+  risk_tier text not null default 'low', onboarded integer not null default 0,
+  checks integer not null default 0, corrections integer not null default 0,
+  opted_out integer not null default 0, created_at text not null, updated_at text not null
+);
+create table if not exists discovery_items (
+  id text primary key, kind text not null, title text not null, category text not null,
+  start_at text, end_at text, venue_name text, lat real, lng real, status text not null,
+  confidence real not null, decision text not null, visibility text not null,
+  human_resolved integer not null default 0, payload text not null,
+  score_parts text not null default '{}', reasons text not null default '[]',
+  spot_check integer not null default 0, first_seen text not null, last_checked text not null,
+  next_check_at text, stale integer not null default 0, hold_until text, page_until text,
+  hidden_reason text, updated_at text not null
+);
+create table if not exists discovery_item_sources (
+  item_id text not null, source_id text not null, member_id text not null,
+  url text not null, licence text not null, fetched_at text not null, facts text not null,
+  hidden integer not null default 0, hidden_at text,
+  primary key (item_id, source_id, member_id)
+);
+create table if not exists discovery_merges (
+  id integer primary key autoincrement, canonical_id text not null, member_ids text not null,
+  kind text not null, score real not null, reasons text not null, field_winners text not null,
+  created_at text not null, undone_at text
+);
+create table if not exists discovery_queue (
+  id integer primary key autoincrement, item_id text not null, reasons text not null,
+  confidence real not null, priority integer not null default 2, due_by text not null,
+  created_at text not null, resolved_at text, resolution text, reviewer text
+);
+create unique index if not exists discovery_queue_open_idx on discovery_queue (item_id) where resolved_at is null;
+create table if not exists discovery_history (
+  id integer primary key autoincrement, item_id text not null, at text not null,
+  action text not null, detail text not null default '{}'
+);
+create table if not exists discovery_optouts (
+  id integer primary key autoincrement, kind text not null, value text not null,
+  reason text not null default '', requested_at text not null, unique (kind, value)
+);
+create table if not exists discovery_takedowns (
+  id integer primary key autoincrement, target_kind text not null, target text not null,
+  reason text not null, requested_by text not null, requested_at text not null,
+  completed_at text not null, items_hidden integer not null default 0,
+  sources_hidden integer not null default 0
+);
+create table if not exists discovery_rechecks (
+  id integer primary key autoincrement, item_id text not null, checked_at text not null,
+  url text, http_status integer, detected_status text, changed integer not null default 0
+);
+"""
+
+VISIBILITY = {Decision.PUBLISH: "live", Decision.QUEUE: "pending"}
+
+
+def _iso(d: datetime | None) -> str | None:
+    """Timestamps are stored in UTC so text comparison orders them correctly."""
+    return d.astimezone(timezone.utc).isoformat() if d else None
+
+
+def _j(v: Any) -> str:
+    return json.dumps(to_jsonable(v), ensure_ascii=False, sort_keys=True)
+
+
+@dataclass
+class TakedownResult:
+    target_kind: str
+    target: str
+    items_hidden: int
+    sources_hidden: int
+    requested_at: datetime
+    completed_at: datetime
+
+
+class Store:
+    def __init__(self, path: Path | str = ":memory:"):
+        if path != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(str(path))
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript(SCHEMA)
+
+    def close(self) -> None:
+        self.db.close()
+
+    # ------------------------------------------------------------ sources
+
+    def ensure_sources(self, city: CityConfig, now: datetime) -> None:
+        for s in city.sources:
+            self.db.execute(
+                """insert into discovery_sources (id, adapter, source_type, licence, risk_tier, onboarded, created_at, updated_at)
+                   values (?, ?, ?, ?, ?, ?, ?, ?)
+                   on conflict(id) do update set adapter=excluded.adapter, source_type=excluded.source_type,
+                     licence=excluded.licence, risk_tier=excluded.risk_tier,
+                     onboarded=max(discovery_sources.onboarded, excluded.onboarded), updated_at=excluded.updated_at""",
+                (s.id, s.adapter, str(s.source_type), s.licence, s.risk_tier, int(s.onboarded), _iso(now), _iso(now)),
+            )
+        self.db.commit()
+
+    def source_history(self) -> dict[str, SourceHistory]:
+        rows = self.db.execute("select id, checks, corrections from discovery_sources").fetchall()
+        return {r["id"]: SourceHistory(checks=r["checks"], corrections=r["corrections"]) for r in rows}
+
+    def seed_source_checks(self, checks: dict[str, int], now: datetime) -> None:
+        """Used by fixtures to stand in for a store that has been running for a while."""
+        for sid, n in checks.items():
+            self.db.execute(
+                """insert into discovery_sources (id, adapter, source_type, licence, checks, created_at, updated_at)
+                   values (?, '', '', '', ?, ?, ?)
+                   on conflict(id) do update set checks=max(discovery_sources.checks, excluded.checks)""",
+                (sid, n, _iso(now), _iso(now)),
+            )
+        self.db.commit()
+
+    # ------------------------------------------------------------ items
+
+    def get(self, item_id: str) -> dict[str, Any] | None:
+        r = self.db.execute("select * from discovery_items where id = ?", (item_id,)).fetchone()
+        return dict(r) if r else None
+
+    def item(self, item_id: str) -> Item | None:
+        r = self.get(item_id)
+        return item_from_json(json.loads(r["payload"])) if r else None
+
+    def items(self, visibility: Iterable[str] | None = None) -> list[Item]:
+        if visibility:
+            vis = list(visibility)
+            q = f"select payload from discovery_items where visibility in ({','.join('?' * len(vis))})"
+            rows = self.db.execute(q, vis).fetchall()
+        else:
+            rows = self.db.execute("select payload from discovery_items").fetchall()
+        return [item_from_json(json.loads(r["payload"])) for r in rows]
+
+    def member_records(self, item_id: str, include_hidden: bool = False) -> list[Item]:
+        q = "select facts from discovery_item_sources where item_id = ?" + ("" if include_hidden else " and hidden = 0")
+        return [item_from_json(json.loads(r["facts"])) for r in self.db.execute(q, (item_id,)).fetchall()]
+
+    def taken_down_ids(self) -> set[str]:
+        rows = self.db.execute(
+            """select id from discovery_items where visibility = 'taken_down'
+               union select s.member_id from discovery_item_sources s join discovery_items i on i.id = s.item_id
+               where i.visibility = 'taken_down'"""
+        ).fetchall()
+        return {r[0] for r in rows}
+
+    def known_venues(self) -> list[KnownVenue]:
+        out = []
+        for r in self.db.execute(
+            "select id, title, lat, lng, human_resolved, visibility from discovery_items where kind = 'place' and visibility = 'live'"
+        ).fetchall():
+            out.append(KnownVenue(r["id"], r["title"], r["lat"], r["lng"], verified=bool(r["human_resolved"])))
+        return out
+
+    def save(self, cluster: Cluster, verdict: Verdict, now: datetime, next_check: datetime | None) -> str:
+        """Write a scored cluster. Returns what happened: new, updated, kept (human call stands) or skipped."""
+        item = cluster.item
+        old = self.get(item.id)
+        if old and old["visibility"] == "taken_down":
+            return "skipped"
+        decision, visibility = verdict.decision, VISIBILITY.get(verdict.decision, "held" if verdict.hold_until else "off")
+        outcome = "new" if not old else "updated"
+        if old and old["human_resolved"]:
+            decision, visibility = Decision(old["decision"]), old["visibility"]
+            outcome = "kept"
+        if old and old["first_seen"]:
+            item.first_seen = min(item.first_seen or now, datetime.fromisoformat(old["first_seen"]))
+        start = getattr(item, "start", None)
+        end = getattr(item, "end", None)
+        self.db.execute(
+            """insert into discovery_items (id, kind, title, category, start_at, end_at, venue_name, lat, lng, status,
+                 confidence, decision, visibility, payload, score_parts, reasons, spot_check, first_seen, last_checked,
+                 next_check_at, hold_until, updated_at)
+               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               on conflict(id) do update set kind=excluded.kind, title=excluded.title, category=excluded.category,
+                 start_at=excluded.start_at, end_at=excluded.end_at, venue_name=excluded.venue_name, lat=excluded.lat,
+                 lng=excluded.lng, status=excluded.status, confidence=excluded.confidence, decision=excluded.decision,
+                 visibility=excluded.visibility, payload=excluded.payload, score_parts=excluded.score_parts,
+                 reasons=excluded.reasons, spot_check=excluded.spot_check, last_checked=excluded.last_checked,
+                 next_check_at=excluded.next_check_at, hold_until=excluded.hold_until, updated_at=excluded.updated_at""",
+            (
+                item.id, str(item.kind), item.display_name, item.category, _iso(start), _iso(end),
+                getattr(item, "venue_name", None) if isinstance(item, Event) else item.name, item.lat, item.lng,
+                str(item.status), verdict.confidence, str(decision), visibility, _j(item), _j(verdict.parts),
+                _j(verdict.reasons), int(verdict.spot_check), _iso(item.first_seen or now), _iso(item.last_checked or now),
+                _iso(next_check), _iso(verdict.hold_until), _iso(now),
+            ),
+        )
+        member_ids = [m.id for m in cluster.members]
+        self.db.execute(
+            f"""delete from discovery_item_sources where item_id = ? and hidden = 0
+                and member_id not in ({','.join('?' * len(member_ids))})""",
+            (item.id, *member_ids),
+        )
+        for m in cluster.members:
+            link = m.sources[0]
+            self.db.execute(
+                """insert into discovery_item_sources (item_id, source_id, member_id, url, licence, fetched_at, facts)
+                   values (?, ?, ?, ?, ?, ?, ?)
+                   on conflict(item_id, source_id, member_id) do update set url=excluded.url, licence=excluded.licence,
+                     fetched_at=excluded.fetched_at, facts=excluded.facts""",
+                (item.id, link.source, m.id, link.url, link.licence, _iso(link.fetched_at), _j(m)),
+            )
+            if m.id != item.id:
+                self._absorb(m.id, item.id, now)
+        if cluster.merge:
+            mr = cluster.merge
+            self.db.execute(
+                """insert into discovery_merges (canonical_id, member_ids, kind, score, reasons, field_winners, created_at)
+                   values (?, ?, ?, ?, ?, ?, ?)""",
+                (mr.canonical_id, _j(mr.member_ids), str(mr.kind), mr.score, _j(mr.reasons), _j(mr.field_winners), _iso(now)),
+            )
+        if visibility == "pending":
+            self.enqueue(item, verdict, now)
+        self.history(item.id, now, {"new": "discovered", "updated": "updated", "kept": "seen_again"}[outcome],
+                     {"decision": str(decision), "confidence": verdict.confidence, "reasons": verdict.reasons,
+                      "sources": [s.source for s in item.sources]})
+        self.db.commit()
+        return outcome
+
+    def _absorb(self, member_id: str, canonical_id: str, now: datetime) -> None:
+        """A record stored on its own before is now part of `canonical_id`."""
+        old = self.get(member_id)
+        if not old or old["human_resolved"]:
+            return
+        self.db.execute("delete from discovery_items where id = ?", (member_id,))
+        self.db.execute("delete from discovery_item_sources where item_id = ?", (member_id,))
+        self.db.execute(
+            "update discovery_queue set resolved_at=?, resolution='merged', reviewer='pipeline' where item_id=? and resolved_at is null",
+            (_iso(now), member_id),
+        )
+        self.history(member_id, now, "merged_into", {"canonical_id": canonical_id})
+
+    def stored_members(self) -> list[tuple[str, Item]]:
+        """(item id, member record) for every visible source row: the input for re-merging on each run."""
+        rows = self.db.execute(
+            """select s.item_id, s.facts from discovery_item_sources s join discovery_items i on i.id = s.item_id
+               where s.hidden = 0 and i.visibility != 'taken_down'"""
+        ).fetchall()
+        return [(r["item_id"], item_from_json(json.loads(r["facts"]))) for r in rows]
+
+    def enqueue(self, item: Item, verdict: Verdict, now: datetime) -> None:
+        start = getattr(item, "start", None)
+        soon = isinstance(item, Event) and start is not None and start - now <= timedelta(hours=48)
+        due = now + (timedelta(hours=2) if soon else timedelta(hours=12))
+        self.db.execute(
+            """insert into discovery_queue (item_id, reasons, confidence, priority, due_by, created_at)
+               values (?, ?, ?, ?, ?, ?)
+               on conflict(item_id) where resolved_at is null do update set reasons=excluded.reasons,
+                 confidence=excluded.confidence, priority=min(discovery_queue.priority, excluded.priority),
+                 due_by=min(discovery_queue.due_by, excluded.due_by)""",
+            (item.id, _j(verdict.reasons), verdict.confidence, 1 if soon else 2, _iso(due), _iso(now)),
+        )
+
+    def queue(self) -> list[dict[str, Any]]:
+        rows = self.db.execute(
+            """select q.*, i.title, i.kind, i.start_at from discovery_queue q join discovery_items i on i.id = q.item_id
+               where q.resolved_at is null order by q.priority, q.due_by"""
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def resolve(self, item_id: str, resolution: str, reviewer: str, now: datetime) -> None:
+        """A person's call on a queued item. Trains the source reliability numbers."""
+        if resolution not in ("approved", "edited", "merged", "rejected"):
+            raise ValueError(resolution)
+        self.db.execute(
+            "update discovery_queue set resolved_at=?, resolution=?, reviewer=? where item_id=? and resolved_at is null",
+            (_iso(now), resolution, reviewer, item_id),
+        )
+        live = resolution in ("approved", "edited")
+        self.db.execute(
+            "update discovery_items set human_resolved=1, decision=?, visibility=?, updated_at=? where id=?",
+            ("publish" if live else "reject", "live" if live else "off", _iso(now), item_id),
+        )
+        for r in self.db.execute("select distinct source_id from discovery_item_sources where item_id=?", (item_id,)).fetchall():
+            self.db.execute(
+                "update discovery_sources set checks=checks+1, corrections=corrections+? where id=?",
+                (0 if resolution == "approved" else 1, r[0]),
+            )
+        self.history(item_id, now, "resolved", {"resolution": resolution, "reviewer": reviewer})
+        self.db.commit()
+
+    def history(self, item_id: str, now: datetime, action: str, detail: dict[str, Any]) -> None:
+        self.db.execute(
+            "insert into discovery_history (item_id, at, action, detail) values (?, ?, ?, ?)",
+            (item_id, _iso(now), action, _j(detail)),
+        )
+
+    def history_for(self, item_id: str) -> list[dict[str, Any]]:
+        rows = self.db.execute("select * from discovery_history where item_id=? order by id", (item_id,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def update_item(self, item: Item, now: datetime, **cols: Any) -> None:
+        sets = ["payload=?", "status=?", "last_checked=?", "updated_at=?"]
+        vals: list[Any] = [_j(item), str(item.status), _iso(item.last_checked or now), _iso(now)]
+        for k, v in cols.items():
+            sets.append(f"{k}=?")
+            vals.append(_iso(v) if isinstance(v, datetime) else v)
+        self.db.execute(f"update discovery_items set {', '.join(sets)} where id=?", (*vals, item.id))
+        self.db.commit()
+
+    def record_recheck(self, item_id: str, now: datetime, url: str | None, http_status: int | None,
+                       detected: str | None, changed: bool) -> None:
+        self.db.execute(
+            "insert into discovery_rechecks (item_id, checked_at, url, http_status, detected_status, changed) values (?, ?, ?, ?, ?, ?)",
+            (item_id, _iso(now), url, http_status, detected, int(changed)),
+        )
+        self.db.commit()
+
+    # ------------------------------------------------------------ takedown and purge
+
+    def takedown(
+        self,
+        optout: OptOutList,
+        now: datetime,
+        *,
+        reason: str,
+        requested_by: str,
+        item_id: str | None = None,
+        domain: str | None = None,
+        url: str | None = None,
+        venue: str | None = None,
+        organiser: str | None = None,
+        requested_at: datetime | None = None,
+    ) -> TakedownResult:
+        """Hide an item (or everything from a domain, URL, venue or organiser) and its sources, now.
+
+        Also adds the target to the opt-out list so no adapter reads or shows it again.
+        """
+        targets = [(k, v) for k, v in (("item", item_id), ("domain", domain), ("url", url), ("venue", venue), ("organiser", organiser)) if v]
+        if len(targets) != 1:
+            raise ValueError("give exactly one of item_id, domain, url, venue, organiser")
+        kind, target = targets[0]
+        ids: set[str] = set()
+        rows = self.db.execute("select id, payload, venue_name, title from discovery_items where visibility != 'taken_down'").fetchall()
+        for r in rows:
+            p = json.loads(r["payload"])
+            links = [p.get("ticket_url"), p.get("website")] + [s["url"] for s in p.get("sources", [])]
+            if kind == "item" and r["id"] == target:
+                ids.add(r["id"])
+            elif kind == "domain":
+                d = host_of(target) or target.lower()
+                if any(host_of(u) == d or host_of(u).endswith("." + d) for u in links if u):
+                    ids.add(r["id"])
+            elif kind == "url":
+                nu = norm_url(target)
+                if any(norm_url(u) == nu for u in links if u):
+                    ids.add(r["id"])
+            elif kind == "venue":
+                if norm_name(target) in (norm_name(p.get("venue_name")), norm_name(p.get("name"))):
+                    ids.add(r["id"])
+            elif kind == "organiser" and norm_name(p.get("organiser")) == norm_name(target):
+                ids.add(r["id"])
+        sources_hidden = 0
+        for iid in ids:
+            self.db.execute(
+                "update discovery_items set visibility='taken_down', hidden_reason=?, updated_at=? where id=?",
+                (f"takedown: {reason}", _iso(now), iid),
+            )
+            cur = self.db.execute(
+                "update discovery_item_sources set hidden=1, hidden_at=? where item_id=? and hidden=0", (_iso(now), iid)
+            )
+            sources_hidden += cur.rowcount
+            self.db.execute(
+                "update discovery_queue set resolved_at=?, resolution='rejected', reviewer='takedown' where item_id=? and resolved_at is null",
+                (_iso(now), iid),
+            )
+            self.history(iid, now, "taken_down", {"target_kind": kind, "target": target, "reason": reason, "requested_by": requested_by})
+        # Future runs: never read or show it again.
+        if kind == "item":
+            item = self.item(target)
+            if item is not None:
+                for link in (getattr(item, "ticket_url", None), getattr(item, "website", None)):
+                    if link and link.startswith("http"):
+                        self._optout(optout, "urls", link, reason, now)
+                if isinstance(item, Place) and item.google_place_id:
+                    self._optout(optout, "place_ids", item.google_place_id, reason, now)
+        else:
+            self._optout(optout, {"domain": "domains", "url": "urls", "venue": "venues", "organiser": "organisers"}[kind], target, reason, now)
+        optout.save()
+        self.db.execute(
+            """insert into discovery_takedowns (target_kind, target, reason, requested_by, requested_at, completed_at,
+                 items_hidden, sources_hidden) values (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (kind, target, reason, requested_by, _iso(requested_at or now), _iso(now), len(ids), sources_hidden),
+        )
+        self.db.commit()
+        return TakedownResult(kind, target, len(ids), sources_hidden, requested_at or now, now)
+
+    def _optout(self, optout: OptOutList, kind: str, value: str, reason: str, now: datetime) -> None:
+        optout.add(kind, value)
+        self.db.execute(
+            "insert or ignore into discovery_optouts (kind, value, reason, requested_at) values (?, ?, ?, ?)",
+            (kind, value, reason, _iso(now)),
+        )
+
+    def purge_source(self, source_id: str, now: datetime, reason: str) -> TakedownResult:
+        """Kill switch (docs/product/08): remove one source everywhere without breaking items that have others.
+
+        Items that came only from this source are taken down. Items with other
+        sources are rebuilt from their remaining sources' own facts.
+        """
+        affected = [r[0] for r in self.db.execute(
+            "select distinct item_id from discovery_item_sources where source_id=? and hidden=0", (source_id,)
+        ).fetchall()]
+        cur = self.db.execute(
+            "update discovery_item_sources set hidden=1, hidden_at=? where source_id=? and hidden=0", (_iso(now), source_id)
+        )
+        sources_hidden = cur.rowcount
+        hidden = 0
+        for iid in affected:
+            remaining = self.member_records(iid)
+            if not remaining:
+                self.db.execute(
+                    "update discovery_items set visibility='taken_down', hidden_reason=?, updated_at=? where id=?",
+                    (f"source purged: {reason}", _iso(now), iid),
+                )
+                hidden += 1
+                self.history(iid, now, "purged", {"source": source_id, "reason": reason, "item_hidden": True})
+                continue
+            rebuilt = merge_items(remaining, iid, now, 1.0, ["rebuilt after source purge"]).item if len(remaining) > 1 else remaining[0]
+            rebuilt.id = iid
+            self.update_item(rebuilt, now, title=rebuilt.display_name)
+            self.history(iid, now, "purged", {"source": source_id, "reason": reason, "item_hidden": False})
+        self.db.execute("update discovery_sources set opted_out=1, updated_at=? where id=?", (_iso(now), source_id))
+        self.db.execute(
+            """insert into discovery_takedowns (target_kind, target, reason, requested_by, requested_at, completed_at,
+                 items_hidden, sources_hidden) values ('source', ?, ?, 'ops', ?, ?, ?, ?)""",
+            (source_id, reason, _iso(now), _iso(now), hidden, sources_hidden),
+        )
+        self.db.commit()
+        return TakedownResult("source", source_id, hidden, sources_hidden, now, now)
+
+    def load_optouts_into(self, optout: OptOutList) -> None:
+        for r in self.db.execute("select kind, value from discovery_optouts").fetchall():
+            optout.add(r["kind"], r["value"])
+
+    # ------------------------------------------------------------ freshness helpers
+
+    def due_for_recheck(self, now: datetime) -> list[Item]:
+        rows = self.db.execute(
+            """select payload from discovery_items where visibility in ('live', 'pending')
+               and (next_check_at is null or next_check_at <= ?)""",
+            (_iso(now),),
+        ).fetchall()
+        return [item_from_json(json.loads(r["payload"])) for r in rows]
+
+    def live_items(self) -> list[dict[str, Any]]:
+        return [dict(r) for r in self.db.execute("select * from discovery_items where visibility='live'").fetchall()]
+

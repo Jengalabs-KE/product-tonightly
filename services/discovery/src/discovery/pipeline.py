@@ -1,0 +1,239 @@
+"""One run: sources in, clean scored records out.
+
+collect (adapters, opt-outs) -> normalise -> match venues -> de-duplicate
+(with what is already stored) -> score -> decide -> save (unless dry run).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from .adapters import REGISTRY, AdapterContext
+from .config import CityConfig
+from .dedupe import Cluster, KnownVenue, VenueRegistry, dedupe
+from .fetch import Blocked, Fetcher, FetchError
+from .freshness import next_check_at
+from .models import Decision, Event, Item, to_jsonable
+from .normalise import normalise
+from .optout import OptOutList, norm_name
+from .scoring import ScoringContext, Verdict, decide
+from .store import Store
+
+
+@dataclass
+class ReportRow:
+    id: str
+    kind: str
+    title: str
+    when: str
+    venue: str
+    category: str
+    decision: str
+    confidence: float
+    reasons: list[str]
+    sources: list[str]
+    parts: dict[str, float]
+    penalties: dict[str, float]
+    status: str
+    spot_check: bool = False
+    stored: str = ""
+
+
+@dataclass
+class RunReport:
+    city: str
+    sources: list[str]
+    now: datetime
+    dry_run: bool
+    rows: list[ReportRow] = field(default_factory=list)
+    merges: list[dict[str, Any]] = field(default_factory=list)
+    errors: list[str] = field(default_factory=list)
+    dropped: list[tuple[str, str]] = field(default_factory=list)
+    new_venues: list[str] = field(default_factory=list)
+    raw_count: int = 0
+
+    def counts(self) -> dict[str, int]:
+        out = {"publish": 0, "queue": 0, "reject": 0}
+        for r in self.rows:
+            out[r.decision] += 1
+        return out
+
+    def to_json(self) -> str:
+        return json.dumps(
+            {
+                "city": self.city,
+                "sources": self.sources,
+                "now": self.now.isoformat(),
+                "dry_run": self.dry_run,
+                "raw_items": self.raw_count,
+                "counts": self.counts(),
+                "items": [to_jsonable(r) for r in self.rows],
+                "merges": self.merges,
+                "errors": self.errors,
+                "dropped_opt_out": [{"what": w, "why": y} for w, y in self.dropped],
+                "new_venues_to_check": self.new_venues,
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+
+
+class PageLinkChecker:
+    """Ticket or venue link check: the page loads and mentions the item. Uses the polite fetcher."""
+
+    def __init__(self, fetcher: Fetcher):
+        self.fetcher = fetcher
+        self.cache: dict[str, bool | None] = {}
+
+    def __call__(self, url: str, item: Item) -> bool | None:
+        if url in self.cache:
+            return self.cache[url]
+        try:
+            resp = self.fetcher.get(url)
+        except Blocked:
+            result: bool | None = None  # we may not look; that is not proof it is broken
+        except FetchError as e:
+            result = False if re.search(r"HTTP (404|410)", str(e)) else None
+        else:
+            words = [w for w in norm_name(item.display_name).split() if len(w) > 2]
+            page = norm_name(re.sub(r"<[^>]+>", " ", resp.text))
+            result = bool(words) and sum(w in page for w in words) / len(words) >= 0.5
+        self.cache[url] = result
+        return result
+
+
+def load_state(path: Path | None) -> tuple[list[KnownVenue], dict[str, int]]:
+    """Known venues and source check counts a running system already has (fixtures or an export)."""
+    if not path or not path.exists():
+        return [], {}
+    data = json.loads(path.read_text())
+    venues = [KnownVenue(v["id"], v["name"], v.get("lat"), v.get("lng"), bool(v.get("verified"))) for v in data.get("known_venues", [])]
+    return venues, {k: int(v) for k, v in data.get("source_checks", {}).items()}
+
+
+def _when(item: Item) -> str:
+    if isinstance(item, Event):
+        return item.start.strftime("%a %d %b %H:%M") if item.start else "no date"
+    if item.change_type:
+        return f"{item.change_type}" + (f" {item.change_date:%d %b}" if item.change_date else "")
+    return "place"
+
+
+def run(
+    city: CityConfig,
+    source_name: str,
+    *,
+    store: Store,
+    fetcher: Fetcher,
+    optout: OptOutList,
+    now: datetime,
+    data_dir: Path,
+    dry_run: bool = True,
+    link_check: bool = True,
+    known_venues: list[KnownVenue] | None = None,
+) -> RunReport:
+    sources = city.select(source_name)
+    report = RunReport(city=city.id, sources=[s.id for s in sources], now=now, dry_run=dry_run)
+    if not sources:
+        report.errors.append(f"no enabled source matches {source_name!r} in {city.id}")
+        return report
+    if not dry_run:
+        store.ensure_sources(city, now)
+    store.load_optouts_into(optout)
+    ctx = AdapterContext(city=city, fetcher=fetcher, optout=optout, now=now, data_dir=data_dir)
+
+    # 1. Collect
+    raws = []
+    for src in sources:
+        adapter = REGISTRY[src.adapter](src, ctx)
+        res = adapter.collect()
+        raws.extend(res.items)
+        report.errors.extend(res.errors)
+        report.dropped.extend(res.dropped)
+    report.raw_count = len(raws)
+
+    # 2. Normalise, skipping anything taken down before
+    taken_down = store.taken_down_ids()
+    fresh: list[Item] = []
+    for raw in raws:
+        item = normalise(raw, city)
+        if item.id in taken_down:
+            report.dropped.append((item.display_name, "taken down earlier"))
+            continue
+        fresh.append(item)
+
+    # 3. Match events and venue changes to known venues
+    registry = VenueRegistry((known_venues or []) + store.known_venues())
+    for item in fresh:
+        if isinstance(item, Event) and (item.venue_name or item.lat is not None):
+            v = registry.match(item.venue_name, item.lat, item.lng)
+            if v:
+                item.venue_place_id = v.id
+            elif item.venue_name and not item.online:
+                report.new_venues.append(item.venue_name)
+
+    # 4. De-duplicate against what is stored
+    fresh_ids = {i.id for i in fresh}
+    stored = [(iid, m) for iid, m in store.stored_members() if m.id not in fresh_ids]
+    existing_ids = {iid for iid, _ in stored} | {r[0] for r in store.db.execute("select id from discovery_items").fetchall()}
+    result = dedupe(fresh + [m for _, m in stored], now, existing_ids=existing_ids)
+
+    # 5. Score, decide, save
+    history = store.source_history()
+    scoring = ScoringContext(
+        city=city,
+        now=now,
+        venues=registry,
+        history=history,
+        link_checker=PageLinkChecker(fetcher) if link_check else None,
+    )
+    for cl in result.clusters:
+        if not any(m.id in fresh_ids for m in cl.members):
+            continue  # nothing new about this one in this run
+        verdict = decide(cl, scoring)
+        stored_as = ""
+        if not dry_run:
+            stored_as = store.save(cl, verdict, now, next_check_at(cl.item, now) if verdict.decision != Decision.REJECT else None)
+        report.rows.append(_row(cl, verdict, stored_as))
+        if cl.merge:
+            report.merges.append(
+                {"canonical_id": cl.merge.canonical_id, "members": cl.merge.member_ids, "score": cl.merge.score,
+                 "reasons": cl.merge.reasons, "field_winners": cl.merge.field_winners}
+            )
+    report.new_venues = sorted(set(report.new_venues))
+    order = {"publish": 0, "queue": 1, "reject": 2}
+    report.rows.sort(key=lambda r: (order[r.decision], -r.confidence, r.title))
+    return report
+
+
+def _row(cl: Cluster, v: Verdict, stored: str) -> ReportRow:
+    item = cl.item
+    venue = item.venue_name if isinstance(item, Event) else (item.area or item.address or "")
+    return ReportRow(
+        id=item.id,
+        kind=str(item.kind),
+        title=item.display_name,
+        when=_when(item),
+        venue=venue or "",
+        category=item.category,
+        decision=str(v.decision),
+        confidence=v.confidence,
+        reasons=v.reasons,
+        sources=sorted({s.source for s in item.sources}),
+        parts=v.parts,
+        penalties=v.penalties,
+        status=str(item.status),
+        spot_check=v.spot_check,
+        stored=stored,
+    )
+
+
+def seed_history(store: Store, checks: dict[str, int], now: datetime) -> None:
+    if checks:
+        store.seed_source_checks(checks, now)
+

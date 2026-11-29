@@ -290,6 +290,7 @@ def normalise_place(raw: RawItem, city: CityConfig) -> Place:
         category
         or taxonomy.from_schema_types(f.get("schema_types") or [])
         or taxonomy.from_google_categories(f.get("google_categories") or [])
+        or taxonomy.from_google_categories([name])
     )
     if not category:
         category, hits = taxonomy.from_text(name, default="food")

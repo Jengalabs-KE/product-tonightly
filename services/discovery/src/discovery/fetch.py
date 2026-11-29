@@ -198,6 +198,8 @@ def fixture_transport(fixtures_dir: Path | str) -> Transport:
     def transport(url: str, headers: dict[str, str], timeout: float) -> Response:
         entry = index.get(url)
         if entry is None:
+            entry = index.get(url + "/") if not url.endswith("/") else index.get(url.rstrip("/"))
+        if entry is None:
             return Response(url=url, status=404, text="", final_url=url)
         if isinstance(entry, str):
             entry = {"file": entry}

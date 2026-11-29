@@ -260,3 +260,35 @@ def to_jsonable(obj: Any) -> Any:
     if isinstance(obj, StrEnum):
         return str(obj)
     return obj
+
+
+def _dt_or_none(v: Any) -> datetime | None:
+    return datetime.fromisoformat(v) if isinstance(v, str) and v else None
+
+
+def item_from_json(d: dict[str, Any]) -> Item:
+    """Rebuild an Event or Place from `to_jsonable` output."""
+    d = dict(d)
+    kind = ItemKind(d.pop("kind", "event"))
+    d["sources"] = [
+        SourceLink(
+            source=s["source"],
+            source_type=SourceType(s["source_type"]),
+            url=s["url"],
+            licence=s["licence"],
+            fetched_at=datetime.fromisoformat(s["fetched_at"]),
+            external_id=s.get("external_id"),
+        )
+        for s in d.get("sources", [])
+    ]
+    d["flags"] = set(d.get("flags", []))
+    for key in ("first_seen", "last_checked", "start", "end", "change_date"):
+        if key in d:
+            d[key] = _dt_or_none(d[key])
+    if kind == ItemKind.EVENT:
+        d["status"] = EventStatus(d.get("status", "scheduled"))
+        return Event(**d)
+    d["status"] = PlaceStatus(d.get("status", "open"))
+    if d.get("change_type"):
+        d["change_type"] = ChangeType(d["change_type"])
+    return Place(kind=kind, **d)

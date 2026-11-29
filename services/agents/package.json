@@ -1,0 +1,26 @@
+{
+  "name": "@tonightly/agents",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tilly agents service: the ask-anything finder, booking agent, plan manager and review helper.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "eval": "vitest run eval --reporter=verbose",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "zod": "3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.2",
+    "typescript": "5.7.2",
+    "vitest": "2.1.8"
+  }
+}

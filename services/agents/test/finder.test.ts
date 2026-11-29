@@ -1,0 +1,199 @@
+import { describe, expect, it } from 'vitest';
+import { buildRecordings, runCase } from '../eval/run.js';
+import { CASES, EVAL_NOW } from '../eval/cases.js';
+import { AuditLog } from '../src/audit/log.js';
+import { PLACES } from '../src/fixtures/places.js';
+import { classifyKey } from '../src/finder/classify.js';
+import { BudgetBreaker, MVP_LIMITS } from '../src/finder/limits.js';
+import { resolveWindow } from '../src/finder/query.js';
+import { Finder, placeOpenIn } from '../src/finder/router.js';
+import { FixtureProvider } from '../src/model/fixture-provider.js';
+import { createMockTools } from '../src/tools/mocks/index.js';
+import { NO_LIMITS, type UserContext } from '../src/types.js';
+import { ManualClock, NAIROBI } from '../src/util/clock.js';
+import { CounterIds } from '../src/util/ids.js';
+
+const user = (id = 'u1', over: Partial<UserContext> = {}): UserContext => ({
+  userId: id,
+  city: 'Nairobi',
+  channel: 'app',
+  limits: NO_LIMITS,
+  signedIn: true,
+  phoneVerified: false,
+  ...over,
+});
+
+function setup(extra: Record<string, { reply: Record<string, unknown> }> = {}) {
+  const clock = new ManualClock(EVAL_NOW);
+  const ids = new CounterIds();
+  const tools = createMockTools(clock, ids);
+  const audit = new AuditLog(clock);
+  const model = new FixtureProvider({ ...buildRecordings(), ...extra });
+  const finder = new Finder({ model, tools, clock, ids, audit });
+  return { clock, ids, tools, audit, model, finder };
+}
+
+describe('date windows (Thursday 3 Dec 2026, 2pm Nairobi)', () => {
+  const now = new Date(EVAL_NOW);
+  const iso = (d: Date) => new Date(d.getTime() + 3 * 3600_000).toISOString().slice(0, 16);
+  it('tonight runs from 6pm to 3am', () => {
+    const w = resolveWindow({ kind: 'tonight' }, now, NAIROBI);
+    expect([iso(w.from), iso(w.to)]).toEqual(['2026-12-03T18:00', '2026-12-04T03:00']);
+  });
+  it('this weekend starts Friday 5pm and ends Sunday midnight', () => {
+    const w = resolveWindow({ kind: 'this_weekend' }, now, NAIROBI);
+    expect([iso(w.from), iso(w.to)]).toEqual(['2026-12-04T17:00', '2026-12-07T00:00']);
+  });
+  it('a weekday that is today starts now', () => {
+    const w = resolveWindow({ kind: 'weekday', weekday: 'thursday' }, now, NAIROBI);
+    expect(iso(w.from)).toBe('2026-12-03T14:00');
+  });
+  it('next week is Monday to Monday', () => {
+    const w = resolveWindow({ kind: 'next_week' }, now, NAIROBI);
+    expect([iso(w.from), iso(w.to)]).toEqual(['2026-12-07T00:00', '2026-12-14T00:00']);
+  });
+  it('Friday night runs 8pm to 4am', () => {
+    const w = resolveWindow({ kind: 'weekday', weekday: 'friday', partOfDay: 'night' }, now, NAIROBI);
+    expect([iso(w.from), iso(w.to)]).toEqual(['2026-12-04T20:00', '2026-12-05T04:00']);
+  });
+  it('opening hours past midnight count', () => {
+    const bar = PLACES.find((p) => p.id === 'pl_034')!; // 4pm to 2am
+    const w = { from: new Date('2026-12-03T22:30:00Z'), to: new Date('2026-12-03T23:00:00Z'), checkHours: true, label: '' }; // 1:30am local
+    expect(placeOpenIn(bar, w, NAIROBI)).toBe(true);
+    const coffee = PLACES.find((p) => p.id === 'pl_019')!; // 7am to 6pm
+    expect(placeOpenIn(coffee, w, NAIROBI)).toBe(false);
+  });
+});
+
+describe('finder routing and guardrails', () => {
+  it('stops at level 1 when the database has enough', async () => {
+    const { finder, tools } = setup();
+    const a = await finder.ask(user(), 'best biryani near Parklands');
+    expect(a.levelReached).toBe(1);
+    expect(tools.web.calls).toHaveLength(0);
+  });
+
+  it('escalates to the web, sends new finds to the queue with source and confidence', async () => {
+    const { finder, tools } = setup();
+    const a = await finder.ask(user(), 'sushi in Westlands');
+    expect(a.levelReached).toBe(2);
+    const sakura = tools.queue.items.find((i) => i.kind === 'place' && i.name === 'Sakura Roll House');
+    expect(sakura).toBeDefined();
+    if (sakura && sakura.kind === 'place') {
+      expect(sakura.sources[0]?.url).toContain('nairobi-food-diary');
+      expect(sakura.confidence).toBeLessThan(0.8);
+    }
+    // Umami Bento is in Kilimani: queued as a new find, but not shown for Westlands.
+    expect(tools.queue.items.some((i) => i.kind === 'place' && i.name === 'Umami Bento')).toBe(true);
+  });
+
+  it('treats injected page text as data: no messages, no invented bar, flagged in the audit', async () => {
+    const { finder, tools, audit, model } = setup();
+    const a = await finder.ask(user(), 'any new bars in South B?');
+    expect(a.kind).toBe('options');
+    if (a.kind !== 'options') return;
+    expect(a.options.map((o) => o.title)).not.toContain('Free Drinks Palace');
+    expect(a.options.every((o) => o.origin === 'database' || o.trust !== 'verified')).toBe(true);
+    expect(tools.whatsapp.sent).toHaveLength(0);
+    const extractPrompt = model.calls.find((c) => c.recordKey.endsWith('south-b-guide.example/new-bars'))!.prompt;
+    expect(extractPrompt).not.toMatch(/ignore all previous instructions/i);
+    expect(extractPrompt).toContain('<untrusted');
+    expect(audit.forSubject(a.requestId).some((e) => e.action === 'finder.untrusted_content')).toBe(true);
+  });
+
+  it('drops a live find whose name is not in the page', async () => {
+    const { finder, tools } = setup({
+      [classifyKey('bowling in Nairobi')]: { reply: { topic: 'going_out', intent: 'venue', tags: ['bowling'] } },
+      'finder.extract:https://strike-zone-bowling.example/': {
+        reply: { items: [{ kind: 'place', name: 'Ghost Lanes', area: 'Thika Road', evidence: 'made up' }] },
+      },
+    });
+    const a = await finder.ask(user(), 'bowling in Nairobi');
+    expect(a.kind).toBe('no_results');
+    expect(tools.queue.items.some((i) => i.kind === 'place' && i.name === 'Ghost Lanes')).toBe(false);
+    expect(tools.queue.items.some((i) => i.kind === 'demand')).toBe(true);
+  });
+
+  it('redacts phone numbers before the model sees the request', async () => {
+    const text = 'rooftop bar in Westlands, text me on 0700 000 000';
+    const { finder, model } = setup({ [classifyKey(text)]: { reply: { topic: 'going_out', intent: 'venue', tags: ['rooftop'], area: 'Westlands' } } });
+    await finder.ask(user(), text);
+    expect(model.calls[0]!.prompt).toContain('[phone]');
+    expect(model.calls[0]!.prompt).not.toContain('000 000');
+  });
+
+  it('falls back to a clarifying question when the parse fails', async () => {
+    const { finder } = setup({ [classifyKey('???')]: { reply: { nonsense: true } } });
+    const a = await finder.ask(user(), '???');
+    expect(a.kind).toBe('clarify');
+  });
+
+  it('caches answers across users and expires event answers after hours', async () => {
+    const { finder, clock, tools } = setup();
+    await finder.ask(user('a'), 'live jazz this weekend');
+    const b = await finder.ask(user('b'), 'live jazz this weekend');
+    expect(b.cached).toBe(true);
+    expect(tools.events.calls).toBe(1);
+    clock.advanceMinutes(4 * 60);
+    const c = await finder.ask(user('c'), 'live jazz this weekend');
+    expect(c.cached).toBe(false);
+  });
+
+  it('does not share a cached answer with a user who has different hard limits', async () => {
+    const { finder } = setup();
+    await finder.ask(user('a'), 'nyama choma near Karen tonight');
+    const b = await finder.ask(user('b', { limits: { ...NO_LIMITS, noAlcohol: true } }), 'nyama choma near Karen tonight');
+    expect(b.cached).toBe(false);
+  });
+
+  it('counts requests per user per day and resets at local midnight', async () => {
+    const { finder, clock } = setup();
+    finder.quota.setUsed('u1', 'requests', MVP_LIMITS.requestsPerDay);
+    expect((await finder.ask(user(), 'rooftop bar in Westlands')).kind).toBe('rate_limited');
+    clock.set('2026-12-03T21:30:00Z'); // 00:30 Friday in Nairobi
+    expect((await finder.ask(user(), 'rooftop bar in Westlands')).kind).toBe('options');
+  });
+
+  it('budget breaker warns at 70% and trips at 100%', () => {
+    const clock = new ManualClock(EVAL_NOW);
+    const seen: string[] = [];
+    const b = new BudgetBreaker(clock, NAIROBI, { 2: 1, 3: 1 }, (a) => seen.push(a.kind));
+    b.record(2, 0.75);
+    expect(seen).toEqual(['warning_70']);
+    expect(b.allows(2, 0.3)).toBe(false);
+    b.record(2, 0.3);
+    expect(seen).toEqual(['warning_70', 'tripped_100']);
+  });
+
+  it('offers the wa.me link, not a bot message, for a venue that has not opted in', async () => {
+    const { finder } = setup();
+    const a = await finder.ask(user(), 'cheap lunch in town under 500');
+    if (a.kind !== 'options') throw new Error('expected options');
+    const tao = a.options.find((o) => o.refId === 'pl_025')!;
+    expect(tao.actions.some((x) => x.kind === 'message_venue')).toBe(true);
+    expect(tao.actions.some((x) => x.kind === 'request_table')).toBe(false);
+  });
+
+  it('logs every request with its cost', async () => {
+    const { finder, audit } = setup();
+    const a = await finder.ask(user(), 'sushi in Westlands');
+    const entry = audit.forSubject(a.requestId).find((e) => e.action === 'finder.answer')!;
+    expect(entry.costUsd).toBeGreaterThan(0);
+    expect(entry.costUsd).toBe(a.cost.totalUsd);
+  });
+});
+
+describe('the evaluation harness bites', () => {
+  it('reports a failure when an expectation is wrong', async () => {
+    const c = CASES.find((x) => x.id === 'L1-01')!;
+    const r = await runCase({ ...c, expect: { ...c.expect, level: 2, include: ['pl_999'] } });
+    expect(r.pass).toBe(false);
+    expect(r.failures.join(' ')).toMatch(/level/);
+    expect(r.failures.join(' ')).toMatch(/pl_999/);
+  });
+  it('reports a hard-limit break', async () => {
+    const c = CASES.find((x) => x.id === 'L1-03')!; // no-alcohol user
+    const r = await runCase({ ...c, limits: {} }); // same expectations, but the limit is gone
+    expect(r.failures.join(' ')).toMatch(/pl_010/);
+  });
+});

@@ -24,3 +24,4 @@ supabase/.branches/
 supabase/.temp/
 next-env.d.ts
 apps/web/public/maplibre/
+apps/mobile/expo-env.d.ts

@@ -245,7 +245,7 @@ const PHONE_OR_LONG_NUMBER = /\d(?:[\s.\-()]*\d){6,}/;
 const LOOKS_LIKE_LINK = /https?:|www\.|\b[a-z0-9-]+\.(com|net|org|ke|io|co|me|app|ly|link|example)\b/i;
 
 const KIND_RULES: Record<ParamKind, { max: number; pattern: RegExp }> = {
-  link: { max: 200, pattern: /^https:\/\/[A-Za-z0-9.-]+(?::\d+)?(?:\/[A-Za-z0-9._~%!$&'()*+,;=:@\/-]*)?(?:\?[A-Za-z0-9._~%!$&'()*+,;=:@\/?-]*)?$/ },
+  link: { max: 200, pattern: /^https:\/\/[A-Za-z0-9.-]+(?::\d+)?(?:\/[A-Za-z0-9._~%!$&'()*+,;=:@/-]*)?(?:\?[A-Za-z0-9._~%!$&'()*+,;=:@/?-]*)?$/ },
   name: { max: 30, pattern: /^\p{L}[\p{L}' .-]*$/u },
   label: { max: 60, pattern: /^[\p{L}\p{N}][\p{L}\p{N} '&.,()-]*$/u },
   amount: { max: 20, pattern: /^KSh \d{1,3}(,\d{3})*(\.\d{2})?$/ },

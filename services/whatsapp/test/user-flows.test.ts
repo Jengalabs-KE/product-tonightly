@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- loosely typed mocks and fixtures */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDemo, type Demo, lastText, PEOPLE, PLAN } from '../src/sim/demo.js';
 

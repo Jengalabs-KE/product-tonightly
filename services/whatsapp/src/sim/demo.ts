@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- loosely typed mocks and fixtures */
 import { MockDiscoveryQueue } from '../clients/discovery.js';
 import { MockHuddleClient } from '../clients/huddle.js';
 import { MockTillyClient } from '../clients/tilly.js';

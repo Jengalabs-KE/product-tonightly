@@ -77,7 +77,7 @@ type Say = (m: OutboundMessage | string, purpose: string, extra?: { allowOptedOu
 
 async function tap(ctx: FlowContext, who: PhoneHash, p: Payload, ev: MessageEvent, say: Say): Promise<void> {
   const now = ctx.clock.now();
-  const ref = memberRefFor(who);
+  memberRefFor(who);
   if (p.action === 'stop') return stop(ctx, who, say);
   if (p.action === 'poster') return handlePosterAnswer(ctx, who, p.answer, ev.messageId);
   if (p.action === 'ctr') return handleCounterDecision(ctx, who, p.bookingId, p.answer, ev.replyTo ?? '', ev.messageId);

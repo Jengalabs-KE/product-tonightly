@@ -49,22 +49,22 @@ cd services/whatsapp
 ```
 
 ```bash
-npm install
+pnpm install   # from the repo root
 ```
 
 ```bash
-npm test
+pnpm test
 ```
 
 ```bash
-npm run sim
+pnpm sim
 ```
 
-Other commands: `npm run typecheck`, `npm run sim -- --json`, `npm run sim -- --scenario fallback`, `npm run templates:print` (template JSON for Meta), `npm run serve` (needs the variables in `.env.example`; port 5186, inside the 5180–5189 range).
+Other commands: `pnpm typecheck`, `pnpm sim -- --json`, `pnpm sim -- --scenario fallback`, `pnpm templates:print` (template JSON for Meta), `pnpm serve` (needs the variables in `.env.example`; port 5186, inside the 5180–5189 range).
 
 ## What the simulator plays
 
-`npm run sim` runs a made-up Friday dinner through the real receiver and sender, with Meta, the Huddle engine, Tilly and the discovery queue mocked:
+`pnpm sim` runs a made-up Friday dinner through the real receiver and sender, with Meta, the Huddle engine, Tilly and the discovery queue mocked:
 
 1. Invite: Wanjiru and Amani send `JOIN K7Q2XD`; Brian gets the invite template and taps "I'm in".
 2. Scope guard: "help me write my CV" gets the pointer to the app.
@@ -126,7 +126,7 @@ every outbound message ─▶ Sender: STOP list → contact → shape → window
 
 ## Templates
 
-Submit these in WhatsApp Manager (or with `npm run templates:print` and the API). All are English (`en`).
+Submit these in WhatsApp Manager (or with `pnpm templates:print` and the API). All are English (`en`).
 
 | Name | Category | Goes to | Buttons |
 | --- | --- | --- | --- |
@@ -190,13 +190,13 @@ These steps are for Nilay to do. Nothing here has been signed up for. Costs are 
 7. **App secret** from App settings, Basic. This is `WA_APP_SECRET`.
 8. **Secrets for this service.** Generate the pepper and the vault key with `openssl rand -hex 32` (twice), and pick a long random `WA_VERIFY_TOKEN` and `INTERNAL_API_TOKEN`. Keep them in the server's secret store, never in git.
 9. **Webhook.** Run the service behind HTTPS on a public address (for example `https://<domain>/webhook`). Keep `/internal/commands` private. In the app's WhatsApp configuration set the callback URL and the verify token, then subscribe to the `messages` field.
-10. **Templates.** Submit the 11 templates above (`npm run templates:print` prints the API bodies). Approval usually takes minutes to a day.
+10. **Templates.** Submit the 11 templates above (`pnpm templates:print` prints the API bodies). Approval usually takes minutes to a day.
 11. **Business profile.** Add a short description ("Plans, votes and bookings for nights out"), the website, and a link to the privacy notice.
 12. **Go live slowly.** Meta starts new numbers on a low daily limit of business-initiated messages and raises it as the quality rating stays good. Watch the quality rating in WhatsApp Manager.
 
 ## Tests
 
-`npm test` runs 319 tests, all offline:
+`pnpm test` runs 319 tests, all offline:
 
 - Receiver on the recorded fixtures (signature, retries, batches, statuses, wrong number, failing handler).
 - Sender (window, consent, STOP, limits, budget, retry, rate limits) and status tracking.
@@ -239,4 +239,4 @@ Review of 30 Nov 2026 against brief B06, `docs/product/07` and `12`, `plan/03-ai
 - Plan 03 states differ from ours (`no_reply` vs `stalled`, `human_review` vs `needs_human`, no `expired`, `send_failed`, `withdrawn`); the agents service maps them. No 10-minute clarify timer, no 5-minute "not delivered" check, no counter-offer hold timer here (the agents service runs those).
 - Typed STOP detection is rules only; unusual phrasings still get the off-topic line. The STOP button and the template footers remain.
 
-To refresh fixture signatures after editing a fixture: `npm run fixtures:sign`. To regenerate the fixtures: `node scripts/make-fixtures.mjs`.
+To refresh fixture signatures after editing a fixture: `pnpm fixtures:sign`. To regenerate the fixtures: `node scripts/make-fixtures.mjs`.

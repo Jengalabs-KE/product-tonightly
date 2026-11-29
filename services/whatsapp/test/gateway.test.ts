@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- loosely typed mocks and fixtures */
 import { describe, expect, it } from 'vitest';
 import { createDemo } from '../src/sim/demo.js';
 import { fixture, GUEST, GUEST2 } from './helpers.js';

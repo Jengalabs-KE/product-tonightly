@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- loosely typed mocks and fixtures */
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { BookingRequestInput } from '../src/flows/venue.js';
 import { createDemo, type Demo, lastText, PEOPLE, PLAN, VENUES } from '../src/sim/demo.js';

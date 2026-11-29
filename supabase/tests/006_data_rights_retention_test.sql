@@ -12,6 +12,7 @@ insert into public.saves (user_id, place_id) values (pg_temp.uid('bob'), pg_temp
 insert into public.consents (user_id, type, granted, wording_version, surface)
 values (pg_temp.uid('bob'), 'contacts', true, 'v1', 'settings');
 insert into pseudo.pseudonym_keys (user_id) values (pg_temp.uid('bob'));
+create temp table bob_key as select pseudo_id from pseudo.pseudonym_keys where user_id = pg_temp.uid('bob');
 insert into public.agent_runs (id, agent, user_id, trigger) values ('00000000-0000-4000-8000-0000000a6e01', 'finder', pg_temp.uid('bob'), 'ask');
 insert into public.ask_texts (run_id, body) values ('00000000-0000-4000-8000-0000000a6e01', 'Test ask text');
 insert into public.data_requests (user_id, type) values (pg_temp.uid('bob'), 'delete');
@@ -85,8 +86,8 @@ select is((select count(*)::int from public.places_history where row_data ->> 'c
 select ok((select r -> 'storage_paths' @> '["avatars/bob.jpg", "takes/bob-photo.jpg"]'::jsonb from del),
           'the files the API must delete from Storage are returned');
 select is((select status from public.data_requests where user_id = pg_temp.uid('bob') and type = 'delete'), 'done', 'the deletion request is marked done');
-select is((select count(*)::int from public.warehouse_tombstones where kind = 'user' and target_id = pg_temp.uid('bob')), 1,
-          'the warehouse is told to remove the user');
+select is((select count(*)::int from public.warehouse_tombstones t where t.kind = 'user' and t.target_id = (select pseudo_id from bob_key)), 1,
+          'the warehouse is told to remove the user, by pseudonymous ID');
 select is((select count(*)::int from public.audit_log where action = 'account_deleted' and target_id = pg_temp.uid('bob')::text), 1,
           'the deletion is in the audit log');
 select is((select count(*)::int from public.plans where id = pg_temp.id('plan')), 1, 'other people''s Plan stays');

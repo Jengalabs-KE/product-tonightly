@@ -66,7 +66,7 @@ select ok(not has_schema_privilege('anon', 'pseudo', 'USAGE') and not has_schema
   'the pseudonym schema is invisible to the app roles');
 select set_eq(
   $$ select name from rel where not has_any_column_privilege('authenticated', 'public.' || quote_ident(name), 'SELECT') $$,
-  array['answer_cache', 'audit_anchors', 'events_raw', 'page_cache', 'payment_txn_refs', 'warehouse_tombstones'],
+  array['answer_cache', 'audit_anchors', 'events_raw', 'page_cache', 'payment_txn_refs', 'storage_deletions', 'warehouse_tombstones'],
   'service-only tables are not granted to anyone');
 
 -- 3. Functions -------------------------------------------------------------------------------------

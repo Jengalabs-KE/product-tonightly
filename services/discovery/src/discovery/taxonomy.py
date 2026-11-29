@@ -165,7 +165,8 @@ KEYWORDS: dict[str, list[str]] = {
     ],
     "nightlife": [
         "dj", "party", "club night", "rave", "karaoke", "comedy", "stand-up", "standup",
-        "afterparty", "after party", "amapiano", "gengetone", "open mic", "night out",
+        "afterparty", "after party", "amapiano", "gengetone", "open mic", "night out", "jazz",
+        "reggae", "afrobeats", "afrobeat", "rhumba", "salsa", "live band", "dancehall", "hip hop",
     ],
     "drinks": [
         "wine", "cocktail", "happy hour", "beer", "whisky", "whiskey", "gin", "tasting",

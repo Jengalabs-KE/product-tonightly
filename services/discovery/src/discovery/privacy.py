@@ -55,3 +55,30 @@ def normalise_business_phone(phone: str | None) -> str | None:
     if phone.strip().startswith("+") and 9 <= len(digits) <= 15:
         return "+" + digits
     return None
+
+
+_ORG_WORDS = re.compile(
+    r"\b(kenya|africa|african|nairobi|ltd|limited|inc|plc|llc|co|company|team|network|club|hub|lab|labs|"
+    r"foundation|centre|center|group|collective|sessions|events?|media|studios?|association|society|school|"
+    r"university|college|institute|fund|bank|embassy|council|chamber|festival|house|lounge|bar|restaurant|"
+    r"kitchen|hotel|cafe|café|academy|community|agency|entertainment|productions?|records|gallery|theatre|"
+    r"theater|initiative|project|programme|program|alliance|partners|ventures|capital|founders|women|youth|"
+    r"church|trust|forum|summit|social|rooftop|series|breakfasts?|meetups?|org|official|ke|nbo|fsd)\b",
+    re.I,
+)
+
+
+def looks_like_organisation(name: str | None) -> bool:
+    """True for a business or group name, False when it may be a private person.
+
+    Hosts on public calendars are sometimes people. Docs/product/16 keeps the
+    organiser as a business name only, so anything that might be a person is
+    withheld. Brand names in capitals ("BRLY EVNG") count as organisations.
+    """
+    if not name or not name.strip():
+        return False
+    n = name.strip()
+    if _ORG_WORDS.search(n):
+        return True
+    letters = [c for c in n if c.isalpha()]
+    return len(letters) >= 3 and all(c.isupper() for c in letters)

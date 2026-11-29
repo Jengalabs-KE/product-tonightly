@@ -19,10 +19,10 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 | B04 | Tilly agents service | Cloud | `claude/tonightly-tilly-agents` | `services/agents/` | Opus | Running | |
 | B05 | Landing page + waitlist | Server `tn-site` | `oracle/tonightly-site` | `apps/site/` | Opus | Merged | 4bf75e6 |
 | B06 | WhatsApp gateway | Cloud | `claude/tonightly-whatsapp` | `services/whatsapp/` | Opus | Merged | bfd262b |
-| B10 | Design system in code | Cloud | `cloud/tonightly-ui-kits` | `packages/ui-native/`, `packages/ui-web/` | Opus | Ready, waits founder go | |
-| B11 | Maps, areas, travel time | Cloud | `cloud/tonightly-geo` | `packages/geo/` | Opus | Ready, waits founder go | |
+| B10 | Design system in code | Cloud | `cloud/tonightly-ui-kits` | `packages/ui-native/`, `packages/ui-web/` | Opus | Merged | d00161d |
+| B11 | Maps, areas, travel time | Cloud | `cloud/tonightly-geo` | `packages/geo/` | Opus | Merged | ef63fca |
 | B23 | M-Pesa sandbox + Square up | Cloud | `cloud/tonightly-payments` | `services/payments/` | Opus (Fable review) | Ready, waits founder go | |
-| B33 | Test fixtures + harness | Cloud | `cloud/tonightly-fixtures` | `packages/fixtures/`, `tests/` | Opus | Ready, waits founder go | |
+| B33 | Test fixtures + harness | Cloud | `cloud/tonightly-fixtures` | `packages/fixtures/`, `tests/` | Opus | Merged | 24885d7 |
 | B37 | Privacy and legal pack (drafts) | Cloud | `cloud/tonightly-legal` | `docs/legal/` | Opus | Ready, waits founder go | |
 | B08 | Schema v1, RLS, audit | Server `tn-schema` | `oracle/tonightly-schema` | `supabase/` | Opus (Fable review) | Running | |
 | B09 | API, worker, sign-in | Server | `oracle/tonightly-api` | `apps/api/`, `packages/contracts/` | Opus | After B08 starts | |
@@ -43,3 +43,4 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 - 30 Nov 2026: B02 merged (901b5a8; STATUS.md kept both sections). Python tests (71) passed on the server per its STATUS.md; no Python 3.12 or uv on this Mac, so re-run in CI (B34). Turborepo ignores `services/discovery/` (no package.json); `pnpm check` still passes. Open: its SQL stays in `services/discovery/sql/`; B08 (schema) folds it into `supabase/migrations`.
 - 30 Nov 2026: B05 merged (4bf75e6) and wired into the workspace (ada1388: npm lockfile removed, lint and typecheck scripts, shared TypeScript, `vite` added as a dev dependency because `astro.config.ts` imports it; one unused import fixed). `pnpm check --filter='!@tonightly/ingest'`: 21 of 21 tasks pass, site tests 12 of 12, astro check 0 errors, site build 8 pages. Open: site still uses its own `--c-*` CSS copy of the tokens (shared `@tonightly/tokens` uses `--color-brand-*`, not a simple swap); site e2e and a11y runs (need browsers and a running server) not re-run on the Mac; pnpm reports ignored build scripts for esbuild and sharp (build works).
 - 30 Nov 2026: B06 merged after Opus review (9 majors fixed; 319 tests); before go-live move state, dedupe ids and idempotency keys to the database
+- 30 Nov 2026: B10 merged (d00161d, wired in 0c19777), B11 merged (ef63fca, wired in 2f94eac), B33 merged (24885d7, wired in f1eb1c1; `tests/` added to pnpm-workspace.yaml). `pnpm check --filter='!@tonightly/ingest'`: 39 of 39 tasks pass. Tests: ui-web 294, ui-native 348, geo 122, fixtures 34, tests 23. Open: ui-kits still read `brand/tokens.json` plus their own `extra.json` (not a straight swap to `@tonightly/tokens`; TODO in their READMEs); eslint rule `react-hooks/refs` is switched off for the two kits until their refs are reworked; Playwright and Maestro flows in `tests/` are pending specs and not part of `pnpm check`; geo `build:*`, `fit` and `extract:wards` tool scripts not re-run on the Mac.

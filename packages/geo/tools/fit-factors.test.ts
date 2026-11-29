@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- dev-only factor-fitting tool */
 /**
  * Re-fits the estimator factors to the reference trips (coordinate descent on
  * squared log error, plus a penalty per trip outside the band). Prints the

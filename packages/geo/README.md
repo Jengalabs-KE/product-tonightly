@@ -8,13 +8,13 @@ Maps, areas and travel time for Tonightly (workstream B11). It answers three que
 
 It also holds the plan for our own Kenya map tile file and the interface a routing engine will plug into later.
 
-Stand-alone TypeScript package. No runtime dependencies. Node 22 or newer.
+TypeScript package in the pnpm workspace. No runtime dependencies. Node 22 or newer.
 
 ```bash
-npm install
-npm test          # 122 tests
-npm run build     # dist/
-npm run preview   # style preview on http://127.0.0.1:5180/
+pnpm install   # from the repo root
+pnpm test          # 122 tests
+pnpm build     # dist/
+pnpm preview   # style preview on http://127.0.0.1:5180/
 ```
 
 ## Use it
@@ -57,7 +57,7 @@ const minutes = await travelMinutesByPlace(estimatorProvider, starts, places, at
 | `preview/` | Preview page and tiny server (port 5180). |
 | `test/trips.ts` | The 30 reference trips and the stated error band. |
 
-Rebuild steps after changing inputs: `npm run extract:wards` (needs `scripts/fetch-sources.sh` first), `npm run build:areas`, `npm run build:brand`, `npm run build:style`. Tests fail if the brand colours or the static styles are stale.
+Rebuild steps after changing inputs: `pnpm extract:wards` (needs `scripts/fetch-sources.sh` first), `pnpm build:areas`, `pnpm build:brand`, `pnpm build:style`. Tests fail if the brand colours or the static styles are stale.
 
 ## Areas
 
@@ -111,7 +111,7 @@ Why wards and not OpenStreetMap neighbourhood shapes: the OSM servers were not r
 | Gigiri to Westlands, Wednesday 17:30 | 35 | 23 | −34% |
 | South B to Westlands, Friday 18:30 | 55 | 40 | −27% |
 
-The factors were fitted to these same 30 trips (`npm run fit`), so this is an in-sample result. Expect a larger error on new trips. See Limits.
+The factors were fitted to these same 30 trips (`pnpm fit`), so this is an in-sample result. Expect a larger error on new trips. See Limits.
 
 ## Routing engine seam
 
@@ -140,7 +140,7 @@ The preview page renders without errors in both themes, drawn on a synthetic tes
 - No live traffic: rain (which can double times), accidents, events, presidential motorcades, public and school holidays are all treated as a normal day.
 - The same time both ways, and the same time for leaving or arriving.
 - Car and ride-hail only (plus walking). No matatu, boda boda or train.
-- The 30 reference times are judgement, not measurement, and the factors were fitted to them. Replace them with logged trips (with consent) as soon as the app has them, and re-run `npm run fit`.
+- The 30 reference times are judgement, not measurement, and the factors were fitted to them. Replace them with logged trips (with consent) as soon as the app has them, and re-run `pnpm fit`.
 - The range (`low`, `high`) is a rule of thumb, not a measured spread.
 
 **Style and tiles**

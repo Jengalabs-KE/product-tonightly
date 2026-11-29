@@ -1,0 +1,94 @@
+/* Tonightly brand: Dusk #5B2EDB, Glow #FF8A4C, Flare #FF4F8B, Night #2A2140 to #4A2A90, Paper #FAF7F2, Ink #221C2B */
+:root {
+  --dusk: #5B2EDB;
+  --dusk-300: #A68FFF;
+  --dusk-100: #E9E3FF;
+  --glow: #FF8A4C;
+  --glow-300: #FFB54F;
+  --glow-700: #B2490F;
+  --flare: #FF4F8B;
+  --flare-300: #FF7AA8;
+  --flare-600: #C8245F;
+  --night: #2A2140;
+  --night-2: #4A2A90;
+  --paper: #FAF7F2;
+  --card: #FFFEFC;
+  --cloud: #F1EDF4;
+  --line: #E4DFE8;
+  --ink: #221C2B;
+  --ink-2: #4A4454;
+  --muted: #6E6778;
+  --grey-950: #1C1A21;
+  --grey-300: #A9A3B2;
+  --soft-dark: #D4CFDB;
+  --surface-dark: #352A57;
+}
+
+body { font-family: 'Plus Jakarta Sans', Arial, sans-serif; font-size: 32px; line-height: 1.35; color: #221C2B; }
+
+section {
+  counter-increment: page;
+  box-sizing: border-box;
+  padding: 128px 128px 160px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  background: #FAF7F2;
+  color: #221C2B;
+}
+
+h1, h2, h3 { font-family: 'Bricolage Grotesque', Arial, sans-serif; }
+h1 { font-size: 120px; font-weight: 800; line-height: 1.02; letter-spacing: -3px; }
+h2 { font-size: 72px; font-weight: 800; line-height: 1.06; letter-spacing: -1.5px; }
+h3 { font-size: 36px; font-weight: 700; line-height: 1.12; letter-spacing: -0.5px; }
+
+/* Backgrounds */
+.light { background: #FAF7F2; color: #221C2B; }
+.dark { background: #2A2140; color: #FAF7F2; }
+.hero { background: linear-gradient(135deg, #2A2140 0%, #4A2A90 100%); color: #FAF7F2; }
+.accent { background: #FF8A4C; color: #221C2B; }
+
+/* Type roles */
+.eyebrow { font-size: 24px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: #5B2EDB; }
+.dark .eyebrow, .hero .eyebrow { color: #FFB54F; }
+.accent .eyebrow { color: #221C2B; }
+.head { display: flex; flex-direction: column; gap: 16px; }
+.lede { font-size: 32px; line-height: 1.35; color: #4A4454; }
+.dark .lede, .hero .lede { color: #D4CFDB; }
+.body { font-size: 28px; line-height: 1.35; color: #4A4454; }
+.dark .body { color: #D4CFDB; }
+.small { font-size: 24px; line-height: 1.35; color: #4A4454; }
+.dark .small { color: #D4CFDB; }
+.mark { font-size: 24px; line-height: 1.3; color: #6E6778; }
+.dark .mark, .hero .mark { color: #A9A3B2; }
+.accent .mark { color: #3A2A1E; }
+.num { font-family: 'Bricolage Grotesque', Arial, sans-serif; font-size: 120px; font-weight: 800; line-height: 1; letter-spacing: -3px; color: #5B2EDB; }
+.dark .num { color: #FFB54F; }
+.num-m { font-family: 'Bricolage Grotesque', Arial, sans-serif; font-size: 72px; font-weight: 800; line-height: 1; letter-spacing: -1.5px; color: #5B2EDB; }
+.dark .num-m { color: #FFB54F; }
+.ttl { font-family: 'Bricolage Grotesque', Arial, sans-serif; font-size: 36px; font-weight: 700; line-height: 1.12; letter-spacing: -0.5px; color: #221C2B; }
+.dark .ttl { color: #FAF7F2; }
+.ttl-s { font-family: 'Bricolage Grotesque', Arial, sans-serif; font-size: 28px; font-weight: 700; line-height: 1.15; color: #221C2B; }
+.dark .ttl-s { color: #FAF7F2; }
+
+/* Cards */
+.row { display: flex; gap: 32px; }
+.col { display: flex; flex-direction: column; gap: 16px; }
+.card { background: #FFFEFC; border: 1px solid #E4DFE8; border-radius: 24px; padding: 40px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 6px 24px rgba(42,33,64,.06); }
+.dark .card { background: #352A57; border: 1px solid rgba(255,255,255,.12); box-shadow: none; }
+.card-dusk { background: #5B2EDB; color: #FAF7F2; border-radius: 24px; padding: 40px; display: flex; flex-direction: column; gap: 12px; }
+.pill { font-size: 24px; font-weight: 700; line-height: 1.2; padding: 8px 18px; border-radius: 999px; background: #E9E3FF; color: #5B2EDB; align-self: flex-start; }
+.pill-glow { font-size: 24px; font-weight: 700; line-height: 1.2; padding: 8px 18px; border-radius: 999px; background: #FF8A4C; color: #221C2B; align-self: flex-start; }
+.pill-muted { font-size: 24px; font-weight: 700; line-height: 1.2; padding: 8px 18px; border-radius: 999px; background: #E4DFE8; color: #4A4454; align-self: flex-start; }
+
+/* Footer band */
+.foot-logo { position: absolute; left: 128px; bottom: 64px; width: 118px; height: 24px; }
+.pg { position: absolute; right: 128px; bottom: 64px; width: 200px; text-align: right; font-size: 24px; line-height: 1; color: #6E6778; }
+.dark .pg { color: #A9A3B2; }
+.pg::after { content: counter(page); }
+
+/* Motion: the plain rule is the finished look */
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } }
+@keyframes fadein { from { opacity: 0; } }
+.rise { animation: rise 600ms cubic-bezier(0.2, 0, 0, 1) both; animation-delay: calc(var(--i, 0) * 120ms); }
+.fade { animation: fadein 700ms ease-out both; animation-delay: calc(var(--i, 0) * 120ms); }

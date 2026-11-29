@@ -1,0 +1,34 @@
+Unrecommended Reviews:
+	•	Users who write reviews on businesses can have their review placed in the unrecommended section, due to inefficient review monitoring
+	•	Small Business owners who rely heavily on Reviews have most of their reviews which are good placed on unrecommended, Yelp will then say “they are learning about your business” and that the reviewers haven’t done enough to have their reviews trusted.
+	•	Why would there be a need for Unrecommended reviews, if you have an efficient monitoring system ( by the use of credibility and monetization) this provides a different approach to the review system as a whole (appreciation) 
+
+“Well, take this for instance:
+New restaurant opens near us, gets 30+ 5-star reviews.
+I visit the restaurant 2 weeks later, go home to leave a review and there's only one review shown. 40+ positive reviews hidden, one 2-star review shown. I leave a review praising my experience at the restaurant and calling yelp out on their horseshit.
+2 weeks later: 60+ positive reviews hidden. 2 reviews shown. When I log out and search again, my review is hidden too, with only one review shown.” u/TheMFDrez
+
+“Yelps algorithm highlights the bad reviews as an incentive for the owner to pay them. Its not illegal but it is extortion.
+Imagine if all the positive reviews were left up and each business had its naturally deserved 4.2/5 rating, why would a business owner ever pay to improve their listing? Look at Google and Facebook, the reviews you get on those platforms are for the most part unfiltered, and the scores are much different than yelp extortion.” 
+
+
+
+				
+Their Advertisement model:
+	•	Yelp is well known for filtering positive reviews and holding hostage of negative reviews to strong-arm you into purchasing their advertising services.
+
+“ I am a co-owner of a small business and shortly after we stopped advertising 2/3rd of our 5-star reviews vanished overnight. We were annoyed initially but figured it wasn’t worth raging against the machine” -  u/nuckchorrisbra
+
+	•	If Businesses do not pay yelp for services (advertising), Yelp has the access to filter out good reviews and overall hurt the restaurant’s rating and reduce incoming sales from their application.
+	•	Businesses who still pay for advertising can have their positive reviews not recommended, and hence hurting them despite paying for Advertisements
+	•	Yelp failed to differentiate between the structure of monetization. Advertisements should not interfere with reviews, they are 2 independent variables. The only relationship that should be between them is the use of advertising, which will enhance sales, and in turn, increase the reviews of the business.
+	•	It is up to the business owner, to ensure the quality is on point to ensure a good rating of the restaurant.
+	•	Let us do the work of filtering fake reviews, in a manner that doesn’t depend on you paying us.
+
+“ We currently have 11 Yelp reviews which are up for everyone to see. 7 of these are five-star reviews. 2 of them are one-star reviews. 1 is a two-star review……. The issue is, there are currently 13 unrecommended reviews which are ALL five-star reviews! If they were able to be seen, I would have 20 five star reviews and only 4 negative reviews. 
+
+Yelp's algorithm automatically removes any review which is posted by a user who is deemed too inactive to be credible. If a user doesn't have enough friends or previous reviews on Yelp, their review doesn't count at all…..Our star rating keeps fluctuating between 2.5-4 stars because of the unrecommended reviews. I pay them over $500 every month for advertising just to have my positive reviews removed. They say that there is nothing they can do to fix this algorithm”
+u/chasingbread
+
+
+

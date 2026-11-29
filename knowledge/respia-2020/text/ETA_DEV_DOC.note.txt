@@ -1,0 +1,371 @@
+--- page 1
+What do we need to get developed:
+11 ETA Screens:
+• Wait-time screens:
+- Main screen will consist of:
+1) Qr code:
+- Qr code customasinle to
+the restaurants logo
+or image *
+• upload and generate
+through image file
+27 Wait time Section:
+- showing wait-time of
+restaurant
+- This screen will be placed at
+front ihence easily identifiable
+and keeping design simple
+& intuitive
+--- page 2
+@
+• Food delivery screen.
+- This screen will be used to display
+pickup orders and which orders
+are ready or not
+- Format that distinguishes the
+delivery Channel, Order Identifier
+And wether order ready or not
+•
+• Custom messaging screen.
+- This screen is for restaurant-3
+Customers
+- This is for communication :
+"please wait to be seated"
+→ fully customisable for each
+restaurant
+--- page 3
+• start up screen:
+- On initial setup, to connect the unit
+to wifi.
+- showing steps to connect
+• Name of Wifi or device
+& Qr code for launching website for
+setup.
+--- page 4
+Der Documentation:
+"ETA screen.sk/newedaittIidsf
+2) Web dashboard → 'Fron't end
+3) Portal page, V der, Ui Ug
+4) website -
+4) Rasherry der??
+51 back end??
+61 other der's required?
+--- page 5
+Web Dashboard:
+- We intend to implement the web dashboard
+to be the main control center for
+the Eta Unit and the screen displayed.
+- The web dashboard will be used
+to 'take inputs from the restaurant
+side. The inputs required will differ
+based on which made ETA is in.
+- Since We are giving restaurants the choice
+95 at which device they can use for their
+dashboard, the dashboard will
+be responsive to the device size,
+however will be optimised for
+tablet usage
+--- page 6
+Main Segments of Dashboard:
+1) My ETA:
+→ This segment will be the point
+> of access to control the ETA unit.
+→ They can change the mode
+Eta is displaying
+→ they can set a schedule
+f÷÷÷÷÷÷÷÷÷:÷÷÷÷÷÷.
+→ View health of ETA
+--- page 7
+¥÷÷÷÷:÷:::..
+1) Power off
+27 Reboot
+3) charge Mode
+4) connect to
+network
+Cif error thrown)
+→ Request line support for trouble
+shooting
+→ ETA API integrations???
+2) My Restaurant Segment:
+--- page 8
+y s g
+- This segment will be used for
+restaurants to input any changes
+on their daily operation, see
+the technical information we
+provide a
+- In order to improve ETA's reliability
+Restaurants have the option to inpa
+Operations specific information een
+this page
+3) Wait hest segment (2h table floor map $
+wait list organisation centre)
+TBC
+--- page 9
+4) Prek up Order segment:
+→ This segment will take inputs
+from the restaurant, when
+ETA unit is displaying the
+Pick up orders screen
+→ This Segment will be used to
+control the pick up orders
+which are in progress
+• Inputs Required:
+17 Create a new order:
+→ Input order name
+→ select delivery Channel
+(Orders in nutted in My Restaurant)
+→ select state:
+--- page 10
+• There will be 2 States:
+1) Being prepared:
+→ selected by default
+2) Order ready:
+→ Inputter can select
+④ rider ready
+• All of these fields will be
+prompted upon a pop up
+being triggered for a new
+Order
+2) Update statuses at
+Pick up orders:
+→ Included in this segment,
+--- page 11
+d g
+will be a list of pickup
+Orders, Which will be groupe
+displayed by delivery
+channel.
+→ The orders will be in
+descending order by duration
+Of order time, with orders
+that are longer than expected
+distinguished.
+→ In order for restaurants
+to change States of already
+inputted orders we
+identify the state conversions
+--- page 12
+Order → Order
+Reddy → Order
+preparing completed
+→ The restaurant must be able to
+identify the order state, Coptimally
+Visually) for every unique order
+→ It Orders being prepared, there will be
+An option to change to order
+ready
+→ It Order Ready, Option to change
+state to order completed. This
+will remove order from 'list of
+Orders
+→ can select multiple orders
+it all same stante and
+apply a conversion.
+--- page 13
+-
+5) Miscellaneous Settings and other
+information.
+Portal pages:
+→ these are the pages in which customers
+land een after scanning the QR
+code on the ETA display
+• 3 main Portal Pages
+A) Wait-list portal:
+→ This portal will be the main page
+where. customers join the
+wait list
+User flow:
+--- page 14
+17 User lands on the restaurant
+Waitlist landing page:
+components:
+- current wait time
+- Input box, regarding
+the customer's group size
+27 After selecting, size of group.
+- The wait time will show a predise
+Wait time base on the
+size of group.
+- A new input box asking for
+full name and phone number
+will be here
+3) After Inputting their details, an
+--- page 15
+💔 D. verification will be prompted
+47 Once confirmed, they will land
+on a page showing that their
+position is confirmed.
+- t
+→ They will be provided a
+Unique link, where they
+can make any changes to
+their position and
+view their position
+in the wait list
+--- page 16
+2) Food delivery Portal:
+→ This portal will be used to reciere
+Updates regarding a customers
+pick up order
+→ customers will land on this portal
+after scanning the QR code
+when ETA is displaying
+the pick up orders.
+- User flow:
+1) Customer scans Qr code, lands
+on the main page to search
+for their pickup order
+--- page 17
+27 They can then search arsing
+Nana, phone#or Order ID. They
+can add multiple orders it
+heccesary.
+31 Once the right order.es) is identified,
+the user can select the
+Order and Input their phone number
+*
+* 47 OTP verification???
+5) Confirmation of subscription
+to their order updates.
+--- page 18
+3) Eta setup Portal:
+- This portal will be used to land
+the staff that is setting up ETA.
+→ Purpose of this portal is to
+connect to the ETA unit through
+bluetooth and connect their
+Unit to their network
+User flow:
+1) Staff scans qr code, hands
+on the initial setup page
+27 Button to begin searching
+for unit. Prompt to request
+access to bluetooth
+--- page 19
+3) Once device found, the can
+move next to configuring
+the units wifi. They can
+select their network and
+input the password.
+47 After connected succestally,
+confirmation message and
+saying to fully setup
+Eta through their dashboard
+and begin with their
+credentials provided after
+checkout
+--- page 20
+Wait-list Control Centres.
+- The wait list control cente
+When an ETA unit is
+displaying the wait-time
+screen.
+- This centre will be used to
+control customers in a waitlist
+and upcoming reservation.
+- In order to automate the wait lists
+section at a restaurant, we will
+Use a 2d floor map where restaura­nts-can change States of each
+--- page 21
+table.
+-Components of Wait list control
+centre:
+17 2nd table floor map
+- Restaurants will set up the
+structure of their own table
+layout
+→ Restaurants can set the
+seating store at the table
+and assign the table a.
+#
+→ Restaurants have the option
+to set up different rooms
+for larger restaurants
+--- page 22
+→ Providing an option to edit
+the floor layout
+→ Restaurants will then use
+this layout to record change
+of the dine-in. This will
+be done by state conversion
+Grey Green Red Blue
+- ante → customer-5 Ordered → requested
+food but the
+Vacant seated pot serred Cheque
+→ Restaurants will change the
+state by simply taping the
+relevant table. Once the
+conversion is completed, there
+will be an undo button displayed
+--- page 23
+'for a certain period of 1- me or
+if another action is initiated
+1
+Since a state conversion
+is considered an extra
+task for a restaurant
+staff, keeping the process
+as simple and intuitive
+as possible is key
+→ Restaurants through another
+method apart from tapping the
+table, should be able to
+view more details of an
+Ongoing dine-in
+--- page 24
+→ wait time between
+States will be derived
+for providing info on
+dine in
+→ Which customer on
+table
+→ other related into after
+Restaurant optimizes
+..
+Eta
+27 Section showing upcoming
+customers:
+- This section of the dashboard
+will be resposinle for
+displaying customers in
+the wait list and any
+--- page 25
+reservations up comin.
+- Based on the States of the
+Ongoing occupied tables, we
+can suggest the restaurant
+tames appropriate to each
+customer. We can provide a
+range of a valiance -tables or
+provide a single table. This
+will be at the restaurants
+discretion.
+- The restaurant can sit customers
+On the wait list to suggested
+tahle.is), This will activate
+a state conversion from a
+grey tame to green.
+--- page 26
+3) Section showing seated
+customers
+→ This section will be used to
+display current seated customers
+at that period in time.
+→ Restaurants can sort by
+the state of a tame
+to view which tables correspond
+to that selected state
+→ Restaurants can search through
+the list by tame name or
+customer name. They can
+Also scroll through the list
+of seated customers
+--- page 27
+I
+→ On each Customere, Restaurants
+have an option to view
+more settings ewhich provide
+with Advanced options regard
+the customer e.g "No show"
+I

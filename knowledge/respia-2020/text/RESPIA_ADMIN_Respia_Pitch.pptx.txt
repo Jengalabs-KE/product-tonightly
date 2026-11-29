@@ -1,0 +1,199 @@
+--- slide1.xml
+Respia 
+
+--- slide2.xml
+Summary
+Big Opportunity: Inefficiency in Restaurant Industry still exists
+
+--- slide3.xml
+Problem
+Stress and Unfairness to Decide Restaurants as a Group 
+Reviews in other platforms are not helping customers’ best experience
+So much fake and solicited reviews in existing platforms which devalue the reviews
+Despite of its social aspects, no platform is integrating social networking elements in food related platform
+Lack of personalization of platform (e.g. Allergies)
+A platform which helps restaurants not only with transactions but with other articulated resources from the data the platform collects
+--- slide4.xml
+Problem
+Stress, Responsibility, &amp; Unfairness When Deciding Where to Eat as a Group
+Inefficient Way to Find Reviews.
+Fake and Solicited Reviews Devaluing Credibility for Reviews 
+Lack of Personalized Experiences (e.g. Allergies) &amp; Integration to Social Life
+
+--- slide5.xml
+Solution
+Onboarding Page
+We ask new users their allergy information, preferences of cuisines, and diet choices (Vegetarian, Vegan, Pescatolian, etc..) 
+We use the information collected to make personalized experience on our platform
+
+--- slide6.xml
+Solution
+Restaurant Feed
+Credibility buttons for restaurants who are willing to give us information to make users’ experience better. 
+Detailed filters including ones for person’s mood
+
+--- slide7.xml
+Solution
+Personal Feed
+Users can look at reviews of different restaurants on one feed according to their locations, followings, preferences of cuisines, past visits, and trending restaurants around them. 
+Users can look at restaurants by selecting moods such as “Good for Dates”
+Users can share live experience of  with dining with stories option
+--- slide8.xml
+Solution
+Group Page 
+Our group feature is a decision making process for users which takes inputs from users anonymously, collects votes for the suggestion, and calculates which restaurant is the place where everyone is happy about going.
+This would be solving the unnecessary stress and responsibility users have to go through when they eat out in a group
+--- slide9.xml
+Solution
+Group Page 
+Our group feature is a decision making process for users which takes inputs from users anonymously, collects votes for the suggestion, and calculates which restaurant is the place where everyone is happy about going
+With user friendly chat box, users can schedule their dining plans
+--- slide10.xml
+Product
+
+--- slide11.xml
+Business Model
+Advertisements- We promote restaurants as advertisements and show advertisements from food-related businesses
+Consultancy- We will use the data collected on our platform to offer consultancy to restaurants to make their businesses better 
+Solving expected inefficiency in the industry- We expect to find inefficiency in restaurant industry which we do not acknowledge now. Using our collected data, we would be solving these inefficiency to boost the industry. We are thinking of POS for restaurants fully integrated with app experience with Respia
+--- slide12.xml
+Business Model
+Advertisements: 
+We Promote Restaurants and Show Advertisements from Food-related Businesses
+Consultancy: 
+We Use the Data Collected on Our Platform to Offer Consultancy to Restaurants 
+--- slide13.xml
+Market Opportunity
+Projection of sale of Restaurant Industry by National Restaurant Association- $899 billion.
+$54.2 billion spent by restaurants for digital ads
+Yelp makes $200 million revenue from ads
+With our platform, ads are more efficient 
+$XXX in restaurant consulting market
+
+--- slide14.xml
+Market Opportunity
+
+
+
+
+
+
+        $899 
+Billion
+$54.2
+Billion
+Projection of Sales of Restaurant Industry in US in 2020.
+By National Restaurant Association
+$ Spent by Restaurants for Digital Ads
+Some data which shows value of Restaurant Consultancy market
+--- slide15.xml
+Competition
+{141F4289-91EB-45A9-92AD-A2FE005D9383}Food Related App
+Authenticity of Reviews
+Easiness to Find Useful Reviews
+Integration for Social Life
+Personalization of Users’ Experience
+Decision Making Feature
+Yelp
+X
+X
+X
+X
+X
+Zomato
+X
+X
+
+X
+X
+Foursquare
+X
+X
+O
+
+X
+TripAdvisor
+X
+
+X
+O
+
+Respia
+O
+O
+O
+O
+O
+
+
+
+
+--- slide16.xml
+Competition
+Credibility: High
+Credibility: Low
+Social Value: High 
+Social Value: Low 
+--- slide17.xml
+Competitive Advantages 
+Decision Making Feature 
+We keep track of credibility score of each user to eliminate fake and solicited reviews.
+Feedback Loop with Authentic Reviews (Users’ authentic Reviews make Restaurants care about reviews, then Restaurants have to compete with quality which makes users want to share their experience)
+Personalized pages for users’ interests
+We can help small restaurants to be heard by more people 
+
+--- slide18.xml
+User Benefits
+Decision Making feature to help them reach consensus as a group
+Authentic reviews
+They can make more informed decision
+
+
+
+--- slide19.xml
+Restaurant Benefits
+Aimed for capturing groups of customers 
+Feedback loop of reviews 
+More satisfied customers with customization 
+They should be able to concentrate on providing good services, not on getting more views on Instagram.
+
+--- slide20.xml
+Growth
+Marketing 
+Partnering with businesses which have unique values to users 
+Customer Service 
+Product Development 
+--- slide21.xml
+Future plans and effects of Respia
+Develop our own customizable POS, Booking Softwares, Advertisement Platforms to help restaurants thrive 
+Fair competition between restaurants based on actual experience in the restaurants, not how much online exposure they have earned, which leads to significant improvements in average quality of restaurants. 
+We can help Restaurateurs start new Restaurants using our database and platform.
+We can make an automatic dining calendar once we gather enough data.
+An ecosystem which curates transparent and accurate information from both ends to revolutionize food industry. 
+
+--- slide22.xml
+Traction(Hopefully)
+
+--- slide23.xml
+Financials 
+Development 
+Marketing 
+Hiring
+
+--- slide24.xml
+Roadmaps of Development 
+
+--- slide25.xml
+Team
+Yudai Yokoyama 
+Shivam Bansal 
+Nilay Shah 
+--- slide26.xml
+Funding
+
+--- slide27.xml
+Summary
+
+--- slide28.xml
+Appendix
+

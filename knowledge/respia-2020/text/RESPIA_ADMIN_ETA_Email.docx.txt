@@ -1,0 +1,22 @@
+
+Hello Mr/Ms 
+
+We are a startup of UW students trying to help the restaurant industry because we believe that restaurants are so important and valuable for society. 
+As a person who used to work in an Italian restaurant in Japan, I remember queue management was always a strenuous process. If a customer stops a worker, other members need to cover the operation while the worker is dealing with the customer. I also used to feel stressed to tell customers estimate wait-time from my experience and to see that their reactions were never the ones of satisfaction. 
+
+Considering the inefficiency in queue management I experienced and observed, we came up with ETA. 
+
+ETA manages queues in your restaurant effortlessly for both customers and restaurants while minimizing the processes, the cost, and inefficient communications between customers and staff.  
+
+
+With our product, your restaurant can do these: 
+	•	Without any person dedicated to explaining to customers about wait-time, ETA can manage your queue more efficiently than ever. 
+	•	Restaurant staff can utilize our customizable floor plan as a digital memo to record what is happening in the restaurant and other information such as reservations. This will help all members in the restaurant to have the same picture of what is happening by just looking at the floor map. 
+	•	Our AI uses these inputs to optimize the calculation of wait-time for customers, so staff does not need to worry about wait-time. 
+	•	The process of forming a queue is completely touchless for staff, customers, and the device. Also, ETA decreases physical contact among staff and customers outside of the actual dining experience. We believe that this complies with the new norms of society after the pandemic.  
+	•	Our system is apparent to customers that we are dealing with everyone fairly, which we believe is one of the most important aspects for customers while queuing.  
+
+This is a brief summary of how we want to help restaurants. If you are interested in hearing about ETA more, we can set up a zoom call to talk about ETA in detail. 
+We want to get your feedback on our product particularly if you feel the need for it. Also, if there are problems you currently have in queue management, please let us know so that we can try to accommodate as many inefficiencies as possible. 
+
+

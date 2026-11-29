@@ -1,0 +1,185 @@
+--- page 1
+- = Home v☹Aa
+☹i" ☹😐 emmn.ie
+--- page 2
+Wait-list Mode dashboard Ideas:
+Need to see:
+11 Information on tables:
+- need to see floor map with table identifier
+[can be table #I
+- need tables to show state of table
+(done by color of table)
+- For big restaurants, they can separate
+it down by rooms, or area names
+→ This will mean we will show
+options to view tables in
+different rooms, if categorised
+as so.
+- Size of table
+→ This will be ideally beset in
+the beginning when seting up floor
+plan
+→ if not, they can edit the layout
+--- page 3
+y y
+and add 1 charge the seating
+store of the table
+- Any faced items or category of food:
+→ will this be useful or too much
+extra task?
+→ will this give a more accurate
+wait time?
+→ is it worth the addition
+of server tasks if they
+already have table management?
+- Reservations:
+- This will be for restaurants who
+accent reservations.
+Channels of reservations:
+- 1) Online reservations
+21 Phone reservations
+3) Walk -in reservations
+--- page 4
+→ Main point is that a table will
+be held at a certain time
+, for a reservation
+1
+How will we get input and show on
+Dashboard?
+They can have a reservation list where
+they can addled it 1 delete reservations
+→ Adding a reservation-
+• Form to fill in'.
+• Name
+°#number
+° Table size
+• They can the input the table numbers
+or select one of the options we
+show, or say any
+→ Restaurants will now have a list
+--- page 5
+of reservations, which they can
+manage
+→ we can try integrate for online reservation
+→ Reservations will then show up
+in the main list of people waiting
+around that time (table should
+be araliable at specific time)
+→ Waiters will be using a list
+in wait list mode. Hence having
+a reservations tab is critical
+→ Waiters will see occupied tables,
+People in the wait list waiting
+for a table, people who reserved 'o
+11 on list if reservation
+is imminent (close
+to time of reservation)
+21 Show up in tab
+. of all reservations
+--- page 6
+Of all s
+31 we will allocate
+the table based
+on the restaurants
+input
+Servers Interaction with tables:
+- Servers will have a section f. hawing
+all the tables along with colors of the
+table, they can tap the table to
+change the state of the table corresponding
+to the customers part in the dine in
+progress.
+- If they have added their menu and other
+information (if they want to use it as more
+han QM ), when they go to change the state,
+--- page 7
+there should be an option to select
+items: Drinks, Appetizers → basically
+f menu
+- This pop up will vary with what information
+the restaurant provides us and
+How they want to use ETA
+✓
+L
+• Simple queue many#a Table-Managsolatiog
+→ tapping table
+→ tapping the table changes state
+changes state and brings up
+a popup
+- fields the} want to
+input based on
+data the o
+y Y provide
+--- page 8
+I
+° Discuss about
+this, could work
+Structure of Dashboard
+① My ETA → Home page
+• This will include:
+e) What mode is being displayed
+2) Technicals about -ETA and
+reboot button:
+31 Customise ETA appereance
+47 ETA schedule
+② My Restaurant:
+→ Page to input details of daily
+operation
+--- page 9
+• This will include:
+d) #of Statt
+21 #at staff in different job roles by
+category leg how many servers,
+or how many Chefs)
+→ Do we need identifier??
+37 Input menu if want to allocate
+orders to table
+41 Input any of yer restaurant date
+✓
+• there to think about this?
+51 Any details in operations that affect
+wait time
+--- page 10
+ETA Modes Dash Pages:
+① Wait-list mode:
+→ Primary structures:
+d) Tables view, this will take majority
+Of the screen.
+→ Floor map of restaurant
+→ can be separated into
+categories which can
+be switched between
+→ C Right side, center)
+→ Giving restaurant a option
+to separate by room or
+areas
+→ different tables on different
+States, which servers
+can click 'the table
+and change the state
+→ undo button at bottom
+peep up, once state
+--- page 11
+Cheng es.
+27 List of customers in queue
+and what tables are going
+to be assigned
+→ can separate by
+reservations
+• added through here as wet
+• reservation list!
+→ Upon clearing a table
+and the state going
+to grey, the next
+appropriate group for that
+table will appear highisted
+in the list.
+→ Can circle seated on the
+list or tap the grey table
+to change States
+--- page 12
+→ The name of the customer
+will then appear above
+the table
+→ think of anything else needed
+on this page

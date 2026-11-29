@@ -1,0 +1,37 @@
+	•	So we have already given you a good gist of our application
+	•	Explain group features, in the group created, can select occasion, with interactive occasion selections( dinner,lunch,breakfast or munchies). and then you start suggesting the restaurants and then number of res suggest is limited, once suggestion been made, voting can begin, once res decided will show open spaces for timing and people, if res doesn’t take reservations it can show estimate time rage e.g crowding .and distance
+	•	Explain the suggesting process
+	•	Explain the selection of restaurants' process including how it works with timing how the whole system will work. Users will have a suggestion period where they can suggest and once a person has suggested at least one restaurant, users in the group can decide on the suggestions.
+	•	Show screens from XD
+
+
+So we are curious, that as we work with you, what would be the process to finalize UI/UX
+
+	•	Our prototype gives an outlining of what we view this app as. There are obviously too many gaps which need to be filled. How we work on features not set in stone? Review, suggesting, etc. 
+	•	We need to figure out, where what goes and all that
+	•	To maximise user friendliness
+	•	What processes will we go through to make these decisions?
+	•	Do we do more discovery ?  Understanding vision and all.
+	•	Do we work on user research? 
+	•	How do we decide how the content is organized? 
+	•	Do we create a usable mockup?
+	•	How many hours do you guys distribute between different stages?
+	•	
+
+Discuss budget
+	•	5k is kind of a lot for us. Unless they are doing a huge amount of work. Lets see from the above questions. 
+	•	
+
+
+Process Followed
+
+	•	Start off with complete analysis of the project. 
+	•	Entire featureset. All functionality
+	•	Review competitors 
+	•	Complete flowchart analysis
+	•	Connecting dots between each screen
+	•	Wireframing activity - complete blueprint of screens. Structuring
+	•	Reports in weekly manner
+	•	Branding- logo, iconography, colors
+	•	
+

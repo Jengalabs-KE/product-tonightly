@@ -1,0 +1,39 @@
+ Project Goals and Business Solutions
+
+Project Goals:
+	•	Create a simple way for users to find restaurants
+	•	Based on preferred cuisine
+	•	Location
+	•	Etc
+	•	Let users share their experiences at restaurants with others
+	•	Help groups decide on restaurants
+	•	Making a clean platform for everything relating to eating out 
+	•	Integrating social networking app with eating out app
+	•	Let users know that their reviews matter more than they think 
+	•	SNS is “real” in many ways so credibility is really important
+	•	A platform where foodies’ voices actually matter
+	•	Stress-free dining out experience
+	•	Feedback Loop
+	•	Users’ non-fake Reviews(Users can easily see them) make Restaurants care about reviews, then Restaurants have to compete with quality which makes users want to share their experience
+	•	Trust to the platform, not the reliance on the feature(Users believe in our app)
+	•	A platform where users can be valued as one not the mass of voice with a certain vector
+	•	Feeds of contents which refine by themselves because writing good reviews would be actually benefiting users
+	•	Consultancy for restaurants based on customers’ inputs and trends which can help them strive 
+	•	A platform which aligns with users’ preferences and allergies (Personal)
+	•	Restaurants who put efforts in making the experience of users better would be rewarded by the credential mark which would mean a lot ( can also include Health and safety certification for COVID can be open-sourced)
+
+
+Problems we are trying to solve:
+	•	The stress to decide where to eat in a group 
+	•	The unfairness to decide where to eat in a group 
+	•	Fake and solicited reviews and the platform which allows them
+	•	A clean application for foodies to use. ( the applications right now in the market are not representative of that problem)
+	•	Hardship to look through other people’s reviews even 
+	•	Devaluation of reviews on some platforms
+	•	There is no platform which ties customers for restaurants
+	•	Making it easier for users to review and make it more interesting to review
+	•	Making reading reviews less boring by including social interaction
+	•	An ecosystem of foodies with flowing content generated from their interactions 
+	•	Restaurants rely on reviews but current platforms allow dirty competition
+	•	The competition where restaurants need to strive with their quality of food and service, not by the effort of hacking the system or only marketing
+	•	Awareness for allergies among platforms is lacking

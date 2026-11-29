@@ -1,0 +1,18 @@
+Our Visions:
+
+> Provide the best recommendation algorithm for food, by the use of personal data and several user data sources to personalize the recommendations and provide the user with a personally made decision.
+>Provide restaurants with data-driven consultancy. By the use of user data will be providing restaurants with user feedback and offer restaurants a way to improve on their customer satisfaction.
+An Example of monetization of consultancy and including restaurants in the community.
+>Customer feedback revolutionizing the restaurant industry
+
+
+>An Ecosystem curating transparent and accurate information from Restaurants and Customers while optimizing circulating values
+>A self-sustaining platform that helps users with decision making for food while growing from values created on it.
+
+
+Inefficiencies:
+
+	•	Inefficiency for decision making:
+	•	Users cannot easily decide where they want to eat, as an individual or in a group based on their ideal occasion ( how they want to spend their time & money )
+	•	Users cannot make informed decisions because they do not have access to organized information tailored to their purposes. 
+	•	The current system is lacking inputs to efficiently help with decision making.

@@ -1,0 +1,16 @@
+	•	Reviews should be personal to each user, this helps with obtaining information that is meaningful to you and helps with your intuition instead of glazing your intuition at the time.
+Reviews are not exposed to people sharing the same preference or interest to the reviewer.  This has to be done efficiently to provide meaningful reviews to the customers that actually make a difference to the user.
+Formation of micro-communities of foodies, in which each user in their “bubble” are related in terms of preferences or follower system. By allowing interactions of users in their bubble, also allows us to formulate more preference links based on each user’s activity and further interactions outside of their “bubble”. This can be done by identifying matching interactions from users in and outside of their bubble and applying preference constraints to produce meaningful information to each user in their bubble, 
+
+
+	•	A,B,C are all in one bubble of preferences. Another co-existing preference bubble of D, B exists. Hence a meaningful interaction can occur between A and D, despite not existing in the same preference bubble
+	•	A meaningful interaction can be an impression on D’s review by B. When A is seeking information that satisfies the preference constraint of the interaction between D and B, the interaction and display of information can be relayed to A through the use of B coexisting in A’s preference bubble.
+	•	This will provide personalization of information sought by each user, through the use of foodies they follow, people they eat out with, and their impressions of information they have gone through.
+	•	Example:
+	•	User A is looking for a place that is good for dates, User B left a positive impression on User D’s review on a restaurant related to good for dates in some way ( probably thought tags). Preference constraints of A match the preferences implied through information by D and interaction of B and D, Hence A will be able to see that User B and D recommend or left a positive impression of a certain restaurant when A is seeking information for good for dates.
+	•	Takes information that would not have significant meaning to a user, and citing the data through interactions to actually provide meaning to the user seeking it.
+
+	•	Creates value by:
+	•	Less wastage of time in process of seeking information
+	•	Provides the user with a decision backed by familiarity
+

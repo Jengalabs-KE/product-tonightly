@@ -1,0 +1,263 @@
+Respia
+INITIAL BUSINESS PLAN
+ 
+TODAY’S DATE
+ 
+TEAM MEMBER NAME 1
+TEAM MEMBER NAME 2
+TEAM MEMBER NAME 3
+TEAM MEMBER NAME N     	
+ 
+
+Executive summary
+Write a very short summary here explaining the purpose of this document and a bulleted list of the main points from the sections below, make sure to cover at least these these questions:
+●     WHY: this is an exciting opportunity
+●     WHAT: it is you are building/plan to build to address this opportunity
+●     HOW: you plan to turn this vision/idea into economic reality (incl people, money time)
+ 
+Section 1. Vision and Offering
+A) Our vision and mission. 
+Use this section to explain why you want to start this business in the first place?  A strong answer paints a clear understanding of what you would like to see changed in the world and your vision of a better future that you believe in/are motivated by (not just a vision of you making millions of dollars).  This vision should be believable, significant and relevant to today.  [Look at the “ABCs”, explained in the appendix - as a tool to help formulate this vision.]
+Respia started from the hard times we experienced while deciding where to eat as a group of very diverse friends. Everyone had a different background and preference for food and no one was confident and comfortable to take initiative in decision making. We came up with an idea to take suggestions of restaurants from everyone in the group anonymously, cast votes for each suggestion anonymously, and an app tells us which restaurant is most desirable for everyone in the group. 
+Thereafter, we found out that we all have a hard time deciding where to eat even if we are alone and deciding for ourselves. We attempted to figure out the problems in the process of deciding where to eat, that are preventing us from making better decisions quicker and easier. 
+We consider that the problems in decision-making for food is:
+	•	Lack of reliable data
+	•	If users cannot trust parts of the available information, they need to look for more information to trust their decisions. Other platforms have a lot of fake and solicited reviews from its structure of how restaurants can gather people from popularity. 
+	•	Feedbacks are not exposed in a way that they reach the viewers who share similar preferences, background, history, allergies, and other boundaries, which improves the significance of the feedback to recipients. 
+	•	Over 50% of the customers do not leave reviews to restaurants, which makes it hard to gather enough information to make a decision from normalized information. 
+	•	Users do not have easy access to the feedback which would be more impactful to them because of shared preferences, cultural background, allergies, diet choices, and expectations for food. 
+	•	Lack of reliable data brings down the confidence level of decisions because unnecessary doubts about the dataset emerge.
+	•	Information Overload
+	•	The problem is that when people want to know what they want to eat and go onto online platforms to look through restaurants, they are actually given too much information about restaurants such as cuisines and types of dishes before narrowing down the focus. 
+	•	By seeing a list of restaurants, users are forced to make a small decision for each restaurant to either ignore, come back later, or know more. 
+	•	Users are exposed to a lot of information that is not relatable to them, which overwhelms them. Users need to find reliable information from the enormous bank of information by going through a lot and find connections in people’s opinions. 
+	•	Lack of time
+	•	Users only look through the information about food online when they feel hungry. Because there is not enough engagement in other food platforms, people start their decision-making process with time constraints. 
+	•	Not enough follow-up (Introspection) to assess the effectiveness of decisions. 
+	•	No possible improvement in the decision-making process. 
+	•	There is no reason and incentive to leave feedback to restaurants for users. Users do not have an audience who shows appreciations to their expressions. Also, there are hurdles in introspection of past experience, which make the process of giving feedback stressful and tiring. 
+	•	Hurdles to try a new experience out of our comfort zone.
+	•	It is hard to try something new for people because they have built up the comfort zone of food which they trust that it gives a certain level of experience. 
+	•	The fear of regretting after the dining experience makes people unable to make changes.
+	•	There is no community of foodies a person can rely on to find good and new experience for him/her and a person wants to tell their dining experience to. 
+Tackling these problems, we found out that other platforms do not have engaging content. Users usually see the information that is targeted at everyone, not themselves. Also, they usually have no relatability in the given information because the exposure is not controlled. We realized that structuring a platform where users see personalized content which they can trust that the content matters to them will ease the problems a lot. To make such a platform, we decided to set everyone’s feedback to restaurants as the main content of our platform. 
+We want to create a platform where users can:
+	•	Make better decisions on food quicker and easier from less information given. 
+	•	Easily express themselves to the community, gain influence, and interact with each other as foodies.
+	•	Be a part of the whole process to improve the quality of dining experience in restaurants. 
+	•	Enjoy to know more about food and restaurants. 
+B) Our idea.
+Use this section to describe the offering or product you are developing. A strong answer articulates the urgent problem you are solving, the clear need you are addressing.  It also specifically explains your unique solution to this problem and why it is a worthwhile/better answer than those offered today.
+We concluded that we need these elements to solve the problems in decision-making:
+	•	Exposure to Organized & Relevant Information (Narrower but Impactful)
+	•	Improved Credibility of Information
+	•	Removal of Hurdles to Write Reviews & Incentive to Write Reviews
+	•	A Strong Community 
+	•	Function to Decide Where to Eat as a Group
+Having these in our mind, we made a prototype of an app with features accommodating these elements. 
+Exposure to Organized & Relevant Information
+	•	Personal Feed (Home Page)
+	•	On personal feed, we show reviews of restaurants trending nearby, reviews from people a user follows. 
+	•	Users can look through reviews from their friends and foodies they follow.
+	•	Users see reviews of restaurants near them
+	•	Users see popular reviews in their area
+	•	On top of users’ selection of content by following people, our algorithm finds reviews that are more likely to be impactful for each user from their preferences, allergies, interactions, and past experience to personalize the content. 
+	•	The Personal feed brings customers into natural exposure of many kinds of reviews, while we monitor fake users and reviews using our algorithms and credibility score. 
+	•	A section for users to get information based on their occasions, mood, and popularity. 
+	•	Provides restaurant name, basic information, and some popular reviews from users which summarizes good experience related to the theme. 
+	•	We are thinking of a way to create a similar experience of reading food magazines for users. 
+	•	Multiple reactions for reviews that are intuitive to users.
+	•	Quick reactions: Yummy!, Helpful
+	•	Quick short reactions(Directly to reviewers & only between mutual following): I want to go!, I’m happy that you went!, I like your writing!
+	•	Quick recommendations(Directly to reviewers & only between mutual following): If you like this place, then try A, B, or C!
+	•	Comment thread under each review which allows foodies to interact.
+	•	Users can follow the reviewer if they wish to put his/her content on their feed.
+	•	Users can react to someone’s review by saying “Thanks to you, I found this place nice” (Impression)
+	•	We provide a way for restaurants to express themselves on personal feed.
+	•	Restaurants can post changes in the hours, today’s specials, crowdedness of restaurants, and other basic information users want. (Free, Limited Daily)
+	•	Restaurants can post stories of their food such as how they get ingredients, stories around the ingredients, chef’s experiences, and things that provoke users’ interests and understanding of the dining experiences in restaurants. (Free, Limited Daily) (Blog)
+	•	 Restaurant Feed 
+	•	Intuitive filtering for recommending restaurants based on users’ moods. This filter asks questions to let the user discover what s/he is craving. 
+	•	Shows list of restaurants while taking consideration of users’ preferences, allergies, past experiences, in-app activities to avoid information overload.
+	•	General restaurant information such as price range, distance, and rating 
+	•	Provide a map view that enables users to research restaurants geographically. 
+	•	Users can save restaurants they liked by favoriting them. Thereafter, users can sort the favorites in their profile page based on their categories like they make their playlist for music. 
+	•	Restaurant Page
+	•	After a user clicks a restaurant card to see details, s/he can see more detailed information about restaurants such as memu and reviews. 
+	•	We will show each menu with pictures, possibly the pictures of dishes users tagged with.
+	•	When users see the review section, they first see a list of reviews which are from the people related to them with their connections and past activities. If users want to see reviews by everyone, they can click “public view” to see the list of all reviews. 
+	•	Onboarding Page
+	•	Takes users’ diet choices, preferences, allergies, and intolerances to personalize the information delivered to them. 
+We will use ML to analyze a lot of data from users’ activities to calculate the relevance of each information to each user to achieve the exposure to relevant information. 
+
+Improved Credibility of Information 
+	•	Less exposure to information which users need to assess the credibility. 
+	•	Users will select what they want to see and mainly see contents that are filtered through connections s/he has. 
+	•	Activity logs which we utilize to determine fake accounts. 
+	•	Since we value interactions among real foodies and allow a lot of interactions and activities on the app, we will have activity logs in the backend that show unnatural behaviors of fake accounts.  
+	•	Credibility Score is assigned to each account based on their activities on app and the amount of personal information filled. 
+
+Removal of Hurdles to Write Reviews & Incentive to Write Reviews
+	•	Users can make reviews by answering questions prepared by Respia.
+	•	A new way to write a review, 
+	•	A large number of customers for the average restaurant do not leave reviews (50%) 
+	•	We believe that this occurs due to no reason to review.  (Satisfaction transfer usually occurs at the tipping stage for the consumer)
+	•	A huge proportion of experiences are neither too bad nor too good. And most of the reviews we find fall in those categories. We want people to review even when their experience ranges from average to good. By capturing a larger sample set of feedback it allows us to provide more rounded information to the user and increase user satisfaction rates.
+	•	No current system allows users to instinctively review to express themselves by guiding their introspections and making reviewing simply effortless.
+	•	This method of reviewing is intuitive, engaging, and uses natural gestures to improve the flow of the review process. 
+	•	Users can write longer reviews with more capacity to be creative. 
+	•	Users can edit with text box and picture box. They can place these boxes wherever to make something like a blog. 
+	•	In both types of reviews, users can select tags which describe the dining experience well. 
+	•	Such as “Good for Dating”, users can select the decomposed elements in the dining experience. 
+	•	This gives us… SHIVAM
+	•	Users can tag specific dishes they had in their reviews. 
+	•	Users can tag people they went to the restaurant with. 
+	•	A variety of reactions available to make the experience on Respia more interactive and engaging.
+	•	This contributes to the feedback loop
+	•	Profit-sharing for each review
+	•	Once we have enough traction to generate sustainable revenue, we will allocate some percentages of our advertisement revenue to the budget of profit sharing. 
+	•	We will have different levels of profit sharing depending on each user’s credibility score, which puts people who joined early and contributed to the community in advantage.
+	•	Once a user leaves a review, s/he gets paid a small amount as a base compensation. From then, the more impression, reactions, and interactions, users get, the more compensation is awarded to users. 
+	•	This gives users incentives to write reviews and a sense of ownership in the community. 
+	•	“Local” badge for users who left reviews of their local restaurants.
+	•	Since active users have constant exposure to other people’s reviews, users can watch and learn how they should write reviews.
+	•	We can utilize personal feed to ease the learning curve to write reviews. 
+A Strong Community
+By definition, a community is a group of people who share something in common. For the people on Respia, it is their craving for good food or being a foodie. … expriences
+The community of people on Respia share the same goal that is to make good decisions on dining and share the experience to help other members, which makes the community strong. Main benefits of a strong community are: 1. Sense of Connection, 2. Inspiration, 3. Resources, 4. Support. With Respia, we can fully support delivering these benefits to each member of the community digitally on app. 
+The purpose of having a strong community is to enable each user to rely on when they cannot decide or find new experience. 
+	•	We aim to build a community of foodies who want to eat good and want other foodies to eat good as well. 
+	•	A sense of ownership in process (who has a voice and whose voice is heard?) 
+	•	A sense of ownership in outcome (who has influence over decisions and what results from the effort?)
+	•	A sense of ownership distribution (who is affected by the process and outcome?)
+	•	A community which foodies can rely on each other when they have hard-time deciding or to find new experiences for them.
+	•	Shared Emotional Connection
+	•	Leads to ecosystem (Feedback Loop)
+	•	Feedback Loop: 
+	•	Users are provided with organized exposure to relevant information, a simpler way to write reviews, and incentives to write reviews while we monitor fake and solicited content. Also, by clearly defining the audience and purpose with the existence of community, we aim to increase motivations of users to write feedback. 
+	•	Increased number and quality of reviews make restaurants care about reviews even more 
+	•	Since users want to use this app to express more shareable and memorable experiences to other foodies on Respia, the demand for better quality of dining experience increases.  
+	•	Respia will study the demand for better quality and provide restaurants consultancy to improve the quality of dining experiences in restaurants. 
+	•	With improved experiences in restaurants, users’ satisfactions go up and they will be more willing to write reviews. 
+Sense of Community
+Another thing we want to achieve about the community is a high sense of community of each member on Respia. Sense of community is when a member feels connected to a community that is interdependent. Sense of community consists with 4 elements which are 1. Membership, 2. Influence, 3. Reinforcement integration of fulfillment needs, 4. Shared emotional connection.
+	•	Sense of Community can increase each user’s feeling of responsibility in giving inputs.
+	•	We believe this would encourage improvements in users’ reviews
+	•	We provide a  way to make reviews for users who are not used to writing reviews. 
+Execution of Sense of Community 
+	•	Membership
+	•	Boundaries
+	•	To foodies
+	•	Who want to express themselves
+	•	Who want to make good decisions on dining. 
+	•	Emotional Safety
+	•	Foodies can discuss food passionately without worrying about being judged for the passion. 
+	•	Personal Investment
+	•	A lot of activities and interactions are available on Respia which increases the credibility score of each person. 
+	•	Respian Badges to people who exceed a certain level of credibility
+	•	The higher your credibility score is, the more you get paid from profit sharing. 
+	•	A common symbol system
+	•	“Respian” badge
+	•	“Local” badge
+	•	“Gold Star” badge
+	•	Influence
+	•	Opportunities for users to make a difference in the community
+	•	Amplifying the influence users have 
+	•	Magazine section in personal page (Featuring contribution)
+	•	Circulation of reviews from reactions on review
+	•	Integration & Fulfillment of Needs. 
+	•	Status of being a member
+	•	“Respian” badge
+	•	Competence
+	•	Allow enough customization in longer review to enable users to make creative content 
+	•	Users need to make a good content to get more compensations
+	•	Shared Values
+	•	The desire for good food
+	•	Express to help other foodies to find new experiences
+	•	Regular Contact among members
+	•	Personal Feed gives constant exposure to fellow member’s content. 
+	•	Restaurants post their stories. 
+	•	Meaningful Interactions 
+	•	Reactions which are intuitive for users to react to reviews. 
+	•	Shared History
+	•	Users mainly see information from the people who are friends to them, share preferences, or shared interests from past visits
+	•	Provoke Emotional Discussions
+	•	Since all reviews are foodies’ full of emotion, we expect to have a lot of discussions involving each user’s emotion and subjectivity. 
+Function to Decide Where to Eat as a Group
+	•	Decision-making feature which takes suggestions of restaurants to the group made by individuals anonymously, takes votes of each option from each person anonymously and gives back the fairest and desirable restaurant for everybody.
+	•	Function to help users in a group to not only decide where to eat but also plan an occasion and time that works for everyone. (Gamification of a strenuous activity)
+
+
+
+
+Section 2. Strategic Gap Analysis - Our Playing Field
+A) Supporting key trends.
+Use this section to explain why now is the right time to do this? Strong answers will show sufficient market momentum behind the business concept, supported by market trend/projection data, and/your your own customer research.  They will explain why it hasn’t been done already and what has changed/the catalyst to make it possible (e.g. new innovation or unique intellectual property)?
+
+B) Our Playing Field.
+Use this section to provide a market situation analysis.  Your answer to this situation analysis question comes in three parts, also known as the Three Cs:
+ 
+	•	Customers: Explain who your current/prospective customers are. What are their biggest priorities, issues and attitudes?  A strong answer will show that your offering is a “must have” rather than a “nice to have” for this target customer set.  It will also effectively argue that the market is large enough for your business to be successful even if you only capture a small share of it.  SUPPORTED BY SOME DATA/RESEARCH, NOT JUST A CLAIM YOU ARE MAKING.
+ 	Our customers are both restaurants and users. We will have to deliver values for both sides of our customers. The values we can deliver to restaurants are: 1. Repeating customers, 2. More raw data to improve the quality of dining experience, 3. With how our Personal Feed works, small restaurants have more chances to be heard by more foodies who do not need to care about the amount of reviews. We will deliver these values to users: 1. Users will receive more impactful information while avoiding information overload, 2. Users can make better decisions easier, effortless, and quicker, 3. From the feedback loop we create, users will be benefiting from improvements on the restaurants’ side, 4.Users can get paid for expressing their dining experiences, 4. Digital 3rd place for foodies to form communities. 
+	Our job as a company is to design, create, and maintain a platform which focuses on these core values we wanted to create in society. Customers can make good decisions on food, restaurants can have a fair ground to compete with quality of experience. Then both parties can belong to the community of foodies created on Respia and get benefits of the community. 
+	•	Competition: Outline who your current/potential competitors (defined as alternatives to your solution) are. What are their strengths, weaknesses, priorities and likely next moves? A strong answer shows real gaps/vulnerabilities to exploit and how, once your position is established, it can be defended. AGAIN, SUPPORTED BY SOME DATA/RESEARCH, NOT JUST A GUESS YOU ARE MAKING.
+ 	Our main competitors are: Yelp, Zomato, TripAdvisor, FourSquare
+We consider that traditional approach to connect restaurants and customers is to bring both sides on a platform and try to get a collective rating of a business from various customers to help customers make a decision. However, we envision going further with our approach. We want to create a digital platform where interpersonal level of word of mouth is practiced, which gives customers precise(narrower) exposure to more impactful information. With our approach, customers on Respia can choose two ways to be exposed to information they need, a public page and a more personalized feed. 
+From our research, we found these out about our competitions: 
+	•	No platform focuses solely on restaurants. 
+	•	None of the platforms provide universal profit sharing for people writing reviews even though they are the content creators on these kinds of platforms. 
+	•	Lack of activities by active users which give companies a hard time detecting fake users. 
+	•	Competitors do not efficiently help Users decide where to eat:
+	•	Have to already have pre-existing idea of what user wants to eat and what the occasion is (Information Overload) 
+	•	Once a User finds an interesting place, they have to look through several reviews that may or may not help you with making a decision 
+	•	Lack of meaningful information causes the user to have doubts about the restaurant or see it as taking a risk and hoping for the best. 
+	•	Competitors do not accommodate for people who see reviewing as a strenuous process however still want to make an impact in their foodie community. We do this through the use of our Quick Review feature. 
+	•	Competitors do not provide a solution for groups, to help decide the:
+	•	Occasion ( if not a fixed Occasion e.g Birthday
+	•	Time ( A time that works for everybody)
+	•	Restaurant ( Optimum choice for the group as a whole, everyone has the right to have a choice) 
+
+	•	Competencies: Assess your own strengths, weaknesses/vulnerabilities.  How will you exploit and compensate for these? How do they compare to the above two Cs?  You need to answer “Why us?” and also make clear the implications for investments needed to strengthen that answer over time. BE HONEST HERE.
+ 	Personalization of content makes each Respia account unique.
+[The ABCs are a useful tool for the above.  So is SWOT analysis. Again, see appendix below for explanation.]
+ 
+C) Our Play.
+In this section you need to explain the strategy you will deploy to project your company into the market, the position you plan to occupy and your path to gaining it. The situation analysis above should directly guide you to this main bet you need to make. A strong answer here should be short, memorable, repeatable and identify and address the key risk factors.
+In the beginning, we will do marketing featuring our group decision making feature. This is because Respia’s core experience in early phase is the group decision making. We will prepare a way for people who do not have Respia to be able to use the group decision making process through the web to spread awareness faster. 
+After we get some user base and contents (reviews), we would try to bring people who have recognition on other platforms on our app communicating the profit share structure in the future. Also, if we have budget to do so, we would hire celebrities or famous people in the foodie community as ambassadors to make  the content more engaging and interesting. In this process, we would make a marketing campaign to address the message “Share your wow moments” and   
+D) Our Positioning.
+In this section you need to decide and articulate your product’s/offering’s positioning. Positioning is the core argument you will use to persuade customers, guiding your pitch, your marketing, and all your external messages. A strong answer makes clear the category you are in, the audience you are targeting, and how your solution to their problem is better/different than the alternatives. [The XYZs, explained in the appendix - are a simple tool to help formulate this positioning.] 
+Section 3. Financial/Resource Fundamentals - Our Plan
+A) Our Business Model.
+Use this section to explain how you plan to make money. What are the basic economics of your business? A clear business model addresses the pricing and terms of your offering (e.g. premium vs. discount; subscription vs. service vs. one-time sales), as well as the expense structure of your business (e.g. gross margins, cost per sale, overhead).  Ideally it also provides visibility into the future, is believable and even has initial proof that it works. 
+ 
+B) Our Go-to-Market Approach.
+Here you need to explain - once you have determined that you have a viable offering - how you will create demand for it and convert that into actual sales?  A strong go-to-market plan addresses how to make your audience aware of your product (and how you segment them so as to target your efforts most effectively), how to persuade them to part with their money, and through which distribution channels to make it available and fulfill the demand you have created.  A good answer is realistic, efficient, data driven and is mapped out over time - from first sale to early foothold to scale..
+ 
+C) Our Team.
+Here you need to tell the audience who your team is, why are they right for this job, and also who is missing that you will need to recruit. Your team’s backgrounds should credibly demonstrate attitudes, skills, experience and other attributes that meet the unique demands of your business.  Extra credit goes to those with a history of success, a track-record of milestones met and promises kept, and even some star power.
+
+D) Our Financial Plan.
+This final section is what the rest has been building up to - asking for money and justifying what you are asking for. Building a business takes resources.  Resources take money.  A good financial plan explains where and how you will acquire this money (i.e. sources - investors, lenders, revenue) and when/how you will spend it over time (i.e. uses - investments, capital, expenses). It states its assumptions clearly, is supported by evidence (actual or from other comparable companies/outside analysis).  As the heart of your case for raising money, it must also articulate the “exit strategy” or ultimate path for realizing a strong return on investment. 
+ 
+A GOOD ANSWER ALSO BREAKS YOUR PLAN INTO PHASES WITH MONEY SPENT AND GOALS ACHIEVED AT EACH PHASE
+
+Appendix - Useful conceptual tools* for completing this template
+Below are a few simple, easy to remember guides to help organize your thinking across several dimensions.
+The ABCs
+One of the most general purpose mnemonic devices to kick off an argument, and to do a gap analysis.  It starts with A) acknowledging a situation that everyone can agree on, then B) envisions a desired future your target can easily relate to, and finally, C) calls for the action needed to bridge the gap between the two. 
+This simple format provides a foundation for requests and responses ranging from raising money to dealing with your children.  It can also be formulated in “Yes, But, So” statements such as: “Yes, the weather is horrible in Seattle in February.  But, wouldn’t it be nice to have some sun.  So, let’s go to Hawaii.” or “Yes, I know homework sucks.  But, it would be great to pass this class.  So, I will ask for help.” or more relevantly “Yes, there are existing solutions.  But, wouldn’t it be great if they were not so complex and expensive.  So, we decided to build a better one.”
+Yes, I can decide where to eat from knowing about and searching for restaurants online. 
+But wouldn’t it be better if you can make a better decision faster and get paid for giving feedback to restaurants?
+So, we decided to build a platform that guides you through the decision-making process valuing feedback by users.
+
+Yes, we can just use reviews as a source of information to make decisions, 
+But wouldn’t it be interesting content if you could see reviews from your family, friends, people you know as foodies, or celebrities?
+So, we decided to build a platform where foodies can express themselves, gain influence, and interact using their reviews as the main content. 
+
+S.W.O.T.
+SWOT stands for “Strengths, Weaknesses, Opportunities, Threats” and is a simple way to organize your analysis of either competitors or your own competencies.  S and W are assessments of the current situation.  O and T are forward looking - what are the biggest opportunities a competitor leaves open and threats it might pose.  Looking at yourself, answer these in reverse - how are you threatening and what are you leaving open.  Here too, ABC/gap analysis on each is useful.
+XYZs
+All the slick videos, modern websites and social media campaigns are just a bunch of tactics unless they are backed by a very clear, compelling argument, i.e. positioning statement.  The XYZs are a simple formula for coming up with such a statement. Strong positioning reads “We are the only X that solves Y in Z unique way.” Where X= the category your offering is in, Y= the target customer problem you are addressing and Z = your differentiation relative to other offerings. Your answer to each element is an important decision, as you cannot be all things to all people.
+ 
+* Further details can be found in The Marketing Playbook: Five Battle-Tested Plays for Capturing and Keeping the Lead in Any Market. https://www.amazon.com/dp/B001QIGZE0/ref=dp-kindle-redirect?_encoding=UTF8&btkr=1

@@ -1,0 +1,177 @@
+Intro
+
+What is queue management and why it is important
+
+Queue management is a system to control the flow of customers in the queues, to reduce the customer waiting time and perceived waiting time, and to let customers start their experience in a good mood. 
+We believe that an efficient queue management system is important from these perspectives: 1. Safety, 2. Operational, 3. Monetary.
+From a safety perspective, inefficient queue management leads to unnecessary crowding in businesses, increasing unnecessary contacts between customers. This is a bad practice especially during COVID-19 pandemic. 
+From an operational perspective, having inefficient queue management system forces staff to manage the queue manually, this decreases productivity.
+From a monetary perspective, according to Bluedot, 77% of customers surveyed answered that they leave after they see a long line in front of restaurants. If customers leave the queue or get demotivated to even join a queue, that is a loss in possible profits to restaurants. Also, according to David Meister, former professor at Harvard Business School, claimed in his article about psychology of waiting lines that there is a halo-effect of poor queue management and improving these early stages can have the largest payback to improved perceived quality of services. We believe that providing a safe and efficient queue management solution for restaurants creates huge values in the society especially after pandemic. since food is primitive. 
+
+Vision
+
+We envision queue management in restaurants to be automated with one line of channel to know about and join a queue. Restaurants do not need to deal with making up estimates of wait-time and putting basic information about customers face to face. Customers do not have to wait in pre-process, and they do not need to be physically in restaurants since the queue is managed digitally. Restaurants can concentrate on accommodating customers on the tables, customers do not need to wait for anyone and anything to join a queue and can make decisions at their own pace, and ETA will make sure the process is fair to all and effortless. Our mission as a company is to keep improving ETA to be loved by restaurants and customers for many years. 
+
+
+Problems we are solving for restaurants
+
+Restaurants cannot give accurate wait-time. Conventional queue management systems can only handle one customer at a time to sustain fairness to all. Unnecessary crowding due to poor queue management. Demand for safety in restaurants is not met (Hard to meet the requirements since it is hospitality). Drop in productivity. 
+
+How does that affect customers? (Best case scenario, )
+
+Perceived wait-time can be reduced by many ways according to David Meister. There are actual wait-time and perceived wait-time. To reduce the actual wait-time, it is important to avoid drop in productivity for servers during busy times to do hospitality that only servers can do. To reduce perceived wait-time, it is important to know that 1. Preprocess waits are perceived as longer than in-process waits, 2. Anxiety makes waits seem longer, 3. Uncertain waits are longer than known, finite waits, 4. Unfair waits are longer than equitable waits. Hence, the problems we are solving on the customer's side are: 1. Pre-process wait, 2. Customers cannot make decisions at their own pace(imme know time and imme deci), 3. Crowding from poor queue management system, 4. Customers need to wait in restaurants physically without a line of digital communication. The first problem occurs because a server or a kiosk can only handle one customer at a time causing time lags in between customers. The second problem occurs because customers cannot know the current wait-time easily upon entering the restaurants. Also, customers have pressure from other customers in pre-process to make decisions instantly after stopping servers and know about wait-time that might need some time to discuss with your group or your schedule. For the third problem, servers manually organizing queues causes crowding because of the time lag and the need for customers to wait physically in restaurants. Lastly, even though customers should be able to wait wherever they want to until it is their turn, they have to wait in restaurants to be able to servers’ calls even though the wait-time is uncertain. Customers do not know if the wait-time is true but forced to wait in blind physically in the restaurants. 
+
+
+ETA
+
+
+Positioning, competency 
+
+Comp ana, SWOT
+
+B Model, Unit economics
+
+Cost of dev 
+
+Market 
+
+Team 
+
+Ask & Roadmap 
+
+
+Into 
+
+Vision, best case scenario 
+
+Problems in res
+
+Prob in cus
+
+ETA
+
+Benefits
+
+Competition
+
+CAP 
+Business model
+
+Our team
+Ask & Roadmap 
+
+Outsource the “hate” on us instead of servers
+Smooth onboarding, easy steps, transparency, reassurance 
+
+Anxiety to have more than one way of communicaiton 
+
+
+
+With ETA, customers can benefit from these points: 1. Customers do not need to wait for other people to start the process of queueing, 2. Customers can know about current time immediately and make decisions at their pace, 3. Completely touch-free process, and it reduces face-to-face communication before they decide to dine in a restaurant, 4. Since ETA reduces crowding, customers can make decisions without being overwhelmed by the crowd, 5. Customers do not need to physically wait in restaurants because they can know the status wherever they are. For the first benefit, customers will know that they are treated fairly because there is only one channel to join the queue for everyone in a restaurant and they can see the changes in status of the queue, remaining time to wait, information about the channels people in front used such as phone calls and reservations. Second benefit is about removal of wait-time in the pre-process of joining a queue. The third benefit complies with the new norms in the society after pandemic, that people tend to avoid face-to-face conversations and expect disinfection of surfaces and hygiene. CDC recommends disinfection of surfaces worrying about transmission, and since ETA does not require anyone to touch a screen in entrance, customers do not need to deal with public surfaces hoping that restaurants do disinfection. Lastly, since ETA reduces the uncontrolled crowd of customers in queues, customers can start the process of queueing quicker with least confusion.  
+
+For the initial stage, we would directly visit restaurants on the ave, U Village, Northgate, Capitol Hill, and Downtown to negotiate for free-trial. From the data and various implementations taken during the free-trial, we can learn how to automate the sales process and improve ETA even more. We will keep improving ETA while concentrating in the area we can directly go to, and we can move onto spreading this product to other big cities.
+
+
+
+ETA can be used by multiple customers at a time while keeping fairness to all since it is a clear and obvious delivery of information and a means to achieve a task. This decreases the crowd in the entrance of restaurants because people would not need to wait in the pre-process of queueing and physically wait in restaurants the whole time because they can check their status in the queue digitally. 
+
+
+
+First, after a server guides customers to a table, a restaurant staff can tap the table and change the state of the table to Green. Once a customer orders food, servers can tap the Green table and add orders to the table and it turns the color to red. In this process, if restaurants give full menu information, servers can add specific menu but if they do not, servers can just select what the customers ordered from categories such as drink, appetizer, main, and dessert. Once orders are delivered to customers, servers can tap the Red state table they served orders to, and sort which ones are delivered by tapping specific orders or categories. When all orders are delivered, the state goes to blue. Once customers finish payment and servers finish bassing the table, servers can tap the table and change the state to Grey.
+
+
+
+Restaurants don't need to worry about managing queues manually, 
+
+Also, since customers dining on table would not see servers unable to serve you because a passing by customers talk to them.
+Also, since passing by customers would not interrupt servers’ jobs, diners on table would not hear servers say “Let me come back to you after I deal with the customers in the entrance.” This will add values to servers because they will be exclusive to customers on tables.
+
+
+
+
+
+
+
+
+
+
+Lastly, since ETA reduces the uncontrolled crowd of customers in queues, customers can start the process of queueing quicker with least confusion.  
+
+
+ETA has a narrow focus but does its job well. By keeping things simple, we are able to keep the costs down and provide an affordable solution for the restaurants.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Marketing cost- FB, Average CPC $3.33, Conversion rate for B2B 10%
+
+2700 restaurants in Seattle.
+
+If we aim at getting 200 restaurants, we would most likely need 3000 clicks.
+
+3000 x 3.33 = $ 9990 as FB marketing budget
+
+9990/200= $ 49.95 - Customer Acquisition Cost per customer
+
+Minimum LTV of a customer for ETA 
+
+$50 (monthly price of basic plan) x 12 months x 5 years (Our estimate of lifetime of ETA) - $150 (Free-trial)= $2850
+
+
+
+
+
+Customers can clearly know that they are in the queue and check… Expectation for the process.
+
+Anxiety coming from multiple channels to join a queue is gone with ETA (Is the other way faster? Is it REALLY FCFS???) Having one channel will eliminate the doubts that the other ways such as talking to a server might be better than writing names in the list. Least confusion
+
+With unlimited plan, ETA can send out unlimited notifications about delay in the projected wait-line
+
+When users go back on the webpage, they can see their remaining wait-time to show the progress in waiting. 
+
+David Meister, who was a professor at Harvard Business School, has written an article about the psychology of waiting lines and he listed reasons that affect people’s perceptions about wait-lines. He says that: 1. Preprocess waits are perceived as longer than in-process waits, 2. Anxiety makes waits seem longer, 3. Uncertain waits are longer than known, finite waits, 4. Unfair waits are longer than equitable waits.  
+
+CDC guidance which requires cleaning of surfaces. Even though it might not be the dominant way of transmission, it is an important one. It reduces the need for cleaning the surface and expectations of disinfection is only for the tables. 
+
+The first problem occurs because a server or a kiosk can only handle one customer at a time causing time lags in between customers. The second problem occurs because customers cannot know the current wait-time easily upon entering the restaurants. Also, customers have pressure from other customers in pre-process to make decisions instantly after stopping servers and know about wait-time that might need some time to discuss with your group or your schedule. For the third problem, servers manually organizing queues causes crowding because of the time lag and the need for customers to wait physically in restaurants. Lastly, even though customers should be able to wait wherever they want to until it is their turn, they have to wait in restaurants to be able to servers’ calls even though the wait-time is uncertain. Customers do not know if the wait-time is true but forced to wait in blind physically in the restaurants. 
+

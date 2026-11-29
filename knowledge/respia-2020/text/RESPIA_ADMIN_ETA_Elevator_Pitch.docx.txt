@@ -1,0 +1,43 @@
+Intro
+Hello. I am Yudai Yokoyama, here to present a future essential product for the restaurant industry.
+From my experience of being a customer and a server in restaurants, I found the process of queue management really inefficient
+The main problems in queue management in restaurants are: 
+Inaccurate wait-time, 
+Inefficient communication between restaurant staff and customers, 
+& unnecessary stress, time, and physical contact in the process.
+We came up with an idea to solve the problems, and we named it ETA.
+ETA consists of a screen at the front of the restaurant, which displays the approximate wait time on the left, and a qr code on the right. The customers can see the wait-time and signup into the queue using their phones by scanning the qr-code. Meanwhile, the restaurant can manage the queue from our Android or iOS app. 
+The big differences from our competitors are:
+	•	ETA can be used by multiple customers at a time while sustaining fairness to all customers.
+	•	ETA is completely touch-free for customers and restaurant staff. Also, since ETA does not require anyone to operate a kiosk, ETA reduces unnecessary physical contact and interaction in restaurants. 
+	•	Customers do not need to wait for anyone and anything to decide if they want to join the queue. 
+If you are interested in learning more about our idea, we are more than happy to discuss! My contact is [email removed], please feel free to contact me! 
+
+
+
+
+
+
+
+
+
+Hello, Yudai, future essential product
+
+From my exp of server, queue mgmt inefficient, 
+
+Main problems are
+	•	Inaccurate wait-time
+	•	Inefficient communication
+	•	Unncessary time, stress, and interactions in the process
+
+Our idea to solve, we named it ETA
+
+Big differences
+	•	Multiple customers at a time while fair
+	•	ETA is touchless , no one to operate a kiosk, complies with new norms
+	•	No waste of possibilities of smart devices
+	•	Customers do not wait to be in queue 
+
+Thank you
+
+

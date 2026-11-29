@@ -1,0 +1,216 @@
+--- page 1
+Different Icon to
+represent what mood
+you are in, instead
+Of filter Icon
+✓
+--- page 2
+Remove this portion and
+use only filter by
+price range
+- cap't sort price as
+its subjective
+✓
+--- page 3
+• Next to each place:
+° 2km-person walking
+a 5 1cm-person biking
+° 10 and 20 1cm a car
+✓
+--- page 4
+After a few cards add a
+break, allowing for
+a Recommended for you
+portion.
+✓
+--- page 5
+We could use a format
+like this to add a
+portion for my favorites
+displaying users
+saved spots.
+✓
+--- page 6
+✓
+- we should use this format of
+selecting time and time range
+as it is consisent with the
+groups and reserve table within
+restaurant page
+--- page 7
+Adding People to Group When creating group:
+• when adding people to the group:
+• To be made more Modern , looks old fashion
+In this area there could
+. be round user profiles
+Of people selected
+similar to Messenger
+when creating a
+group
+✓
+• This will include members ate
+added from recent's egg
+and contacts are
+• Need to Discuss it will to
+appear on contacts screen at
+Ig­or main screen e-
+--- page 8
+Add third option called
+Instant group via key code
+• This will open a page
+where a code will
+be displayed and
+people who are together
+can type in the key code
+to join the group
+- This will mean there
+will hare to be a
+join group button in
+the group page for
+users to type in the
+keg code to join
+group
+--- page 9
+In this white empty space
+there can be information
+placed for New groups
+and Inactive.
+. -This information can
+include:
+- Visualiser Showing
+group members
+- Group creater ✓
+(organizer)
+Insted of "what say" - Group Into:
+put "what do you say" -can show date
+created
+- It inactive group
+shows last active
+details
+--- page 10
+This Icon can be
+replaced with an
+Icon of larger size ✓
+with a table, 2
+Chairs and a light
+bulb floating above
+the table
+as
+something like this
+--- page 11
+• -Use Tabular Structure
+• This whole page will be
+redesigned:
+/ o Restaurant name, rating, price
+1 Distance, maybe one
+important tag-lie cuisine)
+• This will be One big
+. Card displaying
+restaurants photo.
+User can tap
+to view through
+photos.
+GED . Users to uprote or left: up vote
+LeT down rote will
+- Right down vote
+- swipe left or
+right. This will . a heart
+move the card or cross
+in that direction will appea
+① . Displaying photo asswipaesaffios
+us@r is on
+initiates
+This portion will be swipable
+upwards and will be a
+dynamic restaurant page.
+Where when users swipe
+up can get to know
+More details, like place on
+Map, Menu, tags and summarised
+restaurant details, users can swipe it down to
+remove it
+--- page 12
+I
+1 In one place on this
+restaurant card, there
+. Should be help
+button which will
+show left to heart
+Off or right to cross
+2- using illustrations
+re-
+✓ . can show reddit link
+to something similar,
+it still need more
+detail
+• Hence One caret per page
+representing One suggestion
+--- page 13
+once user goes through
+suggested restaurant,
+it all users or Backend
+has finalised option
+show this
+- also have another
+One, where once user
+can have page for completes voting but
+a walk in restaurant restaurant not decided
+saying its a walk-in saying waiting for
+Chosen meet there group decision. will
+and giving estimated let you know with
+crowds-ness as Weil as "lustration aswell
+time to meet there hased from
+into gathered grom time process
+--- page 14
+Because users cant
+have unlimeted number
+of suggestion have to
+- Show number of
+suggestions, sent
+to active group by
+user
+• For now lets make it:
+- for G Pax-3 surg
+- for 12 Pan-Li say
+• Have to figure out
+distribution of
+suggestions based
+On number of
+pax
+--- page 15
+This is the bettor
+than the bottom
+one
+--- page 16
+New Feature : Qr code menu with
+Ordering !
+- This feature will include camera
+access to scan a Qr code propierty
+to each restaurant.
+° Once the Qr code is scanned, It will
+open the restaurants menu, however
+Users will be able to order items,
+view their cart and add notes to
+each item.
+• This will work well in examples of
+walk in restaurants and is covid
+friendly
+. Users can pay through apple pay
+or input their credit card details
+to pay for it, their name will have to
+be collected for the order purposes.
+--- page 17
+• This Qr code can be
+scanned with the
+camera app which
+open the menu
+and ordering.
+• there should-also
+be a way to tip
+the server, this
+will be on
+check out
+a 1040 of bill
+- I Saco of bill
+- 20 'lo of bill
+- custom amount

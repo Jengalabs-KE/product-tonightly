@@ -1,0 +1,159 @@
+--- page 1
+Slide 3: Decision Making Inefficiencies
+1) Higher credibility:
+- More impactful information
+- feel like you can put your Money On
+What our community says
+2) High confidence in decisions:
+- The more confident you are about a
+decision, the better the outcome Of
+your dine in experience
+3) Appropriate amount of information:
+- Just the right amount of information
+to make your decision.
+Too little → Not enough options
+Too much → can't pick
+--- page 2
+> an p
+- The point of eating out is to spend
+time with your group or loved
+ones?
+• Decision Making for a restaurant
+should be a process thats guided
+with meaningful information sources
+and impactful queries to reciere
+An Optimum Outcome On
+• what we are trying to achieve
+4) Whole Rounded Information:
+- More Whole Rounded information, the
+more better off you are to gauge
+your decision towards your best outcome
+which is going to a restaurant and having
+a great experience.
+--- page 3
+- capturing more reviews and interactions
+relating to restaurant experiences
+allows better quality of info
+- Trust into more!
+5) Having a quick method to establish Users
+thought process:
+- Users can benefit from having us help
+them figure out their cravings for
+the dine-in
+- You cant get an optimum decision,
+if the endogenous preferences (variables
+decided in a model) are not identified
+prior to the decision making process
+* e.g Mood, Craving, Ambience
+→ Ranges of consumer restaurant
+experiences.
+--- page 4
+6) Avoiding a Situation With No choices in
+your mind:
+→ This shouldn't be happening, if there is
+a flaw of meaningful information that
+can help with this situation
+→ Being able to find your cravings
+is an essential part of this
+→
+Being exposed to relevant information
+and having a community that appreciates
+and revolves around meaningful dining
+experiences, ensures that there is
+always information to help find your
+options)
+✓
+'Big difference than showing options
+--- page 5
+→ expressive filtering plays a large
+role in this as well • filtering that
+allows user to explore the community
+around them. and express their preferences
+in a way thats engadging and doesn't
+pertain stress to the user.
+- Gathering as much information about a
+Users occassion through an engaging
+filtering process allows for better
+decision Making.
+--- page 6
+Slide 4: Our Approach:
+1) Exposure to Organised and Relevant
+Information:
+- Bringing Users into light of content that
+will be meaningful, to Users, this
+will be done by:
+a) Personal Feed:
+- Display content that will be personal
+to the User and make an impact
+- Users can see content ranging from:
+a) People they follow
+b) Interactions on the application
+C) Updates of favorited restaurants
+e) Information that we deem
+relevant to the user at point
+in time
+--- page 7
+- On personal feed, there is a section
+to gather information based on
+their mood, occasion and other
+trending categories
+[. Part solution for quick method
+to establish thought process
+of User and User not having
+an option
+• User clicks on an Occasion
+such as "Good for dates",
+This will bring up information
+on restaurants that are Good
+for dates, evaluated by each
+Users preference constraints:
+1) Actual preferences and allerg
+2) Interactions on App
+3) Location of User
+4) Restaurants trending for tha-
+Occassion or categories.
+--- page 8
+- Several Reactions based on Users
+relationship to that information
+→ Reactions on Non related Users:
+• Helpful; yummy.... etc
+↳ Reactions which promote the
+Values of our community
+→ Reactions between Mutually
+related Users
+• I want to go!, Im happy you went
+etc
+→ Quick Recommendations between
+Mutual Users.
+° Use of Impressions to Self Cleanse
+Our community and provide a feeling
+of membership of our community to
+Users. In the end, Users need to
+know they are making an impact
+by reviewing.
+--- page 9
+° Since this page is targeted to help the User
+gather information efficiently, we will
+be heavily applying parameters on the
+information a user Seeks, This will
+ensure narrower but more impactful information,
+and places the User in a position of
+having confidence in his decisions
+£ confidence achieved by using interpersonal
+information Sources, Quantitative information
+sources and having User preferences
+satisfied. This will all be potraged intuitively
+to the User.
+--- page 10
+2) Improved Credibility of information
+--- page 11
+Baisness Model:
+Monthly charge ~ so Imonth:
+~ 4 Sms per Succestal dine-in @O-005 Isms
+t
+$ 0.002
+~ Average of 1000 completed dine ins
+$20
+~ $30 - Gross profit from monthly costs
+- We intend to have different cost structures
+for different activity levels of restaurants

@@ -1,0 +1,81 @@
+--- slide1.xml
+Respia
+Utopia for Foodies
+--- slide2.xml
+
+
+
+--- slide3.xml
+Our Aims
+People can Make Well-Informed Decisions Easier. 
+Creation of Communities of Foodies with Pride in Their Voices. (CaaS)
+Personalized and Organized Exposure to Information Which Decreases the Time &amp; Stress for Customers to Realize Their Cravings and Places to Fulfill Them.
+Encourage Improvements in Quality of Experiences in Restaurants by Increasing the Demand for Shareable Experiences. 
+
+--- slide4.xml
+Why People Want This?
+People love to eat out so they do not want to go to a bad restaurant.
+Everyone is a foodie and food critique.
+Digital Third Place for Foodies
+
+
+--- slide5.xml
+Why Other Apps Are Not Meeting the Demand 
+
+
+
+--- slide6.xml
+Inefficiencies before the Vision 
+People do not have enough exposure to reviews of restaurants. 
+SOLUTION
+Create a feed which shows relevant reviews to a person. 
+Prepare pages which show popular reviews and help with decision making.
+
+
+
+
+
+--- slide7.xml
+Inefficiencies before the Vision
+Lack of personalized contents in their existing apps.
+SOLUTION
+Ask for allergy, food preference, and dieting preference upfront to make the feed personalized. 
+Users start to select what they want to see on their feed.
+Interaction with fellow foodies through reviews, as well as in the process of finding optimum restaurant (??)
+
+ 
+
+--- slide8.xml
+Inefficiencies before the Vision
+No easy and fair way to decide where to eat as a group.
+SOLUTION
+A decision making feature which takes users’ inputs anonymously to decide which restaurant works the best for everyone.
+
+--- slide9.xml
+Inefficiencies before the Vision
+Credibility and Value of reviews are harmed by fake and solicited reviews.
+SOLUTION 
+Algorithm? Interactions between users?
+Credibility score for each user 
+Advocate the monetization possibility to encourage verifications from the beginning. 
+--- slide10.xml
+Synergies? (Best Case Scenario)
+
+--- slide11.xml
+Competitors 
+
+--- slide12.xml
+Competitive Advantages 
+
+--- slide13.xml
+Market Size &amp; Analysis 
+
+--- slide14.xml
+Costs (Roadmap)
+
+--- slide15.xml
+Problem
+No Fair Way to Decide Where to Eat in a Group
+No Efficient Exposure to Reviews for Users
+
+No Platform Fixed Fake and Solicited Reviews 

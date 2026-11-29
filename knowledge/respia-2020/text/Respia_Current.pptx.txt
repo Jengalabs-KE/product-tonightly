@@ -1,0 +1,101 @@
+--- slide1.xml
+Respia
+
+--- slide2.xml
+
+
+
+“Eating is always a decision, nobody forces your hand to pick up food and put it into your mouth.” – Albert Ellis
+
+--- slide3.xml
+So Hard to Choose What to Eat
+Information Overload
+Decision Fatigue 
+We think that Foodie Ecosystem is a huge bottle neck 
+--- slide4.xml
+Criteria for efficient decision making
+Improve the credibility of information 
+Increase the confidence level of decisions for users
+Allow users to quickly establish a start point of thinking (Mood, cravings, etc..)
+Avoid situations when users have no option in their mind
+--- slide5.xml
+Our Approach for Best Decision Making Platform
+Exposure to Organized &amp; Relevant Information
+Improved Credibility of Information
+Removal of Hurdles to Write Reviews &amp; Incentive to Write Reviews
+Sense of Ownership in Community 
+Function to Decide Where to Eat as a Group
+
+--- slide6.xml
+Respia: Exposure to Organized &amp; Relevant Information
+
+--- slide7.xml
+Respia: Increase in Credibility of Information
+
+--- slide8.xml
+Respia: Less Hurdles &amp; More Incentives to Write Reviews
+Need to write about :
+Intiutive and engaging review process 
+2) Monetization of reviews 
+--- slide9.xml
+Respia: Sense of Ownership in Community
+
+--- slide10.xml
+Respia: A Fair &amp; Engaging Way to Plan Group Dining
+
+--- slide11.xml
+Benefits for Users &amp; Restaurants
+
+--- slide12.xml
+Competitor Analysis 
+{AE9E74C7-B7AD-4493-A8D9-7FBFF1E4515E}Food Related App
+Authenticity of Reviews
+Easiness to Find Useful Reviews
+Integration for Social Life
+Personalization of Users’ Experience
+Decision Making Feature
+Yelp
+X
+X
+X
+X
+X
+Zomato
+X
+X
+
+X
+X
+Foursquare
+X
+X
+O
+
+X
+TripAdvisor
+X
+
+X
+O
+
+Respia
+O
+O
+O
+O
+O
+
+
+
+
+--- slide13.xml
+Business Model
+Advertisements
+Consultancy from Restaurant
+
+--- slide14.xml
+Cost of Development
+
+--- slide15.xml
+Ask &amp; Roadmap
+

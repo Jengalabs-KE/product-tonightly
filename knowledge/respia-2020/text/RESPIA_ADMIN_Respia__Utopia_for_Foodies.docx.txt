@@ -1,0 +1,409 @@
+Intro
+Decision-making for food happens multiple times every day.
+However, it is so hard to decide.
+Criteria needed for a person to make decisions efficiently: 
+	•	Improve the credibility of information 
+	•	Appropriate amount of information 
+	•	Normalized information (not two extremes of good and bad) 
+	•	Increase the confidence level of decisions 
+	•	Allow users to quickly establish a start point of thinking (Mood, cravings, etc..) 
+	•	Avoid situations when users have no option in their mind 
+We want to create the best decision-making platform for food for everyone who wants to make every dining experience memorable and shareable by using everyone’s reviews as the main content.  
+
+Our approach to making the best decision-making platform for food. 
+A platform where foodies can express themselves, gain influence, and interact using their reviews as the main content. 
+	•	Exposure to Organized & Relevant Information (Narrower but Impactful)
+	•	Improved Credibility of Information
+	•	Removal of Hurdles to Write Reviews & Incentive to Write Reviews
+	•	Sense of Community 
+	•	Function to Decide Where to Eat as a Group
+Exposure to Organized & Relevant Information
+	•	Personal Feed (Home Page)
+	•	On personal feed, we show reviews of restaurants trending nearby, reviews from people a user follows. 
+	•	Users can look through reviews from their friends and foodies they follow.
+	•	Users see reviews of restaurants near them
+	•	Users see popular reviews in their area
+	•	On top of users’ selection of content by following people, our algorithm finds reviews that are more likely to be impactful for each user from their preferences, allergies, interactions, and past experience to personalize the content. 
+	•	The Personal feed brings customers into natural exposure of many kinds of reviews, while we monitor fake users and reviews using our algorithms and credibility score. 
+	•	A section for users to get information based on their occasions, mood, and popularity. 
+	•	Provides restaurant name, basic information, and some popular reviews from users which summarizes good experience related to the theme. 
+	•	We are thinking of a way to create a similar experience of reading food magazines for users. 
+	•	Multiple reactions for reviews that are intuitive to users.
+	•	Quick reactions: Yummy!, Helpful
+	•	Quick short reactions(Directly to reviewers & only between mutual following): I want to go!, I’m happy that you went!, I like your writing!
+	•	Quick recommendations(Directly to reviewers & only between mutual following): If you like this place, then try A, B, or C!
+	•	Comment thread under each review which allows foodies to interact.
+	•	Users can follow the reviewer if they wish to put his/her content on their feed.
+	•	Users can react to someone’s review by saying “Thanks to you, I found this place nice” (Impression)
+	•	We provide a way for restaurants to express themselves on personal feed.
+	•	Restaurants can post changes in the hours, today’s specials, crowdedness of restaurants, and other basic information users want. (Free, Limited Daily)
+	•	Restaurants can post stories of their food such as how they get ingredients, stories around the ingredients, chef’s experiences, and things that provoke users’ interests and understanding of the dining experiences in restaurants. (Free?, Limited Daily) (Blog)
+	•	 Restaurant Feed 
+	•	Intuitive filtering for recommending restaurants based on users’ moods. 
+	•	Shows list of restaurants while taking consideration of users’ preferences, allergies, past experiences, in-app activities to avoid information overload.
+	•	General restaurant information such as price range, distance, and rating 
+	•	Provide a map view that enables users to research restaurants geographically. 
+	•	Onboarding Page
+	•	Takes users’ diet choices, preferences, allergies, and intolerances to personalize the information delivered to them. 
+
+Improved Credibility of Information 
+	•	Less exposure to information which users need to assess the credibility. 
+	•	Activity logs which we utilize to determine fake accounts. 
+	•	Credibility Score is assigned to each account based on their activities on app and the amount of personal information filled. 
+
+Removal of Hurdles to Write Reviews & Incentive to Write Reviews
+	•	Users can make reviews by answering questions prepared by Respia.
+	•	A new way to write a review, 
+	•	A large number of customers for the average restaurant do not leave reviews (50%) 
+	•	We believe that this occurs due to no reason to review.  (Satisfaction transfer usually occurs at the tipping stage for the consumer)
+	•	A huge proportion of experiences are neither too bad nor too good. And most of the reviews we find fall in those categories. We want people to review even when their experience ranges from average to good. By capturing a larger sample set of feedback it allows us to provide more rounded information to the user and increase user satisfaction rates.
+	•	No current system allows users to instinctively review to express themselves by guiding their introspections and making reviewing simply effortless.
+	•	This method of reviewing is intuitive, engaging, and uses natural gestures to improve the flow of the review process. 
+	•	A variety of reactions available to make the experience more interactive and engaging.
+	•	This contributes to the feedback loop
+	•	Profit-sharing for each review
+	•	Once we have enough traction to generate sustainable revenue, we will allocate some percentages of our advertisement revenue to the budget of profit sharing. 
+	•	We will have different levels of profit sharing depending on each user’s credibility score, which puts people who joined early and contributed to the community in advantage.
+	•	Once a user leaves a review, s/he gets paid a small amount as a base compensation. From then, the more impression, reactions, and interactions, users get, the more compensation is awarded to users. 
+	•	This gives users incentives to write reviews and a sense of ownership in the community. 
+	•	“Local” badge for users who left reviews of their local restaurants.
+	•	Since active users have constant exposure to other people’s reviews, users can watch and learn how they should write reviews.
+	•	We can utilize personal feed to ease the learning curve to write reviews. 
+	•	Users can tag specific dishes they had in their reviews.                                                    
+
+
+By definition, a community is a group of people who share something in common. 
+Effects of Community
+	•	We aim to build a community of foodies who want to eat good and want other foodies to eat good as well. 
+	•	A sense of ownership in process (who has a voice and whose voice is heard?)
+	•	A sense of ownership in outcome (who has influence over decisions and what results from the effort?)
+	•	A sense of ownership distribution (who is affected by the process and outcome?)
+	•	A community which foodies can rely on each other when they have hard-time deciding or to find new experiences for them.
+	•	Shared Emotional Connection
+	•	Leads to ecosystem (Feedback Loop)
+	•	Feedback Loop: 
+	•	Users are provided with organized exposure to relevant information, a simpler way to write reviews, and incentives to write reviews while we monitor fake and solicited content. Also, by clearly defining the audience and purpose with the existence of community, we aim to increase motivations of users to write feedback. 
+	•	Increased number and quality of reviews make restaurants care about reviews even more 
+	•	Since users want to use this app to express more shareable and memorable experiences to other foodies on Respia, the demand for better quality of dining experience increases.  
+	•	Respia will study the demand for better quality and provide restaurants consultancy to improve the quality of dining experiences in restaurants. 
+	•	With improved experiences in restaurants, users’ satisfactions go up and they will be more willing to write reviews. 
+	•	Sense of Community can increase each user’s feeling of responsibility in giving inputs.
+	•	We believe this would encourage improvements in users’ reviews
+	•	We provide a  way to make reviews for users who are not used to writing reviews. 
+Execution of Community 
+	•	Membership
+	•	Boundaries
+	•	To foodies
+	•	Who want to express themselves
+	•	Who want to make good decisions on dining. 
+	•	Emotional Safety
+	•	Foodies can discuss food passionately without worrying about being judged for the passion. 
+	•	Personal Investment
+	•	A lot of activities and interactions are available on Respia which increases the credibility score of each person. 
+	•	Respian Badges to people who exceed a certain level of credibility
+	•	The higher your credibility score is, the more you get paid from profit sharing. 
+	•	A common symbol system
+	•	“Respian” badge
+	•	“Local” badge
+	•	“Gold Star” badge
+	•	Influence
+	•	Opportunities for users to make a difference in the community
+	•	Amplifying the influence users have 
+	•	Magazine section in personal page (Featuring contribution)
+	•	Circulation of reviews from reactions on review
+	•	Integration & Fulfillment of Needs. 
+	•	Status of being a member
+	•	“Respian” badge
+	•	Competence
+	•	Allow enough customization in longer review to enable users to make creative content 
+	•	Users need to make a good content to get more compensations
+	•	Shared Values
+	•	The desire for good food
+	•	Express to help other foodies to find new experiences
+	•	Regular Contact among members
+	•	Personal Feed gives constant exposure to fellow member’s content. 
+	•	Restaurants post their stories. 
+	•	Meaningful Interactions 
+	•	Reactions which are intuitive for users to react to reviews. 
+	•	Shared History
+	•	Users mainly see information from the people who are friends to them, share preferences, or shared interests from past visits
+	•	Provoke Emotional Discussions
+	•	Since all reviews are foodies’ full of emotion, we expect to have a lot of discussions involving each user’s emotion and subjectivity. 
+Function to Decide Where to Eat as a Group
+	•	Decision-making feature which takes suggestions of restaurants to the group made by individuals anonymously, takes votes of each option from each person anonymously and gives back the fairest and desirable restaurant for everybody.
+	•	Function to help users in a group to not only decide where to eat but also plan an occasion and time that works for everyone. (Gamification of a strenuous activity)
+	•	This feature can be integrated further where users can book car pools with members in the group and sort out their transport for the dine in 
+
+
+Users’ Benefits Summarized
+	•	Users will receive more impactful information while avoiding information overload.
+	•	Users can make better decisions easier, effortless, and quicker. 
+	•	From the feedback loop we create, users will be benefiting from improvements on the restaurants’ side.
+	•	Users can get paid for expressing their dining experiences.
+	•	Digital 3rd place for foodies to form communities. 
+Restaurants’ Benefits Summarized
+	•	We can connect groups of customers with restaurants.
+	•	They can get more reviews from customers which are actually useful to improve their operations.
+	•	We will monitor fake and solicited contents to provide a fairground for restaurants to have competitions from the quality of dining experiences. 
+	•	By studying users’ inputs(reviews), reactions, and customer satisfaction polls, we can provide data-driven consultancy based on more accurate demand. 
+	•	We provide a way for restaurants to express themselves on personal feed.
+	•	Restaurants can post changes in the hours, today’s specials, crowdedness of restaurants, and other basic information users want. (Free, Limited Daily)
+	•	Restaurants can post stories of their food such as how they get ingredients, stories around the ingredients, chef’s experiences, and things that provoke users’ interests and understanding of the dining experiences in restaurants. (Free?, Limited Daily)
+	•	With how our Personal Feed works, small restaurants have more chances to be heard by more foodies who do not need to care about the amount of reviews.
+
+Competitor Analysis & Advantages
+	•	Yelp, Zomato, TripAdvisor, FourSquare
+	•	We consider that traditional approach to connect restaurants and customers is to bring both sides on a platform and try to get a collective rating of a business from various customers to help customers make a decision. However, we envision going further with our approach. We want to create a digital platform where interpersonal level of word of mouth is practiced, which gives customers precise(narrower) exposure to more impactful information. With our approach, customers on Respia can choose two ways to be exposed to information they need, a public page and a more personalized feed.
+	•	No platform focuses solely on restaurants. 
+	•	None of the platforms provide universal profit sharing for people writing reviews even though they are the content creators on these kinds of platforms. 
+	•	Lack of activities by active users which give them a hard time detecting fake users. 
+	•	Personalization of content makes each Respia account unique. 
+	•	Competitors do not efficiently help Users decide where to eat:
+	•	Have to already have pre-existing idea of what user wants to eat and what the occasion is (Information Overload) 
+	•	Once a User finds an interesting place, they have to look through several reviews that may or may not help you with making a decision 
+	•	Lack of meaningful information causes the user to have doubts about the restaurant or see it as taking a risk and hoping for the best. 
+	•	Competitors do not accommodate for people who see reviewing as a strenuous process however still want to make an impact in their foodie community. We do this through the use of our Quick Review feature. 
+	•	Competitors do not provide a solution for groups, to help decide the :
+	•	Occasion ( if not a fixed Occasion e.g Birthday)
+	•	Time ( A time that works for everybody)
+	•	Restaurant ( Optimum choice for the group as a whole, everyone has the right to have a choice) 
+
+Business Model
+	•	Advertisements
+	•	We let restaurants advertise themselves on Restaurant Feed & Personal Feed.
+	•	Pay per Click or Pay per Token
+	•	Different Reach to avoid crowdedness in ads.
+	•	Advertise to the users who have preferences that fit your restaurants 
+	•	Advertise to the users in your selected area
+	•	Advertise to everyone on Respia
+	•	The price of each token increases as you buy more tokens, and the price goes back to the base price if restaurants maintain or exceed customer satisfaction level measured by customer satisfaction polls we hold every X months. 
+	•	Consultancy 
+	•	We can offer data-driven consulting to restaurants using customers’ authentic inputs for restaurants. 
+	•	Since we will have a lot of raw data from users, we can analyze current trends and demand for restaurants of each cuisine, which gives us advantages in providing help to restaurateurs to formulate their themes and directions before opening the restaurants. (Consultancy to New restaurants)
+Market
+	•	Full Service Restaurants in the U.S.
+	•	In 2019, the sales were around $285 Billion 
+	•	In 2020, the sales were around $199.5 Billion
+	•	In 2021, the sales are projected to reach $228.8 Billion 
+	•	We personally project the sales to go over their pre-corona amounts by 2022, as people miss dining and the pandemic subsides, causing an influx in the restaurant market.
+	•	Considering that current average restaurants spend 7-10 % of revenue on marketing and recommended spending on marketing is around 15%, we aim to capture that budget of $16-34 Billion every year from advertisements.  
+	•	Since food is primitive to humans and people like better food in general, we do not see the current structure of people paying for better food cooked by chefs in restaurants to change. Rather, from this pandemic, we expect much more growth in FSR(Full Service Restaurants) because of increased demand for meaningful dining experiences with friends, family, and close ones from this lockdown. 
+	•	We envision the future where people’s standard for food increases from better meal preparation services at home and people go out to restaurants to have incredible dishes with their close ones with a feeling of safety. With more context around the dishes such as better ingredients, chef’s expertises, ambience, and more comfortable and safe rooms such as private rooms, restaurants can achieve higher profit margins because customers pay more for meaningful experience. 
+	•	Yelp’s Ads Revenue in 2020 $836.12 Million
+	•	Restaurant Consultancy Market
+	•	
+Cost of Development
+	•	Cost to develop the backend.
+	•	Cost to develop the frontend.
+	•	Cost of infrastructure 
+	•	Cost to market
+
+Ask & Roadmap
+	•	We are pre-seed with a prototype, asking for $X, to develop, maintain, and do marketing for Respia. 
+	•	With this money, we are aiming to sustain up to the stage where we can start implementing advertisements. 
+
+
+
+
+
+
+
+
+What is restaurant advertisement??
+At the moment of decision making
+Long term brand building 
+PpT requires restaurants to “purchase” tokens before advertisements. 
+PpC does not require businesses to pay front, rather pays depending on traction. 
+	•	Leaves room for unfairness? Popular restaurants just stay because of minimum cost per click bidding. 
+
+
+
+
+
+
+
+
+	•	A sense of ownership in process (who has a voice and whose voice is heard?)
+	•	A sense of ownership in outcome (who has influence over decisions and what results from the effort?)
+	•	A sense of ownership distribution (who is affected by the process and outcome?)
+
+
+Sense of Community 
+	•	Shared Objectives
+	•	Shared Emotions
+	•	Influences in the processes of feedback loop
+	•	
+
+Inter-Foodie Recommendation 
+
+Foodie Ecosystem
+	•	Feedback loop from their reviews
+	•	By removing the hurdles and providing more incentives to write reviews, we can increase the accuracy of our analysis. (Current distribution is too extreme to be effectively studied)
+	•	
+
+Starting from real friends, users can start to be a part of foodie communities by choosing whom they think to provide good information and share some preferences to trust the reviews.
+Good way to gather information to decide is from your past choices, your current mood, and from people whom you trust that their voices are relevant. 
+
+	•	We design a way for foodies to form interpersonal relationships among them supported by their expressions of their dining experiences, which enables each authentic user to be impactful in the community. 
+
+
+Quotes
+“Eating is always a decision, nobody forces your hand to pick up food and put it into your mouth.” – Albert Ellis
+“Food is our common ground, a universal experience.” – James Beard
+
+
+Velocity of content 
+
+
+
+
+Respia : Utopia for Restaurant 
+	•	Users only need Respia to know about Restaurants. 
+	•	Users guide each other with his/her voice.
+	•	Make every meal memorable & shareable. 
+	•	Plan group dining fairly and faster. 
+What needs to be done.
+	•	Exposure to Organized & Relevant Information
+	•	Credibility of Information
+	•	Removal of Hurdles to Write Reviews & Incentive to Write Reviews
+	•	Sense of Ownership in Community 
+	•	Function to Decide Where to Eat as a Group
+Benefits for our users
+Since users do not need to check the relevance of information, users can save time and energy to know about restaurants. 
+Users can trust their new findings on Respia.
+More demand for memorable and shareable experiences gives Respia a chance to study and communicate the demand for Restaurants to improve their services. 
+
+
+All decisions involve emotions.
+
+
+Body
+	•	How we will achieve each criteria 1-5 (With screenshots)
+	•	User & Restaurants Benefits summarized
+	•	Competitor Analysis 
+	•	Business Model 
+	•	Cost of development
+	•	Ask & Roadmap
+
+
+
+
+Backend
+	•	API
+	•	SQL - postgres, oracle
+	•	Redis
+	•	ML Engineering
+	•	
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Respia: Utopia for Foodies
+A platform where foodies enjoy expressing their dining experience to help restaurants to improve and other foodies to find new experiences.  
+Support for content creation 
+Personalized exposure to information 
+Community of foodies trust in each other’s outputs for new experience 
+By encouraging people to express their experience, demand for quality of experience will increase and we can study the demand. 
+Less introspection 
+People will care about food more 
+An easy way for restaurants to post stories and contexts of their dishes 
+Rather than deciding on where to eat, users can realize what they want to eat from personalized, organized, and engaging exposure to relevant information.
+Restaurant app which users come to binge the contents around food, not only when users want information. 
+Foodies sharing the same interests or preferences help you find new experiences you might like and you can help other foodies to find new experiences. 
+What we will do
+1.       People can make informed decisions on where to eat.
+2.       Creation of a community of foodies with appreciation to their voices. 
+3.       Decrease the time and stress required to find out their cravings and places to fulfill them.
+How existing platforms are not fulfilling these. (With why it matters)
+1.       Not enough exposure to the contents  
+2.       No familiarity in the source of information
+3.       Personalized and interactive information board for unique experience
+4.       Technical hurdles to write good reviews.
+5.       Lack of motivation to write reviews
+6.       No sense of ownership in the community
+7.       Users cannot feel that their voices are heard.
+
+Values we create and how.
+1.       People have good information for decision making.
+a.       Personal Feed
+b.       Reviewing structure
+c.       Interactions on Reviews
+d.       Tags to quickly grasp what other people’s opinions
+e.     Exposure to relevant reviews 
+f.      Filter by mood
+g.     Column pages specific to purposes (Good for Dates)
+
+2.       Feedback Loop
+a.       More Reviews & Exposure & Motivation – More Demand for Quality of Experience to Share – Study for Demand of the Customers for Improved Quality – More satisfied customers – More Reviews.
+3.       Community of foodies with appreciation
+a.       Means to show appreciations to their inputs
+b.       Social platform where foodies can form a community
+c.        By showing who is local in reviews, local people can form micro communities to support their favorite restaurants in their neighborhood. 
+d.     Since Respia is only about food, content creation is up to foodies
+e.     
+4.       Less time & stress to find out their cravings and places to fulfill them.
+a.       Exposure to Reviews is designed for better findings.
+b.       Means to collect information based on purposes.
+c.       Decision Making feature for group of people
+d.       Shift from just looking for information to getting more familiar and useful information from interactions with other people as well.
+
+Things we are discussing for implementation. (Maybe?)
+Costs
+
+Summary of the void
+
+
+Businesses can concentrate in their job (Bring quality of food)
+The other businesses will be handled by us
+We make sure that there will be increasing demand for better quality of food by making a social platform where foodies interact and learn from each other. 

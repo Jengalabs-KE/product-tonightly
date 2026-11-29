@@ -1,0 +1,20 @@
+Raspberry Pi Software
+
+We need you to build a custom OS image for Raspberry Pi which supports the following :
+1. It can easily be setup and display a web page(constant) at all times through HDMI output
+2. Can connect to wifi/lan to connect to the internet
+
+We want the os to be very simple and lightweight. 
+This could be executed using Arch Linux Arm  (https://archlinuxarm.org/platforms/armv8/broadcom/raspberry-pi-4)
+
+
+Restaurant Software
+
+	•	Customizable Floor Plan. With tables on it
+	•	Ability to change state of each table 
+	•	Set different form inputs 	
+	•	time estimation
+	•	Settings
+	•	Make reservation info
+	•	Mark available to table
+	•	Display waitlist

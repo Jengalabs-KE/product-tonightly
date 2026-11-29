@@ -1,0 +1,6 @@
+	•	Using ML to highlight keywords e.g delicious in reviews in a different color so when a user reads the review those words stand out and can be easily looked at when scrolling through a bunch of reviews.
+	•	Can use trending feature to display restaurants popular in the area, and can use specific words from reviews under process listed above, and displays words next to them to display information about trending restaurants.
+	•	COVID safety emblem i.e temperature checks, sanitization. Can also be gotten from a review, open-sourced.
+	•	Allowing tagging friends on reviews
+	•	If a user does not have the app in the suggestion and voting process, cna be provided a web link to take part in that 
+

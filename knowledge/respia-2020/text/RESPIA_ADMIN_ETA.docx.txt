@@ -1,0 +1,119 @@
+ETA
+
+Description
+
+ETA is an AI wait line & time management system which does not require physical contacts among hardware, customers, and restaurant employees. 
+
+Problem 
+	•	Wait time is not accurate in restaurants. 
+	•	People who are waiting for their turn to know the current wait-time and make the decision to join a queue create a crowd at the entrance. This gives a wrong and inaccurate impression to new customers that there is a long line. According to Bluedot, 77% of customers stated they will leave or consider leaving a restaurant if they see a long line.
+	•	There is no product that allows wait time & wait line management without physical contacts among the hardware, customers, and restaurant employees. 
+	•	Too much discomfort among customers and employees in the restaurants
+	•	Customers expect flexibility when they are talking with people.
+	•	Customers have hurdles to stop people from working and ask for wait time.
+	•	Restaurants have to estimate their wait time from their experience and how much customers they can accommodate. 
+	•	Servers have to deal with customers face to face who are generally not happy about the wait time.     
+	•	Due to COVID-19, the need for a device or a service to decrease unnecessary physical human interactions has increased. (Zoom, eContracts, QR code information delivery)
+	•	Due to COVID-19, the need for hygiene increased. (Fear for touching public surfaces)
+	•	Customers cannot make choices comfortably. (They need to instantly tell the server if they want to be in a queue after taking servers’ time from their work)
+	•	Many tasks are more suitable to do with AI and machines. 
+
+
+Solution
+	•	A hardware which displays current wait time on the left and QR code on the right.
+	•	With a unique link to a webpage on which customers put in their phone number to queue. 
+	•	By limiting the functions on hardware, customers can concentrate on the necessary information without seeking for flexibility from a simple machine.
+	•	Single users will not be occupying the hardware since customers use their phones to scan QR code and queue themselves.
+	•	An AI software that calculates the wait time based on the inputs by restaurants.
+	•	On restaurants’ interface, employees can change the state of a table based on which stage of dining the customers are in. 
+	•	Restaurants can put in information about reservations, available # of seats, type of restaurant, and other information required to optimize the prediction of wait time by our AI. 
+	•	The more restaurants use our system, the accuracy of wait time only gets better and the device will be unique to each restaurant. 
+
+
+
+
+Competitor Analysis 
+	•	Yelp’s Waitlist 
+	•	Offers customers to join queue from Yelp app or from a touch screen kiosk
+	•	Hardware requires a customer to touch and operate in the store.
+	•	The cost for restaurants is about $249-$300 per Month
+	•	Good for reservation-based wait line management 
+	•	Cake Guest Manager 
+	•	Accepts online reservations 
+	•	Customers have to touch the kiosk
+	•	Customizable floor map for restaurants.
+	•	Hosts have to enter customers’ information for them to be in the queue, which requires physical contact between them. 
+	•	Cake offers wait line management as an add-on to their POS software. 
+	•	Monthly Fee is a sum of $69 (POS), $79(Guest Management), $49(3 year contract of Hardware cost), and with an upfront one-time payment of $199.
+	•	Restaurants either have to have hardwares to use this software or make a contract with Cake to pay $49 monthly for 3 years
+	•	Qminder
+	•	More than one type of hardware is required. 
+	•	Qminder does not provide with hardwares. 
+	•	Monthly costs start from $299, $549, and custom. 
+	•	Customers have to touch the kiosk. 
+	•	Allows detailed conversation with the people in line which is useful for businesses requiring some information prior. (e.g. Hospitals)
+	•	Users have to be either in the store or receive text messages from the business. to check the wait-line and time.
+	•	No customizable floor map for restaurants. 
+
+
+ 
+Reservations and Queue are different activities for customers. Some places have a lot of spontaneous visits by customers. 
+Restaurants adjust their inventory and prepping schedule based on reservations. 
+People might be making unnecessary reservations.
+
+
+Technical Details 
+	•	What kind of things we use for hardware
+	•	Since we do not need sophisticated computers in our hardware, using XXX, we can manufacture the hardware with XXX, XXX, XXX. 
+	•	We are thinking of making this product in different sizes and giving an option for restaurant owners to use whatever monitor they buy. 
+	•	The ratio of the screen is by 16:9 and half & half display will be the criteria. 
+	•	What kind of software we try to make 
+	•	Our first focus will be on the restaurants which expect a lot of spontaneous visits.
+	•	Restaurants in malls.
+	•	Restaurants with an infinite pool of people. (Urban Area, Tourism Area)
+	•	Restaurants located in an area where customers have a lot of options by just walking around the area.
+
+Market
+	•	Queue Management System Market size in the U.S. was valued at $435 million in 2019 and projected to reach $618.9 million in 2027 by Insight Partners.
+	•	In 2019, the virtual queuing market dominated the queue management system market. 
+Business Model (Depends on the Costs)
+	•	We provide hardware and software to restaurants. 
+	•	We will be taking monthly fees. 
+	•	Restaurants can choose to pay for the hardware upfront or make a contract to pay over X months or years. 
+	•	We will use this product to enter the restaurant management products market in the future. 
+
+Customer Acquisition Plan
+	•	Direct email
+	•	Talk to the restaurant owners in person. 
+	•	Word of Mouth program allows restaurant owners to get X months free if they refer other restaurant owners to our product and they initiate a contract with us. 
+
+Cost Structure
+	•	Hardware Costs (Fixed)
+	•	Costs of each component 
+	•	Costs of coding the OS
+	•	Costs of transportation of the hardware
+	•	Costs of assembly
+	•	Software Development Costs (Fixed)
+	•	Backend Development - 
+	•	Frontend Development - 
+	•	Software Maintenance Costs (Variable)
+	•	Server Costs
+	•	Maintenance & Improvement team 
+	•	Customer Support Costs (Fixed)
+	•	How much support do we need?
+	•	Costs of wages of customer support
+	•	Marketing Costs (Variable)
+
+
+
+
+
+
+Send unique code for confirmation of queue 
+
+	•	0
+0.
+
+Hello we are ETA corp, we are developing a one-stop waitlist solution for restaurants. 
+Restaurants can automate queue management touch-free for customers. 
+We are seeking pre-seed investment

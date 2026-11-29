@@ -1,0 +1,564 @@
+Slide 1
+
+Hello, I am Yudai Yokoyama, co-founder of ETA.Corp.
+Thank you so much for giving us an opportunity to talk about our idea.
+I am here to present you a one-stop waitlist automation solution for restaurants.
+
+こんにちは。ETA株式会社の共同創業者、横山雄大です。
+この度弊社のために時間を取っていただきありがとうございます。
+今回、弊社が提案するのはレストランのone-stop自動行列管理システムです。
+
+
+
+
+Slide 2
+
+ETA is the name of the product and our company as well.
+It stands for estimated time of arrival and it says the essence of our product.
+Let me ask a question before we get into it.
+Have you ever had to wait at the entrance of restaurants before you can even start the process of queueing or know about the wait-time?
+If yes, that is one of the problems we will solve with ETA, so please hear us out. 
+
+ETA is a touch-free queue management automation system using simple technology to be cost-effective. 
+
+But what is queue management and why is it so important now? 
+
+ETAはプロダクトの名前でも、会社の名前でもあります。
+ETAはestimated time of arrivalの略語で、私たちのプロダクトの特徴をとらえたものだと思っております。
+突然ですが質問をさせてください。
+レストランの入り口で待ち時間も分からず、列に並ぶ前から待たされたことはありませんか？
+もしもそのような経験があるようでしたら、ETAに興味を示していただけると思います。
+ETAはシンプルなテクノロジーを使いコストを抑え、タッチフリーかつ自動で行列管理を行い、行列管理の工程を簡単に、そして早くするプロダクトです。
+では、そもそも行列管理とはなんなのか、そして何故今それが必要なのでしょうか？
+
+
+
+
+
+
+
+
+Slide 3
+
+Queue management is a system to control the flow of customers in a queue, to reduce the customers’ actual and perceived wait-time, and to let customers start their experience in a good mood. 
+
+We believe that an efficient queue management system is important from these perspectives: 1. Safety, 2. Operational, 3. Monetary.
+
+From a safety perspective, inefficient queue management leads to unnecessary crowding in businesses, increasing unnecessary contacts between customers. This is a bad practice especially during COVID-19 pandemic. 
+
+From an operational perspective, having inefficient queue management system forces staff to manage the queue manually, this decreases productivity.
+
+From a monetary perspective, according to Bluedot, 77% of customers surveyed answered that they leave after they see a long line in front of restaurants. If customers leave the queue or get demotivated to even join a queue, that is a loss in possible profits to restaurants. Also, according to David Meister, former professor at Harvard Business School, there is a halo-effect of poor queue management to the satisfaction level of customers. And improving these early stages can have the largest payback to improved perceived quality of services. 
+We believe that providing a safe and efficient queue management solution for restaurants creates huge values in the society especially after pandemic. since food is primitive. 
+
+行列管理とは、行列内のお客様の波をコントロールし、お客様の実際の待ち時間と感覚的な待ち時間を減らし、お客様が消費者体験をいい気分で始められるようにするシステムです。
+私たちは効率的な行列管理システムがこの３つの観点から大切だと考えております。
+安全面については、非効率的な行列管理は不必要に人ごみを作り、お客様同士の不必要な接触を増やします。これはコロナウイルスが世界的に流行している今、良くない習慣です。
+オペレーション効率面では、非効率的な行列管理は給仕人が行列を手動で管理しなければいけなくなり、レストラン内のオペレーション効率が下がります。
+金銭面では、Bluedotの調査によると、７７％のお客様がレストランの前に長い列を見ると帰ってしまうそうです。
+もしお客様が人ごみのせいで行列を離れたり並ぶのもやめてしまうと、レストランからすれば潜在的利益のロスです。
+さらに元ハーバードビジネススクール教授のDavid Meisterによると、非効率的な行列管理はお客様の満足度に影響を与えており、消費者体験の最初の段階の改善はお客様満足度の向上に最も大きな見返りがあります。
+私たちは安全かつ効率的な行列管理システムをレストランに提供する事はコロナ渦の社会に多大な価値をもたらすと考えております。
+
+
+
+
+Slide 4
+
+We envision queue management in restaurants to be automated with one channel to know about and join a queue.
+In our vision, automated queue management system can improve the society like this: 
+Customers can get accurate and personalized estimates and join queues with the least effort and time. 
+Customers don’t need to wait physically in restaurants, and they can check their status whenever. 
+Restaurants do not need to deal with making up estimates of wait-time and drop in productivity. They can concentrate on accommodating customers on the tables without the worry of an unorganized queue at the entrance.
+
+Existence of wait-time is an inevitable problem for good businesses. 
+
+Our mission is to lead customers to start their dining experience with the least amount of displeasure from the wait-time by managing the queues efficiently. 
+
+
+私たちはレストラン内の行列管理は列に並ぶのに必要な情報と方法を伝える一つの情報伝達媒体で自動化できると考えています。
+
+理想の行列管理のシナリオでは、
+
+お客様が正確かつ個別化された推定待ち時間を知ることができ、最低限のストレスと時間で列に入る決断をでき、
+お客様はレストラン内で待つ必要はなく、どこにいても精密で詳しい列の状況を確認でき、
+レストランは待ち時間の不正確な予測とそれをお客様に伝達する責任とストレスを回避でき、
+待ち時間のある忙しい時間帯にスタッフの生産性が落ちる事を防ぎ、
+レストランは無秩序な行列を心配することなくテーブルの上のお客様の対応に専念できる。
+
+待ち時間は避けられない問題ですが、その行列を効率的に管理し、お客様が待ち時間からの悪感情が少ない状態で気持ち良く食事をスタートできるようにするのが私達の役目と考えております。
+
+
+
+
+
+
+
+
+
+Slide 5 
+
+From my experience as a server, manually managing queues was stressful because my ability as a server cannot fully solve customers’ pain points towards waiting. 
+I could only handle one customer at a time and tell a longer estimate of wait-time so that customers might be slightly happier later. 
+When there is wait-time and servers are working at a full capacity, servers cannot quickly talk to customers passing by in the entrance, making customers wait in blind. 
+I believe that queue management in restaurants has so much more scope for automation due to inefficiencies in the conventional system. 
+
+The inefficiencies we are solving are:
+	•	Restaurant staff need to make estimates of wait-time even though they are not correct.
+	•	Conventional queue management can only handle one customer at a time. 
+	•	There is no low-cost queue management system that is constantly running in the entrance.
+
+By solving these, restaurants can start to automate their queue management and problems related to having no or inefficient queue management system can be solved as well. 
+
+The problems which restaurants have from conventional queue management are: 
+
+	•	Possible loss in profit from inefficient queue management
+	•	Drop in productivity and disruptions in operations by spontaneous customers during busy times
+	•	Customers can have poor perceived quality of service from inefficient queue management 
+	•	Demand for safety is not met due to having no clear and organized queue management structure
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
+Slide 6
+
+For the customer side, it is important to know about how they judge waiting time. 
+According to David Meister, there are actual wait-time and perceived wait-time. And depending on the amount of anxiety and doubts from poor queue management, customers can have a longer perception of wait-time. 
+No customer likes to wait, and the value ETA can give to customers is from reducing these two types of wait-time so that they do not start their experience in a bad mood. 
+
+To reduce the actual wait-time, it is important to avoid drop in productivity of servers during busy times to smoothly conduct operations. If servers get stopped by every new spontaneous customer, the decrease in productivity can accumulate and influence speed in operation. 
+
+To reduce perceived wait-time, we look at the elements presented by David Meister about what affects customers’ perceptions of wait-time.
+
+1. Preprocess waits are perceived as longer than in-process waits, because people want to get started.
+2. Anxiety makes waits seem longer, 
+3. Uncertain waits are longer than known, finite waits, 
+4. Unfair waits are longer than equitable waits. 
+
+ETA will be able to accomodate all the criteria by customers, and we believe that ETA can help reduce both the actual wait-time and perceived wait-time by solving these problems on the customer side. 
+1. Pre-process wait, 
+2. Customers cannot make decisions at their own pace(imme know time and imme deci), 
+3. Crowding from poor queue management system, 
+4. Customers need to wait in restaurants physically
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Slide 7
+
+As our solution to these problems, allow me to introduce to you, ETA.
+Our solution allows restaurants to display this screen. 
+We will show current wait-time on the left and a QR code on the right. 
+This redirects customers to a unique web page where they can join the queue. 
+The screen will be providing customers with their desired information clearly and allowing freedom and time to make decisions.  
+The display hardware is customizable to each restaurant as we will manufacture a piece of hardware which connects to any LCD screen.
+ETA calculates the estimation of wait time using ML from taking inputs on the restaurant side. 
+
+この問題に対しての解決策として、ETAを提案させていただきます。
+レストランはETAを使ってこの画面を見せることができます。
+この画面は左に現在の待ち時間を、右にQRコードを表示します。
+このQRコードはお客様が行列に参加できるウェブページに誘導します。
+ETAの画面はお客様が求めている情報を明確に供給し、列に参加するかどうかの決断をするための時間と自由を与えることができます。
+私達は任意のLCDスクリーンにHDMIで接続してウェブページを表示できる機器を開発し販売するため、この画面を表示するディスプレイはレストランのサイズや予算によってカスタマイズ可能です。
+ETAは待ち時間の予想をレストランからのデータを取り込む機械学習を利用して計算します。
+
+
+Slide 8
+
+After customers are redirected to our webpage, they will see this screen on their phones. 
+On this screen, customers first select the number of people in their party and then it shows more precise wait-time for their group. 
+After they check the wait-time, they can input their name and phone number to join the queue. Once customers are in the list, they can just wait anywhere because they get SMS notifications 5 to 10 minutes before their tables are ready. 
+Also, since we will be providing a unique URL to each customer, customers can check the status of the queue and make changes if necessary, anytime.
+
+お客様がQRコードからウェブページに誘導された後、この画面が表示されます。
+この画面ではお客様は始めにグループの人数を入力し、人数に合わせた精密な待ち時間を知ることができます。
+待ち時間を確認した後、お客様は電話番号を入力して列に参加できます。
+お客様が列に入った後は席が空く5-10分前に通知が届くので、お客様はレストラン内で待つ必要がありません。
+そして、ETAは行列内のお客様限定のウェブページへのURLを提供するため、お客様は行列の状況や自分の残りの待ち時間をいつでも確認でき、待ち時間中の行動を自分の順番を逃す心配なく計画できます。
+Slide 9
+
+To achieve the best performance of ETA, restaurants need to make inputs on the customizable floor plan software. 
+Restaurants can arrange tables and record the status of each table on the software, using web.  
+
+To calculate the estimation of wait-time using ML, we need to record how each table’s status is changing and tie the time in between each state. 
+We will show four states of tables using colors: 
+Grey for vacant, Green for Newly occupied but Orders not taken, Red for Waiting for orders, Blue for Done and waiting for check.
+
+This will help servers to have better knowledge about the status of operation, and by using this software more and more, ETA will improve the accuracy of estimation and advance automation of queue management. 
+So ultimately, as long as restaurants use our table management software, restaurants can just welcome customers when their tables are about to be ready. 
+Our mission here is to make table management software which actually accommodates real tasks and communications in restaurant operation so that restaurants are able to integrate ETA to their operation.
+
+ETAの性能を最大限活用するには、レストランはテーブル管理ソフトウェアに情報を入力する必要があります。
+レストランはウェブからソフトウェアにアクセスでき、テーブルを配置して個々のテーブルの状況を記録できます。
+待ち時間の予測を機械学習を使って計算するには個々のテーブルの状況がどう変化し、その変化がどの様な時間間隔で起こっているか記録する必要があります。
+私達は4種類の色を使って個々のテーブルの状態を記録します。
+グレーは空席、緑は注文を取っていない新規のテーブル、赤は注文を待っているテーブル、青は食事が終わり、支払いを待っているテーブルです。
+このソフトウェアは給仕人がフロアオペレーションの詳しい状況を理解するのに役立ち、このソフトウェアを使えば使う程ETAは予測の精度を上げて行列管理の自動化を進めます。
+私達の課題はレストランが円滑にETAを導入できるようにテーブル管理ソフトウェアを実際のレストラン内のオペレーションやスタッフ同士のコミュニケーションに沿ったプロダクトを作ることです。
+
+
+
+
+
+
+
+
+
+Slide 10
+
+Our algorithm learns about patterns of how these changes in states of table occur for each restaurant, and it keeps improving by more usages. 
+We will make sure that the estimation of wait-time is always up-to-date and refreshes every time there is new input by restaurants and customers.
+
+私達のアルゴリズムは個々のレストランのテーブルの状態がどう変化しているかを学習し、使用量が多ければ多いほど予想の精度が高まります。
+私達は待ち時間の予測を常に最新の数字に更新し、レストラン及びお客様からの新しい情報の入力がある度に予測を更新します。
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Slide 11
+
+The benefits restaurants get for using ETA are: 
+1. ETA reduces unnecessary interactions in restaurants while keeping core interactions in place, 2. ETA allows restaurants to control the crowd at the entrance, 
+3. ETA is a low cost solution that provides a large value in operations, 
+4. ETA removes the burden on staff to estimate the wait-time and the responsibility and stress in communicating the estimation.
+
+The whole process is completely touch-free for customers, servers, and the screen, that complies with CDC guidance for pandemic.
+ETA will allow restaurants to automate queue management without ni about the disinfection of a kiosk and the expectations for safety by customers.
+
+For the 3rd benefit, we will provide a solution to automate queue management with a monthly fee of as low as $50 a month. 
+For example, if a restaurant allocates one server to manage a queue for 5 hours a day in Seattle, they are having opportunity cost of at least $60 every day for the labor. 
+Also, since ETA does not require a person in front to operate, servers will not be stopped during their operations. 
+We can remove these opportunity costs and enable restaurants to allocate their resources more efficiently. 
+
+ETAがレストランに提供する利点としましては、
+１．不必要なコミュニケーションのみ減らすため、ホスピタリティを無くすような事はありません。
+２．レストランは入口の人ごみを減らし、制御することができます。
+３．ETAは低コストでレストランの運営に大きな価値を生み出します。
+４．ETAはスタッフの待ち時間を予測する必要性と、その予測を伝える際の責任とストレスを無くします。
+
+ETAの手順はお客様、スタッフ、スクリーンに完全タッチフリーで行われ、CDCからの様々な表面の殺菌規制にも沿うことができます。
+ETAはレストランにスクリーンの殺菌やお客様からの安全への要望への心配をする必要なく行列管理の自動化をすることができます。
+
+3つ目の利点の説明としましては、私達は行列管理の自動化を月額＄50でレストランに提供することができます。
+例えばレストランが給仕人を一日５時間の間行列管理に充てたとすると、一日で＄６０の機会費用があります。
+そして、ETAは入口で端末を操作する人を必要としないため、給仕人はお客様に止められずに仕事に専念することができます。
+
+私たちはこのような機会費用を無くし、レストランが資産を効率的に割り当てれるようになる為のサポートができます。
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Slide 12
+
+With ETA, customers can benefit from these points: 
+1. Customers do not need to wait in restaurants physically, 
+2. Customers can know about more accurate current wait-time immediately and make decisions at their pace, 
+3. Completely touch-free process, and it reduces face-to-face communication before they decide to dine in a restaurant, 
+4. Since ETA reduces crowding, customers can make decisions without being overwhelmed by the crowd. 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Slide 13
+
+As our competition, we have Yelp, CAKEGuest Manager, and TablesReady. 
+In most cases, the solutions require customers to operate a kiosk or a server to operate a portal to input customer information. 
+These products’ wait line feature works in a much different way than our solution. Some of these solutions require the user to use an app to signup on the waitlist.  
+These solutions are inefficient for the spontaneous customer, which makes it faster and effortless for them to talk to the servers. 
+Having multiple channels to join a queue creates doubts and anxiety among customers because they have to make decisions to use one of them. 
+Most products in the market provide multi-solutions systems, which are expensive and are not as good at performing all aspects of operation. 
+ETA is a simple waitlist management solution which implements only the much-needed features to make the waitlist process (queue management) seamless and efficient. 
+
+私たちの競合相手はYelp, CAKEGuest Manager, and TablesReadyが挙げられます。
+大体の行列管理システムは、お客様やスタッフにキオスクやタブレットにお客様の情報を入力させる必要があります。Pre-process wait.
+競合他社のプロダクトの行列管理は私達の方法と違う方法で行われています。
+他の競合他社でアプリ内で行列管理を行おうとする所もありますが、それを含め現在の行列管理システムはお客様がスタッフに直接話した方が簡単で速い場合が多く、行列管理の問題点の解決には至ってません。
+お客様に列に参加する複数の方法を与える事はお客様の待ち名簿への不安と疑問を産み、お客様に無用な混乱を与え、どれか一つを使う決断を強要します。
+ほとんどのプロダクトは多くの機能を提供しており、価格が高く、
+ETAは行列管理の手順を効率的で一切の滞りなくする為に必要な機能だけを実装した単純明快な行列管理システムです。
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Slide 14
+
+We are thinking of doing direct sales in the beginning, and scale our business utilizing our website and digital marketing after the initial stage. 
+We are planning to start our operation in Seattle because we can have close and strong customer relationships with restaurants in our geographical reach. 
+For the initial stage, we would directly visit restaurants on the ave, U Village, Northgate, Capitol Hill, and Downtown to negotiate for free-trial. 
+We can learn and improve a lot from the early adopters and get data to improve ML. 
+From the data and various implementations taken during the free-trial, we can learn how to automate the sales process and improve ETA even more. 
+
+To promote our website, we will be using digital advertisements on Facebook and Google’s Search. 
+
+To spread awareness of ETA in the society and sell, we will be making two categories of marketing campaigns. 
+As the first category, we will be making a marketing video explaining how ETA improves everyday life of people in cities. 
+The second category will be an advertisement of ETA explaining how restaurants can improve their operations. 
+Since more young people are on Instagram, we will be targeting them with the first category to promote the changes with ETA. 
+With Facebook, there are more chances that we can deliver our advertisements to the people in the position to make decisions about restaurant operations.  
+
+弊社は初期に訪問販売で顧客を見つけ、初期の後はウェブサイトとデジタルマーケティングを活用してビジネスを拡大します。
+弊社は地理的にシアトルで運営を開始
+初期には、
+早期導入して頂いたレストランから学んでプロダクトを改善でき、機械学習を深めるデータを手に入れれます。
+この時期に集まったデータや、レストランがどうETAを実装したかの情報で販売の自動化を進めることができます。
+
+弊社のウェブサイトを宣伝するため、FacebookやGoogle検索などのプラットフォームでマーケティングを行います。
+
+プロダクトの社会からの認知を高め、販売するために弊社は二種類のマーケティングコンテンツを用意します。
+
+1つ目の種類はETAが街に住む人々の日々の暮らしをどれだけ良くできるかを伝えるための宣伝です。
+2つ目の種類はETAがレストランの運営、特に行列管理をどう改善でき、導入にはどの様な利点があるかを伝えるための広告になります。
+若者が多いため、ETAがもたらす変化を奨励する1つ目のマーケティングはInstagramで行います。
+FacebookとGoogle検索では、弊社の広告がレストラン運営について決定権のある人々に届く可能性が高いため、購買を奨励する二つ目のマーケティングを行います。
+
+
+
+
+
+Slide 15
+
+Our sources of revenue are the sales of hardware and monthly subscription fees of SaaS. 
+Cost per hardware is $100, and we are planning to sell this hardware at $110 plus delivery fees by USPS. 
+We will charge each SaaS account at least $50 per month.
+Out of $50 monthly fee, SMS costs will be $0.02 per customer who used ETA. 
+We are estimating restaurants handle 1000 customers per month in wait-lists in the beginning, but we might need to change our pricing based on the actual amount of usage.
+
+Other recurring costs will be marketing expenditure, cybersecurity for each hardware, and salaries. 
+In the long run, to save the SMS costs per customer, we are planning to develop an app for customers on which they can see the status of their queue, scan QR code, and profile page to store customer information. 
+We want to start with low prices even though we can suffer from bad cash flow in the beginning to dominate the market in the long run.
+We start in the U.S. initially, but we can easily start operating in big cities in foreign countries.
+The market we are entering in the long run is the global restaurant management software market that was valued at $2.4 Billion in 2018 and projected to reach $6.94 Billion in 2025 with CAGR of 13.3%.  
+
+We will be mainly acquiring customers from digital marketing positioning ETA as the one-stop waitlist automation solution for restaurants. 
+And since our exposure to society will be huge and diverse, we expect good natural growth in sales as long as ETA is doing its job.
+
+弊社の収益源はハードウェアの販売とSaaSの月額サブスクリプションになります。
+ハードウェアの１つ当たりの製品コストは＄１００で、販売価格は＄１１０プラスUSPS運送費用になります。
+SaaSの収支は、レストラン1件につき毎月最低＄５０です。
+＄５０のSaaS使用料の中の可変費用はSMS通知のコストで、ETAを使ったお客様一人当たり＄0.02なります。
+毎月1つのレストランで何人のお客様がETAを使うか、の弊社の現在の予想は1000人ですが実際の使用量によって毎月の値段を改める可能性があります。
+他の経常費用は、広告費、ハードウェアのサイバーセキュリティ対策、そして俸給です。
+長期的な目線で見ると、SMSのコストを抑える為にも、お客様が自分のいる行列の状態を確認するページ、QRコードスキャナー、そして電話番号などの情報を記録するページが入ったアプリを開発するつもりです。
+弊社が初期の悪い現金流出入覚悟で低い価格で始めるのは、将来この市場でトップになる為です。
+将来弊社が参入する市場はレストラン運営ソフトウェアのグローバルマーケットです。このマーケットの市場価値は2018年に24億ドル、2025年には約70億ドルになると予想されています。
+弊社はデジタルマーケティングでETA1つで行列管理を自動化します、という売れこみで顧客獲得に努めます。
+そして弊社の社会への露出は大きく多彩なため、ETAが機能をしっかり果たしている限り自然な売り上げの成長が見込めます。
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+When restaurants purchase ETA hardware, we can suggest screens based on the size and budget of the restaurants or restaurants can attach to the screens they already have. 
+
+
+
+
+
+
+
+弊社のビジネスモデルは契約締結時のハードウェア販売とSaaSのサブスクリプション契約
+
+We will be making money from the sales of hardware and subscription contracts for SaaS. 
+Cost per hardware is $100, and we are planning to sell this hardware at $110.
+We will charge each account at least $50 per month. 
+
+Once the account is set up, restaurants can start making arrangements in their customizable floor plan, putting information about the menu, and think of customization of QR code. 
+In the initial stage, we will be visiting restaurants to help implementations and suggest sizes and kinds of LCD screens. 
+After we gather enough examples, we can automate the process of implementations and necessary customizations by preparing a question form for restaurants.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

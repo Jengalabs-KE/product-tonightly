@@ -1,0 +1,86 @@
+--- page 1
+• First page of Review
+Tags: process
+af
+slider to let user Review
+their overall experience
+of the restaurant
+There will be a selection
+of tags for users to
+select
+AM
+These tags will include
+tags from a. -
+- Food tags "Yummy",
+"Food not so good",
+• way for user to "small portion", "large
+be able to type portion''
+their own tag - "Chill vibe", "nice
+music", "Fine dining"
+"casual", "Good dates"
+- check Tag document
+for examples of tags
+--- page 2
+BA 'Depending on the
+- space taken up by the
+tags, the 2 Review pages
+could be collapsed into
+One Scrollable Review
+page
+--- page 3
+On the main restaurant
+feed, there should
+be tags which users
+can click which
+work as specific
+filters
+There should also be
+a "see more" button,
+which will open a
+pop up menu where
+users can search
+for tags and select
+from a further list
+of tags
+--- page 4
+Time:
+• for the Time selection, insted at
+having buttons, we could have a
+slider, in which Users can
+select a period of Time, insted
+Of having buttons, Range of time user is
+free.
+• Once the time slot is agreed by
+everyone , suggesting can begin
+and based on restaurant which
+is decided., a booking window
+can pop up showing a variable times
+within agreed timeslot by group.
+This will then initiate booking
+procedure
+• See Diagram Explanation below:
+--- page 5
+Instead of having buttons
+to select, a slideble
+time range
+1
+Be
+• People in the Group
+who are suggesting
+a time range can
+Ba also select a time
+range. The time range
+which fits int each
+users is the optimum
+However Users can still time range
+agree to a suggested
+time range, which
+is done by organiser
+--- page 6
+Can't make it'.
+. A user should be given the option to
+opt out of an event at any time,
+as things can come up for a user
+- Hence having a constant ' 'can't make
+is
+it button makes sense !

@@ -1,0 +1,119 @@
+
+ETA
+INITIAL BUSINESS PLAN
+ 
+TODAY’S DATE
+3/3/2021
+
+Yudai Yokoyama
+Shivam Bansal
+Nilay Shah
+
+Executive summary
+This document describes ETA that helps digital transformation in the restaurant industry. 
+We are measuring what should be done by people and machines in restaurants, and queue management is what our product can solve better than people can do. 
+ETA is an automated queue management solution making queue management effortless, efficient, quick, and stress-free using simple technology to be cost-effective. 
+This document is aimed to provide with enough information about ETA and lead to possible investments.
+Section 1. Vision and Offering
+A) Our vision and mission. 
+From my experience as a server and a customer in restaurants, I found queue management in restaurants really inefficient. The main problems we found are inaccurate estimates of wait-time, inefficient communication between restaurant staff and customers, and unnecessary stress, time, and interactions in the process. Especially, I found it really frustrating when I need to wait for a person or a kiosk to know the wait-time and to make a decision. I wondered if there was any way for me to join queues without waiting for anyone or anything while sustaining fairness to all, and we came up with ETA.
+With ETA, restaurants can automate the process of queueing, and customers do not need to wait for anyone or anything to be in queues. Also, ETA complies with the new norms after pandemic by reducing the amount of physical contact and interactions between restaurant staff and customers in restaurants.  
+B) Our idea.
+We consider that the core experience in restaurants is the dining experience on a table. Chefs cook amazing food, a manager makes sure that operation goes smoothly, and servers bring food to customers and fill the knowledge gap if necessary. However, queue management is something all of them have no control over. Restaurants can prepare a front desk with concierges to manage queues, but they can only tell customers with wait-time from their experience and handle a customer at a time. 
+We believe that the problems we found come from this inefficient allocation of resources. 
+	•	Estimation of wait-time cannot be correct since servers can only base the number on their experience in which they do not usually time the actual wait-time. 
+	•	Since restaurants do not have control over the existence of wait-time and authority to make unfair suggestions (an option for an impatient customer to cut a line), communication between restaurants and customers is purely informational, meaning that restaurants can only communicate facts about the wait-time. Servers in restaurants have to deal with customers who are not happy about wait-time without any means to comfort their frustration. We believe that this communication between restaurant staff who are powerless in this context and customers who seek flexibility from staff to compromise the wait-time is inefficient.
+	•	Since the capacity of people that a person or a kiosk can deal with is limited, it causes time lags to when each customer can initiate the process of queueing. This increases the frustration among customers and doubts that everyone is not treated fairly. This also brings unnecessary crowds in the entrance since people who are waiting to initiate the process are mixed with the actual queue of the restaurant. 
+	•	When there is a queue in a restaurant, there are usually people outside waiting for either a restaurant staff or a kiosk to open or to be guided to their tables. As long as the queue management cannot handle multiple customers at a time, customers need to wait to get information and to make decisions. This costs customers unnecessary time and stress. If there is no kiosk, customers need to stop a server who works busily to know about wait-time and make decisions instantly there, which is a clear psychological hurdle with stress. Restaurant staff can only tell unchanging facts about wait-time and customers want the flexibility to compromise the wait-time; this causes both sides to stress because both sides have no control over the situation. We believe that AI and a machine can do the job more efficiently to remove the unnecessary time, stress, and interactions in restaurants. 
+	•	There is no convenient communication median that conveys information about pick-up/delivery orders in the front of restaurants. Delivery carriers and people who wait for pickup have to stop servers and ask if orders are done in the restaurants now. 
+ETA is our version of the front desk to manage queues without any dedicated person to operate. 
+	•	A hardware that displays the current wait time on the left and QR code on the right.
+	•	Restaurants place the hardware at the entrance.
+	•	With a unique link to a webpage on which customers put in their phone number to queue. 
+	•	By limiting the functions on hardware, customers can concentrate on the necessary information without seeking for flexibility from a simple machine.
+	•	Single users will not be occupying the hardware since customers use their phones to scan QR code and queue themselves.
+	•	An AI software that calculates the wait time based on the inputs by restaurants.
+	•	Restaurants can use their smart devices to use our customizable floor plan to record the current state of operation and other necessary information.
+	•	On restaurants’ interface, employees can change the state of a table based on which stage of dining the customers are in. 
+	•	Restaurants can put in information about reservations, available # of seats, type of restaurant, and other information required to optimize the prediction of wait time by our AI. 
+	•	The more restaurants use our system, the accuracy of wait time only gets better and the device will be unique to each restaurant. 
+
+
+
+Competitive Advantage of ETA
+
+	•	ETA can be used by multiple customers at a time while sustaining fairness to all customers.
+	•	ETA is completely touch-free for customers and restaurant staff. Also, since ETA does not require anyone to operate a kiosk, ETA reduces unnecessary physical contact and interaction in restaurants. This complies with the new norms from the pandemic.
+	•	Customers do not need to wait for anyone and anything to decide if they want to join the queue. 
+
+By placing ETA in the entrance of restaurants, queues are managed by ETA and all restaurants need to do is to greet the customers and call their names when a table is ready. 
+ETA can reduce crowdedness in the entrance of restaurants since customers do not need to wait for other people to initiate the process. According to Bluedot, 77% of customers say that they leave the restaurant when they see a long line, and ETA can reduce the crowdedness with less people waiting to join the queue. 
+
+Section 2. Strategic Gap Analysis - Our Playing Field
+A) Supporting key trends.
+Restaurant jobs have always been very intensive in terms of labor and social activity. There has always been a scope of innovation in the sector to make the jobs of the restaurant staff easier. In recent years, we have seen restaurants adopting software solutions to make their operations smoother and efficient. The market has seen a very quick growth with a variety of products available, but it still is in its initial stage as there still lies a huge scope of innovation. The demand for these software solutions is continuing to grow rapidly to make space for new solutions. This is the major market trend associated with our targeted audience.
+We see machine learning being used very often in our lives, whenever we search something or the web or use Siri to get some news. Even though we might not notice in our daily lives, statistics and machine learning are making their way into every industry and improving solutions. This is because computers are very good at making predictions from data. And for a fact, much better than humans as accurate predictions involve interpreting large datasets. Our solution makes use of this ability of computers to predict wait times based on past patterns.
+The pandemic has caused changes in our lifestyles which might stick with us for the foreseeable future. People have foregone older habits, and are adapting to new ones. One of them being scanning for QR codes at restaurants. Moreover, people have gotten reluctant to interact with others. Our product is pandemic ready and minimizes human interaction and physical touch. 
+
+B) Our Playing Field.
+
+	•	Customers: 
+Our target market is the restaurants which are located in crowded areas, where people are making spontaneous decisions to eat out. Such locations would be shopping malls, office complexes, airports, and other high-rush areas. In these locations, people are making spontaneous decisions to eat at restaurants. And often, their place of choice has a waiting going on, while they are in a hurry. Waiting time displayed outside of the restaurants would really help customers make the decision on the go, without having to approach the restaurant staff and ask them. These places also very often have “Wait to be seated sign” outside the restaurant, which could be replaced by our solution. 
+These restaurants will also very much benefit from our solution as it would soften the workload and responsibilities of the servers. Servers could focus on the guests inside instead of being interrupted by yet-to-be seated guests for waitlist queries. From our research, in conversations with servers, we found out that servers usually just make up a number for wait time to tell the customers as they themselves have no clear idea. A software doing this task for the restaurant would take a huge burden off servers’ shoulders. 
+The Restaurant Management Software Market Size in the U.S. (2020) is $3.6B. Our product aims to capture a small proportion of that revenue. 
+
+	•	Competition: 
+ 	Most of our competitors in the market are Yelp, Toast, Clover and other similar systems. These products are large suites with multiple functionalities such as POS, table management, delivery management, kitchen communications, etc. Some of these products do have a waitlist feature but they are very simple in nature and do not replace the need for a server to attend to the customer for waitlist queries. 
+There are other waitlist solutions such as Yelp, Cake Guest Manager, and Qminder. These products rely on the server's estimation of the wait time. In some cases, they require the customer to operate a kiosk. These products’ wait line feature works in a much different way than our solution. Some of these solutions require the user to use an app to signup on the waitlist. These solutions are inefficient for the spontaneous customer, which makes it faster and effortless for them to talk to the servers. We think that we are not in competition with any of the companies, but rather open for integrations with them so that the ETA functionality can be delivered to their customers seamlessly. 
+
+3 Competencies: 
+Our product lies apart from the other products in the market as it is a standalone solution to one of the problems in the restaurant operation. Most products in the market provide multi-solutions systems, which are expensive and are not as good at performing all aspects of operation. ETA is a simple waitlist management solution which implements only the much-needed features to make the waitlist process seamless and efficient. The app has a narrow focus but does its job well. By keeping things simple, it is able to keep the costs down and provide an affordable solution for the restaurants. 
+ETA is unique as:
+	•	It can be used by multiple customers at a time while sustaining fairness to all customers.
+	•	It is completely touch-free for customers and restaurant staff. Also, since ETA does not require anyone to operate a kiosk, it reduces unnecessary physical contact and interaction in restaurants. 
+	•	Customers do not need to wait for anyone and anything to decide if they want to join the queue.
+Our products’ strengths lie in being very user friendly on both the customers’ and the restaurants’ end. Through our software, we see providing customers with very accurate wait times and making the whole process seamless.  Moreover, we plan to make it easily integrable with other products which specialize in table management software and similar services. 
+ 
+C) Our Play.
+Since our service is not directly connected with payment, our effects will be about removing stress and time from people involved in restaurants. We would stick with a clear communication of how we are the only solution that solves particular pain points cost-effectively. 
+We are considering making an advertisement video for consumers about how ETA is benefiting consumers in restaurants. We will show how easy queueing becomes with ETA for customers. This brings up awareness for customers in restaurants and leads with smooth transition to restaurants with ETA. 
+D) Our Positioning.
+We plan to position our products as the one-stop waitlist automation solution for restaurants. In our positioning, we will focus on the following points:
+	•	That our product is a low-cost solution tailored to make the waitlist process easy
+	•	Passing by customers are able to check the wait time, and make decisions easily
+	•	Servers do not have to estimate wait times and carry its responsibility
+	•	The restaurants and the customers can trust the AI to make more accurate predictions
+	•	Our solution makes queue management easier than ever
+
+Section 3. Financial/Resource Fundamentals - Our Plan
+A) Our Business Model
+Our business plan is to charge monthly to restaurants with an upfront cost of hardware. 
+We are thinking of starting with $20-30 a month.
+Our monthly costs except our own living expenses are server costs and SMS costs. With Tulio, an SMS costs $0.01 so depending on how many customers use ETA, the monthly costs to us are proportionate to the number of customers. 
+We will have initial developing cost of the hardware, queue web portal, ETA company website with purchasing portal, and the table management software. We estimate the costs to be within $10,000.
+For our marketing, we are thinking of two types of advertisements on top of direct visits. One is for restaurant owners with detailed explanations of ETA and the other is for consumers to encourage the use of ETA. The costs for marketing are proportional to our budget, and we are considering spending 10-15% of our budget to marketing. 
+
+B) Our Go-to-Market Approach.
+We will be starting with restaurants in malls, airports, shopping districts, and touristic areas where the number of spontaneous visits is high. 
+We would first need to persuade restaurants that they need a queue management system to improve operation. To do so, we are thinking of making articles and videos explaining how inefficient queue management is affecting customers’ experience. We will make the content customer-based by making a survey about queue management. 
+To bring awareness of our product to the people who need it, we are thinking of advertising on Facebook restaurants owner groups. Also, we have met restaurant managers who are interested in our idea so we are thinking of building networks from them.  
+For the initial stage, we would directly visit restaurants on the ave, U Village, Northgate, Capitol Hill, and Downtown to negotiate for free-trial. From the data and various implementations taken during the free-trial, we can learn how to automate the sales process and improve ETA even more. We will keep improving ETA while concentrating in the area we can directly go to, and we can move onto spreading this product to other big cities. 
+In the early foothold, we have customers in Seattle who have integrated ETA into the operation. We will use their examples to persuade restaurants in other cities. 
+As possible plans, we are thinking of making a MVP which will let restaurants print out QR codes and do queue management. This will decrease the effects of ETA but restaurants can see the changes in their operation by having an automated queue management system in the front of restaurants. If they like the MVP, they can just purchase our hardware and connect with their choice of screen to smoothly make the transition to ETA from MVP. Additionally, we are considering the possibility of a referral program to spread ETA among restaurant owners and managers with word of mouth. 
+C) Our Team.
+Yudai Yokoyama- University of Washington Philosophy Major.
+Passionate about making the restaurant industry better. Huge foodie. Has experience in restaurant operation. Creative. Loves thinking of solutions in problems observed. 
+Shivam Bansal- University of Washington Economics Major
+Skills in developing backend solutions.  Experience in developing several IT solutions. Analytical Thinker. Makes sure that our solution is feasible and applicable. 
+We would need someone who knows how to scale sales. We will make sure that our solution is solving the right problems of the right people, but to scale the size of business, we are not experienced enough. 
+D) Our Financial Plan.
+We would ask for $20,000 seed investment from investors to make the product and our website, do marketing, and purchase the first inventory. 
+Phase 1
+We would spend $6000-8000 to develop the base of the production including hardware and softwares. We expect Phase 1 to be within 3-5 months. We will be making visits to restaurants to discuss ETA and to make improvements. We will be planning the content of advertisements in Phase 1 as well. 
+Phase 2
+Depending on the initial demand, we will need to consider how to allocate cash to both purchase of inventory and marketing. If there is a stable demand to gather enough data to find PMF, we will first focus on delivering ETA to these customers to improve our product. After we are experienced with implementations, we can focus on Marketing. In this stage, we will also allocate more resources to software development associated with new feature implementations and integrations with other softwares. 
+Phase 3 
+In Phase 3, we will be having a second round for investment. We would need money to recruit someone who is experienced in scaling up startups. We would also need a bigger marketing budget to spread awareness to more people. 
+
+
+Restaurant inputs the info abt delivery order when received. If restaurants puts some info abt time, we can show estimation of wait-time for pickup/delivery orders.

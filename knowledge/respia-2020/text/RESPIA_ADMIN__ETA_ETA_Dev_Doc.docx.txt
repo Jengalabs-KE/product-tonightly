@@ -1,0 +1,278 @@
+ETA Development Documentation:
+
+	•	Display Screens:
+
+ETA will be using a unit connected to a display to provide functional screens for the restaurant. These screens will be used to inform customers of their desired information, in a format that is intuitive and simple on the eye for customers.
+
+Types of Display Screens:
+
+	•	Wait-time Screen:
+
+	•	This screen will consist of two main components. A QR code to join the waitlist for the restaurant and the current wait time for the restaurant. 
+
+	•	Since these are the two main components that provide functionality to this screen, we would need these to be emphasized and easily distinguishable for customers.
+
+	•	In order to provide customizability to the restaurant for this display screen. They can customize the appearance theme, we can implement this by the use of different color palettes and giving the restaurant an opportunity to select their desired color palette. The Qr code can be further customized by allowing the restaurant to upload an image to our software and using a conversion algorithm to produce a QR code resembling the image uploaded.
+
+		
+		i) Design concept for wait-time screen:
+	•	Pick-up Orders Screen:
+
+	•	This screen will be used to display the current pick-up orders in progress. A QR code will also be displayed for customers to scan and receive updates on their pick-up orders.
+
+	•	The screen will be designed in a format to show all pickup orders in progress and distinguishes the orders in terms of delivery channel, whether the order is ready or not, and one order from another by an order identification.
+
+	•	The function of this screen is for customers to easily identify the pick-up order screen, use the hierarchical structure to identify their order, and subscribe to updates for their pick-up order, if necessary.
+
+		
+i) Design concept for displaying pick up orders ( excluding hierarchical structure ) 
+
+
+
+
+
+
+	•	Setup Screen:
+
+	•	This screen will be used for the initial setup of ETA and will be displayed on ETA upon first power-up.
+
+	•	The steps will be clearly displayed and portrayed as intuitively as possible. There will be a QR code to be scanned and a display for the device name being setup
+
+
+i) Design concept for initial setup page:
+
+
+
+
+	•	QR Code Portals:
+
+These are the web pages, which customers land on after scanning the relevant QR code on the ETA display screen. As these will be mostly accessed through a device with a camera, the designs will be mostly catered towards mobile web pages.
+
+We will have 3 main portal web pages:
+
+	•	Wait-list Portal:
+	
+This webpage will be responsible for onboarding customers to join the waitlist. Customers will input their details in order to join the waitlist. Once confirmed, they will receive updates on the status of their position.
+	
+	User Flow:
+
+	•	After scanning the QR code on the ETA display, the user lands on the restaurant’s waitlist landing page. The main components of the landing page include a display showing the current wait time at the restaurant and an input box prompting for the size of the customer group.
+	•	Once the customer selects their relevant group size, the current wait time will change to show a more precise wait time according to their table size.  A new input box will appear on this page, prompting for the customer’s name and phone number.
+
+	•	Once a customer provides their details, they will go through an OTP confirmation. After the OTP check is complete, they will land on a confirmation page showing that their position is confirmed.
+
+	•	We will be providing a unique web link to each customer after their position is confirmed. This web link will be used to make any changes regarding their dine-in and view their position on the waitlist in real-time.
+
+
+i) Design concepts for the wait-list portal:
+
+
+
+
+
+
+b)  Pick-up Orders Portal:
+
+This webpage will be used for customers who have an ongoing pick-up order and want to sign up to receive an update when their order is ready or not.
+			
+
+			User Flow:
+			
+	•	Customers scan the QR code on the ETA display. They are then redirected to the pick-up portal, where they land on the main page where they can search for their order.
+
+	•	They can search for their order using their name, order ID, and their phone number associated with the order. Customers also have the chance to add multiple orders if necessary.
+
+	•	Once the customer has identified their order(s), they can select it and input their phone number, in order to receive an update on the status of the order.
+
+	•	After their phone number has been provided, they will go through an OTP confirmation, and once complete, they will land on the confirmation page.
+
+
+i) Design concepts for pick-up portal:
+c)  ETA Initial Setup Portal:
+
+This portal will be designed and implemented with the objective of making the setup of the ETA unit as intuitive and seamless as possible. The purpose of this portal is to connect the ETA unit to the Restaurants network, this will be done through Bluetooth connectivity.
+
+User Flow:
+
+	•	Once a staff scans the QR code on the ETA display, they will land on the initial setup page. The main component of this screen is an input button to start the process of searching for the ETA unit. 
+
+	•	After the staff has confirmed to initiate the searching process, we will prompt them to access their device Bluetooth services. 
+
+	•	Once the searching process is completed and the ETA unit is selected, the next step will be prompted. The staff will be required to select the restaurant network, input the password and confirm the connection of the ETA unit to their network.
+
+	•	Upon successful connection, the staff will land on a confirmation page. We will include any other detail regarding the completion of the setup here.
+
+
+i) Design concepts for setup portal:
+3) Restaurant Web Dashboard:
+    
+We intend to implement the restaurant web dashboard to be the main control  center for the ETA unit and provide various functionalities to our restaurants. The web dashboard will be responsive to the sizing of the restaurant's device, with optimization for tablet usage being a priority. Our vision of the web dashboard is to provide the restaurant with as much functionality, while still keeping interactions intuitive with a simple flow to task completion within the dashboard.
+
+We have identified 4 main aspects of our web dashboard:
+
+	•	My ETA
+
+	•	This segment of the dashboard will be the point of access to control the Restaurant’s ETA unit(s). This segment will be responsible for controls such as reboot unit, power off, changing the display mode, and connecting ETA to the Restaurant’s network (if an error occurs). We want to make this the main page to view information for the ETA (e.g Health of ETA) and request live support to assist with troubleshooting during operations.
+
+	•	Included in this segment will be a scheduling feature for their ETA device. Restaurants can set a schedule for what mode is being displayed on their screen based on their preference. In order to aid the process of estimating when and what to display at what time, we can provide recommendations based on ETA’s usage during their average day.
+
+	•	Restaurants will have the option to customize their QR code and their display screen in this section of the web dashboard. Customization can be individually done for each mode being displayed by the ETA unit(s).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+	•	My Restaurant:
+
+	•	We intend this portion of the dashboard to be used for restaurants to input and view details regarding their operations. Restaurants can use this portion to make inputs to their operations that we require for ETA optimization. We want this segment to provide any technical information, we derive from ETA usage regarding their operations.  To initially gather information about the restaurant, we can provide a method to optimize ETA by completing a survey.
+
+			Inputs we have identified:
+
+	•	Amount of staff present at work and category of staff missing.
+
+			Derived Information we have identified: (Statistics)
+
+	•	Number of Tables covered in a period of time
+	•	Average wait time for each table
+	•	Bar Chart of busyness by hours
+	•	Graphic displaying mean and median of the period of dine in’s
+	•	History of dine in’s and customer profile corresponding to that dine in 
+	•	History of pick up orders and information relating to the orders
+
+
+i) Design concept for My Restaurant segment:
+
+
+	•	Pick-up Control Center:
+
+The Pick-up Control Center is active when the ETA unit is displaying the Pick-up Orders screen. Restaurants will use the control center to organize and manage their ongoing pick-up orders across their desired delivery channels. In order to control their pick-ups, the restaurant would input orders in this segment and update the state of the orders.
+
+Inputs Required:
+
+	•	Creating the order on the dashboard:
+
+	•	When the staff executes the action to add an order, a pop-up will appear. Within this popup will be input fields regarding the order.
+
+	•	The staff can Input the order name (identification), select their relevant delivery channel (e.g phone order, online order, delivery service), and select the initial state of the order.
+
+	•	There will be two options for selecting the state of the order in the pop-up window:
+
+i) Order Being Prepared (selected by default)
+ii) Order Ready (if order completed before inputting)
+
+
+	•	Updating the status of the orders:
+
+	•	In order for restaurants to update the status of the orders, we will achieve this by providing a list of pick-up orders, which will be organized by individual delivery channels and length of order time duration. Restaurants can apply their own filters and sort the orders by parameters to help them identify certain orders.
+
+	•	Within the list of orders, each order will have a method for the restaurant to change the state of the order of ongoing pick-up orders. The restaurant should be able to identify the state of each order (optimally visually) and easily change the state to the next occurring state.
+
+
+
+
+
+
+	•	Identified State Conversions:
+
+
+
+	•	If “Orders being prepared” is the current state of an order, there will be an option to change the order to “Order Ready to be Picked”.
+
+	•	If “Order Ready to be Picked” is the current state of an order, the restaurant will have an option to change the state to “Order picked and completed”. This will remove the order from the list (using a slide gesture can be appropriate for this conversion).
+
+	•	Restaurants will have the ability, to select multiple orders that share the same state and apply a conversion altogether.
+
+
+
+
+
+
+
+		
+
+
+
+
+
+
+
+
+
+
+
+
+	•	Wait-list Control Center:
+
+The wait-list control center is active when an ETA unit is displaying the wait-time screen. This segment will be used to manage customers in a waitlist and upcoming reservations. 
+
+Since this segment will be used frequently in operations, the user experience will have to be intuitive with simple processes to complete tasks within the center. 
+
+Components of the Wait-list Control Center:
+
+	•	2D Floor Map of Restaurant’s Table Layout:
+
+	•	In order to automate the wait-list section of a restaurant, we will use a 2D floor map of the restaurant’s table layout. On initial setup, the restaurant will organize the layout. The restaurants can set the seating capacity of a table and assign a table number to it. 
+
+	•	Restaurants will then use this layout to record inputs on the progress of a dine-in, this will be done by state conversion. We will have 4 states regarding the progress of a dine-in:
+
+	•	STATE 1: Grey representing Vacant table
+	•	STATE 2: Green representing Customer seated
+	•	STATE 3: Red representing ordered food
+	•	STATE 4: Blue representing requested the bill.
+
+
+
+	•	Restaurants will change the state of the table by tapping the relevant table. The color of the table will change to the appropriate next state, and there will be a confirmation banner with an undo button. This will be displayed for a certain period of time or will disappear after another action is initiated. 
+
+	•	Since a state conversion is considered an extra task for restaurant staff, keeping the process simple and implementing positive UX features will be critical to overcoming this barrier and is very crucial to our implementation.
+
+	•	Restaurants through another method apart from tapping the table, should be able to view more information regarding the table. Some examples of this information would be customer details, how long a customer is waiting between a state, and any other related or derivational information we identify.
+
+
+i) Design concepts for 2D Floor Map:
+
+	•	Section showing Upcoming Customers:
+
+	•	This section of the wait-list control center will be responsible for displaying customers in the wait-list and any reservations upcoming for the day. 
+
+	•	Based on the states of the ongoing occupied tables, we can suggest to the restaurant the next appropriate table(s) for each customer on the waitlist. Depending on the restaurant’s choice, we can provide a range of available tables or a single table. For reservations, upon adding a reservation, the staff will select an appropriate table.
+
+	•	The restaurant can seat customers on the suggested tables, by performing an action. For now, we have identified a swipe gesture on the customer card to trigger the seating of the customer. Upon seating a customer, a state conversion will be triggered from a vacant table to customer seated (grey table to green table).
+
+
+
+i) Design concepts for customer list and connection with floor map
+
+	•	Section showing Seated Customers:
+
+	•	This section of the wait-list control center will be used to display the current seated customers in the restaurant at that period of time. 
+
+	•	Restaurants can sort the list of seated customers by the state of the table. This will act as a filter to view the customers relating to the desired state of the table. Restaurants can search through the list by table name or customer name.
+
+	•	On each customer, restaurants have an option to view more actions, this will open a box listing actions such as “no show’, essentially more actions to manage the customer in the wait-list.
+
+.
+
+
+i) Design concepts for seated customers and floor map
+
+
+
+
+
+
+
+
+
+
+

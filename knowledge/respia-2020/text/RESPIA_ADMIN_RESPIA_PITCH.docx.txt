@@ -1,0 +1,213 @@
+What does Respia need to do now?
+
+1. Think of how to get data for content of the app
+2. Think of how to achieve booking with restaurants
+3. Think of how to tackle POS
+4. Final retouch of the whole prototype
+5. Get estimate for development
+6. Think of roadmap until launch 
+7. Think of roadmap for a few years after launch 
+8. Plan marketing 
+9. Summarize Respia in words
+10. Think of pitch 
+
+Pitch to investor
+What do investors want to hear??
+The problem we are solving 
+How we are solving the problem
+What kind of synergy or effects does optimal experience have to society
+Revenue flows
+Competition
+Marketing plan
+Roadmaps
+The amount of money requested 
+Where the money would go?
+
+
+
+POS based on reservations??
+
+1. Company name 
+Respia LLC 
+2. Intro (Unexpected, Emotional, Simple)
+Maybe I should talk about how choices come with responsibility?
+Or something about restaurant experience has not really evolved in so long?
+Is the current dining experience the best possible?
+As one step to achieve the best dining experience, we would like to show you our prototype called Respia 
+
+
+3. Mission Statement 
+We will be improving every step required for user to dine in a restaurant as a individual and group 
+We will be giving restaurants more resources and consultancy to make their business better, groups of customers. And satisfied customers which can turn into loyal customers. 
+Our aim is to increase the revenue of the whole restaurant industry with Respia
+
+4. Problem we are solving 
+There is no fair system to decide where to eat
+Help indecisive people to decide where to eat
+Better way to review businesses
+Allergy information 
+We will be using advertisements from restaurants and food related businesses which is more focused
+
+5. How we are solving these
+Screenshots of each function 
+6. The team
+
+7. Milestone
+Backend Development- 3 months
+Frontend Development- 2 months
+Marketing Planning - From the start to the Launch 
+Research of when we should launch Respia - Ongoing
+
+8. Details of how it works
+
+9. What kind of technologies we would be using
+
+10. Revenue Model
+Advertisements 
+Consultancy to restaurants using data from Respia 
+11. Why now?
+12. Cost of achieving our milestone
+
+Steps required for a person to finish dining in a restaurant:
+	•	Research for restaurants 
+	•	What do I want to eat?
+	•	I will look through available restaurants and decide
+	•	I want to know what kind of food I want to eat before looking through restaurants
+	•	I will just eat from my favorites
+	•	Which restaurants do I want to go? (Individual case)
+	•	Look through available restaurants 
+	•	Look through favorite restaurants 
+	•	Look through restaurants I have been to
+	•	Look through reviews of each restaurants 
+	•	Look at distances
+	•	Compare choices and decide
+	•	Which restaurants do we want to go? (Group dining case)
+	•	Wait until someone decides where to eat 
+	•	A straightforward person or people with bigger voice usually decide where to eat
+	•	Need a reservation?
+	•	When do I want to go? 
+	•	Check estimated waiting time
+	•	Do walk-in
+	•	Make a reservation
+	•	If Group, they need to decide which date, time, and possibly duration for everyone to plan it out
+	•	How do I go?
+	•	I will walk 
+	•	I will drive my car 
+	•	I will use uber
+	•	If group, they have to book uber according to the number of people
+	•	I arrived at my table, what do I want to eat?
+	•	Look at the menu provided 
+	•	May have all time fav dish 
+	•	I want to look at pictures of dishes
+	•	Order through waiter or phone
+	•	My food arrived, I want to share this experience
+	•	Share on SNS such as Instagram
+	•	Share on Messaging apps 
+	•	I am done eating; how do I pay?
+	•	I pay using cash
+	•	I pay using card in cashier 
+	•	I pay through app
+	•	If group, they want to split the check in whatever ways they want.
+	•	Came back home, I want to review!
+	•	Find the restaurant you went to
+	•	Start reviewing 
+
+
+What do I want to tell investors? 
+Problem 
+How we solve it 
+Future plans and effects of our app
+Business Model 
+Market Size and Opportunity
+Competitors 
+Competitive Advantages 
+Importance of Review for Users
+How fake and solicited reviews are problematic 
+We take it granted that users and restaurants are connected, we seek further opportunities as dining experience revolutionize with technology
+Explain how the way we deconstruct the experience into tags and other forms of data would be an excellent source for consulting 
+Explain how our verification, activities(Tasks), personal feed, and credibility score help with better outcomes of advertisements. Personalized ads? 
+We can ask opening restaurants to put their cards before opening to get exposure 
+We can have some marks depending on the amount of reviews, interactions, and other activities on Respia app. Starting does not need to have negative nuance. It can take two ways: 1.) The more you use the app(In short), you can change themes for background, more creative templates, and get some marks next to your name(Desperation for Attention and Approval), 2.) It can show tiers by number or color. 
+Restaurants can initiate polls to ask for opinions (Suggestions for New Menus, Favorite Dish) in exchange for coupons. 
+On personal feed, we should put the “It was tasty” button, “Want to go!” button, and normal Like
+What we do to make our ads special: 
+	•	We collect data from individual’s while fully supporting the purchase cycle and customers’ decision making. Using this, we can analyze customers’ behaviors better. 
+	•	Credibility score to track authenticity of a person
+	•	We will think of a new format of Digital Ads only effective on Respia platform
+	•	Since our platform is less anonymous due to its equipped group feature, our users are more transparent.
+	•	Our platform only shows certain kinds of ads which are optimal for Respians
+	•	Interactive Ads (X times of certain interaction = 10% off next order)
+We can provide two distinct services for ads.
+One is for Long term branding ads 
+One is for Short term direct response ads
+Restaurants can do some events on their page
+Maybe subscription for restaurants to view the traffic on their page including which buttons and area of screen users interact the most. (Lowest Plan for Consulting)
+We can bill the businesses by # of points allocated by the duration of activities and ads’ interactive parts such as clicks, impression, suggestion, “Want to Go” button??
+
+How do we make synergy between restaurants? 
+
+What do restaurant consulting firms do?
+	•	Concept development - We can do 
+	•	Branding and market research - We can do
+	•	New restaurant business plan - We can do 
+	•	Restaurant turnarounds - We can do 
+	•	Improving operations - We can do
+	•	Restaurant management - We can do 
+	•	Quality assurance - We can do 
+	•	Food Costing - We can do 
+	•	Management recruitment - Hmmmm
+	•	Rebranding - We can do 
+	•	Inventory management - Hmm
+What do food consultants do?
+	•	Engineering a menu - We can do
+	•	Advising on environmental safety - Hmmm
+	•	Creating food safety procedures - Hmmm
+	•	Helping with food costing and methods to reduce waste - We might be able to do 
+	•	Advising restaurants on the best food suppliers to use - We can do
+	•	Assist with nutritional calculations for menu items - We can do 
+	•	Design of food production systems - Hmm
+	•	Assistance coordinating food photography for menus and marketing - We can do
+What special things can we provide as consultants to restaurants?
+	•	Using analysis of reviews, comments under reviews, and other interactions on reviews, we can provide restaurants a comprehensive image of themselves with guidelines for possible improvements. 
+	•	By analyzing data, we can provide them with the demographic information of customers. 
+	•	Consulting specifically for Respia 
+Does better experience increase the size of the market itself?
+Current restaurants, farmers, and grocery shop owners are spoiling food with salt, sugar, additives, and other chemicals to make maximum dollars. 
+We will bring awareness of what American people are actually eating 
+Good food cannot make money?
+What do we do about the authenticity of our users?
+Any algomithical advantages? 
+48% of Americans do not leave reviews for restaurants.
+https://hospitalityfan.com/9-online-review-statistics/
+Usually a business is unique in how it attempts to address a given market problem. With such businesses, I find a top-down approach can be effective—focus on the high-level problem your 
+business is addressing and the total available market (TAM) on which it is focused, and then get into the product or technology and go-to-market strategies.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

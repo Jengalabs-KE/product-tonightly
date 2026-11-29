@@ -1,0 +1,187 @@
+
+App Specification
+Section 1 - Business Information
+Project Goals and Business Solutions
+
+Project Goals:
+
+	•	Create a simple way for users to find restaurants
+	•	Based on preferred cuisine
+	•	Location
+	•	Etc
+	•	Let users share their experiences at restaurants with others
+	•	Help groups decide on restaurants
+	•	Making a clean platform for everything relating to eating out 
+	•	Integrating social networking app with eating out app
+	•	Let users know that their reviews matter more than they think 
+	•	SNS is “real” in many ways so credibility is really important
+	•	A platform where foodies’ voices actually matter
+	•	Stress-free dining out experience
+	•	Feedback Loop
+	•	Users’ non-fake Reviews(Users can easily see them) make Restaurants care about reviews, then Restaurants have to compete with quality which makes users want to share their experience
+	•	Trust to the platform, not the reliance on the feature(Users believe in our app)
+	•	A platform where users can be valued as one not the mass of voice with a certain vector
+	•	Feeds of contents which refine by themselves because writing good reviews would be actually benefiting users
+	•	Consultancy for restaurants based on customers’ inputs and trends which can help them strive 
+	•	A platform which aligns with users’ preferences and allergies (Personal)
+	•	Restaurants who put efforts in making the experience of users better would be rewarded by the credential mark which would mean a lot ( can also include Health and safety certification for COVID can be open-sourced)
+
+
+
+
+
+
+
+
+Problems we are trying to solve:
+
+	•	The stress to decide where to eat in a group 
+	•	The unfairness to decide where to eat in a group 
+	•	Fake and solicited reviews and the platform which allows them
+	•	A clean application for foodies to use. ( the applications right now in the market are not representative of that problem)
+	•	Hardship to look through other people’s reviews even 
+	•	Devaluation of reviews on some platforms
+	•	There is no platform which ties customers for restaurants
+	•	Making it easier for users to review and make it more interesting to review
+	•	Making reading reviews less boring by including social interaction
+	•	An ecosystem of foodies with flowing content generated from their interactions 
+	•	Restaurants rely on reviews but current platforms allow dirty competition
+
+
+Section 2 - Technical and Functional Requirements
+
+
+Target OS Platforms.
+
+	•	IOS/Android
+
+Features description 
+Sign in Page
+
+Users are able to sign up to be Respian easily with Google Affiliate Option, Apple Login Option or Email Option, and some more if there are more good options.
+Since this platform is more real than Twitter, it is hoped that users would be giving their real names rather than unique names such as Cucumber.
+
+On-Boarding Page
+
+To make users’ experience with Respia more personal, we ask users their allergy information and food preferences. We would make our best effort to collect allergy information and food barrier-free options (Vegan, Vegetarian) from restaurants and give users stress-free restaurant selection experience. With animated pictures of allergen ingredients and food preferences, this process becomes more user-friendly. (Combination of Serious Questions and Animation)
+Having this, when users receive warning from restaurants with high potential for their allergic ingredients, users know that we and restaurants care about them. 
+
+Restaurant Feed
+
+Users can easily look for restaurants nearby and get a gist of what restaurants offer, distance, rating, and credential mark. With detailed filters and inputs from on-boarding pages, users can make their feed more personal and tailor the options with their occasions. Credential mark shows that restaurants with it have offered information to us to make users’ experience better. The information includes names of menu, allergy information, calorie and nutrient information, and many other information which is useful and helpful for users. By having a favorite button, users can save restaurants which they liked and want to visit in an archive which users can easily move to and look through. This will also be the page in which once an active group exists, users can suggest restaurants from this page to the group for the further  selection process.
+
+Restaurant Page
+
+On the restaurant page, we try to make its structure as useful, helpful, and beautiful as possible to make restaurants put efforts in editing it. It includes detailed information about the restaurant, description, reviews from users, menu, and pictures of restaurants. Moreover, this page has a reserve button, review button, favorite button, suggestion button, and tags which are created from the keywords of reviews given to them. With the tags, users can easily have a broad image of what the other people say about the restaurants and quickly decide if they want to look through the reviews or exit the page. On the menu section, users can sort the menu using filters such as vegetarian option, heavy meal, allergy information(Two types: My allergy and other people’s allergies), and popularity(Hopefully). With these, this page would be where restaurants can be creative and users’ precious inputs are actually reflected, which shows users that restaurants and we actually take their voices seriously. 
+
+
+Personal Feed 
+
+In many or all platforms, users need to go to each restaurant’s page to look at the reviews. However, we think that users should be able to look through reviews of different restaurants on one page because discovery of restaurants would be so much easier. Right now, users need to either think of the names of restaurants they know and search to know other people’s reviews or look through restaurant feed to decide which one to look into more. Since users themselves care about reviews, we would be giving more freedom and user-friendliness in the process of picking the restaurants with this feed. Personal feed has reviews of restaurants nearby users, people who users follow, and trending restaurants(Maybe). Users can leave comments on reviews and only the person who has made the review can comment back. Our rating is different from many platforms because our rating is not planar but sterical. We ask users to rate restaurants using 3-5 criteria such as taste, service, vibe, ambiance, and authenticity so that the rating has more information. Users can put likes on people’s reviews if they liked them and that would be giving users incentives to leave reviews. Also, we would make a section where users can look through trending restaurants with some reviews summarized and collected by occasions and cuisines. For example, if users want to look at restaurants good for dates, they can click “Places for Good Dates” and find trending restaurants which are trending and often used for dates with some reviews from other users. Users can suggest these restaurants to the group from the reviews and the section explained above.
+
+Group Page 
+
+Deciding where to eat in a group of people is hard especially when there is no specific purpose 
+or restaurants the group always go to (which happens not so often). The stress of deciding             where to eat in a group is something people do not need to be having and we have a feature which solves it. Also, selecting a restaurant is a responsibility because you do not know if other people would like the restaurant and if they do not like it, it is your fault for selecting such a place. Even if your friends do not say that it is your fault, it is in the back of their head that it was your choice of restaurant and your choice was horrible. That responsibility should be shared by everyone in the group fairly. Our group feature is a decision making process for users which takes inputs from users anonymously, collects votes for the suggestion, and calculates which restaurant is the place where everyone is happy about going. The process starts from forming a group, this can be done by either, inviting recents from the app, adding from users contacts or by sharing a keycode to people who you want to join the group. Once the group is formed ( or if there is an existing group), A user who sets up an occasion or is the so called “ organiser” will select an Occasion and Suggested time. This will then produce an automatically generated chat ( which will be located within the group itself ) from the                 
+“organizer” to the group members. This will be along the lines of “Hey does Dinner today at 9pm work for you guys”. This will be the first step in the process of deciding the occasion and time. Once this organizer chat is generated, each group member will have a responsive button along the lines of “works for me”, “Suggest a different time” or “ I can't make it”. Where if the user selects cannot make it, the app will automatically disclude his suggestions. This will work like a generated chat by users clicking on responsive buttons which inturn will create a chat response form them. Once the time is set or everyone has responded, users start looking through restaurant feed, personal feed or their favorites to look for 5-10 restaurants to suggest to the group. Users can vote “Yes” or “No” to each restaurant in the voting section entered from the group page, and once all the inputs are made, the app calculates which place is most likely the best choice for the group. After the decision, the app would show availability of restaurants (Hopefully), crowdiness, and tell them if they do not take reservations. This would be solving the unnecessary stress and responsibility users have to go through when they eat out in a group, and restaurants can benefit from this because th
+
+	
+Profile
+
+
+Review Process
+
+
+ App flow:
+1)  Download application from App store / Play Store and Install  application on Users Device
+2) Open application, This will launch a Splash Screen:
+	•	The Splash screen would be animated or have eye keeping illustrations. This would last for 3-5 seconds and would be unique to not bore the  users
+	•	The Splash screen would be used upon launch of application and upon launch after installation
+	3) Upon launch after installation,we would  request access to services
+	•	Location
+	•	And other features which will come up in the process of App Development.
+	•	The method of getting the  access to these services, should be done in a way which is easy for the user requiring minimal effort while at the same time not disengaging the user ( UX methods )
+	4) Guest Login:
+	•	Users  who don't want to sign up from the beginning, can skip the sign up/login page and get access to the basic elements of the application.
+	•	They will not be able to access feature such as group page and review or and social interactions without being prompted to login/sign up
+	5) Sign up/Login Page:
+	•	This page will come after the splash screen and will include a section for  the guest login portion
+	•	Users already registered will  be able to login through either:
+	•	Email address and password linked to their account
+	•	Use Google or Apple Login
+	•	Users who want to sign up can either use Google or Apple login buttons or click sign up button where they will be prompted the following :
+	•	Name
+	•	Email Address
+	•	Password and Confirm page
+	•	Phone number 
+		
+
+	6) Onboarding for new users who have recently signed up
+	•	This set of onboarding page will come up for users who have signed up but have not accessed the application yet under their account
+	•	The first page will be a “ Food Allergy” page where we gather information about users' intolerances and allergies. 
+	•	The second page will be a “ Food Preference” page where we gather information about the users favorite foods or cuisines
+	•	In the Onboarding pages, the user experience is very important as we want to gather as much information we can without making it a restless process for the user. This will include graphic solutions to keep users engaged  and make it an overall interactive  experience.
+	7) Personal Feed 
+	•	This page consists of a list of reviews which could be:
+	•	from users you follow
+	•	from restaurants around you
+	•	from nearby popular users and trending restaurants
+	•	The order and content of these reviews on the personal feed is provided by the backend. 
+	•	Each review consists of: 
+	•	Image and name of the reviewer
+	•	Name of the restaurant
+	•	Spatial rating which is a combination of rating based on several factors like (taste, authenticity, attitude, vibe, ambience)
+	•	Review Content (Images / Text)
+	•	Users are able to like a review
+	•	They are also able to comment on a review. 
+	•	Only the original poster of the review can reply to a comment. 
+	•	A comment on the review is a public conversation between commenter and reviewer. Other users can only view and react to the comments. 
+	•	
+	
+
+8) Restaurant Feed
+	•	Consists of a search bar on the top. 
+	•	Also an option to change location
+	•	Users can look at restaurants which will appear on this page based on several parameters which can be toggled from the filters section such as:
+	•	Distance
+	•	Cuisine
+	•	Open now
+	•	Rating
+	•	Price Range 
+	•	Etcetera
+	•	There is a list of cards displaying restaurant information. Each card consists of:
+	•	Restaurant Name
+	•	Restaurant Image
+	•	Rating
+	•	Is it a  verified restaurant (tick mark)
+	•	Basic description (1 or 2 sentences)
+	•	A favourite button
+	•	Suggest to a group button (In case a group is active)
+	•	When the card is clicked, the user is redirected to the restaurant page.
+9) Restaurant Page
+	•	This page contains all information related to the selected restaurant. Such as:
+	•	Name, images, Location info, opening hours, contact info, 
+	•	Other Details about the restaurant
+	•	Tags related  to the restaurant
+	•	List and snapshots of their menu, users can also search for items in the menu.
+	•	Reviews of the Restaurant
+	•	Buttons such as:
+	•	Favorite
+	•	Reserve 
+	•	Review
+		
+	
+
+
+
+
+
+10) Group Page	
+	PLEASE READ GROUP DESCRIPTION ABOVE AND THEN FOLLOW AHEAD: 
+	
+	•	This page has 
+
+11) Profile Page
+	•	The profile page of the user displays its profile ima
+
+

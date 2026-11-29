@@ -1,0 +1,49 @@
+	•	What tech solutions are they currently using 
+	•	Are there any pain points in the current technology they are using 
+	•	Do they have any pain in managing wait times 
+	•	Would they prefer a method to get rid of unnecessary conversations
+	•	How much is their budget for solutions per month 
+	•	Is there any other inefficiencies that we should know about 
+	•	If there are using any software, would they like to have a waitlist combined with their table management software.
+	•	Would they mind having a screen to display wait-times and being the main hub of entering a waitlist for customers
+	•	Do they see a necessity for having a hub to control the waitlist management.
+
+
+
+
+Base Intro: Hi! We are Udub students working on a group project to study how tech is affecting the restaurant industry in the present. We are also looking for inefficiencies in the industry that we could help solve. I hope you can talk to us for a couple minutes and answer some of our questions. 
+
+
+
+General Tech
+	•	What are the softwares you are using? 
+	•	Are you using table management software? What all features does it provide?
+	•	Is the table management software connected to software like OpenTable/Yelp, which lets people reserve a spot?
+	•	What softwares are you using to record/receive delivery orders ? Do you receive orders from Postmates, Grubhub, and Doordash on different screens or apps?
+	•	How many tablets/computer screens are in use to manage the operations of this restaurant?
+	•	In your opinion, what problems has tech been very successful at solving?  What problems do you face in everyday restaurant management, you wish a computer could do?
+	•	Are you using a software to communicate between inside and outside the kitchen?
+	•	Do you have a waitlist software? Is it connected to your table management software?
+
+Delivery
+	•	Do you feel delivery companies have a fair payment structure for restaurants?
+ 
+
+
+General Trend
+
+	•	When do you see restaurants reaching their pre-pandemic capacity? As people gain confidence over the pandemic. 
+	•	
+
+
+
+Specefic to ETA or Respia: 
+
+Respia:
+	•	Do you use Softwares such as Yelp to advertise your restaurant?
+	•	How do you feel about Current Advertisment systems?
+	•	Do you monitor your Yelp reviews?
+
+ETA:
+	•	Do you feel the need for queue management?
+	•	Would you like your customers to be already in line before having to communicate with your employees?

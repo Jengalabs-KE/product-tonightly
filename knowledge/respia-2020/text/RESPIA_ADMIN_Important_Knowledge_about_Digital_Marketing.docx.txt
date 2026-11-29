@@ -1,0 +1,97 @@
+Ad Effect Measurement
+	•	Branding measurement (Long term effect of ads which are hard to connect with short term numbers)
+	•	Direct Reaction measurement (Incremental benchmark of numerical goals such as visits to the website, sales, and etc..)
+
+Measurement Challenges 
+
+	•	Measurement and data availability
+	•	Despite the volume and granularity of data available, many advertisers are still unable to connect ad exposures to outcomes at the individual level.
+	•	Due to long purchase cycles, unobserved stages of consumer decision-making, and a lack of access to distribution channel members’ customer data. 
+	•	Proving the connection between measurable outcomes, such as clicks or likes, and bottom line metrics, such as sales, is another common struggle.
+	•	Strategic advertiser behavior
+	•	Ad treatment often correlates with ad response--and possibly other marketing actions, such as temporary price reductions--creating a confounding correlation between ad levels and outcomes.
+	•	Strategic platform behavior
+	•	For example, if a digital advertising platform is paid per click, the platform attempts to show ads to consumers with high predicted click probabilities, creating another source of confounding variation.
+	•	Strategic consumer behavior
+	•	Consumers may pay attention to, or withhold attention from, advertisements according to ingrained habits or their valuation of the ad content
+	•	As a result, it may be difficult for advertisers to distinguish incremental effects of ads from consumers’ baseline propensities to attend to the brand’s ads
+	•	An implication is that many ad experiments recover something closer to an intent-to-treat effect rather than average treatment effects or treatment-on-the-treated effects.
+	•	The complexity of ad effects
+	•	Advertising effects may be nonlinear in the number and types of ads a consumer sees.
+	•	The inability to measure all of a consumer’s advertising exposures makes it difficult to obtain a fully accurate view of ad effects in many settings. 
+
+Experimental Studies of Advertising Effects
+
+Experiments randomly allocate units (e.g., consumers or markets) across treatment and control conditions.
+
+By creating exogenous variation by design, randomized experiments address a subset of the measurement problems discussed earlier.
+Problem of strategic advertiser behavior shown by Experiments
+
+	•	Example: Probability of exposure to Super Bowl ads depends on the performance of a consumer’s local team. Super Bowl ads are planned at the national level many months before the event, so advertising levels should be independent of shocks to local audience sizes.
+
+Organizational Frictions and Inefficiencies
+
+Another potential unintended consequence of an internal desire to measure ad effects is a distortion between short-run and long-run objectives. 
+
+Existence of Intermediaries 
+
+# of players in Marketing: Publisher, ad server, supply-side platform, ad network, ad exchange, demand-side platform, multiple data management platforms, third-party verifiers, ad agency, and finally the advertiser. All take commission.
+
+Newer Mean 
+
+	•	Bayesian persuasion models characterize optimal informational strategies (i.e., what message to send, to whom, and when or how much information to reveal) to influence receivers’ decisions. 
+
+Advertisement Fraud
+
+Six basic motivations to commit advertising fraud. 
+
+1) Publishers may over-report or misrepresent audience metrics to increase ad revenues. [Skepticism is appropriate when interpreting fraud measurements. Fraud is defined by intention, which is not directly observable in ad data. Indirect measures of ad fraud trade off subjective risks of false positive observations of fraud against false negative detections of valid ad exposures. Fraud detection firms might over-report fraud to attract business; ad sellers might under-report fraud to reassure clients.]
+
+2) Advertisers may click competitors’ ads to harm rivals’ market inferences, ad budget or brand awareness; or to reduce competition in ad auctions by depleting a rival’s budget. 
+
+3) A firm may commit detectable advertising fraud that ostensibly benefits a rival, with the goal of inducing a platform or other intermediary to punish the rival. 
+
+4) Advertising market intermediaries, including agencies, ad networks, demand-side platforms and supply-side platforms, may misrepresent the inventory or the bids they have available in an effort to alter ad prices, ad sales, or commissions. They also may deviate from contracts to manipulate ad auctions, as in the recent bid caching scandal. 
+
+5) Publishers or agencies may distribute advertisements surreptitiously or insert false information into advertisers’ conversion tracking systems to claim undue credit from advertisers who pay publishers per conversion achieved. 
+
+6) Firms or individuals may create fraudulent profiles on social networks to falsify measures of influence, ad clicks, or seemingly organic discussions (astroturfing)
+
+
+Facts about Ad Fraud
+
+	•	eMarketer (2019b) estimated that the amount of fraud varies from $6.5 to $19 billion, and that fraudsters target high-price ad impressions, new markets and new media. 
+	•	Adobe reported in 2018 that about 28% of website traffic showed “strong non-human signals.” The IAB Tech Lab reported that “just 59.8% of clicks could be confirmed as human traffic” (AdWeek 2019). 
+	•	Pixalate (2018) estimated that 10-15% of programmatic desktop advertising was invalid traffic. 
+	•	Davies (2019) reported that “28% of global mobile media budgets are wasted on fraud.” 
+	•	Sweeney (2019) reported that 95% of marketing executives surveyed said that digital media must become more reliable and 21% said they have cut ad spend due to inaccurate, questionable or false reporting
+
+
+Possible Solutions & Research Topics
+
+Consideration of adversarial methods may help firms to anticipate and defend against future developments in fraud technology. 
+
+It also may help to identify opportunities to incentivize humans to prove their humanity in order to better measure when ads are being delivered to people as opposed to bots. 
+
+
+Topics related to ad fraud and allocative efficiency
+
+In particular, the more signals there are about human identity and activity, the more information is available to potentially distinguish humans from machines.
+
+Therefore, it seems possible that increasing consumer privacy may also hinder detection of ad fraud and market transparency. 
+
+
+
+
+
+
+Conclusion
+
+Issues in Digital Ads Market 
+
+	•	Most marketers either do not or cannot measure incremental ad effects; uncertainty about ad effects may distort market demand for advertising. 
+	•	Numerous intermediaries separate marketers from publishers, each of whom takes a cut of advertising expenditures and has its own private information and incentives, leading to asymmetric information and moral hazard.  
+	•	Consumers use ad blocking software to passively prevent advertisements from being displayed, resulting in misappropriated advertising revenues and reduced incentives to provide media content.
+	•	Advertising fraud misrepresents advertising opportunities and directs ad exposures to machines to steal advertising budgets.
+
+

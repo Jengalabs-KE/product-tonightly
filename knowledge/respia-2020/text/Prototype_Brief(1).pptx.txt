@@ -1,0 +1,327 @@
+--- slide1.xml
+Respia
+Prototype Brief
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+--- slide2.xml
+WHAT IS RESPIA 
+Respia is an app originally made for relieving stress of people in the process of choosing restaurants.
+
+Respia enables users to see precise information about restaurants and give feedback on restaurants all in one user friendly application.
+
+--- slide3.xml
+About this brief
+This brief consists of screenshots of a subsection of our prototype to help you understand a bit about our idea. 
+There are definitely a bunch of more pages. Some of which would be intuitive such as :
+Restaurant search page (with filters) and various options
+Searching for users
+
+
+--- slide4.xml
+LOGIN
+A simple login page to get in.
+
+
+
+
+
+
+--- slide5.xml
+POST SIGN-UP
+Get to know food preferences of the user better. Getting to know allergies and dislikes is even more critical. 
+
+
+
+
+
+
+--- slide6.xml
+Restaurant Feed
+Quickly grasp the restaurants’ information and affect the search with filters
+
+
+
+
+
+
+--- slide7.xml
+Restaurant Page
+Detailed information about restaurants and functions of the app
+
+
+
+
+
+
+--- slide8.xml
+User Profile
+Displays the user profile, containing their display photo, amount of followers and other personal information of user. 
+Within this page, includes reviews done by user and restaurants visited. 
+
+
+
+
+
+
+--- slide9.xml
+Personal Feed
+Shows reviews of different restaurants in one feed without having to move to different pages.
+
+
+
+
+
+
+--- slide10.xml
+Post Brief
+We would be agreeing on an NDA to protect both parties’ information which can include any information shared via a disclosing and receiving party. Written, verbal, or any format of communication could be included in the NDA. 
+
+We would like to schedule a conference call where we could answer questions you have about the project and see if things work out between us. 

@@ -1,0 +1,61 @@
+Introduction (From start - 1)
+
+Hello, 
+
+
+
+Slide 2
+
+In this unprecedented time, we are going through right now, we are forced to adapt to new norms in society and adopt constraints in our daily lives. We believe that these constraints can be the trigger for innovations. since it forces demand to occur among people. This pandemic has hit us hard in many ways and made us realize how big of a role feeling of safety plays in our society. As many people say, the restaurant industry has been hit by this pandemic significantly because of its unique function in society of providing a third place for people to socialize. Since food is primitive and everyone wants better food, we believe that this pandemic is a chance for restaurants to innovate the way it operates. 
+
+Slide 3
+
+With that said, we came up with ETA which enables restaurants to manage wait-line without any dedicated person for it in restaurants and touchless for everyone to avoid any unnecessary physical contacts among customers, restaurant operators, and the system. With ETA, we believe that we can provide a queue management system with accurate wait-time, which treats customers fairly while minimizing responsibility for restaurant staff. 
+
+Slide 4
+
+In the current operation of restaurants, we see two problems in managing queues in restaurants. One is that restaurants have to tell customers inaccurate wait-time since the calculation is from their experience. The other problem is that restaurant operators have to deal with customers who are mainly unhappy about wait even though operators have no control over the situation. We believe that ETA will solve both inefficiencies in operation, which will enable restaurants to focus on the core experience of restaurants, which is to accommodate people on tables to eat delicious food. 
+
+Slide 5
+
+For customers, the wait-line is an inevitable problem that can take up to 2-3 years of New Yorker’s lives. Customers want to receive the desired service or goods as soon as possible but they have morals which lead them to ask wait-time to workers in the place instead of taking any seat in their sights. Here, customers know that they need to wait, but since waiting is a huge pain for everyone, they need some valid ground to compromise the wait-time. Customers want to know that there is no other choice than to wait to get the service by talking to restaurant operators whom they expect to have flexibility. However, stopping busy workers in restaurants and negotiating for faster ways to get services is inefficient because these operators do not have the power to change the wait-time and wait-line for each customer and customers need to make instant decisions to be in the queue or not after stopping the operators. We believe that ETA will remove these inefficient ways of communication between restaurants and customers while giving more time and freedom for customers to make decisions to be on wait-line. 
+
+Slide 6
+
+ETA consists of 3 interfaces. The first one is a screen that shows wait-time on the left side and a QR code on the right side to redirect customers to the restaurant’s waitlist page. Restaurants can mount a screen on the wall, buy a base for a screen to make a stand, hang from the ceiling, or many other ways to place ETA for their restaurants. With this hardware in the entrance of restaurants, customers can quickly know the wait-time and see if they are comfortable with the wait-time to sign up for the wait-list. Also, since there is no need for each customer to operate the hardware, the whole process requires no physical contacts and no wait-lines for the kiosk. 
+
+-Talk about the device itself and say that the screen is not provided, however we have ranges of screens based on what our customers budget is, and they can also provide the screen themselves
+
+Slide 7 
+    
+The second interface is the webpage for customers accessed by the link from the QR code. This allows customers to join the queue, see where they are on the wait-list, and inform the restaurant of changes in their reservation. Instead of having a centralized kiosk in a restaurant, we believe that using customer’s smartphones as kiosks is a better solution. 
+
+Slide 8 
+
+The third interface is for restaurants. On any device which can use the web, they can make a custom floor plan to use it as a digital memo of the current situation in the restaurant. Also, this custom floor plan lets operators in a restaurant record the status of tables by changing colors, by which our AI optimizes the prediction of wait-time. Restaurants can put in their estimation of wait-time in the system in the beginning, and as operators use our interface as a digital memo more, the prediction of wait-time in the front of the restaurant gets more and more accurate. By preparing a digital memo that is useful for operations in restaurants and is taking these inputs to optimize calculations, we believe that restaurants can experience a smooth transition to adopt ETA in their operations. 
+
+Slide 9
+
+
+
+Slide 10
+(Not sure how to convey it)
+For the competition, we have Yelp waitlist, CAKE Guest Manager, and Qminder. There are more SaaS companies that provide app solutions for consumers, but main competitors are these in our research. Our competitors approach the wait-line management problem by having a kiosk to take inputs from customers and put them in a queue in the entrance of the restaurant or making an app that allows users to queue themselves digitally. Yelp Waitlist is the only competitor we could find which started to utilize QR code, but the customers’ exposure to the wait-time and QR code is still narrow, which gives ETA an advantage. Also, as an unfair advantage, since we do not need a sophisticated computer in our hardware, we can provide the solution at a significantly lower price. We believe that ETA will be useful for restaurants with a lot of spontaneous visits in highly populated areas or tourist areas where it is hard to take a lot of online reservations to give space to walk-in customers. 
+
+Slide 11
+(Not done)
+Next slide is about the market. 
+For our total available market, we have restaurant management software market size in the U.S., which is $3.6 Billion. This TAM is estimated to reach $6.5 Billion in the U.S.  growing at a CAGR of 13.3% from 2019 to 2026. Even though the industry is hit significantly by pandemic, we believe that this trend for restaurants to adopt IT solutions to improve their operations will stay in the market. For our serviceable available market, we selected Queue Management System market size in the U.S. which is $435 Million. This is expected to grow to $671 Million in 2025 at 6% CAGR. 
+
+Slide 12
+(Needs cost)
+Since our monthly cost will be to maintain our softwares, we will charge restaurants monthly fees of $XX to use our services. 
+
+Slide 13
+(Shivam)
+
+Slide 14
+
+For our customer acquisition plan, we are planning to start marketing to restaurants with a lot of spontaneous visits such as restaurants in malls, shopping districts, and highly & densely populated urban areas. 
+
+

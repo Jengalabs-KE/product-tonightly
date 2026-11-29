@@ -1,0 +1,70 @@
+Hello, I am Yudai Yokoyama. I want to present an idea of an app that will  ________ personally, I have experienced hardship in the decision-making process for food so much, and it becomes even harder when I want to decide where to eat in a group of people with different preferences. I cannot count how many times I have been stuck in the process while feeling starving. 
+
+We want to create the best decision-making platform for food for everyone who wants to make every dining experience memorable and shareable. 
+
+The main problems we found about decision-making are: 
+	•	Information overload 
+	•	Unnormalized information
+	•	Lack of credibility and relatability in information
+	•	Lack of support to establish the starting point of thinking, and finally
+	•	No community of foodies I can rely on finding new and good experiences for me. 
+
+Our approach to making the best decision-making platform for food. 
+	•	Exposure to Organized & Relevant Information (Narrower but Impactful)
+	•	Improved Credibility of Information
+	•	Removal of Hurdles to Write Reviews & Incentive to Write Reviews
+	•	Sense of Community 
+	•	Function to Decide Where to Eat as a Group
+
+To achieve this, we are preparing these functions in Respia. 
+	•	Personal Feed (Home Page)
+	•	On personal feed, we show reviews of restaurants trending nearby, reviews from people a user follows.
+	•	On top of users’ selection of content by following people, our algorithm finds reviews that are more likely to be impactful for each user from their preferences, allergies, interactions, and past experience to personalize the content. 
+	•	We will allow various reactions to the content while monitoring fake and solicited content.
+	•	Restaurant Feed 
+	•	Intuitive filtering for recommending restaurants based on users’ moods. 
+	•	Shows list of restaurants while taking consideration of users’ preferences, allergies, past experiences, in-app activities to avoid information overload.
+	•	Onboarding Page
+	•	Takes users’ diet choices, preferences, allergies, and intolerances to personalize the information delivered to them.
+	•	Users can make reviews by answering a set of questions prepared by Respia.
+	•	A new and easy way to write a review
+	•	Profit-sharing for each review
+	•	Once we have enough traction to generate sustainable revenue, we will allocate some percentages of our advertisement revenue to the budget of profit sharing.
+	•	Sense of community
+	•	We allow interactions among users.
+	•	Users share the purpose which is to make every dining experience memorable and shareable.
+	•	Foodies have an influence on the app and we make sure that their feedbacks are heard by restaurants. 
+	•	Decision-making feature which takes suggestions of restaurants to the group made by individuals anonymously, takes votes of each option from each person anonymously, and gives back the fairest and desirable restaurant for everybody.
+
+
+As our competitive advantages, we claim:
+	•	No platform focuses solely on restaurants
+	•	None of the platforms provide universal profit sharing for people writing reviews even though they are the content creators on these kinds of platforms.
+	•	Lack of activities by active users gives them a hard time detecting fake users. 
+	•	Personalization of content makes each Respia account unique.
+	•	Other platforms such as Yelp have a bad reputation from fake & solicited content
+	•	Other platforms do not provide a solution for decisions in groups.
+	•	We consider that the traditional approach to connect restaurants and customers is to bring both sides on a platform and try to get a collective rating of a business from various customers to help customers make a decision. However, we envision going further with our approach. We want to create a digital platform where an interpersonal level of word of mouth is practiced, which gives customers precise(narrower) exposure to more impactful information. With our approach, customers on Respia can choose two ways to be exposed to information they need, a public page and a more personalized feed.
+There are many things we could not fit into this short pitch, so if you are interested in hearing more about our idea, please contact us and we are always willing to discuss our idea. 
+My contact is [email removed]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+People have fewer opportunities to make changes on other platforms. People are just viewers of content and it is hard to know that your inputs are influencing the community. 

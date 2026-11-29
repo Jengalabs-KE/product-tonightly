@@ -1,0 +1,133 @@
+--- slide1.xml
+Respia
+
+--- slide2.xml
+What is Respia ?
+Do you have hard time deciding which restaurant to dine in?
+Have you ever had a hard time deciding where to eat as a group?
+
+If so, our product is for you! (People who have hard time deciding are most likely the ones who care about food)
+We want to create the best decision making platform for food supported by communities of foodies for everyone who wants to make every dining experience memorable and shareable. 
+
+--- slide3.xml
+To make better decisions, we believe these criteria are important
+
+Improve the credibility of information
+
+Appropriate amount of information
+
+High confidence level of decisions made by Users
+
+Having a quick method to establish Users thought process.
+
+Whole rounded information available
+
+Avoiding situation where user has no option in mind 
+--- slide4.xml
+Our approach to making the best decision making platform 
+Exposure to Organized &amp; Relevant Information (Narrower but Impactful)
+Improved Credibility of Information
+Removal of Hurdles to Write Reviews &amp; Incentive to Write Reviews
+Sense of Community 
+Function to Decide Where to Eat as a Group
+
+--- slide5.xml
+Exposure to Organized &amp; Relevant Information
+
+Personal Feed
+On personal feed, we show reviews of restaurants trending nearby, reviews from people a user follows and other proprietary information sources that are relevant to the user at that time.
+Our algorithm finds reviews that are more likely to be impactful for each user from their preferences, allergies, interactions, and past experience to personalize the content.
+We monitor fake accounts and reviews using our algorithm and credibility score.
+A section for users to get information based on their occasions, mood, and popularity, almost like reading a magazine.
+Multiple reactions for reviews that are intuitive to users and vary based on the users connection to that review.
+
+--- slide6.xml
+Exposure to Organized &amp; Relevant Information 
+
+Restaurant Feed
+
+Onboarding Page
+Intuitive filtering for recommending restaurants based on users’ moods.
+Shows list of restaurants while taking consideration of users’ preferences, allergies, past experiences, in-app activities to avoid information overload.
+General restaurant information such as price range, distance, and rating
+Provide a map view that enables users to research restaurants geographically.
+Takes users’ diet choices, preferences, allergies, and intolerances to personalize the information delivered to them.	
+--- slide7.xml
+2. Improved Credibility of Information 
+Less exposure to information which users need to assess the credibility. 
+We create narrower exposure to more impactful information 
+Activity logs which we utilize to determine fake accounts. 
+Credibility Score is assigned to each account based on their activities on app and the amount of personal information filled.
+--- slide8.xml
+3. Incentive to Write Feedback &amp; Removal of Hurdles to Write Feedback
+Easier way to write feedbacks without losing too much valuable information. 
+Users can simply answer questions prepared by Respia to write feedbacks. 
+A variety of reactions available to make the experience more interactive and engaging.
+Profit-sharing for each review
+“Local” badge for users who left reviews of their local restaurants.
+Since active users have constant exposure to other people’s reviews, users can watch and learn how they should write reviews.
+
+
+
+--- slide9.xml
+4. Sense of Community (Effects we aim)
+A community which foodies can rely on each other when they have hard-time deciding or to find new experiences for them.
+We aim to build a community of foodies who want to eat good and want other foodies to eat good as well. (After users have dining experience, they cannot wait to talk about their experience)
+Sense of Community can increase each user’s feeling of responsibility in giving inputs.
+Feedback loop
+
+--- slide10.xml
+4. Sense of Community (Execution)
+Membership
+Influence 
+Integration &amp; Fulfillment of needs
+--- slide11.xml
+5. Function to Decide Where to Eat as a Group
+Decision-making feature which takes suggestions of restaurants to the group made by individuals anonymously, takes votes of each option from each person anonymously and gives back the fairest and desirable restaurant for everybody.
+Function to help users in a group to not only decide where to eat but also plan an occasion and time that works for everyone.
+--- slide12.xml
+Users’ Benefits Summarized
+Users will receive more impactful information while avoiding information overload.
+Users can make better decisions easier, effortless, and quicker.
+From the feedback loop we create, users will be benefiting from improvements on the restaurants’ side.
+Users can get paid for expressing their dining experiences.
+Digital 3rd place for foodies to form communities.
+--- slide13.xml
+Restaurants’ Benefits Summarized 
+We can connect groups of customers with restaurants.
+They can get more reviews from customers which are actually useful to improve their operations.
+We will monitor fake and solicited contents to provide a fairground for restaurants to have competitions from the quality of dining experiences.
+By studying users’ inputs(reviews), reactions, and customer satisfaction polls, we can provide data-driven consultancy based on more accurate demand.
+Restaurants can use Respia to express themselves as well. 
+With how our Personal Feed works, small restaurants have more chances to be heard by more foodies who do not need to care about the amount of reviews.
+--- slide14.xml
+Competitor Analysis &amp; Advantages 
+Yelp, Zomato, TripAdvisor, FourSquare
+No platform focuses solely on restaurants.
+None of the platforms provide universal profit sharing for people writing reviews even though they are the content creators on these kinds of platforms.
+Lack of activities by active users which give them a hard time detecting fake users.
+Competitors do not efficiently help Users decide where to eat
+--- slide15.xml
+Competitor Analysis &amp; Advantages
+Lack of personalization in content 
+Competitors do not accommodate for people who see reviewing as a strenuous process however still want to make an impact in their foodie community. We do this through the use of our Quick Review feature
+Competitors do not provide a solution for groups, to help decide the :
+Occasion ( if not a fixed Occasion e.g Birthday)
+Time ( A time that works for everybody)
+Restaurant ( Optimum choice for the group as a whole, everyone has the right to have a choice)
+
+--- slide16.xml
+Business Model
+Advertisements
+Consultancy 
+--- slide17.xml
+Market 
+Full Service Restaurant Market 
+Restaurant Consultancy Market 
+
+--- slide18.xml
+Cost of Development (Estimate)
+
+--- slide19.xml
+Ask &amp; Roadmap 
+

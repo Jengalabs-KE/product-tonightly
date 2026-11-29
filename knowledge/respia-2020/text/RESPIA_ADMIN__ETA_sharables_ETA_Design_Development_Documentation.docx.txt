@@ -1,0 +1,109 @@
+Design Development Specifications:
+
+	•	Display Screens:
+
+ETA will be using a unit connected to a display to provide functional screens for the restaurant. These screens will be used to inform customers of their desired information, in a format that is intuitive and simple on the eye for customers.
+
+There will be 3  main display screens:
+
+	•	Wait-List Screen (Displayed on 16:9 aspect ratio Display):
+
+	•	This screen will consist of two main components. A QR code to join the waitlist for the restaurant and the current wait time for the restaurant. 
+
+	•	Pick-Orders Screen:
+
+	•	This screen will be used to display the current pick-up orders in progress. A QR code will also be displayed for customers to scan and receive updates on their pick-up orders.
+
+	•	The screen will be designed in a format to show all pickup orders in progress and distinguishes the orders in terms of delivery channel, whether the order is ready or not, and one order from another by an order identification.
+
+
+
+
+
+
+2)  QR Code Portals (Accessed on smartphone browser):
+
+	•	Wait-list Portal:
+
+	•	This portal will consist of 7-10 screens and will have a modular designs
+
+
+
+i) Design concepts for the wait-list portal:
+
+
+
+	•	Pick-up Orders Portal:
+
+	•	This portal will consist of 5-8 screens 
+
+i) Design concepts for pick-up portal:
+		 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+	•	ETA initial setup problem:
+
+	•	This portal will consist of 10-12 screens
+
+i) Design concepts for setup portal:
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+3)  Web Dashboard:
+
+	
+We intend to implement the restaurant web dashboard to be the main control  center for the ETA unit and provide various functionalities to our restaurants. The web dashboard will be responsive to the sizing of the restaurant's device, with optimization for tablet usage being a priority. Our vision of the web dashboard is to provide the restaurant with as much functionality, while still keeping interactions intuitive with a simple flow to task completion within the dashboard.
+
+
+We have identified 4 main aspects of our web dashboard, each segment will consist of 5-6 dashboard pages:
+
+	•	My ETA
+	•	My Restaurant 
+	•	Pick Up Control Center
+	•	Wait-list Control Center ( will include 2D floor map )
+
+i) Design concept for My Restaurant segment:
+
+
+
+
+
+
+i) Design concept for Wait-list Control Center segment:
+
+
+
+
+

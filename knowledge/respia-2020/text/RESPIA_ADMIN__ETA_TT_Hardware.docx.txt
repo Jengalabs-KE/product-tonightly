@@ -1,0 +1,22 @@
+Component list for Hardware (Price at retail)
+
+	•	Raspberry Pi 4B/2GB - Base Unit 	- $35
+https://www.digikey.com/en/products/detail/raspberry-pi/RASPBERRY-PI-4B-2GB/10258782
+https://www.adafruit.com/product/4292
+
+	•	Power cable - $8
+		https://www.adafruit.com/product/4298
+	•	Micro HDMI to HDMI cable
+		https://www.adafruit.com/product/1322
+	•	Aluminium Case - $15
+		https://www.adafruit.com/product/4553
+	•	Micro SD Card
+
+
+
+
+
+
+
+
+Architecture for hardware

@@ -1,0 +1,76 @@
+--- slide1.xml
+Waiting Remastered
+ETA
+--- slide2.xml
+About Us
+In spite of the unprecedented times we are going through currently, we envision restaurant industry to boom in the intermediate short term and long term. Food is primitive to humans, and an everlasting craving. We believe that the food industry has not seen enough innovation, and there exists a space for a lot of innovative solutions to enhance experience for consumers, and/or to make things easier for the restaurant management. 
+--- slide3.xml
+What problems are we solving ?
+
+We provide a simple and efficient solution to manage waitlists at restaurants
+
+Touchless for customers 
+
+Wait-Times computed using AI
+
+Responsibility for restaurant staff minimised
+--- slide4.xml
+Problems for Restaurants
+
+Restaurants provide consumers with inaccurate wait times
+It requires interaction from restaurant staff to :
+Tell customers about current wait time
+Put someone on the waitlist
+Call/Inform customer once the table is available
+Its tedious for the staff to deal with customers face to face, who are sometimes angry about the wait time
+Restaurants also have to bear responsibility of inaccurate wait times, which is something out of their control
+--- slide5.xml
+Problems for Customers
+
+It’s inconvenient for customers to approach a staff member to ask about the wait time
+Sometimes they have to go through a whole process to talk to the staff, only to find out that the waiting time is outrageous
+Once the staff tells them the estimated wait time, they need to make an instant decision
+Customers expect flexibility when they are interacting with other people
+--- slide6.xml
+Our Solution
+Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua
+--- slide7.xml
+What problems are we solving ?
+
+Motion design
+
+User experience
+
+Physical Computing
+
+HTML, CSS,JS
+--- slide8.xml
+Project name
+Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt
+Project name
+Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt
+--- slide9.xml
+Portfolio samples
+--- slide10.xml
+Project name
+Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua
+--- slide11.xml
+Career highlights
+UX Director
+Company Name, Location
+September 20XX - Present
+Sr. Designer
+Company Name, Location
+September 20XX - August 20XX
+Designer
+Company Name, Location
+June 20XX - July 20XX
+--- slide12.xml
+Acme Design Award recipient
+Parker Music campaign
+--- slide13.xml
+--- slide14.xml
+Contact
+Your Name
+[email removed]
+www.example.com

@@ -1,0 +1,24 @@
+--- slide1.xml
+ETA
+
+--- slide2.xml
+
+
+ETA is an AI wait time &amp; line management system which does not require physical contacts between customers and restaurant employees.
+--- slide3.xml
+Problem
+Wait time is not accurate in restaurants
+Too much discomfort dealing with queue among customers &amp; restaurant employees 
+Due to COVID-19, the need for a device or a service to decrease unnecessary physical human interactions have increased. 
+Due to COVID-19, the need for hygiene increased. (Fear for touching public surfaces)
+Customers cannot make choices comfortably.
+Many tasks are more suitable to do with AI and machines.
+--- slide4.xml
+
+
+--- slide5.xml
+
+
+--- slide6.xml
+
+

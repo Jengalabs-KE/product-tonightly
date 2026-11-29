@@ -1,0 +1,170 @@
+VISION
+
+
+OUR TARGETED USERS
+	•	Indecisive people who want help deciding restaurants.
+	•	Young people who are more native on making decisions on online platforms 
+	•	Foodies who want to have some influence with their exciting dining life.
+	•	People who actually take reviews in their considerations for decision making and care about their reviews. (Cleaner Platform)
+	•	Generally anyone who likes to eat good food will benefit from our app.
+
+
+PROBLEM
+
+User: 
+	•	There is no fair and good way to decide where to eat as a group of people. 
+	•	Most of the customers trust reviews, but most of the platforms’ 20-40% of the reviews are fake or solicited. 
+	•	48% of the customers do not leave reviews for restaurants 
+	•	⅔ of the youths do not trust ads.
+	•	No platform which curates reviews in a way that encourages customers to engage, read, leave, and trust reviews.
+	•	No platform is integrating social aspects to food apps despite its social impacts in people’s everyday lives. 
+	•	Personalized experience on our app since users pick the information they want to keep seeing
+
+
+Restaurants:
+	•	Ingredients to make tasty dishes are too expensive (?)
+	•	Hacking systems to get online exposure is mainstream to make money.
+	•	There is no platform which allows restaurants to get our level of exposures which are supported by our features and designed experience. 
+	•	There is no platform which helps restaurants to build a community of repeating customers and foodies. 
+	•	No app which supports groups of people who want to decide where to eat, which leads to acquisition of groups of customers which are better than individual customers. 
+	•	No app has a way for small and local restaurants to be heard better. 
+	•	
+
+
+SOLUTION
+
+	•	Fair decision making feature to choose the best restaurant for the group. 
+	•	Personal feed which brings customers into natural exposure of many kinds of reviews, while we monitor fake users and reviews using our algorithms and credibility score. 
+	•	Personalization of experiences by taking users’ allergies, intolerance, and food preference into consideration, and users can personalize the information on their app by following people. 
+	•	Providing with different themes and colors for people with different credibility scores.
+	•	Intuitive filtering for recommending restaurants based on users’ moods.
+	•	Advertisement System which reduces the imbalance made from differences in cash amount among restaurants.
+	•	Data-Driven consultancy to restaurants with the data collected on our app. 
+	•	Features to enable restaurants to form a community which leads to repeating customers (Q-A Box, Customer Satisfaction Polls, Interactive Forums, and Coupon Issuance) 
+	•	We make sure that Respia is a fair platform to every restaurant so that restaurants can shift the focus on customer satisfaction and quality of their services. 
+
+
+
+
+ALGORITHMIC ADVANTAGES (Shivam)
+
+
+WHAT WE WILL BE DOING
+	•	We will build an ecosystem which curates transparent and accurate information from both ends to revolutionize the food industry.
+	•	We will design the best experience for customers with our features supported by algorithms taking variables in human interactions into consideration. 
+	•	We will build a platform which self-cleanses its content by encouraging interactions among them. 
+	•	We will make a platform where users bear minimal effort and stress for their choices of dining experience. 
+	•	By competition based on quality of food which we encourage from the feedback loop in Respia, we aim to solve additive problems in dishes in restaurants. 
+	•	By designing the best experience for users in detail, we will obtain precise, detailed, and honest data from users which we can utilize to consult restaurants for better services.
+
+
+THE BEST SCENARIO 
+
+By empowering users with the way we curate their feedback, we aim to change the industry’s focus to customer oriented.   
+
+Quality based competition is encouraged by us with our review system and promotion system, which drives restaurants to improve quality of the experience.   
+
+With more interactions among users & between users and restaurants, we can have advantages on detecting fake users and contents which will benefit the creation of authentic foodie communities & relationships between customers and restaurants.   
+
+Our designed experience will collect data which will benefit both restaurants and users because we will be consulting restaurants for better customer satisfaction.   
+
+We can help restaurateurs think of their plans for opening businesses & we can also help restaurants which just started to get exposure by providing them chances to build a satisfied customer base from the beginning.   
+
+By integrating deep into the restaurant industry, we aim to build a food marketplace where farmers who have technology and resources to make good ingredients can sustain without government subsidies, which will improve the overall quality of the food in the U.S.    
+
+One of our missions is to make the U.S. the country to have the most Michelin stars. 
+
+We will make a platform which flourishes from customer satisfaction & detailed and useful resources given to restaurants by Respia, while maintaining sustainability by not giving any party an inappropriate amount of power or constraints. 
+
+One of our missions is to decrease obesity in the U.S.
+
+
+
+
+REVENUE FLOWS
+
+	•	Advertisements for restaurants
+	•	They pay X amount for tokens which are used to place their restaurant cards in the promoted section. 
+	•	The price of the token increases as restaurants purchase more tokens.
+	•	Every X period of time (2 weeks, 1 month, etc), we initiate customer satisfaction polls or forums where restaurants can know their customer satisfaction level. If their satisfaction score is more than our criteria, we refresh their price of tokens. 
+
+
+	•	Advertisements from industries related or improves dining experience (Entertainment companies)
+	•	We will be showing these ads on the pages where users are not actively looking for restaurants.
+	•	Quality check is a bottleneck for this. (Fake Ads)
+
+
+	•	Consultancy for restaurants 
+	•	We can do what restaurant consulting firms are doing with our platform, even better since we have a platform to collect data.
+	•	Additionally to these standard consulting services, we can provide restaurants a comprehensive image of themselves with guidelines for possible improvements using analysis of reviews, comments under reviews, and other interactions on reviews,
+	•	We can do specialized consulting for improving their pages in Respia.
+
+
+	•	The right to make commercial videos for themselves (?)
+	•	We can give restaurants opportunities to make commercial videos of themselves on personal feed where other kinds of advertisements show up
+	•	The pricing: TBD
+
+
+
+MARKET SIZE
+
+	•	Market size of restaurant industry. $899 B
+	•	Market size of entertainment industries spending on digital ads. $7.03 B
+	•	Market size of restaurant consulting industry. Top Firm earns $200 B
+
+COMPETITORS (ANALYSIS)
+	•	Yelp
+	•	Zomato
+	•	FourSquare
+	•	TripAdvisor
+
+COMPETITIVE ADVANTAGES  
+	•	Multiple features help users’ decision making process. (1. Need Recognition, 2. Information Search, 3. Evaluation of Alternatives, 4. Purchase Decision, 5. Post Purchase Behavior)
+	•	Algorithmic advantages to detect fake users, to search for restaurants, give recommendations, and etc.. (Shivam).
+	•	Feedback Loop from users’ authentic reviews: 1. We give more interaction, exposure, and usage of reviews to users while making sure that fake users are detected, 2. Authentic and honest reviews (Value of Reviews are decided by users) drives restaurants to care even more about reviews, 3. Since our platform encourages the competition based on qualities of the restaurants, restaurants have to start finding ways to improve the quality of the food and compete with quality of experience, 4. Since customers become more satisfied with the services as competition happens, they will be eager to share their amazing experience with the world by reviewing.
+	•	Since users will be actively interacting with other foodies and start choosing what kind of information to have on their app, users will be building personalized experience on our apps by themselves. 
+	•	Our promotion system for restaurants is fair for restaurants, and it can help small businesses to be heard by people more easily. 
+	•	We seek further than connecting customers with restaurants; we aim to design the best experience for our users by removing inefficiencies of the current dining experience.(?)
+	•	The data collected on our app is more detailed than the data from other platforms.(?)
+
+MARKET ANALYSIS 
+
+We need to answer the question by VCs about how, when, and if the restaurant industry will go back to normal & how the market would look like in the future. 
+
+
+
+
+SYNERGIES 
+
+
+
+STORY 
+	•	It all started when me, Shivam and Nilay started to talk about future business plans as I started to take entrepreneur classes. We wanted to solve problems and inefficiency in our society to help people, even if the motivation was vague, we started to think more about how we can help others rather than how we can make money. We first thought of making an allergy information map of restaurants and food related businesses since I have a severe peanut allergy. 
+	•	Starting from this idea, we began to try finding inefficiencies in platforms which connect restaurants with customers and possible pain customers experience in the process of dining experience.
+	•	First, we realized that choosing a restaurant which everyone is happy about going as a group of people is hard unless there are specific places they go to all the time. Usually, a person who has a rather bigger voice leads the conversation to certain places s/he wants to go to since no one else wants to speak up and take the responsibility and stress. Looking at this inefficiency, we formulated a decision making feature which takes suggestions of restaurants to the group made by individuals anonymously, takes votes of each option from each person, and gives back the most fair and desirable restaurant for everybody.
+	•	Secondly, we found out that many platforms have lots of fake and solicited reviews, and users still rely on reviews heavily. Existing platforms are not taking actions to eliminate these reviews. For example, Yelp allows private messaging between customers and restaurant owners, where solicited reviews happen and restaurants owners ask customers to delete certain reviews which have information owners do not want to share. Also, we found out that users do not have optimal exposure to the reviews currently since users need to find out which restaurant’s reviews they want to look through. However, since users heavily rely on reviews, we believe that having a page solely for exposure of reviews would benefit them to reevaluate how they should read, value, and write reviews and affect their way to sort out information. Spacing Effect & Mere-exposure effect. that exposure to ‘bad’ texts would not corrupt the reader, but enable him [sic] to differentiate between truth and untruth, between good and evil, a view that would acquire new currency when media evolved into mass media.
+	•	After we decided on main features on our app, we started to build a prototype. As we make wireframes of our app and start to design pages, we start to see how our features flow and focus on making micro details of our app intuitive filter, map view of restaurants, interaction buttons between users and restaurants, and etc.. As we increase the density of our app with these micro features, we started to find synergies on our app. 
+	•	Our focus for helping people and making value has not changed from the beginning of our journey. We are obsessed with thinking about and solving users’ pains and inconveniences, and we will not stop improving our app until our users can have an excellent dining experience for every meal. 
+
+Describe Respia in fewest words possible:
+
+Sustainable, Synergic, and Self-Regulating Community of Foodies. 
+
+Eat. Feed. React. Repeat.
+
+Informed decision
+
+Eat Your Craving
+
+Utopia for Foodies
+
+We need to decide what is Respia to the world 
+What kind of attitude do we communicate with the outer world with only our product.
+Why are we exciting?????????????????
+Maybe our focus is to help people to create values?? Not considering the ways to earn money, rather we look for creations of values? 
+Basic tho
+We need to talk about the future of respia, where we want tot ke respia and the future outcomes for respia.
+
+
+
+

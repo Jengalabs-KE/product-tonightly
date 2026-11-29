@@ -1,0 +1,129 @@
+--- slide1.xml
+ETA
+Waitlist Remastered
+‹#›
+--- slide2.xml
+About Us
+In spite of the unprecedented times we are going through currently, we envision restaurant industry to boom in the intermediate short term and long term. Food is primitive to humans, and an everlasting craving. We believe that the food industry has not seen enough innovation, and there exists a space for a lot of innovative solutions to enhance experience for consumers, and/or to make things easier for the restaurant management.
+‹#›
+--- slide3.xml
+What Problems Are We Solving?
+We provide a simple and efficient solution to manage waitlists at restaurants.
+Touchless for Customers
+Wait-times computed using AI
+Responsibility for restaurant staff minimized
+‹#›
+--- slide4.xml
+Problems for Restaurants
+‹#›
+Restaurants are unable to provide customers with accurate wait-time, and hence bear the responsibility for the same
+It requires interaction effort from restaurant staff to :
+Tell customers about the current wait time
+Put someone on the waitlist
+Call/inform customer once the table is available
+It is tedious for the staff to deal with the customers face to face, who are sometimes angry about the wait time
+One restaurant staff can handle only one customer at a time
+
+
+
+
+
+--- slide5.xml
+Problems for Customer
+It’s inconvenient for Customers to approach a staff member to ask about the wait time
+Sometimes Customers must go through a whole process to talk to the staff, only to find out that the waiting time is outrageous
+Sometimes Customers must deal with crowds accumulating outside the restaurant, making it impossible for them to quickly ask the server for the wait-time
+Once the staff tells them the estimated wait time, they need to make an instant decision
+Customers expect flexibility when they are interacting with other people
+‹#›
+--- slide6.xml
+Our Solution
+Screen for Customers:
+
+On entering the restaurant, customers see this screen which displays estimated waiting time on the left, and a QR Code on the right. 
+
+The purpose of the waiting time displayed is to inform potential customers about the desired information
+
+If customers feel comfortable with the waiting time displayed, they can scan the QR code on their phones to signup for the waitlist on our website.
+‹#›
+--- slide7.xml
+Our Solution
+Signing up for wait-list:
+
+Once the user scans the QR Code, they reach our website.
+Firstly, they can view the exact wait time for their size of their party.
+Then, they can proceed by entering their basic details and signing up for the waitlist.
+They can receive SMS notifications and alter booking using the web interface.
+‹#›
+--- slide8.xml
+Our Solution
+Inputs by Restaurants:
+
+The dashboard lets them arrange tables on a floor plan and update status on the tables
+Our AI predicts the estimate of wait-time from restaurants’ inputs 
+Restaurants can utilize this interface to record and see important information for operation
+‹#›
+--- slide9.xml
+Backend
+The backend learns about waiting patterns at different restaurants:
+
+With more and more data, it understands how much time it takes for a table to get free
+It can categorize these patterns by time of the day, number of people, and the type of restaurant. 
+Using all the information, it can estimate wait times much better than the restaurant staff.
+
+It is a simple queuing software where people can enqueue themselves, and restaurant can pull people from the top. And the software’s job is to learn the patterns associated with time spent inside the queue. 
+‹#›
+--- slide10.xml
+Competition
+There are other waitlist solutions such as Yelp, Cake Guest Manager, and Qminder. These products rely on the server's estimation of the wait time. In some cases, they require the customer to operate a kiosk. These products’ wait line feature works in a much different way than our solution. Some of these solutions require the user to use an app to signup on the waitlist. These solutions are inefficient for the spontaneous customer, which makes it faster and effortless for them to talk to the servers. We think that we are not in competition with any of the companies, but rather open for integrations with them so that the ETA functionality can be delivered to their customers seamlessly. 
+‹#›
+--- slide11.xml
+Our Competencies
+‹#›
+ETA can be used by multiple customers at a time, while sustaining fairness to all the customers
+ETA does not require the customer to operate a kiosk or interact with a server to go through the waitlist process.
+Customers can simply view the wait time, and flawlessly signup for the wait list.
+Responsibilities associated with the restaurant staff are minimized. 
+--- slide12.xml
+Business Model
+Our business plan is to charge monthly to restaurants with an upfront cost of hardware. 
+We are thinking of starting with $20-30 a month.
+Our monthly costs consists of server costs and SMS costs. With Twilio, an SMS costs $0.01 so depending on how many customers use ETA, the monthly costs to us are proportionate to the number of customers. 
+
+‹#›
+--- slide13.xml
+Customer Acquisition Plan
+Start with places where spontaneous visits happen a lot. (Restaurants in Malls, Shopping District, Highly &amp; Densely Populated Urban Area)
+Utilize accepted methods such as direct email, online advertisements, direct visits to restaurants.
+Starting in Seattle as UW students give us some sentimental values in the beginning. 
+For our marketing, we are thinking of two types of advertisements on top of direct visits. One is for restaurant owners with detailed explanations of ETA and the other is for consumers to encourage the use of ETA. The costs for marketing are proportional to our budget, and we are considering spending 10-15% of our budget to marketing.
+‹#›
+--- slide14.xml
+Cost
+Hardware Cost
+Costs of each component (Variable Cost): $80-120
+Customized OS for Raspberry Pi (One time cost): $1000
+We will have initial developing cost of the hardware, queue web portal, ETA company website with purchasing portal, and the table management software. We estimate the costs to be within $10,000.
+
+
+‹#›
+--- slide15.xml
+Cost
+Software Cost
+Restaurant Interface Front/Backend Development
+User Interface on Webpage
+Website Design &amp; Development  
+Development of Webpage to Display on ETA   
+These solutions can be developed in varying qualities at different costs. We estimate that with the skills required, $5000-$7000 should be a good budget to cover our software costs.
+
+‹#›
+--- slide16.xml
+Ask &amp; Roadmap
+Phase 1
+Phase 2
+Phase 3
+Phase 4
+At Phase 1, we are asking for $25,000. Half of this amount will be used towards the development of the product. The other half will be allocated to reaching out to the restaurants and marketing. We plan to use this money very conservatively and save it for Phase 2. 
+In phase 2, we will focus on inventory and marketing of the product. We will also allocate some money to software development, to add necessary features and integrations important for our product to fit into the market.
+In phase 3, we will be looking for appropriate amount of money to scale the product
+‹#›

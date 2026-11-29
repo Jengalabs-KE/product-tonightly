@@ -40,7 +40,7 @@ create index candidates_source_idx on public.candidates (source_id);
 
 create table public.verification_queue (
   id            uuid primary key default gen_random_uuid(),
-  candidate_id  uuid not null references public.candidates (id) on delete cascade,
+  candidate_id  uuid references public.candidates (id) on delete set null,   -- queue rows outlive candidates
   reason_codes  text[] not null check (reason_codes <@ array['mid_confidence', 'new_venue', 'opening_soon', 'closure',
                   'new_source', 'payment_to_personal_number', 'age_18_imagery', 'private_party_like', 'children',
                   'free_at_new_venue', 'paid_business_event_unknown_organiser', 'government_or_brand_claim',

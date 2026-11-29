@@ -101,7 +101,10 @@ class PoliteFetcher:
     _robots: dict[str, RobotFileParser | None] = field(default_factory=dict)
     _last: dict[str, float] = field(default_factory=dict)
     _blocked_hosts: set[str] = field(default_factory=set)
+    _pages: dict[str, Response] = field(default_factory=dict)
     log: list[str] = field(default_factory=list)
+    #: keep good responses for the rest of the run, so each page is fetched once per run
+    cache: bool = True
 
     def get(self, url: str) -> Response:
         parts = urlsplit(url)
@@ -109,6 +112,8 @@ class PoliteFetcher:
             raise Blocked(f"{url}: only http and https are fetched")
         if self.optout.url_blocked(url):
             raise Blocked(f"{url}: opted out")
+        if self.cache and url in self._pages:
+            return self._pages[url]
         host = host_of(url)
         if host in self._blocked_hosts:
             raise SourceBlocked(f"{url}: {host} pushed back earlier in this run; not retrying")
@@ -119,6 +124,8 @@ class PoliteFetcher:
         self._check_pushback(host, resp)
         if resp.status >= 400:
             raise FetchError(f"{url}: HTTP {resp.status}")
+        if self.cache:
+            self._pages[url] = resp
         return resp
 
     def _timed(self, netloc: str, robots: RobotFileParser | None, url: str) -> Response:

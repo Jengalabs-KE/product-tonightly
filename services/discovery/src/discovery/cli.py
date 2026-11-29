@@ -40,7 +40,7 @@ def _now(args, tz) -> datetime:
 def _setup(args):
     """City, store, fetcher, opt-outs, data folder and known venues for live or fixture mode."""
     fixtures = Path(args.fixtures).resolve() if getattr(args, "fixtures", None) else None
-    config_dir = fixtures / "config" if fixtures else CONFIG_DIR
+    config_dir = fixtures / "config" if fixtures else (Path(args.config_dir) if getattr(args, "config_dir", None) else CONFIG_DIR)
     city = load_city(args.city, config_dir)
     now = _now(args, city.tz)
     if fixtures:
@@ -200,6 +200,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--now", help="pretend it is this time (ISO 8601), for tests and replays")
         if fixtures:
             sp.add_argument("--fixtures", help="run offline against saved fixtures in this folder")
+            sp.add_argument("--config-dir", help="use cities/<city>.toml from this folder instead of config/")
             sp.add_argument("--optout", help=f"opt-out list (default {DEFAULT_OPTOUT})")
             sp.add_argument("--state", help="JSON of known venues and source check counts to start from")
             sp.add_argument("--min-interval", type=float, default=5.0, help="seconds between requests to one host")

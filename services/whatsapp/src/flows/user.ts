@@ -80,7 +80,7 @@ async function tap(ctx: FlowContext, who: PhoneHash, p: Payload, ev: MessageEven
   const ref = memberRefFor(who);
   if (p.action === 'stop') return stop(ctx, who, say);
   if (p.action === 'poster') return handlePosterAnswer(ctx, who, p.answer, ev.messageId);
-  if (p.action === 'ctr') return handleCounterDecision(ctx, who, p.bookingId, p.answer, ev.messageId);
+  if (p.action === 'ctr') return handleCounterDecision(ctx, who, p.bookingId, p.answer, ev.replyTo ?? '', ev.messageId);
   if (p.action === 'bk') {
     await say(copy.unsupported, 'unsupported'); // booking buttons are for venues only
     return;

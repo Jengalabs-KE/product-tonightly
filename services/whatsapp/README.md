@@ -15,7 +15,7 @@ The number is a **narrow business service**, not a chatbot. Since 15 Jan 2026 Me
 - Venue flows: opt-in record, booking request with Yes / No / Suggest another time, counter-offer parsing, timeouts, message cap, wa.me fallback.
 - Scope guard, cost meter (Kenya rates), privacy rules (hashed numbers, encrypted vault, consent log, retention sweep).
 - Typed clients with mocks for the Huddle engine, the Tilly agents service and the discovery queue.
-- 281 tests on recorded-style fixtures. A simulator that plays a whole Plan.
+- 282 tests on recorded-style fixtures. A simulator that plays a whole Plan.
 
 **Not done (needs the founder or other workstreams):**
 
@@ -34,7 +34,7 @@ The number is a **narrow business service**, not a chatbot. Since 15 Jan 2026 Me
 6. **Peak hours** for the venue follow-up timer are 11:30–14:30 and 17:30–22:30 Nairobi time.
 7. **Hard stop is strict:** no new booking request within 2 hours of the booking time, and open requests close at that point.
 8. **Typed text never confirms.** Venues confirm by tapping Yes (see "Rules the code enforces"). A time on another day, or a Swahili clock time ("saa tatu"), goes to a human; reading Swahili times is a next step.
-9. **Only the organiser can accept a counter-offer**, by the WhatsApp button or, from the app, the `counterDecision` command.
+9. **Only the organiser can accept a counter-offer**, by the WhatsApp button or, from the app, the `counterDecision` command. The decision must name the time on the offer it answers; a tap on an older offer is refused.
 10. **Rates are reported, not confirmed** (Meta's rate card CSV could not be opened). Utility templates inside an open 24-hour window are free. The authentication rate is assumed equal to utility; we send none.
 11. **Budget policy:** alert at 70%; at 100% only essential messages (bookings, "It's on", booking results, reminders on the day); at 150% only free messages.
 12. **Retention periods marked * in `src/privacy/retention.ts`** are proposals for the lawyer to confirm.
@@ -192,7 +192,7 @@ These steps are for Nilay to do. Nothing here has been signed up for. Costs are 
 
 ## Tests
 
-`npm test` runs 281 tests, all offline:
+`npm test` runs 282 tests, all offline:
 
 - Receiver on the recorded fixtures (signature, retries, batches, statuses, wrong number, failing handler).
 - Sender (window, consent, STOP, limits, budget, retry, rate limits) and status tracking.

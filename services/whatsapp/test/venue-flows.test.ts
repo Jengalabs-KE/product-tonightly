@@ -286,8 +286,10 @@ describe('review fixes', () => {
   it('the organiser can answer a counter-offer from the app; others cannot', async () => {
     await d.gw.requestBooking(booking());
     await d.say(V, 'we can do 9:30pm');
-    expect(await d.gw.counterDecision({ bookingId: 'bk_1', memberRef: d.ref(A), answer: 'accept' })).toBe('not_organiser');
-    expect(await d.gw.counterDecision({ bookingId: 'bk_1', memberRef: d.ref(W), answer: 'accept' })).toBe('accepted');
+    const offered = new Date('2026-12-04T18:30:00Z');
+    expect(await d.gw.counterDecision({ bookingId: 'bk_1', memberRef: d.ref(A), answer: 'accept', offered })).toBe('not_organiser');
+    expect(await d.gw.counterDecision({ bookingId: 'bk_1', memberRef: d.ref(W), answer: 'accept', offered: new Date('2026-12-04T19:00:00Z') })).toBe('stale');
+    expect(await d.gw.counterDecision({ bookingId: 'bk_1', memberRef: d.ref(W), answer: 'accept', offered })).toBe('accepted');
     expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('counter_accepted');
   });
   it('a booking with a human blocks a second request for the same plan', async () => {
@@ -406,5 +408,25 @@ describe('fifth review round: a Yes agrees only to the time on the message it an
   it('a Yes with no reply context is restated, not confirmed', async () => {
     await d.deliver(d.inbound.button(V, 'v1:bk:bk_1:yes', 'Yes', d.clock.now())); // no context.id
     expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('counter_accepted');
+  });
+});
+
+describe('sixth review round: an old "Take it" cannot accept a newer offer', () => {
+  it('Take it on the 9pm message after the venue moved to 10pm is refused', async () => {
+    optIn();
+    await d.gw.requestBooking(booking());
+    await d.say(V, 'we can do 9pm');
+    const n1 = d.graph.last(W)!.messageId;
+    await d.tapTemplate(W, 'v1:ctr:bk_1:accept', 'Take it', n1);
+    await d.tap(V, 'v1:bk:bk_1:alt', 'Another time');
+    await d.say(V, '10pm');
+    const n2 = d.graph.last(W)!.messageId;
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('counter_offered');
+    await d.tapTemplate(W, 'v1:ctr:bk_1:accept', 'Take it', n1);
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('counter_offered');
+    expect(lastText(d, W)).toContain('changed its offer');
+    await d.tapTemplate(W, 'v1:ctr:bk_1:accept', 'Take it', n2); // the 10pm message
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('counter_accepted');
+    expect(d.gw.ctx.bookings.get('bk_1')!.counter!.toISOString()).toBe('2026-12-04T19:00:00.000Z');
   });
 });

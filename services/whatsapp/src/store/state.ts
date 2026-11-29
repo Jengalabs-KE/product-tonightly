@@ -147,6 +147,8 @@ export interface BookingRequest {
   messageIds: string[];
   /** For each of our messages with a Yes button: the booking time (ms) that message asked about. */
   asked: Record<string, number>;
+  /** For each counter-offer message to the organiser: the time (ms) it offered. */
+  offeredToOrganiser: Record<string, number>;
 }
 
 export class BookingStore {

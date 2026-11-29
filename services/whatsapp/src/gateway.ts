@@ -214,8 +214,8 @@ export class Gateway {
     return requestBooking(this.ctx, input);
   }
   /** The organiser's answer to a counter-offer, from the app (same organiser check as the WhatsApp button). */
-  counterDecision(input: { bookingId: string; memberRef: string; answer: 'accept' | 'decline' }) {
-    return decideCounter(this.ctx, input.memberRef, input.bookingId, input.answer);
+  counterDecision(input: { bookingId: string; memberRef: string; answer: 'accept' | 'decline'; offered: Date }) {
+    return decideCounter(this.ctx, input.memberRef, input.bookingId, input.answer, input.offered);
   }
   sendSquareUp(input: { memberRef: string; planName: string; amount: string; payeeFirstName: string; splitLink: string; planId: string }) {
     return notify.sendSquareUp(this.ctx, input.memberRef, input.planName, input.amount, input.payeeFirstName, input.splitLink, input.planId);

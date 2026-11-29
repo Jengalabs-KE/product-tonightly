@@ -164,6 +164,7 @@ export async function requestBooking(ctx: FlowContext, input: BookingRequestInpu
     unclearCount: 0,
     messageIds: [r.messageId],
     asked: { [r.messageId]: input.slot.getTime() },
+    offeredToOrganiser: {},
   };
   ctx.bookings.put(b);
   await ctx.tilly.bookingEvent({ type: 'request_sent', bookingId: b.bookingId, at: now });
@@ -263,6 +264,7 @@ async function counterOffer(ctx: FlowContext, b: BookingRequest, offered: Date, 
   if (b.state !== 'counter_offered') return; // the cap handed it to a human
   await ctx.tilly.bookingEvent({ type: 'venue_counter_offer', bookingId: b.bookingId, at: now, offered, confidence });
   const r = await notifyCounterOffer(ctx, b.organiserRef, b.placeName, b.slot, offered, b.bookingId, b.planId);
+  if (r.result.ok) b.offeredToOrganiser[r.result.messageId] = offered.getTime();
   if (!r.result.ok) ctx.logger.info('booking.counter_offer_not_on_whatsapp', { bookingId: b.bookingId });
 }
 
@@ -424,14 +426,14 @@ async function venueStop(ctx: FlowContext, venue: VenueRecord, reply: (body: str
   await ctx.tilly.bookingEvent({ type: 'venue_opted_out', venueId: venue.venueId, at: now, closedBookings: closed });
 }
 
-export type CounterDecisionResult = 'accepted' | 'declined' | 'not_organiser' | 'gone';
+export type CounterDecisionResult = 'accepted' | 'declined' | 'not_organiser' | 'gone' | 'stale';
 
 /**
  * The organiser's answer to a counter-offer. Reached from the WhatsApp "Take it" / "Find
  * another" buttons, or from the app through the `counterDecision` command. Only the organiser
  * of that booking may decide.
  */
-export async function decideCounter(ctx: FlowContext, byMemberRef: string, bookingId: string, answer: 'accept' | 'decline'): Promise<CounterDecisionResult> {
+export async function decideCounter(ctx: FlowContext, byMemberRef: string, bookingId: string, answer: 'accept' | 'decline', offered: Date | undefined): Promise<CounterDecisionResult> {
   const now = ctx.clock.now();
   const tz = ctx.cfg.timeZone;
   const b = ctx.bookings.get(bookingId);
@@ -440,6 +442,8 @@ export async function decideCounter(ctx: FlowContext, byMemberRef: string, booki
   const caller = ctx.contacts.resolve(byMemberRef);
   if (byMemberRef !== b.organiserRef && !(organiser && caller && organiser === caller)) return 'not_organiser';
   if (b.state !== 'counter_offered' || !b.counter) return 'gone';
+  // The decision must be about the offer now on the table, not an older one.
+  if (!offered || offered.getTime() !== b.counter.getTime()) return 'stale';
   if (answer === 'accept') {
     if (b.counter.getTime() - now.getTime() < BOOKING_RULES.hardStopBeforeSlotMs) {
       await handOver(ctx, b, 'counter-offer time is now less than 2 hours away');
@@ -460,12 +464,13 @@ export async function decideCounter(ctx: FlowContext, byMemberRef: string, booki
 }
 
 /** WhatsApp tap on "Take it" / "Find another". */
-export async function handleCounterDecision(ctx: FlowContext, who: PhoneHash, bookingId: string, answer: 'accept' | 'decline', replyTo: string): Promise<void> {
-  const say = (body: string) => ctx.sender.send(who, { type: 'text', body }, { purpose: 'counter_reply', replyTo, essential: true });
+export async function handleCounterDecision(ctx: FlowContext, who: PhoneHash, bookingId: string, answer: 'accept' | 'decline', replyTo: string, tapMessageId: string): Promise<void> {
+  const say = (body: string) => ctx.sender.send(who, { type: 'text', body }, { purpose: 'counter_reply', replyTo: tapMessageId, essential: true });
   const b = ctx.bookings.get(bookingId);
   const ref = b && ctx.contacts.resolve(b.organiserRef) === who ? b.organiserRef : memberRefFor(who);
-  const r = await decideCounter(ctx, ref, bookingId, answer);
-  await say(r === 'accepted' ? copy.counterAccepted : r === 'declined' ? copy.counterDeclined : r === 'not_organiser' ? copy.counterNotYours : copy.counterGone);
+  const offeredMs = b && replyTo ? b.offeredToOrganiser[replyTo] : undefined;
+  const r = await decideCounter(ctx, ref, bookingId, answer, offeredMs !== undefined ? new Date(offeredMs) : undefined);
+  await say(r === 'accepted' ? copy.counterAccepted : r === 'declined' ? copy.counterDeclined : r === 'not_organiser' ? copy.counterNotYours : r === 'stale' ? copy.counterStale : copy.counterGone);
 }
 
 /** Timers: follow-up, give up, stalled, hard stop. Call every minute. */

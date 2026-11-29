@@ -1,0 +1,19 @@
+{
+  "$comment": "The nine launch areas (decision 17, option a). Each is a union of open-data wards, optionally cut by a hand-drawn box ('cut', [west, south, east, north] in degrees). Cuts are drafts drawn from memory of road layout, not surveyed. Status 'draft' until the founder checks them on the map. Earlier entries win where two overlap.",
+  "status": "draft",
+  "areas": [
+    { "id": "cbd", "name": "CBD", "aliases": ["town", "city centre", "nairobi cbd", "downtown"], "wards": ["Nairobi Central"] },
+    { "id": "westlands", "name": "Westlands", "aliases": [], "wards": ["Parklands/Highridge"] },
+    { "id": "parklands", "name": "Parklands", "aliases": ["highridge"], "wards": ["Karura"], "cut": [36.808, -1.2705, 36.8345, -1.2465] },
+    { "id": "gigiri", "name": "Gigiri", "aliases": ["village market", "un gigiri"], "wards": ["Karura"], "cut": [36.795, -1.2435, 36.8345, -1.2175] },
+    { "id": "lavington", "name": "Lavington", "aliases": ["lavi"], "wards": ["Kilimani", "Kileleshwa"], "cut": [36.745, -1.2935, 36.7785, -1.262] },
+    { "id": "kileleshwa", "name": "Kileleshwa", "aliases": ["riverside"], "wards": ["Kileleshwa"] },
+    { "id": "kilimani", "name": "Kilimani", "aliases": ["kili", "yaya", "hurlingham"], "wards": ["Kilimani"], "cut": [36.745, -1.31, 36.806, -1.26] },
+    { "id": "karen", "name": "Karen", "aliases": [], "wards": ["Karen"] },
+    { "id": "south-b-c", "name": "South B/C", "aliases": ["south b", "south c", "south b and c"], "wards": ["Nairobi South", "South-C"] }
+  ],
+  "leftoverNames": {
+    "Kilimani": "Milimani",
+    "Karura": "Karura and Muthaiga"
+  }
+}

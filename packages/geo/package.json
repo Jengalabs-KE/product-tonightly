@@ -26,7 +26,9 @@
     "build:style": "node --experimental-strip-types scripts/build-style.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "fit": "vitest run --config vitest.tools.config.ts",
+    "extract:wards": "node --experimental-strip-types scripts/extract-nairobi-wards.ts"
   },
   "engines": {
     "node": ">=22"

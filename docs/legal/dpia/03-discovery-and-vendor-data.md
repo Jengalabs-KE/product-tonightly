@@ -6,7 +6,7 @@
 
 Tonightly's first promise is "everything on tonight, always fresh". To keep it, AI agents and a human team find places and events from many sources (`16`, sources S1–S19), and the map is filled with Google Maps places, ratings and short review excerpts bought from a third-party data vendor (`08`, option B).
 
-**The founder decided on 29 Nov 2026 to use vendor data and logged-out public pages at his own risk** (hard rule 1 in `CLAUDE.md`). The risk acceptance is signed separately (`16-risk-acceptance-template.md`).
+**The founder decided on 29 Nov 2026 to use vendor data and logged-out public pages at his own risk** (hard rule 1 in the repo rules file). The risk acceptance is signed separately (`16-risk-acceptance-template.md`).
 
 Our line, which does not move: we never log in to collect; never get around captchas, logins, rate limits or IP blocks; honour robots.txt and "no bots"; never read private WhatsApp groups; store facts and links, not copies; credit sources; take down within 24 hours.
 

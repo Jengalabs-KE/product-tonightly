@@ -19,7 +19,7 @@ Kenya's Data Protection Act 2019 comes first. A short note covers the EU and UK 
 | `06-cookie-note.md` | Cookies and similar tech on the web app and site | Web users |
 | `07-consent-wording.md` | The exact words for every consent, with IDs and versions the app must match | Build team, ODPC |
 | `08-record-of-processing.md` | Record of processing: what data, why, legal basis, who, where, how long | ODPC, DPO |
-| `dpia/` | Six data protection impact assessments: location, contacts, discovery and vendor data, live search, voice notes, payments | ODPC, advocate |
+| `dpia/` | Six data protection impact assessments (numbers 09–14 are left free; the DPIAs sit in their own folder): location, contacts, discovery and vendor data, live search, voice notes, payments | ODPC, advocate |
 | `15-breach-plan.md` | What we do in the first 72 hours of a breach | Founder, DPO, on-call |
 | `16-risk-acceptance-template.md` | Template for the founder's signed, dated acceptance of the place and review data risk | Founder (kept in company files, not in git) |
 | `17-odpc-registration-checklist.md` | Step-by-step ODPC registration checklist | Founder |

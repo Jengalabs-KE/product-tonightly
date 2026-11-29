@@ -19,7 +19,7 @@ People: users; anyone named in an Ask (rare); people who appear on the public pa
 
 - The search API gets **the query words only**, never the user's name, number or ID.
 - Ask text is kept 90 days, then only a structured, anonymous record stays.
-- Pages read are public and logged out; no personal data is kept from them (`17` s.89–91).
+- Pages read are public and logged out; no personal data is kept from them (`docs/product/17`, safety rules).
 - Personalisation is a separate consent; without it, ranking uses city popularity.
 - Suggestions are not decisions with legal or similar effects; Tilly never books or pays without a tap.
 

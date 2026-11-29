@@ -1,0 +1,85 @@
+# 08. Record of processing
+
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.1, 29 Nov 2026. Retention comes from `plan/02-data-model.md`; [A] marks periods the advocate should confirm. Providers are by type with candidates (README A5).
+
+This is our record of every processing activity: what data, about whom, why, on what legal basis, who receives it, where it goes and how long we keep it. The ODPC registration form asks for most of this (`17`). The DPO keeps it current; any new feature that touches personal data adds or changes a row before it ships.
+
+**Controller:** [Company name], [address], [registration number]. **DPO:** [name or firm], privacy@[domain]. **ODPC certificate:** [number, expiry].
+
+## 1. Processing activities
+
+| # | Activity | People | Data | Purpose | Legal basis (Act s.30) | Recipients | Transfers | Kept for | DPIA |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| P1 | Accounts and sign-in | Users | Phone, name, photo, date of birth, sign-in codes, Google or Apple ID | Run accounts; age gate | Contract; legal duty (age) | Database host; SMS provider; Apple, Google sign-in | Host region; SMS provider (Kenya) | Until deletion, done within 30 days | — |
+| P2 | Waitlist | Prospective users | Phone or email (encrypted), area, persona, referral | Tell them when we open | Consent (C-WL) | Database host | Host region | 90 days after public launch unless converted | — |
+| P3 | Plans and crews | Users, guests by link | Plans, availability, votes, pitches, chat, RSVPs | Run group plans | Contract | Other plan members; database host; AI model provider (plan suggestions) | Host; model provider | Plans and chat 12 months after the date; party answers and RSVPs 90 days after | — |
+| P4 | Private plan answers | Users | Budget cap, "not tonight" items, start area (rounded to ~500 m) | Fair group choice without showing others | Contract | No other user; database host; Huddle engine runs in our API | Host | 30 days after the plan date | DPIA 1 |
+| P5 | Allergies, diet, faith | Users | Allergens, diet, faith-based food rules (**sensitive**) | Filter places and flag dishes | **Explicit consent** (C-SEN); s.44–46 | No venue, no other user; database host; model provider only as filter flags, not raw | Host; model provider | With the account; withdrawal clears at once | DPIA 1 (part) |
+| P6 | Location while using | Users | Device location (not stored as points); area; verified-visit result | Near me, travel fairness, verify visits | Consent (C-LOC) | Maps or routing provider (coordinates, no identity) | Routing provider if outside Kenya | Points not stored; visits 24 months then counts | **DPIA 1** |
+| P7 | Live location for one night | User, trusted contact | Live position until a set time | Safety | Consent each time (C-LIVE) | The chosen contact | Host | Not kept after sharing ends | **DPIA 1** |
+| P8 | Contact matching | Users; their contacts (non-users) | Hashed phone numbers; matches only | Find friends | Consent (C-CON) | None outside us | Host | Matches with the account; unmatched hashes discarded at once | **DPIA 2** |
+| P9 | Reviews (Takes), photos, reactions | Users; people in photos | Text, stars, tags, photos, verification evidence | Share views; rankings | Contract; user's choice to post | Public, friends or private as chosen; venue may reply | Host; storage provider | Until the author deletes, or account deleted (or kept as "former user") | — |
+| P10 | Voice notes | Users | Audio up to 60 s, transcript, draft | Turn speech into a review or Ask | Consent (C-MIC) | Speech or model provider | Provider region | Audio deleted on post, or after 7 days | **DPIA 5** |
+| P11 | Asks to Tilly and live web search | Users | Ask text, structured query, results | Answer requests | Contract | Model provider; search API (query words only); page reader | Providers' regions | Ask text **90 days**; run records 12 months; no raw text in warehouse | **DPIA 4** |
+| P12 | Personalisation | Users | Opens, saves, votes, bookings, taste profile | Personal feed and suggestions | Consent (C-PER) | Database host; warehouse | Host | Taste profile current; daily snapshots 12 months | DPIA 4 (recommendation part) |
+| P13 | Bookings | Users; guests named on a booking; venue staff | Venue, time, party size, booking name, note, venue reply, approval tap | Request and track bookings | Contract | The venue (separate controller); Meta (WhatsApp) | Meta | Details 24 months; message text 90 days; audit rows 7 years [A] | DPIA 6 (part) |
+| P14 | User approvals and agent audit | Users | Every tap that allows a booking, change, payment or venue message; agent action log with hashes | Prove no action without a tap; security | Legal duty; legitimate interest | None outside us | Host | **7 years** [A] | DPIA 6 |
+| P15 | Bill split and payments | Users; payees | Amounts, shares, status, partner reference, **hashed** M-Pesa receipt code; never PIN or card | Split bills; deposits (V1) | Contract; legal duty (financial records) | Payment partner or Safaricom Daraja on the venue's account (V1) | Partner | Square ups 24 months; payment records **7 years** [A, confirm] | **DPIA 6** |
+| P16 | WhatsApp service | Users; venues | Number, message bodies, forwarded posters | Plans, reminders, bookings by WhatsApp | Contract; consent for reminders (C-WAR) | Meta Platforms (WhatsApp Business Platform) | Meta (outside Kenya) | Bodies 30 days; rows 12 months; contacts 12 months after last contact | — |
+| P17 | Notifications | Users | Push token, notification content | Plan updates | Consent (C-NOT) | Apple, Google push services | US | 90 days, then counts | — |
+| P18 | Marketing | Users who opted in | Contact, channel | News and offers | Consent (C-MKT); s.37 | Messaging provider | Provider region | Until withdrawn | — |
+| P19 | Venue claims and staff | Venue owners and staff | Name, role, phone, email, verification evidence, terms version | Claim listings, run venue tools | Contract | Database host | Host | Claims 7 years after end [A]; staff while active | — |
+| P20 | Venue messaging opt-ins | Venue staff | WhatsApp number, opt-in method and evidence, opt-out | Prove consent for booking messages | Consent of the business; proof | None outside us | Host | 7 years after opt-out [A] | — |
+| P21 | Discovery of places and events | Promoters, performers, venue contacts (business data only) | Business names, stage names, business contacts, source URLs; **no faces, no personal numbers, no comments** | Keep the hub fresh | Legitimate interest [advocate to confirm] | Page readers, search APIs, model provider (extraction) | Providers' regions | Candidates 7 days (held) or 12 months; events kept | **DPIA 3** |
+| P22 | Vendor place and review data | Reviewers (stripped), venues | Ratings, counts, short excerpts (switchable); reviewer identity **stripped on import** | Fill the map; fresh ratings | Legitimate interest [founder's risk; advocate to confirm] | Data vendor (Apify-type, DataForSEO) | Vendor region | Excerpts end of life 12 months after launch; purged with the source | **DPIA 3** |
+| P23 | Submissions and posters | Promoters, users who forward posters | Submitter contact, poster image, extracted fields | List events | Consent (C-POS) for reuse; contract | Model provider (extraction) | Provider | Poster deleted 30 days after decision unless reuse agreed | DPIA 3 (part) |
+| P24 | Moderation and reports | Users; reported people | Reports, decisions, appeals | Keep the community safe | Legitimate interest; legal duty | Authorities where required | — | 3 years | — |
+| P25 | Takedowns and opt-outs | Requesters | Name, contact, request, action | Prove we acted | Legal duty; legitimate interest | Advocate where needed | — | Takedowns 7 years; opt-outs forever | — |
+| P26 | Data-rights requests | Users | Request type, status, dates | Meet rights under the Act | Legal duty | — | — | 3 years [A] | — |
+| P27 | Product analytics and warehouse | Users (pseudonymous) | Events with pseudonymous ID; area-level only | Improve the product; metrics | Legitimate interest; personalisation consent for profile use | None outside us (README A8) | Host | Raw events 30 days, warehouse 24 months, then totals; pseudonym keys deleted with the account | — |
+| P28 | Security and fraud | Users, visitors | IP, device, logs, failed payment flags | Keep the service safe | Legitimate interest | Hosting and security providers | Host | Logs [90 days]; devices 90 days after last seen | — |
+| P29 | Support | Users, venues | Messages, attachments | Help people | Contract; legitimate interest | Support tool provider | Provider | [24 months] | — |
+| P30 | Consent records | Users | Consent ID, version, answer, time, surface | Prove consent (s.32) | Legal duty | — | — | 7 years [A] | — |
+
+## 2. Processors and the contract each needs
+
+| Type | Candidate (not chosen) | Data | Contract needed | Transfer safeguard |
+| --- | --- | --- | --- | --- |
+| Database and hosting | Managed Postgres provider (region not chosen) | All app data | Data processing agreement (DPA) with 48-hour breach notice | ODPC standard contractual clauses (controller to processor) or adequacy; record the region |
+| Edge web host | Free edge host | Web requests, logs | DPA | Same |
+| AI model provider | One provider after the bake-off (decision 7) | Asks, plan context, review drafts, extraction | DPA with **no training on our data**, retention limits, 48-hour breach notice (also required by the draft AI guidance note, `00` G1) | Same |
+| Speech-to-text | Model provider or separate | Voice audio | Same; audio deleted after transcription | Same |
+| Web search API | Brave (default), Serper (switch) | Query words only, no identity | Terms of service; check retention of queries | Same, if any personal data is sent (aim: none) |
+| Page reader | Firecrawl or Jina | Public URLs | Terms of service | No personal data sent |
+| Place and review data vendor | Apify (first), DataForSEO, Outscraper free tier for tests | Vendor sends us data; we send area and search terms | Vendor terms; purchase record kept in company files | Inbound; record source |
+| Social collection vendor | Apify-type | Curated business accounts list | Vendor terms | Same |
+| WhatsApp | Meta Platforms (Cloud API) | Numbers, message bodies | Meta's WhatsApp Business terms and data processing terms | Meta's safeguards; record |
+| SMS | Kenyan SMS provider with sender ID | Phone, code | DPA | In Kenya (no transfer) if so |
+| Maps and routing | Native map SDKs, open tiles, self-hosted routing; paid routes API for shortlists | Coordinates without identity | Terms | Record if outside Kenya |
+| Push | Apple, Google | Push token, message | Platform terms | Record |
+| Payment partner (V1) | Licensed partner, e.g. Pesapal or Flutterwave, or Daraja on the venue's account | Payment details | Partner agreement; PCI DSS; DPA | Record |
+| Email and support | [tool] | Messages | DPA | Record |
+
+## 3. Cross-border transfer log (to fill once providers are chosen)
+
+| Provider | Country or region | Data | Safeguard | Date signed | ODPC notified? |
+| --- | --- | --- | --- | --- | --- |
+| [ ] | [ ] | [ ] | [SCCs / adequacy / consent] | [ ] | [yes/no; advocate to say if needed, `00` T2] |
+
+## 4. Rules the data-rights endpoints must meet (for B37 part 2, after B09)
+
+| Right | Endpoint (planned) | Must do | Deadline |
+| --- | --- | --- | --- |
+| Access and portability | `export` | All rows about the user across P1–P30 that are not about other people, in JSON and a readable summary | 7 days (aim: minutes) |
+| Correction | `correct` | Self-serve edits; request route for anything not editable | 14 days |
+| Deletion | `delete` | Soft delete at once; hard delete by the nightly job within 30 days; keep only rows listed as exceptions (P13 audit, P14, P15, P24, P25, P26, P30); remove from warehouse (`dim_user`, pseudonym key) | 30 days |
+| Withdraw consent | `withdraw` | Writes a withdrawal row; stops the processing at once; clears dependent data (C-SEN clears the field; C-PER deletes the taste profile within 24 h; C-CON deletes matches) | At once |
+| Object | via `withdraw` (personalisation, marketing) and a request route | — | At once |
+
+Each request writes a `data_requests` row with a due date. A weekly report lists overdue requests.
+
+## 5. Change log
+
+| Date | Change | By |
+| --- | --- | --- |
+| 29 Nov 2026 | First draft from `plan/02` | B37 |

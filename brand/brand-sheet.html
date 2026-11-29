@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tonightly brand sheet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --dusk:#5B2EDB;--dusk-300:#A68FFF;--dusk-100:#E9E3FF;--dusk-700:#4A2A90;
+  --glow:#FF8A4C;--glow-300:#FFB54F;--glow-200:#FFC95C;--glow-700:#B2490F;
+  --flare:#FF4F8B;--flare-300:#FF7AA8;--flare-600:#C8245F;
+  --night:#2A2140;--night-2:#4A2A90;
+  --ink:#221C2B;--ink-2:#4A4454;--muted:#6E6778;--line:#E4DFE8;--cloud:#F1EDF4;--paper:#FAF7F2;
+  --g950:#1C1A21;--g900:#26232D;--g800:#312D3A;--g700:#3A3644;--g300:#A9A3B2;--g50:#F4F1F7;
+  --success:#0E7A50;--success-100:#DDF5E9;--warning:#A35400;--warning-300:#F5A524;--error:#D12F3E;
+  --moon:linear-gradient(180deg,#FFC95C,#FF7A45);
+  --nightg:linear-gradient(135deg,#2A2140,#4A2A90);
+  --display:"Bricolage Grotesque","Plus Jakarta Sans",system-ui,sans-serif;
+  --body:"Plus Jakarta Sans",system-ui,-apple-system,Roboto,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1180px;margin:0 auto;padding:0 32px}
+section{padding:72px 0;border-top:1px solid var(--line)}
+.over{font:700 11px/1 var(--body);letter-spacing:1.4px;text-transform:uppercase;color:var(--dusk);margin-bottom:12px}
+h2{font:800 40px/1.05 var(--display);letter-spacing:-1px;margin-bottom:12px}
+h3{font:700 18px/1.3 var(--body);margin-bottom:8px}
+.lede{color:var(--ink-2);max-width:640px;font-size:17px;margin-bottom:36px}
+.grid{display:grid;gap:20px}
+.grid>*{min-width:0}
+.tbl{overflow-x:auto}
+.ramp div{min-width:0;overflow:hidden;white-space:nowrap}
+.card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px}
+.muted{color:var(--muted)}
+small{font-size:12px}
+/* hero */
+.hero{background:var(--g950);color:var(--g50);padding:0;overflow:hidden;position:relative;border:0}
+.hero .wrap{display:grid;grid-template-columns:1.2fr 1fr;align-items:center;gap:40px;min-height:520px;padding-top:56px;padding-bottom:56px}
+.hero h1{font:800 76px/0.98 var(--display);letter-spacing:-2.4px;margin:28px 0 18px}
+.hero h1 em{font-style:normal;background:var(--moon);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:var(--g300);font-size:18px;max-width:460px}
+.hero .meta{margin-top:28px;display:flex;gap:10px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:6px 12px;font:600 13px/1 var(--body)}
+.hero .chip{background:var(--g800);color:var(--g50)}
+.hero-art{position:relative;height:420px}
+.hero-art .bigicon{position:absolute;right:30px;top:40px;width:300px;height:300px;border-radius:68px;box-shadow:0 40px 80px -20px rgba(74,42,144,.6),0 0 0 1px rgba(255,255,255,.06)}
+.hero-art .orb{position:absolute;border-radius:50%}
+/* concepts */
+.concepts{grid-template-columns:repeat(2,1fr)}
+.concepts .card{padding:0;overflow:hidden}
+.concepts img{width:100%;display:block}
+.concepts .card.win{grid-column:1/-1;border:2px solid var(--dusk);box-shadow:0 0 0 6px var(--dusk-100)}
+.tag{background:var(--dusk);color:#fff}
+/* logo final */
+.final{grid-template-columns:1fr 1fr}
+.panel{border-radius:24px;padding:48px 36px;display:flex;align-items:center;justify-content:center;min-height:220px;position:relative}
+.panel .lbl{position:absolute;left:18px;top:14px;font:600 12px/1 var(--body);opacity:.7}
+.panel.light{background:#fff;border:1px solid var(--line)}
+.panel.dark{background:var(--g950);color:var(--g50)}
+.panel.night{background:var(--nightg);color:var(--g50)}
+.panel.photo{background:linear-gradient(0deg,rgba(28,26,33,.55),rgba(28,26,33,.55)),radial-gradient(circle at 30% 70%,#C9733A,transparent 55%),radial-gradient(circle at 80% 20%,#7B4BC8,transparent 50%),#3A2A30;color:#fff}
+.marks{grid-template-columns:repeat(4,1fr)}
+.marks .panel{min-height:170px;padding:28px}
+.clear{position:relative;padding:34px;border:1.5px dashed var(--dusk-300);border-radius:8px;background:repeating-linear-gradient(45deg,rgba(166,143,255,.10) 0 6px,transparent 6px 12px)}
+.clear img{display:block;background:#fff}
+.sizes{display:flex;align-items:flex-end;gap:28px;flex-wrap:wrap}
+/* home screen */
+.homewrap{display:grid;grid-template-columns:360px 1fr;gap:48px;align-items:center}
+.phone{width:320px;height:660px;border-radius:52px;background:#111014;padding:12px;box-shadow:0 30px 60px -20px rgba(42,33,64,.45),0 0 0 2px #2b2833 inset;position:relative;flex:none}
+.screen{width:100%;height:100%;border-radius:42px;overflow:hidden;position:relative;background:var(--paper)}
+.island{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:96px;height:28px;border-radius:20px;background:#0b0a0d;z-index:5}
+.status{height:46px;display:flex;justify-content:space-between;align-items:flex-end;padding:0 26px 6px;font:600 13px/1 var(--body)}
+.wall{background:radial-gradient(120% 70% at 20% 0%,#7B4FD6 0%,transparent 60%),radial-gradient(90% 60% at 100% 100%,#FF8A4C 0%,transparent 60%),linear-gradient(160deg,#3B2A6B,#1E1A2E);color:#fff}
+.apps{display:grid;grid-template-columns:repeat(4,1fr);gap:20px 12px;padding:22px 18px}
+.app{display:flex;flex-direction:column;align-items:center;gap:6px;font:500 10.5px/1 var(--body);color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.app i{width:58px;height:58px;border-radius:14px;display:block;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.app img{width:58px;height:58px;border-radius:14px;display:block;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.dock{position:absolute;left:12px;right:12px;bottom:14px;height:84px;border-radius:30px;background:rgba(255,255,255,.22);backdrop-filter:blur(10px);display:flex;justify-content:space-around;align-items:center;padding:0 12px}
+.dock i{width:56px;height:56px;border-radius:14px;display:block}
+.widget{margin:4px 18px 0;border-radius:22px;background:rgba(28,26,33,.55);backdrop-filter:blur(8px);padding:14px 16px;color:#fff}
+/* colour */
+.sw{grid-template-columns:repeat(4,1fr)}
+.swatch{border-radius:18px;overflow:hidden;border:1px solid var(--line);background:#fff}
+.swatch .c{height:108px;padding:14px;display:flex;align-items:flex-end;justify-content:space-between;font:700 13px/1 var(--body)}
+.swatch .d{padding:12px 14px;font-size:12.5px;line-height:1.45}
+.swatch .d b{font-size:14px;display:block}
+.ramp{display:flex;border-radius:14px;overflow:hidden;height:56px;border:1px solid var(--line)}
+.ramp div{flex:1;display:flex;align-items:flex-end;padding:6px 8px;font:600 10.5px/1 var(--body)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+td,th{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left}
+th{font:700 11px/1 var(--body);letter-spacing:1px;text-transform:uppercase;color:var(--muted)}
+.pass{color:var(--success);font-weight:700}.lg{color:var(--warning);font-weight:700}.fail{color:var(--error);font-weight:700}
+.pair{display:inline-flex;align-items:center;justify-content:center;width:44px;height:26px;border-radius:7px;font:700 13px/1 var(--body);margin-right:8px;vertical-align:middle;border:1px solid rgba(0,0,0,.06)}
+.themes{grid-template-columns:1fr 1fr}
+.theme{border-radius:20px;padding:22px}
+.theme .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:999px;padding:12px 20px;font:700 14px/1 var(--body);border:0}
+/* type */
+.typespec{grid-template-columns:1.1fr 1fr}
+.aa{font:800 150px/0.9 var(--display);letter-spacing:-6px}
+.scale-row{display:grid;grid-template-columns:110px 1fr;gap:16px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line)}
+.scale-row span{font:600 12px/1 var(--body);color:var(--muted)}
+/* stamps */
+.stamps{display:flex;gap:26px;flex-wrap:wrap;align-items:center}
+.stamp{width:118px;height:118px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;position:relative;box-shadow:0 10px 24px -10px rgba(42,33,64,.35)}
+.stamp::after{content:"";position:absolute;inset:7px;border-radius:50%;border:2px solid currentColor;opacity:.35}
+.stamp b{font:800 15px/1.05 var(--display);letter-spacing:-.2px}
+.stamp small{font:700 9.5px/1 var(--body);letter-spacing:1.2px;text-transform:uppercase;margin-top:4px;opacity:.85}
+.ticket{height:62px;border-radius:14px;padding:0 18px 0 14px;display:flex;align-items:center;gap:10px;position:relative;box-shadow:0 10px 24px -10px rgba(42,33,64,.35)}
+.ticket::before,.ticket::after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:var(--paper);top:24px}
+.ticket::before{left:-7px}.ticket::after{right:-7px}
+/* rules */
+.rules{grid-template-columns:repeat(3,1fr)}
+.rules .card h3{display:flex;align-items:center;gap:10px}
+.do{color:var(--success);font-weight:700}.dont{color:var(--error);font-weight:700}
+.rules ul{list-style:none;margin-top:8px}
+.rules li{padding:4px 0 4px 18px;position:relative;color:var(--ink-2);font-size:14px}
+.rules li::before{content:"";position:absolute;left:0;top:12px;width:7px;height:7px;border-radius:50%;background:var(--dusk-300)}
+/* app screens */
+.screens{display:flex;gap:34px;justify-content:center;flex-wrap:wrap}
+.screens figure{display:flex;flex-direction:column;align-items:center;gap:14px}
+.screens figcaption{font:600 13px/1.3 var(--body);color:var(--muted);text-align:center}
+.app-screen{font-family:var(--body);color:var(--ink);height:100%;display:flex;flex-direction:column}
+.appbar{padding:6px 18px 10px;display:flex;align-items:center;justify-content:space-between}
+.av{width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font:700 11px/1 var(--body);color:#fff;border:2px solid var(--paper);flex:none}
+.avs{display:flex}.avs .av+.av{margin-left:-9px}
+.scroll{flex:1;overflow:hidden;padding:0 16px}
+.h-title{font:800 30px/1 var(--display);letter-spacing:-.8px}
+.pills{display:flex;gap:6px;margin:12px 0 14px;overflow:hidden}
+.pill{white-space:nowrap;padding:7px 12px;border-radius:999px;font:600 12px/1 var(--body);background:#fff;border:1px solid var(--line);color:var(--ink-2)}
+.pill.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.planbar{border-radius:20px;background:var(--nightg);color:#fff;padding:14px;position:relative;overflow:hidden}
+.planbar .k{font:700 10px/1 var(--body);letter-spacing:1.2px;text-transform:uppercase;color:var(--glow-300)}
+.planbar .t{font:800 19px/1.1 var(--display);margin:6px 0 10px;letter-spacing:-.3px}
+.prog{height:6px;border-radius:6px;background:rgba(255,255,255,.18);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--moon);border-radius:6px}
+.venue{background:#fff;border-radius:20px;overflow:hidden;border:1px solid var(--line);margin-top:12px;box-shadow:0 6px 16px -10px rgba(42,33,64,.25)}
+.venue .img{height:92px;position:relative}
+.venue .img .badge{position:absolute;left:10px;top:10px}
+.venue .b{padding:10px 12px 12px}
+.venue .n{font:700 15px/1.2 var(--body)}
+.venue .m{font-size:12px;color:var(--muted);margin-top:2px}
+.seen{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--ink-2)}
+.seen .av{width:22px;height:22px;font-size:9px}
+.badge{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:5px 9px;font:700 10.5px/1 var(--body)}
+.tabbar{height:74px;border-top:1px solid var(--line);background:rgba(255,255,255,.92);display:flex;justify-content:space-around;align-items:flex-start;padding-top:10px}
+.tabbar div{display:flex;flex-direction:column;align-items:center;gap:4px;font:600 10px/1 var(--body);color:var(--muted)}
+.tabbar div.on{color:var(--dusk)}
+.tabbar svg{width:22px;height:22px}
+.fab{position:absolute;right:16px;bottom:86px;height:48px;border-radius:999px;background:var(--dusk);color:#fff;display:flex;align-items:center;gap:8px;padding:0 18px;font:700 14px/1 var(--body);box-shadow:0 10px 24px -8px rgba(91,46,219,.6)}
+/* vote */
+.opt{background:#fff;border:1px solid var(--line);border-radius:18px;padding:10px;display:flex;gap:10px;align-items:center;margin-top:10px}
+.opt.lead{border:2px solid var(--dusk);box-shadow:0 0 0 4px var(--dusk-100)}
+.thumb{width:58px;height:58px;border-radius:14px;flex:none}
+.opt .n{font:700 14px/1.2 var(--body)}
+.opt .m{font-size:11.5px;color:var(--muted);margin-top:2px}
+.bar{height:6px;background:var(--cloud);border-radius:6px;margin-top:7px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:6px}
+.vbtn{display:flex;gap:6px;margin-top:14px}
+.vbtn span{flex:1;text-align:center;padding:12px 0;border-radius:14px;font:700 13px/1 var(--body)}
+/* concierge */
+.dark-screen{background:var(--g950);color:var(--g50)}
+.bubble{max-width:85%;padding:10px 13px;border-radius:18px;font-size:13px;line-height:1.4;margin-top:8px}
+.bubble.me{margin-left:auto;background:var(--dusk-300);color:var(--g950);border-bottom-right-radius:6px}
+.bubble.tilly{background:var(--g900);border-bottom-left-radius:6px}
+.confirm{background:var(--g900);border-radius:22px;margin-top:12px;overflow:hidden;border:1px solid var(--g700)}
+.confirm .top{background:var(--nightg);padding:16px 14px 14px;position:relative;overflow:hidden}
+.kv{display:flex;justify-content:space-between;padding:8px 14px;border-top:1px solid var(--g700);font-size:12.5px}
+.kv span:first-child{color:var(--g300)}
+.voice{grid-template-columns:repeat(3,1fr)}
+.voice .card p{font-size:14.5px}
+.voice .q{font:700 15px/1.35 var(--body);margin:6px 0}
+footer{padding:40px 0 60px;color:var(--muted);font-size:13px}
+@media (max-width:900px){
+  .hero .wrap,.final,.homewrap,.typespec,.themes,.concepts,.rules,.voice{grid-template-columns:1fr}
+  .marks,.sw{grid-template-columns:repeat(2,1fr)}
+  .hero h1{font-size:52px}.hero-art{height:340px}
+  .wrap{padding:0 16px}
+  .ramp{flex-wrap:wrap;height:auto}.ramp div{flex:1 1 33%;height:48px}
+  .aa{font-size:96px}
+  .phone{transform:scale(.95);transform-origin:top center}
+  .hero-art .bigicon{width:220px;height:220px;border-radius:50px;right:10px}
+  .hero-art .chip{font-size:12px}
+  .sizes img{max-width:100%}
+}
+</style>
+</head>
+<body>
+
+<!-- HERO -->
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii04IDIwIDU1MCAxMTIiIHdpZHRoPSIxNjUwIiBoZWlnaHQ9IjMzNiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkiPjx0aXRsZT5Ub25pZ2h0bHk8L3RpdGxlPjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0id3dtLWRhcmciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIiBncmFkaWVudFVuaXRzPSJvYmplY3RCb3VuZGluZ0JveCI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjRkZDOTVDIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjRkY3QTQ1Ii8+PC9saW5lYXJHcmFkaWVudD48bWFzayBpZD0id3dtLWRhcmsiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjAiIHk9IjAiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI1MTIiIGN5PSIzNjAiIHI9IjMwMCIgZmlsbD0iIzAwMCIvPjwvbWFzaz48L2RlZnM+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTI4IDYpIHNjYWxlKDAuMTQwMDApIj48Y2lyY2xlIGN4PSI1MTIiIGN5PSI1MDAiIHI9IjMwMCIgZmlsbD0iI0I5QTRGRiIgZmlsbC1vcGFjaXR5PSIwLjMiLz48cGF0aCBkPSJNMjQ3LjEgNjQwLjggQTMwMCAzMDAgMCAxIDEgMzUzLjAgNzU0LjQgUTMxNy4wIDgyMC40IDIxOC4wIDc5NC4wIFEyNTMuMSA3MzAuOCAyNDcuMSA2NDAuOFoiIGZpbGw9InVybCgjd3dtLWRhcmcpIiBtYXNrPSJ1cmwoI3d3bS1kYXJrKSIvPjwvZz48cGF0aCBkPSJNMTI4LjAgNDJWODZBMTQgMTQgMCAwIDAgMTQyLjAgMTAwIE0xMjAuMCA2MEgxNDMuMCBNMTYxLjAgODBBMjAgMjAgMCAxIDAgMjAxLjAgODBBMjAgMjAgMCAxIDAgMTYxLjAgODBaIE0yMjEuMCA2MFYxMDAgTTIyMS4wIDEwMFY3OEExOCAxOCAwIDAgMSAyNTcuMCA3OFYxMDAgTTI3OC4wIDYyVjEwMCBNMjk5LjAgODBBMjAgMjAgMCAxIDAgMzM5LjAgODBBMjAgMjAgMCAxIDAgMjk5LjAgODBaIE0zMzkuMCA2MFYxMDJBMTggMTggMCAwIDEgMzA3LjIgMTEzLjYgTTM2MC4wIDQwVjEwMCBNMzYwLjAgMTAwVjc4QTE4IDE4IDAgMCAxIDM5Ni4wIDc4VjEwMCBNNDI1LjAgNDJWODZBMTQgMTQgMCAwIDAgNDM5LjAgMTAwIE00MTcuMCA2MEg0NDAuMCBNNDYxLjAgNDBWODhBMTIgMTIgMCAwIDAgNDczLjAgMTAwIE00OTIuMCA2MFY4MkExOCAxOCAwIDAgMCA1MjguMCA4MiBNNTI4LjAgNjBWMTAyQTE4IDE4IDAgMCAxIDQ5Ni4yIDExMy42IiBmaWxsPSJub25lIiBzdHJva2U9IiNGN0YzRUUiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxjaXJjbGUgY3g9IjI3OC4wIiBjeT0iNDEiIHI9IjcuNSIgZmlsbD0iI0ZGQjU0RiIvPjwvc3ZnPgo=" alt="Tonightly" style="height:56px">
+      <h1>Tonight,<br><em>sorted.</em></h1>
+      <p>The group app for "what are we doing tonight?" Friends pitch spots and vote, see where everyone's been, and Tilly, our concierge, books it and runs the night.</p>
+      <div class="meta"><span class="chip">Brand v1 · 29 Nov 2026</span><span class="chip">Nairobi first, worldwide</span><span class="chip">iOS · Android · Web</span></div>
+    </div>
+    <div class="hero-art">
+      <div class="orb" style="width:380px;height:380px;right:-60px;top:-20px;background:radial-gradient(circle,rgba(123,79,214,.45),transparent 65%)"></div>
+      <div class="orb" style="width:260px;height:260px;right:160px;top:200px;background:radial-gradient(circle,rgba(255,138,76,.28),transparent 65%)"></div>
+      <img class="bigicon" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iVG9uaWdodGx5IGFwcCBpY29uIj48dGl0bGU+VG9uaWdodGx5IGFwcCBpY29uPC90aXRsZT48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMkEyMTQwIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNEEyQTkwIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9ImlnIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSIgZ3JhZGllbnRVbml0cz0ib2JqZWN0Qm91bmRpbmdCb3giPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0ZGQzk1QyIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0ZGN0E0NSIvPjwvbGluZWFyR3JhZGllbnQ+PG1hc2sgaWQ9ImlrIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIwIiB5PSIwIiB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0Ij48cmVjdCB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0IiBmaWxsPSIjZmZmIi8+PGNpcmNsZSBjeD0iNTEyIiBjeT0iMzYwIiByPSIzMDAiIGZpbGw9IiMwMDAiLz48L21hc2s+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHJ4PSIyMjgiIGZpbGw9InVybCgjYmcpIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNTEyIDUxMikgc2NhbGUoLjkyKSB0cmFuc2xhdGUoLTUxMiAtNTA1KSI+PGNpcmNsZSBjeD0iNTEyIiBjeT0iNTAwIiByPSIzMDAiIGZpbGw9IiNDN0I0RkYiIGZpbGwtb3BhY2l0eT0iMC4yNCIvPjxwYXRoIGQ9Ik0yNDcuMSA2NDAuOCBBMzAwIDMwMCAwIDEgMSAzNTMuMCA3NTQuNCBRMzE3LjAgODIwLjQgMjE4LjAgNzk0LjAgUTI1My4xIDczMC44IDI0Ny4xIDY0MC44WiIgZmlsbD0idXJsKCNpZykiIG1hc2s9InVybCgjaWspIi8+PC9nPjwvc3ZnPgo=" alt="Tonightly app icon">
+      <div class="chip" style="position:absolute;left:20px;top:90px;background:#fff;color:var(--ink);box-shadow:0 12px 30px -10px rgba(0,0,0,.5);padding:10px 14px">
+        <span class="av" style="background:#E0663D;width:24px;height:24px;border:0">W</span> Wanjiru pitched Kiko's Kitchen
+      </div>
+      <div class="chip" style="position:absolute;left:60px;top:330px;background:var(--flare);color:var(--ink);box-shadow:0 12px 30px -10px rgba(0,0,0,.5);padding:10px 14px">♥ 4 of 5 are in</div>
+      <div class="chip" style="position:absolute;right:0;top:360px;background:var(--g800);color:var(--g50);box-shadow:0 12px 30px -10px rgba(0,0,0,.5);padding:10px 14px"><span style="width:8px;height:8px;border-radius:50%;background:#3DD68C;display:inline-block"></span> Booked for 8:00pm</div>
+    </div>
+  </div>
+</section>
+
+<!-- CONCEPTS -->
+<section>
+  <div class="wrap">
+    <div class="over">01 · Logo exploration</div>
+    <h2>Five ideas, one winner</h2>
+    <p class="lede">Each concept pairs an app icon with the custom wordmark. We kept the simplest shape that says all three things at once: friends talking, the night, and a happy ending.</p>
+    <div class="grid concepts">
+      <div class="card"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGlkPSJ3cmFwIiB2aWV3Qm94PSIwIDAgMTUwMCA1MjAiIHdpZHRoPSIxNTAwIiBoZWlnaHQ9IjUyMCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkgbG9nbyBjb25jZXB0OiBNb29uIHNtaWxlIj48dGl0bGU+VG9uaWdodGx5IGNvbmNlcHQ6IE1vb24gc21pbGU8L3RpdGxlPjxyZWN0IHdpZHRoPSIxNTAwIiBoZWlnaHQ9IjUyMCIgZmlsbD0iI0ZBRjdGMiIvPjxzdmcgeD0iNjAiIHk9IjEwMCIgd2lkdGg9IjMwMCIgaGVpZ2h0PSIzMDAiIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiPjwhLS1pY29uLS0+PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPgo8ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMkEyMTQwIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNDcyODhBIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9Imdsb3ciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGRkM5NUMiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNGRjhBNEMiLz48L2xpbmVhckdyYWRpZW50PjwvZGVmcz4KPHJlY3Qgd2lkdGg9IjEwMjQiIGhlaWdodD0iMTAyNCIgcng9IjIyOCIgZmlsbD0idXJsKCNiZykiLz48Y2lyY2xlIGN4PSI1MTIiIGN5PSI1MTIiIHI9IjMwMCIgZmlsbD0iI0ZGRkZGRiIgb3BhY2l0eT0iLjEwIi8+PHBhdGggZD0iTTIxOC4xIDQ1Mi4wIEEzMDAgMzAwIDAgMSAwIDgwNS45IDQ1Mi4wIEEzMDAgMzAwIDAgMCAxIDIxOC4xIDQ1Mi4wWiIgZmlsbD0idXJsKCNnbG93KSIvPgo8L3N2Zz4KPCEtLS9pY29uLS0+PC9zdmc+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNDMwIDUwKSBzY2FsZSgyLjE1KSI+PHBhdGggZD0iTTE0LjAgNDJWODZBMTQgMTQgMCAwIDAgMjguMCAxMDAgTTYuMCA2MEgyOS4wIE00Ny4wIDgwQTIwIDIwIDAgMSAwIDg3LjAgODBBMjAgMjAgMCAxIDAgNDcuMCA4MFogTTEwNy4wIDYwVjEwMCBNMTA3LjAgMTAwVjc4QTE4IDE4IDAgMCAxIDE0My4wIDc4VjEwMCBNMTY0LjAgNjJWMTAwIE0xODUuMCA4MEEyMCAyMCAwIDEgMCAyMjUuMCA4MEEyMCAyMCAwIDEgMCAxODUuMCA4MFogTTIyNS4wIDYwVjEwMkExOCAxOCAwIDAgMSAxOTMuMiAxMTMuNiBNMjQ2LjAgNDBWMTAwIE0yNDYuMCAxMDBWNzhBMTggMTggMCAwIDEgMjgyLjAgNzhWMTAwIE0zMTEuMCA0MlY4NkExNCAxNCAwIDAgMCAzMjUuMCAxMDAgTTMwMy4wIDYwSDMyNi4wIE0zNDcuMCA0MFY4OEExMiAxMiAwIDAgMCAzNTkuMCAxMDAgTTM3OC4wIDYwVjgyQTE4IDE4IDAgMCAwIDQxNC4wIDgyIE00MTQuMCA2MFYxMDJBMTggMTggMCAwIDEgMzgyLjIgMTEzLjYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzIyMUMyQiIgc3Ryb2tlLXdpZHRoPSIxMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PGNpcmNsZSBjeD0iMTY0LjAiIGN5PSI0MSIgcj0iNy41IiBmaWxsPSIjRkY4QTRDIi8+PC9nPjx0ZXh0IHg9IjQyMCIgeT0iNDQwIiBmb250LWZhbWlseT0iSGVsdmV0aWNhLCBBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIzMCIgZmlsbD0iIzZFNjc3OCI+TW9vbiBzbWlsZTogQSBjcmVzY2VudCBtb29uIHRoYXQgaXMgYWxzbyBhIHNtaWxlOiBuaWdodCBwbHVzIGEgZ29vZCBtb29kLjwvdGV4dD48L3N2Zz4K" alt="Concept 1"></div>
+      <div class="card"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGlkPSJ3cmFwIiB2aWV3Qm94PSIwIDAgMTUwMCA1MjAiIHdpZHRoPSIxNTAwIiBoZWlnaHQ9IjUyMCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkgbG9nbyBjb25jZXB0OiBZZXMgYnViYmxlIj48dGl0bGU+VG9uaWdodGx5IGNvbmNlcHQ6IFllcyBidWJibGU8L3RpdGxlPjxyZWN0IHdpZHRoPSIxNTAwIiBoZWlnaHQ9IjUyMCIgZmlsbD0iI0ZBRjdGMiIvPjxzdmcgeD0iNjAiIHk9IjEwMCIgd2lkdGg9IjMwMCIgaGVpZ2h0PSIzMDAiIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiPjwhLS1pY29uLS0+PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPgo8ZGVmcz48L2RlZnM+CjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHJ4PSIyMjgiIGZpbGw9IiNGRjRGOEIiLz48cGF0aCBkPSJNMjU1LjkgNjI2LjEgQTI5MCAyOTAgMCAxIDEgMzU4LjMgNzM1LjkgUTMyMy41IDc5OS43IDIyNy44IDc3NC4yIFEyNjEuNyA3MTMuMSAyNTUuOSA2MjYuMVoiIGZpbGw9IiNGRkZGRkYiLz48cGF0aCBkPSJNMzcyIDUwMCBMNDcwIDU5NiBMNjYwIDQwMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNUIyRURCIiBzdHJva2Utd2lkdGg9Ijg0IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KPC9zdmc+CjwhLS0vaWNvbi0tPjwvc3ZnPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDQzMCA1MCkgc2NhbGUoMi4xNSkiPjxwYXRoIGQ9Ik0xNC4wIDQyVjg2QTE0IDE0IDAgMCAwIDI4LjAgMTAwIE02LjAgNjBIMjkuMCBNNDcuMCA4MEEyMCAyMCAwIDEgMCA4Ny4wIDgwQTIwIDIwIDAgMSAwIDQ3LjAgODBaIE0xMDcuMCA2MFYxMDAgTTEwNy4wIDEwMFY3OEExOCAxOCAwIDAgMSAxNDMuMCA3OFYxMDAgTTE2NC4wIDYyVjEwMCBNMTg1LjAgODBBMjAgMjAgMCAxIDAgMjI1LjAgODBBMjAgMjAgMCAxIDAgMTg1LjAgODBaIE0yMjUuMCA2MFYxMDJBMTggMTggMCAwIDEgMTkzLjIgMTEzLjYgTTI0Ni4wIDQwVjEwMCBNMjQ2LjAgMTAwVjc4QTE4IDE4IDAgMCAxIDI4Mi4wIDc4VjEwMCBNMzExLjAgNDJWODZBMTQgMTQgMCAwIDAgMzI1LjAgMTAwIE0zMDMuMCA2MEgzMjYuMCBNMzQ3LjAgNDBWODhBMTIgMTIgMCAwIDAgMzU5LjAgMTAwIE0zNzguMCA2MFY4MkExOCAxOCAwIDAgMCA0MTQuMCA4MiBNNDE0LjAgNjBWMTAyQTE4IDE4IDAgMCAxIDM4Mi4yIDExMy42IiBmaWxsPSJub25lIiBzdHJva2U9IiMyMjFDMkIiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxjaXJjbGUgY3g9IjE2NC4wIiBjeT0iNDEiIHI9IjcuNSIgZmlsbD0iI0ZGNEY4QiIvPjwvZz48dGV4dCB4PSI0MjAiIHk9IjQ0MCIgZm9udC1mYW1pbHk9IkhlbHZldGljYSwgQXJpYWwsIHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMzAiIGZpbGw9IiM2RTY3NzgiPlllcyBidWJibGU6IFRoZSBncm91cCB2b3RlOiBhIGNoYXQgYnViYmxlIHdpdGggYSB0aWNrLiBTb2NpYWwgYW5kIGRlY2lzaXZlLjwvdGV4dD48L3N2Zz4K" alt="Concept 2"></div>
+      <div class="card"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGlkPSJ3cmFwIiB2aWV3Qm94PSIwIDAgMTUwMCA1MjAiIHdpZHRoPSIxNTAwIiBoZWlnaHQ9IjUyMCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkgbG9nbyBjb25jZXB0OiBUb25pZ2h0IGRvdCI+PHRpdGxlPlRvbmlnaHRseSBjb25jZXB0OiBUb25pZ2h0IGRvdDwvdGl0bGU+PHJlY3Qgd2lkdGg9IjE1MDAiIGhlaWdodD0iNTIwIiBmaWxsPSIjRkFGN0YyIi8+PHN2ZyB4PSI2MCIgeT0iMTAwIiB3aWR0aD0iMzAwIiBoZWlnaHQ9IjMwMCIgdmlld0JveD0iMCAwIDEwMjQgMTAyNCI+PCEtLWljb24tLT48c3ZnIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDEwMjQgMTAyNCIgd2lkdGg9IjEwMjQiIGhlaWdodD0iMTAyNCI+CjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0iZ2xvdyIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0ZGQzk1QyIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0ZGOEE0QyIvPjwvbGluZWFyR3JhZGllbnQ+PC9kZWZzPgo8cmVjdCB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0IiByeD0iMjI4IiBmaWxsPSIjNUIyRURCIi8+PGNpcmNsZSBjeD0iNTEyIiBjeT0iNTEyIiByPSIyNTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0ZGRkZGRiIgc3Ryb2tlLW9wYWNpdHk9Ii4yMiIgc3Ryb2tlLXdpZHRoPSIyMCIvPjxjaXJjbGUgY3g9IjUxMiIgY3k9IjUxMiIgcj0iMTUwIiBmaWxsPSJ1cmwoI2dsb3cpIi8+PGNpcmNsZSBjeD0iMjk1LjUiIGN5PSIzODcuMCIgcj0iNTQiIGZpbGw9IiNGRkZGRkYiLz48Y2lyY2xlIGN4PSI3MjguNSIgY3k9IjM4Ny4wIiByPSI1NCIgZmlsbD0iI0ZGRkZGRiIvPjxjaXJjbGUgY3g9IjUxMi4wIiBjeT0iNzYyLjAiIHI9IjU0IiBmaWxsPSIjRkZGRkZGIi8+Cjwvc3ZnPgo8IS0tL2ljb24tLT48L3N2Zz48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg0MzAgNTApIHNjYWxlKDIuMTUpIj48cGF0aCBkPSJNMTQuMCA0MlY4NkExNCAxNCAwIDAgMCAyOC4wIDEwMCBNNi4wIDYwSDI5LjAgTTQ3LjAgODBBMjAgMjAgMCAxIDAgODcuMCA4MEEyMCAyMCAwIDEgMCA0Ny4wIDgwWiBNMTA3LjAgNjBWMTAwIE0xMDcuMCAxMDBWNzhBMTggMTggMCAwIDEgMTQzLjAgNzhWMTAwIE0xNjQuMCA2MlYxMDAgTTE4NS4wIDgwQTIwIDIwIDAgMSAwIDIyNS4wIDgwQTIwIDIwIDAgMSAwIDE4NS4wIDgwWiBNMjI1LjAgNjBWMTAyQTE4IDE4IDAgMCAxIDE5My4yIDExMy42IE0yNDYuMCA0MFYxMDAgTTI0Ni4wIDEwMFY3OEExOCAxOCAwIDAgMSAyODIuMCA3OFYxMDAgTTMxMS4wIDQyVjg2QTE0IDE0IDAgMCAwIDMyNS4wIDEwMCBNMzAzLjAgNjBIMzI2LjAgTTM0Ny4wIDQwVjg4QTEyIDEyIDAgMCAwIDM1OS4wIDEwMCBNMzc4LjAgNjBWODJBMTggMTggMCAwIDAgNDE0LjAgODIgTTQxNC4wIDYwVjEwMkExOCAxOCAwIDAgMSAzODIuMiAxMTMuNiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjNUIyRURCIiBzdHJva2Utd2lkdGg9IjEyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48Y2lyY2xlIGN4PSIxNjQuMCIgY3k9IjQxIiByPSI3LjUiIGZpbGw9IiNGRjhBNEMiLz48L2c+PHRleHQgeD0iNDIwIiB5PSI0NDAiIGZvbnQtZmFtaWx5PSJIZWx2ZXRpY2EsIEFyaWFsLCBzYW5zLXNlcmlmIiBmb250LXNpemU9IjMwIiBmaWxsPSIjNkU2Nzc4Ij5Ub25pZ2h0IGRvdDogRnJpZW5kcyAoc21hbGwgZG90cykgZ2F0aGVyaW5nIHJvdW5kIG9uZSBwbGFuICh0aGUgZ2xvd2luZyBkb3QpLjwvdGV4dD48L3N2Zz4K" alt="Concept 3"></div>
+      <div class="card"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGlkPSJ3cmFwIiB2aWV3Qm94PSIwIDAgMTUwMCA1MjAiIHdpZHRoPSIxNTAwIiBoZWlnaHQ9IjUyMCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkgbG9nbyBjb25jZXB0OiBNb29ucmlzZSBwaW4iPjx0aXRsZT5Ub25pZ2h0bHkgY29uY2VwdDogTW9vbnJpc2UgcGluPC90aXRsZT48cmVjdCB3aWR0aD0iMTUwMCIgaGVpZ2h0PSI1MjAiIGZpbGw9IiNGQUY3RjIiLz48c3ZnIHg9IjYwIiB5PSIxMDAiIHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIiB2aWV3Qm94PSIwIDAgMTAyNCAxMDI0Ij48IS0taWNvbi0tPjxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB2aWV3Qm94PSIwIDAgMTAyNCAxMDI0IiB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0Ij4KPGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJiZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzJBMjE0MCIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzQ3Mjg4QSIvPjwvbGluZWFyR3JhZGllbnQ+PGxpbmVhckdyYWRpZW50IGlkPSJnbG93IiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjRkZDOTVDIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjRkY4QTRDIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+CjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHJ4PSIyMjgiIGZpbGw9InVybCgjYmcpIi8+PHBhdGggZD0iTTUxMiA4NjAgQzQzMCA3NjAgMjcwIDYwMCAyNzAgNDUwIEEyNDIgMjQyIDAgMCAxIDc1NCA0NTAgQzc1NCA2MDAgNTk0IDc2MCA1MTIgODYwWiIgZmlsbD0idXJsKCNnbG93KSIvPjxjaXJjbGUgY3g9IjUxMiIgY3k9IjQ1MCIgcj0iMTMwIiBmaWxsPSIjMkEyMTQwIi8+PGNpcmNsZSBjeD0iNTYwIiBjeT0iNDEwIiByPSIxMTIiIGZpbGw9InVybCgjZ2xvdykiLz4KPC9zdmc+CjwhLS0vaWNvbi0tPjwvc3ZnPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDQzMCA1MCkgc2NhbGUoMi4xNSkiPjxwYXRoIGQ9Ik0xNC4wIDQyVjg2QTE0IDE0IDAgMCAwIDI4LjAgMTAwIE02LjAgNjBIMjkuMCBNNDcuMCA4MEEyMCAyMCAwIDEgMCA4Ny4wIDgwQTIwIDIwIDAgMSAwIDQ3LjAgODBaIE0xMDcuMCA2MFYxMDAgTTEwNy4wIDEwMFY3OEExOCAxOCAwIDAgMSAxNDMuMCA3OFYxMDAgTTE2NC4wIDYyVjEwMCBNMTg1LjAgODBBMjAgMjAgMCAxIDAgMjI1LjAgODBBMjAgMjAgMCAxIDAgMTg1LjAgODBaIE0yMjUuMCA2MFYxMDJBMTggMTggMCAwIDEgMTkzLjIgMTEzLjYgTTI0Ni4wIDQwVjEwMCBNMjQ2LjAgMTAwVjc4QTE4IDE4IDAgMCAxIDI4Mi4wIDc4VjEwMCBNMzExLjAgNDJWODZBMTQgMTQgMCAwIDAgMzI1LjAgMTAwIE0zMDMuMCA2MEgzMjYuMCBNMzQ3LjAgNDBWODhBMTIgMTIgMCAwIDAgMzU5LjAgMTAwIE0zNzguMCA2MFY4MkExOCAxOCAwIDAgMCA0MTQuMCA4MiBNNDE0LjAgNjBWMTAyQTE4IDE4IDAgMCAxIDM4Mi4yIDExMy42IiBmaWxsPSJub25lIiBzdHJva2U9IiMyMjFDMkIiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxjaXJjbGUgY3g9IjE2NC4wIiBjeT0iNDEiIHI9IjcuNSIgZmlsbD0iI0ZGOEE0QyIvPjwvZz48dGV4dCB4PSI0MjAiIHk9IjQ0MCIgZm9udC1mYW1pbHk9IkhlbHZldGljYSwgQXJpYWwsIHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMzAiIGZpbGw9IiM2RTY3NzgiPk1vb25yaXNlIHBpbjogQSBtYXAgcGluIHdob3NlIGhlYWQgaXMgYSByaXNpbmcgbW9vbjogdGhlIHBsYWNlIGZvciB0b25pZ2h0LjwvdGV4dD48L3N2Zz4K" alt="Concept 4"></div>
+      <div class="card win"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIGlkPSJ3cmFwIiB2aWV3Qm94PSIwIDAgMTUwMCA1MjAiIHdpZHRoPSIxNTAwIiBoZWlnaHQ9IjUyMCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkgbG9nbyBjb25jZXB0OiBNb29uIGJ1YmJsZSAoY2hvc2VuKSI+PHRpdGxlPlRvbmlnaHRseSBjb25jZXB0OiBNb29uIGJ1YmJsZSAoY2hvc2VuKTwvdGl0bGU+PHJlY3Qgd2lkdGg9IjE1MDAiIGhlaWdodD0iNTIwIiBmaWxsPSIjRkFGN0YyIi8+PHN2ZyB4PSI2MCIgeT0iMTAwIiB3aWR0aD0iMzAwIiBoZWlnaHQ9IjMwMCIgdmlld0JveD0iMCAwIDEwMjQgMTAyNCI+PCEtLWljb24tLT48c3ZnIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDEwMjQgMTAyNCIgd2lkdGg9IjEwMjQiIGhlaWdodD0iMTAyNCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkgYXBwIGljb24iPjx0aXRsZT5Ub25pZ2h0bHkgYXBwIGljb248L3RpdGxlPjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMyQTIxNDAiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiM0QTJBOTAiLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0iaWciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIiBncmFkaWVudFVuaXRzPSJvYmplY3RCb3VuZGluZ0JveCI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjRkZDOTVDIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjRkY3QTQ1Ii8+PC9saW5lYXJHcmFkaWVudD48bWFzayBpZD0iaWsiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjAiIHk9IjAiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI1MTIiIGN5PSIzNjAiIHI9IjMwMCIgZmlsbD0iIzAwMCIvPjwvbWFzaz48L2RlZnM+PHJlY3Qgd2lkdGg9IjEwMjQiIGhlaWdodD0iMTAyNCIgcng9IjIyOCIgZmlsbD0idXJsKCNiZykiLz48ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSg1MTIgNTEyKSBzY2FsZSguOTIpIHRyYW5zbGF0ZSgtNTEyIC01MDUpIj48Y2lyY2xlIGN4PSI1MTIiIGN5PSI1MDAiIHI9IjMwMCIgZmlsbD0iI0M3QjRGRiIgZmlsbC1vcGFjaXR5PSIwLjI0Ii8+PHBhdGggZD0iTTI0Ny4xIDY0MC44IEEzMDAgMzAwIDAgMSAxIDM1My4wIDc1NC40IFEzMTcuMCA4MjAuNCAyMTguMCA3OTQuMCBRMjUzLjEgNzMwLjggMjQ3LjEgNjQwLjhaIiBmaWxsPSJ1cmwoI2lnKSIgbWFzaz0idXJsKCNpaykiLz48L2c+PC9zdmc+PCEtLS9pY29uLS0+PC9zdmc+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNDMwIDUwKSBzY2FsZSgyLjE1KSI+PHBhdGggZD0iTTE0LjAgNDJWODZBMTQgMTQgMCAwIDAgMjguMCAxMDAgTTYuMCA2MEgyOS4wIE00Ny4wIDgwQTIwIDIwIDAgMSAwIDg3LjAgODBBMjAgMjAgMCAxIDAgNDcuMCA4MFogTTEwNy4wIDYwVjEwMCBNMTA3LjAgMTAwVjc4QTE4IDE4IDAgMCAxIDE0My4wIDc4VjEwMCBNMTY0LjAgNjJWMTAwIE0xODUuMCA4MEEyMCAyMCAwIDEgMCAyMjUuMCA4MEEyMCAyMCAwIDEgMCAxODUuMCA4MFogTTIyNS4wIDYwVjEwMkExOCAxOCAwIDAgMSAxOTMuMiAxMTMuNiBNMjQ2LjAgNDBWMTAwIE0yNDYuMCAxMDBWNzhBMTggMTggMCAwIDEgMjgyLjAgNzhWMTAwIE0zMTEuMCA0MlY4NkExNCAxNCAwIDAgMCAzMjUuMCAxMDAgTTMwMy4wIDYwSDMyNi4wIE0zNDcuMCA0MFY4OEExMiAxMiAwIDAgMCAzNTkuMCAxMDAgTTM3OC4wIDYwVjgyQTE4IDE4IDAgMCAwIDQxNC4wIDgyIE00MTQuMCA2MFYxMDJBMTggMTggMCAwIDEgMzgyLjIgMTEzLjYiIGZpbGw9Im5vbmUiIHN0cm9rZT0iIzIyMUMyQiIgc3Ryb2tlLXdpZHRoPSIxMiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PGNpcmNsZSBjeD0iMTY0LjAiIGN5PSI0MSIgcj0iNy41IiBmaWxsPSIjRkY4QTRDIi8+PC9nPjx0ZXh0IHg9IjQyMCIgeT0iNDQwIiBmb250LWZhbWlseT0iSGVsdmV0aWNhLCBBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIzMCIgZmlsbD0iIzZFNjc3OCI+TW9vbiBidWJibGUgKGNob3Nlbik6IEEgY2hhdCBidWJibGUgbGl0IGJ5IGEgY3Jlc2NlbnQgc21pbGUuPC90ZXh0Pjwvc3ZnPgo=" alt="Concept 5, chosen"></div>
+    </div>
+  </div>
+</section>
+
+<!-- FINAL LOGO -->
+<section>
+  <div class="wrap">
+    <div class="over">02 · The logo</div>
+    <h2>The moon bubble</h2>
+    <p class="lede">A chat bubble whose lit edge is a crescent moon, and the crescent is a smile. The wordmark is drawn on one round stroke; its only colour is the dot of the i, a small moon over the name.</p>
+    <div class="grid final">
+      <div class="panel light"><span class="lbl muted">On light · tonightly-wordmark.svg</span><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii04IDIwIDU1MCAxMTIiIHdpZHRoPSIxNjUwIiBoZWlnaHQ9IjMzNiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkiPjx0aXRsZT5Ub25pZ2h0bHk8L3RpdGxlPjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0id3dtLWxpZ2ciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIiBncmFkaWVudFVuaXRzPSJvYmplY3RCb3VuZGluZ0JveCI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjRkZDOTVDIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjRkY3QTQ1Ii8+PC9saW5lYXJHcmFkaWVudD48bWFzayBpZD0id3dtLWxpZ2siIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjAiIHk9IjAiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI1MTIiIGN5PSIzNjAiIHI9IjMwMCIgZmlsbD0iIzAwMCIvPjwvbWFzaz48L2RlZnM+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTI4IDYpIHNjYWxlKDAuMTQwMDApIj48Y2lyY2xlIGN4PSI1MTIiIGN5PSI1MDAiIHI9IjMwMCIgZmlsbD0iIzdCNUNGMCIgZmlsbC1vcGFjaXR5PSIwLjMiLz48cGF0aCBkPSJNMjQ3LjEgNjQwLjggQTMwMCAzMDAgMCAxIDEgMzUzLjAgNzU0LjQgUTMxNy4wIDgyMC40IDIxOC4wIDc5NC4wIFEyNTMuMSA3MzAuOCAyNDcuMSA2NDAuOFoiIGZpbGw9InVybCgjd3dtLWxpZ2cpIiBtYXNrPSJ1cmwoI3d3bS1saWdrKSIvPjwvZz48cGF0aCBkPSJNMTI4LjAgNDJWODZBMTQgMTQgMCAwIDAgMTQyLjAgMTAwIE0xMjAuMCA2MEgxNDMuMCBNMTYxLjAgODBBMjAgMjAgMCAxIDAgMjAxLjAgODBBMjAgMjAgMCAxIDAgMTYxLjAgODBaIE0yMjEuMCA2MFYxMDAgTTIyMS4wIDEwMFY3OEExOCAxOCAwIDAgMSAyNTcuMCA3OFYxMDAgTTI3OC4wIDYyVjEwMCBNMjk5LjAgODBBMjAgMjAgMCAxIDAgMzM5LjAgODBBMjAgMjAgMCAxIDAgMjk5LjAgODBaIE0zMzkuMCA2MFYxMDJBMTggMTggMCAwIDEgMzA3LjIgMTEzLjYgTTM2MC4wIDQwVjEwMCBNMzYwLjAgMTAwVjc4QTE4IDE4IDAgMCAxIDM5Ni4wIDc4VjEwMCBNNDI1LjAgNDJWODZBMTQgMTQgMCAwIDAgNDM5LjAgMTAwIE00MTcuMCA2MEg0NDAuMCBNNDYxLjAgNDBWODhBMTIgMTIgMCAwIDAgNDczLjAgMTAwIE00OTIuMCA2MFY4MkExOCAxOCAwIDAgMCA1MjguMCA4MiBNNTI4LjAgNjBWMTAyQTE4IDE4IDAgMCAxIDQ5Ni4yIDExMy42IiBmaWxsPSJub25lIiBzdHJva2U9IiMyMjFDMkIiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxjaXJjbGUgY3g9IjI3OC4wIiBjeT0iNDEiIHI9IjcuNSIgZmlsbD0iI0ZGOEE0QyIvPjwvc3ZnPgo=" alt="" style="width:78%"></div>
+      <div class="panel dark"><span class="lbl">On dark grey · tonightly-wordmark-dark.svg</span><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii04IDIwIDU1MCAxMTIiIHdpZHRoPSIxNjUwIiBoZWlnaHQ9IjMzNiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkiPjx0aXRsZT5Ub25pZ2h0bHk8L3RpdGxlPjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0id3dtLWRhcmciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIiBncmFkaWVudFVuaXRzPSJvYmplY3RCb3VuZGluZ0JveCI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjRkZDOTVDIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjRkY3QTQ1Ii8+PC9saW5lYXJHcmFkaWVudD48bWFzayBpZD0id3dtLWRhcmsiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjAiIHk9IjAiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI1MTIiIGN5PSIzNjAiIHI9IjMwMCIgZmlsbD0iIzAwMCIvPjwvbWFzaz48L2RlZnM+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTI4IDYpIHNjYWxlKDAuMTQwMDApIj48Y2lyY2xlIGN4PSI1MTIiIGN5PSI1MDAiIHI9IjMwMCIgZmlsbD0iI0I5QTRGRiIgZmlsbC1vcGFjaXR5PSIwLjMiLz48cGF0aCBkPSJNMjQ3LjEgNjQwLjggQTMwMCAzMDAgMCAxIDEgMzUzLjAgNzU0LjQgUTMxNy4wIDgyMC40IDIxOC4wIDc5NC4wIFEyNTMuMSA3MzAuOCAyNDcuMSA2NDAuOFoiIGZpbGw9InVybCgjd3dtLWRhcmcpIiBtYXNrPSJ1cmwoI3d3bS1kYXJrKSIvPjwvZz48cGF0aCBkPSJNMTI4LjAgNDJWODZBMTQgMTQgMCAwIDAgMTQyLjAgMTAwIE0xMjAuMCA2MEgxNDMuMCBNMTYxLjAgODBBMjAgMjAgMCAxIDAgMjAxLjAgODBBMjAgMjAgMCAxIDAgMTYxLjAgODBaIE0yMjEuMCA2MFYxMDAgTTIyMS4wIDEwMFY3OEExOCAxOCAwIDAgMSAyNTcuMCA3OFYxMDAgTTI3OC4wIDYyVjEwMCBNMjk5LjAgODBBMjAgMjAgMCAxIDAgMzM5LjAgODBBMjAgMjAgMCAxIDAgMjk5LjAgODBaIE0zMzkuMCA2MFYxMDJBMTggMTggMCAwIDEgMzA3LjIgMTEzLjYgTTM2MC4wIDQwVjEwMCBNMzYwLjAgMTAwVjc4QTE4IDE4IDAgMCAxIDM5Ni4wIDc4VjEwMCBNNDI1LjAgNDJWODZBMTQgMTQgMCAwIDAgNDM5LjAgMTAwIE00MTcuMCA2MEg0NDAuMCBNNDYxLjAgNDBWODhBMTIgMTIgMCAwIDAgNDczLjAgMTAwIE00OTIuMCA2MFY4MkExOCAxOCAwIDAgMCA1MjguMCA4MiBNNTI4LjAgNjBWMTAyQTE4IDE4IDAgMCAxIDQ5Ni4yIDExMy42IiBmaWxsPSJub25lIiBzdHJva2U9IiNGN0YzRUUiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxjaXJjbGUgY3g9IjI3OC4wIiBjeT0iNDEiIHI9IjcuNSIgZmlsbD0iI0ZGQjU0RiIvPjwvc3ZnPgo=" alt="" style="width:78%"></div>
+      <div class="panel night"><span class="lbl">On Night</span><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii04IDIwIDU1MCAxMTIiIHdpZHRoPSIxNjUwIiBoZWlnaHQ9IjMzNiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkiPjx0aXRsZT5Ub25pZ2h0bHk8L3RpdGxlPjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0id3dtLWRhcmciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIiBncmFkaWVudFVuaXRzPSJvYmplY3RCb3VuZGluZ0JveCI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjRkZDOTVDIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjRkY3QTQ1Ii8+PC9saW5lYXJHcmFkaWVudD48bWFzayBpZD0id3dtLWRhcmsiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjAiIHk9IjAiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI1MTIiIGN5PSIzNjAiIHI9IjMwMCIgZmlsbD0iIzAwMCIvPjwvbWFzaz48L2RlZnM+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTI4IDYpIHNjYWxlKDAuMTQwMDApIj48Y2lyY2xlIGN4PSI1MTIiIGN5PSI1MDAiIHI9IjMwMCIgZmlsbD0iI0I5QTRGRiIgZmlsbC1vcGFjaXR5PSIwLjMiLz48cGF0aCBkPSJNMjQ3LjEgNjQwLjggQTMwMCAzMDAgMCAxIDEgMzUzLjAgNzU0LjQgUTMxNy4wIDgyMC40IDIxOC4wIDc5NC4wIFEyNTMuMSA3MzAuOCAyNDcuMSA2NDAuOFoiIGZpbGw9InVybCgjd3dtLWRhcmcpIiBtYXNrPSJ1cmwoI3d3bS1kYXJrKSIvPjwvZz48cGF0aCBkPSJNMTI4LjAgNDJWODZBMTQgMTQgMCAwIDAgMTQyLjAgMTAwIE0xMjAuMCA2MEgxNDMuMCBNMTYxLjAgODBBMjAgMjAgMCAxIDAgMjAxLjAgODBBMjAgMjAgMCAxIDAgMTYxLjAgODBaIE0yMjEuMCA2MFYxMDAgTTIyMS4wIDEwMFY3OEExOCAxOCAwIDAgMSAyNTcuMCA3OFYxMDAgTTI3OC4wIDYyVjEwMCBNMjk5LjAgODBBMjAgMjAgMCAxIDAgMzM5LjAgODBBMjAgMjAgMCAxIDAgMjk5LjAgODBaIE0zMzkuMCA2MFYxMDJBMTggMTggMCAwIDEgMzA3LjIgMTEzLjYgTTM2MC4wIDQwVjEwMCBNMzYwLjAgMTAwVjc4QTE4IDE4IDAgMCAxIDM5Ni4wIDc4VjEwMCBNNDI1LjAgNDJWODZBMTQgMTQgMCAwIDAgNDM5LjAgMTAwIE00MTcuMCA2MEg0NDAuMCBNNDYxLjAgNDBWODhBMTIgMTIgMCAwIDAgNDczLjAgMTAwIE00OTIuMCA2MFY4MkExOCAxOCAwIDAgMCA1MjguMCA4MiBNNTI4LjAgNjBWMTAyQTE4IDE4IDAgMCAxIDQ5Ni4yIDExMy42IiBmaWxsPSJub25lIiBzdHJva2U9IiNGN0YzRUUiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxjaXJjbGUgY3g9IjI3OC4wIiBjeT0iNDEiIHI9IjcuNSIgZmlsbD0iI0ZGQjU0RiIvPjwvc3ZnPgo=" alt="" style="width:78%"></div>
+      <div class="panel photo"><span class="lbl">On photo · mono white</span><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii04IDIwIDU1MCAxMTIiIHdpZHRoPSIxNjUwIiBoZWlnaHQ9IjMzNiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkiPjx0aXRsZT5Ub25pZ2h0bHk8L3RpdGxlPjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0id3dtLW1vbmciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIiBncmFkaWVudFVuaXRzPSJvYmplY3RCb3VuZGluZ0JveCI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjRkZDOTVDIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjRkY3QTQ1Ii8+PC9saW5lYXJHcmFkaWVudD48bWFzayBpZD0id3dtLW1vbmsiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjAiIHk9IjAiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI1MTIiIGN5PSIzNjAiIHI9IjMwMCIgZmlsbD0iIzAwMCIvPjwvbWFzaz48L2RlZnM+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTI4IDYpIHNjYWxlKDAuMTQwMDApIj48Y2lyY2xlIGN4PSI1MTIiIGN5PSI1MDAiIHI9IjMwMCIgZmlsbD0iI0ZGRkZGRiIgZmlsbC1vcGFjaXR5PSIwLjI4Ii8+PHBhdGggZD0iTTI0Ny4xIDY0MC44IEEzMDAgMzAwIDAgMSAxIDM1My4wIDc1NC40IFEzMTcuMCA4MjAuNCAyMTguMCA3OTQuMCBRMjUzLjEgNzMwLjggMjQ3LjEgNjQwLjhaIiBmaWxsPSIjRkZGRkZGIiBtYXNrPSJ1cmwoI3d3bS1tb25rKSIvPjwvZz48cGF0aCBkPSJNMTI4LjAgNDJWODZBMTQgMTQgMCAwIDAgMTQyLjAgMTAwIE0xMjAuMCA2MEgxNDMuMCBNMTYxLjAgODBBMjAgMjAgMCAxIDAgMjAxLjAgODBBMjAgMjAgMCAxIDAgMTYxLjAgODBaIE0yMjEuMCA2MFYxMDAgTTIyMS4wIDEwMFY3OEExOCAxOCAwIDAgMSAyNTcuMCA3OFYxMDAgTTI3OC4wIDYyVjEwMCBNMjk5LjAgODBBMjAgMjAgMCAxIDAgMzM5LjAgODBBMjAgMjAgMCAxIDAgMjk5LjAgODBaIE0zMzkuMCA2MFYxMDJBMTggMTggMCAwIDEgMzA3LjIgMTEzLjYgTTM2MC4wIDQwVjEwMCBNMzYwLjAgMTAwVjc4QTE4IDE4IDAgMCAxIDM5Ni4wIDc4VjEwMCBNNDI1LjAgNDJWODZBMTQgMTQgMCAwIDAgNDM5LjAgMTAwIE00MTcuMCA2MEg0NDAuMCBNNDYxLjAgNDBWODhBMTIgMTIgMCAwIDAgNDczLjAgMTAwIE00OTIuMCA2MFY4MkExOCAxOCAwIDAgMCA1MjguMCA4MiBNNTI4LjAgNjBWMTAyQTE4IDE4IDAgMCAxIDQ5Ni4yIDExMy42IiBmaWxsPSJub25lIiBzdHJva2U9IiNGRkZGRkYiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxjaXJjbGUgY3g9IjI3OC4wIiBjeT0iNDEiIHI9IjcuNSIgZmlsbD0iI0ZGRkZGRiIvPjwvc3ZnPgo=" alt="" style="width:70%"></div>
+    </div>
+    <div class="grid marks" style="margin-top:20px">
+      <div class="panel light"><span class="lbl muted">Mark</span><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjE4MiAxNzAgNjYwIDY2MCIgd2lkdGg9IjEwMjQiIGhlaWdodD0iMTAyNCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkgbWFyayI+PHRpdGxlPlRvbmlnaHRseSBtYXJrPC90aXRsZT48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImxpZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiIGdyYWRpZW50VW5pdHM9Im9iamVjdEJvdW5kaW5nQm94Ij48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGRkM5NUMiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNGRjdBNDUiLz48L2xpbmVhckdyYWRpZW50PjxtYXNrIGlkPSJsaWsiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjAiIHk9IjAiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI1MTIiIGN5PSIzNjAiIHI9IjMwMCIgZmlsbD0iIzAwMCIvPjwvbWFzaz48L2RlZnM+PGNpcmNsZSBjeD0iNTEyIiBjeT0iNTAwIiByPSIzMDAiIGZpbGw9IiM3QjVDRjAiIGZpbGwtb3BhY2l0eT0iMC4zIi8+PHBhdGggZD0iTTI0Ny4xIDY0MC44IEEzMDAgMzAwIDAgMSAxIDM1My4wIDc1NC40IFEzMTcuMCA4MjAuNCAyMTguMCA3OTQuMCBRMjUzLjEgNzMwLjggMjQ3LjEgNjQwLjhaIiBmaWxsPSJ1cmwoI2xpZykiIG1hc2s9InVybCgjbGlrKSIvPjwvc3ZnPgo=" alt="" style="width:110px"></div>
+      <div class="panel dark"><span class="lbl">Mark, dark</span><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjE4MiAxNzAgNjYwIDY2MCIgd2lkdGg9IjEwMjQiIGhlaWdodD0iMTAyNCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkgbWFyayI+PHRpdGxlPlRvbmlnaHRseSBtYXJrPC90aXRsZT48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImRhZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiIGdyYWRpZW50VW5pdHM9Im9iamVjdEJvdW5kaW5nQm94Ij48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGRkM5NUMiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNGRjdBNDUiLz48L2xpbmVhckdyYWRpZW50PjxtYXNrIGlkPSJkYWsiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjAiIHk9IjAiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI1MTIiIGN5PSIzNjAiIHI9IjMwMCIgZmlsbD0iIzAwMCIvPjwvbWFzaz48L2RlZnM+PGNpcmNsZSBjeD0iNTEyIiBjeT0iNTAwIiByPSIzMDAiIGZpbGw9IiNCOUE0RkYiIGZpbGwtb3BhY2l0eT0iMC4zIi8+PHBhdGggZD0iTTI0Ny4xIDY0MC44IEEzMDAgMzAwIDAgMSAxIDM1My4wIDc1NC40IFEzMTcuMCA4MjAuNCAyMTguMCA3OTQuMCBRMjUzLjEgNzMwLjggMjQ3LjEgNjQwLjhaIiBmaWxsPSJ1cmwoI2RhZykiIG1hc2s9InVybCgjZGFrKSIvPjwvc3ZnPgo=" alt="" style="width:110px"></div>
+      <div class="panel light"><span class="lbl muted">Mono</span><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjE4MiAxNzAgNjYwIDY2MCIgd2lkdGg9IjEwMjQiIGhlaWdodD0iMTAyNCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkgbWFyayI+PHRpdGxlPlRvbmlnaHRseSBtYXJrPC90aXRsZT48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9Im1vZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiIGdyYWRpZW50VW5pdHM9Im9iamVjdEJvdW5kaW5nQm94Ij48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGRkM5NUMiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNGRjdBNDUiLz48L2xpbmVhckdyYWRpZW50PjxtYXNrIGlkPSJtb2siIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjAiIHk9IjAiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI1MTIiIGN5PSIzNjAiIHI9IjMwMCIgZmlsbD0iIzAwMCIvPjwvbWFzaz48L2RlZnM+PGNpcmNsZSBjeD0iNTEyIiBjeT0iNTAwIiByPSIzMDAiIGZpbGw9IiMyMjFDMkIiIGZpbGwtb3BhY2l0eT0iMC4xOCIvPjxwYXRoIGQ9Ik0yNDcuMSA2NDAuOCBBMzAwIDMwMCAwIDEgMSAzNTMuMCA3NTQuNCBRMzE3LjAgODIwLjQgMjE4LjAgNzk0LjAgUTI1My4xIDczMC44IDI0Ny4xIDY0MC44WiIgZmlsbD0iIzIyMUMyQiIgbWFzaz0idXJsKCNtb2spIi8+PC9zdmc+Cg==" alt="" style="width:110px"></div>
+      <div class="panel" style="background:var(--dusk)"><span class="lbl" style="color:#fff">Mono white</span><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjE4MiAxNzAgNjYwIDY2MCIgd2lkdGg9IjEwMjQiIGhlaWdodD0iMTAyNCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkgbWFyayI+PHRpdGxlPlRvbmlnaHRseSBtYXJrPC90aXRsZT48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9Im1vZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiIGdyYWRpZW50VW5pdHM9Im9iamVjdEJvdW5kaW5nQm94Ij48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGRkM5NUMiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNGRjdBNDUiLz48L2xpbmVhckdyYWRpZW50PjxtYXNrIGlkPSJtb2siIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjAiIHk9IjAiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI1MTIiIGN5PSIzNjAiIHI9IjMwMCIgZmlsbD0iIzAwMCIvPjwvbWFzaz48L2RlZnM+PGNpcmNsZSBjeD0iNTEyIiBjeT0iNTAwIiByPSIzMDAiIGZpbGw9IiNGRkZGRkYiIGZpbGwtb3BhY2l0eT0iMC4yOCIvPjxwYXRoIGQ9Ik0yNDcuMSA2NDAuOCBBMzAwIDMwMCAwIDEgMSAzNTMuMCA3NTQuNCBRMzE3LjAgODIwLjQgMjE4LjAgNzk0LjAgUTI1My4xIDczMC44IDI0Ny4xIDY0MC44WiIgZmlsbD0iI0ZGRkZGRiIgbWFzaz0idXJsKCNtb2spIi8+PC9zdmc+Cg==" alt="" style="width:110px"></div>
+    </div>
+    <div class="grid" style="grid-template-columns:1fr 1fr;margin-top:20px">
+      <div class="card">
+        <h3>Clear space</h3>
+        <p class="muted" style="margin-bottom:18px">Keep space equal to the mark's tail (about the wordmark's x-height) on every side.</p>
+        <div class="clear" style="display:inline-block"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii04IDIwIDU1MCAxMTIiIHdpZHRoPSIxNjUwIiBoZWlnaHQ9IjMzNiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkiPjx0aXRsZT5Ub25pZ2h0bHk8L3RpdGxlPjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0id3dtLWxpZ2ciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIiBncmFkaWVudFVuaXRzPSJvYmplY3RCb3VuZGluZ0JveCI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjRkZDOTVDIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjRkY3QTQ1Ii8+PC9saW5lYXJHcmFkaWVudD48bWFzayBpZD0id3dtLWxpZ2siIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjAiIHk9IjAiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI1MTIiIGN5PSIzNjAiIHI9IjMwMCIgZmlsbD0iIzAwMCIvPjwvbWFzaz48L2RlZnM+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTI4IDYpIHNjYWxlKDAuMTQwMDApIj48Y2lyY2xlIGN4PSI1MTIiIGN5PSI1MDAiIHI9IjMwMCIgZmlsbD0iIzdCNUNGMCIgZmlsbC1vcGFjaXR5PSIwLjMiLz48cGF0aCBkPSJNMjQ3LjEgNjQwLjggQTMwMCAzMDAgMCAxIDEgMzUzLjAgNzU0LjQgUTMxNy4wIDgyMC40IDIxOC4wIDc5NC4wIFEyNTMuMSA3MzAuOCAyNDcuMSA2NDAuOFoiIGZpbGw9InVybCgjd3dtLWxpZ2cpIiBtYXNrPSJ1cmwoI3d3bS1saWdrKSIvPjwvZz48cGF0aCBkPSJNMTI4LjAgNDJWODZBMTQgMTQgMCAwIDAgMTQyLjAgMTAwIE0xMjAuMCA2MEgxNDMuMCBNMTYxLjAgODBBMjAgMjAgMCAxIDAgMjAxLjAgODBBMjAgMjAgMCAxIDAgMTYxLjAgODBaIE0yMjEuMCA2MFYxMDAgTTIyMS4wIDEwMFY3OEExOCAxOCAwIDAgMSAyNTcuMCA3OFYxMDAgTTI3OC4wIDYyVjEwMCBNMjk5LjAgODBBMjAgMjAgMCAxIDAgMzM5LjAgODBBMjAgMjAgMCAxIDAgMjk5LjAgODBaIE0zMzkuMCA2MFYxMDJBMTggMTggMCAwIDEgMzA3LjIgMTEzLjYgTTM2MC4wIDQwVjEwMCBNMzYwLjAgMTAwVjc4QTE4IDE4IDAgMCAxIDM5Ni4wIDc4VjEwMCBNNDI1LjAgNDJWODZBMTQgMTQgMCAwIDAgNDM5LjAgMTAwIE00MTcuMCA2MEg0NDAuMCBNNDYxLjAgNDBWODhBMTIgMTIgMCAwIDAgNDczLjAgMTAwIE00OTIuMCA2MFY4MkExOCAxOCAwIDAgMCA1MjguMCA4MiBNNTI4LjAgNjBWMTAyQTE4IDE4IDAgMCAxIDQ5Ni4yIDExMy42IiBmaWxsPSJub25lIiBzdHJva2U9IiMyMjFDMkIiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxjaXJjbGUgY3g9IjI3OC4wIiBjeT0iNDEiIHI9IjcuNSIgZmlsbD0iI0ZGOEE0QyIvPjwvc3ZnPgo=" alt="" style="height:64px"></div>
+      </div>
+      <div class="card">
+        <h3>Minimum size</h3>
+        <p class="muted" style="margin-bottom:18px">Lockup 96px wide (25mm print). Mark 16px. Icon checked at 29px.</p>
+        <div class="sizes">
+          <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii04IDIwIDU1MCAxMTIiIHdpZHRoPSIxNjUwIiBoZWlnaHQ9IjMzNiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkiPjx0aXRsZT5Ub25pZ2h0bHk8L3RpdGxlPjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0id3dtLWxpZ2ciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIiBncmFkaWVudFVuaXRzPSJvYmplY3RCb3VuZGluZ0JveCI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjRkZDOTVDIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjRkY3QTQ1Ii8+PC9saW5lYXJHcmFkaWVudD48bWFzayBpZD0id3dtLWxpZ2siIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjAiIHk9IjAiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI1MTIiIGN5PSIzNjAiIHI9IjMwMCIgZmlsbD0iIzAwMCIvPjwvbWFzaz48L2RlZnM+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTI4IDYpIHNjYWxlKDAuMTQwMDApIj48Y2lyY2xlIGN4PSI1MTIiIGN5PSI1MDAiIHI9IjMwMCIgZmlsbD0iIzdCNUNGMCIgZmlsbC1vcGFjaXR5PSIwLjMiLz48cGF0aCBkPSJNMjQ3LjEgNjQwLjggQTMwMCAzMDAgMCAxIDEgMzUzLjAgNzU0LjQgUTMxNy4wIDgyMC40IDIxOC4wIDc5NC4wIFEyNTMuMSA3MzAuOCAyNDcuMSA2NDAuOFoiIGZpbGw9InVybCgjd3dtLWxpZ2cpIiBtYXNrPSJ1cmwoI3d3bS1saWdrKSIvPjwvZz48cGF0aCBkPSJNMTI4LjAgNDJWODZBMTQgMTQgMCAwIDAgMTQyLjAgMTAwIE0xMjAuMCA2MEgxNDMuMCBNMTYxLjAgODBBMjAgMjAgMCAxIDAgMjAxLjAgODBBMjAgMjAgMCAxIDAgMTYxLjAgODBaIE0yMjEuMCA2MFYxMDAgTTIyMS4wIDEwMFY3OEExOCAxOCAwIDAgMSAyNTcuMCA3OFYxMDAgTTI3OC4wIDYyVjEwMCBNMjk5LjAgODBBMjAgMjAgMCAxIDAgMzM5LjAgODBBMjAgMjAgMCAxIDAgMjk5LjAgODBaIE0zMzkuMCA2MFYxMDJBMTggMTggMCAwIDEgMzA3LjIgMTEzLjYgTTM2MC4wIDQwVjEwMCBNMzYwLjAgMTAwVjc4QTE4IDE4IDAgMCAxIDM5Ni4wIDc4VjEwMCBNNDI1LjAgNDJWODZBMTQgMTQgMCAwIDAgNDM5LjAgMTAwIE00MTcuMCA2MEg0NDAuMCBNNDYxLjAgNDBWODhBMTIgMTIgMCAwIDAgNDczLjAgMTAwIE00OTIuMCA2MFY4MkExOCAxOCAwIDAgMCA1MjguMCA4MiBNNTI4LjAgNjBWMTAyQTE4IDE4IDAgMCAxIDQ5Ni4yIDExMy42IiBmaWxsPSJub25lIiBzdHJva2U9IiMyMjFDMkIiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxjaXJjbGUgY3g9IjI3OC4wIiBjeT0iNDEiIHI9IjcuNSIgZmlsbD0iI0ZGOEE0QyIvPjwvc3ZnPgo=" alt="" style="width:200px">
+          <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii04IDIwIDU1MCAxMTIiIHdpZHRoPSIxNjUwIiBoZWlnaHQ9IjMzNiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkiPjx0aXRsZT5Ub25pZ2h0bHk8L3RpdGxlPjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0id3dtLWxpZ2ciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIiBncmFkaWVudFVuaXRzPSJvYmplY3RCb3VuZGluZ0JveCI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjRkZDOTVDIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjRkY3QTQ1Ii8+PC9saW5lYXJHcmFkaWVudD48bWFzayBpZD0id3dtLWxpZ2siIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjAiIHk9IjAiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI1MTIiIGN5PSIzNjAiIHI9IjMwMCIgZmlsbD0iIzAwMCIvPjwvbWFzaz48L2RlZnM+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTI4IDYpIHNjYWxlKDAuMTQwMDApIj48Y2lyY2xlIGN4PSI1MTIiIGN5PSI1MDAiIHI9IjMwMCIgZmlsbD0iIzdCNUNGMCIgZmlsbC1vcGFjaXR5PSIwLjMiLz48cGF0aCBkPSJNMjQ3LjEgNjQwLjggQTMwMCAzMDAgMCAxIDEgMzUzLjAgNzU0LjQgUTMxNy4wIDgyMC40IDIxOC4wIDc5NC4wIFEyNTMuMSA3MzAuOCAyNDcuMSA2NDAuOFoiIGZpbGw9InVybCgjd3dtLWxpZ2cpIiBtYXNrPSJ1cmwoI3d3bS1saWdrKSIvPjwvZz48cGF0aCBkPSJNMTI4LjAgNDJWODZBMTQgMTQgMCAwIDAgMTQyLjAgMTAwIE0xMjAuMCA2MEgxNDMuMCBNMTYxLjAgODBBMjAgMjAgMCAxIDAgMjAxLjAgODBBMjAgMjAgMCAxIDAgMTYxLjAgODBaIE0yMjEuMCA2MFYxMDAgTTIyMS4wIDEwMFY3OEExOCAxOCAwIDAgMSAyNTcuMCA3OFYxMDAgTTI3OC4wIDYyVjEwMCBNMjk5LjAgODBBMjAgMjAgMCAxIDAgMzM5LjAgODBBMjAgMjAgMCAxIDAgMjk5LjAgODBaIE0zMzkuMCA2MFYxMDJBMTggMTggMCAwIDEgMzA3LjIgMTEzLjYgTTM2MC4wIDQwVjEwMCBNMzYwLjAgMTAwVjc4QTE4IDE4IDAgMCAxIDM5Ni4wIDc4VjEwMCBNNDI1LjAgNDJWODZBMTQgMTQgMCAwIDAgNDM5LjAgMTAwIE00MTcuMCA2MEg0NDAuMCBNNDYxLjAgNDBWODhBMTIgMTIgMCAwIDAgNDczLjAgMTAwIE00OTIuMCA2MFY4MkExOCAxOCAwIDAgMCA1MjguMCA4MiBNNTI4LjAgNjBWMTAyQTE4IDE4IDAgMCAxIDQ5Ni4yIDExMy42IiBmaWxsPSJub25lIiBzdHJva2U9IiMyMjFDMkIiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxjaXJjbGUgY3g9IjI3OC4wIiBjeT0iNDEiIHI9IjcuNSIgZmlsbD0iI0ZGOEE0QyIvPjwvc3ZnPgo=" alt="" style="width:96px">
+          <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iVG9uaWdodGx5IGFwcCBpY29uIj48dGl0bGU+VG9uaWdodGx5IGFwcCBpY29uPC90aXRsZT48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMkEyMTQwIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNEEyQTkwIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9ImlnIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSIgZ3JhZGllbnRVbml0cz0ib2JqZWN0Qm91bmRpbmdCb3giPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0ZGQzk1QyIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0ZGN0E0NSIvPjwvbGluZWFyR3JhZGllbnQ+PG1hc2sgaWQ9ImlrIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIwIiB5PSIwIiB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0Ij48cmVjdCB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0IiBmaWxsPSIjZmZmIi8+PGNpcmNsZSBjeD0iNTEyIiBjeT0iMzYwIiByPSIzMDAiIGZpbGw9IiMwMDAiLz48L21hc2s+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHJ4PSIyMjgiIGZpbGw9InVybCgjYmcpIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNTEyIDUxMikgc2NhbGUoLjkyKSB0cmFuc2xhdGUoLTUxMiAtNTA1KSI+PGNpcmNsZSBjeD0iNTEyIiBjeT0iNTAwIiByPSIzMDAiIGZpbGw9IiNDN0I0RkYiIGZpbGwtb3BhY2l0eT0iMC4yNCIvPjxwYXRoIGQ9Ik0yNDcuMSA2NDAuOCBBMzAwIDMwMCAwIDEgMSAzNTMuMCA3NTQuNCBRMzE3LjAgODIwLjQgMjE4LjAgNzk0LjAgUTI1My4xIDczMC44IDI0Ny4xIDY0MC44WiIgZmlsbD0idXJsKCNpZykiIG1hc2s9InVybCgjaWspIi8+PC9nPjwvc3ZnPgo=" alt="" style="width:60px">
+          <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iVG9uaWdodGx5IGFwcCBpY29uIj48dGl0bGU+VG9uaWdodGx5IGFwcCBpY29uPC90aXRsZT48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMkEyMTQwIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNEEyQTkwIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9ImlnIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSIgZ3JhZGllbnRVbml0cz0ib2JqZWN0Qm91bmRpbmdCb3giPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0ZGQzk1QyIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0ZGN0E0NSIvPjwvbGluZWFyR3JhZGllbnQ+PG1hc2sgaWQ9ImlrIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIwIiB5PSIwIiB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0Ij48cmVjdCB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0IiBmaWxsPSIjZmZmIi8+PGNpcmNsZSBjeD0iNTEyIiBjeT0iMzYwIiByPSIzMDAiIGZpbGw9IiMwMDAiLz48L21hc2s+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHJ4PSIyMjgiIGZpbGw9InVybCgjYmcpIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNTEyIDUxMikgc2NhbGUoLjkyKSB0cmFuc2xhdGUoLTUxMiAtNTA1KSI+PGNpcmNsZSBjeD0iNTEyIiBjeT0iNTAwIiByPSIzMDAiIGZpbGw9IiNDN0I0RkYiIGZpbGwtb3BhY2l0eT0iMC4yNCIvPjxwYXRoIGQ9Ik0yNDcuMSA2NDAuOCBBMzAwIDMwMCAwIDEgMSAzNTMuMCA3NTQuNCBRMzE3LjAgODIwLjQgMjE4LjAgNzk0LjAgUTI1My4xIDczMC44IDI0Ny4xIDY0MC44WiIgZmlsbD0idXJsKCNpZykiIG1hc2s9InVybCgjaWspIi8+PC9nPjwvc3ZnPgo=" alt="" style="width:29px;border-radius:7px">
+          <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjE4MiAxNzAgNjYwIDY2MCIgd2lkdGg9IjEwMjQiIGhlaWdodD0iMTAyNCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkgbWFyayI+PHRpdGxlPlRvbmlnaHRseSBtYXJrPC90aXRsZT48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImxpZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiIGdyYWRpZW50VW5pdHM9Im9iamVjdEJvdW5kaW5nQm94Ij48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGRkM5NUMiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNGRjdBNDUiLz48L2xpbmVhckdyYWRpZW50PjxtYXNrIGlkPSJsaWsiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjAiIHk9IjAiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI1MTIiIGN5PSIzNjAiIHI9IjMwMCIgZmlsbD0iIzAwMCIvPjwvbWFzaz48L2RlZnM+PGNpcmNsZSBjeD0iNTEyIiBjeT0iNTAwIiByPSIzMDAiIGZpbGw9IiM3QjVDRjAiIGZpbGwtb3BhY2l0eT0iMC4zIi8+PHBhdGggZD0iTTI0Ny4xIDY0MC44IEEzMDAgMzAwIDAgMSAxIDM1My4wIDc1NC40IFEzMTcuMCA4MjAuNCAyMTguMCA3OTQuMCBRMjUzLjEgNzMwLjggMjQ3LjEgNjQwLjhaIiBmaWxsPSJ1cmwoI2xpZykiIG1hc2s9InVybCgjbGlrKSIvPjwvc3ZnPgo=" alt="" style="width:16px">
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- HOME SCREEN -->
+<section>
+  <div class="wrap homewrap">
+    <div class="phone"><div class="island"></div>
+      <div class="screen wall">
+        <div class="status"><span>9:41</span><span>●●● ▮</span></div>
+        <div class="widget">
+          <div style="display:flex;align-items:center;gap:8px;font:700 10px/1 var(--body);letter-spacing:1.2px;text-transform:uppercase;color:var(--glow-300)"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjE4MiAxNzAgNjYwIDY2MCIgd2lkdGg9IjEwMjQiIGhlaWdodD0iMTAyNCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkgbWFyayI+PHRpdGxlPlRvbmlnaHRseSBtYXJrPC90aXRsZT48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImRhZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiIGdyYWRpZW50VW5pdHM9Im9iamVjdEJvdW5kaW5nQm94Ij48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGRkM5NUMiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNGRjdBNDUiLz48L2xpbmVhckdyYWRpZW50PjxtYXNrIGlkPSJkYWsiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjAiIHk9IjAiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI1MTIiIGN5PSIzNjAiIHI9IjMwMCIgZmlsbD0iIzAwMCIvPjwvbWFzaz48L2RlZnM+PGNpcmNsZSBjeD0iNTEyIiBjeT0iNTAwIiByPSIzMDAiIGZpbGw9IiNCOUE0RkYiIGZpbGwtb3BhY2l0eT0iMC4zIi8+PHBhdGggZD0iTTI0Ny4xIDY0MC44IEEzMDAgMzAwIDAgMSAxIDM1My4wIDc1NC40IFEzMTcuMCA4MjAuNCAyMTguMCA3OTQuMCBRMjUzLjEgNzMwLjggMjQ3LjEgNjQwLjhaIiBmaWxsPSJ1cmwoI2RhZykiIG1hc2s9InVybCgjZGFrKSIvPjwvc3ZnPgo=" alt="" style="width:16px">Tonight</div>
+          <div style="font:800 18px/1.15 var(--display);margin-top:6px">Friday plan · It's on</div>
+          <div style="font-size:12px;opacity:.8;margin-top:2px">Saffron Yard · 8:00pm · 6 people</div>
+        </div>
+        <div class="apps">
+          <div class="app"><i style="background:linear-gradient(135deg,#7DD3FC,#2563EB)"></i>Weather</div>
+          <div class="app"><i style="background:linear-gradient(135deg,#86EFAC,#16A34A)"></i>Messages</div>
+          <div class="app"><i style="background:#fff"></i>Calendar</div>
+          <div class="app"><i style="background:linear-gradient(135deg,#FDE68A,#F59E0B)"></i>Notes</div>
+          <div class="app"><i style="background:linear-gradient(135deg,#C4B5FD,#7C3AED)"></i>Podcasts</div>
+          <div class="app"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iVG9uaWdodGx5IGFwcCBpY29uIj48dGl0bGU+VG9uaWdodGx5IGFwcCBpY29uPC90aXRsZT48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMkEyMTQwIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNEEyQTkwIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9ImlnIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSIgZ3JhZGllbnRVbml0cz0ib2JqZWN0Qm91bmRpbmdCb3giPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0ZGQzk1QyIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0ZGN0E0NSIvPjwvbGluZWFyR3JhZGllbnQ+PG1hc2sgaWQ9ImlrIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIwIiB5PSIwIiB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0Ij48cmVjdCB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0IiBmaWxsPSIjZmZmIi8+PGNpcmNsZSBjeD0iNTEyIiBjeT0iMzYwIiByPSIzMDAiIGZpbGw9IiMwMDAiLz48L21hc2s+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHJ4PSIyMjgiIGZpbGw9InVybCgjYmcpIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNTEyIDUxMikgc2NhbGUoLjkyKSB0cmFuc2xhdGUoLTUxMiAtNTA1KSI+PGNpcmNsZSBjeD0iNTEyIiBjeT0iNTAwIiByPSIzMDAiIGZpbGw9IiNDN0I0RkYiIGZpbGwtb3BhY2l0eT0iMC4yNCIvPjxwYXRoIGQ9Ik0yNDcuMSA2NDAuOCBBMzAwIDMwMCAwIDEgMSAzNTMuMCA3NTQuNCBRMzE3LjAgODIwLjQgMjE4LjAgNzk0LjAgUTI1My4xIDczMC44IDI0Ny4xIDY0MC44WiIgZmlsbD0idXJsKCNpZykiIG1hc2s9InVybCgjaWspIi8+PC9nPjwvc3ZnPgo=" alt="">Tonightly</div>
+          <div class="app"><i style="background:linear-gradient(135deg,#FCA5A5,#DC2626)"></i>Music</div>
+          <div class="app"><i style="background:linear-gradient(135deg,#E5E7EB,#6B7280)"></i>Settings</div>
+          <div class="app"><i style="background:linear-gradient(135deg,#A7F3D0,#0D9488)"></i>Maps</div>
+          <div class="app"><i style="background:linear-gradient(135deg,#FBCFE8,#DB2777)"></i>Photos</div>
+          <div class="app"><i style="background:linear-gradient(135deg,#1F2937,#111827)"></i>Wallet</div>
+          <div class="app"><i style="background:linear-gradient(135deg,#BAE6FD,#0284C7)"></i>Mail</div>
+        </div>
+        <div class="dock"><i style="background:linear-gradient(135deg,#86EFAC,#16A34A)"></i><i style="background:linear-gradient(135deg,#7DD3FC,#2563EB)"></i><i style="background:#fff"></i><i style="background:linear-gradient(135deg,#FDE68A,#F59E0B)"></i></div>
+      </div>
+    </div>
+    <div>
+      <div class="over">03 · App icon</div>
+      <h2>Stands out on a busy home screen</h2>
+      <p class="lede">Night-plum gradient with one warm light: no other icon on the grid looks like it. The master is a 1024px full-bleed square (<code>tonightly-icon.svg</code>); the stores apply the corner mask. The artwork sits inside the central safe area so Android's round and squircle masks never clip it.</p>
+      <div style="display:flex;gap:18px;align-items:center">
+        <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iVG9uaWdodGx5IGFwcCBpY29uIj48dGl0bGU+VG9uaWdodGx5IGFwcCBpY29uPC90aXRsZT48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMkEyMTQwIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNEEyQTkwIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9ImlnIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSIgZ3JhZGllbnRVbml0cz0ib2JqZWN0Qm91bmRpbmdCb3giPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0ZGQzk1QyIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0ZGN0E0NSIvPjwvbGluZWFyR3JhZGllbnQ+PG1hc2sgaWQ9ImlrIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIwIiB5PSIwIiB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0Ij48cmVjdCB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0IiBmaWxsPSIjZmZmIi8+PGNpcmNsZSBjeD0iNTEyIiBjeT0iMzYwIiByPSIzMDAiIGZpbGw9IiMwMDAiLz48L21hc2s+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHJ4PSIyMjgiIGZpbGw9InVybCgjYmcpIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNTEyIDUxMikgc2NhbGUoLjkyKSB0cmFuc2xhdGUoLTUxMiAtNTA1KSI+PGNpcmNsZSBjeD0iNTEyIiBjeT0iNTAwIiByPSIzMDAiIGZpbGw9IiNDN0I0RkYiIGZpbGwtb3BhY2l0eT0iMC4yNCIvPjxwYXRoIGQ9Ik0yNDcuMSA2NDAuOCBBMzAwIDMwMCAwIDEgMSAzNTMuMCA3NTQuNCBRMzE3LjAgODIwLjQgMjE4LjAgNzk0LjAgUTI1My4xIDczMC44IDI0Ny4xIDY0MC44WiIgZmlsbD0idXJsKCNpZykiIG1hc2s9InVybCgjaWspIi8+PC9nPjwvc3ZnPgo=" alt="" style="width:120px;border-radius:27px;box-shadow:0 20px 40px -14px rgba(42,33,64,.5)">
+        <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iVG9uaWdodGx5IGFwcCBpY29uIj48dGl0bGU+VG9uaWdodGx5IGFwcCBpY29uPC90aXRsZT48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMkEyMTQwIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNEEyQTkwIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9ImlnIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSIgZ3JhZGllbnRVbml0cz0ib2JqZWN0Qm91bmRpbmdCb3giPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0ZGQzk1QyIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0ZGN0E0NSIvPjwvbGluZWFyR3JhZGllbnQ+PG1hc2sgaWQ9ImlrIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIwIiB5PSIwIiB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0Ij48cmVjdCB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0IiBmaWxsPSIjZmZmIi8+PGNpcmNsZSBjeD0iNTEyIiBjeT0iMzYwIiByPSIzMDAiIGZpbGw9IiMwMDAiLz48L21hc2s+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9InVybCgjYmcpIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNTEyIDUxMikgc2NhbGUoLjkyKSB0cmFuc2xhdGUoLTUxMiAtNTA1KSI+PGNpcmNsZSBjeD0iNTEyIiBjeT0iNTAwIiByPSIzMDAiIGZpbGw9IiNDN0I0RkYiIGZpbGwtb3BhY2l0eT0iMC4yNCIvPjxwYXRoIGQ9Ik0yNDcuMSA2NDAuOCBBMzAwIDMwMCAwIDEgMSAzNTMuMCA3NTQuNCBRMzE3LjAgODIwLjQgMjE4LjAgNzk0LjAgUTI1My4xIDczMC44IDI0Ny4xIDY0MC44WiIgZmlsbD0idXJsKCNpZykiIG1hc2s9InVybCgjaWspIi8+PC9nPjwvc3ZnPgo=" alt="" style="width:100px;border-radius:50%">
+        <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iVG9uaWdodGx5IGFwcCBpY29uIj48dGl0bGU+VG9uaWdodGx5IGFwcCBpY29uPC90aXRsZT48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMkEyMTQwIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNEEyQTkwIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9ImlnIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSIgZ3JhZGllbnRVbml0cz0ib2JqZWN0Qm91bmRpbmdCb3giPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0ZGQzk1QyIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0ZGN0E0NSIvPjwvbGluZWFyR3JhZGllbnQ+PG1hc2sgaWQ9ImlrIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIwIiB5PSIwIiB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0Ij48cmVjdCB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0IiBmaWxsPSIjZmZmIi8+PGNpcmNsZSBjeD0iNTEyIiBjeT0iMzYwIiByPSIzMDAiIGZpbGw9IiMwMDAiLz48L21hc2s+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9InVybCgjYmcpIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNTEyIDUxMikgc2NhbGUoLjkyKSB0cmFuc2xhdGUoLTUxMiAtNTA1KSI+PGNpcmNsZSBjeD0iNTEyIiBjeT0iNTAwIiByPSIzMDAiIGZpbGw9IiNDN0I0RkYiIGZpbGwtb3BhY2l0eT0iMC4yNCIvPjxwYXRoIGQ9Ik0yNDcuMSA2NDAuOCBBMzAwIDMwMCAwIDEgMSAzNTMuMCA3NTQuNCBRMzE3LjAgODIwLjQgMjE4LjAgNzk0LjAgUTI1My4xIDczMC44IDI0Ny4xIDY0MC44WiIgZmlsbD0idXJsKCNpZykiIG1hc2s9InVybCgjaWspIi8+PC9nPjwvc3ZnPgo=" alt="" style="width:80px;border-radius:24px">
+        <img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iVG9uaWdodGx5IGFwcCBpY29uIj48dGl0bGU+VG9uaWdodGx5IGFwcCBpY29uPC90aXRsZT48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjMkEyMTQwIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjNEEyQTkwIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9ImlnIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSIgZ3JhZGllbnRVbml0cz0ib2JqZWN0Qm91bmRpbmdCb3giPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iI0ZGQzk1QyIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI0ZGN0E0NSIvPjwvbGluZWFyR3JhZGllbnQ+PG1hc2sgaWQ9ImlrIiBtYXNrVW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4PSIwIiB5PSIwIiB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0Ij48cmVjdCB3aWR0aD0iMTAyNCIgaGVpZ2h0PSIxMDI0IiBmaWxsPSIjZmZmIi8+PGNpcmNsZSBjeD0iNTEyIiBjeT0iMzYwIiByPSIzMDAiIGZpbGw9IiMwMDAiLz48L21hc2s+PC9kZWZzPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIHJ4PSIyMjgiIGZpbGw9InVybCgjYmcpIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoNTEyIDUxMikgc2NhbGUoLjkyKSB0cmFuc2xhdGUoLTUxMiAtNTA1KSI+PGNpcmNsZSBjeD0iNTEyIiBjeT0iNTAwIiByPSIzMDAiIGZpbGw9IiNDN0I0RkYiIGZpbGwtb3BhY2l0eT0iMC4yNCIvPjxwYXRoIGQ9Ik0yNDcuMSA2NDAuOCBBMzAwIDMwMCAwIDEgMSAzNTMuMCA3NTQuNCBRMzE3LjAgODIwLjQgMjE4LjAgNzk0LjAgUTI1My4xIDczMC44IDI0Ny4xIDY0MC44WiIgZmlsbD0idXJsKCNpZykiIG1hc2s9InVybCgjaWspIi8+PC9nPjwvc3ZnPgo=" alt="" style="width:48px">
+      </div>
+      <p class="muted" style="margin-top:10px"><small>iOS squircle · Android circle · Android rounded · small</small></p>
+    </div>
+  </div>
+</section>
+
+<!-- COLOUR -->
+<section>
+  <div class="wrap">
+    <div class="over">04 · Colour</div>
+    <h2>Night, glow and a flash of pink</h2>
+    <p class="lede">Dusk violet does the work (buttons and links). Glow is the moon: warmth and highlights. Flare is for the social sparks: votes, likes, "live". Every text pair we use passes WCAG AA; the two that fail are marked and banned.</p>
+    <div class="grid sw">
+      <div class="swatch"><div class="c" style="background:var(--dusk);color:#fff"><span>Aa</span><span>7.35</span></div><div class="d"><b>Dusk · primary</b>#5B2EDB · dark #A68FFF<br><span class="muted">Buttons, links, selection</span></div></div>
+      <div class="swatch"><div class="c" style="background:var(--moon);color:var(--ink)"><span>Aa</span><span>7.09</span></div><div class="d"><b>Glow · secondary</b>#FF8A4C · dark #FFB54F<br><span class="muted">The moon, highlights. Ink text only</span></div></div>
+      <div class="swatch"><div class="c" style="background:var(--flare);color:var(--ink)"><span>Aa</span><span>5.31</span></div><div class="d"><b>Flare · accent</b>#FF4F8B · text #C8245F<br><span class="muted">Votes, likes, live, new</span></div></div>
+      <div class="swatch"><div class="c" style="background:var(--nightg);color:#fff"><span>Aa</span><span>14.1</span></div><div class="d"><b>Night · brand dark</b>#2A2140 → #4A2A90<br><span class="muted">Icon, splash, hero bands</span></div></div>
+    </div>
+    <h3 style="margin:28px 0 10px">Neutrals, light</h3>
+    <div class="ramp">
+      <div style="background:#221C2B;color:#fff">Ink #221C2B</div><div style="background:#4A4454;color:#fff">Ink 2 #4A4454</div><div style="background:#6E6778;color:#fff">Muted #6E6778</div><div style="background:#E4DFE8">Line #E4DFE8</div><div style="background:#F1EDF4">Cloud #F1EDF4</div><div style="background:#FAF7F2">Paper #FAF7F2</div><div style="background:#fff">White</div>
+    </div>
+    <h3 style="margin:20px 0 10px">Neutrals, dark (dark grey, never black)</h3>
+    <div class="ramp">
+      <div style="background:#1C1A21;color:#F4F1F7">950 #1C1A21</div><div style="background:#26232D;color:#F4F1F7">900 #26232D</div><div style="background:#312D3A;color:#F4F1F7">800 #312D3A</div><div style="background:#3A3644;color:#F4F1F7">700 #3A3644</div><div style="background:#A9A3B2">300 #A9A3B2</div><div style="background:#F4F1F7">50 #F4F1F7</div>
+    </div>
+    <h3 style="margin:20px 0 10px">Status</h3>
+    <div class="ramp">
+      <div style="background:#0E7A50;color:#fff">Success #0E7A50</div><div style="background:#3DD68C">Success dark #3DD68C</div><div style="background:#F5A524">Warning #F5A524</div><div style="background:#A35400;color:#fff">Warning text #A35400</div><div style="background:#D12F3E;color:#fff">Error #D12F3E</div><div style="background:#FF6B76">Error dark #FF6B76</div>
+    </div>
+
+    <div class="grid themes" style="margin-top:28px">
+      <div class="theme" style="background:var(--paper);border:1px solid var(--line)">
+        <h3>Light theme</h3><p class="muted">Paper background, white cards, ink text.</p>
+        <div class="row"><span class="btn" style="background:var(--dusk);color:#fff">Book it</span><span class="btn" style="background:var(--glow);color:var(--ink)">I'm in</span><span class="btn" style="background:var(--dusk-100);color:var(--dusk-700)">Maybe</span><span class="btn" style="background:#fff;border:1px solid var(--line);color:var(--ink)">Pass</span></div>
+        <div class="row"><span class="badge" style="background:var(--success-100);color:var(--success)">● Confirmed</span><span class="badge" style="background:#FFF1D6;color:var(--warning)">● 2 tables left</span><span class="badge" style="background:#FFE3E5;color:var(--error)">● Declined</span><span class="badge" style="background:var(--flare);color:var(--ink)">Live</span></div>
+      </div>
+      <div class="theme" style="background:var(--g950);color:var(--g50)">
+        <h3>Dark theme</h3><p style="color:var(--g300)">Grey 950 background, lighter greys for depth.</p>
+        <div class="row"><span class="btn" style="background:var(--dusk-300);color:var(--g950)">Book it</span><span class="btn" style="background:var(--glow-300);color:var(--g950)">I'm in</span><span class="btn" style="background:#3A2F5C;color:var(--dusk-300)">Maybe</span><span class="btn" style="background:var(--g800);color:var(--g50)">Pass</span></div>
+        <div class="row"><span class="badge" style="background:rgba(61,214,140,.14);color:#3DD68C">● Confirmed</span><span class="badge" style="background:rgba(245,165,36,.14);color:#F5A524">● 2 tables left</span><span class="badge" style="background:rgba(255,107,118,.14);color:#FF6B76">● Declined</span><span class="badge" style="background:var(--flare-300);color:var(--g950)">Live</span></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:20px">
+      <h3>Contrast checks (WCAG 2.1 AA: 4.5:1 text, 3:1 large)</h3>
+      <div class="tbl"><table>
+        <tr><th>Pair</th><th>Ratio</th><th>Result</th><th>Pair</th><th>Ratio</th><th>Result</th></tr>
+        <tr><td><span class="pair" style="background:#FAF7F2;color:#221C2B">Aa</span>Ink on Paper</td><td>15.49</td><td class="pass">AA</td><td><span class="pair" style="background:#1C1A21;color:#F4F1F7">Aa</span>Grey 50 on 950</td><td>15.40</td><td class="pass">AA</td></tr>
+        <tr><td><span class="pair" style="background:#FAF7F2;color:#6E6778">Aa</span>Muted on Paper</td><td>5.07</td><td class="pass">AA</td><td><span class="pair" style="background:#1C1A21;color:#A9A3B2">Aa</span>Grey 300 on 950</td><td>7.03</td><td class="pass">AA</td></tr>
+        <tr><td><span class="pair" style="background:#5B2EDB;color:#fff">Aa</span>White on Dusk</td><td>7.35</td><td class="pass">AA</td><td><span class="pair" style="background:#A68FFF;color:#1C1A21">Aa</span>950 on Dusk 300</td><td>6.56</td><td class="pass">AA</td></tr>
+        <tr><td><span class="pair" style="background:#FF8A4C;color:#221C2B">Aa</span>Ink on Glow</td><td>7.09</td><td class="pass">AA</td><td><span class="pair" style="background:#1C1A21;color:#FFB54F">Aa</span>Glow 300 on 950</td><td>9.82</td><td class="pass">AA</td></tr>
+        <tr><td><span class="pair" style="background:#FF4F8B;color:#221C2B">Aa</span>Ink on Flare</td><td>5.31</td><td class="pass">AA</td><td><span class="pair" style="background:#1C1A21;color:#FF7AA8">Aa</span>Flare 300 on 950</td><td>7.06</td><td class="pass">AA</td></tr>
+        <tr><td><span class="pair" style="background:#FF4F8B;color:#fff">Aa</span>White on Flare</td><td>3.11</td><td class="lg">Large only</td><td><span class="pair" style="background:#FF8A4C;color:#fff">Aa</span>White on Glow</td><td>2.34</td><td class="fail">Never</td></tr>
+        <tr><td><span class="pair" style="background:#FAF7F2;color:#0E7A50">Aa</span>Success on Paper</td><td>5.02</td><td class="pass">AA</td><td><span class="pair" style="background:#FAF7F2;color:#D12F3E">Aa</span>Error on Paper</td><td>4.69</td><td class="pass">AA</td></tr>
+      </table></div>
+    </div>
+  </div>
+</section>
+
+<!-- TYPE -->
+<section>
+  <div class="wrap">
+    <div class="over">05 · Type</div>
+    <h2>Two free Google fonts</h2>
+    <p class="lede">Bricolage Grotesque brings the personality in headlines and big numbers. Plus Jakarta Sans keeps every screen clear. Both are open-source (OFL) and on Google Fonts.</p>
+    <div class="grid typespec">
+      <div class="card">
+        <div class="aa">Aa</div>
+        <h3 style="font:800 32px/1.1 var(--display);letter-spacing:-.8px;margin-top:10px">Bricolage Grotesque</h3>
+        <p class="muted">Display · 700, 800 · headlines, numbers, stamps</p>
+        <div style="font:800 54px/1 var(--display);letter-spacing:-1.6px;margin-top:20px">8:00pm. <span style="color:var(--dusk)">It's on.</span></div>
+        <hr style="border:0;border-top:1px solid var(--line);margin:24px 0">
+        <div style="font:700 30px/1.1 var(--body);letter-spacing:-.4px">Plus Jakarta Sans</div>
+        <p class="muted">Text · 400, 500, 600, 700 · all UI</p>
+        <p style="margin-top:12px;font-size:17px">Wanjiru pitched Kiko's Kitchen for tonight. Two of your friends have been and loved the pasta.</p>
+      </div>
+      <div class="card">
+        <div class="scale-row"><span>Display XL 48/52</span><div style="font:800 48px/52px var(--display);letter-spacing:-1.2px">Tonight</div></div>
+        <div class="scale-row"><span>Display 36/40</span><div style="font:800 36px/40px var(--display);letter-spacing:-.8px">You're booked</div></div>
+        <div class="scale-row"><span>Title 1 28/32</span><div style="font:700 28px/32px var(--display);letter-spacing:-.5px">Friday plan</div></div>
+        <div class="scale-row"><span>Title 2 22/28</span><div style="font:700 22px/28px var(--body);letter-spacing:-.3px">Saffron Yard</div></div>
+        <div class="scale-row"><span>Title 3 18/24</span><div style="font:700 18px/24px var(--body)">Pitch a spot</div></div>
+        <div class="scale-row"><span>Body L 17/24</span><div style="font:500 17px/24px var(--body)">Table for 6 at 8pm</div></div>
+        <div class="scale-row"><span>Body 15/22</span><div style="font:400 15px/22px var(--body)">Free cancellation until 4pm Friday.</div></div>
+        <div class="scale-row"><span>Label 14/18</span><div style="font:600 14px/18px var(--body)">Add to calendar</div></div>
+        <div class="scale-row"><span>Caption 12/16</span><div style="font:500 12px/16px var(--body)">Seen by 4 friends · 1.2 km</div></div>
+        <div class="scale-row" style="border:0"><span>Overline 11/14</span><div style="font:700 11px/14px var(--body);letter-spacing:1.2px;text-transform:uppercase">Tonight near you</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SCREENS -->
+<section style="background:linear-gradient(180deg,var(--paper),#F1EDF4)">
+  <div class="wrap">
+    <div class="over">06 · The feel</div>
+    <h2>Three screens</h2>
+    <p class="lede">Home, the group vote and Tilly confirming a booking (shown in dark mode). Names and places are made up.</p>
+    <div class="screens">
+
+      <!-- HOME -->
+      <figure><div class="phone"><div class="island"></div><div class="screen">
+        <div class="app-screen">
+          <div class="status"><span>7:12</span><span>●●● ▮</span></div>
+          <div class="appbar">
+            <div><div style="font:700 10.5px/1 var(--body);letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)">Westlands · Fri</div><div class="h-title" style="margin-top:6px">Tonight</div></div>
+            <div class="avs"><span class="av" style="background:var(--dusk)">A</span></div>
+          </div>
+          <div class="scroll">
+            <div class="planbar">
+              <svg viewBox="0 0 100 100" style="position:absolute;right:-18px;top:-18px;width:110px;opacity:.9"><circle cx="50" cy="50" r="30" fill="#fff" fill-opacity=".1"/><path d="M21 58 A30 30 0 0 0 79 58 A30 30 0 0 1 21 58Z" fill="#FFB54F"/></svg>
+              <div class="k">Friday plan · Huddle open</div>
+              <div class="t">4 of 6 voted.<br>Closes at 6pm.</div>
+              <div class="prog"><i style="width:66%"></i></div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px">
+                <div class="avs"><span class="av" style="background:#E0663D;border-color:#3B2470">W</span><span class="av" style="background:#2BA37A;border-color:#3B2470">K</span><span class="av" style="background:#D9468B;border-color:#3B2470">B</span><span class="av" style="background:#4F7BE8;border-color:#3B2470">N</span></div>
+                <span class="badge" style="background:#fff;color:var(--ink)">Vote →</span>
+              </div>
+            </div>
+            <div class="pills"><span class="pill on">For you</span><span class="pill">Open now</span><span class="pill">Live music</span><span class="pill">Rooftops</span></div>
+            <div class="venue">
+              <div class="img" style="background:radial-gradient(60% 80% at 30% 100%,#FFB54F,transparent 70%),radial-gradient(50% 60% at 85% 20%,#FF4F8B88,transparent 70%),linear-gradient(160deg,#4A2A90,#2A2140)">
+                <svg viewBox="0 0 300 112" style="position:absolute;inset:0;width:100%;height:100%"><path d="M0 22 Q75 50 150 22 T300 22" stroke="#fff" stroke-opacity=".35" fill="none"/><g fill="#FFC95C"><circle cx="15" cy="26.3" r="3"/><circle cx="45" cy="33.3" r="3"/><circle cx="75" cy="36.0" r="3"/><circle cx="105" cy="33.3" r="3"/><circle cx="135" cy="26.3" r="3"/><circle cx="165" cy="26.3" r="3"/><circle cx="195" cy="33.3" r="3"/><circle cx="225" cy="36.0" r="3"/><circle cx="255" cy="33.3" r="3"/><circle cx="285" cy="26.3" r="3"/></g><rect x="0" y="86" width="300" height="26" fill="#1C1A21" fill-opacity=".35"/><g fill="#1C1A21" fill-opacity=".55"><rect x="40" y="66" width="70" height="8" rx="4"/><rect x="190" y="66" width="70" height="8" rx="4"/></g></svg>
+                <span class="badge" style="background:var(--flare);color:var(--ink)">● Live tonight</span>
+              </div>
+              <div class="b">
+                <div style="display:flex;justify-content:space-between"><div class="n">Saffron Yard</div><div style="font:700 13px/1 var(--body);color:var(--glow-700)">★ 4.7</div></div>
+                <div class="m">Modern Kenyan · KSh 2–3k · 1.2 km</div>
+                <div class="seen"><div class="avs"><span class="av" style="background:#2BA37A">K</span><span class="av" style="background:#D9468B">B</span></div>Seen by Kamau, Brian +2</div>
+              </div>
+            </div>
+            <div class="venue">
+              <div class="img" style="height:70px;background:linear-gradient(120deg,#FF8A4C,#FF4F8B)"><span class="badge" style="background:#fff;color:var(--ink)">🎷 Jazz · 9pm</span></div>
+            </div>
+          </div>
+          <div class="fab"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Start a plan</div>
+          <div class="tabbar">
+            <div class="on"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></svg>Tonight</div>
+            <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.7 2.6 3 5.2"/></svg>Crews</div>
+            <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>Seen</div>
+            <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3.2-6.9L21 4v5h-5"/><path d="M8.5 14.5c1 1.2 2.1 1.8 3.5 1.8s2.5-.6 3.5-1.8"/></svg>Tilly</div>
+          </div>
+        </div>
+      </div></div><figcaption>Home: "Tonight"</figcaption></figure>
+
+      <!-- VOTE -->
+      <figure><div class="phone"><div class="island"></div><div class="screen">
+        <div class="app-screen">
+          <div class="status"><span>5:34</span><span>●●● ▮</span></div>
+          <div class="appbar"><span style="font:600 20px/1 var(--body);color:var(--ink-2)">‹</span><span style="font:700 14px/1 var(--body)">Friday plan</span><span class="badge" style="background:var(--dusk-100);color:var(--dusk-700)">⏱ 26 min</span></div>
+          <div class="scroll">
+            <div style="font:700 10.5px/1 var(--body);letter-spacing:1.2px;text-transform:uppercase;color:var(--flare-600)">Huddle · 4 of 6 voted</div>
+            <div class="h-title" style="font-size:26px;margin-top:8px;line-height:1.05">Where are we<br>eating tonight?</div>
+            <div style="display:flex;gap:6px;margin-top:10px"><span class="pill">Fri 7:30–9pm</span><span class="pill">Under KSh 3k pp</span><span class="pill">No nuts</span></div>
+            <div class="opt lead">
+              <div class="thumb" style="background:radial-gradient(70% 70% at 30% 90%,#FFB54F,transparent),linear-gradient(160deg,#4A2A90,#2A2140)"></div>
+              <div style="flex:1;min-width:0">
+                <div style="display:flex;justify-content:space-between;align-items:center"><div class="n">Saffron Yard</div><span class="badge" style="background:var(--glow);color:var(--ink)">Leading</span></div>
+                <div class="m">Pitched by Wanjiru · 8pm table free</div>
+                <div class="bar"><i style="width:67%;background:var(--dusk)"></i></div>
+              </div>
+            </div>
+            <div class="opt">
+              <div class="thumb" style="background:linear-gradient(140deg,#FF8A4C,#FF4F8B)"></div>
+              <div style="flex:1">
+                <div class="n">Kiko's Kitchen</div><div class="m">Pitched by Brian · walk-in</div>
+                <div class="bar"><i style="width:33%;background:var(--flare)"></i></div>
+              </div>
+            </div>
+            <div class="opt">
+              <div class="thumb" style="background:linear-gradient(140deg,#3DD68C,#0E7A50)"></div>
+              <div style="flex:1">
+                <div class="n">Mercato Verde</div><div class="m">Tilly's pick · garden, quiet</div>
+                <div class="bar"><i style="width:8%;background:var(--muted)"></i></div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-top:14px;font-size:12px;color:var(--muted)">
+              <div class="avs"><span class="av" style="background:#4F7BE8;width:22px;height:22px;font-size:9px">N</span><span class="av" style="background:#9A8FB0;width:22px;height:22px;font-size:9px">J</span></div>Waiting on Njeri and Jabali
+            </div>
+            <div class="vbtn">
+              <span style="background:var(--dusk);color:#fff">I'm in</span>
+              <span style="background:var(--dusk-100);color:var(--dusk-700)">Maybe</span>
+              <span style="background:#fff;border:1px solid var(--line);color:var(--ink-2)">Pass</span>
+            </div>
+            <div style="text-align:center;margin-top:12px;font:600 12.5px/1 var(--body);color:var(--muted)">Can't make it tonight</div>
+            <div style="margin-top:14px;text-align:center"><span class="pill" style="border-style:dashed">+ Pitch a spot (1 left)</span></div>
+          </div>
+        </div>
+      </div></div><figcaption>The Huddle (group vote)</figcaption></figure>
+
+      <!-- CONCIERGE -->
+      <figure><div class="phone"><div class="island"></div><div class="screen dark-screen">
+        <div class="app-screen" style="color:var(--g50)">
+          <div class="status"><span>5:41</span><span>●●● ▮</span></div>
+          <div class="appbar">
+            <span style="font:600 20px/1 var(--body);color:var(--g300)">‹</span>
+            <div style="display:flex;align-items:center;gap:8px"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjE4MiAxNzAgNjYwIDY2MCIgd2lkdGg9IjEwMjQiIGhlaWdodD0iMTAyNCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkgbWFyayI+PHRpdGxlPlRvbmlnaHRseSBtYXJrPC90aXRsZT48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImRhZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMCIgeTI9IjEiIGdyYWRpZW50VW5pdHM9Im9iamVjdEJvdW5kaW5nQm94Ij48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiNGRkM5NUMiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiNGRjdBNDUiLz48L2xpbmVhckdyYWRpZW50PjxtYXNrIGlkPSJkYWsiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjAiIHk9IjAiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI1MTIiIGN5PSIzNjAiIHI9IjMwMCIgZmlsbD0iIzAwMCIvPjwvbWFzaz48L2RlZnM+PGNpcmNsZSBjeD0iNTEyIiBjeT0iNTAwIiByPSIzMDAiIGZpbGw9IiNCOUE0RkYiIGZpbGwtb3BhY2l0eT0iMC4zIi8+PHBhdGggZD0iTTI0Ny4xIDY0MC44IEEzMDAgMzAwIDAgMSAxIDM1My4wIDc1NC40IFEzMTcuMCA4MjAuNCAyMTguMCA3OTQuMCBRMjUzLjEgNzMwLjggMjQ3LjEgNjQwLjhaIiBmaWxsPSJ1cmwoI2RhZykiIG1hc2s9InVybCgjZGFrKSIvPjwvc3ZnPgo=" alt="" style="width:22px"><span style="font:700 14px/1 var(--body)">Tilly</span></div>
+            <span style="width:14px"></span>
+          </div>
+          <div class="scroll">
+            <div class="bubble me">Book the winner for all 6 🙌</div>
+            <div class="bubble tilly">Kamau can't eat nuts, so I checked the menu first. All good. Booking now…</div>
+            <div class="confirm">
+              <div class="top">
+                <svg viewBox="0 0 100 100" style="position:absolute;right:-6px;top:-10px;width:96px"><circle cx="50" cy="50" r="30" fill="#C7B4FF" fill-opacity=".22"/><path d="M21 58 A30 30 0 0 0 79 58 A30 30 0 0 1 21 58Z" fill="#FFB54F"/></svg>
+                <span class="badge" style="background:rgba(61,214,140,.18);color:#3DD68C">✓ Confirmed</span>
+                <div style="font:800 26px/1 var(--display);letter-spacing:-.6px;margin-top:10px">You're booked.</div>
+                <div style="font-size:13px;color:#D4CFDB;margin-top:4px">Saffron Yard, Westlands</div>
+              </div>
+              <div class="kv"><span>When</span><span>Fri 5 Dec · 8:00pm · 6 people</span></div>
+              <div class="kv"><span>Deposit</span><span>None · free cancel to 4pm</span></div>
+              <div class="kv"><span>Code</span><span style="font-family:ui-monospace,Menlo,monospace;letter-spacing:1px">TNL-48K2</span></div>
+            </div>
+            <div class="bubble tilly">Done. It's in everyone's calendar. I'll nudge you at 7:15 to leave.</div>
+          </div>
+          <div style="padding:10px 14px 22px"><div style="background:var(--g800);border-radius:999px;padding:12px 16px;font-size:13px;color:var(--g300);display:flex;justify-content:space-between">Ask Tilly anything<span style="color:var(--dusk-300)">●</span></div></div>
+        </div>
+      </div></div><figcaption>Tilly confirms the booking (dark mode)</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<!-- STAMPS + RULES -->
+<section>
+  <div class="wrap">
+    <div class="over">07 · Stamps, illustration, icons, motion</div>
+    <h2>Badges people want to collect</h2>
+    <p class="lede">Stamps are circles (the moon) or tickets (events). Bold display type, an inner ring, one brand colour each.</p>
+    <div class="stamps">
+      <div class="stamp" style="background:var(--moon);color:var(--ink)"><b>First<br>take</b><small>Saffron Yard</small></div>
+      <div class="stamp" style="background:var(--nightg);color:#fff">
+        <svg viewBox="0 0 60 22" width="54" style="margin-bottom:4px"><path d="M2 20h56M6 20v-8h6v8M14 20V6h7v14M23 20v-10h5v10M30 20V3h6v17M38 20v-9h6v9M46 20v-12h7v12" fill="none" stroke="#FFB54F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <b>Nairobi</b><small>City stamp</small></div>
+      <div class="stamp" style="background:var(--flare);color:var(--ink)"><b style="font-size:30px">10</b><small>Crew captain</small></div>
+      <div class="stamp" style="background:var(--dusk);color:#fff"><b>Night<br>owl</b><small>5 × after 12</small></div>
+      <div class="stamp" style="background:#0E7A50;color:#fff"><b>Early<br>bird</b><small>First to vote</small></div>
+      <div class="ticket" style="background:var(--g950);color:var(--g50)"><span style="font-size:22px">🎟</span><div><div style="font:800 15px/1.1 var(--display)">Rooftop Sessions</div><div style="font-size:11px;color:var(--g300)">Event stamp · Dec 2026</div></div></div>
+    </div>
+
+    <div class="grid rules" style="margin-top:44px">
+      <div class="card">
+        <h3><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--dusk)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M5 15a8 8 0 0 0 14 0"/></svg>Illustration</h3>
+        <ul><li>Flat shapes, soft single gradients, built from the circle and crescent</li><li>Round 12/100 stroke for line art, like the wordmark</li><li>Groups together, many skin tones, faceless or dot-eyed</li><li>Dusk scenes: moon over tables, phones glowing</li><li><span class="dont">Don't:</span> 3D clay, stock packs, lonely scenes</li></ul>
+      </div>
+      <div class="card">
+        <h3><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--dusk)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 12h8M12 8v8"/></svg>Icons and photos</h3>
+        <ul><li>24px grid, 2px round stroke; filled when selected</li><li>Base set: Phosphor (MIT); draw Huddle, Pitch, Stamp, Tilly to match</li><li>Photos at dusk: warm light, people mid-laugh, hands and plates</li><li><span class="dont">Don't:</span> cold blue light, empty rooms, posed stock smiles</li></ul>
+      </div>
+      <div class="card">
+        <h3><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--dusk)" stroke-width="2" stroke-linecap="round"><path d="M3 17c4 0 5-10 9-10s5 10 9 10"/></svg>Motion</h3>
+        <ul><li>Quick: 160–240ms, standard easing</li><li>Bounce for joy (votes, stamps); calm for money</li><li>Signature: the moon rises on "It's on" (900ms)</li><li>Sheets come from where you tapped</li><li>Reduce Motion: fades only</li></ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- VOICE -->
+<section>
+  <div class="wrap">
+    <div class="over">08 · Voice</div>
+    <h2>Warm, playful, decisive, trustworthy, local</h2>
+    <p class="lede">Like the friend who always knows a place. Upbeat when planning, exact when money is involved.</p>
+    <div class="grid voice">
+      <div class="card"><div class="over" style="color:var(--flare-600)">Push</div><p class="q">It's on: Friday, 8pm at Saffron Yard. Table for 6.</p><p class="muted">Clear facts, one light touch.</p></div>
+      <div class="card"><div class="over" style="color:var(--flare-600)">Tilly</div><p class="q">Before I book: 6 people, Friday 8pm, no deposit. Book it?</p><p class="muted">Always asks before booking or spending.</p></div>
+      <div class="card"><div class="over" style="color:var(--flare-600)">Error</div><p class="q">The venue didn't confirm. You haven't been charged.</p><p class="muted">Own it, say what happens to the money, one next step.</p></div>
+      <div class="card"><div class="over" style="color:var(--flare-600)">Empty state</div><p class="q">Nothing on tonight. Yet.</p><p class="muted">A wink and a button: Start a plan.</p></div>
+      <div class="card"><div class="over" style="color:var(--flare-600)">Onboarding</div><p class="q">Who do you go out with?</p><p class="muted">Friends first, places second.</p></div>
+      <div class="card"><div class="over" style="color:var(--flare-600)">Names</div><p class="q">Crew · Plan · Pitch · Huddle · It's on · Tilly · Seen · Take · Stamps · Square up</p><p class="muted">Full list in BRAND.md.</p></div>
+    </div>
+  </div>
+</section>
+
+<footer><div class="wrap" style="display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9Ii04IDIwIDU1MCAxMTIiIHdpZHRoPSIxNjUwIiBoZWlnaHQ9IjMzNiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJUb25pZ2h0bHkiPjx0aXRsZT5Ub25pZ2h0bHk8L3RpdGxlPjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0id3dtLWxpZ2ciIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIiBncmFkaWVudFVuaXRzPSJvYmplY3RCb3VuZGluZ0JveCI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjRkZDOTVDIi8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjRkY3QTQ1Ii8+PC9saW5lYXJHcmFkaWVudD48bWFzayBpZD0id3dtLWxpZ2siIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjAiIHk9IjAiIHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiPjxyZWN0IHdpZHRoPSIxMDI0IiBoZWlnaHQ9IjEwMjQiIGZpbGw9IiNmZmYiLz48Y2lyY2xlIGN4PSI1MTIiIGN5PSIzNjAiIHI9IjMwMCIgZmlsbD0iIzAwMCIvPjwvbWFzaz48L2RlZnM+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTI4IDYpIHNjYWxlKDAuMTQwMDApIj48Y2lyY2xlIGN4PSI1MTIiIGN5PSI1MDAiIHI9IjMwMCIgZmlsbD0iIzdCNUNGMCIgZmlsbC1vcGFjaXR5PSIwLjMiLz48cGF0aCBkPSJNMjQ3LjEgNjQwLjggQTMwMCAzMDAgMCAxIDEgMzUzLjAgNzU0LjQgUTMxNy4wIDgyMC40IDIxOC4wIDc5NC4wIFEyNTMuMSA3MzAuOCAyNDcuMSA2NDAuOFoiIGZpbGw9InVybCgjd3dtLWxpZ2cpIiBtYXNrPSJ1cmwoI3d3bS1saWdrKSIvPjwvZz48cGF0aCBkPSJNMTI4LjAgNDJWODZBMTQgMTQgMCAwIDAgMTQyLjAgMTAwIE0xMjAuMCA2MEgxNDMuMCBNMTYxLjAgODBBMjAgMjAgMCAxIDAgMjAxLjAgODBBMjAgMjAgMCAxIDAgMTYxLjAgODBaIE0yMjEuMCA2MFYxMDAgTTIyMS4wIDEwMFY3OEExOCAxOCAwIDAgMSAyNTcuMCA3OFYxMDAgTTI3OC4wIDYyVjEwMCBNMjk5LjAgODBBMjAgMjAgMCAxIDAgMzM5LjAgODBBMjAgMjAgMCAxIDAgMjk5LjAgODBaIE0zMzkuMCA2MFYxMDJBMTggMTggMCAwIDEgMzA3LjIgMTEzLjYgTTM2MC4wIDQwVjEwMCBNMzYwLjAgMTAwVjc4QTE4IDE4IDAgMCAxIDM5Ni4wIDc4VjEwMCBNNDI1LjAgNDJWODZBMTQgMTQgMCAwIDAgNDM5LjAgMTAwIE00MTcuMCA2MEg0NDAuMCBNNDYxLjAgNDBWODhBMTIgMTIgMCAwIDAgNDczLjAgMTAwIE00OTIuMCA2MFY4MkExOCAxOCAwIDAgMCA1MjguMCA4MiBNNTI4LjAgNjBWMTAyQTE4IDE4IDAgMCAxIDQ5Ni4yIDExMy42IiBmaWxsPSJub25lIiBzdHJva2U9IiMyMjFDMkIiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxjaXJjbGUgY3g9IjI3OC4wIiBjeT0iNDEiIHI9IjcuNSIgZmlsbD0iI0ZGOEE0QyIvPjwvc3ZnPgo=" alt="Tonightly" style="height:30px"><span>Brand v1 · 29 Nov 2026 · Files: brand/BRAND.md, brand/tokens.json, brand/logo/</span></div></footer>
+</body>
+</html>

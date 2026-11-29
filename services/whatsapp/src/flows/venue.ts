@@ -163,6 +163,7 @@ export async function requestBooking(ctx: FlowContext, input: BookingRequestInpu
     messagesToVenue: 1,
     unclearCount: 0,
     messageIds: [r.messageId],
+    asked: { [r.messageId]: input.slot.getTime() },
   };
   ctx.bookings.put(b);
   await ctx.tilly.bookingEvent({ type: 'request_sent', bookingId: b.bookingId, at: now });
@@ -198,7 +199,7 @@ export function deepLink(input: Pick<BookingRequestInput, 'venuePublicPhone' | '
  * `closing` is the one thank-you that ends a booking (confirmed, declined, closed): it may go
  * out even at the cap, so the venue always gets the booking code.
  */
-async function sendToVenue(ctx: FlowContext, b: BookingRequest, msg: OutboundMessage, purpose: string, closing = false): Promise<SendResult | null> {
+async function sendToVenue(ctx: FlowContext, b: BookingRequest, msg: OutboundMessage, purpose: string, closing = false, asks?: Date): Promise<SendResult | null> {
   if (!closing && b.messagesToVenue >= BOOKING_RULES.maxMessagesPerBooking) {
     await handOver(ctx, b, 'message cap per booking reached');
     return null;
@@ -207,6 +208,7 @@ async function sendToVenue(ctx: FlowContext, b: BookingRequest, msg: OutboundMes
   if (r.ok) {
     b.messagesToVenue++;
     b.messageIds.push(r.messageId);
+    if (asks) b.asked[r.messageId] = asks.getTime();
   }
   return r;
 }
@@ -227,7 +229,8 @@ function bookingCode(): string {
 async function confirm(ctx: FlowContext, b: BookingRequest): Promise<void> {
   const tz = ctx.cfg.timeZone;
   const now = ctx.clock.now();
-  if (b.state === 'counter_accepted' && b.counter) b.slot = b.counter;
+  const at = currentProposal(b);
+  if (at) b.slot = at;
   b.state = 'confirmed';
   b.code = bookingCode();
   b.lastActivityAt = now;
@@ -300,15 +303,20 @@ export async function handleVenueMessage(ctx: FlowContext, ev: Extract<InboundEv
     }
     b.venueRepliedAt = now;
     b.lastActivityAt = now;
-    if (payload.answer === 'yes' && b.state === 'counter_accepted') {
-      // Only a Yes on a message about the new time agrees to the new time. A Yes on the
-      // original request (for the first time) gets the new time restated instead.
-      const idx = ev.replyTo ? b.messageIds.indexOf(ev.replyTo) : -1;
-      if (b.counterFromIndex === undefined || idx < b.counterFromIndex) {
-        return askOnce(ctx, b, copy.venueTapToConfirm(b.partySize, formatDay(b.counter ?? b.slot, ctx.cfg.timeZone), formatTime(b.counter ?? b.slot, ctx.cfg.timeZone), b.guestFirstName));
+    if (payload.answer === 'yes') {
+      // A Yes agrees to the time on the message it answers. It confirms only if that is the
+      // time now on offer; otherwise the current time is restated (or, after the venue asked
+      // for another time, a human takes over).
+      const askedAt = ev.replyTo !== undefined ? b.asked[ev.replyTo] : undefined;
+      const onOffer = currentProposal(b);
+      if (askedAt !== undefined && onOffer !== undefined && askedAt === onOffer.getTime()) return confirm(ctx, b);
+      if (b.state === 'awaiting_time' || !onOffer) {
+        await handOver(ctx, b, 'venue tapped Yes on an older message after asking for another time');
+        await sendToVenue(ctx, b, { type: 'text', body: copy.venueHandedToHuman }, 'booking_handover');
+        return;
       }
+      return askOnce(ctx, b);
     }
-    if (payload.answer === 'yes') return confirm(ctx, b);
     if (payload.answer === 'no') return decline(ctx, b);
     b.state = 'awaiting_time';
     await sendToVenue(ctx, b, { type: 'text', body: copy.venueAskTime }, 'booking_ask_time');
@@ -350,16 +358,17 @@ export async function handleVenueMessage(ctx: FlowContext, ev: Extract<InboundEv
   b.lastActivityAt = now;
   const parsed = parseVenueReply(ev.content.text, b.state === 'counter_accepted' && b.counter ? b.counter : b.slot, ctx.cfg.timeZone, b.partySize);
   switch (parsed.kind) {
-    case 'yes': {
-      // Typed text never confirms on its own: the venue is shown the exact booking and asked
-      // to tap Yes. Only the tap confirms (a false "confirmed" would send guests to no table).
-      const at = b.state === 'counter_accepted' && b.counter ? b.counter : b.slot;
-      return askOnce(ctx, b, copy.venueTapToConfirm(b.partySize, formatDay(at, ctx.cfg.timeZone), formatTime(at, ctx.cfg.timeZone), b.guestFirstName));
-    }
+    case 'yes':
+      // Typed text never confirms on its own: the booking is restated and the venue taps Yes.
+      return askOnce(ctx, b);
     case 'no':
       return decline(ctx, b);
     case 'counter':
-      if (b.state === 'counter_accepted') return askOnce(ctx, b);
+      if (b.state === 'counter_accepted') {
+        await handOver(ctx, b, 'venue named a new time after the guest accepted its offer');
+        await sendToVenue(ctx, b, { type: 'text', body: copy.venueHandedToHuman }, 'booking_handover');
+        return;
+      }
       return counterOffer(ctx, b, parsed.time, parsed.confidence);
     case 'wait':
       return;
@@ -373,16 +382,29 @@ export async function handleVenueMessage(ctx: FlowContext, ev: Extract<InboundEv
   }
 }
 
-/** Ask the venue once to tap a clear answer; after that, a human takes over. */
-async function askOnce(ctx: FlowContext, b: BookingRequest, body: string = copy.venueConfirmUnclear): Promise<void> {
+/** The time we are currently asking the venue to agree to, if any. */
+function currentProposal(b: BookingRequest): Date | undefined {
+  if (b.state === 'counter_accepted') return b.counter;
+  if (b.state === 'sent' || b.state === 'followed_up' || b.state === 'awaiting_confirm') return b.slot;
+  return undefined;
+}
+
+/**
+ * Ask the venue once to tap a clear answer, always restating size, day, time and name, so a
+ * Yes on this message can only mean that exact booking. After that, a human takes over.
+ */
+async function askOnce(ctx: FlowContext, b: BookingRequest): Promise<void> {
   if (b.unclearCount >= 1) {
     await handOver(ctx, b, 'venue reply unclear twice');
     await sendToVenue(ctx, b, { type: 'text', body: copy.venueHandedToHuman }, 'booking_handover');
     return;
   }
   b.unclearCount++;
+  if (b.state === 'awaiting_time') b.state = 'awaiting_confirm';
+  const at = currentProposal(b) ?? b.slot;
   if (b.state !== 'counter_accepted') b.state = 'awaiting_confirm';
-  await sendToVenue(ctx, b, bookingButtonMessage(body, b.bookingId), 'booking_clarify');
+  const tz = ctx.cfg.timeZone;
+  await sendToVenue(ctx, b, bookingButtonMessage(copy.venueTapToConfirm(b.partySize, formatDay(at, tz), formatTime(at, tz), b.guestFirstName), b.bookingId), 'booking_clarify', false, at);
 }
 
 async function venueStop(ctx: FlowContext, venue: VenueRecord, reply: (body: string) => Promise<SendResult>): Promise<void> {
@@ -426,9 +448,8 @@ export async function decideCounter(ctx: FlowContext, byMemberRef: string, booki
     b.state = 'counter_accepted';
     b.lastActivityAt = now;
     b.unclearCount = 0;
-    b.counterFromIndex = b.messageIds.length; // a Yes must answer a message from here on
     await ctx.tilly.bookingEvent({ type: 'counter_accepted', bookingId, at: now, byMemberRef: b.organiserRef });
-    await sendToVenue(ctx, b, bookingButtonMessage(copy.venueCounterAccepted(formatTime(b.counter, tz), formatDay(b.counter, tz), b.partySize, b.guestFirstName), bookingId), 'booking_counter_accept');
+    await sendToVenue(ctx, b, bookingButtonMessage(copy.venueCounterAccepted(formatTime(b.counter, tz), formatDay(b.counter, tz), b.partySize, b.guestFirstName), bookingId), 'booking_counter_accept', false, b.counter);
     return 'accepted';
   }
   b.state = 'closed';
@@ -482,6 +503,8 @@ export async function bookingTick(ctx: FlowContext): Promise<void> {
             buttonPayloads: bookingButtons(b.bookingId),
           },
           'booking_followup',
+          false,
+          b.slot,
         );
         if (r?.ok) {
           b.state = 'followed_up';

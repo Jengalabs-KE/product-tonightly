@@ -15,7 +15,7 @@ The number is a **narrow business service**, not a chatbot. Since 15 Jan 2026 Me
 - Venue flows: opt-in record, booking request with Yes / No / Suggest another time, counter-offer parsing, timeouts, message cap, wa.me fallback.
 - Scope guard, cost meter (Kenya rates), privacy rules (hashed numbers, encrypted vault, consent log, retention sweep).
 - Typed clients with mocks for the Huddle engine, the Tilly agents service and the discovery queue.
-- 277 tests on recorded-style fixtures. A simulator that plays a whole Plan.
+- 281 tests on recorded-style fixtures. A simulator that plays a whole Plan.
 
 **Not done (needs the founder or other workstreams):**
 
@@ -114,7 +114,7 @@ every outbound message ─▶ Sender: STOP list → contact → shape → window
 - **Venues get nothing until they opt in** (venue claim flow, or a recorded yes by phone or email). Each opt-in is in the consent log with who recorded it and a pointer to the evidence.
 - **The organiser's tap comes first.** A booking request without a recent `approvedAt` (in the last 15 minutes) is refused. Accepting another time needs the organiser's tap on "Take it".
 - **Every message to a venue says it is from Tilly, Tonightly's AI booking assistant.**
-- **Only a tap on Yes confirms a booking.** Typed replies are read to spot a no, another time, a "let me check" or something for a human. A typed yes gets one message restating the booking (size, day, time, guest name) with Yes / No / Another time buttons. A second typed reply instead of a tap goes to a human. After a counter-offer is accepted, only a Yes on a message about the new time counts; a Yes on the original request gets the new time restated. Free text in English, Swahili and Sheng is too varied to trust for a confirmation.
+- **Only a tap on Yes confirms a booking.** Typed replies are read to spot a no, another time, a "let me check" or something for a human. A typed yes gets one message restating the booking (size, day, time, guest name) with Yes / No / Another time buttons. A second typed reply instead of a tap goes to a human. Every message with a Yes button records the exact time it asks about, and a Yes confirms only if that is the time now on offer; otherwise the booking is restated or handed to a human. Free text in English, Swahili and Sheng is too varied to trust for a confirmation.
 - **A counter-offer less than 2 hours away goes to a human**, and the hard stop follows the accepted new time.
 - **Timers:** follow-up after 20 minutes (30 outside peak), give up at 45 minutes, hard stop 2 hours before the booking. At most 6 messages to a venue per booking and 3 attempts per plan, then a human.
 - **Button ids** (`v1:vote:<plan>:<pitch>:in`) are checked: the person must be in the plan; only the venue a booking was sent to can answer it; only the organiser can accept a counter-offer.
@@ -192,7 +192,7 @@ These steps are for Nilay to do. Nothing here has been signed up for. Costs are 
 
 ## Tests
 
-`npm test` runs 277 tests, all offline:
+`npm test` runs 281 tests, all offline:
 
 - Receiver on the recorded fixtures (signature, retries, batches, statuses, wrong number, failing handler).
 - Sender (window, consent, STOP, limits, budget, retry, rate limits) and status tracking.

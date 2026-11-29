@@ -73,7 +73,6 @@ export const copy = {
     `${AI}: thanks. We'll check ${time} on ${day} with the guest and reply here shortly.`,
   venueTapToConfirm: (size: number, day: string, time: string, guest: string) =>
     `${AI}: thank you. To confirm, please tap Yes for this booking: table for ${size} on ${day} at ${time}, guest name ${guest}.`,
-  venueConfirmUnclear: `${AI}: sorry, I didn't catch that. Can you take the table? Please tap one reply below.`,
   venueHandedToHuman: `${AI}: thanks. A Tonightly team member will reply here shortly.`,
   venueCounterAccepted: (time: string, day: string, size: number, guest: string) =>
     `${AI}: the guest is happy with ${time} on ${day}. Please confirm the table for ${size} for ${guest}.`,

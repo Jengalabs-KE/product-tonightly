@@ -377,3 +377,34 @@ describe('fourth review round: stale Yes after a counter-offer', () => {
     expect(b.slot.toISOString()).toBe('2026-12-04T18:30:00.000Z');
   });
 });
+
+describe('fifth review round: a Yes agrees only to the time on the message it answers', () => {
+  beforeEach(async () => {
+    optIn();
+    await d.gw.requestBooking(booking());
+    await d.say(V, 'we can do 9:30pm');
+    await d.tapTemplate(W, 'v1:ctr:bk_1:accept', 'Take it');
+  });
+  it('"Another time" then Yes on the 9:30 message does not confirm 8pm', async () => {
+    const msg930 = d.graph.last(V)!.messageId;
+    await d.tap(V, 'v1:bk:bk_1:alt', 'Another time', msg930);
+    await d.tap(V, 'v1:bk:bk_1:yes', 'Yes', msg930);
+    const b = d.gw.ctx.bookings.get('bk_1')!;
+    expect(b.state).not.toBe('confirmed');
+    expect(b.slot.toISOString()).toBe(PLAN.slot.toISOString());
+  });
+  it('a new typed time after the acceptance goes to a human', async () => {
+    await d.say(V, 'actually 10pm');
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('needs_human');
+  });
+  it('every clarify message states the time it asks about', async () => {
+    await d.say(V, 'hmm');
+    expect(lastText(d, V)).toContain('at 9:30pm');
+    await d.tap(V, 'v1:bk:bk_1:yes', 'Yes');
+    expect(d.gw.ctx.bookings.get('bk_1')!.slot.toISOString()).toBe('2026-12-04T18:30:00.000Z');
+  });
+  it('a Yes with no reply context is restated, not confirmed', async () => {
+    await d.deliver(d.inbound.button(V, 'v1:bk:bk_1:yes', 'Yes', d.clock.now())); // no context.id
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('counter_accepted');
+  });
+});

@@ -10,7 +10,7 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 | D2 | Business plan, tiers, defensibility | Mac agent | main | `docs/business/` | Opus | Merged | afe6f04 |
 | D3 | Brand v1 (logo, tokens, voice, sheet) | Mac agent | main | `brand/` | Opus | Merged | 4d02513 |
 | D4 | UI prototype, every screen | Mac agent | main | `design/` | Opus | Merged | a574f96 |
-| D5 | Docs consistency review | Mac agent | main | `docs/` | Opus | Running | |
+| D5 | Docs consistency review (39 issues, all majors fixed) | Mac agent | main | `docs/` | Opus | Merged | 50400da |
 | D6 | Build plan | Mac agent | main | `plan/` | Fable | Running | |
 | D7 | Pitch deck (Slides artifact) | Mac agent | artifact L91odNWY84oMWnQMEBvEWw | | Opus | Running | |
 | B01 | Code skeleton + Nairobi places import | Server `tn-skeleton` | `oracle/tonightly-skeleton` | root, `apps/`, `packages/` (tokens, core), `supabase/`, `services/ingest/` | Opus | Running | |

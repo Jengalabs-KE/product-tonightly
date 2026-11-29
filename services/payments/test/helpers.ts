@@ -9,6 +9,7 @@ import { MockProvider } from "../src/mock-provider.js";
 import type { PaymentProvider } from "../src/provider.js";
 import { DEFAULT_RULE } from "../src/refund-policy.js";
 import { RefundService } from "../src/refunds.js";
+import { reconcileNightly } from "../src/reconcile.js";
 import type { PaymentRules } from "../src/rules.js";
 import { MemoryPaymentStore, TransactionRefVault } from "../src/store.js";
 
@@ -153,4 +154,8 @@ export async function paidDeposit(h: Harness, over: Partial<PrepareInput> = {}, 
   );
   if (res.httpStatus !== 200) throw new Error("callback refused");
   return { ...p, intent: h.store.getIntent(p.intent.id)! };
+}
+
+export function reconcile(h: Harness) {
+  return reconcileNightly({ payments: h.payments, refunds: h.refunds, store: h.store, vault: h.vault, clock: h.clock.now });
 }

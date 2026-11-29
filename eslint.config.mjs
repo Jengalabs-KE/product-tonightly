@@ -30,6 +30,12 @@ export default tseslint.config(
     },
   },
   {
+    // TODO(B10): the design-system kits use latest-value refs and React Native Animated values,
+    // which the new react-hooks/refs rule flags. Fix in the kits, then remove this override.
+    files: ["packages/ui-native/src/**", "packages/ui-web/src/**"],
+    rules: { "react-hooks/refs": "off" },
+  },
+  {
     files: ["**/*.cjs", "**/babel.config.js", "**/metro.config.js"],
     rules: { "@typescript-eslint/no-require-imports": "off" },
   },

@@ -1,4 +1,3 @@
-/* eslint-disable */
 // Brand marks and illustrations as SVG strings, ported from design/prototype/kit.js.
 // Flat shapes, brand colours, one gradient each (brand/BRAND.md, Illustration).
 // The same file is used by ui-web and ui-native (SvgXml); keep the two copies identical

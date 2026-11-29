@@ -2,7 +2,7 @@
 
 Tonightly's design system for the web (React + CSS variables). Built from `brand/tokens.json`, `brand/BRAND.md` and the clickable prototype in `design/prototype/`. Workstream B10.
 
-It stands alone for now (its own `package.json`, no workspace links) and reads `brand/tokens.json` directly. After merge train 1 it moves onto `packages/tokens`.
+It is in the pnpm workspace and reads `brand/tokens.json` directly. TODO: move onto `@tonightly/tokens` (the kit also needs its `extra.json` colours, so it is not a straight swap).
 
 ## Use it
 
@@ -41,13 +41,13 @@ Helpers: `formatCountdown`, `formatClock`, `avatarColor`, `contrast`, `passesAA`
 
 | Command | What it does |
 | --- | --- |
-| `npm test` | Contrast checks, snapshots (every story in light and dark), accessibility and behaviour tests, token drift check. |
-| `npm run tokens` | Regenerates `src/tokens/generated.ts` and `src/styles/tokens.css` after `brand/tokens.json` or `extra.json` changes. |
-| `npm run contrast` | Writes `CONTRAST.md` (every pair, both themes). |
-| `npm run gallery:serve` | Builds the gallery and serves it on http://127.0.0.1:5182. |
-| `npm run gallery:shots` | Screenshots of each story into `gallery/shots/` (uses the machine's Playwright). |
-| `npm run build` | Checks tokens, compiles to `dist/`, writes `dist/styles.css` and `dist/tokens.css`. |
-| `npm run typecheck` | TypeScript, no output. |
+| `pnpm test` | Contrast checks, snapshots (every story in light and dark), accessibility and behaviour tests, token drift check. |
+| `pnpm tokens` | Regenerates `src/tokens/generated.ts` and `src/styles/tokens.css` after `brand/tokens.json` or `extra.json` changes. |
+| `pnpm contrast` | Writes `CONTRAST.md` (every pair, both themes). |
+| `pnpm gallery:serve` | Builds the gallery and serves it on http://127.0.0.1:5182. |
+| `pnpm gallery:shots` | Screenshots of each story into `gallery/shots/` (uses the machine's Playwright). |
+| `pnpm build` | Checks tokens, compiles to `dist/`, writes `dist/styles.css` and `dist/tokens.css`. |
+| `pnpm typecheck` | TypeScript, no output. |
 
 ## Accessibility
 
@@ -85,5 +85,5 @@ Review rounds 2 to 4 (Opus) found nothing more in this kit; round 4 was clean.
 Next:
 
 - Founder's taste review of `gallery/shots/` (B10 done criterion).
-- After merge train 1: read colours from `packages/tokens`, fold `extra.json` into `brand/tokens.json`, add to the pnpm workspace.
+- TODO: read colours from `packages/tokens`, fold `extra.json` into `brand/tokens.json`.
 - Filled custom icons; real photo treatment for cards; motion for "It's on" (the moon rises) and stamp award.

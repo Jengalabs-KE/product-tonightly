@@ -2,7 +2,7 @@
 
 Tonightly's design system for React Native (iOS and Android through Expo). Built from `brand/tokens.json`, `brand/BRAND.md` and the clickable prototype in `design/prototype/`. Workstream B10.
 
-It stands alone for now (its own `package.json`, no workspace links) and reads `brand/tokens.json` directly. After merge train 1 it moves onto `packages/tokens`. It ships TypeScript source (`src/index.ts`); Metro and Expo compile it, so there is no build step.
+It is in the pnpm workspace and reads `brand/tokens.json` directly. TODO: move onto `@tonightly/tokens` (the kit also needs its `extra.json` colours, so it is not a straight swap). It ships TypeScript source (`src/index.ts`); Metro and Expo compile it, so there is no build step.
 
 ## Use it
 
@@ -43,17 +43,17 @@ export default function Root() {
 ## Gallery
 
 - **On a phone:** mount `<Gallery />` on a dev-only screen in the app (for example `app/(dev)/kit.tsx`). Every story shows in light and dark. Turn up the text size and VoiceOver or TalkBack there; that is the real check.
-- **In a browser:** `npm run gallery:serve` builds a react-native-web preview on http://127.0.0.1:5183. `npm run gallery:shots` writes one screenshot per story to `gallery/shots/`.
+- **In a browser:** `pnpm gallery:serve` builds a react-native-web preview on http://127.0.0.1:5183. `pnpm gallery:shots` writes one screenshot per story to `gallery/shots/`.
 
 ## Scripts
 
 | Command | What it does |
 | --- | --- |
-| `npm test` | Contrast checks, snapshots (every story in light and dark), accessibility and behaviour tests, token drift check. |
-| `npm run tokens` | Regenerates `src/tokens/generated.ts` after `brand/tokens.json` or `src/tokens/extra.json` changes. |
-| `npm run contrast` | Writes `CONTRAST.md`. |
-| `npm run gallery:serve` / `gallery:shots` | Browser preview on port 5183 / screenshots. |
-| `npm run typecheck` | TypeScript. |
+| `pnpm test` | Contrast checks, snapshots (every story in light and dark), accessibility and behaviour tests, token drift check. |
+| `pnpm tokens` | Regenerates `src/tokens/generated.ts` after `brand/tokens.json` or `src/tokens/extra.json` changes. |
+| `pnpm contrast` | Writes `CONTRAST.md`. |
+| `pnpm gallery:serve` / `gallery:shots` | Browser preview on port 5183 / screenshots. |
+| `pnpm typecheck` | TypeScript. |
 
 ## Accessibility
 
@@ -96,5 +96,5 @@ Next:
 
 - B12: mount `Gallery` on a dev screen; check on the iOS simulator and an Android emulator on the Mac (gestures, text size, VoiceOver, TalkBack).
 - Founder's taste review of `gallery/shots/`.
-- After merge train 1: read colours from `packages/tokens`, fold `extra.json` into `brand/tokens.json`, move the shared files into one package.
+- TODO: read colours from `packages/tokens`, fold `extra.json` into `brand/tokens.json`, move the shared files into one package.
 - Filled custom icons; real photo treatment; the "moon rises" motion for It's on and the stamp award.

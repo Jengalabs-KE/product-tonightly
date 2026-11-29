@@ -124,7 +124,7 @@ select is(pg_temp.rows('anon', format('select 1 from public.%I', name)), -1::big
 from rel where name not in (select name from anon_readable);
 
 -- Reads as a signed-in stranger: in every non-public table and view, Carol sees no row that is not
--- about her (the fixture fills plans, votes, needs, bookings, payments, audit rows and more).
+-- about Carol (the fixture fills plans, votes, needs, bookings, payments, audit rows and more).
 create temp table own_cols as
   select table_name, array_agg(column_name) as cols from private.user_columns() group by table_name;
 insert into own_cols values ('users', array['id']) on conflict do nothing;

@@ -130,7 +130,8 @@ create table public.plan_availability (
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
   primary key (plan_id, user_id),
-  foreign key (plan_id, user_id) references public.plan_members (plan_id, user_id) on delete cascade
+  foreign key (plan_id, user_id) references public.plan_members (plan_id, user_id) on delete cascade,
+  foreign key (user_id) references public.users (id) on delete cascade    -- for the personal data map
 );
 
 -- Sensitive (S). Owner only. Start points are rounded to about 500 m on write.
@@ -145,7 +146,8 @@ create table public.plan_private_needs (
   created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now(),
   primary key (plan_id, user_id),
-  foreign key (plan_id, user_id) references public.plan_members (plan_id, user_id) on delete cascade
+  foreign key (plan_id, user_id) references public.plan_members (plan_id, user_id) on delete cascade,
+  foreign key (user_id) references public.users (id) on delete cascade    -- for the personal data map
 );
 
 create or replace function private.round_start_point() returns trigger

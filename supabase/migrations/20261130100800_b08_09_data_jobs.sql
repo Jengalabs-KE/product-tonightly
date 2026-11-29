@@ -389,7 +389,25 @@ language sql stable set search_path = '' as $$
     ('user_approvals', 'user_id', true),
     ('payment_intents', 'payer_id', true),
     ('venue_claims', 'user_id', true),
-    ('agent_actions', 'on_behalf_of', true)) v(t, c, k)
+    ('agent_actions', 'on_behalf_of', true),
+    -- Staff IDs on decisions, kept for accountability.
+    ('audit_log', 'actor', true),
+    ('moderation_actions', 'staff_id', true),
+    ('reports', 'decided_by', true),
+    ('verification_queue', 'assigned_to', true),
+    ('verification_queue', 'decided_by', true),
+    ('takedown_requests', 'decided_by', true),
+    ('venue_changes', 'checked_by', true),
+    ('spot_checks', 'checked_by', true),
+    ('merges', 'by_staff', true),
+    ('agent_pauses', 'set_by', true),
+    ('staff_roles', 'granted_by', true),
+    ('purge_runs', 'requested_by', true)) v(t, c, k)
+  union all
+  -- Who changed a row, in every history table.
+  select c.relname::text, 'changed_by', true
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relkind = 'r' and c.relname like '%\_history'
 $$;
 
 -- Data export: one JSON document with everything held about the user.

@@ -1,0 +1,8 @@
+{
+ "id": "sub-004",
+ "kind": "event",
+ "consent": false,
+ "fields": {
+  "title": "Should not appear"
+ }
+}

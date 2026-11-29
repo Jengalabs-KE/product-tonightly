@@ -1,0 +1,482 @@
+"""Calendar feeds: iCal (.ics) and RSS/Atom, from venues, organisers and Luma.
+
+Facts only: title, times, place, coordinates, link, status. The description is
+read once to spot price, age limit and scam signals, then thrown away; it is
+never stored (it often names private people).
+"""
+
+from __future__ import annotations
+
+import re
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta, timezone
+from email.utils import parsedate_to_datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from .. import privacy
+from ..models import ItemKind, RawItem, SourceType, stable_id
+from .base import BaseAdapter
+
+# ---------------------------------------------------------------- iCal parsing
+
+WINDOWS_TZ = {
+    "E. Africa Standard Time": "Africa/Nairobi",
+    "South Africa Standard Time": "Africa/Johannesburg",
+    "W. Central Africa Standard Time": "Africa/Lagos",
+    "GMT Standard Time": "Europe/London",
+    "UTC": "UTC",
+}
+
+
+@dataclass
+class Prop:
+    value: str
+    params: dict[str, str] = field(default_factory=dict)
+
+
+Component = dict[str, list[Prop]]
+
+
+def unfold(text: str) -> list[str]:
+    lines: list[str] = []
+    for raw in re.split(r"\r\n|\n|\r", text):
+        if raw[:1] in (" ", "\t") and lines:
+            lines[-1] += raw[1:]
+        else:
+            lines.append(raw)
+    return [ln for ln in lines if ln.strip()]
+
+
+def parse_line(line: str) -> tuple[str, dict[str, str], str]:
+    in_quote = False
+    split_at = -1
+    for i, ch in enumerate(line):
+        if ch == '"':
+            in_quote = not in_quote
+        elif ch == ":" and not in_quote:
+            split_at = i
+            break
+    if split_at < 0:
+        return line.upper(), {}, ""
+    head, value = line[:split_at], line[split_at + 1 :]
+    parts = re.findall(r'(?:[^;"]|"[^"]*")+', head)
+    name = parts[0].upper() if parts else ""
+    params = {}
+    for p in parts[1:]:
+        if "=" in p:
+            k, v = p.split("=", 1)
+            params[k.upper()] = v.strip('"')
+    return name, params, value
+
+
+def unescape(value: str) -> str:
+    out, i = [], 0
+    while i < len(value):
+        ch = value[i]
+        if ch == "\\" and i + 1 < len(value):
+            nxt = value[i + 1]
+            out.append("\n" if nxt in "nN" else nxt)
+            i += 2
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def parse_ics(text: str) -> tuple[Component, list[Component]]:
+    """Return (calendar properties, list of VEVENT components)."""
+    calendar: Component = {}
+    events: list[Component] = []
+    stack: list[tuple[str, Component]] = []
+    for line in unfold(text):
+        name, params, value = parse_line(line)
+        if name == "BEGIN":
+            stack.append((value.upper(), {}))
+            continue
+        if name == "END":
+            if not stack:
+                continue
+            kind, comp = stack.pop()
+            if kind == "VEVENT":
+                events.append(comp)
+            elif kind == "VCALENDAR":
+                calendar = comp
+            continue
+        if stack:
+            stack[-1][1].setdefault(name, []).append(Prop(value, params))
+    return calendar, events
+
+
+def first(comp: Component, name: str) -> Prop | None:
+    props = comp.get(name)
+    return props[0] if props else None
+
+
+def tz_for(tzid: str | None, default: ZoneInfo) -> ZoneInfo:
+    if not tzid:
+        return default
+    tzid = WINDOWS_TZ.get(tzid, tzid)
+    try:
+        return ZoneInfo(tzid)
+    except (ZoneInfoNotFoundError, ValueError):
+        return default
+
+
+def parse_dt(prop: Prop | None, default_tz: ZoneInfo) -> tuple[datetime | None, bool]:
+    """(datetime, all_day). All-day dates become midnight in the city time zone."""
+    if prop is None or not prop.value:
+        return None, False
+    v = prop.value.strip()
+    try:
+        if prop.params.get("VALUE") == "DATE" or re.fullmatch(r"\d{8}", v):
+            d = datetime.strptime(v[:8], "%Y%m%d").date()
+            return datetime.combine(d, time(0), tzinfo=default_tz), True
+        if v.endswith("Z"):
+            return datetime.strptime(v, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc), False
+        naive = datetime.strptime(v[:15], "%Y%m%dT%H%M%S")
+        return naive.replace(tzinfo=tz_for(prop.params.get("TZID"), default_tz)), False
+    except ValueError:
+        return None, False
+
+
+WEEKDAYS = {"MO": 0, "TU": 1, "WE": 2, "TH": 3, "FR": 4, "SA": 5, "SU": 6}
+
+
+def expand_rrule(
+    start: datetime, rule: str, window_start: datetime, window_end: datetime, limit: int = 30
+) -> list[datetime]:
+    """Dated instances of a simple RRULE (DAILY, WEEKLY with BYDAY, MONTHLY) inside a window."""
+    parts = dict(p.split("=", 1) for p in rule.split(";") if "=" in p)
+    freq = parts.get("FREQ", "").upper()
+    interval = max(1, int(parts.get("INTERVAL", "1") or 1))
+    count = int(parts["COUNT"]) if "COUNT" in parts else None
+    until = None
+    if "UNTIL" in parts:
+        until, _ = parse_dt(Prop(parts["UNTIL"]), start.tzinfo)  # type: ignore[arg-type]
+    byday = [WEEKDAYS[d[-2:]] for d in parts.get("BYDAY", "").split(",") if d[-2:] in WEEKDAYS]
+    out: list[datetime] = []
+    n = 0
+    cur = start
+    steps = 0
+    while steps < 2000:
+        steps += 1
+        candidates = [cur]
+        if freq == "WEEKLY" and byday:
+            week_start = cur - timedelta(days=cur.weekday())
+            candidates = sorted(week_start + timedelta(days=d) for d in byday)
+            candidates = [c for c in candidates if c >= start]
+        for c in candidates:
+            if until and c > until:
+                return out
+            n += 1
+            if count is not None and n > count:
+                return out
+            if window_start <= c <= window_end:
+                out.append(c)
+                if len(out) >= limit:
+                    return out
+        if cur > window_end:
+            return out
+        if freq == "DAILY":
+            cur += timedelta(days=interval)
+        elif freq == "WEEKLY":
+            cur += timedelta(weeks=interval)
+        elif freq == "MONTHLY":
+            m = cur.month - 1 + interval
+            y = cur.year + m // 12
+            try:
+                cur = cur.replace(year=y, month=m % 12 + 1)
+            except ValueError:
+                return out  # e.g. the 31st in a short month; keep it simple
+        else:
+            return out
+    return out
+
+
+# ---------------------------------------------------------------- helpers
+
+URL_RE = re.compile(r"https?://[^\s<>\"')\]]+")
+MEETING_RE = re.compile(r"zoom\.us|meet\.google|teams\.microsoft|webex|online|virtual|livestream", re.I)
+
+
+def split_location(location: str | None) -> tuple[str | None, str | None, bool, bool]:
+    """(venue name, address, online, hidden). Luma hides the address until you register."""
+    if not location:
+        return None, None, False, True
+    loc = location.strip()
+    if MEETING_RE.search(loc):
+        return None, None, True, False
+    if URL_RE.fullmatch(loc):
+        return None, None, False, True
+    venue = loc.split(",")[0].strip()
+    return venue or None, loc, False, False
+
+
+def short_text(text: str | None, limit: int = 1500) -> str:
+    """Description used only for detection (price, age, flags). Never stored; contacts removed."""
+    return privacy.scrub((text or "")[:limit]) or ""
+
+
+# ---------------------------------------------------------------- adapters
+
+
+class FeedAdapter(BaseAdapter):
+    """Generic iCal or RSS/Atom feed. Options: `urls` (list) and optional `horizon_days`."""
+
+    name = "ical"
+    default_licence = "public-calendar-facts"
+
+    def feed_urls(self) -> list[str]:
+        urls = self.opt.get("urls") or ([self.opt["url"]] if self.opt.get("url") else [])
+        return list(urls)
+
+    def fetch(self) -> list[RawItem]:
+        items: list[RawItem] = []
+        for url in self.feed_urls():
+            try:
+                resp = self.ctx.fetcher.get(url)
+            except Exception as e:  # noqa: BLE001 (one bad feed must not stop the others)
+                self.errors.append(f"{self.source.id}: {e}")
+                continue
+            body = resp.text.lstrip("﻿ \r\n\t")
+            if body.startswith("BEGIN:VCALENDAR"):
+                items.extend(self.from_ics(url, body))
+            elif body.startswith("<") and re.search(r"<(rss|feed|rdf:RDF)\b", body[:2000]):
+                items.extend(self.from_rss(url, body))
+            else:
+                self.errors.append(f"{self.source.id}: {url} is neither iCal nor RSS/Atom")
+        return items
+
+    # -- iCal
+    def from_ics(self, url: str, text: str) -> list[RawItem]:
+        tz = self.ctx.city.tz
+        now = self.ctx.now
+        horizon = now + timedelta(days=int(self.opt.get("horizon_days", 60)))
+        _, vevents = parse_ics(text)
+        overrides: set[tuple[str, datetime]] = set()
+        for ev in vevents:
+            rid, _ = parse_dt(first(ev, "RECURRENCE-ID"), tz)
+            uid = first(ev, "UID")
+            if rid and uid:
+                overrides.add((uid.value, rid))
+        items: list[RawItem] = []
+        for ev in vevents:
+            start, all_day = parse_dt(first(ev, "DTSTART"), tz)
+            end, _ = parse_dt(first(ev, "DTEND"), tz)
+            if start is None:
+                continue
+            duration = (end - start) if end else None
+            uid_prop = first(ev, "UID")
+            uid = uid_prop.value if uid_prop else None
+            rrule = first(ev, "RRULE")
+            if rrule and not first(ev, "RECURRENCE-ID"):
+                exdates = set()
+                for p in ev.get("EXDATE", []):
+                    for v in p.value.split(","):
+                        d, _ = parse_dt(Prop(v, p.params), tz)
+                        if d:
+                            exdates.add(d)
+                starts = [
+                    s
+                    for s in expand_rrule(start, rrule.value, now - (duration or timedelta(hours=3)), horizon)
+                    if s not in exdates and (uid, s) not in overrides
+                ]
+                series = uid
+            else:
+                starts, series = [start], None
+            for s in starts:
+                e = s + duration if duration else None
+                if (e or s) < now or s > horizon:
+                    continue
+                items.append(self._ics_item(url, ev, uid, s, e, all_day, series))
+        return items
+
+    def ticket_url(self, ev: Component, description: str) -> str | None:
+        p = first(ev, "URL")
+        if p and p.value.startswith("http"):
+            return p.value.strip()
+        return None
+
+    def _ics_item(self, url, ev, uid, start, end, all_day, series) -> RawItem:
+        summary = unescape(first(ev, "SUMMARY").value) if first(ev, "SUMMARY") else ""
+        description = unescape(first(ev, "DESCRIPTION").value) if first(ev, "DESCRIPTION") else ""
+        location = unescape(first(ev, "LOCATION").value) if first(ev, "LOCATION") else None
+        venue, address, online, hidden = split_location(location)
+        lat = lng = None
+        geo = first(ev, "GEO")
+        if geo and ";" in geo.value:
+            try:
+                lat, lng = (float(x) for x in geo.value.split(";", 1))
+            except ValueError:
+                lat = lng = None
+        org = first(ev, "ORGANIZER")
+        organiser = org.params.get("CN") if org else None
+        status_prop = first(ev, "STATUS")
+        status = (status_prop.value.upper() if status_prop else "") or None
+        cats = []
+        for p in ev.get("CATEGORIES", []):
+            cats.extend(c.strip() for c in unescape(p.value).split(",") if c.strip())
+        fields = {
+            "title": summary,
+            "start": start,
+            "end": end,
+            "all_day": all_day,
+            "venue_name": venue,
+            "address": address,
+            "lat": lat,
+            "lng": lng,
+            "ticket_url": self.ticket_url(ev, description),
+            "organiser": organiser,
+            "ical_status": status,
+            "online": online,
+            "location_hidden": hidden,
+            "source_categories": cats,
+            "series_id": series,
+            "_text": short_text(description),
+        }
+        evidence = {
+            "title": "ics:SUMMARY",
+            "start": "ics:DTSTART",
+            "end": "ics:DTEND",
+            "venue_name": "ics:LOCATION",
+            "address": "ics:LOCATION",
+            "lat": "ics:GEO",
+            "ticket_url": "ics:URL" if first(ev, "URL") else "ics:DESCRIPTION link",
+            "organiser": "ics:ORGANIZER CN",
+        }
+        ext = f"{uid}#{start.isoformat()}" if series else uid
+        return RawItem(
+            source=self.source.id,
+            source_type=self.source.source_type,
+            url=url,
+            licence=self.source.licence or self.default_licence,
+            fetched_at=self.ctx.now,
+            kind=ItemKind.EVENT,
+            fields=fields,
+            evidence=evidence,
+            flags=_text_flags(summary, description),
+            external_id=ext or stable_id("ics", url, summary, start),
+        )
+
+    # -- RSS / Atom
+    def from_rss(self, url: str, text: str) -> list[RawItem]:
+        if "<!ENTITY" in text or "<!DOCTYPE" in text[:500]:
+            self.errors.append(f"{self.source.id}: {url} declares XML entities; skipped for safety")
+            return []
+        try:
+            root = ET.fromstring(text)
+        except ET.ParseError as e:
+            self.errors.append(f"{self.source.id}: {url} is not valid XML ({e})")
+            return []
+        tz = self.ctx.city.tz
+        ns_ev = "{http://purl.org/rss/1.0/modules/event/}"
+        atom = "{http://www.w3.org/2005/Atom}"
+        entries = root.findall(".//item") or root.findall(f".//{atom}entry")
+        items = []
+        for it in entries:
+            def t(tag: str) -> str:
+                el = it.find(tag)
+                return (el.text or "").strip() if el is not None and el.text else ""
+
+            title = t("title") or t(f"{atom}title")
+            link = t("link")
+            if not link:
+                el = it.find(f"{atom}link")
+                link = el.get("href", "") if el is not None else ""
+            guid = t("guid") or t(f"{atom}id") or link
+            description = t("description") or t(f"{atom}summary") or t(f"{atom}content")
+            start = _parse_any_date(t(f"{ns_ev}startdate"), tz)
+            end = _parse_any_date(t(f"{ns_ev}enddate"), tz)
+            location = t(f"{ns_ev}location")
+            venue, address, online, hidden = split_location(location) if location else (None, None, False, True)
+            published = _parse_any_date(t("pubDate") or t(f"{atom}published") or t(f"{atom}updated"), tz)
+            if start is not None and (end or start) < self.ctx.now:
+                continue
+            items.append(
+                RawItem(
+                    source=self.source.id,
+                    source_type=self.source.source_type,
+                    url=url,
+                    licence=self.source.licence or self.default_licence,
+                    fetched_at=self.ctx.now,
+                    kind=ItemKind.EVENT,
+                    fields={
+                        "title": re.sub(r"<[^>]+>", "", title),
+                        "start": start,
+                        "end": end,
+                        "venue_name": venue,
+                        "address": address,
+                        "online": online,
+                        "location_hidden": hidden,
+                        "ticket_url": link or None,
+                        "organiser": t(f"{ns_ev}organizer") or None,
+                        "published": published,
+                        "source_categories": [c.text.strip() for c in it.findall("category") if c.text],
+                        "_text": short_text(re.sub(r"<[^>]+>", " ", description)),
+                    },
+                    evidence={"title": "rss:title", "start": "rss:ev:startdate", "ticket_url": "rss:link"},
+                    flags=_text_flags(title, description) | ({"date_missing"} if start is None else set()),
+                    external_id=guid or stable_id("rss", url, title),
+                )
+            )
+        return items
+
+
+class LumaAdapter(FeedAdapter):
+    """Luma city and calendar iCal feeds (public). The event page link sits in the description."""
+
+    name = "luma"
+    default_licence = "public-ical-facts"
+    LINK_RE = re.compile(r"Get up-to-date information at:\s*(https://(?:luma\.com|lu\.ma)/\S+)")
+
+    def ticket_url(self, ev: Component, description: str) -> str | None:
+        m = self.LINK_RE.search(description)
+        if m:
+            return m.group(1).rstrip(".,)")
+        return super().ticket_url(ev, description)
+
+
+def _parse_any_date(value: str, tz: ZoneInfo) -> datetime | None:
+    if not value:
+        return None
+    try:
+        d = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return d if d.tzinfo else d.replace(tzinfo=tz)
+    except ValueError:
+        pass
+    try:
+        return parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        pass
+    try:
+        return datetime.combine(date.fromisoformat(value[:10]), time(0), tzinfo=tz)
+    except ValueError:
+        return None
+
+
+PRIVATE_PARTY = re.compile(r"private party|house party|invite[- ]only|dm for (?:location|address)|location (?:sent|shared) (?:on|after)", re.I)
+CHILDREN = re.compile(r"\b(kids|children|child|toddlers?|teens?|under[- ]1[0-8]s?)\b", re.I)
+ADULT = re.compile(r"\b18\+|\b21\+|adults? only|over 18|strictly 18", re.I)
+
+
+def _text_flags(title: str, description: str) -> set[str]:
+    """Signals for the always-human rules. Read from text that is then discarded."""
+    text = f"{title}\n{description}"
+    flags = set()
+    if privacy.asks_personal_mpesa(text):
+        flags.add("personal_mpesa")
+    if PRIVATE_PARTY.search(text):
+        flags.add("looks_private")
+    if CHILDREN.search(text):
+        flags.add("aimed_at_children")
+    if ADULT.search(text):
+        flags.add("adult")
+    return flags
+
+
+def text_flags(title: str, description: str) -> set[str]:
+    return _text_flags(title, description)
+
+
+__all__ = ["FeedAdapter", "LumaAdapter", "parse_ics", "expand_rrule", "text_flags", "SourceType"]

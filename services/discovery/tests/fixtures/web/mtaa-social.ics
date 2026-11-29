@@ -1,0 +1,23 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Mtaa Social//Events (fixture)//EN
+BEGIN:VEVENT
+UID:mtaa-2026-12-05@mtaasocial.example
+DTSTART;TZID=Africa/Nairobi:20261205T200000
+DTEND;TZID=Africa/Nairobi:20261206T000000
+SUMMARY:Amapiano Rooftop Party!
+LOCATION:Mtaa Social Rooftop\, Waiyaki Way\, Westlands
+GEO:-1.26505;36.80448
+URL:https://tickets.example-ke.test/e/amapiano-rooftop
+DESCRIPTION:18+ only. Early bird KES 1500.
+END:VEVENT
+BEGIN:VEVENT
+UID:mtaa-2026-12-12@mtaasocial.example
+DTSTART;TZID=Africa/Nairobi:20261212T200000
+DTEND;TZID=Africa/Nairobi:20261213T010000
+SUMMARY:Throwback Saturday
+LOCATION:Mtaa Social Rooftop\, Waiyaki Way\, Westlands
+STATUS:CANCELLED
+URL:https://mtaasocial.example/events/throwback
+END:VEVENT
+END:VCALENDAR

@@ -1,0 +1,102 @@
+# FIXTURE copy of config/cities/nairobi.toml: same sources, offline URLs and paths.
+# Paths are relative to services/discovery/. Nothing here needs a key or an account.
+
+[city]
+id = "nairobi"
+name = "Nairobi"
+country = "KE"
+timezone = "Africa/Nairobi"
+currency = "KES"
+bbox = [-1.45, 36.65, -1.16, 37.10]   # south, west, north, east (same box as B01)
+# Vendor review text: founder's call (docs/product/08). Recommended off at public launch.
+vendor_review_text = false
+areas = [
+  "Westlands", "Kilimani", "Lavington", "Karen", "Upper Hill", "CBD", "Kileleshwa", "Parklands",
+  "Gigiri", "Runda", "Riverside", "Hurlingham", "Langata", "South B", "South C", "Kasarani",
+  "Ruaka", "Rosslyn", "Muthaiga", "Spring Valley", "Loresho", "Ngong Road", "Industrial Area",
+]
+
+[rules]
+publish_at = 0.90
+queue_at = 0.60
+hold_days = 7
+spot_check_share = 0.05
+new_source_checks = 20
+paid_business_threshold = 10000.0
+partnership_words = [
+  "ministry of", "government of kenya", "county government", "state department", "united nations",
+  "world bank", "in partnership with", "official partner", "presidential", "safaricom", "kcb", "equity bank",
+]
+
+# Each source: id, adapter, source_type (sets starting reliability), licence class,
+# risk tier, and onboarded (true once a person has checked its first 20 items).
+
+[[sources]]
+id = "luma:nairobi"
+adapter = "luma"
+source_type = "ticketing"
+licence = "public-ical-facts"
+risk_tier = "low"
+onboarded = false
+# Public "What's Happening in Nairobi" city feed, linked from luma.com/nairobi.
+url = "https://api.lu.ma/ics/get?entity=discover&id=discplace-YSx1DPerjjIyq7M"
+horizon_days = 60
+
+[[sources]]
+id = "ical:venues"
+adapter = "ical"
+source_type = "calendar_feed"
+licence = "public-calendar-facts"
+risk_tier = "low"
+onboarded = false
+# Venue and organiser .ics feeds. Add public feed URLs here as ops finds them.
+urls = ["https://mtaasocial.example/events.ics"]
+
+[[sources]]
+id = "rss:organisers"
+adapter = "rss"
+source_type = "calendar_feed"
+licence = "public-feed-facts"
+risk_tier = "low"
+onboarded = false
+urls = ["https://comedy.example/feed.rss"]
+
+[[sources]]
+id = "jsonld:seeds"
+adapter = "jsonld"
+source_type = "structured_markup"
+licence = "public-page-facts"
+risk_tier = "low-medium"
+onboarded = false
+seeds_file = "seeds/nairobi-jsonld.txt"
+
+[[sources]]
+id = "vendor:apify"
+adapter = "vendor"
+source_type = "vendor"
+licence = "vendor-google-maps"
+risk_tier = "high (founder's risk)"
+onboarded = false
+format = "apify-google-maps"
+vendor = "apify"
+# No vendor key yet: put an Apify Google Maps Scraper JSON export here.
+file = "vendor/apify-nairobi.json"
+
+[[sources]]
+id = "poster:inbox"
+adapter = "poster"
+source_type = "poster"
+licence = "submitted-with-consent"
+risk_tier = "low"
+onboarded = false
+dir = "inbox/posters"
+second_pass_below = 0.8
+
+[[sources]]
+id = "submissions:form"
+adapter = "submissions"
+source_type = "user_submission"   # each payload's role sets its real type
+licence = "submitted-with-consent"
+risk_tier = "low"
+onboarded = false
+dir = "inbox/submissions"

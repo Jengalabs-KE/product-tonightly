@@ -1,0 +1,15 @@
+{
+ "id": "sub-005",
+ "kind": "venue_change",
+ "consent": true,
+ "received_at": "2026-12-02T08:00:00+03:00",
+ "submitted_by": {
+  "role": "user"
+ },
+ "fields": {
+  "name": "Ngoma Lounge",
+  "change_type": "permanent_closure",
+  "lat": -1.285,
+  "lng": 36.822
+ }
+}

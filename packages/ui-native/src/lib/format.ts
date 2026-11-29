@@ -44,9 +44,33 @@ export function initialOf(name: string): string {
 /** Avatar colours. White initials pass AA on each (checked in the contrast test). */
 export const AVATAR_COLORS = ["#5B2EDB", "#C8245F", "#0E7A50", "#B2490F", "#4A2A90", "#A35400", "#2A2140"] as const;
 
+function hash(name: string): number {
+  let h = 0x811c9dc5;
+  for (const ch of name) {
+    h ^= ch.codePointAt(0)!;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d) >>> 0;
+  h ^= h >>> 12;
+  return h >>> 0;
+}
+
 /** The same name always gets the same colour. */
 export function avatarColor(name: string): string {
-  let h = 0;
-  for (const ch of name) h = (h * 31 + ch.codePointAt(0)!) >>> 0;
-  return AVATAR_COLORS[h % AVATAR_COLORS.length]!;
+  return AVATAR_COLORS[hash(name) % AVATAR_COLORS.length]!;
+}
+
+/** Colours for faces shown side by side: each keeps its own colour unless it matches its neighbour, then steps on. */
+export function stackColors(people: Array<{ name: string; color?: string }>): string[] {
+  const out: string[] = [];
+  for (const p of people) {
+    let c = p.color ?? avatarColor(p.name);
+    if (!p.color && out.length && out[out.length - 1] === c) {
+      const i = AVATAR_COLORS.indexOf(c as (typeof AVATAR_COLORS)[number]);
+      c = AVATAR_COLORS[(i + 1) % AVATAR_COLORS.length]!;
+    }
+    out.push(c);
+  }
+  return out;
 }

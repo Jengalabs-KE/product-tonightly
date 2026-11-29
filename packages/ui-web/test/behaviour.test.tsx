@@ -116,3 +116,13 @@ describe("components", () => {
     expect(root.getAttribute("data-theme")).toBe("dark");
   });
 });
+
+describe("avatar stack colours", async () => {
+  const { stackColors } = await import("../src/lib/format");
+  it("neighbours never share a colour unless set by hand", () => {
+    const names = ["Amani", "Wanjiru", "Kamau", "Brian", "Achieng", "Zara", "Dev", "Halima", "Otieno"].map((name) => ({ name }));
+    const c = stackColors(names);
+    for (let i = 1; i < c.length; i++) expect(c[i]).not.toBe(c[i - 1]);
+    expect(stackColors([{ name: "A", color: "#000000" }, { name: "B", color: "#000000" }])).toEqual(["#000000", "#000000"]);
+  });
+});

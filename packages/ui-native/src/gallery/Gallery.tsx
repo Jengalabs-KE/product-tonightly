@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { ThemeProvider, useTheme, type FontMap } from "../theme";
 import { Text } from "../components/Text";
@@ -10,6 +11,11 @@ function Frame({ story }: { story: Story }) {
       {story.render()}
     </View>
   );
+}
+
+function Body({ scroll, children }: { scroll: boolean; children: ReactNode }) {
+  const style = { padding: 16, gap: 28, backgroundColor: "#FAF7F2" } as const;
+  return scroll ? <ScrollView contentContainerStyle={style}>{children}</ScrollView> : <View style={style}>{children}</View>;
 }
 
 /** One story in a theme. Used by the gallery and the snapshot tests. */
@@ -25,11 +31,11 @@ export function StoryFrame({ story, theme, fonts }: { story: Story; theme: "ligh
  * Every story, light and dark side by side. Mount it on a dev-only screen in the app
  * (for example app/(dev)/kit.tsx) to check the kit on a real phone.
  */
-export function Gallery({ only, fonts }: { only?: string; fonts?: FontMap | "system" }) {
+export function Gallery({ only, fonts, scroll = true }: { only?: string; fonts?: FontMap | "system"; scroll?: boolean }) {
   const list = only ? stories.filter((s) => s.id === only) : stories;
   return (
     <ThemeProvider theme="light" fonts={fonts}>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 28, backgroundColor: "#FAF7F2" }}>
+      <Body scroll={scroll}>
         <View style={{ gap: 6 }}>
           <Text variant="title-1">Tonightly native kit</Text>
           <Text variant="body" color="text-2">Every component in light and dark. Turn up the phone's text size and VoiceOver or TalkBack to check them.</Text>
@@ -45,7 +51,7 @@ export function Gallery({ only, fonts }: { only?: string; fonts?: FontMap | "sys
             </View>
           </View>
         ))}
-      </ScrollView>
+      </Body>
     </ThemeProvider>
   );
 }

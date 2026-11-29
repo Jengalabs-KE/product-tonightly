@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import { fontFor, useTheme } from "../theme";
-import { avatarColor, initialOf } from "../lib/format";
+import { avatarColor, initialOf, stackColors } from "../lib/format";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
 
@@ -32,6 +32,7 @@ export function AvatarStack({ people, size = 28, max = 5, label, ringColor }: { 
   const c = theme.colors;
   const ring = ringColor ?? c.surface;
   const shown = people.slice(0, max);
+  const colors = stackColors(shown);
   const more = people.length - shown.length;
   const names = people.map((p) => p.name);
   const spoken = label ?? (names.length <= 3 ? names.join(", ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`);
@@ -39,7 +40,7 @@ export function AvatarStack({ people, size = 28, max = 5, label, ringColor }: { 
     <View role="img" aria-label={spoken} style={{ flexDirection: "row" }}>
       {shown.map((p, i) => (
         <View key={p.name} style={{ marginLeft: i ? -9 : 0 }}>
-          <Avatar name={p.name} color={p.color} size={size} dim={p.away} decorative ringColor={ring} />
+          <Avatar name={p.name} color={colors[i]} size={size} dim={p.away} decorative ringColor={ring} />
         </View>
       ))}
       {more > 0 ? (

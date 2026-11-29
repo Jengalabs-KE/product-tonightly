@@ -6,7 +6,7 @@ export { ThemeProvider, useThemeName, useThemeColors, type ThemeProviderProps } 
 export { contrast, passesAA, composite, luminance, AA, type Level } from "./a11y/contrast";
 export { pairs, type Pair } from "./a11y/pairs";
 export { checkPairs, type PairResult } from "./a11y/check";
-export { formatCountdown, spokenCountdown, formatClock, initialOf, avatarColor, AVATAR_COLORS } from "./lib/format";
+export { formatCountdown, spokenCountdown, formatClock, initialOf, avatarColor, stackColors, AVATAR_COLORS } from "./lib/format";
 export { EMPTY_COPY, ERROR_COPY, type EmptyKind, type ErrorKind } from "./lib/copy";
 export { ART_KINDS, type ArtKind } from "./art/svg";
 export { CUSTOM_ICONS, type CustomIconName } from "./icons/custom";

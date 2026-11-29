@@ -11,7 +11,13 @@ type Weight = 400 | 500 | 600 | 700 | 800;
  * The default matches @expo-google-fonts/bricolage-grotesque and @expo-google-fonts/plus-jakarta-sans,
  * which the mobile app loads. Pass fonts="system" to use the platform font with fontWeight instead.
  */
-export type FontMap = { display: Partial<Record<Weight, string>>; body: Partial<Record<Weight, string>>; mono?: string };
+export type FontMap = {
+  display: Partial<Record<Weight, string>>;
+  body: Partial<Record<Weight, string>>;
+  mono?: string;
+  /** Also set fontWeight. Leave off on Android with per-weight families (it can fall back to the system font). */
+  withWeight?: boolean;
+};
 
 export const EXPO_GOOGLE_FONTS: FontMap = {
   display: { 600: "BricolageGrotesque_600SemiBold", 700: "BricolageGrotesque_700Bold", 800: "BricolageGrotesque_800ExtraBold" },
@@ -19,6 +25,14 @@ export const EXPO_GOOGLE_FONTS: FontMap = {
     400: "PlusJakartaSans_400Regular", 500: "PlusJakartaSans_500Medium", 600: "PlusJakartaSans_600SemiBold",
     700: "PlusJakartaSans_700Bold", 800: "PlusJakartaSans_800ExtraBold",
   },
+};
+
+/** Browser preview: the Google Fonts family names with a weight (the gallery's web build uses this). */
+export const WEB_FONTS: FontMap = {
+  display: { 600: "Bricolage Grotesque", 700: "Bricolage Grotesque", 800: "Bricolage Grotesque" },
+  body: { 400: "Plus Jakarta Sans", 500: "Plus Jakarta Sans", 600: "Plus Jakarta Sans", 700: "Plus Jakarta Sans", 800: "Plus Jakarta Sans" },
+  mono: "JetBrains Mono",
+  withWeight: true,
 };
 
 export type Theme = {
@@ -88,8 +102,9 @@ export function fontFor(theme: Theme, family: "display" | "body" | "mono", weigh
   if (theme.fonts === "system") return { fontWeight: String(weight) as TextStyle["fontWeight"], ...(family === "mono" ? { fontFamily: "monospace" } : null) };
   if (family === "mono") return { fontFamily: theme.fonts.mono ?? "monospace" };
   const map = theme.fonts[family];
+  const w = theme.fonts.withWeight ? { fontWeight: String(weight) as TextStyle["fontWeight"] } : null;
   const exact = map[weight];
-  if (exact) return { fontFamily: exact };
+  if (exact) return { fontFamily: exact, ...w };
   const nearest = (Object.keys(map).map(Number) as Weight[]).sort((a, b) => Math.abs(a - weight) - Math.abs(b - weight))[0];
-  return nearest ? { fontFamily: map[nearest] } : { fontWeight: String(weight) as TextStyle["fontWeight"] };
+  return nearest ? { fontFamily: map[nearest], ...w } : { fontWeight: String(weight) as TextStyle["fontWeight"] };
 }

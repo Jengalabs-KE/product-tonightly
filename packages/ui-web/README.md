@@ -62,7 +62,7 @@ Helpers: `formatCountdown`, `formatClock`, `avatarColor`, `contrast`, `passesAA`
 
 Done (29 Nov 2026):
 
-- Every component in the B10 scope, with a gallery story in light and dark, 64 snapshots, 280 tests passing, AA contrast on every pair.
+- Every component in the B10 scope, with a gallery story in light and dark, 64 snapshots, 281 tests passing, AA contrast on every pair.
 - Gallery screenshots in `gallery/shots/` for the founder's taste review.
 
 Assumptions and choices made without asking:
@@ -71,11 +71,12 @@ Assumptions and choices made without asking:
 2. **Kit-only colours** the prototype uses but `tokens.json` does not name (soft tints, dark-theme tints, glass, scrim) live in `src/tokens/extra.json`. Proposed for `tokens.json`.
 3. **Versions** follow the B01 skeleton branch: React 19.3, TypeScript 5.9, Vitest. Output is ESM with extensionless imports, meant for a bundler (Next.js), not raw Node.
 4. **Snapshots** are of rendered HTML from `@testing-library/react` in jsdom. Visual checks are the screenshots, not pixel tests.
-5. **Illustrations** are the prototype's SVG scenes, ported as strings (`src/art/svg.ts`) and injected as static markup. The same file is in `packages/ui-native`; keep the two identical until a shared package exists.
-6. **Custom icons** (Huddle, Pitch, Stamp, Tilly) are first drafts on the Phosphor grid, outline only. Filled versions and a designer's pass are still owed.
-7. **Avatar colours** come from a hash of the name over 7 brand colours that pass AA with white text. The prototype hand-picked them per person.
-8. **Countdown** never shows fake urgency: Glow by default, amber under an hour (configurable), "Closed" after.
-9. Names, venues and prices in the gallery are made up (as in the prototype).
+5. **Illustrations** are the prototype's SVG scenes, ported as strings (`src/art/svg.ts`) and injected as static markup.
+6. **Shared files are copies.** `src/art/svg.ts`, `src/icons/custom.ts`, `src/lib/format.ts`, `src/lib/copy.ts`, `src/a11y/*`, `src/tokens/extra.json` and `extra.ts` are byte-for-byte the same as in `packages/ui-native`. Move them into a shared package after the merge train; until then change both.
+7. **Custom icons** (Huddle, Pitch, Stamp, Tilly) are first drafts on the Phosphor grid, outline only. Filled versions and a designer's pass are still owed.
+8. **Avatar colours** come from a hash of the name over 7 brand colours that pass AA with white text; in a stack, a face that matches its neighbour steps to the next colour. The prototype hand-picked them per person.
+9. **Countdown** never shows fake urgency: Glow by default, amber under an hour (configurable), "Closed" after.
+10. Names, venues and prices in the gallery are made up (as in the prototype).
 
 Next:
 

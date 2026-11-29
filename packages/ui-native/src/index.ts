@@ -1,11 +1,11 @@
 // @tonightly/ui-native: Tonightly's design system for React Native (iOS and Android via Expo).
 export { tokens, extra } from "./tokens/generated";
 export { themeColors, type ThemeName, type ThemeColors } from "./tokens/extra";
-export { ThemeProvider, useTheme, useReduceMotion, makeTheme, typeStyle, fontFor, EXPO_GOOGLE_FONTS, type Theme, type FontMap, type ThemeProviderProps, type TypeVariant } from "./theme";
+export { ThemeProvider, useTheme, useReduceMotion, makeTheme, typeStyle, fontFor, EXPO_GOOGLE_FONTS, WEB_FONTS, type Theme, type FontMap, type ThemeProviderProps, type TypeVariant } from "./theme";
 export { contrast, passesAA, composite, luminance, AA, type Level } from "./a11y/contrast";
 export { pairs, type Pair } from "./a11y/pairs";
 export { checkPairs, type PairResult } from "./a11y/check";
-export { formatCountdown, spokenCountdown, formatClock, initialOf, avatarColor, AVATAR_COLORS } from "./lib/format";
+export { formatCountdown, spokenCountdown, formatClock, initialOf, avatarColor, stackColors, AVATAR_COLORS } from "./lib/format";
 export { EMPTY_COPY, ERROR_COPY, type EmptyKind, type ErrorKind } from "./lib/copy";
 export { shadow } from "./lib/util";
 export { ART_KINDS, type ArtKind } from "./art/svg";

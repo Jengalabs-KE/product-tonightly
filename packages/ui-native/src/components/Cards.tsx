@@ -50,9 +50,10 @@ export function PlaceCard({ name, meta, art, artVariant, badges, why, footer, wi
               <Text variant="caption" weight={500} style={{ flex: 1, fontSize: 13, lineHeight: 18 }}>{why}</Text>
             </View>
           ) : null}
-          {footer ? <View style={{ marginTop: 8 }}>{footer}</View> : null}
         </View>
       </Press>
+      {/* Outside the pressable, so a source link in the footer stays reachable on iOS. */}
+      {footer ? <View style={{ paddingHorizontal: 13, paddingBottom: 13, marginTop: -5 }}>{footer}</View> : null}
     </Card>
   );
 }
@@ -65,7 +66,7 @@ export type EventCardProps = {
 export function EventCard({ when, name, where, price, art, artVariant, badges, checked, stale, saved, onSave, width = 240, onPress }: EventCardProps) {
   return (
     <Card width={width}>
-      <Press onPress={onPress} label={[name, when, where, price, a11yText(badges), checked ? `Checked: ${checked}${stale ? ", may be out of date" : ""}` : ""].filter(Boolean).join(". ")}>
+      <Press onPress={onPress} label={[name, when, where, price, a11yText(badges), checked ? `${checked}${stale ? ", may be out of date" : ""}` : ""].filter(Boolean).join(". ")}>
         <Illustration kind={art} variant={artVariant} style={{ height: 136 }} topLeft={badges} />
         <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 }}>
           <Text variant="overline" color="accent" style={{ marginBottom: 4 }}>{when}</Text>

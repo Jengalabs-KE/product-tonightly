@@ -33,12 +33,15 @@ export function ErrorState({ kind, onAction, actions }: ErrorStateProps) {
   const e = ERROR_COPY[kind];
   const labels = actions ?? [...e.actions];
   return (
-    <View accessible role="alert" style={{ alignItems: "center", gap: 8, paddingVertical: 24, paddingHorizontal: 20 }}>
+    <View style={{ alignItems: "center", gap: 8, paddingVertical: 24, paddingHorizontal: 20 }}>
       <View aria-hidden style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: c["error-soft"], alignItems: "center", justifyContent: "center", marginBottom: 4 }}>
         <Icon name={errorIcon[kind]} size={28} weight="fill" color={c["error-strong"]} />
       </View>
-      <Text variant="title-3" style={{ textAlign: "center" }}>{e.title}</Text>
-      <Text variant="body" color="text-2" style={{ textAlign: "center" }}>{e.body}</Text>
+      {/* Only the message is one announced element; the actions stay separate so screen readers can reach them. */}
+      <View accessible role="alert" style={{ alignItems: "center", gap: 8 }}>
+        <Text variant="title-3" style={{ textAlign: "center" }}>{e.title}</Text>
+        <Text variant="body" color="text-2" style={{ textAlign: "center" }}>{e.body}</Text>
+      </View>
       {onAction ? (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, justifyContent: "center", marginTop: 8 }}>
           {labels.map((l, i) => <Button key={l} size="sm" variant={i === 0 ? "primary" : "ghost"} onPress={() => onAction(i)}>{l}</Button>)}

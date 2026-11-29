@@ -19,7 +19,7 @@ export function Notice({ tone = "plain", icon, children }: { tone?: NoticeTone; 
     error: { bg: c["error-soft"], ic: c["error-strong"], fg: c.text },
   }[tone];
   return (
-    <View accessible role={tone === "error" || tone === "warning" ? "alert" : undefined} style={{ flexDirection: "row", gap: 10, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16, backgroundColor: look.bg }}>
+    <View accessible={typeof children === "string"} role={tone === "error" || tone === "warning" ? "alert" : undefined} style={{ flexDirection: "row", gap: 10, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16, backgroundColor: look.bg }}>
       <Icon name={icon ?? noticeIcon[tone]} size={20} weight={tone === "plain" ? "regular" : "fill"} color={look.ic} />
       <View style={{ flex: 1 }}>
         {typeof children === "string" ? <Text variant="caption" color="inherit" weight={500} style={{ color: look.fg, fontSize: 13, lineHeight: 18 }}>{children}</Text> : children}

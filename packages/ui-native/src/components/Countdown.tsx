@@ -22,3 +22,9 @@ export function Countdown({ to, now, prefix = "Closes in", urgentUnder = 60 }: C
     </View>
   );
 }
+
+/** Words for a card's spoken label. */
+Countdown.a11yText = (p: CountdownProps) => {
+  const left = +p.to - +(p.now ?? Date.now());
+  return left <= 0 ? "Closed" : `${p.prefix ?? "Closes in"} ${formatCountdown(left)}`;
+};

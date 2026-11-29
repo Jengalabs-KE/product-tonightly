@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { Button, Chip, Countdown, Freshness, PlaceCard, SourceLine, TrustLabel, trustText, HuddleVote, SegmentedControl, Sheet, TabBar, Toggle, clampRange, type Vote } from "../src/index";
+import { Button, Chip, Countdown, ErrorState, EventCard, Freshness, PlaceCard, SourceLine, TrustLabel, trustText, HuddleVote, SegmentedControl, Sheet, TabBar, Toggle, clampRange, type Vote } from "../src/index";
 import { formatClock, formatCountdown, spokenCountdown } from "../src/lib/format";
 
 describe("format helpers", () => {
@@ -38,6 +38,23 @@ describe("components", () => {
     expect(label).toContain("Unconfirmed");
     expect(label).toContain("Checked 3 days ago, may be out of date");
     expect(label).toContain("Found on their Instagram, checked 1 day ago");
+  });
+
+  it("an event card's label reads the freshness once and includes a countdown badge", () => {
+    const now = Date.UTC(2026, 11, 4, 12, 0);
+    render(<EventCard when="Tonight" name="Rooftop session" where="Westlands" price="KSh 1,000" art="music" checked="Checked 3h ago" onPress={() => undefined}
+      badges={<Countdown to={now + 20 * 60000} now={now} prefix="Starts in" />} />);
+    const label = screen.getByRole("button", { name: /Rooftop session/ }).getAttribute("aria-label")!;
+    expect(label).toContain("Checked 3h ago");
+    expect(label).not.toContain("Checked: Checked");
+    expect(label).toContain("Starts in 20m");
+  });
+
+  it("error state actions sit outside the announced message", () => {
+    render(<ErrorState kind="payment-declined" onAction={() => undefined} />);
+    const btn = screen.getByRole("button", { name: "Use M-Pesa" });
+    expect(btn.closest("[role=alert]")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain("Card declined");
   });
 
   it("a trust label always leads with its kind", () => {

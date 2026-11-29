@@ -8,7 +8,7 @@
 --
 -- Spam guard: a trigger limits entries per connection (5 an hour per form) and per form overall
 -- (60 a minute). The connection is kept only as a hash with a salt that is replaced every day, and
--- a daily job deletes the counters (pg_cron; Supabase has it on the free plan).
+-- an hourly job deletes counters older than a day (pg_cron; Supabase has it on the free plan).
 -- Known limit: a refused insert (duplicate, bad data) rolls its counter back, so failed tries are
 -- not counted. Moving the insert into a security-definer function that catches errors would fix it.
 --
@@ -144,15 +144,13 @@ language plpgsql security definer set search_path = '' as $$
 declare
   headers json := nullif(current_setting('request.headers', true), '')::json;
   conn    text;
-  hops    text[];
   salt    text;
 begin
   if headers is null then return new; end if;  -- not from the web API (for example an ops import)
-  -- Supabase sits behind Cloudflare, which sets cf-connecting-ip. Otherwise take the LAST
-  -- x-forwarded-for hop (added by the proxy); the first one can be typed in by the visitor.
-  -- Check on the live project which header is present.
-  hops := string_to_array(coalesce(headers->>'x-forwarded-for', ''), ',');
-  conn := btrim(coalesce(headers->>'cf-connecting-ip', hops[cardinality(hops)], ''));
+  -- Supabase sits behind Cloudflare, which sets cf-connecting-ip. x-forwarded-for is not used:
+  -- its first hop can be typed in by the visitor, its last hop is usually a proxy shared by everyone.
+  -- Without the header, only the per-form limit for everyone applies. Check it on the live project.
+  conn := btrim(coalesce(headers->>'cf-connecting-ip', ''));
 
   insert into private.secrets as s (name, value, day) values ('rate_salt', gen_random_uuid()::text, current_date)
   on conflict (name) do update set value = case when s.day = current_date then s.value else excluded.value end,
@@ -190,10 +188,11 @@ create trigger event_date_on_insert before insert on public.event_submissions fo
 -- Daily clean-up of the spam counters, where pg_cron is available (it is on Supabase).
 do $$
 begin
-  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
-    create extension if not exists pg_cron;
-    perform cron.schedule('site-form-rate-cleanup', '17 * * * *', $job$delete from private.form_rate where window_start < now() - interval '1 day'$job$);
-  end if;
+  create extension if not exists pg_cron;
+  perform cron.schedule('site-form-rate-cleanup', '17 * * * *', $job$delete from private.form_rate where window_start < now() - interval '1 day'$job$);
+  raise notice 'Hourly clean-up job created.';
+exception when others then
+  raise warning 'pg_cron is not available (%), so no clean-up job was created. Turn on pg_cron and run the cron.schedule line by hand.', sqlerrm;
 end $$;
 
 -- ---------------------------------------------------------------- ops view (service role only)

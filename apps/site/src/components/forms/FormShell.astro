@@ -28,7 +28,7 @@ const action = store === 'json' ? `${DEV_ENDPOINT}${kind}/` : undefined;
     <input type="hidden" name={STARTED_FIELD} value="" />
 
     <p class="form-status live" role="status" aria-live="polite"></p>
-    {store !== 'json' && (
+    {store === 'supabase' && (
       <noscript><p class="form-status is-info">This form needs JavaScript to send. Everything else on this site works without it.</p></noscript>
     )}
     <button class="btn btn-glow submit" type="submit" disabled={store !== 'json'}><span class="label">{submit}</span></button>
@@ -90,7 +90,8 @@ const action = store === 'json' ? `${DEV_ENDPOINT}${kind}/` : undefined;
 
   .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
   .form-status { margin: 0; padding: 12px 14px; border-radius: var(--radius-md); font-weight: 600; font-size: 0.9375rem; background: var(--c-error-100); color: #8F1C27; }
-  .form-status.live:empty { display: none; }
+  /* Empty live region stays in the page (so screen readers announce it) but takes no space. */
+  .form-status.live:empty { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
   .form-status.is-info { background: var(--primary-soft); color: var(--text); }
   @media (prefers-color-scheme: dark) { .form-status { background: rgba(255, 107, 118, 0.14); color: var(--c-error-300); } }
   .submit { width: 100%; min-height: 56px; font-size: 1.0625rem; }

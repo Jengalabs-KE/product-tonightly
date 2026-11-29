@@ -70,8 +70,8 @@ Screenshots in `shots/` are of a build without Supabase, so the forms show the "
 Free tier is enough for a waitlist. Nothing here has been created.
 
 1. Create a Supabase project (the founder's account).
-2. Run `supabase/migrations/0001_site_forms.sql` in the SQL editor. It has been tested on Postgres 16: insert works; read, update, delete and protected columns are refused; the 6th entry in an hour is refused, even with a faked first `x-forwarded-for` hop; past event dates are refused on insert but staff can still update old rows; WhatsApp opt-in needs a phone number; referrals move people up.
-3. Check which request header carries the visitor's address (the trigger reads `cf-connecting-ip`, then the last `x-forwarded-for` hop), and that pg_cron is on so the hourly clean-up job exists.
+2. Run `supabase/migrations/0001_site_forms.sql` in the SQL editor. It has been tested on Postgres 16: insert works; read, update, delete and protected columns are refused; the 6th entry in an hour from one connection is refused; past event dates are refused on insert but staff can still update old rows; WhatsApp opt-in needs a phone number; referrals move people up.
+3. Check which request header carries the visitor's address (the trigger reads only `cf-connecting-ip`; without it, only the 60-a-minute limit applies), and that pg_cron is on so the hourly clean-up job exists (the SQL prints a warning if it is not).
 4. Set `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY` in the host's build settings and rebuild.
 5. Read entries in the Supabase table editor, or with the service role from server code. Never put the service role key in this site.
 

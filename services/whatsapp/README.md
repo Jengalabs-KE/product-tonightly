@@ -1,3 +1,204 @@
 # Tonightly WhatsApp gateway
 
-Work in progress (brief `briefs/B06-whatsapp-gateway.md`). Full README follows.
+The service that connects Tonightly to the WhatsApp Business Platform (Cloud API). It lets people join and vote on plans, get reminders and booking news, forward event posters, and lets Tilly ask opted-in venues for a table. Brief: `briefs/B06-whatsapp-gateway.md`.
+
+The number is a **narrow business service**, not a chatbot. Since 15 Jan 2026 Meta's WhatsApp Business Solution Terms bar general-purpose AI assistants. Every reply comes from fixed copy or an approved template. Anything outside plans, votes, bookings and posters gets one short line pointing to the app.
+
+## Status (29 Nov 2026)
+
+**Done.** Everything in the brief, running on mocks:
+
+- Webhook receiver: verify token, signature check on the raw body, idempotent handling of Meta's retries, status tracking.
+- Sender: 24-hour window rule, consent per template, STOP list, daily budget, rate limits, retry with backoff.
+- Template catalogue (10 utility, 1 marketing) in the brand voice, checked against Meta's template rules by tests.
+- User flows: join from a link, vote with a list and buttons, "can't make it" and "I'm back in", running late, reminders, forwarded posters, STOP and START.
+- Venue flows: opt-in record, booking request with Yes / No / Suggest another time, counter-offer parsing, timeouts, message cap, wa.me fallback.
+- Scope guard, cost meter (Kenya rates), privacy rules (hashed numbers, encrypted vault, consent log, retention sweep).
+- Typed clients with mocks for the Huddle engine, the Tilly agents service and the discovery queue.
+- 218 tests on recorded-style fixtures. A simulator that plays a whole Plan.
+
+**Not done (needs the founder or other workstreams):**
+
+- No Meta account, number or keys exist. Nothing has been sent to Meta. Set-up steps are below.
+- Adapters from our client interfaces to the real `packages/huddle-engine`, `services/agents` and `services/discovery` (built in parallel on other branches).
+- State is in memory. It moves to the database (B01 owns `supabase/`) with the same shapes.
+- Telling a venue about a changed party size (the plan manager drafts it for the organiser's tap). Not built here yet.
+
+**Assumptions made** (the brief said not to stop and ask):
+
+1. **Vote words are In / Maybe / Pass**, from `brand/BRAND.md` and brief B03. `docs/product/04` still says Love / Yes / Fine / No.
+2. **Sending "JOIN code" counts as opting in to plan updates** for that person. The plan link page says updates come on WhatsApp, and our reply says what we send and how to STOP. The consent log records notice version `wa-join-v1`.
+3. **"Find me…" requests get no answer on WhatsApp**, only a link to Ask in the app. The brief is narrower than `docs/product/17` (which allowed short finds). This is the safer side of Meta's rule.
+4. **The plan invite template goes only to people who already opted in** (for example a crew member who turned on WhatsApp updates in the app). First invites go from the organiser's own WhatsApp through the share sheet.
+5. **The Take prompt is a marketing template.** It needs separate marketing consent.
+6. **Peak hours** for the venue follow-up timer are 11:30–14:30 and 17:30–22:30 Nairobi time.
+7. **Hard stop is strict:** no new booking request within 2 hours of the booking time, and open requests close at that point.
+8. **"OK" alone is not a yes.** The venue is asked once to tap Yes or No; a second unclear answer goes to a human. A time on another day goes to a human.
+9. **Only the organiser can accept a counter-offer.** If the organiser is not on WhatsApp, the agents service shows it in the app.
+10. **Rates are reported, not confirmed** (Meta's rate card CSV could not be opened). Utility templates inside an open 24-hour window are free. The authentication rate is assumed equal to utility; we send none.
+11. **Budget policy:** alert at 70%; at 100% only essential messages (bookings, "It's on", booking results, reminders on the day); at 150% only free messages.
+12. **Retention periods marked * in `src/privacy/retention.ts`** are proposals for the lawyer to confirm.
+13. **Fixtures** in `test/fixtures/webhooks/` follow the shapes in Meta's Cloud API documentation. They are not captured from a live number, because none exists. Replace them with real captures once the test number works.
+14. **Graph API version** defaults to `v21.0`. Check the current version when setting up.
+
+## Quick start
+
+```bash
+cd services/whatsapp
+```
+
+```bash
+npm install
+```
+
+```bash
+npm test
+```
+
+```bash
+npm run sim
+```
+
+Other commands: `npm run typecheck`, `npm run sim -- --json`, `npm run sim -- --scenario fallback`, `npm run templates:print` (template JSON for Meta), `npm run serve` (needs the variables in `.env.example`; port 5186, inside the 5180–5189 range).
+
+## What the simulator plays
+
+`npm run sim` runs a made-up Friday dinner through the real receiver and sender, with Meta, the Huddle engine, Tilly and the discovery queue mocked:
+
+1. Invite: Wanjiru and Amani send `JOIN K7Q2XD`; Brian gets the invite template and taps "I'm in".
+2. Scope guard: "help me write my CV" gets the pointer to the app.
+3. Votes with a list of spots and In / Maybe / Pass buttons.
+4. Vote reminder, only to people who have not voted.
+5. "It's on" to everyone still in.
+6. Booking: Saffron Yard (opted in) gets the request, says "full at 8, we can do 9pm", Wanjiru taps "Take it", the venue taps Yes, everyone gets "You're booked".
+7. Amani forwards a poster; after her yes it goes to the discovery queue with the phone number in the caption removed.
+8. Reminder before the plan; Amani taps "Running late".
+9. Brian sends STOP; nothing more reaches him.
+
+A second scenario shows the wa.me link for a venue that has not opted in. The run ends with pass or fail checks and exits non-zero on any failure.
+
+## How it works
+
+```
+Meta Cloud API ──POST /webhook──▶ receiver (signature, parse, de-dup)
+                                     │
+                     venue number? ──┼── yes ─▶ venue flow (booking replies, STOP)
+                                     └── no ──▶ scope guard ─▶ user flows (join, vote, out, late, poster, STOP)
+                                                                   │
+Huddle engine ◀── typed client ────────────────────────────────────┤
+Tilly agents  ◀── booking and member events ───────────────────────┤
+Discovery queue ◀── poster candidates ─────────────────────────────┘
+
+agents service / Huddle engine / app ──POST /internal/commands──▶ commands
+  (invite, vote reminders, It's on, booking request, reminder, Square up, Take prompt, consent, forget)
+
+every outbound message ─▶ Sender: STOP list → contact → shape → window or consent → budget → rate limit → send + retry → status
+```
+
+| Folder | What is in it |
+| --- | --- |
+| `src/webhook/` | Verify token, signature check, payload types and parser, de-duplication |
+| `src/send/` | Message shapes and limits, sender, rate limiter, 24-hour windows, status tracker, Graph transport (real and fake) |
+| `src/templates/` | Template catalogue (Meta submission format too) and fixed reply copy |
+| `src/flows/` | Scope guard, button ids, user flows, poster flow, venue booking flow, venue reply parser, notifications |
+| `src/clients/` | Huddle engine, Tilly agents and discovery queue interfaces, each with an in-memory mock |
+| `src/privacy/` | Phone hashing, encrypted contact vault, consent log, opt-out list, redaction, retention |
+| `src/cost/` | Rate card and cost meter |
+| `src/store/` | Plan threads, venue directory, bookings, pending posters, media store |
+| `src/server/`, `src/cli/` | HTTP edge, serve and simulate commands |
+| `src/sim/` | Demo world, signed inbound builder, scenarios |
+
+### Rules the code enforces
+
+- **STOP** (also "unsubscribe", "acha") works at once: one confirmation, consent withdrawn, nothing else sent. START turns plan updates back on. Venues can STOP too; their open bookings close and Tilly is told.
+- **Venues get nothing until they opt in** (venue claim flow, or a recorded yes by phone or email). Each opt-in is in the consent log with who recorded it and a pointer to the evidence.
+- **The organiser's tap comes first.** A booking request without `approvedAt` is refused. Accepting another time needs the organiser's tap on "Take it".
+- **Every message to a venue says it is from Tilly, Tonightly's AI booking assistant.**
+- **Confirmed means a clear yes**: the Yes button, or text the parser scores at 0.9 or more.
+- **Timers:** follow-up after 20 minutes (30 outside peak), give up at 45 minutes, hard stop 2 hours before the booking. At most 6 messages to a venue per booking and 3 attempts per plan, then a human.
+- **Button ids** (`v1:vote:<plan>:<pitch>:in`) are checked: the person must be in the plan; only the venue a booking was sent to can answer it; only the organiser can accept a counter-offer.
+- **Free-form messages only inside the 24-hour window**; otherwise an approved template, and only with the right consent.
+
+## Templates
+
+Submit these in WhatsApp Manager (or with `npm run templates:print` and the API). All are English (`en`).
+
+| Name | Category | Goes to | Buttons |
+| --- | --- | --- | --- |
+| `plan_invite` | Utility | Opted-in crew member | I'm in · Can't make it |
+| `vote_reminder` | Utility | Members who have not voted | Vote now · Can't make it |
+| `its_on` | Utility | Members still in | Can't make it |
+| `venue_booking_request` | Utility | Opted-in venue | Yes · No · Suggest another time |
+| `venue_booking_followup` | Utility | Opted-in venue | Yes · No · Suggest another time |
+| `booking_confirmed` | Utility | Members still in | Can't make it |
+| `booking_declined` | Utility | Members still in | (none) |
+| `booking_counter_offer` | Utility | Organiser | Take it · Find another |
+| `plan_reminder` | Utility | Members still in | Running late · Can't make it |
+| `square_up_request` | Utility | One member | (none) |
+| `take_prompt` | Marketing | Member with marketing consent | (none) |
+
+Meta may re-classify a utility template as marketing. The cost meter re-prices from the `pricing` block in status webhooks, so reports stay true.
+
+## Cost
+
+Kenya is billed at Meta's "Rest of Africa" rate (`src/cost/rates.ts`, from `knowledge/research/2026-11-29-ask-anything-finder-research.md`):
+
+| Category | Per delivered message |
+| --- | --- |
+| Utility | about US$0.004 (KES 0.52); free inside an open 24-hour window |
+| Marketing | about US$0.0248 (KES 3.2) |
+| Service replies | free up to 1,000 a month per number, then about the utility rate |
+| Messages people send us | free |
+
+The simulator's whole plan (39 messages) costs under one US cent. The daily budget is `DAILY_BUDGET_USD` (default US$5). `costReport()` (or the `costReport` command) gives counts and spend by category for the Nairobi day.
+
+## Privacy
+
+- A phone number is turned into a keyed hash (HMAC-SHA256 with `PHONE_HASH_PEPPER`) the moment a message arrives. Every store, log and client call uses the hash or a member ref like `wa:ph_…`.
+- The raw number is kept only in the contact vault, encrypted with AES-256-GCM (`CONTACT_VAULT_KEY`), because it is needed to reply.
+- Message text is read once to act on it and never stored or logged. Logs pass through a redactor that removes phone-like numbers.
+- Poster captions are redacted before they go to the discovery queue.
+- Consent log: every grant and withdrawal with time, source and notice version.
+- Retention (`src/privacy/retention.ts`, swept every minute): message ids 7 days; delivery rows 30 days; booking details 90 days after the booking; posters waiting for a yes 24 hours; poster images 30 days; plan threads 90 days after the plan; the number 30 days after STOP or 12 months after the last message; consent rows 24 months after the number goes; opt-out hashes kept.
+- `forgetPerson` deletes what the service holds about someone (account deletion). The opt-out hash and consent proof stay.
+
+## Interfaces to other services
+
+Our side of each contract lives in `src/clients/`. Each has a mock. When the real packages land, write an adapter; do not change their code from here.
+
+- **Huddle engine** (`HuddleClient`): find a plan by code, join, vote (In / Maybe / Pass), can't make it, rejoin, pending voters, tally (totals only).
+- **Tilly agents** (`TillyClient`): booking events (request sent, confirmed, declined, counter-offer, counter accepted or declined, followed up, no reply, needs a human, delivery failed, venue opted out) and member events (joined, can't make it, back in, running late, opted out).
+- **Discovery queue** (`DiscoveryQueueClient`): poster candidates with storage key, hash, redacted caption, submitter ref and consent.
+
+Commands the other services call (in process, or `POST /internal/commands` with `Authorization: Bearer $INTERNAL_API_TOKEN`): `registerVenueOptIn`, `registerContact`, `recordConsent`, `addToPlan`, `sendPlanInvite`, `sendVoteReminders`, `notifyItsOn`, `sendPlanReminder`, `requestBooking`, `sendSquareUp`, `sendTakePrompt`, `forgetPerson`, `costReport`. Each send returns a result per person, so the caller can fall back to app push for anyone WhatsApp did not reach.
+
+## Set-up for the founder (Meta Business account and number)
+
+These steps are for Nilay to do. Nothing here has been signed up for. Costs are named where they apply.
+
+1. **Meta Business account.** Create one at business.facebook.com for the company (free). Start **business verification** in Security Centre with the certificate of incorporation, KRA PIN certificate, business address and a website on the company's domain. The domain is not chosen yet (`brand/NAME.md`), so this waits on it.
+2. **Choose the route.** Direct Cloud API (no platform fee; Meta bills per message) or a Business Solution Provider (BSP, monthly fees vary). Either way, get **written confirmation of the use case** (plans, votes, reminders, bookings, posters; not a general assistant) from Meta or the BSP before launch (`docs/product/12`, section 4).
+3. **Developer app.** At developers.facebook.com create an app of type Business and add the WhatsApp product. This gives a free test number and a short-lived token, enough to try the flows.
+4. **A real number.** Use a new SIM (Safaricom or Airtel, a few hundred shillings) that is not on any WhatsApp account. Add it in WhatsApp Manager, verify it by SMS or call, and set the display name "Tonightly" (Meta reviews display names). Keep a second number ready in case the first is suspended.
+5. **Payment method** in WhatsApp Manager (needed for business-initiated messages). Expect about KES 0.52 per utility message and KES 3.2 per marketing message outside the free cases.
+6. **Permanent token.** In Business settings create a System User, give it the app and the WhatsApp Business Account, and generate a token with `whatsapp_business_messaging` and `whatsapp_business_management`. This is `WA_ACCESS_TOKEN`. Note the phone number id (`WA_PHONE_NUMBER_ID`) and the account id (`WA_BUSINESS_ACCOUNT_ID`).
+7. **App secret** from App settings, Basic. This is `WA_APP_SECRET`.
+8. **Secrets for this service.** Generate the pepper and the vault key with `openssl rand -hex 32` (twice), and pick a long random `WA_VERIFY_TOKEN` and `INTERNAL_API_TOKEN`. Keep them in the server's secret store, never in git.
+9. **Webhook.** Run the service behind HTTPS on a public address (for example `https://<domain>/webhook`). Keep `/internal/commands` private. In the app's WhatsApp configuration set the callback URL and the verify token, then subscribe to the `messages` field.
+10. **Templates.** Submit the 11 templates above (`npm run templates:print` prints the API bodies). Approval usually takes minutes to a day.
+11. **Business profile.** Add a short description ("Plans, votes and bookings for nights out"), the website, and a link to the privacy notice.
+12. **Go live slowly.** Meta starts new numbers on a low daily limit of business-initiated messages and raises it as the quality rating stays good. Watch the quality rating in WhatsApp Manager.
+
+## Tests
+
+`npm test` runs 218 tests, all offline:
+
+- Receiver on the recorded fixtures (signature, retries, batches, statuses, wrong number, failing handler).
+- Sender (window, consent, STOP, limits, budget, retry, rate limits) and status tracking.
+- Template rules (numbering, no variable at the start or end, lengths, AI disclosure to venues, STOP footer, no promotion in utility) and copy.
+- Scope guard and button ids (including tampered ids).
+- User flows, poster flow, venue flows (opt-in, buttons, counter-offers, unclear replies, timers, caps, STOP).
+- Privacy (hashing, vault, redaction, consent, nothing raw in logs or stores, retention, deletion).
+- Cost meter, HTTP edge, and the simulator's full plan.
+
+To refresh fixture signatures after editing a fixture: `npm run fixtures:sign`. To regenerate the fixtures: `node scripts/make-fixtures.mjs`.

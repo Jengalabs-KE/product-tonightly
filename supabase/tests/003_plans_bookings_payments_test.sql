@@ -202,6 +202,8 @@ select ok(private.release_refund_claim('00000000-0000-4000-8000-0000000ef001', p
           'the founder releases it');
 select is((select count(*)::int from public.audit_log where action = 'refund_claim_released'), 1, '...and the release is logged');
 select is((select count(*)::int from private.claim_refund_send('00000000-0000-4000-8000-0000000ef001')), 1, 'then it can be claimed again');
+-- The full refund above failed at the provider; the guest then cancels in the 50% band.
+update public.refunds set state = 'failed', failed_at = now() where id = '00000000-0000-4000-8000-0000000ef001';
 insert into public.refunds (intent_id, amount_minor, reason, who_acts, due_by) values (pg_temp.id('intent'), 150000, 'guest_cancelled_in_time', 'partner', now());
 select throws_ok(format($$insert into public.refunds (intent_id, amount_minor, reason, who_acts, due_by)
                          values (%L, 75000, 'guest_cancelled_in_time', 'partner', now())$$, pg_temp.id('intent')),

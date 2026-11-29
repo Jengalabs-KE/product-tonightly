@@ -1,0 +1,45 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "200000000000002",
+      "changes": [
+        {
+          "field": "messages",
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "15550100000",
+              "phone_number_id": "100000000000001"
+            },
+            "contacts": [
+              {
+                "wa_id": "15550100001",
+                "profile": {
+                  "name": "Amani Test"
+                }
+              }
+            ],
+            "messages": [
+              {
+                "from": "15550100001",
+                "id": "wamid.IN007",
+                "timestamp": "1796375700",
+                "type": "image",
+                "context": {
+                  "forwarded": true
+                },
+                "image": {
+                  "id": "900000000000001",
+                  "mime_type": "image/jpeg",
+                  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                  "caption": "Afro night Sat! Call 0700 000 000 for tables"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

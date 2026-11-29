@@ -1,0 +1,15 @@
+{
+  "batch-mixed.json": "sha256=ad999bf9f88d94a73cd38ba18772a9cc3fbc4ac4767385d28f525407902f889d",
+  "button-vote-in.json": "sha256=ea7b99d25edf8f8b0b92465c42dfbd2e0830de23066d6c86455b11d7e2b142d1",
+  "image-poster-forwarded.json": "sha256=1f92f12cac2cdb883c86a6060133a495beace8792df2019a5a584e6cf54c23b6",
+  "list-pick-pitch.json": "sha256=d4d1f438b46b05dab6b6ee9f4e25ecba66d073a1ca80af65d533d43c30eb81bf",
+  "status-delivered.json": "sha256=da76f9ca12bbcc203e7ac0ab95d0966e1e08fef881142b52c6e5b5c163f6f738",
+  "status-failed.json": "sha256=86448843d498300e14da4a158ffc98e40c8131e15ce8545f73ee52636a267a8f",
+  "sticker-unsupported.json": "sha256=345c3498a085cbf9a23c42d330ef7fb418ff6c53f6824bfeaaf88cdfb2fe45b5",
+  "template-button-cant-make-it.json": "sha256=66efcff36ca8d1264be026a7c78ba3f4a4f085ee9cc388e9db0704f65ca7a64f",
+  "text-join.json": "sha256=9a8a7f956510af2d1370aa9e5db442ee8b2ab0f66385736e5c80c55ec8972bff",
+  "text-offtopic.json": "sha256=49b16290bfe4ed5d50bf52b9a639580be39aaaf31d58d34e56ce41b6ac7bcf74",
+  "text-stop.json": "sha256=176781c50b9d488f419ae0cb719a653c108b9527f7d68e67abfc950573f0f69e",
+  "venue-button-yes.json": "sha256=f5e5d76bf49353f4e6c036e2e0931895a7b16db6a131b57b9dc4e2e1d5a0bab2",
+  "venue-text-counter.json": "sha256=12ef164322d0b0fa7f14ec3c686318fbf19018cae26e4affac3fad376fcd6274"
+}

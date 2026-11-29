@@ -115,11 +115,11 @@ describe('finder routing and guardrails', () => {
   });
 
   it('redacts phone numbers before the model sees the request', async () => {
-    const text = 'rooftop bar in Westlands, text me on 0712 345 678';
+    const text = 'rooftop bar in Westlands, text me on 0700 000 000';
     const { finder, model } = setup({ [classifyKey(text)]: { reply: { topic: 'going_out', intent: 'venue', tags: ['rooftop'], area: 'Westlands' } } });
     await finder.ask(user(), text);
     expect(model.calls[0]!.prompt).toContain('[phone]');
-    expect(model.calls[0]!.prompt).not.toContain('345 678');
+    expect(model.calls[0]!.prompt).not.toContain('000 000');
   });
 
   it('falls back to a clarifying question when the parse fails', async () => {

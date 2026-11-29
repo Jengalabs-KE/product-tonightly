@@ -16,7 +16,7 @@ const place = (id: string) => PLACES.find((p) => p.id === id)!;
 
 describe('personal data', () => {
   it('redacts Kenyan and international phone numbers and emails', () => {
-    const s = redactPII('Call me on 0712 345 678 or +254 712 345 678, mail a@b.co, or +44 20 7946 0958');
+    const s = redactPII('Call me on 0700 000 000 or +254 700 000 000, mail a@b.co, or +44 20 7946 0958');
     expect(s).not.toMatch(/\d{3} \d{3}/);
     expect(s).toContain('[phone]');
     expect(s).toContain('[email]');
@@ -34,7 +34,7 @@ describe('personal data', () => {
 
   it('audit log redacts details', () => {
     const log = new AuditLog(new ManualClock('2026-12-03T11:00:00Z'));
-    const e = log.write({ subjectId: 'r1', actor: 'user', action: 'ask', detail: { text: 'my number is 0712345678' } });
+    const e = log.write({ subjectId: 'r1', actor: 'user', action: 'ask', detail: { text: 'my number is 0700000000' } });
     expect(e.detail.text).toBe('my number is [phone]');
   });
 });

@@ -1,0 +1,225 @@
+"""Polite, logged-out fetching.
+
+Rules this enforces (CLAUDE.md hard rule 1, briefs/B02 rules):
+- robots.txt is read and obeyed for every host, including Crawl-delay;
+- one request per host at a time, at least `min_interval` seconds apart;
+- no cookies, no login, no proxies, no retries around a block: a 401, 403,
+  429, a captcha page or a redirect to a login page stops that source;
+- opted-out domains and URLs are never fetched.
+
+The network call itself is a `transport` function, so tests and the offline
+CLI run the same rules against saved fixtures.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Protocol
+from urllib.parse import urlsplit
+from urllib.robotparser import RobotFileParser
+
+from .optout import OptOutList, host_of
+
+USER_AGENT = "TonightlyDiscoveryBot/0.1 (public pages only; honours robots.txt and opt-outs)"
+ROBOTS_AGENT = "TonightlyDiscoveryBot"
+
+CAPTCHA_MARKERS = (
+    "captcha",
+    "cf-challenge",
+    "challenge-platform",
+    "just a moment...",
+    "attention required",
+    "are you a robot",
+    "unusual traffic",
+)
+LOGIN_MARKERS = ("/login", "/signin", "/sign-in", "/accounts/login", "/auth/")
+
+
+class FetchError(Exception):
+    """The page could not be read (network error, 404 and so on)."""
+
+
+class Blocked(FetchError):
+    """We must not fetch this (robots.txt, opt-out). Not an error to retry."""
+
+
+class SourceBlocked(FetchError):
+    """The site pushed back (403, 429, captcha, login wall). Stop the source; never work around it."""
+
+
+@dataclass
+class Response:
+    url: str
+    status: int
+    text: str
+    content_type: str = ""
+    final_url: str = ""
+
+
+Transport = Callable[[str, dict[str, str], float], Response]
+
+
+def urllib_transport(url: str, headers: dict[str, str], timeout: float) -> Response:
+    """Plain urllib GET. No cookie jar is installed, so nothing logged-in is ever sent."""
+    req = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (http/https only, checked)
+            body = resp.read(5_000_000)
+            charset = resp.headers.get_content_charset() or "utf-8"
+            return Response(
+                url=url,
+                status=resp.status,
+                text=body.decode(charset, errors="replace"),
+                content_type=resp.headers.get("Content-Type", ""),
+                final_url=resp.geturl(),
+            )
+    except urllib.error.HTTPError as e:
+        body = e.read(200_000).decode("utf-8", errors="replace") if e.fp else ""
+        return Response(url=url, status=e.code, text=body, final_url=url)
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise FetchError(f"{url}: {e}") from e
+
+
+class Fetcher(Protocol):
+    def get(self, url: str) -> Response: ...
+
+
+@dataclass
+class PoliteFetcher:
+    transport: Transport = urllib_transport
+    optout: OptOutList = field(default_factory=OptOutList)
+    min_interval: float = 5.0
+    timeout: float = 20.0
+    user_agent: str = USER_AGENT
+    sleep: Callable[[float], None] = time.sleep
+    clock: Callable[[], float] = time.monotonic
+    _robots: dict[str, RobotFileParser | None] = field(default_factory=dict)
+    _last: dict[str, float] = field(default_factory=dict)
+    _blocked_hosts: set[str] = field(default_factory=set)
+    log: list[str] = field(default_factory=list)
+
+    def get(self, url: str) -> Response:
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https"):
+            raise Blocked(f"{url}: only http and https are fetched")
+        if self.optout.url_blocked(url):
+            raise Blocked(f"{url}: opted out")
+        host = host_of(url)
+        if host in self._blocked_hosts:
+            raise SourceBlocked(f"{url}: {host} pushed back earlier in this run; not retrying")
+        robots = self._robots_for(parts.scheme, parts.netloc)
+        if robots is not None and not robots.can_fetch(ROBOTS_AGENT, url):
+            raise Blocked(f"{url}: disallowed by robots.txt")
+        resp = self._timed(parts.netloc, robots, url)
+        self._check_pushback(host, resp)
+        if resp.status >= 400:
+            raise FetchError(f"{url}: HTTP {resp.status}")
+        return resp
+
+    def _timed(self, netloc: str, robots: RobotFileParser | None, url: str) -> Response:
+        interval = self.min_interval
+        if robots is not None:
+            delay = robots.crawl_delay(ROBOTS_AGENT)
+            if delay:
+                interval = max(interval, float(delay))
+        last = self._last.get(netloc)
+        if last is not None:
+            wait = interval - (self.clock() - last)
+            if wait > 0:
+                self.sleep(wait)
+        headers = {"User-Agent": self.user_agent, "Accept": "*/*"}
+        try:
+            resp = self.transport(url, headers, self.timeout)
+        finally:
+            self._last[netloc] = self.clock()
+        self.log.append(f"GET {url} -> {resp.status}")
+        return resp
+
+    def _check_pushback(self, host: str, resp: Response) -> None:
+        final = (resp.final_url or resp.url).lower()
+        low = resp.text[:20_000].lower() if resp.text else ""
+        reason = None
+        if resp.status in (401, 403, 407, 429):
+            reason = f"HTTP {resp.status}"
+        elif resp.status == 503 and any(m in low for m in CAPTCHA_MARKERS):
+            reason = "challenge page"
+        elif any(m in urlsplit(final).path for m in LOGIN_MARKERS):
+            reason = "redirected to a login page"
+        elif resp.status == 200 and "html" in resp.content_type and _looks_like_challenge(low):
+            reason = "captcha or bot check"
+        if reason:
+            self._blocked_hosts.add(host)
+            raise SourceBlocked(f"{resp.url}: {reason}. Source stopped; we do not work around blocks.")
+
+    def _robots_for(self, scheme: str, netloc: str) -> RobotFileParser | None:
+        key = f"{scheme}://{netloc}"
+        if key in self._robots:
+            return self._robots[key]
+        rp = RobotFileParser()
+        robots_url = f"{key}/robots.txt"
+        try:
+            resp = self._timed(netloc, None, robots_url)
+        except FetchError:
+            # Cannot read robots.txt: be careful and fetch nothing from this host.
+            rp.parse(["User-agent: *", "Disallow: /"])
+            self._robots[key] = rp
+            return rp
+        if resp.status in (401, 403):
+            rp.parse(["User-agent: *", "Disallow: /"])
+        elif 400 <= resp.status < 500:
+            rp.parse([])  # no robots.txt: everything allowed
+        elif resp.status >= 500:
+            rp.parse(["User-agent: *", "Disallow: /"])
+        else:
+            rp.parse(resp.text.splitlines())
+        self._robots[key] = rp
+        return rp
+
+
+def _looks_like_challenge(low_html: str) -> bool:
+    head = low_html[:5000]
+    return ("<title>just a moment" in head) or ("cf-challenge" in head) or ("g-recaptcha" in head and "<form" in head)
+
+
+def fixture_transport(fixtures_dir: Path | str) -> Transport:
+    """Serve saved pages from `<fixtures>/web/index.json` (URL -> file, status, content type).
+
+    Unknown URLs return 404, so robots.txt is "allowed" unless a fixture says otherwise.
+    """
+    root = Path(fixtures_dir)
+    index_path = root / "web" / "index.json"
+    index = json.loads(index_path.read_text()) if index_path.exists() else {}
+
+    def transport(url: str, headers: dict[str, str], timeout: float) -> Response:
+        entry = index.get(url)
+        if entry is None:
+            return Response(url=url, status=404, text="", final_url=url)
+        if isinstance(entry, str):
+            entry = {"file": entry}
+        text = (root / "web" / entry["file"]).read_text() if entry.get("file") else entry.get("text", "")
+        return Response(
+            url=url,
+            status=int(entry.get("status", 200)),
+            text=text,
+            content_type=entry.get("content_type", _guess_type(entry.get("file", ""))),
+            final_url=entry.get("final_url", url),
+        )
+
+    return transport
+
+
+def _guess_type(name: str) -> str:
+    if name.endswith(".ics"):
+        return "text/calendar"
+    if name.endswith((".xml", ".rss", ".atom")):
+        return "application/rss+xml"
+    if name.endswith(".json"):
+        return "application/json"
+    if name.endswith(".txt"):
+        return "text/plain"
+    return "text/html"

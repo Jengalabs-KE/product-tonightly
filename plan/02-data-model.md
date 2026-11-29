@@ -67,7 +67,7 @@ Per-field provenance is the heart of the data plan (`docs/product/08`). The valu
 
 | Table | One row per | Key fields | Indexes | Retention |
 | --- | --- | --- | --- | --- |
-| `users` | Account | auth ID, kind (`member`, `guest`), first name, photo path, city, phone (encrypted), phone hash (salted), email (optional), declared 18+ flag, language, trust score (internal), status | unique phone hash; unique auth ID | Until deletion. Deletion completes within 30 days. |
+| `users` | Account | auth ID, kind (`member`, `guest`), first name, photo path, city, phone (encrypted), phone hash (salted), email (optional), declared 18+ flag, language, trust score (internal), status | unique phone hash; unique auth ID | Until deletion. Deletion completes within 14 days (reg. 12, 2021 regulations). |
 | `user_profiles` | Account (public part) | bio, favourite cuisine, home area (area level), persona, privacy settings (who sees visits, Takes, plans; hide from search) | primary key user | With the account |
 | `user_sensitive` **S** | Account | allergies, intolerances, diet, faith rules, date of birth, usual start areas, usual spend per head. Encrypted at rest. | primary key user | With the account; consent withdrawal clears the field at once |
 | `taste_profiles` | Account | taste vector, category weights, top tags, source (`onboarding`, `learned`), personalisation on/off | primary key user | Current row here; daily snapshots in the warehouse for 12 months |
@@ -202,7 +202,7 @@ Stored as Parquet, queried with DuckDB, rebuilt nightly by `services/warehouse`.
 | `dim_place` | Place **version** (slowly changing, with `valid_from`, `valid_to`) | From `places_history` |
 | `dim_event` | Event version | From `events_history` |
 | `dim_source` | Source version | Risk tier, reliability over time |
-| `dim_user` | Pseudonymous user | Signup week, city, persona, consent flags. Removed within 30 days of account deletion. |
+| `dim_user` | Pseudonymous user | Signup week, city, persona, consent flags. Removed within 14 days of account deletion. |
 | `dim_crew` | Crew | Size band, age in weeks |
 | `dim_occasion`, `dim_route`, `dim_model_tier` | Small lookups | |
 
@@ -247,6 +247,6 @@ Stored as Parquet, queried with DuckDB, rebuilt nightly by `services/warehouse`.
 | --- | --- | --- |
 | Purge by source | Deletes every `place_field_values`, `place_ratings_external`, `place_review_excerpts`, `event_sources` and `place_sources` row from one source; recomputes winners; hides listings with no source left; rebuilds search columns; tombstones the warehouse rows | A drill on staging: purge the vendor source and show that no place page breaks |
 | Review-text switch | Hides excerpts for a market at read time at once; a follow-up job deletes them | Flip the flag; no excerpt is served within 1 minute |
-| Account deletion | Removes the account, sensitive rows, sessions, devices, drafts; removes or anonymises Takes by the user's choice; removes the pseudonym key so warehouse rows can no longer be linked; confirms within 30 days | Automated test on a fixture account |
+| Account deletion | Removes the account, sensitive rows, sessions, devices, drafts; removes or anonymises Takes by the user's choice; removes the pseudonym key so warehouse rows can no longer be linked; confirms within 14 days | Automated test on a fixture account |
 | Data export | One file with everything held about the user | Automated test |
 | Retention sweep | Applies every "kept for" rule in this file nightly | A report of rows removed per table |

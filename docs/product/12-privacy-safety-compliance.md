@@ -32,7 +32,7 @@ Rules: never bundle consents into the terms; ask at the moment of use; allow wit
 - We never message a contact on the user's behalf unless the user picks them and taps Send.
 
 ### Data subject rights
-In Settings → Privacy: **download my data**, **correct**, **delete my account**, **withdraw consent**, **object to personalisation**. Deletion removes the account, reviews (or anonymises them if the user chooses to keep them public as "former user"), plans and warehouse rows within 30 days (aggregates stay). We answer requests within the legal time limit (check with the lawyer; plan for 7–14 days).
+In Settings → Privacy: **download my data**, **correct**, **delete my account**, **withdraw consent**, **object to personalisation**. Deletion removes the account, reviews (or anonymises them if the user chooses to keep them public as "former user"), plans and warehouse rows within 14 days, as reg. 12 of the Data Protection (General) Regulations 2021 requires (aggregates stay; backups expire on their own schedule, see docs/legal). We answer requests within the legal time limit (check with the lawyer; plan for 7–14 days).
 
 ### Breaches
 - Notify the ODPC within 72 hours of becoming aware of a breach that risks people's rights, and affected users without delay where the risk is high.

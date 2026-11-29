@@ -106,6 +106,12 @@ export function accountReferenceFor(intentId: string): string {
   return `TN${sha256Hex(intentId).slice(0, 10).toUpperCase()}`;
 }
 
+/**
+ * The only rails this build will run on. Adding a live partner here is a
+ * go-live decision (`plan/03`, section 9.5), not a config change.
+ */
+export const SANDBOX_PROVIDERS: ReadonlySet<string> = new Set(["mock", "daraja_sandbox"]);
+
 export class PaymentService {
   private readonly provider: PaymentProvider;
   private readonly approvals: ApprovalGate;
@@ -119,6 +125,9 @@ export class PaymentService {
   readonly rules: PaymentRules;
 
   constructor(deps: PaymentServiceDeps) {
+    if (!SANDBOX_PROVIDERS.has(deps.provider.name)) {
+      throw new Error(`this build is sandbox only; provider "${deps.provider.name}" waits for the founder's go-live (plan/03, 9.5)`);
+    }
     this.provider = deps.provider;
     this.approvals = deps.approvals;
     this.store = deps.store;
@@ -217,7 +226,9 @@ export class PaymentService {
     }
     const created = await this.accounts.createdAt(userId);
     const ageMs = now.getTime() - created.getTime();
-    if (ageMs < this.rules.newAccountDays * 24 * 60 * 60 * 1000 && amount > this.rules.newAccountMaxShillings) {
+    // A date we cannot read (or one in the future) never lifts the lower limit.
+    const isNew = !Number.isFinite(ageMs) || ageMs < this.rules.newAccountDays * 24 * 60 * 60 * 1000;
+    if (isNew && amount > this.rules.newAccountMaxShillings) {
       throw new PaymentRuleError(
         "D10",
         `accounts under ${this.rules.newAccountDays} days old can pay up to ${formatKsh(this.rules.newAccountMaxShillings)}`,
@@ -228,7 +239,10 @@ export class PaymentService {
   /** D11: the fee is the venue's, rounded half up to a whole shilling. Never on our own income. */
   private venueFee(amount: number, purpose: Purpose): number {
     if (purpose === "venue_subscription") return 0;
-    return Math.floor((amount * this.rules.venueFeePercent * 100 + 5000) / 10000);
+    const percent = this.rules.venueFeePercent;
+    if (!Number.isFinite(percent) || percent < 0 || percent > 100) throw new PaymentRuleError("D11", "the venue fee must be from 0 to 100 percent");
+    // Whole-number maths in hundredths of a percent; no floating point touches the amount.
+    return Number((BigInt(amount) * BigInt(Math.round(percent * 100)) + 5000n) / 10000n);
   }
 
   // ---------------------------------------------------------------- D3, D5, D8: the gate
@@ -280,6 +294,14 @@ export class PaymentService {
     } catch (e) {
       return refuse("rule", e instanceof Error ? e.message : String(e));
     }
+    // From here to the provider call nothing waits, so two requests cannot
+    // both get through. (With a database this block is one transaction: a
+    // conditional update of the intent from `created`, plus the partial
+    // unique index for D5.)
+    const fresh = this.store.getIntent(intent.id);
+    if (!fresh || fresh.state !== "created" || digest(fresh) !== digest(intent)) {
+      return refuse("used", "this payment was started or changed while this request was open; a new try needs a new tap");
+    }
     const d5 = this.checkOnePromptAtATime(intent, now);
     if (d5) return refuse("rule", d5);
 
@@ -293,7 +315,13 @@ export class PaymentService {
     });
     if (!consumed.ok) return refuse(consumed.refusal, `approval refused: ${consumed.refusal}`);
 
+    // Claim the intent before the prompt goes out: it is `prompt_sent` from
+    // this instant, so a second tap, a second pay sheet for the same target
+    // (D5) or a crash can never lead to a second prompt.
     intent.approvalId = consumed.approval.id;
+    intent.state = "prompt_sent";
+    intent.promptSentAt = now;
+    this.store.updateIntent(intent);
     const request = {
       accountReference: intent.accountReference,
       amount: intent.amount,
@@ -339,14 +367,14 @@ export class PaymentService {
       intent.failureReason = response.reason;
       intent.resultCode = response.code;
       intent.finalAt = now;
+      // No prompt reached the phone, so it does not count towards D5's three in 15 minutes.
+      delete intent.promptSentAt;
       this.store.updateIntent(intent);
       this.store.addEvent({ intentId: intent.id, kind: "state_change", rawResultCode: response.code, detail: "failed", at: now });
       this.afterFailure(intent, now);
       return { ok: false, refusal: "provider_refused", message: FAILURE_TEXT[response.reason], intent };
     }
 
-    intent.state = "prompt_sent";
-    intent.promptSentAt = now;
     intent.merchantRequestId = response.merchantRequestId;
     intent.checkoutRequestId = response.checkoutRequestId;
     this.store.updateIntent(intent);
@@ -362,7 +390,7 @@ export class PaymentService {
     if (same.some((i) => i.state === "prompt_sent")) {
       return "D5: a prompt is already open on this phone for this payment";
     }
-    if (same.some((i) => i.state === "unknown")) {
+    if (same.some((i) => i.state === "unknown" || i.opsFlag === "paid_after_final")) {
       return "D6: we're checking with M-Pesa. Please don't pay again yet.";
     }
     if (same.some((i) => i.state === "succeeded" || i.state === "refund_requested")) {
@@ -415,11 +443,32 @@ export class PaymentService {
     // D8: a final intent never changes on a repeated or late callback.
     if (!OPEN_STATES.has(intent.state)) {
       this.store.addEvent({ intentId: intent.id, kind: "duplicate_callback", rawResultCode: parsed.outcome.resultCode, payloadDigest, at: now });
+      this.flagIfContradicts(intent, parsed.outcome.status);
       return { httpStatus: 200, body: { ResultCode: 0, ResultDesc: "Accepted" } };
     }
     this.store.addEvent({ intentId: intent.id, kind: "callback", rawResultCode: parsed.outcome.resultCode, payloadDigest, at: now });
     this.applyOutcome(intent, parsed.outcome, now, "callback");
     return { httpStatus: 200, body: { ResultCode: 0, ResultDesc: "Accepted" } };
+  }
+
+  /**
+   * A late result never changes a final intent (D8). But when it says the
+   * opposite of what we show, money may have moved that we do not know about,
+   * so it goes to ops and stays flagged until staff clear it.
+   */
+  private flagIfContradicts(intent: PaymentIntent, late: "succeeded" | "failed"): void {
+    const showsPaid = intent.state === "succeeded" || intent.state === "refund_requested" || intent.state === "refunded";
+    if ((late === "succeeded") === showsPaid) return;
+    intent.opsFlag = late === "succeeded" ? "paid_after_final" : "not_paid_after_final";
+    this.store.updateIntent(intent);
+    this.store.pushOutbox({
+      type: "ops_alert",
+      intentId: intent.id,
+      issue:
+        late === "succeeded"
+          ? `M-Pesa reports this payment as paid, but we show it as ${intent.state}; check the statement, and the venue or partner must send it back if it was taken`
+          : `M-Pesa reports this payment as not paid, but we show it as ${intent.state}; check the statement`,
+    });
   }
 
   /** Runs one D6 status check (called by the `payment_status_check` timer). */
@@ -463,7 +512,22 @@ export class PaymentService {
     const now = this.clock();
     const intent = this.store.getIntent(intentId);
     if (!intent || !OPEN_STATES.has(intent.state)) return "skipped";
-    if (intent.state === "created" || !intent.checkoutRequestId) return "skipped";
+    if (intent.state === "created") return "skipped";
+    if (!intent.checkoutRequestId) {
+      // Nothing to query: the provider failed, or we stopped, while the prompt was being sent.
+      if (intent.state === "prompt_sent") {
+        const age = now.getTime() - (intent.promptSentAt?.getTime() ?? 0);
+        if (age < this.rules.callbackWaitMs) return "skipped"; // still being sent
+        intent.state = "unknown";
+        intent.opsFlag = "start_error";
+        this.store.updateIntent(intent);
+        this.store.addEvent({ intentId, kind: "state_change", detail: "unknown (no provider reference)", at: now });
+        this.store.pushOutbox({ type: "payment_unknown", intentId, text: UNKNOWN_TEXT });
+      }
+      this.store.addEvent({ intentId, kind: "reconciliation", detail: "no provider reference", at: now });
+      this.store.pushOutbox({ type: "ops_alert", intentId, issue: "unknown payment with no provider reference; check the statement" });
+      return "still_unknown";
+    }
     let outcome: ProviderOutcome;
     try {
       outcome = await this.provider.queryStatus(intent.checkoutRequestId);
@@ -506,8 +570,10 @@ export class PaymentService {
     }
     intent.resultCode = outcome.resultCode;
     if (outcome.status === "succeeded") {
-      if (outcome.amount !== undefined && outcome.amount !== intent.amount) {
-        // Never show "paid" on an amount we did not ask for. Ops settles it.
+      // A callback must carry the amount; a status query never does (Daraja).
+      const amountOk = outcome.amount === undefined ? source !== "callback" : outcome.amount === intent.amount;
+      if (!amountOk) {
+        // Never show "paid" on an amount we did not ask for, or cannot see. Ops settles it.
         intent.state = "unknown";
         intent.opsFlag = "amount_mismatch";
         this.store.updateIntent(intent);
@@ -554,6 +620,72 @@ export class PaymentService {
       this.store.setPause(pause);
       this.store.pushOutbox({ type: "support_note", userId: intent.payerUserId, issue: "payments paused after three failed payments today" });
     }
+  }
+
+  /**
+   * Ops settle an `unknown` payment after checking the till's statement. This
+   * is the way out when the provider has nothing to query (an error while the
+   * prompt was sent) or the paid amount did not match. Staff only; it sends
+   * nothing and moves no money.
+   *
+   * Not paid: the intent fails and the payer may try again with a new tap.
+   * Paid: needs the M-Pesa receipt code and the amount on the statement, which
+   * must be the intent's amount exactly. A different amount cannot be settled
+   * here; the venue or partner sends it back from their side.
+   */
+  settleUnknownByOps(req: {
+    intentId: string;
+    actor: Actor;
+    result: { paid: false } | { paid: true; receiptCode: string; amountShillings: number };
+  }): PaymentIntent {
+    const now = this.clock();
+    if (req.actor?.kind !== "staff" || !req.actor.staffId) throw new PaymentRuleError("D12", "only ops staff settle an unknown payment");
+    const intent = this.store.getIntent(req.intentId);
+    if (!intent) throw new PaymentRuleError("D12", "no such payment");
+    if (intent.state !== "unknown") throw new PaymentRuleError("D12", `only an unknown payment can be settled by hand (this one is ${intent.state})`);
+    const result = req.result;
+    if (result.paid) {
+      if (typeof result.receiptCode !== "string" || !result.receiptCode.trim()) throw new PaymentRuleError("D12", "the M-Pesa receipt code from the statement is needed");
+      if (result.amountShillings !== intent.amount) {
+        throw new PaymentRuleError("D12", "the amount on the statement is not the amount asked for; the venue or partner must send it back");
+      }
+      intent.state = "succeeded";
+      intent.receiptHash = receiptHash(result.receiptCode, this.receiptHashKey);
+      this.vault.put(intent.id, result.receiptCode.trim().toUpperCase(), new Date(now.getTime() + this.rules.transactionRefRetentionMs));
+      delete intent.failureReason;
+    } else {
+      intent.state = "failed";
+      intent.failureReason = "provider_error";
+    }
+    intent.finalAt = now;
+    delete intent.opsFlag;
+    this.store.updateIntent(intent);
+    const outcome = result.paid ? "paid" : "not_paid";
+    this.store.addEvent({ intentId: intent.id, kind: "state_change", detail: `${intent.state} (settled by ops: ${outcome})`, at: now });
+    this.audit.append({ actor: actorLabel(req.actor), onBehalfOf: intent.payerUserId, action: "payment_settle", target: intent.id, result: outcome }, now);
+    if (result.paid) {
+      this.store.pushOutbox({ type: "receipt_ready", intentId: intent.id });
+      this.store.pushOutbox({ type: "venue_told_paid", intentId: intent.id });
+    } else {
+      // Told plainly, with "Try again". An ops settlement is not one of the payer's three failures (D10).
+      this.store.pushOutbox({ type: "payment_failed", intentId: intent.id, reason: "provider_error", text: FAILURE_TEXT.provider_error, tryAgain: true });
+    }
+    return intent;
+  }
+
+  /** Ops clear a flag on a final payment once it is sorted out (receipt matched, late result checked). Staff only. */
+  clearOpsFlag(intentId: string, actor: Actor): PaymentIntent {
+    if (actor?.kind !== "staff" || !actor.staffId) throw new PaymentRuleError("D12", "only ops staff clear a flag");
+    const intent = this.store.getIntent(intentId);
+    if (!intent) throw new PaymentRuleError("D12", "no such payment");
+    if (OPEN_STATES.has(intent.state)) throw new PaymentRuleError("D12", "an open payment is settled, not cleared");
+    if (!intent.opsFlag) return intent;
+    const now = this.clock();
+    const flag = intent.opsFlag;
+    delete intent.opsFlag;
+    this.store.updateIntent(intent);
+    this.audit.append({ actor: actorLabel(actor), onBehalfOf: intent.payerUserId, action: "payment_flag_clear", target: intent.id, result: `cleared:${flag}` }, now);
+    return intent;
   }
 
   /** Staff lift a pause after talking to the payer. This allows new taps; it starts nothing. */
@@ -678,6 +810,7 @@ export function buildSheet(intent: PaymentIntent, msisdn: string): PaySheet {
     amountText,
     buttonLabel: `Pay ${amountText}`,
     payeeRegisteredName: intent.payee.registeredName,
+    payeeTill: payeeReference(intent.payee),
     purpose: intent.purpose,
     forText: `${purposeText(intent.purpose)}: ${intent.booking.venueName}, ${date} at ${time}, ${intent.booking.partySize} ${intent.booking.partySize === 1 ? "person" : "people"}`,
     venueName: intent.booking.venueName,

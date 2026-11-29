@@ -187,6 +187,12 @@ export function percentOf(amount: number, percent: number): number {
 export function decideRefund(input: DecisionInput): RefundDecision {
   const { situation, rule, amount, bookedTime, settledBy } = input;
   validateVenueRule(rule);
+  if (!Number.isSafeInteger(amount) || amount < 0) throw new RefundRuleError(`the amount paid must be whole shillings (got ${amount})`);
+  if (!Number.isFinite(bookedTime.getTime())) throw new RefundRuleError("the booked time is not a readable time");
+  const hoursBefore = (at: Date): number => {
+    if (!Number.isFinite(at.getTime())) throw new RefundRuleError("the time of the cancellation is not a readable time");
+    return (bookedTime.getTime() - at.getTime()) / HOUR_MS;
+  };
   const full = (reason: RefundReason, startedBy: StartedBy, venueFault: boolean, explanation: string): RefundDecision => ({
     amount,
     percent: 100,
@@ -215,13 +221,16 @@ export function decideRefund(input: DecisionInput): RefundDecision {
       return full("venue_cancelled", "automatic", true, "The venue cancelled. Everything comes back.");
     case "venue_could_not_seat": {
       const late = situation.seatedAfterMinutes;
+      if (late !== null && (!Number.isFinite(late) || late < 0)) {
+        throw new RefundRuleError("minutes late must be zero or more, or null if the group was never seated");
+      }
       if (late === null || late > SEAT_GRACE_MINUTES) {
         return full("venue_could_not_seat", "automatic", true, `The venue could not seat you within ${SEAT_GRACE_MINUTES} minutes. Everything comes back.`);
       }
       return none("nobody", `You were seated within ${SEAT_GRACE_MINUTES} minutes, so the deposit comes off the bill.`, amount);
     }
     case "guest_cancelled": {
-      const hours = (bookedTime.getTime() - situation.cancelledAt.getTime()) / (60 * 60 * 1000);
+      const hours = hoursBefore(situation.cancelledAt);
       const percent = bandPercent(rule.bands, hours);
       if (percent === 0) return none("nobody", "Cancelled too late for a refund under the venue's rule.");
       return {
@@ -244,7 +253,7 @@ export function decideRefund(input: DecisionInput): RefundDecision {
       if (rule.perHeadShillings === undefined) {
         return none("nobody", "This is a flat deposit, so a smaller group does not change it.");
       }
-      const hours = (bookedTime.getTime() - situation.at.getTime()) / (60 * 60 * 1000);
+      const hours = hoursBefore(situation.at);
       const percent = bandPercent(rule.bands, hours);
       const perHeadPart = Math.min(amount, rule.perHeadShillings * situation.droppedPeople);
       const refund = percentOf(perHeadPart, percent);

@@ -28,7 +28,7 @@ npm test
 npm run typecheck
 ```
 
-- `npm test`: **155 tests pass** in 5 files, including property tests for the split maths and for the approval gate.
+- `npm test`: **190 tests pass** in 6 files, including property tests for the split maths and for the approval gate.
 - `npm run typecheck` and `npm run build`: clean.
 
 ## Status
@@ -49,7 +49,7 @@ npm run typecheck
 **Not done, and why**
 
 - **A recorded sandbox run.** That needs the founder's Daraja portal login (the brief's "Needs"). I did not sign up for anything. The fixtures in `fixtures/daraja/` are hand-written in the shapes the public Daraja documentation shows, with made-up values; `fixtures/daraja/README.md` says how to swap in real recordings. Until then the adapter is proven against the documented shapes, not against Safaricom's live sandbox.
-- **Fable review.** Due before merge (brief: "Fable review clean").
+- **Fable review.** Done 30 Nov 2026: see "Review notes" below. Blockers and majors are fixed, each with a test in `test/review-fixes.test.ts`; minors are listed there.
 - **The real tables.** The store here is in memory but enforces the data model's unique rules (idempotency key, checkout request ID, one `prompt_sent` per payer and target). B08 owns the schema; see "For B08" below.
 
 ### Proof: no code path can start a payment without the user's approval
@@ -65,17 +65,17 @@ npm run typecheck
 | Rule | What the code does |
 | --- | --- |
 | D1 | Payee types are only a partner sub-merchant, a venue's own till, or Tonightly's own till. Customer money (deposit, bill share, chip-in) to Tonightly's till, or to a "venue" till that is one of our shortcodes, is refused. The Daraja adapter also refuses any PartyB its credentials do not own. |
-| D2 | `buildSheet` makes the pay sheet: "Pay KSh 3,000", payee's registered name, venue, date, time, party size, the refund rule in plain words, any fee, the masked phone. The tap approves a hash of exactly this. |
-| D3 | `ApprovalStore.recordTap` accepts only a user actor. `startPayment` needs the payer acting, and consumes the approval (10 minutes, single use, same user, same intent, same details hash recomputed from the intent). Rule checks run before the approval is spent, so a refusal leaves the tap unused. Every start and refusal goes into a hash-chained audit log. |
+| D2 | `buildSheet` makes the pay sheet: "Pay KSh 3,000", payee's registered name and till number, venue, date, time, party size, the refund rule in plain words, any fee, the masked phone. The tap approves a hash of exactly this. |
+| D3 | `ApprovalStore.recordTap` accepts only a user actor. `startPayment` needs the payer acting, and consumes the approval (10 minutes, single use, same user, same intent, same details hash recomputed from the intent). Rule checks run before the approval is spent, so a refusal leaves the tap unused. The intent is claimed (`prompt_sent`) in the same step as the approval is spent, before the provider is called, so two requests at once send one prompt. Every start and refusal goes into a hash-chained audit log. |
 | D4 | Deposits: payer must be the organiser while `splitDeposits` is off. `evaluateSplitDeposit` decides top-up within 15 minutes or refund every share. |
 | D5 | One open prompt per payer per target (also enforced by the store). At most 3 prompts per payer per target in 15 minutes. A retry is a new intent and needs a new tap. |
-| D6 | Status checks at 30, 60, 120 seconds, then every 5 minutes for 30 minutes. After the last: `unknown`. For 90 seconds the app says "Check your phone"; after that, and while unknown, "We're checking with M-Pesa. Please don't pay again yet." No new prompt for that target while unknown. |
+| D6 | Status checks at 30, 60, 120 seconds, then every 5 minutes for 30 minutes. After the last: `unknown`. For 90 seconds the app says "Check your phone"; after that, and while unknown, "We're checking with M-Pesa. Please don't pay again yet." No new prompt for that target while unknown. Ops settle an unknown payment from the statement with `settleUnknownByOps` (staff only). |
 | D7 | Daraja codes map to plain reasons (`result-codes.ts`): cancelled, wrong PIN, not enough money, phone unreachable, timed out. `failed` with the reason and "Try again". Success sends a receipt message and tells the venue. |
-| D8 | The intent ID is the idempotency key; the account reference is derived from it. Callbacks match by checkout request ID (and merchant request ID), are ignored once final, and must come from an allowed source on the secret path. Amounts are whole shillings. A paid amount that differs from the intent is never shown as paid. |
+| D8 | The intent ID is the idempotency key; the account reference is derived from it. Callbacks match by checkout request ID (and merchant request ID), are ignored once final, and must come from an allowed source on the secret path. Amounts are whole shillings. A paid amount that differs from the intent, or a paid callback with no amount, is never shown as paid. A late result that says the opposite of a final state changes nothing but goes to ops. |
 | D9 | Stored: amount, payee, state, provider references, a keyed hash of the receipt code. The adapter drops phone and balance from the callback. A test searches everything stored for the receipt code, the phone and "balance". The phone is looked up per call from a reference. |
 | D10 | KSh 20,000 per payment, KSh 5,000 for accounts under 7 days. Three failed payments in one Nairobi day pause the payer and leave a support note; only staff lift it. |
 | D11 | 3% fee recorded against the venue, never added to the payer's amount. A partner's payer fee, if any, is shown on the sheet. |
-| D12 | Nightly: every open intent is queried; still pending goes to `unknown` and ops; successes with no receipt and intents with no provider reference go to ops; refunds past 24 hours and past 72 hours go to ops; untapped intents expire; old transaction references are purged. `isDepositPaid` is true only on a succeeded intent. |
+| D12 | Nightly: every open intent is queried; still pending goes to `unknown` and ops; successes with no receipt and intents with no provider reference go to ops; refunds past 24 hours and past 72 hours go to ops; late results that contradict a final payment and refund records that do not add up go to ops; untapped intents expire; old transaction references are purged. `isDepositPaid` is true only on a succeeded intent. |
 
 ### Assumptions (my reading; please confirm)
 
@@ -90,9 +90,9 @@ npm run typecheck
 9. **"Within these bounds"** for a venue's refund rule means a venue may be more generous than the default at every time, never stricter; a refund never shrinks when the guest cancels earlier. Venue-fault refunds are always 100% and the venue's rule has no say.
 10. **Refund rounding.** 50% of an odd amount rounds up, in the payer's favour.
 11. **Group shrinks with a flat deposit.** A flat deposit has no per-head part, so nothing comes back. A per-head deposit returns per-head × people who dropped, by the same time bands.
-12. **Several refunds on one payment** (smaller group, then a cancellation) each apply to what is left, and can never add up to more than was paid.
+12. **Several refunds on one payment** (smaller group, then a cancellation) each apply to what is left, and can never add up to more than was paid. A guest's cancellation is refunded once; a smaller-group refund carries a request key and the people who dropped, so a repeat pays nothing more.
 13. **"Not seated within 30 minutes"** means seated more than 30 minutes after the booked time, or never.
-14. **Automatic refunds** (venue at fault, shortfall, event cancelled) may be raised by the system, an agent (the booking agent reading a venue's decline), a timer or staff. This sends money back to the payer only; it never starts a payment.
+14. **Automatic refunds** (venue at fault, shortfall, event cancelled) may be raised by the system, an agent (the booking agent reading a venue's decline), a timer or staff, never by a user's say-so (or a late cancellation could be turned into 100% back). The one exception: the organiser who cancels their own event. This sends money back to the payer only; it never starts a payment.
 15. **Refund reasons.** The data model's list lacks three the table needs; this package adds `venue_could_not_seat`, `group_shrank` and `event_cancelled`.
 16. **Daraja result codes and reversal fields** (`RecieverIdentifierType: "11"`) follow the public documentation as I know it. D7 says to re-check them against the current documentation; that waits for the sandbox login.
 17. **Callback source addresses** are config with no default; the adapter refuses to start without them. Safaricom's list must come from the current documentation.
@@ -108,9 +108,60 @@ npm run typecheck
 ### For B08 (schema)
 
 - `payment_intents` needs: `account_reference` (unique), `refund_rule_text`, `venue_fee`, `payer_fee`, `refunded_amount`, `failure_reason`, `ops_flag`, `organiser_id`, `payer_phone_ref`. Keep the partial unique index on (payer, purpose, target) where state is `prompt_sent`.
-- `refunds` needs: `limit_by` (72 hours), `venue_fee_refunded`, `provider_refund_ref`, `attempts`, `failure_code`, and the three extra reasons above.
+- `refunds` needs: `limit_by` (72 hours), `venue_fee_refunded`, `provider_refund_ref`, `attempts`, `failure_code`, `percent`, `sending_since`, `request_key` (unique with intent), `dropped_people`, and the three extra reasons above.
+- **Two writes must be conditional updates in one transaction** (the in-memory store gets this for free because nothing waits in between): claiming an intent (`created` → `prompt_sent`, together with spending the approval) and claiming a refund for sending (`sending_since` null → now). Without them, two requests at once send two prompts or two refunds.
 - A `payer_pauses` table (user, since, reason, lifted_at, lifted_by).
 - The transaction reference vault, if kept (question 1), is a separate table with its own key and a delete job.
+
+## Review notes
+
+Second review, 30 Nov 2026, against `plan/03` sections 9.3 and 9.4, the payment tables in `plan/02`, the B23 entry and `docs/product/12`. No path sends money to a person: the payee types, the provider interface and the Daraja adapter's own-till check all hold, and Square up at MVP calls no payment API. Each fix below has a test in `test/review-fixes.test.ts` that failed first.
+
+**Blockers, fixed**
+
+| # | What was wrong | Fix |
+| --- | --- | --- |
+| B1 | Two requests at once could send two PIN prompts: two taps on one pay sheet, or two pay sheets for the same booking (D5). The intent was only marked after Daraja answered, and the second write then threw after its prompt had gone out. | The intent is re-read and claimed as `prompt_sent`, in the same step as the approval is spent, before the provider is called. The losing request is refused and its tap stays unspent. |
+| B2 | A repeated guest cancellation in the 50% band paid half, then half of the rest, and so on. A repeated smaller-group request paid for the same people again. | A guest cancellation is refunded once per payment. A smaller-group refund needs a request key (a repeat returns the same refund) and counts people already dropped. |
+| B3 | Two workers could send the same refund twice, and a provider error left it `requested` for a blind resend. | A refund is claimed (`sendingSince`) before the provider is called. After an error it stays claimed and goes to ops; only staff release it. |
+
+**Majors, fixed**
+
+| # | What was wrong | Fix |
+| --- | --- | --- |
+| M1 | The organiser could raise a venue-fault refund themselves and get 100% back at any time. | Venue-fault and shortfall refunds are raised only by Tonightly. The organiser can still start the refund for an event they cancel. |
+| M2 | A paid callback with no amount was accepted as paid, skipping the amount check. | A callback must carry the exact amount; otherwise the payment is `unknown` with ops. |
+| M3 | A status query with a result code the table does not know was read as failed ("Try again") though some such codes mean "still processing". A 5xx on the STK push was also read as a refusal. A failed token request left the payment unknown for good. | Unknown query codes stay pending. A 5xx, or a 200 that cannot be read, is thrown and held as `unknown`. A failed token request is a clean refusal (no prompt can have gone out). |
+| M4 | A late callback that contradicted a final state (paid after we said failed, or the reverse) was dropped as a duplicate with no alert. The same for refund results, and for a result naming a refund we never sent. | The state still never changes (D8), but the payment is flagged, ops is told at once and every night until staff clear it, and no new prompt goes out for that target meanwhile. |
+| M5 | The pay sheet, and so the approval hash, held the payee's name but not the till. A changed till did not void the tap. | The till, paybill or merchant number is on the sheet and in the hash. |
+| M6 | An unreadable account creation date lifted the KSh 5,000 new-account limit. | It now counts as a new account. |
+| M7 | `unknown` with nothing to query, or with an amount mismatch, had no way out: the payer was blocked on that booking for good. | `settleUnknownByOps` (staff only, audited): not paid, or paid with the receipt code and the exact amount. `clearOpsFlag` for flags on final payments. Neither sends a prompt or moves money. |
+| M8 | Reconciliation skipped an open payment with no provider reference unless it was already `unknown`, and never checked that refund records add up. One provider error on a refund check stopped the whole nightly run. | All three covered. |
+| M9 | The allocation helper fell back to floating point for large amounts or fractional weights. | BigInt throughout; fractional weights are refused. The venue fee and percentage tip use whole-number maths too. |
+| M10 | Nothing in the service itself stopped it running on a live provider. | `PaymentService` refuses any provider but `mock` and `daraja_sandbox`. |
+
+Smaller fixes made on the way: a share that is not a whole number is refused instead of marked confirmed; a refund decision refuses an unreadable time or a negative "minutes late" instead of quietly giving nothing; a provider-refused prompt no longer counts towards three prompts in 15 minutes.
+
+**Minors, open (none blocks a merge; all are for V1 or the partner contract)**
+
+1. **Registered name is taken on trust.** The caller supplies the payee's registered name; nothing checks it against the till. At V1 it must come from the partner's merchant record.
+2. **`tonightlyShortcodes` is empty by default.** The typed check (no `tonightly_own_till` for customer money) always runs; the second check, a "venue" till that is really ours, needs this list filled from config before our own till exists.
+3. **A callback that beats the STK response.** If the callback lands before Daraja's answer is stored, it matches no checkout ID, is dropped with an ops alert, and the status query at 30 seconds settles the payment without a receipt code (`receipt_missing`, so no automatic reversal). Fix at V1: keep unmatched callbacks for a few minutes and replay them.
+4. **No statement feed.** Reconciliation asks the provider about open payments and checks our own records. It cannot see money on the till that we have no intent for, or a final payment the statement disagrees with, until the partner gives a statement or settlement report.
+5. **The phone on the sheet is masked** (`+254 7•• ••• 001`), so the approval hash ties the tap to the masked form, not the full number. A number changed to one with the same visible digits between sheet and tap would pass.
+6. **Payer fee.** A partner's payer fee is shown on the sheet but not added to the amount sent; whether the partner adds it on top must be settled in the contract so the button always shows what leaves the phone.
+7. **Callback routes share one check.** `verifyCallback` accepts any of the three secret paths for either kind of callback. They share one secret, so nothing is exposed, but each route should accept only its own path.
+8. **Source address is as the edge reports it.** The allow-list is only as good as the edge's handling of forwarded-for headers.
+9. **`recordPaidByHand` works on a `sent` refund.** If the provider's result then also confirms, the late result is ignored; ops must check before recording by hand.
+10. **`isDepositPaid` stays true while a refund is requested.** The booking's own state should decide what the app shows once a booking is cancelled.
+11. **The pause never lifts itself.** "Three failed payments in a day" pauses until staff lift it, not until the next day. Confirm that is wanted.
+12. **D10's cap is per payment.** With split deposits (off), the KSh 20,000 cap should apply to the whole deposit, not each share.
+13. **Daraja reversal results come only by callback.** `queryRefund` always says pending; a lost result shows up at the 24-hour and 72-hour checks.
+14. **Share confirmations.** `confirmReceived`, `notReceived` and `waive` check that the actor is an organiser, not that they are the organiser of this Square up; the caller must.
+15. **Result codes and fixtures are from the public documentation**, not a recorded sandbox run (needs the founder's Daraja login). 9.5 asks for that run before any live money.
+16. **An ops settlement counts as a failed payment** towards a later "three failures" count on the same day (it does not trigger the pause itself).
+
+**Ready to merge?** Yes, as sandbox-only code behind the flag. Not ready for live money: that still needs the items in `plan/03`, section 9.5, a recorded sandbox run, and B08's schema with the two conditional updates above.
 
 ## API
 

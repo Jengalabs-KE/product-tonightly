@@ -29,6 +29,7 @@ export class ShareError extends Error {
 }
 
 export function newShare(memberId: string, amount: number): Share {
+  if (!Number.isSafeInteger(amount)) throw new ShareError(`a share must be a whole number of shillings (got ${amount})`);
   // A person whose share is nothing (or covered by their own deposit) owes nothing.
   return { memberId, amount, state: amount > 0 ? "owed" : "confirmed", remindersSent: 0 };
 }

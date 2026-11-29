@@ -22,7 +22,7 @@ import type {
   RefundRequest,
   RefundResponse,
 } from "../provider.js";
-import { STILL_PROCESSING, mapResultCode } from "./result-codes.js";
+import { STILL_PROCESSING, isKnownResultCode, mapResultCode } from "./result-codes.js";
 
 export const SANDBOX_BASE_URL = "https://sandbox.safaricom.co.ke";
 const SANDBOX_HOST = "sandbox.safaricom.co.ke";
@@ -139,8 +139,8 @@ export class DarajaSandboxAdapter implements PaymentProvider {
     return body.access_token;
   }
 
-  private async post(path: string, body: unknown): Promise<HttpResponse> {
-    const token = await this.accessToken();
+  private async post(path: string, body: unknown, token?: string): Promise<HttpResponse> {
+    token ??= await this.accessToken();
     return this.http({
       method: "POST",
       url: `${this.baseUrl}${path}`,
@@ -161,6 +161,14 @@ export class DarajaSandboxAdapter implements PaymentProvider {
       return { accepted: false, code: "local.payee", reason: "provider_error" };
     }
     if (req.accountReference.length > 12) return { accepted: false, code: "local.reference", reason: "provider_error" };
+    // Get the token first, apart from the push. If this fails, no prompt can
+    // have gone out, so it is a clean refusal and the payer may try again.
+    let token: string;
+    try {
+      token = await this.accessToken();
+    } catch {
+      return { accepted: false, code: "local.token", reason: "provider_error" };
+    }
     const timestamp = darajaTimestamp(this.clock());
     const res = await this.post("/mpesa/stkpush/v1/processrequest", {
       BusinessShortCode: this.config.shortcode,
@@ -174,7 +182,7 @@ export class DarajaSandboxAdapter implements PaymentProvider {
       CallBackURL: `${this.config.callbackBaseUrl.replace(/\/$/, "")}${this.paths.stk}`,
       AccountReference: req.accountReference,
       TransactionDesc: req.description.slice(0, 13),
-    });
+    }, token);
     const body = res.body as {
       ResponseCode?: string;
       MerchantRequestID?: string;
@@ -184,6 +192,10 @@ export class DarajaSandboxAdapter implements PaymentProvider {
     if (res.status === 200 && body?.ResponseCode === "0" && body.MerchantRequestID && body.CheckoutRequestID) {
       return { accepted: true, merchantRequestId: body.MerchantRequestID, checkoutRequestId: body.CheckoutRequestID };
     }
+    // Only a 4xx is a refusal. On a server error, or a 200 we cannot read, the
+    // prompt may still have gone out: throw, so the service holds the payment
+    // as `unknown` and nobody is told to try again.
+    if (res.status < 400 || res.status >= 500) throw new Error(`Daraja STK push gave no clear answer (${res.status})`);
     return { accepted: false, code: body?.errorCode ?? body?.ResponseCode ?? `http.${res.status}`, reason: "provider_error" };
   }
 
@@ -201,6 +213,9 @@ export class DarajaSandboxAdapter implements PaymentProvider {
       if (body.CheckoutRequestID && body.CheckoutRequestID !== checkoutRequestId) {
         throw new Error("status query answered for a different checkout request");
       }
+      // A code this build does not know is not proof of failure (some mean
+      // "still processing"). Keep waiting; D6 ends at `unknown` and ops.
+      if (!isKnownResultCode(body.ResultCode)) return { status: "pending" };
       const mapped = mapResultCode(body.ResultCode);
       const code = String(body.ResultCode);
       // A query does not return the receipt code or the amount.

@@ -47,6 +47,9 @@ export interface RaiseResult {
 
 const AUTOMATIC_ACTORS: ReadonlySet<Actor["kind"]> = new Set(["system", "agent", "timer", "staff"]);
 
+/** Refunds that start with the organiser's own tap. Everything else is raised by Tonightly. */
+const TAP_REASONS: ReadonlySet<string> = new Set(["guest_cancelled_in_time", "group_shrank"]);
+
 export class RefundService {
   constructor(private readonly deps: RefundServiceDeps) {}
 
@@ -73,13 +76,55 @@ export class RefundService {
    *
    * @param situationAt when the situation happened (venue declined, etc.), for the 1-hour raise check.
    */
-  raise(req: { intentId: string; situation: RefundSituation; actor: Actor; situationAt?: Date }): RaiseResult {
+  raise(req: { intentId: string; situation: RefundSituation; actor: Actor; situationAt?: Date; requestKey?: string }): RaiseResult {
     const now = this.deps.clock();
     const intent = this.store.getIntent(req.intentId);
     if (!intent) throw new RefundError("no such payment");
+    const isOrganiser = req.actor?.kind === "user" && req.actor.userId === intent.organiserUserId;
+    const isAutomatic = AUTOMATIC_ACTORS.has(req.actor?.kind);
+    const mine = this.store.listRefunds((r) => r.intentId === intent.id);
+
+    // The same request again (a double tap, a retried call) makes no second refund.
+    if (req.requestKey) {
+      const before = mine.find((r) => r.requestKey === req.requestKey);
+      if (before) {
+        const byTap = TAP_REASONS.has(before.reason);
+        if (byTap ? !isOrganiser : !isAutomatic && !isOrganiser) throw new RefundError("this refund is not yours to ask about");
+        return {
+          refund: before,
+          decision: {
+            amount: before.amount,
+            percent: before.percent,
+            reason: before.reason,
+            startedBy: byTap ? "organiser_tap" : "automatic",
+            whoMustAct: before.whoMustAct,
+            venueFeeRefunded: before.venueFeeRefunded,
+            billCreditShillings: 0,
+            explanation: "This refund was already raised.",
+          },
+        };
+      }
+    }
+
     if (intent.state !== "succeeded" && intent.state !== "refund_requested") {
       throw new RefundError(`only a paid payment can be refunded (this one is ${intent.state})`);
     }
+
+    // A guest's cancellation ends the booking: it is refunded once, by the band
+    // at that time. Without this, each repeat would pay the band's share of
+    // what was left (half, then half of the rest, and so on).
+    const guestSide = req.situation.kind === "guest_cancelled" || req.situation.kind === "group_shrank";
+    if (guestSide && mine.some((r) => r.reason === "guest_cancelled_in_time")) {
+      throw new RefundError("this booking was already cancelled and its refund raised");
+    }
+    if (req.situation.kind === "group_shrank") {
+      if (!req.requestKey) throw new RefundError("a smaller-group refund needs a request key, so a repeat cannot pay twice");
+      const already = mine.reduce((a, r) => a + (r.reason === "group_shrank" ? (r.droppedPeople ?? 0) : 0), 0);
+      if (Number.isInteger(req.situation.droppedPeople) && already + req.situation.droppedPeople >= intent.booking.partySize) {
+        throw new RefundError(`${already} of ${intent.booking.partySize} already dropped; this many more would leave nobody`);
+      }
+    }
+
     const remaining = this.remaining(intent);
     const decision = decideRefund({
       situation: req.situation,
@@ -91,13 +136,14 @@ export class RefundService {
     });
 
     if (decision.startedBy === "organiser_tap") {
-      if (req.actor.kind !== "user" || req.actor.userId !== intent.organiserUserId) {
-        throw new RefundError("this refund is started by the organiser's tap");
-      }
+      if (!isOrganiser) throw new RefundError("this refund is started by the organiser's tap");
     } else if (decision.startedBy === "automatic") {
-      if (!AUTOMATIC_ACTORS.has(req.actor.kind) && !(req.actor.kind === "user" && req.actor.userId === intent.organiserUserId)) {
-        throw new RefundError("this refund is raised by Tonightly");
-      }
+      // Venue-fault and shortfall refunds are raised by Tonightly, from what
+      // the booking flow saw. A user's say-so cannot raise one, or anyone
+      // could turn a late cancellation into 100% back. The one exception is
+      // the organiser cancelling their own event.
+      const organiserMay = req.situation.kind === "event_cancelled_by_organiser" && isOrganiser;
+      if (!isAutomatic && !organiserMay) throw new RefundError("this refund is raised by Tonightly");
     }
 
     if (decision.amount <= 0 || !decision.reason) return { decision };
@@ -114,6 +160,9 @@ export class RefundService {
       dueBy: new Date(now.getTime() + REFUND_DUE_WITHIN_MS),
       limitBy: new Date(now.getTime() + REFUND_LIMIT_MS),
       attempts: 0,
+      percent: decision.percent,
+      ...(req.requestKey ? { requestKey: req.requestKey } : {}),
+      ...(req.situation.kind === "group_shrank" ? { droppedPeople: req.situation.droppedPeople } : {}),
     };
     this.store.insertRefund(refund);
     intent.state = "refund_requested";
@@ -141,6 +190,9 @@ export class RefundService {
     const now = this.deps.clock();
     const refund = this.mustGet(refundId);
     if (refund.state !== "requested") throw new RefundError(`cannot send a ${refund.state} refund`);
+    if (refund.sendingSince) {
+      throw new RefundError("this refund is being sent, or its last send did not finish; ops must check and release it");
+    }
     const intent = this.store.getIntent(refund.intentId);
     if (!intent) throw new RefundError("refund for a missing payment");
     const originalRef = this.deps.payments.transactionRefFor(intent.id);
@@ -150,7 +202,11 @@ export class RefundService {
       this.store.pushOutbox({ type: "ops_alert", intentId: intent.id, refundId, issue: "no transaction reference kept; the venue or partner must refund from their side" });
       return refund;
     }
+    // Claim it before the provider is called, with nothing waiting in between,
+    // so two workers cannot both send it. (With a database: a conditional update.)
     refund.attempts += 1;
+    refund.sendingSince = now;
+    this.store.updateRefund(refund);
     const request = {
       refundId,
       amount: refund.amount,
@@ -159,7 +215,26 @@ export class RefundService {
       payee: { reference: intent.payee.type === "partner_sub_merchant" ? intent.payee.merchantRef : intent.payee.shortcode },
       remarks: `Refund ${intent.accountReference}`,
     };
-    const response = await this.deps.provider.refund(request);
+    let response;
+    try {
+      response = await this.deps.provider.refund(request);
+    } catch {
+      // We cannot tell whether the provider took it. It stays claimed, so no
+      // worker sends it again, until ops check and release it.
+      this.deps.audit.append(
+        { actor: "system:refund_worker", onBehalfOf: intent.payerUserId, action: "refund_send", target: refundId, result: "provider_error" },
+        now,
+      );
+      this.store.addEvent({ intentId: intent.id, kind: "refund", detail: `send outcome unknown ${refundId}`, at: now });
+      this.store.pushOutbox({
+        type: "ops_alert",
+        intentId: intent.id,
+        refundId,
+        issue: "refund send did not finish; it is not known whether the provider took it. Check, then release it or record it as paid",
+      });
+      return refund;
+    }
+    delete refund.sendingSince;
     this.deps.audit.append(
       {
         actor: "system:refund_worker",
@@ -212,6 +287,7 @@ export class RefundService {
     if (!intent) throw new RefundError("refund for a missing payment");
     refund.state = "confirmed";
     refund.confirmedAt = now;
+    delete refund.sendingSince;
     this.store.updateRefund(refund);
     intent.refundedShillings += refund.amount;
     const stillOpen = this.store.listRefunds(
@@ -246,7 +322,25 @@ export class RefundService {
       return { httpStatus: 400 };
     }
     const refund = this.store.findRefundByProviderRef(parsed.providerRefundRef);
-    if (!refund || refund.state !== "sent") return { httpStatus: 200 };
+    if (!refund) {
+      this.store.addEvent({ intentId: null, kind: "rejected_callback", payloadDigest: digest(req.body), detail: "refund result for a refund we did not send", at: now });
+      this.store.pushOutbox({ type: "ops_alert", issue: "refund result for a refund we did not send" });
+      return { httpStatus: 200 };
+    }
+    if (refund.state !== "sent") {
+      // A repeat is ignored. A result that says the opposite of what we hold goes to ops.
+      const saysConfirmed = parsed.outcome.status === "confirmed";
+      if (saysConfirmed !== (refund.state === "confirmed")) {
+        this.store.addEvent({ intentId: refund.intentId, kind: "refund", detail: `late result ${parsed.outcome.status} for ${refund.state} refund ${refund.id}`, at: now });
+        this.store.pushOutbox({
+          type: "ops_alert",
+          intentId: refund.intentId,
+          refundId: refund.id,
+          issue: `the provider reports this refund as ${parsed.outcome.status}, but we hold it as ${refund.state}; check before sending it again`,
+        });
+      }
+      return { httpStatus: 200 };
+    }
     const intent = this.store.getIntent(refund.intentId);
     if (!intent) return { httpStatus: 200 };
     if (parsed.outcome.status === "confirmed") this.confirm(refund, now);
@@ -259,7 +353,13 @@ export class RefundService {
     const now = this.deps.clock();
     const refund = this.mustGet(refundId);
     if (refund.state !== "sent" || !refund.providerRefundRef) return refund;
-    const outcome = await this.deps.provider.queryRefund(refund.providerRefundRef);
+    let outcome;
+    try {
+      outcome = await this.deps.provider.queryRefund(refund.providerRefundRef);
+    } catch {
+      // One provider error must not stop the nightly run; the deadline checks still catch this refund.
+      return refund;
+    }
     if (outcome.status === "confirmed") return this.confirm(refund, now);
     if (outcome.status === "failed") {
       const intent = this.store.getIntent(refund.intentId);
@@ -272,9 +372,14 @@ export class RefundService {
   retry(refundId: string, actor: Actor): Refund {
     if (actor.kind !== "staff") throw new RefundError("only ops staff retry a failed refund");
     const refund = this.mustGet(refundId);
-    if (refund.state !== "failed") throw new RefundError(`cannot retry a ${refund.state} refund`);
+    const stuck = refund.state === "requested" && refund.sendingSince !== undefined;
+    if (refund.state !== "failed" && !stuck) throw new RefundError(`cannot retry a ${refund.state} refund`);
+    const now = this.deps.clock();
     refund.state = "requested";
+    delete refund.sendingSince;
     this.store.updateRefund(refund);
+    this.store.addEvent({ intentId: refund.intentId, kind: "refund", detail: `released for another send ${refund.id}`, at: now });
+    this.deps.audit.append({ actor: actorText(actor), action: "refund_retry", target: refund.id, result: "requested" }, now);
     return refund;
   }
 

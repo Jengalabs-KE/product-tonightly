@@ -22,6 +22,12 @@ export const RESULT_CODES: Readonly<Record<string, FailureReason>> = Object.free
 /** Status query error code meaning "still processing". */
 export const STILL_PROCESSING = "500.001.1001";
 
+/** True when the code is one this table knows (including "0", paid). */
+export function isKnownResultCode(code: string | number): boolean {
+  const key = String(code).trim();
+  return key === "0" || Object.prototype.hasOwnProperty.call(RESULT_CODES, key);
+}
+
 export function mapResultCode(code: string | number): { status: "succeeded" } | { status: "failed"; reason: FailureReason } {
   const key = String(code).trim();
   if (key === "0") return { status: "succeeded" };

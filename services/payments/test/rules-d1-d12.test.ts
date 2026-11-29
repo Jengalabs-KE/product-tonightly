@@ -371,7 +371,8 @@ describe("D8: exactly once", () => {
     const before = h.store.getIntent(intent.id)!;
     h.payments.handleCallback(h.provider.callbackFor(checkout, { status: "succeeded", resultCode: "0", amount: 3000, receiptCode: "OTHER" }));
     h.payments.handleCallback(h.provider.callbackFor(checkout, { status: "failed", resultCode: "1032", reason: "cancelled_by_user" }));
-    expect(h.store.getIntent(intent.id)).toEqual(before);
+    // Nothing about the payment changes. The contradicting "not paid" leaves a flag for ops (review 30 Nov).
+    expect(h.store.getIntent(intent.id)).toEqual({ ...before, opsFlag: "not_paid_after_final" });
     expect(h.store.listEvents(intent.id).filter((e) => e.kind === "duplicate_callback").length).toBe(2);
     expect(h.store.peekOutbox().filter((m) => m.type === "receipt_ready").length).toBe(1);
   });

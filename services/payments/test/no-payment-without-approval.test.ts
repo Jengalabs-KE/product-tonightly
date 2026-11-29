@@ -106,14 +106,17 @@ describe("2. Every public method, every non-user actor", () => {
         "checkOnePromptAtATime",
         "checkPayee",
         "checkWhoPays",
+        "clearOpsFlag",
         "displayStatus",
         "expireUntapped",
+        "flagIfContradicts",
         "handleCallback",
         "isDepositPaid",
         "liftPause",
         "prepare",
         "reconcileOne",
         "runStatusCheck",
+        "settleUnknownByOps",
         "startPayment",
         "statusChecksFor",
         "transactionRefFor",
@@ -138,6 +141,9 @@ describe("2. Every public method, every non-user actor", () => {
       await attempt(() => h.payments.startPayment({ intentId: id, approvalId: undefined, actor }));
       await attempt(() => h.payments.cancelBeforePrompt(id, actor));
       await attempt(() => h.payments.liftPause(ORGANISER, actor));
+      await attempt(() => h.payments.settleUnknownByOps({ intentId: id, actor, result: { paid: true, receiptCode: "SBX7RT61SV", amountShillings: 3000 } }));
+      await attempt(() => h.payments.settleUnknownByOps({ intentId: id, actor, result: { paid: false } }));
+      await attempt(() => h.payments.clearOpsFlag(id, actor));
       await attempt(() => h.refunds.raise({ intentId: id, situation: { kind: "venue_declined" }, actor }));
       await attempt(() => h.refunds.retry("x", actor));
       await attempt(() => h.refunds.recordPaidByHand("x", actor, "ref"));
@@ -153,7 +159,7 @@ describe("2. Every public method, every non-user actor", () => {
       for (const m of ["send", "check", "handleResult"]) await attempt(() => ref[m]!.call(h.refunds, arg));
     }
     // Private helpers too, reached through the object.
-    for (const m of ["applyOutcome", "afterFailure", "checkOnePromptAtATime", "checkLimits", "checkPayee", "checkWhoPays", "venueFee"]) {
+    for (const m of ["applyOutcome", "afterFailure", "flagIfContradicts", "checkOnePromptAtATime", "checkLimits", "checkPayee", "checkWhoPays", "venueFee"]) {
       await attempt(() => svc[m]!.call(h.payments, h.store.getIntent(id), { status: "succeeded", resultCode: "0" }, new Date(), "x"));
     }
     h.clock.advance(DAY);
@@ -186,6 +192,7 @@ describe("3. Random sequences of every operation", () => {
     | { op: "cancel"; actor: number; intent: number }
     | { op: "refund"; actor: number; intent: number }
     | { op: "lift"; actor: number }
+    | { op: "settle"; actor: number; intent: number; paid: boolean }
     /** The real flow: the payer taps the sheet as shown and starts with that tap. */
     | { op: "honest"; intent: number; reuse: boolean };
 
@@ -205,6 +212,7 @@ describe("3. Random sequences of every operation", () => {
     fc.record({ op: fc.constant("cancel" as const), actor: fc.nat(actors.length - 1), intent: fc.nat(8) }),
     fc.record({ op: fc.constant("refund" as const), actor: fc.nat(actors.length - 1), intent: fc.nat(8) }),
     fc.record({ op: fc.constant("lift" as const), actor: fc.nat(actors.length - 1) }),
+    fc.record({ op: fc.constant("settle" as const), actor: fc.nat(actors.length - 1), intent: fc.nat(8), paid: fc.boolean() }),
     { weight: 3, arbitrary: fc.record({ op: fc.constant("honest" as const), intent: fc.nat(8), reuse: fc.boolean() }) },
   );
 
@@ -283,6 +291,17 @@ describe("3. Random sequences of every operation", () => {
           case "lift":
             for (const u of users) h.payments.liftPause(u, actors[o.actor]!);
             break;
+          case "settle": {
+            const t = pick(intents, o.intent);
+            if (!t) break;
+            await attempt(() => h.payments.clearOpsFlag(t.id, actors[o.actor]!));
+            h.payments.settleUnknownByOps({
+              intentId: t.id,
+              actor: actors[o.actor]!,
+              result: o.paid ? { paid: true, receiptCode: `S${t.id.slice(0, 6)}`, amountShillings: 1000 } : { paid: false },
+            });
+            break;
+          }
           case "honest": {
             if (!allowTaps) break;
             const t = pick(intents, o.intent);

@@ -147,7 +147,7 @@ describe("Row 5: the group shrinks: the per-head part for people who dropped, sa
   it("a later cancellation refunds from what is left, never more than was paid", async () => {
     const h = harness();
     const { intent } = await paidDeposit(h);
-    const shrink = h.refunds.raise({ intentId: intent.id, situation: { kind: "group_shrank", droppedPeople: 2, at: h.clock.now() }, actor: user(ORGANISER) });
+    const shrink = h.refunds.raise({ intentId: intent.id, situation: { kind: "group_shrank", droppedPeople: 2, at: h.clock.now() }, actor: user(ORGANISER), requestKey: "shrink-1" });
     expect(shrink.refund!.amount).toBe(1000);
     const cancel = h.refunds.raise({ intentId: intent.id, situation: { kind: "guest_cancelled", cancelledAt: h.clock.now() }, actor: user(ORGANISER) });
     expect(cancel.refund!.amount).toBe(2000);

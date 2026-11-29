@@ -43,6 +43,10 @@ export function formatKsh(shillings: number): string {
  * Splits `total` into whole parts in proportion to `weights`, so the parts add
  * up to `total` exactly (largest remainder). Ties go to the earlier index, so
  * the result is the same every time for the same input.
+ *
+ * Weights are whole numbers (cents, shillings or head counts). The maths is
+ * done in BigInt, so there is no floating point anywhere and no size at which
+ * it stops being exact.
  */
 export function allocateByWeight(total: number, weights: readonly number[]): number[] {
   if (!isWholeAmount(total)) throw new MoneyError(`total must be whole and non-negative (got ${total})`);
@@ -51,50 +55,35 @@ export function allocateByWeight(total: number, weights: readonly number[]): num
     throw new MoneyError("cannot allocate an amount to nobody");
   }
   for (const w of weights) {
-    if (!Number.isFinite(w) || w < 0) throw new MoneyError(`weights must be finite and non-negative (got ${w})`);
+    if (!isWholeAmount(w)) throw new MoneyError(`weights must be whole and non-negative (got ${w})`);
   }
-  const weightSum = weights.reduce((a, b) => a + b, 0);
+  const big = weights.map((w) => BigInt(w));
+  const weightSum = big.reduce((a, b) => a + b, 0n);
   // With no weight at all, share evenly.
-  const effective = weightSum === 0 ? weights.map(() => 1) : weights;
-  const effectiveSum = weightSum === 0 ? weights.length : weightSum;
+  const effective = weightSum === 0n ? big.map(() => 1n) : big;
+  const effectiveSum = weightSum === 0n ? BigInt(big.length) : weightSum;
+  const totalBig = BigInt(total);
 
-  // Integer weights keep the maths exact. Scale non-integer weights first.
-  const allIntegers = effective.every((w) => Number.isSafeInteger(w));
-  if (allIntegers && Number.isSafeInteger(total * effectiveSum)) {
-    const floors: number[] = [];
-    const remainders: number[] = [];
-    let used = 0;
-    for (const w of effective) {
-      const product = total * w;
-      const f = Math.floor(product / effectiveSum);
-      floors.push(f);
-      remainders.push(product - f * effectiveSum);
-      used += f;
-    }
-    return distributeLeftover(floors, remainders, total - used);
-  }
-
-  const floors: number[] = [];
-  const remainders: number[] = [];
-  let used = 0;
+  const out: number[] = [];
+  const remainders: bigint[] = [];
+  let used = 0n;
   for (const w of effective) {
-    const exact = (total * w) / effectiveSum;
-    const f = Math.floor(exact);
-    floors.push(f);
-    remainders.push(exact - f);
+    const product = totalBig * w;
+    const f = product / effectiveSum;
+    out.push(Number(f));
+    remainders.push(product - f * effectiveSum);
     used += f;
   }
-  return distributeLeftover(floors, remainders, total - used);
-}
-
-function distributeLeftover(floors: number[], remainders: number[], leftover: number): number[] {
+  // The remainders add up to a whole multiple of the sum, and each is below it,
+  // so the leftover is always fewer than the number of non-zero remainders.
+  const leftover = Number(totalBig - used);
   const order = remainders
     .map((r, i) => ({ r, i }))
-    .sort((a, b) => (b.r === a.r ? a.i - b.i : b.r - a.r));
-  const out = floors.slice();
+    .sort((a, b) => (a.r === b.r ? a.i - b.i : a.r > b.r ? -1 : 1));
   for (let k = 0; k < leftover; k++) {
-    const pick = order[k % order.length];
-    if (pick) out[pick.i] = (out[pick.i] ?? 0) + 1;
+    const pick = order[k];
+    if (!pick) throw new MoneyError("internal rounding error");
+    out[pick.i] = (out[pick.i] ?? 0) + 1;
   }
   return out;
 }
@@ -105,8 +94,9 @@ export function percentOfCents(cents: number, percent: number): number {
     throw new MoneyError(`percent must be between 0 and 100 (got ${percent})`);
   }
   // Work in hundredths of a percent to avoid floating error on values like 12.5.
-  const basisPoints = Math.round(percent * 100);
-  return Math.floor((cents * basisPoints + 5000) / 10000);
+  assertCents(cents);
+  const basisPoints = BigInt(Math.round(percent * 100));
+  return Number((BigInt(cents) * basisPoints + 5000n) / 10000n);
 }
 
 /** Cents to whole shillings, always rounding up so a bill is never short. */

@@ -46,6 +46,8 @@ export interface PaySheet {
   amountText: string;
   buttonLabel: string;
   payeeRegisteredName: string;
+  /** The till, paybill or partner merchant number the money goes to. Shown, and part of what the tap approves. */
+  payeeTill: string;
   purpose: Purpose;
   forText: string;
   venueName: string;
@@ -95,7 +97,10 @@ export interface PaymentIntent {
   createdAt: Date;
   promptSentAt?: Date;
   finalAt?: Date;
-  /** Set when a status query or reconciliation cannot settle the intent. */
+  /**
+   * Set when something needs a person: `start_error`, `amount_mismatch`,
+   * `receipt_missing`, `paid_after_final`, `not_paid_after_final`.
+   */
   opsFlag?: string;
 }
 
@@ -142,6 +147,18 @@ export interface Refund {
   failedAt?: Date;
   failureCode?: string;
   attempts: number;
+  /**
+   * Set just before the provider is called and cleared when it answers. While
+   * set, nobody else may send this refund. If the call dies, it stays set
+   * until staff release it, so a refund is never sent twice.
+   */
+  sendingSince?: Date;
+  /** The caller's key for this request, so a repeat makes no second refund. */
+  requestKey?: string;
+  /** The band that applied, as a whole percent. */
+  percent: number;
+  /** For a smaller-group refund: how many people it covers. */
+  droppedPeople?: number;
 }
 
 export interface PayerPause {

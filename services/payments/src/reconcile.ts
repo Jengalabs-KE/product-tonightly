@@ -55,10 +55,30 @@ export async function reconcileNightly(deps: {
     if (result === "mismatch") report.mismatches++;
   }
 
-  // Unknown with nothing to query (the provider failed while we sent the prompt).
-  for (const intent of store.listIntents((i) => i.state === "unknown" && !i.checkoutRequestId)) {
-    store.pushOutbox({ type: "ops_alert", intentId: intent.id, issue: "unknown payment with no provider reference; check the statement" });
-    report.stillUnknown++;
+  // Final payments where a late result said the opposite of what we show.
+  for (const intent of store.listIntents((i) => i.opsFlag === "paid_after_final" || i.opsFlag === "not_paid_after_final")) {
+    store.pushOutbox({
+      type: "ops_alert",
+      intentId: intent.id,
+      issue: `a late M-Pesa result contradicts this ${intent.state} payment; check the statement, then clear the flag`,
+    });
+    report.mismatches++;
+  }
+
+  // The refund record on each payment must add up.
+  for (const intent of store.listIntents((i) => i.refundedShillings !== 0 || i.state === "refund_requested" || i.state === "refunded")) {
+    const mine = store.listRefunds((r) => r.intentId === intent.id);
+    const confirmed = mine.filter((r) => r.state === "confirmed").reduce((a, r) => a + r.amount, 0);
+    const all = mine.reduce((a, r) => a + r.amount, 0);
+    const wrong =
+      confirmed !== intent.refundedShillings ||
+      all > intent.amount ||
+      (intent.state === "refunded" && confirmed !== intent.amount) ||
+      (intent.state === "refund_requested" && mine.every((r) => r.state === "confirmed"));
+    if (wrong) {
+      store.pushOutbox({ type: "ops_alert", intentId: intent.id, issue: "refund records do not add up to this payment; check before any more is sent back" });
+      report.mismatches++;
+    }
   }
 
   // Successes without a receipt code (confirmed by a status query only).

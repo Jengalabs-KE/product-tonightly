@@ -1,4 +1,4 @@
-/* Generated from brand/tokens.json by scripts/sync-tokens.mjs. Do not edit; run npm run tokens. */
+/* Generated from brand/tokens.json and src/tokens/extra.json by scripts/sync-tokens.mjs. Do not edit; run npm run tokens. */
 export const tokens = {
   "color": {
     "brand": {
@@ -373,5 +373,44 @@ export const tokens = {
         "mass": 0.8
       }
     }
+  }
+} as const;
+
+export const extra = {
+  "light": {
+    "primary-text": "#5B2EDB",
+    "success-soft": "#DDF5E9",
+    "warning-soft": "#FFF1D6",
+    "error-soft": "#FFE3E5",
+    "error-strong": "#BE2836",
+    "glow-text": "#B2490F",
+    "glow-soft": "#FFEBDD",
+    "flare-soft": "#FFE3EE",
+    "badge-glow": "#FFB54F",
+    "on-badge-glow": "#221C2B",
+    "on-success": "#FFFFFF",
+    "glass": "#1C1A21B3",
+    "on-glass": "#FFFFFF",
+    "scrim": "#1C1A2180",
+    "whatsapp": "#1D8248",
+    "on-whatsapp": "#FFFFFF"
+  },
+  "dark": {
+    "primary-text": "#A68FFF",
+    "success-soft": "#173A2C",
+    "warning-soft": "#3D2E14",
+    "error-soft": "#45222A",
+    "error-strong": "#FF6B76",
+    "glow-text": "#FFB54F",
+    "glow-soft": "#3E2C22",
+    "flare-soft": "#432435",
+    "badge-glow": "#FFB54F",
+    "on-badge-glow": "#221C2B",
+    "on-success": "#1C1A21",
+    "glass": "#1C1A21B3",
+    "on-glass": "#FFFFFF",
+    "scrim": "#000000A3",
+    "whatsapp": "#1D8248",
+    "on-whatsapp": "#FFFFFF"
   }
 } as const;

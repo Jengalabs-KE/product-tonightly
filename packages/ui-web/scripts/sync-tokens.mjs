@@ -1,4 +1,4 @@
-// Reads brand/tokens.json and writes src/tokens/generated.ts and src/styles/tokens.css.
+// Reads brand/tokens.json (and the kit extras in src/tokens/extra.json) and writes src/tokens/generated.ts and src/styles/tokens.css.
 // Run with --check to fail (exit 1) when the generated files are out of date.
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -9,6 +9,7 @@ const pkg = resolve(here, "..");
 const source = resolve(pkg, "../../brand/tokens.json");
 const outTs = resolve(pkg, "src/tokens/generated.ts");
 const outCss = resolve(pkg, "src/styles/tokens.css");
+const extraSource = resolve(pkg, "src/tokens/extra.json");
 
 export function loadTokens(path = source) {
   return JSON.parse(readFileSync(path, "utf8"));
@@ -57,17 +58,24 @@ function fontStack(list) {
   return list.map((f) => (/\s/.test(f) || /^[A-Z]/.test(f) ? `"${f}"` : f)).join(", ");
 }
 
-export function renderTs(t) {
-  const json = JSON.stringify(t, null, 2);
-  return `/* Generated from brand/tokens.json by scripts/sync-tokens.mjs. Do not edit; run npm run tokens. */
-export const tokens = ${json} as const;
+/** Resolve the kit extras (src/tokens/extra.json) against the brand tokens. */
+export function resolveExtra(raw, extraRaw) {
+  const wrapped = { ...raw, __extra: Object.fromEntries(["light", "dark"].map((th) => [th, Object.fromEntries(Object.entries(extraRaw[th]).map(([k, v]) => [k, { $value: v }]))])) };
+  return resolveTokens(wrapped).__extra;
+}
+
+export function renderTs(t, x) {
+  return `/* Generated from brand/tokens.json and src/tokens/extra.json by scripts/sync-tokens.mjs. Do not edit; run npm run tokens. */
+export const tokens = ${JSON.stringify(t, null, 2)} as const;
+
+export const extra = ${JSON.stringify(x, null, 2)} as const;
 `;
 }
 
-export function renderCss(t) {
+export function renderCss(t, x) {
   const lines = [];
   const theme = (name) =>
-    Object.entries(t.theme[name])
+    Object.entries({ ...t.theme[name], ...x[name] })
       .map(([k, v]) => `  --${k}: ${v};`)
       .join("\n");
   lines.push("/* Generated from brand/tokens.json by scripts/sync-tokens.mjs. Do not edit; run npm run tokens. */");
@@ -115,10 +123,12 @@ export function renderCss(t) {
 }
 
 function main() {
-  const t = resolveTokens(loadTokens());
+  const raw = loadTokens();
+  const t = resolveTokens(raw);
+  const x = resolveExtra(raw, loadTokens(extraSource));
   const files = [
-    [outTs, renderTs(t)],
-    [outCss, renderCss(t)],
+    [outTs, renderTs(t, x)],
+    [outCss, renderCss(t, x)],
   ];
   const check = process.argv.includes("--check");
   let stale = false;

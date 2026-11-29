@@ -132,6 +132,8 @@ export interface WhatsAppSend {
   send(msg: WhatsAppMessage): Promise<Costed<{ messageId: string }>>;
   /** Whether the recipient has opted in and not said stop. */
   canMessage(to: string): Promise<boolean>;
+  /** Records that the recipient said stop. We never message them again. */
+  recordStop(to: string): Promise<void>;
   /** A wa.me link with the request pre-written, for venues that have not opted in. */
   deepLink(venueRef: string, text: string): string;
 }

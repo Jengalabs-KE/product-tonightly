@@ -225,6 +225,9 @@ export class MockWhatsApp implements WhatsAppSend {
     this.sent.push({ ...msg, messageId, at: this.clock.now().toISOString() });
     return { data: { messageId }, costUsd: msg.kind === 'template' ? TOOL_PRICES.whatsappTemplate : TOOL_PRICES.whatsappService };
   }
+  async recordStop(to: string) {
+    this.stopped.add(to);
+  }
   deepLink(venueRef: string, text: string) {
     return `https://wa.me/message/${encodeURIComponent(venueRef)}?text=${encodeURIComponent(text)}`;
   }

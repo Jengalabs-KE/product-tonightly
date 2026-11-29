@@ -22,13 +22,15 @@ const YES = /\b(yes|yeah|yep|yup|ndio|ndiyo|sawa|poa|we have (a )?(space|table)|
 const WEAK_YES = /^(ok|okay|k|alright|fine|good|sure|noted|done|booked|confirm)\b/;
 const NO = /\b(no|nope|sorry|full|fully booked|booked out|booked up|(we'?re|we are) booked|booked tonight|can'?t|cannot|unavailable|not available|hapana|closed|no space|no tables?)\b/;
 /** Wait wins over yes: "not sure", "I will confirm" and "let me confirm" are not answers yet. */
-const WAIT = /\b(not sure|let me (check|confirm|ask)|checking|will (check|confirm|ask)|confirm (with|shortly|later|soon)|hold on|give me|one moment|a moment|wait|get back|ngoja|nitaangalia)\b/;
-/** "for 4", "4 people", "4 pax", "4 guests". */
-const PARTY = /\b(?:for\s+(\d{1,2})\b(?!\s*(?:am|pm|:|\.\d))|(\d{1,2})\s*(?:people|persons?|pax|guests|of you))/g;
+const WAIT = /\b(not sure|let me (check|confirm|ask)|checking|will (check|confirm|ask)|let me (see|get back)|will let you know|confirm (with|shortly|later|soon)|hold on|give me|one moment|a moment|wait|get back|ngoja|nitaangalia)\b/;
+/** "for 4", "4 people", "4 pax", "seat 4", "max 4", "up to 4", "only 4". */
+const PARTY = /\b(?:(?:for|seat|max|maximum|up to|only)\s+(\d{1,2})\b(?!\s*(?:am|pm|:|\.\d))|(\d{1,2})\s*(?:people|persons?|pax|guests|of you))/g;
+/** A yes with a condition, a question or a request attached is not a clear yes: ask once. */
+const HEDGE = /\?|\b(but|only|max|maximum|except|unless|if|deposit|call|not for)\b/;
 const OTHER_DAY = /\b(tomorrow|kesho|monday|tuesday|wednesday|thursday|friday|saturday|sunday|next week|another day)\b/;
 
 /** Times like "9pm", "9:30pm", "9.30 pm", "21:30", "2130hrs", "half past 8", "at 9". */
-const TIME = /\b(?:(half past|quarter past|quarter to)\s+(\d{1,2})|(\d{1,2})(?:[:.h](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)|([01]?\d|2[0-3])[:.h]([0-5]\d)(?:\s*hrs?)?|([01]\d|2[0-3])([0-5]\d)\s*hrs?|at\s+(\d{1,2}))\b/g;
+const TIME = /\b(?:(half past|quarter past|quarter to)\s+(\d{1,2})|(\d{1,2})(?:[:.h](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)|([01]?\d|2[0-3])[:.h]([0-5]\d)(?:\s*hrs?)?|([01]\d|2[0-3])([0-5]\d)\s*hrs?|(?:at|from|after|until|till|by)\s+(\d{1,2})(?!\s*(?:people|persons?|pax|guests)))\b/g;
 
 interface Found {
   minutes: number; // minutes after local midnight
@@ -95,7 +97,7 @@ export function parseVenueReply(raw: string, slot: Date, timeZone = DEFAULT_TIME
   }
   if (WAIT.test(t)) return { kind: 'wait' };
   if (yes && noHit) return { kind: 'unclear', reason: 'mixed' };
-  if (yes) return { kind: 'yes', confidence: 0.95 };
+  if (yes) return { kind: 'yes', confidence: HEDGE.test(t) ? 0.8 : 0.95 };
   if (noHit) return { kind: 'no', confidence: 0.95 };
   if (weakYes) return { kind: 'yes', confidence: 0.8 }; // "ok" might only mean "seen": ask once
   return { kind: 'unclear', reason: 'no_signal' };

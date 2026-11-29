@@ -149,6 +149,7 @@ export class Gateway {
     const who = c.hasher.hash(ev.from);
     // The number is needed to reply; it is kept only in the encrypted vault.
     c.vault.put(who, normalisePhone(ev.from), ev.at);
+    c.consent.markBack(who);
     c.windows.opened(who, ev.at);
     const venue = c.venues.byPhone(who);
     if (venue) await handleVenueMessage(c, ev, venue);

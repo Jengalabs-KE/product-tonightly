@@ -141,3 +141,17 @@ describe('review fixes: retention', () => {
     expect(d.gw.ctx.vault.get(d.hash(PEOPLE.amani.phone))).toBeUndefined();
   });
 });
+
+describe('second review round: returning people keep their consent proof', () => {
+  it('a person who comes back after deletion keeps new and old consent rows', async () => {
+    const d = createDemo();
+    const A = PEOPLE.amani.phone;
+    await d.say(A, `JOIN ${PLAN.code}`);
+    await d.gw.forgetPerson(d.ref(A));
+    d.clock.advance(100 * DAY);
+    await d.say(A, `JOIN ${PLAN.code}`);
+    d.clock.advance(800 * DAY);
+    await d.gw.tick();
+    expect(d.gw.ctx.consent.has(d.hash(A), 'wa_plan_updates')).toBe(true);
+  });
+});

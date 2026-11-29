@@ -15,7 +15,7 @@ The number is a **narrow business service**, not a chatbot. Since 15 Jan 2026 Me
 - Venue flows: opt-in record, booking request with Yes / No / Suggest another time, counter-offer parsing, timeouts, message cap, wa.me fallback.
 - Scope guard, cost meter (Kenya rates), privacy rules (hashed numbers, encrypted vault, consent log, retention sweep).
 - Typed clients with mocks for the Huddle engine, the Tilly agents service and the discovery queue.
-- 238 tests on recorded-style fixtures. A simulator that plays a whole Plan.
+- 256 tests on recorded-style fixtures. A simulator that plays a whole Plan.
 
 **Not done (needs the founder or other workstreams):**
 
@@ -192,7 +192,7 @@ These steps are for Nilay to do. Nothing here has been signed up for. Costs are 
 
 ## Tests
 
-`npm test` runs 238 tests, all offline:
+`npm test` runs 256 tests, all offline:
 
 - Receiver on the recorded fixtures (signature, retries, batches, statuses, wrong number, failing handler).
 - Sender (window, consent, STOP, limits, budget, retry, rate limits) and status tracking.

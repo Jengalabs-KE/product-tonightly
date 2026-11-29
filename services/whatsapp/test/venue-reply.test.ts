@@ -60,3 +60,32 @@ describe('venue reply parsing', () => {
     expect(findTimes('table for 6 people')).toEqual([]);
   });
 });
+
+describe('second review round: no false yes', () => {
+  it.each([
+    'Yes?',
+    'Yes, who is this?',
+    'Yes, for how many?',
+    'See you then? Is it 6 of you?',
+    'Yes we have a table but not for 6',
+    'Yes but we can only seat 4',
+    'yes, max 4',
+    'Yes for 6 at 8pm, deposit required',
+    'Yes, can you call us to confirm',
+  ])('"%s" never confirms on its own', (t) => {
+    const r = parseVenueReply(t, slot, undefined, 6);
+    expect(r.kind === 'yes' && r.confidence >= 0.9).toBe(false);
+  });
+  it('"Yes we have space from 10" is a counter-offer for 10pm', () => {
+    const r = parseVenueReply('Yes we have space from 10', slot, undefined, 6);
+    expect(r.kind).toBe('counter');
+    expect(r.kind === 'counter' && r.time.toISOString()).toBe('2026-12-04T19:00:00.000Z');
+  });
+  it.each(['No problem, let me see', 'I will let you know', 'let me get back to you'])('"%s" is a wait', (t) => {
+    expect(parseVenueReply(t, slot).kind).toBe('wait');
+  });
+  it('a plain clear yes still confirms', () => {
+    expect(parseVenueReply('Yes, see you at 8', slot, undefined, 6)).toEqual({ kind: 'yes', confidence: 0.95 });
+    expect(parseVenueReply('Yes, table for 6 is fine', slot, undefined, 6)).toEqual({ kind: 'yes', confidence: 0.95 });
+  });
+});

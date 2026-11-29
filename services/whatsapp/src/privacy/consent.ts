@@ -39,13 +39,18 @@ export class ConsentLog {
     if (!this.goneAt.has(subject)) this.goneAt.set(subject, at);
   }
 
+  /** The person wrote to us again or was registered again: their consent proof is live again. */
+  markBack(subject: PhoneHash): void {
+    this.goneAt.delete(subject);
+  }
+
   /** Drops every row of subjects whose number went more than `keepMs` ago. */
   purgeGone(now: Date, keepMs: number): number {
     let removed = 0;
     for (const [subject, at] of this.goneAt) {
       if (now.getTime() - at.getTime() < keepMs) continue;
       for (let i = this.rows.length - 1; i >= 0; i--) {
-        if (this.rows[i]!.subject === subject) {
+        if (this.rows[i]!.subject === subject && this.rows[i]!.at <= at) {
           this.rows.splice(i, 1);
           removed++;
         }
@@ -57,6 +62,7 @@ export class ConsentLog {
 
   record(row: ConsentRecord): void {
     this.rows.push({ ...row });
+    if (row.granted) this.goneAt.delete(row.subject); // the person is back
   }
 
   /** Latest decision for this subject and kind wins. No record means no consent. */

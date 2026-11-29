@@ -255,6 +255,7 @@ async function counterOffer(ctx: FlowContext, b: BookingRequest, offered: Date, 
   b.counter = offered;
   b.lastActivityAt = now;
   await sendToVenue(ctx, b, { type: 'text', body: copy.venueConfirmCounter(formatTime(offered, tz), formatDay(offered, tz)) }, 'booking_counter_ack');
+  if (b.state !== 'counter_offered') return; // the cap handed it to a human
   await ctx.tilly.bookingEvent({ type: 'venue_counter_offer', bookingId: b.bookingId, at: now, offered, confidence });
   const r = await notifyCounterOffer(ctx, b.organiserRef, b.placeName, b.slot, offered, b.bookingId, b.planId);
   if (!r.result.ok) ctx.logger.info('booking.counter_offer_not_on_whatsapp', { bookingId: b.bookingId });
@@ -306,6 +307,14 @@ export async function handleVenueMessage(ctx: FlowContext, ev: Extract<InboundEv
 
   const b = ctx.bookings.openForVenue(venue.phoneHash, ev.replyTo);
   if (!b) {
+    // A booking staff are handling: stay silent and pass it on, never "no open booking".
+    const withStaff = ctx.bookings.all().find((x) => x.venueHash === venue.phoneHash && x.state === 'needs_human');
+    if (withStaff) {
+      withStaff.lastActivityAt = now;
+      ctx.logger.info('booking.venue_message_for_staff', { bookingId: withStaff.bookingId });
+      await ctx.tilly.bookingEvent({ type: 'needs_human', bookingId: withStaff.bookingId, at: now, reason: 'venue wrote again while staff handle the booking' });
+      return;
+    }
     await reply(copy.venueNoBooking);
     return;
   }
@@ -323,7 +332,7 @@ export async function handleVenueMessage(ctx: FlowContext, ev: Extract<InboundEv
   }
   if (ev.content.type !== 'text') {
     await handOver(ctx, b, `venue sent a ${ev.content.type} message`);
-    await reply(copy.venueHandedToHuman);
+    await sendToVenue(ctx, b, { type: 'text', body: copy.venueHandedToHuman }, 'booking_handover');
     return;
   }
 
@@ -429,10 +438,12 @@ export async function bookingTick(ctx: FlowContext): Promise<void> {
   const now = ctx.clock.now();
   const tz = ctx.cfg.timeZone;
   for (const b of ctx.bookings.open()) {
-    const target = b.state === 'counter_accepted' && b.counter ? b.counter : b.slot;
+    const target = (b.state === 'counter_accepted' || b.state === 'counter_offered') && b.counter ? b.counter : b.slot;
     if (target.getTime() - now.getTime() <= BOOKING_RULES.hardStopBeforeSlotMs) {
       b.state = 'closed';
       b.lastActivityAt = now;
+      // The venue hears the request has closed (if its window is open); Tilly tells the organiser.
+      await sendToVenue(ctx, b, { type: 'text', body: copy.venueClosed }, 'booking_closed', true);
       await ctx.tilly.bookingEvent({ type: 'venue_no_reply', bookingId: b.bookingId, at: now, stage: 'hard_stop' });
       continue;
     }

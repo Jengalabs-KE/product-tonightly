@@ -309,3 +309,33 @@ describe('review fixes', () => {
     expect(await d.gw.requestBooking(booking({ approvedAt: new Date(d.clock.now().getTime() + 10 * MINUTE) }))).toEqual({ route: 'refused', reason: 'needs_organiser_tap' });
   });
 });
+
+describe('second review round', () => {
+  beforeEach(() => {
+    optIn();
+  });
+  it('after handover, venue messages are passed on silently, not answered "no booking"', async () => {
+    await d.gw.requestBooking(booking());
+    await d.say(V, 'hmm');
+    await d.say(V, '???');
+    const n = d.graph.to(V).length;
+    await d.say(V, 'What name is it under?');
+    expect(d.graph.to(V).length).toBe(n);
+    expect(d.tilly.lastBooking()).toMatchObject({ type: 'needs_human', reason: expect.stringContaining('staff') });
+  });
+  it('the hard stop during a counter-offer follows the offered time', async () => {
+    d.clock.set('2026-12-04T14:50:00Z'); // 5:50pm; slot 8pm
+    await d.gw.requestBooking(booking());
+    await d.say(V, 'we can do 9:30pm');
+    d.clock.set('2026-12-04T15:10:00Z'); // under 2h before 8pm, over 2h before 9:30pm, not stalled
+    await d.gw.tick();
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('counter_offered');
+  });
+  it('the organiser is not asked about a counter-offer the cap sent to a human', async () => {
+    await d.gw.requestBooking(booking());
+    d.gw.ctx.bookings.get('bk_1')!.messagesToVenue = 6;
+    await d.say(V, 'we can do 9:30pm');
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('needs_human');
+    expect(d.graph.to(W).some((m) => (m.body as any).template?.name === 'booking_counter_offer')).toBe(false);
+  });
+});

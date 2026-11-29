@@ -1,6 +1,6 @@
 /**
  * A small time-to-live cache. Doc 17 caching rules:
- * answers keyed on intent, area, date and budget band (events expire in hours, venue facts in days);
+ * answers keyed on intent, area, date and the exact hard limits (events expire in hours, venue facts in days);
  * pages 6 to 24 hours; search 1 hour; "nothing found" a few hours.
  */
 import type { Clock } from '../util/clock.js';
@@ -39,15 +39,4 @@ export class TtlCache<V> {
   get size(): number {
     return this.store.size;
   }
-}
-
-/** Budget bands so near-identical budgets share a cache entry. */
-export function budgetBand(kes: number | undefined): string {
-  if (kes === undefined) return 'any';
-  if (kes <= 500) return 'le500';
-  if (kes <= 1000) return 'le1000';
-  if (kes <= 1500) return 'le1500';
-  if (kes <= 2500) return 'le2500';
-  if (kes <= 5000) return 'le5000';
-  return 'gt5000';
 }

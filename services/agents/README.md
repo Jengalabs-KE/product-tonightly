@@ -2,11 +2,11 @@
 
 Tilly is the Tonightly concierge. This service is its core: the ask-anything finder, the booking agent, the plan manager and the review helper. It runs on its own. It needs no other folder in this repo, no API key and no network.
 
-## Status (29 Nov 2026)
+## Status (30 Nov 2026)
 
-**Done.** Brief B04 is built and tested on fixtures.
+**Done, reviewed and fixed.** Brief B04 is built and tested on fixtures. A review against `plan/03-ai-and-agents.md` on 30 Nov found 2 blockers and 9 majors; all are fixed with a test that failed first (`test/review-fixes.test.ts`). Minor points and the plan rules not built yet are in [Review notes](#review-notes).
 
-- 152 tests pass, including the 50-request evaluation set. Type-check is clean. `npm run build` works.
+- 179 tests pass, including the 50-request evaluation set. Type-check is clean. `npm run build` works.
 - Everything runs on a recorded-fixture model and mock tools. No real model or vendor was called. Nothing was bought or signed up for.
 
 **Assumptions I made** (no questions were asked mid-run):
@@ -15,7 +15,7 @@ Tilly is the Tonightly concierge. This service is its core: the ask-anything fin
 2. **Time zones use a fixed offset per city.** Nairobi is UTC+3 all year. Cities with daylight saving need an IANA time-zone lookup before launch there.
 3. **Area neighbours come from a small fixture list** (`src/fixtures/areas.ts`). In production they should come from the place-data service.
 4. **Level 3 runs inside the request.** The answer is marked as a follow-up ("I'll message you"). A real background job queue belongs to the infrastructure workstream.
-5. **Counter-offers inside the approved window** (for example 9pm when 7:30 to 9pm was approved) are accepted without a new tap, as a follow-up inside the request (doc 07, rule 2). Tilly still asks the venue for a final YES before it says "confirmed". Times outside the window need the organiser's tap.
+5. **Every counter-offer needs the organiser's tap**, even inside the approved window (plan 03, 8.5). The venue holds it for 15 minutes; Tilly reminds the organiser at 10 and asks the venue to release it at 15.
 6. **Live finds are never "good enough" alone.** Their confidence is capped at 0.79. A live find from a venue or ticketing page, or seen on two sources, is labelled Found; anything else is Unconfirmed. Live finds are dropped when the user has diet limits, because a page cannot prove a diet.
 7. **Square up even splits round up** to the next shilling per person.
 8. **Speech-to-text is out of scope.** The review helper takes a transcript. The app or another service turns the voice note into text.
@@ -108,19 +108,21 @@ Caching follows doc 17: answers for 3 hours when they hold events, 2 days for pl
 
 ### The booking agent
 
-States: `draft`, `awaiting_tap`, `waiting_reply`, `followed_up`, `stalled`, `confirming`, `counter_offer`, `deposit_requested`, `awaiting_payment`, `alternatives`, `waitlisted`, `confirmed`, and the end states `handoff_link`, `call_yourself`, `walk_in`, `human_help`, `venue_stopped`, `expired`, `cancelled`. Moves outside the table in `src/booking/agent.ts` throw.
+States: `draft`, `awaiting_tap`, `sending`, `waiting_reply`, `followed_up`, `stalled`, `confirming`, `counter_offer`, `deposit_requested`, `awaiting_payment`, `alternatives`, `waitlisted`, `confirmed`, and the end states `handoff_link`, `call_yourself`, `walk_in`, `human_help`, `venue_stopped`, `expired`, `cancelled`, `send_failed`. Moves outside the table in `src/booking/agent.ts` throw.
 
 - **Routes by the venue's booking method.** Opted-in WhatsApp venue: template message after the organiser's tap. Partner system: book the nearest slot in the window after the tap. Not opted in: a wa.me link with the request written out, which the user sends from their own WhatsApp. Phone only: a call script. Walk-in: guidance.
-- **Timers.** One follow-up after 20 minutes at peak (Thursday to Saturday, 5pm to 10pm) or 30 minutes otherwise. "Stalled" at 45 minutes, with "Call them yourself" and "Re-plan". Hard stop 2 hours before the booking.
+- **Before sending.** The organiser's tap must match the sheet they saw (venue, time, window, party size, name). WhatsApp is only offered 2 hours or more before the booking; later, a call script. A fourth attempt for the same plan goes to a person.
+- **Timers.** One follow-up after 20 minutes at peak (Thursday to Saturday, 5pm to 11pm, or any same-day request after 4pm) or 30 minutes otherwise. "Stalled" at 45 minutes, with "Call them yourself" and "Re-plan". Hard stop 2 hours before the booking. Counter-offer hold 15 minutes.
+- **Sending.** A temporary gateway failure is retried after 10 s, 60 s and 5 minutes, then `send_failed` with do-it-yourself options; a permanent failure is not retried. Every outbound message carries an idempotency key (booking, attempt, step, sequence); inbound replies are dropped if their message ID was seen.
 - **Confirmed only on a clear yes.** Rules read clear replies (YES, Sawa, fully booked, "we can do 9pm", deposits, STOP). Anything else goes to a small model. Below 0.9 confidence, Tilly asks the venue to reply YES or NO. Two unclear replies go to a person.
-- **Deposits.** The organiser sees the amount, the venue's till and the refund rule. Each payer taps on their own phone; the M-Pesa STK push then asks for their PIN. Tilly never holds money or PINs.
+- **Deposits.** MVP (the default, `payments: 'off'`): Tonightly moves no money. The organiser sees the amount, the venue's till and refund rule, pays the venue directly and taps "I've paid"; the booking is confirmed only when the venue says YES. `payments: 'sandbox'` keeps the STK push path for the Daraja sandbox build (B23): the payer's tap must match the amount and till shown, and deposits over KSh 20,000 go to a person.
 - **Caps.** 6 messages per booking, 3 attempts per plan, then a person takes over.
 - **STOP** is recorded at once. That venue never gets another message from Tonightly.
 - **Every message says it is from an AI assistant.** Guests are named by first name only.
 
 ### The plan manager
 
-On lock: calendar invites, a day-before and a two-hour reminder, and a leave-now nudge per member from travel time. During the night: drop-outs and late runners (read from free text in English or Swahili), venue updates (2 people or fewer alone, more on the organiser's tap; lateness over 15 minutes on the organiser's tap), and an immediate re-plan when the venue cancels. At the end: ride links and "home safe?"; at 90 minutes it asks again, then tells the member's trusted contact only if they set one. Square up sends each member their share; nobody is charged until they tap Pay. Next morning: a review nudge to those who went. The group only ever sees members' chosen aliases.
+On lock: calendar invites, a day-before and a two-hour reminder, and a leave-now nudge per member from travel time. During the night: drop-outs and late runners (read from free text in English or Swahili), venue updates (2 people or fewer alone, more on the organiser's tap; lateness over 15 minutes on the organiser's tap), and an immediate re-plan when the venue cancels. At the end: ride links and "home safe?"; at 90 minutes it asks again, then tells the member's trusted contact only if they set one. Square up sends each member their share. No payment API is called: an STK push can only pay a business till, not a person. Each member sends their share from their own M-Pesa and taps "I've paid"; only the person who paid the bill can mark it arrived. Next morning: a review nudge to those who went. The group only ever sees members' chosen aliases.
 
 ### The review helper
 
@@ -130,14 +132,14 @@ Turns a transcript into a draft Take in the same language mix. It suggests a sco
 
 | Rule | Where it is enforced |
 | --- | --- |
-| Booking or paying needs the user's tap | `guardrails/approval.ts`. The app API issues approvals; agents only get a verifier that cannot issue. Each approval is single-use, for one person, one action and one booking or plan, and expires in 15 minutes. |
-| Messages to venues need a tap, except follow-ups inside the request | Booking agent: the first template needs `send_booking_request`; name, time and party-size answers go alone; changes, cancels and counter-offers outside the window need their own tap. |
+| Booking or paying needs the user's tap | `guardrails/approval.ts`. The app API issues approvals; agents only get a verifier that cannot issue. Each approval is single-use, for one person, one action and one booking or plan, expires in 15 minutes, and carries the details shown on the sheet (`BookingAgent.approvalScope`). If the details differ when it is used, it is refused and the refusal is logged. |
+| Messages to venues need a tap, except follow-ups inside the request | Booking agent: the first template needs `send_booking_request`; name, time and party-size answers go alone; every counter-offer, change, cancel, waitlist and "I've paid" needs its own tap. |
 | The agent says it is an AI | Every venue message starts with "Tonightly's booking assistant (AI)" or "Tonightly booking assistant (AI):". |
 | No invented facts or places | `guardrails/grounding.ts`: every option must be a database record from this request, or a live find whose source was fetched and whose name is in the cleaned text. Why-lines are built from record fields in code, not written by a model. |
 | Hard limits are hard | `guardrails/hard-limits.ts`: diet, allergies (never claimed safe; a caution is shown), no alcohol, age, budget. Filters, never score terms. |
 | Prompt injection from web and social text | `guardrails/untrusted.ts` removes instruction-like lines and HTML comments, then wraps the rest as data. The extraction step has no tools; its output must match a schema; extra fields are dropped; live finds are never labelled Verified. Venue replies and transcripts get the same cleaning. |
 | Everything is logged | `audit/log.ts`: append-only, details redacted for phone numbers and emails, viewable per user. |
-| Cost guardrails | Per-user daily caps, the company budget breaker per level (alerts at 70%, stops at 100%), message and attempt caps, 30 large-model turns per user per day (`model/tier-gate.ts`), and a cost ledger on every answer. |
+| Cost guardrails | Per-user daily caps, a per-user monthly cap of $0.50 on finder spend, the company budget breaker per level (alerts at 70%, stops at 100%; the estimate is reserved before a level runs, so requests at the same time cannot overshoot it), message and attempt caps, 30 large-model turns per user per day (`model/tier-gate.ts`), and a cost ledger on every answer. |
 | Private data stays private | `guardrails/pii.ts`: redaction before any model call or log line, group limits merged without names, no names or numbers in fixtures. |
 | WhatsApp narrow service | Off-topic refusal on every channel; WhatsApp answers capped at 3 cards; only opted-in venues are messaged; others get a wa.me link. |
 
@@ -192,8 +194,8 @@ Each interface in `src/tools/interfaces.ts` needs an adapter. Costs are research
 | `SocialSearch` | Apify-type vendor, public business accounts, logged out | About $2 per 1,000 results; a live pull about $0.12 | V1 only. Prefer the scheduled pre-collection in doc 16 over live pulls. |
 | `MapsTravel` | A maps API with traffic | About $5 per 1,000 elements | Also returns directions and ride deep links. |
 | `AvailabilityCheck` | Partner reservation system (Eat App first, if a deal is reached) | Per deal | Slots and book. |
-| `WhatsAppSend` | WhatsApp Cloud API through our number | About $0.004 per utility template in Kenya; service replies near free | Opted-in venues only. Templates need Meta approval. `recordStop` must persist. |
-| `MpesaStkPush` | Safaricom Daraja STK push | Transaction fees only | Pays to the venue's or member's own till. We never hold money. |
+| `WhatsAppSend` | WhatsApp Cloud API through our number | About $0.004 per utility template in Kenya; service replies near free | Opted-in venues only. Templates need Meta approval. `recordStop` must persist. Must refuse a repeated `idempotencyKey`, throw errors with `temporary: true/false`, and pass WhatsApp's inbound message ID as `messageId` on replies. |
+| `MpesaStkPush` | Safaricom Daraja STK push | Transaction fees only | Sandbox only until the plan 03, 9.5 checks are done. Pays a venue's till only, never a person. We never hold money. |
 | `Calendar` | ICS file or the user's connected calendar | None | |
 | `VerificationQueue` | The verifier queue in doc 16 | None | Receives new finds, demand signals and corrections. |
 | `Notifier` | Push notifications | None | |
@@ -218,6 +220,52 @@ Other agents:
 - **Review helper:** one small model call, about $0.0005, plus speech-to-text, priced separately.
 
 The budget breaker defaults to $25 a day for level 2 and $10 a day for level 3. Set the real numbers in the cost dashboard (M4).
+
+## Review notes
+
+Review of 30 Nov 2026 against `plan/03-ai-and-agents.md`, `docs/product/07`, `12` and `17`.
+
+**Fixed (blockers and majors), each with a failing test first:**
+
+| # | Severity | Issue | Fix |
+| --- | --- | --- | --- |
+| 1 | Blocker | A counter-offer inside the approved window was accepted by the agent with no organiser tap. | Every counter-offer goes to `counter_offer` and needs the organiser's tap; 15-minute hold, reminder at 10, release at 15. |
+| 2 | Blocker | Square up sent an STK push to a person (the bill payer). STK cannot pay a person, and plan 03 bars payment APIs at MVP. | No payment call. Members pay in their own M-Pesa and tap "I've paid"; only the bill payer confirms. |
+| 3 | Major | Approvals were not bound to what the person saw. A tap for 2 people could send a request for 6; a tap for one alternative could book another; a pay tap did not fix the amount or till. | Approvals carry the sheet's details; `consume` checks them. Picking a venue outside the offered alternatives is refused. |
+| 4 | Major | Partner counter-offer acceptance said "confirmed" without checking that the partner accepted the booking. | Checked; a refusal leads to alternatives. |
+| 5 | Major | Deposits used an STK push to a till read from the venue's free text, against the MVP rule. | Default `payments: 'off'`: show the venue's instructions, organiser taps "I've paid", venue must say YES. STK path kept for the sandbox only, with the KSh 20,000 limit. |
+| 6 | Major | The 3-attempts-per-plan cap was ignored for new bookings; WhatsApp was offered under 2 hours before the booking. | Fourth attempt goes to a person; under 2 hours (at create or at tap) gives a call script. |
+| 7 | Major | A gateway failure threw and left the booking stuck with the tap used up; no retries; no idempotency key; repeated webhooks were processed twice, and a second YES after confirmation crashed. | `sending` and `send_failed` states; retries at 10 s, 60 s, 5 min; idempotency key per message; inbound de-duplication by message ID; a repeat YES is noted, not re-applied. |
+| 8 | Major | Peak reply window ended at 10pm and missed same-day requests after 4pm. | 5pm to 11pm Thursday to Saturday, plus same-day after 4pm. |
+| 9 | Major | Booking alternatives ignored the group's hard limits. | `BookingRequest.limits`; alternatives must pass `checkPlace`. |
+| 10 | Major | The answer cache keyed budget and age in bands, so a cached answer could break a lower budget (for example KSh 1,200 shown to a KSh 1,100 cap). | Exact budget and age in the key. |
+| 11 | Major | The daily breaker checked but did not reserve, so requests at the same time could all pass it; the $0.50 per-user monthly cap was missing. | `reserve` then `settle`; per-user monthly spend tracked on every answer and checked before levels 2 and 3. |
+
+**Minor (not fixed):**
+
+- The venue's model-read reply uses tier `small`; plan 03 says rules, then tier L. Change the tier when the bake-off picks models.
+- The tier gate drops to `medium` after 30 large turns; plan 03 says tier S.
+- A "no" after a confirmed booking goes to alternatives, not a `cancelled_by_venue` state; state names differ from plan 03, 8.2 (`stalled` for `no_reply`, `human_help` for `human_review`, no `sent`/`delivered`/`read`).
+- The hard stop does not send the venue the "no longer needed, thank you" message; a waitlisted booking never expires and venue replies in `waitlisted` are ignored.
+- No 10-minute clarify timer, no 5-minute "not delivered" check, no "keep waiting once more" option at 45 minutes.
+- `followUp` (used by the plan manager for size changes of 1 or 2) works before confirmation too, and the booking's own party size is not updated after it.
+- Sandbox deposits: any member can pay with their own tap; plan 03 D4 says the organiser pays the whole deposit at V1. No 3-prompts-in-15-minutes limit (D5).
+- The plan manager's "message venue" tap is not bound to the update text.
+- The monthly cap counts finder spend only; booking, plan and review model calls are not added to the user's total. The breaker is per finder level, not per service, and classify calls are not counted in it.
+- The model's clarify question (up to 120 characters) is shown to the user as written.
+- Live searches still run (and cost) when the user has diet limits, though every live find is then dropped.
+- State is in memory: no `job_timers` rows with version checks and no database transactions yet (infrastructure workstream).
+
+**Rules in plan 03 not implemented here:**
+
+- 8.1: the venue-open-or-09:00-21:00 sending window and the "we'll send at 9:00am" queue; pause switches per agent, venue or city (G9 `agent_pauses`).
+- 8.3: `job_timers` with expected state versions; 8.4: one transaction per state change.
+- 8.6: `completed` / `no_show` 3 hours after the booking; user-reported confirmation (`confirmed_by: user_reported`).
+- Section 2: prompts in `services/agents/prompts/` as versioned files with the version logged on every run; JSON replies are not retried once on a bad shape.
+- Section 5: the WhatsApp scope guard by buttons and keyword rules before any model call (the finder's model parse is the scope guard here; off-topic gets the standard line and no model text).
+- Section 6: the suites are smaller than the beta sizes (50 finder requests; no 300-reply, 40-venue simulation, 60-attack injection or 40-case privacy suites yet).
+- Section 7: company breaker per service in `app_config` with "booking messages are never cut"; `budget_days` in the same transaction.
+- Sections 9 to 11 (M-Pesa sandbox adapter, verification thresholds, takedowns) belong to other workstreams; the finder does not check `source_optouts` before reading a page.
 
 ## Layout
 

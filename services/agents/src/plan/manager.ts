@@ -9,7 +9,12 @@
  * ride links, the "home safe?" check, Square up payment requests, the
  * morning-after review nudge.
  * Needs a tap: venue updates for bigger changes, telling the venue someone is
- * more than 15 minutes late, and every payment (each payer's own tap and PIN).
+ * more than 15 minutes late, and every "I've paid".
+ *
+ * Square up moves no money (plan 03, 9.1 and 9.2): an STK push can only pay a
+ * business till, never a person, and Tonightly never holds customer money. Each
+ * member sends their share from their own M-Pesa, taps "I've paid", and the
+ * person who paid the bill confirms it arrived.
  */
 import { z } from 'zod';
 import type { Actor, AuditLog } from '../audit/log.js';
@@ -34,7 +39,6 @@ export interface PlanMember {
   homeAskedAgain?: boolean;
   /** Only set when the member chose a trusted contact (doc 12, consent). */
   trustedContactRef?: string;
-  payerRef?: string;
 }
 
 export type PlanState = 'locked' | 'on_the_night' | 'ended' | 'replanning' | 'closed';
@@ -42,6 +46,7 @@ export type PlanState = 'locked' | 'on_the_night' | 'ended' | 'replanning' | 'cl
 export interface Share {
   memberId: string;
   amountKes: number;
+  /** payment_sent: the member tapped "I've paid"; paid: the person who paid the bill confirmed it. */
   status: 'requested' | 'payment_sent' | 'paid';
 }
 
@@ -72,8 +77,10 @@ export type PlanEvent =
   | { type: 'left_venue'; memberId: string }
   | { type: 'home_safe'; memberId: string }
   | { type: 'square_up'; totalKes: number; paidById: string; payToRef: string; split: 'even' | { memberId: string; amountKes: number }[] }
+  /** The member's own "I've paid" tap, after paying in their own M-Pesa. */
   | { type: 'pay_share'; memberId: string; approvalId: string }
-  | { type: 'share_paid'; memberId: string };
+  /** The person who paid the bill confirms the share arrived. */
+  | { type: 'share_paid'; memberId: string; confirmedBy: string };
 
 /** How the plan manager reaches the booking agent, kept narrow on purpose. */
 export interface VenuePort {
@@ -201,7 +208,9 @@ export class PlanManager {
         await this.payShare(plan, ev.memberId, ev.approvalId);
         break;
       case 'share_paid': {
-        const s = plan.squareUp?.shares.find((x) => x.memberId === ev.memberId);
+        if (!plan.squareUp) throw new PlanError('No Square up running');
+        if (ev.confirmedBy !== plan.squareUp.paidById) throw new PlanError('Only the payer of the bill can confirm a share arrived');
+        const s = plan.squareUp.shares.find((x) => x.memberId === ev.memberId);
         if (s) s.status = 'paid';
         this.log(plan, 'system', 'plan.share_paid', { memberId: ev.memberId });
         if (plan.squareUp && plan.squareUp.shares.every((x) => x.status === 'paid')) {
@@ -402,21 +411,31 @@ export class PlanManager {
     plan.squareUp = { totalKes: ev.totalKes, payToRef: ev.payToRef, paidById: ev.paidById, shares };
     const payer = this.member(plan, ev.paidById);
     for (const s of shares) {
-      await this.d.tools.notifier.notify({ userRef: s.memberId, text: `Square up: your share is ${formatKes(s.amountKes)} to ${payer.alias}.`, buttons: ['Pay'], subjectId: plan.id });
+      await this.d.tools.notifier.notify({
+        userRef: s.memberId,
+        text: `Square up: your share is ${formatKes(s.amountKes)} to ${payer.alias}. Send it from your own M-Pesa, then tap "I've paid".`,
+        buttons: ["I've paid"],
+        subjectId: plan.id,
+      });
     }
     this.log(plan, 'user', 'plan.square_up_requested', { totalKes: ev.totalKes, shares: shares.length });
   }
 
+  /** The member's own "I've paid" tap, for the amount they were shown. No payment API is called. */
   private async payShare(plan: Plan, memberId: string, approvalId: string): Promise<void> {
     const s = plan.squareUp?.shares.find((x) => x.memberId === memberId);
     if (!s) throw new PlanError('No share for this member');
     if (s.status !== 'requested') throw new PlanError('Share already paid or in progress');
-    // The member's own tap; their PIN is entered on their own phone.
-    this.d.taps.consume({ approvalId, userId: memberId, action: 'pay', subjectId: plan.id });
-    const m = this.member(plan, memberId);
-    await this.d.tools.mpesa.request({ payerRef: m.payerRef ?? m.id, amountKes: s.amountKes, payeeTill: plan.squareUp!.payToRef, reference: plan.id, approvalId });
+    this.d.taps.consume({ approvalId, userId: memberId, action: 'report_paid', subjectId: plan.id, expect: { amountKes: s.amountKes } });
     s.status = 'payment_sent';
-    this.log(plan, 'user', 'plan.share_payment_sent', { memberId, amountKes: s.amountKes });
+    const payer = this.member(plan, plan.squareUp!.paidById);
+    await this.d.tools.notifier.notify({
+      userRef: payer.id,
+      text: `${this.member(plan, memberId).alias} says they sent you ${formatKes(s.amountKes)}. Did it arrive?`,
+      buttons: ['Yes, it arrived'],
+      subjectId: plan.id,
+    });
+    this.log(plan, 'user', 'plan.share_reported_paid', { memberId, amountKes: s.amountKes });
   }
 
   // ---------- helpers ----------

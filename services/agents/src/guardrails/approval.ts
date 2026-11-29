@@ -21,7 +21,12 @@ export type TapAction =
   | 'pay'
   | 'post_review'
   | 'message_venue'
-  | 'join_waitlist';
+  | 'join_waitlist'
+  /** "I've paid": the person paid in their own M-Pesa, outside Tonightly. Moves no money. */
+  | 'report_paid';
+
+/** What the person saw on the sheet before the tap. Every key must match at use time. */
+export type ApprovalScope = Record<string, string | number>;
 
 export interface Approval {
   id: string;
@@ -42,9 +47,22 @@ export class ApprovalError extends Error {
   }
 }
 
+export interface ConsumeQuery {
+  approvalId: string | undefined;
+  userId: string;
+  action: TapAction;
+  subjectId: string;
+  /**
+   * The details the action will use now. Each must equal what the approval was
+   * issued for (plan 03, 8.1: "an approval record ... with a matching hash").
+   * If the details changed after the tap, the approval no longer fits.
+   */
+  expect?: ApprovalScope;
+}
+
 export interface TapVerifier {
   /** Checks an approval and marks it used. Throws ApprovalError if it does not fit. */
-  consume(q: { approvalId: string | undefined; userId: string; action: TapAction; subjectId: string }): Approval;
+  consume(q: ConsumeQuery): Approval;
   peek(approvalId: string): Approval | undefined;
 }
 
@@ -73,7 +91,7 @@ export class TapRegistry implements TapVerifier {
     return a;
   }
 
-  consume(q: { approvalId: string | undefined; userId: string; action: TapAction; subjectId: string }): Approval {
+  consume(q: ConsumeQuery): Approval {
     if (!q.approvalId) throw new ApprovalError(`"${q.action}" needs the user's tap`);
     const a = this.approvals.get(q.approvalId);
     if (!a) throw new ApprovalError('Unknown approval');
@@ -82,6 +100,11 @@ export class TapRegistry implements TapVerifier {
     if (a.action !== q.action) throw new ApprovalError(`Approval is for "${a.action}", not "${q.action}"`);
     if (a.subjectId !== q.subjectId) throw new ApprovalError('Approval is for a different booking or plan');
     if (new Date(a.expiresAt).getTime() < this.clock.now().getTime()) throw new ApprovalError('Approval expired');
+    for (const [k, v] of Object.entries(q.expect ?? {})) {
+      if (a.scope[k] === undefined || String(a.scope[k]) !== String(v)) {
+        throw new ApprovalError(`Approval does not match what was shown (${k})`);
+      }
+    }
     a.used = true;
     return a;
   }

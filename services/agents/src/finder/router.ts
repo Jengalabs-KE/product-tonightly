@@ -24,7 +24,7 @@ import { NAIROBI, hhmm, localDayKey, localParts, startOfLocalDay, type CityTime,
 import type { IdMaker } from '../util/ids.js';
 import { formatKes, normalise } from '../util/text.js';
 import { freshnessLabel, trustLabel, type FinderAnswer, type FinderOption, type OptionAction } from './answer.js';
-import { TTL, TtlCache, budgetBand } from './cache.js';
+import { TTL, TtlCache } from './cache.js';
 import { classifyKey, classifyRequest } from './classify.js';
 import { extractFromText, type ExtractResult, type ExtractedItem } from './extract.js';
 import { fmtClock, fmtLocal, priceText, tagLabel } from './format.js';
@@ -164,15 +164,20 @@ export class Finder {
     // 4. Escalate only if needed.
     if (goodCount() < need) {
       const l2Quota = this.quota.remaining(user.userId, 'level2') > 0;
-      const l2Budget = this.breaker.allows(2, LEVEL_ESTIMATE_USD[2]);
+      const l2Month = this.quota.spendAllows(user.userId, ledger.total() + LEVEL_ESTIMATE_USD[2]);
       if (!l2Quota) notes.push(COPY.liveLimitReached);
-      else if (!l2Budget) notes.push(COPY.budgetBreaker);
+      else if (!l2Month) notes.push(COPY.monthlyLimitReached);
+      else if (!this.breaker.reserve(2, LEVEL_ESTIMATE_USD[2])) notes.push(COPY.budgetBreaker);
       else {
         this.quota.take(user.userId, 'level2');
         levelReached = 2;
-        const slow = await this.level2(requestId, user, query, limits, window, areas, candidates, grounding, ledger);
+        let slow = false;
+        try {
+          slow = await this.level2(requestId, user, query, limits, window, areas, candidates, grounding, ledger);
+        } finally {
+          this.breaker.settle(2, LEVEL_ESTIMATE_USD[2], ledger.byLevel(2));
+        }
         if (slow) notes.push(COPY.sourcesSlow);
-        this.breaker.record(2, ledger.byLevel(2));
         audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.level2', detail: { candidates: candidates.size }, costUsd: ledger.byLevel(2) });
       }
     }
@@ -181,10 +186,11 @@ export class Finder {
     if (levelReached === 2 && usableCount() < need) {
       const allowed = this.limits.deepPerDay > 0 && user.signedIn && user.phoneVerified;
       const l3Quota = this.quota.remaining(user.userId, 'level3') > 0;
-      const l3Budget = this.breaker.allows(3, LEVEL_ESTIMATE_USD[3]);
+      const l3Month = this.quota.spendAllows(user.userId, ledger.total() + LEVEL_ESTIMATE_USD[3]);
       if (!allowed || !l3Quota) {
         if (this.limits.deepPerDay > 0 && usableCount() === 0) notes.push(COPY.deepLimitReached);
-      } else if (!l3Budget) notes.push(COPY.budgetBreaker);
+      } else if (!l3Month) notes.push(COPY.monthlyLimitReached);
+      else if (!this.breaker.reserve(3, LEVEL_ESTIMATE_USD[3])) notes.push(COPY.budgetBreaker);
       else {
         this.quota.take(user.userId, 'level3');
         levelReached = 3;
@@ -192,8 +198,11 @@ export class Finder {
           via: user.channel === 'whatsapp' ? 'whatsapp' : 'push',
           notice: "Checking Instagram and the web, I'll message you.",
         };
-        await this.level3(requestId, user, query, limits, window, areas, candidates, grounding, ledger);
-        this.breaker.record(3, ledger.byLevel(3));
+        try {
+          await this.level3(requestId, user, query, limits, window, areas, candidates, grounding, ledger);
+        } finally {
+          this.breaker.settle(3, LEVEL_ESTIMATE_USD[3], ledger.byLevel(3));
+        }
         audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.level3', detail: { candidates: candidates.size }, costUsd: ledger.byLevel(3) });
       }
     }
@@ -643,17 +652,20 @@ export class Finder {
       q.near,
       Math.floor(w.from.getTime() / HOUR),
       Math.floor(w.to.getTime() / HOUR),
-      budgetBand(l.budgetMaxKes),
+      // Hard limits are keyed exactly: a band would let a cached answer break a lower budget or age (plan 03, G3).
+      l.budgetMaxKes ?? 'any',
       q.partySize ? Math.ceil(q.partySize / 5) : 0,
       [...l.diet].sort(),
       [...l.allergies].sort(),
       l.noAlcohol,
-      l.ageYears === undefined ? 'adult?' : l.ageYears >= 21 ? '21+' : l.ageYears >= 18 ? '18+' : 'minor',
+      l.ageYears ?? 'age?',
       user.signedIn && user.phoneVerified && this.limits.deepPerDay > 0,
     ]);
   }
 
   private finish(user: UserContext, a: FinderAnswer): FinderAnswer {
+    // Every request's spend counts toward the user's monthly cap, cache hits included (they cost the classify call at most).
+    this.quota.addSpend(user.userId, a.cost.totalUsd);
     this.d.audit.write({
       subjectId: a.requestId,
       userId: user.userId,

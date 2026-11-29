@@ -22,7 +22,7 @@ describe('createTilly', () => {
       partySize: 4,
       guestFirstName: 'Amani',
     });
-    const tap = tilly.taps.issue({ userId: 'u1', action: 'send_booking_request', subjectId: b.id });
+    const tap = tilly.taps.issue({ userId: 'u1', action: 'send_booking_request', subjectId: b.id, scope: tilly.booking.approvalScope(b.id, 'send_booking_request') });
     await tilly.booking.handle(b.id, { type: 'user_tap', approvalId: tap.id });
     expect(b.state).toBe('waiting_reply');
     expect(tilly.audit.forUser('u1').length).toBeGreaterThan(4);

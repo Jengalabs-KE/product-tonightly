@@ -36,7 +36,7 @@ describe('mock tools', () => {
     const notOpted = PLACES.find((p) => p.booking.kind === 'whatsapp' && !p.booking.optedIn)!;
     const ref = notOpted.booking.kind === 'whatsapp' ? notOpted.booking.venueRef : '';
     await expect(
-      t.whatsapp.send({ to: ref, kind: 'template', template: { name: 'x', params: {} }, subjectId: 'b1' }),
+      t.whatsapp.send({ to: ref, kind: 'template', template: { name: 'x', params: {} }, subjectId: 'b1', idempotencyKey: 'b1:1:x:1' }),
     ).rejects.toThrow(/opted in/);
   });
 

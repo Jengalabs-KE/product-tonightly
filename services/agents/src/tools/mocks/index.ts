@@ -55,6 +55,10 @@ export class ToolError extends Error {
     super(message);
     this.name = 'ToolError';
   }
+  /** Timeouts and generic failures are worth a retry; the rest are not. */
+  get temporary(): boolean {
+    return this.code === 'timeout' || this.code === 'failed';
+  }
 }
 
 const inList = (list: string[] | undefined, v: string) =>
@@ -184,6 +188,8 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
 
 export class MockAvailability implements AvailabilityCheck {
   booked: { venueRef: string; slot: Slot; reference: string; approvalId: string }[] = [];
+  /** Tests set this to make the partner refuse a booking. */
+  refuseBookings = false;
   /** venueRef to free slots. Tests set these. */
   slotsByVenue = new Map<string, Slot[]>();
   constructor(private readonly ids: IdMaker) {}
@@ -198,6 +204,7 @@ export class MockAvailability implements AvailabilityCheck {
     return { data, costUsd: 0 };
   }
   async book(q: { venueRef: string; slot: Slot; guestFirstName: string; approvalId: string }) {
+    if (this.refuseBookings) return { data: { ok: false }, costUsd: 0 };
     const reference = this.ids.next('pbk');
     this.booked.push({ venueRef: q.venueRef, slot: q.slot, reference, approvalId: q.approvalId });
     return { data: { ok: true, reference }, costUsd: 0 };
@@ -208,6 +215,9 @@ export class MockWhatsApp implements WhatsAppSend {
   sent: (WhatsAppMessage & { messageId: string; at: string })[] = [];
   optedIn = new Set<string>();
   stopped = new Set<string>();
+  /** Tests queue failures here: each send takes the next one. */
+  failNext: ('temporary' | 'permanent')[] = [];
+  private byKey = new Map<string, string>();
   constructor(
     private readonly clock: Clock,
     private readonly ids: IdMaker,
@@ -220,8 +230,16 @@ export class MockWhatsApp implements WhatsAppSend {
   }
   async send(msg: WhatsAppMessage) {
     if (!(await this.canMessage(msg.to))) throw new ToolError(`${msg.to} has not opted in or said stop`, 'not_allowed');
-    if (msg.kind === 'template' && !msg.template) throw new ToolError('Template message without a template', 'failed');
+    if (msg.kind === 'template' && !msg.template) throw new ToolError('Template message without a template', 'not_allowed');
+    if (!msg.idempotencyKey) throw new ToolError('Message without an idempotency key', 'not_allowed');
+    // The gateway refuses a repeat: same key, same message, nothing sent again.
+    const seen = this.byKey.get(msg.idempotencyKey);
+    if (seen) return { data: { messageId: seen }, costUsd: 0 };
+    const fail = this.failNext.shift();
+    if (fail === 'temporary') throw new ToolError('Gateway busy (503)', 'failed');
+    if (fail === 'permanent') throw new ToolError('Number is not on WhatsApp', 'not_allowed');
     const messageId = this.ids.next('wam');
+    this.byKey.set(msg.idempotencyKey, messageId);
     this.sent.push({ ...msg, messageId, at: this.clock.now().toISOString() });
     return { data: { messageId }, costUsd: msg.kind === 'template' ? TOOL_PRICES.whatsappTemplate : TOOL_PRICES.whatsappService };
   }

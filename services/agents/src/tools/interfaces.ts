@@ -126,6 +126,20 @@ export interface WhatsAppMessage {
   subjectId: string;
   /** The tap that allowed this message, when one is needed. */
   approvalId?: string;
+  /**
+   * Booking, step and sequence (plan 03, 8.4). The gateway must refuse a
+   * second message with the same key, so a retry can never send twice.
+   */
+  idempotencyKey: string;
+}
+
+/**
+ * Adapters throw errors with `temporary: true` for network trouble, 5xx and
+ * rate limits (worth a retry), and `temporary: false` for permanent failures
+ * (number not on WhatsApp, template paused, blocked).
+ */
+export interface ToolFailure extends Error {
+  temporary: boolean;
 }
 
 export interface WhatsAppSend {

@@ -29,6 +29,7 @@ export const COPY = {
   unsafe: "Sorry, I can't help with that. I can help you find a good night out instead.",
   rateLimited: 'You have reached today’s limit of finder requests. Come back tomorrow, or browse the feeds.',
   budgetBreaker: 'Live search is busy right now; here is what we already know.',
+  monthlyLimitReached: 'You have used this month’s live searches, so these come from what we already know.',
   liveLimitReached: 'You have used today’s live web searches, so these come from what we already know.',
   deepLimitReached: 'Deep search (social pages) is not available for this request, so these come from our database and the web.',
   sourcesSlow: 'Some sources were slow; showing what we have.',

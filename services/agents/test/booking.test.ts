@@ -31,7 +31,9 @@ const req = (venueId: string, over: Partial<BookingRequest> = {}): BookingReques
   guestFirstName: 'Amani',
   ...over,
 });
-const tap = (subjectId: string, action: TapAction = 'send_booking_request', userId = ORG) => taps.issue({ userId, action, subjectId }).id;
+/** The app issues an approval for exactly what the organiser's sheet showed. */
+const tap = (subjectId: string, action: TapAction = 'send_booking_request', userId = ORG, extra?: { venueId?: string }) =>
+  taps.issue({ userId, action, subjectId, scope: agent.approvalScope(subjectId, action, extra) }).id;
 
 beforeEach(() => {
   clock = new ManualClock('2026-12-03T11:00:00Z'); // Thursday 2pm
@@ -100,23 +102,26 @@ describe('booking agent: WhatsApp route', () => {
     await expect(agent.handle(b.id, { type: 'pick_alternative', venueId: b.alternatives[0]!, approvalId: 'nope' })).rejects.toThrow(ApprovalError);
 
     const second = b.alternatives[0]!;
-    await agent.handle(b.id, { type: 'pick_alternative', venueId: second, approvalId: tap(b.id) });
+    await agent.handle(b.id, { type: 'pick_alternative', venueId: second, approvalId: tap(b.id, 'send_booking_request', ORG, { venueId: second }) });
     expect(b.state).toBe('waiting_reply');
     expect(b.venue.id).toBe(second);
     await agent.handle(b.id, { type: 'venue_reply', text: 'No tables left sorry' });
     expect(b.state).toBe('alternatives');
     const third = b.alternatives[0]!;
-    await agent.handle(b.id, { type: 'pick_alternative', venueId: third, approvalId: tap(b.id) });
+    await agent.handle(b.id, { type: 'pick_alternative', venueId: third, approvalId: tap(b.id, 'send_booking_request', ORG, { venueId: third }) });
     await agent.handle(b.id, { type: 'venue_reply', text: 'We are full' });
     // Fourth attempt goes to a person.
-    await agent.handle(b.id, { type: 'pick_alternative', venueId: b.alternatives[0] ?? 'pl_008', approvalId: tap(b.id) });
+    const fourth = b.alternatives[0] ?? 'pl_008';
+    await agent.handle(b.id, { type: 'pick_alternative', venueId: fourth, approvalId: tap(b.id, 'send_booking_request', ORG, { venueId: fourth }) });
     expect(b.state).toBe('human_help');
   });
 
-  it('a counter-offer inside the approved window is taken without a new tap, then confirmed', async () => {
+  it('a counter-offer inside the approved window still needs the organiser, then is confirmed by the venue', async () => {
     const b = await agent.create(req('pl_009'));
     await agent.handle(b.id, { type: 'user_tap', approvalId: tap(b.id) });
     await agent.handle(b.id, { type: 'venue_reply', text: 'We can do 9pm instead' });
+    expect(b.state).toBe('counter_offer');
+    await agent.handle(b.id, { type: 'accept_counter', approvalId: tap(b.id, 'accept_counter_offer') });
     expect(b.state).toBe('confirming');
     await agent.handle(b.id, { type: 'venue_reply', text: 'Yes confirmed' });
     expect(b.state).toBe('confirmed');
@@ -137,7 +142,8 @@ describe('booking agent: WhatsApp route', () => {
     expect(b.state).toBe('confirmed');
   });
 
-  it('a deposit is paid only by the payer, through an STK push to the venue till', async () => {
+  it('sandbox: a deposit is paid only by the payer, through an STK push to the venue till', async () => {
+    agent = new BookingAgent({ tools, taps: taps.verifier(), audit, clock, ids: new CounterIds(), model, payments: 'sandbox' });
     const b = await agent.create(req('pl_009'));
     await agent.handle(b.id, { type: 'user_tap', approvalId: tap(b.id) });
     await agent.handle(b.id, { type: 'venue_reply', text: 'Booked, but we need a deposit of KES 2,000 to till 123456. Refundable up to 24 hours before.' });
@@ -257,13 +263,14 @@ describe('booking agent: audit and state rules', () => {
     await agent.handle(b.id, { type: 'user_tap', approvalId: tap(b.id) });
     await agent.handle(b.id, { type: 'venue_reply', text: 'YES' });
     const states = audit.forSubject(b.id).filter((e) => e.action === 'booking.state').map((e) => `${e.detail.from}>${e.detail.to}:${e.actor}`);
-    expect(states).toEqual(['draft>awaiting_tap:agent', 'awaiting_tap>waiting_reply:agent', 'waiting_reply>confirmed:venue']);
+    expect(states).toEqual(['draft>awaiting_tap:agent', 'awaiting_tap>sending:agent', 'sending>waiting_reply:agent', 'waiting_reply>confirmed:venue']);
     expect(audit.forUser(ORG).length).toBeGreaterThan(3);
   });
 
   it('refuses events that do not fit the state', async () => {
     const b = await agent.create(req('pl_009'));
-    await expect(agent.handle(b.id, { type: 'accept_counter', approvalId: tap(b.id, 'accept_counter_offer') })).rejects.toThrow(BookingError);
+    const approvalId = taps.issue({ userId: ORG, action: 'accept_counter_offer', subjectId: b.id }).id;
+    await expect(agent.handle(b.id, { type: 'accept_counter', approvalId })).rejects.toThrow(BookingError);
   });
 });
 

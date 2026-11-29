@@ -56,7 +56,10 @@ async function confirmedBooking(partySize: number) {
     partySize,
     guestFirstName: 'Amani',
   });
-  await booking.handle(b.id, { type: 'user_tap', approvalId: taps.issue({ userId: ORG, action: 'send_booking_request', subjectId: b.id }).id });
+  await booking.handle(b.id, {
+    type: 'user_tap',
+    approvalId: taps.issue({ userId: ORG, action: 'send_booking_request', subjectId: b.id, scope: booking.approvalScope(b.id, 'send_booking_request') }).id,
+  });
   await booking.handle(b.id, { type: 'venue_reply', text: 'YES' });
   return b;
 }
@@ -155,19 +158,18 @@ describe('plan manager', () => {
     expect(tools.notifier.sent.at(-1)!.text).toBe('Everyone is home safe. Good night!');
   });
 
-  it('Square up: sends requests; nobody is charged until they tap Pay themselves', async () => {
+  it('Square up: sends requests; members pay in their own M-Pesa and tap "I\'ve paid"; no payment API', async () => {
     const plan = await lockPlan(4);
     await pm.handle(plan.id, { type: 'square_up', totalKes: 10_001, paidById: ORG, payToRef: 'payee:org', split: 'even' });
     expect(plan.squareUp!.shares).toHaveLength(3);
     expect(plan.squareUp!.shares.every((s) => s.amountKes === 2501)).toBe(true);
-    expect(tools.mpesa.requests).toHaveLength(0);
-    await expect(
-      pm.handle(plan.id, { type: 'pay_share', memberId: 'u_m1', approvalId: taps.issue({ userId: ORG, action: 'pay', subjectId: plan.id }).id }),
-    ).rejects.toThrow(/someone else/);
-    await pm.handle(plan.id, { type: 'pay_share', memberId: 'u_m1', approvalId: taps.issue({ userId: 'u_m1', action: 'pay', subjectId: plan.id }).id });
-    expect(tools.mpesa.requests).toEqual([expect.objectContaining({ amountKes: 2501, payeeTill: 'payee:org' })]);
-    for (const id of ['u_m1', 'u_m2', 'u_m3']) await pm.handle(plan.id, { type: 'share_paid', memberId: id });
+    const paid = (userId: string) => taps.issue({ userId, action: 'report_paid', subjectId: plan.id, scope: { amountKes: 2501 } }).id;
+    await expect(pm.handle(plan.id, { type: 'pay_share', memberId: 'u_m1', approvalId: paid(ORG) })).rejects.toThrow(/someone else/);
+    await pm.handle(plan.id, { type: 'pay_share', memberId: 'u_m1', approvalId: paid('u_m1') });
+    expect(tools.notifier.sent.at(-1)).toMatchObject({ userRef: ORG, buttons: ['Yes, it arrived'] });
+    for (const id of ['u_m1', 'u_m2', 'u_m3']) await pm.handle(plan.id, { type: 'share_paid', memberId: id, confirmedBy: ORG });
     expect(plan.state).toBe('closed');
+    expect(tools.mpesa.requests).toHaveLength(0);
   });
 
   it('Square up by item must add up', async () => {

@@ -6,8 +6,8 @@ The huddle engine decides a group plan fairly. It is a pure TypeScript package w
 
 It covers the whole decision in `docs/product/04-group-decision.md`: finding the time that works for most people, pitch limits, hard filters (diet, faith, allergies, budget, hours, capacity, age), the scoring formula with every part exposed, the veto rule, tie-breaks, fairness memory, deadline, quorum and auto-lock, and re-planning when the winner is full.
 
-- `npm test`: 98 tests pass, including 9 property tests for fairness and 18 regression tests from the code review.
-- `npm run typecheck`: clean.
+- `pnpm test`: 98 tests pass, including 9 property tests for fairness and 18 regression tests from the code review.
+- `pnpm typecheck`: clean.
 - It stands alone (own `package.json`, `tsconfig.json`, vitest), so it can move into the monorepo as it is.
 
 ## Status
@@ -63,18 +63,18 @@ cd packages/huddle-engine
 ```
 
 ```bash
-npm install
+pnpm install   # from the repo root
 ```
 
 ```bash
-npm test
+pnpm --filter @tonightly/huddle-engine test
 ```
 
 ```bash
-npm run typecheck
+pnpm --filter @tonightly/huddle-engine typecheck
 ```
 
-`npm run build` writes ES modules and type declarations to `dist/`.
+`pnpm build` writes ES modules and type declarations to `dist/`.
 
 ## How a plan flows through the engine
 

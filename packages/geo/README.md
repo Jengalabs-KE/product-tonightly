@@ -12,7 +12,7 @@ Stand-alone TypeScript package. No runtime dependencies. Node 22 or newer.
 
 ```bash
 npm install
-npm test          # 121 tests
+npm test          # 122 tests
 npm run build     # dist/
 npm run preview   # style preview on http://127.0.0.1:5180/
 ```
@@ -156,7 +156,7 @@ Done (branch `cloud/tonightly-geo`, all inside `packages/geo/`):
 - Routing-engine interface with the estimator, an OSRM adapter, fallback and a Huddle helper.
 - MapLibre style, light and dark, from the brand tokens; preview page; static style files.
 - Kenya tile file plan (`docs/tile-plan.md`).
-- 121 tests passing; typecheck and build clean.
+- 122 tests passing; typecheck and build clean.
 
 Assumptions (made so the work could carry on; each is easy to change):
 1. The nine launch areas are the ones in `docs/business/04-go-to-market-nairobi.md`, and South B and South C are one area.

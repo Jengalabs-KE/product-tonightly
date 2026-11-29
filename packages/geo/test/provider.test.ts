@@ -29,6 +29,10 @@ describe("estimatorProvider", () => {
     expect(m[0]).toHaveLength(3);
     expect(m[1]![1]!.minutes).toBe(estimateMinutes(P.southB, P.kicc, RUSH));
   });
+  it("works when its methods are passed around on their own", async () => {
+    const { matrix } = estimatorProvider;
+    expect((await matrix([P.yaya], [P.sarit], RUSH))[0]![0]!.source).toBe("estimate");
+  });
 });
 
 describe("createOsrmProvider", () => {

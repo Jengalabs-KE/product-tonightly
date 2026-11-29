@@ -31,15 +31,19 @@ export interface TravelTimeProvider {
   matrix(origins: LatLng[], destinations: LatLng[], at: Date, mode?: TravelMode): Promise<TravelResult[][]>;
 }
 
-/** The MVP provider: no network, no cost, answers in microseconds. */
+function estimateResult(from: LatLng, to: LatLng, at: Date, mode: TravelMode): TravelResult {
+  const t = estimateTrip(from, to, at, { mode });
+  return { minutes: t.minutes, low: t.low, high: t.high, roadKm: t.roadKm, source: "estimate", provider: "estimate-v1" };
+}
+
+/** The MVP provider: no network, no cost, answers in microseconds. Safe to destructure. */
 export const estimatorProvider: TravelTimeProvider = {
   name: "estimate-v1",
   async travel(from, to, at, mode = "car") {
-    const t = estimateTrip(from, to, at, { mode });
-    return { minutes: t.minutes, low: t.low, high: t.high, roadKm: t.roadKm, source: "estimate", provider: "estimate-v1" };
+    return estimateResult(from, to, at, mode);
   },
   async matrix(origins, destinations, at, mode = "car") {
-    return Promise.all(origins.map((o) => Promise.all(destinations.map((d) => this.travel(o, d, at, mode)))));
+    return origins.map((o) => destinations.map((d) => estimateResult(o, d, at, mode)));
   },
 };
 

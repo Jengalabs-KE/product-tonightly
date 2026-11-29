@@ -38,6 +38,7 @@ export const copy = {
   counterAccepted: 'Done. Tilly is confirming the new time with the venue.',
   counterDeclined: 'OK. Tilly will line up other options in the plan.',
   counterNotYours: 'Only the organiser can change the booking.',
+  counterGone: 'That booking has moved on. Check the plan in the app for the latest.',
 
   // Posters
   posterAsk:

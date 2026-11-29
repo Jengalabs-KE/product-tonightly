@@ -12,6 +12,7 @@ import { GradientFill } from "./Gradient";
 import { Icon, type IconName } from "./Icon";
 import { Text } from "./Text";
 import { Chip } from "./Chip";
+import { a11yText } from "../lib/a11yText";
 
 /** Card surface: white on paper with a hairline and soft shadow; lighter grey in dark, no shadow. */
 export function Card({ children, flat, width, style }: { children: ReactNode; flat?: boolean; width?: DimensionValue; style?: object }) {
@@ -38,7 +39,7 @@ export function PlaceCard({ name, meta, art, artVariant, badges, why, footer, wi
   const c = useTheme().colors;
   return (
     <Card width={width}>
-      <Press onPress={onPress} label={`${name}. ${meta}${why ? `. ${why}` : ""}`}>
+      <Press onPress={onPress} label={[name, meta, why, a11yText(badges), a11yText(footer)].filter(Boolean).join(". ")}>
         <Illustration kind={art} variant={artVariant} style={{ height: 120 }} topLeft={badges} />
         <View style={{ paddingHorizontal: 13, paddingTop: 11, paddingBottom: 13 }}>
           <Text variant="label" truncate heading style={{ fontSize: 15 }}>{name}</Text>
@@ -64,7 +65,7 @@ export type EventCardProps = {
 export function EventCard({ when, name, where, price, art, artVariant, badges, checked, stale, saved, onSave, width = 240, onPress }: EventCardProps) {
   return (
     <Card width={width}>
-      <Press onPress={onPress} label={`${name}. ${when}. ${where}. ${price}`}>
+      <Press onPress={onPress} label={[name, when, where, price, a11yText(badges), checked ? `Checked: ${checked}${stale ? ", may be out of date" : ""}` : ""].filter(Boolean).join(". ")}>
         <Illustration kind={art} variant={artVariant} style={{ height: 136 }} topLeft={badges} />
         <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 14 }}>
           <Text variant="overline" color="accent" style={{ marginBottom: 4 }}>{when}</Text>
@@ -88,8 +89,8 @@ export function EventCard({ when, name, where, price, art, artVariant, badges, c
 export function Stars({ value, size = 16 }: { value: number; size?: number }) {
   const c = useTheme().colors;
   return (
-    <View role="img" aria-label={`${value} out of 5 stars`} style={{ flexDirection: "row", gap: 1 }}>
-      {[1, 2, 3, 4, 5].map((i) => <Icon key={i} name="star" weight="fill" size={size} color={i <= Math.round(value) ? c.secondary : c.line} />)}
+    <View accessible role="img" aria-label={`${value} out of 5 stars`} style={{ flexDirection: "row", gap: 1 }}>
+      {[1, 2, 3, 4, 5].map((i) => <Icon key={i} name="star" weight="fill" size={size} color={i <= Math.round(value) ? c["glow-text"] : c.line} />)}
     </View>
   );
 }

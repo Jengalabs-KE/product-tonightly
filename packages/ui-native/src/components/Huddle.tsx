@@ -93,25 +93,30 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
   const theme = useTheme();
   const c = theme.colors;
   const [w, setW] = useState(fixed ?? 320);
+  // The pan handlers are built once; read the latest width and onVote through refs.
+  const live = useRef({ w, onVote });
+  live.current = { w, onVote };
   const x = useRef(new Animated.Value(0)).current;
-  const [live, setLive] = useState<"in" | "pass" | null>(null);
+  const [dragStamp, setStamp] = useState<"in" | "pass" | null>(null);
   const pan = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
       onPanResponderMove: (_, g) => {
         x.setValue(g.dx);
-        setLive(g.dx > w * 0.3 ? "in" : g.dx < -w * 0.3 ? "pass" : null);
+        const t = live.current.w * 0.3;
+        setStamp(g.dx > t ? "in" : g.dx < -t ? "pass" : null);
       },
       onPanResponderRelease: (_, g) => {
-        const vote: Vote | null = g.dx > w * 0.3 ? "in" : g.dx < -w * 0.3 ? "pass" : null;
-        setLive(null);
-        if (vote) onVote?.(vote);
+        const t = live.current.w * 0.3;
+        const vote: Vote | null = g.dx > t ? "in" : g.dx < -t ? "pass" : null;
+        setStamp(null);
+        if (vote) live.current.onVote?.(vote);
         Animated.timing(x, { toValue: 0, duration: 240, easing: Easing.bezier(0.2, 0, 0, 1), useNativeDriver: true }).start();
       },
     }),
   ).current;
   const rotate = x.interpolate({ inputRange: [-300, 0, 300], outputRange: ["-16.5deg", "-1.5deg", "13.5deg"] });
-  const shown = stamp ?? live;
+  const shown = stamp ?? dragStamp;
   const tone = (t?: Reason["tone"]) => (t === "primary" ? c["primary-text"] : t === "warning" ? c.warning : c.success);
   return (
     <View style={{ width: fixed ?? "100%", aspectRatio: 353 / 500 }} onLayout={(e: LayoutChangeEvent) => !fixed && setW(e.nativeEvent.layout.width)}>
@@ -119,10 +124,11 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
       <Card style={{ position: "absolute", top: 8, left: 8, right: 8, height: "96%", opacity: 0.8, transform: [{ rotate: "3deg" }] }}>{null}</Card>
       <Animated.View
         {...pan.panHandlers}
+        accessible
         role="group"
         aria-label={`${name}. ${meta}. ${reasons.map((r) => r.text).join(". ")}`}
         accessibilityActions={[{ name: "in", label: "In" }, { name: "maybe", label: "Maybe" }, { name: "pass", label: "Pass" }]}
-        onAccessibilityAction={(e) => onVote?.(e.nativeEvent.actionName as Vote)}
+        onAccessibilityAction={(e) => live.current.onVote?.(e.nativeEvent.actionName as Vote)}
         style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, transform: [{ translateX: x }, { rotate }] }]}
       >
         <Card style={[{ flex: 1 }, shadow(theme, "lg")]}>
@@ -136,7 +142,7 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
               <Text variant="title-2">{name}</Text>
               {rating !== undefined ? (
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }} aria-label={`${rating.toFixed(1)} stars`}>
+                <View accessible style={{ flexDirection: "row", alignItems: "center", gap: 4 }} aria-label={`${rating.toFixed(1)} stars`}>
                   <Icon name="star" weight="fill" size={16} color={c["glow-text"]} />
                   <Text variant="label">{rating.toFixed(1)}</Text>
                 </View>

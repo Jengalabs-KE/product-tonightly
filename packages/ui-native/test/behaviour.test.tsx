@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { Button, Chip, Countdown, HuddleVote, SegmentedControl, Sheet, TabBar, Toggle, clampRange, type Vote } from "../src/index";
+import { Button, Chip, Countdown, Freshness, PlaceCard, SourceLine, TrustLabel, trustText, HuddleVote, SegmentedControl, Sheet, TabBar, Toggle, clampRange, type Vote } from "../src/index";
 import { formatClock, formatCountdown, spokenCountdown } from "../src/lib/format";
 
 describe("format helpers", () => {
@@ -25,10 +25,23 @@ describe("components", () => {
     expect(screen.getByRole("radio", { name: "In" }).getAttribute("aria-checked")).toBe("false");
   });
 
-  it("filter chips announce pressed state", () => {
+  it("filter chips announce selected state (aria-selected works on iOS and Android)", () => {
     render(<><Chip selected>Dinner</Chip><Chip variant="tilly">Brunch</Chip></>);
-    expect(screen.getByRole("button", { name: "Dinner" }).getAttribute("aria-pressed")).toBe("true");
-    expect(screen.getByRole("button", { name: "Brunch" }).hasAttribute("aria-pressed")).toBe(false);
+    expect(screen.getByRole("button", { name: "Dinner" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("button", { name: "Brunch" }).hasAttribute("aria-selected")).toBe(false);
+  });
+
+  it("a tappable card's spoken label includes its trust label and freshness", () => {
+    render(<PlaceCard name="Kanzi Rooftop" meta="Cocktails" art="rooftop" onPress={() => undefined}
+      badges={<TrustLabel kind="unconfirmed" />} footer={<><Freshness stale>Checked 3 days ago</Freshness><SourceLine source="their Instagram" checked="1 day ago" /></>} />);
+    const label = screen.getByRole("button", { name: /Kanzi Rooftop/ }).getAttribute("aria-label")!;
+    expect(label).toContain("Unconfirmed");
+    expect(label).toContain("Checked 3 days ago, may be out of date");
+    expect(label).toContain("Found on their Instagram, checked 1 day ago");
+  });
+
+  it("a trust label always leads with its kind", () => {
+    expect(trustText("found", "Instagram")).toBe("Found · Instagram");
   });
 
   it("a loading button is busy and cannot be pressed", () => {

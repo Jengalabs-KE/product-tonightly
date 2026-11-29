@@ -4,7 +4,7 @@ import { SvgXml } from "react-native-svg";
 import { appIconSvg, artSvg, crewSvg, markSvg, tillySvg, wordmarkSvg, type ArtKind } from "../art/svg";
 import { useSvgUid } from "../lib/util";
 
-const a11y = (label?: string | null) => (label ? ({ role: "img", "aria-label": label } as const) : ({ "aria-hidden": true } as const));
+const a11y = (label?: string | null) => (label ? ({ accessible: true, role: "img", "aria-label": label } as const) : ({ "aria-hidden": true } as const));
 
 export type IllustrationProps = {
   kind: ArtKind;

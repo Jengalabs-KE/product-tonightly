@@ -21,7 +21,8 @@ export function HuddleVote({ value, onChange, placeName }: { value: Vote | null;
     const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
     if (!step) return;
     e.preventDefault();
-    const to = (current + step + OPTIONS.length) % OPTIONS.length;
+    // From no vote, the first arrow picks the focused option's neighbour in that direction, starting from In.
+    const to = value === null ? (step > 0 ? 0 : OPTIONS.length - 1) : (current + step + OPTIONS.length) % OPTIONS.length;
     onChange?.(OPTIONS[to]!.v);
     refs.current[to]?.focus();
   };

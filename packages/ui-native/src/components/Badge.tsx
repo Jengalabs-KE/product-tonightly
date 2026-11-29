@@ -65,10 +65,16 @@ const TRUST: Record<TrustKind, { label: string; tone: BadgeTone; icon: IconName;
 };
 
 /** Verified (confirmed or passed the queue), Found (from a source, dated), Unconfirmed (not checked yet). Live finds are never Verified. */
-export function TrustLabel({ kind, label }: { kind: TrustKind; label?: string }) {
-  const t = TRUST[kind];
-  return <Badge tone={t.tone} icon={t.icon} iconWeight={t.weight}>{label ?? t.label}</Badge>;
+/** The label's words. The kind word always leads, so a Found item can never read "Verified". */
+export function trustText(kind: TrustKind, detail?: string): string {
+  return detail ? `${TRUST[kind].label} · ${detail}` : TRUST[kind].label;
 }
+
+export function TrustLabel({ kind, detail }: { kind: TrustKind; detail?: string }) {
+  const t = TRUST[kind];
+  return <Badge tone={t.tone} icon={t.icon} iconWeight={t.weight}>{trustText(kind, detail)}</Badge>;
+}
+TrustLabel.a11yText = (p: { kind: TrustKind; detail?: string }) => trustText(p.kind, p.detail);
 
 export function CredentialMark({ children = "Verified by venue", pill }: { children?: ReactNode; pill?: boolean }) {
   const theme = useTheme();
@@ -88,13 +94,15 @@ export function Freshness({ children, stale, pill }: { children: ReactNode; stal
   const fg = stale ? c.warning : c.success;
   const soft = stale ? c["warning-soft"] : c["success-soft"];
   return (
-    <View aria-label={stale ? `${String(children)}, may be out of date` : undefined}
+    <View accessible aria-label={`${String(children)}${stale ? ", may be out of date" : ""}`}
       style={[{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start" }, pill && { backgroundColor: soft, paddingVertical: 4, paddingLeft: 9, paddingRight: 10, borderRadius: 999 }]}>
       <View aria-hidden style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: fg, borderWidth: pill ? 0 : 0, boxShadow: pill ? undefined : `0 0 0 3px ${soft}` } as object} />
       <Text variant="caption" color="inherit" weight={600} style={{ color: fg }}>{children}</Text>
     </View>
   );
 }
+
+Freshness.a11yText = (p: { children: ReactNode; stale?: boolean }) => `${String(p.children)}${p.stale ? ", may be out of date" : ""}`;
 
 /** "Found on their Instagram · checked 1 day ago", with a link to the source. */
 export function SourceLine({ source, checked, href, verb = "Found on" }: { source: string; checked?: string; href?: string; verb?: string }) {
@@ -109,3 +117,4 @@ export function SourceLine({ source, checked, href, verb = "Found on" }: { sourc
     </View>
   );
 }
+SourceLine.a11yText = (p: { source: string; checked?: string; verb?: string }) => `${p.verb ?? "Found on"} ${p.source}${p.checked ? `, checked ${p.checked}` : ""}`;

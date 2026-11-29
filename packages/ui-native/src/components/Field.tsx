@@ -29,7 +29,6 @@ export function TextField({ label, hideLabel, hint, error, icon, outline, traili
         {icon ? <Icon name={icon} size={20} color={c["text-muted"]} /> : null}
         <TextInput
           aria-label={label}
-          aria-invalid={error ? true : undefined}
           accessibilityHint={error ?? hint}
           placeholderTextColor={c["text-muted"]}
           allowFontScaling
@@ -41,7 +40,7 @@ export function TextField({ label, hideLabel, hint, error, icon, outline, traili
         {trailing}
       </View>
       {error ? (
-        <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }} role="alert">
+        <View accessible style={{ flexDirection: "row", gap: 4, alignItems: "center" }} role="alert">
           <Icon name="warning-circle" size={14} weight="fill" color={c.error} />
           <Text variant="caption" color="error" weight={600}>{error}</Text>
         </View>

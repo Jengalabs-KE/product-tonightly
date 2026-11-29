@@ -8,10 +8,13 @@ import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
 
-/** A card that is a link or button when `onPress` or `href` is given. */
-function Press({ onPress, href, label, children }: { onPress?: () => void; href?: string; label: string; children: ReactNode }) {
-  if (href) return <a className="tn-card-press" href={href} aria-label={label} style={{ textDecoration: "none" }}>{children}</a>;
-  if (onPress) return <button type="button" className="tn-card-press" onClick={onPress} aria-label={label}>{children}</button>;
+/**
+ * The card's title, as a link or button when `href` or `onPress` is given. Its ::after stretches over the whole card,
+ * so the card is one big tap target while badges, freshness and source links stay readable (and links stay links).
+ */
+function Title({ onPress, href, children }: { onPress?: () => void; href?: string; children: ReactNode }) {
+  if (href) return <a className="tn-stretch" href={href}>{children}</a>;
+  if (onPress) return <button type="button" className="tn-stretch" onClick={onPress}>{children}</button>;
   return <>{children}</>;
 }
 
@@ -33,11 +36,10 @@ export type PlaceCardProps = {
 
 export function PlaceCard({ name, meta, art, artVariant, badges, why, footer, width = 200, onPress, href }: PlaceCardProps) {
   return (
-    <article className="tn-card" style={{ width }}>
-      <Press onPress={onPress} href={href} label={`${name}. ${meta}${why ? `. ${why}` : ""}`}>
-        <Illustration kind={art} variant={artVariant} style={{ height: 120 }} topLeft={badges} />
+    <article className="tn-card" style={{ width, position: "relative" }}>
+      <Illustration kind={art} variant={artVariant} style={{ height: 120 }} topLeft={badges} />
         <div className="tn-card-body">
-          <Text variant="label" as="h3" truncate style={{ fontSize: "0.9375rem" }}>{name}</Text>
+          <Text variant="label" as="h3" truncate style={{ fontSize: "0.9375rem" }}><Title onPress={onPress} href={href}>{name}</Title></Text>
           <Text variant="caption" color="muted" truncate as="p" style={{ marginTop: 2 }}>{meta}</Text>
           {why ? (
             <p className="tn-reason tn-c-success" style={{ marginTop: 6, marginBottom: 0 }}>
@@ -47,7 +49,6 @@ export function PlaceCard({ name, meta, art, artVariant, badges, why, footer, wi
           ) : null}
           {footer ? <div style={{ marginTop: 8 }}>{footer}</div> : null}
         </div>
-      </Press>
     </article>
   );
 }
@@ -74,20 +75,18 @@ export type EventCardProps = {
 export function EventCard({ when, name, where, price, art, artVariant, badges, checked, stale, saved, onSave, width = 240, onPress, href }: EventCardProps) {
   return (
     <article className="tn-card" style={{ width, position: "relative" }}>
-      <Press onPress={onPress} href={href} label={`${name}. ${when}. ${where}. ${price}`}>
-        <Illustration kind={art} variant={artVariant} style={{ height: 136 }} topLeft={badges} />
+      <Illustration kind={art} variant={artVariant} style={{ height: 136 }} topLeft={badges} />
         <div className="tn-card-body">
           <Text variant="overline" color="accent" as="p" style={{ marginBottom: 4 }}>{when}</Text>
-          <Text variant="title-3" as="h3" truncate>{name}</Text>
+          <Text variant="title-3" as="h3" truncate><Title onPress={onPress} href={href}>{name}</Title></Text>
           <Text variant="caption" color="muted" as="p" truncate style={{ marginTop: 2 }}>{where}</Text>
           <div className="tn-row" style={{ justifyContent: "space-between", marginTop: 10 }}>
             <Text variant="label">{price}</Text>
             {checked ? <Freshness stale={stale}>{checked}</Freshness> : null}
           </div>
         </div>
-      </Press>
       {onSave ? (
-        <button type="button" className="tn-ibtn tn-ibtn-glass" style={{ position: "absolute", right: 10, top: 10, width: 34, height: 34 }}
+        <button type="button" className="tn-ibtn tn-ibtn-glass" style={{ position: "absolute", right: 10, top: 10, width: 34, height: 34, zIndex: 3 }}
           aria-label={saved ? `Saved ${name}` : `Save ${name}`} aria-pressed={saved} onClick={onSave}>
           <Icon name="heart" weight={saved ? "fill" : "regular"} size={17} />
         </button>

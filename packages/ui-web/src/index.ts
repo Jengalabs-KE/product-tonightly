@@ -15,7 +15,7 @@ export { Icon, ICON_NAMES, PHOSPHOR, type IconName, type IconProps, type Phospho
 export { Text, type TextProps, type TextVariant, type TextColor } from "./components/Text";
 export { Button, IconButton, type ButtonProps, type ButtonVariant, type ButtonSize, type IconButtonProps } from "./components/Button";
 export { Chip, ChipRow, type ChipProps } from "./components/Chip";
-export { Badge, TrustLabel, CredentialMark, Freshness, SourceLine, type BadgeTone, type BadgeProps, type TrustKind } from "./components/Badge";
+export { Badge, TrustLabel, trustText, CredentialMark, Freshness, SourceLine, type BadgeTone, type BadgeProps, type TrustKind } from "./components/Badge";
 export { Notice, Toggle, Stamp, PitchCounter, type NoticeTone, type StampKind } from "./components/Misc";
 export { TextField, AskBar, type TextFieldProps, type AskBarProps } from "./components/Field";
 export { Avatar, AvatarStack, type AvatarProps, type Person } from "./components/Avatar";

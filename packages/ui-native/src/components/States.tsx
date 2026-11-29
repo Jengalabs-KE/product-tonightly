@@ -33,7 +33,7 @@ export function ErrorState({ kind, onAction, actions }: ErrorStateProps) {
   const e = ERROR_COPY[kind];
   const labels = actions ?? [...e.actions];
   return (
-    <View role="alert" style={{ alignItems: "center", gap: 8, paddingVertical: 24, paddingHorizontal: 20 }}>
+    <View accessible role="alert" style={{ alignItems: "center", gap: 8, paddingVertical: 24, paddingHorizontal: 20 }}>
       <View aria-hidden style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: c["error-soft"], alignItems: "center", justifyContent: "center", marginBottom: 4 }}>
         <Icon name={errorIcon[kind]} size={28} weight="fill" color={c["error-strong"]} />
       </View>

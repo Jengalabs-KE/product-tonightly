@@ -19,7 +19,7 @@ export function Notice({ tone = "plain", icon, children }: { tone?: NoticeTone; 
     error: { bg: c["error-soft"], ic: c["error-strong"], fg: c.text },
   }[tone];
   return (
-    <View role={tone === "error" || tone === "warning" ? "alert" : undefined} style={{ flexDirection: "row", gap: 10, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16, backgroundColor: look.bg }}>
+    <View accessible role={tone === "error" || tone === "warning" ? "alert" : undefined} style={{ flexDirection: "row", gap: 10, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 16, backgroundColor: look.bg }}>
       <Icon name={icon ?? noticeIcon[tone]} size={20} weight={tone === "plain" ? "regular" : "fill"} color={look.ic} />
       <View style={{ flex: 1 }}>
         {typeof children === "string" ? <Text variant="caption" color="inherit" weight={500} style={{ color: look.fg, fontSize: 13, lineHeight: 18 }}>{children}</Text> : children}
@@ -38,7 +38,7 @@ export function Toggle({ checked, onChange, label, description, disabled }: { ch
         <Text variant="label">{label}</Text>
         {description ? <Text variant="caption" color="muted">{description}</Text> : null}
       </View>
-      <View aria-hidden style={{ width: 51, height: 31, borderRadius: 16, backgroundColor: checked ? c.primary : c.line, justifyContent: "center", paddingHorizontal: 2, alignItems: checked ? "flex-end" : "flex-start" }}>
+      <View aria-hidden style={{ width: 51, height: 31, borderRadius: 16, backgroundColor: checked ? c.primary : c["text-muted"], justifyContent: "center", paddingHorizontal: 2, alignItems: checked ? "flex-end" : "flex-start" }}>
         <View style={{ width: 27, height: 27, borderRadius: 14, backgroundColor: "#FFFFFF", boxShadow: "0 2px 4px #00000033" } as object} />
       </View>
     </Pressable>
@@ -60,7 +60,7 @@ export function Stamp({ kind, icon, label, size = 84, locked }: { kind: StampKin
     locked: { bg: c["surface-2"], fg: c["text-muted"] },
   }[k];
   return (
-    <View style={{ alignItems: "center", gap: 6 }} role="img" aria-label={`${label} stamp${locked ? ", not earned yet" : ""}`}>
+    <View accessible style={{ alignItems: "center", gap: 6 }} role="img" aria-label={`${label} stamp${locked ? ", not earned yet" : ""}`}>
       <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: look.bg, alignItems: "center", justifyContent: "center" }}>
         <View style={{ position: "absolute", top: 5, left: 5, right: 5, bottom: 5, borderRadius: size, borderWidth: 2, borderColor: look.fg, opacity: 0.35 }} />
         <Icon name={icon} weight="fill" size={Math.round(size * 0.29)} color={look.fg} />

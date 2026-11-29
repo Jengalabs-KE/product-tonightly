@@ -34,11 +34,16 @@ const TRUST: Record<TrustKind, { label: string; tone: BadgeTone; icon: IconName;
  * Found: taken from a source, with the date shown. Unconfirmed: new, not checked yet.
  * Live finds are Found or Unconfirmed, never Verified.
  */
-export function TrustLabel({ kind, label, className }: { kind: TrustKind; label?: string; className?: string }) {
+/** The label's words. The kind word always leads, so a Found item can never read "Verified". */
+export function trustText(kind: TrustKind, detail?: string): string {
+  return detail ? `${TRUST[kind].label} · ${detail}` : TRUST[kind].label;
+}
+
+export function TrustLabel({ kind, detail, className }: { kind: TrustKind; detail?: string; className?: string }) {
   const t = TRUST[kind];
   return (
     <Badge tone={t.tone} icon={t.icon} iconWeight={t.weight} className={className}>
-      {label ?? t.label}
+      {trustText(kind, detail)}
     </Badge>
   );
 }

@@ -13,7 +13,7 @@ export function Avatar({ name, size = 32, color, voted, dim, decorative, ringCol
   const c = theme.colors;
   return (
     <View
-      {...(decorative ? { "aria-hidden": true } : { role: "img" as const, "aria-label": `${name}${voted ? ", voted" : ""}` })}
+      {...(decorative ? { "aria-hidden": true } : { accessible: true, role: "img" as const, "aria-label": `${name}${voted ? ", voted" : ""}` })}
       style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: color ?? avatarColor(name), alignItems: "center", justifyContent: "center", opacity: dim ? 0.4 : 1 }, ringColor ? { borderWidth: 2.5, borderColor: ringColor } : null]}
     >
       <Text variant="label" color="inherit" heading={false} style={[fontFor(theme, "display", 800), { color: "#FFFFFF", fontSize: Math.round(size * 0.42), lineHeight: Math.round(size * 0.5) }]}>{initialOf(name)}</Text>
@@ -37,7 +37,7 @@ export function AvatarStack({ people, size = 28, max = 5, label, ringColor }: { 
   const names = people.map((p) => p.name);
   const spoken = label ?? (names.length <= 3 ? names.join(", ") : `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`);
   return (
-    <View role="img" aria-label={spoken} style={{ flexDirection: "row" }}>
+    <View accessible role="img" aria-label={spoken} style={{ flexDirection: "row" }}>
       {shown.map((p, i) => (
         <View key={p.name} style={{ marginLeft: i ? -9 : 0 }}>
           <Avatar name={p.name} color={colors[i]} size={size} dim={p.away} decorative ringColor={ring} />

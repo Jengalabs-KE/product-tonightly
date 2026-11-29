@@ -45,7 +45,7 @@ export function Icon({ name, weight = "regular", size = 20, color, label }: Icon
   const theme = useTheme();
   const c = color ?? theme.colors.text;
   const a11y = label
-    ? ({ role: "img", "aria-label": label } as const)
+    ? ({ accessible: true, role: "img", "aria-label": label } as const)
     : ({ "aria-hidden": true, importantForAccessibility: "no-hide-descendants" } as const);
   if (name in CUSTOM_ICONS) {
     const stroke = size <= 20 ? 2.1 : weight === "bold" ? 2.5 : 2;

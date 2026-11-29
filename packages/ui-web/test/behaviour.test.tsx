@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { Chip, Countdown, HuddleVote, Sheet, SwipeCard, TabBar, TimeRangeSlider, ThemeProvider, Toggle, Button, type Vote } from "../src/index";
+import { Chip, Countdown, HuddleVote, Sheet, SwipeCard, TabBar, TimeRangeSlider, ThemeProvider, Toggle, Button, PlaceCard, TrustLabel, Freshness, SourceLine, TextField, trustText, type Vote } from "../src/index";
 import { formatClock, formatCountdown, spokenCountdown, initialOf, avatarColor, AVATAR_COLORS } from "../src/lib/format";
 
 describe("format helpers", () => {
@@ -64,6 +64,60 @@ describe("components", () => {
     expect(d.getAttribute("aria-modal")).toBe("true");
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("you can type in a field inside an open sheet (focus stays put on re-render)", () => {
+    function Demo() {
+      const [v, setV] = useState("");
+      return (
+        <Sheet open title="Note to the venue" onClose={() => setV("")}>
+          <TextField label="Note" value={v} onChange={(e) => setV(e.target.value)} />
+        </Sheet>
+      );
+    }
+    render(<Demo />);
+    const input = screen.getByLabelText("Note") as HTMLInputElement;
+    input.focus();
+    fireEvent.change(input, { target: { value: "W" } });
+    fireEvent.change(input, { target: { value: "Wi" } });
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe("Wi");
+  });
+
+  it("sheet keeps Tab inside the dialog", () => {
+    render(<><button>Behind</button><Sheet open title="Pick" onClose={() => undefined}><button>Last</button></Sheet></>);
+    const close = screen.getByRole("button", { name: "Close" });
+    screen.getByRole("button", { name: "Last" }).focus();
+    fireEvent.keyDown(document, { key: "Tab" });
+    expect(document.activeElement).toBe(close);
+  });
+
+  it("tappable cards keep trust labels, freshness and source links outside the button", () => {
+    const onPress = vi.fn();
+    render(<PlaceCard name="Kanzi Rooftop" meta="Cocktails" art="rooftop" onPress={onPress} badges={<TrustLabel kind="unconfirmed" />}
+      footer={<><Freshness stale>Checked 3 days ago</Freshness><SourceLine source="their Instagram" href="https://example.com" /></>} />);
+    const btn = screen.getByRole("button", { name: "Kanzi Rooftop" });
+    expect(btn.textContent).toBe("Kanzi Rooftop");
+    expect(btn.closest("h3")).toBeTruthy();
+    const link = screen.getByRole("link", { name: /Open source/ });
+    expect(link.closest("button")).toBeNull();
+    expect(screen.getByText("Unconfirmed").closest("button")).toBeNull();
+    fireEvent.click(btn);
+    expect(onPress).toHaveBeenCalled();
+  });
+
+  it("a trust label always leads with its kind", () => {
+    expect(trustText("found", "Instagram")).toBe("Found · Instagram");
+  });
+
+  it("from no vote, ArrowRight picks In first", () => {
+    function Demo() {
+      const [v, setV] = useState<Vote | null>(null);
+      return <HuddleVote value={v} onChange={setV} placeName="Saffron Yard" />;
+    }
+    render(<Demo />);
+    fireEvent.keyDown(screen.getByRole("radio", { name: "In" }), { key: "ArrowRight" });
+    expect(screen.getByRole("radio", { name: "In" }).getAttribute("aria-checked")).toBe("true");
   });
 
   it("tab bar moves with arrow keys and marks the active tab", () => {

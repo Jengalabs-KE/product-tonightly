@@ -51,7 +51,7 @@ Helpers: `formatCountdown`, `formatClock`, `avatarColor`, `contrast`, `passesAA`
 
 ## Accessibility
 
-- **Contrast:** `src/a11y/pairs.ts` lists every colour pair the components draw. `test/contrast.test.ts` checks all 160 (80 pairs × 2 themes) against AA; `CONTRAST.md` has the numbers.
+- **Contrast:** `src/a11y/pairs.ts` lists every colour pair the components draw. `test/contrast.test.ts` checks all 168 (84 pairs × 2 themes) against AA; `CONTRAST.md` has the numbers.
 - **Labels:** every icon button needs a `label`. A test walks every story and fails on any button, link, input, switch, radio, tab, image, dialog or timer without a name, and on any SVG not hidden from screen readers.
 - **Keyboard:** visible focus ring (Dusk, 2.5px) on every control. Arrow keys move through tabs, segmented controls and Huddle votes; the swipe card takes left (Pass), right (In) and up (Maybe); the sheet closes on Esc and gives focus back.
 - **Text scaling:** all font sizes and control heights are in rem; a test fails on a px font size.
@@ -62,7 +62,7 @@ Helpers: `formatCountdown`, `formatClock`, `avatarColor`, `contrast`, `passesAA`
 
 Done (29 Nov 2026):
 
-- Every component in the B10 scope, with a gallery story in light and dark, 64 snapshots, 281 tests passing, AA contrast on every pair.
+- Every component in the B10 scope, with a gallery story in light and dark, 64 snapshots, 294 tests passing, AA contrast on every pair.
 - Gallery screenshots in `gallery/shots/` for the founder's taste review.
 
 Assumptions and choices made without asking:
@@ -77,6 +77,8 @@ Assumptions and choices made without asking:
 8. **Avatar colours** come from a hash of the name over 7 brand colours that pass AA with white text; in a stack, a face that matches its neighbour steps to the next colour. The prototype hand-picked them per person.
 9. **Countdown** never shows fake urgency: Glow by default, amber under an hour (configurable), "Closed" after.
 10. Names, venues and prices in the gallery are made up (as in the prototype).
+
+Review round 1 (Opus, 29 Nov 2026): 1 blocker and 5 majors found and fixed. Web sheet kept stealing focus from fields on re-render (now a focus trap with a stable close handler). Native views with labels or actions now set `accessible`, so VoiceOver reaches slider handles, swipe actions, stars, stamps, avatars, the countdown and tracker steps. Native chips use `aria-selected` (iOS and Android drop `aria-pressed`). Swipe and slider gestures read the latest props through refs. Tappable cards now carry trust labels and freshness: web uses a stretched link on the title, and native puts them in the spoken label. Stars use `glow-text` (3:1+). Minors fixed too: toggle off track, error icon pair, soft selected reaction chips, `TrustLabel` takes a `detail` and always leads with its kind, iOS tracker spinner size, and from no vote the first arrow on web Huddle picks In. Tests added for each.
 
 Next:
 

@@ -15,7 +15,7 @@ export function Countdown({ to, now, prefix = "Closes in", urgentUnder = 60 }: C
   }, [now]);
   const left = +to - +(now ?? tick);
   return (
-    <View role="timer" aria-label={spokenCountdown(left)}>
+    <View accessible role="timer" aria-label={spokenCountdown(left)}>
       <Badge tone={left <= 0 ? "promo" : left < urgentUnder * 60000 ? "warning" : "glow"} icon="timer">
         {left <= 0 ? "Closed" : `${prefix} ${formatCountdown(left)}`}
       </Badge>

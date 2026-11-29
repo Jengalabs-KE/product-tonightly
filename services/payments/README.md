@@ -17,19 +17,19 @@ This package holds Tonightly's money rules as code, proven by tests, before any 
 It stands alone: own `package.json`, `tsconfig.json` and vitest. No network, no database, no credentials.
 
 ```bash
-npm install
+pnpm install   # from the repo root
 ```
 
 ```bash
-npm test
+pnpm test
 ```
 
 ```bash
-npm run typecheck
+pnpm typecheck
 ```
 
-- `npm test`: **190 tests pass** in 6 files, including property tests for the split maths and for the approval gate.
-- `npm run typecheck` and `npm run build`: clean.
+- `pnpm test`: **190 tests pass** in 6 files, including property tests for the split maths and for the approval gate.
+- `pnpm typecheck` and `pnpm build`: clean.
 
 ## Status
 

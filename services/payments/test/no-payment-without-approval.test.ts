@@ -47,7 +47,7 @@ describe("1. Source check", () => {
     const code = files.find((f) => f.path === "intents.ts")!.code;
     const start = code.indexOf("async startPayment(");
     expect(start).toBeGreaterThan(-1);
-    const nextMethod = code.slice(start + 1).search(/\n  (private |async |[a-zA-Z]+\()/);
+    const nextMethod = code.slice(start + 1).search(/\n {2}(private |async |[a-zA-Z]+\()/);
     const body = code.slice(start, start + 1 + nextMethod);
     const consume = body.indexOf("this.approvals.consume(");
     const check = body.indexOf("if (!consumed.ok) return");

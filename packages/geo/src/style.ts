@@ -57,7 +57,7 @@ export const PALETTES: Record<MapTheme, MapPalette> = {
     roadMinor: C.white,
     roadMajor: C.white,
     roadMotorway: mix(C["glow-200"], C.white, 0.55),
-    roadCasing: C.line,
+    roadCasing: mix(C.line, C.muted, 0.35),
     rail: mix(C.line, C.muted, 0.4),
     path: mix(C.line, C.muted, 0.25),
     boundary: mix(C.muted, C.paper, 0.4),

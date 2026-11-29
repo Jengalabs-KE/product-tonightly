@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tonightly map style</title>
+<link rel="stylesheet" href="/vendor/maplibre-gl.css">
+<style>
+  :root { --bg: #FAF7F2; --text: #221C2B; --muted: #6E6778; --line: #E4DFE8; }
+  [data-theme="dark"] { --bg: #1C1A21; --text: #F4F1F7; --muted: #A9A3B2; --line: #3A3644; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.4 "Plus Jakarta Sans", system-ui, sans-serif; }
+  header { display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; }
+  header .note { color: var(--muted); font-size: 12px; }
+  button { font: inherit; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+  button[aria-pressed="true"] { background: #5B2EDB; color: #fff; border-color: #5B2EDB; }
+  #map { position: absolute; top: 49px; left: 0; right: 0; bottom: 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Tonightly map</h1>
+  <button id="light" aria-pressed="true">Light</button>
+  <button id="dark" aria-pressed="false">Dark</button>
+  <span class="note" id="note"></span>
+</header>
+<div id="map"></div>
+<script src="/vendor/maplibre-gl.js"></script>
+<script src="/vendor/pmtiles.js"></script>
+<script>
+  // ?tiles=<pmtiles:// or TileJSON URL>&glyphs=<…/{fontstack}/{range}.pbf>
+  // ?synthetic=1 draws a made-up test pattern of every tile layer (not real geography).
+  // Without either, only the area layers and background are drawn.
+  const q = new URLSearchParams(location.search);
+  const tiles = q.get("tiles");
+  const glyphs = q.get("glyphs");
+  const protocol = new pmtiles.Protocol();
+  maplibregl.addProtocol("pmtiles", protocol.tile);
+
+  async function load(theme) {
+    const style = await (await fetch(`/style/${theme}.json`)).json();
+    style.sources.areas.data = "/data/areas.geojson";
+    const synthetic = q.get("synthetic") === "1";
+    if (tiles) style.sources.openmaptiles.url = tiles;
+    if (synthetic) style.sources.openmaptiles = { type: "vector", tiles: [location.origin + "/synthetic/{z}/{x}/{y}.pbf"], maxzoom: 14 };
+    if (glyphs) style.glyphs = glyphs;
+    let dropped = [];
+    if (!tiles && !synthetic) {
+      dropped.push("tile layers");
+      delete style.sources.openmaptiles;
+      style.layers = style.layers.filter((l) => l.source !== "openmaptiles");
+    }
+    if (!glyphs) {
+      dropped.push("labels");
+      style.layers = style.layers.filter((l) => l.type !== "symbol");
+    }
+    if (synthetic) dropped.push("real tiles (synthetic test pattern)");
+    document.getElementById("note").textContent = dropped.length
+      ? `Preview without ${dropped.join(" and ")} (pass ?tiles= and ?glyphs=). Area shapes: draft.`
+      : "Area shapes: draft, waiting for founder check.";
+    document.documentElement.dataset.theme = theme;
+    for (const t of ["light", "dark"]) document.getElementById(t).setAttribute("aria-pressed", String(t === theme));
+    return style;
+  }
+
+  let map;
+  async function show(theme) {
+    const style = await load(theme);
+    if (map) map.setStyle(style);
+    else {
+      const synthetic = q.get("synthetic") === "1";
+      map = new maplibregl.Map({ container: "map", style, center: synthetic ? [36.79, -1.29] : [36.79, -1.285], zoom: synthetic ? 13 : 11.6, attributionControl: { compact: false } });
+      map.addControl(new maplibregl.NavigationControl(), "top-right");
+      map.on("idle", () => { document.body.dataset.ready = "1"; });
+    }
+  }
+  document.getElementById("light").onclick = () => show("light");
+  document.getElementById("dark").onclick = () => show("dark");
+  show(q.get("theme") === "dark" ? "dark" : "light");
+</script>
+</body>
+</html>

@@ -5,10 +5,17 @@ import { activeWindow } from "./time.js";
 import { countedVotes } from "./votes.js";
 import type { EpochMs, MemberId, Pitch, Plan, Vote } from "./types.js";
 
-/** Default deadline: the earlier of 2 hours before the window starts, or 3 hours after the plan was made. */
+/**
+ * Default deadline: the earlier of 2 hours before the window starts, or 3 hours
+ * after the plan was made. For a short-notice plan that time can already be
+ * over, so the plan stays open at least `minOpenMs` after creation, but never
+ * past the start of the window.
+ */
 export function defaultDeadline(plan: Plan, config: EngineConfig = DEFAULT_CONFIG): EpochMs {
   const w = activeWindow(plan);
-  return Math.min(w.start - config.lock.beforeStartMs, plan.createdAt + config.lock.afterCreateMs);
+  const spec = Math.min(w.start - config.lock.beforeStartMs, plan.createdAt + config.lock.afterCreateMs);
+  const floor = Math.max(plan.createdAt, Math.min(plan.createdAt + config.lock.minOpenMs, w.start));
+  return Math.max(spec, floor);
 }
 
 /** The deadline in force: the organiser's, or the default, plus the one-off extension if used. */

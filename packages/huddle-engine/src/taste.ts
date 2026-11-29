@@ -11,7 +11,7 @@ export function placeFeatures(place: Place): TasteVector {
 
 function norm(v: TasteVector): number {
   let s = 0;
-  for (const x of Object.values(v)) s += x * x;
+  for (const x of Object.values(v)) if (Number.isFinite(x)) s += x * x;
   return Math.sqrt(s);
 }
 
@@ -24,7 +24,10 @@ export function tasteMatch(taste: TasteVector, features: TasteVector): number {
   const nf = norm(features);
   if (nt === 0 || nf === 0) return 0.5;
   let dot = 0;
-  for (const [k, x] of Object.entries(taste)) dot += x * (features[k] ?? 0);
+  for (const [k, x] of Object.entries(taste)) {
+    const y = features[k];
+    if (Number.isFinite(x) && y !== undefined && Number.isFinite(y)) dot += x * y;
+  }
   return clamp((dot / (nt * nf) + 1) / 2);
 }
 

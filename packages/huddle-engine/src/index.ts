@@ -19,6 +19,8 @@ export {
   memberRanges,
   intersect,
   covers,
+  mergeRanges,
+  openFor,
   type TimeBand,
 } from "./time.js";
 export {

@@ -57,6 +57,11 @@ export interface EngineConfig {
     beforeStartMs: number;
     afterCreateMs: number;
     extensionMs: number;
+    /**
+     * A plan made at short notice stays open at least this long (but never past
+     * the window start), so the default deadline is never already over.
+     */
+    minOpenMs: number;
     /** Quorum: at least this share of "in" members voted on enough places. */
     quorumShare: number;
     quorumPlaces: number;
@@ -106,6 +111,7 @@ export const DEFAULT_CONFIG: EngineConfig = {
     beforeStartMs: 2 * HOUR,
     afterCreateMs: 3 * HOUR,
     extensionMs: 30 * MINUTE,
+    minOpenMs: 30 * MINUTE,
     quorumShare: 0.5,
     quorumPlaces: 3,
     nudgeAt: [0.5, 0.85],

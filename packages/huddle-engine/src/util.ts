@@ -41,3 +41,21 @@ export function seededRandom(seed: string | number): () => number {
 export function round4(x: number): number {
   return Math.round(x * 10000) / 10000;
 }
+
+/** A finite number, or undefined. Guards against NaN and Infinity from client data. */
+export function finite(x: unknown): number | undefined {
+  return typeof x === "number" && Number.isFinite(x) ? x : undefined;
+}
+
+/** Key form used to match diets, allergens and tags: trimmed, lower case, spaces and hyphens as "_". */
+export function normKey(s: string): string {
+  return String(s).trim().toLowerCase().replace(/[\s-]+/g, "_");
+}
+
+/** Copy a record with its keys in `normKey` form. */
+export function normKeys<V>(rec: Partial<Record<string, V>> | undefined): Record<string, V> {
+  const out: Record<string, V> = {};
+  if (!rec) return out;
+  for (const [k, v] of Object.entries(rec)) if (v !== undefined) out[normKey(k)] = v as V;
+  return out;
+}

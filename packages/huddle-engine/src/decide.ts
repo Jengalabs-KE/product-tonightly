@@ -23,7 +23,11 @@ import type {
 
 export interface DecideInput {
   plan: Plan;
-  /** Profiles of the plan's members. Members missing here are left out of scoring. */
+  /**
+   * Profiles of the plan's members. An in member missing here is left out of
+   * scoring, but still counts for group size, and is listed in
+   * `Result.missingProfileIds` with a "not confirmed" flag on every place.
+   */
   members: Member[];
   /** Data for the pitched places. Pitches with no place data are skipped. */
   places: Place[];
@@ -46,11 +50,25 @@ function byScore(a: PlaceScore, b: PlaceScore): number {
 }
 
 /** Score every pooled place for the group. Order is not meaningful. */
-export function scoreAll(input: DecideInput): { scores: PlaceScore[]; filters: FilterResult[]; inMembers: Member[] } {
+export function scoreAll(input: DecideInput): {
+  scores: PlaceScore[];
+  filters: FilterResult[];
+  inMembers: Member[];
+  missingProfileIds: MemberId[];
+} {
   const config = input.config ?? DEFAULT_CONFIG;
   const { plan } = input;
-  const inIds = new Set(inMemberIds(plan));
-  const inMembers = input.members.filter((m) => inIds.has(m.id));
+  const inList = [...new Set(inMemberIds(plan))];
+  const inIds = new Set(inList);
+  // One profile per member: the first one passed wins.
+  const seen = new Set<MemberId>();
+  const inMembers = input.members.filter((m) => {
+    if (!inIds.has(m.id) || seen.has(m.id)) return false;
+    seen.add(m.id);
+    return true;
+  });
+  const missingProfileIds = inList.filter((id) => !seen.has(id));
+  const groupSize = input.groupSize ?? inList.length;
   const placeById = new Map(input.places.map((p) => [p.id, p] as const));
   const placeIds = pooledPlaceIds(input.pitches, plan).filter((id) => placeById.has(id));
   const votes = countedVotes(input.votes, plan, placeIds);
@@ -59,8 +77,16 @@ export function scoreAll(input: DecideInput): { scores: PlaceScore[]; filters: F
   const filters: FilterResult[] = [];
   const scores = placeIds.map((id) => {
     const place = placeById.get(id)!;
-    const filterCtx = { members: inMembers, window, config, ...(input.groupSize !== undefined ? { groupSize: input.groupSize } : {}) };
-    const filter = checkPlace(place, filterCtx);
+    const filter = checkPlace(place, { members: inMembers, window, config, groupSize });
+    if (missingProfileIds.length > 0) {
+      filter.unknowns.push({
+        kind: "diet",
+        status: "unknown",
+        detail: "profile",
+        memberIds: [...missingProfileIds],
+        publicText: "needs not confirmed for everyone",
+      });
+    }
     filters.push(filter);
     return scorePlace(place, {
       members: inMembers,
@@ -73,7 +99,7 @@ export function scoreAll(input: DecideInput): { scores: PlaceScore[]; filters: F
       config,
     });
   });
-  return { scores, filters, inMembers };
+  return { scores, filters, inMembers, missingProfileIds };
 }
 
 /**
@@ -84,12 +110,18 @@ export function scoreAll(input: DecideInput): { scores: PlaceScore[]; filters: F
 export function decide(input: DecideInput): Result {
   const config = input.config ?? DEFAULT_CONFIG;
   const { plan } = input;
-  const { scores, filters, inMembers } = scoreAll(input);
+  const { scores, filters, inMembers, missingProfileIds } = scoreAll(input);
   const inMemberIdsList = inMembers.map((m) => m.id);
-  const base = { needsOrganiserConfirm: input.lockedWithoutQuorum === true, inMemberIds: inMemberIdsList };
+  const base = {
+    needsOrganiserConfirm: input.lockedWithoutQuorum === true,
+    inMemberIds: inMemberIdsList,
+    missingProfileIds,
+  };
 
   if (inMembers.length === 0) {
-    return { ...base, status: "no_members", ranking: [], reasons: [], help: "Nobody is in for this plan yet." };
+    const help =
+      missingProfileIds.length > 0 ? "Profiles for the people in this plan are not loaded yet." : "Nobody is in for this plan yet.";
+    return { ...base, status: "no_members", ranking: [], reasons: [], help };
   }
   if (scores.length === 0) {
     return { ...base, status: "no_pitches", ranking: [], reasons: [], help: "Blank slate. Pitch the first spot." };

@@ -21,7 +21,7 @@ describe("deadline and lock", () => {
   it("default deadline is the earlier of 2h before start or 3h after creation", () => {
     const p = plan(ids, { createdAt: T0 - 6 * H });
     expect(defaultDeadline(p)).toBe(T0 - 3 * H); // creation + 3h is earlier
-    const late = plan(ids, { createdAt: T0 - 1 * H });
+    const late = plan(ids, { createdAt: T0 - 3 * H });
     expect(defaultDeadline(late)).toBe(late.suggestedWindow.start - 2 * H);
   });
 

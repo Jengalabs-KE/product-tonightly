@@ -31,6 +31,26 @@ export function covers(outer: TimeRange, inner: TimeRange): boolean {
   return outer.start <= inner.start && outer.end >= inner.end;
 }
 
+/** Merge overlapping or touching ranges (for example opening hours split at midnight). */
+export function mergeRanges(ranges: TimeRange[]): TimeRange[] {
+  const sorted = ranges
+    .filter((r) => Number.isFinite(r.start) && Number.isFinite(r.end) && r.end > r.start)
+    .map((r) => ({ start: r.start, end: r.end }))
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+  const out: TimeRange[] = [];
+  for (const r of sorted) {
+    const last = out[out.length - 1];
+    if (last && r.start <= last.end) last.end = Math.max(last.end, r.end);
+    else out.push(r);
+  }
+  return out;
+}
+
+/** True when the opening times cover the whole range, joining touching ranges. */
+export function openFor(opening: TimeRange[], range: TimeRange): boolean {
+  return mergeRanges(opening).some((o) => covers(o, range));
+}
+
 function lengthMin(r: TimeRange): number {
   return (r.end - r.start) / MINUTE_MS;
 }
@@ -127,14 +147,15 @@ export function bookingSlots(
   const stay = (config.stayMinutes[occasion] ?? config.stayMinutes.default) * MINUTE_MS;
   const step = config.time.slotStepMinutes * MINUTE_MS;
   const slots: EpochMs[] = [];
+  const open = opening ? mergeRanges(opening) : undefined;
   for (let t = range.start; t + stay <= range.end; t += step) {
     const visit = { start: t, end: t + stay };
-    if (opening && !opening.some((o) => covers(o, visit))) continue;
+    if (open && !open.some((o) => covers(o, visit))) continue;
     slots.push(t);
   }
   // A window shorter than the stay still gets one slot at its start, if the place is open then.
   if (slots.length === 0 && range.end > range.start) {
-    const openAtStart = !opening || opening.some((o) => o.start <= range.start && o.end > range.start);
+    const openAtStart = !open || open.some((o) => o.start <= range.start && o.end > range.start);
     if (openAtStart) slots.push(range.start);
   }
   return slots;

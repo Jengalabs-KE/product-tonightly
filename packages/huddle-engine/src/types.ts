@@ -343,4 +343,10 @@ export interface Result {
   /** True when the organiser must confirm (lock after an extension without quorum). */
   needsOrganiserConfirm: boolean;
   inMemberIds: MemberId[];
+  /**
+   * In members whose profile was not passed in. Their allergies and diet could
+   * not be checked, so every place carries a "not confirmed" flag. The caller
+   * should load their profiles, or ask the organiser to confirm. Server only.
+   */
+  missingProfileIds: MemberId[];
 }

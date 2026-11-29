@@ -9,7 +9,7 @@ import { CONCIERGE, type Constraint, type MemberId, type Pitch, type PlaceId, ty
 export function pitchLimit(groupSize: number, override?: number, config: EngineConfig = DEFAULT_CONFIG): number {
   const base = groupSize <= 4 ? 3 : groupSize <= 8 ? 2 : 1;
   if (groupSize > 12) return 1;
-  if (override === undefined) return base;
+  if (override === undefined || !Number.isFinite(override)) return base;
   return Math.max(base, Math.min(Math.floor(override), config.pitch.organiserMax));
 }
 

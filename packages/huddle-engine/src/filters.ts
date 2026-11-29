@@ -1,5 +1,6 @@
 import { DEFAULT_CONFIG, type EngineConfig } from "./config.js";
-import { covers } from "./time.js";
+import { openFor } from "./time.js";
+import { finite, normKey } from "./util.js";
 import type { Constraint, ConstraintKind, Diet, Member, Place, TimeRange } from "./types.js";
 
 export interface FilterResult {
@@ -38,10 +39,11 @@ const DIET_WORDS: Record<Diet, string> = {
  * options rules out vegan, Jain and Hindu vegetarian.
  */
 export function dietSupport(place: Place, diet: Diet): boolean | undefined {
-  const d = place.diets ?? {};
-  const explicit = d[diet];
+  const d = safeMap(place.diets) as Partial<Record<Diet, boolean>>;
+  const key = normKey(diet) as Diet;
+  const explicit = d[key];
   if (explicit !== undefined) return explicit;
-  switch (diet) {
+  switch (key) {
     case "vegetarian":
       if (d.vegan || d.jain || d.hindu_vegetarian) return true;
       return undefined;
@@ -59,6 +61,24 @@ export function dietSupport(place: Place, diet: Diet): boolean | undefined {
     default:
       return undefined;
   }
+}
+
+/**
+ * Place data keyed by diet or allergen, with keys in `normKey` form. If the
+ * same key appears twice with different answers, "not supported" wins.
+ */
+function safeMap(rec: Partial<Record<string, boolean>> | undefined): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(rec ?? {})) {
+    if (typeof v !== "boolean") continue;
+    const nk = normKey(k);
+    out[nk] = nk in out ? out[nk]! && v : v;
+  }
+  return out;
+}
+
+function dietWord(diet: string): string {
+  return DIET_WORDS[diet as Diet] ?? diet.replace(/_/g, " ");
 }
 
 function add(list: Constraint[], kind: ConstraintKind, status: Constraint["status"], memberId: string, detail: string | undefined, publicText: string): void {
@@ -90,36 +110,42 @@ export function checkPlace(place: Place, ctx: FilterContext): FilterResult {
   // Opening hours.
   if (place.opening === undefined) {
     unknowns.push({ kind: "hours", status: "unknown", memberIds: [], publicText: "opening hours not confirmed" });
-  } else if (!place.opening.some((o) => covers(o, ctx.window))) {
+  } else if (!openFor(place.opening, ctx.window)) {
     failures.push({ kind: "hours", status: "fail", memberIds: [], publicText: "closed for part of the time" });
   }
 
+  const safe = safeMap(place.allergenSafe);
+  const tags = new Set(place.tags.map(normKey));
   for (const m of ctx.members) {
-    for (const diet of m.diets) {
+    for (const rawDiet of m.diets ?? []) {
+      const diet = normKey(rawDiet) as Diet;
       const s = dietSupport(place, diet);
-      if (s === false) add(failures, "diet", "fail", m.id, diet, `no ${DIET_WORDS[diet]} options`);
-      else if (s === undefined) add(unknowns, "diet", "unknown", m.id, diet, `${DIET_WORDS[diet]} options not confirmed`);
+      if (s === false) add(failures, "diet", "fail", m.id, diet, `no ${dietWord(diet)} options`);
+      else if (s === undefined) add(unknowns, "diet", "unknown", m.id, diet, `${dietWord(diet)} options not confirmed`);
     }
-    for (const a of m.allergies) {
-      const s = place.allergenSafe?.[a];
+    for (const rawAllergen of m.allergies ?? []) {
+      const a = normKey(rawAllergen);
+      const s = safe[a];
       if (s === false) add(failures, "allergy", "fail", m.id, a, `not safe for a ${allergenWord(a)} allergy`);
       else if (s === undefined) add(unknowns, "allergy", "unknown", m.id, a, `not confirmed safe for a ${allergenWord(a)} allergy`);
     }
-    for (const tag of m.notTonight ?? []) {
-      if (place.tags.includes(tag)) add(failures, "not_tonight", "fail", m.id, tag, `someone said no ${tag} tonight`);
+    for (const rawTag of m.notTonight ?? []) {
+      const tag = normKey(rawTag);
+      if (tags.has(tag)) add(failures, "not_tonight", "fail", m.id, tag, `someone said no ${tag.replace(/_/g, " ")} tonight`);
     }
   }
 
   // Budget: price at or below the lowest private cap, with a margin.
   const caps = ctx.members
-    .map((m) => ({ id: m.id, cap: m.budget?.cap }))
-    .filter((x): x is { id: string; cap: number } => typeof x.cap === "number");
+    .map((m) => ({ id: m.id, cap: finite(m.budget?.cap) }))
+    .filter((x): x is { id: string; cap: number } => x.cap !== undefined);
+  const price = finite(place.pricePerHead);
   if (caps.length > 0) {
     const lowest = Math.min(...caps.map((c) => c.cap));
-    if (place.pricePerHead === undefined) {
+    if (price === undefined) {
       unknowns.push({ kind: "budget", status: "unknown", memberIds: [], publicText: "price not known" });
-    } else if (place.pricePerHead > lowest * (1 + config.budgetMargin)) {
-      const over = caps.filter((c) => place.pricePerHead! > c.cap * (1 + config.budgetMargin)).map((c) => c.id);
+    } else if (price > lowest * (1 + config.budgetMargin)) {
+      const over = caps.filter((c) => price > c.cap * (1 + config.budgetMargin)).map((c) => c.id);
       failures.push({ kind: "budget", status: "fail", memberIds: over, publicText: "over someone's budget" });
     }
   }

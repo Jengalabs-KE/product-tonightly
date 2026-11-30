@@ -20,7 +20,7 @@ The Mac is closing. Orchestrator 2 stops. Read this, then `TRACKER.md` (log at t
 ## Work in flight when the Mac closed
 
 - **Prototype v2 (D9)**: Mac agent told to push `design/prototype-v2/` with `design/prototype-v2/STATUS.md` (where it stopped, next steps). A cloud session continues it on `cloud/tonightly-prototype-v2`. Must include: Cobalt tokens from `brand/v2/tokens.json`; Simple mode (organiser 4 steps, friend 1 tap, tap counts in the README); open vote In / Maybe / Pass (#17; Maybe kept, see #38); booking sheet "send from my WhatsApp" option (GD-18); tabs comparison board (tabs question open: #32 vs Brand v2's Today, Explore, Plans, Crews, You). Show Nilay before any code changes, then the Reaper loop (`agency-plan/design/review/UI-REAPER.md`).
-- **MVP and phases plan (`plan/13-mvp-and-phases.md`)**: Fable agent told to push its draft with a status line at the top. Finish it if unfinished (Fable).
+- **MVP and phases plan (`plan/13-mvp-and-phases.md`, 56f272f)**: complete draft, all seven sections; needs one review pass (Opus) and a fix where rows still read as if GD-16/GD-18 were open (M-6, B56/B57 hold reason, G7/G8 "waits on") and to reflect that Maybe stays (In / Maybe / Pass). Hypothesis: the one planner settles a night with one message to the crew, friends answer with one tap and no install, the night happens, the crew plans again within 14 days. Phase 1 about 78 agent-days (105 with reviews); friends alpha 18 Jan, beta 1 Mar. Founder decisions M-1 to M-17 (M-4 lifts the hold for wave 1 from 7 Dec; M-8 replaces plan/11; M-12 hides the Activity tab, changes #32). Its "pause or change now" list (section 5) should guide the server orchestrator once Nilay agrees.
 
 ## Waiting for the founder (bring as one review pack)
 

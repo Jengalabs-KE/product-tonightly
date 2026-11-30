@@ -85,7 +85,7 @@ export default async function Queue({ searchParams }: { searchParams: Promise<Re
             items.map((q) => (
               <tr key={q.id} data-testid="queue-row" data-urgent={isUrgent(q) ? "1" : "0"}>
                 <td>
-                  <Link href={`/queue/${q.id}`}>{String(q.fields?.title ?? q.fields?.name ?? q.fields?.type ?? "Untitled")}</Link>
+                  <Link href={`/queue/${q.id}`}>{q.kind === "venue_change" ? `Venue change: ${String(q.fields?.type ?? "").replaceAll("_", " ")}` : String(q.fields?.title ?? q.fields?.name ?? "Untitled")}</Link>
                   {q.assigned_to ? <span className="badge" style={{ marginLeft: 6 }}>{q.assigned_to === staff.userId ? "yours" : "taken"}</span> : null}
                 </td>
                 <td>{q.kind}</td>

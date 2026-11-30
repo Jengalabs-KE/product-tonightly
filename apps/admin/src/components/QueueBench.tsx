@@ -48,7 +48,14 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
   const fields = useMemo(() => orderedFields(item.kind, item.fields), [item.kind, item.fields]);
   const editable = EDITABLE[item.kind ?? ""] ?? [];
   const segments = useMemo(() => (item.evidence.text ? highlightEvidence(item.evidence.text, item.evidence.fields) : []), [item.evidence]);
-  const title = String(item.fields.title ?? item.fields.name ?? item.fields.type ?? "Untitled");
+  const CHANGE: Record<string, string> = {
+    closure_permanent: "Closed for good", closure_temporary: "Closed for now", opening_soon: "Opening soon", opening: "Opened",
+    moved: "Moved", pop_up: "Pop-up", new_menu: "New menu", chef_move: "Chef moved", renovation: "Renovation",
+  };
+  const title = item.kind === "venue_change"
+    ? `${CHANGE[String(item.fields.type)] ?? String(item.fields.type ?? "Venue change")}: ${String(item.match?.name ?? "a place we list")}`
+    : String(item.fields.title ?? item.fields.name ?? "Untitled");
+  const showValue = (k: string, v: unknown) => (k === "starts_at" || k === "ends_at" ? formatTime(typeof v === "string" ? v : null) : show(v));
   const alwaysHuman = item.reason_codes.filter((r) => ALWAYS_HUMAN.has(r));
 
   const go = useCallback((id: string | null) => router.push(id ? `/queue/${id}` : "/queue"), [router]);
@@ -241,11 +248,11 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
                           onChange={(e) => setEdits((x) => ({ ...x, [k]: e.target.value }))}
                         />
                       ) : (
-                        <span>{k === "starts_at" || k === "ends_at" ? formatTime(String(item.fields[k] ?? "")) : show(item.fields[k])}</span>
+                        <span>{showValue(k, item.fields[k])}</span>
                       )}
                       {hasEvidence ? <div className="small muted">“{item.evidence.fields[k]}”</div> : null}
-                      {item.match && matchVal !== undefined && show(matchVal) !== show(item.fields[k]) ? (
-                        <div className="small diff">We have: {show(matchVal)}</div>
+                      {item.match && matchVal !== undefined && showValue(k, matchVal) !== showValue(k, item.fields[k]) ? (
+                        <div className="small diff">We have: {showValue(k, matchVal)}</div>
                       ) : null}
                     </td>
                   </tr>
@@ -265,7 +272,12 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
                 : null}
             </tbody>
           </table>
-          {item.match ? (
+          {item.kind === "venue_change" && item.match ? (
+            <p className="small" style={{ marginTop: 8 }}>
+              The place: <Link href={`/places/${String(item.match.id)}`}>{show(item.match.name)}</Link> (now {show(item.match.status)})
+            </p>
+          ) : null}
+          {item.match && item.match_id ? (
             <p className="small" style={{ marginTop: 8 }}>
               Possible duplicate ({item.match_score?.toFixed(2) ?? "?"}):{" "}
               <Link href={`/${item.kind === "event" ? "events" : "places"}/${item.match_id}`}>

@@ -170,7 +170,9 @@ export async function queueItem(staff: Staff, id: string): Promise<{
   if (!item) return null;
   const [list, match, stats] = await Promise.all([
     queueList(staff),
-    item.match_id
+    item.kind === "venue_change" && typeof (item.fields as Row | null)?.place_id === "string"
+      ? c.from("places").select(COLUMNS.places).eq("id", (item.fields as Row).place_id as string).maybeSingle().then((r) => one(r, "the place"))
+      : item.match_id
       ? item.kind === "event"
         ? c.from("events").select(COLUMNS.events).eq("id", item.match_id).maybeSingle().then((r) => one(r, "the matching event"))
         : c.from("places").select(COLUMNS.places).eq("id", item.match_id).maybeSingle().then((r) => one(r, "the matching place"))

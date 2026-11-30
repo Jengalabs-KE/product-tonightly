@@ -55,7 +55,7 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 | WG0 | Group flow spec update for Simple mode and WhatsApp modes (folds into the group-loop plan's G0 spec update) | With G0 | | `docs/product/04`, `07`, `11`, `13` | Opus | Waits plan/12 commit | |
 | WG1 | Simple mode (default plan flow) | Server | | per WG0 | Opus | Waits WG0 | |
 | WG2 | Free Tilly in 1:1 WhatsApp chats | Server | | `services/whatsapp/`, `apps/api/src/modules/whatsapp/` | Opus | Waits WG0 | |
-| WG3 | Legal for WhatsApp modes (consent C-WAG, privacy exception, DPIA, advocate questions) | Mac agent | main | `docs/legal/` | Opus | Running (started 30 Nov) | |
+| WG3 | Legal for WhatsApp modes (consent C-WAG, privacy exception, DPIA, advocate questions) | Mac agent | main | `docs/legal/` | Opus | Merged (drafts for the advocate) | 6699d65, af118aa, 2352b84, 77a31b3 |
 | WG4 | Meta badge and use-case check (founder applies) | Founder | | | Sonnet drafts | Waits business verification | |
 | WG-T | Hand-run Plan group test, pilot stage A | Ops | | `plan/`, `docs/product/audits/` | Opus | Waits WG3 consent words | |
 | WG5 | Paid Plan groups | Server | | `services/whatsapp/src/groups/` | Opus, Fable review | V1, only if WG-T passes | |
@@ -113,3 +113,4 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 - 30 Nov 2026: Founder accepted all B48 recommendations (decision #36). WG0-WG7 and WG-T added; WG3 (legal, Opus) and WG7 (cost lines, Haiku) started on the Mac; WG0 folds into the group-loop plan's G0 once plan/12 is committed.
 - 30 Nov 2026: Founder decision #37: no venue payments for now. Financial re-run started (B49f, Opus, Mac).
 - 30 Nov 2026: B26b research done (7053aa5, `knowledge/research/2026-11-30-free-sustainable-place-data.md`): fresh places, ratings and popularity for about $11-33 a month at 1k users, $60-165 at 10k, $230-400 at 100k; the curator (~$350 a month) is the real cost. Google ratings cannot be stored and open Instagram is not lawful free; comparable apps use open maps, self-listing, own ratings and editors. 10 Jan coverage test marks in Appendix A; proposed rule 1 wording in Appendix B (not applied). 13 founder decisions in section 9. WG7 done (fc7fd3f).
+- 30 Nov 2026: WG3 done: consents C-WAC (1:1 Tilly chat), C-WAG (Plan group, each member's own yes) and C-WAG-T (hand-run test, desk sees all messages); privacy notice 0.3 with the Plan group exception; P31, P32 and DPIA 7; advocate questions 14-23. Open: B08 to add consent types whatsapp_chat and whatsapp_group; the 30-minute window, prefixes and 48-hour deletion must match the WG5 filter; docs/product/07, 16, 17 exception waits WG0.

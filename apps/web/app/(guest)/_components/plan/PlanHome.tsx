@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, ErrorState, Notice, Text } from "@tonightly/ui-web";
+import { Button, Countdown, ErrorState, Notice, Text } from "@tonightly/ui-web";
 import { call } from "../../_lib/api";
 import { clearSession, readSession } from "../../_lib/store";
 import { errorCode, errorText } from "../../_lib/errors";
-import { formatDeadline, formatWhen, people, planTitle } from "../../_lib/format";
+import { formatWhen, people, planTitle } from "../../_lib/format";
 import { isDecided, isOpen, type Availability, type Needs, type Pitch, type Plan, type Result, type Totals, type VoteValue } from "../../_lib/types";
 import { Hero, Shell } from "../Shell";
 import { AvailabilityCard } from "./AvailabilityCard";
@@ -28,27 +28,44 @@ export type PlanData = {
 
 const POLL_MS = 15_000;
 
-async function loadAll(planId: string, userId: string): Promise<PlanData> {
+/** A side read that failed: keep what the screen already shows for it. */
+const KEEP = Symbol("keep");
+type Maybe<T> = T | typeof KEEP;
+
+async function loadAll(planId: string, userId: string) {
   const params = { planId };
   const { plan } = await call("getPlan", { params });
   const decided = isDecided(plan.status);
+  const keep = () => KEEP;
   const [pitches, votes, totals, needs, availability, result] = await Promise.all([
     call("listPitches", { params }),
     call("myVotes", { params }),
-    call("planTotals", { params }).catch(() => null),
-    call("getNeeds", { params }).catch(() => ({ needs: null })),
-    call("listAvailability", { params }).catch(() => null),
-    decided ? call("getResult", { params }).catch(() => "failed" as const) : Promise.resolve(null),
+    call("planTotals", { params }).then((r) => r.totals, keep),
+    call("getNeeds", { params }).then((r) => r.needs, keep),
+    call("listAvailability", { params }).then((r) => r.answers.find((a) => a.userId === userId) ?? null, keep),
+    decided ? call("getResult", { params }).then((r) => r.result, () => "failed" as const) : Promise.resolve(null),
   ]);
   return {
     plan,
-    pitches: pitches.pitches.filter((p) => p.status === "active"),
-    votes: Object.fromEntries(votes.votes.map((v) => [v.pitchId, v.value])),
-    totals: totals?.totals ?? null,
-    needs: needs.needs,
-    availability: availability?.answers.find((a) => a.userId === userId) ?? null,
-    result: result && result !== "failed" ? result.result : null,
+    // Spots that cannot win (a hard limit) go to the bottom, as docs/product/04 step 5 says.
+    pitches: pitches.pitches.filter((p) => p.status === "active").sort((a, b) => Number(a.flags.length > 0) - Number(b.flags.length > 0)),
+    votes: Object.fromEntries(votes.votes.map((v) => [v.pitchId, v.value])) as Record<string, VoteValue>,
+    totals: totals as Maybe<Totals>,
+    needs: needs as Maybe<Needs | null>,
+    availability: availability as Maybe<Availability | null>,
+    result: result === "failed" ? null : result,
     resultFailed: result === "failed",
+  };
+}
+
+/** Merges a fresh load into what is on screen; side reads that failed keep their last good value. */
+function merge(prev: PlanData | null, d: Awaited<ReturnType<typeof loadAll>>): PlanData {
+  const pick = <T,>(v: Maybe<T>, old: T): T => (v === KEEP ? old : v);
+  return {
+    ...d,
+    totals: pick(d.totals, prev?.totals ?? null),
+    needs: pick(d.needs, prev?.needs ?? null),
+    availability: pick(d.availability, prev?.availability ?? null),
   };
 }
 
@@ -64,6 +81,7 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
   const [loadError, setLoadError] = useState<string | null>(null);
   const [stateBusy, setStateBusy] = useState(false);
   const [stateError, setStateError] = useState<string | null>(null);
+  const [removed, setRemoved] = useState(false);
   const loading = useRef(false);
   const again = useRef(false);
   const writes = useRef({ pending: 0, seq: 0 });
@@ -84,7 +102,7 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
           const d = await loadAll(planId, userId);
           // A write started while this load was out: its answer may be older than the screen.
           if (writes.current.pending === 0 && writes.current.seq === seqAtStart) {
-            setData(d);
+            setData((prev) => merge(prev, d));
             setLoadError(null);
           } else again.current = true;
         } catch (e) {
@@ -94,8 +112,14 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
             onSignedOut();
             return;
           }
+          // The organiser took this person off the Plan, or it is gone: stop showing the old one.
+          if (c === "not_found") {
+            setRemoved(true);
+            return;
+          }
           setLoadError(errorText(e));
-          return;
+          // A write that settled meanwhile asked for one more load: still run it.
+          if (!again.current) return;
         }
       } while (again.current && writes.current.pending === 0);
     } finally {
@@ -139,6 +163,17 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
   }, [loaded]);
 
   const update = useCallback((fn: (d: PlanData) => PlanData) => setData((d) => (d ? fn(d) : d)), []);
+
+  if (removed) {
+    return (
+      <Shell>
+        <section className="g-card" role="status">
+          <Text variant="title-3" as="h2">This plan isn&apos;t open to you any more</Text>
+          <Text as="p" color="text-2" className="g-gap-xs">The organiser may have taken you off it. Ask them if you think that&apos;s a mistake.</Text>
+        </section>
+      </Shell>
+    );
+  }
 
   if (!data) {
     return (
@@ -187,9 +222,13 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
           title={planTitle(plan.title, plan.occasion)}
           when={formatWhen(plan.planDate, win)}
           count={people(inMembers.length)}
-          closes={open && plan.deadline ? `Votes close ${formatDeadline(plan.deadline)}` : null}
           people={inMembers.map((m) => ({ name: m.firstName ?? "Guest", voted: m.answered }))}
-        />
+          plain={decided}
+        >
+          {open && plan.deadline ? (
+            <div className="g-hero-badges"><Countdown to={Date.parse(plan.deadline)} prefix="Votes close in" /></div>
+          ) : null}
+        </Hero>
       </div>
 
       {loadError ? <Notice tone="warning" icon="wifi-slash">{loadError} We&apos;ll keep trying.</Notice> : null}

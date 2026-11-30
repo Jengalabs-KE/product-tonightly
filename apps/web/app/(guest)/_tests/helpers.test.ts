@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { icsFile } from "../_lib/ics";
-import { artFor, artVariant, directionsUrl, placeMeta } from "../_lib/places";
-import { markPromptSeen, promptSeen } from "../_lib/prompt";
+import { artFor, artVariant, directionsUrl, pitchMeta, placeMeta, safeHttpUrl } from "../_lib/places";
+import { markPromptSeen, markSeen, promptSeen, seen } from "../_lib/prompt";
 import { shown, sliderScale, totalsLine } from "../_lib/vote";
 
 describe("vote display", () => {
@@ -49,6 +49,15 @@ describe("places", () => {
     expect(placeMeta({ category: "food", pricePerHeadMinor: 240000, currency: "KES", priceBand: 2 })).toBe("Food · KSh 2,400 a head");
     expect(placeMeta({ category: "drinks", pricePerHeadMinor: null, currency: null, priceBand: 2 })).toBe("Drinks · KSh KSh");
   });
+  it("puts an event's day and time first", () => {
+    expect(pitchMeta({ category: "events", pricePerHeadMinor: null, currency: null, priceBand: null, startsAt: "2026-12-04T18:00:00Z" })).toBe("Fri 4 Dec, 9pm · Events");
+  });
+  it("lets only web links out", () => {
+    expect(safeHttpUrl("https://tickets.example/x")).toBe("https://tickets.example/x");
+    expect(safeHttpUrl("javascript:alert(1)")).toBeNull();
+    expect(safeHttpUrl("not a url")).toBeNull();
+    expect(safeHttpUrl(null)).toBeNull();
+  });
   it("sends only coordinates to the map app", () => {
     expect(directionsUrl(-1.2649, 36.8028)).toBe("https://www.google.com/maps/dir/?api=1&destination=-1.264900,36.802800");
   });
@@ -85,6 +94,13 @@ describe("get-the-app prompt", () => {
     markPromptSeen("p1", s);
     expect(promptSeen("p1", s)).toBe(true);
     expect(promptSeen("p2", s)).toBe(false);
+  });
+  it("keeps each list apart (prompt, moon, joined links)", () => {
+    const s = fakeStore();
+    markSeen("moon", "p1", s);
+    expect(seen("moon", "p1", s)).toBe(true);
+    expect(seen("joined", "p1", s)).toBe(false);
+    expect(promptSeen("p1", s)).toBe(false);
   });
   it("copes with junk or no storage", () => {
     const s = fakeStore();

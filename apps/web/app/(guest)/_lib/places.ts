@@ -1,5 +1,5 @@
 import type { ArtKind } from "@tonightly/ui-web";
-import { formatMoney, humanise } from "./format";
+import { formatDay, formatMoney, formatTime, humanise } from "./format";
 
 /** Brand illustrations stand in for photos until venues have them (design/DESIGN-NOTES.md). */
 const ART: Record<string, ArtKind> = {
@@ -46,4 +46,21 @@ export function placeMeta(p: {
 /** Directions in the phone's map app. Coordinates only: no name or address goes in the link. */
 export function directionsUrl(lat: number, lng: number): string {
   return `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lng.toFixed(6)}`;
+}
+
+/** A pitch's meta line: the place line, or for an event its day and time first. */
+export function pitchMeta(t: { category: string; pricePerHeadMinor: number | null; currency: string | null; priceBand: number | null; startsAt: string | null }): string {
+  const base = placeMeta(t);
+  return t.startsAt ? `${formatDay(t.startsAt)}, ${formatTime(t.startsAt)} · ${base}` : base;
+}
+
+/** Only plain web links leave the page (ticket links come from listings). */
+export function safeHttpUrl(u: string | null | undefined): string | null {
+  if (!u) return null;
+  try {
+    const url = new URL(u);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
 }

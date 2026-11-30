@@ -29,13 +29,15 @@ export type HeroProps = {
   closes?: string | null;
   organiser?: string | null;
   people?: Person[];
+  /** A plain card instead of the night gradient, when another night block follows ("It's on"). */
+  plain?: boolean;
   children?: ReactNode;
 };
 
 /** The night-gradient invite card at the top of every guest page. */
-export function Hero({ overline, title, when, count, closes, organiser, people, children }: HeroProps) {
+export function Hero({ overline, title, when, count, closes, organiser, people, plain, children }: HeroProps) {
   return (
-    <section className="g-hero" aria-labelledby="g-hero-title">
+    <section className={plain ? "g-hero g-hero-plain" : "g-hero"} aria-labelledby="g-hero-title">
       <div className="g-hero-head">
         {organiser ? <Avatar name={organiser} size={44} decorative /> : null}
         <div className="tn-grow">

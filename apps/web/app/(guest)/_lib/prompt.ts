@@ -1,22 +1,46 @@
-/** W4 bookkeeping: which Plans have shown the "get the app" prompt in this browser. */
-const KEY = "tn.guest.app-prompt.v1";
+/**
+ * "Once per Plan" bookkeeping in this browser: the W4 "get the app" prompt, the moon rise on
+ * "It's on", and the Plans this browser has joined (so a returning member goes straight in).
+ * Each list remembers up to 50 entries. Blocked storage means "not seen", the safe side.
+ */
+type Store = Pick<Storage, "getItem" | "setItem"> | null;
 
-/** Has the prompt been shown for this Plan? Remembers up to 50 Plans. */
-export function promptSeen(planId: string, store: Pick<Storage, "getItem"> | null): boolean {
+export const LISTS = {
+  appPrompt: "tn.guest.app-prompt.v1",
+  moon: "tn.guest.moon.v1",
+  joined: "tn.guest.joined.v1",
+} as const;
+
+function read(key: string, store: Pick<Storage, "getItem"> | null): string[] {
   try {
-    const list = JSON.parse(store?.getItem(KEY) ?? "[]") as unknown;
-    return Array.isArray(list) && list.includes(planId);
+    const raw = JSON.parse(store?.getItem(key) ?? "[]") as unknown;
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
   } catch {
-    return false;
+    return [];
   }
 }
 
-export function markPromptSeen(planId: string, store: Pick<Storage, "getItem" | "setItem"> | null): void {
+export function seen(list: keyof typeof LISTS, id: string, store: Pick<Storage, "getItem"> | null): boolean {
+  return read(LISTS[list], store).includes(id);
+}
+
+export function markSeen(list: keyof typeof LISTS, id: string, store: Store): void {
   try {
-    const raw = JSON.parse(store?.getItem(KEY) ?? "[]") as unknown;
-    const list = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
-    if (!list.includes(planId)) store?.setItem(KEY, JSON.stringify([...list, planId].slice(-50)));
+    const have = read(LISTS[list], store);
+    if (!have.includes(id)) store?.setItem(LISTS[list], JSON.stringify([...have, id].slice(-50)));
   } catch {
-    // Storage blocked: the prompt may show again next time. That is the safe side.
+    // Storage blocked or full: nothing to remember.
   }
 }
+
+/** Browser storage, or null when it is blocked. */
+export function browserStore(): Storage | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export const promptSeen = (planId: string, store: Pick<Storage, "getItem"> | null) => seen("appPrompt", planId, store);
+export const markPromptSeen = (planId: string, store: Store) => markSeen("appPrompt", planId, store);

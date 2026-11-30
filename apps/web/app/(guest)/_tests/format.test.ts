@@ -21,6 +21,7 @@ describe("times in Nairobi", () => {
     expect(formatWhen("2026-12-01", { start: "2026-12-01T16:30:00Z", end: "2026-12-01T19:00:00Z" })).toBe("Tue 1 Dec · 7:30 – 10pm");
     expect(formatWhen("2026-12-01", null)).toBe("Tue 1 Dec");
     expect(formatWhen(null, null)).toBe("Date to be agreed");
+    expect(formatWhen(null, { start: "2026-12-04T18:00:00Z", end: "2026-12-04T18:00:00Z" })).toBe("Fri 4 Dec · 9pm");
   });
   it("says today, tomorrow or the date for a deadline", () => {
     const now = Date.parse("2026-12-01T06:00:00Z"); // 9am Tuesday in Nairobi

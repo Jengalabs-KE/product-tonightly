@@ -8,16 +8,20 @@ import { looksLikePhone, maskPhone } from "../_lib/format";
 
 export type SignInResult = { remindersConsent: boolean };
 
+/** The privacy notice on the landing site (docs/legal/01). Set per environment. */
+const PRIVACY_URL = `${process.env.NEXT_PUBLIC_LANDING_URL || "http://127.0.0.1:5184"}/privacy`;
+
 /**
  * C-WAR v1 from docs/legal/07-consent-wording.md, word for word, stored with its ID and version.
  * The legal text names the number; on this form it is the number typed above.
  */
 export const REMINDERS_WORDING = "Get reminders for this plan on WhatsApp at this number? Only messages about your plans and bookings. Reply STOP to end them.";
-export const REMINDERS_CONSENT = { type: "whatsapp_reminders", granted: true, wordingVersion: "c-war-1", surface: "web" } as const;
+export const remindersConsent = (granted: boolean) =>
+  ({ type: "whatsapp_reminders", granted, wordingVersion: "c-war-1", surface: "web" }) as const;
 
 type Step =
   | { kind: "details" }
-  | { kind: "code"; phone: string; firstName: string; reminders: boolean; resendAt: number; expiresAt: number };
+  | { kind: "code"; phone: string; firstName: string; reminders: boolean; sentAt: number; resendAt: number; expiresAt: number };
 
 /**
  * W1 + W2: first name and phone, then the 6-digit code. Creates a web guest account when the
@@ -64,6 +68,7 @@ export function SignIn({
         phone: number.trim(),
         firstName: name.trim(),
         reminders: wantReminders,
+        sentAt: now,
         resendAt: now + r.resendAfterSeconds * 1000,
         expiresAt: now + r.expiresInSeconds * 1000,
       });
@@ -117,8 +122,9 @@ export function SignIn({
         {error && !error.field ? <p className="g-error" role="alert">{error.text}</p> : null}
         <Button type="submit" full loading={busy}>{submitLabel}</Button>
         <Text variant="caption" color="muted" as="p" className="g-fine">
-          We use your number only to sign you in and, if you ask, to send reminders. Your rights under the Kenya Data
-          Protection Act: see what we hold, fix it or delete it, any time.
+          We use your number to sign you in and, if you ask, to send reminders. You stay signed in on this browser until 7
+          days after the plan. Under the Kenya Data Protection Act you can see what we hold, fix it or delete it, any
+          time. <a className="g-inline-link" href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Privacy notice</a>
         </Text>
       </form>
     </section>
@@ -188,7 +194,7 @@ function CodeStep({
     <section className="g-card" aria-labelledby="g-code-title">
       <Text variant="title-3" as="h2" id="g-code-title">Enter your code</Text>
       <Text variant="caption" color="muted" as="p" className="g-gap-xs">
-        We sent a 6-digit code by SMS to {maskPhone(step.phone)}. It works for 5 minutes.
+        We sent a 6-digit code by SMS to {maskPhone(step.phone)}. It works for {Math.max(1, Math.round((step.expiresAt - step.sentAt) / 60_000))} minutes.
       </Text>
       <form className="g-form" onSubmit={(e) => { e.preventDefault(); if (/^\d{6}$/.test(code)) void verify(code); }} noValidate>
         <TextField

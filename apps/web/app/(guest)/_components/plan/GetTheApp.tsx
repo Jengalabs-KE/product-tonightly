@@ -2,23 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { Button, Icon, Text } from "@tonightly/ui-web";
-import { markPromptSeen, promptSeen } from "../../_lib/prompt";
-
-function safeStore(): Storage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
+import { browserStore, markPromptSeen, promptSeen } from "../../_lib/prompt";
 
 /** W4: one "get the app" prompt, shown once, after the Plan locks. */
 export function GetTheApp({ planId }: { planId: string }) {
   // Only ever rendered in the browser (the plan home loads after sign-in), so storage is readable here.
-  const [show, setShow] = useState(() => !promptSeen(planId, safeStore()));
+  const [show, setShow] = useState(() => !promptSeen(planId, browserStore()));
 
   useEffect(() => {
-    if (show) markPromptSeen(planId, safeStore());
+    if (show) markPromptSeen(planId, browserStore());
   }, [planId, show]);
 
   if (!show) return null;

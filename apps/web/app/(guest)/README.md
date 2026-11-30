@@ -69,7 +69,7 @@ cd apps/api && DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54422/tonig
   ./node_modules/.bin/tsx src/server.ts > /tmp/api.log &                # API (mock SMS codes go to the log)
 DATABASE_URL=... ./node_modules/.bin/tsx src/worker.ts &                 # the worker locks Plans
 cd apps/web && NEXT_PUBLIC_API_URL=http://127.0.0.1:5188 NEXT_PUBLIC_SITE_URL=http://127.0.0.1:5189 pnpm build
-API_URL=http://127.0.0.1:5188 GUEST_PARTY_MOCK=1 ./node_modules/.bin/next start --port 5189 --hostname 127.0.0.1 &
+TONIGHTLY_ENV=local API_URL=http://127.0.0.1:5188 GUEST_PARTY_MOCK=1 ./node_modules/.bin/next start --port 5189 --hostname 127.0.0.1 &
 node "app/(guest)/_e2e/flow.mjs"  --web http://127.0.0.1:5189 --api http://127.0.0.1:5188 --db tonightly_b19 --log /tmp/api.log --out shots
 node "app/(guest)/_e2e/party.mjs" --web http://127.0.0.1:5189 --log /tmp/api.log --out shots
 pnpm --filter @tonightly/web test                                         # unit tests
@@ -87,7 +87,9 @@ shared `postgres` database.
 | `API_URL` | server | The API the server calls for previews (falls back to the public one). |
 | `NEXT_PUBLIC_SITE_URL` | server | This site's address, for absolute links in the link card. |
 | `NEXT_PUBLIC_GET_APP_URL` | build | Where "Get the app" goes. Default `/` until store links exist. |
-| `GUEST_PARTY_MOCK` | server | `1` turns on the local party mock. Ignored when `TONIGHTLY_ENV` is staging or production. |
+| `GUEST_PARTY_MOCK` | server | `1` turns on the local party mock, and only when `TONIGHTLY_ENV` is `local` or `test` (unset means off). |
+| `TONIGHTLY_ENV` | server | `local`, `test`, `staging` or `production`. |
+| `NEXT_PUBLIC_LANDING_URL` | build | The landing site, for the privacy notice link (`/privacy`). Default `http://127.0.0.1:5184`. |
 
 ## Not done here (needs someone else)
 

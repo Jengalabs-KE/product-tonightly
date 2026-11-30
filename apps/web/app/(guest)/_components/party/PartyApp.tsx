@@ -5,9 +5,10 @@ import { Badge, Button, Chip, ChipRow, Icon, Text, TextField } from "@tonightly/
 import { clearSession, readSession } from "../../_lib/store";
 import { errorText } from "../../_lib/errors";
 import { formatDeadline, formatWhen, people } from "../../_lib/format";
+import { icsFile } from "../../_lib/ics";
 import { partyTypeLabel, rsvpProblem, type PartyPreview, type PartyView, type RsvpAnswer } from "../../_lib/party";
 import { Hero, Shell } from "../Shell";
-import { REMINDERS_CONSENT, SignIn, type SignInResult } from "../SignIn";
+import { remindersConsent, SignIn, type SignInResult } from "../SignIn";
 
 const ANSWERS: Array<{ v: RsvpAnswer; label: string; icon: "heart" | "hand-palm" | "x" }> = [
   { v: "going", label: "Going", icon: "heart" },
@@ -61,11 +62,17 @@ export function PartyApp({ code, preview }: { code: string; preview: PartyPrevie
     return () => clearInterval(t);
   }, [waiting, load]);
 
+  /** A shared phone should not keep showing the address. */
+  async function signOut() {
+    const { call } = await import("../../_lib/api");
+    await call("signOut").catch(() => undefined);
+    clearSession();
+    setPhase({ kind: "signin" });
+  }
+
   async function onSignedIn(r: SignInResult) {
-    if (r.remindersConsent) {
-      const { call } = await import("../../_lib/api");
-      void call("recordConsent", { body: REMINDERS_CONSENT }).catch(() => undefined);
-    }
+    const { call } = await import("../../_lib/api");
+    void call("recordConsent", { body: remindersConsent(r.remindersConsent) }).catch(() => undefined);
     setPhase({ kind: "loading" });
     await load();
   }
@@ -105,7 +112,7 @@ export function PartyApp({ code, preview }: { code: string; preview: PartyPrevie
         ) : (
           <SignIn
             title="RSVP with your number"
-            intro={`So ${host} knows who's coming and can send you the address. Your number is only used for this party.`}
+            intro={`So ${host} knows who's coming, and you can see the address once you're on the list.`}
             submitLabel="Send code"
             onSignedIn={onSignedIn}
             onWarm={() => void import("../../_lib/party-client").catch(() => undefined)}
@@ -125,6 +132,14 @@ export function PartyApp({ code, preview }: { code: string; preview: PartyPrevie
       ) : (
         <RsvpStatus view={phase.view} host={host} onChange={() => setPhase({ ...phase, editing: true })} />
       )}
+      {phase.kind === "ready" ? (
+        <footer className="g-foot">
+          <Text variant="caption" color="muted" as="p">
+            Signed in as {readSession()?.firstName ?? "a guest"}.{" "}
+            <Button variant="ghost" size="xs" onClick={() => void signOut()}>Sign out</Button>
+          </Text>
+        </footer>
+      ) : null}
     </Shell>
   );
 }
@@ -169,7 +184,7 @@ function RsvpForm({ code, view, onSaved, onCancel }: { code: string; view: Party
   return (
     <section className="g-card" aria-labelledby="g-rsvp-title">
       <Text variant="title-3" as="h2" id="g-rsvp-title">Are you coming?</Text>
-      <ChipRow>
+      <ChipRow label="Your answer">
         {ANSWERS.map((a) => (
           <Chip key={a.v} icon={a.icon} selected={answer === a.v} onClick={() => { setAnswer(a.v); setError(null); }}>{a.label}</Chip>
         ))}
@@ -179,7 +194,7 @@ function RsvpForm({ code, view, onSaved, onCancel }: { code: string; view: Party
           {p.plusOnesAllowed > 0 ? (
             <div>
               <Text variant="label" as="h3">Bringing anyone?</Text>
-              <ChipRow>
+              <ChipRow label="Bringing anyone?">
                 {Array.from({ length: p.plusOnesAllowed + 1 }, (_, n) => (
                   <Chip key={n} selected={plusOnes === n} onClick={() => { setPlusOnes(n); setError(null); }}>{n === 0 ? "Just me" : `Me + ${n}`}</Chip>
                 ))}
@@ -210,6 +225,19 @@ function RsvpForm({ code, view, onSaved, onCancel }: { code: string; view: Party
   );
 }
 
+function downloadIcs(view: PartyView) {
+  const w = view.party.window!;
+  const text = icsFile({ uid: view.party.planId, title: view.party.title, start: w.start, end: w.end, location: view.address, description: "Invite on Tonightly." });
+  const url = URL.createObjectURL(new Blob([text], { type: "text/calendar" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "tonightly-party.ics";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function RsvpStatus({ view, host, onChange }: { view: PartyView; host: string; onChange: () => void }) {
   const r = view.rsvp!;
   const label = ANSWERS.find((a) => a.v === r.answer)!.label;
@@ -234,6 +262,11 @@ function RsvpStatus({ view, host, onChange }: { view: PartyView; host: string; o
             <Text variant="label" as="h2" id="g-addr-title">The address</Text>
             <Text variant="body-lg" as="p">{view.address}</Text>
             <Text variant="caption" color="muted" as="p" className="g-gap-xs">Only for guests {host} has accepted. Please don&apos;t share it.</Text>
+            {view.party.window ? (
+              <div className="g-gap-sm">
+                <Button size="sm" variant="secondary" onClick={() => downloadIcs(view)}>Add to calendar</Button>
+              </div>
+            ) : null}
           </div>
         </section>
       ) : null}

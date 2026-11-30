@@ -64,6 +64,7 @@ export function formatWhen(
   window: { start: string; end: string } | null,
   timeZone = DEFAULT_TIME_ZONE,
 ): string {
+  if (window && window.start === window.end) return `${formatDay(window.start, timeZone)} · ${formatTime(window.start, timeZone)}`;
   if (window) return `${formatDay(window.start, timeZone)} · ${formatRange(window.start, window.end, timeZone)}`;
   if (planDate) return formatPlanDate(planDate);
   return "Date to be agreed";

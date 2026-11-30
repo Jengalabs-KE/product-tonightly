@@ -52,6 +52,8 @@ export function PitchCard({ planId, data, disabled, track }: { planId: string; d
       if (r.replacedPitchId) parts.push("It took the place of your oldest pitch, because the list was full.");
       setMessage(r.warning ? { tone: "warning", text: `${r.warning} Only you see this. You can keep it or take it back.` } : { tone: "success", text: parts.join(" ") });
       setQ("");
+      // The result list is gone: put focus back in the search box so keyboard and screen readers stay put.
+      document.getElementById("g-pitch-search")?.focus();
     } catch (e) {
       const c = errorCode(e);
       setMessage({
@@ -77,6 +79,7 @@ export function PitchCard({ planId, data, disabled, track }: { planId: string; d
       {disabled ? null : allowance.left > 0 ? (
         <div className="g-gap-md">
           <TextField
+            id="g-pitch-search"
             label="Search for a place"
             hideLabel
             icon="magnifying-glass"
@@ -122,7 +125,10 @@ export function PitchCard({ planId, data, disabled, track }: { planId: string; d
           </ul>
         </div>
       ) : null}
-      {message ? <div className="g-gap-sm"><Notice tone={message.tone}>{message.text}</Notice></div> : null}
+      {/* Always mounted, so the result of a pitch is read out (errors are alerts inside it). */}
+      <div className="g-gap-sm" role="status" aria-live="polite">
+        {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+      </div>
     </section>
   );
 }

@@ -73,9 +73,9 @@ export function AvailabilityCard({
     <section className="g-card" aria-labelledby="g-time-title">
       <Text variant="overline" color="primary" as="p">Time</Text>
       <Text variant="title-3" as="h2" id="g-time-title">{question}</Text>
-      <ChipRow>
+      <ChipRow label="Your answer">
         <Chip icon="check" selected={answer === "works"} disabled={busy} onClick={() => void save("works")}>Works for me</Chip>
-        <Chip icon="clock" selected={answer === "other_time" || picking} disabled={busy} onClick={() => setPicking((v) => !v)}>Different time</Chip>
+        <Chip icon="clock" selected={answer === "other_time"} aria-expanded={picking} disabled={busy} onClick={() => setPicking((v) => !v)}>Different time</Chip>
         <Chip icon="calendar-x" selected={answer === "cant"} disabled={busy} onClick={() => void save("cant")}>Can&apos;t make it</Chip>
       </ChipRow>
       {answer === "other_time" && !picking && mine?.ranges[0] ? (

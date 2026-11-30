@@ -66,7 +66,10 @@ const places = JSON.parse(psql("select json_agg(id order by name) from public.pl
 // 2. The organiser (fixture person Amani, fake number) and a Plan for tomorrow, 7:30 to 10pm Nairobi.
 const n = Number(args.n ?? Math.floor(Math.random() * 90000));
 const organiser = await signIn(`+254000${String(100000 + n).slice(-6)}`, "Amani");
-const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+// The next Friday (at least a day away), so "Friday dinner" falls on a Friday in the screenshots.
+const d = new Date(Date.now() + 86_400_000);
+while (d.getUTCDay() !== 5) d.setUTCDate(d.getUTCDate() + 1);
+const tomorrow = d.toISOString().slice(0, 10);
 const { plan } = await api(
   "POST",
   "/plans",

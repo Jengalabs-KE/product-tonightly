@@ -18,7 +18,14 @@
 
 ### Running
 
-- Opus review rounds (repo rule 7).
+- Opus review rounds (repo rule 7). Round 1: 7 majors, fixed. Round 2: 5 majors, fixed.
+
+### Not built (choices, for Nilay)
+
+- Guests pitch places only, not events (the contract's `searchPlaces` is places; events need a
+  search route). Guests vote In, Maybe or Pass; Love stays in the app (BRAND names three votes).
+- Budget is three chips (KSh 1,500 / 2,500 / 4,000 / no cap), not the slider in docs/product/04, to
+  keep the light page light. KSh only until a Plan carries its currency.
 
 ### Requests to other workstreams (one line each)
 
@@ -42,7 +49,9 @@
    "I can't make it" buttons cannot be framed by another site. A route group cannot set headers itself.
 6. **Session owner (B09):** a refresh whose answer is lost on the network signs the guest out at the
    next refresh, because the API never re-sends a session inside its 10 s grace. Worth a look.
-7. **B33:** the guest Playwright stubs in `tests/e2e/web/specs/guest/` can call
+7. **B37 or B05:** a public "Terms of use" page beside `/privacy` on the landing site, so the guest
+   sign-in can link it (it links the privacy notice now).
+8. **B33:** the guest Playwright stubs in `tests/e2e/web/specs/guest/` can call
    `apps/web/app/(guest)/_e2e/flow.mjs` and `party.mjs`, or take their steps.
 
 ### Founder said

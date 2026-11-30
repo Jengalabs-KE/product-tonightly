@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { Badge, HuddleVote, Illustration, RoundVoteButtons, SegmentedControl, SwipeCard, Text, TrustLabel, type Vote } from "@tonightly/ui-web";
+import { useRef, useState } from "react";
+import { Badge, EmptyState, HuddleVote, Illustration, RoundVoteButtons, SegmentedControl, SwipeCard, Text, TrustLabel, type Vote } from "@tonightly/ui-web";
 import { call } from "../../_lib/api";
 import { errorText } from "../../_lib/errors";
-import { artFor, artVariant, placeMeta } from "../../_lib/places";
+import { artFor, artVariant, pitchMeta } from "../../_lib/places";
 import type { Pitch, VoteValue } from "../../_lib/types";
 import { shown, totalsLine } from "../../_lib/vote";
 import type { PlanData, Track } from "./PlanHome";
@@ -26,32 +26,56 @@ export function VoteCard({
 }) {
   const [mode, setMode] = useState<"list" | "swipe">("list");
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState<string | null>(null);
+  const [saving, setSaving] = useState<ReadonlySet<string>>(new Set());
+  // One vote per spot on the wire at a time; a tap made meanwhile waits and only the newest is sent.
+  const sending = useRef(new Set<string>());
+  const next = useRef(new Map<string, { v: Vote; via: "list" | "swipe" }>());
   const { pitches, votes, totals } = data;
+  const nameOf = (userId: string | null) => (userId ? data.plan.members.find((m) => m.userId === userId)?.firstName ?? null : null);
 
-  async function vote(p: Pitch, v: Vote, via: "list" | "swipe") {
+  function vote(p: Pitch, v: Vote, via: "list" | "swipe") {
     if (disabled) return;
-    const before = votes[p.id];
-    if (shown(before) === v) return; // Tapping In on a Love keeps the Love.
+    if (shown(votes[p.id]) === v) return; // Tapping In on a Love keeps the Love.
     setError(null);
-    setSaving(p.id);
     onVotes((cur) => ({ ...cur, [p.id]: v }));
+    if (sending.current.has(p.id)) {
+      next.current.set(p.id, { v, via });
+      return;
+    }
+    void send(p, v, via, votes[p.id]);
+  }
+
+  async function send(p: Pitch, v: Vote, via: "list" | "swipe", before: VoteValue | undefined) {
+    sending.current.add(p.id);
+    setSaving(new Set(sending.current));
+    let saved: VoteValue | undefined = before;
     try {
       const r = await track(call("castVote", { params: { planId, pitchId: p.id }, body: { value: v, via } }));
+      saved = v;
       // A newer Love turns the older one into In.
       const down = r.downgradedPitchId;
       if (down) onVotes((cur) => (cur[down] === "love" ? { ...cur, [down]: "in" } : cur));
     } catch (e) {
+      setError(`Your vote for ${p.target?.name ?? "that spot"} didn't save. ${errorText(e)}`);
+    } finally {
+      sending.current.delete(p.id);
+      setSaving(new Set(sending.current));
+    }
+    const queued = next.current.get(p.id);
+    next.current.delete(p.id);
+    if (queued && queued.v !== saved) {
+      void send(p, queued.v, queued.via, saved);
+      return;
+    }
+    if (saved !== v && !queued) {
+      // Nothing newer was asked for: put back what the server has.
       onVotes((cur) => {
-        if (cur[p.id] !== v) return cur; // a later tap on this spot already changed it
+        if (cur[p.id] !== v) return cur;
         const back = { ...cur };
-        if (before) back[p.id] = before;
+        if (saved) back[p.id] = saved;
         else delete back[p.id];
         return back;
       });
-      setError(`Your vote for ${p.target?.name ?? "that spot"} didn't save. ${errorText(e)}`);
-    } finally {
-      setSaving(null);
     }
   }
 
@@ -73,16 +97,13 @@ export function VoteCard({
       {disabled ? <Text variant="caption" color="muted" as="p" className="g-gap-xs">Say you&apos;re in again to vote.</Text> : null}
 
       {pitches.length === 0 ? (
-        <div className="g-empty">
-          <Text variant="label" as="p">Blank slate.</Text>
-          <Text variant="caption" color="muted" as="p">Pitch the first spot below.</Text>
-        </div>
+        <EmptyState kind="blank-huddle" onAction={disabled ? undefined : () => document.getElementById("g-pitch-search")?.focus()} />
       ) : mode === "swipe" ? (
         top ? (
           <div className="g-swipe">
             <SwipeCard
               name={top.target?.name ?? "No longer listed"}
-              meta={top.target ? placeMeta(top.target) : "This place left Tonightly"}
+              meta={top.target ? pitchMeta(top.target) : "This place left Tonightly"}
               art={artFor(top.target?.category)}
               artVariant={artVariant(top.target?.name ?? "")}
               badge={top.byTilly ? <Badge tone="glow" icon="sparkle" iconWeight="fill">Tilly&apos;s pick</Badge> : undefined}
@@ -90,9 +111,9 @@ export function VoteCard({
                 ...(top.reason ? [{ icon: "sparkle" as const, text: top.reason, tone: "primary" as const }] : []),
                 ...top.flags.map((f) => ({ icon: "warning" as const, text: f, tone: "warning" as const })),
               ]}
-              onVote={(v) => void vote(top, v, "swipe")}
+              onVote={(v) => vote(top, v, "swipe")}
             />
-            <RoundVoteButtons placeName={top.target?.name ?? "this spot"} onVote={(v) => void vote(top, v, "swipe")} />
+            <RoundVoteButtons placeName={top.target?.name ?? "this spot"} onVote={(v) => vote(top, v, "swipe")} />
             <Text variant="caption" color="muted" as="p" className="g-center-text">{unvoted.length} left to vote on</Text>
           </div>
         ) : (
@@ -108,7 +129,7 @@ export function VoteCard({
             const line = totalsLine(t);
             const name = p.target?.name ?? "No longer listed";
             return (
-              <li key={p.id} className="g-pitch" aria-busy={saving === p.id || undefined}>
+              <li key={p.id} className="g-pitch" aria-busy={saving.has(p.id) || undefined}>
                 <Illustration kind={artFor(p.target?.category)} variant={artVariant(name)} className="g-pitch-art" />
                 <div className="g-pitch-body">
                   <div className="g-pitch-head">
@@ -116,19 +137,21 @@ export function VoteCard({
                     <div className="g-badges">
                       {p.byTilly ? <Badge tone="glow" icon="sparkle" iconWeight="fill">Tilly&apos;s pick</Badge> : null}
                       {p.target?.label ? <TrustLabel kind={p.target.label} /> : null}
-                      {p.mine ? <Badge tone="dusk">Your pitch</Badge> : null}
+                      {p.mine ? <Badge tone="dusk">Your pitch</Badge> : nameOf(p.pitchedBy) ? <Badge tone="dusk">Pitched by {nameOf(p.pitchedBy)}</Badge> : null}
                     </div>
                   </div>
-                  <Text variant="caption" color="muted" as="p">{p.target ? placeMeta(p.target) : "This place left Tonightly"}</Text>
+                  <Text variant="caption" color="muted" as="p">{p.target ? pitchMeta(p.target) : "This place left Tonightly"}</Text>
                   {p.reason ? <Text variant="caption" color="text-2" as="p" className="g-gap-xs">{p.reason}</Text> : null}
                   {p.flags.length ? (
                     <ul className="g-flags">{p.flags.map((f) => <li key={f}>{f}</li>)}</ul>
                   ) : null}
                   {line ? <Text variant="caption" color="muted" as="p" className="g-gap-xs">{line}</Text> : null}
                 </div>
-                <div className="g-pitch-vote">
-                  <HuddleVote placeName={name} value={shown(votes[p.id])} onChange={(v) => void vote(p, v, "list")} />
-                </div>
+                {/* Out of the Plan: the buttons are switched off, not just ignored. */}
+                <fieldset className="g-pitch-vote" disabled={disabled}>
+                  <legend className="tn-sr">Your vote for {name}</legend>
+                  <HuddleVote placeName={name} value={shown(votes[p.id])} onChange={(v) => vote(p, v, "list")} />
+                </fieldset>
               </li>
             );
           })}

@@ -8,7 +8,8 @@ import { clearSession, readSession } from "../../_lib/store";
 import { errorCode, errorText } from "../../_lib/errors";
 import { formatWhen, people, planTitle } from "../../_lib/format";
 import { Hero, Shell } from "../Shell";
-import { REMINDERS_CONSENT, SignIn, type SignInResult } from "../SignIn";
+import { remindersConsent, SignIn, type SignInResult } from "../SignIn";
+import { browserStore, markSeen, seen } from "../../_lib/prompt";
 import { LinkGone } from "../LinkGone";
 
 const loadHome = () => import("./PlanHome");
@@ -29,7 +30,9 @@ type Phase =
   | { kind: "home"; planId: string }
   | { kind: "blocked"; title: string; body: string; canRetry?: boolean }
   /** No preview and not a member: the link has ended for this person. */
-  | { kind: "gone" };
+  | { kind: "gone" }
+  /** Signed in from an earlier plan: one tap to join this one. */
+  | { kind: "confirm"; firstName: string | null };
 
 const WAIT_POLL_MS = 15_000;
 
@@ -46,16 +49,18 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
     busy.current = true;
     try {
       const r = await call("joinPlan", { body: { linkCode: code } });
+      markSeen("joined", code, browserStore());
       setPhase(r.joinApproved ? { kind: "home", planId: r.planId } : { kind: "waiting" });
     } catch (e) {
       const c = errorCode(e);
       if (c === "unauthorised" || c === "session_ended") {
         clearSession();
         setPhase({ kind: "signin" });
+      } else if (!preview && (c === "plan_closed" || c === "not_found" || c === "forbidden" || c === "plan_full")) {
+        // No preview means the link is closed: a non-member gets the same "expired" as everyone (no hints).
+        setPhase({ kind: "gone" });
       } else if (c === "plan_closed") {
         setPhase({ kind: "blocked", title: "This plan is already decided", body: `Ask ${organiser} to add you, or start your own plan in the app.` });
-      } else if (!preview && (c === "not_found" || c === "forbidden")) {
-        setPhase({ kind: "gone" });
       } else if (c === "plan_full") {
         setPhase({ kind: "blocked", title: "This plan is full", body: `${errorText(e)} Ask ${organiser} if there's room.` });
       } else if (c === "not_found") {
@@ -70,14 +75,17 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
     }
   }, [code, organiser, preview]);
 
-  // A guest who opened the link before is still signed in: go straight in.
+  // Signed in already. Go straight in only where joining cannot add a new membership: a Plan this
+  // browser joined before, or a closed link (the API then only lets existing members back in).
+  // Anyone else taps "Join" first, so opening a link never signs a person up by itself.
   useEffect(() => {
-    if (readSession()) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- the session lives in browser storage, outside React; the server render cannot know it
-      setPhase({ kind: "joining" });
-      void join();
-    }
-  }, [join]);
+    const s = readSession();
+    if (!s) return;
+    const known = !preview || seen("joined", code, browserStore());
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the session lives in browser storage, outside React; the server render cannot know it
+    setPhase(known ? { kind: "joining" } : { kind: "confirm", firstName: s.firstName });
+    if (known) void join();
+  }, [join, code, preview]);
 
   // Waiting for the organiser: asking again is safe (joining twice returns the same membership).
   useEffect(() => {
@@ -89,12 +97,17 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
   }, [phase.kind, join]);
 
   async function onSignedIn(r: SignInResult) {
-    if (r.remindersConsent) {
-      // Asked for on the form, unticked by default. A failure here must not stop the join.
-      void call("recordConsent", { body: REMINDERS_CONSENT }).catch(() => undefined);
-    }
+    // The answer to the unticked reminders box, yes or no (docs/legal/07 rule 8). A failure here
+    // must not stop the join.
+    void call("recordConsent", { body: remindersConsent(r.remindersConsent) }).catch(() => undefined);
     setPhase({ kind: "joining" });
     await join();
+  }
+
+  async function signOutHere() {
+    await call("signOut").catch(() => undefined);
+    clearSession();
+    setPhase({ kind: "signin" });
   }
 
   if (phase.kind === "home") return <PlanHome planId={phase.planId} onSignedOut={() => setPhase({ kind: "signin" })} />;
@@ -117,7 +130,16 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
         />
       ) : null}
 
-      {phase.kind === "joining" ? (
+      {phase.kind === "confirm" ? (
+        <section className="g-card" aria-labelledby="g-confirm-title">
+          <Text variant="title-3" as="h2" id="g-confirm-title">Join as {phase.firstName ?? "you"}?</Text>
+          <Text as="p" color="text-2" className="g-gap-xs">You&apos;re signed in on this browser from another plan.</Text>
+          <div className="g-row g-gap-md">
+            <Button onClick={() => { setPhase({ kind: "joining" }); void join(); }}>Join the plan</Button>
+            <Button variant="ghost" onClick={() => { void signOutHere(); }}>Not you? Sign out</Button>
+          </div>
+        </section>
+      ) : phase.kind === "joining" ? (
         <section className="g-card g-center" aria-live="polite">
           <span className="tn-spinner tn-spinner-primary" aria-hidden />
           <Text variant="label" as="p">Opening the plan…</Text>
@@ -153,7 +175,7 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
           ) : null}
           <SignIn
             title={preview ? "First, who are you?" : "Sign in to see your plan"}
-            intro={preview ? "So the crew knows your vote, and we can text you the plan. Your number is only used for this plan." : "Use the number you joined with."}
+            intro={preview ? "So the crew knows you're in. One code by SMS and you're voting." : "Use the number you joined with."}
             submitLabel="Send code"
             onSignedIn={onSignedIn}
             onWarm={() => void loadHome().catch(() => undefined)}

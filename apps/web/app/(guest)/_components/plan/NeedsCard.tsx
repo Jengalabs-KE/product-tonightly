@@ -48,12 +48,19 @@ export function NeedsCard({ planId, needs, track, onSaved }: { planId: string; n
 
   return (
     <section className="g-card g-private" aria-labelledby="g-needs-title">
-      <div className="g-row-between">
+      <div className="g-row-between g-title-row">
         <div>
           <Text variant="overline" color="primary" as="p"><Icon name="eyes" size={13} /> Only you see this</Text>
           <Text variant="title-3" as="h2" id="g-needs-title">Anything we should know?</Text>
         </div>
-        {!open ? <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>{has ? "Change" : "Add"}</Button> : null}
+        {!open ? (
+          <Button size="sm" variant="secondary" onClick={() => {
+            // Start from what is saved now (it may have changed in the app since this page opened).
+            setCap(needs?.budgetCapMinor ?? null);
+            setTags(needs?.notTonight ?? []);
+            setOpen(true);
+          }}>{has ? "Change" : "Add"}</Button>
+        ) : null}
       </div>
       <Text variant="caption" color="muted" as="p" className="g-gap-xs">
         A budget or a no-go for tonight. The crew never sees it. They only see that some places were left out to fit everyone.
@@ -70,14 +77,14 @@ export function NeedsCard({ planId, needs, track, onSaved }: { planId: string; n
       {open ? (
         <div className="g-gap-md">
           <Text variant="label" as="h3">Budget a head</Text>
-          <ChipRow>
+          <ChipRow label="Budget a head">
             {BUDGETS.map((b) => (
               <Chip key={b} selected={cap === b * 100} onClick={() => setCap(cap === b * 100 ? null : b * 100)}>Up to KSh {b.toLocaleString("en-GB")}</Chip>
             ))}
             <Chip selected={cap === null} onClick={() => setCap(null)}>No cap</Chip>
           </ChipRow>
           <Text variant="label" as="h3" className="g-gap-md">Not tonight</Text>
-          <ChipRow>
+          <ChipRow label="Not tonight">
             {NOT_TONIGHT.map((n) => (
               <Chip key={n.tag} selected={tags.includes(n.tag)} onClick={() => toggle(n.tag)}>{n.label}</Chip>
             ))}

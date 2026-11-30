@@ -1,0 +1,26 @@
+// Expo's native modules do not load in jsdom. Each is replaced by a small stand-in; tests that care
+// about one (the router, permissions) override it with vi.mocked(...).
+import { vi } from "vitest";
+
+export const router = { push: vi.fn(), replace: vi.fn(), back: vi.fn(), canGoBack: vi.fn(() => true), canDismiss: vi.fn(() => true), dismissAll: vi.fn(), dismissTo: vi.fn() };
+
+vi.mock("expo-router", async () => {
+  const React = await import("react");
+  return {
+  router,
+  useRouter: () => router,
+  useFocusEffect: (fn: () => void | (() => void)) => React.useEffect(fn, [fn]),
+  usePathname: () => "/",
+  Redirect: ({ href }: { href: string }) => `redirect:${href}`,
+  Stack: Object.assign(() => null, { Screen: () => null }),
+  Tabs: Object.assign(() => null, { Screen: () => null }),
+  };
+});
+vi.mock("expo-constants", () => ({ default: { expoConfig: { version: "0.0.1" } } }));
+vi.mock("expo-crypto", () => ({ randomUUID: () => "11111111-2222-4333-8444-555555555555" }));
+vi.mock("expo-secure-store", () => ({ getItemAsync: vi.fn(async () => null), setItemAsync: vi.fn(async () => undefined), deleteItemAsync: vi.fn(async () => undefined) }));
+vi.mock("expo-network", () => ({ useNetworkState: () => ({ isConnected: true, isInternetReachable: true }) }));
+vi.mock("expo-location", () => ({ requestForegroundPermissionsAsync: vi.fn(async () => ({ granted: true })) }));
+vi.mock("expo-contacts", () => ({ requestPermissionsAsync: vi.fn(async () => ({ granted: true })) }));
+vi.mock("expo-notifications", () => ({}));
+vi.mock("expo-splash-screen", () => ({ preventAutoHideAsync: async () => undefined, hideAsync: async () => undefined }));

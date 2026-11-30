@@ -125,6 +125,130 @@
   STATUS.md; use `packages/contracts` shapes and `packages/fixtures`; own test database; review with
   Opus until clean; no mention of the AI vendor anywhere.
 
+## 30 Nov 2026: B12 mobile shell, sign-in and onboarding (on `oracle/tonightly-mobile-shell`)
+
+### Status
+
+**Done on the branch, pending the Mac device check and merge.** Three Opus review rounds (the cap) plus
+a verification pass: round 1 found 7 majors, round 2 found 5, round 3 found 1; all are fixed, and the
+verification pass found every round-3 item fixed with no new blocker or major (its 4 small minors are
+fixed too). Not yet run on a simulator or phone: that needs the Mac (see "What is left").
+
+### Done
+
+- **The app opens, signs in and onboards in under 60 seconds.** First open to Tonight, signed up by phone
+  code with every step answered: **38.5 s** at a person's pace (1.5 s per decision, typing at phone speed),
+  15 s at machine speed. Measured in a 393 × 852 browser against the real API.
+- **Shell:** five tabs (Tonight, Explore, Plan, Activity, Me) drawn by the UI kit's `TabBar`; route files in
+  `apps/mobile/app/` are one-line re-exports; a stub screen per later flow in `src/features/<flow>/`
+  (tonight, explore, place, event for B13; plan for B14; ask for B15; night for B16; takes, seen, me,
+  activity, settings for B17), each naming its workstream.
+- **Sign-in through the B09 phone-code API** with `packages/contracts`' typed client: single-flight refresh
+  before expiry, one retry after a 401, generation counter so a sign-out is never undone by a refresh in
+  flight, 409 grace kept, refresh token only in the keychain, sign-out always reaches the API and wipes
+  what the phone kept for that account.
+- **Onboarding from the prototype (flow 1):** first-open moment, Welcome, phone, code, persona, diet and
+  faith and allergies (with the separate unticked C-SEN box), budget and areas and taste picks, then
+  location (C-LOC), contacts (C-CON) and personalisation (C-PER) asks with the Kenya DPA rights line.
+  Consent words are exactly `docs/legal/07` v1, stored with ID and version; a test compares them with the
+  document. Yes and No look the same; No never blocks or triggers the phone's pop-up.
+- **Also:** `track()` wired (packages/analytics), deep-link allow-list for every link B24 sends (B24's
+  request), Android channels `plans` and `ideas`, notification taps, offline banner, error boundary,
+  privacy notice and 18+ line at sign-up, resume after a restart at the first unfinished step.
+- **Tests:** 72 unit and screen tests (`pnpm --filter @tonightly/mobile test`), 3 integration tests
+  against the real API in-process on its own database `tonightly_mobile_it` (`test:api`), lint and
+  typecheck clean. iOS and Android bundles build (`expo export --no-bytecode`).
+- **Screenshots** of every screen, light and dark, phone size: `apps/mobile/src/shell/dev/shots/`. Checked
+  against `design/prototype` flow 1.
+- **Measured:** web cold start to first screen 1.4 s (3.8 s at 4× CPU slowdown); JS bundle 8.4 MB, of which
+  5.9 MB of source is Phosphor icons (request to B10 below).
+- The shared Supabase stack was never reset. Own databases: `tonightly_mobile_test` (preview) and
+  `tonightly_mobile_it` (integration tests), built with `apps/api/scripts/test-db.sh`. Preview server on
+  127.0.0.1:5181 only (PID noted in the session; stopped at the end).
+
+### Working defaults from DECISIONS-WAITING.md (until Nilay decides)
+
+- #2 Start B12: yes (this run). #5 Phone sign-in runs in our API: used as built by B09.
+- #12 Consent v2 wordings: not needed here; the app uses the v1 words that exist. Push consent (C-NOT) is
+  B14's, when someone creates or joins a Plan.
+
+### Choices made without asking (please check)
+
+1. **Tabs follow the build plan and docs/product/11** (Tonight, Explore, Plan, Activity, Me), not the
+   prototype and UI kit (Tonight, Explore, Plans, Seen, Me). Seen moves under Me (B17).
+2. **Location and contacts are asked in onboarding**, as the brief and prototype screen 6 ask, although
+   `docs/legal/07` says C-LOC and C-CON are asked at first use and C-PER on "its own screen". To keep the
+   spirit: the phone's contacts pop-up is not shown until someone first invites from contacts (nothing
+   reads contacts yet); C-PER is its own card with its own buttons. Question for Nilay and the advocate below.
+3. **Consent buttons are equal** (both the kit's secondary style), unlike the prototype's filled Yes and
+   outlined No: `docs/legal/07` rule 3 says Yes and No look equal.
+4. **Budget is one-tap bands** (Under KSh 1,000 / 1,000–2,500 / 2,500–5,000 / 5,000+), not the
+   prototype's slider: the kit's slider announces its handles as "Earliest start" and "Latest start", wrong
+   for money (request to B10), and bands are faster. Nothing is pre-selected.
+5. **Budget, areas and taste picks stay on the phone** under the account for now: no consent wording
+   covers the budget (C-SEN v1 names allergies, diet and faith), there is no route to turn area slugs into
+   area IDs (`listAreas`), and none for onboarding taste picks.
+6. **Personas:** the prototype's four (Student, Professional = `young_professional`, Family, Visiting
+   Nairobi = `visitor`); `founder_exec` is not offered at onboarding.
+7. **Missing kit icons** (graduation cap, briefcase, allergen icons, lock, Apple and Google logos) are
+   replaced by the nearest kit icons; allergen tiles show a word ("Allergic") as well as colour.
+8. **Google and Apple buttons** say "not switched on yet" (they need the founder's developer accounts);
+   `SessionStore.signInWithIdToken` is ready for the token.
+9. **B01 files removed:** `apps/mobile/lib/`, `components/`, `test/` (the old Tonight screen read Supabase
+   directly, outside `packages/contracts`). B13 builds Tonight on the contracts.
+10. **Files touched outside B12's owner folders, because the task needs them:** `apps/mobile/package.json`
+    (dependencies, scripts), `tsconfig.json`, `tsconfig.node.json`, `vitest.config.ts`,
+    `vitest.integration.config.ts`, `README.md`, `pnpm-lock.yaml` (integrator regenerates at merge), and
+    the first stub in each `src/features/<flow>/` folder (plan/05: "each flow has a stub from day one").
+
+### Requests to other workstreams (one line each)
+
+- B09: add `listAreas` (GET /areas, id, slug, name) so the app can send onboarding start areas as area IDs (B18 asked too).
+- B09: a route for onboarding taste picks into `taste_profiles` (`top_tags`, source `onboarding`), honouring C-PER.
+- B09: move `usual_spend_minor` out of the C-SEN gate, or B37 adds the budget to C-SEN v2, so the budget can leave the phone.
+- B09: spread `notifyRoutes` into `routes` (B24's request); the app already calls `markNotificationOpened` when it exists.
+- B09: add the app version to `RecordConsentBody` (docs/legal/07 rule 8 wants it with each consent) and a field for the accepted terms version.
+- B09: make `/auth/refresh` idempotent inside the 10-second grace (the old token returns the same new pair), so a refresh answer lost on a bad network does not end the session.
+- B09: `POST /v1/events` (B32's request); until then the app's `track()` batches fail quietly and retry.
+- B10: import Phosphor icons by path (e.g. `phosphor-react-native/lib/module/icons/Bell`) instead of the package root; the whole set ships today (5.9 MB of an 8.4 MB bundle).
+- B10: let `TimeRangeSlider` take handle labels (today "Earliest start"/"Latest start"), and add the prototype's icons (graduation-cap, briefcase, baby-carriage, airplane-tilt, lock-simple, shield-check, address-book, apple-logo, google-logo, allergen icons) and a `Checkbox`.
+- B10: on web, `TextField` shows the browser's focus outline inside the field (a dark box in dark mode); add `outlineStyle: "none"` to the inner `TextInput`.
+- B36: in `app.json`, configure the `expo-location` plugin (while-in-use only, no "Always" keys, purpose text from C-LOC) and `expo-contacts` (read only, no WRITE_CONTACTS, purpose text from C-CON); set `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_PRIVACY_URL` per build profile.
+- B33: update `tests/e2e/mobile/flows/f01-onboarding.yaml` to the real screens: testIDs `continue-phone`, `phone-input`, `send-code`, `code-input`, `persona-<key>`, `next`, `allergen-<Label>`, `sen-consent`, `sen-save`, `sen-skip`, `consent-<type>-yes|no`, `finish`; budget chips read "KSh 1,000 – 2,500"; the code comes from the API's mock SMS (the preview server has `GET /__dev/last-code`).
+- B37: publish the terms of use page; confirm the sign-up line ("Tonightly is for people 18 and over" + privacy notice link) is enough at collection (s.29), or give the words.
+- B13: ask C-LOC in context with `src/shell/ConsentCard.tsx` + `answerConsent()`; B14: ask the phone for contacts (after the C-CON yes already recorded) on the first "Invite from contacts", and ask C-NOT when someone creates or joins a Plan.
+- B13 or B17: the O19 "Notify me" button on Opening soon must create a save (B24's request; not in B12's folders).
+
+### What is left
+
+- **Mac device check (B12 "done" line):** run on the iOS simulator and an Android emulator; Maestro flow F-1
+  (after B33 updates it); measure cold start and app size on devices; confirm VoiceOver and TalkBack, text
+  size, the keyboard on the phone and code screens, and that an edge swipe on step 1 after signing in from
+  Me does not leave onboarding (round-3 minor, unconfirmed on the web).
+- **Open minors (not blocking):** deep links and notification taps skip the first-open moment and an
+  unfinished onboarding, and a plan invite opened while signed out does not return to the plan after
+  sign-in (needs a shared "needs an account" guard with a return path, with B14); on iOS the keychain keeps
+  the session after an uninstall (clear secure keys on first launch with a non-keychain flag).
+- Merge: the integrator regenerates `pnpm-lock.yaml`; `turbo` needs `^build` for `@tonightly/analytics` and
+  `@tonightly/fixtures` before the mobile typecheck and tests (already the case).
+
+### Questions for Nilay
+
+1. Ask location and contacts during onboarding (as the prototype does), or only at first use (as the
+   legal pack's register says)? The app does the first today, without the contacts pop-up.
+2. Budget: keep it on the phone, or add it to the C-SEN words (v2) so plans can use it from day one?
+
+### Founder said
+
+- 30 Nov (B12 session): carry out B12 fully on `oracle/tonightly-mobile-shell`: Expo app in apps/mobile on
+  the UI kit; onboarding from the prototype (persona, diet and allergies, budget and areas, location and
+  contacts consent with Kenya DPA wording); sign-in through the B09 phone-code API; open, sign in and
+  onboard in under 60 seconds; Expo web on 5181 for screenshots; own folders only, requests in STATUS.md;
+  UI kit for every component, contracts for every call, fixtures for data; never reset the shared stack;
+  port 5181 only, stop only own PIDs; no real keys, sign up for nothing; screenshots light and dark against
+  the prototype; Opus reviews until clean; commit and push after every step, never main; no mention of the
+  AI vendor. Nothing else from Nilay in this run.
+
 ## 30 Nov 2026: B18 consumer web app (on `oracle/tonightly-web`)
 
 ### Status

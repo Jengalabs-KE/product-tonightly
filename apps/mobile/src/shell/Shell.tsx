@@ -1,0 +1,94 @@
+import type { Analytics } from "@tonightly/analytics";
+import type { Client } from "@tonightly/contracts";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { makeAnalytics } from "./analytics";
+import { makeClient, sessionClient } from "./api";
+import { PLATFORM } from "./config";
+import { deviceId as loadDeviceId } from "./device";
+import { kv as defaultKv, memoryKv, type Kv } from "./kv";
+import { forgetAccount, makePrefs, type Prefs } from "./prefs";
+import { SessionStore, type SessionState } from "./session";
+
+export interface ShellDeps {
+  api: Client;
+  session: SessionStore;
+  analytics: Analytics;
+  prefs: Prefs;
+  kv: Kv;
+  deviceId: string;
+}
+
+const Ctx = createContext<ShellDeps | null>(null);
+
+/** Builds the app's services: device ID, session (restored from the keychain), API client, analytics. */
+export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?: string } = {}): Promise<ShellDeps> {
+  const kv = opts.kv ?? defaultKv;
+  const prefs = makePrefs(kv);
+  const id = await loadDeviceId(kv);
+  const clientDeps = { deviceId: id, fetch: opts.fetch, baseUrl: opts.baseUrl };
+  let analytics: Analytics | null = null;
+  const session = new SessionStore({
+    kv,
+    deviceId: id,
+    platform: PLATFORM,
+    makeClient: (t) => makeClient(t, clientDeps),
+    // Marked before the app sees the sign-in, so a kill right after it still resumes onboarding.
+    onSignedIn: async (s, isNew) => {
+      await prefs.markFirstOpenSeen();
+      if (isNew) await prefs.setOnboardingPending(s.user.id);
+      analytics?.newSession();
+    },
+    // Events of this account leave under its own session, before it ends.
+    beforeSignOut: async () => analytics?.flush(),
+    onSignedOut: async (userId) => {
+      await forgetAccount(kv, userId);
+      analytics?.newSession();
+    },
+  });
+  await session.restore();
+  const api = sessionClient(session, clientDeps);
+  analytics = makeAnalytics(() => session.getAccessToken());
+  analytics.newSession();
+  return { api, session, analytics, prefs, kv, deviceId: id };
+}
+
+/** Provides the services. Renders nothing until they are ready (the splash screen stays up). */
+export function ShellProvider({ children, deps: given, onReady }: { children: ReactNode; deps?: ShellDeps; onReady?: () => void }) {
+  const [deps, setDeps] = useState<ShellDeps | null>(given ?? null);
+  useEffect(() => {
+    if (deps) return;
+    let live = true;
+    // If the keychain itself fails, start signed out on memory rather than hang on the splash screen.
+    void bootShell()
+      .catch(() => bootShell({ kv: memoryKv() }))
+      .then((d) => {
+        if (live) setDeps(d);
+      });
+    return () => {
+      live = false;
+    };
+  }, [deps]);
+  useEffect(() => {
+    if (!deps) return;
+    deps.analytics.track("app_opened", { cold_start: true });
+    onReady?.();
+    // Once per boot.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deps]);
+  if (!deps) return null;
+  return <Ctx.Provider value={deps}>{children}</Ctx.Provider>;
+}
+
+export function useShell(): ShellDeps {
+  const d = useContext(Ctx);
+  if (!d) throw new Error("useShell outside ShellProvider");
+  return d;
+}
+
+export const useApi = (): Client => useShell().api;
+export const useAnalytics = (): Analytics => useShell().analytics;
+
+export function useSession(): SessionState {
+  const { session } = useShell();
+  return useSyncExternalStore(session.subscribe, session.getState, session.getState);
+}

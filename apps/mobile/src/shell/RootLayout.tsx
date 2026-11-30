@@ -1,0 +1,111 @@
+import {
+  BricolageGrotesque_600SemiBold,
+  BricolageGrotesque_700Bold,
+  BricolageGrotesque_800ExtraBold,
+} from "@expo-google-fonts/bricolage-grotesque";
+import {
+  PlusJakartaSans_400Regular,
+  PlusJakartaSans_500Medium,
+  PlusJakartaSans_600SemiBold,
+  PlusJakartaSans_700Bold,
+  PlusJakartaSans_800ExtraBold,
+} from "@expo-google-fonts/plus-jakarta-sans";
+import { ThemeProvider, useTheme } from "@tonightly/ui-native";
+import { useFonts } from "expo-font";
+import { Stack, usePathname, useRouter } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
+import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
+import { View } from "react-native";
+import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { screenFor } from "./analytics";
+import { MISSING_RELEASE_SETTINGS, PLATFORM } from "./config";
+
+// A release build without its addresses would call localhost: say so loudly in the device log.
+// The web build serves the API from its own address, so only the privacy notice address counts there.
+const missing = MISSING_RELEASE_SETTINGS.filter((k) => PLATFORM !== "web" || k !== "EXPO_PUBLIC_API_URL");
+if (typeof __DEV__ !== "undefined" && !__DEV__ && missing.length > 0) {
+  console.error(`Release build is missing ${missing.join(", ")}; it will use localhost.`);
+}
+import { hasRoute } from "./api";
+import { ErrorBoundary } from "./ErrorBoundary";
+import { setupNotificationChannels, useNotificationTaps } from "./notifications";
+import { OfflineBanner, useOffline } from "./OfflineBanner";
+import { ShellProvider, useSession, useShell } from "./Shell";
+
+SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
+/** The app's root: fonts, theme, services, error boundary, offline banner, notification taps. */
+export function RootLayout() {
+  const [loaded, error] = useFonts({
+    BricolageGrotesque_600SemiBold,
+    BricolageGrotesque_700Bold,
+    BricolageGrotesque_800ExtraBold,
+    PlusJakartaSans_400Regular,
+    PlusJakartaSans_500Medium,
+    PlusJakartaSans_600SemiBold,
+    PlusJakartaSans_700Bold,
+    PlusJakartaSans_800ExtraBold,
+  });
+  if (!loaded && !error) return null;
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider theme="system">
+        <ShellProvider onReady={() => SplashScreen.hideAsync().catch(() => undefined)}>
+          <ErrorBoundary>
+            <AppStack />
+          </ErrorBoundary>
+        </ShellProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function AppStack() {
+  const theme = useTheme();
+  const offline = useOffline();
+  const insets = useSafeAreaInsets();
+  useScreenTracking();
+  useNotificationRouting();
+  useEffect(() => {
+    void setupNotificationChannels().catch(() => undefined);
+  }, []);
+  return (
+    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
+      <StatusBar style={theme.name === "dark" ? "light" : "dark"} />
+      <OfflineBanner offline={offline} />
+      {/* The banner already covers the top safe area, so the screens below it start at zero. */}
+      <SafeAreaInsetsContext.Provider value={offline ? { ...insets, top: 0 } : insets}>
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
+          <Stack.Screen name="index" options={{ animation: "none" }} />
+          <Stack.Screen name="(onboarding)" options={{ animation: "fade" }} />
+          <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
+        </Stack>
+      </SafeAreaInsetsContext.Provider>
+    </View>
+  );
+}
+
+/** Names the current screen for track() (a fixed list, never the path with its IDs). */
+function useScreenTracking() {
+  const pathname = usePathname();
+  const { analytics } = useShell();
+  useEffect(() => {
+    analytics.setContext({ screen: screenFor(pathname) });
+  }, [analytics, pathname]);
+}
+
+/** A tapped notification opens its screen and tells the API it was opened (B24). */
+function useNotificationRouting() {
+  const router = useRouter();
+  const { api } = useShell();
+  const session = useSession();
+  useNotificationTaps(({ path, notificationId }) => {
+    if (path) router.push(path as never);
+    // markNotificationOpened is in packages/contracts/src/notify.ts but not in the route table yet
+    // (B24's request to B09). It starts working as soon as it is added.
+    if (notificationId && session.status === "signedIn" && hasRoute("markNotificationOpened")) {
+      void api.call("markNotificationOpened" as never, { params: { notificationId } } as never).catch(() => undefined);
+    }
+  });
+}

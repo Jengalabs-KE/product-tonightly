@@ -1,0 +1,63 @@
+/**
+ * Deep links the app accepts, from notifications (services/notify templates), WhatsApp messages
+ * and shared links. Only these shapes open a screen; anything else lands on Tonight, so a crafted
+ * link can never reach a screen we did not mean to expose.
+ */
+export const SCHEME = "tonightly";
+
+const ID = "([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})";
+
+/** Sections of a Plan that a link may open (B24's request to B12). */
+export const PLAN_SECTIONS = ["vote", "pitch", "members", "result", "directions", "booking", "square-up", "home-safe", "take"] as const;
+export type PlanSection = (typeof PLAN_SECTIONS)[number];
+
+const PATTERNS: Array<[RegExp, (m: RegExpExecArray) => string]> = [
+  [new RegExp(`^plan/${ID}(?:/(${PLAN_SECTIONS.join("|")}))?$`), (m) => `/plan/${m[1]!.toLowerCase()}${m[2] ? `/${m[2]}` : ""}`],
+  [new RegExp(`^crew/${ID}/new-plan$`), (m) => `/crew/${m[1]!.toLowerCase()}/new-plan`],
+  [new RegExp(`^place/${ID}$`), (m) => `/place/${m[1]!.toLowerCase()}`],
+  [new RegExp(`^event/${ID}$`), (m) => `/event/${m[1]!.toLowerCase()}`],
+  [/^(tonight|explore)$/, (m) => `/${m[1]}`],
+  [/^sign-in$/, () => "/welcome"],
+];
+
+export const HOME_PATH = "/tonight";
+
+/**
+ * "tonightly://plan/<id>/vote" (or the in-app path "/plan/<id>/vote") → "/plan/<id>/vote".
+ * Null when the link is not one we accept. Query strings and fragments are dropped.
+ */
+export function pathFromLink(link: unknown): string | null {
+  if (typeof link !== "string" || link.length > 300) return null;
+  let rest: string;
+  if (link.startsWith(`${SCHEME}://`)) rest = link.slice(SCHEME.length + 3);
+  else if (link.startsWith("/")) rest = link;
+  else return null;
+  // "tonightly:///plan/…" (an empty host) and "/plan/…" are the same link.
+  rest = rest.replace(/^\/+/, "");
+  rest = rest.split(/[?#]/)[0]!.replace(/\/+$/, "");
+  for (const [re, to] of PATTERNS) {
+    const m = re.exec(rest);
+    if (m) return to(m);
+  }
+  return null;
+}
+
+/** For expo-router's +native-intent: every incoming system path goes through the allow-list. */
+export function safeSystemPath(path: string): string {
+  // A launch with no link arrives as "/", "", the scheme alone or "tonightly:///": let the app decide.
+  const bare = path.startsWith(`${SCHEME}://`) ? path.slice(SCHEME.length + 3) : path;
+  if (bare.replace(/[?#].*$/, "").replace(/\//g, "") === "") return "/";
+  return pathFromLink(path) ?? HOME_PATH;
+}
+
+export interface NotificationTap {
+  path: string | null;
+  notificationId: string | null;
+}
+
+/** Reads the deep link and our notification ID from a tapped notification's data. */
+export function readTap(data: unknown): NotificationTap {
+  const d = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+  const id = typeof d.notificationId === "string" && /^[0-9a-f-]{36}$/i.test(d.notificationId) ? d.notificationId : null;
+  return { path: pathFromLink(d.url), notificationId: id };
+}

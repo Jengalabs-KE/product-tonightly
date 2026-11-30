@@ -523,7 +523,7 @@ function PayBox({ card, su }: { card: NightCard; su: SquareUp }) {
   const { device } = useNightPorts();
   /** Copy where the phone allows it; otherwise the share sheet, which has Copy on every phone. */
   const copyNumber = async (num: string) => {
-    // M-Pesa's Send money takes the local form: "0712345678".
+    // M-Pesa's Send money takes the local form: "0000123456".
     const local = num.startsWith("+254") ? `0${num.slice(4)}` : num;
     if (await device.copy(local)) setCopied(true);
     else await device.share(local, "M-Pesa number");

@@ -37,7 +37,7 @@ export const HOME_SAFE_OFF: HomeSafeSettings = { on: false, at: null, homeAt: nu
 
 export interface TrustedContact {
   name: string;
-  /** E.164, e.g. "+254712345678". */
+  /** E.164, e.g. "+254000123456". */
   phone: string;
 }
 

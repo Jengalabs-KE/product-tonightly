@@ -1,7 +1,7 @@
 """Build: landing files → dimensions, facts and marts, written to `model/`. Needs no database.
 
-Run it alone (`build`) and it rebuilds everything from the landing files, which is the rebuild
-from zero: delete `model/` and the result is the same.
+Run it alone (`build`) and it rebuilds everything from the landing files, which is the rebuild from zero:
+delete `model/` and the result is the same.
 """
 
 from __future__ import annotations
@@ -16,8 +16,11 @@ from .db import sql_str
 from .funnel import funnel_model
 from .lake import Lake
 from .models import MODELS, Model
-from .specs import TABLES
+from .specs import TABLES, Table
 from .tombstones import Ledger
+
+EVENTS_KEEP_DAYS = 731
+COMPACT_AFTER_FILES = 30
 
 
 def ts_literal(t: datetime) -> str:
@@ -28,18 +31,35 @@ def all_models() -> list[Model]:
     return [*MODELS, funnel_model()]
 
 
+def events_cutoff_day(now: datetime) -> date:
+    """Tracked events from this day (local) on stay as rows; older whole days live on as daily totals."""
+    return (now - timedelta(days=EVENTS_KEEP_DAYS)).date()
+
+
+def _columns(con: duckdb.DuckDBPyConnection, glob: str) -> list[str]:
+    return [c[0] for c in con.execute(f"describe select * from read_parquet({sql_str(glob)}, union_by_name = true)"
+                                      ).fetchall()]
+
+
 def stage(lake: Lake, con: duckdb.DuckDBPyConnection) -> dict[str, int]:
-    """`raw_<t>` and `cur_<t>` views over the landing files."""
+    """`raw_<t>` (every version) and `cur_<t>` (the newest version of each row that is not gone)."""
     missing = [t.name for t in TABLES if not lake.landing_files(t.name)]
     if missing:
         raise RuntimeError(f"no landing files yet for {', '.join(missing)}: run export first")
     counts = {}
     for t in TABLES:
-        con.execute(f"create or replace view raw_{t.name} as select distinct * "
-                    f"from read_parquet({sql_str(lake.landing_glob(t.name))}, union_by_name = true)")
+        glob = sql_str(lake.landing_glob(t.name))
+        cols = _columns(con, lake.landing_glob(t.name))
+        gone = "where not coalesce(_deleted, false)" if "_deleted" in cols else ""
+        drop = "exclude (filename, _deleted)" if "_deleted" in cols else "exclude (filename)"
+        raw_drop = "exclude (_deleted)" if "_deleted" in cols else ""
+        con.execute(f"create or replace view raw_{t.name} as select distinct * {raw_drop} "
+                    f"from read_parquet({glob}, union_by_name = true) {gone}")
         key = ", ".join(t.key)
-        con.execute(f"create or replace view cur_{t.name} as select * from raw_{t.name} "
-                    f"qualify row_number() over (partition by {key} order by _changed_at desc) = 1")
+        newest = (f"select * from read_parquet({glob}, union_by_name = true, filename = true) "
+                  f"qualify row_number() over (partition by {key} order by _changed_at desc, filename desc) = 1")
+        kind = "view" if t.name == "events_raw" else "temp table"  # events are append-only and large
+        con.execute(f"create or replace {kind} cur_{t.name} as select * {drop} from ({newest}) {gone}")
         counts[t.name] = con.execute(f"select count(*) from cur_{t.name}").fetchone()[0]
     return counts
 
@@ -58,8 +78,11 @@ def calendar_tables(con: duckdb.DuckDBPyConnection, now: datetime) -> None:
     con.executemany("insert into ke_school values (?, ?)", rows)
 
 
+AGG_FILE = ("state", "agg_interaction_daily.parquet")
+
+
 def kept_aggregates(lake: Lake, con: duckdb.DuckDBPyConnection) -> None:
-    f = lake.root / "state" / "agg_interaction_daily.parquet"
+    f = lake.root.joinpath(*AGG_FILE)
     if f.exists():
         con.execute("create or replace temp table agg_interaction_daily_kept as "
                     f"select * from read_parquet({sql_str(str(f))})")
@@ -75,10 +98,12 @@ def build(lake: Lake, con: duckdb.DuckDBPyConnection, now: datetime) -> dict:
     calendar_tables(con, now)
     kept_aggregates(lake, con)
     lit = ts_literal(now)
+    cut = f"date {sql_str(events_cutoff_day(now).isoformat())}"
     out: dict[str, int] = {}
     for m in all_models():
+        sql = m.sql.replace("{now}", lit).replace("{cutoff_day}", cut)
         try:
-            con.execute(f"create or replace table {m.name} as {m.sql.replace('{now}', lit)}")
+            con.execute(f"create or replace table {m.name} as {sql}")
         except duckdb.Error as e:
             raise RuntimeError(f"model {m.name}: {e}") from e
         out[m.name] = con.execute(f"select count(*) from {m.name}").fetchone()[0]
@@ -89,40 +114,106 @@ def build(lake: Lake, con: duckdb.DuckDBPyConnection, now: datetime) -> dict:
     return {"landing_current_rows": staged, "model_rows": out, "seconds": round(time.monotonic() - t0, 2)}
 
 
+# Retention ----------------------------------------------------------------------------------------------
+
 def prune(lake: Lake, con: duckdb.DuckDBPyConnection, now: datetime) -> dict[str, int]:
     """The warehouse's own "kept for" rules (plan/02 section 13), applied to the landing files.
 
-    Tracked events older than 24 months are added to the daily totals first, then removed.
+    Tracked events: whole local days older than 24 months become daily totals (once per day, from every file,
+    each event counted once), and only then leave as rows. Other tables with a limit lose only old versions
+    that a newer version replaced, or (`prune_all`) every row past the limit.
     """
     removed: dict[str, int] = {}
     for t in TABLES:
-        if t.keep_days is None:
+        if t.keep_days is None or not lake.landing_files(t.name):
             continue
-        cutoff = now - timedelta(days=t.keep_days)
-        for f in lake.landing_files(t.name):
-            src = f"read_parquet({sql_str(str(f))})"
-            old = con.execute(f"select count(*) from {src} where {t.time_col} < ?", [cutoff]).fetchone()[0]
-            if not old:
-                continue
-            if t.name == "events_raw":
-                add_to_daily_totals(lake, con, src, cutoff)
-            tmp = f.with_suffix(".tmp")
-            con.execute(f"copy (select * from {src} where {t.time_col} >= ?) to {sql_str(str(tmp))} "
-                        f"(format parquet, compression zstd)", [cutoff])
-            tmp.replace(f)
-            removed[t.name] = removed.get(t.name, 0) + old
+        n = age_events(lake, con, now) if t.name == "events_raw" else _prune_table(lake, con, t,
+                                                                                   now - timedelta(days=t.keep_days))
+        if n:
+            removed[t.name] = n
     return removed
 
 
-def add_to_daily_totals(lake: Lake, con: duckdb.DuckDBPyConnection, src: str, cutoff: datetime) -> None:
+def _prune_table(lake: Lake, con: duckdb.DuckDBPyConnection, t: Table, cutoff: datetime) -> int:
+    glob = sql_str(lake.landing_glob(t.name))
+    key = ", ".join(t.key)
+    keep = f"r.{t.time_col} >= ?"
+    if not t.prune_all:
+        # The newest version of each key always stays.
+        con.execute(f"create or replace temp table newest as select {key}, max(_changed_at) as _newest "
+                    f"from read_parquet({glob}, union_by_name = true) group by all")
+        join = " and ".join(f"n.{k} = r.{k}" for k in t.key)
+        keep += f" or exists (select 1 from newest n where {join} and n._newest = r._changed_at)"
+    total = 0
+    for f in lake.landing_files(t.name):
+        src = f"read_parquet({sql_str(str(f))})"
+        old = con.execute(f"select count(*) from {src} r where not ({keep})", [cutoff]).fetchone()[0]
+        if old:
+            tmp = f.with_suffix(".tmp")
+            con.execute(f"copy (select * from {src} r where {keep}) to {sql_str(str(tmp))} "
+                        "(format parquet, compression zstd)", [cutoff])
+            tmp.replace(f)
+            total += old
+    return total
+
+
+def age_events(lake: Lake, con: duckdb.DuckDBPyConnection, now: datetime) -> int:
+    cut = events_cutoff_day(now)
+    glob = sql_str(lake.landing_glob("events_raw"))
+    con.execute(f"create or replace temp table city_tz as select distinct id, time_zone "
+                f"from read_parquet({sql_str(lake.landing_glob('cities'))})")
+    local = ("cast(timezone(coalesce((select any_value(c.time_zone) from city_tz c where c.id = e.city_id), "
+             "'Africa/Nairobi'), e.occurred_at) as date)")
     kept_aggregates(lake, con)
-    con.execute(f"""
-      insert into agg_interaction_daily_kept
-      select cast(timezone('Africa/Nairobi', occurred_at) as date), city_id, name, platform, count(*),
-             count(distinct user_pid)
-      from (select distinct * from {src}) where occurred_at < ? group by all""", [cutoff])
-    f = lake.path("state", "agg_interaction_daily.parquet")
+    con.execute(f"""create or replace temp table to_age as
+      select {local} as d, e.* from (select distinct id, occurred_at, user_pid, name, platform, city_id
+                                     from read_parquet({glob})) e
+      where {local} < ?""", [cut])
+    n = con.execute("select count(*) from to_age").fetchone()[0]
+    if not n:
+        return 0
+    # Days already totalled are never added again (a rerun, or a file that still held a few of them).
+    con.execute("""insert into agg_interaction_daily_kept
+      select d, city_id, name, platform, count(*), count(distinct user_pid) from to_age
+      where d not in (select distinct date from agg_interaction_daily_kept) group by all""")
+    f = lake.path(*AGG_FILE)
     tmp = f.with_suffix(".tmp")
-    con.execute(f"""copy (select date, city_id, event_name, platform, sum(events) as events, sum(users) as users
-                         from agg_interaction_daily_kept group by all) to {sql_str(str(tmp))} (format parquet)""")
+    con.execute(f"copy agg_interaction_daily_kept to {sql_str(str(tmp))} (format parquet)")
     tmp.replace(f)
+    # Only now do the rows go.
+    for lf in lake.landing_files("events_raw"):
+        src = f"read_parquet({sql_str(str(lf))})"
+        if con.execute(f"select count(*) from {src} e where {local} < ?", [cut]).fetchone()[0]:
+            tmp = lf.with_suffix(".tmp")
+            con.execute(f"copy (select * from {src} e where {local} >= ?) to {sql_str(str(tmp))} "
+                        "(format parquet, compression zstd)", [cut])
+            tmp.replace(lf)
+    return n
+
+
+def compact(lake: Lake, con: duckdb.DuckDBPyConnection, now: datetime) -> dict[str, int]:
+    """Merges a table's landing files into one when there are many, keeping every distinct version.
+
+    The merged file is named for now, so files written later still sort after it; within it, a tie between two
+    versions with the same `_changed_at` keeps the one from the later file.
+    """
+    from .export import batch_name
+
+    out: dict[str, int] = {}
+    for t in TABLES:
+        files = lake.landing_files(t.name)
+        if len(files) <= COMPACT_AFTER_FILES:
+            continue
+        key = ", ".join([*t.key, "_changed_at"])
+        listing = "[" + ", ".join(sql_str(str(f)) for f in files) + "]"
+        dest = lake.landing_dir(t.name) / f"{batch_name('compact', now)}.parquet"
+        tmp = dest.with_suffix(".tmp")
+        con.execute(f"""copy (select * exclude (filename)
+                              from read_parquet({listing}, union_by_name = true, filename = true)
+                              qualify row_number() over (partition by {key} order by filename desc) = 1)
+                        to {sql_str(str(tmp))} (format parquet, compression zstd)""")
+        tmp.replace(dest)
+        for f in files:
+            f.unlink()
+        out[t.name] = len(files)
+    return out

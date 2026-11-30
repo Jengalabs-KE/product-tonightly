@@ -30,10 +30,12 @@ def publish(cfg: Config, con: duckdb.DuckDBPyConnection, weekly: bool) -> dict:
     with pg(cfg) as conn:
         if weekly:
             rows = rows_of(con, "mart_source_reliability")
-            week = rows[0]["week"] if rows else cfg.now.date()
-            applied = conn.execute("select wh_export.apply_source_reliability(%s, %s::jsonb, %s)",
-                                   (week, json.dumps(rows, default=str), cfg.min_reliability_sample)).fetchone()[0]
-            con.execute("update mart_source_reliability set applied = sample_size >= ?", [cfg.min_reliability_sample])
+            changed = conn.execute("select wh_export.apply_source_reliability(%s::jsonb, %s)",
+                                   (json.dumps(rows, default=str), cfg.min_reliability_sample)).fetchone()[0]
+            applied = len(changed)
+            # `applied` says what the database actually changed this run.
+            con.execute("update mart_source_reliability set applied = list_contains(?::varchar[], source_id::varchar)",
+                        [changed])
         for m in all_models():
             if not m.publish:
                 continue

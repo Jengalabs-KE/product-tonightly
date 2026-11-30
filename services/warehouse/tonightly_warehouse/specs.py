@@ -29,6 +29,14 @@ class Table:
     listing_history_of: str | None = None
     # Keep rows this many days in the lake; None keeps them forever (plan/02 section 13).
     keep_days: int | None = None
+    # True: rows older than keep_days go even if they are the newest version (the database dropped them long
+    # before). False: only versions a newer version replaced go; the row the database still holds stays.
+    prune_all: bool = False
+    # A delete in the app undoes the row (unsave, unfollow, leave a Plan). Each night the lake marks rows the
+    # database no longer has as gone, but only while the parent still exists (when a Plan is deleted after 12
+    # months, its votes stay in the warehouse as history). (parent column, parent table) or None.
+    undo: bool = False
+    undo_parent: tuple[str, str] | None = None
     time_col: str = "_changed_at"
     reference: bool = False
     notes: str = field(default="", compare=False)
@@ -38,15 +46,16 @@ TABLES: tuple[Table, ...] = (
     # People
     Table("users", ("user_pid",), owners=("user_pid",)),
     Table("consents", ("id",), owners=("user_pid",)),
+    Table("staff_roles", ("user_pid", "role"), owners=("user_pid",), undo=True),
     Table("taste_profiles", ("user_pid",), owners=("user_pid",), keep_days=366),
-    Table("follows", ("follower_pid", "followed_pid"), owners=("follower_pid", "followed_pid")),
+    Table("follows", ("follower_pid", "followed_pid"), owners=("follower_pid", "followed_pid"), undo=True),
     # Crews and Plans
     Table("crews", ("id",)),
-    Table("crew_members", ("crew_id", "user_pid"), owners=("user_pid",)),
+    Table("crew_members", ("crew_id", "user_pid"), owners=("user_pid",), undo=True, undo_parent=("crew_id", "crews")),
     Table("plans", ("id",), mentions=("organiser_pid",)),
-    Table("plan_members", ("plan_id", "user_pid"), owners=("user_pid",)),
+    Table("plan_members", ("plan_id", "user_pid"), owners=("user_pid",), undo=True, undo_parent=("plan_id", "plans")),
     Table("pitches", ("id",), mentions=("pitched_by_pid",), place="place_id", event="event_id"),
-    Table("votes", ("pitch_id", "user_pid"), owners=("user_pid",)),
+    Table("votes", ("pitch_id", "user_pid"), owners=("user_pid",), undo=True, undo_parent=("plan_id", "plans")),
     Table("plan_results", ("id",)),
     # Bookings and payments
     Table("bookings", ("id",), mentions=("requested_by_pid",), place="place_id"),
@@ -55,10 +64,11 @@ TABLES: tuple[Table, ...] = (
     Table("payment_intents", ("id",), mentions=("payer_pid",), keep_days=7 * 366),
     # Takes and social
     Table("takes", ("id",), owners=("author_pid",), place="place_id", event="event_id"),
-    Table("take_reactions", ("take_id", "user_pid", "kind"), owners=("user_pid",)),
+    Table("take_reactions", ("take_id", "user_pid", "kind"), owners=("user_pid",), undo=True,
+          undo_parent=("take_id", "takes")),
     Table("visits", ("id",), owners=("user_pid",), place="place_id", event="event_id"),
-    Table("saves", ("id",), owners=("user_pid",), place="place_id", event="event_id"),
-    Table("notifications", ("id",), owners=("user_pid",), keep_days=731),
+    Table("saves", ("id",), owners=("user_pid",), place="place_id", event="event_id", undo=True),
+    Table("notifications", ("id",), owners=("user_pid",), keep_days=731, prune_all=True),
     # Listings
     Table("places", ("id",), place="id", listing_history_of="id"),
     Table("places_history", ("history_id",), place="place_id", listing_history_of="place_id"),
@@ -74,7 +84,7 @@ TABLES: tuple[Table, ...] = (
     Table("venue_messaging_optins", ("id",), place="place_id"),
     Table("sources", ("id",)),
     Table("sources_history", ("history_id",)),
-    Table("place_tags", ("place_id", "tag_id"), place="place_id"),
+    Table("place_tags", ("place_id", "tag_id"), place="place_id", undo=True, undo_parent=("place_id", "places")),
     # Data operations
     Table("candidates", ("id",), source="source_id", purged_with_source=True),
     Table("verification_queue", ("id",), mentions=("decided_by_pid",)),
@@ -90,7 +100,8 @@ TABLES: tuple[Table, ...] = (
     Table("budget_days", ("day", "service")),
     # Tracked events: 24 months of rows, then daily totals only (plan/02 fact_interaction).
     Table("events_raw", ("id", "occurred_at"), owners=("user_pid",), place="place_id", event="event_id",
-          keep_days=731, time_col="occurred_at"),
+          keep_days=731, prune_all=True, time_col="occurred_at"),
+    Table("tracking_plan", ("name",), reference=True, undo=True),
     # Reference
     Table("cities", ("id",), reference=True),
     Table("areas", ("id",), reference=True),
@@ -106,5 +117,6 @@ BY_NAME = {t.name: t for t in TABLES}
 REFERENCE_TEXT_COLUMNS = {
     ("cities", "name"), ("areas", "name"), ("categories", "name"), ("tags", "label"),
     ("dim_city", "name"), ("dim_area", "name"), ("dim_category", "name"), ("dim_tag", "label"),
-    ("events_raw", "name"), ("fact_interaction", "event_name"), ("agg_interaction_daily", "event_name"),
+    ("events_raw", "name"), ("tracking_plan", "name"), ("fact_interaction", "event_name"),
+    ("agg_interaction_daily", "event_name"),
 }

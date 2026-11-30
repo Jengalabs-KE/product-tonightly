@@ -2,7 +2,9 @@
 
 `raw_<table>`: every exported version of a row (exact repeats from the export overlap removed).
 `cur_<table>`: the newest version of each row.
-`{now}` is the run's clock. Local dates use each city's time zone (Africa/Nairobi when unknown).
+`{now}` is the run's clock; `{cutoff_day}` the first day whose tracked events are still rows (24 months).
+Dates are local: each city's time zone, Africa/Nairobi when the row has no city. Weeks start on Monday, Nairobi
+time (the scorecard's week).
 
 Each model has a grain (the columns that make one row); the checks prove it holds.
 """
@@ -23,8 +25,17 @@ class Model:
 LOCAL = "coalesce((select time_zone from cur_cities c where c.id = {city}), 'Africa/Nairobi')"
 
 
-def local_date(ts: str, city: str = "city_id") -> str:
-    return f"cast(timezone({LOCAL.format(city=city)}, {ts}) as date)"
+def local_date(ts: str, city: str | None = "city_id") -> str:
+    tz = LOCAL.format(city=city) if city else "'Africa/Nairobi'"
+    return f"cast(timezone({tz}, {ts}) as date)"
+
+
+def local_week(ts: str) -> str:
+    return f"cast(date_trunc('week', timezone('Africa/Nairobi', cast({ts} as timestamptz))) as date)"
+
+
+WEEK_NOW = local_week("{now}")
+wk_now = WEEK_NOW
 
 
 MODELS: list[Model] = [
@@ -102,14 +113,16 @@ MODELS: list[Model] = [
                lead(_changed_at) over w is null as is_current, kind, status, city_id, language, persona, home_area_id,
                signup_date, cast(date_trunc('week', signup_date) as date) as signup_week, declared_18_plus,
                personalisation_on, consent_location, consent_notifications, consent_marketing,
-               consent_whatsapp_reminders, hidden_from_search, is_staff
+               consent_whatsapp_reminders, hidden_from_search,
+               exists (select 1 from cur_staff_roles s where s.user_pid = one.user_pid) as is_staff
         from one window w as (partition by user_pid order by _changed_at)"""),
     Model("dim_crew", ("crew_id",), """
-        select id as crew_id, city_id, member_count,
-               case when member_count <= 3 then '2_3' when member_count <= 6 then '4_6' when member_count <= 10 then '7_10'
+        with m as (select crew_id, count(*) as member_count from cur_crew_members group by 1)
+        select id as crew_id, city_id, coalesce(m.member_count, 0) as member_count,
+               case when coalesce(m.member_count, 0) <= 3 then '2_3' when m.member_count <= 6 then '4_6' when m.member_count <= 10 then '7_10'
                     else '11_plus' end as size_band,
                cast(date_diff('day', created_at, {now}) / 7 as integer) as age_weeks, deleted_at is not null as deleted
-        from cur_crews"""),
+        from cur_crews c left join m on m.crew_id = c.id"""),
     Model("dim_occasion", ("occasion",), """
         select distinct coalesce(occasion, 'none') as occasion from cur_plans"""),
     Model("dim_route", ("route",), """
@@ -155,12 +168,15 @@ MODELS: list[Model] = [
         from raw_place_ratings_external group by all"""),
     Model("fact_discovery_item", ("candidate_id",), """
         select c.id as candidate_id, c.source_id, c.kind, c.confidence, c.decision, q.decision as queue_decision,
-               c.created_at, cast(c.created_at as date) as date,
+               q.state as queue_state, c.created_at, cast(timezone('Africa/Nairobi', c.created_at) as date) as date,
                case when c.decision = 'auto_published' then 0
                     when q.decision in ('publish', 'edit_publish') then date_diff('minute', c.created_at, q.decided_at)
                end as minutes_to_live,
                q.decision = 'edit_publish' as corrected_later
-        from cur_candidates c left join cur_verification_queue q on q.candidate_id = c.id"""),
+        from cur_candidates c
+        left join (select * from cur_verification_queue
+                   qualify row_number() over (partition by candidate_id order by created_at desc, id desc) = 1) q
+          on q.candidate_id = c.id"""),
     Model("fact_verification", ("queue_id",), """
         select q.id as queue_id, q.candidate_id, c.source_id, c.kind, q.reason_codes, q.urgent, q.decision,
                q.decided_by_pid as staff_pid, q.created_at, q.decided_at,
@@ -168,18 +184,18 @@ MODELS: list[Model] = [
         from cur_verification_queue q left join cur_candidates c on c.id = q.candidate_id
         where q.state = 'decided'"""),
     Model("fact_interaction", ("event_row_id", "occurred_at"), f"""
-        select e.id as event_row_id, e.user_pid, e.session_id, e.name as event_name, e.occurred_at,
+        select e.id as event_row_id, e.user_pid, e.session_id, e.name as event_name, e.sent_by, e.occurred_at,
                {local_date('e.occurred_at', 'e.city_id')} as date,
                hour(timezone({LOCAL.format(city='e.city_id')}, e.occurred_at)) as local_hour,
                e.platform, e.app_version, e.city_id, e.area_id, e.screen, e.place_id, e.event_id, e.plan_id,
                e.properties
         from (select * from raw_events_raw qualify row_number() over (partition by id, occurred_at order by _changed_at) = 1) e
-        where e.occurred_at >= {{now}} - interval 731 day"""),
+        where {local_date('e.occurred_at', 'e.city_id')} >= {{cutoff_day}}"""),
     Model("agg_interaction_daily", ("date", "city_id", "event_name", "platform"), """
         with fresh as (
           select date, city_id, event_name, platform, count(*) as events, count(distinct user_pid) as users
           from fact_interaction group by all),
-        kept as (select * from agg_interaction_daily_kept where date not in (select distinct date from fresh))
+        kept as (select * from agg_interaction_daily_kept where date < {cutoff_day})
         select * from fresh union all select * from kept"""),
     Model("fact_ask", ("run_id",), """
         with ev as (
@@ -191,9 +207,9 @@ MODELS: list[Model] = [
                  any_value(area_id) as area_id
           from fact_interaction where event_name like 'ask\\_%' escape '\\' and properties->>'run_id' is not null
           group by 1)
-        select r.id as run_id, r.user_pid, r.started_at, cast(r.started_at as date) as date, r.level_used,
-               r.intent_topic, r.intent_kind, r.intent_categories, r.intent_when, r.intent_part_of_day,
-               r.intent_budget_band, r.intent_party_band, r.intent_has_diet_filter, r.intent_language,
+        select r.id as run_id, r.user_pid, r.started_at, cast(timezone('Africa/Nairobi', r.started_at) as date) as date,
+               r.level_used, r.intent_topic, r.intent_kind, r.intent_categories, r.intent_when, r.intent_part_of_day,
+               r.intent_party_band, r.intent_language,
                ev.area_id, coalesce(ev.mode, 'text') as mode, coalesce(ev.shown, 0) as results_shown,
                coalesce(ev.tapped, false) as tapped, coalesce(ev.shown, 0) > 0 as answered,
                coalesce(ev.no_result, false) as no_result, coalesce(ev.clarified, r.intent_clarified, false) as clarified,
@@ -202,7 +218,8 @@ MODELS: list[Model] = [
         where r.agent = 'finder'"""),
     Model("fact_plan", ("plan_id",), """
         with m as (select plan_id, count(*) as members, count(*) filter (where state = 'in') as members_in,
-                          count(*) filter (where answered_at is not null) as answered
+                          count(*) filter (where answered_at is not null) as answered,
+                          count(*) filter (where state = 'in' and answered_at is not null) as answered_in
                    from cur_plan_members group by 1),
         p as (select plan_id, count(*) as pitches, count(*) filter (where by_tilly) as tilly_pitches
               from cur_pitches group by 1),
@@ -216,9 +233,12 @@ MODELS: list[Model] = [
         b as (select plan_id, bool_or(state in ('confirmed', 'completed')) as booked, count(*) as attempts
               from cur_bookings group by 1)
         select pl.id as plan_id, pl.crew_id, pl.organiser_pid, pl.kind, coalesce(pl.occasion, 'none') as occasion,
-               pl.city_id, pl.area_id, pl.plan_date, pl.created_at, cast(pl.created_at as date) as created_on, pl.status,
+               pl.city_id, pl.area_id, pl.plan_date, pl.created_at,
+               cast(timezone(coalesce((select time_zone from cur_cities c where c.id = pl.city_id), 'Africa/Nairobi'),
+                             pl.created_at) as date) as created_on, pl.status,
                coalesce(m.members, 0) as members, coalesce(m.members_in, 0) as members_in,
-               coalesce(m.answered, 0) as answered, coalesce(v.voters, 0) as voters, coalesce(p.pitches, 0) as pitches,
+               coalesce(m.answered, 0) as answered, coalesce(m.answered_in, 0) as answered_in,
+               coalesce(v.voters, 0) as voters, coalesce(p.pitches, 0) as pitches,
                coalesce(p.tilly_pitches, 0) as tilly_pitches, r.created_at as locked_at,
                date_diff('minute', pl.created_at, r.created_at) as minutes_to_lock, r.locked_how, r.winning_pitch_id,
                wp.by_tilly as tilly_pick_won, coalesce(pw.passes, 0) > 0 as pass_on_winner,
@@ -252,7 +272,8 @@ MODELS: list[Model] = [
                    as first_reply_at
           from sent s)
         select b.id as booking_id, b.plan_id, b.place_id, b.attempt, b.route, b.state as outcome, b.party_size,
-               b.created_at as requested_at, cast(b.created_at as date) as date, s.sent_at, r.first_reply_at,
+               b.created_at as requested_at, cast(timezone('Africa/Nairobi', b.created_at) as date) as date, s.sent_at,
+               r.first_reply_at,
                date_diff('minute', s.sent_at, r.first_reply_at) as minutes_to_reply,
                b.state in ('confirmed', 'completed', 'no_show') as confirmed,
                b.state in ('declined', 'cancelled_by_venue') as declined, b.state = 'no_reply' as no_reply,
@@ -271,22 +292,23 @@ MODELS: list[Model] = [
         select t.id as take_id, t.place_id, t.event_id, t.author_pid, t.plan_id, t.overall, t.criteria,
                t.verification_level, t.language, t.text_length > 0 as has_text, t.text_length,
                coalesce(len(t.tags), 0) as tag_count, t.is_safety_report, t.former_user, t.created_at,
-               cast(t.created_at as date) as date, coalesce(r.reactions, 0) as reactions, coalesce(r.helpful, 0) as helpful
+               cast(timezone('Africa/Nairobi', t.created_at) as date) as date, coalesce(r.reactions, 0) as reactions, coalesce(r.helpful, 0) as helpful
         from cur_takes t left join r on r.take_id = t.id
         where t.deleted_at is null and t.status <> 'removed'"""),
     Model("fact_notification", ("notification_id",), """
         select id as notification_id, user_pid, type, channel, state, suppression_reason, state = 'opened' as opened,
-               cost_minor, created_at, cast(created_at as date) as date
+               cost_minor, created_at, cast(timezone('Africa/Nairobi', created_at) as date) as date
         from cur_notifications where created_at >= {now} - interval 731 day"""),
     Model("fact_agent_run", ("run_id",), """
         select id as run_id, agent, user_pid, plan_id, trigger, level_used, model_tiers, tokens_in, tokens_out, tool_calls,
-               cost_micro_usd, latency_ms, outcome, prompt_version, started_at, cast(started_at as date) as date
+               cost_micro_usd, latency_ms, outcome, prompt_version, started_at,
+               cast(timezone('Africa/Nairobi', started_at) as date) as date
         from cur_agent_runs"""),
     Model("fact_cost_daily", ("day", "service"), """
         select day, service, spend_micro_usd, cap_micro_usd, breaker_state from cur_budget_days"""),
     Model("agg_demand_weekly", ("area_id", "category", "week"), """
         with a1 as (select area_id, unnest(coalesce(intent_categories, ['unknown'])) as category,
-                           cast(date_trunc('week', started_at) as date) as week, no_result, user_pid
+                           cast(date_trunc('week', timezone('Africa/Nairobi', started_at)) as date) as week, no_result, user_pid
                     from fact_ask where area_id is not null),
         asks as (
           select area_id, category, week, count(*) filter (where no_result) as unanswered,
@@ -337,7 +359,7 @@ MODELS: list[Model] = [
                round(sum(checked_30d + events_checked_48h) / nullif(sum(live_places + live_events_14d), 0), 4), {now}
         from by_area group by city_id""", publish=True),
     Model("mart_cost_daily", ("day", "service"), """
-        with asks as (select date, count(*) as asks from fact_ask group by 1)
+        with asks as (select date, count(*) as asks from fact_ask group by 1)  -- local days, as budget_days
         select c.day, c.service, c.spend_micro_usd, c.cap_micro_usd,
                round(c.spend_micro_usd / nullif(c.cap_micro_usd, 0), 4) as share_of_cap, c.breaker_state,
                a.asks,
@@ -350,7 +372,11 @@ MODELS: list[Model] = [
     # (10 decisions' worth) so a few items cannot swing it. An edited publish counts half right.
     Model("mart_source_reliability", ("source_id", "week"), """
         with d as (
-          select source_id, count(*) filter (where decision <> 'held') as decisions,
+          -- Only finished decisions: published by itself, rejected, or decided in the queue (publish, edit, reject).
+          -- Items still waiting, merges and holds say nothing about whether the source was right.
+          select source_id,
+                 count(*) filter (where decision = 'auto_published' or queue_decision in ('publish', 'edit_publish')
+                                  or decision = 'rejected' or queue_decision = 'reject') as decisions,
                  count(*) filter (where decision = 'auto_published' or queue_decision in ('publish', 'edit_publish')) as approved,
                  count(*) filter (where decision = 'rejected' or queue_decision = 'reject') as rejected,
                  count(*) filter (where decision = 'auto_published') as auto_published,
@@ -359,7 +385,7 @@ MODELS: list[Model] = [
         s as (select source_id, count(*) as spot_checks, count(*) filter (where correct) as spot_correct
               from cur_spot_checks where sampled_at >= {now} - interval 84 day group by 1),
         cur as (select source_id, reliability from dim_source where is_current)
-        select cur.source_id, cast(date_trunc('week', {now}) as date) as week, coalesce(d.decisions, 0) as decisions,
+        select cur.source_id, cast(date_trunc('week', timezone('Africa/Nairobi', {now})) as date) as week, coalesce(d.decisions, 0) as decisions,
                coalesce(d.approved, 0) as approved, coalesce(d.rejected, 0) as rejected,
                coalesce(d.auto_published, 0) as auto_published, coalesce(s.spot_checks, 0) as spot_checks,
                coalesce(s.spot_correct, 0) as spot_checks_correct, coalesce(d.corrections, 0) as corrections,
@@ -377,42 +403,46 @@ MODELS: list[Model] = [
                round(count(*) filter (where confirmed) / count(*), 4) as confirm_rate,
                max(requested_at) as last_request_at, {now} as built_at
         from fact_booking where route in ('whatsapp', 'partner') group by 1""", publish=True),
-    Model("mart_place_momentum", ("place_id", "week"), """
-        with weeks as (select cast(date_trunc('week', {now}) as date) - interval (7 * i) day as week from range(0, 8) t(i)),
-        sig as (
-          select place_id, cast(date_trunc('week', occurred_at) as date) as week,
-                 count(*) filter (where event_name in ('place_viewed', 'card_tapped')) as views,
-                 count(*) filter (where event_name = 'place_saved') as saves
-          from fact_interaction where place_id is not null group by all),
-        p as (select place_id, cast(date_trunc('week', created_at) as date) as week, count(*) as pitches
+    # Each place with any activity in the last 12 weeks (or new in them), on a full grid of weeks with zeros, so
+    # "the last 4 weeks" means calendar weeks. Momentum = this week's score over the 4 weeks before, plus one.
+    Model("mart_place_momentum", ("place_id", "week"), f"""
+        with weeks as (select {wk_now} - interval (7 * i) day as week from range(0, 12) t(i)),
+        sig as (select place_id, {local_week('occurred_at')} as week,
+                       count(*) filter (where event_name in ('place_viewed', 'card_tapped')) as views,
+                       count(*) filter (where event_name = 'place_saved') as saves
+                from fact_interaction where place_id is not null group by all),
+        p as (select place_id, {local_week('created_at')} as week, count(*) as pitches
               from cur_pitches where place_id is not null group by all),
-        w as (select wp.place_id, cast(date_trunc('week', f.locked_at) as date) as week, count(*) as wins
+        w as (select wp.place_id, {local_week('f.locked_at')} as week, count(*) as plan_wins
               from fact_plan f join cur_pitches wp on wp.id = f.winning_pitch_id
               where wp.place_id is not null group by all),
-        vi as (select place_id, cast(date_trunc('week', visit_date) as date) as week, count(*) as visits
+        vi as (select place_id, {local_week('visit_date')} as week, count(*) as visits
                from cur_visits where place_id is not null group by all),
-        tk as (select place_id, cast(date_trunc('week', created_at) as date) as week, count(*) as takes
+        tk as (select place_id, {local_week('created_at')} as week, count(*) as takes
                from fact_take where place_id is not null group by all),
-        allp as (select place_id, week from sig union select place_id, week from p union select place_id, week from w
-                 union select place_id, week from vi union select place_id, week from tk
-                 union select dp.place_id, weeks.week from dim_place dp, weeks
-                       where dp.is_current and dp.first_seen >= weeks.week and dp.first_seen < weeks.week + interval 7 day),
-        grid as (
-          select a.place_id, a.week, coalesce(sum(sig.views), 0) as views, coalesce(sum(sig.saves), 0) as saves,
-                 coalesce(any_value(p.pitches), 0) as pitches, coalesce(any_value(w.wins), 0) as plan_wins,
-                 coalesce(any_value(vi.visits), 0) as visits, coalesce(any_value(tk.takes), 0) as takes
-          from allp a
-          left join sig on sig.place_id = a.place_id and sig.week = a.week
-          left join p on p.place_id = a.place_id and p.week = a.week
-          left join w on w.place_id = a.place_id and w.week = a.week
-          left join vi on vi.place_id = a.place_id and vi.week = a.week
-          left join tk on tk.place_id = a.place_id and tk.week = a.week
-          where a.week in (select week from weeks) group by all),
-        scored as (select *, views + 3 * saves + 4 * pitches + 6 * plan_wins + 5 * visits + 4 * takes as score from grid)
-        select s.place_id, s.week, dp.city_id, dp.area_id, dp.category, s.views, s.saves, s.pitches, s.plan_wins, s.visits,
-               s.takes,
-               round(s.score / (coalesce(avg(s.score) over (partition by s.place_id order by s.week
-                                 rows between 4 preceding and 1 preceding), 0) + 1), 4) as momentum,
-               dp.first_seen >= s.week and dp.first_seen < s.week + interval 7 day as new_this_week, {now} as built_at
-        from scored s left join dim_place dp on dp.place_id = s.place_id and dp.is_current""", publish=True),
+        active as (select place_id from sig union select place_id from p union select place_id from w
+                   union select place_id from vi union select place_id from tk
+                   union select place_id from dim_place where is_current
+                         and first_seen >= (select min(week) from weeks)),
+        grid as (select a.place_id, wk.week from active a cross join weeks wk),
+        scored as (
+          select g.place_id, g.week, coalesce(sig.views, 0) as views, coalesce(sig.saves, 0) as saves,
+                 coalesce(p.pitches, 0) as pitches, coalesce(w.plan_wins, 0) as plan_wins,
+                 coalesce(vi.visits, 0) as visits, coalesce(tk.takes, 0) as takes
+          from grid g
+          left join sig on sig.place_id = g.place_id and sig.week = g.week
+          left join p on p.place_id = g.place_id and p.week = g.week
+          left join w on w.place_id = g.place_id and w.week = g.week
+          left join vi on vi.place_id = g.place_id and vi.week = g.week
+          left join tk on tk.place_id = g.place_id and tk.week = g.week),
+        m as (select *, views + 3 * saves + 4 * pitches + 6 * plan_wins + 5 * visits + 4 * takes as score,
+                     avg(views + 3 * saves + 4 * pitches + 6 * plan_wins + 5 * visits + 4 * takes)
+                       over (partition by place_id order by week rows between 4 preceding and 1 preceding) as base
+              from scored)
+        select m.place_id, m.week, dp.city_id, dp.area_id, dp.category, m.views, m.saves, m.pitches, m.plan_wins,
+               m.visits, m.takes, round(m.score / (coalesce(m.base, 0) + 1), 4) as momentum,
+               dp.first_seen >= m.week and dp.first_seen < m.week + interval 7 day as new_this_week, {{now}} as built_at
+        from m left join dim_place dp on dp.place_id = m.place_id and dp.is_current
+        where m.week >= {wk_now} - interval 49 day
+          and (m.score > 0 or (dp.first_seen >= m.week and dp.first_seen < m.week + interval 7 day))""", publish=True),
 ]

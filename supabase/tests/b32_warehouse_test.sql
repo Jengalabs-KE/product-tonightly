@@ -8,11 +8,12 @@ create or replace function pg_temp.ev(name text, props jsonb, extra jsonb defaul
                             'occurred_at', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
                             'properties', props) || extra
 $$;
-create or replace function pg_temp.track(who uuid, events jsonb) returns jsonb language plpgsql as $$
+create or replace function pg_temp.track(who uuid, events jsonb, sender text default 'server') returns jsonb
+language plpgsql as $$
 declare r jsonb;
 begin
   perform pg_temp.service();
-  r := private.track_events(who, events);
+  r := private.track_events(who, events, sender);
   execute 'reset role';
   return r;
 end $$;
@@ -49,6 +50,9 @@ from (values
   (pg_temp.ev('card_tapped', '{"position": 254712345678}'), 'bad_property'),
   (pg_temp.ev('card_tapped', '{"position": {"lat": -1.29}}'), 'bad_property'),
   (pg_temp.ev('plan_created', '{"occasion": "Amani''s birthday"}'), 'bad_property'),
+  (pg_temp.ev('plan_created', '{"occasion": "wanjiru_kamau_birthday"}'), 'bad_property'),
+  (pg_temp.ev('map_opened', '{}', '{"screen": "profile/9b2e4c1a-7d3f-4e2b-a1c9-5f8e7d6c4b3a"}'), 'bad_field'),
+  (pg_temp.ev('map_opened', '{}', '{"screen": "u/wanjiru.kamau"}'), 'bad_field'),
   (pg_temp.ev('map_opened', '{}', '{"lat": -1.2921}'), 'bad_shape'),
   (pg_temp.ev('map_opened', '{}', '{"area_id": "Westlands"}'), 'bad_field'),
   (pg_temp.ev('map_opened', '{}', '{"screen": "plan/0712345678"}'), 'bad_field'),
@@ -60,6 +64,16 @@ from (values
   (pg_temp.ev('map_opened', '[]'), 'bad_shape')
 ) t(e, why);
 
+select is(pg_temp.track(null, jsonb_build_array(pg_temp.ev('plan_locked', '{"how": "deadline"}')), 'client') -> 'reasons',
+          '{"server_only": 1}'::jsonb, 'a phone cannot send an event only the server knows (a Plan locked)');
+select is(pg_temp.track(null, jsonb_build_array(pg_temp.ev('plan_locked', '{"how": "deadline"}')), 'server') ->> 'accepted',
+          '1', '...the API and worker can');
+select is(pg_temp.track(null, jsonb_build_array(pg_temp.ev('map_opened', '{}', '{"screen": "plan/vote"}')), 'client') ->> 'accepted',
+          '1', 'a screen from the list is fine');
+select is((select count(*)::int from public.events_raw where name = 'map_opened' and place_id is not null), 0, 'setup');
+select is(pg_temp.track(null, jsonb_build_array(pg_temp.ev('map_opened', '{}',
+            jsonb_build_object('place_id', pg_temp.uid('alice'))))) ->> 'accepted', '1', 'an ID that is no place...');
+select is((select count(*)::int from public.events_raw where place_id = pg_temp.uid('alice')), 0, '...is not stored as one');
 select throws_ok($$ select pg_temp.track(null, (select jsonb_agg(pg_temp.ev('map_opened', '{}')) from generate_series(1, 51))) $$,
                  '22023', null, 'a batch of more than 50 is refused whole');
 select throws_ok($$ select pg_temp.track(null, '{}') $$, '22023', null, 'a batch must be an array');
@@ -69,9 +83,9 @@ select is(pg_temp.track(null, jsonb_build_array(pg_temp.ev('map_opened', '{}',
             '{"area_id": "00000000-0000-4000-8000-0000000000ff"}'))) ->> 'accepted', '1',
           'an unknown area is dropped from the event, not the event');
 
-select ok(has_function_privilege('service_role', 'private.track_events(uuid, jsonb)', 'EXECUTE')
-          and not has_function_privilege('authenticated', 'private.track_events(uuid, jsonb)', 'EXECUTE')
-          and not has_function_privilege('anon', 'private.track_events(uuid, jsonb)', 'EXECUTE'),
+select ok(has_function_privilege('service_role', 'private.track_events(uuid, jsonb, text)', 'EXECUTE')
+          and not has_function_privilege('authenticated', 'private.track_events(uuid, jsonb, text)', 'EXECUTE')
+          and not has_function_privilege('anon', 'private.track_events(uuid, jsonb, text)', 'EXECUTE'),
           'only the service key may call track_events');
 
 -- The table refuses what the function refuses, even for a direct insert.
@@ -82,7 +96,9 @@ select throws_ok($$ insert into public.events_raw (name, occurred_at, properties
 select lives_ok($$ insert into public.events_raw (name, occurred_at) values ('test.marker', now()) $$,
                 'a name off the plan with no properties is allowed (database tests and job markers)');
 select throws_ok($$ insert into public.events_raw (name, occurred_at, screen) values ('map_opened', now(), 'Plan For Amani') $$,
-                 '23514', null, 'the screen must be a route name');
+                 '23514', null, 'the screen must be one of the tracked screens');
+select throws_ok(format($$ insert into public.events_raw (name, occurred_at, pseudo_user_id) values ('map_opened', now(), %L) $$,
+                        pg_temp.uid('bob')), '23514', null, 'an account ID cannot be stored as the person');
 
 -- 2. Account deletion clears raw events at once ----------------------------------------------------------
 select is((select count(*)::int from public.events_raw e join pseudo.pseudonym_keys k on k.pseudo_id = e.pseudo_user_id
@@ -91,6 +107,18 @@ insert into public.warehouse_tombstones (kind, target_id, reason)
 select 'user', k.pseudo_id, 'test' from pseudo.pseudonym_keys k where k.user_id = pg_temp.uid('alice');
 select is((select count(*)::int from public.events_raw e join pseudo.pseudonym_keys k on k.pseudo_id = e.pseudo_user_id
            where k.user_id = pg_temp.uid('alice')), 0, 'a user tombstone deletes that pseudonymous ID''s raw events');
+
+delete from pseudo.pseudonym_keys where user_id = pg_temp.uid('alice');
+select is((select count(*)::int from public.warehouse_tombstones where kind = 'user' and reason = 'test'), 1,
+          'deleting a key that already has a tombstone adds none');
+select private.pseudonym_of(pg_temp.uid('bob'));
+select is(pg_temp.track(pg_temp.uid('bob'), jsonb_build_array(pg_temp.ev('map_opened', '{}'))) ->> 'accepted', '1', 'bob tracked');
+delete from pseudo.pseudonym_keys where user_id = pg_temp.uid('bob');  -- as the Auth admin API or Studio would, by cascade
+select is((select count(*)::int from public.warehouse_tombstones where kind = 'user' and reason = 'pseudonym_key_deleted'), 1,
+          'an account deleted any other way still sends the warehouse a tombstone');
+select is((select count(*)::int from public.events_raw e where e.pseudo_user_id is not null
+           and not exists (select 1 from pseudo.pseudonym_keys k where k.pseudo_id = e.pseudo_user_id)), 0,
+          '...and its raw events go at once');
 
 -- 3. The export window -----------------------------------------------------------------------------------
 select ok(not has_schema_privilege('anon', 'wh_export', 'USAGE') and not has_schema_privilege('authenticated', 'wh_export', 'USAGE')
@@ -121,7 +149,7 @@ select is((select array_agg(table_name || '.' || column_name order by 1) from in
                                'phone_hash|contact_hash|key|fields|evidence|parsed_intent|example_intents|payload|'
                                'details|score_parts|reasons)$'
              and (table_name, column_name) not in (('cities', 'name'), ('areas', 'name'), ('categories', 'name'),
-                                                   ('events_raw', 'name'), ('visits', 'evidence'))),
+                                                   ('events_raw', 'name'), ('tracking_plan', 'name'), ('visits', 'evidence'))),
           null, 'no export column holds a name, contact, text, point, account ID or sensitive field');
 select is((select array_agg(udt_name || ' ' || table_name || '.' || column_name) from information_schema.columns
            where table_schema = 'wh_export' and udt_name in ('bytea', 'geography', 'geometry', 'tsvector', 'vector')),
@@ -183,22 +211,25 @@ select is(pg_temp.try('fran', 'delete from public.mart_cost_daily'), '42501', 'n
 -- 5. Weekly reliability -------------------------------------------------------------------------------
 insert into public.sources (id, key, type, name, licence_class, reliability)
 values ('00000000-0000-4000-8000-0000000b32a1', 'test_b32_source', 'site', 'Test source', 'public_page', 0.8);
-select is(wh_export.apply_source_reliability('2026-11-30', '[{"source_id": "00000000-0000-4000-8000-0000000b32a1",
-          "proposed_reliability": 0.2, "sample_size": 50}]'), 1, 'a source with enough decisions is updated');
+select is(jsonb_array_length(wh_export.apply_source_reliability('[{"source_id": "00000000-0000-4000-8000-0000000b32a1",
+          "proposed_reliability": 0.2, "sample_size": 50}]')), 1, 'a source with enough decisions is updated');
 select is((select round(reliability::numeric, 2) from public.sources where id = '00000000-0000-4000-8000-0000000b32a1'), 0.65,
-          '...by at most 0.15 a week');
-select is(wh_export.apply_source_reliability('2026-11-30', '[{"source_id": "00000000-0000-4000-8000-0000000b32a1",
-          "proposed_reliability": 0.2, "sample_size": 50}]'), 0, '...once a week, however often the job runs');
-select is(wh_export.apply_source_reliability('2026-12-07', '[{"source_id": "00000000-0000-4000-8000-0000000b32a1",
-          "proposed_reliability": 0.2, "sample_size": 5}]'), 0, 'too few decisions: no change');
-select is(wh_export.apply_source_reliability('2026-12-07', '[{"source_id": "00000000-0000-4000-8000-0000000b32a1",
-          "proposed_reliability": 0.0, "sample_size": 500}]'), 1, 'the next week it moves again');
-select is((select round(reliability::numeric, 2) from public.sources where id = '00000000-0000-4000-8000-0000000b32a1'), 0.50,
-          '...still at most 0.15');
+          '...by at most 0.15');
+select is(jsonb_array_length(wh_export.apply_source_reliability('[{"source_id": "00000000-0000-4000-8000-0000000b32a1",
+          "proposed_reliability": 0.2, "sample_size": 50}]')), 0, '...and not again within 6 days, whatever the caller says');
 select is((select count(*)::int from public.audit_log where action = 'source_reliability_updated'
-           and target_id = '00000000-0000-4000-8000-0000000b32a1'), 2, 'each change is in the audit log');
-select is((select count(*)::int from public.sources_history where row_id = '00000000-0000-4000-8000-0000000b32a1'), 2,
+           and target_id = '00000000-0000-4000-8000-0000000b32a1'), 1, 'the change is in the audit log');
+select is((select count(*)::int from public.sources_history where row_id = '00000000-0000-4000-8000-0000000b32a1'), 1,
           '...and in the source''s history');
+insert into public.sources (id, key, type, name, url_or_handle, licence_class, reliability)
+values ('00000000-0000-4000-8000-0000000b32a2', 'test_b32_source_2', 'site', 'Test source 2', 'b32-2.example.test', 'public_page', 0.6);
+select is(jsonb_array_length(wh_export.apply_source_reliability('[{"source_id": "00000000-0000-4000-8000-0000000b32a2",
+          "proposed_reliability": 0.9, "sample_size": 19}]', 1)), 0,
+          'fewer than 20 decisions: no change, even if the caller asks for less');
+select is(jsonb_array_length(wh_export.apply_source_reliability('[{"source_id": "00000000-0000-4000-8000-0000000b32a2",
+          "proposed_reliability": 1.0, "sample_size": 500}]')), 1, 'another source moves');
+select is((select round(reliability::numeric, 2) from public.sources where id = '00000000-0000-4000-8000-0000000b32a2'), 0.75,
+          '...up by at most 0.15');
 
 -- 6. Tombstones --------------------------------------------------------------------------------------------
 select ok((select count(*) from wh_export.pending_tombstones()) >= 1, 'pending tombstones are listed');

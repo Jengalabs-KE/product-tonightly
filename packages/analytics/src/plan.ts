@@ -7,12 +7,12 @@
  * drift apart, and the database refuses any event or property that is not listed here.
  *
  * Privacy by shape: a property value can only be a yes/no, a whole number, an ID, or a word from
- * a fixed list. There is no free-text property, so a name, phone number, email address, message
+ * a fixed list, and the screen is one of a fixed list of route names. There is no free-text property, so a name, phone number, email address, message
  * or exact coordinate has nowhere to go. Location is the area ID on the event, never a point.
  */
 
 /** Property kinds. A string array means "one of these words". */
-export type PropKind = "bool" | "int" | "uuid" | "slug" | readonly string[];
+export type PropKind = "bool" | "int" | "uuid" | readonly string[];
 
 export interface EventSpec {
   /** The tracking-plan area in docs/product/18. */
@@ -46,6 +46,33 @@ const SIGNUP_METHODS = ["phone", "google", "apple", "guest_link"] as const;
 const SHARE_WHAT = ["plan", "place", "event", "take", "list", "party"] as const;
 const INVITE_CHANNELS = ["whatsapp", "link", "sms", "in_app", "keycode"] as const;
 const OUTBOUND = ["ticket", "venue_site", "menu", "directions", "ride", "phone_call"] as const;
+
+/** The occasions on the New plan screen (docs/product/04, step 3), as slugs. */
+export const OCCASIONS = ["breakfast", "brunch", "lunch", "dinner", "munchies", "drinks", "coffee", "night_out", "event",
+  "party", "date", "birthday", "team_outing"] as const;
+
+/**
+ * Every screen an event may name (docs/product/11), as route names. A screen is never a path with an ID
+ * or a word typed by someone in it; a new screen needs a new migration (print the plan with `plan:sql`).
+ */
+export const SCREENS = [
+  // Consumer app and web
+  "first_open", "sign_in", "onboarding/persona", "onboarding/allergies", "onboarding/diet", "onboarding/taste",
+  "permissions", "tonight", "ask", "explore", "search", "filters", "map", "feed", "right_now", "place", "place/menu",
+  "place/reviews", "event", "chat", "plan/new", "plan/invite", "plan", "plan/availability", "plan/private_needs",
+  "plan/suggest", "plan/vote", "plan/swipe", "plan/deciding", "plan/decided", "plan/booking", "plan/replan",
+  "plan/night", "plan/bill_split", "home_safe", "take/new", "party/new", "party", "party/invite", "profile", "saves",
+  "crews", "activity", "settings", "privacy", "submit", "report",
+  // Web guest
+  "guest/invite", "guest/code", "guest/plan", "guest/get_app",
+  // Light venue page
+  "venue/claim", "venue/verify", "venue/terms", "venue/listing", "venue/menu", "venue/bookings", "venue/reviews",
+  "venue/takedown",
+  // WhatsApp (the Tonightly number)
+  "whatsapp",
+] as const;
+
+export type Screen = (typeof SCREENS)[number];
 
 // The plan ---------------------------------------------------------------------------------------
 
@@ -95,7 +122,7 @@ export const TRACKING_PLAN = {
 
   // Group
   plan_created: { area: "group", from: "server",
-    props: { kind: ["plan", "party"], occasion: "slug", from: ["crew", "blank", "place", "event", "tilly", "thursday"] } },
+    props: { kind: ["plan", "party"], occasion: OCCASIONS, from: ["crew", "blank", "place", "event", "tilly", "thursday"] } },
   invite_sent: { area: "group", from: "client", props: { channel: INVITE_CHANNELS, count: "int" } },
   invite_opened: { area: "group", from: "client", props: { channel: INVITE_CHANNELS } },
   web_guest_joined: { area: "group", from: "server", props: {} },
@@ -174,7 +201,6 @@ export const EVENT_NAMES = Object.keys(TRACKING_PLAN).sort() as EventName[];
 type ValueOf<K> = K extends "bool" ? boolean
   : K extends "int" ? number
   : K extends "uuid" ? string
-  : K extends "slug" ? string
   : K extends readonly (infer W)[] ? W
   : never;
 

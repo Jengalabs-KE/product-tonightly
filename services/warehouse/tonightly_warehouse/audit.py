@@ -30,9 +30,13 @@ def copy_and_verify(cfg: Config, lake: Lake, con: duckdb.DuckDBPyConnection, run
         dest = lake.path("audit", "anchors", f"{run_id}.parquet")
         con.execute(f"copy anchors to {sql_str(str(dest))} (format parquet)")
 
-    every = con.execute(f"select distinct chain, last_seq, last_hash, taken_at from "
-                        f"read_parquet({sql_str(str(lake.root / 'audit' / 'checkpoints' / '*.parquet'))}) "
-                        f"where last_seq > 0").fetchall()  # an empty chain has nothing to prove
+    # A rewrite of any row at or before an earlier copy's head changes that head's hash, so the newest earlier
+    # copy of each chain is enough; checking every copy every night would grow without end.
+    every = con.execute(f"""select chain, last_seq, last_hash, taken_at from
+                            read_parquet({sql_str(str(lake.root / 'audit' / 'checkpoints' / '*.parquet'))})
+                            where last_seq > 0 and taken_at < (select coalesce(min(taken_at), 'infinity') from heads)
+                            qualify row_number() over (partition by chain order by last_seq desc, taken_at desc) = 1"""
+                        ).fetchall()  # an empty chain has nothing to prove
     broken = []
     with pg(cfg) as conn:
         for table, seq, h, taken in every:
@@ -40,4 +44,13 @@ def copy_and_verify(cfg: Config, lake: Lake, con: duckdb.DuckDBPyConnection, run
             if not ok:
                 broken.append({"chain": table, "seq": seq, "copied_at": str(taken)})
         conn.commit()
+    # An anchor, once written, never changes: compare every copy of each one.
+    changed_anchors = 0
+    anchors_glob = sql_str(str(lake.root / "audit" / "anchors" / "*.parquet"))
+    if any((lake.root / "audit" / "anchors").glob("*.parquet")):
+        changed_anchors = con.execute(f"""select count(*) from (
+            select id from read_parquet({anchors_glob}, union_by_name = true)
+            group by id having count(distinct (chain, last_seq, last_hash, rows_removed)) > 1)""").fetchone()[0]
+        if changed_anchors:
+            broken.append({"chain": "audit_anchors", "changed_anchors": changed_anchors})
     return {"heads_copied": len(heads), "copies_checked": len(every), "broken": broken}

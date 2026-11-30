@@ -300,15 +300,19 @@ class Activity:
                 recent.setdefault(u, []).append(e)
             else:
                 old.append((u, e))
+        sender = dict(self.q("select key, value ->> 'from' from jsonb_each(private.tracking_plan())"))
         with self.conn.cursor() as cur:
-            for u, evs in recent.items():
-                for i in range(0, len(evs), 50):
-                    cur.execute("select private.track_events(%s, %s::jsonb)", (u, json.dumps(evs[i:i + 50])))
-                    res = cur.fetchone()[0]
-                    if res["rejected"]:
-                        raise RuntimeError(f"fixture events refused: {res}")
-                    self.counts["events_raw (through track_events)"] = (
-                        self.counts.get("events_raw (through track_events)", 0) + res["accepted"])
+            for u, all_evs in recent.items():
+                # As the API would: a phone's batch as 'client', what the API and worker did as 'server'.
+                for who in ("client", "server"):
+                    evs = [e for e in all_evs if sender[e["name"]] == who]
+                    for i in range(0, len(evs), 50):
+                        cur.execute("select private.track_events(%s, %s::jsonb, %s)", (u, json.dumps(evs[i:i + 50]), who))
+                        res = cur.fetchone()[0]
+                        if res["rejected"]:
+                            raise RuntimeError(f"fixture events refused: {res}")
+                        self.counts["events_raw (through track_events)"] = (
+                            self.counts.get("events_raw (through track_events)", 0) + res["accepted"])
             cur.execute("select private.ensure_events_raw_partitions(1)")
             cur.executemany("""
               insert into public.events_raw (id, pseudo_user_id, session_id, name, occurred_at, platform, city_id, area_id,

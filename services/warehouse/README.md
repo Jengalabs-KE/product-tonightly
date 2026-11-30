@@ -32,17 +32,20 @@ One full run on the fixture world takes about 5 seconds; the whole test script a
 
 | Step | What happens | Fails the run when |
 | --- | --- | --- |
-| 1. Audit copy | Copies the head (row number and hash) of each audit chain and the 7-year anchors into the lake, keeps every copy, and asks the database whether each copied head is still in its chain. | A chain was rewritten after a copy (only the database owner could do that). |
-| 2. Export | Reads every view in `wh_export` changed since the last run, minus a one-hour overlap, into `landing/<table>/<run>.parquet`. | |
+| 1. Audit copy | Copies the head (row number and hash) of each audit chain and the 7-year anchors into the lake, keeps every copy, and asks the database whether the newest earlier copy of each chain is still in it (a rewrite of any older row changes that head too). Compares every copy of each anchor. | A chain or an anchor was rewritten after a copy (only the database owner could do that). |
+| 2. Export | Reads every view in `wh_export` changed since the last run, minus a one-hour overlap, into `landing/<table>/<time>-export.parquet`. The saved watermark never passes the start of the oldest transaction still open (a long import stamps its rows with its start and commits later). Rows the app deleted to undo something (unsave, unfollow, leave a Plan) get a "gone" marker. | |
 | 3. Deletions | Applies new tombstones and finished purges to every landing file (below), then marks the tombstones done. | |
-| 4. Retention | Applies the warehouse's own "kept for" rules: tracked events 24 months (then daily totals only), notifications 24 months, taste snapshots 12 months, payments 7 years. | |
+| 4. Retention | Applies the warehouse's own "kept for" rules: tracked events 24 months (then daily totals, each event counted once, a day totalled once), notifications 24 months, old versions of taste profiles 12 months and of payments 7 years (the newest version of a row always stays). Merges a table's landing files into one when there are more than 30. | |
 | 5. Build | Builds 14 dimensions, 20 facts and aggregates, and 6 marts from the landing files only. | A model's SQL fails. |
-| 6. Checks | Every row the database holds is in the lake; each fact has the rows its source has; each model's grain is unique; facts point at real Plans, places and events (116 checks on the fixture world). | Any check fails. |
+| 6. Checks | Every row and version the database held when the export read the table is in the lake (rows written after that are not expected yet); rows undone in the app are gone from the current tables; each fact has the rows its source has; each model's grain is unique; facts point at real Plans, places and events. | Any check fails. |
 | 7. Privacy | Scans every file in the lake. | Anything is found. |
-| 8. Publish | Replaces the six `public.mart_*` tables in one transaction; on Mondays (or `--weekly`) updates each source's reliability. | |
+| 8. Publish | Replaces the six `public.mart_*` tables in one transaction; asks the database to update each source's reliability (it does so at most once a week per source). | |
 | 9. Scorecard | Writes `lake/scorecard/index.html`. | |
 
 Each run is logged in `lake/runs/<run>.json` and in `public.warehouse_runs` (ops and the founder can read it).
+Findings name the file, column and kind, never the value. Only one run at a time holds the lake (`state/run.lock`).
+When deletions were applied, `model/` is cleared before the database is told they are done, and the build makes it
+again from the cleaned files.
 
 ## The lake
 
@@ -63,9 +66,12 @@ The migration `supabase/migrations/20261130120000_b32_warehouse.sql` adds:
 
 - **`wh_export`**: one view per table the warehouse needs. Person IDs are swapped for pseudonymous IDs
   (`*_pid`); names, contact fields, free text, links and points are left out; a place or event keeps only
-  facts (category, area, status, price band, "has a phone" yes or no). Ask intents are reduced to fixed words
-  and bands. Sensitive tables (`user_sensitive`, `plan_private_needs`), raw Ask text, chat, messages, review
-  excerpts and approvals are not exported at all.
+  facts (category, area, status, price band, "has a phone" yes or no). A field value is a keyed fingerprint
+  (HMAC with a key only the migration owner can read, in `private.warehouse_secret`), so the warehouse sees that
+  a venue's phone changed without being able to guess it. Ask intents are reduced to fixed words and a party-size
+  band; diet and budget are left out. Taste profiles go only when personalisation is on; only shared tags and
+  numeric review criteria go. Sensitive tables (`user_sensitive`, `plan_private_needs`), raw Ask text, chat,
+  messages, review excerpts and approvals are not exported at all.
 - **`tonightly_warehouse`**: the only role that can read `wh_export`, and it can read nothing else (tests
   prove it cannot read `public`, `pseudo` or `private`). It cannot log in. Staging and production give the
   job a login that is a member of it, held only on the worker host:
@@ -90,16 +96,22 @@ nothing: the database deleted the key with the account.
 ## Tracked events
 
 Apps call `track()` from `@tonightly/analytics` (`packages/analytics`). The API passes each batch to
-`select private.track_events(<signed-in account or null>, <events>)` with the service key. The database:
+`select private.track_events(<signed-in account or null>, <events>, 'client')` with the service key; the API and
+worker record what they did with `'server'`. The database:
 
-- refuses any event not in the tracking plan, and any property the plan does not list for that event. A
-  property can only be a yes/no, a whole number up to 1,000,000, an ID, a slug, or a word from a fixed list, so
-  there is nowhere to put a name, number or message;
+- refuses any event not in the tracking plan, any property the plan does not list for that event, and any
+  screen not in the plan's list. A property can only be a yes/no, a whole number up to 1,000,000, an ID, or a
+  word from a fixed list, so there is nowhere to put a name, number or message;
+- refuses from a phone (`'client'`) the events only the server knows (a Plan locked, a payment completed);
+- drops a city, area, place, event or Plan ID that does not exist (an account ID sent by mistake goes nowhere);
 - swaps the account for its pseudonymous ID (made on first use) and keeps the area, never a point;
 - stores a retry once (same event ID and time), refuses events more than 7 days old or 1 day ahead, and
   refuses a batch of more than 50 whole.
 
-A trigger on `events_raw` applies the same property rules to a direct insert, so nothing can go around them.
+A trigger on `events_raw` applies the same property and screen rules to a direct insert, and refuses a person
+ID that is not a pseudonymous ID, so nothing can go around them. However an account is deleted (`delete_account`,
+the Auth admin API, Studio), deleting its pseudonym key writes the warehouse tombstone, and the tombstone deletes
+that person's raw events at once.
 
 ## The marts
 
@@ -112,11 +124,12 @@ A trigger on `events_raw` applies the same property rules to a direct insert, so
 | `mart_place_momentum` | Place × week (8 weeks) | Trending and "New this week": views, saves, pitches, Plan wins, visits, Takes, momentum |
 | `mart_funnel_weekly` | Week × metric (12 weeks) | The scorecard in `docs/product/13`, 43 metrics with their targets |
 
-**Source reliability, weekly.** The proposal is the share of right answers over 12 weeks (approved items and
-correct spot checks; an edited approval counts half), pulled towards the current score by ten decisions' worth.
-The database applies it only for sources with at least 20 decisions, moves at most 0.15 a week, keeps every
-score between 0.05 and 0.98, applies it once per source per week however often the job runs, and logs each
-change in the audit log and the source's history.
+**Source reliability, weekly.** The proposal is the share of right answers over 12 weeks among finished
+decisions only (published by itself, rejected, or decided in the queue; items still waiting, holds and merges say
+nothing), plus spot checks; an edited approval counts half; pulled towards the current score by ten decisions'
+worth. The database applies it only for sources with at least 20 decisions, moves at most 0.15 at a time, keeps
+every score between 0.05 and 0.98, changes a source at most once in 6 days whatever the caller says the week is
+(under a lock, so two runs cannot both pass), and logs each change in the audit log and the source's history.
 
 **Scorecard metrics not computed yet:** coverage against the curator's weekly "true list", crash-free sessions
 and app size (B35), live finds later verified (needs B28's write-back link), no-shows and false confirmations
@@ -124,8 +137,8 @@ and app size (B35), live finds later verified (needs B28's write-back link), no-
 
 ## Definitions worth knowing
 
-- **Week**: Monday to Sunday, UTC. The current week is partial.
-- **Active**: any tracked event that week.
+- **Week**: Monday to Sunday, Nairobi time. The current week is partial. Days are local to the row's city.
+- **Active**: an event the person's own app sent that week (server events such as an alert sent do not count).
 - **Activated**: two of five within 7 days of sign-up: joined or started a Plan, saved 3 places, followed 3
   people, tapped Book or Get tickets, posted a Take (docs/product/13).
 - **Night out confirmed**: a locked Plan that was booked or happened, plus a solo visit checked by a booking or

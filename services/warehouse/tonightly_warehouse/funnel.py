@@ -1,6 +1,6 @@
 """`mart_funnel_weekly`: the scorecard in docs/product/13, one row per week and metric.
 
-Weeks start on Monday (UTC). Each metric is a query that returns `week`, `numerator`, `denominator` and
+Weeks start on Monday, Nairobi time. Each metric is a query that returns `week`, `numerator`, `denominator` and
 `value` (a share is numerator / denominator; a median or a count gives `value` directly). Targets are
 copied from docs/product/13 as text, since several are ranges or "month 3" goals.
 
@@ -26,14 +26,18 @@ class Metric:
     sql: str
 
 
-WEEK = "cast(date_trunc('week', {col}) as date)"
+WEEK = "cast(date_trunc('week', timezone('Africa/Nairobi', cast({col} as timestamptz))) as date)"
 
 
 def wk(col: str) -> str:
     return WEEK.format(col=col)
 
 
-ACTIVE = "(select distinct user_pid, occurred_at from fact_interaction where user_pid is not null)"
+# Active means the person used the app: events their own app sent, not ones the server logged for them (an
+# alert sent to a dormant user is not a visit).
+ACTIVE = ("(select distinct user_pid, occurred_at from fact_interaction where user_pid is not null "
+          "and sent_by = 'client')")
+CLIENT = "fact_interaction where sent_by = 'client'"
 
 METRICS: list[Metric] = [
     # North star ------------------------------------------------------------------------------------
@@ -75,8 +79,11 @@ METRICS: list[Metric] = [
         select {wk('started_at')} as week, sum(cost_micro_usd) / 1e6 * 1000 as numerator, count(*) as denominator,
                null as value from fact_ask group by 1"""),
     Metric("finder", "click_outs_per_wau", "ratio", "1.5", f"""
-        select {wk('occurred_at')} as week, count(*) filter (where event_name = 'outbound_link_tapped') as numerator,
-               count(distinct user_pid) as denominator, null as value from fact_interaction group by 1"""),
+        select {wk('occurred_at')} as week,
+               count(*) filter (where event_name = 'ticket_link_tapped'
+                                or (event_name = 'outbound_link_tapped'
+                                    and properties->>'kind' in ('ticket', 'venue_site', 'menu'))) as numerator,
+               count(distinct user_pid) as denominator, null as value from {CLIENT} group by 1"""),
     # Activation ------------------------------------------------------------------------------------
     Metric("activation", "signups", "count", "", """
         select signup_week as week, count(*) as value, null as numerator, null as denominator
@@ -104,9 +111,12 @@ METRICS: list[Metric] = [
                                               and i.event_name = 'onboarding_completed')) as numerator,
                count(*) as denominator, null as value from u group by 1"""),
     Metric("activation", "web_guest_to_member", "share", "25% within 30 days", """
-        with g as (select user_pid, min(signup_date) as signup, bool_or(kind = 'member') as became_member
-                   from dim_user group by 1 having bool_or(kind = 'guest'))
-        select cast(date_trunc('week', signup) as date) as week, count(*) filter (where became_member) as numerator,
+        with g as (select user_pid, min(signup_date) as signup,
+                          min(valid_from) filter (where kind = 'member') as member_from
+                   from dim_user group by 1 having bool_or(kind = 'guest')
+                      and min(valid_from) filter (where kind = 'guest') <= coalesce(min(valid_from) filter (where kind = 'member'), 'infinity'))
+        select cast(date_trunc('week', signup) as date) as week,
+               count(*) filter (where member_from < signup + interval 30 day) as numerator,
                count(*) as denominator, null as value from g group by 1"""),
     # Retention -------------------------------------------------------------------------------------
     *[Metric("retention", name, "share", target, f"""
@@ -119,20 +129,20 @@ METRICS: list[Metric] = [
         from u where u.signup <= cast({{now}} as date) - interval {hi} day group by 1""")
       for name, target, lo, hi in (("week_1_retention", "35%", 7, 14), ("month_1_retention", "25%", 28, 35))],
     Metric("retention", "wau_over_mau", "share", "35%", f"""
-        with weeks as (select distinct {wk('occurred_at')} as week from fact_interaction)
-        select w.week,
-               (select count(distinct user_pid) from fact_interaction i
-                 where i.occurred_at >= w.week and i.occurred_at < w.week + interval 7 day) as numerator,
-               (select count(distinct user_pid) from fact_interaction i
-                 where i.occurred_at >= w.week - interval 21 day and i.occurred_at < w.week + interval 7 day) as denominator,
+        with a as (select user_pid, {wk('occurred_at')} as week from {ACTIVE} x),
+        weeks as (select distinct week from a)
+        select w.week, (select count(distinct user_pid) from a where a.week = w.week) as numerator,
+               (select count(distinct user_pid) from a where a.week between w.week - interval 21 day and w.week) as denominator,
                null as value from weeks w"""),
     Metric("retention", "crews_planning_2_of_4_weeks", "share", "30% of active crews", f"""
         with weeks as (select distinct {wk('created_at')} as week from fact_plan),
         cw as (select crew_id, {wk('created_at')} as week from fact_plan where crew_id is not null group by all)
+        -- Active crews: those with a Plan in any of the last 4 weeks.
         select w.week,
                (select count(*) from (select crew_id from cw where cw.week > w.week - interval 28 day and cw.week <= w.week
                                       group by 1 having count(*) >= 2)) as numerator,
-               (select count(*) from dim_crew where not deleted) as denominator, null as value
+               (select count(distinct crew_id) from cw where cw.week > w.week - interval 28 day and cw.week <= w.week)
+                 as denominator, null as value
         from weeks w"""),
     Metric("retention", "alert_open_rate", "share", "15%", f"""
         select {wk('created_at')} as week, count(*) filter (where opened) as numerator,
@@ -151,7 +161,7 @@ METRICS: list[Metric] = [
                  as denominator, null as value
         from fact_interaction where event_name in ('invite_sent', 'invite_opened') group by 1"""),
     Metric("group", "response_rate", "share", "80%", f"""
-        select {wk('created_at')} as week, sum(least(answered, members_in)) as numerator, sum(members_in) as denominator,
+        select {wk('created_at')} as week, sum(answered_in) as numerator, sum(members_in) as denominator,
                null as value from fact_plan group by 1"""),
     Metric("group", "vote_participation", "share", "70%", f"""
         with per as (select v.plan_id, v.user_pid, count(*) as n from fact_pitch_vote v group by all)
@@ -170,8 +180,11 @@ METRICS: list[Metric] = [
         select {wk('created_at')} as week, avg(overall) as value, null as numerator, null as denominator
         from fact_take where plan_id is not null group by 1"""),
     Metric("group", "viral_factor", "ratio", "1.5 new users per plan", """
-        with g as (select cast(date_trunc('week', signup_date) as date) as week, count(*) as n
-                   from dim_user where is_current and kind = 'guest' group by 1),
+        -- People who first came as a web guest from a Plan link, whatever they are now.
+        with first as (select user_pid, signup_date, kind from dim_user
+                       qualify row_number() over (partition by user_pid order by valid_from) = 1),
+        g as (select cast(date_trunc('week', signup_date) as date) as week, count(*) as n
+              from first where kind = 'guest' group by 1),
         p as (select cast(date_trunc('week', created_at) as date) as week, count(*) as n from fact_plan group by 1)
         select p.week, coalesce(g.n, 0) as numerator, p.n as denominator, null as value
         from p left join g on g.week = p.week"""),
@@ -186,10 +199,13 @@ METRICS: list[Metric] = [
         select {wk('requested_at')} as week, quantile_cont(minutes_to_reply, 0.5) as value, null as numerator,
                null as denominator from fact_booking where minutes_to_reply is not null group by 1"""),
     Metric("booking", "replan_success", "share", "60%", f"""
-        with d as (select plan_id, min(requested_at) as first_declined from fact_booking where declined group by 1)
-        select {wk('d.first_declined')} as week,
+        -- Declined, then booked at another venue within 30 minutes.
+        with d as (select plan_id, place_id, requested_at as declined_at from fact_booking where declined
+                   qualify row_number() over (partition by plan_id order by requested_at) = 1)
+        select {wk('d.declined_at')} as week,
                count(*) filter (where exists (select 1 from fact_booking b where b.plan_id = d.plan_id and b.confirmed
-                                              and b.requested_at > d.first_declined)) as numerator,
+                                              and b.place_id <> d.place_id and b.requested_at > d.declined_at
+                                              and b.requested_at <= d.declined_at + interval 30 minute)) as numerator,
                count(*) as denominator, null as value from d group by 1"""),
     Metric("booking", "human_escalations", "share", "under 10%", f"""
         select {wk('requested_at')} as week, count(*) filter (where human) as numerator, count(*) as denominator,
@@ -257,6 +273,7 @@ def funnel_model() -> Model:
         select week, section, metric, round(value, 4) as value, numerator, denominator, nullif(target, '') as target, unit,
                {{now}} as built_at
         from allm
-        where week is not null and week >= cast(date_trunc('week', {{now}}) as date) - interval 77 day
-          and week <= cast({{now}} as date)"""
+        where week is not null
+          and week >= cast(date_trunc('week', timezone('Africa/Nairobi', {{now}})) as date) - interval 77 day
+          and week <= cast(timezone('Africa/Nairobi', {{now}}) as date)"""
     return Model("mart_funnel_weekly", ("week", "section", "metric"), sql, publish=True)

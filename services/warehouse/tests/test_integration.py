@@ -96,7 +96,7 @@ def _cols(lake: Lake, m: str) -> list[str]:
 
 
 def test_a_late_commit_inside_the_overlap_is_still_exported(cfg, lake, names):
-    wm = datetime.fromisoformat(lake.watermarks()["events_raw"])
+    wm = datetime.fromisoformat(lake.watermarks()["watermarks"]["events_raw"])
     late = wm - timedelta(minutes=20)  # a row that arrived after the export started but was stamped before it
     with owner(cfg.database_url) as c:
         c.execute("""insert into public.events_raw (id, name, occurred_at, platform, properties, created_at)
@@ -104,6 +104,43 @@ def test_a_late_commit_inside_the_overlap_is_still_exported(cfg, lake, names):
     r = run_nightly(cfg, lake, names)
     assert model_rows(lake, "fact_interaction", "event_row_id = '00000000-0000-4000-8000-00000000b32a'") == 1
     assert all(c["ok"] for c in r["checks"])
+
+
+def test_an_undo_in_the_app_leaves_the_current_tables(cfg, lake, names):
+    with owner(cfg.database_url) as c:
+        save_id, pid = c.execute("""select s.id, k.pseudo_id from public.saves s
+                                    join pseudo.pseudonym_keys k on k.user_id = s.user_id limit 1""").fetchone()
+        c.execute("delete from public.saves where id = %s", (save_id,))
+        n_follows = c.execute("select count(*) from public.follows").fetchone()[0]
+        c.execute("delete from public.follows where ctid = (select ctid from public.follows limit 1)")
+    r = run_nightly(cfg, lake, names)
+    assert r["export"]["gone"].get("saves") == 1 and r["export"]["gone"].get("follows") == 1
+    con = duck()
+    from tonightly_warehouse import build as b
+    b.stage(lake, con)
+    assert con.execute("select count(*) from cur_saves where id = ?", [save_id]).fetchone()[0] == 0
+    assert con.execute("select count(*) from cur_follows").fetchone()[0] == n_follows - 1
+    # History keeps it: the save happened.
+    assert con.execute("select count(*) from raw_saves where id = ?", [save_id]).fetchone()[0] == 1
+    assert all(c["ok"] for c in r["checks"])
+
+
+def test_a_write_after_the_export_does_not_fail_the_checks(cfg, lake, names):
+    from tonightly_warehouse import export as ex
+    real = ex.mark_gone
+
+    def write_meanwhile(*a, **k):  # runs after every table was read: like an event arriving at 2am
+        with owner(cfg.database_url) as c:
+            c.execute("select private.track_events(null, %s::jsonb)", (json.dumps([{
+                "id": "00000000-0000-4000-8000-00000000b32b", "name": "map_opened", "platform": "web",
+                "occurred_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), "properties": {}}]),))
+        return real(*a, **k)
+    ex.mark_gone = write_meanwhile
+    try:
+        r = run_nightly(cfg, lake, names)
+    finally:
+        ex.mark_gone = real
+    assert all(c["ok"] for c in r["checks"]), [c for c in r["checks"] if not c["ok"]]
 
 
 def test_account_deletion_reaches_every_file(cfg, lake, names):
@@ -128,7 +165,7 @@ def test_account_deletion_reaches_every_file(cfg, lake, names):
 def test_ledger_forgets_deleted_people_after_90_days(cfg, lake, names):
     later = Config(cfg.database_url, cfg.role, cfg.now + timedelta(days=91))
     from tonightly_warehouse import tombstones
-    tombstones.apply(later, lake, duck(later), "forget-test")
+    tombstones.apply(later, lake, duck(later))
     con = duckdb.connect()
     left = con.execute(f"select count(*) from read_parquet('{lake.root / 'state' / 'tombstones.parquet'}') "
                        "where kind = 'user'").fetchone()[0]

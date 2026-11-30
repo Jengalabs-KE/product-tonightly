@@ -8,7 +8,8 @@ from that source goes. The warehouse:
 2. rewrites every landing file that holds a matching row (the row goes, or a passing mention of the
    person is blanked),
 3. reads the current version of each touched listing again, so the lake keeps what is left,
-4. only then marks the tombstones done in the database.
+4. clears `model/` (its files are rebuilt from the cleaned landing files; until then they could still hold a
+   deleted person), and only then marks the tombstones done in the database.
 
 The ledger also filters each new export batch, so a deleted row cannot come back. A deleted
 person's entry is dropped from the ledger after 90 days, when the database can no longer hold rows
@@ -17,6 +18,8 @@ for them (B08 deletes the account at once and its raw events with the tombstone)
 
 from __future__ import annotations
 
+import dataclasses
+import shutil
 from datetime import datetime, timedelta
 
 import duckdb
@@ -83,13 +86,17 @@ class Ledger:
 
     def rewrite_landing(self, t: Table) -> dict[str, int]:
         """Rewrites each landing file of one table that holds a row the ledger removes or blanks."""
-        pred = self.drop_predicate(t)
-        blanks = self.blank_columns(t)
-        users = "(select target_id from ledger where kind = 'user')"
-        mention_hit = " or ".join(f"r.{c} in {users}" for c in blanks) or "false"
         dropped = blanked = 0
         for f in self.lake.landing_files(t.name):
             src = f"read_parquet({sql_str(str(f))})"
+            # Files written at different times may lack a column (a gone marker, an older export): the rules use
+            # only the columns this file has.
+            have = {c[0] for c in self.con.execute(f"describe select * from {src}").fetchall()}
+            ft = _only(t, have)
+            pred = self.drop_predicate(ft)
+            blanks = self.blank_columns(ft)
+            users = "(select target_id from ledger where kind = 'user')"
+            mention_hit = " or ".join(f"r.{c} in {users}" for c in blanks) or "false"
             d, b = self.con.execute(f"select count(*) filter (where {pred}), count(*) filter (where {mention_hit}) "
                                     f"from {src} r").fetchone()
             if not d and not b:
@@ -105,7 +112,17 @@ class Ledger:
         return {"dropped": dropped, "blanked": blanked}
 
 
-def apply(cfg: Config, lake: Lake, con: duckdb.DuckDBPyConnection, run_id: str) -> dict:
+def _only(t: Table, have: set[str]) -> Table:
+    def keep(c: str | None) -> str | None:
+        return c if c in have else None
+    return dataclasses.replace(
+        t, owners=tuple(c for c in t.owners if c in have), mentions=tuple(c for c in t.mentions if c in have),
+        place=keep(t.place), event=keep(t.event), source=keep(t.source),
+        listing_history_of=keep(t.listing_history_of) if "_changed_at" in have else None,
+        purged_with_source=t.purged_with_source and t.source in have and t.time_col in have)
+
+
+def apply(cfg: Config, lake: Lake, con: duckdb.DuckDBPyConnection) -> dict:
     ledger = Ledger(lake, con)
     with pg(cfg) as conn:
         pending = conn.execute("select id, kind, target_id, source_id, created_at from wh_export.pending_tombstones()"
@@ -132,7 +149,10 @@ def apply(cfg: Config, lake: Lake, con: duckdb.DuckDBPyConnection, run_id: str) 
             r = ledger.rewrite_landing(t)
             if r["dropped"] or r["blanked"]:
                 report[t.name] = r
-        refresh_listings(cfg, lake, con, run_id, [str(p[2]) for p in pending if p[1] == "source_rows"])
+        refresh_listings(cfg, lake, con, [str(p[2]) for p in pending if p[1] == "source_rows"])
+        # The model was built from the files before this; it goes, and the build makes it again.
+        if (lake.root / "model").exists():
+            shutil.rmtree(lake.root / "model")
     # Data minimisation: forget deleted people's pseudonymous IDs after 90 days.
     cutoff: datetime = now - timedelta(days=KEEP_USER_ENTRIES_DAYS)
     forgot = con.execute("delete from ledger where kind = 'user' and applied_at < ?", [cutoff]).fetchone()
@@ -145,9 +165,9 @@ def apply(cfg: Config, lake: Lake, con: duckdb.DuckDBPyConnection, run_id: str) 
             "ledger_entries_forgotten": forgot[0] if forgot else 0}
 
 
-def refresh_listings(cfg: Config, lake: Lake, con: duckdb.DuckDBPyConnection, run_id: str, ids: list[str]) -> None:
+def refresh_listings(cfg: Config, lake: Lake, con: duckdb.DuckDBPyConnection, ids: list[str]) -> None:
     """After a purge removed old versions of a listing, the lake takes its current version again."""
-    from .export import write_batch
+    from .export import batch_name, write_batch
     from .specs import BY_NAME
 
     if not ids:
@@ -161,5 +181,5 @@ def refresh_listings(cfg: Config, lake: Lake, con: duckdb.DuckDBPyConnection, ru
                          (select max(l.created_at) from ledger l
                           where l.kind = 'source_rows' and l.target_id = refresh.id))""")
         if con.execute("select count(*) from refresh").fetchone()[0]:
-            write_batch(con, lake, BY_NAME[name], f"{run_id}-refresh", "refresh")
+            write_batch(con, lake, BY_NAME[name], batch_name("refresh"), "refresh")
     con.execute("drop table if exists refresh")

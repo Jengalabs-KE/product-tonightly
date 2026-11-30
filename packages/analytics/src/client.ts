@@ -11,14 +11,14 @@
  * (the phone app may, for offline nights; the web does not, per docs/legal/06).
  */
 import { MAX_BATCH, type Platform, type PropValue, type TrackBatchResponse, type TrackedEvent } from "./contract.js";
-import type { ClientEventName, EventName, PropsOf } from "./plan.js";
+import type { ClientEventName, EventName, PropsOf, Screen } from "./plan.js";
 import { checkEvent } from "./validate.js";
 import type { Transport } from "./transport.js";
 
 export interface Context {
   cityId?: string;
   areaId?: string;
-  screen?: string;
+  screen?: Screen;
 }
 
 export interface Refs {

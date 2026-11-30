@@ -14,13 +14,16 @@ const analytics = createAnalytics({
 });
 analytics.newSession();
 analytics.setContext({ cityId, areaId, screen: "plan/vote" });
-analytics.track("vote_cast", { value: "love", via: "swipe" }, { planId });   // checked by the compiler
+analytics.track("swipe", { value: "love" }, { planId });   // checked by the compiler
 ```
 
 ## Privacy by shape
 
-- A property is a yes/no, a whole number, an ID, a slug or a word from a fixed list. There is no free-text
-  property, so a name, phone number, email, message or Ask text has nowhere to go.
+- A property is a yes/no, a whole number, an ID or a word from a fixed list, and the screen is one of a fixed
+  list of route names (`SCREENS`). There is no free-text field, so a name, phone number, email, message or Ask
+  text has nowhere to go.
+- The phone may send only the events marked `client`; the API and worker send the `server` ones (a Plan
+  locked, a payment completed), so a changed app cannot claim them.
 - Location is the area ID, never a point. The device never sends who it is: the API takes the account from
   the session and the database swaps it for a pseudonymous ID.
 - `allergy_set` says only that an allergy was set, never which.

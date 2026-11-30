@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import shutil
 import sys
@@ -27,7 +28,34 @@ def _names(path: str | None) -> list[str]:
     return [n.strip() for n in Path(path).read_text().splitlines() if n.strip()] if path else []
 
 
+class AlreadyRunning(Exception):
+    pass
+
+
+def _lock(lake: Lake):
+    """One run at a time per lake (a second one would race on the files and the watermarks)."""
+    f = open(lake.path("state", "run.lock"), "w")  # noqa: SIM115 - held for the whole run
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError as e:
+        f.close()
+        raise AlreadyRunning("another warehouse run holds the lake") from e
+    return f
+
+
 def nightly(cfg: Config, lake: Lake, weekly: bool, names: list[str]) -> int:
+    try:
+        lock = _lock(lake)
+    except AlreadyRunning as e:
+        print(json.dumps({"ok": False, "error": str(e)}))
+        return 3
+    try:
+        return _nightly(cfg, lake, weekly, names)
+    finally:
+        lock.close()
+
+
+def _nightly(cfg: Config, lake: Lake, weekly: bool, names: list[str]) -> int:
     started = datetime.now(UTC)
     run_id = new_run_id("nightly", started)
     con = duck(cfg)
@@ -36,16 +64,19 @@ def nightly(cfg: Config, lake: Lake, weekly: bool, names: list[str]) -> int:
     try:
         report["audit"] = audit.copy_and_verify(cfg, lake, con, run_id)
         ok &= not report["audit"]["broken"]
-        report["export"] = export.export(cfg, lake, con, run_id)
-        report["deletions"] = tombstones.apply(cfg, lake, con, run_id)
+        report["export"] = export.export(cfg, lake, con)
+        report["deletions"] = tombstones.apply(cfg, lake, con)
         report["retention"] = build.prune(lake, con, cfg.now)
+        report["compacted"] = build.compact(lake, con, cfg.now)
         report["build"] = build.build(lake, con, cfg.now)
-        report["checks"] = checks.run(con, build.ts_literal(cfg.now), with_database=True)
+        report["checks"] = checks.run(con, build.ts_literal(cfg.now), with_database=True,
+                                      cutoffs=lake.watermarks().get("cutoffs", {}))
         ok &= all(c["ok"] for c in report["checks"])
         report["privacy"] = privacy.scan(lake, names)
         ok &= not report["privacy"]
         if ok:
-            report["publish"] = publish.publish(cfg, con, weekly=weekly or cfg.now.weekday() == 0)
+            # The database applies reliability at most once a week per source, so every night may ask.
+            report["publish"] = publish.publish(cfg, con, weekly=True)
             report["scorecard"] = scorecard.write(lake, con, cfg.now, run_id)
         else:
             report["publish"] = "skipped: a check failed"
@@ -103,8 +134,8 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "export":
         cfg = Config.from_env()
         con = duck(cfg)
-        run_id = new_run_id("export")
-        r = {"export": export.export(cfg, lake, con, run_id), "deletions": tombstones.apply(cfg, lake, con, run_id)}
+        with _lock(lake):
+            r = {"export": export.export(cfg, lake, con), "deletions": tombstones.apply(cfg, lake, con)}
         print(json.dumps(r, indent=2, default=str))
         return 0
     if a.cmd == "build":

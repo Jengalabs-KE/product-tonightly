@@ -37,90 +37,95 @@ grant tonightly_warehouse to postgres with inherit false, set true;
 create or replace function private.tracking_plan() returns jsonb
 language sql immutable set search_path = '' as $plan$
 select $json${
-  "alert_opened": {"props":{"type":["new_event_favourite","new_opening_nearby","opening_soon","price_drop","tickets_on_sale","thursday_plan","crew_birthday","group_memory","year_in_review","review_nudge","win_back"]},"required":["type"]},
-  "alert_sent": {"props":{"type":["new_event_favourite","new_opening_nearby","opening_soon","price_drop","tickets_on_sale","thursday_plan","crew_birthday","group_memory","year_in_review","review_nudge","win_back"],"channel":["push","whatsapp"]},"required":["type"]},
-  "allergy_set": {"props":{"has_any":"bool"},"required":[]},
-  "app_opened": {"props":{"cold_start":"bool"},"required":[]},
-  "ask_clarified": {"props":{"run_id":"uuid"},"required":[]},
-  "ask_level_used": {"props":{"run_id":"uuid","level":"int"},"required":["level"]},
-  "ask_no_result": {"props":{"run_id":"uuid"},"required":[]},
-  "ask_report_wrong": {"props":{"run_id":"uuid"},"required":[]},
-  "ask_result_tapped": {"props":{"run_id":"uuid","position":"int","label":["verified","found","unconfirmed"]},"required":[]},
-  "ask_results_shown": {"props":{"run_id":"uuid","count":"int","level":"int"},"required":[]},
-  "ask_submitted": {"props":{"mode":["text","voice"],"run_id":"uuid"},"required":[]},
-  "availability_answered": {"props":{"answer":["works","other_time","cant"]},"required":["answer"]},
-  "bill_split_started": {"props":{"mode":["even","custom","by_item"]},"required":[]},
-  "booking_confirmed": {"props":{"route":["whatsapp","self_whatsapp","call_self","walk_in","tickets","human","partner"],"minutes_to_reply":"int"},"required":[]},
-  "booking_declined": {"props":{"route":["whatsapp","self_whatsapp","call_self","walk_in","tickets","human","partner"]},"required":[]},
-  "booking_no_reply": {"props":{"route":["whatsapp","self_whatsapp","call_self","walk_in","tickets","human","partner"]},"required":[]},
-  "booking_replied": {"props":{"answer":["yes","yes_unsure","no","other_time","needs_info","deposit","stop","unclear"]},"required":[]},
-  "booking_requested": {"props":{"route":["whatsapp","self_whatsapp","call_self","walk_in","tickets","human","partner"],"attempt":"int"},"required":["route"]},
-  "cant_make_it": {"props":{},"required":[]},
-  "card_impression": {"props":{"feed":["events_tonight","new_this_week","opening_soon","this_weekend","business_this_month","right_now","for_you","seen","collection","search"],"position":"int","target":["place","event","deal","list","take","plan"]},"required":[]},
-  "card_tapped": {"props":{"feed":["events_tonight","new_this_week","opening_soon","this_weekend","business_this_month","right_now","for_you","seen","collection","search"],"position":"int","target":["place","event","deal","list","take","plan"]},"required":[]},
-  "comment": {"props":{},"required":[]},
-  "concierge_pick_added": {"props":{"count":"int"},"required":[]},
-  "consent_declined": {"props":{"type":["location","contacts","microphone","notifications","sensitive_profile","personalisation","marketing","whatsapp_reminders"]},"required":["type"]},
-  "consent_given": {"props":{"type":["location","contacts","microphone","notifications","sensitive_profile","personalisation","marketing","whatsapp_reminders"]},"required":["type"]},
-  "event_viewed": {"props":{"from":["feed","search","map","ask","plan","link","profile","list","notification","whatsapp"]},"required":[]},
-  "feed_viewed": {"props":{"feed":["events_tonight","new_this_week","opening_soon","this_weekend","business_this_month","right_now","for_you","seen","collection","search"]},"required":["feed"]},
-  "filter_used": {"props":{"filter":["category","area","price","time","diet","open_now","distance","tag","group_size"]},"required":[]},
-  "follow": {"props":{"target":["user","creator"]},"required":[]},
-  "home_safe_confirmed": {"props":{},"required":[]},
-  "invite_opened": {"props":{"channel":["whatsapp","link","sms","in_app","keycode"]},"required":[]},
-  "invite_sent": {"props":{"channel":["whatsapp","link","sms","in_app","keycode"],"count":"int"},"required":[]},
-  "item_approved": {"props":{"kind":["place","event","venue_change","deal"],"source_id":"uuid"},"required":[]},
-  "item_auto_published": {"props":{"kind":["place","event","venue_change","deal"],"source_id":"uuid"},"required":[]},
-  "item_cancel_detected": {"props":{"kind":["place","event","venue_change","deal"],"source_id":"uuid"},"required":[]},
-  "item_corrected": {"props":{"kind":["place","event","venue_change","deal"],"source_id":"uuid"},"required":[]},
-  "item_discovered": {"props":{"kind":["place","event","venue_change","deal"],"source_id":"uuid"},"required":[]},
-  "item_queued": {"props":{"kind":["place","event","venue_change","deal"],"source_id":"uuid"},"required":[]},
-  "item_rejected": {"props":{"kind":["place","event","venue_change","deal"],"source_id":"uuid"},"required":[]},
-  "leave_now_tapped": {"props":{},"required":[]},
-  "list_created": {"props":{"is_public":"bool"},"required":[]},
-  "listing_claimed": {"props":{"method":["code","site_link","documents"]},"required":[]},
-  "listing_edited": {"props":{"field_count":"int"},"required":[]},
-  "map_opened": {"props":{},"required":[]},
-  "memory_viewed": {"props":{},"required":[]},
-  "menu_uploaded": {"props":{},"required":[]},
-  "onboarding_completed": {"props":{"steps_skipped":"int"},"required":[]},
-  "outbound_link_tapped": {"props":{"kind":["ticket","venue_site","menu","directions","ride","phone_call"],"affiliate":"bool"},"required":["kind"]},
-  "payment_completed": {"props":{"purpose":["deposit","bill_share","chip_in","venue_subscription"],"outcome":["succeeded","marked_paid","confirmed"]},"required":[]},
-  "payment_requested": {"props":{"purpose":["deposit","bill_share","chip_in","venue_subscription"]},"required":[]},
-  "place_saved": {"props":{"target":["place","event"]},"required":[]},
-  "place_viewed": {"props":{"from":["feed","search","map","ask","plan","link","profile","list","notification","whatsapp"]},"required":[]},
-  "plan_created": {"props":{"kind":["plan","party"],"occasion":"slug","from":["crew","blank","place","event","tilly","thursday"]},"required":[]},
-  "plan_locked": {"props":{"how":["all_voted","deadline","organiser","extension"],"tilly_pick_won":"bool"},"required":["how"]},
-  "reaction": {"props":{"kind":["yummy","helpful","found_it","want_to_go","happy_you_went","love_your_writing"]},"required":["kind"]},
-  "reminder_sent": {"props":{"kind":["day_before","on_the_day","leave_now"]},"required":[]},
-  "replan_started": {"props":{"reason":["declined","no_reply","cancelled","other"]},"required":[]},
-  "review_edited": {"props":{},"required":[]},
-  "review_posted": {"props":{"level":["v0","v1","v2","v3"],"has_photo":"bool","mode":["text","voice"]},"required":["level"]},
-  "review_reported": {"props":{"reason":["spam","fake","offensive","personal_info","wrong_place","safety","other"]},"required":[]},
-  "review_started": {"props":{"mode":["text","voice"]},"required":["mode"]},
-  "ride_link_tapped": {"props":{},"required":[]},
-  "running_late": {"props":{"minutes":"int"},"required":[]},
-  "share_to_whatsapp": {"props":{"what":["plan","place","event","take","list","party"]},"required":[]},
-  "signup_completed": {"props":{"method":["phone","google","apple","guest_link"],"kind":["member","guest"]},"required":["kind"]},
-  "signup_started": {"props":{"method":["phone","google","apple","guest_link"]},"required":[]},
-  "suggestion_added": {"props":{"source":["search","feed","saved","right_now","link_paste","tilly"]},"required":["source"]},
-  "swipe": {"props":{"value":["love","in","maybe","pass"]},"required":[]},
-  "takedown_requested": {"props":{"scope":["item","source","venue","all_from_domain"]},"required":[]},
-  "taste_picked": {"props":{"count":"int"},"required":[]},
-  "thursday_plan_accepted": {"props":{},"required":[]},
-  "thursday_plan_shown": {"props":{},"required":[]},
-  "ticket_link_tapped": {"props":{"affiliate":"bool"},"required":[]},
-  "voice_recorded": {"props":{"seconds":"int"},"required":[]},
-  "vote_cast": {"props":{"value":["love","in","maybe","pass"],"via":["list","swipe","whatsapp"]},"required":["value"]},
-  "waitlist_joined": {"props":{},"required":[]},
-  "web_guest_joined": {"props":{},"required":[]}
+  "alert_opened": {"area":"retention","from":"client","props":{"type":["new_event_favourite","new_opening_nearby","opening_soon","price_drop","tickets_on_sale","thursday_plan","crew_birthday","group_memory","year_in_review","review_nudge","win_back"]},"required":["type"]},
+  "alert_sent": {"area":"retention","from":"server","props":{"type":["new_event_favourite","new_opening_nearby","opening_soon","price_drop","tickets_on_sale","thursday_plan","crew_birthday","group_memory","year_in_review","review_nudge","win_back"],"channel":["push","whatsapp"]},"required":["type"]},
+  "allergy_set": {"area":"onboarding","from":"client","props":{"has_any":"bool"},"required":[]},
+  "app_opened": {"area":"session","from":"client","props":{"cold_start":"bool"},"required":[]},
+  "ask_clarified": {"area":"finder","from":"client","props":{"run_id":"uuid"},"required":[]},
+  "ask_level_used": {"area":"finder","from":"server","props":{"run_id":"uuid","level":"int"},"required":["level"]},
+  "ask_no_result": {"area":"finder","from":"server","props":{"run_id":"uuid"},"required":[]},
+  "ask_report_wrong": {"area":"finder","from":"client","props":{"run_id":"uuid"},"required":[]},
+  "ask_result_tapped": {"area":"finder","from":"client","props":{"run_id":"uuid","position":"int","label":["verified","found","unconfirmed"]},"required":[]},
+  "ask_results_shown": {"area":"finder","from":"client","props":{"run_id":"uuid","count":"int","level":"int"},"required":[]},
+  "ask_submitted": {"area":"finder","from":"client","props":{"mode":["text","voice"],"run_id":"uuid"},"required":[]},
+  "availability_answered": {"area":"group","from":"client","props":{"answer":["works","other_time","cant"]},"required":["answer"]},
+  "bill_split_started": {"area":"night","from":"client","props":{"mode":["even","custom","by_item"]},"required":[]},
+  "booking_confirmed": {"area":"booking","from":"server","props":{"route":["whatsapp","self_whatsapp","call_self","walk_in","tickets","human","partner"],"minutes_to_reply":"int"},"required":[]},
+  "booking_declined": {"area":"booking","from":"server","props":{"route":["whatsapp","self_whatsapp","call_self","walk_in","tickets","human","partner"]},"required":[]},
+  "booking_no_reply": {"area":"booking","from":"server","props":{"route":["whatsapp","self_whatsapp","call_self","walk_in","tickets","human","partner"]},"required":[]},
+  "booking_replied": {"area":"venue","from":"server","props":{"answer":["yes","yes_unsure","no","other_time","needs_info","deposit","stop","unclear"]},"required":[]},
+  "booking_requested": {"area":"booking","from":"server","props":{"route":["whatsapp","self_whatsapp","call_self","walk_in","tickets","human","partner"],"attempt":"int"},"required":["route"]},
+  "cant_make_it": {"area":"group","from":"client","props":{},"required":[]},
+  "card_impression": {"area":"discovery","from":"client","props":{"feed":["events_tonight","new_this_week","opening_soon","this_weekend","business_this_month","right_now","for_you","seen","collection","search"],"position":"int","target":["place","event","deal","list","take","plan"]},"required":[]},
+  "card_tapped": {"area":"discovery","from":"client","props":{"feed":["events_tonight","new_this_week","opening_soon","this_weekend","business_this_month","right_now","for_you","seen","collection","search"],"position":"int","target":["place","event","deal","list","take","plan"]},"required":[]},
+  "comment": {"area":"social","from":"client","props":{},"required":[]},
+  "concierge_pick_added": {"area":"group","from":"server","props":{"count":"int"},"required":[]},
+  "consent_declined": {"area":"onboarding","from":"client","props":{"type":["location","contacts","microphone","notifications","sensitive_profile","personalisation","marketing","whatsapp_reminders"]},"required":["type"]},
+  "consent_given": {"area":"onboarding","from":"client","props":{"type":["location","contacts","microphone","notifications","sensitive_profile","personalisation","marketing","whatsapp_reminders"]},"required":["type"]},
+  "event_viewed": {"area":"discovery","from":"client","props":{"from":["feed","search","map","ask","plan","link","profile","list","notification","whatsapp"]},"required":[]},
+  "feed_viewed": {"area":"discovery","from":"client","props":{"feed":["events_tonight","new_this_week","opening_soon","this_weekend","business_this_month","right_now","for_you","seen","collection","search"]},"required":["feed"]},
+  "filter_used": {"area":"discovery","from":"client","props":{"filter":["category","area","price","time","diet","open_now","distance","tag","group_size"]},"required":[]},
+  "follow": {"area":"social","from":"client","props":{"target":["user","creator"]},"required":[]},
+  "home_safe_confirmed": {"area":"night","from":"client","props":{},"required":[]},
+  "invite_opened": {"area":"group","from":"client","props":{"channel":["whatsapp","link","sms","in_app","keycode"]},"required":[]},
+  "invite_sent": {"area":"group","from":"client","props":{"channel":["whatsapp","link","sms","in_app","keycode"],"count":"int"},"required":[]},
+  "item_approved": {"area":"data_ops","from":"server","props":{"kind":["place","event","venue_change","deal"],"source_id":"uuid"},"required":[]},
+  "item_auto_published": {"area":"data_ops","from":"server","props":{"kind":["place","event","venue_change","deal"],"source_id":"uuid"},"required":[]},
+  "item_cancel_detected": {"area":"data_ops","from":"server","props":{"kind":["place","event","venue_change","deal"],"source_id":"uuid"},"required":[]},
+  "item_corrected": {"area":"data_ops","from":"server","props":{"kind":["place","event","venue_change","deal"],"source_id":"uuid"},"required":[]},
+  "item_discovered": {"area":"data_ops","from":"server","props":{"kind":["place","event","venue_change","deal"],"source_id":"uuid"},"required":[]},
+  "item_queued": {"area":"data_ops","from":"server","props":{"kind":["place","event","venue_change","deal"],"source_id":"uuid"},"required":[]},
+  "item_rejected": {"area":"data_ops","from":"server","props":{"kind":["place","event","venue_change","deal"],"source_id":"uuid"},"required":[]},
+  "leave_now_tapped": {"area":"night","from":"client","props":{},"required":[]},
+  "list_created": {"area":"social","from":"client","props":{"is_public":"bool"},"required":[]},
+  "listing_claimed": {"area":"venue","from":"server","props":{"method":["code","site_link","documents"]},"required":[]},
+  "listing_edited": {"area":"venue","from":"server","props":{"field_count":"int"},"required":[]},
+  "map_opened": {"area":"discovery","from":"client","props":{},"required":[]},
+  "memory_viewed": {"area":"retention","from":"client","props":{},"required":[]},
+  "menu_uploaded": {"area":"venue","from":"server","props":{},"required":[]},
+  "onboarding_completed": {"area":"onboarding","from":"client","props":{"steps_skipped":"int"},"required":[]},
+  "outbound_link_tapped": {"area":"discovery","from":"client","props":{"kind":["ticket","venue_site","menu","directions","ride","phone_call"],"affiliate":"bool"},"required":["kind"]},
+  "payment_completed": {"area":"night","from":"server","props":{"purpose":["deposit","bill_share","chip_in","venue_subscription"],"outcome":["succeeded","marked_paid","confirmed"]},"required":[]},
+  "payment_requested": {"area":"night","from":"server","props":{"purpose":["deposit","bill_share","chip_in","venue_subscription"]},"required":[]},
+  "place_saved": {"area":"social","from":"client","props":{"target":["place","event"]},"required":[]},
+  "place_viewed": {"area":"discovery","from":"client","props":{"from":["feed","search","map","ask","plan","link","profile","list","notification","whatsapp"]},"required":[]},
+  "plan_created": {"area":"group","from":"server","props":{"kind":["plan","party"],"occasion":["breakfast","brunch","lunch","dinner","munchies","drinks","coffee","night_out","event","party","date","birthday","team_outing"],"from":["crew","blank","place","event","tilly","thursday"]},"required":[]},
+  "plan_locked": {"area":"group","from":"server","props":{"how":["all_voted","deadline","organiser","extension"],"tilly_pick_won":"bool"},"required":["how"]},
+  "reaction": {"area":"social","from":"client","props":{"kind":["yummy","helpful","found_it","want_to_go","happy_you_went","love_your_writing"]},"required":["kind"]},
+  "reminder_sent": {"area":"night","from":"server","props":{"kind":["day_before","on_the_day","leave_now"]},"required":[]},
+  "replan_started": {"area":"group","from":"client","props":{"reason":["declined","no_reply","cancelled","other"]},"required":[]},
+  "review_edited": {"area":"reviews","from":"client","props":{},"required":[]},
+  "review_posted": {"area":"reviews","from":"server","props":{"level":["v0","v1","v2","v3"],"has_photo":"bool","mode":["text","voice"]},"required":["level"]},
+  "review_reported": {"area":"reviews","from":"client","props":{"reason":["spam","fake","offensive","personal_info","wrong_place","safety","other"]},"required":[]},
+  "review_started": {"area":"reviews","from":"client","props":{"mode":["text","voice"]},"required":["mode"]},
+  "ride_link_tapped": {"area":"night","from":"client","props":{},"required":[]},
+  "running_late": {"area":"night","from":"client","props":{"minutes":"int"},"required":[]},
+  "share_to_whatsapp": {"area":"social","from":"client","props":{"what":["plan","place","event","take","list","party"]},"required":[]},
+  "signup_completed": {"area":"onboarding","from":"server","props":{"method":["phone","google","apple","guest_link"],"kind":["member","guest"]},"required":["kind"]},
+  "signup_started": {"area":"onboarding","from":"client","props":{"method":["phone","google","apple","guest_link"]},"required":[]},
+  "suggestion_added": {"area":"group","from":"server","props":{"source":["search","feed","saved","right_now","link_paste","tilly"]},"required":["source"]},
+  "swipe": {"area":"group","from":"client","props":{"value":["love","in","maybe","pass"]},"required":[]},
+  "takedown_requested": {"area":"venue","from":"server","props":{"scope":["item","source","venue","all_from_domain"]},"required":[]},
+  "taste_picked": {"area":"onboarding","from":"client","props":{"count":"int"},"required":[]},
+  "thursday_plan_accepted": {"area":"retention","from":"client","props":{},"required":[]},
+  "thursday_plan_shown": {"area":"retention","from":"server","props":{},"required":[]},
+  "ticket_link_tapped": {"area":"booking","from":"client","props":{"affiliate":"bool"},"required":[]},
+  "voice_recorded": {"area":"reviews","from":"client","props":{"seconds":"int"},"required":[]},
+  "vote_cast": {"area":"group","from":"server","props":{"value":["love","in","maybe","pass"],"via":["list","swipe","whatsapp"]},"required":["value"]},
+  "waitlist_joined": {"area":"booking","from":"client","props":{},"required":[]},
+  "web_guest_joined": {"area":"group","from":"server","props":{},"required":[]}
 }$json$::jsonb
 $plan$;
+create or replace function private.tracked_screens() returns text[]
+language sql immutable set search_path = '' as $screens$
+select array['activity', 'ask', 'chat', 'crews', 'event', 'explore', 'feed', 'filters', 'first_open', 'guest/code', 'guest/get_app', 'guest/invite', 'guest/plan', 'home_safe', 'map', 'onboarding/allergies', 'onboarding/diet', 'onboarding/persona', 'onboarding/taste', 'party', 'party/invite', 'party/new', 'permissions', 'place', 'place/menu', 'place/reviews', 'plan', 'plan/availability', 'plan/bill_split', 'plan/booking', 'plan/decided', 'plan/deciding', 'plan/invite', 'plan/new', 'plan/night', 'plan/private_needs', 'plan/replan', 'plan/suggest', 'plan/swipe', 'plan/vote', 'privacy', 'profile', 'report', 'right_now', 'saves', 'search', 'settings', 'sign_in', 'submit', 'take/new', 'tonight', 'venue/bookings', 'venue/claim', 'venue/listing', 'venue/menu', 'venue/reviews', 'venue/takedown', 'venue/terms', 'venue/verify', 'whatsapp']::text[]
+$screens$;
 -- END TRACKING PLAN
 
 revoke execute on function private.tracking_plan() from public;
+revoke execute on function private.tracked_screens() from public;
 
--- One property value against its kind: "bool", "int", "uuid", "slug" or a list of allowed words.
+-- One property value against its kind: "bool", "int", "uuid" or a list of allowed words.
 -- Same rules as `propOk` in packages/analytics/src/validate.ts.
 create or replace function private.event_prop_ok(kind jsonb, v jsonb) returns boolean
 language sql immutable set search_path = '' as $$
@@ -131,14 +136,14 @@ language sql immutable set search_path = '' as $$
                               and (v #>> '{}')::bigint <= 1000000
     when kind = '"uuid"' then jsonb_typeof(v) = 'string'
                               and (v #>> '{}') ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-    when kind = '"slug"' then jsonb_typeof(v) = 'string' and (v #>> '{}') ~ '^[a-z][a-z0-9_]{0,31}$'
     else false
   end
 $$;
 revoke execute on function private.event_prop_ok(jsonb, jsonb) from public;
 
 -- Why one event would be refused, or null when it is fine. Same order and codes as `checkEvent`.
-create or replace function private.event_reject_reason(e jsonb, plan jsonb, at timestamptz) returns text
+create or replace function private.event_reject_reason(e jsonb, plan jsonb, at timestamptz, sender text default 'client')
+returns text
 language plpgsql stable set search_path = '' as $$
 declare
   uuid_re constant text := '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
@@ -157,6 +162,8 @@ begin
   if jsonb_typeof(e -> 'id') is distinct from 'string' or (e ->> 'id') !~ uuid_re then return 'bad_id'; end if;
   if jsonb_typeof(e -> 'name') is distinct from 'string' or not plan ? (e ->> 'name') then return 'unknown_event'; end if;
   spec := plan -> (e ->> 'name');
+  -- A phone may not claim what only the API or worker knows (a Plan locked, a payment completed).
+  if sender = 'client' and spec ->> 'from' = 'server' then return 'server_only'; end if;
   if jsonb_typeof(e -> 'occurred_at') is distinct from 'string'
      or (e ->> 'occurred_at') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+(Z|[+-][0-9]{2}:?[0-9]{2})$' then
     return 'bad_time';
@@ -182,8 +189,7 @@ begin
     return 'bad_field';
   end if;
   if e ? 'screen' and jsonb_typeof(e -> 'screen') <> 'null'
-     and (jsonb_typeof(e -> 'screen') <> 'string' or (e ->> 'screen') !~ '^[a-z][a-z0-9_./-]{0,63}$'
-          or (e ->> 'screen') ~ '[0-9]{7,}') then
+     and (jsonb_typeof(e -> 'screen') <> 'string' or not (e ->> 'screen') = any (private.tracked_screens())) then
     return 'bad_field';
   end if;
   if e ? 'properties' and jsonb_typeof(e -> 'properties') not in ('object', 'null') then return 'bad_shape'; end if;
@@ -196,7 +202,7 @@ begin
   end loop;
   return null;
 end $$;
-revoke execute on function private.event_reject_reason(jsonb, jsonb, timestamptz) from public;
+revoke execute on function private.event_reject_reason(jsonb, jsonb, timestamptz, text) from public;
 
 -- The pseudonymous ID for an account, made on first use. Null for no account.
 create or replace function private.pseudonym_of(p_user uuid) returns uuid
@@ -217,10 +223,13 @@ revoke execute on function private.pseudonym_of(uuid) from public;
 
 -- The API's one call for a batch of tracked events (and the worker's, for server events).
 -- p_user: the signed-in account, or null for a signed-out visitor. Never trust an ID from the body.
+-- p_from: 'client' for a batch from `POST /v1/events` (server-only events are refused), 'server' when the
+-- API or worker records what it did.
 -- Returns {accepted, duplicates, rejected, reasons}. A batch over 50 events, or one that is not a
 -- JSON array, is refused whole (error 22023). An account that does not exist (or is being deleted)
 -- gets every event refused.
-create or replace function private.track_events(p_user uuid, p_events jsonb) returns jsonb
+create or replace function private.track_events(p_user uuid, p_events jsonb, p_from text default 'client')
+returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   plan constant jsonb := private.tracking_plan();
@@ -235,7 +244,13 @@ declare
   inserted integer;
   city uuid;
   area uuid;
+  place uuid;
+  event uuid;
+  plan_ref uuid;
 begin
+  if p_from is null or p_from not in ('client', 'server') then
+    raise exception 'track_events: p_from must be client or server' using errcode = '22023';
+  end if;
   if jsonb_typeof(p_events) is distinct from 'array' then
     raise exception 'track_events: events must be a JSON array' using errcode = '22023';
   end if;
@@ -251,7 +266,7 @@ begin
   end if;
 
   for e in select value from jsonb_array_elements(p_events) loop
-    why := private.event_reject_reason(e, plan, at);
+    why := private.event_reject_reason(e, plan, at, p_from);
     if why is not null then
       n_bad := n_bad + 1;
       reasons := jsonb_set(reasons, array[why], to_jsonb(coalesce((reasons ->> why)::int, 0) + 1));
@@ -262,11 +277,17 @@ begin
     if city is not null and not exists (select 1 from public.cities c where c.id = city) then city := null; end if;
     area := (e ->> 'area_id')::uuid;
     if area is not null and not exists (select 1 from public.areas a where a.id = area) then area := null; end if;
+    -- So are a place, event or Plan that do not exist (an account ID sent by mistake goes nowhere).
+    place := (e ->> 'place_id')::uuid;
+    if place is not null and not exists (select 1 from public.places x where x.id = place) then place := null; end if;
+    event := (e ->> 'event_id')::uuid;
+    if event is not null and not exists (select 1 from public.events x where x.id = event) then event := null; end if;
+    plan_ref := (e ->> 'plan_id')::uuid;
+    if plan_ref is not null and not exists (select 1 from public.plans x where x.id = plan_ref) then plan_ref := null; end if;
     insert into public.events_raw (id, pseudo_user_id, session_id, name, occurred_at, platform, app_version, city_id,
                                    area_id, screen, place_id, event_id, plan_id, properties)
     values ((e ->> 'id')::uuid, pid, (e ->> 'session_id')::uuid, e ->> 'name', (e ->> 'occurred_at')::timestamptz,
-            e ->> 'platform', e ->> 'app_version', city, area, e ->> 'screen', (e ->> 'place_id')::uuid,
-            (e ->> 'event_id')::uuid, (e ->> 'plan_id')::uuid,
+            e ->> 'platform', e ->> 'app_version', city, area, e ->> 'screen', place, event, plan_ref,
             coalesce(nullif(e -> 'properties', 'null'::jsonb), '{}'::jsonb))
     on conflict (id, occurred_at) do nothing;
     get diagnostics inserted = row_count;
@@ -274,8 +295,8 @@ begin
   end loop;
   return jsonb_build_object('accepted', n_ok, 'duplicates', n_dup, 'rejected', n_bad, 'reasons', reasons);
 end $$;
-revoke execute on function private.track_events(uuid, jsonb) from public, anon, authenticated;
-grant execute on function private.track_events(uuid, jsonb) to service_role;
+revoke execute on function private.track_events(uuid, jsonb, text) from public, anon, authenticated;
+grant execute on function private.track_events(uuid, jsonb, text) to service_role;
 
 -- The table refuses what the function would refuse, so a direct insert with the service key cannot
 -- slip a name or a point into the properties either.
@@ -300,8 +321,13 @@ begin
       raise exception 'events_raw: property % is not allowed on %', k, new.name using errcode = 'check_violation';
     end if;
   end loop;
-  if new.screen is not null and (new.screen !~ '^[a-z][a-z0-9_./-]{0,63}$' or new.screen ~ '[0-9]{7,}') then
-    raise exception 'events_raw: screen must be a route name' using errcode = 'check_violation';
+  if new.screen is not null and not new.screen = any (private.tracked_screens()) then
+    raise exception 'events_raw: screen must be one of the tracked screens' using errcode = 'check_violation';
+  end if;
+  -- Only a pseudonymous ID, never an account ID.
+  if new.pseudo_user_id is not null
+     and not exists (select 1 from pseudo.pseudonym_keys k where k.pseudo_id = new.pseudo_user_id) then
+    raise exception 'events_raw: pseudo_user_id must be a pseudonymous ID' using errcode = 'check_violation';
   end if;
   if new.app_version is not null and new.app_version !~ '^[0-9A-Za-z.+_-]{1,24}$' then
     raise exception 'events_raw: bad app version' using errcode = 'check_violation';
@@ -324,6 +350,34 @@ end $$;
 revoke execute on function private.tombstone_clears_events() from public;
 create trigger warehouse_tombstones_clear_events after insert on public.warehouse_tombstones
   for each row execute function private.tombstone_clears_events();
+create index events_raw_pseudo_user_idx on public.events_raw (pseudo_user_id);
+
+-- However an account goes (delete_account, the Auth admin API, Studio), its pseudonym key goes with it:
+-- that writes the warehouse tombstone if delete_account has not already.
+create or replace function private.pseudonym_key_tombstone() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.warehouse_tombstones t where t.kind = 'user' and t.target_id = old.pseudo_id) then
+    insert into public.warehouse_tombstones (kind, target_id, reason) values ('user', old.pseudo_id, 'pseudonym_key_deleted');
+  end if;
+  return old;
+end $$;
+revoke execute on function private.pseudonym_key_tombstone() from public;
+create trigger pseudonym_keys_tombstone before delete on pseudo.pseudonym_keys
+  for each row execute function private.pseudonym_key_tombstone();
+
+-- The key behind field-value fingerprints. Only the migration owner reads it; the export views use it, so
+-- the warehouse can tell that a value changed without being able to guess it (a venue phone is easy to
+-- guess from a plain hash).
+create table private.warehouse_secret (
+  id          boolean primary key default true check (id),
+  hash_key    text not null default encode(extensions.gen_random_bytes(32), 'hex'),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+alter table private.warehouse_secret enable row level security;
+revoke all on private.warehouse_secret from public, anon, authenticated, service_role;
+insert into private.warehouse_secret default values;
 
 -- 3. The export window --------------------------------------------------------------------------------
 -- Every view has `_changed_at`: the export takes rows changed since its last run (with an overlap)
@@ -360,13 +414,16 @@ create view wh_export.users as
           order by c.at desc limit 1) as consent_marketing,
          (select c.granted from public.consents c where c.user_id = u.id and c.type = 'whatsapp_reminders'
           order by c.at desc limit 1) as consent_whatsapp_reminders,
-         exists (select 1 from public.staff_roles s where s.user_id = u.id) as is_staff,
          greatest(u.updated_at, p.updated_at, t.updated_at,
                   (select max(c.created_at) from public.consents c where c.user_id = u.id)) as _changed_at
   from public.users u
   join pseudo.pseudonym_keys k on k.user_id = u.id
   left join public.user_profiles p on p.user_id = u.id
   left join public.taste_profiles t on t.user_id = u.id;
+
+create view wh_export.staff_roles as
+  select k.pseudo_id as user_pid, s.role, s.created_at, s.updated_at as _changed_at
+  from public.staff_roles s join pseudo.pseudonym_keys k on k.user_id = s.user_id;
 
 create view wh_export.consents as
   select c.id, k.pseudo_id as user_pid, c.type, c.granted, c.wording_version, c.surface, c.at,
@@ -376,7 +433,8 @@ create view wh_export.consents as
 create view wh_export.taste_profiles as
   select k.pseudo_id as user_pid, t.source, t.personalisation, t.top_tags, t.category_weights,
          t.taste_vector::real[] as taste_vector, t.updated_at as _changed_at
-  from public.taste_profiles t join pseudo.pseudonym_keys k on k.user_id = t.user_id;
+  from public.taste_profiles t join pseudo.pseudonym_keys k on k.user_id = t.user_id
+  where t.personalisation;  -- profile use rests on the personalisation consent (docs/legal/08, P27)
 
 create view wh_export.follows as
   select a.pseudo_id as follower_pid, b.pseudo_id as followed_pid, f.created_at, f.updated_at as _changed_at
@@ -386,9 +444,7 @@ create view wh_export.follows as
 
 -- Crews and Plans (no names, titles, link codes or chat) ---------------------------------------------------
 create view wh_export.crews as
-  select c.id, c.city_id, c.created_at, c.deleted_at,
-         (select count(*) from public.crew_members m where m.crew_id = c.id)::int as member_count,
-         greatest(c.updated_at, (select max(m.updated_at) from public.crew_members m where m.crew_id = c.id)) as _changed_at
+  select c.id, c.city_id, c.created_at, c.deleted_at, c.updated_at as _changed_at
   from public.crews c;
 
 create view wh_export.crew_members as
@@ -449,8 +505,15 @@ create view wh_export.payment_intents as
 
 -- Takes and social (no review text: only whether there is any, and how long) ------------------------------
 create view wh_export.takes as
-  select t.id, t.place_id, t.event_id, k.pseudo_id as author_pid, t.plan_id, t.overall, t.criteria, t.language,
-         t.tags, t.verification_level, t.status, t.is_safety_report, t.former_user, t.deleted_at,
+  select t.id, t.place_id, t.event_id, k.pseudo_id as author_pid, t.plan_id, t.overall,
+         (select jsonb_object_agg(c.key, c.value) from jsonb_each(case when jsonb_typeof(t.criteria) = 'object'
+                                                                  then t.criteria else '{}' end) c
+          where c.key in ('food', 'drinks', 'service', 'vibe', 'value', 'music', 'safety') and jsonb_typeof(c.value) = 'number')
+           as criteria,
+         t.language,
+         array(select x from unnest(t.tags) x
+               where exists (select 1 from public.tags g where g.slug = x and g.status = 'shared')) as tags,
+         t.verification_level, t.status, t.is_safety_report, t.former_user, t.deleted_at,
          coalesce(char_length(t.body), 0) as text_length, t.created_at, t.updated_at as _changed_at
   from public.takes t left join pseudo.pseudonym_keys k on k.user_id = t.author_id;
 
@@ -545,7 +608,9 @@ create view wh_export.events_history as
 -- A field value is kept as a fingerprint (did it change?) plus the number for numeric fields.
 create view wh_export.place_field_values as
   select v.id, v.place_id, v.field, v.source_id, v.licence_class, v.fetched_at, v.confidence, v.is_current,
-         jsonb_typeof(v.value) as value_kind, md5(v.value::text) as value_hash,
+         jsonb_typeof(v.value) as value_kind,
+         encode(extensions.hmac(v.value::text, (select s.hash_key from private.warehouse_secret s), 'sha256'), 'hex')
+           as value_hash,
          case when jsonb_typeof(v.value) = 'number'
                and v.field in ('price_band', 'price_per_head_minor', 'group_capacity', 'age_limit')
               then (v.value #>> '{}')::double precision end as value_number,
@@ -640,23 +705,27 @@ create view wh_export.demand_signals as
 create view wh_export.agent_runs as
   select r.id, r.agent, k.pseudo_id as user_pid, r.plan_id, r.trigger, r.level_used, r.model_tiers, r.tokens_in,
          r.tokens_out, r.tool_calls, r.cost_micro_usd, r.latency_ms, r.outcome, r.prompt_version,
-         r.parsed_intent ->> 'topic' as intent_topic, r.parsed_intent ->> 'intent' as intent_kind,
+         -- Fixed words only (the finder's schema in services/agents/src/finder/query.ts), checked here too.
+         -- Diet and budget are left out: they belong with the sensitive profile, not on a person's row.
+         case when r.parsed_intent ->> 'topic' in ('going_out', 'off_topic', 'unsafe') then r.parsed_intent ->> 'topic' end
+           as intent_topic,
+         case when r.parsed_intent ->> 'intent' in ('venue', 'food', 'event', 'deal', 'getaway', 'business_event')
+              then r.parsed_intent ->> 'intent' end as intent_kind,
          case when jsonb_typeof(r.parsed_intent -> 'categories') = 'array'
-              then array(select jsonb_array_elements_text(r.parsed_intent -> 'categories')) end as intent_categories,
-         r.parsed_intent #>> '{when,kind}' as intent_when,
-         r.parsed_intent #>> '{when,partOfDay}' as intent_part_of_day,
-         case when (r.parsed_intent ->> 'budgetMaxKes') ~ '^[0-9]+$' then
-           case when (r.parsed_intent ->> 'budgetMaxKes')::bigint <= 1000 then 'up_to_1k'
-                when (r.parsed_intent ->> 'budgetMaxKes')::bigint <= 3000 then '1k_3k'
-                when (r.parsed_intent ->> 'budgetMaxKes')::bigint <= 6000 then '3k_6k'
-                else 'over_6k' end end as intent_budget_band,
-         case when (r.parsed_intent ->> 'partySize') ~ '^[0-9]+$' then
+              then array(select c from jsonb_array_elements_text(r.parsed_intent -> 'categories') c
+                         where c in ('food', 'drinks', 'nightlife', 'events', 'hospitality', 'business', 'family',
+                                     'culture', 'wellness', 'getaways', 'other')) end as intent_categories,
+         case when r.parsed_intent #>> '{when,kind}' in ('now', 'tonight', 'today', 'tomorrow', 'weekday', 'this_weekend',
+                                                         'next_week', 'this_month', 'date', 'any')
+              then r.parsed_intent #>> '{when,kind}' end as intent_when,
+         case when r.parsed_intent #>> '{when,partOfDay}' in ('morning', 'brunch', 'lunch', 'afternoon', 'evening', 'night')
+              then r.parsed_intent #>> '{when,partOfDay}' end as intent_part_of_day,
+         case when (r.parsed_intent ->> 'partySize') ~ '^[0-9]{1,3}$' then
            case when (r.parsed_intent ->> 'partySize')::int <= 2 then '1_2'
                 when (r.parsed_intent ->> 'partySize')::int <= 6 then '3_6'
                 else '7_plus' end end as intent_party_band,
-         jsonb_typeof(r.parsed_intent -> 'diet') = 'array' and jsonb_array_length(r.parsed_intent -> 'diet') > 0
-           as intent_has_diet_filter,
-         r.parsed_intent ->> 'language' as intent_language,
+         case when r.parsed_intent ->> 'language' in ('en', 'sw', 'sheng', 'mixed') then r.parsed_intent ->> 'language' end
+           as intent_language,
          r.parsed_intent ? 'clarify' as intent_clarified,
          r.started_at, r.created_at, r.updated_at as _changed_at
   from public.agent_runs r left join pseudo.pseudonym_keys k on k.user_id = r.user_id;
@@ -672,10 +741,17 @@ create view wh_export.budget_days as
 
 -- Tracked events (already pseudonymous, area level, plan-checked properties) --------------------------------
 -- `_changed_at` is when the row arrived, so a phone that sends late is still picked up.
+-- Only names in the plan (a test marker or a job's note stays behind), with who sends each kind.
+create or replace function wh_export.tracked_events()
+returns table (name text, area text, sent_by text) language sql stable security definer set search_path = '' as $$
+  select p.key, p.value ->> 'area', p.value ->> 'from' from jsonb_each(private.tracking_plan()) p
+$$;
+create view wh_export.tracking_plan as
+  select t.name, t.area, t.sent_by, now() as _changed_at from wh_export.tracked_events() t;
 create view wh_export.events_raw as
-  select e.id, e.pseudo_user_id as user_pid, e.session_id, e.name, e.occurred_at, e.platform, e.app_version,
+  select e.id, e.pseudo_user_id as user_pid, e.session_id, e.name, t.sent_by, e.occurred_at, e.platform, e.app_version,
          e.city_id, e.area_id, e.screen, e.place_id, e.event_id, e.plan_id, e.properties, e.created_at as _changed_at
-  from public.events_raw e;
+  from public.events_raw e join wh_export.tracked_events() t on t.name = e.name;
 
 -- Reference (names of cities, areas, categories and tags are public words, not people) -------------------
 create view wh_export.cities as
@@ -685,10 +761,20 @@ create view wh_export.areas as
   select a.id, a.city_id, a.slug, a.name, a.status, a.priority, a.updated_at as _changed_at from public.areas a;
 create view wh_export.categories as
   select c.id, c.slug, c.parent_id, c.name, c.is_top_level, c.updated_at as _changed_at from public.categories c;
-create view wh_export.tags as
-  select t.id, t.slug, t.label, t.tag_group, t.status, t.updated_at as _changed_at from public.tags t;
+create view wh_export.tags as  -- shared tags only: a pending tag may be words someone typed
+  select t.id, t.slug, t.label, t.tag_group, t.status, t.updated_at as _changed_at from public.tags t
+  where t.status = 'shared';
 create view wh_export.place_tags as
   select t.place_id, t.tag_id, t.weight, t.origin, t.count, t.updated_at as _changed_at from public.place_tags t;
+
+-- The start of the oldest transaction still open, other than the caller's. A row it writes is stamped with
+-- that time (`touch_updated_at` uses now()), so the export must not move its watermark past it.
+create or replace function wh_export.oldest_open_transaction() returns timestamptz
+language sql stable security definer set search_path = '' as $$
+  select min(a.xact_start) from pg_catalog.pg_stat_activity a
+  where a.datname = current_database() and a.pid <> pg_catalog.pg_backend_pid() and a.xact_start is not null
+    and a.backend_type = 'client backend'
+$$;
 
 -- Tombstones and audit heads -----------------------------------------------------------------------------
 create or replace function wh_export.pending_tombstones(max_rows integer default 10000)
@@ -907,6 +993,8 @@ begin
     if not p_append then execute format('delete from public.%I', p_mart); end if;
     return 0;
   end if;
+  -- Two overlapping runs cannot both delete and both insert: the second waits. Readers are not blocked.
+  execute format('lock table public.%I in exclusive mode', p_mart);
   if not p_append then
     execute format('delete from public.%I', p_mart);
   end if;
@@ -928,36 +1016,41 @@ $$;
 -- Sets `sources.reliability` from the warehouse's proposal, for sources with enough decisions behind it
 -- (plan/03 section 10, docs/product/16: corrections and curator decisions train each source). Bounded
 -- moves: at most 0.15 a week, never below 0.05 or above 0.98, so one bad week cannot sink a source and no
--- source is ever treated as certain; once per source per week, however often the job runs. Each change is
--- written to the audit log and the source's history.
-create or replace function wh_export.apply_source_reliability(p_week date, p_rows jsonb, p_min_sample integer default 20)
-returns integer language plpgsql security definer set search_path = '' as $$
+-- source is ever treated as certain; at most once per source in any 6 days, whatever week the caller thinks it
+-- is. Each change is written to the audit log and the source's history. Returns the sources it changed.
+create or replace function wh_export.apply_source_reliability(p_rows jsonb, p_min_sample integer default 20)
+returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   r record;
   old_r real;
   new_r real;
-  n integer := 0;
+  -- The week is the database's own (Monday, Nairobi time), never the caller's.
+  wk constant date := date_trunc('week', now() at time zone 'Africa/Nairobi')::date;
+  changed jsonb := '[]'::jsonb;
 begin
   if jsonb_typeof(p_rows) is distinct from 'array' then
     raise exception 'apply_source_reliability: rows must be a JSON array' using errcode = '22023';
   end if;
+  -- One update run at a time, so two runs cannot both pass the once-a-week check.
+  perform pg_advisory_xact_lock(hashtext('tonightly.apply_source_reliability'));
   for r in select (x ->> 'source_id')::uuid as source_id, (x ->> 'proposed_reliability')::real as proposed,
                   coalesce((x ->> 'sample_size')::int, 0) as sample_size
            from jsonb_array_elements(p_rows) x loop
-    continue when r.proposed is null or r.sample_size < p_min_sample or r.proposed < 0 or r.proposed > 1;
-    -- Once a week per source, however many times the job runs.
-    continue when exists (select 1 from public.audit_log l where l.action = 'source_reliability_updated'
-                          and l.target_id = r.source_id::text and l.detail ->> 'week' = p_week::text);
+    continue when r.proposed is null or r.sample_size < greatest(p_min_sample, 20) or r.proposed < 0 or r.proposed > 1;
     select s.reliability into old_r from public.sources s where s.id = r.source_id for update;
     continue when not found;
+    -- Once a week per source, however often or with whatever clock the job runs.
+    continue when exists (select 1 from public.audit_log l
+                          where l.target_table = 'sources' and l.target_id = r.source_id::text
+                            and l.action = 'source_reliability_updated' and l.created_at > now() - interval '6 days');
     new_r := greatest(0.05, least(0.98, coalesce(old_r, 0.5) + greatest(-0.15, least(0.15, r.proposed - coalesce(old_r, 0.5)))));
     continue when old_r is not null and abs(new_r - old_r) < 0.005;
     update public.sources set reliability = new_r where id = r.source_id;
     perform private.log('source_reliability_updated', 'sources', r.source_id::text,
-      jsonb_build_object('week', p_week, 'from', old_r, 'to', new_r, 'proposed', r.proposed, 'sample_size', r.sample_size));
-    n := n + 1;
+      jsonb_build_object('week', wk, 'from', old_r, 'to', new_r, 'proposed', r.proposed, 'sample_size', r.sample_size));
+    changed := changed || to_jsonb(r.source_id);
   end loop;
-  return n;
+  return changed;
 end $$;
 
 -- Rights on the window: the warehouse role reads every view and calls these functions; nobody else does.

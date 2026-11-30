@@ -1,7 +1,7 @@
 """The lake: Parquet files in one folder (object storage in staging and production, mounted or synced).
 
-    landing/<table>/<batch>.parquet   every exported version, as it left the database
-    state/watermarks.json             the newest `_changed_at` taken per table
+    landing/<table>/<time>-<kind>.parquet  every exported version, as it left the database (names sort by time)
+    state/watermarks.json             per table: where the next export starts, and the newest `_changed_at` taken
     state/tombstones.parquet          every deletion the warehouse has applied (pseudonymous IDs only)
     state/agg_interaction_daily.parquet  daily totals of tracked events older than 24 months
     model/<name>.parquet              dimensions, facts and marts, rebuilt from landing every night

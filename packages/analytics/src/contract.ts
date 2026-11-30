@@ -31,7 +31,7 @@ export interface TrackedEvent {
   city_id?: string;
   /** Area level only. There is no field for a point. */
   area_id?: string;
-  /** A route name such as `plan/vote`, never a path with IDs or text in it. */
+  /** One of `SCREENS` in plan.ts, such as `plan/vote`; never a path with IDs or text in it. */
   screen?: string;
   place_id?: string;
   event_id?: string;
@@ -55,6 +55,7 @@ export type RejectReason =
   | "bad_shape"
   | "bad_id"
   | "unknown_event"
+  | "server_only"
   | "bad_time"
   | "too_old"
   | "in_future"

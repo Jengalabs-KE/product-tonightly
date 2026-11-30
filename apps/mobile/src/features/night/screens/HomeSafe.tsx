@@ -18,7 +18,7 @@ import { CHECK_OFFSETS, HOME_SAFE_OFF, alertTimes, checkState, checkTime, homeSa
 import { EMERGENCY_NUMBERS, rideLinks, smsUrl, telUrl } from "../logic/links";
 import { whenText } from "../logic/reminders";
 import { useNightPorts } from "../data/ports";
-import { homeSafeWaiting, onHomeSafeTold, tellCrew } from "../data/homeSafeTell";
+import { homeSafeWaiting, onHomeSafeTold, signedInAs, tellCrew } from "../data/homeSafeTell";
 import { loadContact, loadHomeSafe, saveContact, saveHomeSafe } from "../data/store";
 import { useNight } from "../data/useNight";
 import { NightFrame, PlanHeader, SavedCopyNotice, SectionLabel, useBack } from "../ui/parts";
@@ -38,7 +38,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
   const c = useTheme().colors;
   const api = useApi();
   const analytics = useAnalytics();
-  const { kv } = useShell();
+  const { kv, session } = useShell();
   const { device, now: nowFn } = useNightPorts();
   const goBack = useBack(`/plan/${card.planId}/directions`);
   const [now, setNow] = useState(nowFn);
@@ -91,9 +91,9 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
     const home = { ...base, on: true, at: base.at ?? now, homeAt: base.homeAt ?? now, told: base.told };
     await store(home);
     analytics.track("home_safe_confirmed", {}, { planId: card.planId });
-    const told = await tellCrew(api, kv, card.myId, card.planId);
+    const told = await tellCrew(api, kv, card.myId, card.planId, signedInAs(session, card.myId));
     setS(await loadHomeSafe(kv, card.myId, card.planId));
-    if (!told) homeSafeWaiting(api, kv, card.myId);
+    if (!told) homeSafeWaiting(api, kv, card.myId, signedInAs(session, card.myId));
     setNote(told
       ? { text: "Your crew knows you're home.", tone: "success" }
       : { text: "Saved, but your crew hasn't been told yet: we couldn't reach Plansy. We'll keep trying while Plansy is open. You can also message them yourself.", tone: "error" });
@@ -108,6 +108,15 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
     })),
     [kv, card.myId, card.planId],
   );
+
+  /** "Try again now": only the post (no second "confirmed" event, no settings rewrite). */
+  const tellAgain = async () => {
+    setBusy(true);
+    const told = await tellCrew(api, kv, card.myId, card.planId, signedInAs(session, card.myId));
+    setS(await loadHomeSafe(kv, card.myId, card.planId));
+    setNote(told ? { text: "Your crew knows you're home.", tone: "success" } : { text: "Still couldn't reach Plansy. We'll keep trying while Plansy is open.", tone: "error" });
+    setBusy(false);
+  };
 
   const notYet = async () => {
     const base = s ?? HOME_SAFE_OFF;
@@ -146,7 +155,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
           <View style={{ gap: 6 }} testID="home-done">
             <Text variant="title-2" heading>You're home.</Text>
             <Text variant="body" color="text-2">{s?.told ? "Your crew can see it in the plan chat. Sleep well." : "Your crew hasn't been told yet. We'll keep trying while Plansy is open, or message them yourself."}</Text>
-            {!s?.told ? <Button variant="secondary" size="sm" loading={busy} onPress={() => void imHome()} testID="tell-again">Try again now</Button> : null}
+            {!s?.told ? <Button variant="secondary" size="sm" loading={busy} onPress={() => void tellAgain()} testID="tell-again">Try again now</Button> : null}
           </View>
         </Card>
       ) : asking ? (

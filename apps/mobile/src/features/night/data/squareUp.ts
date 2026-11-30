@@ -215,7 +215,9 @@ export function localSquareUps(opts: { kv: Kv; now?: () => number; shared?: bool
   };
   const load = async (planId: string, viewerId: string) => {
     const m = mem.get(key(viewerId, planId));
-    if (m) return m;
+    // Removed from storage (expired, or signed out) since it was read: gone here too.
+    if (m && (opts.shared || (await opts.kv.get(nightKeys.squareUp(m.collectorId, planId)).catch(() => null)) !== null)) return m;
+    if (m) mem.delete(key(viewerId, planId));
     const stored = readSquareUp(await opts.kv.get(nightKeys.squareUp(viewerId, planId)).catch(() => null));
     if (!stored || stored.planId !== planId || stored.collectorId !== viewerId) return null;
     mem.set(key(viewerId, planId), stored);

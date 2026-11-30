@@ -3,7 +3,7 @@ import { memoryKv } from "@/src/shell/kv.web";
 import { localSquareUps, SquareUpRefused, type NewSquareUp } from "../data/squareUp";
 import { sandboxStk, waitingWords, type PaySheet } from "../data/stk";
 import { fakeDevice } from "../data/device";
-import { retryHomeSafe, tellCrew } from "../data/homeSafeTell";
+import { retryHomeSafe, startHomeSafeRetries, stopHomeSafeRetries, tellCrew } from "../data/homeSafeTell";
 import { forgetNightData, loadCard, loadContact, loadHomeSafe, nightKeys, saveCard, saveContact, saveHomeSafe, sweepNight } from "../data/store";
 import { CARD_VERSION, type NightCard } from "../logic/card";
 
@@ -14,7 +14,7 @@ const PLAN = "bbbbbbbb-0000-4000-8000-000000000001";
 
 const card = (myId: string, over: Partial<NightCard> = {}): NightCard => ({
   v: CARD_VERSION, planId: PLAN, title: "Dinner", kind: "plan", status: "booked", tz: "Africa/Nairobi", planDate: "2026-12-05", startMin: 1200, endMin: 1380, timeFrom: "booking",
-  venue: null, booking: null, people: [], myId, myState: "in", organiserName: null, savedAt: 1, ...over,
+  venue: null, booking: null, people: [], myId, myState: "in", organiserName: null, savedAt: 1, decision: null, ...over,
 });
 
 describe("kept on the phone", () => {
@@ -190,5 +190,20 @@ describe("telling the crew I'm home", () => {
     await saveHomeSafe(kv, A, PLAN, { on: true, at: 1, homeAt: 2, snoozedAt: null, told: false });
     expect(await retryHomeSafe(api, kv, A)).toBe(false);
     expect((await loadHomeSafe(kv, A, PLAN)).told).toBe(false);
+  });
+  it("never posts for an account that is no longer signed in, and stops trying", async () => {
+    const kv = memoryKv();
+    let posts = 0;
+    const api = { call: async () => { posts++; return { message: {} }; } } as never;
+    await saveHomeSafe(kv, A, PLAN, { on: true, at: 1, homeAt: 2, snoozedAt: null, told: false });
+    let signedIn: string | null = B; // A signed out, B signed in on the same phone
+    expect(await tellCrew(api, kv, A, PLAN, () => signedIn === A)).toBe(false);
+    startHomeSafeRetries(api, kv, A, () => signedIn === A, 5);
+    await new Promise((r) => setTimeout(r, 30));
+    expect(posts).toBe(0);
+    signedIn = A;
+    await new Promise((r) => setTimeout(r, 30));
+    expect(posts).toBe(0); // stopped for good once it saw someone else signed in
+    stopHomeSafeRetries();
   });
 });

@@ -11,6 +11,7 @@
  */
 import type { Kv } from "@/src/shell/kv";
 import { phoneDevice, type NightDevice } from "./device";
+import { stopHomeSafeRetries } from "./homeSafeTell";
 import { readCard, stillUseful, type NightCard } from "../logic/card";
 import { HOME_SAFE_OFF, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
 
@@ -146,6 +147,7 @@ export async function saveContact(kv: Kv, userId: string, c: TrustedContact | nu
  * `forgetAccount`; request in STATUS.md), so the next person on the phone sees none of it.
  */
 export async function forgetNightData(kv: Kv, userId: string, device: Pick<NightDevice, "cancelAlerts"> = phoneDevice): Promise<void> {
+  stopHomeSafeRetries();
   const ids = await readIndex(kv, userId);
   await Promise.all(ids.map((planId) => device.cancelAlerts(planId).catch(() => undefined)));
   await Promise.all(

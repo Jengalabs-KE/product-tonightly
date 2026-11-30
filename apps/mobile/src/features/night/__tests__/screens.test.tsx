@@ -247,7 +247,7 @@ describe("Square up", () => {
     expect(id("pay-to-number").textContent).toBe("+254 000 000 222");
     expect(id("pay-organiser").textContent).toContain("Wanjiru confirms when it arrives");
     fireEvent.click(id("copy-number"));
-    await waitFor(() => expect(device.shared.at(-1)).toBe("+254000000222")); // no clipboard here: the share sheet, which has Copy
+    await waitFor(() => expect(device.shared.at(-1)).toBe("0000000222")); // no clipboard here: the share sheet (which has Copy), in M-Pesa's local form
     fireEvent.click(id("ive-paid"));
     expect((await find("confirm-paid")).textContent).toContain("Only tap this after M-Pesa confirms");
     fireEvent.click(id("ive-paid-confirm"));
@@ -382,6 +382,7 @@ describe("home safe", () => {
     env.params = { planId };
     const wrap = withPorts(h, { device, now: () => start + 2 * H });
     render(wrap(<HomeSafeScreen />));
+    await find("home-safe");
     fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
     await waitFor(() => expect(device.alerts.get(planId)).toBeTruthy());
     h.api.setOffline(true);

@@ -11,7 +11,7 @@ import { isDecided, occasionLabel } from "../../plan/logic/rules";
 import type { Booking } from "../../plan/data/booking";
 import type { Pitch, Plan, PlanStatus, Result } from "../../plan/logic/types";
 
-export const CARD_VERSION = 2;
+export const CARD_VERSION = 3;
 
 /** How long the night lasts when nothing says otherwise (window end or booking + this). */
 export const DEFAULT_LENGTH_MIN = 180;
@@ -77,6 +77,8 @@ export interface NightCard {
   organiserName: string | null;
   /** When this copy was made (ms). Shown as "Saved 2h ago" when offline. */
   savedAt: number;
+  /** The decision (result lockedAt) the card was made under: a saved booking counts only for the same one. */
+  decision: string | null;
 }
 
 export interface PlaceFacts {
@@ -118,7 +120,7 @@ export function nightPitch(result: Result | null, pitches: readonly Pitch[], boo
   if (live) return live;
   // No booking came back at all (a restart, a failed call): the saved card's booked place, if it is
   // still one of this plan's pitches (a runner-up booked after the winner said no).
-  if (booking === null && saved?.booking && saved.venue) {
+  if (booking === null && saved?.booking && saved.venue && saved.decision !== null && saved.decision === (result?.lockedAt ?? null)) {
     const v = saved.venue;
     const kept = pitches.find((p) => p.status !== "withdrawn" && (p.placeId ?? null) === v.placeId && (p.eventId ?? null) === v.eventId);
     if (kept) return kept;
@@ -165,7 +167,9 @@ export function buildCard(input: {
   let booking = decided ? cardBooking(input.booking) : null;
   // No booking came back at all (not "ended"): keep the saved one for the same place, so a failed
   // call or a restart never wipes the code the person needs at the door.
-  const keepSaved = decided && input.booking === null && !!saved?.booking && !!win && saved.venue?.placeId === (win.placeId ?? null) && saved.venue?.eventId === (win.eventId ?? null);
+  // Only under the same decision: after a re-vote, an old booking is history (B14's currentBooking rule).
+  const sameDecision = !!saved && saved.decision !== null && saved.decision === (result?.lockedAt ?? null);
+  const keepSaved = decided && input.booking === null && sameDecision && !!saved?.booking && !!win && saved!.venue?.placeId === (win.placeId ?? null) && saved!.venue?.eventId === (win.eventId ?? null);
   if (keepSaved) booking = saved!.booking;
   const day = plan.planDate ?? (input.event ? dayOf(new Date(input.event.startsAt), tz) : null);
 
@@ -236,6 +240,7 @@ export function buildCard(input: {
     myState: plan.myState,
     organiserName: organiser ? nameOf(organiser) : null,
     savedAt: input.now,
+    decision: result?.lockedAt ?? null,
   };
 }
 

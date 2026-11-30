@@ -23,8 +23,12 @@ export function onHomeSafeTold(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-/** Posts "I'm home safe." for one plan if it is waiting. True when the crew has been told. */
-export function tellCrew(api: Client, kv: Kv, userId: string, planId: string): Promise<boolean> {
+/**
+ * Posts "I'm home safe." for one plan if it is waiting. True when the crew has been told.
+ * `isCurrent` says whether `userId` is still the account signed in: the API client always speaks
+ * for whoever is signed in now, so nothing is ever posted for one account under another's name.
+ */
+export function tellCrew(api: Client, kv: Kv, userId: string, planId: string, isCurrent: () => boolean = () => true): Promise<boolean> {
   const key = `${userId}:${planId}`;
   const running = inFlight.get(key);
   if (running) return running;
@@ -32,6 +36,7 @@ export function tellCrew(api: Client, kv: Kv, userId: string, planId: string): P
     const s = await loadHomeSafe(kv, userId, planId);
     if (s.homeAt === null) return false;
     if (s.told) return true;
+    if (!isCurrent()) return false;
     try {
       await api.call("postMessage", { params: { planId }, body: { body: homeMessage() } });
     } catch {
@@ -64,21 +69,27 @@ async function waitingPlans(kv: Kv, userId: string): Promise<string[]> {
 }
 
 /** Tries every waiting "I'm home" for this account. True when nothing is left waiting. */
-export async function retryHomeSafe(api: Client, kv: Kv, userId: string): Promise<boolean> {
+export async function retryHomeSafe(api: Client, kv: Kv, userId: string, isCurrent: () => boolean = () => true): Promise<boolean> {
+  if (!isCurrent()) return true;
   const ids = await waitingPlans(kv, userId);
-  const done = await Promise.all(ids.map((id) => tellCrew(api, kv, userId, id)));
+  const done = await Promise.all(ids.map((id) => tellCrew(api, kv, userId, id, isCurrent)));
   return done.every(Boolean);
 }
 
-let started: { userId: string; stop: () => void } | null = null;
+let started: { userId: string; isCurrent: () => boolean; stop: () => void } | null = null;
 
 /** Starts the retries for this account (once per run; a new account replaces the old one). */
-export function startHomeSafeRetries(api: Client, kv: Kv, userId: string, everyMs = 60_000): void {
+export function startHomeSafeRetries(api: Client, kv: Kv, userId: string, isCurrent: () => boolean, everyMs = 60_000): void {
   if (started?.userId === userId) return;
   started?.stop();
   let timer: ReturnType<typeof setInterval> | null = null;
   const run = async () => {
-    const clear = await retryHomeSafe(api, kv, userId).catch(() => false);
+    // Signed out (or someone else signed in): stop for good.
+    if (!isCurrent()) {
+      stopHomeSafeRetries();
+      return;
+    }
+    const clear = await retryHomeSafe(api, kv, userId, isCurrent).catch(() => false);
     if (clear && timer) {
       clearInterval(timer);
       timer = null;
@@ -91,6 +102,7 @@ export function startHomeSafeRetries(api: Client, kv: Kv, userId: string, everyM
   });
   started = {
     userId,
+    isCurrent,
     stop: () => {
       sub.remove();
       if (timer) clearInterval(timer);
@@ -100,16 +112,13 @@ export function startHomeSafeRetries(api: Client, kv: Kv, userId: string, everyM
 }
 
 /** Kicks the retries now (after a tap that couldn't get through). */
-export function homeSafeWaiting(api: Client, kv: Kv, userId: string): void {
-  if (started?.userId !== userId) startHomeSafeRetries(api, kv, userId);
-  else void retryHomeSafe(api, kv, userId).then((clear) => {
-    if (!clear) {
-      // Make sure the minute timer runs.
-      started?.stop();
-      started = null;
-      startHomeSafeRetries(api, kv, userId);
-    }
-  });
+export function homeSafeWaiting(api: Client, kv: Kv, userId: string, isCurrent: () => boolean): void {
+  // Restart so the minute timer runs from now.
+  if (started?.userId === userId) {
+    started.stop();
+    started = null;
+  }
+  startHomeSafeRetries(api, kv, userId, isCurrent);
 }
 
 /** For tests. */
@@ -117,4 +126,12 @@ export function stopHomeSafeRetries(): void {
   started?.stop();
   started = null;
   inFlight.clear();
+}
+
+/** "Is `userId` still the account signed in?" from B12's session store. */
+export function signedInAs(session: { getState(): { status: string; user?: { id: string } } }, userId: string): () => boolean {
+  return () => {
+    const st = session.getState();
+    return st.status === "signedIn" && st.user?.id === userId;
+  };
 }

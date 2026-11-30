@@ -130,6 +130,17 @@ describe("the night card", () => {
     expect(after.startMin).toBe(21 * 60);
   });
 
+  it("after a re-vote, an old saved booking and place are history", () => {
+    const RUNNER = "77777777-7777-4777-8777-777777777777";
+    const runner = { ...pitch, id: RUNNER, placeId: "88888888-8888-4888-8888-888888888888", target: { ...pitch.target!, name: "Mezze & Co" } } as Pitch;
+    const before = buildCard({ plan: plan(), pitches: [pitch, runner], result, booking: booking({ pitchId: RUNNER, code: "PLS-OLD1" }), place: null, event: null, myId: ME, now: 0 });
+    expect(before.decision).toBe(result.lockedAt);
+    const revoted = { ...result, lockedAt: "2026-12-04T18:00:00Z" } as Result;
+    const after = buildCard({ plan: plan(), pitches: [pitch, runner], result: revoted, booking: null, saved: before, place: null, event: null, myId: ME, now: 1 });
+    expect(after.venue?.name).toBe("Saffron Yard");
+    expect(after.booking).toBeNull();
+  });
+
   it("keeps the saved booking when no booking comes back (failed call, restart), but not for another place", () => {
     const savedCard = card();
     const c = buildCard({ plan: plan(), pitches: [pitch], result, booking: null, saved: savedCard, place, event: null, myId: ME, now: 0 });

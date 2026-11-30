@@ -16,7 +16,7 @@ import { useBooking } from "../../plan/data/bookingPort";
 import { usePlan, type UsePlan } from "../../plan/data/usePlan";
 import { isDecided } from "../../plan/logic/rules";
 import { buildCard, nightPitch, type EventFacts, type NightCard, type PlaceFacts } from "../logic/card";
-import { startHomeSafeRetries } from "./homeSafeTell";
+import { signedInAs, startHomeSafeRetries } from "./homeSafeTell";
 import { useNightPorts } from "./ports";
 import { dropCard, loadCard, saveCard, sweepNight } from "./store";
 
@@ -38,7 +38,7 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
   const now = opts.now ?? Date.now;
   const q = usePlan(planId);
   const booking = useBooking(planId);
-  const { api, kv } = useShell();
+  const { api, kv, session } = useShell();
   const s = useSession();
   const myId = s.status === "signedIn" ? s.user.id : null;
   const { device } = useNightPorts();
@@ -61,8 +61,8 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
 
   // "I'm home" taps that couldn't get through: keep trying while a night screen has been open.
   useEffect(() => {
-    if (myId) startHomeSafeRetries(api, kv, myId);
-  }, [api, kv, myId]);
+    if (myId) startHomeSafeRetries(api, kv, myId, signedInAs(session, myId));
+  }, [api, kv, myId, session]);
 
   // The plan is no longer open to this account: forget the saved copy.
   useEffect(() => {
@@ -79,6 +79,7 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
 
   // The event (when the night is one), then its venue.
   const [event, setEvent] = useState<Facts<EventFacts>>(undefined);
+  const eventRetry = eventId && event?.key === eventId && event.value === null ? d?.at ?? 0 : 0;
   useEffect(() => {
     if (!eventId) return;
     let live = true;
@@ -89,7 +90,9 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
     return () => {
       live = false;
     };
-  }, [api, eventId]);
+    // Asked again when the plan refreshes after a failure (the connection came back).
+     
+  }, [api, eventId, eventRetry]);
   const eventSettled = !eventId || event?.key === eventId;
   const eventNow = eventId && event?.key === eventId ? event.value : null;
   // The event call failed and the phone has this event's card: show that copy rather than a card with
@@ -99,6 +102,7 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
   const venueId = placeId ?? eventNow?.placeId ?? null;
 
   const [place, setPlace] = useState<Facts<PlaceFacts>>(undefined);
+  const placeRetry = venueId && place?.key === venueId && place.value === null ? d?.at ?? 0 : 0;
   useEffect(() => {
     if (!venueId) return;
     let live = true;
@@ -125,7 +129,8 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
     return () => {
       live = false;
     };
-  }, [api, venueId]);
+     
+  }, [api, venueId, placeRetry]);
   const placeSettled = !venueId || place?.key === venueId;
   // Offline or the place call failed: keep the facts from the saved card for the same place, so a
   // fresh plan never wipes the address the phone already had.
@@ -140,7 +145,7 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d, myId, b, saved, placeNow, eventNow, keepSavedEvent]);
 
-  const settled = !!live && booking !== undefined && placeSettled && eventSettled && !eventFailed;
+  const settled = !!live && booking !== undefined && placeSettled && eventSettled && !eventFailed && cached?.key === `${myId}:${planId}`;
 
   // Keep the latest decided card on the phone, once everything answered, and only when it changed.
   const lastSaved = useRef<string | null>(null);

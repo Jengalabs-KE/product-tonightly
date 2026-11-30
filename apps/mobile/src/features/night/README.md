@@ -43,7 +43,8 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
   past the night.
 - **After a re-plan**, the card follows the booking: if the winner said no and the runner-up was
   booked, the venue, directions, share text and calendar all show the runner-up, also after a
-  restart.
+  restart. After a re-vote, the saved copy's booking no longer counts (each copy records the
+  decision it was made under).
 - **Share my plan (E4).** A message from your own WhatsApp or SMS to someone you trust. It says
   where and until when, with a map pin and the booking code. Plansy tracks no location: for live
   location, the screen points to WhatsApp's own.
@@ -53,7 +54,9 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
   - "I'm home" posts "I'm home safe." in the plan chat: words only, never a place. With no
     connection it is kept and the screen says the crew hasn't been told yet. `data/homeSafeTell.ts`
     keeps trying (when the app comes back to the front, and every minute) from the moment a night
-    screen opens, and posts it once, never twice.
+    screen opens. One guard per plan stops two posts at once; it posts only while the same account
+    is signed in, and stops at sign-out. (A reply lost on the way could still mean a second post:
+    the chat route has no message ID to tell repeats apart; request to B09.)
   - The trusted contact (name and number) stays on this phone and never goes to Plansy.
   - Also on this screen: rides home, and Call 999 or 112.
 - **Square up (E6, calculator at launch).**
@@ -96,7 +99,7 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
 ## Checks
 
 ```bash
-pnpm --filter @tonightly/mobile test        # includes 63 night tests in src/features/night/__tests__
+pnpm --filter @tonightly/mobile test        # includes 65 night tests in src/features/night/__tests__
 pnpm --filter @tonightly/mobile lint
 pnpm --filter @tonightly/mobile typecheck
 ```

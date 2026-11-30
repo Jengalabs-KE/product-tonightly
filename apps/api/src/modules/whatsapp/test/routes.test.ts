@@ -228,7 +228,7 @@ describe("templates and status (staff)", () => {
     expect(day!.spend).toBeGreaterThanOrEqual(cost!.cost);
 
     const status = await api(ops, "GET", "/staff/whatsapp/status");
-    expect(status.json).toMatchObject({ enabled: true, templatesApproved: 1, templatesTotal: 12, numbers: { venue: "…0099" } });
+    expect(status.json).toMatchObject({ enabled: true, templatesApproved: 1, templatesTotal: 13, numbers: { venue: "…0099" } });
     expect(typeof status.json.inboxFailed).toBe("number");
     expect(status.json.lease.holder).toMatch(/^wa-/);
   });

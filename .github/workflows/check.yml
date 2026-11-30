@@ -209,3 +209,6 @@ jobs:
       - name: API tests (builds its own database, tonightly_api_test)
         working-directory: apps/api
         run: pnpm test
+      - name: Show the test database log on failure
+        if: failure()
+        run: cat apps/api/.test-db.log || true

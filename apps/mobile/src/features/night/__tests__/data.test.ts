@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import { memoryKv } from "@/src/shell/kv.web";
+import { localSquareUps, SquareUpRefused, type NewSquareUp } from "../data/squareUp";
+import { sandboxStk, waitingWords, type PaySheet } from "../data/stk";
+import { forgetNightData, loadCard, loadContact, loadHomeSafe, nightKeys, saveCard, saveContact, saveHomeSafe } from "../data/store";
+import { CARD_VERSION, type NightCard } from "../logic/card";
+
+const A = "aaaaaaaa-0000-4000-8000-000000000001";
+const B = "aaaaaaaa-0000-4000-8000-000000000002";
+const C = "aaaaaaaa-0000-4000-8000-000000000003";
+const PLAN = "bbbbbbbb-0000-4000-8000-000000000001";
+
+const card = (myId: string, over: Partial<NightCard> = {}): NightCard => ({
+  v: CARD_VERSION, planId: PLAN, title: "Dinner", status: "booked", tz: "Africa/Nairobi", planDate: "2026-12-05", startMin: 1200, endMin: 1380, timeFrom: "booking",
+  venue: null, booking: null, people: [], myId, myState: "in", organiserName: null, savedAt: 1, ...over,
+});
+
+describe("kept on the phone", () => {
+  it("keeps the card per account and opens it offline until a week after the night", async () => {
+    const kv = memoryKv();
+    await saveCard(kv, card(A));
+    expect((await loadCard(kv, A, PLAN, Date.parse("2026-12-06T00:00:00Z")))?.title).toBe("Dinner");
+    expect(await loadCard(kv, B, PLAN, Date.parse("2026-12-06T00:00:00Z"))).toBeNull();
+    expect(await loadCard(kv, A, PLAN, Date.parse("2026-12-14T00:00:00Z"))).toBeNull();
+    expect(kv.data[nightKeys.card(A, PLAN)]).toBeUndefined(); // dropped once stale
+  });
+
+  it("forgets everything for an account at sign-out, and only that account", async () => {
+    const kv = memoryKv();
+    await saveCard(kv, card(A));
+    await saveCard(kv, card(B));
+    await saveHomeSafe(kv, A, PLAN, { on: true, at: 5, homeAt: null, snoozedAt: null });
+    await saveContact(kv, A, { name: "Mum", phone: "+254712345678" });
+    const su = localSquareUps({ kv });
+    await su.create(PLAN, A, [A, B], newSu(A, [A, B]));
+    await forgetNightData(kv, A);
+    expect(Object.keys(kv.data).filter((k) => k.includes(A))).toEqual([]);
+    expect(await loadCard(kv, B, PLAN, 0)).not.toBeNull();
+    expect(await loadContact(kv, A)).toBeNull();
+    expect((await loadHomeSafe(kv, A, PLAN)).on).toBe(false);
+  });
+
+  it("refuses a stored contact that isn't a phone number", async () => {
+    const kv = memoryKv({ [nightKeys.contact(A)]: JSON.stringify({ name: "x", phone: "javascript:alert(1)" }) });
+    expect(await loadContact(kv, A)).toBeNull();
+  });
+});
+
+function newSu(collector: string, members: string[], over: Partial<NewSquareUp> = {}): NewSquareUp {
+  return {
+    collectorName: "Wanjiru",
+    names: { [A]: "Wanjiru", [B]: "Otieno", [C]: "Achieng" },
+    venue: "Saffron Yard",
+    payTo: { kind: "mpesa", number: "+254712345678" },
+    draft: { mode: "even", total: "9,000", tip: 0, members: [collector, ...members.filter((m) => m !== collector)], fixed: {}, items: [] },
+    ...over,
+  };
+}
+
+describe("Square up rules (every port keeps them)", () => {
+  it("the collector's own part is settled; the rest owe B23's amounts", async () => {
+    const port = localSquareUps({ kv: memoryKv(), shared: true });
+    const su = await port.create(PLAN, A, [A, B, C], newSu(A, [A, B, C]));
+    expect(su.shares.map((s) => [s.memberId, s.amount, s.state])).toEqual([[A, 3000, "confirmed"], [B, 3000, "owed"], [C, 3000, "owed"]]);
+    await expect(port.create(PLAN, B, [A, B, C], newSu(B, [A, B, C]))).rejects.toThrow("already a Square up");
+  });
+
+  it("only people in the plan, with a number to pay, can start one", async () => {
+    const port = localSquareUps({ kv: memoryKv(), shared: true });
+    await expect(port.create(PLAN, C, [A, B], newSu(C, [A, B, C]))).rejects.toBeInstanceOf(SquareUpRefused);
+    await expect(port.create(PLAN, A, [A, B], newSu(A, [A, B, C]))).rejects.toThrow("isn't in this plan");
+    await expect(port.create(PLAN, A, [A, B], newSu(A, [A, B], { payTo: { kind: "mpesa", number: "0712" } }))).rejects.toThrow("M-Pesa number");
+  });
+
+  it("only the payer marks paid; only the collector confirms, rejects, waives and reminds (twice at most)", async () => {
+    const port = localSquareUps({ kv: memoryKv(), shared: true });
+    await port.create(PLAN, A, [A, B, C], newSu(A, [A, B, C]));
+    await expect(port.act(PLAN, C, B, "mark_paid")).rejects.toThrow("Only the person who owes this");
+    await expect(port.act(PLAN, B, B, "confirm")).rejects.toThrow("Only Wanjiru");
+    await port.act(PLAN, B, B, "mark_paid");
+    await expect(port.act(PLAN, B, B, "mark_paid")).rejects.toThrow("already marked");
+    await port.act(PLAN, A, B, "not_received");
+    await port.act(PLAN, B, B, "mark_paid");
+    const done = await port.act(PLAN, A, B, "confirm");
+    expect(done.shares.find((s) => s.memberId === B)!.state).toBe("confirmed");
+    await port.act(PLAN, A, C, "remind");
+    await port.act(PLAN, A, C, "remind");
+    await expect(port.act(PLAN, A, C, "remind")).rejects.toThrow("two reminders");
+    await expect(port.act(PLAN, A, B, "waive")).rejects.toThrow("already paid");
+    expect((await port.act(PLAN, A, C, "waive")).shares.find((s) => s.memberId === C)!.state).toBe("waived");
+  });
+
+  it("can start over only while nobody else has paid", async () => {
+    const port = localSquareUps({ kv: memoryKv(), shared: true });
+    await port.create(PLAN, A, [A, B], newSu(A, [A, B]));
+    await expect(port.discard(PLAN, B)).rejects.toThrow("Only Wanjiru");
+    await port.act(PLAN, B, B, "mark_paid");
+    await expect(port.discard(PLAN, A)).rejects.toThrow("Someone has paid");
+  });
+
+  it("on a real phone, each account sees only the Square ups it made, and they survive a restart", async () => {
+    const kv = memoryKv();
+    await localSquareUps({ kv }).create(PLAN, A, [A, B], newSu(A, [A, B]));
+    const again = localSquareUps({ kv });
+    expect((await again.get(PLAN, A))?.collectorId).toBe(A);
+    expect(await again.get(PLAN, B)).toBeNull();
+  });
+
+  it("in the till mode (V1) everyone pays their own part, the collector too", async () => {
+    const port = localSquareUps({ kv: memoryKv(), shared: true });
+    const su = await port.create(PLAN, A, [A, B], newSu(A, [A, B], { payTo: { kind: "till", registeredName: "SAFFRON YARD LTD", till: "123456" } }));
+    expect(su.shares.map((s) => s.state)).toEqual(["owed", "owed"]);
+  });
+});
+
+describe("STK sandbox (V1 screens)", () => {
+  const sheet: PaySheet = { amount: 2920, payeeName: "SAFFRON YARD LTD", till: "123456", forWhat: "Your share", refundRule: "Ask the venue", fee: 0, phoneMasked: "+254 7•• ••• 678" };
+  it("never sends a prompt without the payer's tap on that exact sheet, and one at a time", async () => {
+    let t = 0;
+    const stk = sandboxStk({ now: () => t, answerAfterMs: 1000 });
+    await expect(stk.start(sheet, "made-up")).rejects.toThrow("needs your tap");
+    const { approvalId } = await stk.approve(sheet);
+    await expect(stk.start({ ...sheet, amount: 9999 }, approvalId)).rejects.toThrow("needs your tap");
+    const st = await stk.start(sheet, approvalId);
+    await expect(stk.start(sheet, approvalId)).rejects.toThrow("needs your tap");
+    const second = await stk.approve(sheet);
+    await expect(stk.start(sheet, second.approvalId)).rejects.toThrow("already a payment waiting");
+    expect(stk.prompts).toBe(1);
+    t = 2000;
+    expect((await stk.status(st.intentId)).state).toBe("succeeded");
+  });
+  it("says why a payment failed, and asks people not to pay twice while unknown", async () => {
+    let t = 0;
+    const stk = sandboxStk({ now: () => t, outcome: "wrong_pin", answerAfterMs: 10 });
+    const { approvalId } = await stk.approve(sheet);
+    const st = await stk.start(sheet, approvalId);
+    t = 20;
+    expect(await stk.status(st.intentId)).toMatchObject({ state: "failed", reason: "The PIN was wrong." });
+    expect(waitingWords({ ...st, state: "prompt_sent" }, 1000).title).toBe("Check your phone.");
+    expect(waitingWords({ ...st, state: "unknown" }, 0).body).toContain("don't pay again");
+  });
+});

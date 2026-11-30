@@ -25,7 +25,8 @@ from datetime import datetime
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
-from ..fetch import is_private_host
+from ..budget import BudgetSpent
+from ..fetch import Blocked, SourceBlocked, is_private_host
 from ..models import RawItem
 from .jsonld import JsonLdAdapter, extract_jsonld, types_of
 from .. import taxonomy
@@ -44,8 +45,9 @@ def _words(text: str) -> str:
     return " " + re.sub(r"[^a-z0-9]+", " ", text.lower()) + " "
 
 
-ROADS = ("road", "rd", "street", "st", "avenue", "ave", "house", "mall", "highway", "hwy", "bus", "stage", "lane", "drive",
-         "towers", "plaza", "centre", "center", "bar", "grill", "lounge", "restaurant", "hotel", "club", "cafe")
+ROADS = ("road", "rd", "street", "st", "avenue", "ave", "house", "mall", "highway", "hwy", "superhighway", "super",
+         "bypass", "way", "bus", "stage", "lane", "drive", "towers", "plaza", "centre", "center", "bar", "grill", "lounge",
+         "restaurant", "hotel", "club", "cafe")
 
 
 def _has_word(text: str, names, skip_roads: bool = False) -> bool:
@@ -73,7 +75,7 @@ def _when_ticketsasa(value: str, tz) -> datetime | None:
 
 class TicketingAdapter(JsonLdAdapter):
     name = "ticketing"
-    parser_version = "3"  # location rule of review round 2
+    parser_version = "4"  # location rule of review round 3
 
     @property
     def site(self) -> str:
@@ -103,9 +105,12 @@ class TicketingAdapter(JsonLdAdapter):
             asked = False
             try:
                 items.extend(self.read(url, lambda resp, url=url: self.parse_page(url, resp.text), lastmod=lastmod))
+            except SourceBlocked as e:
+                self.errors.append(f"{self.source.id}: {e}")
+                break  # the site pushed back: stop this source for tonight, never work around it
             except Exception as e:  # noqa: BLE001 (one page must not stop the site)
                 self.errors.append(f"{self.source.id}: {e}")
-                asked = "budget" not in str(e) and "not asked again" not in str(e)
+                asked = not isinstance(e, (Blocked, BudgetSpent))
             fetched += max(self._fetch_count() - before, 1 if asked else 0)  # a failed request counts too
         if left:
             self.errors.append(f"{self.source.id}: {left} event pages left for the next run (read in turn)")
@@ -249,15 +254,19 @@ class TicketingAdapter(JsonLdAdapter):
         in_box = f.get("lat") is not None and f.get("lng") is not None and city.in_bbox(f.get("lat"), f.get("lng"))
         if f.get("lat") is not None and f.get("lng") is not None and not in_box:
             item.flags.add("outside_city")  # only a map point outside the box rejects outright
-        elif in_box or _has_word(where, here[:1]):
-            pass  # the city's own name, or a point in the box
-        elif _has_word(where, ELSEWHERE, skip_roads=True):
-            # Names another town, and no Nairobi word: "Nyali, Mombasa". Roads and buildings named after
-            # towns ("Mombasa Road", "Thika Road Mall", "Uganda House") do not count.
-            item.flags.add("outside_city")
-        elif _has_word(where, here[1:]):
-            pass  # a Nairobi area ("CBD" counts only when no other town is named)
+        elif in_box:
+            pass
         else:
-            # These sites list the whole country: no Nairobi word and no map point means a person checks.
-            item.flags.add("location_unconfirmed")
+            # "Nairobi-Nakuru Highway" names the city only as a road: that is no evidence it is here.
+            city_named = _has_word(where, here[:1]) and not re.search(
+                rf"{re.escape(here[0])}\s*-\s*\w+", where, re.I)
+            town = _has_word(where, ELSEWHERE, skip_roads=True)  # roads and buildings named after towns skipped
+            area = _has_word(where, here[1:])
+            if town and not city_named and not area:
+                item.flags.add("outside_city")  # "Nyali, Mombasa": another town and nothing of Nairobi
+            elif town:
+                item.flags.add("location_unconfirmed")  # both ("Kasarani" and "Thika"): a person checks
+            elif not (city_named or area):
+                # These sites list the whole country: no Nairobi word and no map point means a person checks.
+                item.flags.add("location_unconfirmed")
         item.evidence["ticket_url"] = f"{self.site}:event page"

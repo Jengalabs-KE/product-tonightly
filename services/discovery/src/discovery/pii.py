@@ -42,7 +42,8 @@ BUSINESS_PHONE_KEYS = {"phone"}
 # says where each field came from ("ics:ORGANIZER"), not what it was.
 NOT_PERSONAL_KEYS = {"external_id", "uid", "member_id", "series_id"}
 PHONE_ALLOWED = ("discovery_items", "discovery_item_sources", "discovery_page_state", "candidates")
-SPACED_PHONE = re.compile(r"(?<![\d.])(?:\+?254|0)[\s-]?[17](?:[\s-]?\d){8}(?![\d.])")
+SPACED_PHONE = re.compile(r"(?<![\d.])(?:\+?254|0)[\s-]?[17](?:[\s-]?\d){8}(?!\d|\.\d)")
+ICS_IDS = re.compile(r"^(UID|RECURRENCE-ID)[;:].*$", re.M)  # calendar event IDs look like emails; they are not
 OBFUSCATED_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+\s*(?:\[at\]|\(at\))\s*[A-Za-z0-9-]+\s*(?:\.|\[dot\]|\(dot\))\s*[A-Za-z]{2,}"
                               r"|[A-Za-z0-9._%+-]+\s+at\s+[A-Za-z0-9-]+\s+dot\s+(?:com|ke|co|org|net)\b", re.I)
 IMAGE_NAME = re.compile(r"@\d+x\.(?:png|jpe?g|webp|gif|svg)\b", re.I)
@@ -108,7 +109,10 @@ def scan_value(table: str, key: str, column: str, value: Any, rep: ScanReport, k
             continue
         if privacy.has_phone(x) or SPACED_PHONE.search(x):
             rep.findings.append({"table": table, "row": key, "field": path, "kind": "phone number"})
-        if (privacy._EMAIL.search(x) and not IMAGE_NAME.search(x)) or OBFUSCATED_EMAIL.search(x):
+        if column == "body":
+            x = ICS_IDS.sub("", x)
+        emails = [m.group(0) for m in privacy._EMAIL.finditer(x) if not IMAGE_NAME.search(m.group(0))]
+        if emails or OBFUSCATED_EMAIL.search(x):
             rep.findings.append({"table": table, "row": key, "field": path, "kind": "email address"})
         if leaf in ORGANISER_KEYS and not in_evidence and not privacy.looks_like_organisation(x):
             rep.findings.append({"table": table, "row": key, "field": path, "kind": "organiser may be a person"})

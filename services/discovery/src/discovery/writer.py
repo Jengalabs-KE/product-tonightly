@@ -557,7 +557,8 @@ class LiveWriter:
                 return
             self._link(item.id, "events", str(same["id"]), "attached")
             self._event_sources(str(same["id"]), item, float(r["confidence"]), now)
-            self.db.execute("update events set last_seen = greatest(last_seen, ?), last_checked = greatest(last_checked, ?) where id = ?",
+            self.db.execute("""update events set last_seen = greatest(last_seen, ?), last_checked = greatest(last_checked, ?)
+                                where id = ? and listing_status = 'live'""",
                             (_iso(now), _iso(item.last_checked or now), same["id"]))
             rep.attached += 1
             return
@@ -806,7 +807,7 @@ class LiveWriter:
             f = {
                 "title": item.title, "category": item.category if item.category != "other" else "events",
                 "subcategories": item.subcategories, "starts_at": _iso(item.start), "ends_at": _iso(item.end),
-                "venue_text": item.venue_name, "place_id": self._place_uuid(item), "lat": item.lat, "lng": item.lng,
+                "venue_text": item.venue_name, "place_id": self._usable_place(self._place_uuid(item)), "lat": item.lat, "lng": item.lng,
                 "organiser_name": item.organiser, "price_from_minor": 0 if item.is_free else _minor(item.price_min),
                 "currency": item.currency, "ticket_url": item.ticket_url, "age_limit": AGE.get(item.age_limit or ""),
                 "performers": item.performers, "description": item.short_description,
@@ -980,16 +981,22 @@ class LiveWriter:
         for r in rows:
             # The console shows what happened: approved from the command line is a publish (the writer lists it).
             decision = {"merged": "merge", "approved": "publish", "edited": "publish"}.get(r["resolution"], "reject")
-            with self.db.savepoint("close"):
-                cur = self.db.execute(
-                    """update verification_queue set state = 'decided', decision = ?, decided_at = ?
-                        where id = ? and state <> 'decided'""", (decision, _iso(now), r["vq_id"]))
-                if cur.rowcount:
-                    self.db.execute("update candidates set decision = ? where id = ?",
-                                    ({"merge": "merged", "publish": "auto_published"}.get(decision, "rejected"),
-                                     r["candidate_id"]))
-                self.db.execute("update discovery_queue set pulled_at = ? where id = ?", (_iso(now), r["q_id"]))
-                rep.closed += 1
+            try:
+                self._close_one(r, decision, now, rep)
+            except Exception as e:  # noqa: BLE001 (one row must not stop the sync)
+                rep.errors.append(f"close {r['q_id']}: {_describe(e)}")
+
+    def _close_one(self, r: Any, decision: str, now: datetime, rep: SyncReport) -> None:
+        with self.db.savepoint("close"):
+            cur = self.db.execute(
+                """update verification_queue set state = 'decided', decision = ?, decided_at = ?
+                    where id = ? and state <> 'decided'""", (decision, _iso(now), r["vq_id"]))
+            if cur.rowcount:
+                self.db.execute("update candidates set decision = ? where id = ?",
+                                ({"merge": "merged", "publish": "auto_published"}.get(decision, "rejected"),
+                                 r["candidate_id"]))
+            self.db.execute("update discovery_queue set pulled_at = ? where id = ?", (_iso(now), r["q_id"]))
+            rep.closed += 1
 
     def close_purged_candidates(self, now: datetime, rep: SyncReport) -> None:
         """A purged (opted-out) source's facts leave open candidates at once, whichever source the candidate
@@ -1087,8 +1094,16 @@ class LiveWriter:
                     self.db.execute(f"update {old[0]} set listing_status = 'hidden' where id = ? and listing_status = 'live'",
                                     (old[1],))
                 if old == (table, lid):
-                    # The person approved our own listing (often hidden while it waited): keep it ours, so the
-                    # next sync brings it back and keeps it current.
+                    # The person approved our own listing (often hidden while it waited): bring it back now (the
+                    # console's merge touched it, so the "untouched since we hid it" rule would refuse it later).
+                    if table in ("events", "places") and not self._held(table, lid):
+                        row = self.db.execute(
+                            f"""update {table} set listing_status = 'live' where id = ? and listing_status = 'hidden'
+                                  and ? returning updated_at""",
+                            (lid, bool(self.store.get(item_id).get("listing_hidden_by_discovery")))).fetchone()
+                        if row is not None:
+                            self.db.execute("""update discovery_items set listing_hidden_by_discovery = false,
+                                                      listing_hidden_at = null where id = ?""", (item_id,))
                     self.db.execute("update discovery_items set listing_sync_key = null where id = ?", (item_id,))
                 else:
                     role = "attached" if decision == "merge" else "created"
@@ -1096,6 +1111,13 @@ class LiveWriter:
                     self.db.execute("update discovery_items set listing_sync_key = null where id = ?", (item_id,))
                     if table == "events" and role == "created":
                         self._remember_write(item_id, table, lid)
+                if table == "events":
+                    # What the person published (a status set in "edit and publish") stands until the source changes.
+                    payload = self.store.get(item_id)["payload"]
+                    st = item_from_json(json.loads(payload)).status if payload and payload not in ("{}", {}) else None
+                    if st is not None:
+                        self.db.execute("update discovery_items set listing_status_written = ? where id = ?",
+                                        (EVENT_STATUS.get(st, "scheduled"), item_id))
             elif cur and cur["listing_id"]:
                 self.db.execute("update discovery_items set listing_sync_key = null where id = ?", (item_id,))
             else:

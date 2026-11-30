@@ -18,6 +18,8 @@ DATE_WORDS = re.compile(
     r"january|february|april|august|september|october|november|december|leo|kesho|jumamosi|ijumaa|jumapili)\b"
     rf"|\b\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTH}\b|\b{_MONTH}\.?\s+\d{{1,2}}\b"
     rf"|\b{_DAY_SHORT}\.?,?\s+\d{{1,2}}"
+    rf"|\b(?:this|every|next)\s+{_DAY_SHORT}\b|\b{_DAY_SHORT}\.?\s+(?:night|nite|brunch|quiz|party|special)\b"
+    rf"|\b{_DAY_SHORT}\b(?=[^.\n]{{0,30}}\b\d{{1,2}}(?::\d{{2}})?\s?(?:am|pm)\b)"
     r"|\b\d{1,2}(?:st|nd|rd|th)?[/.-]\d{1,2}(?:[/.-]\d{2,4})?\b|\b\d{1,2}(?:st|nd|rd|th)\b",
     re.I,
 )

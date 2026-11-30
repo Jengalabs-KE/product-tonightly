@@ -98,31 +98,41 @@ def _scrub_value(key: str, v):
     return v
 
 
-_ICS_PERSONAL = re.compile(r"^(ATTENDEE|CONTACT)[;:].*(?:\r?\n[ \t].*)*", re.M)
-_ICS_ORGANIZER = re.compile(r"^ORGANIZER(?P<params>[^:\r\n]*):(?P<value>.*(?:\r?\n[ \t].*)*)", re.M)
+_ICS_FREE_TEXT = {"SUMMARY", "DESCRIPTION", "LOCATION", "COMMENT", "X-ALT-DESC"}
+_ICS_DROP = {"ATTENDEE", "CONTACT"}
 _RSS_PERSONAL = re.compile(r"<(author|dc:creator|managingEditor|webMaster)\b[^>]*>.*?</\1>", re.S | re.I)
+_RSS_TEXT = re.compile(r"(<(title|description|content:encoded|summary|content)\b[^>]*>)(.*?)(</\2>)", re.S | re.I)
 
 
 def clean_feed_body(body: str) -> str:
-    """The feed as kept for tomorrow's re-read: attendees, contacts and RSS authors out; an organiser kept
-    only when its name looks like a business; phone numbers and emails out of everything."""
+    """The feed as kept for tomorrow's re-read, read the same way as the fresh one.
+
+    iCal: lines are unfolded first (RFC 5545); attendees and contacts go; an organiser is kept only when
+    its name looks like a business (its email never); phone numbers and emails are removed from free text
+    only (summary, description, location, comment). Event IDs (UID, RECURRENCE-ID), dates and repeat
+    rules are never touched. RSS: authors go; phone numbers and emails leave titles and descriptions."""
     from . import privacy
 
-    def org(m: re.Match) -> str:
-        cn = re.search(r"CN=(\"[^\"]*\"|[^;:]*)", m.group("params"), re.I)
-        name = cn.group(1).strip('"') if cn else ""
-        return f"ORGANIZER;CN={name}:invalid:nomail" if privacy.looks_like_organisation(name) else ""
-
-    out = _ICS_PERSONAL.sub("", body)
-    out = _ICS_ORGANIZER.sub(org, out)
-    out = _RSS_PERSONAL.sub("", out)
-    return privacy.scrub_keep_lines(out) if hasattr(privacy, "scrub_keep_lines") else _scrub_lines(out)
-
-
-def _scrub_lines(text: str) -> str:
-    from . import privacy
-
-    return "\n".join((privacy.scrub(line) or "") if line.strip() else line for line in text.split("\n"))
+    if body.lstrip().startswith("BEGIN:VCALENDAR"):
+        unfolded = re.sub(r"\r?\n[ \t]", "", body)
+        out = []
+        for line in unfolded.splitlines():
+            name = re.split(r"[;:]", line, 1)[0].upper()
+            if name in _ICS_DROP:
+                continue
+            if name == "ORGANIZER":
+                cn = re.search(r"CN=(\"[^\"]*\"|[^;:]*)", line, re.I)
+                org = cn.group(1).strip('"') if cn else ""
+                if privacy.looks_like_organisation(org):
+                    out.append(f"ORGANIZER;CN={org}:invalid:nomail")
+                continue
+            if name in _ICS_FREE_TEXT and ":" in line:
+                head, value = line.split(":", 1)
+                line = f"{head}:{privacy.scrub(value) or ''}"
+            out.append(line)
+        return "\n".join(out) + "\n"
+    out = _RSS_PERSONAL.sub("", body)
+    return _RSS_TEXT.sub(lambda m: m.group(1) + (privacy.scrub(m.group(3)) or "") + m.group(4), out)
 
 
 def cache_form(raw: RawItem, city) -> RawItem:
@@ -253,16 +263,20 @@ class PageStates:
     def read(self, fetcher, source_id: str, url: str, parse: Callable[[Response], list[RawItem]], now: datetime,
              lastmod: str | None = None, city=None, parser_version: str = "1") -> list[RawItem]:
         """Fetch only what may have changed. Fetch errors propagate to the adapter (and are noted here)."""
-        from .fetch import Blocked, FetchError, SourceBlocked
+        from .budget import BudgetSpent
+        from .fetch import Blocked, FetchError, HostResting, PageRefused, SourceBlocked
 
         if self.refused(url, now):
             raise Blocked(f"{url}: refused us or asked for a login before; not asked again for 30 days")
         try:
             return self._read(fetcher, source_id, url, parse, now, lastmod, city, parser_version)
-        except SourceBlocked:
-            self.note_failure(source_id, url, now, refused=True)
+        except (HostResting, Blocked, BudgetSpent):
+            raise  # nothing was asked of this page: nothing to note
+        except PageRefused:
+            self.note_failure(source_id, url, now, refused=True)  # its own answer: a login page, 401 or 403
             raise
-        except Blocked:
+        except SourceBlocked:
+            self.note_failure(source_id, url, now, refused=False)  # 429 or a challenge: the host rests instead
             raise
         except FetchError:
             self.note_failure(source_id, url, now, refused=False)

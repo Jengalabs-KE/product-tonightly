@@ -55,6 +55,14 @@ class SourceBlocked(FetchError):
     """The site pushed back (403, 429, captcha, login wall). Stop the source; never work around it."""
 
 
+class PageRefused(SourceBlocked):
+    """This page itself sent us to a login page or answered 401 or 403."""
+
+
+class HostResting(SourceBlocked):
+    """Not asked: the host pushed back earlier (this run, or within its rest). Nothing about the page is known."""
+
+
 @dataclass
 class Response:
     url: str
@@ -220,10 +228,10 @@ class PoliteFetcher:
             raise Blocked(f"{url}: opted out")
         host = host_of(url)
         if host in self._blocked_hosts:
-            raise SourceBlocked(f"{url}: {host} pushed back earlier in this run; not retrying")
+            raise HostResting(f"{url}: {host} pushed back earlier in this run; not retrying")
         until = self.cooldowns.get(host)
         if until is not None and datetime.now(timezone.utc) < until:
-            raise SourceBlocked(f"{url}: {host} pushed back before; resting until {until.isoformat()}")
+            raise HostResting(f"{url}: {host} pushed back before; resting until {until.isoformat()}")
         robots = self._robots_for(parts.scheme, parts.netloc)
         if robots is not None and not robots.can_fetch(ROBOTS_AGENT, url):
             raise Blocked(f"{url}: disallowed by robots.txt")
@@ -279,7 +287,8 @@ class PoliteFetcher:
                     self.on_block(host, reason, until)
                 except Exception:  # noqa: BLE001 (the run still stops for this host)
                     pass
-            raise SourceBlocked(f"{resp.url}: {reason}. Source stopped; we do not work around blocks.")
+            kind = PageRefused if resp.status in (401, 403) or "login" in reason else SourceBlocked
+            raise kind(f"{resp.url}: {reason}. Source stopped; we do not work around blocks.")
 
     def _robots_for(self, scheme: str, netloc: str) -> RobotFileParser | None:
         key = f"{scheme}://{netloc}"

@@ -192,12 +192,14 @@ class Scheduler:
         # (and before each source on a long night), so a tick that crashes every time is noticed.
         raised += self._heartbeat(now)
         started = step("start", lambda: self._start(now))
-        if started is None:  # be safe: no breakers known means no model spend and the strictest line
-            started = ({}, {"tripped": True, "raised_line": 0.95, "published": 0, "corrections": 0, "per_100": 0.0},
-                       CompanyBudget(now.date(), 0))
-            from .extract import Extractor
-
-            self.extractor = Extractor(self.store, None)
+        if started is None:
+            # Without opt-outs, host rests and breakers loaded, nothing may be fetched or published: only the
+            # console's decisions come back. The start alert says why; the next tick tries again.
+            pulled = step("decisions", lambda: self.writer.pull(self.clock()))
+            out["decisions"] = pulled.decisions if pulled else None
+            out["alerts"] = [a.key for a in raised]
+            self.db.commit()
+            return out
         src_breakers, city_breaker, company = started
         out["breakers"] = {"sources": src_breakers, "city": city_breaker}
 
@@ -302,6 +304,14 @@ class Scheduler:
             """insert into worker_heartbeats (worker_id, seen_at) values (?, ?)
                on conflict (worker_id) do update set seen_at = excluded.seen_at, updated_at = now()""",
             (f"discovery:{self.city.id}", _iso(now)))
+
+    def gap_check(self) -> bool:
+        """For a tick that found the lock taken: raise tick_gap if the running tick is not beating. True when
+        the schedule looks stopped (the caller exits non-zero so the crash webhook fires)."""
+        now = self.clock()
+        alerts = self._heartbeat(now)
+        self.db.commit()
+        return bool(alerts)
 
     def _heartbeat(self, now: datetime) -> list[Alert]:
         """Raise tick_gap when the last finished tick is too long ago. Writes nothing: the beat comes at the end."""

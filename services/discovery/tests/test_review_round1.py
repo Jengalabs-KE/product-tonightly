@@ -115,7 +115,8 @@ def test_F_M7_whole_country_listings_need_nairobi_evidence(city):
 
     ctx = ctx_for(city)
     a = TicketingAdapter(city.source("ticketing:quicket"), ctx)
-    cases = {"Diani Beach, South Coast": "outside_city", "Mombasa CBD": "outside_city", "Thika, Kiambu": "outside_city",
+    # "Mombasa CBD": CBD is also a Nairobi area, so a person checks (round 3).
+    cases = {"Diani Beach, South Coast": "outside_city", "Mombasa CBD": "location_unconfirmed", "Thika, Kiambu": "outside_city",
              "Maasai Mara, Narok": "outside_city", "Somewhere Lounge": "location_unconfirmed", "Westlands, Nairobi": None}
     for where, flag in cases.items():
         html = ('<script type="application/ld+json">[{"@type":"Event","name":"X","startDate":"2026-12-20T18:00:00Z",'
@@ -654,3 +655,165 @@ def test_R2_S_M2_a_tick_whose_start_fails_says_so(sched, monkeypatch):
     clock.t = datetime(2026, 12, 3, 14, 0, tzinfo=NAIROBI)
     out = s.tick()
     assert "tick_step_failed:nairobi:start" in out["alerts"]
+
+
+# ------------------------------------------------------------------ review round 3
+
+
+def test_R3_F_B1_a_kept_feed_reads_the_same_as_the_fresh_one():
+    from discovery.adapters.feeds import FeedAdapter
+    from discovery.normalise import normalise
+    from discovery.pages import clean_feed_body
+    from helpers import FIXTURES, fixture_ctx
+
+    ctx = fixture_ctx(NOW)
+    src = ctx.city.source("luma:nairobi")
+    a = FeedAdapter(src, ctx)
+    raw_text = (FIXTURES / "web" / "luma-nairobi.ics").read_text()
+    fresh = a.parse_feed("https://api.lu.ma/x", raw_text)
+    kept = a.parse_feed("https://api.lu.ma/x", clean_feed_body(raw_text))
+    assert [i.external_id for i in fresh] == [i.external_id for i in kept]
+    assert len({i.external_id for i in kept}) == len(kept)
+
+    def facts(i):
+        e = normalise(i, ctx.city)
+        return (e.id, e.title, e.start, e.venue_name, e.price_min, e.is_free, e.age_limit, sorted(e.flags - {"organiser_withheld"}))
+
+    assert [facts(i) for i in fresh] == [facts(i) for i in kept]
+
+
+def test_R3_F_M2_a_429_rests_the_host_but_marks_no_page_refused():
+    store = Store()
+    pages = PageStates(store)
+    calls = {"n": 0}
+
+    def transport(url, headers, timeout):
+        if url.endswith("robots.txt"):
+            return Response(url=url, status=404, text="")
+        calls["n"] += 1
+        return Response(url=url, status=429, text="", headers={"retry-after": "120"})
+
+    f = PoliteFetcher(transport=transport, min_interval=0, sleep=lambda s: None, cache=False)
+    with pytest.raises(SourceBlocked):
+        pages.read(f, "s", "https://busy.example/feed.ics", lambda r: [], NOW)
+    with pytest.raises(SourceBlocked):  # the same run: not asked, and nothing noted about this other page
+        pages.read(f, "s", "https://busy.example/other", lambda r: [], NOW)
+    assert not pages.refused("https://busy.example/feed.ics", NOW + timedelta(days=2))
+    assert pages.get("https://busy.example/other") is None and calls["n"] == 1
+
+
+@pytest.mark.parametrize("where,flag", [
+    ("Garden City Mall, Thika Superhighway", "location_unconfirmed"),
+    ("Moi Stadium Kasarani, Thika Super Highway", None),
+    ("Great Rift Valley Lodge, Naivasha, Nairobi-Nakuru Highway", "outside_city"),
+    ("Lukenya Getaway, Nairobi-Mombasa Road, Machakos", "outside_city"),
+    ("Nairobi Club", None),
+])
+def test_R3_F_M3_M4_highways_and_routes(city, where, flag):
+    from discovery.adapters.ticketing import TicketingAdapter
+
+    a = TicketingAdapter(city.source("ticketing:quicket"), ctx_for(city))
+    html = ('<script type="application/ld+json">[{"@type":"Event","name":"X","startDate":"2026-12-20T18:00:00Z",'
+            f'"location":{{"@type":"Place","name":"{where}"}},"url":"https://quicket.example/events/1-x/"}}]</script>')
+    item = a.parse_page("https://quicket.example/events/kenya/", html, listing_page=True)[0]
+    assert item.flags & {"outside_city", "location_unconfirmed"} == ({flag} if flag else set())
+
+
+def test_R3_S_M2_one_bad_link_in_a_model_answer_loses_nothing_else(city, tmp_path):
+    from discovery.extract import text_key
+
+    store = Store()
+    src = city.source("ticketing:tsasa")
+    texts = ["Live band this Friday 8pm, entry KES 500", "DJ night this Saturday 9pm, tickets KES 800"]
+    ex = Extractor(store, StubProvider(tmp_path))
+    for n, t in enumerate(texts):
+        ex.read_text(src, f"https://a.example/{n}", t, NOW)
+    good = {"events": [{"title": "Band", "start": "2026-12-04T20:00:00+03:00", "venue_name": "Ngoma", "confidence": 0.95}]}
+    bad = {"events": [{"title": "DJ", "start": "2026-12-05T21:00:00+03:00", "venue_name": "Kiza",
+                       "ticket_url": "http://[evil", "confidence": 0.95}]}
+    from discovery import privacy
+
+    for t, o in zip(texts, (good, bad)):
+        (tmp_path / f"{text_key(privacy.scrub(t))}.json").write_text(json.dumps({"output": o, "tokens_in": 100, "tokens_out": 10}))
+    out = ex.flush(NOW, NAIROBI)
+    assert out["done"] == 2 and not out.get("poll_errors")  # the bad link is dropped, not the batch
+
+
+@pg
+def test_R3_W_M1_pausing_the_source_that_named_an_item_does_not_split_it(live):
+    store, writer, ctx = live
+    report, _ = live_run(store, writer, ctx)
+    party = next(r for r in report.rows if r.title == "Amapiano Rooftop Party")
+    lid = store.get(party.id)["listing_id"]
+    _as_owner(store.db, "update sources set paused = true where key = 'luma:nairobi'")
+    writer.load_controls()
+    live_run(store, writer, ctx, now=ctx.now + timedelta(days=1))
+    parties = one(store.db, "select count(*) from events where title ilike 'amapiano%' and listing_status = 'live'")[0]
+    assert parties == 1 and store.get(party.id) is not None and str(store.get(party.id)["listing_id"]) == str(lid)
+
+
+@pg
+def test_R3_W_M2_the_consoles_real_merge_brings_our_hidden_listing_back(live):
+    store, writer, ctx = live
+    report, _ = live_run(store, writer, ctx)
+    party = next(r for r in report.rows if r.title == "Amapiano Rooftop Party")
+    lid = store.get(party.id)["listing_id"]
+    item = store.item(party.id)
+    item.status = EventStatus.MOVED
+    store.update_item(item, ctx.now, visibility="pending", decision="queue", checked_status="moved")
+    from discovery.models import Decision
+    from discovery.scoring import Verdict
+
+    store.enqueue(item, Verdict(Decision.QUEUE, 0.0, {}, {}, ["re-check: moved"]), ctx.now)
+    writer.sync(ctx.now)
+    cand = one(store.db, "select candidate_id from discovery_queue where item_id = ? and resolved_at is null", (party.id,))[0]
+    store.db.execute("update discovery_items set listing_hidden_at = listing_hidden_at - interval '1 minute' where id = ?",
+                     (party.id,))  # the console's merge is a later transaction
+    store.db.execute("update events set last_seen = now(), last_checked = now() where id = ?", (lid,))  # admin_merge_candidate
+    store.db.execute("update candidates set decision = 'merged', match_id = ? where id = ?", (lid, cand))
+    store.db.execute("update verification_queue set state = 'decided', decision = 'merge', decided_at = now(), "
+                     "decided_by = gen_random_uuid() where candidate_id = ?", (cand,))
+    writer.sync(ctx.now + timedelta(minutes=15))
+    assert one(store.db, "select listing_status from events where id = ?", (lid,))[0] == "live"
+
+
+@pg
+def test_R3_W_M3_a_status_set_in_edit_and_publish_stands(live):
+    store, writer, ctx = live
+    report, _ = live_run(store, writer, ctx)
+    r, cand = _queued(store, report, "Jazz Thursdays")
+    c = one(store.db, "select fields, source_id from candidates where id = ?", (cand,))
+    f = json.loads(c["fields"])
+    ev = one(store.db, """insert into events (title, category, starts_at, venue_text, label, listing_status, status, city_id)
+                         values (?, ?, ?, ?, 'verified', 'live', 'sold_out', ?) returning id""",
+             (f["title"], f["category"], f["starts_at"], f.get("venue_text") or "x", writer.city_uuid))[0]
+    store.db.execute("insert into event_sources (event_id, source_id, url) values (?, ?, ?)", (ev, c["source_id"], f["source_url"]))
+    store.db.execute("update verification_queue set state = 'decided', decision = 'edit_publish', decided_at = now(), "
+                     "decided_by = gen_random_uuid() where candidate_id = ?", (cand,))
+    writer.sync(ctx.now)
+    item = store.item(r.id)
+    item.title = item.title + " "
+    store.update_item(item, ctx.now + timedelta(hours=1))
+    writer.sync(ctx.now + timedelta(hours=1))
+    assert one(store.db, "select status from events where id = ?", (ev,))[0] == "sold_out"
+
+
+@pg
+def test_R3_S_M1_a_failed_start_fetches_and_publishes_nothing(sched, monkeypatch):
+    s, clock, _ = sched
+    monkeypatch.setattr(s.writer, "ensure_sources", lambda now: (_ for _ in ()).throw(RuntimeError("lock timeout")))
+    out = s.tick()
+    assert "tick_step_failed:nairobi:start" in out["alerts"] and out["sources"] == []
+    assert s.db.execute("select count(*) from discovery_runs").fetchone()[0] == 0
+    assert not any(k.startswith(("company_budget", "city_breaker")) for k in out["alerts"])
+
+
+@pg
+def test_R3_S_M3_a_hung_tick_is_noticed_by_the_next_one(sched):
+    s, clock, _ = sched
+    clock.t = datetime(2026, 12, 3, 12, 0, tzinfo=NAIROBI)
+    s.tick()
+    clock.t += timedelta(minutes=20)
+    assert s.gap_check() is False
+    clock.t += timedelta(hours=2)
+    assert s.gap_check() is True

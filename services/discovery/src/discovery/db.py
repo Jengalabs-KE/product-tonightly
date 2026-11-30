@@ -169,6 +169,9 @@ def connect_postgres(url: str, role: str | None = WRITER_ROLE) -> Connection:
             raise RuntimeError(f"database role {role} is missing: apply migration b26_01 first")
         raw.execute(f'set role "{role}"')
     raw.execute("set time zone 'UTC'")
+    # Never wait for ever: a lock staff hold in the console, or a stuck statement, fails the step instead.
+    raw.execute("set lock_timeout = '30s'")
+    raw.execute("set statement_timeout = '10min'")
     raw.commit()
     return Connection(raw, "postgres")
 

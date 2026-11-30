@@ -275,6 +275,10 @@ def cmd_tick(args) -> int:
     sched, var = _scheduler(args)
     with tick_lock(var / f"tick-{args.city}.lock") as got:
         if not got:
+            # Still running is fine; still running without a heartbeat is a hung tick.
+            if sched.gap_check():
+                print("The previous tick holds the lock and has not beaten for too long: it looks hung.")
+                return 2
             print("The previous tick is still running; this one does nothing.")
             return 0
         out = sched.tick()

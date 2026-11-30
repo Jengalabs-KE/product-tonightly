@@ -16,7 +16,7 @@ cd "$HERE"
 status=0
 {
   echo "=== $(date -Iseconds)"
-  "$HERE/.venv/bin/discovery" tick --city "$CITY" ${DISCOVERY_EXTRA_ARGS:-}
+  timeout 6h "$HERE/.venv/bin/discovery" tick --city "$CITY" ${DISCOVERY_EXTRA_ARGS:-}
 } >>"$LOG" 2>&1 || status=$?
 if [[ $status -ne 0 ]]; then
   echo "$(date -Iseconds) tick failed (exit $status)" >>"$LOG"

@@ -113,8 +113,8 @@ simulator or phone: that needs the Mac (see "What is left").
 - "Report a problem" treats any 400 answer as "reports open soon" (B30's validation message can't be told
   apart yet).
 - The offer card on a place page reads from the link (no deal route); it is off on the web build.
-- Feed screens live inside the Explore tab until B12 adds a feed route; Android back from a feed opened on
-  Tonight goes to Explore's list.
+- Feed screens live inside the Explore tab until B12 adds a feed route; the back gesture from a feed opened
+  on Tonight is not yet checked on a device.
 - Collections open as a feed of places (`occasion`), not a list page; the Collections feed with
   `collectionId` depends on B25 routes.
 

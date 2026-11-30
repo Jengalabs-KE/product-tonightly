@@ -1,10 +1,10 @@
 name: check
 
-# CI never starts on its own: agent and session pushes do not run it (GitHub minutes
-# are limited). The orchestrator runs it by hand once per batch of merges:
-#   gh workflow run check --ref main -f since=<last checked commit>
-# "since" limits the run to jobs and packages changed after that commit; leave it
-# empty for a full run. Sessions check their own work locally (pnpm check, database tests).
+# This workflow is SWITCHED OFF on GitHub (gh workflow disable check, 30 Nov 2026) and
+# starts on nothing. Agents never run, enable or re-trigger it (CLAUDE.md rule 11).
+# Only when Nilay asks for a full CI run: enable it, run it once, switch it off again:
+#   gh workflow enable check && gh workflow run check --ref main -f since=<commit> && gh workflow disable check
+# Sessions test lean and locally instead (affected packages and their database tests).
 on:
   workflow_dispatch:
     inputs:

@@ -24,6 +24,7 @@ Read `HANDOFF.md` first. It says where the project stopped and what to do next.
 8. **No mention of Claude** in commits, PRs, branch names, code comments or product screens (decision 146).
 9. **Plain English** in every document: short sentences, user and outcome first.
 10. Keep `STATUS.md` current: done, running, next.
+11. **No GitHub Actions from agents (Nilay, 30 Nov 2026: "ensure we do not burn github actions again").** The `check` workflow is switched off on GitHub and starts on nothing. Build, review and merge sessions never run CI, never `gh workflow run` or `gh workflow enable`, and never add or change a workflow trigger. Test lean instead: before you push, run only what your change touches (`pnpm turbo run lint typecheck test --filter='...[origin/main]'`, plus the database tests of the package you changed, on the server where Docker is). A full CI run happens only when Nilay asks for one.
 
 ## Layout
 

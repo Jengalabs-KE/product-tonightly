@@ -156,16 +156,16 @@
 /* everywhere */
 .split.ev { gap: 56px; }
 .split.ev h2 { font-size: 54px; }
-.devices { position: relative; width: 860px; height: 560px; flex: none; }
-.browser { position: absolute; left: 0; top: 70px; width: 640px; border-radius: 16px; overflow: hidden; background: var(--white); box-shadow: 0 30px 70px -30px rgba(23,24,28,.5); }
+.devices { position: relative; width: 940px; height: 560px; flex: none; }
+.browser { position: absolute; left: 0; top: 70px; width: 600px; border-radius: 16px; overflow: hidden; background: var(--white); box-shadow: 0 30px 70px -30px rgba(23,24,28,.5); }
 .browser .bar { height: 40px; background: var(--cloud); display: flex; align-items: center; gap: 8px; padding: 0 16px; }
 .browser .bar i { width: 12px; height: 12px; border-radius: 6px; background: var(--g200); }
 .browser .bar span { margin-left: 16px; height: 24px; flex: 1; max-width: 360px; border-radius: 8px; background: var(--white); font-size: 13px; color: var(--muted); display: flex; align-items: center; padding: 0 12px; }
 .browser img { width: 100%; height: auto; }
 .devices .phone { position: absolute; width: 230px; border-radius: 44px; padding: 8px; }
 .devices .phone .scr { border-radius: 38px; }
-.devices .phone.ios { right: 0; top: 30px; }
-.devices .phone.droid { right: 200px; top: 80px; width: 210px; border-radius: 36px; }
+.devices .phone.ios { right: 0; top: 30px; width: 220px; }
+.devices .phone.droid { right: 250px; top: 90px; width: 200px; border-radius: 36px; }
 .devices .phone.droid .scr { border-radius: 28px; }
 
 /* rules */
@@ -184,6 +184,9 @@
 .asks { margin-top: 30px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .asks div { border-top: 2px solid var(--g700); padding-top: 14px; font-size: 19px; line-height: 1.45; color: var(--g200); }
 .asks b { color: #fff; display: block; font-size: 21px; margin-bottom: 4px; }
+.sign { margin-top: auto; display: flex; align-items: center; gap: 28px; padding-bottom: 20px; }
+.sign img { height: 46px; width: auto; }
+.sign span { font: 800 46px/1 var(--disp); letter-spacing: -0.03em; color: var(--cobalt-3); }
 
 /* narrow screens */
 @media (max-width: 959px), (max-height: 539px) {
@@ -196,8 +199,8 @@
   .note { font-size: 15px; padding: 16px; }
   .stats { gap: 20px; flex-wrap: wrap; } .stats span { font-size: 14px; }
   .people { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 22px; }
-  .per { min-height: 280px; border-radius: 18px; } .per div { left: 14px; right: 14px; bottom: 14px; }
-  .per h3 { font-size: 16px; } .per p { font-size: 12.5px; }
+  .per { min-height: 320px; border-radius: 18px; } .per div { left: 14px; right: 14px; bottom: 14px; }
+  .per h3 { font-size: 16px; } .per p { font-size: 13px; }
   .prod { grid-template-columns: 90px minmax(0, 1fr); gap: 14px; padding: 10px; }
   .prod img { width: 90px; height: 90px; } .prod h3 { font-size: 17px; } .prod p { font-size: 14px; }
   .tabsrow { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 12px; margin-top: 24px; }
@@ -216,6 +219,7 @@
   .rulesgrid, .road2, .asks { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 22px; }
   .rule, .r2 { padding: 20px; } .rule h3, .r2 h3 { font-size: 18px; } .rule p, .r2 p, .asks div { font-size: 15px; }
   .asks b { font-size: 16px; }
+  .sign { margin-top: 32px; gap: 16px; } .sign img { height: 30px; } .sign span { font-size: 28px; }
 }
 </style>
 
@@ -246,10 +250,10 @@
     <div class="kicker rv">Who it is for</div>
     <h2 class="rv" style="--d:100">Built for the friend who always ends up organising.</h2>
     <div class="people">
-      <div class="per pp" style="--d:250"><img src="assets/photos/crew.jpg" alt="Friends at dinner"><div class="ps"></div><div><h3>The Friday crew</h3><p>4–8 friends who plan in a WhatsApp group. <b>Wants:</b> a fast, fair choice, someone to book, an easy M-Pesa split.</p></div></div>
-      <div class="per pp" style="--d:350"><img src="assets/photos/cocktail.jpg" alt="A cocktail being poured"><div class="ps"></div><div><h3>The couple</h3><p>“Where do you want to go?” “I don't mind.” <b>Wants:</b> new ideas that fit both, a booked table.</p></div></div>
-      <div class="per pp" style="--d:450"><img src="assets/photos/cheers.jpg" alt="Friends raising glasses"><div class="ps"></div><div><h3>The birthday organiser</h3><p>8–20 guests, often a surprise. <b>Wants:</b> RSVP without an app, chip-in by M-Pesa, one big table.</p></div></div>
-      <div class="per pp" style="--d:550"><img src="assets/photos/sundowner.jpg" alt="A rooftop bar at sunset"><div class="ps"></div><div><h3>The team organiser</h3><p>Lunches, drinks, year-end for 10–40. <b>Wants:</b> a venue that takes a group, diets collected, an invoice.</p></div></div>
+      <div class="per pp" style="--d:250"><img src="assets/photos/crew2.jpg" alt="Friends together on a night out" style="object-position:50% 25%"><div class="ps"></div><div><h3>The Friday crew</h3><p>4–8 friends who plan in a WhatsApp group. <b>Wants:</b> a fast, fair choice, someone to book, an easy M-Pesa split.</p></div></div>
+      <div class="per pp" style="--d:350"><img src="assets/photos/couple.jpg" alt="A couple talking over dinner"><div class="ps"></div><div><h3>The couple</h3><p>“Where do you want to go?” “I don't mind.” <b>Wants:</b> new ideas that fit both, a booked table.</p></div></div>
+      <div class="per pp" style="--d:450"><img src="assets/photos/birthday.jpg" alt="Friends cheering at a birthday on a terrace"><div class="ps"></div><div><h3>The birthday organiser</h3><p>8–20 guests, often a surprise. <b>Wants:</b> RSVP without an app, chip-in by M-Pesa, one big table.</p></div></div>
+      <div class="per pp" style="--d:550"><img src="assets/photos/team.jpg" alt="Colleagues sharing food at a restaurant table"><div class="ps"></div><div><h3>The team organiser</h3><p>Lunches, drinks, year-end for 10–40. <b>Wants:</b> a venue that takes a group, diets collected, an invoice.</p></div></div>
     </div>
     <p class="src">docs/product/02 (personas). Composites from the Respia 2020 work and 2026 research, not real people; to be checked in interviews before launch.</p>
   </div>
@@ -270,13 +274,13 @@
         </div>
       </div>
       <div class="phone in" style="--d:200"><div class="scr"><div class="live" aria-label="The venue's WhatsApp: a booking request from Plansy and the venue's reply">
-        <div class="sbar"><b>4:08</b><i></i></div>
+        <div class="sbar"><b>6:21</b><i></i></div>
         <div class="chathead"><span class="bk">&#8249;</span><span class="gav" style="background:var(--cobalt);color:#fff">P</span><div><b>Plansy bookings</b><span>Business account</span></div></div>
         <div class="cbody">
           <span class="dayp">Today</span>
-          <div class="bub" data-at="700"><small>Plansy booking assistant (AI)</small>Hello, this is Plansy's booking assistant (AI) for a guest. Table for 5, Friday 8:00pm (7:30–9:00 works). Name: Amani. Reply YES, NO, or another time.<span class="t">4:06pm</span></div>
-          <div class="bub out" data-at="2200">YES, table for 5 at 8pm. See you Friday.<span class="t">4:12pm</span></div>
-          <div class="bub" data-at="3400"><small>Plansy booking assistant (AI)</small>Thank you. Confirmed: Amani, 5 people, Friday 8:00pm. Code PLN-48K2. We'll tell you if anything changes.<span class="t">4:12pm</span></div>
+          <div class="bub" data-at="700"><small>Plansy booking assistant (AI)</small>Hello, this is Plansy's booking assistant (AI) for a guest. Table for 5, Friday 8:00pm (7:30–9:00 works). Name: Amani. Reply YES, NO, or another time.<span class="t">6:14pm</span></div>
+          <div class="bub out" data-at="2200">YES, table for 5 at 8pm. See you Friday.<span class="t">6:21pm</span></div>
+          <div class="bub" data-at="3400"><small>Plansy booking assistant (AI)</small>Thank you. Confirmed: Amani, 5 people, Friday 8:00pm. Code PLN-48K2. We'll tell you if anything changes.<span class="t">6:21pm</span></div>
         </div>
         <div class="cinput"><span>Message</span></div>
       </div></div></div>
@@ -341,7 +345,7 @@
         <div class="kicker">Find</div>
         <h2>Every place in the city, facts first.</h2>
         <ol class="steps">
-          <li data-tap="52,77"><b>Explore</b>A full map with filter chips; the list slides up over it.</li>
+          <li data-tap="50,66"><b>Explore</b>A full map with filter chips; the list slides up over it.</li>
           <li><b>The place</b>A big photo, open hours, price, minutes away, friends who went, and one action: pitch it to your plan.</li>
         </ol>
         <div class="note">Every card says when it was last checked. Allergy facts sit on one row. Ratings show by source.</div>
@@ -371,7 +375,7 @@
         <div class="kicker">Ask anything</div>
         <h2>Say what you want. Get one clear answer.</h2>
         <ol class="steps">
-          <li data-tap="50,6"><b>Ask</b>“Rooftop for 6 on Friday, halal, under 2,000.” Tilly answers in one sentence, with the best card first.</li>
+          <li data-tap="50,14"><b>Ask</b>“Rooftop for 6 on Friday, halal, under 2,000.” Tilly answers in one sentence, with the best card first.</li>
           <li><b>Chat with Tilly</b>Like a message thread. Places appear as cards you can pitch, save or book.</li>
         </ol>
         <div class="note">Tilly searches our own database first, then the live web. Every new find joins the hub. It runs on open-source models, so it stays free.</div>
@@ -392,7 +396,7 @@
         <h2>Start a plan in six taps.</h2>
         <ol class="steps">
           <li data-tap="50,84"><b>New plan</b>Crew, what and when fill in from last time. Tap “Let Tilly pick the place”.</li>
-          <li data-tap="50,90"><b>Share</b>See exactly what the group will read, then share to WhatsApp.</li>
+          <li data-tap="50,87"><b>Share</b>See exactly what the group will read, then share to WhatsApp.</li>
           <li><b>One message in the group</b>A link that opens without the app.</li>
           <li><b>Watch picks land</b>Who's in, who hasn't replied, and a Nudge.</li>
         </ol>
@@ -425,14 +429,14 @@
 <!-- 9 friend flow -->
 <section class="slide paper">
   <div class="canvas">
-    <div class="flowgrid pl flow" data-flow data-dwell="3000">
+    <div class="flowgrid pl flow" data-flow data-dwell="3000" data-delay="2600">
       <div class="phone"><div class="scr">
         <div class="shot cur"><div class="live" aria-label="A friend's group chat with the plan link">
           <div class="sbar"><b>4:33</b><i></i></div>
           <div class="chathead"><span class="bk">&#8249;</span><span class="gav" style="background:var(--cobalt-1);color:var(--cobalt-7)">FC</span><div><b>Friday crew</b><span>Amani, Wanjiru, You, Kamau, Achieng</span></div></div>
           <div class="cbody">
             <span class="dayp">Today</span>
-            <div class="bub" style="position:relative"><small>Amani</small>Dinner Fri 8pm. Pick one: A) Saffron Yard B) Lantern House. One tap, no app needed: <a>plansy.app/p/fri-dinner</a><div class="lpv"><img src="assets/photos/saffron.jpg" alt=""><div><b>Dinner, Friday 8pm</b><span>Amani's plan · Plansy</span></div><span class="tap2"></span></div><span class="t">4:31pm</span></div>
+            <div class="bub" style="position:relative"><small>Amani</small>Dinner Fri 8pm. Pick one: A) Saffron Yard B) Lantern House. One tap, no app needed: <a>plansy.app/p/fri-dinner</a><div class="lpv"><img src="assets/photos/saffron.jpg" alt=""><div><b>Dinner, Friday 8pm</b><span>Amani's plan · Plansy</span></div></div><span class="t">4:31pm</span></div>
           </div>
         </div></div>
         <img class="shot" src="assets/screens/guest-light.jpg" alt="The link in a phone browser: which works for you, I'm in on each place">
@@ -443,7 +447,7 @@
         <div class="kicker">Flow 2 · A friend</div>
         <h2>Two taps. No app. No sign-up.</h2>
         <ol class="steps">
-          <li><b>Tap the link</b>In the group chat, where the plan already lives.</li>
+          <li data-tap="40,34"><b>Tap the link</b>In the group chat, where the plan already lives.</li>
           <li data-tap="85,50"><b>Tap “I'm in” on a place</b>That one tap is both “I'm coming” and your pick.</li>
           <li><b>You're in</b>Adding a name is optional. No phone number, no code, no account.</li>
         </ol>
@@ -461,7 +465,7 @@
   <div class="canvas">
     <div class="split pl">
       <div class="phone in" style="--d:100"><div class="scr"><div class="live" aria-label="Full Huddle: votes land on Lantern House, then It's on">
-        <div class="sbar"><b>6:42</b><i></i></div>
+        <div class="sbar"><b>6:00</b><i></i></div>
         <div class="hnav"><span class="bk">&#8249;</span><b>Full Huddle</b><span style="width:36px"></span></div>
         <div class="hsub"><div class="avs"><img class="av" src="assets/people/amani.jpg" alt=""><img class="av" src="assets/people/wanjiru.jpg" alt=""><img class="av" src="assets/people/kamau.jpg" alt=""><img class="av" src="assets/people/brian.jpg" alt=""><img class="av" src="assets/people/achieng.jpg" alt=""></div><span>Friday dinner · closes 6pm</span></div>
         <div class="tally">
@@ -485,7 +489,7 @@
           <div class="vb in"><span class="c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17.5 19.5 7"/></svg><i class="ring" data-at="1000"></i><i class="ring" data-at="2600"></i><i class="ring" data-at="4200"></i></span>In</div>
         </div>
         <p class="hhint">Votes save as you tap. Names show in small plans.</p>
-        <div class="itson" data-at="5300"><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17.5 19.5 7"/></svg></span><b>It's on.</b><span>Lantern House won. 3 are in.</span><span class="btn">Book a table for 5</span></div>
+        <div class="itson" data-at="5300"><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17.5 19.5 7"/></svg></span><b>It's on.</b><span>Lantern House won. 3 are in, 1 maybe.</span><span class="btn">Book a table for 4</span></div>
       </div></div></div>
       <div>
         <div class="kicker rv">More options · the full Huddle</div>
@@ -495,7 +499,7 @@
         <p class="small rv" style="--d:550;margin-top:22px">Small plans show names. The app says so plainly.</p>
       </div>
     </div>
-    <p class="src">Decision #17 and #38 (In / Maybe / Pass stays; dropping Maybe kept as a provision), #36 (More options), #4 (names show in small plans). Drawn live here; the prototype's Huddle screen still shows In / Pass and needs the Maybe button back.</p>
+    <p class="src">Decision #17 and #38 (In / Maybe / Pass stays; dropping Maybe kept as a provision), #36 (More options), #4 (names show in small plans).</p>
   </div>
   <aside class="notes">When a group needs a real vote, the full Huddle is one tap away under More options. Each option is one big photo card, and each friend votes In, Maybe or Pass. Votes save as you tap; there is no submit button. Private needs like budget and diet shape Tilly's picks without naming anyone. When picks close, the leading place wins and the It's on sheet rises with one button to book. Small plans show names, and the app says so.</aside>
 </section>
@@ -510,7 +514,7 @@
         <ol class="steps">
           <li data-tap="50,90"><b>It's on</b>The winner as a pass: table, time, deposit. “Book a table for 5.”</li>
           <li data-tap="50,90"><b>Check the details</b>Party, time, name and what Tilly will send. Nothing is charged.</li>
-          <li><b>The venue answers on WhatsApp</b>Usually in about 20 minutes.</li>
+          <li><b>The venue answers on WhatsApp</b>Tilly follows up if there is no reply in 20 minutes.</li>
           <li><b>You're booked</b>A pass with the code and free cancellation. Your crew is told.</li>
         </ol>
         <button class="replay" type="button">Play again</button>
@@ -519,12 +523,12 @@
         <img class="shot cur" src="assets/screens/its-on-light.jpg" alt="It's on: Saffron Yard won, Book a table for 5">
         <img class="shot" src="assets/screens/booking-light.jpg" alt="Booking details sheet: party, time, deposit, name, how the ask is sent">
         <div class="shot"><div class="live" aria-label="The venue's WhatsApp reply">
-          <div class="sbar"><b>4:08</b><i></i></div>
+          <div class="sbar"><b>6:21</b><i></i></div>
           <div class="chathead"><span class="bk">&#8249;</span><span class="gav" style="background:var(--cobalt);color:#fff">P</span><div><b>Plansy bookings</b><span>Saffron Yard's phone</span></div></div>
           <div class="cbody">
             <span class="dayp">Today</span>
-            <div class="bub seq" style="--b:100"><small>Plansy booking assistant (AI)</small>Hello, this is Plansy's booking assistant (AI) for a guest. Table for 5, Friday 8:00pm (7:30–9:00 works). Name: Amani. Reply YES, NO, or another time.<span class="t">4:06pm</span></div>
-            <div class="bub out seq" style="--b:1200">YES, table for 5 at 8pm.<span class="t">4:12pm</span></div>
+            <div class="bub seq" style="--b:100"><small>Plansy booking assistant (AI)</small>Hello, this is Plansy's booking assistant (AI) for a guest. Table for 5, Friday 8:00pm (7:30–9:00 works). Name: Amani. Reply YES, NO, or another time.<span class="t">6:14pm</span></div>
+            <div class="bub out seq" style="--b:1200">YES, table for 5 at 8pm.<span class="t">6:21pm</span></div>
           </div>
         </div></div>
         <img class="shot" src="assets/screens/booked-light.jpg" alt="You're booked: Saffron Yard pass with code and free cancellation">
@@ -533,7 +537,7 @@
     </div>
     <p class="src">design/prototype-v2 screens <i>its-on</i>, <i>booking</i>, <i>booked</i>; docs/product/07 (booking agent: WhatsApp template, follow-up after 20 minutes); GD-0a (the agent acts for the customer).</p>
   </div>
-  <aside class="notes">Flow three, booking. The It's on screen shows the winner as a pass with table, time and deposit, and one button: book a table for five. The details sheet shows party, time and name, and exactly what Tilly will send; nothing is charged. Tilly sends the venue a clear WhatsApp request that says it is an AI, and the venue replies yes, no or another time, usually within about twenty minutes. Then the booked moment and a pass with the code and free cancellation, and the crew is told.</aside>
+  <aside class="notes">Flow three, booking. The It's on screen shows the winner as a pass with table, time and deposit, and one button: book a table for five. The details sheet shows party, time and name, and exactly what Tilly will send; nothing is charged. Tilly sends the venue a clear WhatsApp request that says it is an AI, and the venue replies yes, no or another time; if there is no reply in twenty minutes, Tilly follows up once. Then the booked moment and a pass with the code and free cancellation, and the crew is told.</aside>
 </section>
 
 <!-- 12 on the night -->
@@ -549,7 +553,7 @@
         <div class="kicker">Flow 4 · On the night</div>
         <h2>Reminders on time. The bill squared up in one go.</h2>
         <ol class="steps">
-          <li data-tap="50,30"><b>Activity puts what needs you first</b>The day-before note at 6pm, “leave now” 45 minutes before, money owed.</li>
+          <li data-tap="50,47"><b>Activity puts what needs you first</b>The day-before note at 6pm, “leave now” 45 minutes before, money owed.</li>
           <li><b>Square up</b>One big number: your share. Split evenly, by item or custom. Pay with M-Pesa; M-Pesa asks for your PIN.</li>
         </ol>
         <div class="note">Plansy never sees your PIN and never pays without your tap. Push stays within quiet hours and daily caps.</div>
@@ -640,6 +644,7 @@
       <div class="rv" style="--d:900"><b>A real photo set</b>Licensed or our own Nairobi shoot before anything public. Today's photos are stand-ins.</div>
       <div class="rv" style="--d:1000"><b>Persona question</b>Drop it, or ask once when the first plan starts.</div>
     </div>
+    <div class="sign fd" style="--d:1200"><img src="assets/logo/plansy-wordmark-mono-white.svg" alt="Plansy"><span>Everyone's in.</span></div>
     <p class="src">Dates: decision #3. Open questions from design/prototype-v2/README.md (“Still open, or for the founder”).</p>
   </div>
   <aside class="notes">Where we are: prototype v2 is done, every screen in light and dark, on iPhone, Android and web, in the new Cobalt brand. Next, the kits and the apps get the native tab bar, sheets and springs in code, and the hub goes live in February. Closed beta on 1 March 2027, public launch in Nairobi on 2 April. Three product calls are open: the tab names, a real photo set before anything public, and whether to ask the persona question at all.</aside>

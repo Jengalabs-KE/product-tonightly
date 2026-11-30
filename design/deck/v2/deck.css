@@ -171,10 +171,10 @@ h2 + .lead, h2 + .body, .h2 + .lead { margin-top: 22px; }
   .num { font-size: clamp(54px, 16vw, 76px); }
   .num.m { font-size: 46px; }
   .num.s { font-size: 34px; }
-  .mark { font-size: 12px; }
+  .mark { font-size: 13px; }
   .src { position: static; margin-top: 28px; font-size: 13px; }
   .kicker { font-size: 15px; margin-bottom: 10px; }
-  .phone { width: min(290px, 74vw); border-radius: 48px; padding: 9px; }
+  .phone { width: min(330px, 84vw); border-radius: 50px; padding: 9px; }
   .scr { border-radius: 39px; }
   .steps li { font-size: 15px; padding: 10px 12px 10px 50px; }
   .steps li b { font-size: 16px; }

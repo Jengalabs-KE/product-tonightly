@@ -71,10 +71,10 @@
         li.tabIndex = 0; li.setAttribute('role', 'button');
         const pick = () => { this.stop(); this.show(k); };
         li.addEventListener('click', pick);
-        li.addEventListener('keydown', e => { if (e.key === 'Enter') { e.stopPropagation(); pick(); } });
+        li.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); pick(); } });
       });
       const r = el.querySelector('.replay');
-      if (r) r.addEventListener('click', () => { this.stop(); this.show(0); this.t = setTimeout(() => this.play(), 500); });
+      if (r) r.addEventListener('click', () => { this.stop(); this.show(0); if (!RM.matches) this.t = setTimeout(() => this.play(), 500); });
       this.show(0);
     }
     show(i) {
@@ -102,7 +102,10 @@
   const enter = s => { s.classList.add('on'); runTimeline(s); s.querySelectorAll('[data-flow]').forEach(f => f._flow.start()); };
   const leave = s => { s.classList.remove('on'); clearTimeline(s); s.querySelectorAll('[data-flow]').forEach(f => { f._flow.stop(); f._flow.show(0); }); };
 
-  /* a slide is "on" while it crosses the middle band of the window */
+  /* the slide crossing the middle band of the window is the current one.
+     Wide: only that slide is "on", so motion replays when you come back.
+     Narrow (phone): a slide turns "on" as soon as it scrolls into view and stays on,
+     so nothing goes blank while it is still on screen. */
   const io = new IntersectionObserver(entries => {
     entries.forEach(en => {
       const s = en.target, i = slides.indexOf(s);
@@ -113,9 +116,13 @@
         bar.style.setProperty('--p', ((i + 1) / n).toFixed(4));
         try { history.replaceState(null, '', '#s' + (i + 1)); } catch (e) {}
         showNotes();
-      } else if (s.classList.contains('on')) leave(s);
+      } else if (s.classList.contains('on') && WIDE.matches) leave(s);
     });
   }, { root: null, rootMargin: '-45% 0px -45% 0px', threshold: 0 });
+  const seen = new IntersectionObserver(entries => {
+    entries.forEach(en => { if (en.isIntersecting && !WIDE.matches && !en.target.classList.contains('on')) enter(en.target); });
+  }, { root: null, rootMargin: '0px 0px -12% 0px', threshold: 0 });
+  slides.forEach(s => seen.observe(s));
   slides.forEach(s => io.observe(s));
 
   const start = () => {

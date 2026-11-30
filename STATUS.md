@@ -10,6 +10,23 @@ tested (80 Python tests, every pgTAP file, B21's 99 admin database tests on this
 drill) but were not reviewed again (the cap). Plan/00 asks for a Fable review of B27's provenance
 and purge before merge: still owed. Nothing is bought; vendor data is **off by default**.
 
+### Merge review (server orchestrator, data rules), 30 Nov 2026
+
+Independent review of provenance, switches, purge, review text, fixtures, secrets and grants.
+Verdict: **ready to merge switched off.** No blocker. Three majors, fixed and tested:
+(1) the migration's timestamp `20261203120000` was also used by B26 and B46, which breaks
+`supabase db reset` on merge: now `20261203122700` (d5c0ab5); (2) a plain `source on` reopened a
+purged source, so data purged for a takedown could write back: it now refuses unless
+`--reopen-purged` (c4ba974); (3) one reviewer's notice could only be met by removing the whole
+listing or the market's text, and a hand-deleted excerpt came back with the next file: new
+`excerpt-takedown` removes one excerpt and blocks its text hash for that place (c4ba974). Minor,
+fixed: new places' vendor values now carry the vendor's collection time, not the import time; the
+samples test reads every sample and reviewer field. Minor, open: a city or country switch still
+serves vendor facts that fill gaps on shared places (request 12 to B08; the global switch is
+complete); B27 cites "DECISIONS 25", which is #24 (changed by #35) on main; B21's console should
+refuse to unpause a purged source and offer `excerpt-takedown`. Checks: ruff clean, 82 Python
+tests, every pgTAP file (20 files, 0 failures) on `tonightly_b27_rev`.
+
 ### Founder said
 
 - 30 Nov (B27 session): carry out B27 fully in `services/vendor-import/` (plus own migration and

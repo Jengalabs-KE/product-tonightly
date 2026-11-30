@@ -18,6 +18,7 @@ const NORMAL: Record<string, string[]> = {
   // "Nuts" means both kinds until the person says otherwise.
   nut: ["peanut", "tree_nut"], nuts: ["peanut", "tree_nut"], tree_nut: ["tree_nut"], tree_nuts: ["tree_nut"],
   milk: ["dairy"], dairy: ["dairy"], lactose: ["dairy"], eggs: ["egg"], egg: ["egg"], wheat: ["gluten"], gluten: ["gluten"],
+  coeliac: ["gluten"], celiac: ["gluten"], coeliac_disease: ["gluten"], celiac_disease: ["gluten"],
   shellfish: ["shellfish"], crustacean: ["shellfish"], crustaceans: ["shellfish"], prawn: ["shellfish"], prawns: ["shellfish"],
   almond: ["tree_nut"], almonds: ["tree_nut"], cashew: ["tree_nut"], cashews: ["tree_nut"], walnut: ["tree_nut"], walnuts: ["tree_nut"], fish: ["fish"], soya: ["soy"], soy: ["soy"], sesame: ["sesame"],
 };
@@ -31,6 +32,15 @@ export function allergenKeys(a: string): string[] {
 }
 export const normalAllergen = (a: string) => allergenKeys(a)[0] ?? key(a);
 
+/**
+ * The keys used to spot an allergen a dish lists. Outside the confirmable list the word itself is
+ * matched, so a dish listing "mustard" still says "Contains" to someone allergic to mustard.
+ */
+export function matchKeys(a: string): string[] {
+  const ks = allergenKeys(a);
+  return ks.length ? ks : [key(a)];
+}
+
 const WORD: Record<string, string> = { peanut: "peanuts", tree_nut: "tree nuts", dairy: "dairy", egg: "eggs", gluten: "gluten", shellfish: "shellfish", fish: "fish", soy: "soy", sesame: "sesame" };
 export const allergenWord = (a: string) => {
   const k = key(a);
@@ -41,10 +51,10 @@ export const allergenWord = (a: string) => {
 /** How one dish stands for a set of allergies. */
 export function dishSafety(d: MenuItem, allergies: readonly string[]): DishSafety {
   if (!allergies.length) return "safe";
-  const listed = (xs: string[]) => new Set(xs.flatMap(allergenKeys));
+  const listed = (xs: string[]) => new Set(xs.flatMap(matchKeys));
   const has = listed(d.allergens);
   const may = listed(d.mayContain);
-  const mine = allergies.map(allergenKeys);
+  const mine = allergies.map(matchKeys);
   // A listed allergen or "may contain" counts even when the venue hasn't confirmed the rest.
   if (mine.some((ks) => ks.some((k) => has.has(k)))) return "contains";
   if (mine.some((ks) => ks.some((k) => may.has(k)))) return "may_contain";
@@ -52,7 +62,7 @@ export function dishSafety(d: MenuItem, allergies: readonly string[]): DishSafet
   // A listed word we can't read might be one of the person's allergens: never call that dish safe.
   if ([...d.allergens, ...d.mayContain].some((a) => allergenKeys(a).length === 0)) return "unknown";
   // An allergy no menu can confirm is never "safe".
-  if (mine.some((ks) => ks.length === 0)) return "unknown";
+  if (allergies.some((a) => allergenKeys(a).length === 0)) return "unknown";
   return "safe";
 }
 

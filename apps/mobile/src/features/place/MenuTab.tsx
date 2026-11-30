@@ -9,7 +9,7 @@ import type { MenuItem, MenuResponse } from "../explore/hub/routes";
 import { agoText } from "../explore/hub/time";
 import { useAsync, type Async } from "../explore/hub/useHub";
 import { humanise, money } from "../explore/hub/words";
-import { allergenKeys, allergenWord, bySection, dishSafety, filterMenu, type DishSafety } from "./menu";
+import { allergenKeys, allergenWord, bySection, dishSafety, filterMenu, matchKeys, type DishSafety } from "./menu";
 
 export type MyAllergies = {
   allergies: string[];
@@ -73,7 +73,7 @@ export function MenuTab({ menu, placeName, startSafeOnly, mine: me }: { menu: As
         {["vegetarian", "vegan", "halal"].map((d) => <Chip key={d} selected={diets.includes(d)} onPress={() => toggleDiet(d)}>{humanise(d)}</Chip>)}
       </ScrollView>
       {mine && !me.loaded ? <Text variant="body" color="muted">Loading your allergies…</Text> : null}
-      {mine && me.failed ? <Notice tone="error" icon="warning-circle">We couldn't load your allergies, so the menu isn't filtered. Try again in a moment.</Notice> : null}
+      {me.failed ? <Notice tone="error" icon="warning-circle">We couldn't load your allergies, so dishes aren't checked against them. Try again in a moment, and tell staff about any allergies.</Notice> : null}
       {filtering ? (
         <Notice tone="warning" icon="warning-circle">{`Showing dishes the venue confirmed free of ${allergies.map(allergenWord).join(", ")}. Always tell staff about allergies when you order.`}</Notice>
       ) : null}
@@ -113,8 +113,8 @@ function Dish({ d, allergies, first }: { d: MenuItem; allergies: string[]; first
   const contains = d.allergens.length ? `Contains ${d.allergens.map(allergenWord).join(", ")}` : null;
   // "May contain" is shown whoever wrote it (venue or menu reading), confirmed or not.
   const may = d.mayContain.length ? `May contain ${d.mayContain.map(allergenWord).join(", ")}` : null;
-  const mineKeys = new Set(allergies.flatMap(allergenKeys));
-  const hit = (xs: string[]) => xs.filter((a) => allergenKeys(a).some((k) => mineKeys.has(k))).map(allergenWord);
+  const mineKeys = new Set(allergies.flatMap(matchKeys));
+  const hit = (xs: string[]) => xs.filter((a) => matchKeys(a).some((k) => mineKeys.has(k))).map(allergenWord);
   const detail = safety === "contains" ? `${s!.text} ${hit(d.allergens).join(", ")}` : safety === "may_contain" ? `${s!.text} ${hit(d.mayContain).join(", ")}` : s?.text;
   return (
     <View style={{ paddingHorizontal: 14, paddingVertical: 12, borderTopWidth: first ? 0 : 1, borderTopColor: c.line, gap: 3 }}>

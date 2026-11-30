@@ -14,7 +14,7 @@ import { saveStore } from "../hub/saves";
 import { hubFake, type Mount } from "./hubFake";
 
 const params = vi.hoisted(() => ({ value: {} as Record<string, string> }));
-const os = vi.hoisted(() => ({ asked: 0, granted: false, order: [] as string[] }));
+const os = vi.hoisted(() => ({ asked: 0, granted: false, order: [] as string[], consentSent: null as null | (() => boolean) }));
 
 vi.mock("expo-router", async () => {
   const { router: r } = await import("@/src/shell/__tests__/setup");
@@ -25,7 +25,7 @@ vi.mock("expo-location", () => ({
   getForegroundPermissionsAsync: vi.fn(async () => ({ granted: os.granted })),
   requestForegroundPermissionsAsync: vi.fn(async () => {
     os.asked++;
-    os.order.push("os:location");
+    os.order.push(os.consentSent?.() ? "os:location after consent" : "os:location before consent");
     os.granted = true;
     return { granted: true };
   }),
@@ -39,10 +39,14 @@ const { ExploreScreen } = await import("../ExploreScreen");
 const { PlaceScreen } = await import("../../place/PlaceScreen");
 const { EventScreen } = await import("../../event/EventScreen");
 
-async function setup(o: { signedIn?: boolean; mount?: Mount; theme?: "light" | "dark" } = {}) {
+async function setup(o: { signedIn?: boolean; mount?: Mount; theme?: "light" | "dark"; down?: string[] } = {}) {
   const api = hubFake({ mount: o.mount });
   const kv = memoryKv();
-  const cd = { deviceId: "device-abc-123", fetch: api.fetch, baseUrl: "http://api.test", validate: true };
+  // `down`: paths that answer 503, as when one service is out.
+  const fetchOrDown = ((url: string, init?: RequestInit) => (o.down?.some((p) => String(url).includes(p))
+    ? Promise.resolve(new Response(JSON.stringify({ error: { code: "unavailable", message: "Down for a moment." } }), { status: 503, headers: { "content-type": "application/json" } }))
+    : api.fetch(url, init))) as typeof fetch;
+  const cd = { deviceId: "device-abc-123", fetch: fetchOrDown, baseUrl: "http://api.test", validate: true };
   const session = new SessionStore({ kv, deviceId: cd.deviceId, platform: "ios", makeClient: (t) => makeClient(t, cd) });
   await session.restore();
   if (o.signedIn !== false) {
@@ -54,7 +58,7 @@ async function setup(o: { signedIn?: boolean; mount?: Mount; theme?: "light" | "
   const deps: ShellDeps = { api: sessionClient(session, cd), session, analytics, prefs: makePrefs(kv), kv, deviceId: cd.deviceId };
   // The hub calls the API at API_URL; point the module routes at the fake too.
   const realFetch = globalThis.fetch;
-  globalThis.fetch = ((url: string, init?: RequestInit) => api.fetch(String(url).replace(/^\/api/, "http://api.test"), init)) as typeof fetch;
+  globalThis.fetch = ((url: string, init?: RequestInit) => fetchOrDown(String(url).replace(/^\/api/, "http://api.test"), init)) as typeof fetch;
   const wrap = (ui: ReactNode) => (
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
       <ThemeProvider theme={o.theme ?? "light"} fonts="system">
@@ -71,6 +75,7 @@ beforeEach(() => {
   os.asked = 0;
   os.granted = false;
   os.order.length = 0;
+  os.consentSent = null;
   router.push.mockClear();
   saveStore.reset();
 });
@@ -129,6 +134,7 @@ describe("Right Now and location (C-LOC in context)", () => {
   it("records the consent answer before the phone's own pop-up, then measures from the device", async () => {
     const s = await setup();
     restore = s.restore;
+    os.consentSent = () => s.api.hits.includes("POST /me/consents");
     params.value = { feed: "right_now" };
     render(s.wrap(<ExploreScreen />));
     const yes = await screen.findByTestId("consent-location-yes", undefined, { timeout: 4000 });
@@ -141,8 +147,7 @@ describe("Right Now and location (C-LOC in context)", () => {
     expect(consent).toMatchObject({ type: "location", granted: true, wordingVersion: "c-loc-1" });
     expect(consent.surface).toMatch(/^(ios|android|web)\.explore$/);
     // The consent was sent before the phone was asked.
-    const consentAt = s.api.hits.findIndex((h) => h === "POST /me/consents");
-    expect(consentAt).toBeGreaterThan(-1);
+    expect(os.order).toEqual(["os:location after consent"]);
     await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /feeds/right_now?lat=-1.264&lng=36.803"))).toBe(true));
     expect(screen.getByText("Near you")).toBeTruthy();
   });
@@ -301,8 +306,9 @@ describe("Place page", () => {
   it("shows ratings by source, freshness, sources and the allergy notice from venue-confirmed dishes", async () => {
     const s = await setup();
     restore = s.restore;
-    // The fake user saves a peanut allergy first.
-    await s.deps.api.call("putMySensitive", { body: { allergies: ["peanut"], intolerances: [], diet: [], faithRules: [] } } as never).catch(() => undefined);
+    // The fake user says yes to C-SEN and saves a peanut allergy first (both must succeed).
+    await s.deps.api.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: "c-sen-1", surface: "ios.onboarding" } });
+    await s.deps.api.call("putMySensitive", { body: { allergies: ["peanut"], intolerances: [], diet: [], faithRules: [] } } as never);
     const p = s.api.places[0]!;
     params.value = { placeId: p.id, from: "feed" };
     render(s.wrap(<PlaceScreen />));
@@ -314,13 +320,21 @@ describe("Place page", () => {
     expect(events(s.transport)).toEqual([]); // batched; flushed later
     await s.deps.analytics.flush();
     expect(events(s.transport)).toContain("place_viewed");
-    const notice = await screen.findByTestId("allergy-notice").catch(() => null);
-    if (notice) {
-      expect(screen.getByText(/Peanuts: 1 dish contains or may contain them\. 1 dish is confirmed free\./)).toBeTruthy();
-      fireEvent.click(screen.getByText("See safe dishes"));
-      await screen.findByText("Pilau");
-      expect(screen.queryByText("Groundnut stew")).toBeNull();
-    }
+    // The allergy notice must show: a missing notice is a failure, not a skip.
+    await screen.findByTestId("allergy-notice");
+    expect(screen.getByText(/Peanuts: 1 dish contains or may contain them\. 1 dish is confirmed free\./)).toBeTruthy();
+    fireEvent.click(screen.getByText("See safe dishes"));
+    await screen.findByText("Pilau");
+    expect(screen.queryByText("Groundnut stew")).toBeNull();
+  });
+
+  it("says so when the person's allergies can't be loaded, instead of dropping the check", async () => {
+    const s = await setup({ down: ["/me/sensitive"] });
+    restore = s.restore;
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findByTestId("allergy-load-failed", undefined, { timeout: 4000 });
+    expect(screen.queryByTestId("allergy-notice")).toBeNull();
   });
 
   it("keeps the pitch warning private to the pitcher", async () => {

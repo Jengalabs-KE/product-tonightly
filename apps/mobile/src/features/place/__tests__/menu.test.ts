@@ -24,6 +24,16 @@ describe("menu safety", () => {
     expect(dishSafety(menu[1]!, ["kiwi", "peanut"])).toBe("unknown");
     expect(filterMenu(menu, { myAllergies: true }, ["mustard"])).toEqual([]);
   });
+  it("says Contains for a listed allergen outside the confirmable list, never just 'not confirmed'", () => {
+    expect(dishSafety(dish("Honey mustard wings", { allergens: ["Mustard"] }), ["mustard"])).toBe("contains");
+    expect(dishSafety(dish("Fruit salad", { mayContain: ["kiwi"], allergensConfirmed: false }), ["Kiwi allergy"])).toBe("may_contain");
+    expect(dishSafety(dish("Plain rice"), ["mustard"])).toBe("unknown");
+    expect(allergySummary([dish("Honey mustard wings", { allergens: ["mustard"] }), dish("Plain rice")], ["mustard"])).toEqual({ safe: 0, contains: 1, may_contain: 0, unknown: 1 });
+  });
+  it("reads coeliac as gluten", () => {
+    expect(dishSafety(dish("Bread", { allergens: ["wheat"] }), ["coeliac"])).toBe("contains");
+    expect(dishSafety(dish("Pilau"), ["Coeliac disease"])).toBe("safe");
+  });
   it('reads "nuts" as both kinds and "peanut allergy" as peanut', () => {
     expect(dishSafety(menu[0]!, ["nuts"])).toBe("contains");
     expect(dishSafety(dish("Almond cake", { allergens: ["tree_nut"] }), ["Nuts"])).toBe("contains");

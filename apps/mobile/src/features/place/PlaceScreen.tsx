@@ -227,6 +227,10 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
             </View>
           ) : null}
 
+          {menuData && mine.failed ? (
+            <View testID="allergy-load-failed"><Notice tone="warning" icon="warning-circle">We couldn't load your allergies, so this menu isn't checked against them. Tell staff about any allergies when you order.</Notice></View>
+          ) : null}
+
           {friendTakes.length ? (
             <Text variant="caption" color="text-2">{`${friendTakes.slice(0, 2).map((t) => t.author?.firstName ?? "Someone").join(" and ")}${friendTakes.length > 2 ? ` and ${friendTakes.length - 2} more` : ""} (people you follow) ${friendTakes.length === 1 ? "has" : "have"} been here.${friendTakes[0]?.text ? ` "${quote(friendTakes[0].text)}"` : ""}`}</Text>
           ) : null}

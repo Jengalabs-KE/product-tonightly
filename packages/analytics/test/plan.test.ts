@@ -44,10 +44,11 @@ describe("tracking plan", () => {
     }
   });
 
-  it("the migration holds exactly this plan", () => {
-    const file = readdirSync(migrations).find((f) => f.endsWith("_b32_warehouse.sql"));
-    expect(file).toBeDefined();
-    const sql = readFileSync(join(migrations, file!), "utf8");
+  it("the newest migration that sets the plan holds exactly this plan", () => {
+    const files = readdirSync(migrations).filter((f) => f.endsWith(".sql")).sort()
+      .filter((f) => readFileSync(join(migrations, f), "utf8").includes(SQL_BEGIN));
+    expect(files.length).toBeGreaterThan(0);
+    const sql = readFileSync(join(migrations, files[files.length - 1]!), "utf8");
     const start = sql.indexOf(SQL_BEGIN);
     const end = sql.indexOf(SQL_END);
     expect(start).toBeGreaterThan(-1);

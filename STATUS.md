@@ -1,5 +1,13 @@
 # Status
 
+## 30 Nov 2026: B32 warehouse and analytics (built, in review, on `oracle/tonightly-warehouse`)
+
+Running: Opus review rounds. Details, counts and what is left are filled in when the review is done.
+
+### Founder said
+
+- Nothing new from Nilay in this session.
+
 ## 30 Nov 2026: Fable review of B08 (schema v1, row-level security, audit)
 
 **Ready to merge: yes.** The review found 1 blocker and 9 major issues. All ten are fixed, each with

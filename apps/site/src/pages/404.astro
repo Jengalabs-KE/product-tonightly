@@ -1,10 +1,13 @@
 ---
 import Base from '../layouts/Base.astro';
 import PageIntro from '../components/PageIntro.astro';
+import Phone from '../components/mock/Phone.astro';
+import ScreenEmpty from '../components/mock/ScreenEmpty.astro';
 ---
 <Base title="Page not found · Plansy" noindex>
   <PageIntro overline="404" title="Nothing on at this address." lead="The page may have moved, or the link has a typo.">
     <a class="btn btn-glow back" href="/">Go to Plansy</a>
+    <Phone slot="art" label="Plansy sample: an empty plans screen" scale={1}><ScreenEmpty /></Phone>
   </PageIntro>
 </Base>
 <style>.back { margin-top: 28px; }</style>

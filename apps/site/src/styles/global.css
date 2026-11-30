@@ -80,6 +80,9 @@ html {
 
 body {
   margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-body);
@@ -170,3 +173,5 @@ h1, h2, h3, h4 { margin: 0; color: inherit; font-family: var(--font-display); fo
 /* ---------- scroll reveal: content is visible without JavaScript ---------- */
 html.js .reveal { opacity: 0; transform: translateY(28px); transition: opacity 600ms var(--ease-enter), transform 600ms var(--ease-enter); }
 html.js .reveal.in { opacity: 1; transform: none; }
+
+main { flex: 1 0 auto; }

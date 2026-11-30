@@ -1,6 +1,14 @@
 # Plansy public site
 
-The one-page site for Plansy: what it is, the two promises, how a plan works, for venues and organisers, questions, and the waitlist. Also pages to claim a venue, list an event, ask for a removal or correction, and the privacy notice.
+The one-page site for Plansy, built to be seen more than read: a big hero with three phone screens, how a plan works in three steps, four product moments (the link, Tilly's booking, the night, fresh places), who it is for, an honest "where we are" line, and the waitlist. Also pages to claim a venue, list an event, ask for a removal or correction, and the privacy notice.
+
+## How the page is made
+
+- **Look:** playful and social. Big Figtree headlines, sticker labels, phone screens on Cobalt and tinted panels. Colours come from `src/styles/tokens.css` (generated from `brand/v2/tokens.json`); page-only mixes (tints, dark-mode panels) are in `src/styles/global.css`.
+- **Phone screens** are plain HTML and CSS in `src/components/mock/` (one file per screen, sized in `em` so one `--s` value scales a phone). They are sample data and carry the caption "Illustration, sample data". They follow the flows in `design/prototype/` but use the v2 brand, not the old prototype colours.
+- **Fonts:** Figtree (OFL) is served from `public/fonts/`; the body text is the system face. `scripts/fonts/` holds two static Figtree weights only for the share card.
+- **Motion** is small and tied to a section scrolling into view (`.reveal`, set by a tiny inline script). With JavaScript off, or reduced motion on, everything is simply shown.
+- **Share card:** `pnpm assets` draws `og.png` (1200 x 630) in the same style.
 
 It is a static site built with Astro. Every page is plain HTML and CSS and reads fine without JavaScript. A small script (about 4 KB gzipped) sends the forms.
 

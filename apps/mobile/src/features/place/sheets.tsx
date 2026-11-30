@@ -59,7 +59,8 @@ export function BookSheet({ open, onClose, place, onPlan }: { open: boolean; onC
   const how = bookingWords(place.bookingMethod);
   const msg = `Hi ${place.name}, I found you on Plansy. Do you have a table for `;
   const go = async (url: string, kind: "venue_site" | "phone_call") => setFailed(!(await openOut(url, kind, track)));
-  const hasAny = place.whatsapp || place.phone || place.website || place.instagram;
+  const instagram = (place.instagram ?? "").replace(/^@/, "").replace(/[^A-Za-z0-9._]/g, "");
+  const hasAny = place.whatsapp || place.phone || place.website || instagram;
   return (
     <Sheet open={open} title={`Book ${place.name}`} onClose={onClose}>
       <View style={{ gap: 12, paddingBottom: 8 }}>
@@ -71,7 +72,7 @@ export function BookSheet({ open, onClose, place, onPlan }: { open: boolean; onC
         {place.whatsapp ? <Button variant="whatsapp" icon="whatsapp-logo" full onPress={() => void go(waLink(place.whatsapp!, msg), "phone_call" /* no "whatsapp" kind in the tracking plan yet: B32 request */)}>Message on WhatsApp</Button> : null}
         {place.phone ? <Button variant="secondary" full onPress={() => void go(`tel:${place.phone!.replace(/[^\d+]/g, "")}`, "phone_call")}>{`Call ${phoneWords(place.phone)}`}</Button> : null}
         {place.website ? <Button variant="secondary" full onPress={() => void go(place.website!, "venue_site")}>Open their website</Button> : null}
-        {place.instagram ? <Button variant="secondary" full onPress={() => void go(`https://www.instagram.com/${place.instagram!.replace(/^@/, "").replace(/[^A-Za-z0-9._]/g, "")}/`, "venue_site")}>Message them on Instagram</Button> : null}
+        {instagram ? <Button variant="secondary" full onPress={() => void go(`https://www.instagram.com/${instagram}/`, "venue_site")}>Message them on Instagram</Button> : null}
         {!hasAny ? <Notice tone="warning" icon="warning">We don't have a way to book this place yet. Try calling on the day, or plan with friends and pick another spot.</Notice> : null}
         {failed ? <Notice tone="error" icon="warning-circle">That link didn't open on this phone.</Notice> : null}
         <View style={{ height: 1, marginVertical: 4 }} />
@@ -104,6 +105,11 @@ export function PitchSheet({ open, onClose, plans, target, name, source }: {
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<{ planId: string; warning: string | null; left: number | null; replaced: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const close = () => {
+    setDone(null);
+    setError(null);
+    onClose();
+  };
   const pitch = async (planId: string) => {
     setBusy(planId);
     setError(null);
@@ -117,7 +123,7 @@ export function PitchSheet({ open, onClose, plans, target, name, source }: {
     }
   };
   return (
-    <Sheet open={open} title={`Pitch ${name}`} onClose={() => { setDone(null); setError(null); onClose(); }}>
+    <Sheet open={open} title={`Pitch ${name}`} onClose={close}>
       <View style={{ gap: 12, paddingBottom: 8 }}>
         {done ? (
           <>
@@ -135,7 +141,7 @@ export function PitchSheet({ open, onClose, plans, target, name, source }: {
               </Button>
             ))}
             <Text variant="label" heading style={{ marginTop: 6 }}>Or a different night?</Text>
-            <Button variant="ghost" icon="users-three" full onPress={() => { onClose(); router.push(`/plans?${"placeId" in target ? `placeId=${target.placeId}` : `eventId=${target.eventId}`}` as never); }} testID="start-new-plan">
+            <Button variant="ghost" icon="users-three" full disabled={!!busy} onPress={() => { close(); router.push(`/plans?${"placeId" in target ? `placeId=${target.placeId}` : `eventId=${target.eventId}`}` as never); }} testID="start-new-plan">
               Start a new plan with this
             </Button>
             {error ? <Notice tone="error" icon="warning-circle">{error}</Notice> : null}

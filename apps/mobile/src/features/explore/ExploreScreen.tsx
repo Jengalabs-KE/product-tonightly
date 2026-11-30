@@ -307,7 +307,6 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
 /** Map with pins and a card carousel that follows the selected pin (screen 13). */
 function MapView({ items, title }: { items: HubItem[]; title: string }) {
   const { width } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
   // The room this view really has (under the header, above the tab bar): the map gives way, not the cards.
   const [room, setRoom] = useState(0);
   const router = useRouter();
@@ -318,8 +317,9 @@ function MapView({ items, title }: { items: HubItem[]; title: string }) {
   const [selected, setSelected] = useState<string | null>(pins[0]?.item.key ?? null);
   const list = useRef<FlatList<Pin>>(null);
   const me = loc.state.kind === "device" ? { lat: loc.state.lat, lng: loc.state.lng } : null;
-  const CARDS = 236; // title row + a compact card with its proof line
-  const mapH = Math.max(160, room - CARDS);
+  // The card strip takes the height its tallest card needs (badges and proof line included); the map
+  // gets what is left. Nothing is measured against a guess.
+  const mapH = Math.max(120, room);
   const select = (p: Pin) => {
     setSelected(p.item.key);
     const i = pins.findIndex((x) => x.item.key === p.item.key);
@@ -327,9 +327,11 @@ function MapView({ items, title }: { items: HubItem[]; title: string }) {
   };
   if (!pins.length) return <Empty title="Nothing to show on the map." body="None of these have a map location yet. Try the list." />;
   return (
-    <View style={{ flex: 1 }} testID="explore-map" onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
-      {room ? <AreaMap pins={pins} me={me} selected={selected} onSelect={select} width={width} height={mapH} /> : null}
-      <View style={{ flex: 1, backgroundColor: c.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, marginTop: -24, paddingTop: 14 }}>
+    <View style={{ flex: 1 }} testID="explore-map">
+      <View style={{ flex: 1, minHeight: 120, overflow: "hidden" }} onLayout={(e) => setRoom(e.nativeEvent.layout.height + 24)}>
+        <AreaMap pins={pins} me={me} selected={selected} onSelect={select} width={width} height={mapH || 300} />
+      </View>
+      <View style={{ backgroundColor: c.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, marginTop: -24, paddingTop: 14 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, marginBottom: 10 }}>
           <Text variant="title-3" heading>{title}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -349,7 +351,8 @@ function MapView({ items, title }: { items: HubItem[]; title: string }) {
             </View>
           )}
           getItemLayout={(_, index) => ({ length: 262, offset: 20 + 262 * index, index })}
-          contentContainerStyle={{ paddingHorizontal: 20, gap: 12, paddingBottom: insets.bottom + 16 }}
+          // The tab bar below already makes room for the home indicator.
+          contentContainerStyle={{ paddingHorizontal: 20, gap: 12, paddingBottom: 16, alignItems: "flex-start" }}
           showsHorizontalScrollIndicator={false}
           snapToInterval={262}
           decelerationRate="fast"

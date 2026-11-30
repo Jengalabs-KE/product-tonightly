@@ -53,7 +53,9 @@ export const deviceLocation: DeviceLocation = {
   },
 };
 
+/** The picked area, kept on this phone per account (a new person doesn't start in the last one's area). */
 export const AREA_KEY = "tonightly.hub.area";
+export const areaKey = (who: string) => `${AREA_KEY}.${who}`;
 
 /** The nine launch areas, as the person picks one (packages/geo). */
 export const AREA_CHOICES = LAUNCH_AREAS.map((a) => ({ name: a.name, lat: a.centre.lat, lng: a.centre.lng }));
@@ -114,16 +116,17 @@ function useLocationState(device: DeviceLocation): HubLocation {
   const live = useRef(true);
   useEffect(() => () => void (live.current = false), []);
   const signedIn = session.status === "signedIn";
+  const who = signedIn ? session.user.id : "out";
   const keep = useCallback((c: LocationConsent) => {
     consentRef.current = c;
     setConsent(c);
   }, []);
 
   const fromArea = useCallback(async (): Promise<LocationState | null> => {
-    const name = await kv.get(AREA_KEY).catch(() => null);
+    const name = await kv.get(areaKey(who)).catch(() => null);
     const a = AREA_CHOICES.find((x) => x.name === name);
     return a ? { kind: "area", ...a } : null;
-  }, [kv]);
+  }, [kv, who]);
 
   // Reads can overlap (mount, focus, another screen's change): only the newest may set the state.
   const gen = useRef(0);
@@ -190,7 +193,7 @@ function useLocationState(device: DeviceLocation): HubLocation {
       const ok = (await device.allowed()) || (await device.ask());
       const p = ok ? await device.current() : null;
       if (p) {
-        await kv.remove(AREA_KEY).catch(() => undefined);
+        await kv.remove(areaKey(who)).catch(() => undefined);
         setState({ kind: "device", ...p });
         notify();
       } else {
@@ -200,7 +203,7 @@ function useLocationState(device: DeviceLocation): HubLocation {
     } finally {
       if (live.current) setBusy(false);
     }
-  }, [device, fromArea, kv, notify, signedIn]);
+  }, [device, fromArea, kv, notify, signedIn, who]);
 
   const answer = useCallback(async (yes: boolean) => {
     if (!signedIn) return false;
@@ -224,16 +227,16 @@ function useLocationState(device: DeviceLocation): HubLocation {
 
   const pickArea = useCallback(async (name: string | null) => {
     if (!name) {
-      await kv.remove(AREA_KEY).catch(() => undefined);
+      await kv.remove(areaKey(who)).catch(() => undefined);
       await read();
       return notify();
     }
     const a = AREA_CHOICES.find((x) => x.name === name);
     if (!a) return;
-    await kv.set(AREA_KEY, a.name).catch(() => undefined);
+    await kv.set(areaKey(who), a.name).catch(() => undefined);
     setState({ kind: "area", ...a });
     notify();
-  }, [kv, notify, read]);
+  }, [kv, notify, read, who]);
 
   return useMemo(() => {
     const where: Where = state.kind === "device" ? { lat: state.lat, lng: state.lng } : state.kind === "area" ? { lat: state.lat, lng: state.lng, areaName: state.name } : {};

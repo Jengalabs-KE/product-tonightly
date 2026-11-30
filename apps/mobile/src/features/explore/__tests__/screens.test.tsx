@@ -164,7 +164,8 @@ describe("Right Now and location (C-LOC in context)", () => {
   it("keeps asking while C-LOC is unanswered, even with an area picked, and never offers the device", async () => {
     const s = await setup();
     restore = s.restore;
-    await s.kv.set("tonightly.hub.area", "Kilimani");
+    const st = s.deps.session.getState();
+    await s.kv.set(`tonightly.hub.area.${st.status === "signedIn" ? st.user.id : "out"}`, "Kilimani");
     params.value = { feed: "right_now" };
     render(s.wrap(<ExploreScreen />));
     await screen.findByTestId("consent-location-yes", undefined, { timeout: 4000 });

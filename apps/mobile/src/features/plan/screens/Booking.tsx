@@ -16,7 +16,7 @@ import { artFor } from "../logic/huddle";
 import { callScript, selfRequest, tillyRequest, timesInWindow, whatsappToUrl, type BookingDetails } from "../logic/invite";
 import { dayOf, dayText, isoAt, minutesOf, windowText } from "../logic/time";
 import type { Pitch, Place } from "../logic/types";
-import { REPLAN, WAITING, type Booking, type BookingRoute, type PreviewOutcome, type LocalBookings } from "../data/booking";
+import { REPLAN, WAITING, currentBooking, type Booking, type BookingRoute, type PreviewOutcome, type LocalBookings } from "../data/booking";
 import { useBooking, useBookings } from "../data/bookingPort";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { CantMakeIt, PlanFrame, PlanHeader, Row, SectionLabel, Stepper, useBack } from "../ui/parts";
@@ -41,8 +41,8 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
   const port = useBookings();
   const stored = useBooking(d.plan.id);
   const winnerId = d.result?.winningPitchId ?? null;
-  // After a re-vote, a declined or cancelled booking for the old winner is history: book the new one.
-  const booking = stored && REPLAN.includes(stored.state) && winnerId && stored.pitchId !== winnerId ? null : stored;
+  // After a re-vote, a booking that ended before this decision is history: book the new winner.
+  const booking = currentBooking(stored, d.result?.lockedAt);
   const back = useBack(`/plan/${d.plan.id}/result`);
   const [target, setTarget] = useState<string | null>(pitchId);
   const [fresh, setFresh] = useState(false);
@@ -104,7 +104,7 @@ function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d:
   const [name, setName] = useState(me?.firstName ?? going.find((m) => m.userId === q.myId)?.firstName ?? "");
   const [notes, setNotes] = useState("");
   const [optIn, setOptIn] = useState<{ id: string; yes: boolean } | null>(null);
-  const [now] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [opened, setOpened] = useState(false);
@@ -129,7 +129,7 @@ function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d:
     : tooSoon && place.phone ? "call_self"
     : place.whatsapp ? "self_whatsapp"
     : place.phone ? "call_self" : "none";
-  const why: "self" | "soon" | "not_joined" | "phone_only" = self ? "self" : tooSoon && optedIn ? "soon" : place?.whatsapp ? "not_joined" : "phone_only";
+  const why: "self" | "soon" | "not_joined" | "phone_only" = tooSoon ? "soon" : self ? "self" : place?.whatsapp ? "not_joined" : "phone_only";
   const ready = details.name.length > 0 && size > 0;
 
   const send = async () => {
@@ -137,7 +137,11 @@ function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d:
     setErr(null);
     try {
       // Checked again at the tap: the sheet may have stayed open past the 2-hour line.
-      if (Date.parse(isoAt(day, time)) - Date.now() < twoHours) throw new Error("It's too close to the time for me to ask on WhatsApp. Call them instead.");
+      if (Date.parse(isoAt(day, time)) - Date.now() < twoHours) {
+        // The sheet moves to the call route with its own words.
+        setNow(Date.now());
+        return;
+      }
       await port.send(plan.id, pitch.id, details);
       onSent();
     } catch (e) {
@@ -264,7 +268,7 @@ function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d:
         {[
           ["Party size", `${size} ${size === 1 ? "person" : "people"}`],
           ["Time", `${clock(time)}${window ? ` (window ${windowText(window, day)})` : ""}`],
-          ["Deposit", "None asked. If they ask for one, I check with you first."],
+          ["Deposit", route === "whatsapp" ? "None asked. If they ask for one, I check with you first." : "Ask them when you book"],
           ["Name on booking", details.name || "Not set"],
         ].map(([k, v]) => <Row key={k} title={v!} detail={k} />)}
       </Card>

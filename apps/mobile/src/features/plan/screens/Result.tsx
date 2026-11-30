@@ -15,7 +15,8 @@ import { isDecided, tallyText } from "../logic/rules";
 import { dayText, windowText } from "../logic/time";
 import type { Pitch, Result } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
-import { useBooking } from "../data/bookingPort";
+import { useBooking, useBookings } from "../data/bookingPort";
+import { currentBooking, type LocalBookings } from "../data/booking";
 import { CantMakeIt, PlanFrame, nameOf, useBack } from "../ui/parts";
 
 export function PlanResultScreen() {
@@ -71,6 +72,9 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const stored = useBooking(plan.id);
+  const port = useBookings();
+  // Until B29's booking routes exist, a release build can't have Tilly ask a venue: offer only "book it myself".
+  const tillyBooks = port.live || (port as LocalBookings).testMode;
   const [rise] = useState(() => new Animated.Value(theme.reduceMotion ? 0 : 1));
   useEffect(() => {
     if (!showDeciding) return;
@@ -91,8 +95,8 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
 
   const byId = new Map(d.pitches.map((p) => [p.id, p]));
   const winner = result?.winningPitchId ? byId.get(result.winningPitchId) ?? null : null;
-  // A declined or cancelled booking for an earlier winner (before a re-vote) is not this plan's booking.
-  const booking = stored && ["declined", "no_reply", "withdrawn", "cancelled_by_user"].includes(stored.state) && winner && stored.pitchId !== winner.id ? null : stored;
+  // A booking that ended before this decision (a re-vote came after it) is not this plan's booking.
+  const booking = currentBooking(stored, result?.lockedAt);
   const winScore = result?.scores.find((s) => s.pitchId === result.winningPitchId);
   const iOrganise = plan.myRole === "organiser";
   const h = headline(result, winner);
@@ -205,9 +209,18 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
               ) : null}
               {iOrganise && winner.placeId && (!booking || ["withdrawn", "cancelled_by_user"].includes(booking.state)) && plan.status !== "booked" ? (
                 <>
-                  <TillyBubble showName={false}>{`Want me to ask ${winner.target?.name ?? "them"} for a table for ${people}${timeText ? ` in your ${timeText} window` : ""}? I'll show you every detail before anything is sent.`}</TillyBubble>
-                  <Button variant="glow" full icon="sparkle" onPress={() => router.push(`/plan/${plan.id}/booking` as never)} testID="book-tilly">Book it, Tilly</Button>
-                  <Button variant="white" full onPress={() => router.push(`/plan/${plan.id}/booking?self=1` as never)} testID="book-self">I'll book myself</Button>
+                  {tillyBooks ? (
+                    <>
+                      <TillyBubble showName={false}>{`Want me to ask ${winner.target?.name ?? "them"} for a table for ${people}${timeText ? ` in your ${timeText} window` : ""}? I'll show you every detail before anything is sent.`}</TillyBubble>
+                      <Button variant="glow" full icon="sparkle" onPress={() => router.push(`/plan/${plan.id}/booking` as never)} testID="book-tilly">Book it, Tilly</Button>
+                      <Button variant="white" full onPress={() => router.push(`/plan/${plan.id}/booking?self=1` as never)} testID="book-self">I'll book myself</Button>
+                    </>
+                  ) : (
+                    <>
+                      <TillyBubble showName={false}>{`Book a table for ${people} at ${winner.target?.name ?? "the venue"}. I've written the message and the call script for you.`}</TillyBubble>
+                      <Button variant="glow" full onPress={() => router.push(`/plan/${plan.id}/booking?self=1` as never)} testID="book-self">Book it myself</Button>
+                    </>
+                  )}
                 </>
               ) : booking || plan.status === "booking" || plan.status === "booked" ? (
                 <Button variant="white" full onPress={() => router.push(`/plan/${plan.id}/booking` as never)} testID="see-booking">See the booking</Button>

@@ -2,7 +2,7 @@ import { ApiCallError, type Client } from "@tonightly/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { memoryKv } from "@/src/shell/kv.web";
 import { approvalDetails, localBookings } from "../data/booking";
-import { dropQueued, flushOutbox, forgetPlanData, queueVote, readOutbox } from "../data/outbox";
+import { dropQueued, flushOutbox, forgetPlanData, queueVote, readOutbox, sendVote } from "../data/outbox";
 import { realtimeConfig, subscribePlan } from "../data/realtime";
 
 const PLAN = "11111111-1111-4111-8111-111111111111";
@@ -158,6 +158,27 @@ describe("offline vote queue", () => {
     await flushing;
     await queued;
     expect(Object.keys(await readOutbox(kv, "u1", PLAN)).sort()).toEqual(["p1", "p2"]);
+  });
+  it("a slow vote that fails late never lands over a newer tap", async () => {
+    const kv = memoryKv();
+    const sent: string[] = [];
+    let fail!: () => void;
+    const hang = new Promise<void>((_, rej) => (fail = () => rej(new ApiCallError(0, "network", "lost"))));
+    let n = 0;
+    const api = { call: vi.fn(async (_r: string, req: { body?: { value: string } }) => {
+      if (n++ === 0) await hang;
+      sent.push(req.body?.value ?? "clear");
+      return {};
+    }) } as unknown as Client;
+    const first = sendVote(api, kv, "u1", PLAN, "x", { value: "in", via: "list", at: 1 });
+    const second = sendVote(api, kv, "u1", PLAN, "x", { value: "pass", via: "list", at: 2 });
+    fail();
+    expect((await first).status).toBe("queued");
+    // The newer tap waits behind the queued one, and replaces it rather than going first.
+    expect((await second).status).toBe("queued");
+    expect((await readOutbox(kv, "u1", PLAN)).x!.value).toBe("pass");
+    await flushOutbox(api, kv, "u1", PLAN);
+    expect(sent).toEqual(["pass"]);
   });
   it("is per account and forgotten at sign-out", async () => {
     const kv = memoryKv();

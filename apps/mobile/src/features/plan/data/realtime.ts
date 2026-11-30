@@ -102,6 +102,20 @@ export function subscribePlan(planId: string, h: PlanChannelHandlers, o: Subscri
       return schedule();
     }
     ws = sock;
+    // Give up on this socket at once: a dead connection can take a minute to finish closing, and we
+    // should poll and reconnect now, not then.
+    const drop = () => {
+      sock.onopen = sock.onmessage = sock.onclose = sock.onerror = null;
+      clearTimers();
+      if (ws === sock) ws = null;
+      setLive(false);
+      schedule();
+      try {
+        sock.close();
+      } catch {
+        // already closed
+      }
+    };
     sock.onopen = () => {
       joinRef = send({
         topic,
@@ -111,10 +125,7 @@ export function subscribePlan(planId: string, h: PlanChannelHandlers, o: Subscri
       // A heartbeat still unanswered at the next beat means the socket is dead (e.g. Wi-Fi to mobile data):
       // close it, so polling speeds up and we reconnect.
       beat = setInterval(() => {
-        if (beatRef) {
-          sock.close();
-          return;
-        }
+        if (beatRef) return drop();
         beatRef = send({ topic: "phoenix", event: "heartbeat", payload: {} });
       }, o.heartbeatMs ?? 25_000);
       tokenTimer = setInterval(() => void freshToken(), o.tokenEveryMs ?? 5 * 60_000);
@@ -138,15 +149,13 @@ export function subscribePlan(planId: string, h: PlanChannelHandlers, o: Subscri
           setLive(true);
         } else {
           // Not a member (or the token was refused): stay on polling, try again later.
-          setLive(false);
-          sock.close();
+          drop();
         }
         return;
       }
       if (f.event === "phx_error" || f.event === "phx_close") {
-        // The channel dropped: close and join again with back-off (onclose schedules it).
-        setLive(false);
-        sock.close();
+        // The channel dropped: join again with back-off.
+        drop();
         return;
       }
       if (f.event === "broadcast") {

@@ -218,8 +218,10 @@ export function QueueNotice({ q }: { q: UsePlan }) {
     <View style={{ gap: 8 }}>
       {q.queued > 0 ? (
         <View testID="queued-notice">
-          <Notice tone="warning" icon="wifi-slash">
-            {q.queued === 1 ? "Your vote is saved and will send when you're back online." : `Your ${q.queued} votes are saved and will send when you're back online.`}
+          <Notice tone="warning" icon={q.offline ? "wifi-slash" : "clock"}>
+            {q.offline
+              ? q.queued === 1 ? "Your vote is saved and will send when you're back online." : `Your ${q.queued} votes are saved and will send when you're back online.`
+              : q.queued === 1 ? "Your vote is saved and will send in a moment." : `Your ${q.queued} votes are saved and will send in a moment.`}
           </Notice>
         </View>
       ) : null}

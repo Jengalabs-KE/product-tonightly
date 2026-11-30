@@ -64,6 +64,8 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
     setLocking(true);
     setErr(null);
     try {
+      // My own votes made offline go in before the lock, or they would be refused after it.
+      if (q.queued > 0) await q.flush();
       await api.call("lockPlan", { params: { planId: plan.id } });
       setLockOpen(false);
       router.replace(`/plan/${plan.id}/result?deciding=1` as never);

@@ -18,7 +18,7 @@ import type { Kv } from "@/src/shell/kv";
 import { voteMap, type AppVote } from "../logic/huddle";
 import { isDecided } from "../logic/rules";
 import type { AvailabilityList, Pitch, Plan, PlanStatus, Result, Totals } from "../logic/types";
-import { dropQueued, flushOutbox, isNetwork, isTemporary, queueVote, readOutbox } from "./outbox";
+import { flushOutbox, isNetwork, readOutbox, sendVote } from "./outbox";
 import { realtimeConfig, subscribePlan, type RealtimeConfig } from "./realtime";
 
 export interface PlanBundle {
@@ -75,6 +75,8 @@ export interface UsePlan {
   note: string | null;
   clearNote(): void;
   refresh(): Promise<void>;
+  /** Sends queued votes now (before a lock). */
+  flush(): Promise<void>;
   vote(pitchId: string, value: AppVote | null, via?: "list" | "swipe"): Promise<VoteOutcome>;
   /** Replace parts of the bundle after a successful change (no extra round trip). */
   patch(fn: (b: PlanBundle) => PlanBundle): void;
@@ -200,18 +202,14 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         else votes.delete(pitchId);
         store({ ...before, votes });
       }
-      // While older votes wait, this one waits behind them, so they arrive in the order cast.
-      if (queued > 0) {
-        const box = await queueVote(kv, myId, planId, pitchId, { value, via, at: Date.now() });
-        setQueued(Object.keys(box).length);
-        void flush();
-        return { ok: true, queued: true };
-      }
+      const at = Date.now();
       try {
-        if (value) await api.call("castVote", { params: { planId, pitchId }, body: { value, via } });
-        else await api.call("clearVote", { params: { planId, pitchId } });
-        const box = await dropQueued(kv, myId, planId, pitchId);
-        setQueued(Object.keys(box).length);
+        const r = await sendVote(api, kv, myId, planId, pitchId, { value, via, at });
+        setQueued(r.left);
+        if (r.status === "queued") {
+          if (!offline) void flush();
+          return { ok: true, queued: true };
+        }
         if (!live) {
           const totals = await api.call("planTotals", { params: { planId } }).then((r) => r.totals).catch(() => null);
           const cur = memory.get(k);
@@ -219,16 +217,11 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         }
         return { ok: true, queued: false };
       } catch (e) {
-        if (isTemporary(e)) {
-          const box = await queueVote(kv, myId, planId, pitchId, { value, via, at: Date.now() });
-          setQueued(Object.keys(box).length);
-          return { ok: true, queued: true };
-        }
         if (before) store(before);
         return { ok: false, message: messageFor(e) };
       }
     },
-    [api, kv, myId, planId, k, store, live, queued, flush],
+    [api, kv, myId, planId, k, store, live, offline, flush],
   );
 
   const patch = useCallback(
@@ -239,5 +232,5 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
     [k, store],
   );
 
-  return { data, loading, error, notFound, live, offline, queued, note, clearNote: () => setNote(null), refresh, vote, patch, myId };
+  return { data, loading, error, notFound, live, offline, queued, note, clearNote: () => setNote(null), refresh, flush, vote, patch, myId };
 }

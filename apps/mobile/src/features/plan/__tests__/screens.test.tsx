@@ -217,6 +217,21 @@ describe("F-5: booking by the organiser", () => {
     expect(screen.getByText(new RegExp(`Before I book: .*${PLACES[2]!.name}`))).toBeTruthy();
   });
 
+  it("a runner-up booked after the decision that also says no stays on Re-plan (not the first winner)", async () => {
+    const { h, planId, a, b } = await lockedPlan();
+    await h.bookings.send(planId, a, { venue: PLACES[0]!.name, planDate: "2027-02-05", time: 1200, window: null, partySize: 3, name: "Amani", notes: "" });
+    h.bookings.preview(planId, "declined");
+    await new Promise((r) => setTimeout(r, 5));
+    await h.bookings.send(planId, b, { venue: PLACES[2]!.name, planDate: "2027-02-05", time: 1200, window: null, partySize: 3, name: "Amani", notes: "" });
+    h.bookings.preview(planId, "declined");
+    render(h.wrap(<PlanBookingScreen />));
+    expect((await find("replan")).textContent).toContain(PLACES[2]!.name);
+    cleanup();
+    render(h.wrap(<PlanResultScreen />));
+    expect(await screen.findByText(/couldn't take it/)).toBeTruthy();
+    expect(screen.queryByTestId("book-tilly")).toBeNull();
+  });
+
   it("a booking made directly: cancelling says to tell the venue yourself", async () => {
     const port = localBookings({ optedIn: () => false });
     const h = await planHarness({ bookings: port });

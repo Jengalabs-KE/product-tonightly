@@ -43,6 +43,7 @@ export interface Booking {
   freeCancelUntil: string | null;
   /** Usual reply time, minutes. */
   replyMinutes: number;
+  createdAt: number;
   updatedAt: number;
 }
 
@@ -118,6 +119,7 @@ export function localBookings(opts: { now?: () => number; seenAfterMs?: number; 
     code: null,
     freeCancelUntil: null,
     replyMinutes: 20,
+    createdAt: now(),
     updatedAt: now(),
   });
 
@@ -179,3 +181,12 @@ export function localBookings(opts: { now?: () => number; seenAfterMs?: number; 
 export const WAITING: readonly BookingState[] = ["sending", "sent", "read", "waiting", "followed_up"];
 /** Re-plan states (docs/product/04 step 10). */
 export const REPLAN: readonly BookingState[] = ["declined", "no_reply", "withdrawn", "cancelled_by_user"];
+
+/**
+ * A booking that ended before the current decision (the plan was re-voted after it) is history:
+ * the new winner gets a fresh sheet. A runner-up booked after the decision is not history.
+ */
+export function currentBooking(b: Booking | null | undefined, lockedAt: string | null | undefined): Booking | null | undefined {
+  if (!b || !lockedAt) return b;
+  return REPLAN.includes(b.state) && b.createdAt <= Date.parse(lockedAt) ? null : b;
+}

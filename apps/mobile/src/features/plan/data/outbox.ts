@@ -78,6 +78,34 @@ export function dropQueued(kv: Kv, userId: string, planId: string, pitchId: stri
   });
 }
 
+export type SendOutcome = { status: "sent" | "queued"; left: number };
+
+/**
+ * Sends one vote in tap order: through the same chain as the queue, so a slow request that fails
+ * later can never be queued behind (and then sent over) a newer tap. While older votes wait, this
+ * one waits behind them. Throws only when the API refuses the vote for good.
+ */
+export function sendVote(api: Client, kv: Kv, userId: string, planId: string, pitchId: string, v: QueuedVote): Promise<SendOutcome> {
+  return serial(key(userId, planId), async () => {
+    const box = await readOutbox(kv, userId, planId);
+    const enqueue = async () => {
+      // Never replace a later tap for this place with an earlier one.
+      if (!box[pitchId] || box[pitchId]!.at <= v.at) box[pitchId] = v;
+      await writeOutbox(kv, userId, planId, box);
+      return { status: "queued" as const, left: Object.keys(box).length };
+    };
+    if (Object.keys(box).length) return enqueue();
+    try {
+      if (v.value) await api.call("castVote", { params: { planId, pitchId }, body: { value: v.value, via: v.via } });
+      else await api.call("clearVote", { params: { planId, pitchId } });
+      return { status: "sent" as const, left: 0 };
+    } catch (e) {
+      if (isTemporary(e)) return enqueue();
+      throw e;
+    }
+  });
+}
+
 export function isNetwork(e: unknown): boolean {
   return e instanceof ApiCallError && (e.code === "network" || e.status === 0);
 }

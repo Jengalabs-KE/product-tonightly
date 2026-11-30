@@ -20,7 +20,13 @@ html {
   scroll-behavior: smooth;
   scroll-padding-top: 88px;
   color-scheme: light dark;
+  accent-color: var(--primary);
+  scrollbar-color: var(--text-muted) var(--bg);
 }
+/* Browser surfaces carry the brand too: selection, caret, numbers in the waitlist result. */
+::selection { background: var(--primary-soft); color: var(--text); }
+input, textarea { caret-color: var(--primary); }
+[data-position], .code { font-variant-numeric: tabular-nums; }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 @media (prefers-reduced-motion: reduce) {
@@ -152,8 +158,10 @@ h1, h2, h3, h4 { margin: 0; color: inherit; font-family: var(--font-display); fo
 .btn-glow, .btn-primary { background: var(--primary); color: var(--on-primary); }
 .btn-glow:hover, .btn-primary:hover { filter: brightness(1.08); }
 .btn-outline { color: var(--on-secondary); background: var(--secondary); }
-.btn-outline:hover { filter: brightness(0.96); }
+.btn-outline { transition: transform var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard); }
+.btn-outline:hover { background: var(--line); }
 .btn-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+@media (max-width: 479px) { .hero .btn-row { flex-direction: column; align-items: stretch; width: min(100%, 320px); } }
 
 /* ---------- cards ---------- */
 .card {

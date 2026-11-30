@@ -76,6 +76,8 @@ import ScreenPlace from '../mock/ScreenPlace.astro';
   .tint-violet { background: var(--tint-violet); }
   .tint-green { background: var(--tint-green); }
   .shot-panel.strong { background: var(--blob); border-color: transparent; }
+  /* Tablet: one column, so the panel is wide; give the phone room so the caption sits below its content. */
+  @media (min-width: 720px) and (max-width: 899px) { .shot-panel { height: 580px; } }
   @media (max-width: 719px) { .shot-panel :global(.phone) { --s: 0.95 !important; } .shot-panel { height: 470px; } }
   .cap { position: absolute; left: 50%; transform: translateX(-50%); bottom: 14px; z-index: 5; margin: 0; padding: 4px 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-sm); white-space: nowrap; font-size: 0.8125rem; color: var(--text-2); }
   .text { display: grid; gap: 16px; justify-items: start; align-content: center; }

@@ -191,6 +191,16 @@ def android_home(dark):
             f'<div class="a-clock">Fri 5 Dec</div><div class="grid5">{"".join(cells)}</div>'
             f'<div class="a-search"><span class="g">P</span>Search apps and the web</div><div class="a-nav"></div></div>')
 
+def _lum(h):
+    c = [int(h.lstrip('#')[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    c = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+
+def cr(a, b):
+    """WCAG 2.1 contrast ratio, computed so the sheet never shows a stale number."""
+    x, y = sorted((_lum(a), _lum(b)))
+    return (y + 0.05) / (x + 0.05)
+
 def swatch(name, hexv, role, fg='#fff', note=''):
     return (f'<div class="sw"><div class="sw-c" style="background:{hexv};color:{fg}"><span>{note}</span></div>'
             f'<div class="sw-n">{name}</div><div class="sw-h">{hexv}</div><div class="sw-r">{role}</div></div>')
@@ -199,10 +209,10 @@ def stamp(top, big, kind):
     return f'<div class="stamp {kind}"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="56"/><circle cx="60" cy="60" r="47" class="ring"/></svg><div class="s-in"><span class="s-top">{top}</span><span class="s-big">{big}</span></div></div>'
 
 CSS = r'''
-:root{--ink:#1C1B1E;--ink2:#4A484D;--muted:#6B6966;--line:#E3E1DD;--cloud:#ECEAE6;--paper:#F6F5F3;--white:#fff;
---ember:#D4401C;--ember5:#F0532B;--ember7:#C23A17;--ember1:#FFE9E2;--ember3:#FF7A57;--jac:#6B4FD8;--jac7:#5A40C4;--jac1:#EEEBFF;--jac3:#A797FF;
+:root{--ink:#17181C;--ink2:#474A51;--muted:#676A72;--line:#E1E3E8;--cloud:#ECEDF1;--paper:#F5F6F8;--white:#fff;
+--blue:#2457F5;--blue5:#3D6BFF;--blue7:#1B46D1;--blue1:#DFE8FF;--blue3:#93B2FF;--blue4:#6690FF;--jac:#9B3CD9;--jac7:#8230BD;--jac1:#F5EAFC;--jac3:#D585F5;
 --ok:#1A7F46;--ok1:#DFF3E7;--warn:#A85700;--warn1:#FFF0D9;--err:#D42A36;
---g950:#1C1B1E;--g900:#242326;--g800:#2E2D31;--g700:#3A393E;--g300:#A3A1A6;--g200:#D6D3D9;--g50:#F5F4F2;
+--g950:#17181C;--g900:#202227;--g800:#2A2C32;--g700:#383B42;--g300:#9EA2AA;--g200:#D3D6DC;--g50:#F3F4F6;
 --sys:-apple-system,BlinkMacSystemFont,"SF Pro Text","Roboto Flex",Roboto,"Segoe UI",system-ui,sans-serif;
 --disp:"Figtree",-apple-system,system-ui,sans-serif}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -210,7 +220,7 @@ html{-webkit-font-smoothing:antialiased}
 body{background:var(--paper);color:var(--ink);font:400 16px/1.5 var(--sys);letter-spacing:-.01em}
 .wrap{max-width:1240px;margin:0 auto;padding:0 40px}
 section{padding:96px 0;border-top:1px solid var(--line)}
-.eyebrow{font:600 13px/18px var(--sys);color:var(--ember7);margin-bottom:10px}
+.eyebrow{font:600 13px/18px var(--sys);color:var(--blue7);margin-bottom:10px}
 h2.h{font:700 40px/1.1 var(--disp);letter-spacing:-.025em;margin-bottom:14px}
 p.lede{font-size:18px;line-height:1.5;color:var(--ink2);max-width:660px}
 .mt{margin-top:40px}
@@ -221,20 +231,20 @@ p.lede{font-size:18px;line-height:1.5;color:var(--ink2);max-width:660px}
 .hero .meta{font-size:13px;color:var(--g300)}
 .hero-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:40px;align-items:center}
 .hero h1{font:800 88px/0.98 var(--disp);letter-spacing:-.04em}
-.hero h1 em{font-style:normal;color:var(--ember3)}
+.hero h1 em{font-style:normal;color:var(--blue3)}
 .hero p{font-size:20px;line-height:1.5;color:var(--g200);max-width:520px;margin-top:28px}
 .hero .chips{display:flex;gap:8px;margin-top:32px;flex-wrap:wrap}
 .hero .chips span{font-size:13px;color:var(--g200);border:1px solid var(--g700);border-radius:99px;padding:6px 12px}
 .hero-icon{justify-self:center;position:relative}
-.hero-icon img{width:300px;height:300px;border-radius:67px;box-shadow:0 40px 80px -20px rgba(240,83,43,.35),0 0 0 1px rgba(255,255,255,.06)}
+.hero-icon img{width:300px;height:300px;border-radius:67px;box-shadow:0 40px 80px -20px rgba(36,87,245,.38),0 0 0 1px rgba(255,255,255,.06)}
 /* concepts */
 .cgrid{display:grid;grid-template-columns:1fr 1fr;gap:20px}
-.cc{background:#fff;border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.cc{background:var(--white);border:1px solid var(--line);border-radius:20px;overflow:hidden}
 .cc img{width:100%;display:block}
 .cc .cap{padding:16px 22px 22px;border-top:1px solid var(--line)}
 .cc .cap b{font:700 17px/1.3 var(--disp)}
 .cc .cap p{font-size:14px;color:var(--muted);margin-top:4px;line-height:1.45}
-.cc.chosen{grid-column:1/-1;border:2px solid var(--ember);box-shadow:0 0 0 6px var(--ember1)}
+.cc.chosen{grid-column:1/-1;border:2px solid var(--blue);box-shadow:0 0 0 6px var(--blue1)}
 .cc.chosen .cap{display:flex;gap:16px;align-items:baseline}
 .cc.chosen .cap .tag{flex:none}
 /* logo */
@@ -243,10 +253,10 @@ p.lede{font-size:18px;line-height:1.5;color:var(--ink2);max-width:660px}
 .lt img{height:64px}
 .lt .lbl{position:absolute;left:18px;top:14px;font-size:12px;color:var(--muted)}
 .lt.dk{background:var(--g950);border-color:var(--g950)} .lt.dk .lbl{color:var(--g300)}
-.lt.ph{background:center/cover;border:0} .lt.ph::before{content:"";position:absolute;inset:0;border-radius:20px;background:rgba(28,27,30,.35)} .lt.ph img{position:relative} .lt.ph .lbl{color:#fff;z-index:1}
+.lt.ph{background:center/cover;border:0} .lt.ph::before{content:"";position:absolute;inset:0;border-radius:20px;background:rgba(23,24,28,.35)} .lt.ph img{position:relative} .lt.ph .lbl{color:#fff;z-index:1}
 .anat{display:grid;grid-template-columns:1.2fr .8fr;gap:20px;margin-top:20px}
-.anat .box{background:#fff;border:1px solid var(--line);border-radius:20px;padding:28px}
-.cs{position:relative;display:inline-block;padding:28px;outline:1px dashed #E8A898;outline-offset:0;background:repeating-linear-gradient(45deg,#FFF4F0 0 6px,#fff 6px 12px)}
+.anat .box{background:var(--white);border:1px solid var(--line);border-radius:20px;padding:28px}
+.cs{position:relative;display:inline-block;padding:28px;outline:1px dashed #A9BEF5;outline-offset:0;background:repeating-linear-gradient(45deg,#EEF3FF 0 6px,#fff 6px 12px)}
 .cs img{display:block;height:72px;background:#fff}
 .kv{font-size:14px;color:var(--ink2);line-height:1.6;margin-top:16px}
 .kv b{color:var(--ink)}
@@ -271,7 +281,7 @@ p.lede{font-size:18px;line-height:1.5;color:var(--ink2);max-width:660px}
 .grid5{display:grid;grid-template-columns:repeat(4,1fr);row-gap:18px;margin-top:190px}
 .app{display:flex;flex-direction:column;align-items:center;gap:5px}
 .app-i{display:block;box-shadow:0 1px 2px rgba(0,0,0,.12);overflow:hidden}
-.app span{font-size:10.5px;color:#1C1B1E;letter-spacing:0}
+.app span{font-size:10.5px;color:#17181C;letter-spacing:0}
 .home.light .app span{color:#2a2420}
 .dots{position:absolute;bottom:108px;left:0;right:0;display:flex;justify-content:center;gap:7px}
 .dots i{width:6px;height:6px;border-radius:9px;background:rgba(0,0,0,.25)} .dots i.on{background:rgba(0,0,0,.6)}
@@ -289,37 +299,40 @@ p.lede{font-size:18px;line-height:1.5;color:var(--ink2);max-width:660px}
 /* palette */
 .pal{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
 .pal.small{grid-template-columns:repeat(7,1fr);gap:14px}
+.ramp{display:grid;grid-template-columns:repeat(10,1fr);border-radius:16px;overflow:hidden;border:1px solid rgba(0,0,0,.05)}
+.ramp div{height:96px;padding:10px 12px;display:flex;flex-direction:column;justify-content:flex-end;font-size:12px;line-height:1.35}
+.ramp b{font-weight:600} .ramp span{font:11px ui-monospace,Menlo,monospace;opacity:.85}
 .sw-c{height:132px;border-radius:16px;display:flex;align-items:flex-end;padding:12px 14px;font-size:12px;font-weight:600;border:1px solid rgba(0,0,0,.05)}
 .pal.small .sw-c{height:84px;border-radius:12px}
 .sw-n{font-weight:600;font-size:15px;margin-top:10px}
 .sw-h{font:13px ui-monospace,"SF Mono",Menlo,monospace;color:var(--muted)}
 .sw-r{font-size:13px;color:var(--ink2);margin-top:2px;line-height:1.4}
-.ratio{width:100%;border-collapse:collapse;font-size:14px;margin-top:20px;background:#fff;border-radius:16px;overflow:hidden;border:1px solid var(--line)}
+.ratio{width:100%;border-collapse:collapse;font-size:14px;margin-top:20px;background:var(--white);border-radius:16px;overflow:hidden;border:1px solid var(--line)}
 .ratio td,.ratio th{padding:10px 16px;border-bottom:1px solid var(--line);text-align:left}
-.ratio th{font-weight:600;color:var(--muted);font-size:13px;background:#FBFAF9}
+.ratio th{font-weight:600;color:var(--muted);font-size:13px;background:var(--paper)}
 .ratio td:nth-child(3){font-variant-numeric:tabular-nums}
 .chipc{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:4px;border:1px solid rgba(0,0,0,.08)}
 .pass{color:var(--ok);font-weight:600}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:24px}
 /* type */
 .type-hero{display:grid;grid-template-columns:1fr 1fr;gap:20px}
-.tcard{background:#fff;border:1px solid var(--line);border-radius:20px;padding:32px}
+.tcard{background:var(--white);border:1px solid var(--line);border-radius:20px;padding:32px}
 .tcard .big{font-size:96px;line-height:1;letter-spacing:-.04em}
 .tcard .nm{font-weight:600;margin-top:20px} .tcard .ds{font-size:14px;color:var(--muted);margin-top:4px;line-height:1.5}
-.scale{background:#fff;border:1px solid var(--line);border-radius:20px;margin-top:20px;overflow:hidden}
+.scale{background:var(--white);border:1px solid var(--line);border-radius:20px;margin-top:20px;overflow:hidden}
 .scale .r{display:grid;grid-template-columns:170px 1fr 210px;align-items:baseline;padding:14px 28px;border-bottom:1px solid var(--line)}
 .scale .r:last-child{border-bottom:0}
 .scale .k{font-size:13px;color:var(--muted)} .scale .m{font:12px ui-monospace,Menlo,monospace;color:var(--muted);text-align:right}
 /* tokens */
 .tok{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
-.tok .box{background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px}
+.tok .box{background:var(--white);border:1px solid var(--line);border-radius:20px;padding:24px}
 .tok h3{font:700 18px/1.2 var(--disp);margin-bottom:16px}
 .rad{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
-.rad div{width:52px;height:52px;background:var(--ember1);border:1.5px solid var(--ember);display:grid;place-items:center;font-size:11px;color:var(--ember7)}
+.rad div{width:52px;height:52px;background:var(--blue1);border:1.5px solid var(--blue);display:grid;place-items:center;font-size:11px;color:var(--blue7)}
 .spc{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted)}
 .spc i{display:inline-block;height:10px;background:var(--ink);border-radius:2px;vertical-align:middle;margin-right:8px}
 .elev{display:flex;gap:16px}
-.elev div{flex:1;height:72px;border-radius:14px;background:#fff;display:grid;place-items:center;font-size:12px;color:var(--muted)}
+.elev div{flex:1;height:72px;border-radius:14px;background:var(--white);display:grid;place-items:center;font-size:12px;color:var(--muted)}
 .mot{font-size:13px;color:var(--ink2);line-height:1.8}
 .mot code{font:12px ui-monospace,Menlo,monospace;color:var(--muted)}
 /* imagery */
@@ -328,17 +341,17 @@ p.lede{font-size:18px;line-height:1.5;color:var(--ink2);max-width:660px}
 .photos div:first-child{grid-row:span 2}
 .photos span{position:absolute;left:12px;bottom:10px;color:#fff;font-size:12px;font-weight:600;text-shadow:0 1px 6px rgba(0,0,0,.5)}
 .rules{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:20px}
-.rules .box{background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px 28px;font-size:15px;line-height:1.6;color:var(--ink2)}
+.rules .box{background:var(--white);border:1px solid var(--line);border-radius:20px;padding:24px 28px;font-size:15px;line-height:1.6;color:var(--ink2)}
 .rules h4{font:700 16px var(--sys);color:var(--ink);margin-bottom:8px}
 .do{color:var(--ok);font-weight:600} .dont{color:var(--err);font-weight:600}
 .badges{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:20px;margin-top:20px}
-.badges .box{background:#fff;border:1px solid var(--line);border-radius:20px;padding:28px}
+.badges .box{background:var(--white);border:1px solid var(--line);border-radius:20px;padding:28px}
 .badges h3{font:700 18px/1.2 var(--disp);margin-bottom:6px}
 .badges p{font-size:14px;color:var(--muted);margin-bottom:20px;line-height:1.5}
 .stamps{display:flex;gap:16px}
 .stamp{width:104px;height:104px;position:relative}
 .stamp svg{position:absolute;inset:0}
-.stamp.ember circle{fill:var(--ember5)} .stamp.ember .ring{fill:none;stroke:rgba(255,255,255,.55);stroke-width:1.5;stroke-dasharray:2 3.2}
+.stamp.blue circle{fill:var(--blue)} .stamp.blue .ring{fill:none;stroke:rgba(255,255,255,.55);stroke-width:1.5;stroke-dasharray:2 3.2}
 .stamp.ink circle{fill:var(--ink)} .stamp.ink .ring{fill:none;stroke:rgba(255,255,255,.4);stroke-width:1.5;stroke-dasharray:2 3.2}
 .stamp.line circle{fill:#fff;stroke:var(--ink);stroke-width:2} .stamp.line .ring{fill:none;stroke:var(--ink);stroke-width:1.2;stroke-dasharray:2 3.2}
 .s-in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center}
@@ -351,7 +364,7 @@ p.lede{font-size:18px;line-height:1.5;color:var(--ink2);max-width:660px}
 .icons svg{color:var(--ink)}
 /* phones */
 .phones{display:flex;gap:40px;justify-content:center;flex-wrap:wrap;margin-left:-70px;margin-right:-70px}
-.phone{width:390px;height:844px;border-radius:56px;padding:0;position:relative;box-shadow:0 0 0 10px #121214,0 0 0 11px #3a3a3c,0 50px 90px -30px rgba(28,27,30,.45);overflow:hidden;flex:none}
+.phone{width:390px;height:844px;border-radius:56px;padding:0;position:relative;box-shadow:0 0 0 10px #121214,0 0 0 11px #3a3a3c,0 50px 90px -30px rgba(23,24,28,.45);overflow:hidden;flex:none}
 .pcap{text-align:center;margin-top:28px;font-size:14px;color:var(--muted)} .pcap b{color:var(--ink);display:block;font-size:15px}
 .screen{position:absolute;inset:0;background:var(--paper);color:var(--ink);font-family:var(--sys);overflow:hidden}
 .phone.dark .screen{background:var(--g950);color:var(--g50)}
@@ -373,7 +386,7 @@ p.lede{font-size:18px;line-height:1.5;color:var(--ink2);max-width:660px}
 .seg span{flex:none;font:500 15px/1 var(--sys);padding:9px 14px;border-radius:99px;background:#fff;border:1px solid var(--line);color:var(--ink)}
 .seg span.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .phone.dark .seg span{background:var(--g900);border-color:var(--g700);color:var(--g50)} .phone.dark .seg span.on{background:var(--g50);color:var(--g950)}
-.plan-card{margin-top:20px;background:#fff;border-radius:16px;padding:16px;box-shadow:0 1px 2px rgba(28,27,30,.05)}
+.plan-card{margin-top:20px;background:#fff;border-radius:16px;padding:16px;box-shadow:0 1px 2px rgba(23,24,28,.05)}
 .phone.dark .plan-card{background:var(--g900);box-shadow:none}
 .pc-top{display:flex;justify-content:space-between;align-items:center}
 .pc-label{font:400 13px/18px var(--sys);color:var(--muted)} .phone.dark .pc-label{color:var(--g300)}
@@ -383,18 +396,18 @@ p.lede{font-size:18px;line-height:1.5;color:var(--ink2);max-width:660px}
 .stack{display:flex} .stack .av{margin-left:-6px;font-size:10px;border-color:#fff} .stack .av:first-child{margin-left:0}
 .phone.dark .stack .av{border-color:var(--g900)}
 .pc-votes{font-size:15px;color:var(--ink2);flex:1} .phone.dark .pc-votes{color:var(--g200)}
-.btn-sm{font:600 15px/1 var(--sys);background:var(--ember);color:#fff;padding:9px 16px;border-radius:99px}
-.phone.dark .btn-sm{background:var(--ember3);color:var(--g950)}
+.btn-sm{font:600 15px/1 var(--sys);background:var(--blue);color:#fff;padding:9px 16px;border-radius:99px}
+.phone.dark .btn-sm{background:var(--blue3);color:var(--g950)}
 .tag{display:inline-block;font:600 12px/1 var(--sys);padding:5px 8px;border-radius:6px;vertical-align:2px}
-.tag.warn{background:var(--warn1);color:var(--warn)} .tag.in{background:var(--ok1);color:var(--ok)} .tag.em{background:var(--ember1);color:#B5361A} .tag.jac{background:var(--jac1);color:var(--jac7)} .tag.neu{background:var(--cloud);color:var(--ink2)}
+.tag.warn{background:var(--warn1);color:var(--warn)} .tag.in{background:var(--ok1);color:var(--ok)} .tag.em{background:var(--blue1);color:var(--blue7)} .tag.jac{background:var(--jac1);color:var(--jac7)} .tag.neu{background:var(--cloud);color:var(--ink2)}
 .phone.dark .tag.warn{background:#3A2C17;color:#FFB547}
 .sec-h{display:flex;justify-content:space-between;align-items:baseline;margin:28px 4px 12px}
 .sec-h h2{font:700 22px/28px var(--sys);letter-spacing:.01em}
-.see{font-size:17px;color:var(--ember7)} .phone.dark .see{color:var(--ember3)}
+.see{font-size:17px;color:var(--blue7)} .phone.dark .see{color:var(--blue3)}
 .hscroll{display:flex;gap:12px;margin-right:-16px;overflow:hidden}
 .card{width:244px;flex:none}
 .photo{height:176px;border-radius:16px;background:#cfc6bd center/cover;position:relative}
-.ph-chip{position:absolute;left:10px;top:10px;font:600 12px/1 var(--sys);background:rgba(28,27,30,.55);backdrop-filter:blur(10px);color:#fff;padding:6px 9px;border-radius:99px}
+.ph-chip{position:absolute;left:10px;top:10px;font:600 12px/1 var(--sys);background:rgba(23,24,28,.55);backdrop-filter:blur(10px);color:#fff;padding:6px 9px;border-radius:99px}
 .c-title{font:600 17px/22px var(--sys);letter-spacing:-.02em;margin-top:10px}
 .c-meta{font-size:15px;line-height:20px;color:var(--muted)} .phone.dark .c-meta{color:var(--g300)}
 .c-seen{font-size:13px;color:var(--ink2);margin-top:6px;display:flex;align-items:center} .phone.dark .c-seen{color:var(--g200)}
@@ -409,18 +422,18 @@ p.lede{font-size:18px;line-height:1.5;color:var(--ink2);max-width:660px}
 .r-t{font:600 17px/22px var(--sys);letter-spacing:-.02em;color:var(--ink)} .phone.dark .r-t{color:var(--g50)}
 .r-s{font-size:15px;line-height:20px;color:var(--muted)} .phone.dark .r-s{color:var(--g300)}
 .r-by{font-size:13px;line-height:18px;color:var(--muted);margin-top:2px} .phone.dark .r-by,.phone.dark .tally-l{color:var(--g300)}
-.tabbar{position:absolute;left:0;right:0;bottom:0;height:84px;padding-top:7px;display:flex;justify-content:space-around;background:rgba(246,245,243,.86);backdrop-filter:blur(20px);border-top:.5px solid rgba(0,0,0,.12);z-index:4}
-.phone.dark .tabbar{background:rgba(28,27,30,.88);border-top-color:rgba(255,255,255,.1)}
-.tab{display:flex;flex-direction:column;align-items:center;gap:3px;width:70px;color:#8E8C89;font:500 10px/1 var(--sys);letter-spacing:.01em}
-.tab.on{color:var(--ember)} .phone.dark .tab.on{color:var(--ember3)} .phone.dark .tab{color:#8B898E}
-.homebar{position:absolute;left:50%;bottom:8px;width:136px;height:5px;margin-left:-68px;border-radius:5px;background:#1C1B1E;z-index:5}
+.tabbar{position:absolute;left:0;right:0;bottom:0;height:84px;padding-top:7px;display:flex;justify-content:space-around;background:rgba(245,246,248,.86);backdrop-filter:blur(20px);border-top:.5px solid rgba(0,0,0,.12);z-index:4}
+.phone.dark .tabbar{background:rgba(23,24,28,.88);border-top-color:rgba(255,255,255,.1)}
+.tab{display:flex;flex-direction:column;align-items:center;gap:3px;width:70px;color:#8A8D94;font:500 10px/1 var(--sys);letter-spacing:.01em}
+.tab.on{color:var(--blue)} .phone.dark .tab.on{color:var(--blue3)} .phone.dark .tab{color:#8A8D94}
+.homebar{position:absolute;left:50%;bottom:8px;width:136px;height:5px;margin-left:-68px;border-radius:5px;background:#17181C;z-index:5}
 .phone.dark .homebar{background:#fff}
 /* huddle */
 .nav{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 16px 0 8px;font-size:17px;letter-spacing:-.02em;position:relative}
-.nav-back{display:flex;align-items:center;color:var(--ember7);gap:0} .nav-back svg{margin-right:2px}
+.nav-back{display:flex;align-items:center;color:var(--blue7);gap:0} .nav-back svg{margin-right:2px}
 .nav-t{position:absolute;left:0;right:0;text-align:center;font-weight:600;pointer-events:none}
-.nav-r{color:var(--ember7)}
-.phone.dark .nav-back,.phone.dark .nav-r{color:var(--ember3)}
+.nav-r{color:var(--blue7)}
+.phone.dark .nav-back,.phone.dark .nav-r{color:var(--blue3)}
 .hud-head{padding:8px 4px 18px}
 .overline-s{font:600 13px/18px var(--sys);color:var(--jac7)} .phone.dark .overline-s{color:var(--jac3)}
 .title-1{font:700 28px/34px var(--sys);letter-spacing:.01em;margin-top:2px}
@@ -440,23 +453,23 @@ p.lede{font-size:18px;line-height:1.5;color:var(--ink2);max-width:660px}
 .ios-seg span.on{background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.08),0 0 0 .5px rgba(0,0,0,.04);font-weight:600}
 .ios-seg span.on.in{color:var(--ok)} .ios-seg span.on.maybe{color:var(--jac7)} .ios-seg span.on.pass{color:var(--ink2)}
 .phone.dark .ios-seg span.on{background:var(--g700)} .phone.dark .ios-seg span.on.in{color:#4CD483}
-.tilly-note{display:flex;gap:10px;align-items:flex-start;background:var(--jac1);border-radius:14px;padding:12px 14px;font-size:15px;line-height:20px;color:#2E2550;margin-top:4px}
+.tilly-note{display:flex;gap:10px;align-items:flex-start;background:var(--jac1);border-radius:14px;padding:12px 14px;font-size:15px;line-height:20px;color:#3B1A55;margin-top:4px}
 .tilly-note b{color:var(--jac7);margin-right:2px}
-.phone.dark .tilly-note{background:#2C2745;color:var(--g200)} .phone.dark .tilly-note b{color:var(--jac3)}
-.phone.dark .bottom-bar{background:rgba(28,27,30,.9);border-top-color:rgba(255,255,255,.1)}
+.phone.dark .tilly-note{background:#2E2240;color:var(--g200)} .phone.dark .tilly-note b{color:var(--jac3)}
+.phone.dark .bottom-bar{background:rgba(23,24,28,.9);border-top-color:rgba(255,255,255,.1)}
 .phone.dark .sheet-sub{color:var(--g200)} .phone.dark .ig-row+.ig-row::before{background:var(--g700)} .phone.dark .mono{color:var(--g50)} .phone.dark .ok-badge{background:#173826;color:#4CD483} .phone.dark .grabber{background:var(--g700)}
 .phone.dark .ios-seg span.on.maybe{color:var(--jac3)} .phone.dark .ios-seg span.on.pass{color:var(--g200)} .phone.dark .tag.in{background:#173826;color:#4CD483}
-.bottom-bar{position:absolute;left:0;right:0;bottom:0;padding:12px 16px 34px;display:grid;grid-template-columns:1fr 1fr;gap:10px;background:rgba(246,245,243,.9);backdrop-filter:blur(20px);border-top:.5px solid rgba(0,0,0,.1)}
+.bottom-bar{position:absolute;left:0;right:0;bottom:0;padding:12px 16px 34px;display:grid;grid-template-columns:1fr 1fr;gap:10px;background:rgba(245,246,248,.9);backdrop-filter:blur(20px);border-top:.5px solid rgba(0,0,0,.1)}
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;height:50px;border-radius:14px;font:600 17px/1 var(--sys);letter-spacing:-.02em}
-.btn.primary{background:var(--ember);color:#fff} .btn.secondary{background:var(--cloud);color:var(--ink)}
-.phone.dark .btn.primary{background:var(--ember3);color:var(--g950)} .phone.dark .btn.secondary{background:var(--g800);color:var(--g50)}
+.btn.primary{background:var(--blue);color:#fff} .btn.secondary{background:var(--cloud);color:var(--ink)}
+.phone.dark .btn.primary{background:var(--blue3);color:var(--g950)} .phone.dark .btn.secondary{background:var(--g800);color:var(--g50)}
 /* booked sheet */
 .behind{opacity:1}
-.scrim{position:absolute;inset:0;background:rgba(28,27,30,.4);z-index:2}
+.scrim{position:absolute;inset:0;background:rgba(23,24,28,.4);z-index:2}
 .dimmed .status{color:var(--ink)}
 .sheet{position:absolute;left:0;right:0;bottom:0;top:118px;background:#fff;border-radius:24px 24px 0 0;z-index:3;padding:10px 20px 40px;display:flex;flex-direction:column;align-items:center}
 .phone.dark .sheet{background:var(--g900)}
-.grabber{width:36px;height:5px;border-radius:5px;background:#D4D2CE;margin-bottom:34px}
+.grabber{width:36px;height:5px;border-radius:5px;background:#D2D5DB;margin-bottom:34px}
 .ok-badge{width:64px;height:64px;border-radius:50%;background:var(--ok1);color:var(--ok);display:grid;place-items:center}
 .its-on{font:800 40px/1.05 var(--disp);letter-spacing:-.03em;margin-top:18px}
 .sheet-sub{font-size:16px;line-height:21px;color:var(--ink2);text-align:center;margin-top:8px;max-width:300px}
@@ -469,29 +482,49 @@ p.lede{font-size:18px;line-height:1.5;color:var(--ink2);max-width:660px}
 .mono{font:600 13px ui-monospace,"SF Mono",Menlo,monospace;color:var(--ink)}
 .sheet-btns{width:100%;display:flex;flex-direction:column;gap:10px;margin-top:auto}
 footer{padding:48px 0 80px;color:var(--muted);font-size:13px;border-top:1px solid var(--line)}
+:root{color-scheme:light}
+@media (prefers-color-scheme:dark){
+:root{color-scheme:dark;--ink:#F3F4F6;--ink2:#D3D6DC;--muted:#9EA2AA;--line:#383B42;--cloud:#2A2C32;--paper:#17181C;--white:#202227;
+--blue7:#93B2FF;--blue1:#1D2747;--jac7:#D585F5;--jac1:#2E2240;--ok:#4CD483;--ok1:#173826;--warn:#FFB547;--warn1:#3A2C17}
+.cc.chosen{border-color:var(--blue3)}
+.lt.dk,.itest .box.dk{border-color:var(--g700)}
+.phone,.lt,.stamp,.home,.cs{--ink:#17181C;--ink2:#474A51;--muted:#676A72;--line:#E1E3E8;--cloud:#ECEDF1;--paper:#F5F6F8;--white:#fff;
+--blue7:#1B46D1;--blue1:#DFE8FF;--jac7:#8230BD;--jac1:#F5EAFC;--ok:#1A7F46;--ok1:#DFF3E7;--warn:#A85700;--warn1:#FFF0D9}
+.lt .lbl{color:#676A72}
+}
 '''
 
 def build():
     concepts = ''.join(f'<div class="cc"><img src="{uri(f)}" alt="{t}"><div class="cap"><b>{t}</b><p>{d}</p></div></div>' for f, t, d in CONCEPTS)
     chosen = f'<div class="cc chosen"><img src="{uri(CHOSEN[0])}" alt="{CHOSEN[1]}"><div class="cap"><span class="tag em">Chosen</span><b>{CHOSEN[1]}</b><p style="margin:0">{CHOSEN[2]}</p></div></div>'
     contrast_rows = [
-        ('#FFFFFF', '#D4401C', 'White on Ember (primary button)', '4.62'),
-        ('#C23A17', '#FFFFFF', 'Ember 700 on white (links)', '5.37'),
-        ('#C23A17', '#F6F5F3', 'Ember 700 on Paper', '4.93'),
-        ('#1C1B1E', '#F6F5F3', 'Ink on Paper', '15.74'),
-        ('#4A484D', '#F6F5F3', 'Ink 2 on Paper', '8.29'),
-        ('#6B6966', '#F6F5F3', 'Muted on Paper', '5.02'),
-        ('#FFFFFF', '#6B4FD8', 'White on Jacaranda (Tilly)', '5.62'),
-        ('#5A40C4', '#EEEBFF', 'Jacaranda 700 on Jacaranda 100', '6.06'),
-        ('#FFFFFF', '#1A7F46', 'White on Success', '5.04'),
-        ('#A85700', '#F6F5F3', 'Warning on Paper', '4.78'),
-        ('#D42A36', '#F6F5F3', 'Error on Paper', '4.61'),
-        ('#F5F4F2', '#1C1B1E', 'Grey 50 on Grey 950 (dark text)', '15.60'),
-        ('#A3A1A6', '#242326', 'Grey 300 on Grey 900 (dark muted)', '6.11'),
-        ('#1C1B1E', '#FF7A57', 'Grey 950 on Ember 300 (dark button)', '6.67'),
-        ('#A797FF', '#1C1B1E', 'Jacaranda 300 on Grey 950', '6.95'),
-        ('#4CD483', '#1C1B1E', 'Success 300 / Error 300 on Grey 950', '9.02 / 6.20'),
+        ('#FFFFFF', '#2457F5', 'White on Cobalt (primary button, body-size text)'),
+        ('#2457F5', '#F5F6F8', 'Cobalt as text or icon on Paper'),
+        ('#2457F5', '#FFFFFF', 'Cobalt as text on white (links)'),
+        ('#1B46D1', '#F5F6F8', 'Cobalt 700 on Paper (long blue text)'),
+        ('#1B46D1', '#DFE8FF', 'Cobalt 700 on Cobalt 100 (New tag, selected chip)'),
+        ('#17181C', '#F5F6F8', 'Ink on Paper'),
+        ('#474A51', '#F5F6F8', 'Ink 2 on Paper'),
+        ('#676A72', '#F5F6F8', 'Muted on Paper'),
+        ('#FFFFFF', '#9B3CD9', 'White on Jacaranda (Tilly)'),
+        ('#9B3CD9', '#F5F6F8', 'Jacaranda as text on Paper (Maybe)'),
+        ('#8230BD', '#F5EAFC', 'Jacaranda 700 on Jacaranda 100 (Tilly bubble)'),
+        ('#FFFFFF', '#1A7F46', 'White on Success (In)'),
+        ('#A85700', '#F5F6F8', 'Warning on Paper'),
+        ('#D42A36', '#F5F6F8', 'Error on Paper'),
+        ('#93B2FF', '#17181C', 'Cobalt 300 on Grey 950 (dark primary as text)'),
+        ('#93B2FF', '#202227', 'Cobalt 300 on Grey 900 (dark cells)'),
+        ('#17181C', '#93B2FF', 'Grey 950 on Cobalt 300 (dark button)'),
+        ('#D585F5', '#17181C', 'Jacaranda 300 on Grey 950'),
+        ('#F3F4F6', '#17181C', 'Grey 50 on Grey 950 (dark text)'),
+        ('#9EA2AA', '#202227', 'Grey 300 on Grey 900 (dark muted)'),
+        ('#4CD483', '#17181C', 'Success 300 on Grey 950'),
+        ('#FF6B70', '#17181C', 'Error 300 on Grey 950'),
     ]
+    contrast_rows = [(x, y, n, f'{cr(x, y):.2f}') for x, y, n in contrast_rows]
+    RAMP = [('50', '#EEF3FF'), ('100', '#DFE8FF'), ('200', '#BFD1FF'), ('300', '#93B2FF'), ('400', '#6690FF'),
+            ('500', '#3D6BFF'), ('600', '#2457F5'), ('700', '#1B46D1'), ('800', '#1A3AA3'), ('900', '#182F78')]
+    ramp = ''.join(f'<div style="background:{h};color:{"#17181C" if _lum(h) > 0.3 else "#fff"}"><b>{k}{" · primary" if k == "600" else ""}</b><span>{h}</span></div>' for k, h in RAMP)
     ctab = ''.join(f'<tr><td><span class="chipc" style="background:{b}"></span><span class="chipc" style="background:{a}"></span></td><td>{n}</td><td>{r}</td><td class="pass">AA</td></tr>' for a, b, n, r in contrast_rows)
     scale = [('display-xl', 'Figtree 800 · 48/52', 'It’s on.', 'font:800 48px/52px var(--disp);letter-spacing:-.03em'),
              ('display', 'Figtree 800 · 34/40', 'Everyone’s in.', 'font:800 34px/40px var(--disp);letter-spacing:-.024em'),
@@ -513,11 +546,11 @@ def build():
 <style>{CSS}</style></head><body>
 
 <header class="hero"><div class="wrap">
-  <div class="top"><img src="{WM_DARK}" alt="Plansy"><span class="meta">Brand v2 · 30 Nov 2026 · replaces the Tonightly moon identity</span></div>
+  <div class="top"><img src="{WM_DARK}" alt="Plansy"><span class="meta">Brand v2 · 30 Nov 2026 · Cobalt edition · replaces the Tonightly moon identity</span></div>
   <div class="hero-grid">
     <div><h1>Everyone’s<br><em>in.</em></h1>
       <p>Plansy is where friends turn “we should do something” into a plan everyone said yes to: found, agreed and booked. Lunch, a gig, Friday night, a weekend away.</p>
-      <div class="chips"><span>Nairobi first, worldwide</span><span>iOS · Android · Web</span><span>Native, calm, warm</span></div></div>
+      <div class="chips"><span>Nairobi first, worldwide</span><span>iOS · Android · Web</span><span>Native, calm, crisp</span></div></div>
     <div class="hero-icon"><img src="{ICON}" alt="Plansy app icon"></div>
   </div>
 </div></header>
@@ -550,7 +583,7 @@ def build():
 
 <section id="s3"><div class="wrap">
   <div class="eyebrow">03 · App icon</div><h2 class="h">Sits beside Apple’s own apps</h2>
-  <p class="lede">One white glyph on a warm ember gradient with a soft top light: the way system icons are built. Full-bleed 1024 square, no transparency; the store applies the mask. A dark-appearance version for iOS 18 dark icons.</p>
+  <p class="lede">One white glyph on a cobalt gradient with a soft top light: the way system icons are built. Full-bleed 1024 square, no transparency; the store applies the mask. A dark-appearance version for iOS 18 dark icons.</p>
   <div class="itest mt">
     <div class="box"><div><img src="{ICON}" width="180" height="180" style="border-radius:40px">180</div><div><img src="{ICON}" width="120" height="120" style="border-radius:27px">120</div><div><img src="{ICON}" width="60" height="60" style="border-radius:13.4px">60</div><div><img src="{ICON}" width="29" height="29" style="border-radius:6.5px">29</div></div>
     <div class="box dk"><div><img src="{ICON_DARK}" width="180" height="180" style="border-radius:40px">180 dark</div><div><img src="{ICON}" width="120" height="120" style="border-radius:27px">120</div><div><img src="{ICON}" width="60" height="60" style="border-radius:13.4px">60</div><div><img src="{ICON_DARK}" width="29" height="29" style="border-radius:6.5px">29</div></div>
@@ -563,29 +596,30 @@ def build():
 </div></section>
 
 <section id="s4"><div class="wrap">
-  <div class="eyebrow">04 · Colour</div><h2 class="h">One colour that means go</h2>
-  <p class="lede">Ember is the only loud colour: main buttons, the active tab, the logo. Jacaranda, named after Nairobi’s purple bloom, belongs to Tilly and to Maybe votes. Everything else is warm grey, so photos do the talking.</p>
+  <div class="eyebrow">04 · Colour</div><h2 class="h">One blue that means go</h2>
+  <p class="lede">Cobalt is the only loud colour: main buttons, the active tab, links, the logo. A crisp tech blue that leans a little to indigo, so it is ours and not Facebook’s or Telegram’s. Jacaranda, named after Nairobi’s purple bloom, belongs to Tilly and to Maybe votes. Everything else is clean grey, so photos do the talking.</p>
   <div class="pal mt">
-    {swatch('Ember', '#D4401C', 'Primary. Buttons, active tab, links (Ember 700 #C23A17 as text).', '#fff', 'White 4.62')}
-    {swatch('Jacaranda', '#6B4FD8', 'Accent. Tilly and Maybe only.', '#fff', 'White 5.62')}
-    {swatch('Ink', '#1C1B1E', 'Text, selected chips, night.', '#fff', '17.1 on white')}
-    {swatch('Paper', '#F6F5F3', 'Light grouped background; white cells on top.', '#1C1B1E', 'Ink 15.7')}
+    {swatch('Cobalt', '#2457F5', 'Primary. Buttons, active tab, links, the selected state.', '#fff', 'White 5.59')}
+    {swatch('Jacaranda', '#9B3CD9', 'Accent. Tilly and Maybe only.', '#fff', 'White 5.20')}
+    {swatch('Ink', '#17181C', 'Text, selected chips, night.', '#fff', '17.7 on white')}
+    {swatch('Paper', '#F5F6F8', 'Light grouped background; white cells on top.', '#17181C', 'Ink 16.4')}
   </div>
+  <div class="ramp" style="margin-top:28px">{ramp}</div>
   <div class="pal small" style="margin-top:28px">
-    {swatch('Ember 500', '#F0532B', 'Logo and icon only', '#fff')}
-    {swatch('Ember 100', '#FFE9E2', 'Soft fill', '#B5361A')}
-    {swatch('Jacaranda 100', '#EEEBFF', 'Tilly bubble', '#5A40C4')}
-    {swatch('Cloud', '#ECEAE6', 'Fills, inputs', '#1C1B1E')}
-    {swatch('Line', '#E3E1DD', 'Hairlines', '#1C1B1E')}
-    {swatch('Ink 2', '#4A484D', 'Secondary text', '#fff')}
-    {swatch('Muted', '#6B6966', 'Captions', '#fff')}
+    {swatch('Cobalt 300', '#93B2FF', 'Primary on dark', '#17181C')}
+    {swatch('Jacaranda 300', '#D585F5', 'Accent on dark', '#17181C')}
+    {swatch('Jacaranda 100', '#F5EAFC', 'Tilly bubble', '#8230BD')}
+    {swatch('Cloud', '#ECEDF1', 'Fills, inputs', '#17181C')}
+    {swatch('Line', '#E1E3E8', 'Hairlines', '#17181C')}
+    {swatch('Ink 2', '#474A51', 'Secondary text', '#fff')}
+    {swatch('Muted', '#676A72', 'Captions', '#fff')}
     {swatch('Success', '#1A7F46', 'Confirmed, In', '#fff')}
     {swatch('Warning', '#A85700', 'Closing soon', '#fff')}
     {swatch('Error', '#D42A36', 'Failed (with icon)', '#fff')}
-    {swatch('Grey 950', '#1C1B1E', 'Dark background', '#F5F4F2')}
-    {swatch('Grey 900', '#242326', 'Dark cells', '#F5F4F2')}
-    {swatch('Grey 800', '#2E2D31', 'Dark fills', '#F5F4F2')}
-    {swatch('Ember 300', '#FF7A57', 'Primary on dark', '#1C1B1E')}
+    {swatch('Grey 950', '#17181C', 'Dark background', '#F3F4F6')}
+    {swatch('Grey 900', '#202227', 'Dark cells', '#F3F4F6')}
+    {swatch('Grey 800', '#2A2C32', 'Dark fills', '#F3F4F6')}
+    {swatch('Pass', '#676A72', 'Pass vote: neutral', '#fff')}
   </div>
   <table class="ratio"><tr><th style="width:90px"></th><th>Pair (WCAG 2.1)</th><th>Ratio</th><th>Result</th></tr>{ctab}</table>
 </div></section>
@@ -607,7 +641,7 @@ def build():
       <p class="kv">12 buttons and lists, 16 cards and photos, 24 sheets. Continuous corners on iOS.</p></div>
     <div class="box"><h3>Space (4-pt grid)</h3><div class="spc">{''.join(f'<span><i style="width:{v*2}px"></i>{v}</span>' for v in (4, 8, 12, 16, 24, 32, 48))}</div>
       <p class="kv">16 screen gutter, 44 minimum tap, 32 between sections.</p></div>
-    <div class="box"><h3>Elevation and motion</h3><div class="elev"><div style="box-shadow:0 1px 2px rgba(28,27,30,.06)">sm</div><div style="box-shadow:0 4px 16px -2px rgba(28,27,30,.08)">md</div><div style="box-shadow:0 12px 40px -8px rgba(28,27,30,.14)">lg</div></div>
+    <div class="box"><h3>Elevation and motion</h3><div class="elev"><div style="box-shadow:0 1px 2px rgba(23,24,28,.06)">sm</div><div style="box-shadow:0 4px 16px -2px rgba(23,24,28,.08)">md</div><div style="box-shadow:0 12px 40px -8px rgba(23,24,28,.14)">lg</div></div>
       <p class="mot" style="margin-top:14px">Native springs: <code>gentle</code> for sheets and navigation, <code>pop</code> for a vote and a Stamp. 200–300 ms. Money and booking screens never bounce. Reduce Motion swaps movement for fades.</p></div>
   </div>
 </div></section>
@@ -618,11 +652,11 @@ def build():
   <div class="photos mt"><div style="background-image:url({ph(395,900,820)})"><span>Evening: warm, busy, candid</span></div><div style="background-image:url({ph(431,600,400)})"><span>Daytime: natural light</span></div><div style="background-image:url({ph(452,600,400)})"><span>Events: the moment</span></div><div style="background-image:url({ph(999,600,400)})"><span>Food in context</span></div><div style="background-image:url({ph(42,600,400)})"><span>The room, the table</span></div></div>
   <div class="rules">
     <div class="box"><h4>Photography</h4><span class="do">Do</span> real places at their best hour, groups mid-moment, hands and tables, warm white balance, one subject per frame, a dark scrim under any text.<br><span class="dont">Don’t</span> stock smiles, empty rooms, cold blue grading, heavy filters, text baked into photos.</div>
-    <div class="box"><h4>Illustration (accent only)</h4>Simple flat shapes built from the logo’s circle and stem, ink line plus one Ember or Jacaranda fill. Used for empty states and onboarding, never on venue cards. No 3D, no stock packs, no mascots beyond Tilly’s initial.</div>
+    <div class="box"><h4>Illustration (accent only)</h4>Simple flat shapes built from the logo’s circle and stem, ink line plus one Cobalt or Jacaranda fill. Used for empty states and onboarding, never on venue cards. No 3D, no stock packs, no mascots beyond Tilly’s initial.</div>
   </div>
   <div class="badges">
-    <div class="box"><h3>Stamps</h3><p>One shape only: a round stamp with a dotted inner ring. Three finishes: Ember for firsts, Ink for milestones, outline for city stamps.</p>
-      <div class="stamps">{stamp('FIRST', 'Take', 'ember')}{stamp('10 PLANS', 'Crew<br>captain', 'ink')}{stamp('CITY', 'Nairobi', 'line')}</div></div>
+    <div class="box"><h3>Stamps</h3><p>One shape only: a round stamp with a dotted inner ring. Three finishes: Cobalt for firsts, Ink for milestones, outline for city stamps.</p>
+      <div class="stamps">{stamp('FIRST', 'Take', 'blue')}{stamp('10 PLANS', 'Crew<br>captain', 'ink')}{stamp('CITY', 'Nairobi', 'line')}</div></div>
     <div class="box"><h3>Tags</h3><p>One small tinted label for status. Sentence case, no icons, never more than one per card.</p>
       <div class="tags"><span class="tag in">Booked</span><span class="tag warn">Closes 6pm</span><span class="tag em">New</span><span class="tag jac">Tilly’s pick</span><span class="tag neu">Free entry</span></div></div>
     <div class="box"><h3>Icons</h3><p>SF Symbols on iOS, Material Symbols Rounded on Android; Phosphor Regular on web. Custom ones drawn to the same 24 grid, 1.75 stroke.</p>
@@ -632,14 +666,14 @@ def build():
 
 <section id="s8"><div class="wrap">
   <div class="eyebrow">08 · In the app</div><h2 class="h">Calm, native, unmistakably Plansy</h2>
-  <p class="lede">Large titles, system lists, sheets and the native tab bar. One Ember action per screen. Photos and friends carry the colour.</p>
+  <p class="lede">Large titles, system lists, sheets and the native tab bar. One Cobalt action per screen. Photos and friends carry the colour.</p>
   <div class="phones mt">
     <div>{screen_home()}<div class="pcap"><b>Today</b>The hub: ask Tilly, your next plan, what’s on now</div></div>
     <div>{screen_huddle()}<div class="pcap"><b>Huddle</b>Everyone votes In, Maybe or Pass</div></div>
     <div>{screen_booked()}<div class="pcap"><b>It’s on</b>Tilly booked it; everything you need, nothing else</div></div>
   </div>
   <div class="phones" style="margin-top:56px">
-    <div>{screen_home('dark')}<div class="pcap"><b>Today, dark</b>Dark grey, never black; Ember 300 for actions</div></div>
+    <div>{screen_home('dark')}<div class="pcap"><b>Today, dark</b>Dark grey, never black; Cobalt 300 for actions</div></div>
     <div>{screen_huddle('dark')}<div class="pcap"><b>Huddle, dark</b>Same layout; lighter surfaces instead of shadows</div></div>
   </div>
 </div></section>

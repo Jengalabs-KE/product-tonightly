@@ -70,7 +70,7 @@ Each has options and a recommendation. "By" is the date after which the schedule
 - **Options for access:** (a) Meta's Cloud API directly; (b) through a solution provider (monthly fee, more help with approval).
 - **Options for numbers:** one number, or two (people and venues) plus a spare.
 - **Recommendation:** (a), two numbers plus a spare, and start business verification this week. Ask Meta, or a provider if Meta will not answer, for written confirmation that a narrow plan-and-booking service is allowed. If verification stalls for three weeks, switch to (b).
-- **Needs first:** which legal entity owns the Meta account (decision 6).
+- **Needs first:** which legal entity owns the Meta account (decision 6). **Decided 30 Nov 2026: Jenga Labs** (founder decision #2, `DECISIONS.md`).
 - **By:** start 30 Nov; numbers by 4 Jan.
 
 #### 4. Place data at MVP (answers Q2 and Q3 in `docs/product/15`)
@@ -90,6 +90,7 @@ Each has options and a recommendation. "By" is the date after which the schedule
 - **Options:** (a) an existing company; (b) a new company for Tonightly; (c) personal accounts now, moved later.
 - **Recommendation:** (a) now if one fits, with a note of how accounts will move if Tonightly gets its own company. Personal accounts are hard to move (stores, Meta, the regulator) and can trigger extra store rules. Take advice from the lawyer or accountant.
 - **By:** 4 Dec. It blocks Meta, Apple, Google and the regulator.
+- **Decided 30 Nov 2026 (founder decision #2, `DECISIONS.md`): Jenga Labs** owns the Meta, Apple, Google Play and M-Pesa accounts. The founder opens them; nothing is bought or signed up for by the team.
 
 #### 7. Model provider and monthly cap
 - **Options:** (a) one provider for all tiers; (b) two providers (one for small, one for strong) from the start; (c) decide after the bake-off.

@@ -144,32 +144,40 @@ describe("onboarding steps", () => {
     expect(h.api.writes()).toHaveLength(0);
   });
 
-  it("asks: our ask first, the phone's pop-up only after a yes; No never triggers it", async () => {
+  // Founder decision #31 (30 Nov 2026): location and contacts are asked at first use, not here.
+  it("asks: only personalisation; location and contacts are never asked in onboarding", async () => {
     const h = await harness();
     render(h.wrap(<AsksScreen />));
-    const yes = byTestId("consent-location-yes");
-    const no = byTestId("consent-location-no");
+    expect(screen.queryByTestId("consent-location-yes")).toBeNull();
+    expect(screen.queryByTestId("consent-location-no")).toBeNull();
+    expect(screen.queryByTestId("consent-contacts-yes")).toBeNull();
+    expect(screen.queryByTestId("consent-contacts-no")).toBeNull();
+    expect(screen.getByText(/location and contacts only when you first use them/)).toBeTruthy();
+    const yes = byTestId("consent-personalisation-yes");
+    const no = byTestId("consent-personalisation-no");
     const look = (el: HTMLElement) => [el.className, el.getAttribute("style"), disabled(el)];
     expect(look(yes)).toEqual(look(no));
-    fireEvent.click(byTestId("consent-contacts-no"));
-    await waitFor(() => expect(screen.getByText("Share a plan link on WhatsApp or anywhere else.")).toBeTruthy());
-    expect(h.permissions.contacts).not.toHaveBeenCalled();
-
-    h.order.length = 0;
     fireEvent.click(yes);
-    await waitFor(() => expect(h.permissions.location).toHaveBeenCalledTimes(1));
-    expect(h.order).toEqual(["os:location after contacts,location"]);
-    expect(await screen.findByText(/Your phone said no/)).toBeTruthy();
-
-    fireEvent.click(byTestId("consent-personalisation-yes"));
-    await waitFor(() => expect(h.api.callsTo("/me/consents")).toHaveLength(3));
-    expect(h.permissions.contacts).not.toHaveBeenCalled();
+    await waitFor(() => expect(h.api.callsTo("/me/consents")).toHaveLength(1));
     expect(h.api.callsTo("/me/consents").map((c) => c.body)).toEqual([
-      { type: "contacts", granted: false, wordingVersion: "c-con-1", surface: "web.onboarding" },
-      { type: "location", granted: true, wordingVersion: "c-loc-1", surface: "web.onboarding" },
       { type: "personalisation", granted: true, wordingVersion: "c-per-1", surface: "web.onboarding" },
     ]);
+    expect(h.permissions.location).not.toHaveBeenCalled();
+    expect(h.permissions.contacts).not.toHaveBeenCalled();
     expect(screen.getByText(/Kenya's Data Protection Act 2019/)).toBeTruthy();
+  });
+
+  it("finishing onboarding never asks for location or contacts, in our words or the phone's", async () => {
+    const h = await harness();
+    render(h.wrap(<AsksScreen />));
+    await act(async () => {
+      fireEvent.click(byTestId("finish"));
+    });
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/tonight"));
+    expect(h.api.callsTo("/me/consents").map((c) => (c.body as { type: string }).type)).not.toContain("location");
+    expect(h.api.callsTo("/me/consents").map((c) => (c.body as { type: string }).type)).not.toContain("contacts");
+    expect(h.permissions.location).not.toHaveBeenCalled();
+    expect(h.permissions.contacts).not.toHaveBeenCalled();
   });
 
   it("finishing clears the pending flag, tracks completion and opens Tonight", async () => {
@@ -271,16 +279,6 @@ describe("after the round-2 review", () => {
     fireEvent.click(byTestId("sen-save"));
     expect(await screen.findByText("Pick what you never eat, or tap Skip if there's nothing.")).toBeTruthy();
     expect(h.api.writes()).toHaveLength(0);
-  });
-
-  it("location No records the no and never asks the phone", async () => {
-    const h = await harness();
-    render(h.wrap(<AsksScreen />));
-    fireEvent.click(byTestId("consent-location-no"));
-    await waitFor(() => expect(h.api.callsTo("/me/consents")).toHaveLength(1));
-    expect(h.api.callsTo("/me/consents")[0]!.body).toMatchObject({ type: "location", granted: false });
-    expect(h.permissions.location).not.toHaveBeenCalled();
-    expect(await screen.findByText(/You can type an area instead/)).toBeTruthy();
   });
 
   it("a step resumed alone in the history shows no Back arrow that would do nothing", async () => {

@@ -138,7 +138,31 @@ export type MemberNotice =
   /** `when`: services/notify's reminder (day_before, soon, leave_now); each is sent at most once. */
   | { kind: 'plan_reminder'; planId: string; slot: Date; placeName: string; directionsLink: string; when: string }
   /** `round` makes the key: one reminder per round (services/notify passes its notification ID). */
-  | { kind: 'vote_reminder'; planId: string; round: string };
+  | { kind: 'vote_reminder'; planId: string; round: string }
+  /**
+   * Thursday weekend ideas (marketing template, founder decision #14). Not about a Plan. `round` makes
+   * the key (services/notify passes its notification ID; it queues at most one a week per person).
+   */
+  | { kind: 'weekend_ideas'; crewId: string; crewName: string; ideas: string[]; round: string };
+
+/** Text for a `label` variable: letters, numbers and simple marks only, no links or long numbers. */
+function asLabel(v: string, max: number): string {
+  const t = v.replace(/[^\p{L}\p{N} '&.()-]/gu, ' ').replace(/\s+/g, ' ').replace(/^[^\p{L}\p{N}]+/u, '').trim();
+  if (/\d(?:[\s.\-()]*\d){6,}/.test(t) || /www\.|\b[a-z0-9-]+\.(com|net|org|ke|io|co|me|app|ly|link|example)\b/i.test(t)) return '';
+  return [...t].slice(0, max).join('').trim();
+}
+
+/** "A, B, C": up to three ideas, cut whole ideas until it fits the template's 60-character label. */
+export function ideaNames(ideas: readonly string[]): string {
+  const clean = ideas.map((i) => asLabel(i, 60)).filter(Boolean).slice(0, 3);
+  while (clean.length > 1 && clean.join(', ').length > 60) clean.pop();
+  return clean.join(', ') || 'a few places';
+}
+
+/** The Crew's name for the template, or "your crew". */
+export function crewLabel(name: string): string {
+  return asLabel(name, 40) || 'your crew';
+}
 
 /**
  * One person's Plan message, with the same template, consent, STOP, window, budget and send key
@@ -147,6 +171,18 @@ export type MemberNotice =
 export async function notifyMember(ctx: FlowContext, memberRef: string, n: MemberNotice): Promise<NotifyResult> {
   const h = ctx.contacts.resolve(memberRef);
   if (!h) return { memberRef, result: { ok: false, reason: 'not_on_whatsapp' } };
+  if (n.kind === 'weekend_ideas') {
+    // Marketing: the sender refuses it without the wa_marketing consent (the template's `needs`).
+    const link = `${ctx.cfg.appLinkBase}/crew/${encodeURIComponent(n.crewId)}/new-plan`;
+    return {
+      memberRef,
+      result: await ctx.sender.send(
+        h,
+        { type: 'template', name: 'weekend_ideas', vars: [crewLabel(n.crewName), ideaNames(n.ideas), link] },
+        { purpose: 'weekend_ideas', idempotencyKey: `weekend_ideas:${n.round}:${h}` },
+      ),
+    };
+  }
   if (ctx.threads.isOut(n.planId, h)) return { memberRef, result: { ok: false, reason: 'not_in_plan' } };
   if (n.kind === 'plan_reminder') return { memberRef, result: await planReminderTo(ctx, n.planId, n.placeName, n.slot, n.directionsLink, h, n.when) };
   const plan = await ctx.huddle.getPlan(n.planId);

@@ -1,5 +1,6 @@
 import type { Tx } from "./db";
 import type { WhatsAppMessage, WhatsAppResult } from "./channels/types";
+import { typeDef } from "./catalogue";
 
 /**
  * WhatsApp through the WhatsApp worker (B22). The gateway lives only in that worker, so a send here
@@ -54,8 +55,8 @@ export async function recordWhatsAppOutcome(
   }
   const why = `WhatsApp: ${r.reason}${opts.detail ? ` (${opts.detail})` : ""}`.slice(0, 300);
   // A failure only changes a row still waiting; one the drain gave up on stays failed.
-  const [row] = await tx<{ attempts: number }[]>`
-    select attempts from public.notifications where id = ${notificationId} and state = 'whatsapp_queued' for update`;
+  const [row] = await tx<{ attempts: number; type: string }[]>`
+    select attempts, type from public.notifications where id = ${notificationId} and state = 'whatsapp_queued' for update`;
   if (!row) return "skipped";
   if (r.retryable && row.attempts < opts.maxAttempts) {
     const wait = Math.min(1800, 60 * 4 ** Math.max(0, row.attempts - 1));
@@ -63,6 +64,18 @@ export async function recordWhatsAppOutcome(
       update public.notifications
          set state = 'queued', deliver_after = ${new Date(now.getTime() + wait * 1000)}, claimed_at = null,
              last_error = ${why}, updated_at = ${now}
+       where id = ${notificationId}`;
+    return "retry";
+  }
+  // Thursday ideas went to WhatsApp instead of push (decision #14). If WhatsApp will not take it
+  // (no wa_marketing consent at the gateway, template not approved, STOP, budget), the person still
+  // gets the push: the row goes back to the queue marked so the next decision never picks WhatsApp.
+  // Not after "duplicate": that send may already have gone out, so a push could make it two.
+  if (typeDef(row.type)?.whatsapp === "ideas_opt_in" && r.reason !== "duplicate") {
+    await tx`
+      update public.notifications
+         set state = 'queued', deliver_after = ${now}, claimed_at = null, last_error = ${why}, updated_at = ${now}, attempts = 0,
+             payload = coalesce(payload, '{}'::jsonb) || '{"whatsappRefused": true}'::jsonb
        where id = ${notificationId}`;
     return "retry";
   }

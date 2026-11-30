@@ -2,7 +2,7 @@
 
 Generated from `src/templates/catalogue.ts` by `pnpm templates:pack`. Do not edit by hand.
 
-12 templates, all English (`en`): 11 utility, 1 marketing.
+13 templates, all English (`en`): 11 utility, 2 marketing.
 Submit them in WhatsApp Manager > Message templates, or send each body in `templates.json` to
 `POST /{WHATSAPP_BUSINESS_ACCOUNT_ID}/message_templates`. Then mark each one approved in the admin
 tools (`PUT /staff/whatsapp/templates/:name`), so the sender lets it out. Nothing is sent from a
@@ -22,6 +22,7 @@ template that is not marked approved.
 | `plan_reminder` | utility | member | Running late · Can't make it |
 | `square_up_request` | utility | member | none |
 | `take_prompt` | marketing | member | none |
+| `weekend_ideas` | marketing | member | none |
 
 ## `plan_invite`
 
@@ -272,5 +273,27 @@ Sample (made-up values, also in the submission as the example):
 
 ```text
 How was Saffron Yard last night? Write a quick take and help your crew pick next time: https://tonightly.example/t/abc Thanks for going out with Tonightly.
+Reply STOP to opt out.
+```
+
+## `weekend_ideas`
+
+- **Category:** marketing. weekend ideas the person did not ask for on that day. Goes only to people who said yes to marketing messages and to ideas on WhatsApp. Sent from the same number as bookings, so a block or low quality rating would hit bookings too (risk accepted by the founder; a separate number or category if Meta allows).
+- **When:** One member with marketing consent and ideas on WhatsApp, Thursday 16:00, at most once a week, inside the 1-a-day and 5-a-week limit for ideas.
+- **Consent needed:** `wa_marketing`.
+- **Variables:** {{1}} crew name; {{2}} idea names; {{3}} ideas link.
+- **Buttons:** none.
+
+Wording as submitted:
+
+```text
+Ideas for Saturday with {{1}}: {{2}}. Start a plan with your crew here: {{3}} Have a good weekend.
+Reply STOP to opt out.
+```
+
+Sample (made-up values, also in the submission as the example):
+
+```text
+Ideas for Saturday with Friday Crew: Hornbill Taproom, Salsa night, Saffron Yard. Start a plan with your crew here: https://tonightly.example/app/crew/abc/new-plan Have a good weekend.
 Reply STOP to opt out.
 ```

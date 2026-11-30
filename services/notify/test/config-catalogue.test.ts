@@ -24,6 +24,13 @@ describe("config from app_config", () => {
   it("missing rows keep the defaults", () => {
     expect(configFrom(null, undefined)).toEqual(DEFAULT_CONFIG);
   });
+  it("Thursday ideas on WhatsApp are off unless notify.thursday_whatsapp is exactly true", () => {
+    expect(DEFAULT_CONFIG.thursdayWhatsApp).toBe(false);
+    expect(configFrom(null, null).thursdayWhatsApp).toBe(false);
+    expect(configFrom(null, null, "true").thursdayWhatsApp).toBe(false);
+    expect(configFrom(null, null, 1).thursdayWhatsApp).toBe(false);
+    expect(configFrom(null, null, true).thursdayWhatsApp).toBe(true);
+  });
 });
 
 describe("the catalogue", () => {
@@ -41,8 +48,8 @@ describe("the catalogue", () => {
   it("only sign-in codes may use SMS", () => {
     expect(CATALOGUE.filter((d) => d.sms).map((d) => d.type)).toEqual(["sign_in_code"]);
   });
-  it("alerts never use WhatsApp, and offers need marketing consent", () => {
-    for (const d of CATALOGUE.filter((x) => x.base === "alert")) expect(d.whatsapp, d.type).toBe("never");
+  it("alerts never use WhatsApp except Thursday ideas for people who opt in (decision #14), and offers need marketing consent", () => {
+    for (const d of CATALOGUE.filter((x) => x.base === "alert")) expect(d.whatsapp, d.type).toBe(d.type === "thursday_plan" ? "ideas_opt_in" : "never");
     expect(typeDef("deal_alert")!.marketing).toBe(true);
   });
   it("plan-bound types say which Plan stages they fit", () => {

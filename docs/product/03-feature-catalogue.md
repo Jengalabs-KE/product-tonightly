@@ -359,7 +359,7 @@ The core app stays free: hub, finder, plans, voting, booking, bill split and rev
 | --- | --- | --- | --- | --- | --- |
 | R1 | Free allowances | Monthly allowances with a visible counter: 40 concierge turns (soft cap) and 10 live finder searches; past them, answers come from our database. | Business plan 06; `17` | MVP | None |
 | R2 | Plus | More concierge turns (200) and live searches (60) a month, priority booking on busy nights, early access to tickets where partners offer it, fewer promoted cards. | Business plan 06 | Later (2028) | None |
-| R3 | Crew tier (name under review, OD-4) | For the organiser: Plus perks for up to 10 members inside their plans, partner venues' crew offers, shared 400 turns and 120 live searches. | Business plan 06 | Later (2028) | None |
+| R3 | Plus Group tier (renamed from "Crew", founder decision #19, 30 Nov 2026) | For the organiser: Plus perks for up to 10 members inside their plans, partner venues' crew offers, shared 400 turns and 120 live searches. | Business plan 06 | Later (2028) | None |
 
 ## Count
 

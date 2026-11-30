@@ -19,6 +19,7 @@ export const WHY: Record<TemplateName, string> = {
   plan_reminder: 'Utility: reminder on the day of a plan the person is going to, with directions.',
   square_up_request: 'Utility: the person\'s share of a bill from a plan they went on. No payment link to us; they pay a friend from their own M-Pesa.',
   take_prompt: 'Marketing: asks for a review. Goes only to people who said yes to marketing messages. Not used in the closed beta.',
+  weekend_ideas: 'Marketing: weekend ideas the person did not ask for on that day. Goes only to people who said yes to marketing messages and to ideas on WhatsApp. Sent from the same number as bookings, so a block or low quality rating would hit bookings too (risk accepted by the founder; a separate number or category if Meta allows).',
 };
 
 /** Who receives it and when, in plain words. */
@@ -35,6 +36,7 @@ export const WHEN: Record<TemplateName, string> = {
   plan_reminder: 'Everyone still in, on the day, before the plan.',
   square_up_request: 'One member, after the night, when the organiser asks for shares.',
   take_prompt: 'One member with marketing consent, the day after.',
+  weekend_ideas: 'One member with marketing consent and ideas on WhatsApp, Thursday 16:00, at most once a week, inside the 1-a-day and 5-a-week limit for ideas.',
 };
 
 const buttons = (t: TemplateDef) => (t.buttons?.length ? t.buttons.map((b) => b.text).join(' · ') : 'none');

@@ -102,7 +102,7 @@ The honest short answer: **the app itself is not defensible.** Screens, voting, 
 
 ### 2.9 Switching costs: group memory and loyalty (weak to medium)
 
-**What it is.** A crew's history (top 10, year in review, saved templates), loyalty perks at partner venues, Plus and Crew perks, saved plans.
+**What it is.** A crew's history (top 10, year in review, saved templates), loyalty perks at partner venues, Plus and Plus Group perks, saved plans.
 
 **Honest view.** Switching costs in consumer apps are low; people install a second app in seconds. Group memory and venue perks raise them a little, and they rise with each month a group uses us.
 

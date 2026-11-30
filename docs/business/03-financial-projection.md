@@ -16,14 +16,14 @@ Every number in the tables is [C]: computed from the [A] drivers below by one si
 | Hub pipeline live, verifiers start | Feb 2027 |
 | Closed beta | Mar 2027 |
 | Public launch, Nairobi (link-outs on, tracked from day one but most unpaid) | Apr 2027 (month 4) |
-| Promoted placements; event organiser paid listings | May 2027 (month 5) |
+| Promoted placements; featured (paid) event organiser listings | V2, Dec 2027 (founder decision #20, 30 Nov 2026) |
 | Hotel, staycation and experience affiliates; ride referrals; corporate outings | Jun 2027 (month 6) |
 | Direct ticket and booking affiliate deals live (Kenyan ticket sites have no public programmes, so these need signed deals [S, always-fresh hub research section 4]) | Jul 2027 (month 7) |
 | Venue Pro dashboard (V1); booking, deposit and deal fees start | Jul 2027 (month 7) |
 | Venue Premium (V2, venue AI agent) | Dec 2027 |
-| Plus and Crew tiers | 2028 |
+| Plus and Plus Group tiers | 2028 |
 
-**Phasing note (open decision OD-1, `docs/REVIEW-2026-11-29.md`).** The product docs (`docs/product/10`, `14`) put promoted placement in V2 (Dec 2027). This model starts promoted placements and featured organiser listings in May 2027. If the founder keeps the product phasing, 2027 revenue in the steady case falls by about KES 0.2M (promoted) plus the featured part of organiser listings; 2028 onward is almost unchanged.
+**Phasing note (founder decision #20, 30 Nov 2026; was open decision OD-1).** Promoted placements, and featured organiser listings (which are promoted placement), start in V2 (Dec 2027), as the product docs (`docs/product/10`, `14`) say. **The model below has not been re-run yet:** its figures still start them in May 2027. Re-running it lowers 2027 revenue in the steady case by about KES 0.2M (promoted) plus the featured part of organiser listings; 2028 onward is almost unchanged.
 
 ### 1.2 Fees per monthly user (KES a month)
 
@@ -76,7 +76,7 @@ From file 02. Later years rise because active users book more often [A].
 | New-city launch costs a month (2028 / 2029) | 0 | KES 125,000 / 700,000 | KES 1.5M / 4.0M |
 | Founder pay | none | none in 2027 | from 2028 |
 
-Not included in any case: tax, company set-up beyond legal, office rent (co-working sits in "tech fixed"), repayment of founder money, currency moves, Crew plan and Teams plan income (file 06), own ticketing.
+Not included in any case: tax, company set-up beyond legal, office rent (co-working sits in "tech fixed"), repayment of founder money, currency moves, Plus Group plan and Teams plan income (file 06), own ticketing.
 
 ## 2. Fun-project case
 

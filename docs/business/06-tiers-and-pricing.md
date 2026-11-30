@@ -13,14 +13,14 @@ Principles behind every tier:
 
 ## 1. User tiers
 
-| | **Free** | **Plus** | **Crew** |
+| | **Free** | **Plus** | **Plus Group** |
 | --- | --- | --- | --- |
 | Price a month | KES 0 | **KES 299 ($2.30)**; or KES 2,500 ($19) a year | **KES 799 ($6.20)**; or KES 6,900 ($53) a year |
 | Who it is for | Everyone | People who go out every week | The friend who always organises (birthdays, Friday crew, chama nights, office socials) |
 | Tonight hub, map, events, openings, hospitality, business events | Yes | Yes | Yes |
 | Group plans, voting, swipe | Yes, unlimited | Yes | Yes, plus up to 10 members get Plus perks inside the organiser's plans |
 | AI concierge turns from our database | Up to 40 a month (soft cap) | Up to 200 | Up to 400, shared across the crew's plans |
-| Live "find me anything" searches (finder levels 2 and 3, `docs/product/17`) | 10 a month | 60 a month | 120 a month |
+| Live "find me anything" searches (finder levels 2 and 3, `docs/product/17`) | 5 a day at beta (founder decision #18; cost reviewed after 4 weeks) | 60 a month | 120 a month |
 | Bookings by WhatsApp, deposits, bill split | Yes | Yes | Yes |
 | Priority booking (our booking desk and AI try your request first on busy nights) | No | Yes | Yes |
 | Early access to event tickets and venue launch nights (where partners offer it) | No | Yes | Yes |
@@ -32,8 +32,8 @@ Principles behind every tier:
 **Reasoning.**
 - KES 299 is under the price of one soda and a samosa a week [A]; the ask is small because willingness to pay for consumer apps in Kenya is low (research 7: "low willingness to pay in Kenya; start free, charge venues").
 - Plus pays for the costliest features (live search costs about $0.02 a request, file 02), so heavy users fund their own cost.
-- Crew targets the one person who already does the work for a group. Group perks are paid for by venues (they want groups of 8+), so Crew costs us little.
-- The model (file 03) counts only Plus at 1% of users in 2028 and 1.5% in 2029. Crew is upside, not modelled.
+- Plus Group targets the one person who already does the work for a group. Group perks are paid for by venues (they want groups of 8+), so Plus Group costs us little. (Named "Crew" until 30 Nov 2026; renamed Plus Group, founder decision #19, because Crew is the word for a group of friends.)
+- The model (file 03) counts only Plus at 1% of users in 2028 and 1.5% in 2029. Plus Group is upside, not modelled.
 
 ## 2. Venue tiers
 
@@ -79,9 +79,9 @@ For promoters, party hosts, expo and conference organisers, networking groups.
 | Exhibitor and speaker pages; agenda; "who's going from my network" | No | No | Yes | No |
 | Group ticket and team-outing links | No | No | Yes | Yes |
 | Insights (views, saves, clicks to tickets) | Basic | Yes | Yes | Yes |
-| Starts | Launch | Month 5 (see OD-1) | Month 5 (see OD-1) | 2028 |
+| Starts | Launch | V2, Dec 2027 | V2, Dec 2027 | 2028 |
 
-Featured events are promoted placement. The product docs phase promoted placement in V2 (Dec 2027); this plan starts it in month 5. Open decision OD-1 (`docs/REVIEW-2026-11-29.md`).
+Featured events are promoted placement, so they start with it in V2 (Dec 2027) (founder decision #20, 30 Nov 2026). The financial model (file 03) needs a re-run for this.
 
 **Reasoning.**
 - Business events are the easiest items to verify and the best business-to-business revenue: organisers have budgets and want attendees [S, hospitality research].

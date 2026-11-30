@@ -58,7 +58,7 @@ the 18+ check is enforced and its error clears; no console errors.
   otherwise one tap on "Join as <name>".
 - **Weight:** the first screen does not load the API client (and its schemas) or the plan home. They
   load when the guest focuses the form. Fonts come from the root layout (`next/font`).
-- **Privacy:** totals only, never who voted; private needs read and written only by their owner; the
+- **Privacy:** totals only, never names next to votes, but in a small plan the totals can show how each person voted, and the vote card says so (founder decision #4, 30 Nov 2026); private needs read and written only by their owner; the
   pitch warning only for the pitcher; phone shown as its last three digits; the reminders box is
   unticked and uses C-WAR v1 word for word: a tick records "yes"; an unticked box records "no" only
   for a brand-new account, so it never withdraws an earlier "yes"; the link card shows what the

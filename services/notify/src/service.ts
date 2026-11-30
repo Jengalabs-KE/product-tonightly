@@ -110,8 +110,12 @@ export class Notifier {
     const t = Date.now();
     if (this.cfg && t - this.cfg.at < 60_000) return this.cfg.value;
     const rows = await this.opts.db.service(null, (tx) => tx<{ key: string; value: Record<string, unknown> }[]>`
-      select key, value from public.app_config where scope = 'global' and key in ('notify.limits', 'notify.schedule')`);
-    const value = configFrom(rows.find((r) => r.key === "notify.limits")?.value, rows.find((r) => r.key === "notify.schedule")?.value);
+      select key, value from public.app_config where scope = 'global' and key in ('notify.limits', 'notify.schedule', 'notify.thursday_whatsapp')`);
+    const value = configFrom(
+      rows.find((r) => r.key === "notify.limits")?.value,
+      rows.find((r) => r.key === "notify.schedule")?.value,
+      rows.find((r) => r.key === "notify.thursday_whatsapp")?.value,
+    );
     this.cfg = { value, at: t };
     return value;
   }

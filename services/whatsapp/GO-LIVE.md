@@ -18,9 +18,13 @@ numbers and templates by 4 Jan 2027, the first template approved by M4 (1 Feb 20
 | Three new SIM cards never used on WhatsApp: people number, venue number, spare | Two lines, one spare (plan/03 section 5) | About KSh 100 each [A] |
 | A card or account for WhatsApp billing | Business-initiated messages are billed | About KES 0.52 per utility message outside the free cases; marketing about KES 3.2 (check) |
 
+**Decided 30 Nov 2026 (founder decision #2):** Jenga Labs is the legal entity. It owns the Meta,
+Apple, Google Play and M-Pesa accounts, so every document, domain email and portfolio name below is
+Jenga Labs'.
+
 ## 1. Meta business portfolio and verification (start now: Meta's clock)
 
-1. Go to business.facebook.com and create a business portfolio in the company's legal name. Free.
+1. Go to business.facebook.com and create a business portfolio in Jenga Labs' legal name (founder decision #2). Free.
 2. Security Centre > Start verification. Upload the documents above. Use the company domain's email.
 3. Wait. It can take days to a few weeks. Nothing else in this list blocks on it except the live numbers and higher message limits.
 4. Add a second admin you trust (Meta locks portfolios with one admin out more easily).
@@ -62,11 +66,31 @@ The full pack, with wording, samples and why each is its category: `services/wha
 The bodies for Meta's API: `services/whatsapp/meta/templates.json`.
 
 1. WhatsApp Manager > Message templates > Create, once per template, in English, or send each body to `POST /{WABA_ID}/message_templates`.
-2. 12 templates: 11 utility, 1 marketing (`take_prompt`, not used in the closed beta; you may skip it).
+2. 13 templates: 11 utility, 2 marketing. `take_prompt` is not used in the closed beta; you may skip it.
+   `weekend_ideas` is the Thursday weekend ideas for people who opted in (founder decision #14); see
+   "Thursday ideas on WhatsApp" below before you submit it.
    Before you submit, replace `tonightly.example` in the sample links with the real domain: Meta's
    reviewers may open them.
 3. When Meta approves one, mark it in the staff tools: `PUT /staff/whatsapp/templates/<name>` with `{"status": "approved"}` (founder only). Staging and production send **only** templates marked approved.
 4. If Meta rejects or re-classifies one (utility judged marketing), mark it `rejected`, send the reason to the team; they change the wording and it comes back as a new version in draft.
+
+### Thursday ideas on WhatsApp (founder decision #14, 30 Nov 2026)
+
+Thursday weekend ideas also go on WhatsApp to people who said yes to marketing messages (C-MKT) and
+to WhatsApp, instead of a push. They use the marketing template `weekend_ideas`.
+
+- **Risk to the booking number (accepted by the founder).** Marketing messages are the ones people
+  block or report most. Blocks and reports lower the number's quality rating, and a low rating or a
+  restriction hits every message from that number, including "It's on", reminders and booking
+  answers. If Meta allows it, send `weekend_ideas` from a **separate number** (the spare SIM, its own
+  display name) or keep it in its own marketing category, so a problem stays away from bookings.
+  Ask Meta (or the provider) when you send the use-case question in step 6.
+- **It is off until Meta approves the template.** The switch is app_config
+  `notify.thursday_whatsapp` (global), `false` by default. After `weekend_ideas` is approved and marked
+  approved in the staff tools, set it to `true` in the admin console (founder only). Set it back to
+  `false` at once if the quality rating drops.
+- It stays inside the ideas limits: at most one a week, and no more than 1 idea a day and 5 a week
+  across push and WhatsApp. STOP on WhatsApp ends it, as it ends every message.
 
 ## 5. The live test the build still owes (B22 done criterion)
 
@@ -106,11 +130,16 @@ Send them this, in your words:
 > email. Messages to venues say they come from an AI booking assistant. Is this use case allowed
 > under the WhatsApp Business Solution Terms and the Business Messaging Policy?
 
+Add one more line to that message (founder decision #14, Thursday ideas on WhatsApp): "Once a week we
+also send weekend ideas, with a marketing template, only to people who said yes to marketing
+messages from us. May these go from a separate number, so they never affect the booking number?"
+
 Checklist for the reply:
 
 - [ ] The reply names the use case and says it is allowed (not just a policy link).
 - [ ] It covers AI writing to venues on a user's behalf (booking requests).
 - [ ] It covers forwarded posters.
+- [ ] It covers the weekly weekend ideas (marketing), and says whether they may go from a separate number.
 - [ ] It is from Meta or a named Business Solution Provider, dated, and saved in the company's records (not in git).
 - [ ] Any condition they set is sent to the team as a change request.
 

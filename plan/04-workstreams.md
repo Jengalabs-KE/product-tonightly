@@ -234,6 +234,7 @@ Total: about **134 agent-days** of building, about **180** with reviews and fixe
 - **Owns:** `services/agents/` after B04 merges (except `src/booking/`); `apps/api/src/modules/ask/`.
 - **Needs:** B04, B09, B25; keys for the model, search and page reader.
 - **Done:** all fixture suites pass; a live weekly run passes under the $5 cap; level-1 answers under 3 seconds and level-2 under 15 on staging; the breaker demo works (trip it, see data-only answers).
+- **Open models first (founder decision #33):** every tier defaults to an open-weight model on a cheap host or our server; the bake-off uses the candidates and rules in `03`, section 1a; a closed model is only a control, and is used for a job only if every open candidate fails a hard rule there and Nilay says yes. The booking-reply reader needs zero false "confirmed" on the 300-reply set before an open model reads replies; otherwise rules plus the human desk. The owner folder stays the same, and code still names tiers (S, L, STT, EMB), never models: hosts and models are config.
 
 ## B29. Booking agent end to end
 

@@ -52,6 +52,15 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 | B47 | Open-source models for Tilly (decision #33): open-weight candidates with hosting cost in the B28 bake-off (incl. Swahili and Sheng); cost lines in plan/03 s7, plan/08, docs/business/02 redone below $0.10 per user; free Asks (#18) re-checked | Mac agent | main | `plan/03`, `plan/08`, `docs/business/02`, `docs/business/03` | Opus | Merged (docs) | cefb664, d6af2a2, 412e9ee, 9d9aee1, 150f1fc |
 | B48 | Group flow practicality audit, Simple mode, WhatsApp group mode (agent runs the plan in a group; possibly Plus Group) (walkthrough item 6) | Mac agent | main | `docs/product/audits/` | Opus | Merged (docs); waits founder B-1 to B-15 | b59ddae |
 | B26b | Free, sustainable place data research (decision #35, research first): every platform's free options, our polite crawler's coverage, real costs and risks, how comparable apps do it, recommended design and decision table; build waits for Nilay | Mac agent | main | `knowledge/research/` | Opus | Research running (started 30 Nov) | |
+| WG0 | Group flow spec update for Simple mode and WhatsApp modes (folds into the group-loop plan's G0 spec update) | With G0 | | `docs/product/04`, `07`, `11`, `13` | Opus | Waits plan/12 commit | |
+| WG1 | Simple mode (default plan flow) | Server | | per WG0 | Opus | Waits WG0 | |
+| WG2 | Free Tilly in 1:1 WhatsApp chats | Server | | `services/whatsapp/`, `apps/api/src/modules/whatsapp/` | Opus | Waits WG0 | |
+| WG3 | Legal for WhatsApp modes (consent C-WAG, privacy exception, DPIA, advocate questions) | Mac agent | main | `docs/legal/` | Opus | Running (started 30 Nov) | |
+| WG4 | Meta badge and use-case check (founder applies) | Founder | | | Sonnet drafts | Waits business verification | |
+| WG-T | Hand-run Plan group test, pilot stage A | Ops | | `plan/`, `docs/product/audits/` | Opus | Waits WG3 consent words | |
+| WG5 | Paid Plan groups | Server | | `services/whatsapp/src/groups/` | Opus, Fable review | V1, only if WG-T passes | |
+| WG6 | Plus Group billing | | | | Opus | With Plus Group | |
+| WG7 | WhatsApp cost lines for 1 Oct 2026 pricing | Mac agent | main | `services/whatsapp/GO-LIVE.md`, `docs/business/02`, `plan/08` | Haiku | Running (started 30 Nov) | |
 | B07 | Merge train 1 | Mac | main | root files | Opus review | Merged (train 1: B01 + huddle-engine wired) | 96ab3a6 |
 
 ## Merge order
@@ -100,3 +109,4 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 - 30 Nov 2026: Founder decision #35 (walkthrough item 7): free lawful data first, one discovery engine for all platforms refreshing places, reviews and popularity; vendor (#24) only if the 10 Jan coverage test falls short; own crawler only logged out and polite (plan/10 s11 option B); no bot-protection bypass. B26 and B27 told on the server. B26b docs started.
 - 30 Nov 2026: Founder clarified item 7 is research, not a build: B26b is now a research report (`knowledge/research/2026-11-30-free-sustainable-place-data.md`); plan/10 and docs/product/08 stay as they are until he decides.
 - 30 Nov 2026: B48 audit done (b59ddae). Meta: a business cannot be added to a crew's own group; Plansy-made groups via the Groups API need the blue-tick badge, max 8 people, no buttons or polls, charged per recipient; 1 Oct 2026 pricing ends free replies beyond 1,000 a month (GO-LIVE.md assumption wrong). Recommends Simple mode as default, free Tilly in 1:1 chats, paid Plan groups test-first (hand-run with 6-10 crews in pilot stage A), Plus Group KES 799 a month plus KES 99 Plan pass. Proposed workstreams WG0-WG7 and WG-T (MVP about +11 days) wait for the founder's B-1 to B-15.
+- 30 Nov 2026: Founder accepted all B48 recommendations (decision #36). WG0-WG7 and WG-T added; WG3 (legal, Opus) and WG7 (cost lines, Haiku) started on the Mac; WG0 folds into the group-loop plan's G0 once plan/12 is committed.

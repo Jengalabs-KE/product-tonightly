@@ -1,6 +1,6 @@
 export * from "./types.js";
 export type { Queryable } from "./db.js";
-export { createRanking, mixRules, tonightEnd, travelFor, type Ranking, type RankingOptions } from "./client.js";
+export { createRanking, mixRules, tonightEnd, travelFor, type Ranking, type RankingOptions, type RankingSettings } from "./client.js";
 export { applyMix, applyMixPages, pageBreaksMaximums, soldOutLast, type MixRules } from "./mix.js";
 export { editDistance, norm, parsePrice, parseQuery, type Vocabulary } from "./query.js";
 export {

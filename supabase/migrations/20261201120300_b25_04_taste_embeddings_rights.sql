@@ -138,6 +138,7 @@ begin
     update ranking.place_docs set embedding = null, embedding_model = null, embedded_hash = null where embedding is not null;
     update ranking.event_docs set embedding = null, embedding_model = null, embedded_hash = null where embedding is not null;
     update public.taste_profiles set taste_vector = null where taste_vector is not null;
+    delete from ranking.taste_neighbours;
   end if;
   return null;
 end $$;
@@ -159,7 +160,8 @@ grant execute on function
   ranking.set_onboarding_taste(uuid, jsonb, text[], boolean),
   ranking.set_taste_vector(uuid, text, real[]),
   ranking.embedding_backlog(text, integer),
-  ranking.store_embeddings(text, text, jsonb)
+  ranking.store_embeddings(text, text, jsonb),
+  ranking.refresh_taste_neighbours(uuid, integer)
 to service_role;
 
 -- Settings and vocabulary for packages/ranking -----------------------------------------------------------

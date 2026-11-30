@@ -23,7 +23,8 @@ select set_eq(
   $$ select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname = 'ranking' and has_function_privilege('service_role', p.oid, 'EXECUTE') $$,
   array['search', 'feed', 'refresh_dirty', 'refresh_all', 'refresh_momentum', 'release_momentum_hold',
-        'set_onboarding_taste', 'set_taste_vector', 'embedding_backlog', 'store_embeddings', 'settings', 'vocabulary'],
+        'set_onboarding_taste', 'set_taste_vector', 'embedding_backlog', 'store_embeddings', 'settings', 'vocabulary',
+        'refresh_taste_neighbours'],
   'the service key can call exactly the search, feed and job functions');
 
 select is(

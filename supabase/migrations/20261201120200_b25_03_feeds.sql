@@ -171,6 +171,37 @@ insert into public.app_config (scope, key, value, is_public, note) values
    'B25. right_now_unknown_hours: places with no known hours may appear in Right Now, after the known ones, flagged.')
 on conflict (scope, key) do nothing;
 
+-- Taste neighbours: each person's nearest places by taste vector, refreshed by the embeddings job.
+create table ranking.taste_neighbours (
+  user_id     uuid not null references public.users (id) on delete cascade,
+  place_id    uuid not null references public.places (id) on delete cascade,
+  sim         real not null,
+  computed_at timestamptz not null default now(),
+  primary key (user_id, place_id)
+);
+alter table ranking.taste_neighbours enable row level security;
+
+create or replace function ranking.refresh_taste_neighbours(person uuid default null, n integer default 100) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  u record;
+  total integer := 0;
+  k integer;
+begin
+  for u in select t.user_id, t.taste_vector, us.city_id from public.taste_profiles t join public.users us on us.id = t.user_id
+            where (person is null or t.user_id = person) loop
+    delete from ranking.taste_neighbours where user_id = u.user_id;
+    if u.taste_vector is not null and extensions.vector_dims(u.taste_vector) = 1024 then
+      insert into ranking.taste_neighbours (user_id, place_id, sim)
+      select u.user_id, vn.id, vn.sim
+        from ranking.vector_neighbours('place', u.taste_vector, coalesce(u.city_id, (select id from public.cities where launched order by created_at limit 1)), least(greatest(n, 1), 500)) vn;
+      get diagnostics k = row_count;
+      total := total + k;
+    end if;
+  end loop;
+  return total;
+end $$;
+
 -- Pools --------------------------------------------------------------------------------------------------
 -- Live places in the city that pass every hard limit, with distance, taste and momentum. Plain SQL so
 -- the planner inlines it into each feed.
@@ -299,10 +330,12 @@ begin
       where c.viewer is not null
       group by z.place_id
     ),
-    -- Meaning: the 100 places closest to the person's taste vector (the vector index finds them) get
-    -- a lift of up to 0.2 on taste. Everyone else is matched on features alone.
+    -- Meaning: the 100 places closest to the person's taste vector get a lift of up to 0.2 on taste.
+    -- The embeddings job works them out (ranking.refresh_taste_neighbours); For You only reads them.
+    -- Everyone else is matched on features alone.
     near_taste as (
-      select vn.id as place_id, greatest(0, vn.sim)::real as sim from ranking.vector_neighbours('place', c.taste_vec, c.city_id, 100) vn
+      select tn.place_id, greatest(0, tn.sim)::real as sim from ranking.taste_neighbours tn
+       where c.personal and tn.user_id = c.viewer
     ),
     -- Two stages, so the cost stays flat as the city grows: candidates by index first (the 2,500
     -- nearest within reach, team picks, friends' places, the taste-vector neighbours, new places and
@@ -554,14 +587,17 @@ begin
             ranking.place_flags(s.d, s.p, c), '{}'::jsonb, ranking.place_display(s.d, s.p, c),
             jsonb_build_object('category', (s.p).category)
      from ranking.place_pool(c, null) s
-     where ranking.momentum01(s.m, min_users, mscale) > 0)
+     where (s.d).place_id in (select m.id from ranking.momentum m where m.kind = 'place' and m.city_id = c.city_id
+                                and not m.held and m.users >= min_users and m.momentum > 0)
+     order by 3 desc, 2 limit lim)
     union all
     (select 'event', (s.e).id, ranking.momentum01(s.m, min_users, mscale),
             jsonb_build_object('momentum', round(((s.m).momentum)::numeric, 3), 'people', (s.m).users),
             ranking.event_flags(s.d, s.e, c, stale_h, stale_days), '{}'::jsonb, ranking.event_display(s.d, s.e, c),
             jsonb_build_object('category', (s.e).category)
      from ranking.event_pool(c, c.at, c.at + interval '14 days') s
-     where ranking.momentum01(s.m, min_users, mscale) > 0)
+     where ranking.momentum01(s.m, min_users, mscale) > 0
+     order by 3 desc, 2 limit lim)
     order by 3 desc, 2
     limit lim;
 
@@ -706,7 +742,7 @@ begin
            jsonb_build_object('category', (s.e).category, 'sold_out', (s.e).status = 'sold_out',
              'outside_top3', not ((s.e).category = any (coalesce(c.top_categories, '{}'))),
              'cat_weight', coalesce((c.feats ->> ('cat:' || (s.e).category))::real, 0))
-     from ev s)
+     from ev s order by 3 desc, 2 limit lim)
     union all
     -- This weekend also carries offers on Friday to Sunday (brunches, staycations, getaway deals).
     (select 'deal', dl.id,
@@ -723,7 +759,8 @@ begin
      where feed = 'this_weekend' and dl.listing_status = 'live'
        and coalesce(dl.valid_from, local_today) <= (wk.ends at time zone c.tz)::date
        and coalesce(dl.valid_to, local_today) >= (wk.starts at time zone c.tz)::date
-       and (cardinality(dl.days) = 0 or dl.days && array[4, 5, 6]::smallint[]))
+       and (cardinality(dl.days) = 0 or dl.days && array[4, 5, 6]::smallint[])
+     order by 3 desc, 2 limit lim)
     order by 3 desc, 2
     limit lim;
 
@@ -753,8 +790,7 @@ begin
         and coalesce((s.p).confidence, 0) >= new_conf
     ),
     ev as (
-      select s.*, (select so.type from public.event_sources es join public.sources so on so.id = es.source_id
-                    where es.event_id = (s.e).id order by es.first_seen limit 1) as source_type
+      select s.*
       from ranking.event_pool(c, c.at, c.at + interval '60 days') s
       where (s.e).first_seen between c.at - interval '7 days' and c.at
         and coalesce((s.e).confidence, 0) >= new_conf
@@ -773,7 +809,7 @@ begin
               'confirmed_by_team', coalesce(s.staff_checked, false) or (s.p).last_verified is not null)),
             ranking.place_display(s.d, s.p, c),
             jsonb_build_object('category', (s.p).category)
-     from pl s)
+     from pl s order by 3 desc, 2 limit lim)
     union all
     (select 'event', (s.e).id,
             (coalesce((w ->> 'taste')::real, 0.35) * coalesce(s.taste, 0.5)
@@ -782,12 +818,14 @@ begin
              + coalesce((w ->> 'travel')::real, 0.2) * coalesce(greatest(0, 1 - ranking.travel_min(s.km, c) / 60), 0.5))::real,
             jsonb_build_object('taste', round(s.taste::numeric, 3), 'confidence', (s.e).confidence),
             ranking.event_flags(s.d, s.e, c, stale_h, stale_days),
-            jsonb_strip_nulls(jsonb_build_object('change', 'new_event', 'found_via', s.source_type,
+            jsonb_strip_nulls(jsonb_build_object('change', 'new_event',
+              'found_via', (select so.type from public.event_sources es join public.sources so on so.id = es.source_id
+                             where es.event_id = (s.e).id order by es.first_seen limit 1),
               'found_days_ago', floor(extract(epoch from (c.at - (s.e).first_seen)) / 86400),
               'confirmed_by_team', (s.e).label = 'verified')),
             ranking.event_display(s.d, s.e, c),
             jsonb_build_object('category', (s.e).category)
-     from ev s)
+     from ev s order by 3 desc, 2 limit lim)
     order by 3 desc, 2
     limit lim;
 

@@ -394,15 +394,13 @@ language sql stable parallel safe as $$
     'organiser', e.organiser_name))
 $$;
 
--- Nearest documents by meaning, through the vector index. Postgres prices the index scan above a full
--- scan for small tables (about 10,000 rows), which is slow with 1,024 numbers per row, so this runs
--- on its own with the index required. The settings end with the call.
+-- Nearest documents by meaning. The planner picks the vector index or a plain scan by table size (a
+-- plain scan wins below about 20,000 rows); the index settings apply only inside this call.
 create or replace function ranking.vector_neighbours(doc_kind text, qv extensions.vector, city uuid, n integer)
 returns table (id uuid, sim real)
 language sql stable security definer
 set search_path = ''
-set enable_seqscan = off
-set hnsw.ef_search = 100
+set hnsw.ef_search = 80
 set hnsw.iterative_scan = relaxed_order
 as $$
   (select d.place_id, (1 - (d.embedding operator(extensions.<=>) qv::extensions.vector(1024)))::real
@@ -485,6 +483,7 @@ declare
   w_sub real := coalesce((w ->> 'type_boost')::real, 0.25);
   pen real := coalesce((w ->> 'unconfirmed_penalty')::real, 0.10);
   browse boolean;
+  use_vec boolean := false;
 begin
   if cardinality(kinds) = 0 then kinds := array['place', 'event']; end if;
   if open_at is not null then open_min := ranking.week_minute(open_at, c.tz); end if;
@@ -502,17 +501,27 @@ begin
                       else words[cardinality(words)] end, ' | '));
     q_and := to_tsquery('ranking.en', array_to_string(words, ' & '));
   end if;
+  -- Meaning search earns its cost when the words alone find little ("somewhere cosy for a first date").
+  if qv is not null then
+    select count(*) < 20 into use_vec from (
+      select 1 from ranking.place_docs d
+       where d.city_id = c.city_id
+         and ((q_or is not null and d.doc operator(pg_catalog.@@) q_or) or (length(qn) >= 3 and qn operator(extensions.<%) d.name_norm))
+       limit 20) x;
+  end if;
 
   if 'place' = any (kinds) then
     return query
     with cand as (
-      select d.place_id from ranking.place_docs d
-       where d.city_id = c.city_id and q_or is not null and d.doc operator(pg_catalog.@@) q_or
+      -- Word matches: the 1,000 best by text rank go on to the full score.
+      (select d.place_id from ranking.place_docs d
+        where d.city_id = c.city_id and q_or is not null and d.doc operator(pg_catalog.@@) q_or
+        order by ts_rank_cd('{0.1, 0.3, 0.5, 1.0}', d.doc, q_or, 32) desc limit 1000)
       union
       select d.place_id from ranking.place_docs d
        where d.city_id = c.city_id and length(qn) >= 3 and qn operator(extensions.<%) d.name_norm
       union
-      select vn.id from ranking.vector_neighbours('place', qv, c.city_id, 60) vn
+      select vn.id from ranking.vector_neighbours('place', case when use_vec then qv end, c.city_id, 60) vn
       union
       -- Browsing (no words): the 2,000 nearest, by the location index; filters and scores follow.
       (select d.place_id from ranking.place_docs d
@@ -615,7 +624,7 @@ begin
        where d.city_id = c.city_id and d.starts_at < ev_to and coalesce(d.ends_at, d.starts_at) >= ev_from
          and length(qn) >= 3 and qn operator(extensions.<%) d.name_norm
       union
-      select vn.id from ranking.vector_neighbours('event', qv, c.city_id, 60) vn
+      select vn.id from ranking.vector_neighbours('event', case when use_vec then qv end, c.city_id, 60) vn
       union
       select d.event_id from ranking.event_docs d
        where browse and d.city_id = c.city_id and d.starts_at < ev_to and coalesce(d.ends_at, d.starts_at) >= ev_from

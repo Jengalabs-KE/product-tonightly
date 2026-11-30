@@ -5,6 +5,8 @@ export interface EmbeddingJobResult {
   embedded: Record<"place" | "event" | "taste", number>;
   skipped: number;
   batches: number;
+  /** Rows written to ranking.taste_neighbours (For You's meaning lift). */
+  tasteNeighbours?: number;
 }
 
 /**
@@ -39,6 +41,10 @@ export async function runEmbeddingJob(
       result.batches++;
       if (stored === 0) break; // texts changed under us; the next run takes them
     }
+  }
+  // Each person's nearest places by taste vector, for For You (only when vectors changed).
+  if (result.embedded.place + result.embedded.event + result.embedded.taste > 0) {
+    result.tasteNeighbours = Number((await db.query<{ n: number }>("select ranking.refresh_taste_neighbours(null, 100) as n")).rows[0]?.n ?? 0);
   }
   return result;
 }

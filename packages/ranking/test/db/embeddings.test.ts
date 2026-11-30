@@ -62,6 +62,13 @@ describe("embeddings job", () => {
       await runEmbeddingJob(db, new HashingEmbedder());
       const n = await count("select count(*) as n from public.taste_profiles where user_id = $1 and taste_vector is not null", [personId("kevin")]);
       expect(n).toBe(1);
+      // The job also stores Kevin's nearest places by taste vector, which For You reads.
+      expect(await count("select count(*) as n from ranking.taste_neighbours where user_id = $1", [personId("kevin")])).toBe(100);
+      const near = (await db.query<{ id: string }>("select place_id as id from ranking.taste_neighbours where user_id = $1 order by sim desc limit 1", [personId("kevin")])).rows[0]!.id;
+      const fy = (await db.query<{ taste: string | null }>(
+        "select parts ->> 'taste' as taste from ranking.feed($1, 'for_you', $2::jsonb) where id = $3",
+        [personId("kevin"), JSON.stringify({ at: "2027-02-05T16:00:00Z", limit: 300 }), near])).rows;
+      if (fy.length) expect(Number(fy[0]!.taste)).toBeGreaterThan(0);
     });
   });
 });

@@ -32,7 +32,7 @@ export interface RankingOptions {
   now?: () => Date;
 }
 
-interface Settings {
+export interface RankingSettings {
   mix: {
     page?: number;
     for_you?: Record<string, number>;
@@ -91,7 +91,7 @@ export function createRanking(opts: RankingOptions) {
   const cacheMs = opts.cacheMs ?? 5 * 60_000;
   const now = opts.now ?? (() => new Date());
   const vocabCache = new Map<string, { at: number; v: Vocabulary }>();
-  const settingsCache = new Map<string, { at: number; s: Settings }>();
+  const settingsCache = new Map<string, { at: number; s: RankingSettings }>();
 
   async function vocabulary(city = "nairobi"): Promise<Vocabulary> {
     const hit = vocabCache.get(city);
@@ -101,10 +101,10 @@ export function createRanking(opts: RankingOptions) {
     return v;
   }
 
-  async function settings(city = "nairobi"): Promise<Settings> {
+  async function settings(city = "nairobi"): Promise<RankingSettings> {
     const hit = settingsCache.get(city);
     if (hit && Date.now() - hit.at < cacheMs) return hit.s;
-    const s = (await db.query<{ s: Settings }>("select ranking.settings($1) as s", [city])).rows[0]?.s ?? { mix: null };
+    const s = (await db.query<{ s: RankingSettings }>("select ranking.settings($1) as s", [city])).rows[0]?.s ?? { mix: null };
     settingsCache.set(city, { at: Date.now(), s });
     return s;
   }
@@ -239,8 +239,8 @@ export function createRanking(opts: RankingOptions) {
 
 export type Ranking = ReturnType<typeof createRanking>;
 
-export function mixRules(name: FeedName, page: number, mix: NonNullable<Settings["mix"]>): MixRules | null {
-  const m = (k: keyof NonNullable<Settings["mix"]>) => (mix[k] ?? {}) as Record<string, number>;
+export function mixRules(name: FeedName, page: number, mix: NonNullable<RankingSettings["mix"]>): MixRules | null {
+  const m = (k: keyof NonNullable<RankingSettings["mix"]>) => (mix[k] ?? {}) as Record<string, number>;
   switch (name) {
     case "for_you":
       return {

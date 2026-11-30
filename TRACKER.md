@@ -32,8 +32,13 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 | B32 | Warehouse and analytics | Server `tn-warehouse` | `oracle/tonightly-warehouse` | `services/warehouse/`, `packages/analytics/` | Opus | Merged | 4f47263 |
 | B18 | Consumer web app | Server `tn-web` | `oracle/tonightly-web` | `apps/web/app/(consumer)/`, `apps/web/src/consumer/` | Opus | Running | |
 | B19 | Guest vote page + party RSVP | Server `tn-guest` | `oracle/tonightly-guest` | `apps/web/app/(guest)/` | Opus | Merged | a28c674 |
+| B22 | WhatsApp go-live (API side; live step needs Meta account) | Server `tn-whatsapp-live` | `oracle/tonightly-whatsapp-live` | `services/whatsapp/`, `apps/api/src/modules/whatsapp/` | Opus | Running | |
+| B30 | Takes, trust, moderation | Server `tn-takes` | `oracle/tonightly-takes` | `apps/api/src/modules/takes/`, `services/trust/` | Opus | Running | |
+| B31 | Parties + event submission | Server `tn-parties` | `oracle/tonightly-parties` | `apps/api/src/modules/parties/`, `.../submissions/` | Opus | Running | |
+| B25 | Search, feeds, ranking v1 | Server | `oracle/tonightly-ranking` | `packages/ranking/` | Opus | Merged f771f00; CI check 14 waits founder | |
+| B21 | Admin console + queue (done) | Server | `oracle/tonightly-admin` | `apps/admin/` | Opus | Waits B25 CI fix, then merge | |
 | B12 | Mobile shell, sign-in, onboarding | Cloud | `cloud/tonightly-mobile-shell` | `apps/mobile/app/`, `apps/mobile/src/shell/`, `apps/mobile/src/features/onboarding/` | Opus | Waits founder go | |
-| B24 | Notifications | Cloud | `cloud/tonightly-notify` | `services/notify/` | Opus | Waits founder go | |
+| B24 | Notifications | Server `tn-notify` | `oracle/tonightly-notify` | `services/notify/` | Opus | Running | |
 | B07 | Merge train 1 | Mac | main | root files | Opus review | Merged (train 1: B01 + huddle-engine wired) | 96ab3a6 |
 
 ## Merge order

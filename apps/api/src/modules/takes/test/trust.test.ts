@@ -20,7 +20,7 @@ describe("trust score v0 and the nightly job", () => {
   it("raises trust for helpful Takes and the weight follows; a new account counts fully after 30 days", async () => {
     const author = await env.person({ ageDays: 20, trust: 0.35 });
     const { take } = await author.api.call("createTake", quick(await env.place()));
-    expect(await weightOf(env, take.id)).toBeCloseTo(0.2125, 2); // 1 x 0.25 x (0.5 + 0.35)
+    expect(await weightOf(env, take.id)).toBe(0.25); // 1 x 0.25 for a new account
     const fans = await Promise.all(Array.from({ length: 5 }, () => env.person()));
     for (const f of fans) await f.api.call("reactToTake", { params: { takeId: take.id, kind: "helpful" } });
     await env.admin.sql`update public.users set created_at = now() - interval '40 days' where id = ${author.userId}`;
@@ -29,7 +29,8 @@ describe("trust score v0 and the nightly job", () => {
     const [u] = await env.admin.sql<{ t: number }[]>`select trust_score as t from public.users where id = ${author.userId}`;
     // 0.35 base + 0.15 x 40/180 age + 0.05 x 1/20 history + 0.15 x 5/25 helpful = 0.416
     expect(Number(u!.t)).toBeCloseTo(0.416, 3);
-    expect(await weightOf(env, take.id)).toBeCloseTo(0.916, 3);
+    // Past 30 days the Take counts fully; trust is applied in the rating, not stored on the Take.
+    expect(await weightOf(env, take.id)).toBe(1);
   });
 
   it("removes location checks after 30 days and fake-review signals after 90", async () => {

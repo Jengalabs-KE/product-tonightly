@@ -70,8 +70,12 @@ export type LocationCheckResult =
   | { passed: true; hoursKnown: boolean }
   | { passed: false; why: "too_far" | "inaccurate" | "closed" };
 
-export function checkLocation(i: LocationCheckInput, radiusM: number = TAKE_RULES.locationRadiusM): LocationCheckResult {
-  if (!(i.accuracyM >= 0) || i.accuracyM > TAKE_RULES.locationMaxAccuracyM) return { passed: false, why: "inaccurate" };
+export function checkLocation(
+  i: LocationCheckInput,
+  radiusM: number = TAKE_RULES.locationRadiusM,
+  maxAccuracyM: number = TAKE_RULES.locationMaxAccuracyM,
+): LocationCheckResult {
+  if (!(i.accuracyM >= 0) || i.accuracyM > maxAccuracyM) return { passed: false, why: "inaccurate" };
   if (metresBetween(i.phone, i.venue) > radiusM + i.accuracyM) return { passed: false, why: "too_far" };
   const open = isOpenAt(i.hours, i.at, i.timeZone);
   if (open === false) return { passed: false, why: "closed" };

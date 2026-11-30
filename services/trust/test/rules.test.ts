@@ -12,6 +12,7 @@ import {
   isTrustedTaster,
   normaliseCustomTag,
   takeWeight,
+  trustShare,
   trustScore,
   weightConfigFrom,
   type NearbyTake,
@@ -43,26 +44,27 @@ describe("criteria by venue type", () => {
 });
 
 describe("Take weight", () => {
-  const old = { accountAgeDays: 400, trustScore: 0.5 };
-  it("is 1x unverified, 2x location, 3x booking and receipt at default trust", () => {
+  const old = { accountAgeDays: 400 };
+  it("is 1x unverified, 2x location, 3x booking and receipt", () => {
     expect(takeWeight({ level: "v0", ...old })).toBe(1);
     expect(takeWeight({ level: "v1", ...old })).toBe(2);
     expect(takeWeight({ level: "v2", ...old })).toBe(3);
     expect(takeWeight({ level: "v3", ...old })).toBe(3);
   });
   it("weighs a new account little for 30 days", () => {
-    expect(takeWeight({ level: "v2", accountAgeDays: 29, trustScore: 0.5 })).toBe(0.75);
-    expect(takeWeight({ level: "v2", accountAgeDays: 30, trustScore: 0.5 })).toBe(3);
+    expect(takeWeight({ level: "v2", accountAgeDays: 29 })).toBe(0.75);
+    expect(takeWeight({ level: "v2", accountAgeDays: 30 })).toBe(3);
   });
-  it("counts a low-trust author for nothing and a trusted one for more", () => {
-    expect(takeWeight({ level: "v2", accountAgeDays: 400, trustScore: 0.19 })).toBe(0);
-    expect(takeWeight({ level: "v0", accountAgeDays: 400, trustScore: 0.2 })).toBe(0.7);
-    expect(takeWeight({ level: "v0", accountAgeDays: 400, trustScore: 1 })).toBe(1.5);
+  it("applies trust as a share of at most 1, and nothing under the trust line", () => {
+    expect(trustShare(0.19)).toBe(0);
+    expect(trustShare(0.2)).toBe(0.4);
+    expect(trustShare(0.5)).toBe(1);
+    expect(trustShare(1)).toBe(1);
   });
   it("reads the config row over the defaults", () => {
     const cfg = weightConfigFrom({ unverified: 1, location: 2, booking: 4, new_account_days: 10 });
-    expect(takeWeight({ level: "v2", accountAgeDays: 11, trustScore: 0.5 }, cfg)).toBe(4);
-    expect(takeWeight({ level: "v2", accountAgeDays: 9, trustScore: 0.5 }, cfg)).toBe(1);
+    expect(takeWeight({ level: "v2", accountAgeDays: 11 }, cfg)).toBe(4);
+    expect(takeWeight({ level: "v2", accountAgeDays: 9 }, cfg)).toBe(1);
   });
 });
 

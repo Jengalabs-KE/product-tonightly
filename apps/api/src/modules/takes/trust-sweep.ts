@@ -53,7 +53,8 @@ export async function refreshTrust(tx: Tx, userIds: string[] | null): Promise<{ 
            (select count(*)::int from acts a where a.who = u.id
                and a.action = 'remove' and a.category = 'fraud' and a.target_table = 'takes') as fraud,
            (select count(*)::int from public.reports r join public.takes k on k.id = r.target_id
-             where r.target_table = 'takes' and r.source = 'pattern' and r.status in ('open', 'reviewing') and k.author_id = u.id) as flags,
+             where r.target_table = 'takes' and r.source = 'pattern' and r.status in ('open', 'reviewing') and k.author_id = u.id
+               and k.deleted_at is null) as flags,
            (select count(*)::int from public.reports r where r.reporter_id = u.id and r.status = 'actioned'
                and r.created_at > now() - interval '365 days') as rep_actioned,
            (select count(*)::int from public.reports r where r.reporter_id = u.id and r.status = 'dismissed'
@@ -83,22 +84,28 @@ export async function refreshTrust(tx: Tx, userIds: string[] | null): Promise<{ 
   if (changedIds.length) {
     await tx`update public.users u set trust_score = v.s
                from (select unnest(${changedIds}::uuid[]) as id, unnest(${changedScores}::real[]) as s) v where u.id = v.id`;
+    // The rating applies trust when it is worked out, so the places these people reviewed refresh.
+    await tx`select private.b30_refresh_place_stats(x.place_id)
+               from (select distinct place_id from public.takes where author_id = any (${changedIds}::uuid[]) and place_id is not null) x`;
   }
   const weightsChanged = await refreshWeights(tx, userIds);
   return { scoresChanged: changedIds.length, weightsChanged };
 }
 
-/** Recomputes Take weights from level, account age and trust (new accounts count more after 30 days). */
+/**
+ * Recomputes Take weights from level and account age (a new account's Takes count fully after 30
+ * days). Trust is not in the stored weight; the place stats apply it, and they refresh on this write.
+ */
 export async function refreshWeights(tx: Tx, userIds: string[] | null): Promise<number> {
-  const cfg = weightConfigFrom(await configValue(tx, "takes.weight"), (await configValue<{ min_author_trust?: number }>(tx, "ranking.quality"))?.min_author_trust);
-  const takes = await tx<{ id: string; level: VerificationLevel; weight: number; ageDays: number; trust: number }[]>`
-    select k.id, k.verification_level as level, k.weight, extract(epoch from now() - u.created_at) / 86400 as age_days, u.trust_score as trust
+  const cfg = weightConfigFrom(await configValue(tx, "takes.weight"));
+  const takes = await tx<{ id: string; level: VerificationLevel; weight: number; ageDays: number }[]>`
+    select k.id, k.verification_level as level, k.weight, extract(epoch from now() - u.created_at) / 86400 as age_days
       from public.takes k join public.users u on u.id = k.author_id
      where k.deleted_at is null and (${userIds}::uuid[] is null or k.author_id = any (${userIds}::uuid[]))`;
   const ids: string[] = [];
   const ws: number[] = [];
   for (const t of takes) {
-    const w = takeWeight({ level: t.level, accountAgeDays: Number(t.ageDays), trustScore: Number(t.trust) }, cfg);
+    const w = takeWeight({ level: t.level, accountAgeDays: Number(t.ageDays) }, cfg);
     if (Math.abs(w - Number(t.weight)) > 0.0005) {
       ids.push(t.id);
       ws.push(w);

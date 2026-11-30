@@ -17,14 +17,23 @@
   results (no position), comment votes, custom-tag uses, moderation notices, per-Take device and
   network hashes, report category and due times, `place_stats` kept by trigger from any write path,
   notices from a trigger on `moderation_actions` (so the admin console's decisions tell authors too).
-- Tests on the module's own database `tonightly_b30` (the shared one untouched): 56 API tests, 44 new
-  pgTAP checks (all 1,901 pass), B09's 104 API tests still pass with the migration. Lint and types clean.
+- Tests on the module's own database `tonightly_b30` (the shared one untouched): 66 API tests, 46 new
+  pgTAP checks (all 1,903 pass), B09's 104 API tests still pass with the migration. Lint and types clean.
+- Review round 1 (Opus): 1 blocker, 11 majors, 13 minors. All fixed except the minors listed under
+  "What is left". Blocker: one decision closed every report on an item and a dismissal could bring a
+  phone number back live. Majors: legal reports decidable by changing the category; reports on deleted
+  items stuck; suspended people could not appeal; overturning an old appeal undid a later removal;
+  the 48-hour reply window reopened by delete and repost; removed Takes deletable (erasing the fraud
+  record); the stored weight let anyone work out a person's trust score; the staff member who judged
+  an appeal visible to the author; console decisions' appeals not reaching their report; the booking
+  badge too easy (maybe members, late joiners, future slots, no seat cap); staff seeing friends-only
+  Takes on app routes. Each has a test.
 - Done criteria: a test for every limit and weight; owners and staff cannot review their own venue
   (and competitors within 1 km); fewer than 5 Takes show "New on Tonightly" (API and `place_stats`).
 
 ### Running
 
-- Review round 1 (Opus).
+- Review round 2 (Opus).
 
 ### Requests to other workstreams (one line each)
 
@@ -38,6 +47,12 @@
 6. **B21 (admin console):** its `admin_report_decide` and this module's `staffDecideReport` both decide
    reports. Either works with this migration (notices, stats and trust follow); pick one for the console.
    Venue replies can now be reported (`reports.target_table` allows `venue_replies`).
+9. **B08 (and B21):** a reporter can read `reports.decided_by` (the moderator's user ID) through
+   PostgREST under `reports_read`. The admin console reads that column as staff, so a column revoke
+   would break it; a staff-only view or column for decisions would close it.
+10. **B25 (ranking):** `takes.weight` no longer carries trust (it is level × new-account share).
+   Ranking already drops authors under 0.2; to match the place stats, multiply by
+   `private.b30_trust_share(trust, min_trust)` (or read `place_stats.tonightly_rating`).
 7. **B17 (mobile Takes):** compose against `GET /criteria` and `GET /tags`; upload photos to
    `takes/<user id>/<file>` and strip location data before upload; send `x-device-id`.
 8. **B24 (notifications):** this module queues `notifications` rows of type `moderation_notice`,

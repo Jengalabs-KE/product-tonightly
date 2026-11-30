@@ -62,7 +62,7 @@ export function takeHandler<N extends TakeRouteName>(_name: N, fn: TakeHandler<N
   return fn;
 }
 
-async function resolveAuth(deps: Deps, c: Context): Promise<AuthInfo | null> {
+async function resolveAuth(deps: Deps, c: Context, allowSuspended: boolean): Promise<AuthInfo | null> {
   const h = c.req.header("authorization");
   if (!h) return null;
   const m = /^Bearer\s+(\S+)$/i.exec(h);
@@ -74,7 +74,8 @@ async function resolveAuth(deps: Deps, c: Context): Promise<AuthInfo | null> {
      where s.id = ${claims.sid} and s.user_id = ${claims.sub} and s.revoked_at is null
        and s.expires_at > now() and u.deleted_at is null`);
   if (!row) throw new ApiError(401, "session_ended", "You were signed out. Sign in again.");
-  if (row.status === "suspended") throw forbidden("This account is suspended.");
+  if (row.status === "suspended" && !allowSuspended)
+    throw forbidden("This account is suspended. You can still read why, and appeal once, from your notices.");
   return { userId: claims.sub, sessionId: claims.sid, kind: row.kind };
 }
 
@@ -98,7 +99,7 @@ export function mountTakeRoutes(app: Hono, deps: Deps, handlers: TakeHandlers): 
     const def = takeRoutes[name] as TakeRoutes[TakeRouteName];
     const fn = handlers[name] as TakeHandler<TakeRouteName>;
     app.on(def.method, def.path, async (c) => {
-      const auth = await resolveAuth(deps, c);
+      const auth = await resolveAuth(deps, c, "allowSuspended" in def && def.allowSuspended === true);
       const ip = callerIp(c, deps.config.trustProxy);
       const deviceId = c.req.header("x-device-id")?.slice(0, 128) ?? null;
 

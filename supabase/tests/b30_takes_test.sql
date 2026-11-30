@@ -62,6 +62,10 @@ select is((select count(*)::int from public.notifications where user_id = pg_tem
 select ok((select bool_and(notice_sent) from public.moderation_actions where target_id = pg_temp.id('take_live')), 'the action is marked as told');
 select is(pg_temp.rows('alice', 'select 1 from public.moderation_notices'), 1::bigint, 'the author reads their notice');
 select is(pg_temp.rows('carol', 'select 1 from public.moderation_notices'), 0::bigint, 'nobody else does');
+select is(pg_temp.try('alice', 'select appeal_decided_by from public.moderation_notices'), '42501',
+          'the author never sees which staff member judged an appeal');
+select ok(not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'takes'
+                       and column_name in ('trust', 'trust_score')), 'a public Take holds no trust score');
 update public.moderation_notices set appeal_state = 'requested', appealed_at = now() where user_id = pg_temp.uid('alice');
 insert into public.moderation_actions (target_table, target_id, action, reason, staff_id)
 values ('takes', pg_temp.id('take_live'), 'appeal_upheld', 'test', pg_temp.uid('fran'));

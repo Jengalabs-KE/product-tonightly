@@ -144,8 +144,8 @@ export async function confirmedBooking(env: TestEnv, placeId: string, userId: st
   const state = opts.state ?? "confirmed";
   const [b] = await env.admin.sql<{ id: string }[]>`
     insert into public.bookings (place_id, requested_by, attempt, route, state, requested_slot, confirmed_slot, party_size, code, confirmed_by)
-    values (${placeId}, ${userId}, 1, 'whatsapp', ${state}, now() - make_interval(hours => ${opts.hoursAgo ?? 20}),
-            now() - make_interval(hours => ${opts.hoursAgo ?? 20}), 4, ${code},
+    values (${placeId}, ${userId}, 1, 'whatsapp', ${state}, now() - ${opts.hoursAgo ?? 20} * interval '1 hour',
+            now() - ${opts.hoursAgo ?? 20} * interval '1 hour', 4, ${code},
             ${state === "confirmed" || state === "completed" ? (opts.confirmedBy ?? "venue") : null})
     returning id`;
   return b!.id;

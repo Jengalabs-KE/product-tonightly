@@ -181,7 +181,8 @@ export const LocationCheckBody = z.strictObject({
 });
 export const LocationCheckResponse = z.object({
   check: z.object({
-    id: Uuid,
+    /** Only a passed check is kept; a failed one has no ID. */
+    id: Uuid.nullable(),
     placeId: Uuid,
     passed: z.boolean(),
     why: z.enum(["too_far", "inaccurate", "closed"]).nullable(),
@@ -294,6 +295,8 @@ export const QueueItem = z.object({
   openReports: z.number().int().positive(),
   /** Legal notices are the founder's. */
   canDecide: z.boolean(),
+  /** Harm reports need a first look within the hour; this one is past it. */
+  firstLookMissed: z.boolean(),
   target: TargetSnapshot.nullable(),
 });
 export const QueueQuery = z.strictObject({
@@ -336,7 +339,11 @@ export const TagDecisionResponse = z.object({ id: Uuid, status: z.enum(["shared"
 /** Rate-limit classes this module adds. B09 adds them to `LimitClass` and `CLASS_LIMITS` on merge. */
 export type TakeLimitClass = "take_write" | "react" | "comment" | "report" | "location_check";
 
-export type TakeRouteDef = Omit<RouteDef, "limit"> & { limit: RouteDef["limit"] | TakeLimitClass };
+/**
+ * `allowSuspended`: a suspended account may still call the route (to read and appeal its notices).
+ * B09's binder has no such flag yet; it comes with the move into packages/contracts.
+ */
+export type TakeRouteDef = Omit<RouteDef, "limit"> & { limit: RouteDef["limit"] | TakeLimitClass; allowSuspended?: boolean };
 const r = <const T extends TakeRouteDef>(def: T): T => def;
 
 const TakeParams = z.strictObject({ takeId: Uuid });
@@ -402,9 +409,9 @@ export const takeRoutes = {
   // Reports, notices, appeals --------------------------------------------------------------------------
   createReport: r({ method: "POST", path: "/reports", access: "user", limit: "report", body: CreateReportBody,
     response: ReportResponse, status: 201, summary: "Report a Take, comment, venue reply or person." }),
-  listMyNotices: r({ method: "GET", path: "/me/moderation-notices", access: "user", limit: "read",
+  listMyNotices: r({ method: "GET", path: "/me/moderation-notices", access: "user", limit: "read", allowSuspended: true,
     response: NoticeList, status: 200, summary: "What we hid or removed of yours, and why." }),
-  appealNotice: r({ method: "POST", path: "/me/moderation-notices/:noticeId/appeal", access: "user", limit: "report",
+  appealNotice: r({ method: "POST", path: "/me/moderation-notices/:noticeId/appeal", access: "user", limit: "report", allowSuspended: true,
     params: z.strictObject({ noticeId: Uuid }), body: AppealBody, response: NoticeResponse, status: 200,
     summary: "Appeal a decision, once." }),
 

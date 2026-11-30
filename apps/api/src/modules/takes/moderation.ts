@@ -149,7 +149,10 @@ export const takeModerationHandlers: TakeHandlers = {
         insert into public.reports (reporter_id, target_table, target_id, reason, category, source, note, due_by, first_look_by)
         values (${user.userId}, ${table}, ${body.targetId}, ${body.reason}, ${category}, ${source}, ${body.note ?? null}, ${dueBy}, ${firstLookBy})
         on conflict (reporter_id, target_table, target_id) where status in ('open', 'reviewing') and reporter_id is not null
-        do nothing
+        -- Reporting again with a more urgent reason moves the report up; a less urgent one changes nothing.
+        do update set reason = excluded.reason, category = excluded.category, due_by = excluded.due_by,
+                      first_look_by = excluded.first_look_by, note = coalesce(excluded.note, public.reports.note)
+          where excluded.due_by < public.reports.due_by
         returning id, status, created_at`;
       const row =
         r ??
@@ -214,7 +217,8 @@ export const takeModerationHandlers: TakeHandlers = {
           createdAt: isoReq(r.createdAt),
           firstLookBy: iso(r.firstLookBy),
           dueBy: isoReq(r.dueBy),
-          overdue: (r.firstLookBy ?? r.dueBy).getTime() < Date.now(),
+          overdue: r.dueBy.getTime() < Date.now(),
+          firstLookMissed: !!r.firstLookBy && r.firstLookBy.getTime() < Date.now(),
           openReports: r.openReports,
           canDecide: !FOUNDER_ONLY.includes(r.category) || roles.includes("founder"),
           target: await snapshot(tx, r.targetTable, r.targetId),
@@ -229,13 +233,16 @@ export const takeModerationHandlers: TakeHandlers = {
     const roles = await rolesOf(deps, user.userId);
     const founder = roles.includes("founder");
     return deps.db.service(user.userId, async (tx) => {
-      const [r] = await tx<{ id: string; targetTable: ModerationTarget; targetId: string; status: string; category: ModerationCategory | null }[]>`
-        select id, target_table, target_id, status, category from public.reports where id = ${params.reportId} for update`;
+      const [r] = await tx<{ id: string; targetTable: ModerationTarget; targetId: string; status: string; reason: string; category: ModerationCategory | null }[]>`
+        select id, target_table, target_id, status, reason, category from public.reports where id = ${params.reportId} for update`;
       if (!r) throw notFound("No such report.");
       if (!(r.targetTable in ACTIONS_FOR)) throw bad("Decide reports on places, events and parties in their own queues.");
       if (r.status !== "open" && r.status !== "reviewing") throw conflict("conflict", `This report is already ${r.status}.`);
-      const category: ModerationCategory = body.category ?? r.category ?? "other";
-      if (FOUNDER_ONLY.includes(category) && !founder) throw forbidden("Legal notices are decided by the founder with the legal adviser.");
+      const stored: ModerationCategory = r.category ?? "other";
+      const category: ModerationCategory = body.category ?? stored;
+      // Founder only: by what the report is, and by what a moderator would turn it into.
+      if ((FOUNDER_ONLY.includes(stored) || FOUNDER_ONLY.includes(category)) && !founder)
+        throw forbidden("Legal notices are decided by the founder with the legal adviser.");
       const action = body.action as ModerationAction;
       if (!ACTIONS_FOR[r.targetTable].includes(action))
         throw bad(`On a ${TYPE_OF[r.targetTable]} the actions are: ${ACTIONS_FOR[r.targetTable].join(", ")}.`);
@@ -246,26 +253,55 @@ export const takeModerationHandlers: TakeHandlers = {
         if (s) throw forbidden("Only the founder can suspend a staff account.");
       }
       const snap = await snapshot(tx, r.targetTable, r.targetId);
-      if (!snap || snap.status === "deleted") throw new ApiError(410, "gone", "The reported item is gone.");
+      if (!snap || snap.status === "deleted") {
+        // Nothing left to act on: the reports can still be closed, so they leave the queue.
+        if (action !== "dismiss") throw new ApiError(410, "gone", "The reported item is gone. Dismiss the report to close it.");
+        const closed = await tx`
+          update public.reports set status = 'dismissed', decided_by = ${user.userId}, decision = 'item_gone'
+           where target_table = ${r.targetTable} and target_id = ${r.targetId} and status in ('open', 'reviewing') returning id`;
+        await tx`select private.log('moderation.decide', 'reports', ${r.id}, ${tx.json({ action: "item_gone", closed: closed.length })})`;
+        return { reportId: r.id, action: body.action, closedReports: closed.length };
+      }
       if (action === "restore" && (snap.status === "live" || snap.status === "active")) throw conflict("conflict", "That is not hidden.");
 
       // The decision first: the notice trigger reads the author from the item as it stands.
       const [ma] = await tx<{ id: string }[]>`
         insert into public.moderation_actions (target_table, target_id, action, reason, staff_id, category)
         values (${r.targetTable}, ${r.targetId}, ${action}, ${body.reason}, ${user.userId}, ${category}) returning id`;
+      // Which open reports this decision settles. Always this one. A hide or removal takes the item
+      // out of sight, so it settles the others too; a dismissal or warning settles only reports of
+      // the same kind, never the automatic phone-number one. Legal notices and safety follow-ups
+      // are never closed by another decision.
+      const outOfSight = action === "hide" || action === "remove" || action === "suspend";
+      const closed = await tx<{ id: string }[]>`
+        update public.reports set status = ${action === "dismiss" ? "dismissed" : "actioned"}, decided_by = ${user.userId},
+               decision = ${action}, moderation_action_id = ${ma!.id}, category = coalesce(category, ${category})
+         where target_table = ${r.targetTable} and target_id = ${r.targetId} and status in ('open', 'reviewing')
+           and (id = ${r.id}
+                or (coalesce(category, 'other') <> 'legal' and reason <> 'safety_report'
+                    and (${outOfSight} or (coalesce(category, 'other') = ${stored} and reason <> 'auto_phone_number'))))
+        returning id`;
+      await tx`update public.moderation_notices set report_id = ${r.id} where moderation_action_id = ${ma!.id} and report_id is null`;
+
       if (r.targetTable === "takes" || r.targetTable === "take_comments") {
         if (action === "hide" || action === "remove") {
           await tx.unsafe(`update public.${r.targetTable} set status = $1 where id = $2`, [action === "hide" ? "hidden_pending" : "removed", r.targetId]);
         } else if (action === "restore") {
           await putBack(tx, r.targetTable, r.targetId);
         } else if (action === "dismiss" && snap.status === "hidden_pending") {
-          // Unfounded: an item that only the system hid comes back. One a moderator hid stays until restored.
+          // Unfounded: an item that only the system hid comes back, unless a moderator hid it, a
+          // harm report is still open, or (for any report but the phone-number one) the text still
+          // holds a phone number.
           const [modHid] = await tx`
             select 1 from public.moderation_actions where target_table = ${r.targetTable} and target_id = ${r.targetId}
                and action in ('hide', 'remove') and id <> ${ma!.id}
                and created_at > coalesce((select max(created_at) from public.moderation_actions where target_table = ${r.targetTable}
                                             and target_id = ${r.targetId} and action in ('restore', 'appeal_overturned')), '-infinity')`;
-          if (!modHid && (await putBack(tx, r.targetTable, r.targetId))) {
+          const [stillOpen] = await tx`
+            select 1 from public.reports where target_table = ${r.targetTable} and target_id = ${r.targetId}
+               and status in ('open', 'reviewing') and (category = 'harm' or reason = 'auto_phone_number')`;
+          const phoneLeft = r.reason !== "auto_phone_number" && snap.flags.includes("phone_number");
+          if (!modHid && !stillOpen && !phoneLeft && (await putBack(tx, r.targetTable, r.targetId))) {
             await tx`update public.moderation_notices set appeal_state = 'closed'
                       where target_table = ${r.targetTable} and target_id = ${r.targetId} and appeal_state in ('none', 'requested')`;
           }
@@ -276,14 +312,9 @@ export const takeModerationHandlers: TakeHandlers = {
         if (action === "suspend") await tx`update public.users set status = 'suspended' where id = ${r.targetId} and status = 'active'`;
         if (action === "restore") await putBack(tx, "users", r.targetId);
       }
-      const closed = await tx`
-        update public.reports set status = ${action === "dismiss" ? "dismissed" : "actioned"}, decided_by = ${user.userId},
-               decision = ${action}, moderation_action_id = ${ma!.id}, category = coalesce(category, ${category})
-         where target_table = ${r.targetTable} and target_id = ${r.targetId} and status in ('open', 'reviewing')
-        returning id`;
       await tx`select private.log('moderation.decide', 'reports', ${r.id},
                  ${tx.json({ action, category, target_table: r.targetTable, target_id: r.targetId, closed: closed.length })})`;
-      // A removal for fraud, or a suspension, changes the author's trust now, not tonight.
+      // A removal for fraud, a warning or a suspension changes the author's trust now, not tonight.
       if (author && (action === "remove" || action === "suspend" || action === "warn")) await refreshTrust(tx, [author]);
       return { reportId: r.id, action: body.action, closedReports: closed.length };
     });
@@ -312,12 +343,26 @@ export const takeModerationHandlers: TakeHandlers = {
       if (n.appealState !== "requested") throw conflict("conflict", "There is no open appeal on this notice.");
       if (n.userId === user.userId) throw forbidden("You can't decide your own appeal.");
       if (FOUNDER_ONLY.includes(n.category) && !founder) throw forbidden("Legal decisions are the founder's.");
+      let decidedAt: Date | null = null;
       if (n.moderationActionId) {
-        const [ma] = await tx<{ staffId: string }[]>`select staff_id from public.moderation_actions where id = ${n.moderationActionId}`;
+        const [ma] = await tx<{ staffId: string; createdAt: Date }[]>`
+          select staff_id, created_at from public.moderation_actions where id = ${n.moderationActionId}`;
         if (ma?.staffId === user.userId && !founder) throw forbidden("Another moderator must judge this appeal.");
+        decidedAt = ma?.createdAt ?? null;
+      }
+      if (body.outcome === "overturned" && n.targetTable === "users" && n.action === "suspend" && !founder) {
+        const [s] = await tx`select 1 from public.staff_roles where user_id = ${n.targetId}`;
+        if (s) throw forbidden("Only the founder can lift a staff account's suspension.");
       }
       if (body.outcome === "overturned") {
-        if (n.action === "hide" || n.action === "remove" || n.action === "suspend") await putBack(tx, n.targetTable, n.targetId);
+        // Put the item back only if nothing was decided against it since: a later removal (for
+        // fraud, say) stands even when an earlier hide is overturned.
+        const [later] = await tx`
+          select 1 from public.moderation_actions
+           where target_table = ${n.targetTable} and target_id = ${n.targetId} and action in ('hide', 'remove', 'suspend')
+             and (${n.moderationActionId}::uuid is null or id <> ${n.moderationActionId}::uuid)
+             and created_at > coalesce(${decidedAt}::timestamptz, ${n.createdAt}::timestamptz)`;
+        if (!later && (n.action === "hide" || n.action === "remove" || n.action === "suspend")) await putBack(tx, n.targetTable, n.targetId);
         if (n.auto) {
           await tx`update public.reports set status = 'dismissed', decision = 'appeal_overturned', decided_by = ${user.userId}
                     where target_table = ${n.targetTable} and target_id = ${n.targetId} and reason = 'auto_phone_number'
@@ -329,16 +374,16 @@ export const takeModerationHandlers: TakeHandlers = {
                   where target_table = ${n.targetTable} and target_id = ${n.targetId} and reason = 'auto_phone_number'
                     and status in ('open', 'reviewing')`;
       }
-      await tx`insert into public.moderation_actions (target_table, target_id, action, reason, staff_id, category)
-               values (${n.targetTable}, ${n.targetId}, ${"appeal_" + body.outcome}, ${body.reason}, ${user.userId}, ${n.category})`;
-      // The trigger may not have matched an automatic notice made outside a decision: settle it here too.
-      await tx`update public.moderation_notices set appeal_state = ${body.outcome}, appeal_decided_at = now(), appeal_decided_by = ${user.userId}
-                where id = ${n.id} and appeal_state = 'requested'`;
+      // The trigger settles exactly this notice (named here), and tells the author.
+      await tx`select set_config('tonightly.appeal_notice', ${n.id}, true)`;
+      await tx`insert into public.moderation_actions (target_table, target_id, action, reason, staff_id, category, appeal_of)
+               values (${n.targetTable}, ${n.targetId}, ${"appeal_" + body.outcome}, ${body.reason}, ${user.userId}, ${n.category},
+                       ${n.moderationActionId}::uuid)`;
+      await tx`select set_config('tonightly.appeal_notice', '', true)`;
       await tx`update public.reports set appeal_state = ${body.outcome}
                 where (moderation_action_id = ${n.moderationActionId}::uuid or id = ${n.reportId}::uuid)`;
       await tx`select private.log('moderation.appeal_decide', 'moderation_notices', ${n.id}, ${tx.json({ outcome: body.outcome })})`;
-      const author = n.userId;
-      if (body.outcome === "overturned") await refreshTrust(tx, [author]);
+      if (body.outcome === "overturned") await refreshTrust(tx, [n.userId]);
       return (await tx.unsafe(`select ${NOTICE_COLS} from public.moderation_notices where id = $1`, [n.id]) as unknown as NoticeRow[])[0]!;
     });
     return { notice: noticeView(n) };

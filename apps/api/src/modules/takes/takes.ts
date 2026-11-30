@@ -53,11 +53,14 @@ async function takeLimits(tx: Tx): Promise<Limits> {
 /**
  * The best proof of a visit the person has for this target (docs/product/06, Verification):
  * v2 a Tonightly booking at the venue that the venue or our desk confirmed (never "confirmed by
- * you", plan/03 8.x) and that was not cancelled, in the last 30 days; v1 a passed location check at
- * the venue in the last 7 days; else v0. The evidence holds the booking ID or the check result only.
+ * you", plan/03 8.x), not cancelled, whose time has passed, in the last 30 days, made by the author
+ * or by the Plan they said "in" to before the booked time, and not already used by as many Takes as
+ * the party had seats; v1 a passed location check at the venue in the last 7 days, while the
+ * location consent still stands; else v0. The evidence holds the booking ID or the check result only.
  */
 async function bestEvidence(tx: Tx, userId: string, target: TargetInfo, planId: string | null): Promise<{ level: VerificationLevel; evidence: Record<string, string> }> {
   if (!target.venueId) return { level: "v0", evidence: {} };
+  const lc = (await configValue<{ valid_days?: number }>(tx, "takes.location_check", target.cityId)) ?? {};
   const window =
     target.kind === "event" && target.startsAt
       ? { from: new Date(target.startsAt.getTime() - 6 * 3_600_000), to: new Date(target.startsAt.getTime() + 12 * 3_600_000) }
@@ -66,27 +69,33 @@ async function bestEvidence(tx: Tx, userId: string, target: TargetInfo, planId: 
     select b.id from public.bookings b
      where b.place_id = ${target.venueId} and b.state in ('confirmed', 'completed') and b.confirmed_by in ('venue', 'human')
        and coalesce(b.confirmed_slot, b.requested_slot) between ${window.from} and ${window.to}
-       and coalesce(b.confirmed_slot, b.requested_slot) <= now() + interval '1 hour'
+       and coalesce(b.confirmed_slot, b.requested_slot) <= now()
        and (b.requested_by = ${userId}
             or exists (select 1 from public.plan_members m where m.plan_id = b.plan_id and m.user_id = ${userId}
-                        and m.join_approved and m.state in ('in', 'maybe')))
+                        and m.join_approved and m.state = 'in' and m.created_at <= coalesce(b.confirmed_slot, b.requested_slot)))
+       and (select count(*) from public.takes o
+             where o.verification_evidence ->> 'booking_id' = b.id::text and o.author_id <> ${userId} and o.deleted_at is null) < b.party_size
      order by (b.plan_id is not distinct from ${planId}::uuid) desc, coalesce(b.confirmed_slot, b.requested_slot) desc
      limit 1`;
   if (b) return { level: "v2", evidence: { booking_id: b.id } };
-  const [c] = await tx<{ checkedAt: Date }[]>`
-    select checked_at from public.take_location_checks
-     where user_id = ${userId} and place_id = ${target.venueId} and passed
-       and checked_at > now() - make_interval(days => ${TAKE_RULES.locationCheckDays})
-     order by checked_at desc limit 1`;
+  const consent = await latestConsent(tx, userId, "location");
+  const [c] = consent?.granted
+    ? await tx<{ checkedAt: Date }[]>`
+        select checked_at from public.take_location_checks
+         where user_id = ${userId} and place_id = ${target.venueId} and passed
+           and checked_at > now() - make_interval(days => ${lc.valid_days ?? TAKE_RULES.locationCheckDays})
+         order by checked_at desc limit 1`
+    : [];
   if (c) return { level: "v1", evidence: { location_check: "pass", checked_on: isoReq(c.checkedAt).slice(0, 10) } };
   return { level: "v0", evidence: {} };
 }
 
+/** Level × new-account share. Trust is applied only when ratings are worked out (never stored on a public Take). */
 async function weightFor(tx: Tx, userId: string, level: VerificationLevel): Promise<number> {
-  const [u] = await tx<{ ageDays: number; trustScore: number }[]>`
-    select extract(epoch from now() - created_at) / 86400 as age_days, trust_score from public.users where id = ${userId}`;
-  const cfg = weightConfigFrom(await configValue(tx, "takes.weight"), (await configValue<{ min_author_trust?: number }>(tx, "ranking.quality"))?.min_author_trust);
-  return takeWeight({ level, accountAgeDays: Number(u?.ageDays ?? 0), trustScore: Number(u?.trustScore ?? 0.5) }, cfg);
+  const [u] = await tx<{ ageDays: number }[]>`
+    select extract(epoch from now() - created_at) / 86400 as age_days from public.users where id = ${userId}`;
+  const cfg = weightConfigFrom(await configValue(tx, "takes.weight"));
+  return takeWeight({ level, accountAgeDays: Number(u?.ageDays ?? 0) }, cfg);
 }
 
 function criteriaFor(target: TargetInfo, criteria: Partial<Record<CriterionKey, number>> | undefined): Record<string, number> {
@@ -131,11 +140,13 @@ async function resolveTags(tx: Tx, userId: string, tags: string[] = [], typed: s
   return { tags: [...shared], custom: [...custom].filter((s) => !shared.has(s)) };
 }
 
-function checkPhotoPaths(userId: string, photos: { path: string }[] = []): void {
+function checkPhotoPaths(userId: string, photos: { path: string; dishTag?: string }[] = []): void {
   const ok = new RegExp(`^${userId}/[A-Za-z0-9][A-Za-z0-9._-]{0,200}\\.(jpe?g|png|webp)$`, "i");
   photos.forEach((p, i) => {
     if (!ok.test(p.path) || p.path.includes(".."))
       throw bad("Check the photos.", [{ path: `body.photos.${i}.path`, message: "Upload photos to your own folder in the takes bucket first (<your id>/<file>.jpg)." }]);
+    if (p.dishTag && (hasPhoneNumber(p.dishTag) || findEmails(p.dishTag).length))
+      throw bad("Check the photos.", [{ path: `body.photos.${i}.dishTag`, message: "A dish name can't hold a phone number or an email address." }]);
   });
 }
 
@@ -325,10 +336,14 @@ export const takeCoreHandlers: TakeHandlers = {
   }),
 
   deleteTake: takeHandler("deleteTake", async ({ deps, user, params }) => {
-    const rows = await deps.db.service(user.userId, (tx) => tx`
-      update public.takes set deleted_at = now() where id = ${params.takeId} and author_id = ${user.userId} and deleted_at is null
-      returning id`);
-    if (rows.length === 0) throw notFound("No such Take.");
+    await deps.db.service(user.userId, async (tx) => {
+      const [k] = await tx<{ status: string }[]>`
+        select status from public.takes where id = ${params.takeId} and author_id = ${user.userId} and deleted_at is null for update`;
+      if (!k) throw notFound("No such Take.");
+      // A Take removed for breaking the rules stays on record (trust, "We removed X reviews"): appeal instead.
+      if (k.status === "removed") throw conflict("conflict", "This Take was removed by our team. You can appeal from your notices.");
+      await tx`update public.takes set deleted_at = now() where id = ${params.takeId}`;
+    });
     return { ok: true as const };
   }),
 
@@ -430,19 +445,21 @@ export const takeCoreHandlers: TakeHandlers = {
     const row = await deps.db.service(user.userId, async (tx) => {
       const target = await loadTarget(tx, { placeId: body.placeId });
       if (!target.live || target.lat === null || target.lng === null) throw notFound("That place isn't listed.");
-      const cfg = (await configValue<{ radius_m?: number; unknown_hours_pass?: boolean }>(tx, "takes.location_check", target.cityId)) ?? {};
+      const cfg = (await configValue<{ radius_m?: number; max_accuracy_m?: number; valid_days?: number; unknown_hours_pass?: boolean }>(tx, "takes.location_check", target.cityId)) ?? {};
       const now = new Date();
       let result = checkLocation(
         { phone: body.location, accuracyM: body.accuracyM, venue: { lat: target.lat, lng: target.lng }, hours: target.hours, at: now, timeZone: target.timeZone },
         cfg.radius_m ?? TAKE_RULES.locationRadiusM,
+        cfg.max_accuracy_m ?? TAKE_RULES.locationMaxAccuracyM,
       );
       if (result.passed && !result.hoursKnown && cfg.unknown_hours_pass === false) result = { passed: false, why: "closed" };
-      // Only the result is stored. The position in the request is not written anywhere.
+      // Only a passed result is stored, and never the position in the request. A failed check is not kept.
+      if (!result.passed) return { id: null, checkedAt: now, result, validDays: 0 };
       const [r] = await tx<{ id: string; checkedAt: Date }[]>`
         insert into public.take_location_checks (user_id, place_id, passed, hours_known)
-        values (${user.userId}, ${body.placeId}, ${result.passed}, ${result.passed ? result.hoursKnown : false})
+        values (${user.userId}, ${body.placeId}, true, ${result.hoursKnown})
         returning id, checked_at`;
-      return { ...r!, result };
+      return { ...r!, result, validDays: cfg.valid_days ?? TAKE_RULES.locationCheckDays };
     });
     return {
       check: {
@@ -451,7 +468,7 @@ export const takeCoreHandlers: TakeHandlers = {
         passed: row.result.passed,
         why: row.result.passed ? null : row.result.why,
         checkedAt: isoReq(row.checkedAt),
-        validUntil: row.result.passed ? iso(new Date(row.checkedAt.getTime() + TAKE_RULES.locationCheckDays * DAY_MS)) : null,
+        validUntil: row.result.passed ? iso(new Date(row.checkedAt.getTime() + row.validDays * DAY_MS)) : null,
       },
     };
   }),

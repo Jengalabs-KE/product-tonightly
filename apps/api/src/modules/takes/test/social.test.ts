@@ -50,6 +50,7 @@ describe("reactions", () => {
     const { take } = await takeBy("Call 0722 111 222 for a table");
     const fan = await env.person();
     await expectError(fan.api.call("reactToTake", { params: { takeId: take.id, kind: "helpful" } }), 404);
+    await expectError(fan.api.call("unreactToTake", { params: { takeId: take.id, kind: "helpful" } }), 404);
   });
 });
 
@@ -132,13 +133,19 @@ describe("venue replies", () => {
     expect((await env.anon.call("getTake", { params: { takeId: take.id } })).take.reply?.body).toMatch(/added staff/);
     const [n] = await env.admin.sql`select 1 from public.notifications where user_id = ${author.userId} and type = 'take_reply'`;
     expect(n).toBeTruthy();
-    await env.admin.sql`update public.venue_replies set edited_until = now() - interval '1 minute' where id = ${r.reply.id}`;
+    // Deleting and posting again keeps the first reply's window.
+    await owner.api.call("deleteVenueReply", { params: { takeId: take.id } });
+    const re = await owner.api.call("putVenueReply", { params: { takeId: take.id }, body: { body: "Sorry again." } });
+    expect(re.reply.editableUntil).toBe(r.reply.editableUntil);
+    await env.admin.sql`update public.venue_replies set edited_until = now() - interval '1 minute' where id = ${re.reply.id}`;
+    await env.admin.sql`update public.takes set venue_reply_until = now() - interval '1 minute' where id = ${take.id}`;
     await expectError(owner.api.call("putVenueReply", { params: { takeId: take.id }, body: { body: "Edited late" } }), 409);
     // The reviewer may still update the Take after a reply; the update is dated.
     const upd = await author.api.call("updateTake", { params: { takeId: take.id }, body: { overall: 3 } });
     expect(upd.take.editedAt).not.toBeNull();
     await owner.api.call("deleteVenueReply", { params: { takeId: take.id } });
     expect((await env.anon.call("getTake", { params: { takeId: take.id } })).take.reply).toBeNull();
+    await expectError(owner.api.call("putVenueReply", { params: { takeId: take.id }, body: { body: "Posting after the window" } }), 409);
   });
 
   it("refuses non-staff, unclaimed venues, phone numbers and offers for a changed review", async () => {

@@ -284,3 +284,127 @@ describe("custom tags", () => {
     expect(t2.tags).toEqual(["rooftop"]);
   });
 });
+
+describe("round 1 review: decisions settle only what they decide", () => {
+  it("a dismissal closes only reports of its kind and never brings back a phone number", async () => {
+    const { author, take } = await takeBy();
+    const a = await env.person();
+    const b = await env.person();
+    const spam = (await a.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "spam" } })).report;
+    await b.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "legal" } });
+    await author.api.call("updateTake", { params: { takeId: take.id }, body: { text: "Call me on 0712 345 678" } });
+    const d = await mo.api.call("staffDecideReport", { params: { reportId: spam.id }, body: { action: "dismiss", reason: "Not spam" } });
+    expect(d.closedReports).toBe(1);
+    const open = await env.admin.sql<{ reason: string }[]>`
+      select reason from public.reports where target_id = ${take.id} and status in ('open', 'reviewing') order by reason`;
+    expect(open.map((o) => o.reason)).toEqual(["auto_phone_number", "legal"]);
+    await expectError(env.anon.call("getTake", { params: { takeId: take.id } }), 404);
+  });
+
+  it("a removal settles every report except legal and safety ones", async () => {
+    const author = await env.person();
+    const { take } = await author.api.call("createTake", quick(await env.place(), 1, { text: "Felt unsafe.", isSafetyReport: true }));
+    const a = await env.person();
+    const b = await env.person();
+    const fake = (await a.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "fake" } })).report;
+    await b.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "spam" } });
+    const d = await mo.api.call("staffDecideReport", { params: { reportId: fake.id }, body: { action: "remove", reason: "Fake" } });
+    expect(d.closedReports).toBe(2);
+    const open = await env.admin.sql<{ reason: string }[]>`select reason from public.reports where target_id = ${take.id} and status = 'open'`;
+    expect(open.map((o) => o.reason)).toEqual(["safety_report"]);
+  });
+
+  it("a moderator cannot turn a legal report into something they may decide", async () => {
+    const { take } = await takeBy();
+    const r = await env.person();
+    const rep = (await r.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "legal" } })).report;
+    await expectError(mo.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "remove", reason: "spam really", category: "spam" } }), 403);
+    // Nor turn another report into a legal one.
+    const rep2 = (await r.api.call("createReport", { body: { targetType: "user", targetId: (await env.person()).userId, reason: "spam" } })).report;
+    await expectError(mo.api.call("staffDecideReport", { params: { reportId: rep2.id }, body: { action: "warn", reason: "legal", category: "legal" } }), 403);
+  });
+
+  it("closes reports on an item that is gone, by dismissing them", async () => {
+    const { author, take } = await takeBy();
+    const r = await env.person();
+    const rep = (await r.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "threat" } })).report;
+    await author.api.call("deleteTake", { params: { takeId: take.id } });
+    await expectError(mo.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "remove", reason: "gone" } }), 410);
+    expect((await mo.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "dismiss", reason: "Author deleted it" } })).closedReports).toBe(1);
+    expect(await queueItem(take.id)).toHaveLength(0);
+  });
+
+  it("keeps a removed Take on record: the author cannot delete it", async () => {
+    const { author, take } = await takeBy();
+    const r = await env.person();
+    const rep = (await r.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "fake" } })).report;
+    await mo.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "remove", reason: "Paid review", category: "fraud" } });
+    await expectError(author.api.call("deleteTake", { params: { takeId: take.id } }), 409);
+  });
+
+  it("a suspended person can still read why and appeal once", async () => {
+    const bad = await env.person();
+    const r = await env.person();
+    const rep = (await r.api.call("createReport", { body: { targetType: "user", targetId: bad.userId, reason: "threat" } })).report;
+    await mo.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "suspend", reason: "Threats" } });
+    const n = (await bad.api.call("listMyNotices")).notices[0]!;
+    expect(n).toMatchObject({ targetType: "user", action: "suspend" });
+    await bad.api.call("appealNotice", { params: { noticeId: n.id }, body: { text: "It was a joke between friends" } });
+    await expectError(bad.api.call("listMyTakes"), 403);
+    // Lifting a staff account's suspension is the founder's call; this one is not staff.
+    await mo2.api.call("staffDecideAppeal", { params: { noticeId: n.id }, body: { outcome: "overturned", reason: "Context checked" } });
+    expect((await bad.api.call("listMyTakes")).takes).toEqual([]);
+  });
+
+  it("overturning an older appeal does not undo a later removal", async () => {
+    const { author, take } = await takeBy();
+    const r = await env.person();
+    const rep = (await r.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "off_topic" } })).report;
+    await mo.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "hide", reason: "Off topic" } });
+    const hideNotice = (await author.api.call("listMyNotices")).notices[0]!;
+    await author.api.call("appealNotice", { params: { noticeId: hideNotice.id }, body: { text: "It is on topic" } });
+    // A pattern flag on the hidden Take, then a removal for fraud.
+    const [rep2] = await env.admin.sql<{ id: string }[]>`
+      insert into public.reports (target_table, target_id, reason, category, source, due_by)
+      values ('takes', ${take.id}, 'pattern', 'fraud', 'pattern', now() + interval '72 hours') returning id`;
+    await mo.api.call("staffDecideReport", { params: { reportId: rep2!.id }, body: { action: "remove", reason: "Fake", category: "fraud" } });
+    const out = await mo2.api.call("staffDecideAppeal", { params: { noticeId: hideNotice.id }, body: { outcome: "overturned", reason: "Was on topic" } });
+    expect(out.notice.appeal.state).toBe("overturned");
+    expect((await author.api.call("listMyTakes")).takes.find((t) => t.id === take.id)?.status).toBe("removed");
+    const fraud = (await author.api.call("listMyNotices")).notices.find((n) => n.category === "fraud")!;
+    expect(fraud.appeal.state).toBe("none");
+  });
+
+  it("an appeal on a decision made in the admin console reaches its report", async () => {
+    const { author, take } = await takeBy();
+    const r = await env.person();
+    const rep = (await r.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "spam" } })).report;
+    // What B21's admin_report_decide does: close the report, then record the action.
+    await env.admin.sql`update public.reports set status = 'actioned', decided_by = ${mo.userId}, decision = 'hide' where id = ${rep.id}`;
+    await env.admin.sql`update public.takes set status = 'hidden_pending' where id = ${take.id}`;
+    await env.admin.sql`insert into public.moderation_actions (target_table, target_id, action, reason, staff_id)
+                        values ('takes', ${take.id}, 'hide', 'console', ${mo.userId})`;
+    const n = (await author.api.call("listMyNotices")).notices[0]!;
+    await author.api.call("appealNotice", { params: { noticeId: n.id }, body: { text: "Not spam" } });
+    const [row] = await env.admin.sql<{ a: string }[]>`select appeal_state as a from public.reports where id = ${rep.id}`;
+    expect(row!.a).toBe("requested");
+  });
+
+  it("a report again with a more urgent reason moves up; never shows who decided to the author", async () => {
+    const { author, take } = await takeBy();
+    const r = await env.person();
+    const a = (await r.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "spam" } })).report;
+    const b = (await r.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "threat" } })).report;
+    expect(b.id).toBe(a.id);
+    const item = (await queueItem(take.id))[0]!;
+    expect(item).toMatchObject({ reason: "threat", category: "harm", firstLookMissed: false, overdue: false });
+    await mo.api.call("staffDecideReport", { params: { reportId: a.id }, body: { action: "hide", reason: "Threat" } });
+    const n = (await author.api.call("listMyNotices")).notices[0]!;
+    await author.api.call("appealNotice", { params: { noticeId: n.id }, body: { text: "No threat" } });
+    await mo2.api.call("staffDecideAppeal", { params: { noticeId: n.id }, body: { outcome: "upheld", reason: "Is a threat" } });
+    const [p] = await env.admin.sql<{ ok: boolean }[]>`
+      select has_column_privilege('authenticated', 'public.moderation_notices', 'appeal_decided_by', 'SELECT') as ok`;
+    expect(p!.ok).toBe(false);
+    expect((await author.api.call("listMyNotices")).notices[0]!.appeal.state).toBe("upheld");
+  });
+});

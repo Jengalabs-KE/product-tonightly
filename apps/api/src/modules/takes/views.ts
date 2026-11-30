@@ -36,8 +36,9 @@ export type TakeFilter =
 
 /**
  * Reads Takes as the caller (signed out: as a visitor), so `takes_read` decides what is visible:
- * live Takes the author's privacy setting allows, plus the caller's own in any state. Staff
- * reading a public list see the same as everyone else: hidden Takes are only on the queue.
+ * live Takes the author's privacy setting allows, plus the caller's own in any state. The same
+ * rule is repeated in the query, because `takes_read` lets staff see every row: on these routes a
+ * moderator sees what everyone sees (hidden Takes are only on the queue).
  */
 export async function listTakes(
   deps: Deps,
@@ -55,8 +56,9 @@ export async function listTakes(
     if ("mine" in filter) {
       where.push(`k.author_id = ${arg(viewer)}::uuid`);
     } else {
+      // Staff see what everyone sees here: privacy settings and blocks apply to them too.
       const v = arg(viewer);
-      where.push(`(k.status = 'live' or (${v}::uuid is not null and k.author_id = ${v}::uuid))`);
+      where.push(`((k.status = 'live' and private.audience_allows(k.author_id, 'takes')) or (${v}::uuid is not null and k.author_id = ${v}::uuid))`);
       if ("placeId" in filter) where.push(`k.place_id = ${arg(filter.placeId)}`);
       if ("eventId" in filter) where.push(`k.event_id = ${arg(filter.eventId)}`);
       if ("authorId" in filter) where.push(`k.author_id = ${arg(filter.authorId)}`);
@@ -82,7 +84,7 @@ export async function listTakes(
 export async function readTake(deps: Deps, viewer: string | null, takeId: string): Promise<Take | null> {
   const rows = await deps.db.asCaller(viewer, (tx) =>
     tx.unsafe(`select ${COLS} from public.takes k where k.id = $1 and k.deleted_at is null
-                and (k.status = 'live' or ($2::uuid is not null and k.author_id = $2::uuid))`, [takeId, viewer]) as unknown as Promise<TakeRow[]>,
+                and ((k.status = 'live' and private.audience_allows(k.author_id, 'takes')) or ($2::uuid is not null and k.author_id = $2::uuid))`, [takeId, viewer]) as unknown as Promise<TakeRow[]>,
   );
   if (!rows[0]) return null;
   return (await decorate(deps, viewer, rows))[0]!;
@@ -92,7 +94,8 @@ export async function readTake(deps: Deps, viewer: string | null, takeId: string
 export async function visibleTake(deps: Deps, viewer: string | null, takeId: string, liveOnly = false) {
   const [r] = await deps.db.asCaller(viewer, (tx) => tx<{ id: string; authorId: string | null; status: string; placeId: string | null; commentsOff: boolean }[]>`
     select k.id, k.author_id, k.status, k.place_id, k.comments_off from public.takes k
-     where k.id = ${takeId} and k.deleted_at is null and (k.status = 'live' or (${viewer}::uuid is not null and k.author_id = ${viewer}::uuid))`);
+     where k.id = ${takeId} and k.deleted_at is null
+       and ((k.status = 'live' and private.audience_allows(k.author_id, 'takes')) or (${viewer}::uuid is not null and k.author_id = ${viewer}::uuid))`);
   if (!r || (liveOnly && r.status !== "live")) return null;
   return r;
 }

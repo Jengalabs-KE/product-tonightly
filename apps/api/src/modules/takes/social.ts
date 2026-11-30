@@ -95,6 +95,7 @@ export const takeSocialHandlers: TakeHandlers = {
   }),
 
   unreactToTake: takeHandler("unreactToTake", async ({ deps, user, params }) => {
+    if (!(await visibleTake(deps, user.userId, params.takeId))) throw notFound("No such Take.");
     await deps.db.service(user.userId, (tx) => tx`
       delete from public.take_reactions where take_id = ${params.takeId} and user_id = ${user.userId} and kind = ${params.kind}`);
     return reactionSummary(deps, user.userId, params.takeId);
@@ -178,8 +179,13 @@ export const takeSocialHandlers: TakeHandlers = {
     const reply = await deps.db.service(user.userId, async (tx) => {
       if (!(await venueReplier(tx, user.userId, placeId))) throw forbidden("Only the claimed venue's owner or manager can reply.");
       const hoursCfg = (await configValue<{ reply_edit_hours?: number }>(tx, "takes.limits"))?.reply_edit_hours ?? TAKE_RULES.replyEditHours;
+      // The window is fixed by the venue's first reply on this Take; deleting and posting again keeps it.
+      const [win] = await tx<{ until: Date | null }[]>`
+        select venue_reply_until as until from public.takes where id = ${params.takeId} for update`;
       const [old] = await tx<{ id: string; editedUntil: Date | null }[]>`
         select id, edited_until from public.venue_replies where take_id = ${params.takeId} for update`;
+      if (!old && win?.until && win.until.getTime() < Date.now())
+        throw conflict("conflict", `A reply can be posted or edited for ${hoursCfg} hours after the venue first replies.`);
       if (old) {
         if (!old.editedUntil || old.editedUntil.getTime() < Date.now())
           throw conflict("conflict", `A reply can be edited for ${hoursCfg} hours after it is posted.`);
@@ -190,8 +196,9 @@ export const takeSocialHandlers: TakeHandlers = {
       }
       const [r] = await tx<{ id: string; takeId: string; placeId: string; body: string; createdAt: Date; updatedAt: Date; editedUntil: Date | null }[]>`
         insert into public.venue_replies (take_id, place_id, staff_user_id, body, edited_until)
-        values (${params.takeId}, ${placeId}, ${user.userId}, ${body.body}, now() + make_interval(hours => ${hoursCfg}))
+        values (${params.takeId}, ${placeId}, ${user.userId}, ${body.body}, coalesce(${win?.until ?? null}::timestamptz, now() + make_interval(hours => ${hoursCfg})))
         returning id, take_id, place_id, body, created_at, updated_at, edited_until`;
+      if (!win?.until) await tx`update public.takes set venue_reply_until = ${r!.editedUntil} where id = ${params.takeId}`;
       await notify(tx, take.authorId, "take_reply", { take_id: params.takeId });
       return r!;
     });

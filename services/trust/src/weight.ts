@@ -48,18 +48,25 @@ export function weightConfigFrom(raw: unknown, minTrust?: number): WeightConfig 
 export interface WeightInput {
   level: VerificationLevel;
   accountAgeDays: number;
-  trustScore: number;
 }
 
 /**
- * The weight stored on the Take. 0 means "shows, but does not count".
- * Level × new-account share × trust share, where the trust share runs from 0.7 (at the minimum
- * trust) to 1.5 (at full trust), and 1.0 at the 0.5 default.
+ * The weight stored on the Take: level × new-account share. It holds nothing about the author's
+ * trust, because Takes are public and the trust score is internal ("never shown"). Trust is
+ * applied when ratings are worked out, as `trustShare` (database: private.b30_trust_share).
  */
 export function takeWeight(input: WeightInput, cfg: WeightConfig = DEFAULT_WEIGHT_CONFIG): number {
-  if (!(input.trustScore >= cfg.minTrust)) return 0;
   const base = { v0: cfg.unverified, v1: cfg.location, v2: cfg.booking, v3: cfg.receipt }[input.level];
   const age = input.accountAgeDays < cfg.newAccountDays ? cfg.newAccountFactor : 1;
-  const trust = 0.5 + Math.min(1, Math.max(0, input.trustScore));
-  return Math.round(base * age * trust * 1000) / 1000;
+  return Math.round(base * age * 1000) / 1000;
+}
+
+/**
+ * How much of a Take's weight counts, by its author's trust: all of it at 0.5 (the default) or
+ * more, less below, none under the trust line (the same line ranking uses). Never above 1, so a
+ * booked Take counts at most 3×. Low-trust Takes still show.
+ */
+export function trustShare(trustScore: number, minTrust: number = DEFAULT_WEIGHT_CONFIG.minTrust): number {
+  if (!(trustScore >= minTrust)) return 0;
+  return trustScore >= 0.5 ? 1 : trustScore / 0.5;
 }

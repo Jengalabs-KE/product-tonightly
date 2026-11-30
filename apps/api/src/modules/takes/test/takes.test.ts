@@ -179,20 +179,42 @@ describe("verification and weights", () => {
       insert into public.plans (organiser_id, occasion, plan_date, proposed_window)
       values (${organiser.userId}, 'dinner', current_date - 1, tstzrange(now() - interval '26 hours', now() - interval '22 hours'))
       returning id`;
-    await env.admin.sql`insert into public.plan_members (plan_id, user_id, state) values (${plan!.id}, ${friend.userId}, 'in')`;
+    const maybe = await env.person();
+    const late = await env.person();
+    await env.admin.sql`insert into public.plan_members (plan_id, user_id, state, created_at) values
+      (${plan!.id}, ${friend.userId}, 'in', now() - interval '30 hours'),
+      (${plan!.id}, ${maybe.userId}, 'maybe', now() - interval '30 hours'),
+      (${plan!.id}, ${late.userId}, 'in', now())`;
     const b = await confirmedBooking(env, place, organiser.userId);
-    await env.admin.sql`update public.bookings set plan_id = ${plan!.id} where id = ${b}`;
+    await env.admin.sql`update public.bookings set plan_id = ${plan!.id}, party_size = 2 where id = ${b}`;
     const { take } = await friend.api.call("createTake", quick(place, 4, { planId: plan!.id }));
     expect(take.verification.level).toBe("v2");
+    // "Maybe" is not "went"; joining after the booked time is not going either.
+    expect((await maybe.api.call("createTake", quick(place, 4))).take.verification.level).toBe("v0");
+    expect((await late.api.call("createTake", quick(place, 4))).take.verification.level).toBe("v0");
+    // Two seats: the organiser's Take is the second and last one the booking backs.
+    expect((await organiser.api.call("createTake", quick(place, 4))).take.verification.level).toBe("v2");
+    const third = await env.person();
+    await env.admin.sql`insert into public.plan_members (plan_id, user_id, state, created_at) values (${plan!.id}, ${third.userId}, 'in', now() - interval '30 hours')`;
+    expect((await third.api.call("createTake", quick(place, 4))).take.verification.level).toBe("v0");
   });
 
-  it("weighs a new account little for 30 days and a low-trust author not at all", async () => {
+  it("gives no booking badge before the booked time", async () => {
+    const me = await env.person();
+    const p = await env.place();
+    await confirmedBooking(env, p, me.userId, { hoursAgo: -0.5 });
+    expect((await me.api.call("createTake", quick(p))).take.verification.level).toBe("v0");
+  });
+
+  it("weighs a new account little for 30 days; the stored weight never shows the author's trust", async () => {
     const fresh = await env.person({ ageDays: 3 });
     const t = (await fresh.api.call("createTake", quick(await env.place()))).take;
     expect(await weightOf(env, t.id)).toBe(0.25);
     const shady = await env.person({ trust: 0.1 });
     const s = (await shady.api.call("createTake", quick(await env.place()))).take;
-    expect(await weightOf(env, s.id)).toBe(0);
+    const trusted = await env.person({ trust: 0.95 });
+    const u = (await trusted.api.call("createTake", quick(await env.place()))).take;
+    expect([await weightOf(env, s.id), await weightOf(env, u.id)]).toEqual([1, 1]);
     // It still shows: no hidden section for low-trust Takes.
     expect((await env.anon.call("getTake", { params: { takeId: s.id } })).take.status).toBe("live");
   });
@@ -218,8 +240,14 @@ describe("location checks", () => {
     expect(far.check).toMatchObject({ passed: false, why: "too_far", validUntil: null });
     const vague = await me.api.call("createLocationCheck", { body: { placeId: place, location: { lat: -1.25, lng: 36.8 }, accuracyM: 900 } });
     expect(vague.check.why).toBe("inaccurate");
+    expect(far.check.id).toBeNull();
     const near = await me.api.call("createLocationCheck", { body: { placeId: place, location: { lat: -1.2502, lng: 36.8001 }, accuracyM: 10 } });
     expect(near.check.passed).toBe(true);
+    // Failed checks are not kept.
+    expect(await env.admin.sql`select passed from public.take_location_checks where user_id = ${me.userId}`).toEqual([{ passed: true }]);
+    // Withdrawing the consent stops a passed check from counting.
+    await env.admin.sql`insert into public.consents (user_id, type, granted, wording_version, surface) values (${me.userId}, 'location', false, 'v1', 'test')`;
+    expect((await me.api.call("createTake", quick(place))).take.verification.level).toBe("v0");
     const cols = await env.admin.sql<{ c: string }[]>`
       select column_name as c from information_schema.columns where table_schema = 'public' and table_name = 'take_location_checks'`;
     expect(cols.map((c) => c.c).sort()).toEqual(["checked_at", "created_at", "hours_known", "id", "passed", "place_id", "updated_at", "user_id"]);
@@ -268,7 +296,7 @@ describe("ratings", () => {
     await expectError(env.anon.call("listPlaceTakes", { params: { placeId: place }, query: { view: "network" } }), 401);
   });
 
-  it("leaves authors under the trust line out of the number", async () => {
+  it("leaves authors under the trust line out of the number, and counts low trust for less", async () => {
     const place = await env.place();
     const ok = await Promise.all([1, 2, 3, 4, 5].map(() => env.person()));
     for (const p of ok) await p.api.call("createTake", quick(place, 4));
@@ -277,6 +305,11 @@ describe("ratings", () => {
     const r = await env.anon.call("getPlaceRatings", { params: { placeId: place } });
     expect(r.tonightly.rating).toBe(4);
     expect(r.tonightly.count).toBe(6);
+    // Trust 0.25 counts half: (5 x 4 + 0.5 x 1) / 5.5 = 3.73
+    const low = await env.person({ trust: 0.25 });
+    await low.api.call("createTake", quick(place, 1));
+    const r2 = await env.anon.call("getPlaceRatings", { params: { placeId: place } });
+    expect(r2.tonightly.rating).toBe(3.7);
   });
 
   it("lists tags from Takes on the place page and drops them when the Takes go", async () => {
@@ -309,6 +342,10 @@ describe("privacy and visibility", () => {
     await expectError(viewer.api.call("getTake", { params: { takeId: take.id } }), 404);
     // The author always sees their own.
     expect((await author.api.call("listMyTakes")).takes.map((t) => t.id)).toContain(take.id);
+    // Staff on the app routes see what everyone sees: privacy settings and blocks hold for them.
+    const mod = await env.staff("moderator");
+    await expectError(mod.api.call("getTake", { params: { takeId: take.id } }), 404);
+    expect((await mod.api.call("listPlaceTakes", { params: { placeId: place } })).takes).toHaveLength(0);
   });
 
   it("shows a former user's Take without a name", async () => {

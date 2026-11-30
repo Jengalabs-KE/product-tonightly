@@ -7,7 +7,9 @@
 alter table public.takes
   add column comments_off  boolean not null default false,
   add column custom_tags   text[] not null default '{}',     -- typed tags not yet on the shared list
-  add column edited_at     timestamptz;                      -- "the update is dated"
+  add column edited_at     timestamptz,                      -- "the update is dated"
+  -- The venue's reply window, fixed by its first reply: deleting and posting again does not reopen it.
+  add column venue_reply_until timestamptz;
 alter table public.takes
   add constraint takes_tags_max check (cardinality(tags) <= 15),
   add constraint takes_custom_tags_max check (cardinality(custom_tags) <= 5),
@@ -27,7 +29,7 @@ create table public.take_signals (
 create index take_signals_device_idx on public.take_signals (device_hash) where device_hash is not null;
 create index take_signals_network_idx on public.take_signals (network_hash) where network_hash is not null;
 
--- 3. Location checks: only the result, never the position (kept 30 days) ---------------------------
+-- 3. Location checks: only a passed result, never the position (kept 7 days, as long as it counts) ----
 create table public.take_location_checks (
   id           uuid primary key default gen_random_uuid(),
   user_id      uuid not null references public.users (id) on delete cascade,
@@ -66,7 +68,9 @@ alter table public.reports drop constraint reports_target_table_check;
 alter table public.reports add constraint reports_target_table_check
   check (target_table in ('takes', 'take_comments', 'venue_replies', 'users', 'party_details', 'events', 'places'));
 alter table public.moderation_actions
-  add column category text check (category in ('harm', 'fraud', 'spam', 'dispute', 'safety', 'legal', 'other'));
+  add column category text check (category in ('harm', 'fraud', 'spam', 'dispute', 'safety', 'legal', 'other')),
+  -- An appeal decision names the decision it judges, so it settles that notice and no other.
+  add column appeal_of uuid references public.moderation_actions (id) on delete set null;
 alter table public.reports
   add column category              text check (category in ('harm', 'fraud', 'spam', 'dispute', 'safety', 'legal', 'other')),
   add column source                text not null default 'user' check (source in ('user', 'auto', 'pattern', 'venue')),
@@ -121,7 +125,7 @@ alter table public.place_stats
 
 -- 9. Settings (live values; the API falls back to the same numbers) --------------------------------
 insert into public.app_config (scope, key, value, is_public, note) values
-  ('global', 'takes.limits', '{"per_day":5,"per_target_days":30,"max_photos":6,"reply_edit_hours":48}', true,
+  ('global', 'takes.limits', '{"per_day":5,"per_target_days":30,"reply_edit_hours":48}', true,
    'B30. docs/product/06 rate limits: 5 Takes a day, 1 per venue per 30 days (edits allowed).'),
   ('global', 'takes.location_check', '{"radius_m":150,"max_accuracy_m":100,"valid_days":7,"unknown_hours_pass":true}', false,
    'B30. V1 Location: the phone was at the venue during opening hours in the last 7 days. Only the result is stored.'),
@@ -130,14 +134,24 @@ insert into public.app_config (scope, key, value, is_public, note) values
 on conflict (scope, key) do nothing;
 
 -- 10. The place stats from Takes ----------------------------------------------------------------------
--- The Tonightly rating is the weighted mean of live Takes whose author is above the trust line
--- (same line as ranking.quality.min_author_trust). Under `ratings.min_takes_for_number` live Takes
--- it is stored as null: the place shows "New on Tonightly" (docs/product/06, Display rules).
+-- The Tonightly rating is the weighted mean of live Takes. Each Take counts its stored weight
+-- (verification level x new-account share) times its author's trust share: full at trust 0.5 or
+-- more, less below, nothing under the trust line (ranking.quality.min_author_trust, as B25). The
+-- trust share is applied here, never stored on the public Take, so a Take never reveals its
+-- author's internal trust score. Under `ratings.min_takes_for_number` live Takes the rating is
+-- null: the place shows "New on Tonightly" (docs/product/06, Display rules).
+create or replace function private.b30_trust_share(trust real, min_trust real) returns numeric
+language sql immutable set search_path = '' as $$
+  select case when coalesce(trust, 0.5) >= 0.5 then 1::numeric
+              when coalesce(trust, 0.5) >= min_trust then (coalesce(trust, 0.5) / 0.5)::numeric
+              else 0::numeric end
+$$;
+
 create or replace function private.b30_refresh_place_stats(p uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   min_trust real := coalesce((private.config_value('ranking.quality') ->> 'min_author_trust')::real, 0.2);
-  min_n int := coalesce((private.config_value('ratings.min_takes_for_number') #>> '{}')::int, 5);
+  min_n int := coalesce((private.config_value('ratings.min_takes_for_number', (select city_id from public.places where id = p)) #>> '{}')::int, 5);
   n_live int;
   v_rating numeric;
   v_counts jsonb;
@@ -149,8 +163,8 @@ begin
     return;
   end if;
   select count(*),
-         sum(k.overall * k.weight) filter (where k.weight > 0 and coalesce(u.trust_score, 0.5) >= min_trust)
-           / nullif(sum(k.weight) filter (where k.weight > 0 and coalesce(u.trust_score, 0.5) >= min_trust), 0)
+         sum(k.overall * k.weight::numeric * private.b30_trust_share(u.trust_score, min_trust))
+           / nullif(sum(k.weight::numeric * private.b30_trust_share(u.trust_score, min_trust)), 0)
     into n_live, v_rating
     from public.takes k left join public.users u on u.id = k.author_id
    where k.place_id = p and k.status = 'live' and k.deleted_at is null;
@@ -167,7 +181,8 @@ begin
     from public.takes where place_id = p and status = 'live' and deleted_at is null;
 
   select coalesce(jsonb_object_agg(c.key, jsonb_build_object('avg', round(c.avg, 2), 'n', c.n)), '{}'::jsonb) into v_criteria
-    from (select e.key, sum(e.value::numeric * k.weight::numeric) / nullif(sum(k.weight::numeric), 0) as avg, count(*) as n
+    from (select e.key, sum(e.value::numeric * k.weight::numeric * private.b30_trust_share(u.trust_score, min_trust))
+                          / nullif(sum(k.weight::numeric * private.b30_trust_share(u.trust_score, min_trust)), 0) as avg, count(*) as n
             from public.takes k left join public.users u on u.id = k.author_id
             cross join lateral jsonb_each_text(k.criteria) e
            where k.place_id = p and k.status = 'live' and k.deleted_at is null and k.weight > 0
@@ -269,6 +284,8 @@ create trigger moderation_notices_touch before update on public.moderation_notic
 create or replace function private.b30_notice_text(target text, action text, category text, auto boolean)
 returns text language sql immutable set search_path = '' as $$
   select case
+    when auto and target = 'take_comments' then 'We hid your comment because it seems to include a phone number. A person will '
+                          || 'check it within a day. You can delete it and post it again without the number.'
     when auto then format('We hid your %s because it seems to include a phone number. A person will check it within a day. '
                           || 'Edit it to take the number out and it comes back at once.', w.thing)
     when action = 'hide' then format('We hid your %s while we check it, because %s. You can appeal once.', w.thing, w.why)
@@ -306,6 +323,7 @@ declare
   who uuid;
   cat text;
   nid uuid;
+  rid uuid;
 begin
   if new.target_table not in ('takes', 'take_comments', 'venue_replies', 'users') then
     return null;
@@ -322,19 +340,36 @@ begin
     -- A new decision replaces an automatic hide that was still waiting: that notice needs no appeal.
     update public.moderation_notices set appeal_state = 'closed'
      where target_table = new.target_table and target_id = new.target_id and auto and appeal_state = 'none';
+    -- A decision made straight in the database (the admin console) has already closed its report:
+    -- link the two, so the author's appeal reaches that report.
+    select r.id into rid from public.reports r
+     where r.target_table = new.target_table and r.target_id = new.target_id and r.decided_by = new.staff_id
+       and r.decision = new.action and r.moderation_action_id is null
+     order by r.updated_at desc limit 1;
+    if rid is not null then
+      update public.reports set moderation_action_id = new.id where id = rid;
+    end if;
     insert into public.moderation_notices (user_id, target_table, target_id, action, category, message,
-                                           moderation_action_id, appeal_until)
+                                           moderation_action_id, report_id, appeal_until)
     values (who, new.target_table, new.target_id, new.action, cat,
-            private.b30_notice_text(new.target_table, new.action, cat, false), new.id, now() + interval '30 days')
+            private.b30_notice_text(new.target_table, new.action, cat, false), new.id, rid, now() + interval '30 days')
     returning id into nid;
     insert into public.notifications (user_id, type, payload, channel)
     values (who, 'moderation_notice', jsonb_build_object('notice_id', nid), 'in_app');
     update public.moderation_actions set notice_sent = true where id = new.id;
   elsif new.action in ('appeal_upheld', 'appeal_overturned') then
+    -- The notice being judged: named by the API for this transaction (`tonightly.appeal_notice`),
+    -- or else the oldest open appeal on the item that matches appeal_of (the admin console judges
+    -- one appeal at a time).
     for nid, who in
       update public.moderation_notices n set appeal_state = substr(new.action, 8), appeal_decided_at = now(),
              appeal_decided_by = new.staff_id
-       where n.target_table = new.target_table and n.target_id = new.target_id and n.appeal_state = 'requested'
+       where n.appeal_state = 'requested'
+         and n.id = coalesce(nullif(current_setting('tonightly.appeal_notice', true), '')::uuid,
+                    (select m.id from public.moderation_notices m
+                      where m.target_table = new.target_table and m.target_id = new.target_id and m.appeal_state = 'requested'
+                        and (new.appeal_of is null or m.moderation_action_id = new.appeal_of)
+                      order by m.appealed_at limit 1))
       returning n.id, n.user_id
     loop
       insert into public.notifications (user_id, type, payload, channel)
@@ -359,7 +394,7 @@ declare
 begin
   delete from public.take_signals where created_at < now() - interval '90 days';
   get diagnostics n = row_count; rep := rep || jsonb_build_object('take_signals', n);
-  delete from public.take_location_checks where checked_at < now() - interval '30 days';
+  delete from public.take_location_checks where checked_at < now() - interval '7 days';
   get diagnostics n = row_count; rep := rep || jsonb_build_object('take_location_checks', n);
   delete from public.moderation_notices where created_at < now() - interval '3 years';
   get diagnostics n = row_count; rep := rep || jsonb_build_object('moderation_notices', n);
@@ -398,7 +433,15 @@ grant select on public.take_signals, public.take_location_checks, public.take_co
 grant all on public.take_signals, public.take_location_checks, public.take_comment_votes, public.tag_uses,
   public.moderation_notices to service_role;
 
-revoke execute on function private.b30_refresh_place_stats(uuid), private.b30_takes_changed(),
+-- Which staff member judged an appeal stays with staff: the person moderated does not see it.
+-- (reports.decided_by is B08's column and the admin console reads it as staff; see STATUS.md.)
+revoke select on public.moderation_notices from authenticated;
+grant select (id, user_id, target_table, target_id, action, category, auto, message, moderation_action_id, report_id,
+  appeal_state, appeal_text, appealed_at, appeal_until, appeal_decided_at, created_at, updated_at)
+  on public.moderation_notices to authenticated;
+
+
+revoke execute on function private.b30_refresh_place_stats(uuid), private.b30_takes_changed(), private.b30_trust_share(real, real),
   private.b30_comment_votes_changed(), private.b30_notice_text(text, text, text, boolean), private.b30_author_of(text, uuid),
   private.b30_on_moderation_action(), private.b30_nightly() from public, anon, authenticated, service_role;
 grant execute on function private.b30_refresh_place_stats(uuid), private.b30_notice_text(text, text, text, boolean),

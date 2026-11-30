@@ -58,7 +58,7 @@ export const crewHandlers: Handlers = {
       for (const id of ids) if (!(await canInvite(tx, user.userId, id))) throw bad("You can add only people you know on Tonightly.");
       const [c] = await tx<{ id: string }[]>`
         insert into public.crews (name, created_by, city_id) values (${body.name}, ${user.userId}, ${body.cityId ?? null}) returning id`;
-      await tx`insert into public.crew_members (crew_id, user_id, role) values (${c!.id}, ${user.userId}, 'owner')`;
+      // Schema v0's trigger makes the creator the owner.
       for (const id of ids) await tx`insert into public.crew_members (crew_id, user_id, role) values (${c!.id}, ${id}, 'member')`;
       return c!.id;
     });

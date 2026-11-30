@@ -50,9 +50,13 @@ export const voteHandlers: Handlers = {
 
   /** Your own votes, read as you: the policy shows nobody else's. */
   myVotes: handler("myVotes", async ({ deps, user, params }) => {
-    const rows = await deps.db.asUser(user.userId, (tx) => tx<{ pitchId: string; value: Value; via: Via; castAt: Date }[]>`
-      select pitch_id, value, via, cast_at from public.votes where plan_id = ${params.planId} and user_id = ${user.userId}
-       order by cast_at`);
+    const rows = await deps.db.asUser(user.userId, async (tx) => {
+      const [p] = await tx<{ id: string }[]>`select id from public.plans where id = ${params.planId}`;
+      if (!p) throw notFound("No such Plan.");
+      return tx<{ pitchId: string; value: Value; via: Via; castAt: Date }[]>`
+        select pitch_id, value, via, cast_at from public.votes where plan_id = ${params.planId} and user_id = ${user.userId}
+         order by cast_at`;
+    });
     return { votes: rows.map((r) => ({ ...r, castAt: isoReq(r.castAt) })) };
   }),
 

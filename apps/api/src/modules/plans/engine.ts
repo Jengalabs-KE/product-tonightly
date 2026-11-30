@@ -388,9 +388,22 @@ async function loadPlaces(
   return places;
 }
 
-/** Plain-words flags for a pitch: what fails or is not confirmed. Names nobody. */
-export function flagsOf(failures: { publicText: string }[], unknowns: { publicText: string }[] = []): string[] {
-  return [...new Set([...failures, ...unknowns].map((f) => f.publicText))];
+/**
+ * Flags the whole Plan can read. Facts about the place (hours, price, group size) are said as they
+ * are; anything that comes from a person's own needs (diet, faith, allergy, age, "not tonight") is
+ * said only as its effect, so a small group cannot tell whose need it is (docs/product/04 step 4:
+ * "The group only sees the effect"). The pitcher's private warning keeps the detail.
+ */
+export function flagsOf(
+  failures: { kind: string; publicText: string }[],
+  unknowns: { kind: string; publicText: string }[] = [],
+): string[] {
+  const personal = new Set(["diet", "allergy", "not_tonight", "age"]);
+  const out = [
+    ...failures.map((f) => (personal.has(f.kind) ? "doesn't fit everyone's needs" : f.publicText)),
+    ...unknowns.map((u) => (personal.has(u.kind) ? "needs not confirmed for everyone" : u.publicText)),
+  ];
+  return [...new Set(out)];
 }
 
 /** The group-level copy of the engine's result: no member IDs, no per-member scores. */

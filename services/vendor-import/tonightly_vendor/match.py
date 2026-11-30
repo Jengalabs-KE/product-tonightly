@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
@@ -35,6 +36,9 @@ ltd limited co company
 """.split()
 )
 
+# Words that only say where a place is: dropped when comparing names as written.
+PLACE_WORDS = frozenset("nairobi kenya westlands kilimani karen cbd lavington kileleshwa gigiri parklands".split())
+
 LARGE_WORDS = ("mall", "hotel", "stadium", "arena", "resort", "centre", "center", "park", "campus", "hospital")
 
 
@@ -46,15 +50,31 @@ def norm_name(name: str) -> list[str]:
     return kept or words
 
 
+def same_as_written(a: str, b: str) -> bool:
+    """The same name, ignoring case, punctuation, "the", place words and a trailing kind word that
+    only one side has ("Mama Oliech" and "Mama Oliech Restaurant")."""
+
+    def words(s: str) -> list[str]:
+        s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower().replace("'", "")
+        return [w for w in re.findall(r"[a-z0-9]+", s) if w not in PLACE_WORDS and w != "the"]
+
+    wa, wb = words(a), words(b)
+    if wa == wb:
+        return True
+    short, long_ = sorted((wa, wb), key=len)
+    return len(long_) == len(short) + 1 and long_[: len(short)] == short and long_[-1] in STOP_WORDS
+
+
 def name_similarity(a: str, b: str) -> float:
     """0 to 1. The better of word overlap and spelling closeness of the cleaned names."""
     ta, tb = norm_name(a), norm_name(b)
     if not ta or not tb:
         return 0.0
-    sa, sb = set(ta), set(tb)
-    overlap = len(sa & sb) / len(sa | sb)
+    # Word overlap counts repeats ("Cedar Point" and "Cedar Point Point" are not the same name).
+    ca, cb = Counter(ta), Counter(tb)
+    overlap = sum((ca & cb).values()) / sum((ca | cb).values())
     # One name wholly inside the other ("Mtaa" and "Mtaa Social") is close, not equal.
-    contained = 0.85 if (sa <= sb or sb <= sa) else 0.0
+    contained = 0.85 if (not ca - cb or not cb - ca) else 0.0
     spelling = SequenceMatcher(None, " ".join(ta), " ".join(tb)).ratio()
     return round(max(overlap, contained, spelling), 4)
 
@@ -109,6 +129,18 @@ def score(vendor_name: str, vendor_category: str, c: Candidate) -> Scored:
     # decides, unless a shared contact and the same kind of place both say it is one venue.
     if name < 0.8 and not ((phone or web) and cat):
         total = min(total, AUTO_MERGE - 0.01)
+    # Without a shared phone or website, merging on our own needs the same name (after removing
+    # words like "restaurant") and the same kind of place: "Cedar Point Hotel" and "Cedar Point
+    # Hotel Lounge" are two venues in one building.
+    if not (phone or web) and (name < 0.95 or not cat):
+        total = min(total, AUTO_MERGE - 0.01)
+    # Names that differ as written, more than 50 m apart, nothing shared: a person decides
+    # ("Marula Eatery" and "Marula Spot" are equal only once the generic words are gone).
+    if not (phone or web) and c.distance_m > NEAR_M / 2 and not same_as_written(vendor_name, c.name):
+        total = min(total, AUTO_MERGE - 0.01)
+    # Far apart: a shared phone or website alone is a chain's other branch, not the same place.
+    if c.distance_m > SAME_CONTACT_MAX_M:
+        total = min(total, HUMAN_FROM - 0.01)
     parts = {
         "name": name,
         "near": round(near, 3),

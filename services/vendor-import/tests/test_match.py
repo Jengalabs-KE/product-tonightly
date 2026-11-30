@@ -69,3 +69,12 @@ def test_large_venues_get_300_metres():
 def test_two_strong_matches_go_to_a_person():
     d = decide("Sample Rooftop Social", "drinks", [c(place_id="a"), c(place_id="b", distance_m=30)])
     assert d.action == "queue" and d.reason == "two_strong_matches"
+
+
+def test_generic_words_alone_do_not_make_far_names_equal():
+    assert decide("Marula Spot", "food", [c(name="Marula Eatery", category="food", distance_m=65)]).action == "queue"
+    assert decide("Marula Spot", "food", [c(name="Marula Eatery", category="food", distance_m=20)]).action == "same"
+    assert (
+        decide("Mama Oliech Restaurant", "food", [c(name="Mama Oliech", category="food", distance_m=70)]).action
+        == "same"
+    )

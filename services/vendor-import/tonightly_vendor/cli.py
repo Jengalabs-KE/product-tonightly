@@ -9,7 +9,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from . import drill, formats, importer, purge, refresh, review, switches
+from . import drill, formats, importer, purge, refresh, review, sample, switches
 
 
 def _url(args) -> str:
@@ -89,6 +89,16 @@ def cmd_drill(args) -> int:
     return 0 if out["passed"] else 4
 
 
+def cmd_sample(args) -> int:
+    _print(sample.write(Path(args.fixtures), Path(args.out)))
+    return 0
+
+
+def cmd_seed(args) -> int:
+    _print({"open_places_loaded": sample.seed_open_places(_url(args), Path(args.file))})
+    return 0
+
+
 def build() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="vendor-import", description=__doc__)
     ap.add_argument("--database-url", help="defaults to $DATABASE_URL")
@@ -147,6 +157,15 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("--source", default="vendor.apify")
     p.add_argument("--on-a-copy", action="store_true")
     p.set_defaults(fn=cmd_drill)
+
+    p = sub.add_parser("sample", help="write the made-up sample files from the fixtures' places.json")
+    p.add_argument("--fixtures", required=True, help="places.json from `pnpm --filter @tonightly/fixtures seed`")
+    p.add_argument("--out", default="samples")
+    p.set_defaults(fn=cmd_sample)
+
+    p = sub.add_parser("seed-open-places", help="test databases only: load the fixture venues as open data")
+    p.add_argument("file", nargs="?", default="samples/fixture-open-places.json")
+    p.set_defaults(fn=cmd_seed)
     return ap
 
 

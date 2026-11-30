@@ -100,6 +100,7 @@ class ApifyGoogleMaps(Plugin):
             rating_count=n if rating is not None else None,
             spread=spread(record.get("reviewsDistribution")),
             excerpts=excerpts(record.get("reviews")),
+            reviews_given=isinstance(record.get("reviews"), list) and len(record["reviews"]) > 0,
             fetched_at=clean.parse_time(record.get("scrapedAt")),
             vendor_categories=([main] if main else []) + [c for c in others if c != main][:5],
         )

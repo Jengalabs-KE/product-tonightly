@@ -55,6 +55,9 @@ class VendorPlace:
     excerpts: list[Excerpt] = field(default_factory=list)
     fetched_at: datetime | None = None  # when the vendor collected it
     vendor_categories: list[str] = field(default_factory=list)
+    # True when the record carried a reviews list: only then are the place's excerpts replaced
+    # (a ratings-only pull must not wipe them).
+    reviews_given: bool = False
 
     def facts(self) -> dict:
         """What we keep in place_sources.raw_facts: the vendor's facts, never review text."""

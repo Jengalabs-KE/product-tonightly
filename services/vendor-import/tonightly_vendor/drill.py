@@ -8,6 +8,7 @@ the vendor source paused and purged. `--on-a-copy` is required.
 
 from __future__ import annotations
 
+import re
 import time
 from pathlib import Path
 
@@ -15,8 +16,12 @@ from . import db, importer, purge, switches
 
 
 def run(url: str, file: Path, *, market: str = "KE", source_key: str = "vendor.apify", on_a_copy: bool = False) -> dict:
-    if not on_a_copy:
-        raise SystemExit("The drill purges the vendor and flips the review-text switch. Run it on a copy: --on-a-copy.")
+    name = url.rstrip("/").rsplit("/", 1)[-1].split("?")[0]
+    if not on_a_copy or not re.match(r"^(tonightly_b27\w*|\w*_(copy|drill)\w*)$", name):
+        raise SystemExit(
+            "The drill switches vendor data on, flips the review-text switch and purges the vendor. Run it on a copy: "
+            "--on-a-copy, on a database named tonightly_b27*, *_copy* or *_drill*."
+        )
     t0 = time.monotonic()
     out: dict = {"file": file.name, "market": market}
     switches.on(url, source_key, "drill on a copy (no founder decision needed for a copy)")

@@ -49,8 +49,12 @@ def test_off_stops_reads_at_once_and_on_needs_the_founder(db, db_url, tmp_path):
     pid = open_place(db, "Sample Rooftop Social", LAT, LNG)
     importer.run(db_url, two_places(tmp_path), "apify-google-maps")
     assert one(db, "select website from places where id = %s", pid)[0] == "https://rooftop-social.example"
+    vendor_only = one(db, 'select id from places where source_ids = \'{"vendor.apify": "ChIJsample0000000009"}\'')[0]
     rep = switches.off(db_url, "vendor.apify")
     assert rep["paused"] and rep["values_still_winning"] == 0 and not rep["vendor_source_on"]
+    # The place only the vendor knew is hidden at once, not left live with the vendor's name.
+    assert rep["vendor_only_places_hidden"] == 1 and rep["vendor_only_places_still_live"] == 0
+    assert one(db, "select listing_status from places where id = %s", vendor_only)[0] == "hidden"
     # The vendor's website was the only one: it is no longer shown. The open-data name stays.
     assert one(db, "select website, name from places where id = %s", pid) == (None, "Sample Rooftop Social")
     assert one(db, "select private.place_vendor_ratings(%s)", pid)[0] == []
@@ -59,6 +63,20 @@ def test_off_stops_reads_at_once_and_on_needs_the_founder(db, db_url, tmp_path):
         switches.on(db_url, "vendor.apify", "")
     assert switches.on(db_url, "vendor.apify", "30 Nov 2026: test, founder said on")["vendor_source_on"]
     assert one(db, "select website from places where id = %s", pid)[0] == "https://rooftop-social.example"
+    assert one(db, "select listing_status from places where id = %s", vendor_only)[0] == "live"
+
+
+def test_the_admin_console_switch_pauses_and_brings_back_only_what_it_paused(db, db_url, tmp_path):
+    importer.run(db_url, two_places(tmp_path), "apify-google-maps")
+    db.execute("update sources set paused = true where key = 'partner'")  # paused for its own reasons
+    db.execute("update app_config set value = 'false' where scope = 'global' and key = 'vendor_sources'")
+    assert one(db, "select paused from sources where key = 'vendor.apify'")[0] is True
+    assert one(db, "select private.vendor_source_on()")[0] is False
+    assert one(db, "select count(*) from places where listing_status = 'live'")[0] == 0
+    db.execute("update app_config set value = 'true' where scope = 'global' and key = 'vendor_sources'")
+    assert one(db, "select paused from sources where key = 'vendor.apify'")[0] is False
+    assert one(db, "select paused from sources where key = 'partner'")[0] is True
+    assert one(db, "select count(*) from places where listing_status = 'live'")[0] == 2
 
 
 def test_never_the_vendor_and_a_google_places_key_together(db, db_url, monkeypatch):
@@ -73,6 +91,9 @@ def test_never_the_vendor_and_a_google_places_key_together(db, db_url, monkeypat
     switches.off(db_url, "vendor.apify")
     assert switches.status(db_url, "vendor.apify")["google_key_configured"] == ["GOOGLE_PLACES_API_KEY"]
     assert importer.run(db_url, FIX, "apify-google-maps").state == "stopped"
+    assert (
+        one(db, "select state from vendor_import_runs where mode = 'import' order by started_at limit 1")[0] == "failed"
+    )
     # Switching on with a key configured is refused before anything changes.
     with pytest.raises(SystemExit, match="Google Places key"):
         switches.on(db_url, "vendor.apify", "30 Nov 2026: test, founder said on")
@@ -104,6 +125,21 @@ def test_the_dated_plan_applies_each_step_once(db, db_url):
     assert [a["review_text"] for a in got] == ["off"]
 
 
+def test_one_markets_refusal_does_not_stop_the_plan_for_others(db, db_url, monkeypatch):
+    db.execute(
+        """update app_config set value = '{"KE": [{"from": "2027-03-01", "on": true}], "UG": [{"from": "2027-03-01", "on": false}]}'
+           where key = 'vendor_review_text.plan'"""
+    )
+    monkeypatch.setenv("GOOGLE_PLACES_API_KEY", "made-up-test-key")
+    out = switches.apply_plan(db_url, date(2027, 3, 1))
+    assert [r["market"] for r in out["refused"]] == ["KE"]
+    assert [a["market"] for a in out["applied"]] == ["UG"]
+    db.execute(
+        """update app_config set value = '{"KE": [{"from": "2027-03-01", "on": true}, {"from": "2027-04-02", "on": false}]}'
+           where key = 'vendor_review_text.plan'"""
+    )
+
+
 def test_purge_removes_every_vendor_row_and_no_page_breaks(db, db_url, tmp_path):
     text_on(db)
     shared = open_place(db, "Sample Rooftop Social", LAT, LNG)
@@ -133,6 +169,16 @@ def test_purge_removes_every_vendor_row_and_no_page_breaks(db, db_url, tmp_path)
     out = purge.purge(db_url, "vendor.apify", confirm="vendor.apify")
     v = out["verify"]
     assert v["passed"], v["problems"]
+    # The vendor-only row is kept (links do not break) but holds none of the vendor's content.
+    name, addr, geo = one(
+        db,
+        "select name, address, extensions.st_astext(location::extensions.geometry) from places where id = %s",
+        vendor_only,
+    )
+    assert name == "Listing removed" and addr is None and "36.8200" not in geo
+    # Switching vendor data on again does not revive a purged source.
+    db.execute("update app_config set value = 'true' where scope = 'global' and key = 'vendor_sources'")
+    assert one(db, "select paused from sources where key = 'vendor.apify'")[0] is True
     assert v["shared_places_kept"] >= 1 and v["vendor_only_places_hidden"] == 1
     assert one(db, "select listing_status, website from places where id = %s", shared) == ("live", None)
     assert one(db, "select listing_status from places where id = %s", near)[0] == "live"
@@ -151,6 +197,8 @@ def test_the_drill_needs_a_copy_and_passes(db, db_url, tmp_path):
     open_place(db, "Sample Rooftop Social", LAT, LNG)
     with pytest.raises(SystemExit):
         drill.run(db_url, two_places(tmp_path))
+    with pytest.raises(SystemExit):
+        drill.run(db_url.rsplit("/", 1)[0] + "/postgres", two_places(tmp_path), on_a_copy=True)
     out = drill.run(db_url, two_places(tmp_path), on_a_copy=True)
     assert out["passed"], json.dumps(out, default=str)[:2000]
     assert out["served_before_switch"]["excerpts"] > 0

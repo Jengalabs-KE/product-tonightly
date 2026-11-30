@@ -41,7 +41,15 @@ class ReadResult:
 def _items(path: Path) -> Iterator[Any]:
     with path.open("rb") as f:
         head = f.read(4096).lstrip()
-    if head.startswith(b"[") or (head.startswith(b"{") and not _looks_like_lines(path)):
+    if head.startswith(b"{") and not _looks_like_lines(path):
+        # One object: either {"items": [...]} or a JSON-lines file holding a single record.
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and isinstance(data.get("items"), list):
+            yield from data["items"]
+        else:
+            yield data
+        return
+    if head.startswith(b"["):
         data = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(data, dict):
             data = data.get("items")

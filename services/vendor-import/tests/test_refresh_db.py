@@ -5,7 +5,7 @@ from pathlib import Path
 
 from tonightly_vendor import importer, refresh, review
 
-from .conftest import open_place
+from .conftest import decide, open_place
 
 FIX = Path(__file__).parent / "fixtures" / "apify-small.json"
 ROOFTOP = "ChIJsample0000000001"
@@ -74,28 +74,63 @@ def test_refresh_flags_a_closure_and_stops_when_paused(db, db_url, tmp_path):
     assert rep.state == "stopped"
 
 
-def test_apply_decisions_publishes_merges_and_rejects(db, db_url, tmp_path):
-    near = open_place(db, "Sample Rooftop Terrace Lounge", -1.26502, 36.80451 + 0.0006)
+def test_a_newer_refresh_supersedes_an_open_hold(db, db_url, tmp_path):
     importer.run(db_url, FIX, "apify-google-maps")
-    cid = one(db, "select id from candidates")[0]
-    # The person says: it is that place.
-    db.execute(
-        "update verification_queue set state = 'decided', decision = 'merge', decided_at = now() where candidate_id = %s",
-        (cid,),
-    )
+    refresh.run(db_url, refresh_file(tmp_path, [rec(ROOFTOP, 3.2, 1210)]))  # December: held
+    hid = review.list_holds(db_url)[0]["id"]
+    later = rec(ROOFTOP, 4.4, 1230)
+    later["scrapedAt"] = "2027-01-28T10:00:00Z"
+    rep = refresh.run(db_url, refresh_file(tmp_path, [later]))  # January: a normal value
+    assert rep.counts["ratings_written"] == 1 and rep.counts["holds_superseded"] == 1
+    assert review.list_holds(db_url) == []
+    import pytest
+
+    with pytest.raises(SystemExit):
+        review.settle_hold(db_url, hid, accept=True)
+    assert one(db, "select rating::float, as_of::text from place_ratings_external") == (4.4, "2027-01-28")
+
+
+def test_refresh_and_reviews_honour_an_opt_out(db, db_url, tmp_path):
+    importer.run(db_url, FIX, "apify-google-maps")
+    db.execute("insert into source_optouts (pattern, scope) values ('rooftop-social.example', 'domain')")
+    rep = refresh.run(db_url, refresh_file(tmp_path, [rec(ROOFTOP, 4.4, 1250)]))
+    assert rep.counts["skipped_opted_out"] == 1 and rep.counts["opted_out_cleared"] == 1
+    assert one(db, "select count(*) from place_ratings_external")[0] == 0
+    # The vendor knew it alone: nothing left, so the listing is hidden.
+    assert one(db, "select listing_status from places")[0] == "hidden"
+
+
+def test_a_published_vendor_match_gets_its_id_credit_and_rating(db, db_url):
+    open_place(db, "Sample Rooftop Terrace Lounge", -1.26502, 36.80451 + 0.0006)
+    importer.run(db_url, FIX, "apify-google-maps")
+    out = decide(db, "publish")  # B21 publishes the vendor's place
+    new_id = out["record"]["id"]
     rep = review.apply_decisions(db_url)
-    assert rep.counts["merged"] == 1 and rep.counts["candidates_closed"] == 1
-    assert one(db, "select source_ids ? 'vendor.apify' from places where id = %s", near)[0]
-    assert one(db, "select decision from candidates where id = %s", cid)[0] == "merged"
-    assert one(db, "select count(*) from place_ratings_external where place_id = %s", near)[0] == 1
-    # Nothing left to do: running again changes nothing.
+    assert rep.counts["attached"] == 1
+    assert one(db, "select source_ids from places where id = %s", new_id)[0] == {"vendor.apify": ROOFTOP}
+    assert one(db, "select count(*) from place_ratings_external where place_id = %s", new_id)[0] == 1
+    assert one(db, "select count(*) from place_sources where place_id = %s and source = 'vendor.apify'", new_id)[0] == 1
+    # One place only, and the next file matches it by its ID (no duplicate, no new queue item).
+    assert one(db, "select count(*) from places where name = 'Sample Rooftop Social'")[0] == 1
+    again = importer.run(db_url, FIX, "apify-google-maps")
+    assert again.counts["matched_by_vendor_id"] == 1 and again.counts.get("queued_for_a_person", 0) == 0
     assert review.apply_decisions(db_url).counts["candidates_closed"] == 0
 
 
-def test_apply_decisions_publish_as_new(db, db_url):
+def test_a_merged_vendor_match_attaches_to_the_chosen_place(db, db_url):
+    near = open_place(db, "Sample Rooftop Terrace Lounge", -1.26502, 36.80451 + 0.0006)
+    importer.run(db_url, FIX, "apify-google-maps")
+    decide(db, "merge", merge_into=near)
+    rep = review.apply_decisions(db_url)
+    assert rep.counts["attached"] == 1
+    assert one(db, "select source_ids ? 'vendor.apify' from places where id = %s", near)[0]
+    assert one(db, "select count(*) from places")[0] == 1
+
+
+def test_a_rejected_vendor_match_is_only_closed(db, db_url):
     open_place(db, "Sample Rooftop Terrace Lounge", -1.26502, 36.80451 + 0.0006)
     importer.run(db_url, FIX, "apify-google-maps")
-    db.execute("update verification_queue set state = 'decided', decision = 'publish', decided_at = now()")
+    decide(db, "reject", reason="not the same venue")
     rep = review.apply_decisions(db_url)
-    assert rep.counts["published"] == 1
-    assert one(db, "select count(*) from places where source_ids ? 'vendor.apify'")[0] == 1
+    assert rep.counts["decided_reject"] == 1 and rep.counts.get("attached", 0) == 0
+    assert one(db, "select count(*) from places where source_ids ? 'vendor.apify'")[0] == 0

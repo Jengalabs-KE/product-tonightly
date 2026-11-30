@@ -32,6 +32,14 @@ delete from public.vendor_rating_holds;
 delete from public.vendor_import_runs;
 delete from public.verification_queue;
 delete from public.candidates;
+do $$ declare r record; begin
+  -- venue_changes is append-only except for its own source's purge (B08): clear it that way.
+  for r in select distinct source_id from public.venue_changes where source_id is not null loop
+    perform set_config('tonightly.purging_source', r.source_id::text, true);
+    delete from public.venue_changes where source_id = r.source_id;
+  end loop;
+  perform set_config('tonightly.purging_source', '', true);
+end $$;
 delete from public.place_review_excerpts;
 delete from public.place_ratings_external;
 delete from public.place_field_values;
@@ -40,10 +48,14 @@ delete from public.place_external_ids;
 delete from public.places;
 delete from public.places_history;
 delete from public.source_optouts;
+delete from public.vendor_flag_paused;
+delete from public.takedown_requests;
 delete from public.sources where key like 'vendor.test%';
 update public.sources set paused = false, opted_out = false where paused or opted_out;
 update public.app_config set value = 'false' where key = 'vendor_review_text';
 update public.app_config set value = 'true' where key = 'vendor_sources';
+update public.app_config set value = '{"KE": [{"from": "2027-03-01", "on": true, "why": "closed beta starts"},
+  {"from": "2027-04-02", "on": false, "why": "public Nairobi launch"}]}' where key = 'vendor_review_text.plan';
 delete from public.app_config where key = 'vendor_review_text' and scope not in ('global', 'country:KE');
 """
 
@@ -86,3 +98,32 @@ def text_on(conn, market="KE", on=True):
            on conflict (scope, key) do update set value = excluded.value""",
         (f"country:{market}", "true" if on else "false"),
     )
+
+
+STAFF = "00000000-0000-4000-8000-0000000b2701"
+
+
+def staff(conn):
+    """A made-up curator for B21's queue functions (admin_queue_decide)."""
+    conn.execute(
+        "insert into auth.users (id, email) values (%s, 'b27-curator@example.test') on conflict do nothing", (STAFF,)
+    )
+    conn.execute(
+        """insert into public.users (id, handle, first_name, city_id)
+           values (%s, 'test_b27_curator', 'Test Curator', (select id from public.cities where slug = 'nairobi'))
+           on conflict do nothing""",
+        (STAFF,),
+    )
+    conn.execute(
+        "insert into public.staff_roles (user_id, role) values (%s, 'curator') on conflict do nothing", (STAFF,)
+    )
+    return STAFF
+
+
+def decide(conn, decision, *, merge_into=None, reason=None):
+    """The curator decides the one open queue item, through B21's own function."""
+    item = conn.execute("select id from public.verification_queue where state <> 'decided'").fetchone()[0]
+    return conn.execute(
+        "select private.admin_queue_decide(%s, %s, %s, null, %s, %s)",
+        (staff(conn), item, decision, merge_into, reason),
+    ).fetchone()[0]

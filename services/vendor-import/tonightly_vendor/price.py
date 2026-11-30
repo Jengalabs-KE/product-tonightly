@@ -31,7 +31,13 @@ def band(label: object) -> int | None:
     nums = [int(n.replace(",", "")) for n in _NUM.findall(v)]
     if not nums:
         return None
-    # "KES 4,000+" has one number: treat it as the floor of the range.
+    if v.rstrip().endswith("+"):
+        # "KES 4,000+": at least that much, so the band above a limit it reaches.
+        floor = nums[0]
+        for i, limit in enumerate(KES_BANDS, start=1):
+            if floor < limit:
+                return i
+        return 4
     mid = sum(nums[:2]) / len(nums[:2])
     for i, limit in enumerate(KES_BANDS, start=1):
         if mid <= limit:

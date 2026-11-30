@@ -60,6 +60,7 @@ def test_price_bands():
     assert price.band("KES 500–700") == 1
     assert price.band("KES 1,000–2,000") == 2
     assert price.band("KSh 2,000–4,000") == 3
-    assert price.band("KES 4,000+") == 3
+    assert price.band("KES 4,000+") == 4
+    assert price.band("KES 1,000+") == 2
     assert price.band("KES 5,000–8,000") == 4
     assert price.band("£20–30") is None and price.band(None) is None

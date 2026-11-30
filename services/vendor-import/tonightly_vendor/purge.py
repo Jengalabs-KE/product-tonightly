@@ -83,6 +83,23 @@ def verify(conn, src: db.Source, before: dict[str, dict]) -> dict:
             hidden += 1
     if gone:
         problems.append(f"{gone} places were deleted (a purge must hide, never delete)")
+    # Places only the vendor knew: hidden, and their own row no longer holds the vendor's content.
+    only = [pid for pid, b in before.items() if not b["other_source"]]
+    if only:
+        kept_content = conn.execute(
+            """select count(*) from public.places
+               where id = any(%s::uuid[]) and listing_status = 'hidden'
+                 and (name <> 'Listing removed' or address is not null or phone is not null or website is not null
+                      or hours is not null)""",
+            (only,),
+        ).fetchone()[0]
+        if kept_content:
+            problems.append(f"{kept_content} hidden vendor-only places still hold the vendor's name or details")
+        old = conn.execute(
+            "select count(*) from public.places_history where row_id = any(%s::uuid[])", (only,)
+        ).fetchone()[0]
+        if old:
+            problems.append(f"{old} old versions of vendor-only places are left")
     if broken:
         problems.append(f"{broken} places lost a name, category or location")
 

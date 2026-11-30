@@ -33,28 +33,22 @@ def run(
             db.check_can_write(conn, src)
             with conn.transaction() as tx, conn.cursor() as cur:
                 cur.execute("set local lock_timeout = '60s'")
+                db.lock_source(cur, src)
                 cur.execute("select set_config('tonightly.source', %s, true)", (src.key,))
                 ids = [p.vendor_id for p in res.places]
-                cur.execute(
-                    """select e.external_id, p.id::text, p.status, p.listing_status
-                       from public.place_external_ids e join public.places p on p.id = e.place_id
-                       where e.system = %s and e.external_id = any(%s)""",
-                    (src.key, ids),
-                )
-                known = {vid: (pid, status, ls) for vid, pid, status, ls in cur.fetchall()}
+                by_id = {p.vendor_id: p for p in res.places}
+                known = importer.known_places(cur, src, ids)
                 rep.counts["places_in_file"] = len(ids)
                 rep.counts["unknown_places"] = len([v for v in ids if v not in known])
+                ok = importer.screen_known(cur, src, known, by_id, rep.counts)
                 rows = []
-                for p in res.places:
-                    if p.vendor_id not in known:
-                        continue
-                    pid, status, ls = known[p.vendor_id]
-                    if ls == "removed":
-                        rep.counts["skipped_taken_down"] += 1
-                        continue
-                    rows.append((pid, p))
-                    if p.status != "open" and status == "open":
-                        if importer._queue(cur, src, p, "closure", p.status, pid, None, {"vendor_status": p.status}):
+                for vid, place in ok.items():
+                    p = by_id[vid]
+                    rows.append((place["id"], p))
+                    if p.status != "open" and place["status"] == "open":
+                        if importer._queue(
+                            cur, src, p, "closure", p.status, place["id"], None, {"vendor_status": p.status}
+                        ):
                             rep.counts["closure_flags"] += 1
                 jump_cfg = db.config(conn, "vendor.refresh_jump", {})
                 rep.counts.update(importer.write_ratings(cur, src, rows, log.id, jump_cfg))
@@ -64,7 +58,7 @@ def run(
         except (db.Stopped, errors.ObjectNotInPrerequisiteState) as e:
             rep.state = "stopped"
             rep.message = str(e).splitlines()[0]
-        except Exception as e:
+        except BaseException as e:
             log.finish("failed", dict(rep.counts), rep.errors + [f"{type(e).__name__}"])
             raise
         log.finish(rep.state, dict(rep.counts), rep.errors + ([rep.message] if rep.state == "stopped" else []))

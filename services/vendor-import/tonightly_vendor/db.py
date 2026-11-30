@@ -38,12 +38,13 @@ def connect(url: str) -> psycopg.Connection:
 
 
 def ensure_source(conn: psycopg.Connection, plugin: Plugin, key: str | None = None) -> Source:
-    """The plug-in's source row; created on first use. Never unpauses a source."""
+    """The plug-in's source row; created on first use, paused: a new vendor is switched on only by
+    the founder (`source on --source <key>`). Never unpauses a source."""
     key = key or plugin.source_key
     with conn.cursor() as cur:
         cur.execute(
-            """insert into public.sources (key, type, name, url_or_handle, licence_class, risk_tier, reliability, schedule)
-               values (%s, 'vendor', %s, %s, 'vendor', 4, 0.75, 'monthly ratings refresh')
+            """insert into public.sources (key, type, name, url_or_handle, licence_class, risk_tier, reliability, schedule, paused)
+               values (%s, 'vendor', %s, %s, 'vendor', 4, 0.75, 'monthly ratings refresh', true)
                on conflict (key) do nothing""",
             (key, plugin.source_name, f"{plugin.source_url}#{key}"),
         )
@@ -62,6 +63,12 @@ def get_source(conn: psycopg.Connection, key: str) -> Source:
     if row[5] != "vendor" or row[6] != "vendor":
         raise SystemExit(f"Source {key!r} is not a vendor source (type {row[5]}, licence {row[6]}); refusing.")
     return Source(id=row[0], key=row[1], paused=row[2], opted_out=row[3], reliability=float(row[4]))
+
+
+def lock_source(cur: psycopg.Cursor, src: Source) -> None:
+    """One import, refresh or decision run per source at a time (two at once could each create
+    the same new place). Held to the end of the transaction."""
+    cur.execute("select pg_advisory_xact_lock(hashtext('b27:' || %s))", (src.key,))
 
 
 def vendor_sources_on(conn: psycopg.Connection) -> bool:

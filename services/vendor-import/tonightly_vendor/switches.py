@@ -15,7 +15,8 @@ from __future__ import annotations
 
 import re
 import time
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 from psycopg.types.json import Jsonb
 
@@ -71,23 +72,41 @@ def status(url: str, key: str) -> dict:
             "google_key_configured": db.google_key_vars(),
             "review_text": {s: v for s, v in texts},
             "rows": source_counts(conn, src),
+            "places_hidden_by_the_switch": conn.execute(
+                "select count(*) from public.vendor_switched_off_places where source_id = %s", (src.id,)
+            ).fetchone()[0],
         }
 
 
 def off(url: str, key: str) -> dict:
-    """Vendor data off at once: the `vendor_sources` switch off everywhere and the source paused
-    (stops its values being served and refuses new rows from it, 55000)."""
+    """Vendor data off at once. The global `vendor_sources` switch goes off, which pauses every
+    vendor source (b27 migration): their values stop being served, places only a vendor knew are
+    hidden, and new rows are refused (55000). The same happens from the admin console's switch."""
     t0 = time.monotonic()
     with db.connect(url) as conn, conn.transaction():
-        conn.execute("set local lock_timeout = '120s'")
+        # A running import holds the source row; wait for it rather than give up half way.
+        conn.execute("set local lock_timeout = '15min'")
         src = db.get_source(conn, key)
-        conn.execute("update public.sources set paused = true where id = %s and not paused", (src.id,))
         conn.execute(
-            "update public.app_config set value = 'false' where key = 'vendor_sources' and value <> 'false'::jsonb"
+            """insert into public.app_config (scope, key, value, is_public, note)
+               values ('global', 'vendor_sources', 'false', true, 'Switched off by vendor-import')
+               on conflict (scope, key) do update set value = excluded.value"""
         )
+        # A source the switch had already let go of (switched on by name) is paused too.
+        conn.execute("update public.sources set paused = true where id = %s and not paused", (src.id,))
     with db.connect(url) as conn:
         served = conn.execute(
             "select count(*) from public.place_field_values v where v.source_id = %s and v.is_current", (src.id,)
+        ).fetchone()[0]
+        hidden = conn.execute(
+            "select count(*) from public.vendor_switched_off_places where source_id = %s", (src.id,)
+        ).fetchone()[0]
+        live_vendor_only = conn.execute(
+            """select count(*) from public.places p
+               where p.listing_status = 'live' and p.source_ids ? %s
+                 and not exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
+                                 where v.place_id = p.id and not s.paused and not s.opted_out)""",
+            (key,),
         ).fetchone()[0]
         src = db.get_source(conn, key)
         still_on = db.vendor_source_on(conn)
@@ -96,6 +115,8 @@ def off(url: str, key: str) -> dict:
         "vendor_source_on": still_on,
         "paused": src.paused,
         "values_still_winning": served,
+        "vendor_only_places_hidden": hidden,
+        "vendor_only_places_still_live": live_vendor_only,
         "seconds": round(time.monotonic() - t0, 2),
     }
     _log(url, src, "source_switch", {"action": "off", **rep})
@@ -103,7 +124,8 @@ def off(url: str, key: str) -> dict:
 
 
 def on(url: str, key: str, founder_decided: str) -> dict:
-    """Vendor data on: the founder's decision, never with a Google Places key in this environment."""
+    """Vendor data on: the founder's decision, never with a Google Places key in this environment.
+    Brings back the places the switch hid (unless a takedown holds them)."""
     if not founder_decided or len(founder_decided.strip()) < 10:
         raise SystemExit(
             'Switching vendor data on is the founder\'s decision: pass --founder-decided "<date and why>".'
@@ -112,13 +134,13 @@ def on(url: str, key: str, founder_decided: str) -> dict:
         db.guard_google_key(conn, turning_on=True)
         with conn.transaction():
             src = db.get_source(conn, key)
-            conn.execute("update public.sources set paused = false where id = %s and paused", (src.id,))
             conn.execute(
                 """insert into public.app_config (scope, key, value, is_public, note)
                    values ('global', 'vendor_sources', 'true', true, %s)
                    on conflict (scope, key) do update set value = excluded.value, note = excluded.note""",
                 (f"Switched on by vendor-import: {founder_decided.strip()[:200]}",),
             )
+            conn.execute("update public.sources set paused = false where id = %s and paused", (src.id,))
         on_now = db.vendor_source_on(conn)
     rep = {"source": key, "vendor_source_on": on_now, "founder_decided": founder_decided.strip()[:300]}
     _log(url, src, "source_switch", {"action": "on", **rep})
@@ -168,11 +190,18 @@ def text_switch(url: str, market: str, on: bool, *, plan_step: str | None = None
     return rep
 
 
+def nairobi_today() -> date:
+    return datetime.now(ZoneInfo("Africa/Nairobi")).date()
+
+
 def apply_plan(url: str, today: date | None = None) -> dict:
-    """Applies each dated step of `vendor_review_text.plan` once, on or after its date. A later
-    manual change is respected: a step already applied is never applied again."""
-    today = today or date.today()
+    """Applies each dated step of `vendor_review_text.plan` once, on or after its date (Nairobi
+    time). A later manual change is respected: a step already applied is never applied again. The
+    API's read already treats a due "off" step as off (b27 migration), so a late run only delays the
+    deletion, never the hiding."""
+    today = today or nairobi_today()
     done: list[dict] = []
+    failed: list[dict] = []
     with db.connect(url) as conn:
         plan = db.config(conn, "vendor_review_text.plan", {}) or {}
         applied = {
@@ -190,5 +219,8 @@ def apply_plan(url: str, today: date | None = None) -> dict:
         tag = f"{market}:{step['from']}:{'on' if step['on'] else 'off'}"
         if tag in applied:
             continue
-        done.append(text_switch(url, market, bool(step["on"]), plan_step=tag))
-    return {"today": today.isoformat(), "applied": done}
+        try:
+            done.append(text_switch(url, market, bool(step["on"]), plan_step=tag))
+        except SystemExit as e:  # one market's refusal (a Google key) must not stop the others
+            failed.append({"market": market, "step": tag, "refused": str(e)})
+    return {"today": today.isoformat(), "applied": done, "refused": failed}

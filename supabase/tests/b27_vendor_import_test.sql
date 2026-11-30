@@ -39,8 +39,11 @@ select ok(not has_function_privilege('service_role', 'private.b27_on_purge_start
           'the purge hook is not callable');
 
 -- 2. Seeds --------------------------------------------------------------------------------------
-select ok(exists (select 1 from public.sources where key = 'vendor.apify' and type = 'vendor' and licence_class = 'vendor'
-                  and not paused), 'the Apify vendor source exists, so its kill switch exists before any file arrives');
+select ok(exists (select 1 from public.sources s join public.vendor_flag_paused f on f.source_id = s.id
+                  where s.key = 'vendor.apify' and s.type = 'vendor' and s.licence_class = 'vendor' and s.paused),
+          'the Apify vendor source exists, paused by the vendor switch (off by default, plan/10)');
+select is(pg_temp.rows('anon', 'select 1 from public.vendor_switched_off_places'), -1::bigint, 'signed-out visitors cannot read the switch''s list');
+select is(pg_temp.rows('carol', 'select 1 from public.vendor_flag_paused'), 0::bigint, 'a signed-in stranger sees nothing of it');
 select is((select value -> 'KE' -> 0 ->> 'from' from public.app_config where key = 'vendor_review_text.plan'), '2027-03-01',
           'review text in Kenya turns on for the closed beta (DECISIONS 25)');
 select is((select value -> 'KE' -> 1 ->> 'on' from public.app_config where key = 'vendor_review_text.plan'), 'false',
@@ -59,6 +62,7 @@ select ok(has_function_privilege('service_role', 'private.vendor_source_on()', '
 -- 3. The API's read (vendor data switched on, as the founder may after the coverage test) ---------
 update public.app_config set value = 'true' where scope = 'global' and key = 'vendor_sources';
 select is(private.vendor_source_on(), true, 'switched on: start-up checks see it');
+select is((select paused from public.sources where key = 'vendor.apify'), false, 'and the switch let the Apify source go');
 select is((private.place_vendor_ratings(pg_temp.id('P1')) -> 0 ->> 'line'),
           'Google rating 4.4 (1,210), via third-party data, checked 12 Nov', 'the data plan''s label');
 select is((private.place_vendor_ratings(pg_temp.id('P1')) -> 0 ->> 'moreUrl'),
@@ -76,6 +80,20 @@ insert into public.app_config (scope, key, value) values ('city:nairobi', 'vendo
 select is(private.place_vendor_ratings(pg_temp.id('P1')), '[]'::jsonb, 'vendor sources off for the city: nothing served');
 delete from public.app_config where scope = 'city:nairobi' and key = 'vendor_sources';
 select is(private.place_vendor_ratings(pg_temp.id('P2')), '[]'::jsonb, 'a hidden place serves nothing');
+
+-- 3b. The switch hides a place only the vendor knew, and brings it back ---------------------------
+insert into public.places (id, name, category, location, listing_status, source_ids)
+values ('00000000-0000-4000-8000-0000000027e1', 'Test Vendor Only Bar', 'drinks',
+        extensions.st_setsrid(extensions.st_makepoint(36.81, -1.27), 4326)::extensions.geography, 'live', '{}');
+insert into public.place_field_values (place_id, field, value, source_id, licence_class, is_current)
+values ('00000000-0000-4000-8000-0000000027e1', 'name', '"Test Vendor Only Bar"', (select id from public.sources where key = 'vendor.t27'), 'vendor', true);
+update public.app_config set value = 'false' where scope = 'global' and key = 'vendor_sources';
+select is((select listing_status from public.places where id = '00000000-0000-4000-8000-0000000027e1'), 'hidden',
+          'vendor data off: a place only the vendor knew is hidden at once');
+select is((select listing_status from public.places where id = pg_temp.id('P1')), 'live', 'a place with no vendor-only values stays');
+update public.app_config set value = 'true' where scope = 'global' and key = 'vendor_sources';
+select is((select listing_status from public.places where id = '00000000-0000-4000-8000-0000000027e1'), 'live',
+          'on again: it comes back');
 
 -- 4. A stopped source writes no hold ---------------------------------------------------------------
 update public.sources set paused = true where key = 'vendor.t27';
@@ -104,6 +122,8 @@ select is((select count(*)::int from public.place_review_excerpts e join public.
 select is((select count(*)::int from public.vendor_import_runs r join public.sources s on s.id = r.source_id where s.key = 'vendor.t27'),
           1, 'the run log stays: it holds counts, not vendor content');
 select is((select listing_status from public.places where id = pg_temp.id('P1')), 'live', 'the place page still stands');
+select is((select name || '|' || listing_status from public.places where id = '00000000-0000-4000-8000-0000000027e1'),
+          'Listing removed|hidden', 'a place only the vendor knew keeps its row but none of the vendor''s content');
 
 select * from finish();
 rollback;

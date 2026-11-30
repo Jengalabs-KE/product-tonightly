@@ -39,17 +39,25 @@ def list_holds(url: str, source_key: str = "vendor.apify") -> list[dict]:
 def settle_hold(url: str, hold_id: str, accept: bool, by: str | None = None) -> dict:
     with db.connect(url) as conn, conn.transaction():
         row = conn.execute(
-            """select h.place_id, h.source_id, h.new_rating, h.new_count, h.new_spread, h.new_as_of, h.state, s.key
+            """select h.place_id, h.source_id, h.new_rating, h.new_count, h.new_spread, h.new_as_of, h.state, s.key,
+                      (select r.as_of from public.place_ratings_external r
+                        where r.place_id = h.place_id and r.source_id = h.source_id)
                from public.vendor_rating_holds h join public.sources s on s.id = h.source_id
                where h.id = %s for update of h""",
             (hold_id,),
         ).fetchone()
         if not row:
             raise SystemExit(f"No hold {hold_id}.")
-        place_id, source_id, rating, count, spread, as_of, state, key = row
+        place_id, source_id, rating, count, spread, as_of, state, key, current_as_of = row
         if state != "open":
             raise SystemExit(f"Hold {hold_id} is already {state}.")
         if accept:
+            # Writing a vendor rating: the same checks as an import.
+            db.check_can_write(conn, db.get_source(conn, key))
+            if current_as_of and as_of < current_as_of:
+                raise SystemExit(
+                    f"Hold {hold_id} is older ({as_of}) than the rating shown ({current_as_of}); reject it."
+                )
             conn.execute(
                 """insert into public.place_ratings_external (place_id, source_id, rating, rating_count, spread, as_of)
                    values (%s, %s, %s, %s, %s, %s)
@@ -71,6 +79,9 @@ def _place_from_fields(f: dict) -> VendorPlace:
 
 
 def apply_decisions(url: str, source_key: str = "vendor.apify", market: str = "KE") -> importer.Report:
+    """After the admin console (B21) decided a vendor match: B21 published the place or merged the
+    vendor's values into the chosen place. This adds what only the importer has: the vendor's place
+    ID (so the next file matches it and a purge reaches it), the credit, and the rating."""
     rep = importer.Report(mode="decisions")
     with db.connect(url) as conn:
         conn.autocommit = True
@@ -80,75 +91,65 @@ def apply_decisions(url: str, source_key: str = "vendor.apify", market: str = "K
         try:
             db.check_can_write(conn, src)
             with conn.transaction(), conn.cursor() as cur:
+                db.lock_source(cur, src)
                 cur.execute("select set_config('tonightly.source', %s, true)", (src.key,))
                 cur.execute(
-                    """select c.id, c.fields, c.match_id::text, q.decision, q.edit_diff
+                    """select c.id, c.fields, c.match_id::text, q.decision,
+                              (select a.detail -> 'published' ->> 'id' from public.audit_log a
+                                where a.action = 'admin.queue.decide' and a.target_table = 'verification_queue'
+                                  and a.target_id = q.id::text order by a.seq desc limit 1)
                        from public.candidates c join public.verification_queue q on q.candidate_id = c.id
-                       where c.source_id = %s and c.decision = 'queued' and q.state = 'decided'
+                       where c.source_id = %s and c.kind = 'place' and q.state = 'decided'
+                         and not (c.evidence ? 'b27_attached')
                        for update of c""",
                     (src.id,),
                 )
-                rep.counts.update(_apply(cur, src, cur.fetchall(), market, log.id))
+                rep.counts.update(_attach(cur, src, cur.fetchall(), market, log.id))
         except (db.Stopped, errors.ObjectNotInPrerequisiteState) as e:
             rep.state = "stopped"
             rep.message = str(e).splitlines()[0]
-        except Exception as e:
+        except BaseException as e:
             log.finish("failed", dict(rep.counts), [type(e).__name__])
             raise
         log.finish(rep.state, dict(rep.counts), [rep.message] if rep.message else [])
     return rep
 
 
-def _apply(cur: psycopg.Cursor, src: db.Source, rows: list, market: str, run_id: str) -> Counter:
+def _attach(cur: psycopg.Cursor, src: db.Source, rows: list, market: str, run_id: str) -> Counter:
     n: Counter = Counter()
-    publish: list[VendorPlace] = []
-    merging: list[VendorPlace] = []
-    merge: dict[str, str] = {}
-    outcome: dict[str, str] = {}
-    optouts = importer._optouts(cur)
-    targets = [r[2] for r in rows if r[2]]
-    cur.execute("select id::text, listing_status from public.places where id = any(%s::uuid[])", (targets,))
-    listing = dict(cur.fetchall())
-    for cid, fields, match_id, decision, edit_diff in rows:
-        signal = fields.get("signal")
+    targets: dict[str, str] = {}
+    places: dict[str, VendorPlace] = {}
+    done: list = []
+    for cid, fields, match_id, decision, published in rows:
+        done.append(cid)
+        place_id = published if decision in ("publish", "edit_publish") else match_id if decision == "merge" else None
         if decision == "hold":
+            done.pop()
             continue
-        if signal != "match" or decision == "reject":
-            outcome[cid] = "rejected" if decision == "reject" else "merged"
-            n[f"{signal}_{decision}"] += 1
+        if not place_id or fields.get("signal") != "match":
+            n[f"decided_{decision}"] += 1
             continue
-        edits = {k: v for k, v in (edit_diff or {}).items() if k in VendorPlace.__dataclass_fields__}
-        p = _place_from_fields({**fields, **edits})
-        # Opt-outs and takedowns are checked again before anything is published.
-        if importer._opted_out(p, match_id, optouts) or (decision == "merge" and listing.get(match_id) == "removed"):
-            outcome[cid] = "rejected"
-            n["skipped_opted_out_or_taken_down"] += 1
-        elif decision in ("publish", "edit_publish"):
-            publish.append(p)
-            outcome[cid] = "auto_published"
-        elif decision == "merge" and match_id in listing:
-            merging.append(p)
-            merge[p.vendor_id] = match_id
-            outcome[cid] = "merged"
-        else:
-            n["merge_without_a_place"] += 1
-    if publish or merging:
-        importer._stage(cur, publish + merging, market)
-        created = importer._write_new(cur, src, [p.vendor_id for p in publish])
-        n["published"] = len(created)
-        n.update(importer._write_matched(cur, src, merge))
-        n["merged"] = len(merge)
-        placed = {**merge, **created}
-        importer._write_place_sources(cur, src, placed, f"decided:{date.today().isoformat()}")
-        by_id = {p.vendor_id: p for p in publish + merging}
-        cfg = db.config(cur.connection, "vendor.refresh_jump", {})
-        n.update(importer.write_ratings(cur, src, [(pid, by_id[v]) for v, pid in placed.items()], run_id, cfg))
-    for cid, state in outcome.items():
+        p = _place_from_fields(fields)
+        targets[p.vendor_id] = place_id
+        places[p.vendor_id] = p
+    if targets:
+        importer._stage(cur, list(places.values()), market)
+        known = importer.screen_known(cur, src, targets, places, n)
+        ok = {vid: info["id"] for vid, info in known.items()}
         cur.execute(
-            """update public.candidates set decision = %s,
-                      evidence = evidence || jsonb_build_object('applied_at', now(), 'applied_by', 'person')
-               where id = %s""",
-            (state, cid),
+            """update public.places p set source_ids = p.source_ids || jsonb_build_object(%s::text, x.vendor_id)
+               from unnest(%s::text[], %s::uuid[]) as x(vendor_id, place_id)
+               where p.id = x.place_id and (p.source_ids ->> %s) is distinct from x.vendor_id""",
+            (src.key, list(ok), list(ok.values()), src.key),
         )
-    n["candidates_closed"] = len(outcome)
+        importer._write_place_sources(cur, src, ok, f"decided:{date.today().isoformat()}")
+        cfg = db.config(cur.connection, "vendor.refresh_jump", {})
+        n.update(importer.write_ratings(cur, src, [(pid, places[v]) for v, pid in ok.items()], run_id, cfg))
+        n["attached"] = len(ok)
+    for cid in done:
+        cur.execute(
+            "update public.candidates set evidence = evidence || jsonb_build_object('b27_attached', now()) where id = %s",
+            (cid,),
+        )
+    n["candidates_closed"] = len(done)
     return n

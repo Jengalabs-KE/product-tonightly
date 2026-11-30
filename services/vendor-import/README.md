@@ -41,7 +41,7 @@ bash bin/run.sh import inbox/<file>.json                         # places (Apify
 bash bin/run.sh import inbox/<reviews>.jsonl --format apify-google-maps-reviews
 bash bin/run.sh refresh inbox/<month>.json                       # monthly ratings and counts
 bash bin/run.sh holds list | holds accept <id> | holds reject <id>
-bash bin/run.sh apply-decisions                                   # after the queue is decided in the admin console
+bash bin/run.sh apply-decisions                                   # after the admin console decided vendor matches
 bash bin/run.sh text-switch KE on|off   ;  bash bin/run.sh text-switch --apply-plan
 bash bin/run.sh source off                                        # vendor data off at once
 bash bin/run.sh purge --confirm vendor.apify [--takedown <id>]    # cannot be undone
@@ -61,19 +61,26 @@ One transaction: a failed or stopped run keeps nothing.
    * the same vendor ID, or nearby (100 m; 300 m for hotels, malls, stadiums), or the same phone or website within 1 km;
    * a score from name, distance, category, phone and website: **0.9 and up** merges, **0.6 to 0.9** goes to a person (the verification queue), below makes a new place;
    * never on our own: a venue inside another (a hotel and its lounge), names equal only once generic words go, chain branches across town, two strong matches.
-4. Skip opted-out sites and taken-down listings. A hidden listing stays hidden.
+4. Skip opted-out venues (checked against the vendor's record and our matched place's website,
+   Instagram and IDs; whatever the vendor already held about an opted-out place is removed),
+   listings removed or held by a takedown, and cities or countries where vendor data is off.
+   A hidden listing stays hidden.
 5. New places go live as bulk data (like the Overture load). Matched places get the vendor's values as extra field values.
 6. Ratings are written; a big jump on a refresh is **held** for a person and the old value stays.
 7. Excerpts are replaced only where review text is on; otherwise none is stored.
-8. A vendor "closed" on a place we list as open goes to a person; it never changes the place by itself.
+8. A vendor "closed" on a place we list as open goes to a person (a venue-change item in the admin
+   console); it never changes the place by itself. Match items the curator decides in the admin
+   console (B21 publishes or merges); `apply-decisions` then adds the vendor's ID, credit and rating.
+
+One run per source at a time (a database lock); a run that stops or fails is logged either way.
 
 ## Switches
 
 | Switch | Where | Effect |
 | --- | --- | --- |
-| Vendor data on or off | `app_config vendor_sources` (also in the admin console) and `sources.paused` | `source off`: stops serving at once and refuses new rows (error 55000). `source on`: the founder's decision in words |
+| Vendor data on or off | Global `app_config vendor_sources` (also the admin console's switch) | Off pauses every vendor source: their values stop being served, places only a vendor knew are hidden, new rows are refused (55000). On brings back what the switch paused and hid (not a purged source, not a listing a takedown holds). `source on` needs the founder's decision in words. A new vendor key starts paused. City or country switches only turn vendor data off there |
 | Never with a Google key | Start-up check in every command that brings vendor data in | Refuses while `GOOGLE_PLACES_API_KEY` (or `GOOGLE_MAPS_API_KEY`) is set in the shell or the repo's `.env` and vendor data is on. `private.vendor_source_on()` lets other services check too |
-| Review text per market | `app_config vendor_review_text`, scope `country:KE` | Off hides excerpts at once (read time), then deletes them and proves none is readable. DECISIONS 25 dates in `vendor_review_text.plan`: on 1 Mar 2027 (closed beta), off 2 Apr 2027 (public launch); `--apply-plan` (daily) applies each step once and respects later manual changes |
+| Review text per market | `app_config vendor_review_text`, scope `country:KE` | Off hides excerpts at once (read time), then deletes them and proves none is readable. DECISIONS 25 dates in `vendor_review_text.plan`: on 1 Mar 2027 (closed beta), off 2 Apr 2027 (public launch). The API's read treats a due "off" step as off even before any job runs (Nairobi dates); `--apply-plan` (daily) applies each step once, deletes the excerpts, and respects later manual changes |
 | Jump thresholds | `app_config vendor.refresh_jump` | Rating moves 0.5 stars or more (20+ reviews), count up by half and 50+, count down by a tenth and 10+ |
 
 ## Purge and proof
@@ -84,7 +91,9 @@ One transaction: a failed or stopped run keeps nothing.
   the records of what happened (run log, purge runs, spot checks);
 * no place, outside ID or old version still names the source;
 * places another source knows keep their listing and their name, category and location;
-* places only the vendor knew are hidden, not deleted;
+* places only the vendor knew are hidden, not deleted, and their row keeps none of the vendor's
+  content (name "Listing removed", details cleared, location moved to the city centre, old
+  versions deleted), so links and Plans that point at them still work;
 * signed-out visitors read no vendor rating or excerpt; the map still loads; the API serves nothing;
 * the source refuses new rows.
 
@@ -117,5 +126,7 @@ end in `.example`.
 * Price bands for Kenyan shillings per person: 1 up to 750, 2 up to 2,000, 3 up to 4,000, 4 above.
 * Vendor reliability 0.75; a place's new vendor values carry that confidence.
 * Queue items from the vendor are due in 72 hours.
-* After a purge, places only the vendor knew stay hidden even if the vendor is switched on again
-  later; a person re-lists them.
+* After a purge, places only the vendor knew stay hidden and scrubbed; a new import would add them
+  again as new places only if the founder switches the purged source on again by name.
+* A held rating jump is superseded by any later value the refresh writes; an older hold cannot be
+  accepted over a newer rating.

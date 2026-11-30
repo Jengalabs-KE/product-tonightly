@@ -242,14 +242,80 @@ def _optouts(cur: psycopg.Cursor) -> list[tuple[str, str]]:
     return [(p, s) for p, s in cur.fetchall()]
 
 
-def _opted_out(p: VendorPlace, place_id: str | None, optouts: list[tuple[str, str]]) -> bool:
-    web = (p.website or "").lower()
+def _opted_out(p: VendorPlace | None, place: dict | None, optouts: list[tuple[str, str]]) -> bool:
+    """An opt-out names a domain, URL, handle or venue. Checked against the vendor's record and
+    against our own place it matched (its website, Instagram, ID and outside IDs)."""
+    texts = [(p.website or "").lower() if p else ""]
+    ids = {p.vendor_id.lower()} if p else set()
+    if place:
+        texts += [(place.get("website") or "").lower(), (place.get("instagram") or "").lower()]
+        ids |= {place["id"].lower(), *[x.lower() for x in place.get("external_ids") or []]}
     for pattern, scope in optouts:
-        if scope in ("domain", "url", "handle") and pattern and pattern in web:
+        if not pattern:
+            continue
+        if scope in ("domain", "url", "handle") and any(pattern in t for t in texts if t):
             return True
-        if scope == "venue" and pattern in (p.vendor_id.lower(), (place_id or "").lower()):
+        if scope == "venue" and pattern in ids:
             return True
     return False
+
+
+def places_info(cur: psycopg.Cursor, place_ids: list[str]) -> dict[str, dict]:
+    """What the checks before a write need about our places: listing, status, contacts, outside IDs,
+    whether a takedown holds it (B21), and whether vendor data is on for its city or country."""
+    if not place_ids:
+        return {}
+    cur.execute(
+        """select p.id::text, p.listing_status, p.status, p.website, p.instagram,
+                  coalesce((select array_agg(e.external_id) from public.place_external_ids e where e.place_id = p.id), '{}'),
+                  private.admin_takedown_hold('places', p.id) is not null,
+                  private.flag_on('vendor_sources', p.city_id)
+           from public.places p where p.id = any(%s::uuid[])""",
+        (place_ids,),
+    )
+    keys = ("id", "listing", "status", "website", "instagram", "external_ids", "takedown_hold", "vendor_on")
+    return {r[0]: dict(zip(keys, r, strict=True)) for r in cur.fetchall()}
+
+
+def forget(cur: psycopg.Cursor, src: db.Source, place_ids: list[str]) -> int:
+    """Removes everything this source holds about these places (an opt-out landed): its values (the
+    winners are recomputed; a place with nothing left is hidden), rating, excerpts, holds, credit and
+    outside ID."""
+    if not place_ids:
+        return 0
+    cur.execute(
+        """with gone as (delete from public.place_field_values where source_id = %s and place_id = any(%s::uuid[])
+                         returning place_id, field)
+           select place_id::text, array_agg(distinct field) from gone group by place_id""",
+        (src.id, place_ids),
+    )
+    lost = cur.fetchall()
+    for tbl in ("place_ratings_external", "place_review_excerpts", "vendor_rating_holds"):
+        cur.execute(
+            f"delete from public.{tbl} where source_id = %s and place_id = any(%s::uuid[])", (src.id, place_ids)
+        )
+    cur.execute(
+        "delete from public.place_sources where source = %s and place_id = any(%s::uuid[])", (src.key, place_ids)
+    )
+    cur.execute(
+        "delete from public.place_external_ids where system = %s and place_id = any(%s::uuid[])", (src.key, place_ids)
+    )
+    cur.execute("select set_config('tonightly.recompute', 'on', true)")
+    cur.execute(
+        "update public.places set source_ids = source_ids - %s::text where id = any(%s::uuid[]) and source_ids ? %s",
+        (src.key, place_ids, src.key),
+    )
+    cur.execute("select set_config('tonightly.recompute', 'off', true)")
+    for pid, fields in lost:
+        cur.execute("select private.recompute_place_fields(%s, %s, true)", (pid, fields))
+    cur.execute(
+        """update public.places p set listing_status = 'hidden'
+           where p.id = any(%s::uuid[]) and p.listing_status = 'live'
+             and not exists (select 1 from public.place_field_values v where v.place_id = p.id)
+             and not exists (select 1 from public.place_sources s where s.place_id = p.id)""",
+        (place_ids,),
+    )
+    return len(place_ids)
 
 
 # Writes ------------------------------------------------------------------------------------------
@@ -282,10 +348,14 @@ def _write_matched(cur: psycopg.Cursor, src: db.Source, pairs: dict[str, str]) -
             cp.write_row((vid, pid))
     # Our columns' JSON form, exactly as the capture trigger writes it (to_jsonb of a places row).
     cur.execute("drop table if exists b27_vals")
+    # A vendor "closed" on a place we list as open is kept back (`hold`): a person checks it through
+    # the queue (a rival marking a place closed on Google is a known trick). The vendor's earlier
+    # status value stays as it was.
     cur.execute(
         """create temp table b27_vals on commit drop as
-           select pr.place_id, f.key as field, f.value, s.fetched_at
-           from b27_pairs pr join b27_stage s using (vendor_id)
+           select pr.place_id, f.key as field, f.value, s.fetched_at,
+                  (f.key = 'status' and s.status <> 'open' and pl.status = 'open') as hold
+           from b27_pairs pr join b27_stage s using (vendor_id) join public.places pl on pl.id = pr.place_id
            cross join lateral jsonb_each(to_jsonb(jsonb_populate_record(null::public.places, jsonb_build_object(
              'name', s.name, 'category', s.category, 'subcategory', s.subcategory, 'location', s.g,
              'address', s.address, 'locality', s.locality, 'country', s.country, 'phone', s.phone,
@@ -311,7 +381,7 @@ def _write_matched(cur: psycopg.Cursor, src: db.Source, pairs: dict[str, str]) -
              insert into public.place_field_values (place_id, field, value, source_id, licence_class, fetched_at, confidence)
              select n.place_id, n.field, n.value, %(src)s, 'vendor', coalesce(n.fetched_at, now()), %(rel)s
              from b27_vals n
-             where n.value is distinct from (
+             where not n.hold and n.value is distinct from (
                select v.value from public.place_field_values v
                where v.place_id = n.place_id and v.field = n.field and v.source_id = %(src)s
                order by v.fetched_at desc, v.created_at desc limit 1)
@@ -382,6 +452,13 @@ def write_ratings(
                 hold.append((pid, old[pid][0], old[pid][1], p, as_of, reasons))
                 continue
         write.append((pid, p, as_of))
+    if write:
+        cur.execute(
+            """update public.vendor_rating_holds set state = 'superseded', decided_at = now()
+               where source_id = %s and state = 'open' and place_id = any(%s::uuid[])""",
+            (src.id, [pid for pid, _, _ in write]),
+        )
+        n["holds_superseded"] = cur.rowcount
     for pid, p, as_of in write:
         cur.execute(
             """insert into public.place_ratings_external (place_id, source_id, rating, rating_count, spread, as_of)
@@ -446,7 +523,16 @@ def write_excerpts(cur: psycopg.Cursor, src: db.Source, rows: list[tuple[str, li
     return n
 
 
-def _candidate_fields(p: VendorPlace, signal: str) -> dict:
+def _candidate_fields(p: VendorPlace, signal: str, place_id: str | None = None) -> dict:
+    if signal == "closure":
+        # B21 applies a checked closure as our own value (admin_publish_candidate, venue_change).
+        return {
+            "signal": "closure",
+            "place_id": place_id,
+            "vendor_id": p.vendor_id,
+            "name": p.name,
+            "type": "closure_permanent" if p.status == "closed_permanently" else "closure_temporary",
+        }
     d = asdict(p)
     d.pop("excerpts", None)  # review text never waits in the queue: the switch could not reach it there
     d.pop("reviews_given", None)
@@ -467,11 +553,12 @@ def _queue(
     """One queue item per vendor place and signal. Returns False if one is already waiting."""
     cur.execute(
         """select c.id from public.candidates c
-           where c.source_id = %s and c.decision = 'queued' and c.fields ->> 'vendor_id' = %s and c.fields ->> 'signal' = %s""",
+           where c.source_id = %s and c.decision = 'queued' and c.fields ->> 'vendor_id' = %s and c.fields ->> 'signal' = %s
+             and not exists (select 1 from public.verification_queue q where q.candidate_id = c.id and q.state = 'decided')""",
         (src.id, p.vendor_id, signal),
     )
     row = cur.fetchone()
-    fields = Jsonb(_candidate_fields(p, signal), dumps=db.dumps)
+    fields = Jsonb(_candidate_fields(p, signal, match_id), dumps=db.dumps)
     if row:
         cur.execute(
             "update public.candidates set fields = %s, match_id = %s, match_score = %s, confidence_parts = %s where id = %s",
@@ -481,8 +568,18 @@ def _queue(
     cur.execute(
         """insert into public.candidates (kind, fields, evidence, source_id, fetched_at, confidence, confidence_parts,
                                           match_id, match_score, decision)
-           values ('place', %s, %s, %s, coalesce(%s, now()), %s, %s, %s, %s, 'queued') returning id""",
-        (fields, Jsonb({"why": reason}), src.id, p.fetched_at, src.reliability, Jsonb(parts), match_id, score),
+           values (%s, %s, %s, %s, coalesce(%s, now()), %s, %s, %s, %s, 'queued') returning id""",
+        (
+            "venue_change" if signal == "closure" else "place",
+            fields,
+            Jsonb({"why": reason}),
+            src.id,
+            p.fetched_at,
+            src.reliability,
+            Jsonb(parts),
+            match_id,
+            score,
+        ),
     )
     cid = cur.fetchone()[0]
     code = "closure" if signal == "closure" else "mid_confidence"
@@ -520,6 +617,7 @@ def run(
             db.check_can_write(conn, src)
             with conn.transaction() as tx, conn.cursor() as cur:
                 cur.execute("set local lock_timeout = '60s'")
+                db.lock_source(cur, src)
                 cur.execute("select set_config('tonightly.source', %s, true)", (src.key,))
                 if plugin.kind == "places":
                     rep.counts.update(_import_places(cur, src, res, city, market, log.id))
@@ -532,7 +630,7 @@ def run(
             # 55000 from the database: the source was switched off while we ran. Stop, keep nothing.
             rep.state = "stopped"
             rep.message = str(e).splitlines()[0]
-        except Exception as e:
+        except BaseException as e:
             rep.state = "failed"
             rep.message = f"{type(e).__name__}: {str(e).splitlines()[0] if str(e) else ''}"
             log.finish("failed", dict(rep.counts), rep.errors + [rep.message])
@@ -553,38 +651,51 @@ def _import_places(
         places = inside
     n["places_in_file"] = len(places)
     _stage(cur, places, market)
+    # Where a city or country has vendor data switched off, nothing of the vendor's goes in there.
+    cur.execute(
+        """select s.vendor_id from b27_stage s
+           where not private.flag_on('vendor_sources',
+                   (select c.id from public.cities c where c.bbox is not null and extensions.st_covers(c.bbox, s.g) limit 1))"""
+    )
+    off_here = {r[0] for r in cur.fetchall()}
+    if off_here:
+        n["skipped_vendor_off_here"] = len(off_here)
+        places = [p for p in places if p.vendor_id not in off_here]
     cands = _candidates(cur, src, places)
     optouts = _optouts(cur)
+    info = places_info(cur, sorted({c for v in cands.values() for c in v}))
 
     new_ids: list[str] = []
     pairs: dict[str, str] = {}
     claimed: dict[str, str] = {}
     to_queue: list[tuple[VendorPlace, match.Decision, str]] = []
-    statuses: dict[str, str] = {}
+    to_forget: set[str] = set()
     # Same vendor ID first, then the strongest matches, so a place is claimed by its best match.
     decided = [(p, match.decide(p.name, p.category, list(cands[p.vendor_id].values()))) for p in places]
     decided.sort(key=lambda x: (x[1].reason != "vendor_id", -x[1].score))
     for p, d in decided:
-        ls = cands[p.vendor_id][d.place_id].listing_status if d.place_id else None
-        if _opted_out(p, d.place_id, optouts):
+        place = info.get(d.place_id) if d.place_id and d.action != "new" else None
+        if _opted_out(p, place, optouts):
             n["skipped_opted_out"] += 1
+            if place and d.action == "same":
+                to_forget.add(place["id"])
+            continue
+        if place and (place["listing"] == "removed" or place["takedown_hold"]):
+            n["skipped_taken_down"] += 1
+            continue
+        if place and not place["vendor_on"]:
+            n["skipped_vendor_off_here"] += 1
             continue
         if d.action == "same":
-            if ls == "removed":
-                n["skipped_taken_down"] += 1
-                continue
             if d.place_id in claimed and claimed[d.place_id] != p.vendor_id:
                 to_queue.append((p, d, "two_vendor_rows_one_place"))
                 continue
             claimed[d.place_id] = p.vendor_id
             pairs[p.vendor_id] = d.place_id
             n["matched_by_vendor_id" if d.reason == "vendor_id" else "matched_auto"] += 1
-            if ls == "hidden":
+            if place and place["listing"] == "hidden":
                 n["matched_hidden_kept_hidden"] += 1
         elif d.action == "queue":
-            if ls == "removed":
-                n["skipped_taken_down"] += 1
-                continue
             to_queue.append((p, d, d.reason))
         else:
             if p.status == "closed_permanently":
@@ -592,12 +703,10 @@ def _import_places(
                 continue
             new_ids.append(p.vendor_id)
 
+    # An opt-out that landed since the last import: what this vendor holds about the place goes.
+    n["opted_out_cleared"] = forget(cur, src, sorted(to_forget))
     created = _write_new(cur, src, new_ids)
     n["new_places"] = len(created)
-    # Closure signals on places we already list as open: a person checks (vendor values never win).
-    if pairs:
-        cur.execute("select id::text, status from public.places where id = any(%s::uuid[])", (list(pairs.values()),))
-        statuses = dict(cur.fetchall())
     n.update(_write_matched(cur, src, pairs))
     placed = {**pairs, **created}
     _write_place_sources(cur, src, placed, res.sha256[:12] + ":" + res.file_name[:80])
@@ -621,26 +730,61 @@ def _import_places(
             n["queued_for_a_person"] += 1
         else:
             n["queued_already_waiting"] += 1
+    # Closure signals on places we list as open: a person checks (vendor values never change them).
     for vid, pid in pairs.items():
         p = by_id[vid]
-        if p.status != "open" and statuses.get(pid) == "open":
+        if p.status != "open" and info.get(pid, {}).get("status") == "open":
             if _queue(cur, src, p, "closure", p.status, pid, None, {"vendor_status": p.status}):
                 n["closure_flags"] += 1
     return n
 
 
+def known_places(cur: psycopg.Cursor, src: db.Source, vendor_ids: list[str]) -> dict[str, str]:
+    """Vendor place ID to our place, for places this source already supplied."""
+    cur.execute(
+        "select external_id, place_id::text from public.place_external_ids where system = %s and external_id = any(%s)",
+        (src.key, vendor_ids),
+    )
+    return dict(cur.fetchall())
+
+
+def screen_known(
+    cur: psycopg.Cursor, src: db.Source, known: dict[str, str], vendor: dict, n: Counter
+) -> dict[str, dict]:
+    """The checks before writing to places we already hold from this vendor (refresh, reviews):
+    opt-outs (and forgetting what we hold), takedowns, removed listings, vendor data off there."""
+    optouts = _optouts(cur)
+    info = places_info(cur, sorted(set(known.values())))
+    ok, gone = {}, []
+    for vid, pid in known.items():
+        place = info.get(pid)
+        if not place:
+            continue
+        if _opted_out(vendor.get(vid), place, optouts):
+            n["skipped_opted_out"] += 1
+            gone.append(pid)
+        elif place["listing"] == "removed" or place["takedown_hold"]:
+            n["skipped_taken_down"] += 1
+        elif not place["vendor_on"]:
+            n["skipped_vendor_off_here"] += 1
+        else:
+            ok[vid] = place
+    n["opted_out_cleared"] = forget(cur, src, gone)
+    return ok
+
+
 def _import_reviews(cur: psycopg.Cursor, src: db.Source, res: reader.ReadResult, market: str) -> Counter:
     n: Counter = Counter()
     ids = list(res.reviews)
-    cur.execute(
-        """select e.external_id, e.place_id::text, coalesce(p.country, %s)
-           from public.place_external_ids e join public.places p on p.id = e.place_id
-           where e.system = %s and e.external_id = any(%s)""",
-        (market, src.key, ids),
-    )
-    known = {vid: (pid, country) for vid, pid, country in cur.fetchall()}
+    known = known_places(cur, src, ids)
     n["places_in_file"] = len(ids)
     n["unknown_places"] = len([v for v in ids if v not in known])
-    rows = [(known[v][0], res.reviews[v].excerpts, known[v][1]) for v in ids if v in known]
+    ok = screen_known(cur, src, known, {}, n)
+    cur.execute(
+        "select id::text, coalesce(country, %s) from public.places where id = any(%s::uuid[])",
+        (market, [p["id"] for p in ok.values()]),
+    )
+    country = dict(cur.fetchall())
+    rows = [(ok[v]["id"], res.reviews[v].excerpts, country.get(ok[v]["id"], market)) for v in ids if v in ok]
     n.update(write_excerpts(cur, src, rows))
     return n

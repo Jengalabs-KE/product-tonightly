@@ -104,3 +104,9 @@ def test_the_committed_samples_hold_no_real_looking_reviewer_data():
     for f in SAMPLES.glob("*.json"):
         text = f.read_text()
         assert "Made-up" in text or "reviewerId" not in text, f.name
+
+
+def test_a_json_lines_file_with_one_record(tmp_path):
+    f = tmp_path / "one.jsonl"
+    f.write_text(json.dumps({"title": "X Bar", "placeId": "p1", "location": {"lat": -1.2, "lng": 36.8}}) + "\n")
+    assert len(reader.read(f, formats.get("apify-google-maps")).places) == 1

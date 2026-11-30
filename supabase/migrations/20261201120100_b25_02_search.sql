@@ -22,6 +22,7 @@ create type ranking.ctx as (
   city_id       uuid,
   tz            text,
   at            timestamptz,
+  week_min      integer,      -- minutes since Monday 00:00 local at `at`
   -- hard limits
   diets         text[],
   allergies     text[],
@@ -48,6 +49,22 @@ create type ranking.ctx as (
   overhead_min  real,
   detour        real
 );
+
+-- Slim rows for scoring. Search and feeds pass these around instead of whole table rows: a whole row
+-- would read the embedding (4 KB) and the long text of every candidate.
+create type ranking.pdoc as (place_id uuid, city_id uuid, area_id uuid, category text, subcategory text, location extensions.geography(Point, 4326), name_norm text, features text[], feat_sv extensions.sparsevec(65536), tag_slugs text[], tag_strength jsonb, diet_yes text[], diet_no text[], allergen_safe text[], allergen_unsafe text[], week_open int4multirange, specials jsonb, own_rating real, take_count integer, quality real, source_label text);
+create type ranking.prow as (id uuid, name text, category text, subcategory text, location extensions.geography(Point, 4326), area_id uuid, city_id uuid, price_band smallint, price_per_head_minor bigint, currency char(3), status text, booking_method text, is_claimed boolean, age_limit smallint, group_capacity integer, first_seen timestamptz, last_seen timestamptz, last_verified timestamptz, confidence real, opens_on date, listing_status text);
+create type ranking.edoc as (event_id uuid, city_id uuid, place_id uuid, area_id uuid, category text, subcategories text[], location extensions.geography(Point, 4326), starts_at timestamptz, ends_at timestamptz, name_norm text, features text[], feat_sv extensions.sparsevec(65536), organiser_norm text, organiser_events integer, source_reliability real);
+create type ranking.erow as (id uuid, title text, category text, subcategories text[], place_id uuid, venue_text text, starts_at timestamptz, ends_at timestamptz, time_zone text, price_from_minor bigint, currency char(3), ticket_url text, status text, label text, confidence real, last_checked timestamptz, first_seen timestamptz, age_limit smallint, organiser_name text, series_id uuid, listing_status text);
+
+create or replace function ranking.pdoc_by_id(id uuid) returns ranking.pdoc
+language sql stable parallel safe as $$
+  select row(d.place_id, d.city_id, d.area_id, d.category, d.subcategory, d.location, d.name_norm, d.features, d.feat_sv, d.tag_slugs, d.tag_strength, d.diet_yes, d.diet_no, d.allergen_safe, d.allergen_unsafe, d.week_open, d.specials, d.own_rating, d.take_count, d.quality, d.source_label)::ranking.pdoc from ranking.place_docs d where d.place_id = id
+$$;
+create or replace function ranking.prow_by_id(id uuid) returns ranking.prow
+language sql stable parallel safe as $$
+  select row(p.id, p.name, p.category, p.subcategory, p.location, p.area_id, p.city_id, p.price_band, p.price_per_head_minor, p.currency, p.status, p.booking_method, p.is_claimed, p.age_limit, p.group_capacity, p.first_seen, p.last_seen, p.last_verified, p.confidence, p.opens_on, p.listing_status)::ranking.prow from public.places p where p.id = id
+$$;
 
 -- Age on a date from a date of birth.
 create or replace function ranking.age_on(dob date, on_day date) returns integer
@@ -117,6 +134,7 @@ begin
     (select id from public.cities where launched order by created_at limit 1));
   select time_zone into c.tz from public.cities where id = c.city_id;
   c.tz := coalesce(c.tz, 'Africa/Nairobi');
+  c.week_min := ranking.week_minute(c.at, c.tz);
 
   -- Hard limits: from the database, then what the request adds.
   if c.plan_id is not null then
@@ -254,19 +272,36 @@ end $$;
 
 -- Small pieces, inlined into the queries (plain SQL, no settings, so the planner can inline them) --
 
+-- Within m metres. The same answer as st_dwithin, written as a box test (uses the GiST index) and an
+-- exact distance: on geography, st_dwithin makes the planner expect one row, and it then picks joins
+-- that are slow for thousands.
+create or replace function ranking.within(loc extensions.geography, origin extensions.geography, m float8) returns boolean
+language sql immutable parallel safe as $$
+  select loc operator(extensions.&&) extensions._st_expand(origin, m) and extensions.st_distance(loc, origin) <= m
+$$;
+
+-- Open for `mins` minutes from minute `t` of the week (worked out once per call). Plain SQL so it is
+-- inlined; only places with special days fall back to ranking.open_for.
+create or replace function ranking.open_from(week int4multirange, specials jsonb, t integer, mins integer,
+                                            at timestamptz, tz text) returns boolean
+language sql immutable parallel safe as $$
+  select case when specials is not null then ranking.open_for(week, specials, at, mins, tz)
+              when week is null then null
+              when t + greatest(mins, 1) <= 10080 then week @> int4range(t, t + greatest(mins, 1))
+              else week @> int4range(t, 10080) and week @> int4range(0, t + greatest(mins, 1) - 10080) end
+$$;
+
 create or replace function ranking.travel_min(km float8, c ranking.ctx) returns real
 language sql immutable parallel safe as $$
   select case when km is null then null else (2 * c.overhead_min + km * c.detour / c.speed_kmh * 60)::real end
 $$;
 
-create or replace function ranking.taste_of(fsv extensions.sparsevec, emb extensions.vector, c ranking.ctx) returns real
+create or replace function ranking.taste_of(fsv extensions.sparsevec, c ranking.ctx) returns real
 language sql immutable parallel safe as $$
-  select case when c.feats_sv is null then null else
-    least(1, greatest(0, -(fsv operator(extensions.<#>) c.feats_sv) / nullif(c.feat_norm, 0)))
-    * case when c.taste_vec is not null and emb is not null then 0.6 else 1 end
-    + case when c.taste_vec is not null and emb is not null
-           then 0.4 * greatest(0, 1 - (emb::extensions.vector(1024) operator(extensions.<=>) c.taste_vec)) else 0 end
-  end::real
+  -- How much of what the person likes the item has: the weights of its features over the sum of the
+  -- person's top three. One sparse inner product. Null when there is no personal taste.
+  select case when c.feats_sv is null then null
+              else least(1, greatest(0, -(fsv operator(extensions.<#>) c.feats_sv) / nullif(c.feat_norm, 0)))::real end
 $$;
 
 create or replace function ranking.freshness(checked timestamptz, at timestamptz) returns real
@@ -283,9 +318,11 @@ $$;
 create or replace function ranking.place_breaks(diet_no text[], allergen_unsafe text[], features text[],
     age_limit smallint, price bigint, capacity integer, c ranking.ctx) returns boolean
 language sql immutable parallel safe as $$
-  select (diet_no && c.diets)
-      or (allergen_unsafe && c.allergies)
-      or (features && c.nt_feats)
+  -- Each test is skipped outright when the person has no such limit, so the planner sees no filter
+  -- at all (an always-false filter on an empty list wrecks its row estimates).
+  select (cardinality(c.diets) > 0 and diet_no && c.diets)
+      or (cardinality(c.allergies) > 0 and allergen_unsafe && c.allergies)
+      or (cardinality(c.nt_feats) > 0 and features && c.nt_feats)
       or (age_limit is not null and age_limit > 0 and c.min_age is not null and c.min_age < age_limit)
       or (c.cap_minor is not null and price is not null and price > c.cap_minor * 1.1)
       or (c.group_size is not null and capacity is not null and capacity < c.group_size)
@@ -298,7 +335,7 @@ language sql immutable parallel safe as $$
 $$;
 
 -- What is not known about a place for these limits. Only computed for rows being returned.
-create or replace function ranking.place_flags(d ranking.place_docs, p public.places, c ranking.ctx) returns text[]
+create or replace function ranking.place_flags(d ranking.pdoc, p ranking.prow, c ranking.ctx) returns text[]
 language sql immutable parallel safe as $$
   select array_remove(array_remove(
       array(select 'unconfirmed:diet:' || x from unnest(c.diets) x where not (x = any (d.diet_yes)) order by 1)
@@ -314,12 +351,13 @@ language sql immutable parallel safe as $$
       ], null), null)
 $$;
 
-create or replace function ranking.unconfirmed(d ranking.place_docs, c ranking.ctx) returns boolean
+create or replace function ranking.unconfirmed(d ranking.pdoc, c ranking.ctx) returns boolean
 language sql immutable parallel safe as $$
-  select not (c.diets <@ d.diet_yes) or not (c.allergies <@ d.allergen_safe)
+  select (cardinality(c.diets) > 0 and not (c.diets <@ d.diet_yes))
+      or (cardinality(c.allergies) > 0 and not (c.allergies <@ d.allergen_safe))
 $$;
 
-create or replace function ranking.place_display(d ranking.place_docs, p public.places, c ranking.ctx) returns jsonb
+create or replace function ranking.place_display(d ranking.pdoc, p ranking.prow, c ranking.ctx) returns jsonb
 language sql stable parallel safe as $$
   select jsonb_strip_nulls(jsonb_build_object(
     'name', p.name, 'category', p.category, 'subcategory', p.subcategory,
@@ -333,13 +371,13 @@ language sql stable parallel safe as $$
     'rating', case when d.take_count >= coalesce((private.config_value('ratings.min_takes_for_number', p.city_id) #>> '{}')::int, 5)
                    then round(d.own_rating::numeric, 1) end,
     'take_count', d.take_count,
-    'open_now', ranking.open_for(d.week_open, d.specials, c.at, 1, c.tz),
+    'open_now', ranking.open_from(d.week_open, d.specials, c.week_min, 1, c.at, c.tz),
     'checked_at', coalesce(p.last_verified, p.last_seen),
     'source', d.source_label,
     'is_new', p.first_seen > c.at - interval '30 days'))
 $$;
 
-create or replace function ranking.event_display(d ranking.event_docs, e public.events, c ranking.ctx) returns jsonb
+create or replace function ranking.event_display(d ranking.edoc, e ranking.erow, c ranking.ctx) returns jsonb
 language sql stable parallel safe as $$
   select jsonb_strip_nulls(jsonb_build_object(
     'title', e.title, 'category', e.category, 'subcategories', to_jsonb(e.subcategories),
@@ -401,6 +439,7 @@ declare
   max_travel real := (f ->> 'max_travel_min')::real;
   open_at timestamptz := case when (f ->> 'open_now')::boolean then c.at else (f ->> 'open_at')::timestamptz end;
   open_for integer := coalesce((f ->> 'open_for_min')::int, 60);
+  open_min integer;
   min_q real := (f ->> 'min_rating')::real / 5;
   max_price bigint := (f ->> 'max_price_minor')::bigint;
   max_band smallint := (f ->> 'max_price_band')::smallint;
@@ -417,6 +456,7 @@ declare
   browse boolean;
 begin
   if cardinality(kinds) = 0 then kinds := array['place', 'event']; end if;
+  if open_at is not null then open_min := ranking.week_minute(open_at, c.tz); end if;
   area_ids := array(select x::uuid from jsonb_array_elements_text(case when jsonb_typeof(f -> 'area_ids') = 'array' then f -> 'area_ids' else '[]'::jsonb end) x);
   if jsonb_typeof(req -> 'q_embedding') = 'array' and jsonb_array_length(req -> 'q_embedding') = 1024 then
     qv := (req ->> 'q_embedding')::extensions.vector(1024);
@@ -445,9 +485,11 @@ begin
         where d.city_id = c.city_id and qv is not null and d.embedding is not null
         order by d.embedding operator(extensions.<=>) qv limit 60)
       union
-      select d.place_id from ranking.place_docs d
-       where browse and d.city_id = c.city_id
-         and (radius_m is null or extensions.st_dwithin(d.location, c.origin, radius_m))
+      -- Browsing (no words): the 2,000 nearest, by the location index; filters and scores follow.
+      (select d.place_id from ranking.place_docs d
+        where browse and d.city_id = c.city_id
+          and (radius_m is null or ranking.within(d.location, c.origin, radius_m))
+        order by d.location operator(extensions.<->) c.origin limit 2000)
       union
       select d.place_id from ranking.place_docs d
        where d.city_id = c.city_id and cardinality(tags_any) > 0
@@ -458,7 +500,8 @@ begin
          and d.features && array(select 't:' || s from unnest(boost_subs) s)
     ),
     rows as (
-      select d, p,
+      select row(d.place_id, d.city_id, d.area_id, d.category, d.subcategory, d.location, d.name_norm, d.features, d.feat_sv, d.tag_slugs, d.tag_strength, d.diet_yes, d.diet_no, d.allergen_safe, d.allergen_unsafe, d.week_open, d.specials, d.own_rating, d.take_count, d.quality, d.source_label)::ranking.pdoc as d,
+             row(p.id, p.name, p.category, p.subcategory, p.location, p.area_id, p.city_id, p.price_band, p.price_per_head_minor, p.currency, p.status, p.booking_method, p.is_claimed, p.age_limit, p.group_capacity, p.first_seen, p.last_seen, p.last_verified, p.confidence, p.opens_on, p.listing_status)::ranking.prow as p,
              extensions.st_distance(p.location, c.origin) / 1000 as km,
              case when browse then null else
                (0.45 * case when q_or is null then 0
@@ -477,7 +520,7 @@ begin
                        else 0 end
                 + case when cardinality(boost_cats) > 0 and d.category = any (boost_cats) then 0.10 else 0 end)::real
              end as rel,
-             ranking.taste_of(d.feat_sv, d.embedding, c) as taste
+             ranking.taste_of(d.feat_sv, c) as taste
       from cand join ranking.place_docs d on d.place_id = cand.place_id
       join public.places p on p.id = d.place_id
       where p.listing_status = 'live' and p.status <> 'closed_permanently'
@@ -488,12 +531,12 @@ begin
         and (cardinality(area_ids) = 0 or p.area_id = any (area_ids))
         and (cardinality(want_diets) = 0 or d.diet_yes @> want_diets)
         and (cardinality(want_free) = 0 or d.allergen_safe @> want_free)
-        and (radius_m is null or extensions.st_dwithin(p.location, c.origin, radius_m))
+        and (radius_m is null or ranking.within(p.location, c.origin, radius_m))
         and (max_price is null or p.price_per_head_minor <= max_price)
         and (max_band is null or p.price_band <= max_band)
         and (min_q is null or d.quality >= min_q)
         and (not bookable or p.booking_method in ('whatsapp', 'partner', 'tickets', 'call'))
-        and (open_at is null or ranking.open_for(d.week_open, d.specials, open_at, open_for, c.tz))
+        and (open_at is null or ranking.open_from(d.week_open, d.specials, open_min, open_for, open_at, c.tz))
     ),
     scored as (
       select r.*,
@@ -525,10 +568,11 @@ begin
              'unconfirmed_penalty', case when x.unconf then pen end)),
            ranking.place_flags(x.d, x.p, c),
            ranking.place_display(x.d, x.p, c)
-    from final x
-    order by x.total desc, (x.p).id
-    limit case when 'event' = any (kinds) then lim + off else lim end
-    offset case when 'event' = any (kinds) then 0 else off end;
+    -- Flags and display only for the rows returned.
+    from (select * from final f order by f.total desc, (f.p).id
+          limit case when 'event' = any (kinds) then lim + off else lim end
+          offset case when 'event' = any (kinds) then 0 else off end) x
+    order by x.total desc, (x.p).id;
   end if;
 
   if 'event' = any (kinds) then
@@ -551,7 +595,8 @@ begin
        where browse and d.city_id = c.city_id and d.starts_at < ev_to and coalesce(d.ends_at, d.starts_at) >= ev_from
     ),
     rows as (
-      select d, e,
+      select row(d.event_id, d.city_id, d.place_id, d.area_id, d.category, d.subcategories, d.location, d.starts_at, d.ends_at, d.name_norm, d.features, d.feat_sv, d.organiser_norm, d.organiser_events, d.source_reliability)::ranking.edoc as d,
+             row(e.id, e.title, e.category, e.subcategories, e.place_id, e.venue_text, e.starts_at, e.ends_at, e.time_zone, e.price_from_minor, e.currency, e.ticket_url, e.status, e.label, e.confidence, e.last_checked, e.first_seen, e.age_limit, e.organiser_name, e.series_id, e.listing_status)::ranking.erow as e,
              case when d.location is null then null else extensions.st_distance(d.location, c.origin) / 1000 end as km,
              case when browse then null else
                (0.45 * case when q_or is null then 0
@@ -568,7 +613,7 @@ begin
                        else 0 end
                 + case when cardinality(boost_cats) > 0 and d.category = any (boost_cats) then 0.10 else 0 end)::real
              end as rel,
-             ranking.taste_of(d.feat_sv, d.embedding, c) as taste
+             ranking.taste_of(d.feat_sv, c) as taste
       from cand join ranking.event_docs d on d.event_id = cand.event_id
       join public.events e on e.id = d.event_id
       where e.listing_status = 'live' and e.status <> 'cancelled'
@@ -576,7 +621,7 @@ begin
         and (cardinality(cats) = 0 or e.category = any (cats))
         and (cardinality(subs) = 0 or d.features && array(select 't:' || s from unnest(subs) s))
         and (cardinality(area_ids) = 0 or d.area_id = any (area_ids))
-        and (radius_m is null or (d.location is not null and extensions.st_dwithin(d.location, c.origin, radius_m)))
+        and (radius_m is null or (d.location is not null and ranking.within(d.location, c.origin, radius_m)))
         and (max_price is null or coalesce(e.price_from_minor, 0) <= max_price)
         and (open_at is null or (e.starts_at <= open_at + make_interval(mins => open_for) and coalesce(e.ends_at, e.starts_at + interval '3 hours') >= open_at))
     ),
@@ -605,9 +650,9 @@ begin
              case when (x.e).age_limit >= 18 and c.min_age is null then 'adults_only' end,
              case when (x.e).label = 'unconfirmed' then 'unconfirmed' end], null), null),
            ranking.event_display(x.d, x.e, c)
-    from final x
-    order by x.total desc, (x.e).id
-    limit case when 'place' = any (kinds) then lim + off else lim end
-    offset case when 'place' = any (kinds) then 0 else off end;
+    from (select * from final f order by f.total desc, (f.e).id
+          limit case when 'place' = any (kinds) then lim + off else lim end
+          offset case when 'place' = any (kinds) then 0 else off end) x
+    order by x.total desc, (x.e).id;
   end if;
 end $$;

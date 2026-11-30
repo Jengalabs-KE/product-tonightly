@@ -309,6 +309,9 @@ create index event_docs_embedding_idx on ranking.event_docs
 create index event_docs_backlog_idx on ranking.event_docs (refreshed_at)
   where embedded_hash is null or embedded_hash <> text_hash;
 
+-- New this week reads places by first sighting.
+create index if not exists places_city_first_seen_b25_idx on public.places (city_id, first_seen);
+
 -- Rows waiting for a refresh (bulk writes).
 create table ranking.dirty (
   kind      text not null check (kind in ('place', 'event')),

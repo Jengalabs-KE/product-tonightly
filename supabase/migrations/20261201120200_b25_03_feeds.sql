@@ -176,23 +176,28 @@ on conflict (scope, key) do nothing;
 -- the planner inlines it into each feed.
 
 create or replace function ranking.place_pool(c ranking.ctx, radius_km float8)
-returns table (d ranking.place_docs, p public.places, km float8, taste real, unconf boolean, m ranking.momentum)
+returns table (d ranking.pdoc, p ranking.prow, km float8, taste real, unconf boolean, m ranking.momentum)
 language sql stable as $$
-  select d, p, extensions.st_distance(p.location, c.origin) / 1000, ranking.taste_of(d.feat_sv, d.embedding, c),
-         ranking.unconfirmed(d, c), m
+  select row(d.place_id, d.city_id, d.area_id, d.category, d.subcategory, d.location, d.name_norm, d.features, d.feat_sv, d.tag_slugs, d.tag_strength, d.diet_yes, d.diet_no, d.allergen_safe, d.allergen_unsafe, d.week_open, d.specials, d.own_rating, d.take_count, d.quality, d.source_label)::ranking.pdoc,
+         row(p.id, p.name, p.category, p.subcategory, p.location, p.area_id, p.city_id, p.price_band, p.price_per_head_minor, p.currency, p.status, p.booking_method, p.is_claimed, p.age_limit, p.group_capacity, p.first_seen, p.last_seen, p.last_verified, p.confidence, p.opens_on, p.listing_status)::ranking.prow,
+         extensions.st_distance(p.location, c.origin) / 1000, ranking.taste_of(d.feat_sv, c),
+         (cardinality(c.diets) > 0 and not (c.diets <@ d.diet_yes)) or (cardinality(c.allergies) > 0 and not (c.allergies <@ d.allergen_safe)),
+         m
   from ranking.place_docs d
   join public.places p on p.id = d.place_id
   left join ranking.momentum m on m.kind = 'place' and m.id = d.place_id
   where d.city_id = c.city_id and p.listing_status = 'live' and p.status in ('open', 'unverified')
-    and (radius_km is null or extensions.st_dwithin(d.location, c.origin, radius_km * 1000))
+    and (radius_km is null or ranking.within(d.location, c.origin, radius_km * 1000))
     and not ranking.place_breaks(d.diet_no, d.allergen_unsafe, d.features, p.age_limit, p.price_per_head_minor, p.group_capacity, c)
 $$;
 
 create or replace function ranking.event_pool(c ranking.ctx, from_t timestamptz, to_t timestamptz)
-returns table (d ranking.event_docs, e public.events, km float8, taste real, m ranking.momentum)
+returns table (d ranking.edoc, e ranking.erow, km float8, taste real, m ranking.momentum)
 language sql stable as $$
-  select d, e, case when d.location is null then null else extensions.st_distance(d.location, c.origin) / 1000 end,
-         ranking.taste_of(d.feat_sv, d.embedding, c), m
+  select row(d.event_id, d.city_id, d.place_id, d.area_id, d.category, d.subcategories, d.location, d.starts_at, d.ends_at, d.name_norm, d.features, d.feat_sv, d.organiser_norm, d.organiser_events, d.source_reliability)::ranking.edoc,
+         row(e.id, e.title, e.category, e.subcategories, e.place_id, e.venue_text, e.starts_at, e.ends_at, e.time_zone, e.price_from_minor, e.currency, e.ticket_url, e.status, e.label, e.confidence, e.last_checked, e.first_seen, e.age_limit, e.organiser_name, e.series_id, e.listing_status)::ranking.erow,
+         case when d.location is null then null else extensions.st_distance(d.location, c.origin) / 1000 end,
+         ranking.taste_of(d.feat_sv, c), m
   from ranking.event_docs d
   join public.events e on e.id = d.event_id
   left join ranking.momentum m on m.kind = 'event' and m.id = d.event_id
@@ -203,7 +208,7 @@ language sql stable as $$
     and (e.place_id is null or exists (select 1 from public.places pl where pl.id = e.place_id and pl.listing_status = 'live'))
 $$;
 
-create or replace function ranking.event_flags(d ranking.event_docs, e public.events, c ranking.ctx, stale_h integer, stale_days integer) returns text[]
+create or replace function ranking.event_flags(d ranking.edoc, e ranking.erow, c ranking.ctx, stale_h integer, stale_days integer) returns text[]
 language sql immutable parallel safe as $$
   select array_remove(array[
     case when e.status = 'sold_out' then 'sold_out' end,
@@ -297,10 +302,21 @@ begin
       where c.viewer is not null
       group by z.place_id
     ),
+    -- Meaning: the 100 places closest to the person's taste vector (the vector index finds them) get
+    -- a lift of up to 0.2 on taste. Everyone else is matched on features alone.
+    near_taste as (
+      select x.place_id, greatest(0, 1 - x.dist)::real as sim from (
+        select d.place_id, d.embedding operator(extensions.<=>) c.taste_vec as dist
+        from ranking.place_docs d
+        where c.taste_vec is not null and d.city_id = c.city_id and d.embedding is not null
+        order by d.embedding operator(extensions.<=>) c.taste_vec limit 100) x
+    ),
     places as (
-      select pl.d, pl.p, pl.km, pl.taste, pl.unconf, pl.m,
+      select pl.d, pl.p, pl.km,
+             case when nt.sim is null then pl.taste else least(1, coalesce(pl.taste, 0) + 0.2 * nt.sim)::real end as taste,
+             pl.unconf, pl.m,
              least(1, coalesce(b.n, 0) / 2.0)::real as bubble,
-             (0.4 * coalesce(case ranking.open_for((pl.d).week_open, (pl.d).specials, c.at, 60, c.tz) when true then 1 when false then 0 end, 0.5)
+             (0.4 * coalesce(case ranking.open_from((pl.d).week_open, (pl.d).specials, c.week_min, 60, c.at, c.tz) when true then 1 when false then 0 end, 0.5)
               + 0.4 * greatest(0, 1 - coalesce(ranking.travel_min(pl.km, c), 60) / 60))::real as context,
              case when mi.place_id is null then 1
                   when mi.last_been is null then 0.4
@@ -309,6 +325,7 @@ begin
              cu.place_id is not null as is_curated,
              (pl.p).first_seen > c.at - make_interval(days => new_days) as is_new
       from pool pl
+      left join near_taste nt on nt.place_id = (pl.d).place_id
       left join bubble b on b.place_id = (pl.d).place_id
       left join mine mi on mi.place_id = (pl.d).place_id
       left join curated cu on cu.place_id = (pl.d).place_id
@@ -405,10 +422,10 @@ begin
       -- Cold start: "People with your taste": public Takes by trusted local reviewers.
       return query
       select 'take'::text, k.id,
-             (0.5 * coalesce(ranking.taste_of(d.feat_sv, d.embedding, c), 0.5) + 0.3 * d.quality
+             (0.5 * coalesce(ranking.taste_of(d.feat_sv, c), 0.5) + 0.3 * d.quality
               + 0.2 * greatest(0, 1 - extract(epoch from (c.at - k.created_at)) / 86400 / 30))::real,
              jsonb_build_object('quality', round(d.quality::numeric, 3)),
-             ranking.place_flags(d, p, c),
+             ranking.place_flags(ranking.pdoc_by_id(p.id), ranking.prow_by_id(p.id), c),
              jsonb_build_object('cold_start', 'no_follows', 'prompt', 'start_plan', 'why', 'people_with_your_taste'),
              jsonb_strip_nulls(jsonb_build_object('author_id', k.author_id, 'author', u.first_name, 'place_id', p.id,
                'place', p.name, 'overall', k.overall, 'text', left(k.body, 280), 'tags', to_jsonb(k.tags),
@@ -470,7 +487,8 @@ begin
         and co.updated_at <= c.at
     ),
     scored as (
-      select i.*, fo.closeness, d, p, e,
+      select i.*, fo.closeness, d.feat_sv, d.quality, p.name as place_name, p.category as place_category,
+             e.title as event_title, e.category as event_category,
              exp(-greatest(0, extract(epoch from (c.at - i.at))) / 86400 / 7)::real as fresh,
              least(1, i.engaged / 3.0)::real as eng
       from items i join follows fo on fo.who = i.who
@@ -483,16 +501,16 @@ begin
     select s.kind, s.id,
            (coalesce((w ->> 'social')::real, 0.4) * s.closeness
             + coalesce((w ->> 'freshness')::real, 0.2) * s.fresh
-            + coalesce((w ->> 'taste')::real, 0.15) * coalesce(case when s.d is not null then ranking.taste_of((s.d).feat_sv, (s.d).embedding, c) end, 0.5)
-            + coalesce((w ->> 'quality')::real, 0.15) * coalesce((s.d).quality, 0.5)
+            + coalesce((w ->> 'taste')::real, 0.15) * coalesce(case when s.feat_sv is not null then ranking.taste_of(s.feat_sv, c) end, 0.5)
+            + coalesce((w ->> 'quality')::real, 0.15) * coalesce(s.quality, 0.5)
             + coalesce((w ->> 'engagement')::real, 0.1) * s.eng)::real,
            jsonb_build_object('social', s.closeness, 'freshness', round(s.fresh::numeric, 3), 'engagement', round(s.eng::numeric, 3)),
-           case when s.d is not null then ranking.place_flags(s.d, s.p, c) else '{}'::text[] end,
+           case when s.place_id is not null then ranking.place_flags(ranking.pdoc_by_id(s.place_id), ranking.prow_by_id(s.place_id), c) else '{}'::text[] end,
            jsonb_build_object('why', case when s.closeness >= 1 then 'close_friend' else 'you_follow' end),
            jsonb_strip_nulls(s.body || jsonb_build_object('author_id', s.who,
              'author', (select u.first_name from public.users u where u.id = s.who),
-             'place_id', s.place_id, 'place', (s.p).name, 'event_id', s.event_id, 'event', (s.e).title, 'posted_at', s.at)),
-           jsonb_build_object('category', coalesce((s.p).category, (s.e).category, 'list'), 'author', s.who)
+             'place_id', s.place_id, 'place', s.place_name, 'event_id', s.event_id, 'event', s.event_title, 'posted_at', s.at)),
+           jsonb_build_object('category', coalesce(s.place_category, s.event_category, 'list'), 'author', s.who)
     from scored s
     order by 3 desc, s.id
     limit lim;
@@ -506,7 +524,7 @@ begin
            (coalesce((w ->> 'distance')::real, 0.35) * greatest(0, 1 - s.km / coalesce((r ->> 'radius_km')::float8, (fc ->> 'nearby_radius_km')::float8, 3))
             + coalesce((w ->> 'taste')::real, 0.25) * coalesce(s.taste, 0.5)
             + coalesce((w ->> 'quality')::real, 0.2) * (s.d).quality
-            + coalesce((w ->> 'open_now')::real, 0.1) * coalesce(case ranking.open_for((s.d).week_open, (s.d).specials, c.at, 30, c.tz) when true then 1 when false then 0 end, 0.5)
+            + coalesce((w ->> 'open_now')::real, 0.1) * coalesce(case ranking.open_from((s.d).week_open, (s.d).specials, c.week_min, 30, c.at, c.tz) when true then 1 when false then 0 end, 0.5)
             + coalesce((w ->> 'freshness')::real, 0.1) * ranking.freshness(coalesce((s.p).last_verified, (s.p).last_seen), c.at)
             - case when s.unconf then 0.1 else 0 end)::real,
            jsonb_build_object('distance_km', round(s.km::numeric, 2), 'taste', round(s.taste::numeric, 3), 'quality', round(((s.d).quality)::numeric, 3)),
@@ -611,9 +629,11 @@ begin
     w := coalesce(private.config_value('ranking.weights.right_now', c.city_id), '{}'::jsonb);
     return query
     with pool as (
-      select s.*, ranking.open_for((s.d).week_open, (s.d).specials, c.at, coalesce((fc ->> 'right_now_open_min')::int, 90), c.tz) as open90,
+      select s.*, ranking.open_from((s.d).week_open, (s.d).specials, c.week_min, coalesce((fc ->> 'right_now_open_min')::int, 90), c.at, c.tz) as open90,
              ranking.travel_min(s.km, c) as travel, st.reply_median_min
-      from ranking.place_pool(c, null) s
+      -- Only as far as the travel limit allows, so the location index does the narrowing.
+      from ranking.place_pool(c, greatest(0.5, (coalesce((r ->> 'max_travel_min')::real, (fc ->> 'right_now_travel_min')::real, 30)
+                                                 - 2 * c.overhead_min) * c.speed_kmh / 60 / c.detour)) s
       left join public.place_stats st on st.place_id = (s.d).place_id
       where ((s.p).booking_method in ('walk_in', 'call')
              or ((s.p).booking_method in ('whatsapp', 'partner', 'tickets') and coalesce(st.reply_median_min, 30) <= 60))
@@ -710,12 +730,18 @@ begin
         and coalesce(vc.effective_date, vc.created_at::date) between (c.at - interval '7 days')::date and local_today
       order by vc.place_id, vc.created_at desc
     ),
+    fresh as (
+      select p.id as pid from public.places p
+       where p.city_id = c.city_id and p.listing_status = 'live' and p.first_seen between c.at - interval '7 days' and c.at
+      union
+      select ch2.place_id from changes ch2
+    ),
     pl as (
       select s.*, ch.type as change, ch.staff_checked, ch.source_type, ch.source_name, ch.created_at as change_at
       from ranking.place_pool(c, pool_km) s
       left join changes ch on ch.place_id = (s.d).place_id
-      where coalesce((s.p).confidence, 0) >= new_conf
-        and ((s.p).first_seen between c.at - interval '7 days' and c.at or ch.place_id is not null)
+      where (s.d).place_id in (select f.pid from fresh f)
+        and coalesce((s.p).confidence, 0) >= new_conf
     ),
     ev as (
       select s.*, (select so.type from public.event_sources es join public.sources so on so.id = es.source_id
@@ -767,14 +793,14 @@ begin
       order by v.place_id, v.created_at desc
     ),
     cand as (
-      select p.id from public.places p where p.city_id = c.city_id and p.status = 'opening_soon' and p.listing_status = 'live'
+      select p.id as pid from public.places p where p.city_id = c.city_id and p.status = 'opening_soon' and p.listing_status = 'live'
       union
       select vc.place_id from vc
     ),
     o as (
-      select d, p, coalesce(p.opens_on, vc.effective_date) as opens, ranking.taste_of(d.feat_sv, d.embedding, c) as taste
+      select d.place_id, p.category, coalesce(p.opens_on, vc.effective_date) as opens, ranking.taste_of(d.feat_sv, c) as taste
       from cand
-      join ranking.place_docs d on d.place_id = cand.id
+      join ranking.place_docs d on d.place_id = cand.pid
       join public.places p on p.id = d.place_id
       left join vc on vc.place_id = p.id
       where d.city_id = c.city_id and p.listing_status = 'live'
@@ -783,15 +809,14 @@ begin
         and (p.last_verified is not null or vc.checked_by is not null)
         and not ranking.place_breaks(d.diet_no, d.allergen_unsafe, d.features, p.age_limit, p.price_per_head_minor, p.group_capacity, c)
     )
-    select 'place'::text, (o.p).id, coalesce(o.taste, 0.5)::real,
+    select 'place'::text, o.place_id, coalesce(o.taste, 0.5)::real,
            jsonb_build_object('opens_on', o.opens, 'taste', round(o.taste::numeric, 3)),
-           ranking.place_flags(o.d, o.p, c) || array['date_may_change'],
+           ranking.place_flags(ranking.pdoc_by_id(o.place_id), ranking.prow_by_id(o.place_id), c) || array['date_may_change'],
            jsonb_build_object('opens_on', o.opens, 'notify_me', true),
-           ranking.place_display(o.d, o.p, c) || jsonb_build_object('opens_on', o.opens),
-           jsonb_build_object('category', (o.p).category)
-    from o
-    order by o.opens, o.taste desc nulls last, (o.p).id
-    limit lim;
+           ranking.place_display(ranking.pdoc_by_id(o.place_id), ranking.prow_by_id(o.place_id), c) || jsonb_build_object('opens_on', o.opens),
+           jsonb_build_object('category', o.category)
+    from (select * from o order by o.opens, o.taste desc nulls last, o.place_id limit lim) o
+    order by o.opens, o.taste desc nulls last, o.place_id;
 
   -- Business this month: conferences, expos, networking and meetups in the next 30 days. -------------------
   when 'business_this_month' then

@@ -1,8 +1,89 @@
 # Status
 
-## 30 Nov 2026: B32 warehouse and analytics (built, in review, on `oracle/tonightly-warehouse`)
+## 30 Nov 2026: B32 warehouse and analytics (done, ready to merge, on `oracle/tonightly-warehouse`)
 
-Running: Opus review rounds. Details, counts and what is left are filled in when the review is done.
+The warehouse keeps our own history and builds the Monday numbers. Every night it copies what changed in the
+database into Parquet files (people as pseudonymous IDs only), builds the facts, dimensions and marts in plan/02
+section 13, checks them, sends six marts back to the database for the admin dashboards, and writes the scorecard
+page from docs/product/13. Apps record events with one typed `track()`.
+
+### What was built
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Typed `track()` | `packages/analytics/` | All 77 events in the docs/product/18 tracking plan (plus `app_opened` and `onboarding_completed` for the retention and onboarding metrics), each with the only properties it may carry; batching, offline retry, a queue cap; the wire contract for `POST /v1/events`. 39 tests. |
+| Event intake | migration `20261130120000_b32_warehouse.sql` | `private.track_events(account, events, 'client' or 'server')`: refuses anything off the plan, any screen off a fixed list, server-only events from a phone; swaps the account for its pseudonymous ID; area only, never a point. A trigger applies the same rules to direct inserts. |
+| Export window | same migration | `wh_export`: 54 pseudonymous views (security barriers) read only by the role `tonightly_warehouse`, which can read nothing else. No names, contacts, free text, links, points or sensitive fields; field values as keyed fingerprints. |
+| Deletion | same migration and the worker | Any account deletion (`delete_account`, Auth admin API, Studio) writes the warehouse tombstone and clears raw events at once; the worker removes the person from every lake file before the database marks it done. Purges by source and undo deletes (unsave, unfollow, leave a Plan, personalisation off) reach the lake too. |
+| Marts | same migration | `mart_quality_by_area`, `mart_cost_daily`, `mart_source_reliability`, `mart_venue_reply_time`, `mart_place_momentum`, `mart_funnel_weekly` (43 scorecard metrics) and `warehouse_runs`: staff-only (ops and founder; curators read quality, reliability, momentum). |
+| Weekly source reliability | same migration | Sets `sources.reliability` from the warehouse's proposal: at least 20 finished decisions, at most 0.15 per move, 0.05–0.98, once in 6 days per source under a lock, logged. |
+| Warehouse worker | `services/warehouse/` | Python 3.12 and DuckDB in Docker. Nightly: audit-head copy and check (B08's open item), export, deletions, retention (events 24 months then daily totals), monthly compaction, build (14 dimensions, 20 facts and aggregates, 6 marts plus the scorecard mart), checks, privacy scan, publish, scorecard page. |
+| Test world | `services/warehouse/fixtures/` | Loads the `@tonightly/fixtures` world onto B08's real tables and adds six weeks of activity with planted personal-looking text, in the private database `tonightly_b32` only. |
+
+### Verified
+
+- **Rebuild from zero on fixture data:** `bin/rebuild-fixtures.sh` then `bin/run.sh nightly` passes: 130 checks
+  (row counts by key and version against the database, fact counts, grains, references, undo checks), privacy
+  scan clean, marts published. `build --from-zero` gives the same rows (test).
+- **No name, number or exact coordinate in any Parquet file:** the scan walks every value in every file; a test
+  plants each kind of leak and proves the scan catches it; an integration test proves none of the planted names,
+  phone numbers, Ask text, chat or booking notes reach any file.
+- **Marts feed the admin dashboards:** the six marts are in Postgres after a run, readable by staff roles only
+  (pgTAP).
+- **Drills:** account deletion (the pseudonymous ID is in no file except the deletion ledger), vendor purge (no
+  row from the source left, every place still has a current version), a long transaction open during the export,
+  a write and an unsave during the run, personalisation turned off, reliability once a week.
+- **Tests:** `bash services/warehouse/bin/test.sh` (about 75 s): 52 Python tests, and all database tests in
+  `tonightly_b32`: B08's 14 files still pass (the coverage test now also covers the 7 new tables, 1,066
+  checks) plus 96 new checks. `packages/analytics`: 39 tests, types and lint clean. Ruff clean.
+- **Scorecard page:** served on 127.0.0.1:5188 and checked in a browser at desktop width (light) and phone
+  width (dark); no sideways scroll. Preview stopped.
+
+### Reviews
+
+Three Opus rounds, two reviewers each (database and privacy; worker logic). The cap for this size is 3.
+
+| Round | Blockers | Majors | Result |
+| --- | --- | --- | --- |
+| 1 | 0 | 15 | All fixed: free-text screen and occasion, guessable venue-phone fingerprints, reliability rule not enforced in the database, undo deletes never reaching the lake, check failing under live traffic, long transactions missed, retention dropping rows the database holds, daily totals double-counted, privacy-scan blind spots and false alarms, model files outliving a deletion, reliability counting undecided items, audit check cost growing nightly, six metric definitions, momentum baseline. |
+| 2 | 0 | 3 | All fixed: views not security barriers (a planted function could read hidden rows), cut-off check under concurrent writes, compaction rewriting whole tables. |
+| 3 | 0 | 2 (worker only; database clean) | Both fixed with tests that fail without the fix: cut-off off by one when a long transaction sets it; a withdrawn taste profile kept inside its gone marker. No fourth round (cap reached); a short verification round is cheap if the integrator wants one. |
+
+### Open items (not blocking)
+
+- **For B09 (API):** add `POST /v1/events` → `select private.track_events(<session user or null>, <body.events>, 'client')`,
+  rate-limited by account and IP; re-export `packages/analytics/src/contract.ts` from `packages/contracts`; record
+  server events (Plan locked, booking confirmed, Take posted…) with `'server'`. Schedule `bin/run.sh nightly` on the
+  worker host, 00:00–06:00, after the retention sweep.
+- **For B34 (environments):** the warehouse login (`create role warehouse_job login … in role tonightly_warehouse`,
+  founder's yes), the lake on object storage, `WAREHOUSE_DATABASE_URL` and `WAREHOUSE_LAKE`; set
+  `idle_in_transaction_session_timeout` for app and dashboard roles; consider revoking TEMP from PUBLIC (B39);
+  the run lock uses `flock`, which may not hold on a network mount; the turbo test task for `@tonightly/warehouse`
+  should not be cached.
+- **For B35 (monitoring):** alert on a failed `warehouse_runs` row, a broken audit chain, and an old
+  `oldest_open_transaction` in the run report.
+- **For the integrator:** `pnpm-lock.yaml` gains two importer entries (the two new packages); the migration
+  timestamp may need moving after B09's; `services/warehouse/bin/test-db.sh` builds a private database by copying
+  the auth schema, Vault and default grants from the shared one (read-only), which other workstreams could reuse.
+  `tonightly_b32` stays in the shared stack until merge; drop it then with `bin/test-db.sh drop`.
+- **Small known gaps:** the privacy scan does not check map keys or international phone numbers stored as whole
+  numbers; a long build number in `app_version` would be flagged (fails closed); a user's `_changed_at` could move
+  back after the 7-year consent sweep (from about 2033); a re-created row inside a few milliseconds of a gone
+  marker is caught by a check but needs a manual re-export. Scorecard metrics not computable yet: coverage against
+  the curator's true list, crash-free sessions and app size (B35), live finds verified (B28), no-shows and false
+  confirmations (B20), menus with allergens (B21).
+- **Assumptions [A]:** Eid dates for 2026–2028 and Kenyan school terms in `calendar_ke.py` until gazetted; weeks
+  start Monday, Nairobi time.
+
+### Questions for Nilay
+
+1. **Take authors in the warehouse.** Public Takes carry the author's pseudonymous ID, so someone with warehouse
+   access who also opens a Take in the app could link that ID to a public profile and read that person's
+   pseudonymous history. Keep it (author-level review metrics), or give authorship its own separate pseudonym?
+2. **Personalisation turned off.** The warehouse now removes that person's whole taste history, including the
+   12-month daily snapshots. Is that what you want, or should snapshots from before the withdrawal stay?
+3. **Raw events and consent.** Events are recorded on legitimate interest (docs/legal/08, P27) whether or not
+   personalisation is on. Confirm with the advocate.
 
 ### Founder said
 

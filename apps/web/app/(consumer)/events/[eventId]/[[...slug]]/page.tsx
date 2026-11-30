@@ -1,0 +1,126 @@
+// Event page (docs/product/11 screen 19): details, source label and checked time, Get tickets, Plan this.
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, permanentRedirect } from "next/navigation";
+import { Badge, Illustration, Notice, Text, TrustLabel } from "@tonightly/ui-web";
+import { FreshLine } from "@/src/consumer/components/cards";
+import { ButtonLink } from "@/src/consumer/components/links";
+import { DirectionsLink, SaveButton, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
+import { areaNameAt } from "@/src/consumer/lib/areas";
+import { SITE_URL } from "@/src/consumer/lib/config";
+import { artFor, artVariant, categoryName, clock, dayLabel, eventHref, joinMeta, money, placeHref, slugify, whenLabel } from "@/src/consumer/lib/format";
+import { orNotFound, serverApi } from "@/src/consumer/lib/server-api";
+import { eventJsonLd } from "@/src/consumer/lib/structured";
+
+export const revalidate = 300;
+
+type Params = { eventId: string; slug?: string[] };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function load(eventId: string) {
+  if (!UUID.test(eventId)) return null;
+  const r = await orNotFound(serverApi(300).call("getEvent", { params: { eventId } }));
+  if (!r) return null;
+  const venue = r.event.placeId ? (await orNotFound(serverApi(600).call("getPlace", { params: { placeId: r.event.placeId } })).catch(() => null))?.place ?? null : null;
+  return { event: r.event, venue };
+}
+
+export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
+  const { eventId } = await params;
+  const d = await load(eventId).catch(() => null);
+  if (!d) return { title: "Event not found", robots: { index: false } };
+  const { event: e, venue } = d;
+  const where = venue?.name ?? e.venueText ?? "Nairobi";
+  const description = `${dayLabel(e.startsAt)}, ${clock(e.startsAt)} at ${where}.${e.description ? ` ${e.description}` : ""}`;
+  return {
+    title: `${e.title}, ${dayLabel(e.startsAt)}`,
+    description: description.slice(0, 300),
+    alternates: { canonical: eventHref(e) },
+    robots: Date.parse(e.endsAt ?? e.startsAt) < Date.now() - 86_400_000 ? { index: false, follow: true } : undefined,
+    openGraph: { title: e.title, description, url: eventHref(e), type: "website", images: [{ url: `/cards/event/${e.id}`, width: 1200, height: 630, alt: e.title }] },
+    twitter: { card: "summary_large_image", images: [`/cards/event/${e.id}`] },
+  };
+}
+
+const STATUS: Record<string, { tone: "warning" | "error" | "dusk"; text: string } | undefined> = {
+  sold_out: { tone: "warning", text: "Sold out. The organiser may release more at the door." },
+  cancelled: { tone: "error", text: "Cancelled by the organiser." },
+  postponed: { tone: "warning", text: "Postponed. We'll update this page when there's a new date." },
+  moved: { tone: "warning", text: "Moved. Check the new place below before you go." },
+  expected: { tone: "dusk", text: "Expected: it usually happens, but the organiser hasn't confirmed this date yet." },
+};
+
+export default async function EventPage({ params }: { params: Promise<Params> }) {
+  const { eventId, slug } = await params;
+  const d = await load(eventId);
+  if (!d) notFound();
+  const { event: e, venue } = d;
+  const canonical = eventHref(e);
+  if ((slug?.[0] ?? "") !== (slugify(e.title) || "event")) permanentRedirect(canonical);
+  const now = new Date();
+  const area = venue ? areaNameAt(venue.location) : null;
+  const price = e.priceFromMinor === 0 ? "Free entry" : money(e.priceFromMinor, e.currency) ? `From ${money(e.priceFromMinor, e.currency)}` : "Price not listed";
+  const status = STATUS[e.status];
+  const past = Date.parse(e.endsAt ?? e.startsAt) < now.getTime();
+  const target = { kind: "event" as const, eventId: e.id };
+
+  return (
+    <div className="c-wrap">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: eventJsonLd(e, venue ? { name: venue.name, address: venue.address } : null, SITE_URL + canonical) }} />
+      <nav className="c-crumbs" aria-label="Breadcrumb">
+        <Link href="/events">Events</Link><span aria-hidden>›</span><Link href={`/events?category=${e.category}`}>{categoryName(e.category)}</Link>
+      </nav>
+      <div className="c-row-between" style={{ alignItems: "flex-end" }}>
+        <div>
+          <Text variant="overline" color="accent" as="p" style={{ marginTop: "0.75rem" }}>{whenLabel(e.startsAt, now)}{e.endsAt ? ` – ${clock(e.endsAt)}` : ""}</Text>
+          <h1 className="c-title" style={{ marginTop: 4 }}>{e.title}</h1>
+          <Text variant="body-lg" color="text-2" as="p" style={{ marginTop: 4 }}>{joinMeta([venue?.name ?? e.venueText, area, price])}</Text>
+        </div>
+        <div className="c-mini-actions">
+          <ShareButton title={e.title} text={`${e.title} on Tonightly`} />
+          <SaveButton target={target} name={e.title} />
+        </div>
+      </div>
+      <Illustration kind={artFor(e.category)} variant={artVariant(e.id)} style={{ height: "16rem", borderRadius: "var(--radius-xl)", marginTop: "1.25rem" }} />
+
+      <div className="c-two">
+        <div className="c-stack-lg">
+          {past ? <Notice tone="plain">This event has finished.</Notice> : status ? <Notice tone={status.tone}>{status.text}</Notice> : null}
+          <div className="c-wrap-row">
+            <TrustLabel kind={e.label} />
+            <FreshLine at={e.lastChecked} kind="event" now={now} />
+            {e.ageLimit ? <Badge tone="warning">{e.ageLimit}+ only</Badge> : null}
+          </div>
+          <div className="c-mini-actions">
+            {!past && e.status !== "cancelled" ? <ButtonLink href={`/plans/new?eventId=${e.id}`} variant="glow" size="sm" icon="users-three" className="c-phone-only">Plan this</ButtonLink> : null}
+            {!past ? <SuggestToPlan target={target} name={e.title} /> : null}
+            {venue ? <DirectionsLink lat={venue.location.lat} lng={venue.location.lng} name={venue.name} /> : null}
+          </div>
+          {e.description ? <Text variant="body-lg" color="text-2" as="p">{e.description}</Text> : null}
+          <dl className="c-facts">
+            <div><dt>When</dt><dd>{dayLabel(e.startsAt)}, {clock(e.startsAt)}{e.endsAt ? ` – ${clock(e.endsAt)}` : ""}</dd></div>
+            <div><dt>Where</dt><dd>{venue ? <Link href={placeHref(venue)}>{venue.name}</Link> : e.venueText ?? "Nairobi"}</dd></div>
+            <div><dt>Price</dt><dd>{price}</dd></div>
+            {e.organiserName ? <div><dt>Organiser</dt><dd>{e.organiserName}</dd></div> : null}
+            {e.performers.length ? <div><dt>Line-up</dt><dd>{e.performers.join(", ")}</dd></div> : null}
+            {e.dressCode ? <div><dt>Dress code</dt><dd>{e.dressCode}</dd></div> : null}
+          </dl>
+          <Text variant="caption" color="muted" as="p">
+            {e.label === "verified" ? "Confirmed by the organiser or our team." : e.label === "found" ? "Found on the organiser's public pages. Check details before you buy." : "Not checked yet. Confirm with the organiser before you go."}
+          </Text>
+        </div>
+        <aside className="c-aside" aria-labelledby="go-h">
+          <div className="c-panel" style={{ padding: "1.375rem" }}>
+            <Text variant="title-3" as="h2" id="go-h">Go with friends</Text>
+            <Text variant="caption" color="muted" as="p" style={{ marginTop: 2 }}>{price}</Text>
+            <div className="c-stack" style={{ marginTop: "1rem", gap: "0.5rem" }}>
+              {!past && e.status !== "cancelled" ? <ButtonLink href={`/plans/new?eventId=${e.id}`} variant="glow" icon="users-three" full>Plan this with friends</ButtonLink> : null}
+              {!past && e.ticketUrl && e.status !== "cancelled" ? <ButtonLink href={e.ticketUrl} variant="secondary" icon="ticket" full external>Get tickets</ButtonLink> : null}
+            </div>
+            <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem", textAlign: "center" }}>Tickets are sold by the organiser, not Tonightly.</Text>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

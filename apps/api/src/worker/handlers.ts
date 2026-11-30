@@ -1,5 +1,7 @@
 import type { Deps } from "../deps";
+import { partyJobHandlers } from "../modules/parties/jobs";
 import { evaluatePlan, nudgePlan } from "../modules/plans/lock";
+import { submissionJobHandlers } from "../modules/submissions/jobs";
 import type { Job } from "./queue";
 import { enqueue } from "./queue";
 
@@ -96,6 +98,9 @@ export const jobHandlers: Record<string, JobHandler> = {
       const beats = await tx`delete from public.worker_heartbeats where seen_at < now() - interval '7 days' returning worker_id`;
       return { jobs: done.length, heartbeats: beats.length };
     }),
+  // B31: party reminders, submission drafts and unsent posters.
+  ...partyJobHandlers,
+  ...submissionJobHandlers,
 };
 
 /** job_timers kinds this worker fires, and the job each becomes. Booking timers belong to B29. */

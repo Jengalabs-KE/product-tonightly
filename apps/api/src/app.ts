@@ -10,10 +10,12 @@ import { chatHandlers } from "./modules/chat/routes";
 import { consentHandlers } from "./modules/consents/routes";
 import { crewHandlers } from "./modules/crews/routes";
 import { followHandlers } from "./modules/follows/routes";
+import { partyHandlers } from "./modules/parties/routes";
 import { pitchHandlers } from "./modules/pitches/routes";
 import { placeHandlers } from "./modules/places/routes";
 import { planHandlers } from "./modules/plans/routes";
 import { saveHandlers } from "./modules/saves/routes";
+import { submissionHandlers } from "./modules/submissions/routes";
 import { systemHandlers } from "./modules/system/routes";
 import { userHandlers } from "./modules/users/routes";
 import { voteHandlers } from "./modules/votes/routes";
@@ -37,6 +39,8 @@ export const allHandlers: Handlers = {
   ...followHandlers,
   ...placeHandlers,
   ...approvalHandlers,
+  ...partyHandlers, // B31
+  ...submissionHandlers, // B31
 };
 
 export interface AppOptions {

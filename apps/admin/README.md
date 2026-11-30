@@ -105,6 +105,7 @@ at http://127.0.0.1:54424. `amani@staff.tonightly.test` has no staff role and is
 | `pnpm e2e` | Re-seeds, then F-11 and the 60-items check in Chromium against port 5186 |
 | `pnpm shots` | Screenshots of every screen, dark and light (`SHOTS_DIR` or `./shots`) |
 | `pnpm seed -- --remove` | Takes the demo rows out (listings with append-only history are set to removed) |
+| `pnpm db:unapply` | Takes this migration back off the shared database (other sessions then see plain B08) |
 | `bash scripts/b08-suite.sh` | B08's pgTAP suite with and without this migration, each file rolled back; prints new failures |
 
 The shared database is never reset by these scripts. Staff actions taken in the preview leave

@@ -13,6 +13,7 @@
     "test": "vitest run --project unit",
     "test:db": "vitest run --project db",
     "db:apply": "bash scripts/db-apply.sh",
+    "db:unapply": "bash scripts/db-unapply.sh",
     "seed": "tsx scripts/seed.ts",
     "e2e": "playwright test -c e2e/playwright.config.ts",
     "shots": "playwright test -c e2e/shots.config.ts"

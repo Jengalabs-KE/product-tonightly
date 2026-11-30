@@ -1,5 +1,100 @@
 # Status
 
+## 30 Nov 2026: B21 admin console and verification queue (done, on `oracle/tonightly-admin`)
+
+Full hand-over: `apps/admin/README.md`.
+
+### Done
+
+- `apps/admin`: Next.js 16 on port 5186. Screens X1–X11 (verification queue with daily spot checks,
+  places with field sources, merge and split, events and the recurring table, claims, moderation and
+  appeals, takedowns with the 24-hour clock, agents and pause switches, bookings desk, data quality,
+  cost and breakers, sources with risk, opt-outs, the review-text and vendor switches and the kill
+  switch), plus the activity log and staff roles.
+- Staff sign-in: work email, then a one-time link or code. Every page and action checks the staff
+  role. A member, or a suspended staff account, is refused. A second factor (TOTP) is required in
+  production. In production the console accepts only requests carrying the access gateway's verified
+  token.
+- One new migration, `supabase/migrations/20261130230000_b21_01_admin_actions.sql`. It adds 25 staff
+  actions as database functions, callable by the service key only. Each one checks the role, locks
+  the row, checks its state and writes one audit row in the same transaction. It also adds four
+  staff-only read views.
+- The console has no service key and writes no table itself. The contract is
+  `apps/admin/src/contract/admin.ts`, for `packages/contracts`. A local stand-in plays B09's
+  `/admin/actions` endpoint and is refused in production.
+- Done line, verified:
+  - **F-11 passes in Chromium:** all six steps in `tests/e2e/flows.ts`, every role's screens, and the
+    member refused.
+  - **60 fixture items cleared from the keyboard** in 35 s of console time: median 0.5 s per item,
+    worst 1.5 s.
+  - **Every admin action is logged:** a database test counts one audit row per action, and the audit
+    chain stays whole.
+  - **No sensitive data on any screen:** no person's phone, email, date of birth or allergies (browser
+    test), and reads never name a sealed column (unit test).
+- Tests: 21 unit, 99 database (each test file rolled back), 13 browser.
+- B08's own pgTAP suite with and without this migration: 1,024 coverage checks with it, 1,008
+  without, and every other file identical (`apps/admin/scripts/b08-suite.sh`).
+- Reviews (Opus), three rounds, the cap for a large workstream:
+
+  | Round | Blockers | Majors |
+  | --- | --- | --- |
+  | 1 | 1 | 8 |
+  | 2 | 0 | 6 |
+  | 3 | 0 | 4 |
+  | Check of the round 3 fixes | 0 | 2 |
+
+  All are fixed, each with a test.
+
+### Changes outside the console, for the integrator to review at merge
+
+- The migration redefines B08's `private.is_staff` (same name, arguments and grants). Every staff
+  policy now also needs:
+  - an active account;
+  - for any sign-in token, the second factor (`aal2`).
+
+  Local stacks switch the second-factor part off with app_config `admin.require_aal2 = false`
+  (`pnpm --filter @tonightly/admin db:apply` sets it). Never set that row in staging or production.
+- It adds guard triggers on `places`, `events` and their source tables. A listing removed by a
+  takedown stays removed, and gains no new outside content from loaders or jobs.
+- Asks, one line each, are in the README:
+  - The local email template shows a link, not a code, so locally staff sign in through
+    `/sign-in/link`. The template change, and adding 5186 to the redirect list, is a config line.
+  - Turn TOTP on in staging and production.
+  - The gateway settings.
+  - B09: `/admin/actions`, and `iss` in `Db.asUser`.
+  - B26: write the queue that the console works (`verification_queue` + `candidates`).
+
+### Shared local database
+
+- It was not reset. I applied this branch's migration and demo rows (`pnpm seed`) while working. At
+  the end I took both back off (`db:unapply`, `seed --remove`), so other sessions see plain B08.
+- What stays, because those tables are append-only by design:
+  - the audit rows from the preview;
+  - two demo places set to `removed`.
+- B08's suite on the shared database still fails 002 (2 checks) and 014 (1 check), with or without
+  B21. These come from the Nairobi places; B08's tests expect an empty database.
+
+### Running now
+
+Nothing. The preview on port 5186 is stopped.
+
+### Open
+
+- Splitting an automatic merge restores only the hidden record.
+- Social-handle opt-outs do not reach B02's list.
+- Platform requests have no marker in `takedown_requests`, so staff escalate them.
+- Two-factor enrolment is a founder step with the auth provider.
+
+### Next
+
+- Merge on the Mac after the integrator reviews the two B08 touches above.
+- B09's admin endpoint replaces the local stand-in.
+- B26 feeds the queue.
+
+### Founder said
+
+- Nothing from Nilay directly in this run.
+
 ## 30 Nov 2026: Fable review of B08 (schema v1, row-level security, audit)
 
 **Ready to merge: yes.** The review found 1 blocker and 9 major issues. All ten are fixed, each with

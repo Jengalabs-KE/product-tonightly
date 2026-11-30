@@ -304,6 +304,19 @@ MODELS: list[Model] = [
                cost_micro_usd, latency_ms, outcome, prompt_version, started_at,
                cast(timezone('Africa/Nairobi', started_at) as date) as date
         from cur_agent_runs"""),
+    # B46 buzz (docs/product/19): outside signals per item, source, channel and local day, so we can see which
+    # sources make buzz labels and tune the weights. Mentions leave out self, paid and suspect rows, as the label does.
+    Model("fact_buzz_daily", ("kind", "item_id", "source_id", "channel", "day"), """
+        select kind, item_id, any_value(place_id) as place_id, any_value(event_id) as event_id, source_id,
+               any_value(family) as family, channel, day, count(*) as observations,
+               coalesce(sum(voices) filter (where not suspect), 0) as voices,
+               coalesce(sum(mentions) filter (where not suspect and not is_self and not is_paid), 0) as mentions,
+               coalesce(sum(engagement) filter (where not suspect), 0) as engagement,
+               count(*) filter (where is_self) as self_rows, count(*) filter (where is_paid) as paid_rows,
+               count(*) filter (where suspect) as suspect_rows,
+               coalesce(list_sort(list(distinct ticket_signal) filter (where ticket_signal is not null and not suspect)), []) as ticket_signals,
+               max(observed_at) as newest_at
+        from cur_buzz_observations group by kind, item_id, source_id, channel, day"""),
     Model("fact_cost_daily", ("day", "service"), """
         select day, service, spend_micro_usd, cap_micro_usd, breaker_state from cur_budget_days"""),
     Model("agg_demand_weekly", ("area_id", "category", "week"), """

@@ -48,6 +48,8 @@ REFS = [
     ("fact_verification", "candidate_id", "fact_discovery_item", "candidate_id"),
     ("mart_venue_reply_time", "place_id", "dim_place", "place_id"),
     ("mart_place_momentum", "place_id", "dim_place", "place_id"),
+    ("fact_buzz_daily", "place_id", "dim_place", "place_id"),
+    ("fact_buzz_daily", "event_id", "dim_event", "event_id"),
     ("mart_source_reliability", "source_id", "dim_source", "source_id"),
 ]
 

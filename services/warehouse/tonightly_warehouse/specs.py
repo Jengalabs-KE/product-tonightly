@@ -89,6 +89,9 @@ TABLES: tuple[Table, ...] = (
     Table("sources", ("id",)),
     Table("sources_history", ("history_id",)),
     Table("place_tags", ("place_id", "tag_id"), place="place_id", undo=True, undo_parent=("place_id", "places")),
+    # B46 buzz: outside signals as counts (no link, no account fingerprint), purged with their source.
+    Table("buzz_observations", ("id",), place="place_id", event="event_id", source="source_id",
+          purged_with_source=True),
     # Data operations
     Table("candidates", ("id",), source="source_id", purged_with_source=True),
     Table("verification_queue", ("id",), mentions=("decided_by_pid",)),

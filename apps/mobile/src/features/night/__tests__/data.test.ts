@@ -3,6 +3,7 @@ import { memoryKv } from "@/src/shell/kv.web";
 import { localSquareUps, SquareUpRefused, type NewSquareUp } from "../data/squareUp";
 import { sandboxStk, waitingWords, type PaySheet } from "../data/stk";
 import { fakeDevice } from "../data/device";
+import { retryHomeSafe, tellCrew } from "../data/homeSafeTell";
 import { forgetNightData, loadCard, loadContact, loadHomeSafe, nightKeys, saveCard, saveContact, saveHomeSafe, sweepNight } from "../data/store";
 import { CARD_VERSION, type NightCard } from "../logic/card";
 
@@ -134,7 +135,7 @@ describe("Square up rules (every port keeps them)", () => {
 });
 
 describe("STK sandbox (V1 screens)", () => {
-  const sheet: PaySheet = { amount: 2920, payeeName: "SAFFRON YARD LTD", till: "123456", forWhat: "Your share", refundRule: "Ask the venue", fee: 0, phone: "+254000345678", phoneMasked: "+254 0•• ••• 678" };
+  const sheet: PaySheet = { planId: PLAN, memberId: B, amount: 2920, payeeName: "SAFFRON YARD LTD", till: "123456", forWhat: "Your share", refundRule: "Ask the venue", fee: 0, phone: "+254000345678", phoneMasked: "+254 0•• ••• 678" };
   it("never sends a prompt without the payer's tap on that exact sheet, and one at a time", async () => {
     let t = 0;
     const stk = sandboxStk({ now: () => t, answerAfterMs: 1000 });
@@ -146,11 +147,12 @@ describe("STK sandbox (V1 screens)", () => {
     const second = await stk.approve(sheet);
     await expect(stk.start(sheet, second.approvalId)).rejects.toThrow("already a payment waiting");
     expect(stk.prompts).toBe(1);
-    expect((await stk.pending())?.intentId).toBe(st.intentId);
+    expect((await stk.latest(PLAN, B))?.intentId).toBe(st.intentId);
+    expect(await stk.latest("another-plan", B)).toBeNull(); // another plan's Square up never picks it up
     await expect(stk.start({ ...sheet, phone: "+254000999678" }, (await stk.approve(sheet)).approvalId)).rejects.toThrow(); // same mask, other phone: not the approved sheet
     t = 2000;
     expect((await stk.status(st.intentId)).state).toBe("succeeded");
-    expect(await stk.pending()).toBeNull();
+    expect((await stk.latest(PLAN, B))?.state).toBe("succeeded"); // still there for a screen opened later
   });
   it("says why a payment failed, and asks people not to pay twice while unknown", async () => {
     let t = 0;
@@ -161,5 +163,32 @@ describe("STK sandbox (V1 screens)", () => {
     expect(await stk.status(st.intentId)).toMatchObject({ state: "failed", reason: "The PIN was wrong." });
     expect(waitingWords({ ...st, state: "prompt_sent" }, 1000).title).toBe("Check your phone.");
     expect(waitingWords({ ...st, state: "unknown" }, 0).body).toContain("don't pay again");
+  });
+});
+
+describe("telling the crew I'm home", () => {
+  it("posts once however many retries run at the same time, then never again", async () => {
+    const kv = memoryKv();
+    let posts = 0;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    const api = { call: async () => { posts++; await gate; return { message: {} }; } } as never;
+    await saveHomeSafe(kv, A, PLAN, { on: true, at: 1, homeAt: 2, snoozedAt: null, told: false });
+    const a = tellCrew(api, kv, A, PLAN);
+    const b = retryHomeSafe(api, kv, A);
+    release();
+    expect(await a).toBe(true);
+    expect(await b).toBe(true);
+    expect(posts).toBe(1);
+    expect((await loadHomeSafe(kv, A, PLAN)).told).toBe(true);
+    expect(await retryHomeSafe(api, kv, A)).toBe(true);
+    expect(posts).toBe(1);
+  });
+  it("keeps it waiting when Plansy can't be reached", async () => {
+    const kv = memoryKv();
+    const api = { call: async () => { throw new Error("offline"); } } as never;
+    await saveHomeSafe(kv, A, PLAN, { on: true, at: 1, homeAt: 2, snoozedAt: null, told: false });
+    expect(await retryHomeSafe(api, kv, A)).toBe(false);
+    expect((await loadHomeSafe(kv, A, PLAN)).told).toBe(false);
   });
 });

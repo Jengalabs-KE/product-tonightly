@@ -16,6 +16,8 @@ import { useBooking } from "../../plan/data/bookingPort";
 import { usePlan, type UsePlan } from "../../plan/data/usePlan";
 import { isDecided } from "../../plan/logic/rules";
 import { buildCard, nightPitch, type EventFacts, type NightCard, type PlaceFacts } from "../logic/card";
+import { startHomeSafeRetries } from "./homeSafeTell";
+import { useNightPorts } from "./ports";
 import { dropCard, loadCard, saveCard, sweepNight } from "./store";
 
 export interface UseNight {
@@ -39,6 +41,7 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
   const { api, kv } = useShell();
   const s = useSession();
   const myId = s.status === "signedIn" ? s.user.id : null;
+  const { device } = useNightPorts();
 
   // The saved copy, read once per account and plan; old copies of other plans are cleared too.
   const [cached, setCached] = useState<{ key: string; card: NightCard | null } | undefined>(undefined);
@@ -56,16 +59,21 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
   }, [kv, myId, planId]);
   const saved = myId && cached?.key === `${myId}:${planId}` ? cached.card : null;
 
+  // "I'm home" taps that couldn't get through: keep trying while a night screen has been open.
+  useEffect(() => {
+    if (myId) startHomeSafeRetries(api, kv, myId);
+  }, [api, kv, myId]);
+
   // The plan is no longer open to this account: forget the saved copy.
   useEffect(() => {
     if (!q.notFound || !myId) return;
-    void dropCard(kv, myId, planId).then(() => setCached({ key: `${myId}:${planId}`, card: null }));
-  }, [q.notFound, kv, myId, planId]);
+    void dropCard(kv, myId, planId, device).then(() => setCached({ key: `${myId}:${planId}`, card: null }));
+  }, [q.notFound, kv, myId, planId, device]);
 
   const d = q.data;
   const lockedAt = d?.result?.lockedAt ?? null;
   const b = currentBooking(booking, lockedAt);
-  const pitch = d ? nightPitch(d.result, d.pitches, b) : null;
+  const pitch = d ? nightPitch(d.result, d.pitches, b, saved) : null;
   const placeId = pitch?.placeId ?? null;
   const eventId = pitch?.eventId ?? null;
 
@@ -84,6 +92,10 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
   }, [api, eventId]);
   const eventSettled = !eventId || event?.key === eventId;
   const eventNow = eventId && event?.key === eventId ? event.value : null;
+  // The event call failed and the phone has this event's card: show that copy rather than a card with
+  // no address or start time, and don't save over it.
+  const eventFailed = !!eventId && event?.key === eventId && event.value === null;
+  const keepSavedEvent = eventFailed && !!saved?.venue && saved.venue.eventId === eventId;
   const venueId = placeId ?? eventNow?.placeId ?? null;
 
   const [place, setPlace] = useState<Facts<PlaceFacts>>(undefined);
@@ -122,13 +134,13 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
   const placeNow: PlaceFacts | null = fetched ?? (savedVenue ? { address: savedVenue.address, lat: savedVenue.lat, lng: savedVenue.lng, phone: savedVenue.phone, whatsapp: savedVenue.whatsapp, category: savedVenue.category, parking: savedVenue.parking, credits: savedVenue.credits } : null);
 
   const live = useMemo(() => {
-    if (!d || !myId) return null;
+    if (!d || !myId || keepSavedEvent) return null;
     return buildCard({ plan: d.plan, pitches: d.pitches, result: d.result, booking: b, saved, place: placeNow, event: eventNow, myId, now: now() });
     // now() stamps when the card was made.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [d, myId, b, saved, placeNow, eventNow]);
+  }, [d, myId, b, saved, placeNow, eventNow, keepSavedEvent]);
 
-  const settled = !!live && booking !== undefined && placeSettled && eventSettled;
+  const settled = !!live && booking !== undefined && placeSettled && eventSettled && !eventFailed;
 
   // Keep the latest decided card on the phone, once everything answered, and only when it changed.
   const lastSaved = useRef<string | null>(null);
@@ -140,7 +152,7 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
     void saveCard(kv, live);
   }, [kv, live, settled]);
 
-  const failed = !!q.error || q.offline;
+  const failed = !!q.error || q.offline || keepSavedEvent;
   const card = live ?? (q.notFound ? null : saved);
   return {
     card,

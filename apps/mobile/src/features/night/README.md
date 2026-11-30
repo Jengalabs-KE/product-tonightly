@@ -36,10 +36,14 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
 - **Offline (E12).** The latest card is saved on the phone for each account, once the booking and
   the place have both answered. A failed call never wipes the booking code or address the copy
   already had. In flight mode, or when Plansy can't be reached, the card opens from that copy and
-  says when it was saved. Copies are deleted a week after the night (checked each time a night
-  card opens), when the plan is no longer open to the person, and at sign-out.
+  says when it was saved. On an event night, a failed event call shows the saved copy rather than
+  a card with no address. Copies are deleted a week after the night (checked each time a night
+  card opens), when the plan is no longer open to the person (with its home-safe check and
+  alerts), and at sign-out. Square ups go 30 days after they were made, or once settled and a week
+  past the night.
 - **After a re-plan**, the card follows the booking: if the winner said no and the runner-up was
-  booked, the venue, directions, share text and calendar all show the runner-up.
+  booked, the venue, directions, share text and calendar all show the runner-up, also after a
+  restart.
 - **Share my plan (E4).** A message from your own WhatsApp or SMS to someone you trust. It says
   where and until when, with a map pin and the booking code. Plansy tracks no location: for live
   location, the screen points to WhatsApp's own.
@@ -47,8 +51,9 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
   - The check goes off when the night ends, or 1 or 2 hours later. If nobody answers, it asks once
     more 30 minutes later.
   - "I'm home" posts "I'm home safe." in the plan chat: words only, never a place. With no
-    connection it is kept, the screen says the crew hasn't been told yet, and it posts once Plansy
-    can be reached.
+    connection it is kept and the screen says the crew hasn't been told yet. `data/homeSafeTell.ts`
+    keeps trying (when the app comes back to the front, and every minute) from the moment a night
+    screen opens, and posts it once, never twice.
   - The trusted contact (name and number) stays on this phone and never goes to Plansy.
   - Also on this screen: rides home, and Call 999 or 112.
 - **Square up (E6, calculator at launch).**
@@ -59,7 +64,7 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
     first switch on "Post this number in the plan chat" (everyone in the plan can see it there).
     The split then goes to the plan chat; if it doesn't get there, the collector sees a warning and
     "Post in the plan chat" again.
-  - Each payer sees the amount, who gets it and their number before any tap. They send the money
+  - Each payer sees the amount, who gets it and their number (with a Copy button) before any tap. They send the money
     from their own M-Pesa and tap "I've paid"; the collector confirms. The collector can also say
     it hasn't arrived, let someone off (with a "can't be undone" check), or send up to two
     reminders (from their own WhatsApp).
@@ -70,7 +75,10 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
   The tap creates a single-use approval for exactly that sheet (D3). Then: "Check your phone"; after
   90 seconds "We're checking with M-Pesa. Please don't pay again yet." (D6); a failure gives the
   reason and "Try again" (D7). Closing the sheet keeps checking, and "Pay" doesn't come back until
-  the result is final. In till mode the M-Pesa result settles the share, so nobody confirms by hand.
+  the result is final. Each payment belongs to one plan and one payer's share; a success that
+  arrives while the screen is closed settles that share when it opens again, and "Pay" never comes
+  back after a success. In till mode the M-Pesa result settles the share, so nobody confirms by
+  hand, and the chat message says each person pays the venue's till.
   The flag is off by default: no build sends a prompt.
 
 ## Data
@@ -88,7 +96,7 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
 ## Checks
 
 ```bash
-pnpm --filter @tonightly/mobile test        # includes 59 night tests in src/features/night/__tests__
+pnpm --filter @tonightly/mobile test        # includes 63 night tests in src/features/night/__tests__
 pnpm --filter @tonightly/mobile lint
 pnpm --filter @tonightly/mobile typecheck
 ```
@@ -139,6 +147,10 @@ NODE_PATH=../../node_modules/.pnpm/playwright-core@1.65.1/node_modules node src/
 - **Sign-out** must call `forgetNightData(kv, userId)` (B12's `forgetAccount`, outside this folder).
   It removes the cards, home-safe settings, the contact and the Square ups, and cancels the
   home-safe alerts. Until it is wired in, they stay on the phone after sign-out.
+- **App start**: B12 could call `retryHomeSafe(api, kv, userId)` at start, so a waiting "I'm home"
+  goes out before any night screen opens.
+- **Copying on a phone** opens the share sheet (which has Copy) until `expo-clipboard` is an app
+  dependency.
 - **Telling the trusted contact automatically** when both home-safe checks go unanswered needs the
   server (B24's `home_safe` job and the contact's number held with consent). The screen says so.
 - **Parking** shows "not known yet" until the place contract carries the `safe-parking` tag.

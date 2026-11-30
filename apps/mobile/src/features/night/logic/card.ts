@@ -111,11 +111,19 @@ export function winningPitch(result: Result | null, pitches: readonly Pitch[]): 
  * The pitch the night is at: the one the current booking is for (a runner-up booked after the winner
  * said no), else the winner. Venue, directions, share text and calendar all follow it.
  */
-export function nightPitch(result: Result | null, pitches: readonly Pitch[], booking: Booking | null | undefined): Pitch | null {
+export function nightPitch(result: Result | null, pitches: readonly Pitch[], booking: Booking | null | undefined, saved?: NightCard | null): Pitch | null {
   const win = winningPitch(result, pitches);
   if (!win) return null;
   const live = booking && !ENDED_BOOKING.includes(booking.state) ? pitches.find((p) => p.id === booking.pitchId) : undefined;
-  return live ?? win;
+  if (live) return live;
+  // No booking came back at all (a restart, a failed call): the saved card's booked place, if it is
+  // still one of this plan's pitches (a runner-up booked after the winner said no).
+  if (booking === null && saved?.booking && saved.venue) {
+    const v = saved.venue;
+    const kept = pitches.find((p) => p.status !== "withdrawn" && (p.placeId ?? null) === v.placeId && (p.eventId ?? null) === v.eventId);
+    if (kept) return kept;
+  }
+  return win;
 }
 
 const ENDED_BOOKING: readonly Booking["state"][] = ["withdrawn", "cancelled_by_user", "declined", "no_reply"];
@@ -151,12 +159,12 @@ export function buildCard(input: {
 }): NightCard {
   const { plan, result, myId } = input;
   const tz = input.event?.timeZone || input.tz || DEFAULT_TZ;
-  const win = nightPitch(result, input.pitches, input.booking);
+  const saved = input.saved && input.saved.planId === plan.id && input.saved.myId === myId ? input.saved : null;
+  const win = nightPitch(result, input.pitches, input.booking, saved);
   const decided = isDecided(plan.status);
   let booking = decided ? cardBooking(input.booking) : null;
   // No booking came back at all (not "ended"): keep the saved one for the same place, so a failed
   // call or a restart never wipes the code the person needs at the door.
-  const saved = input.saved && input.saved.planId === plan.id && input.saved.myId === myId ? input.saved : null;
   const keepSaved = decided && input.booking === null && !!saved?.booking && !!win && saved.venue?.placeId === (win.placeId ?? null) && saved.venue?.eventId === (win.eventId ?? null);
   if (keepSaved) booking = saved!.booking;
   const day = plan.planDate ?? (input.event ? dayOf(new Date(input.event.startsAt), tz) : null);

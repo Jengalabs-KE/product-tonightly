@@ -58,9 +58,11 @@ export async function loadCard(kv: Kv, userId: string, planId: string, now: numb
   return card;
 }
 
-/** The plan is no longer open to this account: its saved card goes. */
-export async function dropCard(kv: Kv, userId: string, planId: string): Promise<void> {
+/** The plan is no longer open to this account: its saved card, its home-safe check and alerts go. */
+export async function dropCard(kv: Kv, userId: string, planId: string, device: Pick<NightDevice, "cancelAlerts"> = phoneDevice): Promise<void> {
   await kv.remove(nightKeys.card(userId, planId)).catch(() => undefined);
+  await kv.remove(nightKeys.homeSafe(userId, planId)).catch(() => undefined);
+  await device.cancelAlerts(planId).catch(() => undefined);
 }
 
 /**
@@ -73,7 +75,11 @@ export async function sweepNight(kv: Kv, userId: string, now: number): Promise<v
   for (const planId of ids) {
     const raw = await kv.get(nightKeys.card(userId, planId)).catch(() => null);
     const card = readCard(raw);
-    const hasSquareUp = !!(await kv.get(nightKeys.squareUp(userId, planId)).catch(() => null));
+    let hasSquareUp = !!(await kv.get(nightKeys.squareUp(userId, planId)).catch(() => null));
+    if (hasSquareUp && squareUpExpired(await kv.get(nightKeys.squareUp(userId, planId)).catch(() => null), card, now)) {
+      await kv.remove(nightKeys.squareUp(userId, planId)).catch(() => undefined);
+      hasSquareUp = false;
+    }
     if (card && !stillUseful(card, now)) {
       await kv.remove(nightKeys.card(userId, planId)).catch(() => undefined);
       await kv.remove(nightKeys.homeSafe(userId, planId)).catch(() => undefined);
@@ -86,6 +92,22 @@ export async function sweepNight(kv: Kv, userId: string, now: number): Promise<v
   if (keep.length === ids.length) return;
   if (keep.length) await kv.set(nightKeys.index(userId), JSON.stringify(keep)).catch(() => undefined);
   else await kv.remove(nightKeys.index(userId)).catch(() => undefined);
+}
+
+/** Square ups older than this go, settled or not (the collector's number should not stay for ever). */
+export const SQUARE_UP_KEEP_MS = 30 * 24 * 3600_000;
+
+/** Fully settled and its night more than a week ago, or older than 30 days. */
+function squareUpExpired(raw: string | null, card: NightCard | null, now: number): boolean {
+  try {
+    const su = JSON.parse(raw ?? "null") as { createdAt?: number; shares?: Array<{ state?: string }> } | null;
+    if (!su || typeof su.createdAt !== "number") return true;
+    if (now - su.createdAt > SQUARE_UP_KEEP_MS) return true;
+    const settled = (su.shares ?? []).every((x) => x.state === "confirmed" || x.state === "waived");
+    return settled && (!card || !stillUseful(card, now)) && now - su.createdAt > 7 * 24 * 3600_000;
+  } catch {
+    return true;
+  }
 }
 
 export async function loadHomeSafe(kv: Kv, userId: string, planId: string): Promise<HomeSafeSettings> {

@@ -20,6 +20,7 @@ import { directionsUrl, googleCalendarUrl, rideLinks, smsUrl, telUrl } from "../
 import { remindersFor, whenText } from "../logic/reminders";
 import { whatsappToUrl, whatsappShareUrl } from "../../plan/logic/invite";
 import { useNightPorts } from "../data/ports";
+import { onHomeSafeTold } from "../data/homeSafeTell";
 import { loadContact, loadHomeSafe } from "../data/store";
 import { useNight } from "../data/useNight";
 import { ActionTile, NightFrame, PlanHeader, Row, SavedCopyNotice, SectionLabel, StarPicker, TimelineRow, useBack, IconTile } from "../ui/parts";
@@ -102,6 +103,8 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   const [homeSafe, setHomeSafe] = useState<HomeSafeSettings | null>(null);
   const [calNote, setCalNote] = useState<string | null>(null);
 
+  // A waiting "I'm home" got through: show it.
+  useEffect(() => onHomeSafeTold(() => void loadHomeSafe(kv, card.myId, card.planId).then(setHomeSafe)), [kv, card.myId, card.planId]);
   // Read again each time this screen comes back into view (after Home safe, for example).
   useFocusEffect(
     useCallback(() => {

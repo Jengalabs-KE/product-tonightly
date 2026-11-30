@@ -119,6 +119,17 @@ describe("the night card", () => {
     expect(nightPitch(result, [pitch, runner], { ...b, state: "declined" })?.id).toBe(PITCH);
   });
 
+  it("after a restart, a runner-up night stays at the runner-up with its code (no booking came back)", () => {
+    const RUNNER = "77777777-7777-4777-8777-777777777777";
+    const runner = { ...pitch, id: RUNNER, placeId: "88888888-8888-4888-8888-888888888888", target: { ...pitch.target!, name: "Mezze & Co" } } as Pitch;
+    const before = buildCard({ plan: plan(), pitches: [pitch, runner], result, booking: booking({ pitchId: RUNNER, code: "PLS-RUN1", details: { ...booking().details, time: 21 * 60 } }), place: null, event: null, myId: ME, now: 0 });
+    expect(nightPitch(result, [pitch, runner], null, before)?.id).toBe(RUNNER);
+    const after = buildCard({ plan: plan(), pitches: [pitch, runner], result, booking: null, saved: before, place: null, event: null, myId: ME, now: 1 });
+    expect(after.venue?.name).toBe("Mezze & Co");
+    expect(after.booking?.code).toBe("PLS-RUN1");
+    expect(after.startMin).toBe(21 * 60);
+  });
+
   it("keeps the saved booking when no booking comes back (failed call, restart), but not for another place", () => {
     const savedCard = card();
     const c = buildCard({ plan: plan(), pitches: [pitch], result, booking: null, saved: savedCard, place, event: null, myId: ME, now: 0 });
@@ -274,6 +285,7 @@ describe("Square up maths (B23's)", () => {
     expect(computeSplit({ ...base, members: [] })).toMatchObject({ ok: false });
   });
   it("writes the message with names and amounts, never anyone else's number", () => {
+    expect(splitMessage({ venue: null, collector: "Wanjiru", payTo: "SAFFRON YARD LTD till 123456", total: 100, lines: [], till: true })).toBe("Square up: KSh 100 in all. Each of us pays SAFFRON YARD LTD till 123456 with an M-Pesa prompt in Plansy.");
     const m = splitMessage({ venue: "Saffron Yard", collector: "Wanjiru", payTo: "+254 000 345 678", total: 11_680, lines: [{ name: "Wanjiru", amount: 2920, collector: true }, { name: "Amani", amount: 2920, collector: false }] });
     expect(m).toBe('Square up for Saffron Yard: KSh 11,680 in all. Amani KSh 2,920. Please send it to Wanjiru on M-Pesa: +254 000 345 678. Then tap "I\'ve paid" in Plansy.');
     expect(formatKsh(-50)).toBe("-KSh 50");

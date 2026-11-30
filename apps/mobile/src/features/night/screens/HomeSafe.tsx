@@ -6,7 +6,7 @@
  */
 import { Button, Card, Chip, Notice, Text, TextField, Toggle, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useShell } from "@/src/shell/Shell";
@@ -14,10 +14,11 @@ import { formatPhone, normalisePhone } from "@/src/shell/phone";
 import { NotifyAsk } from "../../plan/ui/NotifyAsk";
 import { whatsappToUrl } from "../../plan/logic/invite";
 import { phaseOf, type NightCard } from "../logic/card";
-import { CHECK_OFFSETS, HOME_SAFE_OFF, alertTimes, checkState, checkTime, homeMessage, homeSafeText, sharePlanMessage, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
+import { CHECK_OFFSETS, HOME_SAFE_OFF, alertTimes, checkState, checkTime, homeSafeText, sharePlanMessage, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
 import { EMERGENCY_NUMBERS, rideLinks, smsUrl, telUrl } from "../logic/links";
 import { whenText } from "../logic/reminders";
 import { useNightPorts } from "../data/ports";
+import { homeSafeWaiting, onHomeSafeTold, tellCrew } from "../data/homeSafeTell";
 import { loadContact, loadHomeSafe, saveContact, saveHomeSafe } from "../data/store";
 import { useNight } from "../data/useNight";
 import { NightFrame, PlanHeader, SavedCopyNotice, SectionLabel, useBack } from "../ui/parts";
@@ -82,16 +83,6 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
     await store({ ...HOME_SAFE_OFF, on: true, at });
   };
 
-  /** Posts "I'm home safe." in the plan chat. True when it got there. */
-  const tellCrew = async (): Promise<boolean> => {
-    try {
-      await api.call("postMessage", { params: { planId: card.planId }, body: { body: homeMessage() } });
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
   const imHome = async () => {
     setBusy(true);
     setNote(null);
@@ -100,28 +91,23 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
     const home = { ...base, on: true, at: base.at ?? now, homeAt: base.homeAt ?? now, told: base.told };
     await store(home);
     analytics.track("home_safe_confirmed", {}, { planId: card.planId });
-    const told = await tellCrew();
-    if (told) await store({ ...home, told: true });
+    const told = await tellCrew(api, kv, card.myId, card.planId);
+    setS(await loadHomeSafe(kv, card.myId, card.planId));
+    if (!told) homeSafeWaiting(api, kv, card.myId);
     setNote(told
       ? { text: "Your crew knows you're home.", tone: "success" }
-      : { text: "Saved, but your crew hasn't been told yet: we couldn't reach Plansy. We'll try again when you're back online, or message them yourself.", tone: "error" });
+      : { text: "Saved, but your crew hasn't been told yet: we couldn't reach Plansy. We'll keep trying while Plansy is open. You can also message them yourself.", tone: "error" });
     setBusy(false);
   };
 
-  // "I'm home" saved while offline: tell the crew as soon as Plansy can be reached.
-  const retrying = useRef(false);
-  useEffect(() => {
-    if (!s || s.homeAt === null || s.told || n.q.offline || busy || retrying.current) return;
-    retrying.current = true;
-    void tellCrew().then(async (ok) => {
-      retrying.current = false;
-      if (!ok) return;
-      await store({ ...s, told: true });
-      setNote({ text: "Your crew knows you're home.", tone: "success" });
-    });
-    // tellCrew and store use the latest values; retry when the settings or the connection change.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s, n.q.offline, busy]);
+  // A retry got through (here or from another screen): show it.
+  useEffect(
+    () => onHomeSafeTold(() => void loadHomeSafe(kv, card.myId, card.planId).then((x) => {
+      setS(x);
+      if (x.told) setNote({ text: "Your crew knows you're home.", tone: "success" });
+    })),
+    [kv, card.myId, card.planId],
+  );
 
   const notYet = async () => {
     const base = s ?? HOME_SAFE_OFF;
@@ -159,7 +145,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
         <Card style={{ padding: 18 }}>
           <View style={{ gap: 6 }} testID="home-done">
             <Text variant="title-2" heading>You're home.</Text>
-            <Text variant="body" color="text-2">{s?.told ? "Your crew can see it in the plan chat. Sleep well." : "Your crew hasn't been told yet. We'll post it in the plan chat when you're back online."}</Text>
+            <Text variant="body" color="text-2">{s?.told ? "Your crew can see it in the plan chat. Sleep well." : "Your crew hasn't been told yet. We'll keep trying while Plansy is open, or message them yourself."}</Text>
             {!s?.told ? <Button variant="secondary" size="sm" loading={busy} onPress={() => void imHome()} testID="tell-again">Try again now</Button> : null}
           </View>
         </Card>

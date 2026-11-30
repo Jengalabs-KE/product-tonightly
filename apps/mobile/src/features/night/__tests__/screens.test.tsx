@@ -8,6 +8,7 @@ import { addDays, dayOf, isoAt } from "../../plan/logic/time";
 import { CREW_ID, ME, OTIENO, PLACES, WANJIRU } from "../../plan/__tests__/fakePlanApi";
 import { planHarness } from "../../plan/__tests__/harness";
 import { fakeDevice } from "../data/device";
+import { stopHomeSafeRetries } from "../data/homeSafeTell";
 import { NightPortsProvider, type NightPorts } from "../data/ports";
 import { localSquareUps } from "../data/squareUp";
 import { sandboxStk } from "../data/stk";
@@ -77,7 +78,10 @@ beforeEach(() => {
   env.params = {};
   env.net = { isConnected: true, isInternetReachable: true };
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  stopHomeSafeRetries();
+});
 
 describe("the night: plan card", () => {
   it("shows where, when, who and the booking code, and opens maps, rides and the calendar file", async () => {
@@ -236,11 +240,14 @@ describe("Square up", () => {
       payTo: { kind: "mpesa", number: "+254000000222" }, draft: { mode: "even", total: "9,000", tip: 0, members: [WANJIRU, me, OTIENO], fixed: {}, items: [] },
     });
     env.params = { planId };
-    render(withPorts(h, { device: fakeDevice(), squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
+    const device = fakeDevice();
+    render(withPorts(h, { device, squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
     expect((await find("pay-over")).textContent).toBe("You pay Wanjiru");
     expect(id("pay-amount").textContent).toBe("KSh 3,000");
     expect(id("pay-to-number").textContent).toBe("+254 000 000 222");
     expect(id("pay-organiser").textContent).toContain("Wanjiru confirms when it arrives");
+    fireEvent.click(id("copy-number"));
+    await waitFor(() => expect(device.shared.at(-1)).toBe("+254000000222")); // no clipboard here: the share sheet, which has Copy
     fireEvent.click(id("ive-paid"));
     expect((await find("confirm-paid")).textContent).toContain("Only tap this after M-Pesa confirms");
     fireEvent.click(id("ive-paid-confirm"));
@@ -322,6 +329,31 @@ describe("Square up: what can go wrong", () => {
     expect(screen.queryByTestId("stk-pay")).toBeNull();
   });
 
+  it("a success that arrives while the screen is closed settles the share when it opens again", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const squareUps = localSquareUps({ kv: h.kv, shared: true });
+    await squareUps.create(planId, WANJIRU, [me, WANJIRU], {
+      collectorName: "Wanjiru", names: {}, venue: null, payTo: { kind: "till", registeredName: "SAFFRON YARD LTD", till: "123456" },
+      draft: { mode: "even", total: "6,000", tip: 0, members: [WANJIRU, me], fixed: {}, items: [] },
+    });
+    let t = start + 4 * H;
+    const stk = sandboxStk({ answerAfterMs: 60_000, now: () => t });
+    env.params = { planId };
+    const wrap = withPorts(h, { device: fakeDevice(), squareUps, stk, now: () => t });
+    render(wrap(<SquareUpScreen />));
+    fireEvent.click(await find("stk-pay"));
+    fireEvent.change(await find("stk-phone"), { target: { value: "0000345678" } });
+    fireEvent.click(id("stk-confirm"));
+    await find("stk-waiting");
+    cleanup();
+    t += 120_000; // M-Pesa answers while the screen is closed
+    render(wrap(<SquareUpScreen />));
+    await waitFor(async () => expect((await squareUps.get(planId, me))!.shares.find((s) => s.memberId === me)!.state).toBe("confirmed"), { timeout: 5000 });
+    expect(await find("pay-over")).toBeTruthy();
+    expect(screen.queryByTestId("stk-pay")).toBeNull();
+    expect(stk.prompts).toBe(1);
+  });
+
   it("closing the M-Pesa sheet while it waits never offers Pay again", async () => {
     const { h, planId, start } = await decidedPlan();
     const squareUps = localSquareUps({ kv: h.kv, shared: true });
@@ -359,6 +391,8 @@ describe("home safe", () => {
     expect(h.api.writes(`/plans/${planId}/messages`)).toHaveLength(0);
     cleanup();
 
+    // The app restarts with a connection: the waiting "I'm home" goes out as soon as a night screen opens.
+    stopHomeSafeRetries();
     h.api.setOffline(false);
     render(wrap(<HomeSafeScreen />));
     await waitFor(() => expect(h.api.writes(`/plans/${planId}/messages`)).toHaveLength(1));

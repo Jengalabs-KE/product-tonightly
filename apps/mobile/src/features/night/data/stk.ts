@@ -22,6 +22,9 @@ export const STK_FLAG = process.env.EXPO_PUBLIC_STK_PUSH === "1";
 export const CHECK_PHONE_SECONDS = 90;
 
 export interface PaySheet {
+  /** Which share this pays: the plan and the payer. Part of what the tap approves. */
+  planId: string;
+  memberId: string;
   amount: number;
   payeeName: string;
   till: string;
@@ -39,6 +42,8 @@ export type StkState = "prompt_sent" | "checking" | "succeeded" | "failed" | "un
 
 export interface StkStatus {
   intentId: string;
+  planId: string;
+  memberId: string;
   state: StkState;
   /** Plain reason on failure (D7). */
   reason: string | null;
@@ -55,8 +60,11 @@ export interface StkPort {
   /** Sends the PIN prompt. Refused without an unused approval for the same sheet. */
   start(sheet: PaySheet, approvalId: string): Promise<StkStatus>;
   status(intentId: string): Promise<StkStatus>;
-  /** A payment of this payer's still waiting for its result (so the screen never offers "Pay" again meanwhile). */
-  pending(): Promise<StkStatus | null>;
+  /**
+   * The latest payment for this share, whatever its state, so a screen that opens later still sees a
+   * payment in progress (no second "Pay") or a success that arrived while it was closed.
+   */
+  latest(planId: string, memberId: string): Promise<StkStatus | null>;
 }
 
 export type SandboxOutcome = "succeeded" | "cancelled" | "wrong_pin" | "no_money" | "unreachable" | "unknown";
@@ -69,7 +77,7 @@ const REASONS: Record<Exclude<SandboxOutcome, "succeeded" | "unknown">, string> 
 };
 
 function sheetKey(s: PaySheet): string {
-  return JSON.stringify([s.amount, s.payeeName, s.till, s.forWhat, s.refundRule, s.fee, s.phone]);
+  return JSON.stringify([s.planId, s.memberId, s.amount, s.payeeName, s.till, s.forWhat, s.refundRule, s.fee, s.phone]);
 }
 
 /**
@@ -99,7 +107,7 @@ export function sandboxStk(opts: { outcome?: SandboxOutcome; answerAfterMs?: num
       a.used = true;
       port.prompts += 1;
       const intentId = `pi-${++n}`;
-      const st = { intentId, state: "prompt_sent" as StkState, reason: null, receipt: null, startedAt: now(), decideAt: now() + (opts.answerAfterMs ?? 1500), outcome: port.outcome };
+      const st = { intentId, planId: sheet.planId, memberId: sheet.memberId, state: "prompt_sent" as StkState, reason: null, receipt: null, startedAt: now(), decideAt: now() + (opts.answerAfterMs ?? 1500), outcome: port.outcome };
       intents.set(intentId, st);
       return strip(st);
     },
@@ -113,9 +121,9 @@ export function sandboxStk(opts: { outcome?: SandboxOutcome; answerAfterMs?: num
       }
       return strip(i);
     },
-    async pending() {
-      const open = [...intents.values()].filter((i) => i.state === "prompt_sent" || i.state === "checking" || i.state === "unknown");
-      const last = open.at(-1);
+    async latest(planId: string, memberId: string) {
+      const mine = [...intents.values()].filter((i) => i.planId === planId && i.memberId === memberId);
+      const last = mine.at(-1);
       return last ? port.status(last.intentId) : null;
     },
   };
@@ -123,7 +131,7 @@ export function sandboxStk(opts: { outcome?: SandboxOutcome; answerAfterMs?: num
 }
 
 function strip(i: StkStatus): StkStatus {
-  return { intentId: i.intentId, state: i.state, reason: i.reason, receipt: i.receipt, startedAt: i.startedAt };
+  return { intentId: i.intentId, planId: i.planId, memberId: i.memberId, state: i.state, reason: i.reason, receipt: i.receipt, startedAt: i.startedAt };
 }
 
 /** What the waiting screen says (D6). */

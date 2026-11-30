@@ -114,11 +114,12 @@ sources -> adapters -> opt-out filter -> normaliser -> venue match -> de-duplica
 ### Rules every adapter follows
 
 - Logged-out access only. No cookies, no login, no proxies.
-- robots.txt is read for every host, including `Crawl-delay`, by RFC 9309 (the longest matching rule wins). If robots.txt cannot be read, nothing on that host is fetched.
+- Social platforms (Instagram, Facebook, TikTok, X, Threads, LinkedIn, WhatsApp links) are never fetched, whatever link leads there; they come in through their official APIs only.
+- robots.txt is read for every host, including `Crawl-delay`, by RFC 9309 (the longest matching rule wins). If robots.txt cannot be read (a server error, a login wall, a bot check, a redirect to a web page), nothing on that host is fetched.
 - Private, loopback and link-local addresses are never fetched, even when a page links to one.
 - The user agent says who we are: `PlansyDiscoveryBot/0.2 (public pages only; honours robots.txt and opt-outs)`.
 - At least 5 seconds between requests to one host (`--min-interval`).
-- A 401, 403 or 429, a captcha or bot-check page, or a redirect to a login page stops that host for the rest of the run. We never work around it.
+- A 401, 403 or 429, a captcha or bot-check page, or a redirect to a login page stops that host for the rest of the run. We never work around it. Three server errors in a row also stop a host for the run.
 - Facts and links only. No posters, photos, captions or long text are copied.
 - Phone numbers and emails are removed from all free text. Organiser names that may be a private person are withheld.
 

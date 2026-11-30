@@ -4,6 +4,7 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 
 ## Status lines for Nilay
 
+- 30 Nov, 16:55 EAT: Your rule: no more launches from 85% weekly; finish these tasks, then stop for review and merge. Usage 75%. B13 (Tonight, Explore, place) and B17 (Takes, Me, privacy) are reviewed and ready. B16 (the night, Square up) and B26 (discovery) reviews are running as their own server sessions (tn-rev-m-night, tn-rev-discovery-live). Your decks are done (links below). B28 Tilly go-live is still building. After these finish I start nothing new and hand the queue to the Mac.
 - 30 Nov, 16:05 EAT: B27 (vendor import) is reviewed and ready to merge, switched off. The review found and fixed 3 serious problems: a migration number shared with B26 and B46, data purged for a takedown could be switched back on, and one review could not be taken down alone. plan/13 v2 (the beefy MVP) is reviewed: 7 fixes on branch `oracle/tonightly-plan13-review`; your 23 decisions are listed below. Started B28 Tilly go-live (Opus, window tn-tilly-live): built behind config with no keys until yours arrive. **Fable reviews need you:** the server only runs Fable after you type "use fable" alone on the first line of a message to this session. B27's data review ran on Opus instead; a Fable pass is still owed for B27 (and later B28 caps, B29 booking). Usage 71%.
 - 30 Nov, 15:45 EAT: Started D12 at your request: pitch deck v2 and a product deck (screens and flows as phone mockups, free-licence photos, smooth animation), Opus, window tn-deck-v2, branch `oracle/tonightly-deck-v2`. Both publish as new private links; the old deck stays as it is. Six build sessions now running (the server cap).
 - 30 Nov, 15:40 EAT: B14 (Plan) and B15 (Ask) are reviewed and ready to merge. Independent Opus reviews found no blockers; B14 had 2 majors and B15 had 3, all fixed and tested. Usage 70% weekly, rising about 6 points an hour. I am saving the room left for reviewing B13, B17, B26 and B27 as they finish, so no new session this tick (B28 Tilly go-live is next when room allows). plan/13: waiting for v2 from the Mac; the draft's pause list is not acted on.
@@ -17,6 +18,11 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 | 2 | `oracle/tonightly-m-ask` @ d4c0502 | B15 Ask and Tilly chat (mobile) | Opus merge review: 0 blockers, 3 majors fixed (unchecked diet web finds marked halal; B04 answer shape `requestId`; Android voice notes in AAC), 4 of 7 minors fixed | mobile lint, typecheck clean; tests 127/127 (Ask 55); merges cleanly with main | **Reviewed, ready to merge.** Saved screenshots in `dev/shots` show the old halal web finds (out of date) |
 | 3 | `oracle/tonightly-vendor-import` @ d8eede9 | B27 Vendor import and kill switch | Opus data-rules review (Fable refused without your "use fable"): 0 blockers, 3 majors fixed (migration renamed to 20261203122700; purged source cannot be unpaused without `--reopen-purged`; new `excerpt-takedown` removes one review excerpt and blocks it coming back), 2 minors fixed | ruff clean; Python tests 82/82; pgTAP 20 files, 0 failures (own database, dropped) | **Reviewed, ready to merge switched off.** Fable pass owed. Open: city or country switch still serves vendor phone and hours on shared places (needs B08); admin console (B21) should block unpausing a purged source |
 | 4 | `oracle/tonightly-plan13-review` @ 7f34d15 | plan/13 v2, beefy MVP (cloud `cloud/tonightly-mvp-plan` 6263ecd plus review fixes) | Opus review: 0 blockers, 7 majors and 5 minors fixed (B16 and B46 already built; totals now about 127 agent-days, 170 with reviews; margin is roughly even, the cut line is the margin; GD-18 kept in booking; swipe is built; value props for hard food and faith limits and for search and map added; data report's 13 decisions now in N-20) | docs only | **Reviewed, ready to merge** (merge this branch, not the cloud one). The cloud commit is authored "Claude": rewrite the author on merge (decision 146) |
+| 5 | `oracle/tonightly-m-hub` @ 7f85d09 | B13 Tonight, Explore, map, place and event pages (mobile) | Opus merge review: 0 blockers, 2 majors fixed (an allergen outside the nine a venue confirms, such as mustard, showed "Not confirmed" instead of "Contains"; the allergy screen test tested nothing), 2 minors fixed | lint, typecheck clean; mobile tests 142/142 | **Reviewed, ready to merge.** Merges cleanly with main; with B14 and B15 only STATUS.md conflicts (keep both) |
+| 6 | `oracle/tonightly-m-me` @ 3d6654f | B17 Takes, Seen, Me, Activity, settings, privacy (mobile) | Opus privacy review: 0 blockers, 1 major fixed (voice recordings and photo copies stayed in the phone's cache after sending; now deleted), 2 minors fixed | lint, both typechecks clean; mobile tests 154/154 (B17 82); integration 5/5 on own database (dropped) | **Reviewed, ready to merge.** Adds `expo-file-system` to `apps/mobile/package.json` and the lockfile; only STATUS.md conflicts with B14 and B15 |
+| 7 | `oracle/tonightly-m-night` | B16 The night and Square up (mobile; built on B14) | Opus money review running (tn-rev-m-night) | – | Reviewing. Merge after B14 |
+| 8 | `oracle/tonightly-discovery-live` | B26 Discovery go-live | Opus data-rules review running (tn-rev-discovery-live) | – | Reviewing. Shares migration number 20261203120000 with B46 |
+| – | `oracle/tonightly-deck-v2` @ a2979c0 | D12 Pitch deck v2 and product deck | In-session Opus review rounds | design files only | Done. Product deck https://claude.ai/artifact/1WrVuDzx2Xa5Kq7nNt9U6y ; pitch deck v2 https://claude.ai/artifact/8xFr5AGWmG4wBe8uHmb8Cp (private until you share). Old deck unchanged |
 
 ## plan/13 v2: your decisions (N-1 to N-23 replace M-1 to M-17)
 
@@ -48,14 +54,13 @@ Nothing in its section 5 is acted on until you say yes.
 
 ## Running on the server (`tmux -L orch`)
 
-| Window | Workstream | Branch | Note |
+| Window | Work | Branch | Note |
 | --- | --- | --- | --- |
-| tn-m-hub | B13 Tonight, Explore, place, event | `oracle/tonightly-m-hub` | review round 1 fixes pushed |
-| tn-m-me | B17 Takes, Seen, Me, settings | `oracle/tonightly-m-me` | hand-over written; in review |
-| tn-discovery-live | B26 Discovery go-live | `oracle/tonightly-discovery-live` | building |
-| tn-tilly-live | B28 Tilly go-live | `oracle/tonightly-tilly-live` | started 16:05 EAT; behind config, no keys |
-| tn-deck-v2 | D12 Pitch deck v2 and product deck | `oracle/tonightly-deck-v2` | started 15:45 EAT at Nilay's request; owns `design/deck/v2/`, `design/product-deck/` |
-| tn-m-night | B16 The night and Square up | `oracle/tonightly-m-night` (built on B14) | started before this session; merge after B14 |
+| tn-tilly-live | B28 Tilly go-live | `oracle/tonightly-tilly-live` | building behind config, no keys |
+| tn-rev-m-night | B16 merge review (Opus) | `oracle/tonightly-m-night` | started 16:50 EAT |
+| tn-rev-discovery-live | B26 merge review (Opus) | `oracle/tonightly-discovery-live` | started 16:50 EAT |
+
+Closed (finished): tn-m-hub, tn-m-me, tn-m-night, tn-discovery-live, tn-vendor-import, tn-deck-v2.
 
 ## Notes for the Mac merge
 

@@ -11,6 +11,8 @@ import type { PhoneHash } from '../privacy/hash.js';
 export type ClaimCheck =
   | {
       ok: true;
+      /** `claim`: the claim is now verified. `optin`: the venue confirmed the booking number its staff entered. */
+      purpose: 'claim' | 'optin';
       claimId: string;
       placeId: string;
       venueName: string;
@@ -32,6 +34,7 @@ export interface MockClaim {
   listedPhoneHash: PhoneHash;
   bookingOptIn: boolean;
   termsVersion: string;
+  purpose?: 'claim' | 'optin';
   used?: boolean;
 }
 
@@ -45,6 +48,6 @@ export class MockClaimClient implements ClaimClient {
     if (!c) return { ok: false, reason: 'unknown_code' };
     if (c.listedPhoneHash !== input.phoneHash) return { ok: false, reason: 'wrong_number', venueName: c.venueName };
     c.used = true;
-    return { ok: true, claimId: c.claimId, placeId: c.placeId, venueName: c.venueName, bookingOptIn: c.bookingOptIn, termsVersion: c.termsVersion };
+    return { ok: true, purpose: c.purpose ?? 'claim', claimId: c.claimId, placeId: c.placeId, venueName: c.venueName, bookingOptIn: c.bookingOptIn, termsVersion: c.termsVersion };
   }
 }

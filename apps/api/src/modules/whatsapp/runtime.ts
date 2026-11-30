@@ -1,0 +1,211 @@
+import type { Deps } from "../../deps";
+import type { Tx } from "../../lib/db";
+import { DbClaimClient, DbDiscoveryQueue, DbHuddleClient, DbMediaStore, DbTillyClient, MemoryBlobStore, SupabaseBlobStore, type BlobStore } from "./adapters";
+import type { WhatsappConfig } from "./config";
+import { Lease, PgSendKeys } from "./lease";
+import {
+  type Clock,
+  diffSnapshots,
+  FakeGraph,
+  FetchTransport,
+  Gateway,
+  type GraphTransport,
+  type Logger as GwLogger,
+  type Snapshot,
+  systemClock,
+  TEMPLATES,
+  type TemplateName,
+  templateSubmission,
+} from "./lib";
+import { loadSnapshot, writeChanges } from "./persist";
+
+export interface RuntimeOptions {
+  /** Meta's Graph API, or a fake. Default: the real API when `liveTransport`, else a fake that records. */
+  transport?: GraphTransport;
+  blobs?: BlobStore;
+  clock?: Clock;
+  /** Worker id that holds the lease (default: the worker id from the API config). */
+  holder?: string;
+}
+
+export class NotLeader extends Error {
+  constructor() {
+    super("another worker holds the WhatsApp gateway");
+    this.name = "NotLeader";
+  }
+}
+
+/**
+ * The WhatsApp gateway inside the API's worker (B22).
+ *
+ * One process at a time holds the gateway (the lease). It loads the gateway's rows from the database
+ * once, then runs each unit of work (one webhook event, one command, one timer tick) on the
+ * in-memory gateway and writes only the rows that changed, in one transaction that checks the lease.
+ * Any failure drops the in-memory copy, so the next unit starts from the database again. Send keys
+ * are claimed in the database before each call to Meta, so a crash or a second worker never sends
+ * the same message twice.
+ */
+export class WhatsappRuntime {
+  readonly lease: Lease;
+  readonly transport: GraphTransport;
+  readonly blobs: BlobStore;
+  private gw: Gateway | null = null;
+  private saved: Snapshot | null = null;
+  private approved = new Set<string>();
+  private approvedAt = 0;
+  private readonly clock: Clock;
+
+  constructor(
+    readonly deps: Deps,
+    readonly cfg: WhatsappConfig,
+    opts: RuntimeOptions = {},
+  ) {
+    this.lease = new Lease(deps.db, opts.holder ?? deps.config.workerId, cfg.leaseSeconds);
+    const g = cfg.gateway;
+    this.transport =
+      opts.transport ??
+      (cfg.liveTransport ? new FetchTransport(g.graphBaseUrl, g.accessToken) : new FakeGraph(g.venuePhoneNumberId ? [g.phoneNumberId, g.venuePhoneNumberId] : g.phoneNumberId));
+    this.blobs =
+      opts.blobs ??
+      (deps.config.storage.url && deps.config.storage.serviceKey && cfg.liveTransport ? new SupabaseBlobStore(deps.config.storage.url, deps.config.storage.serviceKey) : new MemoryBlobStore());
+    this.clock = opts.clock ?? systemClock;
+  }
+
+  /** The live gateway (tests and the simulator). Null until the first unit of work. */
+  get gateway(): Gateway | null {
+    return this.gw;
+  }
+
+  /**
+   * Runs one unit of work on the gateway and saves what changed. `after` runs in the same
+   * transaction as the save (for example: mark the inbox row handled).
+   */
+  async run<T>(fn: (gw: Gateway) => Promise<T>, after?: (tx: Tx, result: T) => Promise<void>): Promise<T> {
+    const got = await this.lease.acquire();
+    if (!got) throw new NotLeader();
+    if (got === "new" || !this.gw) await this.load();
+    await this.refreshTemplates();
+    try {
+      const result = await fn(this.gw!);
+      await this.save(result, after);
+      return result;
+    } catch (e) {
+      this.drop();
+      throw e;
+    }
+  }
+
+  /** Forget the in-memory copy (after a failure, or when the lease moved). */
+  drop(): void {
+    this.gw = null;
+    this.saved = null;
+  }
+
+  private build(): Gateway {
+    const deps = this.deps;
+    const access = { phoneOf: (h: string) => this.gw?.ctx.vault.get(h as never) };
+    return new Gateway(this.cfg.gateway, {
+      clock: this.clock,
+      logger: gatewayLogger(deps),
+      transport: this.transport,
+      huddle: new DbHuddleClient(deps, access),
+      tilly: new DbTillyClient(deps),
+      discovery: new DbDiscoveryQueue(deps),
+      claims: new DbClaimClient(deps),
+      media: new DbMediaStore(deps, this.blobs, this.cfg.posterBucket),
+      sendKeys: new PgSendKeys(deps.db, this.lease),
+      ...(this.cfg.requireApprovedTemplates ? { templateApproved: (n: TemplateName) => this.approved.has(n) } : {}),
+      onBudgetAlert: (level, report) => deps.log.warn("whatsapp budget", { level, spentUsd: report.spentUsd, budgetUsd: report.budgetUsd }),
+    });
+  }
+
+  private async load(): Promise<void> {
+    const snap = await this.deps.db.service(null, async (tx) => {
+      await syncTemplates(tx);
+      return loadSnapshot(tx);
+    });
+    const gw = this.build();
+    this.gw = gw;
+    gw.importState(snap);
+    this.saved = gw.exportState();
+    this.approvedAt = 0;
+  }
+
+  private async save<T>(result: T, after?: (tx: Tx, result: T) => Promise<void>): Promise<void> {
+    const gw = this.gw!;
+    const next = gw.exportState();
+    const changes = diffSnapshots(this.saved!, next);
+    const skipped: string[] = [];
+    const report = gw.costReport();
+    await this.deps.db.service(null, async (tx) => {
+      await this.lease.fence(tx);
+      await writeChanges(tx, changes, { phoneOf: (h) => gw.ctx.vault.get(h as never), skipped });
+      await writeBudget(tx, report);
+      if (after) await after(tx, result);
+    });
+    this.saved = next;
+    if (skipped.length) this.deps.log.warn("whatsapp rows not saved", { count: skipped.length, first: skipped[0] });
+  }
+
+  /** Which templates Meta approved (message_templates), read at most once a minute. */
+  private async refreshTemplates(): Promise<void> {
+    if (!this.cfg.requireApprovedTemplates) return;
+    const now = Date.now();
+    if (now - this.approvedAt < 60_000) return;
+    const rows = await this.deps.db.service(null, (tx) => tx<{ name: string }[]>`
+      select name from (select distinct on (name) name, meta_status from public.message_templates
+                         where language = 'en' order by name, version desc) t
+       where meta_status = 'approved'`);
+    this.approved = new Set(rows.map((r) => r.name));
+    this.approvedAt = now;
+  }
+
+  /** Marks the cached approvals stale (a staff change). */
+  templatesChanged(): void {
+    this.approvedAt = 0;
+  }
+
+  async stop(): Promise<void> {
+    this.drop();
+    await this.lease.release();
+  }
+}
+
+/** The day's WhatsApp spend into budget_days (plan/03 section 7), in the same transaction as the sends' rows. */
+async function writeBudget(tx: Tx, r: ReturnType<Gateway["costReport"]>): Promise<void> {
+  const breaker = r.level === "ok" ? "ok" : r.level === "warn" ? "warn_70" : "tripped";
+  await tx`
+    insert into public.budget_days (day, service, spend_micro_usd, cap_micro_usd, breaker_state)
+    values (${r.day}, 'whatsapp', ${Math.round(r.spentUsd * 1e6)}, ${Math.round(r.budgetUsd * 1e6)}, ${breaker})
+    on conflict (day, service) do update set spend_micro_usd = excluded.spend_micro_usd, cap_micro_usd = excluded.cap_micro_usd,
+      breaker_state = excluded.breaker_state, updated_at = now()`;
+}
+
+/**
+ * Every catalogue template has a row in message_templates (B08), as a draft until the founder
+ * submits it and staff mark it approved. A changed wording is a new version, back to draft.
+ */
+export async function syncTemplates(tx: Tx): Promise<void> {
+  for (const t of Object.values(TEMPLATES)) {
+    const body = [t.header, t.body, t.footer].filter(Boolean).join("\n");
+    const [latest] = await tx<{ version: number; body: string }[]>`
+      select version, body from public.message_templates where name = ${t.name} and language = ${t.language} order by version desc limit 1`;
+    if (latest && latest.body === body) continue;
+    await tx`insert into public.message_templates (name, language, category, body, meta_status, version)
+             values (${t.name}, ${t.language}, ${t.category}, ${body}, 'draft', ${(latest?.version ?? 0) + 1})`;
+  }
+}
+
+/** The submission body for one template, for the staff page and the founder's script. */
+export function submissionFor(name: TemplateName): unknown {
+  return templateSubmission(TEMPLATES[name]);
+}
+
+function gatewayLogger(deps: Deps): GwLogger {
+  return {
+    debug: () => {},
+    info: (e, d) => deps.log.info(`whatsapp ${e}`, d),
+    warn: (e, d) => deps.log.warn(`whatsapp ${e}`, d),
+    error: (e, d) => deps.log.error(`whatsapp ${e}`, d),
+  };
+}

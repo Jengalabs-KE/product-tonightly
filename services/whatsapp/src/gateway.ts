@@ -251,7 +251,7 @@ export class Gateway {
         registerVenueOptIn(c, { venueId: r.placeId, name: r.venueName, phone: normalisePhone(ev.from), method: 'venue_claim_flow', recordedBy: `claim:${r.claimId}`, evidenceRef: `venue_claims:${r.claimId}:terms:${r.termsVersion}` });
         optedIn = true;
       }
-      body = copy.claimVerified(r.venueName, optedIn);
+      body = r.purpose === 'optin' ? copy.optInConfirmed(r.venueName) : copy.claimVerified(r.venueName, optedIn);
     } else {
       body = r.reason === 'wrong_number' ? copy.claimWrongNumber(r.venueName ?? 'that venue') : copy.claimUnknown;
     }

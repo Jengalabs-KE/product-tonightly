@@ -1,0 +1,358 @@
+import type { Deps } from "../../deps";
+import { isoReq, iso, type Tx } from "../../lib/db";
+import { ApiError, conflict, forbidden, notFound } from "../../lib/errors";
+import { toE164 } from "../../lib/phone";
+import { CLAIM_CODE_DAYS, claimCodeHash, newClaimCode, verifyClaim } from "./adapters";
+import type { WhatsappConfig } from "./config";
+import type { whatsappRoutes } from "./contract";
+import { enqueueWhatsapp } from "./jobs";
+import { PhoneHasher, TEMPLATES, type TemplateName, templateSubmission } from "./lib";
+import type { ExtraHandlers } from "./mount";
+import { syncTemplates } from "./runtime";
+
+type Routes = typeof whatsappRoutes;
+
+const digitsOf = (input: string) => toE164(input).slice(1);
+const endsWith = (digits: string) => digits.slice(-4);
+
+interface ClaimRow {
+  id: string;
+  placeId: string;
+  placeName: string;
+  method: "code" | "site_link" | "documents";
+  role: string | null;
+  status: "pending" | "verified" | "rejected" | "ended";
+  whatsappBookings: boolean;
+  createdAt: Date;
+  verifiedAt: Date | null;
+  venueLink: string | null;
+  evidencePaths: string[];
+  claimantFirstName: string | null;
+  userId: string | null;
+}
+
+const claimView = (c: ClaimRow) => ({
+  id: c.id,
+  placeId: c.placeId,
+  placeName: c.placeName,
+  method: c.method,
+  role: c.role,
+  status: c.status,
+  whatsappBookings: c.whatsappBookings,
+  createdAt: isoReq(c.createdAt),
+  verifiedAt: iso(c.verifiedAt),
+});
+
+async function loadClaim(tx: Tx, claimId: string): Promise<ClaimRow | null> {
+  const [c] = await tx<ClaimRow[]>`
+    select vc.id, vc.place_id, p.name as place_name, vc.method, vc.role, vc.status, vc.whatsapp_bookings, vc.created_at, vc.verified_at,
+           vc.venue_link, vc.evidence_paths, u.first_name as claimant_first_name, vc.user_id
+      from public.venue_claims vc join public.places p on p.id = vc.place_id left join public.users u on u.id = vc.user_id
+     where vc.id = ${claimId} and vc.channel = 'app'`;
+  return c ?? null;
+}
+
+async function requireVenueStaff(tx: Tx, placeId: string, userId: string): Promise<void> {
+  const [r] = await tx<{ ok: boolean }[]>`
+    select exists (select 1 from public.venue_staff where place_id = ${placeId} and user_id = ${userId} and role in ('owner', 'manager')) as ok`;
+  if (!r?.ok) throw forbidden("Only the venue's owner or manager can change this. Claim the venue first.");
+}
+
+export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
+  const g = cfg.gateway;
+  const hasher = new PhoneHasher(g.phoneHashPepper);
+  /** Claim and confirm codes come in on the venue number when there is one (they are booking talk). */
+  const codeNumber = g.venueDisplayNumber ?? g.displayNumber;
+  const codeLink = (code: string) => `https://wa.me/${codeNumber}?text=${encodeURIComponent(`CLAIM ${code}`)}`;
+
+  async function issueCode(deps: Deps, tx: Tx, a: { claimId: string; placeId: string; purpose: "claim" | "optin"; expectedHash: string; numberDigits: string; termsVersion: string; bookingOptIn: boolean }) {
+    await tx`delete from public.whatsapp_claim_codes where claim_id = ${a.claimId} and purpose = ${a.purpose} and used_at is null`;
+    const code = newClaimCode();
+    const [row] = await tx<{ expiresAt: Date }[]>`
+      insert into public.whatsapp_claim_codes (claim_id, place_id, purpose, code_hash, expected_hash, terms_version, booking_optin, expires_at)
+      values (${a.claimId}, ${a.placeId}, ${a.purpose}, ${claimCodeHash(deps.config.hashKey, code)}, ${a.expectedHash}, ${a.termsVersion},
+              ${a.bookingOptIn}, now() + make_interval(days => ${CLAIM_CODE_DAYS}))
+      returning expires_at`;
+    return { code, link: codeLink(code), numberEndsWith: endsWith(a.numberDigits), expiresAt: isoReq(row!.expiresAt) };
+  }
+
+  async function venueWhatsapp(tx: Tx, placeId: string) {
+    const [o] = await tx<{ phoneHash: string | null; number: string; optedInAt: Date; optedOutAt: Date | null; paused: boolean; how: "claim_flow" | "inbound_message" | "recorded_call" | "recorded_email"; stopped: boolean }[]>`
+      select o.phone_hash, o.whatsapp_number as number, o.opted_in_at, o.opted_out_at, o.paused, o.how,
+             exists (select 1 from public.whatsapp_optouts x where x.phone_hash = o.phone_hash) as stopped
+        from public.venue_messaging_optins o where o.place_id = ${placeId} and o.channel = 'whatsapp'`;
+    const [pending] = await tx<{ n: number }[]>`
+      select count(*)::int as n from public.whatsapp_claim_codes where place_id = ${placeId} and purpose = 'optin' and used_at is null and expires_at > now()`;
+    const state: "off" | "pending" | "on" | "paused" | "stopped" = !o
+      ? pending!.n > 0 ? "pending" : "off"
+      : o.stopped ? "stopped" : o.optedOutAt ? (pending!.n > 0 ? "pending" : "off") : o.paused ? "paused" : "on";
+    return {
+      state,
+      numberEndsWith: o ? endsWith(o.number.replace(/\D/g, "")) : null,
+      optedInAt: o && !o.optedOutAt ? isoReq(o.optedInAt) : null,
+      how: o && !o.optedOutAt ? o.how : null,
+      confirm: null,
+    };
+  }
+
+  async function audit(tx: Tx, action: string, table: string, id: string, detail: Record<string, unknown>) {
+    await tx`select private.log(${action}, ${table}, ${id}, ${tx.json(detail as never)})`;
+  }
+
+  return {
+    // ---- Claims ---------------------------------------------------------------------------------
+    startVenueClaim: async ({ deps, user, body }) => {
+      await deps.limiter.hit([{ name: "venue_claim.day", windowSeconds: 86400, max: 5 }], `user:${user.userId}`);
+      return deps.db.service(user.userId, async (tx) => {
+        const [p] = await tx<{ id: string; listed: string | null; status: string }[]>`
+          select id, coalesce(whatsapp, phone) as listed, listing_status as status from public.places where id = ${body.placeId}`;
+        if (!p || p.status !== "live") throw notFound("We couldn't find that venue.");
+        const [mine] = await tx<{ id: string }[]>`
+          select id from public.venue_claims where place_id = ${p.id} and user_id = ${user.userId} and status in ('pending', 'verified') and channel = 'app'`;
+        if (mine) throw conflict("conflict", "You already have a claim for this venue.");
+        let listedDigits: string | null = null;
+        if (body.method === "code") {
+          try {
+            listedDigits = p.listed ? digitsOf(p.listed) : null;
+          } catch {
+            listedDigits = null;
+          }
+          if (!listedDigits) throw conflict("conflict", "This venue has no WhatsApp number on its listing. Verify with a link from your website or with documents.");
+        }
+        const [c] = await tx<{ id: string }[]>`
+          insert into public.venue_claims (place_id, user_id, method, status, terms_version, channel, role, whatsapp_bookings, venue_link, evidence_paths)
+          values (${p.id}, ${user.userId}, ${body.method}, 'pending', ${body.termsVersion}, 'app', ${body.role}, ${body.whatsappBookings},
+                  ${body.siteLink ?? null}, ${body.documentPaths ?? []})
+          returning id`;
+        const whatsappCode = listedDigits
+          ? await issueCode(deps, tx, { claimId: c!.id, placeId: p.id, purpose: "claim", expectedHash: hasher.hash(listedDigits), numberDigits: listedDigits, termsVersion: body.termsVersion, bookingOptIn: body.whatsappBookings })
+          : null;
+        await audit(tx, "venue_claim.started", "venue_claims", c!.id, { method: body.method });
+        return { claim: claimView((await loadClaim(tx, c!.id))!), whatsappCode };
+      });
+    },
+
+    listMyVenueClaims: async ({ deps, user }) => {
+      const rows = await deps.db.service(user.userId, (tx) => tx<{ id: string }[]>`
+        select id from public.venue_claims where user_id = ${user.userId} and channel = 'app' order by created_at desc limit 50`);
+      const claims = await deps.db.service(user.userId, async (tx) => Promise.all(rows.map(async (r) => claimView((await loadClaim(tx, r.id))!))));
+      return { claims };
+    },
+
+    newVenueClaimCode: async ({ deps, user, params }) => {
+      await deps.limiter.hit([{ name: "venue_claim.code.hour", windowSeconds: 3600, max: 5 }], `user:${user.userId}`);
+      return deps.db.service(user.userId, async (tx) => {
+        const c = await loadClaim(tx, params.claimId);
+        if (!c || c.userId !== user.userId) throw notFound("No such claim.");
+        if (c.status !== "pending" || c.method !== "code") throw conflict("conflict", "This claim doesn't take a WhatsApp code.");
+        const [p] = await tx<{ listed: string | null }[]>`select coalesce(whatsapp, phone) as listed from public.places where id = ${c.placeId}`;
+        const listed = p?.listed ? digitsOf(p.listed) : null;
+        if (!listed) throw conflict("conflict", "This venue has no WhatsApp number on its listing.");
+        const [t] = await tx<{ termsVersion: string }[]>`select terms_version from public.venue_claims where id = ${c.id}`;
+        const whatsappCode = await issueCode(deps, tx, { claimId: c.id, placeId: c.placeId, purpose: "claim", expectedHash: hasher.hash(listed), numberDigits: listed, termsVersion: t!.termsVersion, bookingOptIn: c.whatsappBookings });
+        return { claim: claimView(c), whatsappCode };
+      });
+    },
+
+    withdrawVenueClaim: async ({ deps, user, params }) =>
+      deps.db.service(user.userId, async (tx) => {
+        const c = await loadClaim(tx, params.claimId);
+        if (!c || c.userId !== user.userId) throw notFound("No such claim.");
+        if (c.status !== "pending") throw conflict("conflict", "Only a claim that is still waiting can be withdrawn.");
+        await tx`update public.venue_claims set status = 'ended', ended_at = now(), updated_at = now() where id = ${c.id}`;
+        await tx`delete from public.whatsapp_claim_codes where claim_id = ${c.id} and used_at is null`;
+        return { ok: true as const };
+      }),
+
+    staffListVenueClaims: async ({ deps, user, query }) => {
+      const claims = await deps.db.service(user.userId, async (tx) => {
+        const ids = await tx<{ id: string }[]>`
+          select id from public.venue_claims where channel = 'app' and status = ${query.status} order by created_at limit 200`;
+        return Promise.all(ids.map(async (r) => (await loadClaim(tx, r.id))!));
+      });
+      return {
+        claims: claims.map((c) => ({ ...claimView(c), siteLink: c.venueLink, documentPaths: c.evidencePaths ?? [], claimantFirstName: c.claimantFirstName })),
+      };
+    },
+
+    staffDecideVenueClaim: async ({ deps, user, params, body }) =>
+      deps.db.service(user.userId, async (tx) => {
+        const c = await loadClaim(tx, params.claimId);
+        if (!c) throw notFound("No such claim.");
+        if (c.status !== "pending") throw conflict("conflict", "This claim was already decided.");
+        if (body.decision === "verify") await verifyClaim(tx, c.id, c.placeId, c.userId, c.role);
+        else await tx`update public.venue_claims set status = 'rejected', ended_at = now(), updated_at = now() where id = ${c.id}`;
+        await tx`delete from public.whatsapp_claim_codes where claim_id = ${c.id} and used_at is null`;
+        await audit(tx, `venue_claim.${body.decision === "verify" ? "verified" : "rejected"}`, "venue_claims", c.id, { by: "staff" });
+        return { claim: claimView((await loadClaim(tx, c.id))!), whatsappCode: null };
+      }),
+
+    // ---- Venue WhatsApp booking opt-in -----------------------------------------------------------
+    getVenueWhatsapp: async ({ deps, user, params }) =>
+      deps.db.service(user.userId, async (tx) => {
+        await requireVenueStaff(tx, params.placeId, user.userId);
+        return { whatsapp: await venueWhatsapp(tx, params.placeId) };
+      }),
+
+    putVenueWhatsapp: async ({ deps, user, params, body }) => {
+      await deps.limiter.hit([{ name: "venue_whatsapp.hour", windowSeconds: 3600, max: 10 }], `user:${user.userId}`);
+      return deps.db.service(user.userId, async (tx) => {
+        await requireVenueStaff(tx, params.placeId, user.userId);
+        const digits = digitsOf(body.whatsappNumber);
+        const hash = hasher.hash(digits);
+        const [claim] = await tx<{ id: string }[]>`
+          select id from public.venue_claims where place_id = ${params.placeId} and status = 'verified' order by verified_at desc limit 1`;
+        if (!claim) throw forbidden("Claim the venue first.");
+        // Proven: the venue already wrote to us from this number (its claim code, or an earlier opt-in it confirmed).
+        const [proof] = await tx<{ ok: boolean; stopped: boolean }[]>`
+          select (exists (select 1 from public.whatsapp_claim_codes where place_id = ${params.placeId} and expected_hash = ${hash} and used_at is not null)
+                  or exists (select 1 from public.venue_messaging_optins where place_id = ${params.placeId} and phone_hash = ${hash}
+                              and how in ('claim_flow', 'inbound_message'))) as ok,
+                 exists (select 1 from public.whatsapp_optouts where phone_hash = ${hash}) as stopped`;
+        if (proof!.ok && !proof!.stopped) {
+          const evidence = `venue_claims:${claim.id}:terms:${body.termsVersion}`;
+          await tx`
+            insert into public.venue_messaging_optins (place_id, channel, whatsapp_number, opted_in_at, how, evidence_ref, phone_hash, recorded_by)
+            values (${params.placeId}, 'whatsapp', ${`+${digits}`}, now(), 'claim_flow', ${evidence}, ${hash}, ${`user:${user.userId}`})
+            on conflict (place_id, channel) do update set whatsapp_number = excluded.whatsapp_number, opted_in_at = now(), how = 'claim_flow',
+              evidence_ref = excluded.evidence_ref, phone_hash = excluded.phone_hash, recorded_by = excluded.recorded_by, opted_out_at = null,
+              updated_at = now()`;
+          await enqueueWhatsapp(tx, { name: "venue_optin", placeId: params.placeId });
+          await audit(tx, "venue_whatsapp.on", "venue_messaging_optins", params.placeId, { how: "claim_flow" });
+          return { whatsapp: await venueWhatsapp(tx, params.placeId) };
+        }
+        // Not proven yet (or the number sent STOP): the venue confirms from the number itself.
+        const confirm = await issueCode(deps, tx, { claimId: claim.id, placeId: params.placeId, purpose: "optin", expectedHash: hash, numberDigits: digits, termsVersion: body.termsVersion, bookingOptIn: true });
+        await audit(tx, "venue_whatsapp.pending", "venue_messaging_optins", params.placeId, {});
+        return { whatsapp: { ...(await venueWhatsapp(tx, params.placeId)), state: "pending" as const, numberEndsWith: endsWith(digits), confirm } };
+      });
+    },
+
+    deleteVenueWhatsapp: async ({ deps, user, params }) =>
+      deps.db.service(user.userId, async (tx) => {
+        await requireVenueStaff(tx, params.placeId, user.userId);
+        await tx`update public.venue_messaging_optins set opted_out_at = now(), updated_at = now()
+                  where place_id = ${params.placeId} and channel = 'whatsapp' and opted_out_at is null`;
+        await tx`delete from public.whatsapp_claim_codes where place_id = ${params.placeId} and purpose = 'optin' and used_at is null`;
+        await enqueueWhatsapp(tx, { name: "venue_optin", placeId: params.placeId });
+        await audit(tx, "venue_whatsapp.off", "venue_messaging_optins", params.placeId, {});
+        return { whatsapp: await venueWhatsapp(tx, params.placeId) };
+      }),
+
+    staffRecordVenueOptIn: async ({ deps, user, params, body }) =>
+      deps.db.service(user.userId, async (tx) => {
+        const [p] = await tx<{ id: string }[]>`select id from public.places where id = ${params.placeId}`;
+        if (!p) throw notFound("No such venue.");
+        const digits = digitsOf(body.whatsappNumber);
+        const hash = hasher.hash(digits);
+        const [stop] = await tx`select 1 from public.whatsapp_optouts where phone_hash = ${hash}`;
+        if (stop) throw conflict("conflict", "This venue sent STOP. Only the venue can turn booking requests back on: START from its WhatsApp, or the venue page.");
+        await tx`
+          insert into public.venue_messaging_optins (place_id, channel, whatsapp_number, opted_in_at, how, evidence_ref, phone_hash, recorded_by)
+          values (${params.placeId}, 'whatsapp', ${`+${digits}`}, now(), ${body.how}, ${body.evidenceRef}, ${hash}, ${`staff:${user.userId}`})
+          on conflict (place_id, channel) do update set whatsapp_number = excluded.whatsapp_number, opted_in_at = now(), how = excluded.how,
+            evidence_ref = excluded.evidence_ref, phone_hash = excluded.phone_hash, recorded_by = excluded.recorded_by, opted_out_at = null,
+            updated_at = now()`;
+        await enqueueWhatsapp(tx, { name: "venue_optin", placeId: params.placeId });
+        await audit(tx, "venue_whatsapp.recorded", "venue_messaging_optins", params.placeId, { how: body.how });
+        return { whatsapp: await venueWhatsapp(tx, params.placeId) };
+      }),
+
+    staffPauseVenueWhatsapp: async ({ deps, user, params, body }) =>
+      deps.db.service(user.userId, async (tx) => {
+        const rows = await tx`update public.venue_messaging_optins set paused = ${body.paused}, updated_at = now()
+                               where place_id = ${params.placeId} and channel = 'whatsapp' returning id`;
+        if (!rows.length) throw notFound("This venue has no WhatsApp booking set up.");
+        await enqueueWhatsapp(tx, { name: "venue_optin", placeId: params.placeId });
+        await audit(tx, body.paused ? "venue_whatsapp.paused" : "venue_whatsapp.resumed", "venue_messaging_optins", params.placeId, {});
+        return { whatsapp: await venueWhatsapp(tx, params.placeId) };
+      }),
+
+    // ---- The person's own WhatsApp updates -------------------------------------------------------
+    getMyWhatsapp: async ({ deps, user }) => ({ whatsapp: await myWhatsapp(deps, user.userId, g.displayNumber) }),
+
+    putMyWhatsapp: async ({ deps, user, body }) => {
+      await deps.db.service(user.userId, async (tx) => {
+        const [u] = await tx<{ hasPhone: boolean }[]>`select phone_enc is not null as has_phone from public.users where id = ${user.userId}`;
+        if (!u?.hasPhone) throw new ApiError(409, "consent_needed", "Sign in with your phone number first, so we know where to send updates.");
+        await tx`insert into public.consents (user_id, type, granted, wording_version, surface) values
+                 (${user.userId}, 'whatsapp_reminders', true, ${body.noticeVersion}, 'app'),
+                 (${user.userId}, 'marketing', ${body.marketing}, ${body.noticeVersion}, 'app')`;
+        await enqueueWhatsapp(tx, { name: "contact_on", userId: user.userId, marketing: body.marketing, noticeVersion: body.noticeVersion });
+      });
+      return { whatsapp: await myWhatsapp(deps, user.userId, g.displayNumber) };
+    },
+
+    deleteMyWhatsapp: async ({ deps, user }) => {
+      await deps.db.service(user.userId, async (tx) => {
+        await tx`insert into public.consents (user_id, type, granted, wording_version, surface) values
+                 (${user.userId}, 'whatsapp_reminders', false, 'wa-off-v1', 'app'),
+                 (${user.userId}, 'marketing', false, 'wa-off-v1', 'app')`;
+        await enqueueWhatsapp(tx, { name: "contact_off", userId: user.userId, noticeVersion: "wa-off-v1" });
+      });
+      return { whatsapp: await myWhatsapp(deps, user.userId, g.displayNumber) };
+    },
+
+    // ---- Staff ------------------------------------------------------------------------------------
+    staffListWhatsappTemplates: async ({ deps, user }) =>
+      deps.db.service(user.userId, async (tx) => {
+        await syncTemplates(tx);
+        const rows = await tx<{ name: string; category: "utility" | "marketing"; version: number; metaStatus: "draft" | "pending" | "approved" | "rejected" | "paused"; body: string }[]>`
+          select distinct on (name) name, category, version, meta_status, body from public.message_templates
+           where language = 'en' order by name, version desc`;
+        return {
+          templates: rows
+            .filter((r) => r.name in TEMPLATES)
+            .map((r) => ({ name: r.name, category: r.category, version: r.version, status: r.metaStatus, body: r.body, submission: templateSubmission(TEMPLATES[r.name as TemplateName]) })),
+        };
+      }),
+
+    staffSetWhatsappTemplate: async ({ deps, user, params, body }) =>
+      deps.db.service(user.userId, async (tx) => {
+        if (!(params.name in TEMPLATES)) throw notFound("No such template.");
+        await syncTemplates(tx);
+        const [r] = await tx<{ name: string; category: "utility" | "marketing"; version: number; metaStatus: "draft" | "pending" | "approved" | "rejected" | "paused"; body: string }[]>`
+          update public.message_templates set meta_status = ${body.status}, updated_at = now()
+           where id = (select id from public.message_templates where name = ${params.name} and language = 'en' order by version desc limit 1)
+          returning name, category, version, meta_status, body`;
+        await audit(tx, "whatsapp_template.status", "message_templates", params.name, { status: body.status, version: r!.version });
+        return { name: r!.name, category: r!.category, version: r!.version, status: r!.metaStatus, body: r!.body, submission: templateSubmission(TEMPLATES[params.name as TemplateName]) };
+      }),
+
+    staffWhatsappStatus: async ({ deps, user }) =>
+      deps.db.service(user.userId, async (tx) => {
+        const [lease] = await tx<{ holder: string; leaseUntil: Date }[]>`select holder, lease_until from public.whatsapp_lease where name = 'gateway'`;
+        const [n] = await tx<{ waiting: number; failed: number; stale: number; events: number; approved: number; total: number }[]>`
+          select (select count(*)::int from public.whatsapp_inbound where handled_at is null) as waiting,
+                 (select count(*)::int from public.jobs where kind = 'whatsapp.inbound' and state = 'failed') as failed,
+                 (select count(*)::int from public.whatsapp_send_keys where state = 'claimed' and claimed_at < now() - interval '15 minutes') as stale,
+                 (select count(*)::int from public.whatsapp_agent_events where consumed_at is null) as events,
+                 (select count(*)::int from (select distinct on (name) name, meta_status from public.message_templates where language = 'en'
+                                             order by name, version desc) t where meta_status = 'approved') as approved,
+                 (select count(distinct name)::int from public.message_templates where language = 'en') as total`;
+        const [day] = await tx<{ day: string; spend: number; cap: number; breaker: string }[]>`
+          select to_char(day, 'YYYY-MM-DD') as day, spend_micro_usd as spend, cap_micro_usd as cap, breaker_state as breaker
+            from public.budget_days where service = 'whatsapp' order by day desc limit 1`;
+        return {
+          enabled: cfg.enabled,
+          numbers: { people: `…${endsWith(g.displayNumber)}`, venue: g.venueDisplayNumber ? `…${endsWith(g.venueDisplayNumber)}` : null },
+          lease: lease ? { holder: lease.holder, until: isoReq(lease.leaseUntil) } : null,
+          inboxWaiting: n!.waiting,
+          inboxFailed: n!.failed,
+          staleSendClaims: n!.stale,
+          agentEventsOpen: n!.events,
+          today: day ? { day: day.day, spendUsd: day.spend / 1e6, capUsd: day.cap / 1e6, breaker: day.breaker } : null,
+          templatesApproved: n!.approved,
+          templatesTotal: n!.total,
+        };
+      }),
+  };
+}
+
+async function myWhatsapp(deps: Deps, userId: string, display: string) {
+  const rows = await deps.db.service(userId, (tx) => tx<{ type: string; granted: boolean }[]>`
+    select distinct on (type) type, granted from public.consents where user_id = ${userId} and type in ('whatsapp_reminders', 'marketing')
+     order by type, at desc, created_at desc`);
+  const on = (t: string) => rows.find((r) => r.type === t)?.granted ?? false;
+  return { planUpdates: on("whatsapp_reminders"), marketing: on("whatsapp_reminders") && on("marketing"), chatLink: `https://wa.me/${display}` };
+}

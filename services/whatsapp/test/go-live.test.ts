@@ -179,6 +179,17 @@ describe('venue claim by WhatsApp', () => {
     expect(gw.ctx.venues.get(VENUES.saffron.venueId)).toBeUndefined();
   });
 
+  it('an opt-in code confirms the booking number', async () => {
+    const claims = new MockClaimClient();
+    const d = createDemo();
+    const gw = new Gateway(d.cfg, { clock: d.clock, transport: d.graph, claims, random: () => 0 });
+    claims.add({ code: 'OPT123', claimId: 'claim_9', placeId: VENUES.saffron.venueId, venueName: VENUES.saffron.name, listedPhoneHash: gw.ctx.hasher.hash(V), bookingOptIn: true, termsVersion: 'venue-terms-v1', purpose: 'optin' });
+    const m = d.inbound.text(V, 'CLAIM OPT123', d.clock.now());
+    await gw.handleWebhook(m.raw, m.signature);
+    expect(lastText(d, V)).toContain('will now send booking requests for Saffron Yard');
+    expect(gw.ctx.venues.isOptedIn(VENUES.saffron.venueId)).toBe(true);
+  });
+
   it('from another number it says so and confirms nothing', async () => {
     const { d, gw, send } = claimWorld(true);
     await send(A, 'CLAIM QX7P2M');

@@ -1,0 +1,92 @@
+import { type GatewayConfig, testConfig } from "./lib";
+import type { Config } from "../../config";
+
+/**
+ * WhatsApp settings for the API and the WhatsApp worker. Every variable has a line in
+ * apps/api/src/modules/whatsapp/.env.example.
+ *
+ * Local and test runs work with no variables: made-up ids and keys that can never reach Meta (the
+ * fake transport is used). Staging (the Meta test number) and production (the live numbers) refuse
+ * to start without the real values, and production also needs the venue number and approved templates.
+ */
+export interface WhatsappConfig {
+  /** Off: the webhook answers 404 and no WhatsApp worker runs. */
+  enabled: boolean;
+  gateway: GatewayConfig;
+  /** Only templates marked approved in message_templates may go out. Always on in staging and production. */
+  requireApprovedTemplates: boolean;
+  /** Use Meta's Graph API (true) or the in-memory fake (local and test runs). */
+  liveTransport: boolean;
+  /** How long one worker holds the gateway (seconds). */
+  leaseSeconds: number;
+  /** Where poster images go (Supabase Storage bucket). */
+  posterBucket: string;
+  /** Wrong signatures allowed per IP per minute before the webhook stops answering for a while. */
+  badSignaturesPerMinute: number;
+}
+
+const env = (e: NodeJS.ProcessEnv, k: string) => (e[k] && e[k]!.trim() !== "" ? e[k]!.trim() : undefined);
+
+export function loadWhatsappConfig(api: Config, e: NodeJS.ProcessEnv = process.env): WhatsappConfig {
+  const real = api.env === "staging" || api.env === "production";
+  const enabled = env(e, "WA_ENABLED") ? env(e, "WA_ENABLED") === "1" : !real;
+  const base = testConfig({ planLinkBase: env(e, "PLAN_LINK_BASE") ?? "https://tonightly.example/p", appLinkBase: env(e, "APP_LINK_BASE") ?? "https://tonightly.example/app" });
+  const pick = (k: string, fallback: string) => {
+    const v = env(e, k);
+    if (v) return v;
+    if (real && enabled) throw new Error(`refusing to start WhatsApp: set ${k} (see apps/api/src/modules/whatsapp/.env.example)`);
+    return fallback;
+  };
+  const graphVersion = env(e, "WA_GRAPH_VERSION") ?? base.graphVersion;
+  const venueId = env(e, "WA_VENUE_PHONE_NUMBER_ID");
+  const venueDisplay = env(e, "WA_VENUE_DISPLAY_NUMBER");
+  const budget = Number(env(e, "WA_DAILY_BUDGET_USD") ?? "5");
+  if (!Number.isFinite(budget) || budget < 0) throw new Error("WA_DAILY_BUDGET_USD must be a number of US dollars, for example 5");
+  const gateway: GatewayConfig = {
+    ...base,
+    phoneNumberId: pick("WA_PHONE_NUMBER_ID", base.phoneNumberId),
+    ...(venueId ? { venuePhoneNumberId: venueId } : {}),
+    businessAccountId: pick("WA_BUSINESS_ACCOUNT_ID", base.businessAccountId),
+    accessToken: pick("WA_ACCESS_TOKEN", base.accessToken),
+    appSecret: pick("WA_APP_SECRET", base.appSecret),
+    verifyToken: pick("WA_VERIFY_TOKEN", base.verifyToken),
+    graphVersion,
+    graphBaseUrl: `https://graph.facebook.com/${graphVersion}`,
+    displayNumber: pick("WA_DISPLAY_NUMBER", base.displayNumber).replace(/\D/g, ""),
+    ...(venueDisplay ? { venueDisplayNumber: venueDisplay.replace(/\D/g, "") } : {}),
+    phoneHashPepper: pick("WA_PHONE_HASH_PEPPER", base.phoneHashPepper),
+    contactVaultKey: pick("WA_CONTACT_VAULT_KEY", base.contactVaultKey),
+    internalApiToken: "not-used-in-the-api",
+    dailyBudgetUsd: budget,
+    port: api.port,
+    timeZone: env(e, "WA_TIME_ZONE") ?? "Africa/Nairobi",
+  };
+  const cfg: WhatsappConfig = {
+    enabled,
+    gateway,
+    requireApprovedTemplates: real || env(e, "WA_REQUIRE_APPROVED_TEMPLATES") === "1",
+    liveTransport: real || env(e, "WA_LIVE_TRANSPORT") === "1",
+    leaseSeconds: Number(env(e, "WA_LEASE_SECONDS") ?? "30"),
+    posterBucket: env(e, "WA_POSTER_BUCKET") ?? "posters",
+    badSignaturesPerMinute: Number(env(e, "WA_BAD_SIGNATURES_PER_MINUTE") ?? "30"),
+  };
+  checkWhatsappConfig(cfg, api);
+  return cfg;
+}
+
+const TEST_DEFAULTS = testConfig();
+
+/** Refuses the made-up values anywhere they could meet Meta. */
+export function checkWhatsappConfig(cfg: WhatsappConfig, api: Config): void {
+  if (!(cfg.leaseSeconds >= 10 && cfg.leaseSeconds <= 300)) throw new Error("WA_LEASE_SECONDS must be 10-300");
+  if (!cfg.enabled) return;
+  const g = cfg.gateway;
+  if (Buffer.from(g.contactVaultKey, "hex").length !== 32) throw new Error("WA_CONTACT_VAULT_KEY must be 64 hex characters");
+  if (g.phoneHashPepper.length < 32 && api.env !== "local" && api.env !== "test") throw new Error("WA_PHONE_HASH_PEPPER must be 32+ characters");
+  if (g.venuePhoneNumberId && g.venuePhoneNumberId === g.phoneNumberId) throw new Error("WA_VENUE_PHONE_NUMBER_ID must differ from WA_PHONE_NUMBER_ID");
+  if (cfg.liveTransport) {
+    const demo = (["appSecret", "verifyToken", "accessToken", "phoneHashPepper", "contactVaultKey", "phoneNumberId"] as const).filter((k) => g[k] === TEST_DEFAULTS[k]);
+    if (demo.length) throw new Error(`refusing to start WhatsApp: demo value for ${demo.join(", ")}`);
+  }
+  if (api.env === "production" && !g.venuePhoneNumberId) throw new Error("refusing to start WhatsApp in production: set WA_VENUE_PHONE_NUMBER_ID (two numbers, plan/03 section 5)");
+}

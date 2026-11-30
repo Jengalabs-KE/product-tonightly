@@ -1,5 +1,6 @@
 import { Button, Chip, ChipRow, Notice, Text, useTheme } from "@tonightly/ui-native";
-import { useEffect, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { useShell } from "@/src/shell/Shell";
 import { C_SEN } from "@/src/shell/consents";
@@ -19,21 +20,29 @@ export function DietScreen() {
   const { api } = useShell();
   const { draft, update } = useOnboarding();
   const { busy, error, setError, go, skipAll, back } = useStep("diet", "/night");
-  // Already said yes and saved (e.g. before a restart): Skip must not withdraw it and delete the profile.
+  /**
+   * Is a profile saved on the server already (before a restart, or before Back from step 3)? Read
+   * from the profile itself, each time the screen comes into view, and shown in the chips. Then Skip
+   * must not record a "no": the API deletes the saved profile on a C-SEN withdrawal.
+   */
   const [alreadySaved, setAlreadySaved] = useState(false);
-  useEffect(() => {
-    let live = true;
-    void api
-      .call("listConsents")
-      .then((r) => {
-        const sen = r.consents.find((c) => c.type === "sensitive_profile");
-        if (live && sen?.granted) setAlreadySaved(true);
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [api]);
+  const [action, setAction] = useState<"save" | "skip" | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      void api
+        .call("getMySensitive")
+        .then(({ sensitive }) => {
+          if (!live || !sensitive) return;
+          setAlreadySaved(true);
+          update({ diet: [...sensitive.diet, ...sensitive.faithRules], allergies: [...sensitive.allergies] });
+        })
+        .catch(() => undefined);
+      return () => {
+        live = false;
+      };
+    }, [api, update]),
+  );
   const agreed = draft.sensitiveConsent === true;
   const picked = draft.diet.length + draft.allergies.length;
 
@@ -43,13 +52,26 @@ export function DietScreen() {
       setError("Tick the box first to save these, or tap Skip.");
       return;
     }
-    return go((d) => saveDiet(d, { ...draft, sensitiveConsent: true }));
+    // Nothing to keep and nothing kept before: no consent to sensitive data for nothing.
+    if (picked === 0 && !alreadySaved) {
+      setError("Pick what you never eat, or tap Skip if there's nothing.");
+      return;
+    }
+    setAction("save");
+    return go(async (d) => {
+      await saveDiet(d, { ...draft, sensitiveConsent: true });
+      setAlreadySaved(true);
+    }).finally(() => setAction(null));
   };
-  // Skip keeps nothing: the picks are dropped from this phone too.
-  const skip = () =>
-    go((d) => (alreadySaved ? Promise.resolve() : saveDiet(d, { ...draft, sensitiveConsent: false })), { skipped: !alreadySaved }).then((ok) => {
-      if (ok) update({ diet: [], allergies: [], sensitiveConsent: null });
-    });
+  // Skip keeps nothing new: the picks are dropped from this phone too. A profile saved earlier stays.
+  const skip = () => {
+    setAction("skip");
+    return go((d) => (alreadySaved ? Promise.resolve() : saveDiet(d, { ...draft, sensitiveConsent: false })), { skipped: !alreadySaved })
+      .then((ok) => {
+        if (ok) update({ diet: [], allergies: [], sensitiveConsent: null });
+      })
+      .finally(() => setAction(null));
+  };
 
   return (
     <StepPage
@@ -62,19 +84,19 @@ export function DietScreen() {
       bottom={
         <View style={{ flexDirection: "row", gap: 10 }}>
           <View style={{ flex: 1 }}>
-            <Button full variant="secondary" disabled={busy} loading={busy && agreed} onPress={save} testID="sen-save">
+            <Button full variant="secondary" disabled={busy} loading={action === "save"} onPress={save} testID="sen-save">
               {C_SEN.yes}
             </Button>
           </View>
           <View style={{ flex: 1 }}>
-            <Button full variant="secondary" disabled={busy} onPress={skip} testID="sen-skip">{C_SEN.no}</Button>
+            <Button full variant="secondary" disabled={busy} loading={action === "skip"} onPress={skip} testID="sen-skip">{C_SEN.no}</Button>
           </View>
         </View>
       }
     >
       {alreadySaved ? (
         <View style={{ marginBottom: 6 }}>
-          <Notice tone="success" icon="check-circle">Your allergies, diet and faith are already saved. Skip keeps them as they are; you can change them in Settings.</Notice>
+          <Notice tone="success" icon="check-circle">Your allergies, diet and faith are saved, as shown below. Skip keeps them as they are; Save keeps your changes.</Notice>
         </View>
       ) : null}
       <SectionLabel>Diet and faith</SectionLabel>

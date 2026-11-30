@@ -30,8 +30,10 @@ export function pathFromLink(link: unknown): string | null {
   if (typeof link !== "string" || link.length > 300) return null;
   let rest: string;
   if (link.startsWith(`${SCHEME}://`)) rest = link.slice(SCHEME.length + 3);
-  else if (link.startsWith("/")) rest = link.slice(1);
+  else if (link.startsWith("/")) rest = link;
   else return null;
+  // "tonightly:///plan/…" (an empty host) and "/plan/…" are the same link.
+  rest = rest.replace(/^\/+/, "");
   rest = rest.split(/[?#]/)[0]!.replace(/\/+$/, "");
   for (const [re, to] of PATTERNS) {
     const m = re.exec(rest);
@@ -44,7 +46,7 @@ export function pathFromLink(link: unknown): string | null {
 export function safeSystemPath(path: string): string {
   // A launch with no link arrives as "/", "", the scheme alone or "tonightly:///": let the app decide.
   const bare = path.startsWith(`${SCHEME}://`) ? path.slice(SCHEME.length + 3) : path;
-  if (bare.replace(/[/?#].*$|\/+/g, "") === "") return "/";
+  if (bare.replace(/[?#].*$/, "").replace(/\//g, "") === "") return "/";
   return pathFromLink(path) ?? HOME_PATH;
 }
 

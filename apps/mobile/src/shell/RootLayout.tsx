@@ -17,12 +17,19 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { View } from "react-native";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { screenFor } from "./analytics";
+import { MISSING_RELEASE_SETTINGS, PLATFORM } from "./config";
+
+// A phone release build without its addresses would call localhost: say so loudly in the device log.
+// (The web preview serves the API from its own address, so it needs neither.)
+if (typeof __DEV__ !== "undefined" && !__DEV__ && PLATFORM !== "web" && MISSING_RELEASE_SETTINGS.length > 0) {
+  console.error(`Release build is missing ${MISSING_RELEASE_SETTINGS.join(", ")}; it will call localhost.`);
+}
 import { hasRoute } from "./api";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { setupNotificationChannels, useNotificationTaps } from "./notifications";
-import { OfflineBanner } from "./OfflineBanner";
+import { OfflineBanner, useOffline } from "./OfflineBanner";
 import { ShellProvider, useSession, useShell } from "./Shell";
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
@@ -55,6 +62,8 @@ export function RootLayout() {
 
 function AppStack() {
   const theme = useTheme();
+  const offline = useOffline();
+  const insets = useSafeAreaInsets();
   useScreenTracking();
   useNotificationRouting();
   useEffect(() => {
@@ -63,12 +72,15 @@ function AppStack() {
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <StatusBar style={theme.name === "dark" ? "light" : "dark"} />
-      <OfflineBanner />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
-        <Stack.Screen name="index" options={{ animation: "none" }} />
-        <Stack.Screen name="(onboarding)" options={{ animation: "fade" }} />
-        <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
-      </Stack>
+      <OfflineBanner offline={offline} />
+      {/* The banner already covers the top safe area, so the screens below it start at zero. */}
+      <SafeAreaInsetsContext.Provider value={offline ? { ...insets, top: 0 } : insets}>
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
+          <Stack.Screen name="index" options={{ animation: "none" }} />
+          <Stack.Screen name="(onboarding)" options={{ animation: "fade" }} />
+          <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
+        </Stack>
+      </SafeAreaInsetsContext.Provider>
     </View>
   );
 }

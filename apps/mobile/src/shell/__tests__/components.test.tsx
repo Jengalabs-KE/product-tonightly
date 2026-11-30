@@ -5,7 +5,7 @@ import { useState } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { describe, expect, it, vi } from "vitest";
 import { ErrorBoundary } from "../ErrorBoundary";
-import { OfflineBanner } from "../OfflineBanner";
+import { OfflineBanner, useOffline } from "../OfflineBanner";
 import { StubScreen } from "../StubScreen";
 import { APP_TABS } from "../tabs";
 
@@ -42,10 +42,13 @@ describe("shell parts", () => {
   });
 
   it("the offline banner shows only without internet", () => {
-    const { rerender } = render(wrap(<OfflineBanner />));
+    function Banner() {
+      return <OfflineBanner offline={useOffline()} />;
+    }
+    const { rerender } = render(wrap(<Banner />));
     expect(screen.queryByTestId("offline-banner")).toBeNull();
     vi.spyOn(Network, "useNetworkState").mockReturnValue({ isConnected: true, isInternetReachable: false } as never);
-    rerender(wrap(<OfflineBanner />, "dark"));
+    rerender(wrap(<Banner />, "dark"));
     expect(screen.getByTestId("offline-banner").textContent).toContain("You're offline.");
   });
 

@@ -23,6 +23,7 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
   /** Refresh tokens already swapped: using one again ends every session (B09's reuse rule). */
   const used = new Set<string>();
   const consents = new Map<string, unknown>();
+  let sensitive: Record<string, unknown> | null = null;
   let refreshGate: Promise<void> | null = null;
   const userId = "7d4e79da-7d92-406c-b496-ccbc7378f047";
 
@@ -88,10 +89,17 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     if (path === "/me/consents") {
       const c = { ...body, at: new Date(now()).toISOString() };
       consents.set(body.type, c);
+      // As the API: withdrawing sensitive_profile deletes the saved profile at once.
+      if (body.type === "sensitive_profile" && !body.granted) sensitive = null;
       return json(201, { consent: c });
     }
     if (path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: body.persona ?? null, privacy: { visits: "friends", takes: "everyone", plans: "friends", hideFromSearch: false } });
-    if (path === "/me/sensitive") return json(200, { sensitive: { allergies: [], intolerances: [], diet: [], faithRules: [], dateOfBirth: null, usualStartAreas: [], usualSpendMinor: null, currency: null, ...body } });
+    if (path === "/me/sensitive" && method === "GET") return json(200, { sensitive });
+    if (path === "/me/sensitive") {
+      if (!(consents.get("sensitive_profile") as { granted?: boolean } | undefined)?.granted) return err(403, "consent_needed", "Say yes first.");
+      sensitive = { allergies: [], intolerances: [], diet: [], faithRules: [], dateOfBirth: null, usualStartAreas: [], usualSpendMinor: null, currency: null, ...(sensitive ?? {}), ...body };
+      return json(200, { sensitive });
+    }
     if (path === "/me") return json(200, session(false).user);
     return err(404, "not_found", "No such route in the fake.");
   }) as typeof fetch;
@@ -113,6 +121,7 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       };
     },
     liveTokens: () => live.size,
+    savedSensitive: () => sensitive,
     /** Ends every session on the server (signed out elsewhere). */
     endAll() {
       live.clear();
@@ -121,8 +130,8 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     failNext(status: number, code: string, message: string) {
       failNext = { status, code, message };
     },
-    /** Calls to a path; consents are counted as writes only (screens also read them). */
-    callsTo: (path: string) => calls.filter((c) => c.path === path && !(path === "/me/consents" && c.method === "GET")),
+    /** Writes to a path (screens also read some of them). */
+    callsTo: (path: string) => calls.filter((c) => c.path === path && c.method !== "GET"),
     writes: () => calls.filter((c) => c.method !== "GET"),
   };
 }

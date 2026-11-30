@@ -19,3 +19,12 @@ export const ANALYTICS_ON = process.env.EXPO_PUBLIC_ANALYTICS !== "off";
 
 /** The privacy notice (docs/legal/01), on the landing site (B05). Set per build. */
 export const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL ?? "http://127.0.0.1:5184/privacy";
+
+/**
+ * Settings a release build must have (B36 sets them per build profile). Without them the app would
+ * talk to this computer's localhost. Listed by RootLayout in release builds, never silently ignored.
+ */
+export const MISSING_RELEASE_SETTINGS: string[] = [
+  ...(process.env.EXPO_PUBLIC_API_URL ? [] : ["EXPO_PUBLIC_API_URL"]),
+  ...(process.env.EXPO_PUBLIC_PRIVACY_URL ? [] : ["EXPO_PUBLIC_PRIVACY_URL"]),
+];

@@ -150,9 +150,13 @@ export class SessionStore {
   }
 
   private async doRefresh(retried = false): Promise<boolean> {
-    const stored = this.stored;
-    if (!stored) return false;
+    if (!this.stored) return false;
     const gen = this.generation;
+    // Another tab (web) may have rotated the token since: start from the newest stored copy.
+    const latest = parseStored(await this.opts.kv.get(KEY).catch(() => null));
+    if (gen !== this.generation || !this.stored) return false;
+    if (latest && latest.user.id === this.stored.user.id && latest.refreshToken !== this.stored.refreshToken) this.stored = latest;
+    const stored = this.stored;
     try {
       const s = await this.auth.call("refresh", { body: { refreshToken: stored.refreshToken } });
       // Signed out (or in as someone else) while this was on its way: drop the answer.
@@ -165,9 +169,10 @@ export class SessionStore {
       // 409: the API's 10-second grace for a token another refresh just used (another web tab, or an
       // answer lost on the way). If storage holds a newer token, use it once; otherwise keep the session.
       if (e instanceof ApiCallError && e.status === 409 && !retried) {
-        const latest = parseStored(await this.opts.kv.get(KEY).catch(() => null));
-        if (latest && latest.user.id === stored.user.id && latest.refreshToken !== stored.refreshToken) {
-          this.stored = latest;
+        const newer = parseStored(await this.opts.kv.get(KEY).catch(() => null));
+        if (gen !== this.generation) return false;
+        if (newer && newer.user.id === stored.user.id && newer.refreshToken !== stored.refreshToken) {
+          this.stored = newer;
           return this.doRefresh(true);
         }
       }

@@ -71,6 +71,12 @@ describe("deep links (B24's list)", () => {
     expect(safeSystemPath("")).toBe("/");
     expect(safeSystemPath("tonightly://somewhere-else")).toBe("/tonight");
     expect(safeSystemPath(`tonightly://plan/${ID}/vote`)).toBe(`/plan/${ID}/vote`);
+    // Path form and the empty-host form are links too, not a bare launch.
+    expect(safeSystemPath(`/plan/${ID}/vote`)).toBe(`/plan/${ID}/vote`);
+    expect(safeSystemPath(`tonightly:///plan/${ID}`)).toBe(`/plan/${ID}`);
+    expect(safeSystemPath("/tonight")).toBe("/tonight");
+    expect(safeSystemPath("/sign-in")).toBe("/welcome");
+    expect(safeSystemPath("tonightly:///?utm=x")).toBe("/");
   });
 
   it("reads a tapped notification's link and ID, and nothing else", () => {

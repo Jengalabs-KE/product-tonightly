@@ -103,7 +103,7 @@ describe("onboarding steps", () => {
     fireEvent.click(byTestId("sen-save"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/night"));
     expect(h.api.writes().map((c) => c.path)).toEqual(["/me/consents", "/me/sensitive"]);
-    expect(h.api.callsTo("/me/sensitive")[0]!.body).toEqual({ allergies: ["peanut"], diet: ["vegetarian"], faithRules: [] });
+    expect(h.api.writes().find((c) => c.path === "/me/sensitive")!.body).toEqual({ allergies: ["peanut"], diet: ["vegetarian"], faithRules: [] });
   });
 
   it("diet: Skip records a no and keeps nothing, not even on the phone", async () => {
@@ -114,7 +114,7 @@ describe("onboarding steps", () => {
     fireEvent.click(byTestId("sen-skip"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/night"));
     expect(h.api.callsTo("/me/consents")[0]!.body).toMatchObject({ type: "sensitive_profile", granted: false, wordingVersion: "c-sen-1" });
-    expect(h.api.callsTo("/me/sensitive")).toHaveLength(0);
+    expect(h.api.writes().filter((c) => c.path === "/me/sensitive")).toHaveLength(0);
     await waitFor(() => expect(byTestId("allergen-Gluten").getAttribute("aria-checked")).toBe("false"));
     expect(byTestId("sen-consent").getAttribute("aria-checked")).toBe("false");
     expect(JSON.stringify(h.kv.data)).not.toMatch(/gluten|sensitiveConsent/);
@@ -214,14 +214,39 @@ describe("after the round-2 review", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/night"));
   });
 
-  it("Skip on step 2 never withdraws a C-SEN yes already given (that would delete the allergies)", async () => {
+  it("Skip on step 2 never withdraws a profile already saved (that would delete the allergies), and shows it", async () => {
+    const h = await harness();
+    await h.deps.api.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: "c-sen-1", surface: "web.onboarding" } });
+    await h.deps.api.call("putMySensitive", { body: { allergies: ["peanut"], diet: ["vegetarian"], faithRules: ["halal"] } });
+    h.api.calls.length = 0;
+    render(h.wrap(<DietScreen />));
+    expect(await screen.findByText(/saved, as shown below/)).toBeTruthy();
+    await waitFor(() => expect(byTestId("allergen-Peanuts").getAttribute("aria-checked")).toBe("true"));
+    expect(screen.getByRole("button", { name: "Halal" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(byTestId("sen-skip"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/night"));
+    expect(h.api.writes()).toHaveLength(0);
+    expect(h.api.savedSensitive()).toMatchObject({ allergies: ["peanut"] });
+  });
+
+  it("a consent recorded but a failed profile save is not 'already saved': Skip then records the no", async () => {
     const h = await harness();
     await h.deps.api.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: "c-sen-1", surface: "web.onboarding" } });
     h.api.calls.length = 0;
     render(h.wrap(<DietScreen />));
-    expect(await screen.findByText(/already saved/)).toBeTruthy();
+    await waitFor(() => expect(h.api.calls.some((c) => c.path === "/me/sensitive")).toBe(true));
+    expect(screen.queryByText(/saved, as shown below/)).toBeNull();
     fireEvent.click(byTestId("sen-skip"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/night"));
+    expect(h.api.callsTo("/me/consents")[0]!.body).toMatchObject({ type: "sensitive_profile", granted: false });
+  });
+
+  it("ticking and saving with nothing picked asks for a pick instead of recording a consent", async () => {
+    const h = await harness();
+    render(h.wrap(<DietScreen />));
+    fireEvent.click(byTestId("sen-consent"));
+    fireEvent.click(byTestId("sen-save"));
+    expect(await screen.findByText("Pick what you never eat, or tap Skip if there's nothing.")).toBeTruthy();
     expect(h.api.writes()).toHaveLength(0);
   });
 
@@ -233,6 +258,14 @@ describe("after the round-2 review", () => {
     expect(h.api.callsTo("/me/consents")[0]!.body).toMatchObject({ type: "location", granted: false });
     expect(h.permissions.location).not.toHaveBeenCalled();
     expect(await screen.findByText(/You can type an area instead/)).toBeTruthy();
+  });
+
+  it("a step resumed alone in the history shows no Back arrow that would do nothing", async () => {
+    const h = await harness();
+    router.canGoBack.mockReturnValue(false);
+    render(h.wrap(<NightScreen />));
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    router.canGoBack.mockReturnValue(true);
   });
 
   it("a fast double tap saves and moves once", async () => {

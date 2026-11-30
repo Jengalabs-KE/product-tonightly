@@ -177,7 +177,7 @@ describe("phone sign-in and the session", () => {
     expect(await store.refresh()).toBe(true);
   });
 
-  it("after a 409 it picks up a newer token another tab stored, and carries on", async () => {
+  it("starts a refresh from a newer token another tab stored, so the old one is never reused", async () => {
     const a = setup();
     await a.store.restore();
     await a.store.startPhone(a.api.phone);
@@ -186,9 +186,10 @@ describe("phone sign-in and the session", () => {
     const b = setup({ api: a.api, kv: a.kv });
     await b.store.restore();
     expect(await b.store.refresh()).toBe(true);
-    // Tab A's token is now used: the API answers 409 inside its grace window.
-    a.api.failNext(409, "conflict", "Use the newest token.");
+    // Tab A's own token is now used; it reads B's newer one from storage first.
     expect(await a.store.refresh()).toBe(true);
+    expect(a.api.callsTo("/auth/refresh").map((c) => (c.body as { refreshToken: string }).refreshToken)).toHaveLength(2);
+    expect(new Set(a.api.callsTo("/auth/refresh").map((c) => (c.body as { refreshToken: string }).refreshToken)).size).toBe(2);
     expect(a.store.getState().status).toBe("signedIn");
     expect(a.api.liveTokens()).toBeGreaterThan(0);
   });

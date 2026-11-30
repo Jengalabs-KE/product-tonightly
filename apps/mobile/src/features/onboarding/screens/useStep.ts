@@ -62,5 +62,6 @@ export function useStep(step: Step, next: "/diet" | "/night" | "/asks" | null) {
     });
   };
 
-  return { busy, error, setError, go, skipAll, back: () => (router.canGoBack() ? router.back() : undefined) };
+  // A step resumed after a restart is alone in the stack: no Back arrow that would do nothing.
+  return { busy, error, setError, go, skipAll, back: router.canGoBack() ? () => router.back() : undefined };
 }

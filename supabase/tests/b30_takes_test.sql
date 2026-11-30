@@ -79,8 +79,18 @@ insert into public.moderation_actions (target_table, target_id, action, reason, 
 values ('takes', pg_temp.id('take_live'), 'warn', 'test', pg_temp.uid('mo'));
 insert into public.moderation_actions (target_table, target_id, action, reason, staff_id)
 values ('takes', pg_temp.id('take_live'), 'restore', 'test', pg_temp.uid('mo'));
+select is((select appeal_state from public.moderation_notices where action = 'warn' and user_id = pg_temp.uid('alice')), 'none',
+          'a restore that did not bring the item back closes nothing');
+-- As the console does it: the item goes back, then the action is recorded.
+update public.takes set status = 'live' where id = pg_temp.id('take_live');
+insert into public.moderation_actions (target_table, target_id, action, reason, staff_id)
+values ('takes', pg_temp.id('take_live'), 'restore', 'test', pg_temp.uid('mo'));
 select is((select appeal_state from public.moderation_notices where action = 'warn' and user_id = pg_temp.uid('alice')), 'closed',
           'putting an item back closes what is left open');
+update public.takes set status = 'removed' where id = pg_temp.id('take_live');
+select is((select count(*)::int from public.moderation_actions where target_id = pg_temp.id('take_live') and target_author = pg_temp.uid('alice')),
+          (select count(*)::int from public.moderation_actions where target_id = pg_temp.id('take_live')),
+          'every decision keeps whose post it was about');
 select is((select count(*)::int from public.takes where id = pg_temp.id('take_live') and status = 'removed')
            + (select count(*)::int from public.place_stats where place_id = pg_temp.id('P1') and takes_removed_90d = 1), 2,
           'a Take removed for fraud is counted for "We removed X reviews for breaking our rules"');

@@ -356,7 +356,7 @@ describe("round 1 review: decisions settle only what they decide", () => {
     expect((await bad.api.call("listMyTakes")).takes).toEqual([]);
   });
 
-  it("overturning an older appeal does not undo a later removal", async () => {
+  it("a later removal supersedes an earlier hide and its appeal", async () => {
     const { author, take } = await takeBy();
     const r = await env.person();
     const rep = (await r.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "off_topic" } })).report;
@@ -368,11 +368,13 @@ describe("round 1 review: decisions settle only what they decide", () => {
       insert into public.reports (target_table, target_id, reason, category, source, due_by)
       values ('takes', ${take.id}, 'pattern', 'fraud', 'pattern', now() + interval '72 hours') returning id`;
     await mo.api.call("staffDecideReport", { params: { reportId: rep2!.id }, body: { action: "remove", reason: "Fake", category: "fraud" } });
-    const out = await mo2.api.call("staffDecideAppeal", { params: { noticeId: hideNotice.id }, body: { outcome: "overturned", reason: "Was on topic" } });
-    expect(out.notice.appeal.state).toBe("overturned");
+    // The removal supersedes the hide: its appeal closes, and the author may appeal the removal instead.
+    await expectError(mo2.api.call("staffDecideAppeal", { params: { noticeId: hideNotice.id }, body: { outcome: "overturned", reason: "Was on topic" } }), 409);
+    const notes = (await author.api.call("listMyNotices")).notices;
+    expect(notes.find((n) => n.id === hideNotice.id)?.appeal.state).toBe("closed");
     expect((await author.api.call("listMyTakes")).takes.find((t) => t.id === take.id)?.status).toBe("removed");
-    const fraud = (await author.api.call("listMyNotices")).notices.find((n) => n.category === "fraud")!;
-    expect(fraud.appeal.state).toBe("none");
+    const fraud = notes.find((n) => n.category === "fraud")!;
+    expect(fraud.appeal).toMatchObject({ state: "none", canAppeal: true });
   });
 
   it("an appeal on a decision made in the admin console reaches its report", async () => {
@@ -471,5 +473,90 @@ describe("round 2 review", () => {
     const rep = (await mo.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "spam" } })).report;
     await expectError(mo.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "remove", reason: "My own report" } }), 403);
     await mo2.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "dismiss", reason: "Not spam" } });
+  });
+});
+
+describe("round 3 review", () => {
+  it("dismissing the report behind a moderator's hide brings the Take back", async () => {
+    const { author, take } = await takeBy();
+    const r = await env.person();
+    const rep = (await r.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "threat" } })).report;
+    await mo.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "hide", reason: "Looks like a threat" } });
+    await mo2.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "dismiss", reason: "Not a threat after all" } });
+    expect((await env.anon.call("getTake", { params: { takeId: take.id } })).take.status).toBe("live");
+    expect((await author.api.call("listMyNotices")).notices.every((n) => n.appeal.state === "closed")).toBe(true);
+  });
+
+  it("after a hide and a dismissal, editing the number out of an auto-hidden Take brings it back", async () => {
+    const { author, take } = await takeBy();
+    const r = await env.person();
+    const rep = (await r.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "threat" } })).report;
+    await author.api.call("updateTake", { params: { takeId: take.id }, body: { text: "Call 0712 345 678" } });
+    await mo.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "hide", reason: "Threat?" } });
+    await mo2.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "dismiss", reason: "No threat" } });
+    await expectError(env.anon.call("getTake", { params: { takeId: take.id } }), 404);
+    await author.api.call("updateTake", { params: { takeId: take.id }, body: { text: "No number now." } });
+    expect((await env.anon.call("getTake", { params: { takeId: take.id } })).take.status).toBe("live");
+  });
+
+  it("keeps removed comments and venue replies on the trust record", async () => {
+    const { take } = await takeBy();
+    const commenter = await env.person();
+    const r = await env.person();
+    const c = (await commenter.api.call("createTakeComment", { params: { takeId: take.id }, body: { body: "Some slur here" } })).comment;
+    const rep = (await r.api.call("createReport", { body: { targetType: "comment", targetId: c.id, reason: "hate" } })).report;
+    await mo.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "remove", reason: "Slur" } });
+    await expectError(commenter.api.call("deleteTakeComment", { params: { takeId: take.id, commentId: c.id } }), 409);
+    const trust = async (id: string) => Number((await env.admin.sql<{ t: number }[]>`select trust_score as t from public.users where id = ${id}`)[0]!.t);
+    expect(await trust(commenter.userId)).toBeLessThan(0.5);
+    // Even if the row goes (an account purge, a console delete), the decision keeps its author.
+    await env.admin.sql`delete from public.take_comments where id = ${c.id}`;
+    const { runTakesNightly } = await import("../index");
+    await runTakesNightly(env.deps);
+    expect(await trust(commenter.userId)).toBeLessThan(0.5);
+
+    const owner = await env.person();
+    const place = await env.place({ claimedBy: owner.userId });
+    await env.admin.sql`insert into public.venue_staff (place_id, user_id, role) values (${place}, ${owner.userId}, 'owner')`;
+    const { take: t2 } = await takeBy("Bad night.", place);
+    const reply = (await owner.api.call("putVenueReply", { params: { takeId: t2.id }, body: { body: "You people are vermin." } })).reply;
+    const rep2 = (await r.api.call("createReport", { body: { targetType: "reply", targetId: reply.id, reason: "hate" } })).report;
+    await mo.api.call("staffDecideReport", { params: { reportId: rep2.id }, body: { action: "remove", reason: "Hate" } });
+    expect(await trust(owner.userId)).toBeLessThan(0.5);
+  });
+
+  it("small rules: no hide on a removed Take; a restore that cannot publish tells the author; reporters do not judge appeals; lifting a suspension restores trust at once", async () => {
+    const { author, take } = await takeBy();
+    const r = await env.person();
+    const a = (await r.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "fake" } })).report;
+    const b = (await (await env.person()).api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "legal" } })).report;
+    await mo.api.call("staffDecideReport", { params: { reportId: a.id }, body: { action: "remove", reason: "Fake", category: "fraud" } });
+    await expectError(founder.api.call("staffDecideReport", { params: { reportId: b.id }, body: { action: "hide", reason: "Legal" } }), 409);
+
+    const s2 = await takeBy();
+    const rep = (await r.api.call("createReport", { body: { targetType: "take", targetId: s2.take.id, reason: "spam" } })).report;
+    await mo.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "hide", reason: "Spam?" } });
+    await env.admin.sql`update public.takes set body = 'Ring 0712 345 678' where id = ${s2.take.id}`;
+    await mo2.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "restore", reason: "Not spam" } });
+    const notes = (await s2.author.api.call("listMyNotices")).notices;
+    expect(notes.find((n) => n.auto)?.appeal.state).toBe("none");
+    await expectError(env.anon.call("getTake", { params: { takeId: s2.take.id } }), 404);
+
+    const s3 = await takeBy();
+    const rep3 = (await mo2.api.call("createReport", { body: { targetType: "take", targetId: s3.take.id, reason: "spam" } })).report;
+    await mo.api.call("staffDecideReport", { params: { reportId: rep3.id }, body: { action: "hide", reason: "Spam" } });
+    const n3 = (await s3.author.api.call("listMyNotices")).notices[0]!;
+    await s3.author.api.call("appealNotice", { params: { noticeId: n3.id }, body: { text: "Not spam" } });
+    await expectError(mo2.api.call("staffDecideAppeal", { params: { noticeId: n3.id }, body: { outcome: "overturned", reason: "x x x" } }), 403);
+
+    const bad = await env.person();
+    const rs = (await r.api.call("createReport", { body: { targetType: "user", targetId: bad.userId, reason: "threat" } })).report;
+    await mo.api.call("staffDecideReport", { params: { reportId: rs.id }, body: { action: "suspend", reason: "Threats" } });
+    const rs2 = (await (await env.person()).api.call("createReport", { body: { targetType: "user", targetId: bad.userId, reason: "other" } })).report;
+    await mo2.api.call("staffDecideReport", { params: { reportId: rs2.id }, body: { action: "restore", reason: "Lifted" } });
+    const [u] = await env.admin.sql<{ t: number; s: string }[]>`select trust_score as t, status as s from public.users where id = ${bad.userId}`;
+    expect(u!.s).toBe("active");
+    expect(Number(u!.t)).toBeGreaterThan(0);
+    void author;
   });
 });

@@ -17,8 +17,8 @@
   results (no position), comment votes, custom-tag uses, moderation notices, per-Take device and
   network hashes, report category and due times, `place_stats` kept by trigger from any write path,
   notices from a trigger on `moderation_actions` (so the admin console's decisions tell authors too).
-- Tests on the module's own database `tonightly_b30` (the shared one untouched): 72 API tests, 48 new
-  pgTAP checks (all 1,905 pass), B09's 104 API tests still pass with the migration. Lint and types clean.
+- Tests on the module's own database `tonightly_b30` (the shared one untouched): 76 API tests, 50 new
+  pgTAP checks (all 1,907 pass), B09's 104 API tests still pass with the migration. Lint and types clean.
 - Review round 1 (Opus): 1 blocker, 11 majors, 13 minors. All fixed except the minors listed under
   "What is left". Blocker: one decision closed every report on an item and a dismissal could bring a
   phone number back live. Majors: legal reports decidable by changing the category; reports on deleted
@@ -37,12 +37,20 @@
   the Friends row, a misleading notice, console appeals settling the wrong notice, the rating stored
   at one decimal, masked phone numbers (spaced digits, o/l/I), a clear 400 for replies on event Takes,
   moderators deciding their own reports, the 7-day retention test. All with tests.
+- Review round 3 (Opus, the cap): no blocker, 2 majors, 9 minors. Majors: dismissing the report behind
+  a moderator's hide left the Take hidden for good; removed comments and venue replies dropped out of
+  the trust record once deleted (decisions now keep the author). Minors fixed: a removal supersedes an
+  earlier hide's appeal; a restore that cannot publish tells the author; reporters cannot judge the
+  appeal; a hide counts as the first look; lifting a suspension restores trust at once; no hide on a
+  removed Take; item-gone dismissals no longer count against reporters; the test name. One minor is
+  for B21 (request 13). The reviewer briefly pointed B09's own test run at `tonightly_api_test` (B09's
+  rebuilt-per-run test database, not the shared one) and stopped it.
 - Done criteria: a test for every limit and weight; owners and staff cannot review their own venue
   (and competitors within 1 km); fewer than 5 Takes show "New on Tonightly" (API and `place_stats`).
 
 ### Running
 
-- Review round 3 (Opus).
+- Verification pass on the round-3 fixes (Opus).
 
 ### Requests to other workstreams (one line each)
 
@@ -68,6 +76,11 @@
 12. **B08:** `takes.weight` and `takes.verification_evidence` are readable by anyone through
    PostgREST (table-wide grant). The weight shows an account is under 30 days old; the evidence holds a
    booking ID. Suggest column grants on `takes` without those two (the API does not need them public).
+13. **B21 (admin console):** `admin_report_decide` sets a hide to `actioned` (B30 keeps it `reviewing`
+   until a final decision, and blocks the author's delete meanwhile), and its restore, dismiss and
+   appeal overturn set items live without the phone-number check. Either call `staffDecideReport` /
+   `staffDecideAppeal`, or the same rules in SQL: refuse `live` while an automatic phone-number report
+   is open, and keep hidden items' reports in `reviewing`.
 7. **B17 (mobile Takes):** compose against `GET /criteria` and `GET /tags`; upload photos to
    `takes/<user id>/<file>` and strip location data before upload; send `x-device-id`.
 8. **B24 (notifications):** this module queues `notifications` rows of type `moderation_notice`,

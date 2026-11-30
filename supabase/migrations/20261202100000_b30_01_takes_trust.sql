@@ -70,7 +70,9 @@ alter table public.reports add constraint reports_target_table_check
 alter table public.moderation_actions
   add column category text check (category in ('harm', 'fraud', 'spam', 'dispute', 'safety', 'legal', 'other')),
   -- An appeal decision names the decision it judges, so it settles that notice and no other.
-  add column appeal_of uuid references public.moderation_actions (id) on delete set null;
+  add column appeal_of uuid references public.moderation_actions (id) on delete set null,
+  -- Whose post or account the decision was about, kept when the post is later deleted (trust score).
+  add column target_author uuid references public.users (id) on delete set null;
 alter table public.reports
   add column category              text check (category in ('harm', 'fraud', 'spam', 'dispute', 'safety', 'legal', 'other')),
   add column source                text not null default 'user' check (source in ('user', 'auto', 'pattern', 'venue')),
@@ -341,6 +343,12 @@ begin
     -- A new decision replaces an automatic hide that was still waiting: that notice needs no appeal.
     update public.moderation_notices set appeal_state = 'closed'
      where target_table = new.target_table and target_id = new.target_id and auto and appeal_state = 'none';
+    -- A removal supersedes an earlier hide: the author appeals the removal instead.
+    if new.action = 'remove' then
+      update public.moderation_notices set appeal_state = 'closed'
+       where target_table = new.target_table and target_id = new.target_id and action = 'hide'
+         and appeal_state in ('none', 'requested');
+    end if;
     -- A decision made straight in the database (the admin console) has already closed its report:
     -- link the two, so the author's appeal reaches that report.
     select r.id into rid from public.reports r
@@ -383,13 +391,29 @@ begin
       values (who, 'moderation_appeal', jsonb_build_object('notice_id', nid, 'outcome', substr(new.action, 8)), 'in_app');
     end loop;
   elsif new.action = 'restore' then
-    update public.moderation_notices set appeal_state = 'closed'
-     where target_table = new.target_table and target_id = new.target_id and appeal_state in ('none', 'requested');
+    -- Only when the item really is back (a phone number still in the text keeps it hidden).
+    if (new.target_table = 'takes' and exists (select 1 from public.takes where id = new.target_id and status = 'live'))
+       or (new.target_table = 'take_comments' and exists (select 1 from public.take_comments where id = new.target_id and status = 'live'))
+       or (new.target_table = 'users' and exists (select 1 from public.users where id = new.target_id and status = 'active')) then
+      update public.moderation_notices set appeal_state = 'closed'
+       where target_table = new.target_table and target_id = new.target_id and appeal_state in ('none', 'requested');
+    end if;
   end if;
   return null;
 end $$;
 create trigger moderation_actions_b30_notice after insert on public.moderation_actions
   for each row execute function private.b30_on_moderation_action();
+
+create or replace function private.b30_action_author() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.target_author is null and new.target_table in ('takes', 'take_comments', 'venue_replies', 'users') then
+    new.target_author := private.b30_author_of(new.target_table, new.target_id);
+  end if;
+  return new;
+end $$;
+create trigger moderation_actions_b30_author before insert on public.moderation_actions
+  for each row execute function private.b30_action_author();
 
 -- 13. Nightly: retention for B30's rows, and the 90-day removal counts roll forward --------------------
 create or replace function private.b30_nightly() returns jsonb
@@ -450,6 +474,6 @@ grant select (id, user_id, target_table, target_id, action, category, auto, mess
 
 revoke execute on function private.b30_refresh_place_stats(uuid), private.b30_takes_changed(), private.b30_trust_share(real, real),
   private.b30_comment_votes_changed(), private.b30_notice_text(text, text, text, boolean), private.b30_author_of(text, uuid),
-  private.b30_on_moderation_action(), private.b30_nightly() from public, anon, authenticated, service_role;
+  private.b30_on_moderation_action(), private.b30_action_author(), private.b30_nightly() from public, anon, authenticated, service_role;
 grant execute on function private.b30_refresh_place_stats(uuid), private.b30_notice_text(text, text, text, boolean),
   private.b30_author_of(text, uuid), private.b30_nightly() to service_role;

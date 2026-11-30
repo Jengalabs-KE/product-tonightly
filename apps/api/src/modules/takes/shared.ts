@@ -163,10 +163,9 @@ export async function releaseAutoHide(tx: Tx, table: "takes" | "take_comments", 
             where target_table = ${table} and target_id = ${id} and auto and appeal_state in ('none', 'requested')`;
   const [other] = await tx`select 1 from public.reports
     where target_table = ${table} and target_id = ${id} and status in ('open', 'reviewing') and category = 'harm'`;
-  const [decided] = await tx`select 1 from public.moderation_actions
-    where target_table = ${table} and target_id = ${id} and action in ('hide', 'remove')
-      and created_at > coalesce((select max(created_at) from public.moderation_actions
-                                  where target_table = ${table} and target_id = ${id} and action in ('restore', 'appeal_overturned')), '-infinity')`;
+  // Held by a moderator's hide whose case is still open (reports under review).
+  const [decided] = await tx`select 1 from public.reports
+    where target_table = ${table} and target_id = ${id} and status = 'reviewing'`;
   if (!other && !decided) await tx.unsafe(`update public.${table} set status = 'live' where id = $1 and status = 'hidden_pending'`, [id]);
 }
 

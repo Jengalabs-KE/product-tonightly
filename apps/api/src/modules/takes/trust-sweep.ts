@@ -32,11 +32,11 @@ export async function refreshTrust(tx: Tx, userIds: string[] | null): Promise<{ 
     ),
     acts as (
       select ma.id, ma.action, ma.category, ma.target_table,
-             case ma.target_table
+             coalesce(ma.target_author, case ma.target_table
                when 'takes' then (select author_id from public.takes where id = ma.target_id)
                when 'take_comments' then (select author_id from public.take_comments where id = ma.target_id)
                when 'venue_replies' then (select staff_user_id from public.venue_replies where id = ma.target_id)
-               when 'users' then ma.target_id end as who
+               when 'users' then ma.target_id end) as who
         from public.moderation_actions ma
        where ma.created_at > now() - interval '365 days' and ma.action in ('remove', 'warn', 'suspend')
          and not exists (select 1 from public.moderation_notices n where n.moderation_action_id = ma.id and n.appeal_state = 'overturned')
@@ -58,7 +58,7 @@ export async function refreshTrust(tx: Tx, userIds: string[] | null): Promise<{ 
            (select count(*)::int from public.reports r where r.reporter_id = u.id and r.status = 'actioned'
                and r.created_at > now() - interval '365 days') as rep_actioned,
            (select count(*)::int from public.reports r where r.reporter_id = u.id and r.status = 'dismissed'
-               and r.created_at > now() - interval '365 days') as rep_dismissed
+               and r.decision = 'dismiss' and r.created_at > now() - interval '365 days') as rep_dismissed
       from u`;
   const changedIds: string[] = [];
   const changedScores: number[] = [];

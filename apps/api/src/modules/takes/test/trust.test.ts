@@ -33,11 +33,11 @@ describe("trust score v0 and the nightly job", () => {
     expect(await weightOf(env, take.id)).toBe(1);
   });
 
-  it("removes location checks after 30 days and fake-review signals after 90", async () => {
+  it("removes location checks after 7 days and fake-review signals after 90", async () => {
     const p = await env.person();
     const place = await env.place();
     await env.admin.sql`insert into public.take_location_checks (user_id, place_id, passed, checked_at) values
-      (${p.userId}, ${place}, true, now() - interval '31 days'), (${p.userId}, ${place}, true, now() - interval '1 day')`;
+      (${p.userId}, ${place}, true, now() - interval '8 days'), (${p.userId}, ${place}, true, now() - interval '6 days')`;
     const { take } = await p.api.call("createTake", quick(place));
     await env.admin.sql`update public.take_signals set created_at = now() - interval '91 days' where take_id = ${take.id}`;
     const rep = await runTakesNightly(env.deps);

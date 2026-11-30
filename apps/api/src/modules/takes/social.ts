@@ -147,10 +147,17 @@ export const takeSocialHandlers: TakeHandlers = {
   }),
 
   deleteTakeComment: takeHandler("deleteTakeComment", async ({ deps, user, params }) => {
-    const rows = await deps.db.service(user.userId, (tx) => tx`
-      delete from public.take_comments where id = ${params.commentId} and take_id = ${params.takeId} and author_id = ${user.userId}
-      returning id`);
-    if (rows.length === 0) throw notFound("No such comment.");
+    await deps.db.service(user.userId, async (tx) => {
+      const [c] = await tx<{ status: string }[]>`
+        select status from public.take_comments where id = ${params.commentId} and take_id = ${params.takeId}
+           and author_id = ${user.userId} for update`;
+      if (!c) throw notFound("No such comment.");
+      // Like Takes: a removed comment, or one a moderator is still checking, stays on record.
+      const [held] = await tx`select 1 from public.reports where target_table = 'take_comments' and target_id = ${params.commentId}
+                               and status = 'reviewing'`;
+      if (c.status === "removed" || held) throw conflict("conflict", "Our team removed or is checking this comment. You can appeal from your notices.");
+      await tx`delete from public.take_comments where id = ${params.commentId}`;
+    });
     return { ok: true as const };
   }),
 

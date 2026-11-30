@@ -6,7 +6,7 @@
 
 - `services/notify/` (`@tonightly/notify`): one `send()` for push, WhatsApp and SMS. Consent checks,
   per-type switches, quiet hours 23:00–09:00 (except around tonight's Plan), 1 alert a day and 5 a
-  week, at most 3 Plan pushes a day unless essential or today's, brand-voice templates for 27 types,
+  week, at most 3 Plan pushes a day unless essential or today's, brand-voice templates for 25 types,
   Expo push with receipts (removes phones the push service no longer knows), WhatsApp on the day for
   people who opted in (behind an interface for B22), SMS only for sign-in codes, and every held-back
   message logged with its reason and kept in Activity. Hand-over and how to run it:

@@ -149,7 +149,7 @@ end $$;
 create or replace function private.admin_queue_take(p_actor uuid, p_item uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
   q public.verification_queue;
 begin
   select * into q from public.verification_queue where id = p_item for update;
@@ -160,7 +160,7 @@ begin
     raise exception 'this item is already decided' using errcode = '55000';
   end if;
   update public.verification_queue set assigned_to = p_actor, state = 'assigned' where id = p_item;
-  perform private.admin_log('queue.take', 'verification_queue', p_item::text, role,
+  perform private.admin_log('queue.take', 'verification_queue', p_item::text, v_role,
                             jsonb_build_object('held_by_before', q.assigned_to));
   return jsonb_build_object('id', p_item, 'state', 'assigned');
 end $$;
@@ -168,7 +168,7 @@ end $$;
 create or replace function private.admin_queue_release(p_actor uuid, p_item uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
   q public.verification_queue;
 begin
   select * into q from public.verification_queue where id = p_item for update;
@@ -179,7 +179,7 @@ begin
     raise exception 'this item is not taken' using errcode = '55000';
   end if;
   update public.verification_queue set assigned_to = null, state = 'open' where id = p_item;
-  perform private.admin_log('queue.release', 'verification_queue', p_item::text, role, '{}');
+  perform private.admin_log('queue.release', 'verification_queue', p_item::text, v_role, '{}');
   return jsonb_build_object('id', p_item, 'state', 'open');
 end $$;
 
@@ -337,7 +337,7 @@ create or replace function private.admin_queue_decide(p_actor uuid, p_item uuid,
                                                       p_reason text default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
   q public.verification_queue;
   c public.candidates;
   result jsonb := '{}'::jsonb;
@@ -387,7 +387,7 @@ begin
      set state = 'decided', decision = p_decision, decided_by = p_actor, decided_at = now(),
          assigned_to = coalesce(assigned_to, p_actor), edit_diff = nullif(coalesce(p_edits, '{}'::jsonb), '{}'::jsonb)
    where id = p_item;
-  perform private.admin_log('queue.decide', 'verification_queue', p_item::text, role,
+  perform private.admin_log('queue.decide', 'verification_queue', p_item::text, v_role,
     jsonb_strip_nulls(jsonb_build_object('decision', p_decision, 'reason', reason, 'edits', p_edits,
       'candidate_id', c.id, 'source_id', c.source_id, 'published', result, 'merge_into', p_merge_into,
       'reason_codes', to_jsonb(q.reason_codes))));
@@ -400,7 +400,7 @@ create or replace function private.admin_spot_check(p_actor uuid, p_check uuid, 
                                                     p_error_type text default null) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
   s public.spot_checks;
   rule jsonb := coalesce(private.config_value('verification.source_breaker',
                          (select id from public.cities where slug = 'nairobi')),
@@ -434,7 +434,7 @@ begin
       tripped := found;
     end if;
   end if;
-  perform private.admin_log('queue.spot_check', 'spot_checks', p_check::text, role,
+  perform private.admin_log('queue.spot_check', 'spot_checks', p_check::text, v_role,
     jsonb_strip_nulls(jsonb_build_object('correct', p_correct, 'error_type', p_error_type,
                                          'source_breaker_tripped', case when tripped then true end)));
   return jsonb_build_object('id', p_check, 'source_breaker_tripped', tripped);
@@ -445,7 +445,7 @@ end $$;
 create or replace function private.admin_place_edit(p_actor uuid, p_place uuid, p_changes jsonb, p_reason text default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
   fields text[];
 begin
   perform 1 from public.places where id = p_place for update;
@@ -456,7 +456,7 @@ begin
     raise exception 'nothing to change' using errcode = '22023';
   end if;
   fields := private.admin_write_place_values(p_place, p_changes);
-  perform private.admin_log('place.edit', 'places', p_place::text, role,
+  perform private.admin_log('place.edit', 'places', p_place::text, v_role,
     jsonb_strip_nulls(jsonb_build_object('changes', p_changes, 'fields', to_jsonb(fields), 'reason', p_reason)));
   return jsonb_build_object('id', p_place, 'fields', to_jsonb(fields));
 end $$;
@@ -465,7 +465,7 @@ end $$;
 create or replace function private.admin_listing_status(p_actor uuid, p_table text, p_id uuid, p_status text, p_reason text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
   reason text := private.admin_need_reason(p_reason);
   was text;
 begin
@@ -488,7 +488,7 @@ begin
     insert into public.warehouse_tombstones (kind, target_id, reason)
     values (case p_table when 'places' then 'place' else 'event' end, p_id, 'admin_removed');
   end if;
-  perform private.admin_log('listing.status', p_table, p_id::text, role,
+  perform private.admin_log('listing.status', p_table, p_id::text, v_role,
     jsonb_build_object('from', was, 'to', p_status, 'reason', reason));
   return jsonb_build_object('id', p_id, 'listing_status', p_status);
 end $$;
@@ -499,7 +499,7 @@ end $$;
 create or replace function private.admin_record_merge(p_actor uuid, p_kind text, p_kept uuid, p_merged uuid, p_reason text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
   reason text := private.admin_need_reason(p_reason);
   merge_id uuid;
   moved_ids uuid[] := '{}';
@@ -562,7 +562,7 @@ begin
   end if;
   insert into public.merges (kind, kept_id, merged_id, by_staff) values (p_kind, p_kept, p_merged, p_actor)
   returning id into merge_id;
-  perform private.admin_log('merge.create', 'merges', merge_id::text, role,
+  perform private.admin_log('merge.create', 'merges', merge_id::text, v_role,
     jsonb_build_object('kind', p_kind, 'kept_id', p_kept, 'merged_id', p_merged, 'reason', reason,
                        'merged_was', was, 'moved_ids', to_jsonb(moved_ids), 'copied_value_ids', to_jsonb(copied_ids)));
   return jsonb_build_object('merge_id', merge_id, 'kept_id', p_kept, 'merged_id', p_merged);
@@ -573,7 +573,7 @@ end $$;
 create or replace function private.admin_merge_undo(p_actor uuid, p_merge uuid, p_reason text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
   reason text := private.admin_need_reason(p_reason);
   mg public.merges;
   d jsonb;
@@ -610,7 +610,7 @@ begin
   end if;
   update public.merges set undone_at = now() where id = p_merge;
   -- B02's rule: a split pair is never merged again automatically.
-  perform private.admin_log('merge.undo', 'merges', p_merge::text, role,
+  perform private.admin_log('merge.undo', 'merges', p_merge::text, v_role,
     jsonb_build_object('kind', mg.kind, 'kept_id', mg.kept_id, 'merged_id', mg.merged_id, 'reason', reason,
                        'restored_status', back, 'automatic_merge', mg.by_staff is null));
   return jsonb_build_object('merge_id', p_merge, 'undone', true);
@@ -621,7 +621,7 @@ end $$;
 create or replace function private.admin_event_edit(p_actor uuid, p_event uuid, p_changes jsonb, p_reason text default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
   e public.events;
   m jsonb;
   k text;
@@ -656,7 +656,7 @@ begin
     label = m ->> 'label', series_id = (m ->> 'series_id')::uuid, city_id = (m ->> 'city_id')::uuid,
     last_checked = now()
   where id = p_event;
-  perform private.admin_log('event.edit', 'events', p_event::text, role,
+  perform private.admin_log('event.edit', 'events', p_event::text, v_role,
     jsonb_strip_nulls(jsonb_build_object('changes', p_changes, 'status_before', e.status, 'reason', p_reason)));
   return jsonb_build_object('id', p_event);
 end $$;
@@ -664,7 +664,7 @@ end $$;
 create or replace function private.admin_series_save(p_actor uuid, p_series uuid, p_fields jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
   s public.event_series;
   m jsonb;
   sid uuid;
@@ -702,7 +702,7 @@ begin
     raise exception 'the window ends before it starts' using errcode = '22023';
   end if;
   perform private.admin_log(case when p_series is null then 'series.create' else 'series.edit' end,
-                            'event_series', sid::text, role, jsonb_build_object('fields', p_fields));
+                            'event_series', sid::text, v_role, jsonb_build_object('fields', p_fields));
   return jsonb_build_object('id', sid);
 end $$;
 
@@ -715,7 +715,7 @@ create or replace function private.admin_claim_decide(p_actor uuid, p_claim uuid
                                                       p_place uuid default null, p_reason text default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
   c public.venue_claims;
   place uuid;
   reason text;
@@ -758,7 +758,7 @@ begin
     end if;
     reason := p_reason;
   end if;
-  perform private.admin_log('claim.' || p_decision, 'venue_claims', p_claim::text, role,
+  perform private.admin_log('claim.' || p_decision, 'venue_claims', p_claim::text, v_role,
     jsonb_strip_nulls(jsonb_build_object('place_id', coalesce(c.place_id, p_place), 'channel', c.channel,
                                          'method', c.method, 'reason', reason)));
   return jsonb_build_object('id', p_claim, 'status', case p_decision when 'verify' then 'verified' else 'rejected' end);
@@ -773,7 +773,7 @@ end $$;
 create or replace function private.admin_report_decide(p_actor uuid, p_report uuid, p_action text, p_reason text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['moderator', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['moderator', 'founder']);
   reason text := private.admin_need_reason(p_reason);
   r public.reports;
   new_status text;
@@ -794,7 +794,7 @@ begin
       raise exception 'the reported item is gone' using errcode = 'P0002';
     end if;
   elsif r.target_table = 'users' and p_action in ('suspend', 'restore') then
-    if exists (select 1 from public.staff_roles where user_id = r.target_id) and role <> 'founder' then
+    if exists (select 1 from public.staff_roles where user_id = r.target_id) and v_role <> 'founder' then
       raise exception 'only the founder can suspend a staff account' using errcode = '42501';
     end if;
     update public.users set status = case p_action when 'suspend' then 'suspended' else 'active' end
@@ -816,7 +816,7 @@ begin
    where id = p_report;
   insert into public.moderation_actions (target_table, target_id, action, reason, staff_id, notice_sent)
   values (r.target_table, r.target_id, p_action, reason, p_actor, false);
-  perform private.admin_log('report.decide', 'reports', p_report::text, role,
+  perform private.admin_log('report.decide', 'reports', p_report::text, v_role,
     jsonb_build_object('action', p_action, 'target_table', r.target_table, 'target_id', r.target_id, 'reason', reason));
   return jsonb_build_object('id', p_report, 'action', p_action);
 end $$;
@@ -825,7 +825,7 @@ end $$;
 create or replace function private.admin_report_appeal(p_actor uuid, p_report uuid, p_outcome text, p_reason text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['moderator', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['moderator', 'founder']);
   reason text := private.admin_need_reason(p_reason);
   r public.reports;
 begin
@@ -840,7 +840,7 @@ begin
     raise exception 'there is no open appeal on this report' using errcode = '55000';
   end if;
   -- The person who made the decision does not judge the appeal, unless they are the founder.
-  if r.decided_by = p_actor and role <> 'founder' then
+  if r.decided_by = p_actor and v_role <> 'founder' then
     raise exception 'another moderator must judge this appeal' using errcode = '42501';
   end if;
   if p_outcome = 'overturned' and r.decision in ('hide', 'remove') and r.target_table in ('takes', 'take_comments') then
@@ -854,7 +854,7 @@ begin
   update public.reports set appeal_state = p_outcome where id = p_report;
   insert into public.moderation_actions (target_table, target_id, action, reason, staff_id, notice_sent)
   values (r.target_table, r.target_id, 'appeal_' || p_outcome, reason, p_actor, false);
-  perform private.admin_log('report.appeal', 'reports', p_report::text, role,
+  perform private.admin_log('report.appeal', 'reports', p_report::text, v_role,
     jsonb_build_object('outcome', p_outcome, 'reason', reason));
   return jsonb_build_object('id', p_report, 'appeal_state', p_outcome);
 end $$;
@@ -866,7 +866,7 @@ end $$;
 create or replace function private.admin_takedown_targets(p_actor uuid, p_request uuid, p_targets jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
   t public.takedown_requests;
   item jsonb;
   clean jsonb := '[]'::jsonb;
@@ -896,7 +896,7 @@ begin
     clean := clean || jsonb_build_array(jsonb_build_object('table', item ->> 'table', 'id', item ->> 'id'));
   end loop;
   update public.takedown_requests set targets = clean where id = p_request;
-  perform private.admin_log('takedown.targets', 'takedown_requests', p_request::text, role,
+  perform private.admin_log('takedown.targets', 'takedown_requests', p_request::text, v_role,
                             jsonb_build_object('targets', clean, 'before', t.targets));
   return jsonb_build_object('id', p_request, 'targets', clean);
 end $$;
@@ -908,7 +908,7 @@ create or replace function private.admin_takedown_act(p_actor uuid, p_request uu
                                                       p_optout_pattern text default null, p_optout_scope text default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
   t public.takedown_requests;
   item jsonb;
   new_state text;
@@ -931,7 +931,7 @@ begin
   end if;
   if p_action = 'reject' then
     reason := private.admin_need_reason(p_reason);
-    if t.legal_notice and role <> 'founder' then
+    if t.legal_notice and v_role <> 'founder' then
       raise exception 'only the founder can reject a legal notice (with the lawyer)' using errcode = '42501';
     end if;
     if p_optout_pattern is not null then
@@ -982,7 +982,7 @@ begin
     values (lower(btrim(p_optout_pattern)), p_optout_scope, p_request)
     on conflict (pattern) do nothing;
   end if;
-  perform private.admin_log('takedown.' || p_action, 'takedown_requests', p_request::text, role,
+  perform private.admin_log('takedown.' || p_action, 'takedown_requests', p_request::text, v_role,
     jsonb_strip_nulls(jsonb_build_object('from', t.state, 'to', new_state, 'listings_changed', n, 'reason', reason,
                                          'optout', p_optout_pattern, 'legal_notice', t.legal_notice,
                                          'hours_since_received', round(extract(epoch from now() - t.received_at) / 3600.0, 2))));
@@ -992,7 +992,7 @@ end $$;
 create or replace function private.admin_takedown_reply_sent(p_actor uuid, p_request uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
   t public.takedown_requests;
 begin
   select * into t from public.takedown_requests where id = p_request for update;
@@ -1006,7 +1006,7 @@ begin
     raise exception 'the reply is already marked sent' using errcode = '55000';
   end if;
   update public.takedown_requests set reply_sent = true where id = p_request;
-  perform private.admin_log('takedown.reply_sent', 'takedown_requests', p_request::text, role, '{}');
+  perform private.admin_log('takedown.reply_sent', 'takedown_requests', p_request::text, v_role, '{}');
   return jsonb_build_object('id', p_request, 'reply_sent', true);
 end $$;
 
@@ -1016,7 +1016,7 @@ create or replace function private.admin_pause_set(p_actor uuid, p_scope text, p
                                                    p_until timestamptz default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['ops', 'founder']);
   reason text := private.admin_need_reason(p_reason);
   pid uuid;
 begin
@@ -1040,7 +1040,7 @@ begin
   end if;
   insert into public.agent_pauses (scope, target, set_by, reason, until)
   values (p_scope, p_target, p_actor, reason, p_until) returning id into pid;
-  perform private.admin_log('pause.set', 'agent_pauses', pid::text, role,
+  perform private.admin_log('pause.set', 'agent_pauses', pid::text, v_role,
     jsonb_strip_nulls(jsonb_build_object('scope', p_scope, 'target', p_target, 'reason', reason, 'until', p_until)));
   return jsonb_build_object('id', pid);
 end $$;
@@ -1048,7 +1048,7 @@ end $$;
 create or replace function private.admin_pause_lift(p_actor uuid, p_pause uuid, p_reason text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['ops', 'founder']);
   reason text := private.admin_need_reason(p_reason);
   p public.agent_pauses;
 begin
@@ -1059,11 +1059,11 @@ begin
   if p.until is not null and p.until <= now() then
     raise exception 'this pause has already ended' using errcode = '55000';
   end if;
-  if p.scope = 'all' and role <> 'founder' then
+  if p.scope = 'all' and v_role <> 'founder' then
     raise exception 'only the founder can lift the pause on everything' using errcode = '42501';
   end if;
   update public.agent_pauses set until = now() where id = p_pause;
-  perform private.admin_log('pause.lift', 'agent_pauses', p_pause::text, role,
+  perform private.admin_log('pause.lift', 'agent_pauses', p_pause::text, v_role,
     jsonb_build_object('scope', p.scope, 'target', p.target, 'reason', reason));
   return jsonb_build_object('id', p_pause, 'lifted', true);
 end $$;
@@ -1079,7 +1079,7 @@ create or replace function private.admin_booking_resolve(p_actor uuid, p_booking
                                                          p_note text default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['ops', 'founder']);
   b public.bookings;
   to_state text;
   note text;
@@ -1126,7 +1126,7 @@ begin
   -- Chain order (supabase/README.md): booking_events, then audit_log.
   insert into public.booking_events (booking_id, plan_id, from_state, to_state, cause, detail)
   values (p_booking, b.plan_id, b.state, to_state, 'staff', jsonb_build_object('outcome', p_outcome));
-  perform private.admin_log('booking.resolve', 'bookings', p_booking::text, role,
+  perform private.admin_log('booking.resolve', 'bookings', p_booking::text, v_role,
     jsonb_strip_nulls(jsonb_build_object('from', b.state, 'to', to_state, 'slot', p_slot, 'note', note)));
   return jsonb_build_object('id', p_booking, 'state', to_state, 'state_version', b.state_version + 1);
 end $$;
@@ -1138,7 +1138,7 @@ create or replace function private.admin_budget_cap(p_actor uuid, p_day date, p_
                                                     p_reason text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['founder']);
+  v_role text := private.admin_begin(p_actor, array['founder']);
   reason text := private.admin_need_reason(p_reason);
   b public.budget_days;
   rule jsonb := coalesce(private.config_value('budget.breaker'), '{"warn": 0.70, "trip": 1.00}'::jsonb);
@@ -1158,7 +1158,7 @@ begin
              when b.spend_micro_usd >= p_cap_micro_usd * (rule ->> 'warn')::numeric then 'warn_70'
              else 'ok' end;
   update public.budget_days set cap_micro_usd = p_cap_micro_usd, breaker_state = st where day = p_day and service = p_service;
-  perform private.admin_log('budget.cap', 'budget_days', p_day || ':' || p_service, role,
+  perform private.admin_log('budget.cap', 'budget_days', p_day || ':' || p_service, v_role,
     jsonb_build_object('from_cap', b.cap_micro_usd, 'to_cap', p_cap_micro_usd, 'state', st, 'reason', reason));
   return jsonb_build_object('day', p_day, 'service', p_service, 'breaker_state', st);
 end $$;
@@ -1170,7 +1170,7 @@ end $$;
 create or replace function private.admin_source_update(p_actor uuid, p_source uuid, p_changes jsonb, p_reason text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
   reason text := private.admin_need_reason(p_reason);
   s public.sources;
   m jsonb;
@@ -1183,7 +1183,7 @@ begin
   if s.key = 'staff' then
     raise exception 'the staff source cannot be changed here' using errcode = '22023';
   end if;
-  if role <> 'founder' and (
+  if v_role <> 'founder' and (
        (s.paused and p_changes -> 'paused' = 'false'::jsonb)
     or (s.opted_out and p_changes -> 'opted_out' = 'false'::jsonb)
     or p_changes ? 'market_switches') then
@@ -1206,7 +1206,7 @@ begin
          human_only = (m ->> 'human_only')::boolean, risk_tier = (m ->> 'risk_tier')::smallint,
          schedule = m ->> 'schedule', market_switches = m -> 'market_switches'
    where id = p_source;
-  perform private.admin_log('source.update', 'sources', p_source::text, role,
+  perform private.admin_log('source.update', 'sources', p_source::text, v_role,
     jsonb_build_object('changes', p_changes, 'reason', reason, 'key', s.key));
   return jsonb_build_object('id', p_source);
 end $$;
@@ -1216,7 +1216,7 @@ create or replace function private.admin_source_purge(p_actor uuid, p_source uui
                                                       p_reason text default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['founder']);
+  v_role text := private.admin_begin(p_actor, array['founder']);
   reason text := private.admin_need_reason(p_reason);
   report jsonb;
 begin
@@ -1230,7 +1230,7 @@ begin
     raise exception 'takedown request not found' using errcode = 'P0002';
   end if;
   report := private.purge_source(p_source, p_request);
-  perform private.admin_log('source.purge', 'sources', p_source::text, role,
+  perform private.admin_log('source.purge', 'sources', p_source::text, v_role,
     jsonb_strip_nulls(jsonb_build_object('takedown_request_id', p_request, 'reason', reason, 'report', report)));
   return report;
 end $$;
@@ -1239,7 +1239,7 @@ create or replace function private.admin_optout_add(p_actor uuid, p_pattern text
                                                     p_reason text default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
   reason text := private.admin_need_reason(p_reason);
   oid uuid;
   pat text := lower(btrim(p_pattern));
@@ -1255,7 +1255,7 @@ begin
   if oid is null then
     raise exception 'that pattern is already on the list' using errcode = '55000';
   end if;
-  perform private.admin_log('optout.add', 'source_optouts', oid::text, role,
+  perform private.admin_log('optout.add', 'source_optouts', oid::text, v_role,
     jsonb_strip_nulls(jsonb_build_object('pattern', pat, 'scope', p_scope, 'request_id', p_request, 'reason', reason)));
   return jsonb_build_object('id', oid);
 end $$;
@@ -1265,7 +1265,7 @@ end $$;
 create or replace function private.admin_switch_set(p_actor uuid, p_scope text, p_key text, p_on boolean, p_reason text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['founder']);
+  v_role text := private.admin_begin(p_actor, array['founder']);
   reason text := private.admin_need_reason(p_reason);
   was jsonb;
 begin
@@ -1285,7 +1285,7 @@ begin
   insert into public.app_config (scope, key, value, is_public, note)
   values (p_scope, p_key, to_jsonb(p_on), false, 'set in the admin console')
   on conflict (scope, key) do update set value = excluded.value;
-  perform private.admin_log('switch.set', 'app_config', p_scope || ':' || p_key, role,
+  perform private.admin_log('switch.set', 'app_config', p_scope || ':' || p_key, v_role,
     jsonb_build_object('scope', p_scope, 'key', p_key, 'from', was, 'to', p_on, 'reason', reason));
   return jsonb_build_object('scope', p_scope, 'key', p_key, 'on', p_on);
 end $$;
@@ -1297,7 +1297,7 @@ end $$;
 create or replace function private.admin_staff_set(p_actor uuid, p_user uuid, p_role text, p_grant boolean)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  role text := private.admin_begin(p_actor, array['founder']);
+  v_role text := private.admin_begin(p_actor, array['founder']);
 begin
   if p_role not in ('curator', 'moderator', 'ops', 'founder') then
     raise exception 'unknown role' using errcode = '22023';
@@ -1322,7 +1322,7 @@ begin
       raise exception 'they do not have that role' using errcode = 'P0002';
     end if;
   end if;
-  perform private.admin_log(case when p_grant then 'staff.grant' else 'staff.revoke' end, 'staff_roles', p_user::text, role,
+  perform private.admin_log(case when p_grant then 'staff.grant' else 'staff.revoke' end, 'staff_roles', p_user::text, v_role,
                             jsonb_build_object('role', p_role));
   return jsonb_build_object('user_id', p_user, 'role', p_role, 'granted', p_grant);
 end $$;

@@ -58,7 +58,13 @@ export async function runSqlAction(
       // The connection is broken; the pool drops it.
     }
     const code = errorCodeFromSqlState(e.code);
-    return { ok: false, error: { code, message: code === "unavailable" ? "The database could not do that. Try again." : (e.message ?? "Refused") } };
+    if (code === "unavailable") {
+      // Not shown to staff (it can name tables and columns); kept in the server log.
+      console.error(`admin action ${name} failed`, e.code, e.message);
+      const hint = process.env.NODE_ENV === "test" ? ` (${e.code}: ${e.message})` : "";
+      return { ok: false, error: { code, message: `The database could not do that. Try again.${hint}` } };
+    }
+    return { ok: false, error: { code, message: e.message ?? "Refused" } };
   }
 }
 

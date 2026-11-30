@@ -52,7 +52,7 @@ html {
     --tint-green: color-mix(in srgb, var(--c-success-300) 12%, var(--c-grey-950));
     --vote-in: var(--c-success-300);
     --vote-in-text: var(--c-grey-950);
-    --phone-frame: var(--c-grey-950);
+    --phone-frame: var(--c-grey-800);
     --phone-ring: var(--c-grey-700);
     --sticker-bg: var(--c-grey-800);
     --sticker-ink: var(--c-grey-50);
@@ -67,7 +67,7 @@ html {
   --tint-green: color-mix(in srgb, var(--c-success-300) 12%, var(--c-grey-950));
   --vote-in: var(--c-success-300);
   --vote-in-text: var(--c-grey-950);
-  --phone-frame: var(--c-grey-950);
+  --phone-frame: var(--c-grey-800);
   --phone-ring: var(--c-grey-700);
   --sticker-bg: var(--c-grey-800);
   --sticker-ink: var(--c-grey-50);

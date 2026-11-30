@@ -1,5 +1,96 @@
 # Status
 
+## 30 Nov 2026: B31 parties and event submission (on `oracle/tonightly-parties`)
+
+### Done
+
+- **Parties** (`apps/api/src/modules/parties/`, hand-over in its README): 12 routes. A host makes a
+  private party in the app (type, name, date and time, a venue we list or a private address, cover,
+  plus-ones, guest limit, RSVP deadline, up to 5 questions, 18+, approval, guest-list setting) and
+  shares the link. Guests answer going, maybe or can't go on the web without the app. The address and
+  the venue stay hidden until the host accepts them. Host's guest list with answers, accept or
+  decline, host messages, changes that tell guests, calling it off, reports, reminders the day before
+  and 3 hours before. B19's three routes are in: `partyPreview`, `getMyParty`, `rsvpParty`.
+- **Submissions** (`apps/api/src/modules/submissions/`, hand-over in its README): 6 routes. Send an
+  event or a missing place by form, link, pasted text or poster (one-time upload link to a private
+  bucket). Tonightly reads what it can, the person checks the fields, and it goes to the verification
+  queue as a candidate with its reason codes; a person checks every one. The decision comes back with
+  a notification. Drafts go after 7 days, unsent posters the next day.
+- **Migrations** `20261201130000_b31_01_parties.sql` and `20261201130100_b31_02_submissions.sql`: the
+  address sealed and readable only through `private.party_address_for`; private parties left out of
+  B32's warehouse export views; `place_submissions`; the queue decision copied back; the `posters`
+  bucket.
+- **Private parties never appear in search, feeds, Ask or the warehouse:** tested
+  (`apps/api/test/parties/privacy.test.ts`). Ask's own-data step is B25's search, which is covered.
+- **Flow F-8** end to end through the API (`apps/api/test/parties/f8-flow.test.ts`), checked against
+  B19's own page types and its `rsvpProblem` check, so B19's swap from its mock is a drop-in change.
+- **Tests** on an own database (`tonightly_b31`; the shared one was not touched): API 130 (B09's 104
+  plus 26 new), pgTAP 1,861 (36 new, every earlier check still passes). Types and lint clean.
+  Checked over the wire on port 5187 (sign-in with the mock SMS code, party, preview, RSVP, guest
+  list, submission, poster upload without Storage); the server was stopped after.
+
+### Changed outside the owner folders (one line each, for the integrator)
+
+1. `packages/contracts/src/routes.ts`: imports and spreads `partyRoutes` and `submissionRoutes` (the
+   routes live in `parties.ts` and `submissions.ts`, as B09 documented). `index.ts`: two exports.
+2. `apps/api/src/app.ts`: `...partyHandlers`, `...submissionHandlers`.
+3. `apps/api/src/worker/handlers.ts`: `...partyJobHandlers`, `...submissionJobHandlers`.
+4. New test folders `apps/api/test/parties/` and `apps/api/test/submissions/` (B09's coverage check
+   reads only `apps/api/test`), and `supabase/tests/b31_parties_submissions_test.sql`. Both run in the
+   existing CI jobs.
+5. `packages/contracts/README.md` still says 76 routes; it is 94 now.
+
+### Requests to other workstreams (one line each)
+
+1. **B19:** swap `_lib/party-client.ts` for the contracts client (`partyPreview`; `getMyParty` with
+   `?linkCode=` before the first answer; `rsvpParty` with `linkCode` in the first answer), load the page
+   and link card from `partyPreview`, and delete the mock. The body field is `confirmed18Plus`, as in
+   `_lib/party.ts` (STATUS said `declared18Plus`).
+2. **B09:** refuse `kind = 'party'` in the Plan write routes (`updatePlan`, `lockPlan`, pitches, votes,
+   chat). Only the host can reach a party there today, but `updatePlan` would set deadline timers on it.
+3. **B09:** count party RSVPs in `sessionEnd` (`modules/auth/sessions.ts`); `rsvpParty` extends a web
+   guest's session itself until then.
+4. **B24:** send the new notification types: `party_rsvp`, `party_join_request`, `party_accepted`,
+   `party_declined`, `party_message`, `party_updated`, `party_cancelled`, `party_reminder`,
+   `submission_decided` (payloads hold IDs only).
+5. **B28:** plug the real reader in with `setSubmissionReader()` (tool-less poster and page
+   extraction), at API and worker start-up; and keep the finder away from `plans` of kind `party`.
+6. **B21:** show `evidence.poster_path` (a short-lived signed link for staff) on queue items from the
+   `submissions` source.
+7. **B30:** reports with `target_table = 'party_details'` belong in moderation (X5, "parties reported").
+8. **B33:** the fixture party `party-kevin-birthday` makes its guests Plan members; in the API, party
+   guests are `party_rsvps` only. The F-8 stub can call these routes.
+9. **B32:** migration `b31_01` re-makes `wh_export.plans`, `plan_members` and `events_raw` with the same
+   columns, leaving party Plans out; keep the filter if the views are made again.
+
+### Decisions made here (for review)
+
+1. Party guests are never Plan members, so no Plan route can show one guest to another.
+2. Every party is invite-only at MVP; a public party goes through "Submit an event" and a person.
+3. "Accepted" is the host's decision and stays when a guest changes their answer; a declined guest
+   cannot answer again.
+4. The venue is hidden until acceptance, like the address.
+5. The address is sealed with the existing Vault contact key; a separate key is a small change later.
+6. No model key exists, so submissions read nothing until B28 plugs a reader in; people fill the form.
+
+### Running
+
+- Opus review round 1.
+
+### What is left (status: in review)
+
+1. Review rounds (cap 2 for B31), then fixes.
+2. B19's swap from its mock (request 1); notifications sent by B24 (request 4); the real reader from
+   B28 (request 5).
+3. Drop the database `tonightly_b31` after the merge.
+
+### Founder said
+
+- 30 Nov: carry out B31 fully in its own folders; build B19's `partyPreview`, `getMyParty` and
+  `rsvpParty`; routes in the contract inside the module files; an own test database, never reset the
+  shared one; port 5187 only; Opus reviews until a round finds no blocker or major; commit and push
+  after every step; no mention of the assistant anywhere.
+
 ## 30 Nov 2026: B19 guest vote page and party RSVP (done, on `oracle/tonightly-guest`)
 
 ### Done

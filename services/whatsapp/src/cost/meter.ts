@@ -195,6 +195,24 @@ export class CostMeter {
     for (const k of s.alert.keys()) this.alerted.add(k);
   }
 
+  /** Retention: budget alerts and service counts only matter for today and this month. */
+  sweepAlerts(today: string, thisMonth: string): number {
+    let removed = 0;
+    for (const k of [...this.alerted]) {
+      if (k.slice(0, 10) < today) {
+        this.alerted.delete(k);
+        removed++;
+      }
+    }
+    for (const m of [...this.serviceCount.keys()]) {
+      if (m < thisMonth) {
+        this.serviceCount.delete(m);
+        removed++;
+      }
+    }
+    return removed;
+  }
+
   /** Retention: charges are aggregated; drop per-message rows older than the given day. */
   sweep(beforeDay: string): number {
     let removed = 0;

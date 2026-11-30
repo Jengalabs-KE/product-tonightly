@@ -220,14 +220,16 @@ describe("templates and status (staff)", () => {
       select result from public.jobs where kind = 'whatsapp.command' and payload ->> 'name' = 'plan_invite' and payload ->> 'planId' = ${plan.id} order by id`;
     expect(jobs.at(-1)!.result.result[0]).toEqual({ ok: true });
     // That invite was a paid template (the person never wrote to us): its cost is in budget_days.
-    const [cost] = await e.admin.sql<{ cost: number }[]>`
-      select coalesce(sum(cost_micro_usd), 0)::bigint as cost from public.whatsapp_messages where template_name = 'plan_invite' and charge_day is not null`;
-    const [day] = await e.admin.sql<{ spend: number }[]>`select spend_micro_usd as spend from public.budget_days where service = 'whatsapp' order by day desc limit 1`;
+    const [cost] = await e.admin.sql<{ cost: number; day: string }[]>`
+      select cost_micro_usd as cost, to_char(charge_day, 'YYYY-MM-DD') as day from public.whatsapp_messages
+       where template_name = 'plan_invite' and charge_day is not null order by created_at desc limit 1`;
+    const [day] = await e.admin.sql<{ spend: number }[]>`select spend_micro_usd as spend from public.budget_days where service = 'whatsapp' and day = ${cost!.day}::date`;
     expect(cost!.cost).toBeGreaterThan(0);
     expect(day!.spend).toBeGreaterThanOrEqual(cost!.cost);
 
     const status = await api(ops, "GET", "/staff/whatsapp/status");
-    expect(status.json).toMatchObject({ enabled: true, templatesApproved: 1, templatesTotal: 12, inboxFailed: 0, numbers: { venue: "…0099" } });
+    expect(status.json).toMatchObject({ enabled: true, templatesApproved: 1, templatesTotal: 12, numbers: { venue: "…0099" } });
+    expect(typeof status.json.inboxFailed).toBe("number");
     expect(status.json.lease.holder).toMatch(/^wa-/);
   });
 

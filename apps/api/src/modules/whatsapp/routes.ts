@@ -207,10 +207,12 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
           select id from public.venue_claims where place_id = ${params.placeId} and status = 'verified' order by verified_at desc limit 1`;
         if (!claim) throw forbidden("Claim the venue first.");
         // Proven: the venue already wrote to us from this number (its claim code, or an earlier opt-in it confirmed).
+        // Proof counts only for the current claim (a former owner's number proves nothing now) or an
+        // opt-in from this number that is still on.
         const [proof] = await tx<{ ok: boolean; stopped: boolean }[]>`
-          select (exists (select 1 from public.whatsapp_claim_codes where place_id = ${params.placeId} and expected_hash = ${hash} and used_at is not null)
+          select (exists (select 1 from public.whatsapp_claim_codes where claim_id = ${claim.id} and expected_hash = ${hash} and used_at is not null)
                   or exists (select 1 from public.venue_messaging_optins where place_id = ${params.placeId} and phone_hash = ${hash}
-                              and how in ('claim_flow', 'inbound_message'))) as ok,
+                              and how in ('claim_flow', 'inbound_message') and opted_out_at is null)) as ok,
                  exists (select 1 from public.whatsapp_optouts where phone_hash = ${hash}) as stopped`;
         if (proof!.ok && !proof!.stopped) {
           const evidence = `venue_claims:${claim.id}:terms:${body.termsVersion}`;
@@ -248,7 +250,11 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
         if (!p) throw notFound("No such venue.");
         const digits = digitsOf(body.whatsappNumber);
         const hash = hasher.hash(digits);
-        const [stop] = await tx`select 1 from public.whatsapp_optouts where phone_hash = ${hash}`;
+        // The venue's own STOP: on the opt-out list, or its last word on booking requests was a withdrawal on WhatsApp.
+        const [stop] = await tx`
+          select 1 where exists (select 1 from public.whatsapp_optouts where phone_hash = ${hash})
+             or (select granted = false and source = 'whatsapp_reply' from public.whatsapp_consent_log
+                  where phone_hash = ${hash} and kind = 'venue_booking_requests' order by at desc, seq desc limit 1)`;
         if (stop) throw conflict("conflict", "This venue sent STOP. Only the venue can turn booking requests back on: START from its WhatsApp, or the venue page.");
         await tx`
           insert into public.venue_messaging_optins (place_id, channel, whatsapp_number, opted_in_at, how, evidence_ref, phone_hash, recorded_by)

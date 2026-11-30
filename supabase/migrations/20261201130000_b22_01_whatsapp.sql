@@ -113,7 +113,7 @@ create index whatsapp_booking_threads_open_idx on public.whatsapp_booking_thread
 -- (kind `media`, 30 days). kind + key, a JSON value.
 create table public.whatsapp_state (
   kind        text not null check (kind in ('threadOut', 'planEnd', 'lastPlan', 'consentGone', 'pendingPoster', 'serviceMonth', 'alert',
-                                          'posterCount', 'media')),
+                                          'posterCount', 'media', 'approvalUse')),
   key         text not null check (char_length(key) <= 160),
   value       jsonb not null,
   created_at  timestamptz not null default now(),
@@ -265,6 +265,8 @@ begin
   get diagnostics events = row_count;
   delete from public.whatsapp_claim_codes where expires_at < now() - interval '30 days';
   get diagnostics codes = row_count;
+  -- Which job spent a booking approval (for a safe retry): an approval lasts 30 minutes.
+  delete from public.whatsapp_state where kind = 'approvalUse' and created_at < now() - interval '1 day';
   return jsonb_build_object('inbox', inbox, 'sendKeys', keys, 'staleClaims', stale, 'agentEvents', events, 'claimCodes', codes);
 end $$;
 
@@ -280,9 +282,15 @@ begin
   if coalesce(current_setting('tonightly.wa_writer', true), '') = 'on' then
     return case when tg_op = 'DELETE' then old else new end;
   end if;
+  -- An opted-in venue's number is kept while it takes booking requests (the gateway's rule): B08's
+  -- 12-month sweep does not remove it. Account deletion never meets this (venues have no user_id).
+  if tg_op = 'DELETE' and old.user_id is null and exists (
+       select 1 from public.venue_messaging_optins o where o.phone_hash = old.phone_hash and o.opted_out_at is null) then
+    return null;
+  end if;
   if tg_op = 'DELETE' or (old.user_id is not null and new.user_id is null) then
     insert into public.jobs (kind, payload, priority, max_attempts)
-    values ('whatsapp.command', jsonb_build_object('name', 'forget_hash', 'phoneHash', old.phone_hash), 4, 6);
+    values ('whatsapp.command', jsonb_build_object('name', 'forget_hash', 'phoneHash', old.phone_hash, 'at', now()), 4, 6);
   end if;
   return case when tg_op = 'DELETE' then old else new end;
 end $$;

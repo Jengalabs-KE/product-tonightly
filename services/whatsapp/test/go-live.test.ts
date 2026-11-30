@@ -268,3 +268,49 @@ describe('a venue that never answered hears the table is no longer needed', () =
     expect(lastText(d, V)).toContain('no longer needs the table for 6');
   });
 });
+
+describe('review round 2', () => {
+  it('a venue that moved to a new number: the old number no longer speaks for it', async () => {
+    const d = createDemo();
+    optIn(d);
+    await d.gw.requestBooking(booking(d));
+    const newNumber = '15550100977';
+    d.gw.registerVenueOptIn({ venueId: VENUES.saffron.venueId, name: VENUES.saffron.name, phone: newNumber, method: 'venue_claim_flow', recordedBy: 'claim_2', evidenceRef: 'claim_2' });
+    expect(d.gw.ctx.venues.byPhone(d.hash(V))).toBeUndefined();
+    expect(d.gw.ctx.venues.byPhone(d.hash(newNumber))?.venueId).toBe(VENUES.saffron.venueId);
+  });
+
+  it("START undoes the venue's STOP, not booking requests switched off on the venue page", async () => {
+    const d = createDemo();
+    optIn(d);
+    await d.gw.setVenueStatus({ venueId: VENUES.saffron.venueId, optedOut: true });
+    await d.say(V, 'START');
+    expect(lastText(d, V)).toContain('switched off on your Tonightly venue page');
+    expect(d.gw.ctx.venues.isOptedIn(VENUES.saffron.venueId)).toBe(false);
+    optIn(d);
+    await d.say(V, 'STOP');
+    await d.say(V, 'START');
+    expect(d.gw.ctx.venues.isOptedIn(VENUES.saffron.venueId)).toBe(true);
+  });
+
+  it('STOP on the venue number from someone who is not a venue is recorded', async () => {
+    const d = createDemo({ venuePhoneNumberId: VENUE_NUMBER });
+    d.inbound.useNumber(VENUE_NUMBER);
+    await d.say(A, 'stop');
+    expect(d.gw.ctx.optOut.has(d.hash(A))).toBe(true);
+    expect(lastText(d, A)).toContain('Reply START');
+    const sent = d.graph.to(A).length;
+    await d.say(A, 'hello?');
+    expect(d.graph.to(A).length).toBe(sent);
+  });
+
+  it("a venue's STOP sent to the people number also closes its booking requests", async () => {
+    const d = createDemo({ venuePhoneNumberId: VENUE_NUMBER });
+    optIn(d);
+    await d.gw.requestBooking(booking(d));
+    await d.say(V, 'STOP'); // people number
+    expect(d.gw.ctx.venues.isOptedIn(VENUES.saffron.venueId)).toBe(false);
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('closed');
+    expect(d.tilly.lastBooking()).toMatchObject({ type: 'venue_opted_out' });
+  });
+});

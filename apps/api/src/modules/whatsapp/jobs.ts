@@ -2,7 +2,7 @@ import type { Deps } from "../../deps";
 import type { Tx } from "../../lib/db";
 import type { JobHandler } from "../../worker/handlers";
 import { enqueue, type Job } from "../../worker/queue";
-import { useApproval } from "../approvals/gate";
+import { mayApprove, useApproval } from "../approvals/gate";
 import { classify, type Gateway, type InboundEvent, RefusedError } from "./lib";
 import { open } from "./seal";
 import { LostLease } from "./lease";
@@ -33,7 +33,7 @@ export type WhatsappCommand =
   /** Account deletion: everything the gateway holds about this person goes (the opt-out hash stays). */
   | { name: "forget"; userId: string }
   /** A WhatsApp contact row was deleted outside the gateway (account deletion, B08 retention): forget it in memory too. */
-  | { name: "forget_hash"; phoneHash: string };
+  | { name: "forget_hash"; phoneHash: string; at?: string };
 
 export async function enqueueWhatsapp(tx: Tx, command: WhatsappCommand, opts: { dedupeKey?: string } = {}): Promise<void> {
   await enqueue(tx, "whatsapp.command", command as unknown as Record<string, unknown>, { priority: 4, maxAttempts: 6, ...(opts.dedupeKey ? { dedupeKey: opts.dedupeKey } : {}) });
@@ -161,17 +161,26 @@ async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand)
           const d = await bookingDetails(tx, cmd.bookingId);
           if (!d || !d.organiserId || !d.planId || !d.windowStart || !d.windowEnd || !d.tableName) return { ok: false as const, reason: "incomplete booking" };
           const details: BookingDetails = { placeId: d.placeId, requestedSlot: d.requestedSlot, windowStart: d.windowStart, windowEnd: d.windowEnd, partySize: d.partySize, tableName: d.tableName, notes: d.notes };
+          // A retry of this same request: this job's own record says it spent the tap for this
+          // booking, and nothing was saved since. Same organiser still, same details, within 30 minutes.
+          const [mine] = await tx<{ ok: boolean; ageSeconds: number }[]>`
+            select (s.value ->> 'bookingId') = ${cmd.bookingId}
+                   and a.details_hash = private.approval_hash(${tx.json(details as never)})
+                   and not exists (select 1 from public.whatsapp_booking_threads t where t.booking_ref = ${cmd.bookingId})
+                   and a.used_at > now() - interval '30 minutes' as ok,
+                   extract(epoch from now() - a.created_at)::int as age_seconds
+              from public.whatsapp_state s join public.user_approvals a on a.id = (s.key)::uuid
+             where s.kind = 'approvalUse' and s.key = ${cmd.approvalId}`;
+          if (mine?.ok) {
+            if (!(await mayApprove(tx, d.organiserId, "bookings", cmd.bookingId))) return { ok: false as const, reason: "refused" };
+            return { ok: true as const, d, ageSeconds: mine.ageSeconds };
+          }
           const g = await useApproval(tx, { approvalId: cmd.approvalId, userId: d.organiserId, action: "booking_send", targetTable: "bookings", targetId: cmd.bookingId, details });
-          const [a] = await tx<{ createdAt: Date; usedAt: Date | null; sameHash: boolean; open: boolean }[]>`
-            select a.created_at, a.used_at, a.details_hash = private.approval_hash(${tx.json(details as never)}) as same_hash,
-                   exists (select 1 from public.whatsapp_booking_threads t where t.booking_ref = ${cmd.bookingId}) as open
-              from public.user_approvals a
-             where a.id = ${cmd.approvalId}::uuid and a.user_id = ${d.organiserId} and a.action = 'booking_send'
-               and a.target_table = 'bookings' and a.target_id = ${cmd.bookingId}::uuid`;
-          if (g.ok) return { ok: true as const, d, tappedAt: a?.createdAt ?? null };
-          // Spent earlier by this same request (a retried unit) with the same details, and not yet acted on.
-          if (a?.usedAt && a.sameHash && !a.open && Date.now() - new Date(a.usedAt).getTime() < 30 * 60_000) return { ok: true as const, d, tappedAt: a.createdAt };
-          return { ok: false as const, reason: g.reason };
+          if (!g.ok) return { ok: false as const, reason: g.reason };
+          await tx`insert into public.whatsapp_state (kind, key, value) values ('approvalUse', ${cmd.approvalId}, ${tx.json({ bookingId: cmd.bookingId })})
+                   on conflict (kind, key) do nothing`;
+          const [age] = await tx<{ ageSeconds: number }[]>`select extract(epoch from now() - created_at)::int as age_seconds from public.user_approvals where id = ${cmd.approvalId}::uuid`;
+          return { ok: true as const, d, ageSeconds: age?.ageSeconds ?? 0 };
         });
         if (!gate.ok) return { refused: gate.reason };
         const d = gate.d;
@@ -188,7 +197,8 @@ async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand)
           guestFirstName: d.tableName!,
           organiserRef: d.organiserId!,
           // When the organiser tapped, on the gateway's clock (the gateway refuses a tap older than 15 minutes).
-          approvedAt: new Date(gw.ctx.clock.now().getTime() - Math.max(0, Date.now() - new Date(gate.tappedAt ?? Date.now()).getTime())),
+          // Ages are measured on the database's clock, then placed on the gateway's.
+          approvedAt: new Date(gw.ctx.clock.now().getTime() - Math.max(0, gate.ageSeconds) * 1000),
         });
         return { route: result.route, ...("reason" in result ? { reason: result.reason } : {}), approvalId: cmd.approvalId };
       }, async (tx, r) => {
@@ -199,7 +209,12 @@ async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand)
     case "counter_decision":
       return rt.run(async (gw) => ({ result: await gw.counterDecision({ bookingId: cmd.bookingId, memberRef: cmd.userId, answer: cmd.answer, offered: new Date(cmd.offered) }) }));
     case "forget_hash":
-      return rt.run(async (gw) => ({ forgotten: await gw.forgetPerson(`wa:${cmd.phoneHash}`) }));
+      return rt.run(async (gw) => {
+        // The number wrote to us again after the row was deleted: it is a new contact, keep it.
+        const seen = gw.ctx.vault.lastSeen(cmd.phoneHash as never);
+        if (cmd.at && seen && seen.getTime() > new Date(cmd.at).getTime()) return { skipped: "came back" };
+        return { forgotten: await gw.forgetPerson(`wa:${cmd.phoneHash}`) };
+      });
     case "forget": {
       const hashes = await db.service(null, (tx) => tx<{ phoneHash: string }[]>`
         select phone_hash from public.whatsapp_contacts where user_id = ${cmd.userId}
@@ -267,7 +282,10 @@ function handBack(handler: JobHandler): JobHandler {
       return await handler(deps, job);
     } catch (e) {
       if (!(e instanceof NotLeader) && !(e instanceof LostLease)) throw e;
-      await deps.db.service(null, (tx) => enqueue(tx, job.kind, job.payload, { priority: 3, maxAttempts: job.maxAttempts }));
+      // The copy keeps the job's place in the queue (priority and time), so one person's events stay in order.
+      await deps.db.service(null, (tx) => tx`
+        insert into public.jobs (kind, payload, run_at, priority, max_attempts)
+        select kind, payload, run_at, priority, max_attempts from public.jobs where id = ${job.id}`);
       return { handedBack: true };
     }
   };
@@ -288,7 +306,11 @@ export function startWhatsappWorker(deps: Deps, rt: WhatsappRuntime, worker: { t
   let timer: NodeJS.Timeout | null = null;
   let lastSweep = 0;
   let lastTimers = 0;
-  const loop = async () => {
+  let pass: Promise<void> = Promise.resolve();
+  const loop = () => {
+    pass = onePass();
+  };
+  const onePass = async () => {
     if (!running) return;
     let busy = false;
     try {
@@ -299,7 +321,8 @@ export function startWhatsappWorker(deps: Deps, rt: WhatsappRuntime, worker: { t
           lastTimers = Date.now();
           if (sweep) lastSweep = Date.now();
         }
-        busy = (await worker.tick(20)).jobs.length > 0;
+        // Small batches, so a stop waits for little.
+        busy = (await worker.tick(5)).jobs.length > 0;
       }
     } catch (e) {
       deps.log.error("whatsapp worker pass failed", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
@@ -307,10 +330,12 @@ export function startWhatsappWorker(deps: Deps, rt: WhatsappRuntime, worker: { t
     if (running) timer = setTimeout(loop, busy ? 0 : deps.config.workerPollMs);
   };
   const renew = setInterval(() => void rt.renew().catch(() => {}), Math.max(3000, (rt.cfg.leaseSeconds * 1000) / 3));
-  void loop();
+  loop();
   return async () => {
+    // Finish the work in flight (its save and its sends), then hand the lease over at once.
     running = false;
     if (timer) clearTimeout(timer);
+    await pass.catch(() => {});
     clearInterval(renew);
     await rt.stop();
   };

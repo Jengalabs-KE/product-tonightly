@@ -27,7 +27,7 @@ export const SCOPE_CASES: ScopeCase[] = [
   { text: 'niko ndani, join PLMNBV', expect: 'join', lang: 'sheng' },
   { text: 'join ZXCVBN.', expect: 'join', lang: 'en' },
   { text: 'JOIN ABCDEF ', expect: 'join', lang: 'en' },
-  { text: 'Join RTYUIP thanks', expect: 'join', lang: 'en' },
+  { text: 'Join RTYUPK thanks', expect: 'join', lang: 'en' },
   { text: 'ok join MNBVCX', expect: 'join', lang: 'en' },
 
   // Vote words (6)
@@ -157,4 +157,56 @@ SCOPE_CASES.push(
   { text: 'meet me at the bus stop', expect: 'off_topic', lang: 'en' },
   { text: "I'm out", expect: 'cant_make_it', lang: 'en' },
   { text: 'sorry guys cant make it tonight', expect: 'cant_make_it', lang: 'en' },
+);
+
+/** Added after review round 2 (30 Nov 2026). */
+SCOPE_CASES.push(
+  // A venue's everyday replies are not STOP.
+  { text: 'acha niangalie', expect: 'off_topic', lang: 'sw' },
+  { text: 'acha nione kama tuko na space', expect: 'off_topic', lang: 'sw' },
+  { text: 'we stop serving at 10', expect: 'off_topic', lang: 'en' },
+  { text: 'we stop taking bookings at 9pm', expect: 'off_topic', lang: 'en' },
+  { text: 'ok but stop food at 10', expect: 'find', lang: 'en' },
+  // Plan chat that mentions a stop.
+  { text: 'which stop is closest', expect: 'off_topic', lang: 'en' },
+  { text: 'meet at the matatu stop', expect: 'off_topic', lang: 'en' },
+  { text: "let's stop there for drinks first", expect: 'find', lang: 'en' },
+  { text: 'stop playing guys', expect: 'off_topic', lang: 'en' },
+  { text: 'acha mchezo', expect: 'off_topic', lang: 'sheng' },
+  // STOPs.
+  { text: 'opt-out', expect: 'stop', lang: 'en' },
+  { text: 'Opt out please', expect: 'stop', lang: 'en' },
+  { text: "don't message", expect: 'stop', lang: 'en' },
+  { text: "I don't want these messages", expect: 'stop', lang: 'en' },
+  { text: 'not interested', expect: 'stop', lang: 'en' },
+  { text: 'Hatutaki', expect: 'stop', lang: 'sw' },
+  { text: 'sitaki messages zenu', expect: 'stop', lang: 'sw' },
+  { text: 'ondoa namba yangu', expect: 'stop', lang: 'sw' },
+  { text: 'please stop, i did not sign up for this', expect: 'stop', lang: 'en' },
+  { text: 'Stop at once', expect: 'stop', lang: 'en' },
+  { text: 'stop on this number', expect: 'stop', lang: 'en' },
+  { text: 'STOP!!! who gave you my number? I never signed up for this rubbish', expect: 'stop', lang: 'en' },
+  { text: 'leave me alone', expect: 'stop', lang: 'en' },
+  // Real plan messages.
+  { text: "Sorry, can't make it to dinner", expect: 'cant_make_it', lang: 'en' },
+  { text: "can't make it to the dinner tonight", expect: 'cant_make_it', lang: 'en' },
+  { text: "I won't make it", expect: 'cant_make_it', lang: 'en' },
+  { text: 'siwezi kuja', expect: 'cant_make_it', lang: 'sw' },
+  { text: 'sitakuja leo', expect: 'cant_make_it', lang: 'sw' },
+  { text: "I can't come tonight", expect: 'cant_make_it', lang: 'en' },
+  { text: 'nitachelewa kidogo', expect: 'running_late', lang: 'sw' },
+  { text: 'running 10 mins late', expect: 'running_late', lang: 'en' },
+  { text: "I'll be 10 mins late", expect: 'running_late', lang: 'en' },
+  { text: 'JOIN ABCDEF please', expect: 'join', lang: 'en' },
+  { text: 'join: ABCDEF', expect: 'join', lang: 'en' },
+  { text: 'Join code ABCDEF', expect: 'join', lang: 'en' },
+  // Off-topic that must not act.
+  { text: "I'm out shopping", expect: 'off_topic', lang: 'en' },
+  { text: 'im out at the mall', expect: 'off_topic', lang: 'en' },
+  { text: 'sitaweza kulipa rent', expect: 'off_topic', lang: 'sw' },
+  { text: 'count me out of the chama', expect: 'off_topic', lang: 'sw' },
+  { text: 'running late for work', expect: 'off_topic', lang: 'en' },
+  { text: 'join dinner', expect: 'find', lang: 'en' },
+  { text: 'join Friday', expect: 'off_topic', lang: 'en' },
+  { text: 'join please', expect: 'off_topic', lang: 'en' },
 );

@@ -91,7 +91,7 @@ export async function loadSnapshot(tx: Tx): Promise<Snapshot> {
     s.charge.set(r.waMessageId, row);
   }
   for (const r of await tx<{ kind: KvKind; key: string; value: unknown }[]>`
-    select kind, key, value from public.whatsapp_state where kind <> 'media'`) {
+    select kind, key, value from public.whatsapp_state where kind = any(${KV_KINDS as unknown as string[]})`) {
     s[r.kind].set(r.key, r.value);
   }
   return s;
@@ -133,13 +133,16 @@ async function writeOne(tx: Tx, c: Change, w: WriteContext): Promise<void> {
         return;
       }
       const windows = (v.windows ?? {}) as Record<string, string>;
-      const last = Object.values(windows).sort().at(-1) ?? null;
+      // B08's retention reads last_inbound_at (12 months of silence): the last time the number wrote
+      // to us, which the 24-hour windows forget after a day. So it is the contact's last-seen time.
+      const last = [String(v.lastSeen), ...Object.values(windows)].sort().at(-1)!;
       await tx`
         insert into public.whatsapp_contacts (phone_hash, phone_enc, last_seen_at, windows, last_inbound_at, opted_out)
         values (${c.key}, ${Buffer.from(String(v.sealed), "base64")}, ${String(v.lastSeen)}, ${tx.json(windows)}, ${last},
                 exists (select 1 from public.whatsapp_optouts where phone_hash = ${c.key}))
         on conflict (phone_hash) do update set phone_enc = excluded.phone_enc, last_seen_at = excluded.last_seen_at,
-          windows = excluded.windows, last_inbound_at = excluded.last_inbound_at, updated_at = now()`;
+          windows = excluded.windows,
+          last_inbound_at = greatest(public.whatsapp_contacts.last_inbound_at, excluded.last_inbound_at), updated_at = now()`;
       return;
     }
     case "optout": {
@@ -207,7 +210,11 @@ async function writeOne(tx: Tx, c: Change, w: WriteContext): Promise<void> {
       const updated = await tx`
         update public.venue_messaging_optins set phone_hash = ${String(v.phoneHash)}, opted_in_at = ${String(v.recordedAt)}, how = ${how},
                evidence_ref = ${(v.evidenceRef as string | undefined) ?? "none"}, recorded_by = ${String(v.recordedBy).slice(0, 80)},
-               opted_out_at = ${optedOutAt}, paused = ${Boolean(v.paused)}, updated_at = now()
+               -- The pause belongs to ops (the table); the gateway never writes it. An opt-out made on
+               -- the venue page after this record was made is never cleared from memory.
+               opted_out_at = case when ${optedOutAt}::timestamptz is null and opted_out_at is not null and opted_out_at > ${String(v.recordedAt)}::timestamptz
+                                   then opted_out_at else ${optedOutAt}::timestamptz end,
+               updated_at = now()
          where place_id = ${c.key} and channel = 'whatsapp' returning id`;
       if (updated.length) return;
       const number = w.phoneOf(String(v.phoneHash));

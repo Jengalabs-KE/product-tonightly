@@ -153,3 +153,84 @@ describe("a booking request retried after its unit failed", () => {
     expect(audit!.n).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe("review round 2", () => {
+  it("a venue that changes hands stops getting booking requests until the new owner switches them on; the old number proves nothing", async () => {
+    const v = await claimed(true);
+    expect(e.rt.gateway!.ctx.venues.isOptedIn(v.placeId)).toBe(true);
+    const newcomer = await signIn(e);
+    const c = await api(newcomer, "POST", "/venue-claims", { placeId: v.placeId, method: "site_link", role: "owner", termsVersion: "v1", siteLink: "https://example.com/our-page" });
+    const curator = await staff("curator");
+    await api(curator, "POST", `/staff/venue-claims/${c.json.claim.id}/decision`, { decision: "verify" });
+    await e.drain();
+    expect(e.rt.gateway!.ctx.venues.isOptedIn(v.placeId)).toBe(false);
+    // The former owner's number, though once proven, is pending for the new owner.
+    const p = await api(newcomer, "PUT", `/venues/${v.placeId}/whatsapp`, { whatsappNumber: `+${v.digits}`, termsVersion: "v1", agree: true });
+    expect(p.json.whatsapp.state).toBe("pending");
+    // And START from it does not switch requests back on.
+    await e.say(v.digits, "START", { venueLine: true });
+    expect(e.rt.gateway!.ctx.venues.isOptedIn(v.placeId)).toBe(false);
+  });
+
+  it("the same claim code twice changes the staff rows and the log once", async () => {
+    const v = await venueWithNumber(e);
+    const m = await signIn(e);
+    const c = await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "code", role: "owner", termsVersion: "v1" });
+    await e.say(v.digits, `CLAIM ${c.json.whatsappCode.code}`, { venueLine: true });
+    await e.say(v.digits, `CLAIM ${c.json.whatsappCode.code}`, { venueLine: true });
+    const [s] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.venue_staff where place_id = ${v.placeId}`;
+    expect(s!.n).toBe(1);
+    const [vc] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.venue_claims where place_id = ${v.placeId} and status = 'verified'`;
+    expect(vc!.n).toBe(1);
+  });
+
+  it("B08's 12-month sweep does not remove an active person or an opted-in venue", async () => {
+    const who = waNumber();
+    await e.say(who, "help");
+    const v = await claimed(true);
+    const h = e.rt.gateway!.ctx.hasher.hash(who);
+    const hv = e.rt.gateway!.ctx.hasher.hash(v.digits);
+    // A day later the 24-hour windows are gone from memory; the row keeps the last time they wrote.
+    e.clock.advance(25 * 3600_000);
+    await e.rt.run((gw) => gw.tick());
+    const [row] = await e.admin.sql<{ lastInboundAt: Date | null }[]>`select last_inbound_at from public.whatsapp_contacts where phone_hash = ${h}`;
+    expect(row!.lastInboundAt).not.toBeNull();
+    // A venue's row from long ago: kept while it takes booking requests.
+    await e.admin.sql`update public.whatsapp_contacts set created_at = now() - interval '13 months', last_inbound_at = now() - interval '13 months' where phone_hash = ${hv}`;
+    await e.admin.sql`delete from public.whatsapp_contacts where coalesce(last_inbound_at, created_at) < now() - interval '12 months' and phone_hash = ${hv}`;
+    const [kept] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.whatsapp_contacts where phone_hash = ${hv}`;
+    expect(kept!.n).toBe(1);
+    e.clock.advance(-25 * 3600_000);
+  });
+
+  it("a forget queued before the person wrote again does not wipe them", async () => {
+    const who = waNumber();
+    await e.say(who, "help");
+    const h = e.rt.gateway!.ctx.hasher.hash(who);
+    // The row was deleted a minute before this message arrived (both on real clocks, as in production).
+    const seen = e.rt.gateway!.ctx.vault.lastSeen(h)!;
+    await queue({ name: "forget_hash", phoneHash: h, at: new Date(seen.getTime() - 60_000).toISOString() });
+    await e.drain();
+    expect(e.rt.gateway!.ctx.vault.get(h)).toBeDefined();
+  });
+
+  it("a WhatsApp profile name with a link is not used as the guest's name", async () => {
+    const org = await signIn(e);
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    const who = waNumber();
+    await e.say(who, `JOIN ${plan.linkCode}`, { name: "www.spam.example" });
+    const [u] = await e.admin.sql<{ firstName: string | null }[]>`
+      select u.first_name from public.plan_members m join public.users u on u.id = m.user_id where m.plan_id = ${plan.id} and m.role = 'member'`;
+    expect(u!.firstName).toBeNull();
+  });
+
+  it("a forwarded poster's caption is stored without phone numbers while it waits for a yes", async () => {
+    const who = waNumber();
+    e.inbound.useNumber(e.wa.gateway.phoneNumberId);
+    await e.deliver(e.inbound.image(who, `media-${who}`, new Date(), { caption: "Gig Sat, call 0700 000 111" }));
+    await e.drain();
+    const h = e.rt.gateway!.ctx.hasher.hash(who);
+    const [row] = await e.admin.sql<{ value: unknown }[]>`select value from public.whatsapp_state where kind = 'pendingPoster' and key = ${h}`;
+    expect(JSON.stringify(row!.value)).not.toContain("0700 000 111");
+  });
+});

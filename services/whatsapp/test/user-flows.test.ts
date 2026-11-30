@@ -144,7 +144,7 @@ describe('STOP and START', () => {
 describe('scope guard replies', () => {
   it('off-topic gets a pointer to the app and nothing else', async () => {
     await d.say(A, 'who won the match last night?');
-    expect(lastText(d, A)).toBe('I can only help with your Tonightly plans here: votes, bookings, reminders and posters. For anything else, open the app: https://tonightly.example/app');
+    expect(lastText(d, A)).toBe('I can only help with your Tonightly plans here: votes, bookings, reminders and posters. For anything else, open the app: https://tonightly.example/app Reply STOP to stop messages.');
     expect(d.graph.to(A)).toHaveLength(1);
   });
   it('a going-out request points to Tilly in the app, with no answer on WhatsApp', async () => {

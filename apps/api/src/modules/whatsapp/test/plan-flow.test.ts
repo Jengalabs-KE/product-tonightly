@@ -4,7 +4,7 @@
  * claims its page and opts in from its own WhatsApp, a booking sent only after the organiser's
  * tap, STOP, a poster, and a worker restart in the middle.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { tomorrowEvening } from "../../../../test/helpers";
 import { enqueueWhatsapp } from "../jobs";
@@ -23,6 +23,7 @@ const queue = (cmd: Parameters<typeof enqueueWhatsapp>[1]) => e.deps.db.service(
 
 describe("a whole Plan on WhatsApp", () => {
   it("join, vote, lock, It's on, venue claim and opt-in, booking with the tap, STOP, poster, restart", async () => {
+    const [{ t0 }] = [...(await e.admin.sql<{ t0: Date }[]>`select now() as t0`)] as [{ t0: Date }];
     // --- An organiser makes a Plan in the app with two pitches. ---------------------------------
     const saffron = await venueWithNumber(e);
     const mercato = await venueWithNumber(e);
@@ -168,16 +169,18 @@ describe("a whole Plan on WhatsApp", () => {
 
     // --- Amani forwards a poster; after her yes it goes to event_submissions. -------------------
     // A made-up JPEG: the right first bytes, then random ones.
-    e.graph.addMedia("media-poster-1", Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(randomUUID().repeat(4))]), "image/jpeg");
+    const posterBytes = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(randomUUID().repeat(4))]);
+    const posterHash = createHash("sha256").update(posterBytes).digest("hex");
+    e.graph.addMedia("media-poster-1", posterBytes, "image/jpeg");
     e.inbound.useNumber(e.wa.gateway.phoneNumberId);
     await e.deliver(e.inbound.image(amani, "media-poster-1", new Date(), { caption: "Amapiano night Sat, call 0700 000 000", forwarded: true }));
     await e.drain();
     await e.tap(amani, encodePayload({ action: "poster", answer: "yes" }));
     const [sub] = await e.admin.sql<{ channel: string; posterPath: string; consentReusePoster: boolean; payload: { caption: string } }[]>`
-      select channel, poster_path, consent_reuse_poster, payload from public.event_submissions where channel = 'whatsapp' order by created_at desc limit 1`;
+      select channel, poster_path, consent_reuse_poster, payload from public.event_submissions where channel = 'whatsapp' and payload ->> 'sha256' = ${posterHash}`;
     expect(sub).toMatchObject({ channel: "whatsapp", consentReusePoster: true });
     expect(sub!.payload.caption).not.toContain("0700 000 000");
-    expect(sub!.posterPath).toMatch(/^posters\/[0-9a-f]{64}\.jpg$/);
+    expect(sub!.posterPath).toBe(`posters/${posterHash}.jpg`);
     expect(e.lastTo(amani)?.text).toContain("Thanks");
 
     // --- The cost meter feeds budget_days. --------------------------------------------------------
@@ -186,7 +189,7 @@ describe("a whole Plan on WhatsApp", () => {
     expect(budget).toMatchObject({ capMicroUsd: 5_000_000, breakerState: "ok" });
 
     // --- Nothing the WhatsApp worker queued failed. -----------------------------------------------
-    const [failed] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.jobs where kind like 'whatsapp.%' and state = 'failed'`;
+    const [failed] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.jobs where kind like 'whatsapp.%' and state = 'failed' and created_at >= ${t0}`;
     expect(failed!.n).toBe(0);
   });
 });

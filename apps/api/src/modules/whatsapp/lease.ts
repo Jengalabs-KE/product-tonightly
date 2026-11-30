@@ -62,15 +62,18 @@ export class Lease {
 
   /** Extends the lease at the same epoch. False (and the epoch is forgotten) if it is no longer ours. */
   async renew(): Promise<boolean> {
-    if (!this.epoch) return false;
+    const epoch = this.epoch;
+    if (!epoch) return false;
     const [r] = await this.db.service(null, (tx) => tx<{ until: Date }[]>`
       update public.whatsapp_lease set lease_until = now() + make_interval(secs => ${this.seconds}), updated_at = now()
-       where name = 'gateway' and holder = ${this.holder} and epoch = ${this.epoch} and lease_until > now()
+       where name = 'gateway' and holder = ${this.holder} and epoch = ${epoch} and lease_until > now()
       returning lease_until as until`);
     if (!r) {
-      this.epoch = 0;
+      // Only forget the epoch this renew was for: an acquire may have set a newer one meanwhile.
+      if (this.epoch === epoch) this.epoch = 0;
       return false;
     }
+    if (this.epoch !== epoch) return false;
     this.until = new Date(r.until).getTime();
     return true;
   }

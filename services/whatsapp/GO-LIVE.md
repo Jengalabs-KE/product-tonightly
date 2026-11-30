@@ -35,10 +35,12 @@ Done when: the portfolio shows "Verified".
    - Phone number ID of the test number → `WA_PHONE_NUMBER_ID`
    - WhatsApp Business Account ID → `WA_BUSINESS_ACCOUNT_ID`
    - App secret (App settings > Basic) → `WA_APP_SECRET`
+   - The test number itself, digits only (for example `15551234567`) → `WA_DISPLAY_NUMBER`
+   - `WA_ENABLED=1` (WhatsApp is off in staging until this is set)
 4. Make a permanent token: Business settings > System users > add one (admin), assign the app and the WhatsApp account, generate a token with `whatsapp_business_messaging` and `whatsapp_business_management`. → `WA_ACCESS_TOKEN`.
 5. Generate our own keys on the server: `openssl rand -hex 32` twice → `WA_PHONE_HASH_PEPPER`, `WA_CONTACT_VAULT_KEY`. A long random string → `WA_VERIFY_TOKEN`. Keep a sealed copy of the vault key: losing it loses every stored number.
-6. Webhook: App > WhatsApp > Configuration. Callback URL `https://<staging host>/webhooks/whatsapp`, verify token as above. Subscribe to the `messages` field.
-7. Tell the build team the values are in the staging secret store. They start the API with `TONIGHTLY_ENV=staging` and the WhatsApp worker (`apps/api/src/modules/whatsapp/worker-main.ts`). Both refuse to start with any made-up value.
+6. Tell the build team the values are in the staging secret store. They start the API with `TONIGHTLY_ENV=staging` and the WhatsApp worker (`apps/api/src/modules/whatsapp/worker-main.ts`). Both refuse to start with any made-up value. Wait until they say the API is up on its public address.
+7. Then the webhook (Meta checks the address when you save it, so the API must already run): App > WhatsApp > Configuration. Callback URL `https://<staging host>/webhooks/whatsapp`, verify token as above. Subscribe to the `messages` field.
 
 ## 3. The two real numbers (after verification)
 
@@ -92,11 +94,12 @@ Send them this, in your words:
 
 > Tonightly is a group-planning app in Kenya. Our WhatsApp numbers do seven things only: (1) join a
 > plan from a friend's invite link, (2) vote on the places in that plan with buttons, (3) reminders
-> and results for plans the person is in, (4) booking requests to restaurants and bars that opted in,
+> and results for plans the person is in, and short replies such as "can't make it" or "running
+> late" for those plans, (4) booking requests to restaurants and bars that opted in,
 > with their Yes / No / Another time answers, (5) posters people forward to us to list events, after
 > they agree, (6) a code a venue sends from its own WhatsApp to prove it owns its listing, (7) STOP
 > and START. Every reply is fixed text or an approved template. Free-text questions outside these
-> get one line pointing to our app. No model writes free answers on WhatsApp. We message only people
+> get one line pointing to our app (a request to find a place gets a link to our app, not an answer). No model writes free answers on WhatsApp. We message only people
 > who opted in: by writing to us first, or by turning on WhatsApp updates in our app for plans they
 > are in. Venues opt in on their venue page, from their own WhatsApp, or by a recorded phone call or
 > email. Messages to venues say they come from an AI booking assistant. Is this use case allowed
@@ -114,7 +117,7 @@ How the code keeps to the rule (for your answer if they ask):
 
 | Rule | Where it is enforced |
 | --- | --- |
-| No general answers | `services/whatsapp/src/flows/scope-guard.ts`: fixed rules, no model. The scope suite (`evals/scope-cases.ts`, 115 messages after review round 1): every one routed as expected, no off-topic message reaches a flow that acts, no STOP missed. Messages that slip past the rules get the app pointer, never an answer. |
+| No general answers | `services/whatsapp/src/flows/scope-guard.ts`: fixed rules, no model. The scope suite (`evals/scope-cases.ts`, 158 messages after two review rounds): every one routed as expected, no off-topic message in it reaches a flow that acts, every STOP in it is caught. Rules will still miss some real messages: anything unclear gets the app pointer, which also says "Reply STOP to stop messages", never an answer. |
 | Opt-in first; templates only to opted-in people, for plans they are in | `src/send/sender.ts`: the 24-hour window and consent check before every send; the API sends plan invites only to plan members |
 | Venues opt in first, with proof | `venue_messaging_optins`, filled only by the venue's own WhatsApp code, the venue page, or a recorded call or email with evidence |
 | STOP at once | Gateway STOP rules in English, Swahili and Sheng; the database opt-out list; checked again just before each send |

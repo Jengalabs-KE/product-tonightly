@@ -25,7 +25,7 @@ export type Intent =
   | { kind: 'unsupported' }
   | { kind: 'stale_tap' };
 
-const STOP = new Set(['stop', 'unsubscribe', 'opt out', 'optout', 'stop all', 'acha', 'quit', 'end']);
+const STOP = new Set(['stop', 'unsubscribe', 'opt out', 'optout', 'opt me out', 'stop all', 'acha', 'quit', 'end', 'not interested', 'leave me alone']);
 /**
  * Longer ways of saying stop, in English, Swahili and Sheng (plan 03, 8.5: "Stop", "don't
  * message", "remove us"). Each needs a stop word next to a messaging word, so "the bus stop" or
@@ -34,43 +34,59 @@ const STOP = new Set(['stop', 'unsubscribe', 'opt out', 'optout', 'stop all', 'a
 const STOP_PHRASE = new RegExp(
   [
     "^(please |pls |kindly )?(stop|unsubscribe)( me| us)?( please| now| pls)?$",
-    "\\b(stop|quit|cease) (messaging|texting|sending|contacting|writing to|spamming)\\b",
+    "\\b(stop|quit|cease) (messaging|texting|sending|contacting|writing to|spamming|receiving)\\b",
+    "\\b(don'?t|do not|dont|never) (message|text|contact|write to|whatsapp|send messages to)( (me|us|again|any ?more))?$",
     "\\b(don'?t|do not|dont|never) (message|text|contact|write to|whatsapp|send messages to) (me|us|again|any ?more)\\b",
+    "\\b(don'?t|do not|dont) want (these|your|any|this|the) (messages|texts|whatsapps?|updates|spam)\\b",
     "\\b(no more) (messages|texts|whatsapps?)\\b",
     "\\bremove (me|us|my number|our number)\\b(?! from (the|this|that|our|my) (plan|booking|group|table))",
     "\\b(take|delete) (me|us|my number|our number) (off|from)\\b",
-    "\\bunsubscribe (me|us)\\b",
+    "\\b(unsubscribe|opt) (me|us)( out)?\\b",
+    "\\bleave (me|us) alone\\b",
     "\\b(acha|wacha|ache) (kunitumia|kututumia|kutuma|kuniandikia|kutuandikia|messages|meseji|jumbe)\\b",
     "\\b(msinitumie|usinitumie|msitutumie|usitutumie|msiniandikie|msituandikie)\\b",
     "\\b(niondoe|mtuondoe|tuondoe|niondoeni)\\b",
+    "\\b(sitaki|hatutaki|sitaki tena) (messages|meseji|jumbe|hizi|hii|ujumbe)\\b|^(sitaki|hatutaki)$",
+    "\\bondoa (namba|nambari) (yangu|yetu)\\b",
   ].join('|'),
 );
 const START = new Set(['start', 'unstop', 'resume', 'subscribe']);
 const HELP = new Set(['help', 'menu', 'hi', 'hello', 'hey', 'habari', 'niaje', 'mambo', 'sasa', 'info', '?']);
 const VOTE_WORDS = new Set(['vote', 'votes', 'in', "i'm in", 'im in', 'maybe', 'pass', 'poll']);
 /**
- * A short message with a stop word is a STOP, whatever else it says ("I said stop", "stop it",
- * "who is this? stop"): missing a STOP is worse than one extra "Reply START to come back". Except
- * the few phrases where stop means something else.
+ * A message that starts or ends with "stop" or "unsubscribe" is a STOP, whatever its length ("I
+ * said stop", "STOP!!! who gave you my number", "stop it"): missing a STOP is worse than one extra
+ * "Reply START to come back". Not when stop means a place or a time ("the matatu stop", "stop by
+ * later", "we stop serving at 10", the venue's everyday words). "acha" counts only alone or with a
+ * messaging word: "acha niangalie" (let me check) is a venue's normal reply.
  */
-const STOP_WORD = /\b(stop|unsubscribe|acha)\b/;
-const NOT_A_STOP = /\b(bus|pit|one|non|full|last|next|first)[ -]stop\b|\bstop (by|at|in|over|on)\b|\b(can'?t|cannot|don'?t|won'?t) stop\b|\bnon-?stop\b|\bacha (tu|basi)\b/;
-const SHORT_STOP_WORDS = 8;
+const STOP_EDGE = /^(please |pls |kindly |ok |okay |no |just )?(stop|unsubscribe|opt out|optout)\b|\b(stop|unsubscribe|opt out|optout)( it| now| please| pls| asap| already| this)?$/;
+const NOT_A_STOP =
+  /\b(bus|pit|one|non|full|last|next|first|matatu|nearest|which|that|this|the|a|my|our|your) stop$|\bstop (by|over|there|here|for|playing|serving|taking|food|orders|the kitchen|kitchen|cooking|at the|at my|at your|in at)\b|\b(can'?t|cannot|don'?t|won'?t|never) stop\b|\bnon-?stop\b/;
 /**
  * "Can't make it" and "running late" act at once for a plan member, so they must be short and
  * about the plan: "I'm out of ideas for my essay" or "running late on my assignment, can you help"
  * are not.
  */
-const CANT = /\b(can'?t|cannot|can not) make it\b(?!\s+(to|for|with)\b)|\bsitaweza( kuja| leo)?\b|^(sorry,? )?(i'?m out|count me out)\b(?!\s+of\b)|\bcount me out\b/;
-const LATE = /\b(running late|i'?ll be late|late kidogo|nimechelewa|stuck in traffic)\b/;
-const SHORT_PLAN_WORDS = 7;
-const OFF_PLAN = /\b(help|assignment|essay|homework|hospital|exam|school|class|doctor|what do i do|how do i)\b|\?/;
+const CANT =
+  /\b(can'?t|cannot|can not|won'?t|will not|wont) (make it|come|be there|join)\b|^sitaweza( kuja| leo| kuja leo)?$|\bsitaweza kuja\b|\bsiwezi kuja\b|\bsitakuja\b|^(sorry,? |guys,? )?(i'?m out|im out|count me out)\b(?!\s+(of|at|shopping|for|with|in|on|to)\b)/;
+const LATE = /\b(running late|i'?ll be late|late kidogo|nimechelewa|nitachelewa|stuck in traffic|running \d+ ?(mins?|minutes) late|be \d+ ?(mins?|minutes) late|\d+ ?(mins?|minutes) late)\b/;
+const SHORT_PLAN_WORDS = 8;
+const OFF_PLAN = /\b(help|assignment|essay|homework|hospital|exam|school|class|doctor|rent|chama|what do i do|how do i|for work|to work|for class)\b|\?/;
 /**
- * Plan codes: the 6-letter keycode said out loud (any case) or the share link's code (6 to 16
- * characters, case-sensitive). Read from the raw text so a link code keeps its case.
+ * Plan codes: the 6-letter keycode said out loud, or the share link's 10-character code (case
+ * kept). A word is not a code: a letters-only keycode is typed in capitals and has no I or O (the
+ * keycode alphabet), and a mixed code needs a digit, so "join dinner" or "join please" do not use
+ * a guess. "JOIN: ABCDEF" and "join code ABCDEF" work.
  */
-const JOIN = /\bjoin\s+([A-Za-z]{6}|[A-Za-z0-9]{6}|[A-Za-z0-9_-]{10})(?![A-Za-z0-9_-])/i;
+const JOIN = /\bjoin(?:\s*:|\s+code:?|\s+plan:?)?\s+([A-Za-z0-9_-]{6}|[A-Za-z0-9_-]{10})(?![A-Za-z0-9_-])/i;
 const PLAN_LINK = /\/p\/([A-Za-z0-9_-]{6,16})(?![A-Za-z0-9_-])/;
+
+function looksLikeCode(c: string): boolean {
+  if (c.length === 10) return /\d/.test(c) || /[A-Z]/.test(c) && /[a-z]/.test(c);
+  if (/^[A-HJ-NP-Z]{6}$/.test(c)) return true; // a keycode as written on the invite
+  return /^[A-Za-z0-9]{6}$/.test(c) && /\d/.test(c) && /[A-Za-z]/.test(c);
+}
 /** A venue claim code: CLAIM and 6 to 8 letters or digits, on its own. */
 const CLAIM = /^\s*claim\s+([A-Za-z0-9]{6,8})\s*[.!]?\s*$/i;
 
@@ -87,6 +103,7 @@ export function normaliseText(text: string): string {
   return text
     .toLowerCase()
     .replace(/[’`]/g, "'")
+    .replace(/(\p{L})-(\p{L})/gu, '$1 $2')
     .replace(/[^\p{L}\p{N}' ?:/.-]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -122,13 +139,13 @@ export function classifyText(raw: string): Intent {
   const bare = t.replace(/[.!?]+$/, '').trim();
   const words = bare.split(' ').filter(Boolean).length;
   if (STOP.has(bare) || STOP_PHRASE.test(bare)) return { kind: 'stop' };
-  if (words <= SHORT_STOP_WORDS && STOP_WORD.test(bare) && !NOT_A_STOP.test(bare)) return { kind: 'stop' };
+  if (STOP_EDGE.test(bare) && !NOT_A_STOP.test(bare)) return { kind: 'stop' };
   if (START.has(bare)) return { kind: 'start' };
   const claim = CLAIM.exec(raw);
   if (claim) return { kind: 'claim', code: claim[1]!.toUpperCase() };
-  // A plan code is said in a short message ("JOIN K7Q2XD", "join this: ABCDEF"), not in a question.
+  // A plan code is said in a short message ("JOIN K7Q2XD", "join: ABCDEF"), not in a question.
   const join = words <= 6 ? JOIN.exec(raw) : null;
-  if (join && !/^(safaricom|airtel|twitter|telegram|whatsapp)$/i.test(join[1]!)) return { kind: 'join', code: planCode(join[1]!) };
+  if (join && looksLikeCode(join[1]!)) return { kind: 'join', code: planCode(join[1]!) };
   if (link) return { kind: 'join', code: planCode(link[1]!) };
   if (HELP.has(bare) || HELP.has(t)) return { kind: 'help' };
   const aboutThePlan = words <= SHORT_PLAN_WORDS && !OFF_PLAN.test(t);

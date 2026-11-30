@@ -59,7 +59,7 @@ row, so the app must show and approve exactly those), `counter_decision`, `forge
 
 ```bash
 cd apps/api
-pnpm exec vitest run --config src/modules/whatsapp/vitest.config.ts   # builds tonightly_b22 first (about 15 s), 34 tests
+pnpm exec vitest run --config src/modules/whatsapp/vitest.config.ts   # builds tonightly_b22 first (about 15 s), 43 tests
 TEST_DB_REUSE=1 pnpm exec vitest run --config src/modules/whatsapp/vitest.config.ts   # reuse it
 pnpm exec supabase test db --db-url postgresql://postgres:postgres@127.0.0.1:54422/tonightly_b22   # pgTAP incl. b22_whatsapp_test.sql
 pnpm exec tsx src/modules/whatsapp/server-main.ts      # API + these routes on API_PORT (5180-5189 locally)
@@ -74,8 +74,8 @@ database is never used by these tests.
 | `test/plan-flow.test.ts` | A whole Plan: friends join and vote on WhatsApp, B09 locks it, It's on, the venue claims and opts in from its WhatsApp, a booking only after the organiser's tap with matching details (refused without, with other details, or a second time), a worker restart mid-booking, the venue's Yes, delivery status, STOP (and the account's consents), a poster into `event_submissions`, `budget_days`. |
 | `test/webhook.test.ts` | Verify token, signature on the raw body, 429 after bad signatures, each event once (also after a restart), old events ignored, sealed inbox, scope class logged without text. |
 | `test/routes.test.ts` | Claims, the venue opt-in, STOP only undone by the venue, staff pause and record, WhatsApp on and off, templates refused until approved, every route refuses anonymous callers. |
-| `test/runtime.test.ts` | One lease holder; a stale holder cannot write or send; a job taken while another worker holds the gateway goes back without losing a try; exact round trip of the state; a failed unit leaves nothing; a crashed send key blocks for good; the sweep. |
-| `test/review-fixes.test.ts` | Round 1 fixes: a venue's STOP is not undone by an ops pause; START keeps a pause; a claim on an already-claimed venue waits for staff and verifying it removes the old owner; keycode guesses limited; account deletion clears the gateway; a retried booking request is sent once and still confirms. |
+| `test/runtime.test.ts` | A load that fails half-way is never used or saved; renew keeps the epoch; a take-over waits for a save in progress; one lease holder; a stale holder cannot write or send; a job taken while another worker holds the gateway goes back without losing a try; exact round trip of the state; a failed unit leaves nothing; a crashed send key blocks for good; the sweep. |
+| `test/review-fixes.test.ts` | Round 2 fixes: a venue that changes hands stops getting requests until the new owner switches them on, and the old number proves nothing; a claim code twice changes rows once; B08's 12-month sweep keeps active people and opted-in venues; a late forget does not wipe someone who wrote again; a profile name with a link is not used; captions stored without numbers. Round 1 fixes: a venue's STOP is not undone by an ops pause; START keeps a pause; a claim on an already-claimed venue waits for staff and verifying it removes the old owner; keycode guesses limited; account deletion clears the gateway; a retried booking request is sent once and still confirms. |
 
 ## Decisions made here (for review)
 
@@ -107,4 +107,10 @@ database is never used by these tests.
     are never cut, also at the hard stop (plan/03 section 7).
 11. **Account deletion:** B08's deletion and retention remove `whatsapp_contacts` rows; triggers in
     `b22_01` queue a `forget` for the worker so its memory never writes a number back.
+12. **The table owns the ops pause and a venue-page opt-out.** The gateway never writes `paused`, and never
+    clears an opt-out made on the page after its own record. A venue's START undoes only its own STOP.
+13. **A venue that changes hands** stops getting booking requests until the new owner switches them on;
+    only proof from the current claim counts.
+14. **Contacts' `last_inbound_at` is the last time the number wrote** (never cleared), so B08's 12-month
+    rule removes only people silent for 12 months; an opted-in venue's number is kept.
 

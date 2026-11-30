@@ -22,6 +22,7 @@ import type {
   Vote,
   VoteResult,
 } from "./lib";
+import { checkParam } from "./lib";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -72,7 +73,10 @@ export class DbHuddleClient implements HuddleClient {
         if (!u || u.deletedAt || u.status === "suspended") return null;
         kind = u.kind;
       } else {
-        const firstName = create.firstName?.trim().slice(0, 40) || null;
+        // The WhatsApp profile name becomes the guest's first name, only if it is a plain name
+        // (no links, numbers or text that would reach the other members).
+        const raw = create.firstName?.trim().slice(0, 30) ?? "";
+        const firstName = raw && checkParam("name", raw) === null ? raw : null;
         userId = await createAccount(tx, { kind: "guest", firstName });
         await tx`select private.set_user_phone(${userId}, ${e164})`;
       }
@@ -477,6 +481,7 @@ export class DbClaimClient implements ClaimClient {
       if (c.usedAt) {
         if (c.expectedHash !== input.phoneHash) return { ok: false, reason: "unknown_code" };
         if (c.purpose === "claim" && c.status !== "verified") return { ok: false, reason: "needs_review", venueName: c.venueName };
+        if (c.purpose === "optin" && c.status !== "verified") return { ok: false, reason: "unknown_code" };
         return { ok: true, purpose: c.purpose, claimId: c.claimId, placeId: c.placeId, venueName: c.venueName, bookingOptIn: c.purpose === "optin" || c.bookingOptin, termsVersion: c.termsVersion };
       }
       if (c.expectedHash !== input.phoneHash) {
@@ -515,6 +520,16 @@ export async function verifyClaim(tx: Tx, claimId: string, placeId: string, user
     returning user_id`;
   for (const e of ended) {
     if (e.userId && e.userId !== userId) await tx`delete from public.venue_staff where place_id = ${placeId} and user_id = ${e.userId}`;
+  }
+  if (ended.length) {
+    // The venue changed hands: booking requests (guest names, party sizes) stop going to the number
+    // the former owner set up, until the new owner switches them on. The worker follows the row.
+    const off = await tx`update public.venue_messaging_optins set opted_out_at = now(), updated_at = now()
+                          where place_id = ${placeId} and opted_out_at is null returning id`;
+    if (off.length) {
+      await tx`insert into public.jobs (kind, payload, priority, max_attempts)
+               values ('whatsapp.command', ${tx.json({ name: "venue_optin", placeId })}, 4, 6)`;
+    }
   }
   await tx`update public.venue_claims set status = 'verified', verified_at = now(), updated_at = now() where id = ${claimId}`;
   await tx`update public.places set claimed_by = ${userId}, updated_at = now() where id = ${placeId}`;

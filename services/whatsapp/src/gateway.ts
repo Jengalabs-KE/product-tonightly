@@ -20,7 +20,7 @@ import { StatusTracker } from './send/status.js';
 import { FetchTransport, type GraphTransport } from './send/transport.js';
 import { type Line, ServiceWindows } from './send/windows.js';
 import { classify } from './flows/scope-guard.js';
-import { copy } from './templates/copy.js';
+import { copy, NOTICE_VERSIONS } from './templates/copy.js';
 import type { TemplateName } from './templates/catalogue.js';
 import { cloneSnapshot, emptySnapshot, type Snapshot } from './store/snapshot.js';
 import { DAY } from './util/clock.js';
@@ -229,13 +229,34 @@ export class Gateway {
       await handleVenueMessage(c, ev, venue);
     } else {
       await handleUserMessage(c, ev, who);
+      // A venue's number that sends STOP to the people number has said stop to us: its booking
+      // requests stop too, its open requests close and Tilly is told.
+      if (venue && intent.kind === 'stop') await venueOptOut(c, venue, 'whatsapp_stop');
     }
     return true;
   }
 
   private async venueLineOnly(ev: Extract<InboundEvent, { kind: 'message' }>, who: PhoneHash): Promise<void> {
-    if (this.ctx.optOut.has(who)) return;
-    await this.ctx.sender.send(who, { type: 'text', body: copy.venueLineOnly(`https://wa.me/${this.cfg.displayNumber}`) }, { purpose: 'venue_line_only', replyTo: ev.messageId, idempotencyKey: `reply:${ev.messageId}:venue_line_only`, line: 'venue' });
+    const c = this.ctx;
+    const now = c.clock.now();
+    const intent = classify(ev.content);
+    const reply = (body: string, allowOptedOut = false) =>
+      c.sender.send(who, { type: 'text', body }, { purpose: 'venue_line_only', replyTo: ev.messageId, idempotencyKey: `reply:${ev.messageId}:venue_line_only`, line: 'venue', allowOptedOut });
+    // STOP and START work on either number (an opt-out is per number, for both lines).
+    if (intent.kind === 'stop') {
+      c.optOut.add(who, now);
+      c.consent.withdrawAll(who, 'whatsapp_reply', NOTICE_VERSIONS.stop, now);
+      await reply(copy.stopped, true);
+      return;
+    }
+    if (intent.kind === 'start') {
+      c.optOut.remove(who);
+      c.consent.record({ subject: who, kind: 'wa_plan_updates', granted: true, source: 'whatsapp_reply', noticeVersion: NOTICE_VERSIONS.join, at: now });
+      await reply(copy.started);
+      return;
+    }
+    if (c.optOut.has(who)) return;
+    await reply(copy.venueLineOnly(`https://wa.me/${this.cfg.displayNumber}`));
   }
 
   /** "CLAIM <code>" from a venue's own WhatsApp (see clients/claims.ts). */

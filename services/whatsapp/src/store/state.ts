@@ -122,6 +122,9 @@ export class VenueDirectory {
   private readonly byHash = new Map<PhoneHash, string>();
 
   upsert(v: VenueRecord): void {
+    // A venue that changed its booking number: the old number no longer speaks for it.
+    const old = this.byId.get(v.venueId);
+    if (old && old.phoneHash !== v.phoneHash && this.byHash.get(old.phoneHash) === v.venueId) this.byHash.delete(old.phoneHash);
     this.byId.set(v.venueId, v);
     this.byHash.set(v.phoneHash, v.venueId);
   }

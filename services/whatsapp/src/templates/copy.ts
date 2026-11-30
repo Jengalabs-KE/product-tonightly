@@ -57,7 +57,7 @@ export const copy = {
     'This is the Tonightly plans number. Here you can join and vote on plans, get reminders and booking updates, ' +
     `and forward event posters. To find places or ask Tilly anything else, open the app: ${appLink}`,
   offTopic: (appLink: string) =>
-    `I can only help with your Tonightly plans here: votes, bookings, reminders and posters. For anything else, open the app: ${appLink}`,
+    `I can only help with your Tonightly plans here: votes, bookings, reminders and posters. For anything else, open the app: ${appLink} Reply STOP to stop messages.`,
   findInApp: (appLink: string) => `Tilly can find that for you in the app: ${appLink}`,
   unsupported: 'I can read text, button taps and photos of posters here. For anything else, open the Tonightly app.',
 
@@ -79,6 +79,7 @@ export const copy = {
     `${AI}: the guest is happy with ${time} on ${day}. Please confirm the table for ${size} for ${guest}.`,
   venueClosed: `${AI}: this booking request has closed. Thank you.`,
   venueStopped: `${AI}: done. Tonightly won't send you booking requests any more. Reply START to turn them back on.`,
+  venueOffOnPage: `${AI}: booking requests are switched off on your Tonightly venue page. Turn them on there to get them again.`,
   venueStarted: `${AI}: thank you. Booking requests are on again. Reply STOP any time to stop them.`,
   venueNoBooking: `${AI}: thanks. There's no open booking request from us right now.`,
   /** Someone who is not a known venue wrote to the venue number. */

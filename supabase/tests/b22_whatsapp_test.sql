@@ -109,5 +109,13 @@ select is((select count(*)::int from public.jobs where kind = 'whatsapp.command'
            and payload ->> 'userId' = pg_temp.uid('carol')::text), 1, 'a deleted account with WhatsApp updates on queues a forget');
 select ok(not exists (select 1 from public.whatsapp_member_links where member_ref = pg_temp.uid('carol')::text), '...and its link goes');
 
+update public.venue_messaging_optins set phone_hash = 'ph_00000000000000000000000000000e04', opted_out_at = null where place_id = pg_temp.id('P1');
+insert into public.whatsapp_contacts (phone_hash, created_at, last_inbound_at) values ('ph_00000000000000000000000000000e04', now() - interval '13 months', now() - interval '13 months');
+delete from public.whatsapp_contacts where phone_hash = 'ph_00000000000000000000000000000e04';
+select is((select count(*)::int from public.whatsapp_contacts where phone_hash = 'ph_00000000000000000000000000000e04'), 1,
+          'an opted-in venue''s number is not removed by a sweep outside the gateway');
+select ok((select payload ? 'at' from public.jobs where payload ->> 'phoneHash' = 'ph_00000000000000000000000000000e01'),
+          'a forget says when the row went, so a person who wrote again since is kept');
+
 select * from finish();
 rollback;

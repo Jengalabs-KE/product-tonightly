@@ -28,14 +28,15 @@
 - **Template pack for Meta:** `services/whatsapp/meta/TEMPLATES.md` and `templates.json` (12: 11 utility,
   1 marketing; wording, samples, category and why). Drafts are synced into `message_templates`;
   the founder marks each approved in the staff tools after Meta approves it.
-- **Scope suite** (plan/03 section 6): 115 messages in English, Swahili and Sheng; all routed as
-  expected, no off-topic message reaches a flow that acts, no STOP missed. No model is called on WhatsApp.
+- **Scope suite** (plan/03 section 6): 158 messages in English, Swahili and Sheng; all routed as
+  expected (pass mark 98%), no off-topic message in it reaches a flow that acts, every STOP in it is
+  caught. No model is called on WhatsApp; unclear messages get the app pointer, which says how to STOP.
 - **Go-live checklist for Nilay:** `services/whatsapp/GO-LIVE.md` (business verification, test number
   set-up notes, the live test run, the two numbers, template approval, the written use-case
   confirmation with a draft request and a checklist, costs).
-- **Tests:** gateway 344; API module 34 on its own database `tonightly_b22` (a whole Plan through the
-  API, webhook security, routes, lease and persistence, the round-1 fixes); pgTAP 2,014 on a fresh
-  build (B08, B09, B32 and the new `b22_whatsapp_test.sql`; pgTAP expects an empty database, so run
+- **Tests:** gateway 348; API module 43 on its own database `tonightly_b22` (a whole Plan through the
+  API, webhook security, routes, lease and persistence, the review fixes; they pass on a fresh build
+  and on a re-run); pgTAP 2,016 on a fresh build (B08, B09, B32 and the new `b22_whatsapp_test.sql`; pgTAP expects an empty database, so run
   it before the module tests or on a rebuilt one). Lint and types clean for both folders. The shared `postgres` database
   was not touched; no server was started.
 
@@ -69,9 +70,35 @@
   by booking and type); the daily cap comes from an environment variable, not `app_config`; the
   status and cost rows of messages sent in a unit whose save failed are lost (spend under-counted).
 
+### Review round 2 (three fresh Opus reviewers, same three concerns)
+
+1 blocker and 12 majors, all fixed, with tests (gateway, module or pgTAP):
+
+- Blocker: the round-1 STOP rule read a venue's everyday "acha niangalie" (let me check) or "we stop
+  serving at 10" as STOP, which closed its bookings. Now a message is a STOP when it starts or ends
+  with stop (not a place or a time), and "acha" only alone or with a messaging word.
+- Majors: people unsubscribed by plan chat ("meet at the matatu stop"); STOPs still missed ("opt-out",
+  "don't message", "I don't want these messages", "sitaki messages zenu", "STOP!!! who gave you my
+  number..."); real plan replies refused ("can't make it to dinner", "siwezi kuja", "running 10 mins
+  late"); an old venue number kept answering for a venue that moved; a former owner's booking number
+  stayed on after the venue changed hands, and START undid a venue-page "off"; STOP on the venue
+  number from a non-venue was ignored; B08's 12-month sweep could delete active people and opted-in
+  venues (last-seen time was cleared after a day); shutdown did not wait for work in flight; untested
+  round-1 fixes (half-load, renew, fence lock) now tested; GO-LIVE step 2 had the webhook before the
+  API and missed two settings; B20's document upload needs a Storage policy (request 13).
+- Minors fixed: the off-topic reply says how to STOP; JOIN takes only things that look like codes
+  ("join dinner" no longer spends a guess) and "join: ABCDEF"; hand-back keeps the job's place; the
+  table owns the ops pause and page opt-outs; renew never wipes a newer epoch; a late forget does not
+  wipe a person who wrote again; approval reuse is recorded per job and re-checks the organiser, ages
+  on the database clock, no false refusal log; a send claimed but never confirmed goes to a person
+  instead of failing; budget alerts swept; captions redacted before they wait; a profile name with a
+  link is not used; tests no longer depend on earlier runs; the B06 set-up steps replaced by a link.
+- Minor left open: each unit exports and diffs the whole state (fine at MVP size; mark changed stores
+  later); staff can still verify a code claim with no review flag (the claims list shows all pending).
+
 ### Running
 
-- Review round 2.
+- Review round 3 (the last allowed for B22).
 
 ### Founder questions (new)
 
@@ -91,10 +118,11 @@
 6. **B29:** read `whatsapp_agent_events` (stream `booking`) to move `bookings`; queue `booking_request` with the approval ID (details: placeId, requestedSlot, windowStart, windowEnd, partySize, tableName, notes); write `agent_actions` for venue sends.
 7. **B24:** queue `its_on`, `vote_reminders`, `plan_reminder` with `enqueueWhatsapp`; the job result says per person who WhatsApp did not reach, for the push fallback.
 8. **B28:** read `whatsapp_agent_events` stream `member` (running late, can't make it, back in).
-9. **B37 or B09 (account deletion):** queue the `forget` command when an account is deleted; the gateway holds the number in memory between writes.
+9. **B37 (account deletion):** nothing needed now: triggers in `b22_01` queue the WhatsApp worker's forget when B08 deletes an account or a contact.
 10. **Storage set-up (B09 open item 6):** buckets `posters` (WhatsApp posters, 30 days) and `venue-claims` (claim documents).
 11. **B20:** the claim and opt-in routes are in `contract.ts`; show the `wa.me` link from `whatsappCode.link`.
 12. **B21:** staff pages for `/staff/venue-claims` and `/staff/whatsapp/*`.
+13. **Storage set-up (B09) for B20:** an insert policy on bucket `venue-claims` that lets a signed-in user upload only under `<their user id>/` (claim documents); `POST /venue-claims` accepts only such paths.
 
 ### Founder said
 

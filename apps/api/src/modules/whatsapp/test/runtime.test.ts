@@ -72,6 +72,58 @@ describe("one worker holds the gateway", () => {
   });
 });
 
+describe("load, renew and fence", () => {
+  it("a load that fails half-way is never used or saved: the opt-outs survive and the next unit loads cleanly", async () => {
+    await e.restart();
+    const who = waNumber();
+    await e.say(who, "STOP");
+    const hash = e.rt.gateway!.ctx.hasher.hash(who);
+    await e.admin.sql`insert into public.whatsapp_state (kind, key, value) values ('pendingPoster', 'ph_broken', '{"not":"a list"}')`;
+    await e.restart();
+    await expect(e.rt.run(async () => 1)).rejects.toThrow();
+    expect(e.rt.gateway).toBeNull();
+    await expect(e.rt.run(async () => 1)).rejects.toThrow();
+    const [o] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.whatsapp_optouts where phone_hash = ${hash}`;
+    expect(o!.n).toBe(1);
+    await e.admin.sql`delete from public.whatsapp_state where kind = 'pendingPoster' and key = 'ph_broken'`;
+    expect(await e.rt.run(async (gw) => gw.ctx.optOut.has(hash))).toBe(true);
+  });
+
+  it("renew extends the lease at the same epoch only", async () => {
+    await e.restart();
+    await e.rt.run(async () => 0);
+    const [before] = await e.admin.sql<{ until: Date; epoch: number }[]>`select lease_until as until, epoch from public.whatsapp_lease`;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(await e.rt.renew()).toBe(true);
+    const [after] = await e.admin.sql<{ until: Date; epoch: number }[]>`select lease_until as until, epoch from public.whatsapp_lease`;
+    expect(after!.epoch).toBe(before!.epoch);
+    expect(new Date(after!.until).getTime()).toBeGreaterThan(new Date(before!.until).getTime());
+    await e.admin.sql`update public.whatsapp_lease set holder = 'wa-other', epoch = epoch + 1`;
+    expect(await e.rt.renew()).toBe(false);
+    await e.admin.sql`delete from public.whatsapp_lease`;
+  });
+
+  it("a worker taking over waits for a save still in progress", async () => {
+    await e.restart();
+    await e.rt.run(async () => 0);
+    await e.admin.sql`update public.whatsapp_lease set lease_until = now() + interval '200 milliseconds'`;
+    const other = new WhatsappRuntime(e.deps, e.wa, { transport: e.graph, holder: "wa-taker", clock: e.clock });
+    let taken = false;
+    await e.admin.sql.begin(async (tx) => {
+      // The share lock a save's fence takes.
+      await tx`select 1 from public.whatsapp_lease where name = 'gateway' for share`;
+      await new Promise((r) => setTimeout(r, 300)); // the lease has lapsed meanwhile
+      const p = other.hold().then((v) => (taken = v));
+      await new Promise((r) => setTimeout(r, 300));
+      expect(taken).toBe(false); // still waiting for this "save" to commit
+      void p;
+    });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(taken).toBe(true);
+    await other.stop();
+  });
+});
+
 describe("the database holds the gateway's state", () => {
   it("what a worker saved loads back exactly (no change on the first diff)", async () => {
     await e.restart();
@@ -127,10 +179,13 @@ describe("the database holds the gateway's state", () => {
   });
 
   it("the hourly sweep clears handled inbox bodies and old keys, and reports stale claims", async () => {
-    await e.admin.sql`update public.whatsapp_send_keys set claimed_at = now() - interval '1 hour' where key = ${CRASHED}`;
-    await e.admin.sql`update public.whatsapp_send_keys set sent_at = now() - interval '8 days' where key = ${FRESH}`;
+    await e.admin.sql`insert into public.whatsapp_send_keys (key, state, holder) values (${`${CRASHED}:sweep`}, 'claimed', 'wa-dead')`;
+    await e.admin.sql`insert into public.whatsapp_send_keys (key, state, holder, sent_at) values (${`${FRESH}:sweep`}, 'sent', 'wa-x', now() - interval '8 days')`;
+    await e.admin.sql`update public.whatsapp_send_keys set claimed_at = now() - interval '1 hour' where key = ${`${CRASHED}:sweep`}`;
     const [r] = await e.admin.sql<{ report: { sendKeys: number; staleClaims: number } }[]>`select private.wa_retention_sweep() as report`;
     expect(r!.report.sendKeys).toBeGreaterThanOrEqual(1);
+    const [gone] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.whatsapp_send_keys where key = ${`${FRESH}:sweep`}`;
+    expect(gone!.n).toBe(0);
     expect(r!.report.staleClaims).toBeGreaterThanOrEqual(1);
     const [left] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.whatsapp_inbound where sealed is not null and handled_at is not null`;
     expect(left!.n).toBe(0);

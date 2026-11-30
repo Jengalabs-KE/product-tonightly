@@ -37,7 +37,8 @@ export async function handlePoster(ctx: FlowContext, who: PhoneHash, intent: Pos
     mediaId: intent.mediaId,
     mimeType: intent.mimeType,
     ...(intent.sha256 ? { sha256: intent.sha256 } : {}),
-    ...(intent.caption ? { caption: intent.caption } : {}),
+    // Phone numbers come out before the caption is kept, even for the 24 hours it waits for a yes.
+    ...(intent.caption ? { caption: redact(intent.caption).slice(0, 1000) } : {}),
     forwarded,
     receivedAt: now,
   };

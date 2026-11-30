@@ -1,0 +1,292 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { router } from "@/src/shell/__tests__/setup";
+import { localBookings } from "../data/booking";
+import { isoAt, dayOf, addDays } from "../logic/time";
+import { PlanBookingScreen } from "../screens/Booking";
+import { PlanMembersScreen } from "../screens/Members";
+import { NewPlanScreen } from "../screens/NewPlan";
+import { PlanPitchScreen } from "../screens/Pitch";
+import { PlanScreen } from "../screens/PlanHome";
+import { PlansScreen } from "../screens/Plans";
+import { PlanResultScreen } from "../screens/Result";
+import { PlanVoteScreen } from "../screens/Vote";
+import { CREW_ID, ME, OTIENO, PLACES, WANJIRU } from "./fakePlanApi";
+import { planHarness } from "./harness";
+
+const env = vi.hoisted(() => ({ params: {} as Record<string, string>, net: { isConnected: true, isInternetReachable: true } }));
+vi.mock("expo-router", async () => {
+  const React = await import("react");
+  const { router: r } = await import("@/src/shell/__tests__/setup");
+  return {
+    router: r,
+    useRouter: () => r,
+    useLocalSearchParams: () => env.params,
+    useFocusEffect: (fn: () => void) => React.useEffect(fn, [fn]),
+    usePathname: () => "/",
+    Stack: Object.assign(() => null, { Screen: () => null }),
+  };
+});
+vi.mock("expo-network", () => ({ useNetworkState: () => env.net }));
+vi.mock("expo-crypto", () => ({ randomUUID: () => "11111111-2222-4333-8444-555555555555", CryptoDigestAlgorithm: { SHA256: "SHA-256" }, digestStringAsync: async (_a: string, t: string) => `sha(${t})` }));
+vi.mock("expo-contacts", () => ({ requestPermissionsAsync: vi.fn(async () => ({ granted: true })), getContactsAsync: vi.fn(async () => ({ data: [{ name: "Not sent", phoneNumbers: [{ number: "0712 345 678" }, { number: "+254700000001" }] }] })), Fields: { PhoneNumbers: "phoneNumbers" } }));
+vi.mock("expo-location", () => ({ getForegroundPermissionsAsync: vi.fn(async () => ({ granted: false })), getCurrentPositionAsync: vi.fn(), Accuracy: { Balanced: 3 } }));
+vi.mock("expo-notifications", () => ({ requestPermissionsAsync: vi.fn(async () => ({ granted: true })), getExpoPushTokenAsync: vi.fn(async () => { throw new Error("no project id"); }) }));
+
+const id = (t: string) => screen.getByTestId(t);
+const find = (t: string) => screen.findByTestId(t);
+
+/** A Plan for tonight-ish: Friday a week ahead, 7:30 to 10pm, with the crew of three. */
+async function seedPlan(h: Awaited<ReturnType<typeof planHarness>>) {
+  const day = addDays(dayOf(new Date()), 7);
+  const r = await h.client.call("createPlan", { body: { occasion: "dinner", crewId: CREW_ID, planDate: day, proposedWindow: { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) }, memberIds: [WANJIRU, OTIENO] } });
+  h.api.as(WANJIRU).join(r.plan.id);
+  h.api.as(OTIENO).join(r.plan.id);
+  return r.plan.id;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  env.params = {};
+  env.net = { isConnected: true, isInternetReachable: true };
+});
+afterEach(() => cleanup());
+
+describe("F-4: group plan with three members", () => {
+  it("starts a plan with the crew and opens the invite with the C-NOT ask", async () => {
+    const h = await planHarness();
+    env.params = { crewId: CREW_ID };
+    render(h.wrap(<NewPlanScreen now={new Date("2027-02-05T06:00:00Z")} />));
+    await waitFor(() => expect(id("pick-crew").textContent).toContain("Friday crew"));
+    expect(id("pitch-limit").textContent).toBe("3");
+    fireEvent.click(id("occasion-drinks"));
+    expect(id("window-text").textContent).toBe("6:30 – 9pm");
+    fireEvent.click(id("new-plan-next"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    const body = h.api.writes("/plans")[0]!.body as Record<string, unknown>;
+    expect(body).toMatchObject({ occasion: "drinks", crewId: CREW_ID, planDate: "2027-02-05", proposedWindow: { start: "2027-02-05T18:30:00+03:00", end: "2027-02-05T21:00:00+03:00" }, settings: { tillyPicks: true } });
+    expect(body.memberIds).toEqual([WANJIRU, OTIENO]);
+    const planId = [...h.api.plans.keys()][0]!;
+    expect(router.replace).toHaveBeenCalledWith(`/plan/${planId}/members?new=1`);
+
+    // Invite: WhatsApp words, keycode, and the notifications ask (ours first, then the phone's).
+    env.params = { planId, new: "1" };
+    render(h.wrap(<PlanMembersScreen />));
+    expect((await find("invite-text")).textContent).toContain("Amani started a plan: Drinks");
+    expect(id("keycode").textContent).toContain("K P T R W Z");
+    fireEvent.click(await find("consent-notifications-yes"));
+    await waitFor(() => expect(h.api.consents.get("notifications")).toMatchObject({ granted: true, wordingVersion: "c-not-1", surface: expect.stringMatching(/^(ios|android|web)\.plan_create$/) }));
+    expect(await screen.findByText(/hasn't allowed notifications yet/)).toBeTruthy();
+  });
+
+  it("answers the time, pitches with a private warning, votes, sees totals only from 3 voters, then It's on", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    env.params = { planId };
+    render(h.wrap(<PlanScreen />));
+    fireEvent.click(await find("time-works"));
+    await waitFor(() => expect(h.api.writes(`/plans/${planId}/availability`)[0]!.body).toEqual({ answer: "works" }));
+    expect(id("cant-make-it")).toBeTruthy();
+    cleanup();
+
+    // Pitch: search, pitch, and the warning only the pitcher sees.
+    render(h.wrap(<PlanPitchScreen />));
+    fireEvent.change(await find("pitch-search"), { target: { value: PLACES[1]!.name.slice(0, 5) } });
+    fireEvent.click(await screen.findByRole("button", { name: `Pitch ${PLACES[1]!.name}` }));
+    expect((await find("pitch-warning")).textContent).toContain("Only you see this");
+    cleanup();
+
+    // The others pitch too; Tilly adds a pick.
+    const plan = h.api.plans.get(planId)!;
+    const p2 = h.api.as(WANJIRU).pitch(planId, PLACES[2]!.id);
+    h.api.tillyPick(planId, PLACES[3]!.id, "Fits everyone's budget, 20 min max for all");
+    const mine = plan.pitches[0]!.id;
+
+    // Huddle: 1 voter so far: no totals, the small-Plan notice instead.
+    render(h.wrap(<PlanVoteScreen />));
+    await find(`vote-card-${mine}`);
+    fireEvent.click(screen.getAllByRole("radio", { name: "In" })[0]!);
+    await waitFor(() => expect(h.api.writes(`/plans/${planId}/pitches/${mine}/vote`)[0]!.body).toEqual({ value: "in", via: "list" }));
+    expect(await find("small-plan-notice")).toBeTruthy();
+    expect(screen.queryByTestId("tally")).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Love" })).toBeNull();
+    cleanup();
+
+    // Two more vote: totals appear (3 voters).
+    h.api.as(WANJIRU).vote(planId, mine, "in");
+    h.api.as(OTIENO).vote(planId, p2, "pass");
+    render(h.wrap(<PlanVoteScreen />));
+    await waitFor(() => expect(screen.getAllByTestId("tally")[0]!.textContent).toBe("2 In · 0 Maybe · 0 Pass"));
+    expect(screen.queryByTestId("small-plan-notice")).toBeNull();
+    cleanup();
+    env.params = { planId, mode: "swipe" };
+    render(h.wrap(<PlanVoteScreen />));
+    await find("swipe");
+    fireEvent.click(screen.getByRole("button", { name: /^In for / }));
+    await waitFor(() => expect(h.api.writes(`/plans/${planId}/pitches/${p2}/vote`).some((c) => (c.body as { via: string }).via === "swipe")).toBe(true));
+    cleanup();
+
+    // The organiser locks; the deciding moment, then It's on.
+    env.params = { planId };
+    render(h.wrap(<PlanVoteScreen />));
+    fireEvent.click(await find("lock-now"));
+    fireEvent.click(await find("lock-confirm"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/plan/${planId}/result?deciding=1`));
+    cleanup();
+    env.params = { planId, deciding: "1" };
+    render(h.wrap(<PlanResultScreen />));
+    expect(await find("deciding")).toBeTruthy();
+    expect((await screen.findByTestId("winner", {}, { timeout: 3000 })).textContent).toBe(PLACES[1]!.name);
+    expect(id("headline").textContent).toBe("It's on.");
+    expect(id("reasons").textContent).toContain("Most liked, nobody said no");
+    expect(id("book-tilly")).toBeTruthy();
+    expect(id("cant-make-it")).toBeTruthy();
+  });
+
+  it("joins with a code from the Plan tab", async () => {
+    const h = await planHarness();
+    await seedPlan(h);
+    render(h.wrap(<PlansScreen />));
+    fireEvent.click(await find("join-code"));
+    fireEvent.change(id("join-code-input"), { target: { value: "kptrwz" } });
+    fireEvent.click(id("join-code-go"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(expect.stringMatching(/^\/plan\/.+\?joined=1$/)));
+  });
+});
+
+describe("F-5: booking by the organiser", () => {
+  async function lockedPlan() {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    const a = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    const b = h.api.as(OTIENO).pitch(planId, PLACES[2]!.id);
+    h.api.as(WANJIRU).vote(planId, a, "in");
+    h.api.as(OTIENO).vote(planId, a, "in");
+    h.api.as(OTIENO).vote(planId, b, "maybe");
+    h.api.lock(planId);
+    env.params = { planId };
+    return { h, planId, a, b };
+  }
+
+  it("shows every detail, sends on one tap, tracks, and confirms", async () => {
+    const { h, planId } = await lockedPlan();
+    render(h.wrap(<PlanBookingScreen />));
+    const text = await find("request-text");
+    expect(text.textContent).toContain(`table for 3`);
+    expect(text.textContent).toContain("Plansy's booking assistant (AI)");
+    expect(screen.getByText("Test mode: nothing is sent")).toBeTruthy();
+    fireEvent.click(id("send-request"));
+    await find("preview-links");
+    expect(h.bookings.approvals[0]!.details).toMatchObject({ venue: PLACES[0]!.name, partySize: 3, name: "Amani", time: 20 * 60 });
+    await act(async () => h.bookings.preview(planId, "confirmed"));
+    expect((await find("booked")).textContent).toBe("You're booked.");
+    expect(screen.getByText(/^PLS-/)).toBeTruthy();
+  });
+
+  it("full: re-plan with the runner-up or a 10-minute quick re-vote", async () => {
+    const { h, planId, b } = await lockedPlan();
+    render(h.wrap(<PlanBookingScreen />));
+    fireEvent.click(await find("send-request"));
+    await find("preview-links");
+    await act(async () => h.bookings.preview(planId, "declined"));
+    expect((await find("replan")).textContent).toContain("You haven't been charged");
+    fireEvent.click(id("quick-revote"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/plan/${planId}/vote`));
+    const reopen = h.api.writes(`/plans/${planId}/reopen`)[0]!.body as { deadline: string };
+    expect(Date.parse(reopen.deadline) - Date.now()).toBeGreaterThan(9 * 60_000);
+    expect(h.api.plans.get(planId)!.result).toBeNull();
+    expect(b).toBeTruthy();
+  });
+
+  it("a venue that hasn't joined: message them yourself, then say how it went", async () => {
+    const port = localBookings({ optedIn: () => false });
+    const h3 = await planHarness({ bookings: port });
+    const planId = await seedPlan(h3);
+    const a = h3.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    h3.api.as(WANJIRU).vote(planId, a, "in");
+    h3.api.lock(planId);
+    env.params = { planId };
+    render(h3.wrap(<PlanBookingScreen />));
+    expect((await find("request-text")).textContent).toMatch(/^Hi, I'd like to book a table for 3/);
+    fireEvent.click(id("message-venue"));
+    fireEvent.click(await find("they-said-yes"));
+    expect((await find("booked")).textContent).toBe("You're booked.");
+  });
+});
+
+describe("privacy: no private answer on a shared screen", () => {
+  it("budgets, not-tonight items and other people's votes never show on Plan home, Huddle, It's on or Who's coming", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    await h.client.call("putNeeds", { params: { planId }, body: { budgetCapMinor: 250_000, currency: "KES", notTonight: ["No clubs"] } });
+    h.api.as(WANJIRU).needs(planId, 120_000, ["No alcohol tonight"]);
+    const p = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    h.api.as(WANJIRU).vote(planId, p, "pass");
+    env.params = { planId };
+    const secret = /2,500|1,200|No clubs|No alcohol tonight|Pass on|voted Pass|Wanjiru.*Pass/;
+    for (const S of [PlanScreen, PlanVoteScreen, PlanMembersScreen]) {
+      render(h.wrap(<S />));
+      await find("cant-make-it");
+      expect(document.body.textContent).not.toMatch(secret);
+      cleanup();
+    }
+    h.api.lock(planId);
+    render(h.wrap(<PlanResultScreen />));
+    await find("winner");
+    expect(document.body.textContent).not.toMatch(/2,500|1,200|No clubs|No alcohol tonight|Wanjiru/);
+    // Shared screens never read anyone's needs, and never ask who voted what.
+    expect(h.api.reads(`/plans/${planId}/needs`)).toHaveLength(0);
+    expect(h.api.reads(`/plans/${planId}/votes`)).toHaveLength(0);
+  });
+});
+
+describe("offline and back", () => {
+  it("a vote cast offline waits, says so, and sends when the phone is back online", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    const p = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    env.params = { planId };
+    const view = render(h.wrap(<PlanVoteScreen />));
+    await find(`vote-card-${p}`);
+    h.api.setOffline(true);
+    env.net = { isConnected: false, isInternetReachable: false };
+    view.rerender(h.wrap(<PlanVoteScreen />));
+    fireEvent.click(screen.getAllByRole("radio", { name: "Maybe" })[0]!);
+    expect((await find("queued-notice")).textContent).toContain("Your vote is saved and will send when you're back online.");
+    expect(screen.getAllByRole("radio", { name: "Maybe" })[0]!.getAttribute("aria-checked")).toBe("true");
+    expect(h.api.writes(`/plans/${planId}/pitches/${p}/vote`)).toHaveLength(0);
+    h.api.setOffline(false);
+    env.net = { isConnected: true, isInternetReachable: true };
+    view.rerender(h.wrap(<PlanVoteScreen />));
+    await waitFor(() => expect(h.api.writes(`/plans/${planId}/pitches/${p}/vote`)[0]!.body).toEqual({ value: "maybe", via: "list" }));
+    await waitFor(() => expect(screen.queryByTestId("queued-notice")).toBeNull());
+    expect(h.api.plans.get(planId)!.votes.get(ME)!.get(p)).toBe("maybe");
+  });
+});
+
+describe("can't make it, on every Plan screen", () => {
+  it("is on Plan home, Pitch, Huddle, Who's coming, It's on and Booking, and asks once", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    const p = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    h.api.as(WANJIRU).vote(planId, p, "in");
+    env.params = { planId };
+    for (const S of [PlanScreen, PlanPitchScreen, PlanVoteScreen, PlanMembersScreen]) {
+      render(h.wrap(<S />));
+      expect(await find("cant-make-it")).toBeTruthy();
+      cleanup();
+    }
+    render(h.wrap(<PlanScreen />));
+    fireEvent.click(await find("cant-make-it"));
+    fireEvent.click(await find("cant-make-it-confirm"));
+    await waitFor(() => expect(h.api.writes(`/plans/${planId}/me/state`)[0]!.body).toEqual({ state: "out" }));
+    expect(await find("rejoin")).toBeTruthy();
+    cleanup();
+    h.api.lock(planId);
+    for (const S of [PlanResultScreen, PlanBookingScreen]) {
+      render(h.wrap(<S />));
+      expect(await find("rejoin")).toBeTruthy();
+      cleanup();
+    }
+  });
+});

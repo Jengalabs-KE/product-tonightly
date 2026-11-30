@@ -67,6 +67,7 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
       <Screen testID="plan-booking">
         <PlanHeader title="Booking" sub={sub} onBack={back} />
         <Notice tone="plain">There's nothing to book yet. The plan books once the Huddle has a winner.</Notice>
+        <CantMakeIt plan={d.plan} onChanged={() => void q.refresh()} />
       </Screen>
     );
   }
@@ -110,6 +111,8 @@ function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d:
     port.venueOptedIn(id).then((yes) => setOptIn({ id, yes })).catch(() => setOptIn({ id, yes: false }));
   }, [port, place]);
   const optedIn = !!place && optIn?.id === place.id && optIn.yes;
+  // Wait for the venue's opt-in answer, so the route never flips under the organiser's thumb.
+  const routeKnown = !place || optIn?.id === place.id;
 
   const venue = pitch.target?.name ?? place?.name ?? "the venue";
   const details: BookingDetails = { venue, planDate: day, time, window, partySize: size, name: name.trim(), notes };
@@ -153,6 +156,15 @@ function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d:
     setOpened(true);
     await Linking.openURL(`tel:${place.phone.replace(/[^+0-9]/g, "")}`).catch(() => setErr("This phone can't make calls."));
   };
+
+  if (!routeKnown) {
+    return (
+      <Screen testID="plan-booking">
+        <PlanHeader title="Booking" sub={sub} onBack={back} />
+        <Text variant="body" color="muted">Checking how {venue} takes bookings…</Text>
+      </Screen>
+    );
+  }
 
   if (!iOrganise) {
     return (
@@ -248,6 +260,7 @@ function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d:
       </View>
       {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
       {opened ? <Text variant="caption" color="muted" style={{ marginTop: 10 }}>When they answer, tap how it went so your crew knows.</Text> : null}
+      <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
     </Screen>
   );
 }

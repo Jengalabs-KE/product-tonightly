@@ -1,0 +1,226 @@
+import { clockLabel, dayLabel } from "./time";
+
+/**
+ * The words of every message, in the brand voice (brand/BRAND.md): sentence case, digits for
+ * numbers and times, short, at most one exclamation mark, emoji only as the single optional one.
+ * Planning is upbeat; bookings and money are calm and exact; on the night, brief.
+ *
+ * Push text shows on a locked screen, so a message never carries anything private: no budgets,
+ * diets, allergies or faith rules, no one's vote, no phone numbers, no addresses. It names the
+ * Plan's occasion, the time, the winning place and first names the person already sees in the app.
+ */
+
+export interface Content {
+  title: string;
+  body: string;
+  /** Deep link the app opens (B12 owns the router; these are the paths it is asked to accept). */
+  url: string;
+}
+
+export interface RenderPlan {
+  id: string;
+  kind: "plan" | "party";
+  title: string | null;
+  occasion: string | null;
+  start: Date | null;
+  deadline: Date | null;
+  placeName: string | null;
+  organiserFirstName: string | null;
+  inCount: number;
+  votedCount: number;
+  partySize: number | null;
+}
+
+export interface RenderCtx {
+  type: string;
+  payload: Record<string, unknown>;
+  now: Date;
+  tz: string;
+  recipientIsOrganiser: boolean;
+  plan: RenderPlan | null;
+  /** A place or event named by the payload (alerts). */
+  place: { id: string; name: string; areaName: string | null } | null;
+  event: { id: string; title: string; start: Date; placeName: string | null } | null;
+  crew: { id: string; name: string } | null;
+  /** A first name named by the payload (who asked to join). */
+  personFirstName: string | null;
+}
+
+export const LIMITS = { title: 50, body: 178, value: 40 } as const;
+
+const OCCASIONS: Record<string, string> = {
+  dinner: "dinner",
+  lunch: "lunch",
+  brunch: "brunch",
+  breakfast: "breakfast",
+  drinks: "drinks",
+  night_out: "a night out",
+  party: "a party",
+  birthday: "a birthday",
+  date: "a date",
+  event: "an event",
+  work: "a work outing",
+  family: "a family outing",
+  other: "a plan",
+};
+
+/**
+ * A name or title that came from a person or a listing. Control characters and line breaks go,
+ * links and phone-like numbers are cut out (a plan title must not smuggle "call +254..." onto
+ * someone's lock screen), and it is kept short.
+ */
+export function clean(v: unknown, max: number = LIMITS.value): string {
+  if (typeof v !== "string") return "";
+  let s = v.normalize("NFC").replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ");
+  s = s.replace(/\b(?:https?:\/\/|www\.)\S+/gi, "").replace(/\b[\w.-]+\.(?:com|net|org|co|ke|io|app|link|ly|me)\b\S*/gi, "");
+  s = s.replace(/\+?\d[\d\s().-]{6,}\d/g, "");
+  s = s.replace(/[<>]/g, "").replace(/\s+/g, " ").trim();
+  if (s.length > max) s = s.slice(0, max - 1).trimEnd() + "…";
+  return s;
+}
+
+function occasion(p: RenderPlan | null): string {
+  if (!p) return "your plan";
+  if (p.kind === "party") return clean(p.title) || "the party";
+  return OCCASIONS[p.occasion ?? ""] ?? "your plan";
+}
+
+function when(p: RenderPlan | null, now: Date, tz: string): string {
+  if (!p?.start) return "";
+  return `${dayLabel(p.start, now, tz)}, ${clockLabel(p.start, tz)}`;
+}
+
+function fit(title: string, body: string, url: string): Content {
+  const t = title.length > LIMITS.title ? title.slice(0, LIMITS.title - 1).trimEnd() + "…" : title;
+  const b = body.length > LIMITS.body ? body.slice(0, LIMITS.body - 1).trimEnd() + "…" : body;
+  return { title: t, body: b, url };
+}
+
+const planUrl = (p: RenderPlan | null, path = "") => (p ? `tonightly://plan/${p.id}${path}` : "tonightly://tonight");
+const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
+
+type Renderer = (c: RenderCtx) => Content;
+
+const RENDER: Record<string, Renderer> = {
+  plan_invite: (c) => {
+    const who = clean(c.plan?.organiserFirstName) || "A friend";
+    const day = c.plan?.start ? ` ${dayLabel(c.plan.start, c.now, c.tz)}` : "";
+    return fit("You're invited", `${who} started a plan for ${occasion(c.plan)}${day}. You in?`, planUrl(c.plan));
+  },
+  plan_join_request: (c) => {
+    const who = clean(c.personFirstName) || "Someone";
+    return fit("Someone wants in", `${who} asked to join your ${occasion(c.plan)} plan. Let them in?`, planUrl(c.plan, "/members"));
+  },
+  plan_join_approved: (c) => fit("You're in", `You're in the ${occasion(c.plan)} plan. Pitch a spot or vote.`, planUrl(c.plan)),
+  plan_nudge: (c) => {
+    const missing = Array.isArray(c.payload.missing) ? (c.payload.missing as unknown[]) : [];
+    const close = c.plan?.deadline ? ` Polls close at ${clockLabel(c.plan.deadline, c.tz)}.` : "";
+    if (missing.includes("vote") && c.plan) {
+      return fit("Your vote's missing", `${c.plan.votedCount} of ${c.plan.inCount} voted.${close}`, planUrl(c.plan, "/vote"));
+    }
+    if (missing.includes("answer_time")) {
+      return fit("When works for you?", `Can you make ${occasion(c.plan)}? Tap to answer.${close}`, planUrl(c.plan));
+    }
+    return fit("Got a spot in mind?", `Pitch a place for ${occasion(c.plan)}.${close}`, planUrl(c.plan, "/pitch"));
+  },
+  plan_extended: (c) => {
+    const close = c.plan?.deadline ? ` Polls now close at ${clockLabel(c.plan.deadline, c.tz)}.` : "";
+    return fit("More time to vote", `Not enough votes yet, so voting runs a little longer.${close}`, planUrl(c.plan, "/vote"));
+  },
+  plan_locked: (c) => {
+    if (c.payload.needsOrganiserConfirm === true && c.recipientIsOrganiser) {
+      return fit("Check the result", "Not everyone voted. Have a look and confirm the pick.", planUrl(c.plan, "/result"));
+    }
+    const place = clean(c.plan?.placeName);
+    const at = when(c.plan, c.now, c.tz);
+    const body = place && at ? `It's on: ${cap(at)} at ${place}.` : place ? `It's on: ${place}.` : "It's on. See what won.";
+    const size = c.plan?.partySize ? ` Table for ${c.plan.partySize}.` : "";
+    return fit("It's on", body + size, planUrl(c.plan));
+  },
+  plan_reopened: (c) => {
+    const who = clean(c.plan?.organiserFirstName) || "The organiser";
+    const close = c.plan?.deadline ? ` before ${clockLabel(c.plan.deadline, c.tz)}` : "";
+    return fit("Back to the vote", `${who} opened the plan again. Pitch and vote${close}.`, planUrl(c.plan, "/vote"));
+  },
+  plan_cancelled: (c) => {
+    const day = c.plan?.start ? ` ${dayLabel(c.plan.start, c.now, c.tz)}` : "";
+    return fit("Plan called off", `${cap(occasion(c.plan))}${day} is called off.`, planUrl(c.plan));
+  },
+  plan_reminder: (c) => reminder(c, "plan"),
+  party_reminder: (c) => reminder(c, "party"),
+  booking_confirmed: (c) => {
+    const place = clean(c.plan?.placeName) || "the venue";
+    return fit("You're booked", `${place}, ${when(c.plan, c.now, c.tz) || "see the plan for the time"}.`, planUrl(c.plan, "/booking"));
+  },
+  booking_declined: (c) =>
+    fit("Not confirmed", `${clean(c.plan?.placeName) || "The venue"} didn't confirm the table. Try another time or let Tilly find a new spot.`, planUrl(c.plan, "/booking")),
+  booking_counter_offer: (c) => {
+    const t = typeof c.payload.offeredAt === "string" ? clockLabel(new Date(c.payload.offeredAt), c.tz) : "another time";
+    return fit("Another time?", `${clean(c.plan?.placeName) || "The venue"} can do ${t}. Accept or find another.`, planUrl(c.plan, "/booking"));
+  },
+  squareup_request: (c) => fit("Square up", `Your share for ${clean(c.plan?.placeName) || occasion(c.plan)} is ready. Pay now or later.`, planUrl(c.plan, "/square-up")),
+  squareup_reminder: (c) => fit("Square up", `A reminder to settle your share for ${clean(c.plan?.placeName) || occasion(c.plan)}.`, planUrl(c.plan, "/square-up")),
+  home_safe: (c) => fit("Home safe?", "Tap to let your crew know you got home.", planUrl(c.plan, "/home-safe")),
+  review_nudge: (c) => {
+    const place = clean(c.plan?.placeName);
+    return fit("How was it?", place ? `How was ${place}? Rate it in one tap.` : "How was last night? Rate it in one tap.", planUrl(c.plan, "/take"));
+  },
+  thursday_plan: (c) => {
+    const ideas = (Array.isArray(c.payload.ideas) ? (c.payload.ideas as { title?: unknown }[]) : [])
+      .map((i) => clean(i.title, 28))
+      .filter(Boolean)
+      .slice(0, 3);
+    const crew = clean(c.crew?.name, 30);
+    const head = `${ideas.length} idea${ideas.length === 1 ? "" : "s"} for Saturday${crew ? ` with ${crew}` : ""}`;
+    return fit("This weekend?", `${head}: ${ideas.join(", ")}. Start a plan?`, c.crew ? `tonightly://crew/${c.crew.id}/new-plan` : "tonightly://tonight");
+  },
+  favourite_place_event: (c) => {
+    const e = c.event;
+    if (!e) return fit("Something new", "There's something new at a place you like.", "tonightly://tonight");
+    const at = clean(e.placeName);
+    return fit(at ? `New at ${at}` : "New this week", `${clean(e.title)}, ${dayLabel(e.start, c.now, c.tz)} at ${clockLabel(e.start, c.tz)}.`, `tonightly://event/${e.id}`);
+  },
+  new_near_you: (c) => {
+    const p = c.place;
+    if (!p) return fit("New near you", "Something new opened near you.", "tonightly://explore");
+    const area = clean(p.areaName);
+    return fit(area ? `New in ${area}` : "New near you", `${clean(p.name)} just opened. Take a look?`, `tonightly://place/${p.id}`);
+  },
+  opening_soon: (c) => {
+    const p = c.place;
+    return fit("Opens tomorrow", `${clean(p?.name) || "A place you saved"} opens tomorrow. Want to go?`, p ? `tonightly://place/${p.id}` : "tonightly://explore");
+  },
+  deal_alert: (c) => fit("A deal at a place you saved", `${clean(c.place?.name) || "A place you saved"} has an offer this week.`, c.place ? `tonightly://place/${c.place.id}` : "tonightly://explore"),
+  group_memory: (c) => fit("Back again?", `Back to ${clean(c.place?.name) || "that great night"}${c.crew ? ` with ${clean(c.crew.name, 30)}` : ""}?`, c.crew ? `tonightly://crew/${c.crew.id}/new-plan` : "tonightly://tonight"),
+  win_back: (c) => fit("Tonight, sorted", `${clean(c.place?.name) || "Something good"} is on tonight. Take a look?`, c.place ? `tonightly://place/${c.place.id}` : "tonightly://tonight"),
+  sign_in_code: () => fit("Tonightly", "Your sign-in code is on its way.", "tonightly://sign-in"),
+};
+
+function reminder(c: RenderCtx, kind: "plan" | "party"): Content {
+  const p = c.plan;
+  const place = clean(p?.placeName);
+  const time = p?.start ? clockLabel(p.start, c.tz) : "";
+  const name = kind === "party" ? occasion(p) : place;
+  switch (c.payload.when) {
+    case "day_before":
+      return fit("Tomorrow", name && time ? `${cap(name)}, tomorrow at ${time}.` : "Your plan is tomorrow.", planUrl(p));
+    case "leave_now":
+      return fit("Time to go", time ? `Leave now to make your ${time}${place ? ` at ${place}` : ""}.` : "Time to head out.", planUrl(p, "/directions"));
+    default:
+      return fit(
+        kind === "party" ? "Party soon" : "See you soon",
+        name && time ? `${cap(name)} at ${time}. Directions are in the app.` : "Your plan starts soon.",
+        planUrl(p, "/directions"),
+      );
+  }
+}
+
+export function render(c: RenderCtx): Content {
+  const r = RENDER[c.type];
+  if (!r) throw new Error(`no template for ${c.type}`);
+  return r(c);
+}
+
+export function hasTemplate(type: string): boolean {
+  return type in RENDER;
+}

@@ -1,0 +1,144 @@
+import { ALL_TYPES, CATALOGUE, settingsTypes, typeDef } from "./catalogue";
+import type { NotifyDb } from "./db";
+import type { Content } from "./templates";
+import { parseQuietRange } from "./time";
+
+/**
+ * What the API's notification routes do (contract: packages/contracts/src/notify.ts). apps/api
+ * wraps each in a handler with one line (B09 request in STATUS.md). Every function takes the
+ * signed-in person's ID from the checked session and touches only that person's rows.
+ */
+
+export interface SettingItem {
+  type: string;
+  label: string;
+  group: string;
+  push: boolean;
+  whatsapp: boolean;
+}
+
+export interface SettingsView {
+  /** Master switches and the person's own quiet hours (minutes after local midnight). */
+  all: { push: boolean; whatsapp: boolean; quietHours: { from: number; to: number } | null };
+  types: SettingItem[];
+  /** Crews whose Thursday ideas are muted. */
+  mutedCrews: string[];
+}
+
+export async function getSettings(db: NotifyDb, userId: string): Promise<SettingsView> {
+  const rows = await db.service(userId, (tx) => tx<{ type: string; push: boolean; whatsapp: boolean; quietHours: string | null; mutedCrews: string[] }[]>`
+    select type, push, whatsapp, quiet_hours::text as quiet_hours, muted_crews from public.notification_prefs where user_id = ${userId}`);
+  const all = rows.find((r) => r.type === ALL_TYPES);
+  const q = parseQuietRange(all?.quietHours);
+  return {
+    all: { push: all?.push ?? true, whatsapp: all?.whatsapp ?? true, quietHours: q },
+    types: settingsTypes().map((d) => {
+      const r = rows.find((x) => x.type === d.type);
+      return { type: d.type, label: d.label, group: d.group, push: r?.push ?? true, whatsapp: r?.whatsapp ?? true };
+    }),
+    mutedCrews: [...new Set(rows.filter((r) => r.type === ALL_TYPES || r.type === "thursday_plan").flatMap((r) => r.mutedCrews ?? []))],
+  };
+}
+
+export interface SettingUpdate {
+  push?: boolean;
+  whatsapp?: boolean;
+  /** Only on "all": extra quiet hours on top of 23:00-09:00, or null to clear. */
+  quietHours?: { from: number; to: number } | null;
+  /** Only on "thursday_plan": mute or unmute one Crew. */
+  muteCrew?: { crewId: string; muted: boolean };
+}
+
+export class SettingError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SettingError";
+  }
+}
+
+/**
+ * One switch. Types that cannot be turned off on their own (bookings, home-safe, sign-in) are
+ * refused; the master switch on "all" still covers them. Quiet hours go on "all" only.
+ */
+export async function updateSetting(db: NotifyDb, userId: string, type: string, u: SettingUpdate): Promise<SettingsView> {
+  if (type !== ALL_TYPES) {
+    const d = typeDef(type);
+    if (!d || !d.switchable) throw new SettingError("That notification can't be switched off on its own.");
+    if (u.quietHours !== undefined) throw new SettingError("Quiet hours apply to all notifications.");
+  }
+  if (u.muteCrew && type !== "thursday_plan") throw new SettingError("Crews can be muted only for Thursday ideas.");
+  const q = u.quietHours;
+  if (q && (!Number.isInteger(q.from) || !Number.isInteger(q.to) || q.from < 0 || q.from >= 1440 || q.to < 0 || q.to >= 1440 || q.from === q.to)) {
+    throw new SettingError("Quiet hours need a start and an end time.");
+  }
+  // Stored as B08's int4range of minutes after midnight; an end before the start wraps past midnight.
+  const range = q ? `[${q.from},${q.to > q.from ? q.to : q.to + 1440})` : null;
+  await db.service(userId, async (tx) => {
+    if (u.muteCrew) {
+      const [m] = await tx`select 1 from public.crew_members where crew_id = ${u.muteCrew.crewId} and user_id = ${userId}`;
+      if (!m) throw new SettingError("You're not in that crew.");
+    }
+    await tx`
+      insert into public.notification_prefs (user_id, type, push, whatsapp, quiet_hours, muted_crews)
+      values (${userId}, ${type}, ${u.push ?? true}, ${u.whatsapp ?? true}, ${range}::int4range,
+              ${u.muteCrew?.muted ? [u.muteCrew.crewId] : []}::uuid[])
+      on conflict (user_id, type) do update set
+        push = coalesce(${u.push ?? null}::boolean, notification_prefs.push),
+        whatsapp = coalesce(${u.whatsapp ?? null}::boolean, notification_prefs.whatsapp),
+        quiet_hours = case when ${u.quietHours !== undefined} then ${range}::int4range else notification_prefs.quiet_hours end,
+        muted_crews = case when ${u.muteCrew ? u.muteCrew.crewId : null}::uuid is null then notification_prefs.muted_crews
+                           when ${u.muteCrew?.muted ?? false} then array(select distinct unnest(notification_prefs.muted_crews || ${u.muteCrew?.crewId ?? null}::uuid))
+                           else array_remove(notification_prefs.muted_crews, ${u.muteCrew?.crewId ?? null}::uuid) end,
+        updated_at = now()`;
+  });
+  return getSettings(db, userId);
+}
+
+export interface ActivityItem {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  url: string;
+  at: string;
+  opened: boolean;
+}
+
+/**
+ * The Activity tab: everything we have for the person, newest first, including messages that were
+ * held back from the lock screen (limits, quiet hours, no device), but not ones that no longer apply
+ * or that the person turned off.
+ */
+export async function listActivity(db: NotifyDb, userId: string, opts: { before?: Date; limit?: number } = {}): Promise<{ items: ActivityItem[]; nextBefore: string | null }> {
+  const limit = Math.min(Math.max(opts.limit ?? 30, 1), 100);
+  const rows = await db.service(userId, (tx) => tx<{ id: string; type: string; content: Content | null; createdAt: Date; openedAt: Date | null }[]>`
+    select id, type, content, created_at, opened_at from public.notifications
+     where user_id = ${userId} and content is not null
+       and (state in ('sent', 'delivered', 'opened') or (state = 'suppressed' and channel = 'in_app'))
+       and (${opts.before ?? null}::timestamptz is null or created_at < ${opts.before ?? null}::timestamptz)
+     order by created_at desc, id desc limit ${limit + 1}`);
+  const items = rows.slice(0, limit).map((r) => ({
+    id: r.id,
+    type: r.type,
+    title: r.content!.title,
+    body: r.content!.body,
+    url: r.content!.url,
+    at: r.createdAt.toISOString(),
+    opened: r.openedAt !== null,
+  }));
+  return { items, nextBefore: rows.length > limit ? rows[limit - 1]!.createdAt.toISOString() : null };
+}
+
+/** The person tapped it. Only their own, and only once it reached them. */
+export async function markOpened(db: NotifyDb, userId: string, notificationId: string, now: Date = new Date()): Promise<boolean> {
+  const r = await db.service(userId, (tx) => tx`
+    update public.notifications
+       set state = case when state in ('sent', 'delivered') then 'opened' else state end,
+           opened_at = coalesce(opened_at, ${now}), updated_at = ${now}
+     where id = ${notificationId} and user_id = ${userId}
+       and (state in ('sent', 'delivered', 'opened') or (state = 'suppressed' and channel = 'in_app'))`);
+  return r.count > 0;
+}
+
+/** Every type the API may be asked about (for the contract's enum check). */
+export const NOTIFICATION_TYPES = CATALOGUE.map((d) => d.type);

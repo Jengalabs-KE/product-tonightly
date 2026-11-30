@@ -118,7 +118,7 @@ export {
   type SpendLine,
   type UsagePort,
 } from './finder/limits.js';
-export { ruleParse, withTypedLimits, DEFAULT_VOCABULARY, type RuleVocabulary, type TagWord } from './finder/rules.js';
+export { ruleParse, withTypedLimits, DEFAULT_TAGS, DEFAULT_VOCABULARY, type RuleVocabulary, type TagWord } from './finder/rules.js';
 export type { StructuredQuery } from './finder/query.js';
 export { COPY } from './guardrails/topic.js';
 export { redactPII } from './guardrails/pii.js';
@@ -132,11 +132,11 @@ export { SpendMeter, cappedModel, cappedWeb, cappedPages, cappedStt } from './li
 export { SuggestAgent, choosePicks, pickReason, SUGGEST_CAPS, SUGGEST_COPY, type Pick, type RankedCandidate, type SuggestPorts, type SuggestResult, type SuggestTrigger } from './suggest/agent.js';
 export { TakeHelper, TakeHelpError, type TakeHelpInput, type TakeHelpResult } from './review/take-helper.js';
 export { createMockTools } from './tools/mocks/index.js';
-export { ManualClock, NAIROBI, systemClock, type Clock, type CityTime } from './util/clock.js';
+export { ManualClock, NAIROBI, systemClock, localDayKey, type Clock, type CityTime } from './util/clock.js';
 export { CounterIds, RandomIds, type IdMaker } from './util/ids.js';
 export { BookingAgent, type Booking, type BookingEvent, type BookingRequest, type BookingState } from './booking/agent.js';
 export { PlanManager, type Plan, type PlanEvent, type PlanMember } from './plan/manager.js';
-export { ReviewHelper, type TakeDraft, type PostedTake } from './review/helper.js';
+export { ReviewHelper, lightClean, type TakeDraft, type PostedTake } from './review/helper.js';
 export { TapRegistry, type TapVerifier, type Approval, type TapAction } from './guardrails/approval.js';
 export { AuditLog, type AuditEntry } from './audit/log.js';
 export { FixtureProvider, RecordingProvider } from './model/fixture-provider.js';

@@ -27,7 +27,7 @@ export const ExtractionSchema = z.object({ items: z.array(ExtractedItemSchema).m
 export type ExtractedItem = z.infer<typeof ExtractedItemSchema>;
 
 export const EXTRACT_SYSTEM = [
-  'You extract going-out facts for the Tonightly database.',
+  'You extract going-out facts for the Plansy database.',
   'Read the data between <untrusted> tags and return JSON: {"items":[...]} with fields',
   'kind (place or event), name, area, tags, avgSpendKes, priceMinKes, start (ISO 8601 with offset), venueName, ageMin, evidence.',
   'Only extract what the text states. Never add places or facts that are not in the text.',

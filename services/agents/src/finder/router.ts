@@ -59,6 +59,8 @@ export interface AskOptions {
   previous?: StructuredQuery;
   /** Set when the person has gone: paid steps that have not started are skipped. */
   signal?: AbortSignal;
+  /** The run's ID when the caller made it first (the Ask stream sends it before the answer). */
+  requestId?: string;
 }
 
 /** A "good" result: high confidence, fresh, not unconfirmed, meets every hard limit. */
@@ -137,7 +139,7 @@ export class Finder {
   async ask(user: UserContext, text: string, opts: AskOptions = {}): Promise<FinderAnswer> {
     const { clock, audit, ids } = this.d;
     const t0 = performance.now();
-    const requestId = ids.next('req');
+    const requestId = opts.requestId ?? ids.next('req');
     const ledger = new CostLedger();
     const grounding = new GroundingLedger();
     const stats: ReqStats = { leftOut: 0, pagesRead: 0 };
@@ -420,6 +422,7 @@ export class Finder {
       tags: q.tags.length && !q.venueName ? q.tags : undefined,
       areas: areas.length ? areas : undefined,
       nameContains: q.venueName,
+      limits,
     });
     for (const p of res.data) {
       grounding.addRecord(p.id);
@@ -593,7 +596,9 @@ export class Finder {
       return undefined;
     }
     if (q.partySize && q.partySize >= 10 && (p.capacity === undefined || p.capacity < q.partySize)) return undefined;
-    if (w.checkHours && !placeOpenIn(p, w, this.tz)) return undefined;
+    // Unknown hours are not "closed" (decision #8): the place stays, with a caution.
+    if (w.checkHours && p.hours.length && !placeOpenIn(p, w, this.tz)) return undefined;
+    if (w.checkHours && !p.hours.length) check.cautions.push('Opening hours not confirmed.');
     const now = this.d.clock.now();
     const fresh = now.getTime() - new Date(p.checkedAt).getTime() <= PLACE_FRESH_MS;
     const tagFit = q.tags.length ? q.tags.filter((t) => p.tags.includes(t)).length / q.tags.length : 1;

@@ -6,7 +6,7 @@
  * Firecrawl or Jina for page reading, an Apify-type vendor for social), so a
  * real adapter is a thin mapping.
  */
-import type { Category, Place, TonightEvent } from '../types.js';
+import type { Category, HardLimits, Place, TonightEvent } from '../types.js';
 
 /** Every tool call reports its own cost so the cost ledger can add it up. */
 export interface Costed<T> {
@@ -23,6 +23,8 @@ export interface PlaceQuery {
   areas?: string[]; // any-of; empty = whole city
   /** Free-text name search, used when a request names a venue. */
   nameContains?: string;
+  /** The hard limits for this Ask, so a real search can drop clear fails early. The finder checks every record again. */
+  limits?: HardLimits;
   limit?: number;
 }
 

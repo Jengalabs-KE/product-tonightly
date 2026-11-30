@@ -26,13 +26,15 @@ create type ranking.ctx as (
   diets         text[],
   allergies     text[],
   not_tonight   text[],
+  nt_feats      text[],       -- "not tonight" as document features ('t:sushi', 'cat:nightlife')
   cap_minor     bigint,       -- lowest budget cap, before the 10% margin
   group_size    integer,
   min_age       integer,      -- lowest age we can vouch for (date of birth, else 18 if declared, else 0); null signed out
   ages_known    boolean,      -- every person's date of birth is known
   signed_in     boolean,
   -- taste
-  feats         jsonb,        -- {"cat:food": 0.9, "tag:rooftop": 0.8}; null = no personal taste
+  feats         jsonb,        -- {"cat:food": 0.9, "t:rooftop": 0.8}; null = no personal taste
+  feats_sv      extensions.sparsevec(65536),  -- the same, hashed like the documents' feat_sv
   feat_norm     real,         -- sum of the top three positive weights
   taste_vec     extensions.vector(1024),
   personal      boolean,
@@ -163,6 +165,8 @@ begin
   c.allergies := array(select distinct x from unnest(c.allergies || array(select ranking.allergen_key(w) from unnest(ranking.json_words(lim -> 'allergies')) w)) x
                        where x is not null order by 1);
   c.not_tonight := array(select distinct x from unnest(c.not_tonight || ranking.json_words(lim -> 'not_tonight')) x order by 1);
+  c.nt_feats := array(select 't:' || ranking.norm(x) from unnest(c.not_tonight) x)
+             || array(select 'cat:' || x from unnest(c.not_tonight) x);
   if jsonb_typeof(lim -> 'max_price_minor') = 'number' then
     c.cap_minor := least(coalesce(c.cap_minor, (lim ->> 'max_price_minor')::bigint), (lim ->> 'max_price_minor')::bigint);
   end if;
@@ -198,6 +202,12 @@ begin
   c.personal := coalesce(c.personal, false);
   if c.feat_norm is not null and c.feat_norm <= 0 then
     c.feats := null; c.personal := false;
+  end if;
+  if c.feats is not null then
+    select ('{' || coalesce(string_agg(i || ':' || w, ',' order by i), '') || '}/65536')::extensions.sparsevec(65536)
+      into c.feats_sv
+      from (select ranking.feature_index(key) as i, sum((value #>> '{}')::real) as w
+              from jsonb_each(c.feats) group by 1 having sum((value #>> '{}')::real) <> 0) x;
   end if;
 
   if viewer is not null then
@@ -249,11 +259,10 @@ language sql immutable parallel safe as $$
   select case when km is null then null else (2 * c.overhead_min + km * c.detour / c.speed_kmh * 60)::real end
 $$;
 
-create or replace function ranking.taste_of(features text[], emb extensions.vector, c ranking.ctx) returns real
+create or replace function ranking.taste_of(fsv extensions.sparsevec, emb extensions.vector, c ranking.ctx) returns real
 language sql immutable parallel safe as $$
-  select case when c.feats is null then null else
-    least(1, greatest(0,
-      (select coalesce(sum((c.feats ->> f)::real), 0) from unnest(features) f) / nullif(c.feat_norm, 0)))
+  select case when c.feats_sv is null then null else
+    least(1, greatest(0, -(fsv operator(extensions.<#>) c.feats_sv) / nullif(c.feat_norm, 0)))
     * case when c.taste_vec is not null and emb is not null then 0.6 else 1 end
     + case when c.taste_vec is not null and emb is not null
            then 0.4 * greatest(0, 1 - (emb::extensions.vector(1024) operator(extensions.<=>) c.taste_vec)) else 0 end
@@ -276,9 +285,7 @@ create or replace function ranking.place_breaks(diet_no text[], allergen_unsafe 
 language sql immutable parallel safe as $$
   select (diet_no && c.diets)
       or (allergen_unsafe && c.allergies)
-      or (cardinality(c.not_tonight) > 0
-          and features && (array(select 't:' || ranking.norm(x) from unnest(c.not_tonight) x)
-                           || array(select 'cat:' || x from unnest(c.not_tonight) x)))
+      or (features && c.nt_feats)
       or (age_limit is not null and age_limit > 0 and c.min_age is not null and c.min_age < age_limit)
       or (c.cap_minor is not null and price is not null and price > c.cap_minor * 1.1)
       or (c.group_size is not null and capacity is not null and capacity < c.group_size)
@@ -309,8 +316,7 @@ $$;
 
 create or replace function ranking.unconfirmed(d ranking.place_docs, c ranking.ctx) returns boolean
 language sql immutable parallel safe as $$
-  select exists (select 1 from unnest(c.diets) x where not (x = any (d.diet_yes)))
-      or exists (select 1 from unnest(c.allergies) x where not (x = any (d.allergen_safe)))
+  select not (c.diets <@ d.diet_yes) or not (c.allergies <@ d.allergen_safe)
 $$;
 
 create or replace function ranking.place_display(d ranking.place_docs, p public.places, c ranking.ctx) returns jsonb
@@ -471,7 +477,7 @@ begin
                        else 0 end
                 + case when cardinality(boost_cats) > 0 and d.category = any (boost_cats) then 0.10 else 0 end)::real
              end as rel,
-             ranking.taste_of(d.features, d.embedding, c) as taste
+             ranking.taste_of(d.feat_sv, d.embedding, c) as taste
       from cand join ranking.place_docs d on d.place_id = cand.place_id
       join public.places p on p.id = d.place_id
       where p.listing_status = 'live' and p.status <> 'closed_permanently'
@@ -562,7 +568,7 @@ begin
                        else 0 end
                 + case when cardinality(boost_cats) > 0 and d.category = any (boost_cats) then 0.10 else 0 end)::real
              end as rel,
-             ranking.taste_of(d.features, d.embedding, c) as taste
+             ranking.taste_of(d.feat_sv, d.embedding, c) as taste
       from cand join ranking.event_docs d on d.event_id = cand.event_id
       join public.events e on e.id = d.event_id
       where e.listing_status = 'live' and e.status <> 'cancelled'

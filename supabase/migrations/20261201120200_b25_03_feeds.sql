@@ -178,7 +178,7 @@ on conflict (scope, key) do nothing;
 create or replace function ranking.place_pool(c ranking.ctx, radius_km float8)
 returns table (d ranking.place_docs, p public.places, km float8, taste real, unconf boolean, m ranking.momentum)
 language sql stable as $$
-  select d, p, extensions.st_distance(p.location, c.origin) / 1000, ranking.taste_of(d.features, d.embedding, c),
+  select d, p, extensions.st_distance(p.location, c.origin) / 1000, ranking.taste_of(d.feat_sv, d.embedding, c),
          ranking.unconfirmed(d, c), m
   from ranking.place_docs d
   join public.places p on p.id = d.place_id
@@ -192,7 +192,7 @@ create or replace function ranking.event_pool(c ranking.ctx, from_t timestamptz,
 returns table (d ranking.event_docs, e public.events, km float8, taste real, m ranking.momentum)
 language sql stable as $$
   select d, e, case when d.location is null then null else extensions.st_distance(d.location, c.origin) / 1000 end,
-         ranking.taste_of(d.features, d.embedding, c), m
+         ranking.taste_of(d.feat_sv, d.embedding, c), m
   from ranking.event_docs d
   join public.events e on e.id = d.event_id
   left join ranking.momentum m on m.kind = 'event' and m.id = d.event_id
@@ -256,6 +256,7 @@ declare
   stale_h integer := coalesce((stale ->> 'event_recheck_h')::int, 48);
   stale_days integer := coalesce((stale ->> 'event_start_within_days')::int, 3);
   local_today date := (c.at at time zone c.tz)::date;
+  new_conf real := coalesce((private.config_value('feeds.new_this_week_min_confidence', c.city_id) #>> '{}')::real, 0.8);
   cold boolean;
   wk record;
 begin
@@ -271,7 +272,9 @@ begin
         from public.curated_collections cc, jsonb_array_elements(cc.items) it
        where cc.published and cc.city_id = c.city_id and jsonb_typeof(it) = 'object' and it ? 'place_id'
     ),
-    pool as (select * from ranking.place_pool(c, pool_km)),
+    -- One pass over the city: places within reach are candidates; lists use every place.
+    city_pool as materialized (select * from ranking.place_pool(c, null)),
+    pool as (select * from city_pool where km <= pool_km),
     mine as (
       select x.place_id,
              bool_or(x.what = 'save') as saved, max(x.day) filter (where x.what in ('visit', 'take')) as last_been
@@ -359,7 +362,7 @@ begin
               + 0.15 * case when l.updated_at > c.at - interval '60 days' then 1 else 0 end)::real as total
       from lists l
       cross join lateral (select avg((pp.d).quality) as avg_q, avg(pp.taste) as avg_t, count(*) as n
-                          from ranking.place_pool(c, null) pp where (pp.d).place_id = any (l.items)) q
+                          from city_pool pp where (pp.d).place_id = any (l.items)) q
       where q.n > 0
     )
     (select 'place'::text, (s.p).id, s.total,
@@ -402,7 +405,7 @@ begin
       -- Cold start: "People with your taste": public Takes by trusted local reviewers.
       return query
       select 'take'::text, k.id,
-             (0.5 * coalesce(ranking.taste_of(d.features, d.embedding, c), 0.5) + 0.3 * d.quality
+             (0.5 * coalesce(ranking.taste_of(d.feat_sv, d.embedding, c), 0.5) + 0.3 * d.quality
               + 0.2 * greatest(0, 1 - extract(epoch from (c.at - k.created_at)) / 86400 / 30))::real,
              jsonb_build_object('quality', round(d.quality::numeric, 3)),
              ranking.place_flags(d, p, c),
@@ -480,7 +483,7 @@ begin
     select s.kind, s.id,
            (coalesce((w ->> 'social')::real, 0.4) * s.closeness
             + coalesce((w ->> 'freshness')::real, 0.2) * s.fresh
-            + coalesce((w ->> 'taste')::real, 0.15) * coalesce(case when s.d is not null then ranking.taste_of((s.d).features, (s.d).embedding, c) end, 0.5)
+            + coalesce((w ->> 'taste')::real, 0.15) * coalesce(case when s.d is not null then ranking.taste_of((s.d).feat_sv, (s.d).embedding, c) end, 0.5)
             + coalesce((w ->> 'quality')::real, 0.15) * coalesce((s.d).quality, 0.5)
             + coalesce((w ->> 'engagement')::real, 0.1) * s.eng)::real,
            jsonb_build_object('social', s.closeness, 'freshness', round(s.fresh::numeric, 3), 'engagement', round(s.eng::numeric, 3)),
@@ -547,13 +550,11 @@ begin
              jsonb_build_object('occasion', cc.occasion),
              jsonb_build_object('title', cc.title, 'occasion', cc.occasion, 'places', count(pp.p), 'kind', 'curated'),
              jsonb_build_object('category', 'list')
-      from public.curated_collections cc
-      cross join lateral jsonb_array_elements(cc.items) it
-      left join lateral (select * from ranking.place_pool(c, null) x
-                         where jsonb_typeof(it) = 'object' and (x.d).place_id = (it ->> 'place_id')::uuid) pp on true
-      where cc.published and cc.city_id = c.city_id
+      from (select cc.id, cc.title, cc.occasion, (it ->> 'place_id')::uuid as place_id
+              from public.curated_collections cc cross join lateral jsonb_array_elements(cc.items) it
+             where cc.published and cc.city_id = c.city_id and jsonb_typeof(it) = 'object' and it ? 'place_id') cc
+      join ranking.place_pool(c, null) pp on (pp.d).place_id = cc.place_id
       group by cc.id, cc.title, cc.occasion
-      having count(pp.p) > 0
       order by 3 desc, 2
       limit lim;
       return;
@@ -713,7 +714,7 @@ begin
       select s.*, ch.type as change, ch.staff_checked, ch.source_type, ch.source_name, ch.created_at as change_at
       from ranking.place_pool(c, pool_km) s
       left join changes ch on ch.place_id = (s.d).place_id
-      where coalesce((s.p).confidence, 0) >= coalesce((private.config_value('feeds.new_this_week_min_confidence', c.city_id) #>> '{}')::real, 0.8)
+      where coalesce((s.p).confidence, 0) >= new_conf
         and ((s.p).first_seen between c.at - interval '7 days' and c.at or ch.place_id is not null)
     ),
     ev as (
@@ -721,7 +722,7 @@ begin
                     where es.event_id = (s.e).id order by es.first_seen limit 1) as source_type
       from ranking.event_pool(c, c.at, c.at + interval '60 days') s
       where (s.e).first_seen between c.at - interval '7 days' and c.at
-        and coalesce((s.e).confidence, 0) >= coalesce((private.config_value('feeds.new_this_week_min_confidence', c.city_id) #>> '{}')::real, 0.8)
+        and coalesce((s.e).confidence, 0) >= new_conf
     )
     (select 'place'::text, (s.p).id,
             (coalesce((w ->> 'taste')::real, 0.35) * coalesce(s.taste, 0.5)
@@ -758,13 +759,24 @@ begin
   -- Opening soon: dated future openings a person has checked. Ordered by date, then taste. ------------------
   when 'opening_soon' then
     return query
-    with o as (
-      select d, p, coalesce(p.opens_on, vc.effective_date) as opens, ranking.taste_of(d.features, d.embedding, c) as taste
-      from ranking.place_docs d
+    with vc as (
+      select distinct on (v.place_id) v.place_id, v.effective_date, v.checked_by
+      from public.venue_changes v
+      where v.type in ('opening_soon', 'opening') and v.effective_date >= local_today
+        and (v.city_id = c.city_id or v.city_id is null)
+      order by v.place_id, v.created_at desc
+    ),
+    cand as (
+      select p.id from public.places p where p.city_id = c.city_id and p.status = 'opening_soon' and p.listing_status = 'live'
+      union
+      select vc.place_id from vc
+    ),
+    o as (
+      select d, p, coalesce(p.opens_on, vc.effective_date) as opens, ranking.taste_of(d.feat_sv, d.embedding, c) as taste
+      from cand
+      join ranking.place_docs d on d.place_id = cand.id
       join public.places p on p.id = d.place_id
-      left join lateral (select v.effective_date, v.checked_by from public.venue_changes v
-                         where v.place_id = p.id and v.type in ('opening_soon', 'opening') and v.effective_date >= local_today
-                         order by v.created_at desc limit 1) vc on true
+      left join vc on vc.place_id = p.id
       where d.city_id = c.city_id and p.listing_status = 'live'
         and (p.status = 'opening_soon' or vc.effective_date is not null)
         and coalesce(p.opens_on, vc.effective_date) >= local_today

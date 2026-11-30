@@ -1,0 +1,65 @@
+-- B25 rights: schema ranking is for the service key only. The app roles cannot see it or call it.
+begin;
+select * from no_plan();
+\ir _b08_fixtures.psql
+
+select ok(not has_schema_privilege('anon', 'ranking', 'USAGE') and not has_schema_privilege('authenticated', 'ranking', 'USAGE'),
+  'the app roles cannot see schema ranking');
+select ok(has_schema_privilege('service_role', 'ranking', 'USAGE'), 'the service key can');
+
+select is(
+  (select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace, unnest(array['anon', 'authenticated', 'service_role']) r
+   where n.nspname = 'ranking' and c.relkind in ('r', 'v', 'm', 'p')
+     and (has_table_privilege(r, c.oid, 'SELECT') or has_table_privilege(r, c.oid, 'INSERT')
+          or has_table_privilege(r, c.oid, 'UPDATE') or has_table_privilege(r, c.oid, 'DELETE'))),
+  0, 'no role has any right on a ranking table (reads go through the functions)');
+
+select is(
+  (select array_agg(c.relname::text order by c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'ranking' and c.relkind in ('r', 'p') and not c.relrowsecurity),
+  null, 'every ranking table has row-level security on');
+
+select set_eq(
+  $$ select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'ranking' and has_function_privilege('service_role', p.oid, 'EXECUTE') $$,
+  array['search', 'feed', 'refresh_dirty', 'refresh_all', 'refresh_momentum', 'release_momentum_hold',
+        'set_onboarding_taste', 'set_taste_vector', 'embedding_backlog', 'store_embeddings', 'settings', 'vocabulary'],
+  'the service key can call exactly the search, feed and job functions');
+
+select is(
+  (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace, unnest(array['anon', 'authenticated']) r
+   where n.nspname = 'ranking' and has_function_privilege(r, p.oid, 'EXECUTE')),
+  0, 'the app roles can call no ranking function');
+
+select is(
+  (select array_agg(p.proname::text order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'ranking' and p.prosecdef
+     and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')),
+  null, 'every security-definer function in ranking pins its search_path');
+
+-- Calls as each app role fail outright.
+select pg_temp.anon();
+select throws_ok($$ select * from ranking.search(null, '{}') $$, '42501', null, 'signed out: search is refused');
+reset role;
+select pg_temp.login('carol');
+select throws_ok($$ select * from ranking.feed(auth.uid(), 'for_you', '{}') $$, '42501', null, 'signed in: feeds are refused (the API calls them)');
+select throws_ok($$ select * from ranking.place_docs $$, '42501', null, 'signed in: documents are refused');
+reset role;
+select pg_temp.service();
+select lives_ok($$ select * from ranking.search(null, '{"q":"grill"}') $$, 'the service key can search');
+select throws_ok($$ select ranking.refresh_places(array[gen_random_uuid()]) $$, '42501', null, 'the service key cannot call internal refresh pieces');
+select throws_ok($$ select * from ranking.place_docs $$, '42501', null, 'the service key cannot read documents directly');
+reset role;
+
+-- B08's own list of functions the app roles may call is unchanged.
+select set_eq(
+  $$ select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE') $$,
+  array['places_pins', 'place_category_counts', 'actor', 'is_staff', 'is_blocked_between', 'flag_on',
+        'flag_on_country', 'place_is_live', 'source_readable', 'is_venue_staff', 'review_text_on', 'event_is_live',
+        'is_crew_member', 'is_plan_member', 'is_plan_host', 'plan_setting', 'has_accepted_rsvp',
+        'audience_allows', 'take_visible', 'booking_plan', 'caller_role', 'shares_group', 'is_plan_organiser'],
+  'B25 adds nothing the app roles can call in public or private');
+
+select * from finish();
+rollback;

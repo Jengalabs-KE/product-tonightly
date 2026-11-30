@@ -220,6 +220,19 @@ begin
   diet_yes := array(select distinct x from unnest(y) x where x is not null and not (x = any (diet_no)) order by 1);
 end $$;
 
+-- Taste features as a sparse vector: each feature name hashed to one of 65,536 slots. Taste match is
+-- then one inner product per row in C, instead of a lookup per feature.
+create or replace function ranking.feature_index(f text) returns integer
+language sql immutable parallel safe as $$
+  select (abs(hashtextextended(f, 0)) % 65536)::int + 1
+$$;
+
+create or replace function ranking.features_sv(features text[]) returns extensions.sparsevec
+language sql immutable parallel safe as $$
+  select ('{' || coalesce(string_agg(i || ':1', ',' order by i), '') || '}/65536')::extensions.sparsevec(65536)
+  from (select distinct ranking.feature_index(f) as i from unnest(coalesce(features, '{}')) f) x
+$$;
+
 -- Documents ------------------------------------------------------------------------------------------
 
 create table ranking.place_docs (
@@ -232,6 +245,7 @@ create table ranking.place_docs (
   name_norm        text not null,
   doc              tsvector not null,
   features         text[] not null default '{}',     -- 'cat:food', then 't:' + each tag and the subcategory ('t:rooftop', 't:nyama choma')
+  feat_sv          extensions.sparsevec(65536) not null default '{}/65536',  -- the same, hashed (ranking.features_sv)
   tag_slugs        text[] not null default '{}',
   tag_strength     jsonb not null default '{}'::jsonb, -- {slug: share of Takes using it}
   diet_yes         text[] not null default '{}',
@@ -275,6 +289,7 @@ create table ranking.event_docs (
   name_norm        text not null,
   doc              tsvector not null,
   features         text[] not null default '{}',
+  feat_sv          extensions.sparsevec(65536) not null default '{}/65536',
   organiser_norm   text,
   organiser_events integer not null default 0,       -- other live events by the same organiser
   source_reliability real,                           -- best reliability among readable sources
@@ -471,16 +486,16 @@ begin
            then array['vegetarian'] else '{}'::text[] end) dc
   )
   insert into ranking.place_docs as d (place_id, city_id, area_id, category, subcategory, location, name_norm, doc,
-    features, tag_slugs, tag_strength, diet_yes, diet_no, allergen_safe, allergen_unsafe, week_open, specials,
+    features, feat_sv, tag_slugs, tag_strength, diet_yes, diet_no, allergen_safe, allergen_unsafe, week_open, specials,
     own_rating, own_weight, take_count, quality, source_label, embed_text, text_hash, refreshed_at)
-  select id, city_id, area_id, category, subcategory, location, name_norm, doc, features, tag_slugs, tag_strength,
+  select id, city_id, area_id, category, subcategory, location, name_norm, doc, features, ranking.features_sv(features), tag_slugs, tag_strength,
          diet_yes, diet_no, allergen_safe, allergen_unsafe, week_open, specials, own_rating, own_weight, take_count,
          quality, source_label, embed_text, md5(embed_text), now()
   from built
   on conflict (place_id) do update set
     city_id = excluded.city_id, area_id = excluded.area_id, category = excluded.category,
     subcategory = excluded.subcategory, location = excluded.location, name_norm = excluded.name_norm,
-    doc = excluded.doc, features = excluded.features, tag_slugs = excluded.tag_slugs,
+    doc = excluded.doc, features = excluded.features, feat_sv = excluded.feat_sv, tag_slugs = excluded.tag_slugs,
     tag_strength = excluded.tag_strength, diet_yes = excluded.diet_yes, diet_no = excluded.diet_no,
     allergen_safe = excluded.allergen_safe, allergen_unsafe = excluded.allergen_unsafe,
     week_open = excluded.week_open, specials = excluded.specials, own_rating = excluded.own_rating,
@@ -516,11 +531,17 @@ begin
     left join public.categories c on c.slug = ev.category
     where ev.id = any (ids)
   ),
+  -- Other live events by the same organiser (organiser reliability in Business this month).
+  org_counts as (
+    select ranking.norm(o.organiser_name) as k, count(*) as n
+    from public.events o
+    where o.listing_status = 'live' and o.organiser_name is not null
+      and ranking.norm(o.organiser_name) in (select ranking.norm(organiser_name) from e where organiser_name is not null)
+    group by 1
+  ),
   org as (
-    select e.id, (select count(*) from public.events o
-                  where o.id <> e.id and o.listing_status = 'live' and e.organiser_name is not null
-                    and ranking.norm(o.organiser_name) = ranking.norm(e.organiser_name)) as n
-    from e
+    select e.id, greatest(0, coalesce(oc.n, 0) - case when e.listing_status = 'live' then 1 else 0 end) as n
+    from e left join org_counts oc on oc.k = ranking.norm(e.organiser_name)
   ),
   rel as (
     select es.event_id, max(s.reliability) as r
@@ -556,16 +577,16 @@ begin
     from e left join org on org.id = e.id left join rel on rel.event_id = e.id
   )
   insert into ranking.event_docs as d (event_id, city_id, place_id, area_id, category, subcategories, location,
-    starts_at, ends_at, name_norm, doc, features, organiser_norm, organiser_events, source_reliability,
+    starts_at, ends_at, name_norm, doc, features, feat_sv, organiser_norm, organiser_events, source_reliability,
     embed_text, text_hash, refreshed_at)
   select id, city_id, place_id, area_id, category, subcategories, location, starts_at, ends_at, name_norm, doc,
-         features, organiser_norm, organiser_events, source_reliability, embed_text, md5(embed_text), now()
+         features, ranking.features_sv(features), organiser_norm, organiser_events, source_reliability, embed_text, md5(embed_text), now()
   from built
   on conflict (event_id) do update set
     city_id = excluded.city_id, place_id = excluded.place_id, area_id = excluded.area_id,
     category = excluded.category, subcategories = excluded.subcategories, location = excluded.location,
     starts_at = excluded.starts_at, ends_at = excluded.ends_at, name_norm = excluded.name_norm, doc = excluded.doc,
-    features = excluded.features, organiser_norm = excluded.organiser_norm,
+    features = excluded.features, feat_sv = excluded.feat_sv, organiser_norm = excluded.organiser_norm,
     organiser_events = excluded.organiser_events, source_reliability = excluded.source_reliability,
     embed_text = excluded.embed_text, text_hash = excluded.text_hash,
     embedding = case when d.text_hash = excluded.text_hash then d.embedding end,

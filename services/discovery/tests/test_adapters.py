@@ -186,7 +186,8 @@ def test_long_running_daily_series_still_expands(now):
 
 
 def test_bad_files_do_not_stop_the_run(now, tmp_path):
-    import json, shutil
+    import json
+    import shutil
     from discovery.adapters import REGISTRY
     root = tmp_path / "fx"
     shutil.copytree(FIXTURES_DIR, root)

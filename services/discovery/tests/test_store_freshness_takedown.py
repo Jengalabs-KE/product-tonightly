@@ -4,11 +4,10 @@ from datetime import datetime, timedelta
 from discovery.dedupe import dedupe
 from discovery.fetch import PoliteFetcher, Response
 from discovery.freshness import detect_event_status, is_stale, next_check_at, run_rechecks, weekend_prewarm_due
-from discovery.models import Decision, Event, EventStatus, ItemKind, Place, SourceLink, SourceType
+from discovery.models import Decision, Event, EventStatus, Place, SourceLink, SourceType
 from discovery.optout import OptOutList
 from discovery.pipeline import load_state, run
 from discovery.scoring import Verdict
-from discovery.store import Store
 
 from helpers import FIXTURES, fixture_ctx
 

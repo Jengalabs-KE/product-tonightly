@@ -1,7 +1,7 @@
 """One test per problem found in review round 1, so they stay fixed."""
 
 import json
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from discovery.dedupe import dedupe
 from discovery.fetch import Blocked, PoliteFetcher, Response, SourceBlocked
@@ -13,7 +13,7 @@ from discovery.store import Store
 
 import pytest
 
-from helpers import FIXTURES, collect, fixture_ctx
+from helpers import FIXTURES, fixture_ctx
 from test_store_freshness_takedown import full_run
 
 
@@ -180,7 +180,6 @@ def test_startless_event_matches_dated_event_by_ticket_url(now):
 
 
 def test_review_excerpts_are_scrubbed(now):
-    import shutil
     from discovery.adapters.vendor import _apify_google_maps
     rec = {"title": "X", "location": {"lat": -1.28, "lng": 36.82},
            "reviews": [{"text": "Call the owner on 0712 345 678 or a@b.co", "stars": 5, "name": "Test Reviewer"}]}

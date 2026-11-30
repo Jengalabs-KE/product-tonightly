@@ -41,7 +41,6 @@ from .models import (
     ItemKind,
     Place,
     PlaceStatus,
-    SourceType,
     item_from_json,
 )
 from .optout import OptOutList

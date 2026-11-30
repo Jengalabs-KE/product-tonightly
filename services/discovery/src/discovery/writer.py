@@ -757,7 +757,10 @@ class LiveWriter:
         urgent, due = due_by(getattr(item, "start", None), now, tz)
         evidence = {
             "url": item.sources[0].url if item.sources else None,
-            "fields": {k: v for k, v in item.evidence.items() if isinstance(v, str)},
+            # Where each field came from ("ics:DTSTART", "jsonld:location"). Not quotes: we keep no page
+            # text, so evidence.fields (the console's quotes to highlight) stays empty.
+            "where": {k: v for k, v in item.evidence.items() if isinstance(v, str)},
+            "fields": {},
             "notes": reasons,
             "sources": sorted({s.source for s in item.sources}),
             "discovery_item_id": item.id,

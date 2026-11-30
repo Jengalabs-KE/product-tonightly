@@ -302,3 +302,17 @@ def test_forwarded_whatsapp_posters_go_to_the_console_without_the_senders_detail
     assert c["kind"] == "event" and ev["poster_submission_id"] == str(sub)
     assert "wa:hash" not in c["evidence"] and "see you there" not in c["evidence"]
     assert writer.sync(ctx.now).posters == 0  # once only
+
+
+def test_pii_scan_is_clean_after_a_live_run_and_catches_a_leak(live):
+    from discovery.pii import scan
+
+    store, writer, ctx = live
+    live_run(store, writer, ctx)
+    rep = scan(store.db)
+    assert rep.rows > 50 and rep.clean, rep.findings[:5]
+    item = store.db.execute("select id from discovery_items limit 1").fetchone()[0]
+    store.db.execute("update discovery_items set reasons = ? where id = ?", (json.dumps(["call 0712 345 678"]), item))
+    leak = scan(store.db)
+    assert [f["kind"] for f in leak.findings] == ["phone number"] and leak.findings[0]["row"] == item
+    assert "0712" not in json.dumps(leak.findings)

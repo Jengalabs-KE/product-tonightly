@@ -185,3 +185,12 @@ def test_place_closure_on_recheck_goes_to_a_person(make_store, now):
     assert res[0].action == "queued"
     assert store.item("plc_v").status.value == "open"  # never auto-closed
     assert store.get("plc_v")["visibility"] == "pending"
+
+
+def test_pii_scan_on_the_offline_store(make_store, now):
+    from discovery.pii import scan
+
+    store = make_store()
+    full_run(now, store)
+    rep = scan(store.db)
+    assert rep.rows > 20 and rep.clean, rep.findings[:5]

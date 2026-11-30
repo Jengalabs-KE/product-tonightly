@@ -343,6 +343,18 @@ def cmd_health(args) -> int:
     return 0 if not problems else 1
 
 
+def cmd_pii_scan(args) -> int:
+    from .pii import scan
+
+    store = _store(args)
+    rep = scan(store.db)
+    print(f"Scanned {rep.rows} rows: {'no personal data found' if rep.clean else f'{len(rep.findings)} findings'}"
+          f" ({rep.business_phones} business phone numbers on venue-sent places, allowed).")
+    for f in rep.findings[:200]:
+        print(f"  {f['kind']}: {f['table']} {f['row']} {f['field']}")
+    return 0 if rep.clean else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="discovery", description="Plansy discovery pipeline")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -438,6 +450,10 @@ def build_parser() -> argparse.ArgumentParser:
     hl = sub.add_parser("health", help="exit 1 when the schedule stopped or a critical alert is open")
     sched_args(hl)
     hl.set_defaults(func=cmd_health)
+
+    pii = sub.add_parser("pii-scan", help="prove no personal data is stored (exit 1 if any is found)")
+    common(pii, fixtures=False)
+    pii.set_defaults(func=cmd_pii_scan)
 
     s = sub.add_parser("sources", help="list configured sources")
     s.add_argument("--city", default="nairobi")

@@ -46,10 +46,11 @@ SQL
     # A stand-in for the realtime schema (the real one is dumped with B09's own policies, which need `private`).
     psql_as supabase_admin "$DB" >/dev/null <<'SQL'
 create schema if not exists realtime;
-create table if not exists realtime.messages (id bigserial primary key, topic text, extension text, payload jsonb, event text, private boolean default false);
+create table if not exists realtime.messages (id bigserial primary key, topic text not null, extension text not null default 'broadcast', payload jsonb, event text, private boolean default false, updated_at timestamp not null default now(), inserted_at timestamp not null default now());
 alter table realtime.messages enable row level security;
 create or replace function realtime.topic() returns text language sql stable as $$ select current_setting('realtime.topic', true) $$;
-create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void language sql as $$ select 1 $$;
+create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void language sql as $$
+  insert into realtime.messages (topic, extension, payload, event, private) values (topic, 'broadcast', payload, event, private) $$;
 grant usage on schema realtime to postgres, anon, authenticated, service_role;
 grant select on realtime.messages to authenticated;
 grant all on schema realtime to postgres;

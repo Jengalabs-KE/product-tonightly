@@ -33,6 +33,7 @@ export async function startOtp(deps: Deps, a: { phone: string; deviceId: string 
   if (!deps.config.sms.countries.some((cc) => e164.startsWith(`+${cc}`)))
     throw bad("We can't send codes to numbers in that country yet.");
   await deps.limiter.hit(OTP.startPerIp, `ip:${ipKey(a.ip)}`);
+  if (ipKey(a.ip) !== ipKey(a.ip, 48)) await deps.limiter.hit(OTP.startPerSite, `ip48:${ipKey(a.ip, 48)}`);
   const phoneHash = await deps.db.service(null, async (tx) => {
     const [r] = await tx<{ h: string }[]>`select private.phone_hash(${e164}) as h`;
     return r!.h;
@@ -40,14 +41,24 @@ export async function startOtp(deps: Deps, a: { phone: string; deviceId: string 
   await deps.limiter.hit(OTP.perPhone, `phone:${phoneHash}`);
   if (a.deviceId) await deps.limiter.hit(OTP.perDevice, `device:${a.deviceId}`);
 
-  // Company-wide caps last, so a refused request elsewhere does not use them up. Fails closed.
-  await deps.limiter.hit(
-    [
-      { name: "otp.global.hour", windowSeconds: 3600, max: deps.config.sms.maxPerHour },
-      { name: "otp.global.day", windowSeconds: 86400, max: deps.config.sms.maxPerDay },
-    ],
-    "global",
-  );
+  // Company-wide caps on codes to numbers with no account yet (SMS pumping goes to random numbers).
+  // People who already have an account are not held back by them, so filling the cap cannot lock
+  // members out. Checked last, so a request refused elsewhere does not use them up. Fails closed.
+  const [known] = await deps.db.service(null, (tx) => tx<{ id: string | null }[]>`select private.user_by_phone(${e164}) as id`);
+  if (!known?.id) {
+    try {
+      await deps.limiter.hit(
+        [
+          { name: "otp.global.hour", windowSeconds: 3600, max: deps.config.sms.maxPerHour },
+          { name: "otp.global.day", windowSeconds: 86400, max: deps.config.sms.maxPerDay },
+        ],
+        "global",
+      );
+    } catch (e) {
+      deps.log.error("company-wide sign-in code cap reached; new sign-ups paused", {});
+      throw e;
+    }
+  }
 
   const code = sixDigitCode();
   const codeId = await deps.db.service(null, async (tx) => {

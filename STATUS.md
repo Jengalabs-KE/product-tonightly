@@ -19,7 +19,7 @@
   topic per Plan (members only; counts only).
 - Module folders left empty with a README for B22 (whatsapp), B28 (ask), B29 (bookings), B30 (takes),
   B31 (parties, submissions) and B37 (privacy).
-- Tests, all on the real local database (an isolated copy, see below): 98 API tests (whole Plan with a
+- Tests, all on the real local database (an isolated copy, see below): 104 API tests (whole Plan with a
   web guest to a deadline lock, plus all-voted, extension and early lock; sign-in with the mock SMS
   provider and every limit in plan/01 6.1; no endpoint returns another member's private needs or vote;
   every endpoint through the contract-checking client; the worker), 8 contract-package tests, and
@@ -143,9 +143,43 @@ The shared `postgres` database was not touched.
   Plan open with no alarm; no nudges after a re-open; the "two workers" test would pass without
   SKIP LOCKED; B08's `plan_vote_totals` view still counts members who are out.
 
+### Review round 3 (two fresh Opus reviewers; the last round allowed for a large workstream)
+
+No blocker; 5 majors, all fixed with a test that fails without the fix:
+
+- Live totals dropped a member's votes the moment they said "can't make it" (a round-2 change), which
+  showed the group exactly how they had voted, and hid their pitch (so the winner could vanish after
+  the lock). Totals now count every vote cast and every active pitch stays listed; the engine still
+  leaves out-members out when it decides.
+- The "nothing fits" line named the private limit ("budget", "allergies"). It now says "everyone's
+  needs", naming only place facts (opening hours, group size).
+- Anyone could fill the company-wide SMS cap and lock every member out of phone sign-in. The cap now
+  applies only to numbers with no account; a whole IPv6 /48 gets a cap of its own.
+- Pick-other ran the engine again on changed data and could move the win to a place that was never
+  in the tie. It now swaps the two tied pitches in the stored result.
+- Minors fixed: IPv4 addresses seen through an IPv6 socket count as themselves; "show who pitched"
+  can't be turned on once anyone has pitched; a guest session lasts at most 60 days; the README's
+  fairness line; a flaky sign-in test (test phone numbers could collide; now a run-wide counter).
+- Minors left open: a member who leaves or is removed takes their votes with them (B08's foreign key
+  cascades), so totals change at that moment; a pitch whose pitcher was removed after the lock stays
+  listed after a re-open, and votes on it don't count.
+
+**The review cap is reached (3 rounds).** Round 3's fixes are proven by tests (104 API tests, two
+clean full runs) but were not re-reviewed. A fourth round would be the founder's call.
+
+### Founder questions from the reviews (small, product)
+
+1. **Votes of people who said "can't make it".** The live totals keep them (privacy: dropping them would
+   show how that person voted), but the decision does not count them. So the group can see a vote that
+   will not count. Fine as is, or show a neutral "some votes won't count" note?
+2. **"Everyone can get there in under N minutes"** is shown only for groups of 4 or more (in smaller
+   groups it tells everyone where someone starts). OK?
+
 ### Next
 
-- Review round 3 (the last allowed for a large workstream).
+- Merge on the Mac after the one-line `packages/geo` build fix (open item 1).
+- B12, B14, B18, B19 can build on `packages/contracts`; B28 and B29 on the approval gate and the
+  worker's timer kinds.
 
 ### Founder said
 

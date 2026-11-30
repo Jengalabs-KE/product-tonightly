@@ -48,6 +48,8 @@ export const OTP = {
   verifyPerPhone: [{ name: "otp_verify.phone.hour", windowSeconds: 3600, max: 15 }],
   /** Always by IP, signed in or not (the route class counts a signed-in caller by account). */
   startPerIp: [{ name: "otp.ip.hour", windowSeconds: 3600, max: 30 }],
+  /** An IPv6 site (/48) holds 65,536 /64s: it gets a bigger allowance of its own. */
+  startPerSite: [{ name: "otp.ip48.hour", windowSeconds: 3600, max: 100 }],
   verifyPerIp: [{ name: "otp_verify.ip.only.hour", windowSeconds: 3600, max: 60 }],
 } as const;
 
@@ -55,13 +57,16 @@ export const OTP = {
  * The key an IP is counted under. IPv6 is counted per /64, the block one customer usually gets, so
  * a caller cannot dodge the limit by walking through their own addresses.
  */
-export function ipKey(ip: string): string {
+export function ipKey(ip: string, prefix: 48 | 64 = 64): string {
+  // An IPv4 address seen through an IPv6 socket (::ffff:1.2.3.4) is still that IPv4 address.
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
+  if (mapped) return mapped[1]!;
   if (!isIPv6(ip)) return ip;
   const [head, tail = ""] = ip.split("::");
   const h = head ? head.split(":") : [];
   const t = tail ? tail.split(":") : [];
   const full = ip.includes("::") ? [...h, ...Array(8 - h.length - t.length).fill("0"), ...t] : h;
-  return full.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, "")).join(":") + "::/64";
+  return full.slice(0, prefix / 16).map((g) => g.toLowerCase().replace(/^0+(?=.)/, "")).join(":") + `::/${prefix}`;
 }
 
 export class RateLimiter {

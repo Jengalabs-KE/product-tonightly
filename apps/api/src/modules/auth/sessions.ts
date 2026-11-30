@@ -21,8 +21,9 @@ async function sessionEnd(tx: Tx, deps: Deps, userId: string, kind: "member" | "
     return r!.t;
   }
   const [r] = await tx<{ t: Date }[]>`
-    select greatest(now() + make_interval(days => ${deps.config.guestSessionDays}),
-                    coalesce(max((p.plan_date + 1)::timestamptz + interval '7 days'), now())) as t
+    select least(now() + interval '60 days',
+                 greatest(now() + make_interval(days => ${deps.config.guestSessionDays}),
+                          coalesce(max((p.plan_date + 1)::timestamptz + interval '7 days'), now()))) as t
       from public.plan_members m join public.plans p on p.id = m.plan_id
      where m.user_id = ${userId}`;
   return r!.t;

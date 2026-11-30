@@ -165,6 +165,13 @@ export const planHandlers: Handlers = {
         if (v!.n > 0) throw new ApiError(409, "conflict", "Votes already cast in private stay private. Open voting can only be turned on before anyone votes.");
         if (v!.members > 12) throw new ApiError(409, "conflict", "Groups of more than 12 vote privately.");
       }
+      const revealsPitchers = (body.settings?.showPitchedBy === true && row.settings.show_pitched_by !== true) ||
+        (body.settings?.anonymousPitches === false && row.settings.anonymous_pitches === true);
+      if (revealsPitchers) {
+        // Pitches made anonymously stay anonymous (docs/product/04 D13), like private votes.
+        const [p] = await tx<{ n: number }[]>`select count(*)::int as n from public.pitches where plan_id = ${row.id}`;
+        if (p!.n > 0) throw new ApiError(409, "conflict", "Pitches made without names stay without names. Show who pitched only before anyone pitches.");
+      }
       if (body.settings) settings = settingsIn(settings, body.settings);
       if (body.deadline) settings = { ...settings, custom_deadline: true };
       await tx`update public.plans set

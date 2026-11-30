@@ -257,22 +257,80 @@ describe("review round 2", () => {
     expect(after.scores[0]!.pitchId).toBe(after.winningPitchId);
   });
 
-  it("people who said they can't make it are left out of the totals and the pitch list", async () => {
+  it("saying \"can't make it\" changes nothing the group can see in the totals or the pitch list", async () => {
+    // Dropping their votes and pitches at that moment would show everyone exactly how they voted and
+    // what they pitched. The engine leaves them out when it decides.
     const [p1, p2] = await seedPlaces(env, 2);
     const { a, plan, others } = await planOf(3);
     const b = others[0]!;
     const x = await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p1! } });
-    await b.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p2! } });
+    const y = await b.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p2! } });
     await b.client.call("castVote", { params: { planId: plan.id, pitchId: x.pitch.id }, body: { value: "pass" } });
     await a.client.call("castVote", { params: { planId: plan.id, pitchId: x.pitch.id }, body: { value: "in" } });
+    const before = await a.client.call("planTotals", { params: { planId: plan.id } });
+    const [n0] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from realtime.messages where topic = ${"plan:" + plan.id}`;
     await b.client.call("setMyState", { params: { planId: plan.id }, body: { state: "out" } });
-    const t = await a.client.call("planTotals", { params: { planId: plan.id } });
-    expect(t.totals.voters).toBe(1);
-    expect(t.totals.pitches).toEqual([expect.objectContaining({ pitchId: x.pitch.id, in: 1, pass: 0, total: 1 })]);
+    const after = await a.client.call("planTotals", { params: { planId: plan.id } });
+    expect(after.totals).toEqual(before.totals);
+    expect((await a.client.call("listPitches", { params: { planId: plan.id } })).pitches.map((p) => p.id)).toEqual([x.pitch.id, y.pitch.id]);
+    const [n1] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from realtime.messages where topic = ${"plan:" + plan.id} and event = 'totals'`;
+    expect(n1!.n).toBeLessThanOrEqual(n0!.n);
+  });
+
+  it("the winner stays listed when its pitcher says \"can't make it\" after the lock", async () => {
+    const [p1] = await seedPlaces(env, 1);
+    const { a, plan, others } = await planOf(2);
+    const b = others[0]!;
+    const x = await b.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p1! } });
+    for (const m of [a, b]) await m.client.call("castVote", { params: { planId: plan.id, pitchId: x.pitch.id }, body: { value: "in" } });
+    await env.worker.tick();
+    await b.client.call("setMyState", { params: { planId: plan.id }, body: { state: "out" } });
     expect((await a.client.call("listPitches", { params: { planId: plan.id } })).pitches.map((p) => p.id)).toEqual([x.pitch.id]);
-    const [rt] = await env.admin.sql<{ payload: { voters: number } }[]>`
-      select payload from realtime.messages where topic = ${"plan:" + plan.id} and event = 'totals' order by inserted_at desc limit 1`;
-    expect(rt!.payload.voters).toBe(1);
+    expect((await a.client.call("getResult", { params: { planId: plan.id } })).result.winningPitchId).toBe(x.pitch.id);
+  });
+
+  it("pick-other only ever swaps the two tied places, even if who is in changed since the lock", async () => {
+    const [p1, p2, p3] = await seedPlaces(env, 3, { priceMinor: 150000 });
+    await env.admin.sql`update public.places set location = (select location from public.places where id = ${p1!}) where id in (${p2!}, ${p3!})`;
+    const { a, plan, others } = await planOf(2);
+    const b = others[0]!;
+    const x = await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p1! } });
+    const y = await b.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p2! } });
+    const z = await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p3! } });
+    for (const m of [a, b]) for (const p of [x, y]) await m.client.call("castVote", { params: { planId: plan.id, pitchId: p.pitch.id }, body: { value: "in" } });
+    await a.client.call("castVote", { params: { planId: plan.id, pitchId: z.pitch.id }, body: { value: "in" } });
+    await b.client.call("castVote", { params: { planId: plan.id, pitchId: z.pitch.id }, body: { value: "pass" } });
+    await env.worker.tick();
+    const before = (await a.client.call("getResult", { params: { planId: plan.id } })).result;
+    expect(before.canPickOther).toBe(true);
+    await b.client.call("setMyState", { params: { planId: plan.id }, body: { state: "out" } });
+    const after = (await a.client.call("pickOtherWinner", { params: { planId: plan.id } })).result;
+    const tied = [x.pitch.id, y.pitch.id];
+    expect(tied).toContain(before.winningPitchId);
+    expect(after.winningPitchId).toBe(tied.find((t) => t !== before.winningPitchId));
+    expect(after.scores[0]!.pitchId).toBe(after.winningPitchId);
+  });
+
+  it("the \"nothing fits\" line never names a personal need", async () => {
+    const [p1] = await seedPlaces(env, 1, { priceMinor: 150000 });
+    const { a, plan, others } = await planOf(2);
+    await others[0]!.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: 100000 } });
+    const x = await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p1! } });
+    for (const m of [a, ...others]) await m.client.call("castVote", { params: { planId: plan.id, pitchId: x.pitch.id }, body: { value: "love" } });
+    await env.worker.tick();
+    const r = (await a.client.call("getResult", { params: { planId: plan.id } })).result;
+    expect(r.status).toBe("no_eligible");
+    expect(r.help).toBe("Nothing pitched works for everyone (everyone's needs). Pitch other places, or change the time or the area.");
+    const chat = await a.client.call("listMessages", { params: { planId: plan.id } });
+    expect(JSON.stringify(chat)).not.toMatch(/budget/i);
+  });
+
+  it("pitchers stay hidden once anyone has pitched", async () => {
+    const [p1] = await seedPlaces(env, 1);
+    const a = await signIn(env);
+    const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p1! } });
+    await expectApiError(a.client.call("updatePlan", { params: { planId: plan.id }, body: { settings: { showPitchedBy: true } } }), 409);
   });
 
   it("joins by the 6-letter keycode, with its own guess limit", async () => {

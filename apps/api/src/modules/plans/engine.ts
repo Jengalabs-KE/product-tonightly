@@ -432,6 +432,22 @@ export function groupSummary(winner: Result["ranking"][number], inCount: number)
   return `${winner.name} won. ${yes} of ${inCount} said yes${nos === 0 ? ", nobody said no" : `, ${nos} said no`}${travel}.`;
 }
 
+/**
+ * The "nothing fits" line, built from the blocking limits' kinds. Facts about places (hours, group
+ * size) are named; anything from a person's own needs is "everyone's needs", like the flags.
+ */
+export function groupHelp(result: Result): string {
+  if (result.status === "no_pitches") return "Nobody pitched a place yet. Pitch one, or ask Tilly for ideas.";
+  if (result.status === "all_vetoed") return "Every place got too many Passes. Pitch other places and vote again.";
+  const words: string[] = [];
+  const kinds = new Set(result.blockers ?? []);
+  if ([...kinds].some((k) => ["diet", "allergy", "not_tonight", "age", "budget"].includes(k))) words.push("everyone's needs");
+  if (kinds.has("hours")) words.push("the opening hours");
+  if (kinds.has("capacity")) words.push("the group size");
+  const why = words.length ? ` (${words.join(" and ")})` : "";
+  return `Nothing pitched works for everyone${why}. Pitch other places, or change the time or the area.`;
+}
+
 /** The group-level copy of the engine's result: no member IDs, no per-member scores. */
 export function publicResult(result: Result, targetToPitch: Map<string, string>) {
   // Only what comes from the place and the vote counts. The engine's member-based numbers (mean and
@@ -464,7 +480,8 @@ export function publicResult(result: Result, targetToPitch: Map<string, string>)
     runnerUpIds: runnerUps,
     reasons: result.reasons,
     summary: result.winner ? groupSummary(result.winner, result.inMemberIds.length) : null,
-    help: result.help ?? null,
+    help: result.status === "no_eligible" || result.status === "all_vetoed" || result.status === "no_pitches" ? groupHelp(result) : null,
+    inCount: result.inMemberIds.length,
     tieBreak: result.tie?.decidedBy ?? null,
     tieMessage: result.tie?.message ?? null,
     tiePitchIds: result.tie ? result.tie.placeIds.map((t) => targetToPitch.get(t)).filter((x): x is string => !!x) : [],

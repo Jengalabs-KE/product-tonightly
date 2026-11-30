@@ -91,6 +91,7 @@ export function storedParts(pub: ReturnType<typeof publicResult>) {
     tieMessage: pub.tieMessage,
     tiePitchIds: pub.tiePitchIds,
     needsOrganiserConfirm: pub.needsOrganiserConfirm,
+    inCount: pub.inCount,
     scores: pub.scores,
   };
 }

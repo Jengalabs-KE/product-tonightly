@@ -3,9 +3,14 @@ import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import type { Deps } from "../../deps";
 import { loadPlanState, lockPlanRow } from "../plans/engine";
-import { decideNow, evaluatePlan, scheduleTimers, storedParts } from "../plans/lock";
-import { pickOther } from "@tonightly/huddle-engine";
-import { publicResult } from "../plans/engine";
+import { evaluatePlan, scheduleTimers } from "../plans/lock";
+
+interface StoredParts {
+  tiePitchIds?: string[];
+  inCount?: number;
+  scores?: { pitchId: string; rank: number; votes: { love: number; in: number } }[];
+  [k: string]: unknown;
+}
 import { readPlanView, requireMember, requireOpen, requireOrganiser } from "../plans/read";
 import { queueLockCheck } from "../plans/routes";
 
@@ -124,26 +129,36 @@ export const voteHandlers: Handlers = {
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireOrganiser(tx, row, user.userId);
-      const [r] = await tx<{ id: string; tieBreak: string | null; tie: string[] | null; picked: boolean; how: string }[]>`
-        select id, tie_break, locked_how as how,
-               (select array_agg(x) from jsonb_array_elements_text(score_parts -> 'tiePitchIds') x) as tie,
+      const [r] = await tx<{ id: string; winner: string | null; tieBreak: string | null; picked: boolean; runnerUps: string[]; parts: StoredParts }[]>`
+        select id, winning_pitch_id as winner, tie_break, runner_up_ids as runner_ups, score_parts as parts,
                picked_other_at is not null as picked
           from public.plan_results where plan_id = ${row.id} order by created_at desc limit 1`;
       if (!r || row.status !== "locked") throw notFound("No decision to change.");
+      const tie = r.parts.tiePitchIds ?? [];
+      const other = tie.find((t) => t !== r.winner);
       // Only a coin flip between two places leaves the choice to the organiser (docs/product/04).
-      if (r.tieBreak !== "coin_flip" || (r.tie?.length ?? 0) !== 2 || r.picked) throw new ApiError(409, "conflict", "There's no coin-flip tie to change.");
-      // Votes are closed since the lock, so the engine gives the same result; then its own pickOther
-      // rebuilds the winner, reasons, summary and tie message.
-      const { state, result, targetToPitch } = await decideNow(tx, row.id, r.how === "extension");
-      if (result.tie?.decidedBy !== "coin_flip") throw new ApiError(409, "conflict", "There's no coin-flip tie to change.");
-      const picked = pickOther(result, state.plan, user.userId);
-      const pub = publicResult(picked, targetToPitch);
-      await tx`update public.plan_results set winning_pitch_id = ${pub.winningPitchId}, runner_up_ids = ${pub.runnerUpIds},
-                 score_parts = ${tx.json(storedParts(pub) as never)}, reasons = ${tx.json(pub.reasons)}, picked_other_at = now(), updated_at = now()
+      if (r.tieBreak !== "coin_flip" || tie.length !== 2 || !other || !r.winner || r.picked)
+        throw new ApiError(409, "conflict", "There's no coin-flip tie to change.");
+      // The stored decision is the one everyone saw: swap the two tied places in it. The engine is
+      // not run again, because who is in may have changed since the lock.
+      const scores = (r.parts.scores ?? []).map((sc) =>
+        sc.pitchId === other ? { ...sc, rank: 1 } : sc.pitchId === r.winner ? { ...sc, rank: 2 } : sc,
+      ).sort((a, b) => a.rank - b.rank);
+      const [t] = await tx<{ name: string }[]>`
+        select coalesce(p.name, e.title) as name from public.pitches x
+          left join public.places p on p.id = x.place_id left join public.events e on e.id = x.event_id where x.id = ${other}`;
+      const v = (r.parts.scores ?? []).find((sc) => sc.pitchId === other)?.votes;
+      const yes = (v?.love ?? 0) + (v?.in ?? 0);
+      const inCount = r.parts.inCount ?? yes;
+      const summary = `${t?.name ?? "The other place"} won. The organiser picked it after a tie; ${yes} of ${inCount} said yes.`;
+      const parts = { ...r.parts, scores, summary, tieMessage: "It was a tie; the organiser picked" };
+      const runnerUps = [r.winner, ...r.runnerUps.filter((x) => x !== other && x !== r.winner)].slice(0, 2);
+      await tx`update public.plan_results set winning_pitch_id = ${other}, runner_up_ids = ${runnerUps},
+                 score_parts = ${tx.json(parts as never)}, reasons = ${tx.json(["The organiser picked it after a tie"])},
+                 picked_other_at = now(), updated_at = now()
                 where id = ${r.id}`;
-      await tx`update public.plans set decided_pitch_id = ${pub.winningPitchId}, state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
-      await tx`insert into public.plan_messages (plan_id, author_kind, kind, body)
-               values (${row.id}, 'system', 'picked_other', ${pub.summary ?? "It was a tie. The organiser picked the other place."})`;
+      await tx`update public.plans set decided_pitch_id = ${other}, state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
+      await tx`insert into public.plan_messages (plan_id, author_kind, kind, body) values (${row.id}, 'system', 'picked_other', ${summary})`;
     });
     return readResult(deps, params.planId, user.userId);
   }),

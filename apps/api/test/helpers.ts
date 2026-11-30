@@ -1,6 +1,8 @@
 import { createClient, type Client, type Session } from "@tonightly/contracts";
 import { exportJWK, generateKeyPair, SignJWT, type CryptoKey, type JWK } from "jose";
 import { randomInt, randomUUID } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { PHONE_COUNTER } from "./phone-counter";
 import { buildApp } from "../src/app";
 import { loadConfig, type Config } from "../src/config";
 import { connect, type Db } from "../src/lib/db";
@@ -75,9 +77,21 @@ export async function testEnv(over: Partial<Config> = {}): Promise<TestEnv> {
   };
 }
 
-/** A phone number in the reserved fake range (+254 000 1NN NNN). Random, so limits never collide. */
+/**
+ * A phone number in the reserved fake range (+254 000 1NN NNN), different on every call in a run,
+ * so two tests never share a number or its limits. The counter lives in a file the global setup
+ * resets (test files run one after another, so there is no race).
+ */
 export function fakePhone(): string {
-  return `+2540001${String(randomInt(0, 100_000)).padStart(5, "0")}`;
+  let n = 0;
+  try {
+    n = Number(readFileSync(PHONE_COUNTER, "utf8")) || 0;
+  } catch {
+    n = randomInt(0, 100_000);
+  }
+  n = (n + 1) % 100_000;
+  writeFileSync(PHONE_COUNTER, String(n));
+  return `+2540001${String(n).padStart(5, "0")}`;
 }
 
 export function fakeIp(): string {

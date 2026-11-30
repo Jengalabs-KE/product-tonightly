@@ -162,6 +162,21 @@ describe("phone sign-in", () => {
     await expectApiError(c.client.call("otpVerify", { body: { phone, code: env.sms.lastCode(phone)! } }), 429, "rate_limited");
   });
 
+  it("an IPv4 address seen through an IPv6 socket counts as itself", async () => {
+    const { ipKey } = await import("../../src/lib/limits");
+    expect(ipKey("::ffff:10.1.2.3")).toBe("10.1.2.3");
+    expect(ipKey("::ffff:10.9.9.9")).not.toBe(ipKey("::ffff:10.1.2.3"));
+    expect(ipKey("2001:db8:aa:bb:1::1")).toBe("2001:db8:aa:bb::/64");
+    expect(ipKey("2001:db8:aa:bb:1::1", 48)).toBe("2001:db8:aa::/48");
+  });
+
+  it("counts IPv6 callers per /64, and a whole /48 has a cap of its own", async () => {
+    for (let i = 0; i < 100; i++) {
+      await caller(env, { ip: `2001:db8:99:${(i + 1).toString(16)}::1` }).client.call("otpStart", { body: { phone: fakePhone() } });
+    }
+    await expectApiError(caller(env, { ip: "2001:db8:99:ffff::1" }).client.call("otpStart", { body: { phone: fakePhone() } }), 429, "rate_limited");
+  });
+
   it("counts IPv6 callers per /64", async () => {
     for (let i = 0; i < 30; i++) {
       await caller(env, { ip: `2001:db8:77:1::${(i + 1).toString(16)}` }).client.call("otpStart", { body: { phone: fakePhone() } });
@@ -173,8 +188,14 @@ describe("phone sign-in", () => {
   it("company-wide caps stop phone sign-in when reached (fails closed)", async () => {
     const capped = await testEnv({ sms: { ...env.config.sms, maxPerHour: 3, maxPerDay: 1000 } });
     await capped.admin.sql`delete from public.rate_limits`;
-    for (let i = 0; i < 3; i++) await caller(capped).client.call("otpStart", { body: { phone: fakePhone() } });
+    const member = await signIn(capped);
+    for (let i = 0; i < 2; i++) await caller(capped).client.call("otpStart", { body: { phone: fakePhone() } });
     await expectApiError(caller(capped).client.call("otpStart", { body: { phone: fakePhone() } }), 429, "rate_limited");
+    // Someone who already has an account can still get a code: filling the cap can't lock members out.
+    await skipResendWait(member.phone!);
+    await caller(capped).client.call("otpStart", { body: { phone: member.phone! } }).catch(async () => {
+      throw new Error("an existing member was refused by the company-wide cap");
+    });
     await capped.admin.sql`delete from public.rate_limits`;
     await capped.close();
   });

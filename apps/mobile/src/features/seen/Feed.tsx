@@ -69,18 +69,19 @@ export function SeenFeedScreen() {
     const others = i.withCount > 0 ? ` with ${i.withCount === 1 ? "1 other" : `${i.withCount} others`}` : "";
     const open = () => router.push((i.target.kind === "place" ? nav.place(i.target.placeId) : nav.event(i.target.eventId)) as never);
     return (
-      <Pressable key={i.id} role="link" aria-label={`${who} went to ${i.name}${others}`} onPress={open} testID={`seen-${i.id}`}>
-        <Card flat style={{ padding: 14, flexDirection: "row", gap: 12, alignItems: "center" }}>
-          <Pressable onPress={() => router.push(nav.user(i.who.id) as never)} role="link" aria-label={`Open ${who}'s profile`}>
-            <Avatar name={who} size={38} decorative />
-          </Pressable>
+      <Card key={i.id} flat style={{ padding: 14, flexDirection: "row", gap: 12, alignItems: "center" }}>
+        {/* The profile link and the place link are siblings, so screen readers reach both. */}
+        <Pressable onPress={() => router.push(nav.user(i.who.id) as never)} role="link" aria-label={`Open ${who}'s profile`}>
+          <Avatar name={who} size={38} decorative />
+        </Pressable>
+        <Pressable role="link" aria-label={`${who} went to ${i.name}${others}`} onPress={open} testID={`seen-${i.id}`} style={{ flex: 1, flexDirection: "row", gap: 12, alignItems: "center" }}>
           <View style={{ flex: 1 }}>
             <Text variant="body"><Text variant="body" weight={700}>{who}</Text>{` went to `}<Text variant="body" weight={700}>{i.name}</Text>{others}</Text>
             <Text variant="caption" color="muted">{[ago(i.at), i.meta].filter(Boolean).join(" · ")}</Text>
           </View>
           <Illustration kind={artFor(i.category)} variant={variantFor(i.id)} style={{ width: 52, height: 52, borderRadius: 12 }} />
-        </Card>
-      </Pressable>
+        </Pressable>
+      </Card>
     );
   };
 

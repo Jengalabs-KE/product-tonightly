@@ -31,6 +31,7 @@ link is built in `me/nav.ts`, so moving to proper routes later is a change to th
 | Someone's profile | `/seen?view=user&id=…` | `app/user/[id].tsx` → `UserScreen` |
 | Crews, people | `/seen?view=crews`, `/seen?view=people&list=…` | `app/crews.tsx`, `app/people.tsx` |
 | A settings page | `/settings?page=…` | `app/settings/[page].tsx` → `SettingsScreen` |
+| "How was it?" from a Plan | `/plan/<id>/take` (B12's route, already there): opens the composer on the place or event the Plan chose | — |
 
 Other workstreams link here with `nav` from `src/features/me/nav.ts`: B13's place and event pages
 (`nav.write`, `nav.takes`), B16's "How was it?" after the night (`nav.write(target, { planId })`).
@@ -84,6 +85,6 @@ signs up, seeds, visits every screen and ends by deleting the account (signed ou
 
 ```bash
 pnpm --filter @tonightly/mobile lint && pnpm --filter @tonightly/mobile typecheck
-pnpm --filter @tonightly/mobile test                                    # B17: 67 of 139
+pnpm --filter @tonightly/mobile test                                    # B17: 75 of 147
 MOBILE_IT_DB=tonightly_b17_it pnpm --filter @tonightly/mobile test:api  # B17: 2 of 5, real API
 ```

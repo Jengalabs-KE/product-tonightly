@@ -43,7 +43,9 @@ export const phoneMedia: Media = {
     return r.assets.slice(0, max).map((a) => a.uri);
   },
   async cleanPhoto(uri) {
-    const ref = await ImageManipulator.manipulate(uri).resize({ width: 1600 }).renderAsync();
+    // Drawn again in every case (that is what drops the location data); made smaller only when wider.
+    const first = await ImageManipulator.manipulate(uri).renderAsync();
+    const ref = first.width > 1600 ? await ImageManipulator.manipulate(uri).resize({ width: 1600 }).renderAsync() : first;
     const out = await ref.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
     const blob = await fileBytes(out.uri);
     return { uri: out.uri, bytes: blob.size };

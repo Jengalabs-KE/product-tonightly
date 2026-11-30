@@ -19,7 +19,7 @@ export const BADGE: Record<string, string | null> = { v0: null, v1: "Visited", v
 export const REACTIONS: Array<{ kind: ReactionKind; label: string; icon: IconName; mutual: boolean }> = [
   { kind: "yummy", label: "Yummy", icon: "fork-knife", mutual: false },
   { kind: "helpful", label: "Helpful", icon: "thumbs-up", mutual: false },
-  { kind: "found_it", label: "Found it thanks to you", icon: "magnifying-glass", mutual: false },
+  { kind: "found_it", label: "Thanks to you, I found this", icon: "magnifying-glass", mutual: false },
   { kind: "want_to_go", label: "I want to go", icon: "bookmark-simple", mutual: true },
   { kind: "happy_you_went", label: "Happy you went", icon: "heart", mutual: true },
   { kind: "love_your_writing", label: "Love your writing", icon: "pencil-simple-line", mutual: true },

@@ -2,7 +2,7 @@
  * Consent words B17 shows, from docs/legal/07-consent-wording.md v1: the C-MIC ask (first voice
  * note) and the "Settings line" of each consent (Settings › Privacy › Permissions, rule 7: withdraw
  * in one tap). The app is now called Plansy (founder, 30 Nov 2026), so "Tonightly" in the legal text
- * reads "Plansy" here; `__tests__/consents.test.ts` compares these words with the document under
+ * reads "Plansy" here; `me/__tests__/rules.test.ts` compares these words with the document under
  * that one substitution. B37 renames the document in the rename pass.
  */
 import type { ConsentWords } from "@/src/shell/consents";
@@ -26,9 +26,9 @@ export const C_MIC: AskWords = {
 };
 
 /** The shell's words with the app's new name (its copy still says Tonightly; B12's rename pass). */
-export function plansy<W extends { title: string; body: string; yes: string; no: string; ifNo: string }>(w: W): W {
+export function plansy<W extends { title: string; body: string; yes: string; no: string; ifNo: string; checkbox?: string }>(w: W): W {
   const r = (s: string) => s.replace(/Tonightly/g, "Plansy");
-  return { ...w, title: r(w.title), body: r(w.body), yes: r(w.yes), no: r(w.no), ifNo: r(w.ifNo) };
+  return { ...w, title: r(w.title), body: r(w.body), yes: r(w.yes), no: r(w.no), ifNo: r(w.ifNo), ...(w.checkbox !== undefined ? { checkbox: r(w.checkbox) } : {}) };
 }
 
 /** The asks Settings can show again when someone turns a consent back on. */

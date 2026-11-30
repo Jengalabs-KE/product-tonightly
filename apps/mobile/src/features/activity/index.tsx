@@ -72,8 +72,10 @@ export function ActivityScreen() {
   const open = async (item: ActivityItem) => {
     const href = hrefFor(item.url);
     if (!item.opened) {
-      feed.setData((d) => (d ? { ...d, items: d.items.map((x) => (x.id === item.id ? { ...x, opened: true } : x)) } : d));
-      void b17.call("markNotificationOpened", { params: { notificationId: item.id } }).catch(() => undefined);
+      const mark = (opened: boolean) => feed.setData((d) => (d ? { ...d, items: d.items.map((x) => (x.id === item.id ? { ...x, opened } : x)) } : d));
+      mark(true);
+      // Shown read at once; back to unread if the API did not take it.
+      void b17.call("markNotificationOpened", { params: { notificationId: item.id } }).catch(() => mark(false));
     }
     if (href) router.push(href as never);
   };
@@ -84,7 +86,7 @@ export function ActivityScreen() {
     setMore(true);
     try {
       const next = await b17.call("listActivity", { query: { before, limit: 30 } });
-      feed.setData((d) => (d ? { items: [...d.items, ...next.items], nextBefore: next.nextBefore } : next));
+      feed.setData((d) => (d ? { items: [...d.items, ...next.items.filter((x) => !d.items.some((y) => y.id === x.id))], nextBefore: next.nextBefore } : next));
     } catch (e) {
       setError(messageFor(e));
     } finally {

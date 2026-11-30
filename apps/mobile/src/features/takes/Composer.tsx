@@ -158,6 +158,8 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     }
   };
   const voice = useVoice((r) => void onVoice(r));
+  const held = useRef(false);
+  const releasedEarly = useRef(false);
   const startVoice = async () => {
     // Until we know the answer, ask nothing and record nothing (a quick tap must not re-ask).
     if (consents.loading || consents.error) return;
@@ -171,26 +173,53 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       setNote("Your phone said no. You can allow the microphone in its Settings, or type instead.");
       return;
     }
-    if (!(await voice.start())) setNote("Your phone didn't let us record. Check microphone access in its Settings, or type instead.");
+    // A hold that ended while the phone was being asked: do not start recording at all.
+    if (releasedEarly.current) {
+      releasedEarly.current = false;
+      return;
+    }
+    const ok = await voice.start();
+    releasedEarly.current = false;
+    if (!ok) setNote("Your phone didn't let us record. Check microphone access in its Settings, or type instead.");
   };
   // Two ways to record: hold to talk (a long press starts it, letting go stops it), or tap to start
   // and tap again to stop, which also works with a screen reader.
-  const held = useRef(false);
+
   const onVoiceTap = () => {
+    releasedEarly.current = false;
     if (voice.state.recording) void voice.stop();
     else void startVoice();
   };
   const onVoiceHold = () => {
     if (voice.state.recording) return;
     held.current = true;
+    releasedEarly.current = false;
     void startVoice();
   };
   const onVoiceRelease = () => {
     if (!held.current) return;
     held.current = false;
+    // If recording has not begun yet, startVoice sees this and never starts; if it is starting,
+    // useVoice stops it as soon as it has started.
+    if (!voice.state.recording) releasedEarly.current = true;
     void voice.stop();
   };
-  const answerMic = async (yes: boolean) => {
+  // One answer at a time: a second tap while the first is saving is dropped, so a No can never be
+  // followed by the phone's pop-up from an earlier Yes (docs/legal/07 rule 6).
+  const answeringRef = useRef(false);
+  const [answering, setAnswering] = useState(false);
+  const answerOnce = async (fn: () => Promise<void>) => {
+    if (answeringRef.current) return;
+    answeringRef.current = true;
+    setAnswering(true);
+    try {
+      await fn();
+    } finally {
+      answeringRef.current = false;
+      setAnswering(false);
+    }
+  };
+  const answerMic = (yes: boolean) => answerOnce(async () => {
     try {
       await recordAnswer({ api, analytics }, C_MIC, yes, "take");
       await consents.reload();
@@ -200,7 +229,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     } catch (e) {
       setNote(messageFor(e));
     }
-  };
+  });
 
   // Visited badge (location check) --------------------------------------------------------------------
   const locAnswer = consents.data ? latestConsents(consents.data.consents).get("location")?.granted ?? null : null;
@@ -234,16 +263,16 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       setChecking(false);
     }
   };
-  const answerLoc = async (yes: boolean) => {
+  const answerLoc = (yes: boolean) => answerOnce(async () => {
     try {
       await recordAnswer({ api, analytics }, ASKS.location!, yes, "take");
       await consents.reload();
       setLocAsk(false);
-      if (yes) void checkHere(true);
+      if (yes) await checkHere(true);
     } catch (e) {
       setNote(messageFor(e));
     }
-  };
+  });
 
   // Post -------------------------------------------------------------------------------------------
   const why = blocker(d);
@@ -366,7 +395,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
 
       {/* Voice: transcript beside the draft (G4) */}
       <View style={{ marginTop: 16, gap: 10 }}>
-        {micAsk ? <ConsentAsk words={C_MIC} icon="microphone" onAnswer={(y) => void answerMic(y)} /> : null}
+        {micAsk ? <ConsentAsk words={C_MIC} icon="microphone" busy={answering} onAnswer={(y) => void answerMic(y)} /> : null}
         {voiceOff ? <Notice tone="plain" icon="clock">{voiceOff}</Notice> : null}
         {/* Voice drafts make a new Take; an edit is typed (UpdateTakeBody has no draftId). */}
         {!editId && !micAsk && !voiceOff && micAnswer !== false ? (
@@ -413,7 +442,14 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {d.photos.map((p) => (
             <View key={p.localUri} style={{ width: 72, height: 72, borderRadius: 12, overflow: "hidden", backgroundColor: c["surface-2"] }}>
-              <Image source={{ uri: p.localUri }} style={{ width: 72, height: 72, opacity: p.state === "ready" ? 1 : 0.5 }} accessibilityLabel={p.state === "failed" ? "Photo, failed to upload" : "Photo"} />
+              {/^(file|blob|data|https?|content|ph):|^\//.test(p.localUri) ? (
+                <Image source={{ uri: p.localUri }} style={{ width: 72, height: 72, opacity: p.state === "ready" ? 1 : 0.5 }} accessibilityLabel={p.state === "failed" ? "Photo, failed to upload" : "Photo"} />
+              ) : (
+                // A stored photo with no address to show it from yet (EXPO_PUBLIC_TAKES_PHOTO_BASE unset).
+                <View accessible aria-label="Photo" style={{ width: 72, height: 72, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="seal-check" size={22} color={c["text-muted"]} />
+                </View>
+              )}
               <View style={{ position: "absolute", top: 2, right: 2 }}>
                 <IconButton icon="x" size={28} variant="glass" label="Remove photo" onPress={() => change((x) => ({ ...x, photos: x.photos.filter((y) => y.localUri !== p.localUri) }))} />
               </View>
@@ -432,7 +468,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       {/* Visited and safety */}
       <View style={{ marginTop: 16, gap: 10 }}>
         {target.kind === "place" && !editId ? (
-          locAsk ? <ConsentAsk words={ASKS.location!} icon="navigation-arrow" onAnswer={(y) => void answerLoc(y)} /> : (
+          locAsk ? <ConsentAsk words={ASKS.location!} icon="navigation-arrow" busy={answering} onAnswer={(y) => void answerLoc(y)} /> : (
             <View style={{ gap: 6 }}>
               <Button variant="ghost" size="sm" icon="seal-check" loading={checking} disabled={consents.loading} onPress={() => void checkHere()} style={{ alignSelf: "flex-start" }} testID="check-here">
                 I'm here now: add a Visited badge

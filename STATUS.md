@@ -53,6 +53,16 @@ user-facing name is now Plansy (founder, 30 Nov); code names stay `@tonightly/*`
   version, failed consent loads, Activity's Mark all read, closed and expired appeals, a failed appeal
   closing its sheet, "Finding me" as a real switch, item names on repeated buttons, Correct my details
   wording, username and first-name edge cases, low-data storage, double taps on Sessions and Blocked.
+- **Review round 2** (one Opus reviewer, whole workstream): 1 blocker, 7 majors, 7 minors. Blocker
+  fixed with a test: a second tap on a consent card while the first answer was saving recorded both,
+  and a Yes then No still showed the phone's pop-up (and could send a location check). Majors fixed:
+  B24's "How was it?" link (`/plan/<id>/take`, B12's route) showed Not Found, now it opens the composer
+  on the place the Plan chose; the C-SEN tick in Settings said Tonightly; the report screen promised an
+  answer nothing sends; offline errors used the kit's "your vote is saved" words; place names could
+  stay "A place" until an unrelated re-render; buttons inside list rows were hidden from screen readers;
+  letting go of hold-to-talk while the phone's permission was asked left recording on. Minors fixed:
+  small photos upscaled, edit thumbnails with no photo address, Activity read state on failure and
+  duplicate pages, C-SEN failure path and its [Skip] and "if no" line, the reaction label, docs drift.
 
 ### Requests to other workstreams (one line each)
 
@@ -72,7 +82,7 @@ user-facing name is now Plansy (founder, 30 Nov); code names stay `@tonightly/*`
 - B13: place and event pages link to `nav.write(...)` and `nav.takes(...)` from `src/features/me/nav.ts`.
 - B16: "How was it?" after the night opens `nav.write(target, { planId })`.
 - B10: icons gear-six, trash, camera, image, chat-circle, download-simple, share-network, prohibit, flag, user-plus, sign-out, dots-three (nearest kit icons used now); `testID` on Chip; a rating input (B17 drew stars and dots from `Icon`).
-- B36: `app.json` microphone purpose text from C-MIC (iOS NSMicrophoneUsageDescription, Android RECORD_AUDIO), photo library text for expo-image-picker, `EXPO_PUBLIC_TAKES_PHOTO_BASE` per build profile.
+- B36 (before any native build): add the `expo-audio` config plugin to `app.json` (it is not added automatically) with the microphone purpose text from C-MIC (iOS NSMicrophoneUsageDescription, Android RECORD_AUDIO), or iOS crashes at the first voice note; also the photo library text for expo-image-picker, `EXPO_PUBLIC_TAKES_PHOTO_BASE` per build profile.
 - B33: Maestro F-7 and F-9 on the real ids (README "Checks"; composer `star-4`, `details-toggle`, `dot-Food-5`, `take-text`, `voice`, `ask-microphone-yes`, `add-photos`, `post-take`; profile `me-name`, Spots/Lists/About tabs, `open-seen`, Settings › `settings-privacy`, `settings-data`, `export-ask`, `settings-delete`, `delete-start`, `delete-word`, `delete-confirm`, `account-deleted`).
 - B37 (release blocker): docs/legal/07 v1 still says Tonightly while the app shows Plansy under the same versions (`c-loc-1`, `c-con-1`, `c-per-1`, `c-mic-1`); change v1 to Plansy before any release (it is still a draft), or issue 1.1 versions.
 - B37 with B25 and B14: C-CON's "turning it off deletes your matches" and C-PER's "deletes your taste profile within 24 hours" are shown in Settings, but nothing deletes them on withdrawal yet (only sensitive_profile and location have effects in B09).

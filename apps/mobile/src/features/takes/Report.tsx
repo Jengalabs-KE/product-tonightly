@@ -79,7 +79,7 @@ export function ReportSheet({ open, onClose, targetType, targetId, onSent }: {
     <Sheet open={open} title={`Report this ${NOUN[targetType]}`} onClose={close}>
       {sent ? (
         <View style={{ gap: 12 }} testID="report-sent">
-          <Notice tone="success">Thanks. Our team will look at it. We'll tell you what we decide in Activity.</Notice>
+          <Notice tone="success">Thanks. Our team will look at it.</Notice>
           <Button variant="secondary" onPress={close}>Done</Button>
         </View>
       ) : (

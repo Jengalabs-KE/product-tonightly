@@ -190,6 +190,8 @@ export function FoodPage() {
       await Promise.all([sensitive.reload(), consents.reload()]);
       setNote({ tone: "success", text: "Saved. We'll filter places with this." });
     } catch (e) {
+      // The yes may be on record even if the save failed: reload, so a retry does not record it twice.
+      await consents.reload();
       setNote({ tone: "error", text: messageFor(e) });
     } finally {
       setBusy(false);
@@ -228,7 +230,8 @@ export function FoodPage() {
             {ALLERGENS.map((a) => <AllergenTile key={a.key} label={a.label} selected={edit.allergies.includes(a.key)} onPress={() => setEdit({ ...edit, allergies: toggle(edit.allergies, a.key) })} />)}
           </View>
           {!agreed ? <Checkbox checked={tick} onChange={setTick} label={sen.checkbox!} testID="food-consent" /> : null}
-          <Button variant="ghost" onPress={() => setEdit(null)}>Cancel</Button>
+          {/* docs/legal/07 C-SEN: [Save] [Skip], and the "if no" line after a Skip. */}
+          <Button variant="ghost" onPress={() => { setEdit(null); if (!agreed) setNote({ tone: "success", text: sen.ifNo }); }}>Skip</Button>
         </View>
       ) : (
         <View>

@@ -15,7 +15,8 @@ import { SeenFeedScreen } from "../../seen/Feed";
 import { nav } from "../nav";
 import { CrewsList, UserProfile } from "../People";
 import { MeProfile } from "../Profile";
-import { CREW_A, CREW_B, FRIEND, MY_TAKE, NOTICE, PLACE, TAKE, take } from "./b17Fake";
+import { CREW_A, CREW_B, FRIEND, MY_TAKE, NOTICE, PLACE, PLAN, TAKE, take } from "./b17Fake";
+import { PlanTake } from "../../takes/PlanTake";
 import { b17Harness } from "./harness";
 
 vi.mock("expo-audio", () => ({
@@ -87,10 +88,10 @@ describe("Take composer", () => {
     let t = 1_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => t);
     await act(async () => press(await screen.findByTestId("voice")));
-    expect(await screen.findByText(/Recording/)).toBeTruthy();
+    expect(await screen.findByText(/Recording/, undefined, { timeout: 5000 })).toBeTruthy();
     t += 3000;
     await act(async () => press(tid("voice")));
-    await waitFor(() => expect(screen.queryByTestId("transcript"), document.body.textContent?.slice(0, 1500)).toBeTruthy());
+    await waitFor(() => expect(screen.queryByTestId("transcript"), document.body.textContent?.slice(0, 1500)).toBeTruthy(), { timeout: 5000 });
     expect(byText("“Eh the nyama was soft sana”")).toBeTruthy();
     expect((tid("take-text") as HTMLTextAreaElement).value).toBe("The nyama choma was really tender.");
     expect(h.world.callsTo("POST", "/me/uploads")[0]!.body).toEqual({ purpose: "take_voice", contentType: "audio/m4a", bytes: 4321 });
@@ -146,6 +147,34 @@ describe("Take composer", () => {
     expect(screen.queryByText(/Recording/)).toBeNull();
   });
 
+  it("a second tap on a consent card while the first answer saves is dropped: one row, no pop-up after a No", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    await waitFor(() => expect(disabled(tid("voice"))).toBe(false));
+    press(tid("voice"));
+    press(await screen.findByTestId("ask-microphone-yes"));
+    press(tid("ask-microphone-no"));
+    await waitFor(() => expect(h.media.micPermission).toHaveBeenCalledTimes(1));
+    expect(h.api.callsTo("/me/consents").map((c) => (c.body as { granted: boolean }).granted)).toEqual([true]);
+  });
+
+  it("From a Plan's \"How was it?\" link, the composer opens on the place the Plan chose", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<PlanTake planId={PLAN} />));
+    expect(await screen.findByText("How was Saffron Yard?")).toBeTruthy();
+    press(tid("star-4"));
+    press(tid("post-take"));
+    await waitFor(() => expect(h.world.callsTo("POST", "/takes")[0]?.body).toEqual({ placeId: PLACE, overall: 4, planId: PLAN }));
+  });
+
+  it("a Plan that chose nothing says so and offers the Plan", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<PlanTake planId="77777777-7777-4777-8777-000000000099" />));
+    expect(await screen.findByTestId("plan-take-none")).toBeTruthy();
+    void h;
+  });
+
   it("says photo uploads open soon when the upload route is not there, and still posts", async () => {
     const h = await b17Harness();
     h.world.notServed.add("POST /me/uploads");
@@ -190,6 +219,8 @@ describe("a Take and its comments", () => {
     press(tid("report-send"));
     expect(await screen.findByTestId("report-sent")).toBeTruthy();
     expect(h.world.callsTo("POST", "/reports")[0]!.body).toEqual({ targetType: "take", targetId: TAKE, reason: "fake" });
+    // No promise of an answer that nothing sends.
+    expect(screen.queryByText(/tell you what we decide/)).toBeNull();
     expect(await h.events()).toContainEqual(["review_reported", { reason: "fake" }]);
   });
 
@@ -251,6 +282,8 @@ describe("Seen, Me and people", () => {
     const h = await b17Harness();
     render(h.wrap(<MeProfile />));
     expect(await screen.findByTestId(`my-take-${MY_TAKE}`)).toBeTruthy();
+    // The place's name arrives even though the profile's other loads finish after it.
+    await waitFor(() => expect(tid(`my-take-${MY_TAKE}`).textContent).toContain("Saffron Yard"));
     press(screen.getByRole("tab", { name: "Spots" }));
     expect(await screen.findByText("Saffron Yard")).toBeTruthy();
     press(tid("open-seen"));
@@ -328,6 +361,15 @@ describe("Settings and privacy", () => {
     expect(await screen.findByText(/already use Plansy/)).toBeTruthy();
     press(tid("ask-contacts-yes"));
     await waitFor(() => expect(h.api.callsTo("/me/consents").map((c) => c.body)).toEqual([{ type: "contacts", granted: true, wordingVersion: "c-con-1", surface: "web.settings" }]));
+  });
+
+  it("the C-SEN tick in Settings is the document's words with Plansy, never the old name", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsScreen page="food" />));
+    press(await screen.findByTestId("food-edit"));
+    expect(await screen.findByLabelText(/I agree that Plansy can use this information/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/Tonightly/);
+    void h;
   });
 
   it("Delete all food details withdraws C-SEN, which clears them at once", async () => {

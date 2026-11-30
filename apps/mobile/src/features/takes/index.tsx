@@ -7,6 +7,7 @@ import { NotFoundScreen as NotFound } from "@/src/shell/NotFound";
 import { isUuid, param } from "../me/nav";
 import { Composer } from "./Composer";
 import { PlaceTakes } from "./PlaceTakes";
+import { PlanTake } from "./PlanTake";
 import { TakeView } from "./TakeView";
 
 export { Composer } from "./Composer";
@@ -15,14 +16,16 @@ export { TakeView } from "./TakeView";
 
 type P = Record<string, string | string[] | undefined>;
 
-/** Write a Take: `kind` (place or event), `id`, optional `name`, `plan` and `edit` (a Take ID). */
+/** Write a Take: `kind` (place or event), `id`, optional `name`, `plan` and `edit` (a Take ID); or only `planId` (B12's `/plan/<id>/take`). */
 export function NewTakeScreen({ params: given }: { params?: P } = {}) {
   const local = useLocalSearchParams<P>();
   const p = given ?? local;
   const kind = param(p.kind);
   const id = param(p.id);
-  const plan = param(p.plan);
+  const plan = param(p.plan) ?? param(p.planId);
   const edit = param(p.edit);
+  // From a Plan's "How was it?" (`/plan/<id>/take`): the Plan says what to review.
+  if (!kind && !id && isUuid(plan)) return <PlanTake planId={plan} />;
   if ((kind !== "place" && kind !== "event") || !isUuid(id)) return <NotFound />;
   return <Composer target={{ kind, id, name: param(p.name) }} planId={isUuid(plan) ? plan : undefined} editId={isUuid(edit) ? edit : undefined} />;
 }

@@ -4,6 +4,7 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 
 ## Status lines for Nilay
 
+- 30 Nov, 16:05 EAT: B27 (vendor import) is reviewed and ready to merge, switched off. The review found and fixed 3 serious problems: a migration number shared with B26 and B46, data purged for a takedown could be switched back on, and one review could not be taken down alone. plan/13 v2 (the beefy MVP) is reviewed: 7 fixes on branch `oracle/tonightly-plan13-review`; your 23 decisions are listed below. Started B28 Tilly go-live (Opus, window tn-tilly-live): built behind config with no keys until yours arrive. **Fable reviews need you:** the server only runs Fable after you type "use fable" alone on the first line of a message to this session. B27's data review ran on Opus instead; a Fable pass is still owed for B27 (and later B28 caps, B29 booking). Usage 71%.
 - 30 Nov, 15:45 EAT: Started D12 at your request: pitch deck v2 and a product deck (screens and flows as phone mockups, free-licence photos, smooth animation), Opus, window tn-deck-v2, branch `oracle/tonightly-deck-v2`. Both publish as new private links; the old deck stays as it is. Six build sessions now running (the server cap).
 - 30 Nov, 15:40 EAT: B14 (Plan) and B15 (Ask) are reviewed and ready to merge. Independent Opus reviews found no blockers; B14 had 2 majors and B15 had 3, all fixed and tested. Usage 70% weekly, rising about 6 points an hour. I am saving the room left for reviewing B13, B17, B26 and B27 as they finish, so no new session this tick (B28 Tilly go-live is next when room allows). plan/13: waiting for v2 from the Mac; the draft's pause list is not acted on.
 - 30 Nov, 14:55 EAT: Took over on the server. Usage 66% weekly. Launch hold still on: no new workstreams started. Your decision "keep Maybe" is in #38 on main (In / Maybe / Pass; B14 already builds it). B14 (Plan) and B15 (Ask) are done: independent reviews starting now. Still building: B13, B17, B26, B27, B16.
@@ -14,6 +15,36 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 | --- | --- | --- | --- | --- | --- |
 | 1 | `oracle/tonightly-m-plan` @ 28d7c0a | B14 Plan, Pitch, Huddle, booking (mobile) | Opus merge review: 0 blockers, 2 majors fixed (release-build booking words; It's on during a quick re-vote), 7 of 12 minors fixed | mobile lint, typecheck clean; tests 118/118 (Plan 46); merges cleanly with main | **Reviewed, ready to merge.** Mac device check (Maestro F-4, F-5) still owed or to be waived |
 | 2 | `oracle/tonightly-m-ask` @ d4c0502 | B15 Ask and Tilly chat (mobile) | Opus merge review: 0 blockers, 3 majors fixed (unchecked diet web finds marked halal; B04 answer shape `requestId`; Android voice notes in AAC), 4 of 7 minors fixed | mobile lint, typecheck clean; tests 127/127 (Ask 55); merges cleanly with main | **Reviewed, ready to merge.** Saved screenshots in `dev/shots` show the old halal web finds (out of date) |
+| 3 | `oracle/tonightly-vendor-import` @ d8eede9 | B27 Vendor import and kill switch | Opus data-rules review (Fable refused without your "use fable"): 0 blockers, 3 majors fixed (migration renamed to 20261203122700; purged source cannot be unpaused without `--reopen-purged`; new `excerpt-takedown` removes one review excerpt and blocks it coming back), 2 minors fixed | ruff clean; Python tests 82/82; pgTAP 20 files, 0 failures (own database, dropped) | **Reviewed, ready to merge switched off.** Fable pass owed. Open: city or country switch still serves vendor phone and hours on shared places (needs B08); admin console (B21) should block unpausing a purged source |
+| 4 | `oracle/tonightly-plan13-review` @ 7f34d15 | plan/13 v2, beefy MVP (cloud `cloud/tonightly-mvp-plan` 6263ecd plus review fixes) | Opus review: 0 blockers, 7 majors and 5 minors fixed (B16 and B46 already built; totals now about 127 agent-days, 170 with reviews; margin is roughly even, the cut line is the margin; GD-18 kept in booking; swipe is built; value props for hard food and faith limits and for search and map added; data report's 13 decisions now in N-20) | docs only | **Reviewed, ready to merge** (merge this branch, not the cloud one). The cloud commit is authored "Claude": rewrite the author on merge (decision 146) |
+
+## plan/13 v2: your decisions (N-1 to N-23 replace M-1 to M-17)
+
+Nothing in its section 5 is acted on until you say yes.
+
+- N-1: What is the MVP? Recommended: beefy (every value prop full or partial in the 1 Mar beta).
+- N-2: Proof marks P1 to P5? Recommended: keep, plus beta readings for the other promises.
+- N-3: Phase 1 scope? Recommended: section 3, about 127 agent-days.
+- N-4: Lift the launch hold? Recommended: wave 1 from 7 Dec, screens from 21 Dec.
+- N-5: Tilly booking? Recommended: in the beta, with the desk as fallback.
+- N-6: The open vote? Recommended: in the beta, In / Maybe / Pass.
+- N-7: WhatsApp 1:1 Tilly? Recommended: wave 4, trimmed rather than dropped.
+- N-8: plan/11 one-week plan? Recommended: replace it with plan/13.
+- N-9: Paper pilot from 11 Dec with you as the desk? Recommended: yes.
+- N-10: Widen the alpha to 12 crews on 5 Feb? Recommended: yes, once the advocate's review is in.
+- N-11: If Gate 2 says "fix"? Recommended: open beta by link on 2 Apr.
+- N-12: Tab names? Recommended: Prototype v2 mix (Today, Explore, Plans, Activity, Me); changes decision 32.
+- N-13: B27 vendor import? Recommended: merge it switched off.
+- N-14: Outside ratings? Recommended: decide at the 10 Jan test.
+- N-15: Workarounds D-1 to D-12? Recommended: accept.
+- N-16: Curator? Recommended: part-time from 18 Jan (about $175 extra).
+- N-17: Money? Recommended: low case until the month-10 gate.
+- N-18: Brave key? Recommended: you create it on 3 Jan.
+- N-19: Buzz sources (B46)? Recommended: approve; Instagram only after App Review.
+- N-20: Free data report and engine follow-ups? Recommended: accept the report and build the lite follow-ups now.
+- N-21: Venue claims? Recommended: live in the beta.
+- N-22: Contact-book matching? Recommended: at launch.
+- N-23: Plan group test? Recommended: March beta weekends.
 
 ## Running on the server (`tmux -L orch`)
 
@@ -22,7 +53,7 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 | tn-m-hub | B13 Tonight, Explore, place, event | `oracle/tonightly-m-hub` | review round 1 fixes pushed |
 | tn-m-me | B17 Takes, Seen, Me, settings | `oracle/tonightly-m-me` | hand-over written; in review |
 | tn-discovery-live | B26 Discovery go-live | `oracle/tonightly-discovery-live` | building |
-| tn-vendor-import | B27 Vendor import, kill switch | `oracle/tonightly-vendor-import` | review round 2 fixes pushed |
+| tn-tilly-live | B28 Tilly go-live | `oracle/tonightly-tilly-live` | started 16:05 EAT; behind config, no keys |
 | tn-deck-v2 | D12 Pitch deck v2 and product deck | `oracle/tonightly-deck-v2` | started 15:45 EAT at Nilay's request; owns `design/deck/v2/`, `design/product-deck/` |
 | tn-m-night | B16 The night and Square up | `oracle/tonightly-m-night` (built on B14) | started before this session; merge after B14 |
 
@@ -32,4 +63,6 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 - Keep Maybe: already folded into #38 on main (a360445); nothing extra on this branch.
 - B14 and B15 both touch `apps/mobile`; merge B14, then B15, then rerun mobile tests.
 - Minors left open are listed in each branch's STATUS.md "Merge review (server orchestrator)" paragraph.
+- Migration numbers: B26 and B46 (`cloud/tonightly-buzz`) both use 20261203120000; rename one at merge (B27 already moved off it).
+- B16 (`oracle/tonightly-m-night`) builds on B14: merge B14 first.
 - The repo is now public on GitHub (orchestrator note to sessions): nothing secret or personal in any branch.

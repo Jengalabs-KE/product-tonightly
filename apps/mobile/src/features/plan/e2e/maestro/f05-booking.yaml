@@ -1,0 +1,32 @@
+# F-5 booking by the organiser, after F-4 (same run). The booking stand-in is in test mode until B29's
+# routes exist: nothing is sent; the venue's answer is played with the test-mode chips.
+appId: ke.tonightly.app.dev
+name: "F-5 booking (B14)"
+tags:
+  - F-5
+---
+- runFlow: f04-group-plan.yaml
+- tapOn:
+    id: "book-tilly"
+- assertVisible: "Test mode: nothing is sent"
+- assertVisible: "Before I book: 3 people.*"
+- tapOn:
+    id: "send-request"
+- assertVisible: "Waiting for their reply"
+- assertVisible: "You haven't been charged.*"
+- tapOn: "Confirmed"
+- assertVisible: "You're booked."
+- assertVisible: "PLS-.*"
+- tapOn:
+    id: "cancel-booking"
+- tapOn: "Cancel booking"
+# Re-plan: book it yourself (the venue's own WhatsApp, pre-written) or a 10-minute re-vote.
+- assertVisible:
+    id: "replan"
+- tapOn:
+    id: "try-again"
+- assertVisible: ".*Send this from your WhatsApp.*|.*Here's what to say.*"
+- back
+- tapOn:
+    id: "quick-revote"
+- assertVisible: "Huddle"

@@ -43,6 +43,7 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
   const back = useBack(`/plan/${d.plan.id}/result`);
   const [target, setTarget] = useState<string | null>(pitchId);
   const [fresh, setFresh] = useState(false);
+  const [selfMode, setSelfMode] = useState(self);
   const plan = d.plan;
   const winnerId = d.result?.winningPitchId ?? null;
   const pitch = d.pitches.find((p) => p.id === (target ?? booking?.pitchId ?? winnerId)) ?? null;
@@ -74,11 +75,11 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
   }
   const showForm = !booking || fresh || (booking.pitchId !== pitch.id && REPLAN.includes(booking.state));
   if (showForm) {
-    return <BeforeIBook q={q} d={d} pitch={pitch} place={place} self={self} onSent={() => { setFresh(false); setTarget(null); }} sub={sub} />;
+    return <BeforeIBook q={q} d={d} pitch={pitch} place={place} self={selfMode} onSent={() => { setFresh(false); setTarget(null); }} sub={sub} />;
   }
   return (
     <Tracker q={q} d={d} booking={booking} pitch={pitch} place={place} sub={sub} preview={port.live ? null : (port as LocalBookings).preview}
-      onRebook={(pid) => { setTarget(pid); setFresh(true); }} />
+      onRebook={(pid, own) => { setTarget(pid); setSelfMode(own); setFresh(true); }} />
   );
 }
 
@@ -268,7 +269,7 @@ function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d:
 function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
   q: UsePlan; d: PlanBundle; booking: Booking; pitch: Pitch; place: Place | null; sub: string;
   preview: ((planId: string, o: PreviewOutcome) => void) | null;
-  onRebook: (pitchId: string) => void;
+  onRebook: (pitchId: string, self: boolean) => void;
 }) {
   const api = useApi();
   const port = useBookings();
@@ -412,13 +413,13 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
                   <Text variant="label">{runnerUp.target?.name ?? "The runner-up"}</Text>
                   <Text variant="caption" color="muted">Was 2nd in your Huddle</Text>
                 </View>
-                <Button size="xs" onPress={() => onRebook(runnerUp.id)} testID="book-runner-up">Book</Button>
+                <Button size="xs" onPress={() => onRebook(runnerUp.id, false)} testID="book-runner-up">Book</Button>
               </View>
             </Card>
           ) : null}
           <View style={{ gap: 8, marginTop: 14 }}>
             <Button variant="secondary" full icon="arrow-clockwise" loading={busy === "revote"} onPress={() => void doit("revote")} testID="quick-revote">Quick re-vote (10 minutes)</Button>
-            <Button variant="ghost" full onPress={() => onRebook(pitch.id)} testID="try-again">{`Try ${venue} myself`}</Button>
+            <Button variant="ghost" full onPress={() => onRebook(pitch.id, true)} testID="try-again">{`Contact ${venue} myself`}</Button>
           </View>
         </>
       ) : <Text variant="caption" color="muted" style={{ marginTop: 10 }}>The organiser picks what's next. You'll see it here.</Text>}

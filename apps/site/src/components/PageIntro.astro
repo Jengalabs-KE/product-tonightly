@@ -1,5 +1,5 @@
 ---
-// The night band at the top of the smaller pages.
+// The dark band at the top of the smaller pages.
 interface Props { overline: string; title: string; lead?: string }
 const { overline, title, lead } = Astro.props;
 ---
@@ -10,7 +10,6 @@ const { overline, title, lead } = Astro.props;
     {lead && <p class="lead">{lead}</p>}
     <slot />
   </div>
-  <span class="moon" aria-hidden="true"></span>
 </section>
 
 <style>
@@ -19,11 +18,4 @@ const { overline, title, lead } = Astro.props;
   .overline { margin: 0 0 14px; }
   h1 { max-width: 18ch; }
   .lead { margin-top: 18px; max-width: 56ch; }
-  .moon {
-    position: absolute; width: 360px; height: 360px; border-radius: 50%; right: -90px; bottom: -220px;
-    background: var(--grad-moon); box-shadow: 0 0 120px 30px rgba(255, 138, 76, 0.25);
-    animation: rise var(--dur-celebrate) var(--ease-bounce) both;
-  }
-  @keyframes rise { from { transform: translateY(80px); opacity: 0; } to { transform: none; opacity: 1; } }
-  @media (max-width: 720px) { .moon { width: 220px; height: 220px; right: -70px; bottom: -150px; } }
 </style>

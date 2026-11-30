@@ -19,7 +19,7 @@ const fair = [
       <article class="card promise">
         <div class="promise-copy">
           <span class="num" aria-hidden="true">1</span>
-          <h3 class="title-1">What's on tonight, checked today.</h3>
+          <h3 class="title-1">What's on, checked today.</h3>
           <p class="muted">
             Restaurants, bars, clubs, gigs, brunches and pop-ups in one place. Our agents look for new places and events
             every day, a person checks anything new or unclear, and every listing shows its source and when we last checked it.
@@ -58,7 +58,7 @@ const fair = [
           <span class="num" aria-hidden="true">2</span>
           <h3 class="title-1">Just ask. Tilly goes looking.</h3>
           <p class="muted">
-            Type it or send a voice note, in the app or on WhatsApp. Tilly searches Tonightly first, then the wider web,
+            Type it or send a voice note, in the app or on WhatsApp. Tilly searches Plansy first, then the wider web,
             and comes back with real options, links and a button to book or get tickets.
           </p>
         </div>
@@ -101,7 +101,7 @@ const fair = [
   .promise-copy { display: grid; gap: 12px; }
   .num {
     width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
-    background: var(--grad-moon); color: var(--c-ink); font-family: var(--font-display); font-weight: 800; font-size: 1.25rem;
+    background: var(--primary-soft); color: var(--primary-text); font-family: var(--font-display); font-weight: 800; font-size: 1.25rem;
   }
   .mock { margin-top: auto; background: var(--bg); border-radius: var(--radius-lg); padding: 14px; display: grid; gap: 10px; }
 
@@ -113,21 +113,21 @@ const fair = [
   .meta .pill { font-size: 0.75rem; padding: 3px 9px; }
   .meta .pill .dot { width: 6px; height: 6px; }
   .src { font-size: 0.75rem !important; }
-  .new { font-size: 0.6875rem !important; font-weight: 700; color: var(--on-accent) !important; background: var(--accent); padding: 2px 7px; border-radius: 999px; margin-left: 4px; vertical-align: 2px; }
+  .new { font-size: 0.6875rem !important; font-weight: 700; color: var(--primary-text) !important; background: var(--primary-soft); padding: 2px 7px; border-radius: 6px; margin-left: 4px; vertical-align: 2px; }
 
   .bubble { padding: 12px 14px; border-radius: 18px; font-size: 0.9375rem; line-height: 1.4; max-width: 92%; }
   .you { justify-self: end; background: var(--primary); color: var(--on-primary); border-radius: 18px 18px 4px 18px; font-weight: 500; }
-  .tilly { background: var(--c-night); color: var(--c-paper); border-radius: 18px 18px 18px 4px; display: grid; gap: 8px; }
-  .tilly-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 0.6875rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c-glow-300); }
-  .spark { width: 10px; height: 10px; background: var(--c-glow-300); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
-  .result { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 10px; background: rgba(255, 255, 255, 0.08); border-radius: 14px; padding: 8px; }
+  .tilly { background: var(--accent-soft); color: var(--text); border-radius: 18px 18px 18px 4px; display: grid; gap: 8px; }
+  .tilly-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.8125rem; color: var(--accent-text); }
+  .spark { width: 10px; height: 10px; background: var(--accent-text); clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
+  .result { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 10px; background: var(--surface); border-radius: 12px; padding: 8px; }
   .result > span:nth-child(2) { display: grid; min-width: 0; font-size: 0.875rem; }
   @media (max-width: 480px) {
     .result { grid-template-columns: 40px 1fr; }
     .go { grid-column: 2; justify-self: start; }
   }
-  .result > span:nth-child(2) span { color: #C9BFE6; font-size: 0.8125rem; }
-  .go { background: var(--c-glow); color: var(--c-ink); font-weight: 700; font-size: 0.75rem; padding: 7px 11px; border-radius: 999px; white-space: nowrap; }
+  .result > span:nth-child(2) span { color: var(--text-muted); font-size: 0.8125rem; }
+  .go { background: var(--primary); color: var(--on-primary); font-weight: 700; font-size: 0.75rem; padding: 7px 11px; border-radius: 10px; white-space: nowrap; }
 
   .fair-title { margin: clamp(48px, 7vw, 72px) 0 20px; }
   .fair { list-style: none; display: grid; gap: 20px; }

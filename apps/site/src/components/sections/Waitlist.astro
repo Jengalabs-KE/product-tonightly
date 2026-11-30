@@ -5,7 +5,6 @@ import Select from '../forms/Select.astro';
 import Choice from '../forms/Choice.astro';
 import Check from '../forms/Check.astro';
 import Icon from '../Icon.astro';
-import CrewArt from '../art/CrewArt.astro';
 import { AREAS, PERSONAS } from '../../lib/forms/schema.ts';
 ---
 <section id="join" class="section on-night join" aria-labelledby="join-title">
@@ -19,7 +18,6 @@ import { AREAS, PERSONAS } from '../../lib/forms/schema.ts';
         <li><Icon name="check-circle" /><span>One message when your area opens. No spam, no ads.</span></li>
         <li><Icon name="check-circle" /><span>Delete your details any time.</span></li>
       </ul>
-      <CrewArt />
     </div>
 
     <FormShell kind="waitlist" submit="Join the waitlist">
@@ -32,12 +30,12 @@ import { AREAS, PERSONAS } from '../../lib/forms/schema.ts';
       <Choice form="wl" name="persona" legend="Which fits you best?" options={PERSONAS} required />
       <Field form="wl" name="referred_by" label="Friend's referral code" maxlength={12} autocomplete="off" placeholder="K7Q2XA" />
       <Check form="wl" name="consent" required>
-        I'm 18 or over. Keep my details to invite me to Tonightly, tell me when it opens in my area, and decide which areas open first.
+        I'm 18 or over. Keep my details to invite me to Plansy, tell me when it opens in my area, and decide which areas open first.
         Nothing else. I can ask you to delete them at any time. <a href="/privacy/">How we handle your data</a>.
       </Check>
 
       <Fragment slot="success">
-        <div class="success-moon" aria-hidden="true"></div>
+        <div class="success-tick" aria-hidden="true"></div>
         <h3 tabindex="-1" data-when="new">You're on the list.</h3>
         <h3 tabindex="-1" data-when="duplicate" hidden>You're already on the list.</h3>
         <p data-when="duplicate" hidden>We've kept your first sign-up, with its place and code. We'll be in touch when your area opens.</p>

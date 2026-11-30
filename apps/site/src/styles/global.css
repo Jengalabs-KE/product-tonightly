@@ -1,4 +1,4 @@
-/* Tonightly site: base styles. Colours, type sizes, spacing and motion come from tokens.css. */
+/* Plansy site: base styles (brand v2). Colours, type sizes, spacing and motion come from tokens.css. */
 
 *,
 *::before,
@@ -12,6 +12,9 @@ html {
   scroll-padding-top: 80px;
   color-scheme: light dark;
 }
+/* The header button's choice (data-theme on <html>) wins over the device setting. */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
@@ -38,7 +41,7 @@ ul, ol { margin: 0; padding: 0; }
 button, input, select, textarea { font: inherit; color: inherit; }
 
 :focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; border-radius: 6px; }
-.on-night :focus-visible { outline-color: var(--c-glow-300); }
+.on-night :focus-visible { outline-color: var(--c-cobalt-300); }
 
 .visually-hidden {
   position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
@@ -46,7 +49,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 }
 .skip-link {
   position: absolute; left: 16px; top: -100px; z-index: 100;
-  background: var(--c-glow); color: var(--c-ink); padding: 12px 18px; border-radius: var(--radius-pill); font-weight: 700;
+  background: var(--primary); color: var(--on-primary); padding: 12px 18px; border-radius: var(--radius-md); font-weight: 700;
 }
 .skip-link:focus { top: 12px; }
 
@@ -61,8 +64,8 @@ h1, h2, h3, h4 { margin: 0; color: inherit; }
 .lead { font-size: clamp(1.0625rem, 1.6vw, 1.25rem); line-height: 1.5; font-weight: 500; color: var(--text-2); text-wrap: pretty; }
 .overline {
   display: inline-flex; align-items: center; gap: 8px;
-  font-size: var(--type-overline-size); line-height: var(--type-overline-lh); font-weight: 700;
-  letter-spacing: 0.11em; text-transform: uppercase; color: var(--accent-text);
+  font-size: 0.9375rem; line-height: var(--type-overline-lh); font-weight: 600;
+  color: var(--primary-text);
 }
 .muted { color: var(--text-muted); }
 .small { font-size: 0.875rem; line-height: 1.45; }
@@ -77,32 +80,36 @@ h1, h2, h3, h4 { margin: 0; color: inherit; }
 .center { text-align: center; margin-inline: auto; }
 .surface { background: var(--surface); }
 .on-night {
+  /* The dark band (v2 night gradient). Uses the dark-theme values whatever the page theme is. */
   background: var(--grad-night);
-  color: var(--c-paper);
-  --text: var(--c-paper);
-  --text-2: #E2DBF5;
-  --text-muted: #C9BFE6;
-  --accent-text: var(--c-glow-300);
-  --primary: var(--c-dusk-300);
-  --line: rgba(255, 255, 255, 0.16);
+  color: var(--c-grey-50);
+  --text: var(--c-grey-50);
+  --text-2: var(--c-grey-200);
+  --text-muted: var(--c-grey-300);
+  --primary: var(--c-cobalt-300);
+  --on-primary: var(--c-grey-950);
+  --primary-text: var(--c-cobalt-300);
+  --primary-soft: #1D2747;
+  --secondary: var(--c-grey-800);
+  --on-secondary: var(--c-grey-50);
+  --line: var(--c-grey-700);
 }
 
 /* ---------- buttons ---------- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 10px;
-  min-height: 52px; padding: 0 26px; border-radius: var(--radius-pill); border: 2px solid transparent;
+  min-height: 52px; padding: 0 26px; border-radius: var(--radius-md); border: 2px solid transparent;
   font-weight: 700; font-size: 1rem; line-height: 1; text-decoration: none; cursor: pointer;
   transition: transform var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard);
 }
 .btn:hover { text-decoration: none; transform: translateY(-1px); }
 .btn:active { transform: translateY(0); }
 .btn svg { width: 20px; height: 20px; flex: none; }
-.btn-glow { background: var(--c-glow); color: var(--c-ink); box-shadow: var(--shadow-glow); }
-.btn-glow:hover { background: #FF9A63; }
-.btn-primary { background: var(--primary); color: var(--on-primary); }
-.btn-outline { border-color: var(--line); color: var(--text); background: transparent; }
-.on-night .btn-outline { border-color: rgba(255, 255, 255, 0.35); }
-.btn-outline:hover { border-color: var(--text); }
+/* v2: one Cobalt action per screen; secondary buttons are a neutral fill (Cloud, Grey 800 on dark). */
+.btn-glow, .btn-primary { background: var(--primary); color: var(--on-primary); }
+.btn-glow:hover, .btn-primary:hover { filter: brightness(1.08); }
+.btn-outline { color: var(--on-secondary); background: var(--secondary); }
+.btn-outline:hover { filter: brightness(0.96); }
 .btn-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 
 /* ---------- cards ---------- */
@@ -110,14 +117,16 @@ h1, h2, h3, h4 { margin: 0; color: inherit; }
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-xl);
   padding: clamp(22px, 3vw, 32px);
 }
-@media (prefers-color-scheme: light) { .card { box-shadow: var(--shadow-md); border-color: transparent; } }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .card { box-shadow: var(--shadow-md); border-color: transparent; } }
+:root[data-theme="light"] .card { box-shadow: var(--shadow-md); border-color: transparent; }
 
 .pill {
   display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: var(--radius-pill);
   font-size: 0.8125rem; font-weight: 600; line-height: 1.2; background: var(--primary-soft); color: var(--text);
 }
 .pill-fresh { background: var(--c-success-100); color: var(--c-success); }
-@media (prefers-color-scheme: dark) { .pill-fresh { background: rgba(61, 214, 140, 0.14); color: var(--c-success-300); } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pill-fresh { background: rgba(76, 212, 131, 0.14); color: var(--c-success-300); } }
+:root[data-theme="dark"] .pill-fresh { background: rgba(76, 212, 131, 0.14); color: var(--c-success-300); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; flex: none; }
 
 .icon { width: 24px; height: 24px; flex: none; }
@@ -131,4 +140,5 @@ h1, h2, h3, h4 { margin: 0; color: inherit; }
 .check-list li { display: grid; grid-template-columns: 26px 1fr; gap: 12px; align-items: start; }
 .check-list .icon { color: var(--c-success); margin-top: 1px; }
 .on-night .check-list .icon { color: var(--c-success-300); }
-@media (prefers-color-scheme: dark) { .check-list .icon { color: var(--c-success-300); } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .check-list .icon { color: var(--c-success-300); } }
+:root[data-theme="dark"] .check-list .icon { color: var(--c-success-300); }

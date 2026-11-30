@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CODE_PATTERN, MIN_FILL_MS, looksLikeBot, makeReferralCode, normaliseContact, validate } from '../src/lib/forms/schema.ts';
-import { noneStore, storeName, supabaseStore } from '../src/lib/forms/store.ts';
+import { NETLIFY_FORM_NAMES, netlifyStore, noneStore, storeName, supabaseStore } from '../src/lib/forms/store.ts';
 import { createDevStore } from '../src/lib/forms/dev-json-store.ts';
 
 const NOW = new Date('2026-11-29T12:00:00Z');
@@ -69,9 +69,10 @@ test('spam guard: honeypot or a too-fast send looks like a bot', () => {
   assert.equal(looksLikeBot({}, t), false);
 });
 
-test('store choice: json in dev, supabase when keys are set, otherwise none', () => {
+test('store choice: json in dev, supabase when keys are set, otherwise netlify', () => {
   assert.equal(storeName({ DEV: true }), 'json');
-  assert.equal(storeName({ DEV: false }), 'none');
+  assert.equal(storeName({ DEV: false }), 'netlify');
+  assert.equal(storeName({ DEV: false, PUBLIC_STORE: 'netlify' }), 'netlify');
   assert.equal(storeName({ DEV: false, PUBLIC_SUPABASE_URL: 'https://x.supabase.co', PUBLIC_SUPABASE_ANON_KEY: 'k' }), 'supabase');
   assert.equal(storeName({ DEV: true, PUBLIC_STORE: 'none' }), 'none');
 });
@@ -122,6 +123,43 @@ test('supabase store: retries a taken code, reports duplicates, rate limits and 
   const botCalls: Array<{ url: string; init: RequestInit }> = [];
   assert.deepEqual(await supabaseStore('https://p', 'k', fakeFetch([], botCalls)).submit('waitlist', { ...waitlist, leave_blank: 'x' }), { ok: true });
   assert.equal(botCalls.length, 0);
+});
+
+test('netlify store: posts the form URL-encoded to "/", with its name, consent version and a referral code', async () => {
+  const calls: Array<{ url: string; init: RequestInit }> = [];
+  const res = await netlifyStore(fakeFetch([{ status: 200 }], calls)).submit('waitlist', { ...waitlist, referred_by: 'k7q2xa', leave_blank: '', started_at: '1' });
+  assert.ok(res.ok && res.referralCode && CODE_PATTERN.test(res.referralCode));
+  assert.equal(calls[0].url, '/');
+  assert.equal((calls[0].init.headers as Record<string, string>)['Content-Type'], 'application/x-www-form-urlencoded');
+  const sent = new URLSearchParams(String(calls[0].init.body));
+  assert.equal(sent.get('form-name'), 'waitlist');
+  assert.equal(sent.get('contact'), '+254712345678');
+  assert.equal(sent.get('referred_by'), 'K7Q2XA');
+  assert.equal(sent.get('referral_code'), res.ok ? res.referralCode : '');
+  assert.ok(sent.get('consent_version'));
+
+  const ev: Array<{ url: string; init: RequestInit }> = [];
+  const takedown = { subject: 'A listing', request_type: 'correct', relation: 'venue', contact: 'a@b.co', consent: 'on' };
+  assert.deepEqual(await netlifyStore(fakeFetch([{ status: 200 }], ev)).submit('takedown', takedown), { ok: true, referralCode: undefined });
+  const body = new URLSearchParams(String(ev[0].init.body));
+  assert.equal(body.get('form-name'), NETLIFY_FORM_NAMES.takedown);
+  assert.equal(body.has('referral_code'), false);
+});
+
+test('netlify store: bots are thanked quietly, bad entries are checked first, failures are reported', async () => {
+  const calls: Array<{ url: string; init: RequestInit }> = [];
+  assert.deepEqual(await netlifyStore(fakeFetch([], calls)).submit('waitlist', { ...waitlist, leave_blank: 'x' }), { ok: true });
+  const bad = await netlifyStore(fakeFetch([], calls)).submit('waitlist', { ...waitlist, consent: '' });
+  assert.ok(!bad.ok && bad.error === 'invalid' && bad.fieldErrors?.consent);
+  assert.equal(calls.length, 0);
+  assert.deepEqual(await netlifyStore(fakeFetch([{ status: 404 }], [])).submit('waitlist', waitlist), { ok: false, error: 'server' });
+  const offline = (async () => { throw new TypeError('offline'); }) as unknown as typeof fetch;
+  assert.deepEqual(await netlifyStore(offline).submit('waitlist', waitlist), { ok: false, error: 'network' });
+});
+
+test('netlify form names are unique', () => {
+  const names = Object.values(NETLIFY_FORM_NAMES);
+  assert.equal(new Set(names).size, names.length);
 });
 
 test('dev json store: saves rows, rate limits, ranks referrals up', () => {

@@ -1,12 +1,13 @@
 ---
 import Logo from './Logo.astro';
+import Icon from './Icon.astro';
 interface Props { variant?: 'night' | 'plain' }
 const { variant = 'night' } = Astro.props;
 const night = variant === 'night';
 ---
 <header class:list={['site-header', night ? 'is-night on-night' : 'is-plain']}>
   <div class="container bar">
-    <a href="/" class="brand" aria-label="Tonightly home">
+    <a href="/" class="brand" aria-label="Plansy home">
       {night ? <Logo variant="wordmark-dark" class="brand-logo" decorative /> : (
         <>
           <Logo variant="wordmark" class="brand-logo only-light" decorative />
@@ -20,6 +21,12 @@ const night = variant === 'night';
         <li class="hide-sm"><a href="/venues/">Venues</a></li>
         <li class="hide-sm"><a href="/organisers/">Organisers</a></li>
         <li class="hide-sm"><a href="/#faq">FAQ</a></li>
+        <li>
+          <button type="button" class="theme-toggle" aria-label="Switch to dark mode" data-theme-toggle>
+            <Icon name="moon" class="icon icon-moon" />
+            <Icon name="sun" class="icon icon-sun" />
+          </button>
+        </li>
         <li><a class="btn btn-glow btn-sm" href="/#join">Join the waitlist</a></li>
       </ul>
     </nav>
@@ -32,7 +39,7 @@ const night = variant === 'night';
   .is-plain { background: var(--bg); border-bottom: 1px solid var(--line); }
   .bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; }
   .brand { display: inline-flex; padding: 6px 0; }
-  .brand :global(.brand-logo) { height: 34px; width: auto; }
+  .brand :global(.brand-logo) { height: 40px; width: auto; }
   nav ul { list-style: none; display: flex; align-items: center; gap: clamp(12px, 2.4vw, 28px); }
   nav a:not(.btn) { color: var(--text); text-decoration: none; font-weight: 600; font-size: 0.9375rem; }
   nav a:not(.btn):hover { text-decoration: underline; }
@@ -41,8 +48,62 @@ const night = variant === 'night';
   @media (min-width: 900px) { .hide-sm { display: list-item; } }
   .is-night { position: absolute; inset: 0 0 auto 0; }
   .only-dark { display: none; }
+  /* Dark logo: follows the device setting unless the header button chose a mode (data-theme on <html>). */
   @media (prefers-color-scheme: dark) {
-    .is-plain :global(.only-light) { display: none; }
-    .is-plain :global(.only-dark) { display: block; }
+    :global(:root:not([data-theme="light"])) .is-plain :global(.only-light) { display: none; }
+    :global(:root:not([data-theme="light"])) .is-plain :global(.only-dark) { display: block; }
   }
+  :global(:root[data-theme="dark"]) .is-plain :global(.only-light) { display: none; }
+  :global(:root[data-theme="dark"]) .is-plain :global(.only-dark) { display: block; }
+
+  /* Light/dark button. Shows a moon in light mode and a sun in dark mode. */
+  .theme-toggle {
+    display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0;
+    border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--text);
+    cursor: pointer; transition: border-color var(--dur-fast) ease;
+  }
+  .theme-toggle:hover { border-color: var(--text); }
+  .theme-toggle :global(.icon) { width: 22px; height: 22px; }
+  /* Narrow phones: tighten the gaps and logo a little so logo, button and the call to action fit on one line. */
+  @media (max-width: 399px) {
+    .bar { gap: 8px; }
+    nav ul { gap: 6px; }
+    .brand :global(.brand-logo) { height: 34px; }
+    .btn-sm { padding: 0 14px; }
+  }
+  .theme-toggle :global(.icon-sun) { display: none; }
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"])) .theme-toggle :global(.icon-sun) { display: block; }
+    :global(:root:not([data-theme="light"])) .theme-toggle :global(.icon-moon) { display: none; }
+  }
+  :global(:root[data-theme="dark"]) .theme-toggle :global(.icon-sun) { display: block; }
+  :global(:root[data-theme="dark"]) .theme-toggle :global(.icon-moon) { display: none; }
 </style>
+
+<script is:inline>
+  (function () {
+    var root = document.documentElement;
+    var media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    var current = function () {
+      var t = root.getAttribute('data-theme');
+      return t === 'light' || t === 'dark' ? t : (media && media.matches ? 'dark' : 'light');
+    };
+    var buttons = document.querySelectorAll('[data-theme-toggle]');
+    var label = function () {
+      var next = current() === 'dark' ? 'light' : 'dark';
+      for (var i = 0; i < buttons.length; i++) buttons[i].setAttribute('aria-label', 'Switch to ' + next + ' mode');
+    };
+    for (var i = 0; i < buttons.length; i++) {
+      buttons[i].addEventListener('click', function () {
+        var next = current() === 'dark' ? 'light' : 'dark';
+        root.setAttribute('data-theme', next);
+        try { localStorage.setItem('theme', next); } catch (e) {}
+        label();
+      });
+      buttons[i].addEventListener('focus', label);
+      buttons[i].addEventListener('pointerenter', label);
+    }
+    if (media && media.addEventListener) media.addEventListener('change', label);
+    label();
+  })();
+</script>

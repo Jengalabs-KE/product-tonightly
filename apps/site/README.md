@@ -16,13 +16,13 @@ pnpm build      # type check, then static site in apps/site/dist/
 pnpm preview    # serve dist/ on http://localhost:5184
 ```
 
-`pnpm dev` and `pnpm build` first run `pnpm assets`. That builds the share card, favicons and app icons from `brand/logo/` into `public/generated/` (not stored in git).
+`pnpm dev` and `pnpm build` first run `pnpm assets`. That builds the share card, favicons and app icons from the Plansy v2 logo files in `brand/v2/logo/` into `public/generated/` (not stored in git).
 
 ## Checks
 
 | Command | What it checks |
 | --- | --- |
-| `pnpm test` | Form rules, contact clean-up, referral codes, spam guard, the Supabase and dev stores (12 tests) |
+| `pnpm test` | Form rules, contact clean-up, referral codes, spam guard, the Netlify, Supabase and dev stores (15 tests) |
 | `npm run e2e` | Every form end to end in a browser against `pnpm dev`, plus reading with JavaScript off (9 checks). Restart the dev server first: its rate limit remembers earlier runs. |
 | `npm run a11y` | axe-core WCAG 2.1 A and AA on every page, phone and desktop, light and dark. Needs `pnpm preview` running. |
 | `pnpm shots` | Screenshots into `shots/`, phone (390 px) and desktop (1440 px), light and dark. Needs a server running. |
@@ -45,23 +45,39 @@ To repeat Lighthouse: `CHROME_PATH=<playwright chromium> npx lighthouse http://l
 
 ## Where form entries go
 
-One interface, three stores (`src/lib/forms/store.ts`):
+One interface, four stores (`src/lib/forms/store.ts`):
 
 | Store | When | What it does |
 | --- | --- | --- |
 | `json` | `pnpm dev` | The dev server appends entries to `apps/site/.data/<table>.json`. Never part of the built site. |
 | `supabase` | A build with `PUBLIC_SUPABASE_URL` and `PUBLIC_SUPABASE_ANON_KEY` set | The browser inserts into Supabase with the public key. Row-level security lets that key insert only: it cannot read, change or delete anything. |
-| `none` | A build with no Supabase settings | The form says up front that sign-ups open soon, and its button stays off. Nothing is kept. |
+| `netlify` | A build with no Supabase settings (the default on Netlify) | Netlify Forms. See below. |
+| `none` | Only with `PUBLIC_STORE=none` | The form says up front that sign-ups open soon, and its button stays off. Nothing is kept. |
 
-Force one with `PUBLIC_STORE=json|supabase|none`. See `.env.example`.
+Force one with `PUBLIC_STORE=json|netlify|supabase|none`. See `.env.example`.
 
 The forms: waitlist (`waitlist`), venue claims (`venue_claims`), event submissions (`event_submissions`) and removal or correction requests (`takedown_requests`, with a 24-hour `due_by`). The last three are the verification team's queues (`status`: new, checking, verified or done, rejected).
+
+### Forms on Netlify (the default)
+
+Each form is in the built HTML with a unique `name` (`waitlist`, `venue-claim`, `event-submission`, `takedown`), `data-netlify="true"`, `netlify-honeypot="leave_blank"`, a hidden `form-name`, `method="POST"` and `action="/thanks/"`. Netlify finds them when it deploys; nothing to set up first.
+
+- **JavaScript on:** the page checks the fields, then posts them URL-encoded to `/` and shows the success panel.
+- **JavaScript off:** the plain form posts and Netlify sends the person to `/thanks/`. The browser checks (`required`) still apply; the extra rules in `schema.ts` do not.
+- **What is kept:** every field in the form, plus `consent_version` and, for the waitlist, a 6-character `referral_code` made in the browser. Phone numbers are sent in +254 form.
+- **Referrals on Netlify:** the code is shown and shared as before, and each entry records `referred_by`. Nobody's place in line is worked out or shown (that needs the Supabase view); count referrals from the Netlify export.
+- **Duplicates:** Netlify keeps every entry, so a second sign-up with the same contact is a second row.
+- **Read entries:** Netlify dashboard, your site, Forms. Export as CSV from there.
+- **Email on each entry:** Netlify dashboard, your site, Site configuration (or Project configuration), Notifications, Emails and webhooks, Form submission notifications, Add notification, Email notification. Pick the form (or any form) and the inbox.
+- **Spam:** the honeypot field, plus Netlify's own spam filter. The 2.5-second fill-time check runs in the page.
+- **Cost:** Netlify's free plan has a monthly cap on form entries; check the current plan's limit before launch.
+- The local preview (`pnpm preview`) has no Netlify behind it, so a send there fails with "That didn't work on our side". That is expected.
 
 **Spam guard, no third-party CAPTCHA:** a hidden honeypot field, a minimum fill time of 2.5 seconds, and a rate limit (5 entries per connection per form per hour, 60 per form per minute overall) in a database trigger. The trigger keeps only a hash of the connection with a salt that changes daily, and an hourly pg_cron job deletes counters older than a day. Known limit: a refused insert (for example a duplicate) rolls its counter back, so failed tries are not counted; moving the insert into a database function that catches errors would close that.
 
 **Without JavaScript:** every page reads fine. On the live site the send button stays off and a note says the form needs JavaScript (a static host has no server to post to). The dev server also takes plain form posts and answers with `/thanks/` or `/thanks/not-sent/`.
 
-Screenshots in `shots/` are of a build without Supabase, so the forms show the "sign-ups open very soon" note.
+Screenshots in `shots/` predate the Plansy v2 rebrand and the Netlify forms; rerun `pnpm shots` to refresh them.
 
 **Referral codes:** each waitlist sign-up gets a 6-character code. Each friend who joins with it moves them 10 places up. The ops view `private.waitlist_ranked` works out the order.
 
@@ -117,11 +133,11 @@ Or drag the `dist/` folder onto the Netlify dashboard.
 ## How it is built
 
 - **Astro, not Next.js:** the site is mostly reading. Astro sends plain HTML and CSS and no framework, so it reads without JavaScript and loads fast on low-end Android phones.
-- **Brand tokens** are copied from `brand/tokens.json` into `src/styles/tokens.css` as CSS variables by `pnpm tokens`. TODO (B10 or later): swap to `@tonightly/tokens`; not a simple swap because the shared package names variables `--color-brand-*` and the site uses `--c-*`.
-- **Fonts:** Bricolage Grotesque and Plus Jakarta Sans (OFL), self-hosted from Fontsource. No requests to other sites; no cookies; no trackers.
+- **Brand tokens** are copied from `brand/v2/tokens.json` (Plansy v2) into `src/styles/tokens.css` as CSS variables by `pnpm tokens`. The light/dark button sets `data-theme` on `<html>`; the script writes those selectors too. TODO (B10 or later): swap to `@tonightly/tokens`; not a simple swap because the shared package names variables `--color-brand-*` and the site uses `--c-*`.
+- **Fonts:** v2 type: the system face for text, Figtree for headings when the device has it, otherwise the system face. Figtree is not bundled yet (it would be a new package, `@fontsource/figtree`). The share card uses Plus Jakarta Sans until then. No requests to other sites; no cookies; no trackers.
 - **Icons:** Phosphor (MIT), regular weight, as the brand spec asks.
-- **Illustrations:** inline SVG in the brand style (`src/components/art/`). Venues, people and events shown are made up.
-- **Light and dark** follow the device setting.
+- **Illustrations:** the phone mock-up and small icon tiles (`src/components/art/`). The v1 moon, skyline, crew, storefront and ticket art were removed for v2. Venues, people and events shown are made up.
+- **Light and dark** follow the device setting, and the header button switches them (remembered in this browser).
 
 ```
 src/

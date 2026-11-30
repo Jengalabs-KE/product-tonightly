@@ -99,7 +99,7 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
 ## Checks
 
 ```bash
-pnpm --filter @tonightly/mobile test        # includes 65 night tests in src/features/night/__tests__
+pnpm --filter @tonightly/mobile test        # includes 66 night tests in src/features/night/__tests__
 pnpm --filter @tonightly/mobile lint
 pnpm --filter @tonightly/mobile typecheck
 ```

@@ -220,6 +220,10 @@ describe("reminders view", () => {
     expect(r[2]!.at).toBe(at("2026-12-05T16:15:00Z"));
     expect(r[3]!.at).toBe(at("2026-12-06T07:00:00Z"));
   });
+  it("leaves out reminders due before the plan was decided (B24 never sent them)", () => {
+    const late = buildCard({ plan: plan(), pitches: [pitch], result: { ...result, lockedAt: "2026-12-05T10:00:00Z" } as Result, booking: booking(), place, event: null, myId: ME, now: 0 });
+    expect(remindersFor(late, 0).map((x) => x.key)).toEqual(["soon", "leave_now", "review_nudge"]);
+  });
   it("gives a maybe only the day-before reminder, and someone out none", () => {
     const mine = (state: "maybe" | "out") => card({ plan: { members: plan().members.map((m) => (m.userId === ME ? { ...m, state } : m)), myState: state } });
     expect(remindersFor(mine("maybe"), 0).map((x) => x.key)).toEqual(["day_before"]);

@@ -65,6 +65,11 @@ export function remindersFor(card: NightCard, now: number, opts: { homeSafeAt?: 
   if (state === "in" && !party) {
     lines.push({ key: "review_nudge", title: "\"How was it?\"", at: Date.parse(isoAt(addDays(startDay, 1), SCHEDULE.reviewNudgeAt, tz)), detail: "The morning after, push only" });
   }
+  // B24 reminds only once the plan is decided: nothing due before the decision was ever sent.
+  const decidedAt = card.decision ? Date.parse(card.decision) : NaN;
+  const sent = Number.isFinite(decidedAt) ? lines.filter((l) => l.key === "home_safe" || l.at >= decidedAt) : lines;
+  lines.length = 0;
+  lines.push(...sent);
   lines.sort((a, b) => a.at - b.at);
   let nextSet = false;
   return lines.map((l) => {

@@ -1,3 +1,4 @@
+/* global http, json, output, API, DEV, STAMP, STEP, KEYCODE, PLAN_ID */
 // Maestro runScript (GraalJS): two more members on their own "phones", through the API.
 // Inputs (env): API (e.g. http://127.0.0.1:5185), KEYCODE, STEP ("join" | "vote"), STAMP (5 digits).
 // The mock SMS code comes from the preview server's dev route (DEV, e.g. http://127.0.0.1:5182).

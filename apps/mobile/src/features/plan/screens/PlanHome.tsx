@@ -2,11 +2,10 @@
  * Plan home (screen 23): status steps, the opening message and time answers (24), private needs (25),
  * who's coming (status only, never a private answer), and the Plan chat.
  */
-import { AvatarStack, Button, Card, Chip, ChipRow, Countdown, Icon, MyBubble, Notice, Sheet, Text, TextField, TillyBubble, TimeRangeSlider, Toggle, useTheme } from "@tonightly/ui-native";
+import { AvatarStack, Button, Card, Chip, ChipRow, Countdown, Icon, MyBubble, Notice, Sheet, Text, TextField, TillyBubble, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
-import * as Location from "expo-location";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
@@ -175,10 +174,10 @@ function TimeAnswer({ q, d }: { q: UsePlan; d: PlanBundle }) {
   return (
     <View style={{ marginTop: 12, gap: 10 }} testID="time-answer">
       {!plan.agreedWindow ? (
-        <View role="radiogroup" aria-label="Does this time work for you?" style={{ gap: 8 }}>
-          <Button variant={chosen === "works" ? "primary" : "secondary"} full icon="check" loading={busy === "works"} onPress={() => void answer("works")} testID="time-works">Works for me</Button>
+        <View aria-label="Does this time work for you?" style={{ gap: 8 }}>
+          <Button variant={chosen === "works" ? "primary" : "secondary"} full icon="check" label={chosen === "works" ? "Works for me, your answer" : undefined} loading={busy === "works"} onPress={() => void answer("works")} testID="time-works">Works for me</Button>
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button variant={chosen === "other_time" ? "primary" : "secondary"} size="sm" style={{ flex: 1 }} icon="clock" onPress={() => setOtherOpen(true)} testID="time-other">Another time</Button>
+            <Button variant={chosen === "other_time" ? "primary" : "secondary"} size="sm" style={{ flex: 1 }} icon="clock" label={chosen === "other_time" ? "Another time, your answer" : undefined} onPress={() => setOtherOpen(true)} testID="time-other">Another time</Button>
             <Button variant="secondary" size="sm" style={{ flex: 1 }} icon="calendar-x" loading={busy === "cant"} onPress={() => void answer("cant")} testID="time-cant">Can't make it</Button>
           </View>
         </View>
@@ -230,7 +229,6 @@ function NeedsForm({ planId, initial, onDone }: { planId: string; initial: Needs
   const [cap, setCap] = useState<number | null>(initial?.budgetCapMinor ?? null);
   const [items, setItems] = useState<string[]>(initial?.notTonight ?? []);
   const [own, setOwn] = useState("");
-  const [usePoint, setUsePoint] = useState(!!initial?.startPoint);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const toggle = (t: string) => setItems((xs) => (xs.includes(t) ? xs.filter((x) => x !== t) : [...xs, t].slice(0, 20)));
@@ -239,21 +237,13 @@ function NeedsForm({ planId, initial, onDone }: { planId: string; initial: Needs
     setBusy(true);
     setErr(null);
     try {
-      let startPoint: { lat: number; lng: number } | null | undefined = usePoint ? undefined : null;
-      if (usePoint && !initial?.startPoint) {
-        const p = await Location.getForegroundPermissionsAsync();
-        if (!p.granted) throw new Error("Allow location for Plansy in your phone's settings first, or leave this off.");
-        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-        startPoint = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      }
       const extra = own.trim() ? [own.trim().slice(0, 40)] : [];
-      await api.call("putNeeds", {
-        params: { planId },
-        body: { budgetCapMinor: cap, currency: cap === null ? null : "KES", notTonight: [...new Set([...items, ...extra])], ...(startPoint !== undefined ? { startPoint } : {}) },
-      });
+      // The contract takes at most 20.
+      const notTonight = [...new Set([...items, ...extra])].slice(0, 20);
+      await api.call("putNeeds", { params: { planId }, body: { budgetCapMinor: cap, currency: cap === null ? null : "KES", notTonight } });
       onDone();
     } catch (e) {
-      setErr(e instanceof Error && !("status" in e) ? e.message : messageFor(e));
+      setErr(messageFor(e));
     } finally {
       setBusy(false);
     }
@@ -287,7 +277,6 @@ function NeedsForm({ planId, initial, onDone }: { planId: string; initial: Needs
         ))}
       </ChipRow>
       <TextField label="Something else" value={own} onChangeText={setOwn} placeholder="No karaoke" maxLength={40} />
-      <Toggle checked={usePoint} onChange={setUsePoint} label="Start from where I am now" description="Rounded to about 500 m. Needs your location yes." />
       {err ? <Notice tone="error">{err}</Notice> : null}
       <Button full loading={busy} onPress={() => void save()} testID="needs-save">Save for this plan</Button>
       {initial ? <Button variant="ghost" full onPress={() => void clear()}>Clear mine</Button> : null}

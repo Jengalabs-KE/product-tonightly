@@ -2,7 +2,7 @@ import { ApiCallError, type Client } from "@tonightly/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { memoryKv } from "@/src/shell/kv.web";
 import { approvalDetails, localBookings } from "../data/booking";
-import { flushOutbox, forgetPlanData, queueVote, readOutbox } from "../data/outbox";
+import { dropQueued, flushOutbox, forgetPlanData, queueVote, readOutbox } from "../data/outbox";
 import { realtimeConfig, subscribePlan } from "../data/realtime";
 
 const PLAN = "11111111-1111-4111-8111-111111111111";
@@ -72,6 +72,28 @@ describe("Realtime totals", () => {
     expect(s.sent.at(-1)!.event).toBe("phx_leave");
   });
 
+  it("a dropped channel or an unanswered heartbeat closes the socket so it reconnects", async () => {
+    const h = { onTotals: vi.fn(), onStatus: vi.fn(), onLive: vi.fn() };
+    const stop = subscribePlan(PLAN, h, { config: { url: "ws://rt.test", apiKey: "a" }, getToken: async () => "t", makeSocket: (u) => new FakeSocket(u) as never, heartbeatMs: 10 });
+    await tick();
+    const s = FakeSocket.last!;
+    s.open();
+    s.push({ topic: `realtime:plan:${PLAN}`, event: "phx_reply", ref: s.sent[0]!.ref, payload: { status: "ok" } });
+    expect(h.onLive).toHaveBeenLastCalledWith(true);
+    // No reply to the heartbeat: closed at the next beat.
+    await new Promise((r) => setTimeout(r, 35));
+    expect(s.readyState).toBe(3);
+    expect(h.onLive).toHaveBeenLastCalledWith(false);
+    stop();
+    const stop2 = subscribePlan(PLAN, h, { config: { url: "ws://rt.test", apiKey: "a" }, getToken: async () => "t", makeSocket: (u) => new FakeSocket(u) as never });
+    await tick();
+    const s2 = FakeSocket.last!;
+    s2.open();
+    s2.push({ topic: `realtime:plan:${PLAN}`, event: "phx_error", ref: null, payload: {} });
+    expect(s2.readyState).toBe(3);
+    stop2();
+  });
+
   it("a refused join (not a member) stays on polling", async () => {
     const h = { onTotals: vi.fn(), onStatus: vi.fn(), onLive: vi.fn() };
     const stop = subscribePlan(PLAN, h, { config: { url: "ws://rt.test", apiKey: "a" }, getToken: async () => "t", makeSocket: (u) => new FakeSocket(u) as never });
@@ -108,6 +130,34 @@ describe("offline vote queue", () => {
     const r = await flushOutbox(closed, kv, "u1", PLAN);
     expect(r.dropped).toEqual([{ pitchId: "p1", message: "Voting has closed." }, { pitchId: "p2", message: "Voting has closed." }]);
     expect(r.left).toBe(0);
+  });
+  it("a server that is down, busy or wants a fresh token keeps the vote for later", async () => {
+    for (const [status, code] of [[503, "unavailable"], [502, "internal"], [429, "rate_limited"], [408, "internal"], [401, "unauthorised"]] as const) {
+      const kv = memoryKv();
+      await queueVote(kv, "u1", PLAN, "p1", { value: "in", via: "list", at: 1 });
+      const busy = { call: vi.fn(async () => { throw new ApiCallError(status, code, "busy"); }) } as unknown as Client;
+      const r = await flushOutbox(busy, kv, "u1", PLAN);
+      expect([status, r.left, r.dropped.length]).toEqual([status, 1, 0]);
+    }
+  });
+  it("a newer vote that went through removes the older queued one for that place", async () => {
+    const kv = memoryKv();
+    await queueVote(kv, "u1", PLAN, "p1", { value: "pass", via: "list", at: 1 });
+    await queueVote(kv, "u1", PLAN, "p2", { value: "in", via: "list", at: 2 });
+    expect(Object.keys(await dropQueued(kv, "u1", PLAN, "p1"))).toEqual(["p2"]);
+  });
+  it("a vote queued while a flush runs is not written over", async () => {
+    const kv = memoryKv();
+    await queueVote(kv, "u1", PLAN, "p1", { value: "in", via: "list", at: 1 });
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const slow = { call: vi.fn(async () => { await gate; throw new ApiCallError(0, "network", "offline"); }) } as unknown as Client;
+    const flushing = flushOutbox(slow, kv, "u1", PLAN);
+    const queued = queueVote(kv, "u1", PLAN, "p2", { value: "maybe", via: "list", at: 2 });
+    release();
+    await flushing;
+    await queued;
+    expect(Object.keys(await readOutbox(kv, "u1", PLAN)).sort()).toEqual(["p1", "p2"]);
   });
   it("is per account and forgotten at sign-out", async () => {
     const kv = memoryKv();

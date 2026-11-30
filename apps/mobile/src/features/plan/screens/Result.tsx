@@ -70,7 +70,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const [runners, setRunners] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const booking = useBooking(plan.id);
+  const stored = useBooking(plan.id);
   const [rise] = useState(() => new Animated.Value(theme.reduceMotion ? 0 : 1));
   useEffect(() => {
     if (!showDeciding) return;
@@ -91,6 +91,8 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
 
   const byId = new Map(d.pitches.map((p) => [p.id, p]));
   const winner = result?.winningPitchId ? byId.get(result.winningPitchId) ?? null : null;
+  // A declined or cancelled booking for an earlier winner (before a re-vote) is not this plan's booking.
+  const booking = stored && ["declined", "no_reply", "withdrawn", "cancelled_by_user"].includes(stored.state) && winner && stored.pitchId !== winner.id ? null : stored;
   const winScore = result?.scores.find((s) => s.pitchId === result.winningPitchId);
   const iOrganise = plan.myRole === "organiser";
   const h = headline(result, winner);

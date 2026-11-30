@@ -5,7 +5,11 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { localBookings, type Booking, type BookingPort } from "./booking";
 
-const shared = localBookings();
+// Dev and test builds play Tilly's WhatsApp route on the phone ("Test mode"). A release build has no
+// booking routes yet (B29), so it offers only the do-it-yourself routes: no venue counts as opted in.
+// EXPO_PUBLIC_BOOKING_TEST_MODE=1 turns test mode on in a preview build (the browser walk uses it).
+const dev = (typeof __DEV__ !== "undefined" && __DEV__) || process.env.EXPO_PUBLIC_BOOKING_TEST_MODE === "1";
+const shared = dev ? localBookings() : localBookings({ optedIn: () => false, testMode: false });
 const Ctx = createContext<BookingPort>(shared);
 
 export function BookingPortProvider({ port, children }: { port: BookingPort; children: ReactNode }) {

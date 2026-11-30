@@ -65,6 +65,7 @@ export function subscribePlan(planId: string, h: PlanChannelHandlers, o: Subscri
   let tokenTimer: ReturnType<typeof setInterval> | null = null;
   let retry: ReturnType<typeof setTimeout> | null = null;
   let lastToken: string | null = null;
+  let beatRef: string | null = null;
 
   const setLive = (v: boolean) => {
     if (live === v) return;
@@ -78,6 +79,7 @@ export function subscribePlan(planId: string, h: PlanChannelHandlers, o: Subscri
     return r;
   };
   const clearTimers = () => {
+    beatRef = null;
     if (beat) clearInterval(beat);
     if (tokenTimer) clearInterval(tokenTimer);
     beat = tokenTimer = null;
@@ -106,7 +108,15 @@ export function subscribePlan(planId: string, h: PlanChannelHandlers, o: Subscri
         event: "phx_join",
         payload: { config: { broadcast: { ack: false, self: false }, presence: { key: "" }, postgres_changes: [], private: true }, access_token: token },
       });
-      beat = setInterval(() => send({ topic: "phoenix", event: "heartbeat", payload: {} }), o.heartbeatMs ?? 25_000);
+      // A heartbeat still unanswered at the next beat means the socket is dead (e.g. Wi-Fi to mobile data):
+      // close it, so polling speeds up and we reconnect.
+      beat = setInterval(() => {
+        if (beatRef) {
+          sock.close();
+          return;
+        }
+        beatRef = send({ topic: "phoenix", event: "heartbeat", payload: {} });
+      }, o.heartbeatMs ?? 25_000);
       tokenTimer = setInterval(() => void freshToken(), o.tokenEveryMs ?? 5 * 60_000);
     };
     sock.onmessage = (ev) => {
@@ -114,6 +124,10 @@ export function subscribePlan(planId: string, h: PlanChannelHandlers, o: Subscri
       try {
         f = JSON.parse(String(ev.data)) as Frame;
       } catch {
+        return;
+      }
+      if (f.topic === "phoenix" && f.event === "phx_reply" && f.ref === beatRef) {
+        beatRef = null;
         return;
       }
       if (f.topic !== topic) return;
@@ -130,7 +144,9 @@ export function subscribePlan(planId: string, h: PlanChannelHandlers, o: Subscri
         return;
       }
       if (f.event === "phx_error" || f.event === "phx_close") {
+        // The channel dropped: close and join again with back-off (onclose schedules it).
         setLive(false);
+        sock.close();
         return;
       }
       if (f.event === "broadcast") {

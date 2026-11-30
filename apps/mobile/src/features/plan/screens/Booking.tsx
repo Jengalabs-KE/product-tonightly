@@ -14,7 +14,7 @@ import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { artFor } from "../logic/huddle";
 import { callScript, selfRequest, tillyRequest, timesInWindow, whatsappToUrl, type BookingDetails } from "../logic/invite";
-import { dayOf, dayText, minutesOf, windowText } from "../logic/time";
+import { dayOf, dayText, isoAt, minutesOf, windowText } from "../logic/time";
 import type { Pitch, Place } from "../logic/types";
 import { REPLAN, WAITING, type Booking, type BookingRoute, type PreviewOutcome, type LocalBookings } from "../data/booking";
 import { useBooking, useBookings } from "../data/bookingPort";
@@ -39,13 +39,15 @@ function clock(m: number): string {
 function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; self: boolean; pitchId: string | null }) {
   const api = useApi();
   const port = useBookings();
-  const booking = useBooking(d.plan.id);
+  const stored = useBooking(d.plan.id);
+  const winnerId = d.result?.winningPitchId ?? null;
+  // After a re-vote, a declined or cancelled booking for the old winner is history: book the new one.
+  const booking = stored && REPLAN.includes(stored.state) && winnerId && stored.pitchId !== winnerId ? null : stored;
   const back = useBack(`/plan/${d.plan.id}/result`);
   const [target, setTarget] = useState<string | null>(pitchId);
   const [fresh, setFresh] = useState(false);
   const [selfMode, setSelfMode] = useState(self);
   const plan = d.plan;
-  const winnerId = d.result?.winningPitchId ?? null;
   const pitch = d.pitches.find((p) => p.id === (target ?? booking?.pitchId ?? winnerId)) ?? null;
   const [loaded, setLoaded] = useState<{ id: string; place: Place | null } | null>(null);
   useEffect(() => {
@@ -78,7 +80,7 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
     return <BeforeIBook q={q} d={d} pitch={pitch} place={place} self={selfMode} onSent={() => { setFresh(false); setTarget(null); }} sub={sub} />;
   }
   return (
-    <Tracker q={q} d={d} booking={booking} pitch={pitch} place={place} sub={sub} preview={port.live ? null : (port as LocalBookings).preview}
+    <Tracker q={q} d={d} booking={booking} pitch={pitch} place={place} sub={sub} preview={!port.live && (port as LocalBookings).testMode ? (port as LocalBookings).preview : null}
       onRebook={(pid, own) => { setTarget(pid); setSelfMode(own); setFresh(true); }} />
   );
 }
@@ -118,15 +120,24 @@ function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d:
 
   const venue = pitch.target?.name ?? place?.name ?? "the venue";
   const details: BookingDetails = { venue, planDate: day, time, window, partySize: size, name: name.trim(), notes };
-  const startsIn = window ? new Date(window.start).getTime() - now : Infinity;
-  // Tilly's WhatsApp route only for venues that opted in, and only 2 hours or more ahead (plan/03 8.1).
-  const route: BookingRoute | "none" = !place ? "none" : !self && place.whatsapp && optedIn && startsIn >= 2 * 3600_000 ? "whatsapp" : place.whatsapp ? "self_whatsapp" : place.phone ? "call_self" : "none";
+  const twoHours = 2 * 3600_000;
+  const tooSoon = day ? Date.parse(isoAt(day, time)) - now < twoHours : true;
+  // Tilly's WhatsApp route only for venues that opted in, and only 2 hours or more before the booking
+  // time (plan/03 8.1). Inside 2 hours: call first (then their WhatsApp if there's no phone).
+  const route: BookingRoute | "none" = !place ? "none"
+    : !self && place.whatsapp && optedIn && !tooSoon ? "whatsapp"
+    : tooSoon && place.phone ? "call_self"
+    : place.whatsapp ? "self_whatsapp"
+    : place.phone ? "call_self" : "none";
+  const why: "self" | "soon" | "not_joined" | "phone_only" = self ? "self" : tooSoon && optedIn ? "soon" : place?.whatsapp ? "not_joined" : "phone_only";
   const ready = details.name.length > 0 && size > 0;
 
   const send = async () => {
     setBusy(true);
     setErr(null);
     try {
+      // Checked again at the tap: the sheet may have stayed open past the 2-hour line.
+      if (Date.parse(isoAt(day, time)) - Date.now() < twoHours) throw new Error("It's too close to the time for me to ask on WhatsApp. Call them instead.");
       await port.send(plan.id, pitch.id, details);
       onSent();
     } catch (e) {
@@ -199,15 +210,17 @@ function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d:
   const tillyLine = route === "whatsapp"
     ? `Before I book: ${size} ${size === 1 ? "person" : "people"}, ${dayText(day)} at ${clock(time)}, ${venue}. I'll send them this on WhatsApp:`
     : route === "self_whatsapp"
-      ? `${venue} hasn't joined Plansy yet, so I can't message them. Send this from your WhatsApp. It's written for you:`
+      ? why === "self" ? `Here's a message for ${venue}, ready for your WhatsApp:`
+        : why === "soon" ? "It's too close to the time for me to ask on WhatsApp. Send this from yours:"
+        : `${venue} hasn't joined Plansy yet, so I can't message them. Send this from your WhatsApp. It's written for you:`
       : route === "call_self"
-        ? `${venue} books by phone. Here's what to say:`
+        ? why === "soon" ? "It's too close to the time for me to ask on WhatsApp. Call them. Here's what to say:" : `${venue} books by phone. Here's what to say:`
         : `We don't have a number for ${venue}. Try the runner-up, or walk in.`;
 
   return (
     <Screen testID="plan-booking" bottom={bottom}>
       <PlanHeader title="Booking" sub={sub} onBack={back} />
-      {!port.live ? <View style={{ marginBottom: 10 }}><Badge tone="warning" icon="info">Test mode: nothing is sent</Badge></View> : null}
+      {!port.live && (port as LocalBookings).testMode ? <View style={{ marginBottom: 10 }}><Badge tone="warning" icon="info">Test mode: nothing is sent</Badge></View> : null}
       <TillyBubble tint showName={false}>{tillyLine}</TillyBubble>
 
       {route === "whatsapp" || route === "self_whatsapp" ? (
@@ -330,7 +343,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
           <View style={{ marginTop: 10 }}>
             {[
               ["Booked by", booking.route === "whatsapp" ? `Tilly, for ${det.name}` : `${det.name}, directly`],
-              ["Deposit", "None"],
+              ["Deposit", booking.route === "whatsapp" ? "None" : "As you agreed with them"],
               ...(booking.freeCancelUntil ? [["Free cancellation", booking.freeCancelUntil]] : []),
               ...(booking.code ? [["Booking code", booking.code]] : []),
             ].map(([k, v]) => <Row key={k} title={v!} detail={k} />)}
@@ -342,7 +355,15 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
         <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
         <Sheet open={cancelOpen} title="Cancel the booking?" onClose={() => setCancelOpen(false)}>
           <View style={{ gap: 12 }}>
-            <Text variant="body" color="text-2">{`We'll tell ${venue} the table isn't needed and tell your crew. No deposit was paid.`}</Text>
+            <Text variant="body" color="text-2">{booking.route === "whatsapp"
+              ? `I'll tell ${venue} the table isn't needed, and tell your crew. No deposit was paid.`
+              : `You booked this one directly, so please let ${venue} know yourself. Your crew sees it's off.`}</Text>
+            {booking.route !== "whatsapp" && place?.whatsapp ? (
+              <Button variant="whatsapp" full icon="whatsapp-logo" onPress={() => void Linking.openURL(whatsappToUrl(place.whatsapp!, `Hi, I need to cancel the table for ${det.partySize} on ${dayText(det.planDate)} at ${formatClock(det.time)}, name ${det.name}. Sorry, and thank you.`))}>Message them</Button>
+            ) : null}
+            {booking.route !== "whatsapp" && place?.phone ? (
+              <Button variant="secondary" full icon="device-mobile" onPress={() => void Linking.openURL(`tel:${place.phone!.replace(/[^+0-9]/g, "")}`)}>Call them</Button>
+            ) : null}
             <Button variant="danger" full loading={busy === "cancel"} onPress={() => void doit("cancel")}>Cancel booking</Button>
             <Button variant="ghost" full onPress={() => setCancelOpen(false)}>Keep it</Button>
           </View>

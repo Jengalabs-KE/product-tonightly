@@ -18,7 +18,7 @@ import type { Kv } from "@/src/shell/kv";
 import { voteMap, type AppVote } from "../logic/huddle";
 import { isDecided } from "../logic/rules";
 import type { AvailabilityList, Pitch, Plan, PlanStatus, Result, Totals } from "../logic/types";
-import { flushOutbox, isNetwork, queueVote, readOutbox } from "./outbox";
+import { dropQueued, flushOutbox, isNetwork, isTemporary, queueVote, readOutbox } from "./outbox";
 import { realtimeConfig, subscribePlan, type RealtimeConfig } from "./realtime";
 
 export interface PlanBundle {
@@ -200,9 +200,18 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         else votes.delete(pitchId);
         store({ ...before, votes });
       }
+      // While older votes wait, this one waits behind them, so they arrive in the order cast.
+      if (queued > 0) {
+        const box = await queueVote(kv, myId, planId, pitchId, { value, via, at: Date.now() });
+        setQueued(Object.keys(box).length);
+        void flush();
+        return { ok: true, queued: true };
+      }
       try {
         if (value) await api.call("castVote", { params: { planId, pitchId }, body: { value, via } });
         else await api.call("clearVote", { params: { planId, pitchId } });
+        const box = await dropQueued(kv, myId, planId, pitchId);
+        setQueued(Object.keys(box).length);
         if (!live) {
           const totals = await api.call("planTotals", { params: { planId } }).then((r) => r.totals).catch(() => null);
           const cur = memory.get(k);
@@ -210,7 +219,7 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         }
         return { ok: true, queued: false };
       } catch (e) {
-        if (isNetwork(e)) {
+        if (isTemporary(e)) {
           const box = await queueVote(kv, myId, planId, pitchId, { value, via, at: Date.now() });
           setQueued(Object.keys(box).length);
           return { ok: true, queued: true };
@@ -219,7 +228,7 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         return { ok: false, message: messageFor(e) };
       }
     },
-    [api, kv, myId, planId, k, store, live],
+    [api, kv, myId, planId, k, store, live, queued, flush],
   );
 
   const patch = useCallback(

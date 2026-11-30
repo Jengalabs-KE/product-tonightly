@@ -197,6 +197,42 @@ describe("F-5: booking by the organiser", () => {
     expect(b).toBeTruthy();
   });
 
+  it("after a quick re-vote the new winner can be booked (the old declined booking is history)", async () => {
+    const { h, planId, a, b } = await lockedPlan();
+    await h.bookings.send(planId, a, { venue: "x", planDate: "2027-02-05", time: 1200, window: null, partySize: 3, name: "Amani", notes: "" });
+    h.bookings.preview(planId, "declined");
+    await h.client.call("reopenPlan", { params: { planId }, body: {} });
+    h.api.as(WANJIRU).vote(planId, a, "pass");
+    h.api.as(OTIENO).vote(planId, a, "pass");
+    h.api.as(WANJIRU).vote(planId, b, "in");
+    h.api.as(OTIENO).vote(planId, b, "in");
+    h.api.lock(planId);
+    render(h.wrap(<PlanResultScreen />));
+    expect((await find("winner")).textContent).toBe(PLACES[2]!.name);
+    expect(id("book-tilly")).toBeTruthy();
+    expect(screen.queryByText(/couldn't take it/)).toBeNull();
+    cleanup();
+    render(h.wrap(<PlanBookingScreen />));
+    expect((await find("request-text")).textContent).toContain("table for 3");
+    expect(screen.getByText(new RegExp(`Before I book: .*${PLACES[2]!.name}`))).toBeTruthy();
+  });
+
+  it("a booking made directly: cancelling says to tell the venue yourself", async () => {
+    const port = localBookings({ optedIn: () => false });
+    const h = await planHarness({ bookings: port });
+    const planId = await seedPlan(h);
+    const a = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    h.api.as(WANJIRU).vote(planId, a, "in");
+    h.api.lock(planId);
+    await port.recordOwn(planId, a, { venue: PLACES[0]!.name, planDate: "2027-02-05", time: 1200, window: null, partySize: 3, name: "Amani", notes: "" }, "self_whatsapp", "yes");
+    env.params = { planId };
+    render(h.wrap(<PlanBookingScreen />));
+    await find("booked");
+    expect(screen.getByText("As you agreed with them")).toBeTruthy();
+    fireEvent.click(id("cancel-booking"));
+    expect(await screen.findByText(/please let .* know yourself/)).toBeTruthy();
+  });
+
   it("a venue that hasn't joined: message them yourself, then say how it went", async () => {
     const port = localBookings({ optedIn: () => false });
     const h3 = await planHarness({ bookings: port });

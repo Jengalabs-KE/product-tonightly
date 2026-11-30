@@ -49,15 +49,43 @@ async function writeOutbox(kv: Kv, userId: string, planId: string, box: PlanOutb
   await kv.set(indexKey(userId), JSON.stringify([...plans])).catch(() => undefined);
 }
 
-export async function queueVote(kv: Kv, userId: string, planId: string, pitchId: string, v: QueuedVote): Promise<PlanOutbox> {
-  const box = await readOutbox(kv, userId, planId);
-  box[pitchId] = v;
-  await writeOutbox(kv, userId, planId, box);
-  return box;
+/** One change at a time per plan, so a vote queued during a flush is never written over. */
+const chains = new Map<string, Promise<unknown>>();
+function serial<T>(k: string, fn: () => Promise<T>): Promise<T> {
+  const next = (chains.get(k) ?? Promise.resolve()).catch(() => undefined).then(fn);
+  chains.set(k, next);
+  return next;
+}
+
+export function queueVote(kv: Kv, userId: string, planId: string, pitchId: string, v: QueuedVote): Promise<PlanOutbox> {
+  return serial(key(userId, planId), async () => {
+    const box = await readOutbox(kv, userId, planId);
+    box[pitchId] = v;
+    await writeOutbox(kv, userId, planId, box);
+    return box;
+  });
+}
+
+/** A newer vote went through: an older queued one for that place must never be sent after it. */
+export function dropQueued(kv: Kv, userId: string, planId: string, pitchId: string): Promise<PlanOutbox> {
+  return serial(key(userId, planId), async () => {
+    const box = await readOutbox(kv, userId, planId);
+    if (pitchId in box) {
+      delete box[pitchId];
+      await writeOutbox(kv, userId, planId, box);
+    }
+    return box;
+  });
 }
 
 export function isNetwork(e: unknown): boolean {
   return e instanceof ApiCallError && (e.code === "network" || e.status === 0);
+}
+
+/** Worth trying again later: no internet, the server busy or down, too many tries, or a token that ran out offline. */
+export function isTemporary(e: unknown): boolean {
+  if (!(e instanceof ApiCallError)) return false;
+  return isNetwork(e) || e.status >= 500 || e.status === 408 || e.status === 429 || e.status === 401;
 }
 
 export interface FlushResult {
@@ -69,7 +97,11 @@ export interface FlushResult {
 }
 
 /** Sends queued votes in the order they were cast. Stops at the first network failure. */
-export async function flushOutbox(api: Client, kv: Kv, userId: string, planId: string): Promise<FlushResult> {
+export function flushOutbox(api: Client, kv: Kv, userId: string, planId: string): Promise<FlushResult> {
+  return serial(key(userId, planId), () => flushNow(api, kv, userId, planId));
+}
+
+async function flushNow(api: Client, kv: Kv, userId: string, planId: string): Promise<FlushResult> {
   const box = await readOutbox(kv, userId, planId);
   const out: FlushResult = { sent: 0, dropped: [], left: 0 };
   const entries = Object.entries(box).sort((a, b) => a[1].at - b[1].at);
@@ -80,7 +112,8 @@ export async function flushOutbox(api: Client, kv: Kv, userId: string, planId: s
       out.sent++;
       delete box[pitchId];
     } catch (e) {
-      if (isNetwork(e)) break;
+      // Kept for later unless the API refused it for good (plan closed, place gone, not allowed).
+      if (isTemporary(e)) break;
       out.dropped.push({ pitchId, message: e instanceof Error ? e.message : "That vote could not be saved." });
       delete box[pitchId];
     }

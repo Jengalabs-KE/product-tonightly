@@ -48,7 +48,10 @@ export interface Booking {
 
 /** The exact details shown on the sheet; the approval stores these and the sender must match them. */
 export function approvalDetails(d: BookingDetails, route: BookingRoute): Record<string, string | number> {
-  return { venue: d.venue, date: d.planDate, time: d.time, partySize: d.partySize, name: d.name, notes: d.notes.trim(), route };
+  return {
+    venue: d.venue, date: d.planDate, time: d.time, windowStart: d.window?.start ?? "", windowEnd: d.window?.end ?? "",
+    partySize: d.partySize, name: d.name, notes: d.notes.trim(), route,
+  };
 }
 
 export interface BookingPort {
@@ -70,6 +73,8 @@ export interface BookingPort {
 export type PreviewOutcome = "confirmed" | "declined" | "counter" | "no_reply";
 
 export interface LocalBookings extends BookingPort {
+  /** Dev and test builds: the "Test mode" badge and buttons that play the venue's answer. */
+  readonly testMode: boolean;
   preview(planId: string, outcome: PreviewOutcome): void;
   /** What was "approved" (the details hash input) for each send, for tests. */
   approvals: Array<{ planId: string; details: Record<string, string | number> }>;
@@ -84,7 +89,7 @@ function code(): string {
 }
 
 /** The stand-in. One per app run; nothing leaves the phone. */
-export function localBookings(opts: { now?: () => number; seenAfterMs?: number; optedIn?: (placeId: string) => boolean } = {}): LocalBookings {
+export function localBookings(opts: { now?: () => number; seenAfterMs?: number; optedIn?: (placeId: string) => boolean; testMode?: boolean } = {}): LocalBookings {
   const now = opts.now ?? Date.now;
   const byPlan = new Map<string, Booking>();
   const subs = new Map<string, Set<(b: Booking | null) => void>>();
@@ -118,6 +123,7 @@ export function localBookings(opts: { now?: () => number; seenAfterMs?: number; 
 
   return {
     live: false,
+    testMode: opts.testMode ?? true,
     approvals,
     async get(planId) {
       return byPlan.get(planId) ?? null;

@@ -1,5 +1,73 @@
 # Status
 
+## 30 Nov 2026: B24 notifications (done, on `oracle/tonightly-notify`)
+
+### Done
+
+- `services/notify/` (`@tonightly/notify`): one `send()` for push, WhatsApp and SMS. Consent checks,
+  per-type switches, quiet hours 23:00–09:00 (except around tonight's Plan), 1 alert a day and 5 a
+  week, at most 3 Plan pushes a day unless essential or today's, brand-voice templates for 27 types,
+  Expo push with receipts (removes phones the push service no longer knows), WhatsApp on the day for
+  people who opted in (behind an interface for B22), SMS only for sign-in codes, and every held-back
+  message logged with its reason and kept in Activity. Hand-over and how to run it:
+  `services/notify/README.md`.
+- The schedule: reminders (the day before at 18:00, 2 hours before, leave now; parties the day before
+  and 3 hours before), the morning-after review nudge, Thursday 16:00 weekend ideas (from B25's
+  "This weekend" feed), favourite-place events, opening tomorrow, new near you (from B25's "New this
+  week"). B09's 50%/85% nudges are delivered as they are.
+- Migration `20261202120000_b24_01_notify.sql` (after every migration on `main`): new columns on
+  `notifications` and `notification_prefs`, limit settings in `app_config`, six worker schedules, a
+  trigger that wakes delivery when anything is queued.
+- Contract shapes for five routes in `packages/contracts/src/notify.ts` (new file; not in `routes`
+  until B09 mounts them, see requests).
+- The dry-run tool: `pnpm --filter @tonightly/notify dry-run -- --user <id>` plays a person's week
+  through the real producers and policy and rolls everything back; the demo week shows 6 messages.
+- Tests: 114 unit (66 for the policy, with property tests), 46 on the own database `tonightly_b24`,
+  27 pgTAP checks for the migration. With the B24 migration, B08's and B09's pgTAP suites pass (1,817
+  checks, one known check, see requests) and B09's 104 API tests pass on a copy (`tonightly_b24_api`,
+  dropped after). The shared database was not touched.
+
+### Running
+
+- Nothing. No server was started; no port used.
+
+### Requests to other workstreams (one line each)
+
+- B09: in `apps/api/src/worker/handlers.ts` add `...createNotifyJobs({ db: deps.db, notifier })` (six `notify.*` kinds; schedules and the wake trigger are already in the migration).
+- B09: in `packages/contracts/src/routes.ts` spread `...notifyRoutes` and in `src/index.ts` add `export * from "./notify"`; mount the five handlers in `apps/api/src/app.ts` calling `getSettings`, `updateSetting` (`SettingError` → 400), `listActivity`, `markOpened`, `dryRunWeek` from `@tonightly/notify`.
+- B09 or integrator: `supabase/tests/015_b09_api_test.sql` line 45 counts all `job_schedules` rows (5); add `where name not like 'notify\_%'` (B24 adds six). Until then that one check fails in CI.
+- B09: build the `Notifier` with `new ExpoPush({ fetch, accessToken: process.env.EXPO_ACCESS_TOKEN })` in the worker; add `@tonightly/notify` to `apps/api` dependencies.
+- B34: a CI job for `services/notify` database tests (`db:create`, `test:db`, `test:sql`), like the ranking job; the JS job already runs its unit tests.
+- B22: implement `WhatsAppChannel` (`services/notify/src/channels/types.ts`) on `services/whatsapp`: user to number, type to utility template, the idempotency key, STOP and the 24-hour window.
+- B12: accept the deep links in `services/notify/README.md` (`tonightly://plan/<id>/…`, `crew/<id>/new-plan`, `place/<id>`, `event/<id>`), create Android channels `plans` (high) and `ideas` (default), and call `markNotificationOpened` with `data.notificationId` on tap.
+- B17: build Settings › Notifications on `getNotificationSettings` / `updateNotificationSetting` and Activity on `listActivity`; if writing `notification_prefs` directly, always set `whatsapp` (B08's default is false).
+- B21: a page for the staff dry run (`notifyDryRun`) and a count of suppression reasons.
+- B23, B28, B29: send `squareup_*`, `home_safe` and `booking_*` with `queueNotification(tx, …)` inside the same transaction as the change.
+- B37: the privacy notice and record of processing (P17) should say notifications keep the words sent and push ticket IDs for 90 days.
+
+### What is left (status: done, with these open)
+
+- Not mounted: nothing runs `drain()` until B09's one-line requests land.
+- Never talked to the real Expo service (no Expo project or test build; free, founder's account).
+- WhatsApp is a mock until B22.
+- Daily producers run on Nairobi time; per-city clocks when a second city launches.
+
+### Questions for Nilay
+
+1. **Limits.** I read "1 push a day, 5 a week" as the budget for alerts and ideas, counting every
+   message, while Plan updates (invites, nudges, "It's on", reminders) always go, capped at 3 a day
+   unless essential or about today's Plan. Recommended: keep it so; a strict 1 a day would hide vote
+   nudges and "It's on".
+2. **Thursday ideas on WhatsApp.** docs/product/18 allows it for people who opted in. Recommended:
+   push only, since Meta would likely class it as marketing and a suspended number breaks bookings (R8).
+3. **Times I picked:** the day-before reminder at 18:00, "leave now" 45 minutes before, the review
+   nudge at 10:00, alerts at 11:00. All in `app_config`, changeable without a release.
+4. **Deals** need the separate marketing consent (C-MKT); other alerts only the notification consent.
+
+### Founder said
+
+- Nothing new in this session.
+
 ## 30 Nov 2026: B19 guest vote page and party RSVP (done, on `oracle/tonightly-guest`)
 
 ### Done

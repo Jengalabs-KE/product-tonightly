@@ -1,4 +1,5 @@
 import { DEFAULT_FACTORS, timeBand } from "@tonightly/geo";
+import { readBuzzLabels, readBuzzSources, type BuzzLabel, type BuzzSource } from "./buzz.js";
 import type { Queryable } from "./db.js";
 import type { EmbeddingProvider } from "./embeddings/provider.js";
 import { applyMixPages, soldOutLast, type MixRules } from "./mix.js";
@@ -272,7 +273,20 @@ export function createRanking(opts: RankingOptions) {
     return out;
   }
 
-  return { search, feed, vocabulary, settings };
+  /**
+   * Buzz labels for a page of cards (docs/product/19), keyed `kind:id`; cards with no label are missing.
+   * Shown, never ranked: call it after a search or feed and decorate the cards.
+   */
+  async function buzz(items: { kind: string; id: string }[]): Promise<Map<string, BuzzLabel>> {
+    return readBuzzLabels(db, items.filter((i): i is { kind: "place" | "event"; id: string } => i.kind === "place" || i.kind === "event"));
+  }
+
+  /** The buzz sheet for one item: the outside posts and pages counted this week, with links. */
+  async function buzzSources(kind: "place" | "event", id: string, max?: number): Promise<BuzzSource[]> {
+    return readBuzzSources(db, kind, id, max);
+  }
+
+  return { search, feed, vocabulary, settings, buzz, buzzSources };
 }
 
 export type Ranking = ReturnType<typeof createRanking>;

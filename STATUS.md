@@ -192,6 +192,61 @@ Independent review on 30 Nov 2026, against hard rules 1 and 2, plan/10 (section 
 - 30 Nov (through the orchestrator): discovery as cheap as possible: follow plan/10 (change detection, own fetch and readability reader, rules first with per-site parsers for Ticketsasa, Mookh and Quicket, caption keyword filter, the model only for the rest, in batch); founder's-risk sources off; robots.txt Disallow respected.
 - 30 Nov: carry out B26 fully on `oracle/tonightly-discovery-live`; no model key; logged-out public pages only, robots.txt respected, never bypass blocks; own test database; port 5187 only; sign up for and buy nothing; record anything Nilay says here.
 
+## 30 Nov 2026: B46 social buzz label, steps 1 and 2 (docs and signal; on `cloud/tonightly-buzz`)
+
+### Done
+
+- **Spec** `docs/product/19-social-buzz.md` (feature H15): what buzz is and how it differs from Trending,
+  why it gives real value (warns, reassures, explains), the lawful sources only (Instagram Business
+  Discovery once Meta approves, connected venue accounts, ticket pages, press, forwarded posters, Plansy's
+  own saves, Takes, shares and searches), how it is computed (one voice per account or person per day,
+  weights, 3-day half-life, per-source caps, baseline), the three labels (Selling fast, Talked about,
+  Saved on Plansy) and **no label when data is thin**, anti-gaming (self and paid posts not counted,
+  suspect rows dropped, two independent sources, holds for a tenfold day or suspect signals, paying buys
+  nothing, venue opt-out), takedown and privacy, and the **card spec** for the redesign (no UI built).
+- Docs updated: `00` (index), `03` (H15; count now 220 features, 154 MVP), `05` (buzz input at weight 0,
+  buzz section, anti-gaming row), `16` (what each adapter writes, adapter rules, schedule row), `18`
+  (warehouse tables, buzz tracking events for V1, buzz weights in the training plan).
+- **Signal**: migration `supabase/migrations/20261203120000_b46_01_buzz.sql` (after every migration on
+  main), all in schema `ranking`, service key only: `buzz_observations` (written only through
+  `record_buzz()`; an outside account is a keyed fingerprint, a handle cannot pass the check),
+  `refresh_buzz()` (hourly), `buzz`, holds and `release_buzz_hold()`, `buzz_optouts`, `buzz_labels()`,
+  `buzz_sources()`, settings `ranking.buzz` in `app_config`, purge of a source deletes its buzz in the same
+  transaction, `wh_export.buzz_observations` (no link, no fingerprint).
+- `packages/ranking`: `ranking.buzz(items)`, `ranking.buzzSources()`, `buzzText()`, `countText()`,
+  `roundDownTwoFigures()`, `buzzAllowedWith()`. Buzz is shown, never ranked (`feed_weight` 0).
+- `services/warehouse`: `buzz_observations` table spec (purged with its source) and `fact_buzz_daily`.
+
+### Tests (run in this cloud session)
+
+- pgTAP `packages/ranking/sql-tests/b46_001_buzz_test.sql`: **42 of 42 pass**.
+- B08, B09, B22, B30, B31 and B32 pgTAP suites in `supabase/tests` still pass with the new migration
+  (2,177 checks pass). One check in `015_b09_api_test.sql` fails here only because this session's
+  stand-in `auth.users` lacks Supabase's `instance_id` column; it is not touched by this work.
+- `packages/ranking` unit tests: 59 pass (18 new); typecheck and lint clean.
+- `services/warehouse` unit tests: 43 pass (4 new); ruff clean.
+- **Not run here:** the B25 migrations need pgvector 0.7 or later (sparsevec) and this container has
+  0.6, so the local database skipped the four B25 files (the buzz migration does not depend on them).
+  The B25 database tests and the warehouse integration tests need the full stack: **run them on
+  `jenga-cloud` before merge** (`bash packages/ranking/scripts/db-create.sh --fresh`, `pnpm test:db`,
+  `bash packages/ranking/scripts/run-sql-tests.sh`, `bash services/warehouse/bin/test.sh`).
+
+### Next
+
+1. Orchestrator: review the branch; the Mac merges it (B46 was on the launch hold of 30 Nov; this
+   session was started for it by the orchestrator).
+2. Worker: add the hourly `ranking.refresh_buzz()` job next to `refresh_momentum()` when the worker's
+   ranking jobs are wired (B09 job schedules hold no ranking jobs yet).
+3. Discovery (B26 and the social connectors in plan/10, to be renumbered from B40): write ticket signals,
+   press mentions and poster counts through `ranking.record_buzz()` now; Instagram once App Review lands.
+4. Step 3, the label on cards: after the redesign (D9 to D11), from the card spec in `docs/product/19`.
+
+### For the founder
+
+- The walkthrough notes (`docs/FOUNDER-WALKTHROUGH-2026-11-30.md`) were not in the repo; the spec follows
+  the tracker row and the research report section 6. Please check it matches what you said.
+- Until Instagram is approved, most cards will show no buzz label. That is deliberate: a label shows only
+  when it means something. Widening the sources is your call (spec, "Sources we use").
 
 ## 30 Nov 2026: B20 venue page (done; proposed routes wait for B09; on `oracle/tonightly-venue`)
 

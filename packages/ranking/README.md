@@ -69,6 +69,28 @@ Plan's area, the person's home area, or the city centre, and cards say which (`d
 | Embeddings | `runEmbeddingJob(db, provider)` | Every few minutes; a first full run at night (plan/05). It also refreshes each person's taste neighbours. |
 | Onboarding | `saveOnboardingTaste(db, userId, answers)` | When the person finishes onboarding |
 | A held Trending item | `select ranking.release_momentum_hold('place', id)` | When ops have looked at an item that jumped tenfold in a day (the release holds for a day of runs) |
+| Buzz (B46) | `select ranking.refresh_buzz()` | Every hour |
+| A held buzz item | `select ranking.release_buzz_hold('place', id)` | When ops have looked at an item held for a tenfold day or for suspect signals |
+| Outside buzz signals | `select ranking.record_buzz($1::jsonb)` | The discovery adapters, as they read (docs/product/16) |
+
+## Buzz label (B46)
+
+The social buzz label (docs/product/19) is separate from Trending and is **shown, not ranked**: no feed
+reads it while `ranking.buzz.feed_weight` is 0. After a search or a feed, the API asks for the labels of
+the cards on the page and words them:
+
+```ts
+const labels = await ranking.buzz(page.items);              // Map keyed "place:<id>" / "event:<id>"
+const b = labels.get(`place:${id}`);
+const text = b && buzzAllowedWith(card.flags) ? buzzText(b) : null;   // { icon, pill, line, spoken }
+const sheet = await ranking.buzzSources("place", id);       // outside posts and pages counted, with links
+```
+
+`ranking.refresh_buzz()` builds `ranking.buzz` every hour from `ranking.buzz_observations` (outside signals
+the adapters send through `ranking.record_buzz()`) and Plansy's own saves, Takes, shares and searches. Labels:
+Selling fast, Talked about (20+ mentions, two families with 3+ voices each, fresh), Saved on Plansy (15+
+trusted people), or nothing. Settings in `app_config` `ranking.buzz`. Checks: `sql-tests/b46_001_buzz_test.sql`
+(pgTAP) and `test/buzz.test.ts`.
 
 ## Search
 

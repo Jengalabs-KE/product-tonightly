@@ -188,7 +188,7 @@ describe("templates and status (staff)", () => {
     const ops = await staff("ops");
     const founder = await staff("founder");
     const list = await api(ops, "GET", "/staff/whatsapp/templates");
-    expect(list.json.templates.length).toBe(12);
+    expect(list.json.templates.length).toBe(13);
     expect(list.json.templates.every((t: { status: string }) => t.status === "draft")).toBe(true);
     expect(list.json.templates.find((t: { name: string }) => t.name === "its_on")).toMatchObject({ category: "utility", submission: { name: "its_on", category: "UTILITY" } });
     expect((await api(ops, "PUT", "/staff/whatsapp/templates/its_on", { status: "approved" })).status).toBe(403);

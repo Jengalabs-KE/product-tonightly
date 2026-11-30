@@ -138,7 +138,7 @@ describe("services/notify on WhatsApp", () => {
     const other = await signIn(e);
     const [crew] = await e.admin.sql<{ id: string }[]>`
       insert into public.crews (name, created_by) values ('Friday Crew', ${org.userId}) returning id`;
-    await e.admin.sql`insert into public.crew_members (crew_id, user_id, role) values (${crew!.id}, ${org.userId}, 'owner')`;
+    await e.admin.sql`insert into public.crew_members (crew_id, user_id, role) values (${crew!.id}, ${org.userId}, 'owner') on conflict do nothing`;
     const handed = async (userId: string) => (await e.admin.sql<{ id: string }[]>`
       insert into public.notifications (user_id, type, payload, state, channel, class, claimed_at, attempts)
       values (${userId}, 'thursday_plan', ${e.admin.sql.json({ crewId: crew!.id, ideas: [{ kind: "place", id: crypto.randomUUID(), title: "Hornbill Taproom" }] })},

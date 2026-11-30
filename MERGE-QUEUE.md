@@ -4,6 +4,8 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 
 ## Status lines for Nilay
 
+- 30 Nov, 18:20 EAT: **Server stopped; queue ready for the Mac merge.** No session is running. 10 branches wait for the Mac: 8 reviewed, B28 with its independent review owed, and the WhatsApp design (docs only, three review rounds, last one clean). Everything that needs you is in "What Nilay needs to do". Usage 77%.
+- 30 Nov, 18:15 EAT: WhatsApp research done. Answer: Tilly cannot be added to a crew's own WhatsApp group and WhatsApp has no mini-apps; the way in is one Plansy link in the crew's group plus Tilly in a 1:1 chat with the organiser ("Tilly beside the group"), which also keeps Tilly out of the friends' chat. Readable copy: https://claude.ai/artifact/TMMo3VaaMAmGhe2DyZHqZr . 11 decisions for you (D-1 to D-11, section B).
 - 30 Nov, 18:00 EAT: B28 Tilly go-live is built (on test data; live steps wait for your keys) and has had three of its own review rounds. It still needs an independent review before it merges; per your rule I did not start one. Its four questions for you are in section B. Your WhatsApp research now also covers Tilly in the app and on web links (one Tilly, one plan, everywhere). Only that research is still running.
 - 30 Nov, 17:45 EAT: Started your WhatsApp question as research and design (Opus, window tn-wa-agent, branch `oracle/tonightly-wa-agent`): how Tilly gets into group chats (link, 1:1 Tilly, short-lived Plansy group, adding and removing the number, anything like a WhatsApp mini app), what Meta allows (including its 2026 rule on AI chatbots), how Slack, Telegram and others do it, how comfortable people are, and how to make it a habit. Output: a report, a design with flows and every case, proposed doc changes, and decisions for you. No code (group loop held to 7 Dec). Usage 77%.
 - 30 Nov, 17:15 EAT: B16 (the night, Square up) and B26 (discovery) are reviewed and ready to merge. B16's review found a money bug: after "Start over", an old KSh 3,000 payment could settle someone's new KSh 4,000 share; fixed. B26's review found it could reach Instagram, Facebook or TikTok pages through a link check, and read a login page as "robots.txt allows everything"; both fixed, so social data now comes only through official APIs. Only B28 (Tilly go-live) is still running, in its own review round 2. Usage 76%.
@@ -28,6 +30,7 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 | 8 | `oracle/tonightly-discovery-live` @ 1828c43 | B26 Discovery go-live | Opus data-rules review: majors fixed with tests: social platforms could be fetched through link checks (now refused outright, official APIs only); a robots.txt that redirects to a login page was read as "allow all" (now: fetch nothing on that host); ticketing sellers all marked "Organization" let a person's name through (now judged by name); cron installer could disturb other crontab lines; the writer role could change a claimed venue's details. Main brought in; migration renamed to 20261203121000 | Python 219 tests (16 new); pgTAP 2,218 checks, 0 failing; ruff one unused test variable; no live crawl, no crontab changed | **Reviewed, ready to merge.** To run nightly: staging database URL in `~/.config/plansy/discovery-nairobi.env`, then `install-cron.sh` (orchestrator or Nilay). Each new source's terms checked; any that forbid collection become founder's-risk, off until Nilay says yes. Model-read items go to a person until the model key. Fable pass owed |
 | – | `oracle/tonightly-deck-v2` @ a2979c0 | D12 Pitch deck v2 and product deck | In-session Opus review rounds | design files only | Done. Product deck https://claude.ai/artifact/1WrVuDzx2Xa5Kq7nNt9U6y ; pitch deck v2 https://claude.ai/artifact/8xFr5AGWmG4wBe8uHmb8Cp (private until you share). Old deck unchanged |
 | 9 | `oracle/tonightly-tilly-live` @ f004481 | B28 Tilly go-live (Ask service, caps and breakers, streaming `POST /ask`, voice, Tilly's picks, Take helper, 1,060 eval cases on fixtures) | Three in-session Opus rounds; **independent review owed** (not launched: no new launches) | eval suites pass on fixtures; live weekly run and staging timings wait on keys | **Done, review owed.** Money rules (per-person $0.50 a month hard cap, company caps per service): Fable or extra review owed with your yes. Check at merge: B28's answer carries `runId` while B15's client was changed to B04's `requestId` (make them agree). Requests to B09 (mount, zod 3 vs 4), B15 (M4A on web), B29, B47 in its STATUS.md |
+| 10 | `oracle/tonightly-wa-agent` @ 33e5f33 | Tilly in WhatsApp groups, in the app and on web links: research and design (Nilay's request) | Three in-session Opus rounds: round 1 found 1 blocker (forwarded personal links would let friends act as the organiser) and 6 majors, round 2 5 majors, all fixed; round 3 clean | docs only | **Reviewed, ready to merge.** Adds `knowledge/research/2026-11-30-whatsapp-group-agent.md`, `docs/product/audits/2026-11-30-whatsapp-agent-design.md`, small edits to `docs/product/04`, `07`, `11` that follow decision 36. Proposed changes to plan/12, plan/13, docs/legal/07 and the prototype wait for D-1 to D-11. Extra build about 4.5 agent-days inside existing workstreams |
 
 ## What Nilay needs to do
 
@@ -53,13 +56,25 @@ Everything waiting on you, in one place. The Mac merge brings this list to you; 
    - Signed-out visitors get 10 Asks a day from our data, with no live web and no voice. OK?
    - "More ideas" retires Tilly's own picks that nobody said In to, so Tilly never has more than 3 picks in a plan. OK?
    - Do you approve an extra (Fable) review of the money rules?
-5. **Decks (D12):**
+5. **Tilly and WhatsApp (design on `oracle/tonightly-wa-agent`; readable copy https://claude.ai/artifact/TMMo3VaaMAmGhe2DyZHqZr):**
+   - D-1: default way Tilly works with a crew? Recommended: "Tilly beside the group": the organiser plans with Tilly (app or WhatsApp 1:1), the crew gets one link, Tilly hands the organiser ready-to-send cards.
+   - D-2: which link leads the organiser's message? Recommended: the web link (one tap); WhatsApp updates offered after "I'm in".
+   - D-3: WG2 (free WhatsApp 1:1), which half first and kept if trimmed? Recommended: the organiser's side first (plan from one message, cards, Book, reminders, Forward to Tilly); reverses plan/13's trim of "start from one message".
+   - D-4: "Forward to Tilly" from the group? Recommended: yes, for logistics only (late, out, +1, head count); never stores diet, faith or health from a forward; ask the advocate.
+   - D-5: signed personal links from Tilly's WhatsApp chat (no phone code)? Recommended: yes, under five safety rules (never organiser rights, one plan, 7 days, "Yes, I'm Brian" tap, checked in the security review).
+   - D-6: "plan again" nudges on WhatsApp? Recommended: only inside the Thursday ideas message.
+   - D-7: iPhone App Clip or Android Instant App? Recommended: no; the web page works on every phone.
+   - D-8: WhatsApp Flows (in-chat forms)? Recommended: V1 polish, not the beta.
+   - D-9: app store rules for Tilly? Recommended: a "Report this answer" button and permission before Tilly's first answer if the model host is a third party; new consent row in docs/legal/07.
+   - D-10: March Plan group test? Recommended: compare it with crews on the default path the same weekends; pass only if Plan-group crews book at least as often and no more than 1 in 10 mute or leave.
+   - D-11: Swahili in the beta? Recommended: Swahili cards and templates in the beta (about half a day); crew rotation later.
+6. **Decks (D12):**
    - Which "ask" goes on pitch slide 17: lean (to the Oct 2027 gate, recommended), leaner base, or base?
    - Do investors need a PowerPoint or PDF copy?
    - Taste check: closing slide and persona photos.
-6. **Tab names:** decision 32 (Tonight, Explore, Plan, Activity, Me) or Prototype v2 (Today, Explore, Plans, Activity, Me). Same as N-12. Prototype v2 is waiting for you before any code changes.
-7. **Choices the build sessions made without asking:** please skim the "Choices made without asking" lists in STATUS.md for B13, B14, B15 and B17 (8, 8, 5 and 9 items). Examples: votes shown as "3 of 5 voted", not faces; release builds offer only "book it myself" until the booking agent exists; voice shows what Tilly heard with no confirm step.
-8. **From the hand-over review pack** (folded into plan/13 where noted):
+7. **Tab names:** decision 32 (Tonight, Explore, Plan, Activity, Me) or Prototype v2 (Today, Explore, Plans, Activity, Me). Same as N-12. Prototype v2 is waiting for you before any code changes.
+8. **Choices the build sessions made without asking:** please skim the "Choices made without asking" lists in STATUS.md for B13, B14, B15 and B17 (8, 8, 5 and 9 items). Examples: votes shown as "3 of 5 voted", not faces; release builds offer only "book it myself" until the booking agent exists; voice shows what Tilly heard with no confirm step.
+9. **From the hand-over review pack** (folded into plan/13 where noted):
    - Free place data report, 13 decisions and the proposed rule 1 wording (in N-20).
    - Integration workarounds D-1 to D-12 (N-15).
    - Money: how much to plan for, promoted placements, the month-10 gate, a free venue dashboard later (N-17 covers the first).
@@ -111,11 +126,7 @@ Nothing in its section 5 is acted on until you say yes.
 
 ## Running on the server (`tmux -L orch`)
 
-| Window | Work | Branch | Note |
-| --- | --- | --- | --- |
-| tn-wa-agent | Tilly in WhatsApp groups, in the app and on web links: research and design (Nilay's request) | `oracle/tonightly-wa-agent` | started 17:45 EAT; writes `knowledge/research/2026-11-30-whatsapp-group-agent.md` and `docs/product/audits/2026-11-30-whatsapp-agent-design.md` |
-
-Closed (finished): tn-tilly-live, tn-rev-m-night, tn-rev-discovery-live, tn-m-hub, tn-m-me, tn-m-night, tn-discovery-live, tn-vendor-import, tn-deck-v2.
+Nothing. All tn-* windows are closed (tn-wa-agent, tn-tilly-live, tn-rev-m-night, tn-rev-discovery-live, tn-m-hub, tn-m-me, tn-m-night, tn-discovery-live, tn-vendor-import, tn-deck-v2). Review worktrees `~/Work/state/wt/tonightly-rev-*` can be removed after the merge.
 
 ## Notes for the Mac merge
 

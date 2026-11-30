@@ -1,3 +1,4 @@
+import type { ClaimClient } from '../clients/claims.js';
 import type { DiscoveryQueueClient } from '../clients/discovery.js';
 import type { HuddleClient } from '../clients/huddle.js';
 import type { TillyClient } from '../clients/tilly.js';
@@ -13,6 +14,7 @@ import type { GraphTransport } from '../send/transport.js';
 import type { ServiceWindows } from '../send/windows.js';
 import type { MediaStore } from '../store/media.js';
 import type { BookingStore, PendingPosters, PlanThreads, VenueDirectory } from '../store/state.js';
+import type { Snapshot } from '../store/snapshot.js';
 import type { Clock } from '../util/clock.js';
 import type { Logger } from '../util/logger.js';
 
@@ -33,6 +35,7 @@ export interface FlowContext {
   huddle: HuddleClient;
   tilly: TillyClient;
   discovery: DiscoveryQueueClient;
+  claims: ClaimClient;
   media: MediaStore;
   threads: PlanThreads;
   venues: VenueDirectory;
@@ -63,5 +66,15 @@ export class ContactLinks {
   }
   forget(hash: PhoneHash): void {
     for (const [ref, h] of this.links) if (h === hash) this.links.delete(ref);
+  }
+  /** Removes one app link (the person turned WhatsApp updates off in the app). */
+  unlink(memberRef: string): void {
+    this.links.delete(memberRef);
+  }
+  exportRows(s: Snapshot): void {
+    for (const [ref, h] of this.links) s.link.set(ref, { hash: h });
+  }
+  importRows(s: Snapshot): void {
+    for (const [ref, raw] of s.link) this.links.set(ref, (raw as { hash: PhoneHash }).hash);
   }
 }

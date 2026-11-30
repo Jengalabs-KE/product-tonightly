@@ -16,7 +16,8 @@
     "serve": "tsx src/cli/serve.ts",
     "fixtures:sign": "tsx scripts/sign-fixtures.ts",
     "templates:print": "tsx scripts/print-templates.ts",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "templates:pack": "tsx scripts/template-pack.ts"
   },
   "devDependencies": {
     "tsx": "^4.19.2"

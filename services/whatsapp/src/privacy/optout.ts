@@ -1,3 +1,4 @@
+import type { Snapshot } from '../store/snapshot.js';
 import type { PhoneHash } from './hash.js';
 
 /**
@@ -17,5 +18,11 @@ export class OptOutList {
   }
   since(hash: PhoneHash): Date | undefined {
     return this.rows.get(hash);
+  }
+  exportRows(s: Snapshot): void {
+    for (const [h, at] of this.rows) s.optout.set(h, { since: at.toISOString() });
+  }
+  importRows(s: Snapshot): void {
+    for (const [h, raw] of s.optout) this.rows.set(h as PhoneHash, new Date((raw as { since: string }).since));
   }
 }

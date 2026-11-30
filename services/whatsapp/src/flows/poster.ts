@@ -23,7 +23,7 @@ type PosterIntent = Extract<Intent, { kind: 'poster' }>;
 
 export async function handlePoster(ctx: FlowContext, who: PhoneHash, intent: PosterIntent, forwarded: boolean, replyTo: string): Promise<void> {
   const now = ctx.clock.now();
-  const say = (body: string) => ctx.sender.send(who, { type: 'text', body }, { purpose: 'poster_reply', replyTo });
+  const say = (body: string) => ctx.sender.send(who, { type: 'text', body }, { purpose: 'poster_reply', replyTo, idempotencyKey: `reply:${replyTo}:poster` });
   const dayKey = `${who}:${localDay(now, ctx.cfg.timeZone)}`;
   const count = ctx.posterCounts.get(dayKey) ?? 0;
   if (count >= POSTER_RULES.perPersonPerDay) {
@@ -37,7 +37,8 @@ export async function handlePoster(ctx: FlowContext, who: PhoneHash, intent: Pos
     mediaId: intent.mediaId,
     mimeType: intent.mimeType,
     ...(intent.sha256 ? { sha256: intent.sha256 } : {}),
-    ...(intent.caption ? { caption: intent.caption } : {}),
+    // Phone numbers come out before the caption is kept, even for the 24 hours it waits for a yes.
+    ...(intent.caption ? { caption: redact(intent.caption).slice(0, 1000) } : {}),
     forwarded,
     receivedAt: now,
   };
@@ -55,7 +56,7 @@ export async function handlePoster(ctx: FlowContext, who: PhoneHash, intent: Pos
             { id: encodePayload({ action: 'poster', answer: 'no' }), title: 'No' },
           ],
         },
-        { purpose: 'poster_consent', replyTo },
+        { purpose: 'poster_consent', replyTo, idempotencyKey: `reply:${replyTo}:poster_consent` },
       );
     }
     return;
@@ -66,7 +67,7 @@ export async function handlePoster(ctx: FlowContext, who: PhoneHash, intent: Pos
 
 export async function handlePosterAnswer(ctx: FlowContext, who: PhoneHash, answer: 'yes' | 'no', replyTo: string): Promise<void> {
   const now = ctx.clock.now();
-  const say = (body: string) => ctx.sender.send(who, { type: 'text', body }, { purpose: 'poster_reply', replyTo });
+  const say = (body: string) => ctx.sender.send(who, { type: 'text', body }, { purpose: 'poster_reply', replyTo, idempotencyKey: `reply:${replyTo}:poster_answer` });
   const waiting = ctx.pendingPosters.take(who);
   if (answer === 'no') {
     ctx.consent.record({ subject: who, kind: 'poster_use', granted: false, source: 'whatsapp_reply', noticeVersion: NOTICE_VERSIONS.poster, at: now });

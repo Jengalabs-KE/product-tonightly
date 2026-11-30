@@ -54,6 +54,8 @@ export interface SentRecord {
   messageId: string;
   to: string;
   body: Record<string, unknown>;
+  /** Our phone number id it was sent from. */
+  from?: string;
 }
 
 /**
@@ -67,7 +69,11 @@ export class FakeGraph implements GraphTransport {
   private failures: Array<{ status: number; code?: number; message?: string }> = [];
   private readonly media = new Map<string, { bytes: Buffer; mimeType: string }>();
 
-  constructor(private readonly phoneNumberId = '100000000000001') {}
+  private readonly numbers: string[];
+  /** One or more of our phone number ids (the people number, and the venue number if set up). */
+  constructor(phoneNumberId: string | string[] = '100000000000001') {
+    this.numbers = Array.isArray(phoneNumberId) ? phoneNumberId : [phoneNumberId];
+  }
 
   failNext(times: number, status: number, code?: number, message = 'fake failure'): void {
     for (let i = 0; i < times; i++) this.failures.push({ status, ...(code !== undefined ? { code } : {}), message });
@@ -81,10 +87,11 @@ export class FakeGraph implements GraphTransport {
     this.calls.push(req);
     const fail = this.failures.shift();
     if (fail) return { status: fail.status, json: { error: { message: fail.message, code: fail.code ?? fail.status, type: 'OAuthException' } } };
-    if (req.method === 'POST' && req.path === `${this.phoneNumberId}/messages`) {
+    const from = req.method === 'POST' ? this.numbers.find((n) => req.path === `${n}/messages`) : undefined;
+    if (from) {
       const body = req.body as Record<string, unknown>;
       const messageId = `wamid.OUT${String(++this.seq).padStart(3, '0')}`;
-      this.sent.push({ messageId, to: String(body.to), body });
+      this.sent.push({ messageId, to: String(body.to), body, from });
       return { status: 200, json: { messaging_product: 'whatsapp', contacts: [{ input: body.to, wa_id: body.to }], messages: [{ id: messageId }] } };
     }
     if (req.method === 'GET') {

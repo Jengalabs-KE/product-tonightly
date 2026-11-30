@@ -66,6 +66,20 @@ export class EncryptedContactVault implements ContactVault {
     return [...this.rows.entries()].map(([hash, r]) => ({ hash, lastSeen: r.lastSeen }));
   }
 
+  /** The sealed form (iv, tag, ciphertext as one base64 string), for storage outside this process. */
+  sealed(hash: PhoneHash): { sealed: string; lastSeen: Date } | undefined {
+    const r = this.rows.get(hash);
+    return r ? { sealed: Buffer.concat([r.iv, r.tag, r.data]).toString('base64'), lastSeen: r.lastSeen } : undefined;
+  }
+
+  /** Loads a sealed entry back. It is checked against the key and the hash at once. */
+  loadSealed(hash: PhoneHash, sealed: string, lastSeen: Date): void {
+    const b = Buffer.from(sealed, 'base64');
+    if (b.length < 29) throw new Error('sealed contact is too short');
+    this.rows.set(hash, { iv: b.subarray(0, 12), tag: b.subarray(12, 28), data: b.subarray(28), lastSeen });
+    this.get(hash); // throws if the key or the hash does not match
+  }
+
   /** For tests: proves the stored bytes are not the plain number. */
   rawBytes(hash: PhoneHash): Buffer | undefined {
     return this.rows.get(hash)?.data;

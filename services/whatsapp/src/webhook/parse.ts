@@ -11,7 +11,10 @@ export type InboundEvent =
       from: string;
       at: Date;
       phoneNumberId: string;
-      /** First name from the WhatsApp profile, if shared. Used once for "Hi Amani", not stored. */
+      /**
+       * First name from the WhatsApp profile, if shared. Used for "Hi Amani"; when the person joins a
+       * plan it becomes their guest account's first name (only a plain name), as on the web guest page.
+       */
       profileName?: string;
       forwarded: boolean;
       /** The id of our message this replies to, if any. */

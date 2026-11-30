@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { memberRefFor, type PhoneHash } from '../privacy/hash.js';
 import { normalisePhone } from '../privacy/redact.js';
 import type { OutboundMessage } from '../send/messages.js';
-import type { SendResult } from '../send/sender.js';
+import { type SendResult, sentMessageId } from '../send/sender.js';
 import { checkParam } from '../templates/catalogue.js';
 import { copy, NOTICE_VERSIONS } from '../templates/copy.js';
 import { formatDay, formatTime, HOUR, localDay, localParts, MINUTE } from '../util/clock.js';
@@ -91,6 +91,8 @@ export function registerVenueOptIn(ctx: FlowContext, input: VenueOptInInput): Ve
     throw new RefusedError('this venue sent STOP; only the venue can turn booking requests back on (reply START or the claim flow)');
   }
   ctx.vault.put(phoneHash, normalisePhone(input.phone), now);
+  // An ops pause stays: only ops lift it (the venue's START or claim does not).
+  const paused = ctx.venues.get(input.venueId)?.paused;
   const rec: VenueRecord = {
     venueId: input.venueId,
     name: input.name,
@@ -100,6 +102,7 @@ export function registerVenueOptIn(ctx: FlowContext, input: VenueOptInInput): Ve
     recordedAt: now,
     recordedBy: input.recordedBy,
     ...(input.evidenceRef ? { evidenceRef: input.evidenceRef } : {}),
+    ...(paused ? { paused: true } : {}),
   };
   ctx.venues.upsert(rec);
   ctx.optOut.remove(phoneHash);
@@ -210,16 +213,26 @@ async function requestBookingOnce(ctx: FlowContext, input: BookingRequestInput):
 
   const b = newBooking(input, venue.phoneHash, now);
   const r = await sendRequestTemplate(ctx, b);
-  if (!r.ok) {
-    ctx.logger.warn('booking.request_failed', { bookingId: input.bookingId, reason: r.reason });
+  // A retried unit of work finds the request already sent under its key: that counts as sent.
+  const sentId = sentMessageId(r);
+  if (!sentId && !r.ok && r.reason === 'duplicate') {
+    // The key was claimed but its send was never confirmed (a crash mid-send): the venue may have the
+    // request. Not a failure and not a second message: a person checks.
+    b.state = 'needs_human';
+    ctx.bookings.put(b);
+    await ctx.tilly.bookingEvent({ type: 'needs_human', bookingId: b.bookingId, at: now, reason: 'request may have gone out before a restart; check with the venue' });
+    return { route: 'refused', reason: 'already_open' };
+  }
+  if (!sentId) {
+    ctx.logger.warn('booking.request_failed', { bookingId: input.bookingId, reason: r.ok ? 'unknown' : r.reason });
     const link = fallback();
     return link ? { route: 'deeplink', ...link, reason: 'send_failed' } : { route: 'refused', reason: 'no_route' };
   }
-  b.messageIds.push(r.messageId);
-  b.asked[r.messageId] = input.slot.getTime();
+  b.messageIds.push(sentId);
+  b.asked[sentId] = input.slot.getTime();
   ctx.bookings.put(b);
   await ctx.tilly.bookingEvent({ type: 'request_sent', bookingId: b.bookingId, at: now });
-  return { route: 'whatsapp', bookingId: b.bookingId, messageId: r.messageId };
+  return { route: 'whatsapp', bookingId: b.bookingId, messageId: sentId };
 }
 
 function newBooking(input: BookingRequestInput, venueHash: PhoneHash, now: Date): BookingRequest {
@@ -255,7 +268,7 @@ function sendRequestTemplate(ctx: FlowContext, b: BookingRequest): Promise<SendR
     vars: [String(b.partySize), formatDay(b.slot, tz), formatTime(b.slot, tz), `${formatTime(b.windowStart, tz)} to ${formatTime(b.windowEnd, tz)}`, b.guestFirstName],
     buttonPayloads: bookingButtons(b.bookingId),
   };
-  return ctx.sender.send(b.venueHash, msg, { purpose: 'booking_request', bookingId: b.bookingId, planId: b.planId, essential: true, idempotencyKey: `bk:${b.bookingId}:request` });
+  return ctx.sender.send(b.venueHash, msg, { purpose: 'booking_request', bookingId: b.bookingId, planId: b.planId, essential: true, idempotencyKey: `bk:${b.bookingId}:request`, line: 'venue' });
 }
 
 /** A queued request at or after 9am: send it if the venue is still opted in and there is time. */
@@ -276,16 +289,22 @@ async function sendQueued(ctx: FlowContext, b: BookingRequest, now: Date): Promi
   }
   b.state = 'sent'; // claimed before the await, so a second tick cannot send it again
   const r = await sendRequestTemplate(ctx, b);
-  if (!r.ok) {
+  const sentId = sentMessageId(r);
+  if (!sentId && !r.ok && r.reason === 'duplicate') {
+    b.lastActivityAt = now;
+    await handOver(ctx, b, 'queued request may have gone out before a restart; check with the venue');
+    return;
+  }
+  if (!sentId) {
     b.state = 'closed';
     b.lastActivityAt = now;
-    await ctx.tilly.bookingEvent({ type: 'delivery_failed', bookingId: b.bookingId, at: now, errorCodes: r.errorCode !== undefined ? [r.errorCode] : [] });
+    await ctx.tilly.bookingEvent({ type: 'delivery_failed', bookingId: b.bookingId, at: now, errorCodes: !r.ok && r.errorCode !== undefined ? [r.errorCode] : [] });
     return;
   }
   b.sentAt = now;
   b.lastActivityAt = now;
-  b.messageIds.push(r.messageId);
-  b.asked[r.messageId] = b.slot.getTime();
+  b.messageIds.push(sentId);
+  b.asked[sentId] = b.slot.getTime();
   await ctx.tilly.bookingEvent({ type: 'request_sent', bookingId: b.bookingId, at: now });
 }
 
@@ -323,11 +342,14 @@ async function sendToVenue(ctx: FlowContext, b: BookingRequest, msg: OutboundMes
     await handOver(ctx, b, 'message cap per booking reached');
     return null;
   }
-  const r = await ctx.sender.send(b.venueHash, msg, { purpose, bookingId: b.bookingId, planId: b.planId, essential: true, idempotencyKey: `bk:${b.bookingId}:${purpose}:${b.messagesToVenue}` });
-  if (r.ok) {
+  const r = await ctx.sender.send(b.venueHash, msg, { purpose, bookingId: b.bookingId, planId: b.planId, essential: true, idempotencyKey: `bk:${b.bookingId}:${purpose}:${b.messagesToVenue}`, line: 'venue' });
+  const sentId = sentMessageId(r);
+  if (sentId) {
     b.messagesToVenue++;
-    b.messageIds.push(r.messageId);
-    if (asks) b.asked[r.messageId] = asks.getTime();
+    b.messageIds.push(sentId);
+    if (asks) b.asked[sentId] = asks.getTime();
+    // A message already sent by a unit of work that was retried counts as sent.
+    if (!r.ok) return { ok: true, messageId: sentId, costUsd: 0, attempts: 0 };
   }
   return r;
 }
@@ -382,19 +404,28 @@ async function counterOffer(ctx: FlowContext, b: BookingRequest, offered: Date, 
   if (b.state !== 'counter_offered') return; // the cap handed it to a human
   await ctx.tilly.bookingEvent({ type: 'venue_counter_offer', bookingId: b.bookingId, at: now, offered, confidence });
   const r = await notifyCounterOffer(ctx, b.organiserRef, b.placeName, b.slot, offered, b.bookingId, b.planId);
-  if (r.result.ok) b.offeredToOrganiser[r.result.messageId] = offered.getTime();
-  if (!r.result.ok) ctx.logger.info('booking.counter_offer_not_on_whatsapp', { bookingId: b.bookingId });
+  const offerId = 'messageId' in r.result ? sentMessageId(r.result as SendResult) : undefined;
+  if (offerId) b.offeredToOrganiser[offerId] = offered.getTime();
+  else ctx.logger.info('booking.counter_offer_not_on_whatsapp', { bookingId: b.bookingId });
 }
 
 /** A message from a number in the venue directory. */
 export async function handleVenueMessage(ctx: FlowContext, ev: Extract<InboundEvent, { kind: 'message' }>, venue: VenueRecord): Promise<void> {
   const now = ctx.clock.now();
-  const reply = (body: string) => ctx.sender.send(venue.phoneHash, { type: 'text', body }, { purpose: 'venue_reply', replyTo: ev.messageId, essential: true, allowOptedOut: true, idempotencyKey: `reply:${ev.messageId}` });
+  const reply = (body: string) => ctx.sender.send(venue.phoneHash, { type: 'text', body }, { purpose: 'venue_reply', replyTo: ev.messageId, essential: true, allowOptedOut: true, idempotencyKey: `reply:${ev.messageId}`, line: 'venue' });
 
   if (ev.content.type === 'text') {
-    const intent = classifyText(ev.content.text);
+    const intent = classifyText(ev.content.text, { venue: true });
     if (intent.kind === 'stop') return venueStop(ctx, venue, reply);
     if (intent.kind === 'start') {
+      // START undoes the venue's own STOP. Booking requests switched off on the venue page stay off
+      // until they are switched on there (the page is where the venue's owner decides).
+      if (!venue.optedIn && (venue.revokedBy === 'page' || !ctx.optOut.has(venue.phoneHash))) {
+        // The number's own STOP is lifted, but booking requests stay off until the page turns them on.
+        ctx.optOut.remove(venue.phoneHash);
+        await reply(copy.venueOffOnPage);
+        return;
+      }
       registerVenueOptIn(ctx, { venueId: venue.venueId, name: venue.name, phone: ctx.vault.get(venue.phoneHash) ?? '', method: 'whatsapp_reply', recordedBy: 'venue' });
       await reply(copy.venueStarted);
       return;
@@ -536,7 +567,11 @@ async function askOnce(ctx: FlowContext, b: BookingRequest): Promise<void> {
 async function venueStop(ctx: FlowContext, venue: VenueRecord, reply: (body: string) => Promise<SendResult>): Promise<void> {
   const now = ctx.clock.now();
   venue.optedIn = false;
-  venue.revokedAt = now;
+  // A STOP after the page switched requests off leaves the page's word in charge.
+  if (!venue.revokedAt || venue.revokedBy !== 'page') {
+    venue.revokedAt = now;
+    venue.revokedBy = 'stop';
+  }
   ctx.venues.upsert(venue);
   ctx.optOut.add(venue.phoneHash, now);
   ctx.consent.record({ subject: venue.phoneHash, kind: 'venue_booking_requests', granted: false, source: 'whatsapp_reply', noticeVersion: NOTICE_VERSIONS.stop, at: now });
@@ -547,6 +582,31 @@ async function venueStop(ctx: FlowContext, venue: VenueRecord, reply: (body: str
     closed.push(b.bookingId);
   }
   await reply(copy.venueStopped);
+  await ctx.tilly.bookingEvent({ type: 'venue_opted_out', venueId: venue.venueId, at: now, closedBookings: closed });
+}
+
+/**
+ * The venue turned booking requests off on the venue page (not a WhatsApp STOP: other messages to
+ * the number are not blocked). Its open requests close and Tilly is told, as for a STOP.
+ */
+export async function venueOptOut(ctx: FlowContext, venue: VenueRecord, how: 'venue_page' | 'whatsapp_stop' = 'venue_page'): Promise<void> {
+  const now = ctx.clock.now();
+  const by = how === 'venue_page' ? 'page' : 'stop';
+  if (!venue.optedIn && venue.revokedAt) {
+    // Already off: the page's word still replaces a STOP's, so the venue's START cannot undo it.
+    if (by === 'page' && venue.revokedBy !== 'page') ctx.venues.upsert({ ...venue, revokedBy: 'page' });
+    return;
+  }
+  ctx.venues.upsert({ ...venue, optedIn: false, revokedAt: now, revokedBy: by });
+  if (how === 'venue_page' || ctx.consent.has(venue.phoneHash, 'venue_booking_requests')) {
+    ctx.consent.record({ subject: venue.phoneHash, kind: 'venue_booking_requests', granted: false, source: how === 'venue_page' ? 'venue_claim_flow' : 'whatsapp_reply', noticeVersion: how === 'venue_page' ? NOTICE_VERSIONS.venueOptIn : NOTICE_VERSIONS.stop, at: now });
+  }
+  const closed: string[] = [];
+  for (const b of ctx.bookings.open().filter((x) => x.venueHash === venue.phoneHash)) {
+    b.state = 'closed';
+    b.lastActivityAt = now;
+    closed.push(b.bookingId);
+  }
   await ctx.tilly.bookingEvent({ type: 'venue_opted_out', venueId: venue.venueId, at: now, closedBookings: closed });
 }
 
@@ -589,7 +649,7 @@ export async function decideCounter(ctx: FlowContext, byMemberRef: string, booki
 
 /** WhatsApp tap on "Take it" / "Find another". */
 export async function handleCounterDecision(ctx: FlowContext, who: PhoneHash, bookingId: string, answer: 'accept' | 'decline', replyTo: string, tapMessageId: string): Promise<void> {
-  const say = (body: string) => ctx.sender.send(who, { type: 'text', body }, { purpose: 'counter_reply', replyTo: tapMessageId, essential: true });
+  const say = (body: string) => ctx.sender.send(who, { type: 'text', body }, { purpose: 'counter_reply', replyTo: tapMessageId, essential: true, idempotencyKey: `reply:${tapMessageId}:counter_reply` });
   const b = ctx.bookings.get(bookingId);
   const ref = b && ctx.contacts.resolve(b.organiserRef) === who ? b.organiserRef : memberRefFor(who);
   const offeredMs = b && replyTo ? b.offeredToOrganiser[replyTo] : undefined;
@@ -621,6 +681,11 @@ export async function bookingTick(ctx: FlowContext): Promise<void> {
       if (elapsed >= BOOKING_RULES.giveUpMs) {
         b.state = 'no_reply';
         b.lastActivityAt = now;
+        // Plan 03, 8.3: a venue that never answered hears once that the table is no longer needed,
+        // so it does not hold one. Its window is closed, so this is a template; never after 21:00.
+        if (inSendingHours(now, tz)) {
+          await sendToVenue(ctx, b, { type: 'template', name: 'venue_booking_closed', vars: [String(b.partySize), formatDay(b.slot, tz), formatTime(b.slot, tz)] }, 'booking_closed_no_reply', true);
+        }
         await ctx.tilly.bookingEvent({ type: 'venue_no_reply', bookingId: b.bookingId, at: now, stage: 'gave_up' });
         continue;
       }

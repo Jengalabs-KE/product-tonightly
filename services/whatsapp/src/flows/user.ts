@@ -49,7 +49,7 @@ export async function handleUserMessage(ctx: FlowContext, ev: MessageEvent, who:
       await handlePoster(ctx, who, intent, ev.forwarded, ev.messageId);
       return;
     case 'join': {
-      const plan = await ctx.huddle.findPlanByCode(intent.code);
+      const plan = await ctx.huddle.findPlanByCode(intent.code, memberRefFor(who));
       if (!plan) {
         await say(copy.unknownCode, 'join_unknown');
         return;

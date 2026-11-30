@@ -1,0 +1,380 @@
+[
+  {
+    "name": "plan_invite",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hi! {{1}} started a plan: {{2}}, {{3}}. Are you in? Vote with the crew here: {{4}} or tap below.",
+        "example": {
+          "body_text": [
+            [
+              "Wanjiru",
+              "Dinner",
+              "Fri 4 Dec, 7:30–10pm",
+              "https://tonightly.example/p/K7Q2XD"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "FOOTER",
+        "text": "Reply STOP to stop plan messages."
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "I'm in"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Can't make it"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "vote_reminder",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "So far {{1}} of {{2}} have voted on the {{3}} plan. Polls close at {{4}}, so add your vote now.",
+        "example": {
+          "body_text": [
+            [
+              "3",
+              "5",
+              "Dinner",
+              "6pm"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Vote now"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Can't make it"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "its_on",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "It's on: {{1}} won the vote. See you {{2}} at {{3}}. Updates for this plan will come here.",
+        "example": {
+          "body_text": [
+            [
+              "Saffron Yard",
+              "Fri 4 Dec",
+              "8pm"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Can't make it"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "venue_booking_request",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hello, this is Tilly, Tonightly's booking assistant (AI), writing for a guest. Could you take a table for {{1}} on {{2}} at {{3}}? Times from {{4}} also work. Guest name: {{5}}. Please tap a reply below.",
+        "example": {
+          "body_text": [
+            [
+              "6",
+              "Fri 4 Dec",
+              "8pm",
+              "7:30pm to 9pm",
+              "Wanjiru"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "FOOTER",
+        "text": "Reply STOP to stop booking requests."
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Yes"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "No"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Suggest another time"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "venue_booking_followup",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hello again, this is Tilly, Tonightly's booking assistant (AI). Just checking on the table for {{1}} on {{2}} at {{3}} for {{4}}. Can you take it?",
+        "example": {
+          "body_text": [
+            [
+              "6",
+              "Fri 4 Dec",
+              "8pm",
+              "Wanjiru"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "FOOTER",
+        "text": "Reply STOP to stop booking requests."
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Yes"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "No"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Suggest another time"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "venue_booking_closed",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hello, this is Tilly, Tonightly's booking assistant (AI). The guest no longer needs the table for {{1}} on {{2}} at {{3}}. Thank you, no reply is needed.",
+        "example": {
+          "body_text": [
+            [
+              "6",
+              "Fri 4 Dec",
+              "8pm"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "FOOTER",
+        "text": "Reply STOP to stop booking requests."
+      }
+    ]
+  },
+  {
+    "name": "booking_confirmed",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "HEADER",
+        "format": "TEXT",
+        "text": "You're booked"
+      },
+      {
+        "type": "BODY",
+        "text": "Your table at {{1}} is set: {{2}} at {{3}}, table for {{4}}. Booking code {{5}}. Tilly will remind you before you go.",
+        "example": {
+          "body_text": [
+            [
+              "Saffron Yard",
+              "Fri 4 Dec",
+              "8pm",
+              "6",
+              "TNL-48K2"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Can't make it"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "booking_declined",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Sorry, {{1}} couldn't take the table on {{2}}. You haven't been charged. Tilly has new options in your plan: {{3}} and will book once you pick.",
+        "example": {
+          "body_text": [
+            [
+              "Saffron Yard",
+              "Fri 4 Dec",
+              "https://tonightly.example/p/K7Q2XD"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "booking_counter_offer",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Update from Tilly: {{1}} is full at {{2}} but can do {{3}} on {{4}}. Should Tilly take that time?",
+        "example": {
+          "body_text": [
+            [
+              "Saffron Yard",
+              "8pm",
+              "9:30pm",
+              "Fri 4 Dec"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Take it"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Find another"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "plan_reminder",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Reminder: {{1}} at {{2}}, {{3}}. Directions: {{4}} See you there.",
+        "example": {
+          "body_text": [
+            [
+              "Saffron Yard",
+              "8pm",
+              "Fri 4 Dec",
+              "https://tonightly.example/d/abc"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "BUTTONS",
+        "buttons": [
+          {
+            "type": "QUICK_REPLY",
+            "text": "Running late"
+          },
+          {
+            "type": "QUICK_REPLY",
+            "text": "Can't make it"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "square_up_request",
+    "language": "en",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Time to square up for {{1}}. Your share is {{2}}, paid to {{3}}. See the split: {{4}} Pay from your own M-Pesa when ready. Tonightly never asks for your PIN.",
+        "example": {
+          "body_text": [
+            [
+              "Friday dinner",
+              "KSh 1,850",
+              "Brian",
+              "https://tonightly.example/s/abc"
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "take_prompt",
+    "language": "en",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "How was {{1}} last night? Write a quick take and help your crew pick next time: {{2}} Thanks for going out with Tonightly.",
+        "example": {
+          "body_text": [
+            [
+              "Saffron Yard",
+              "https://tonightly.example/t/abc"
+            ]
+          ]
+        }
+      },
+      {
+        "type": "FOOTER",
+        "text": "Reply STOP to opt out."
+      }
+    ]
+  }
+]

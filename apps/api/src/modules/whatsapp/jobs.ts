@@ -1,0 +1,398 @@
+import type { Deps } from "../../deps";
+import type { Tx } from "../../lib/db";
+import type { JobHandler } from "../../worker/handlers";
+import { enqueue, type Job } from "../../worker/queue";
+import { mayApprove, useApproval } from "../approvals/gate";
+import { classify, type Gateway, type InboundEvent, RefusedError, type SendResult, sentMessageId } from "./lib";
+import { open } from "./seal";
+import { LostLease } from "./lease";
+import { NotLeader, type WhatsappRuntime } from "./runtime";
+
+/**
+ * What other modules ask the WhatsApp worker to do. Queue one with `enqueueWhatsapp` inside your
+ * own transaction; payloads carry IDs only (numbers are read from the database by the worker).
+ */
+export type WhatsappCommand =
+  /** venue_messaging_optins changed for this place (opt-in, opt-out, pause): the gateway follows the row. */
+  | { name: "venue_optin"; placeId: string }
+  /** The person turned on WhatsApp plan updates in the app (and maybe marketing). */
+  | { name: "contact_on"; userId: string; marketing: boolean; noticeVersion: string }
+  | { name: "contact_off"; userId: string; noticeVersion: string }
+  /** An app member with WhatsApp updates on is in this Plan: send them its updates on WhatsApp. */
+  | { name: "add_to_plan"; planId: string; userId: string }
+  | { name: "plan_invite"; planId: string; userId: string }
+  | { name: "vote_reminders"; planId: string; requestId?: string }
+  | { name: "its_on"; planId: string }
+  | { name: "plan_reminder"; planId: string }
+  /**
+   * The organiser tapped Send request (POST /approvals, action booking_send, target the bookings row).
+   * The worker spends the approval with exactly the details below, then the gateway sends.
+   */
+  | { name: "booking_request"; bookingId: string; approvalId: string }
+  | { name: "counter_decision"; bookingId: string; userId: string; answer: "accept" | "decline"; offered: string }
+  /** Account deletion: everything the gateway holds about this person goes (the opt-out hash stays). */
+  | { name: "forget"; userId: string }
+  /** A WhatsApp contact row was deleted outside the gateway (account deletion, B08 retention): forget it in memory too. */
+  | { name: "forget_hash"; phoneHash: string; at?: string };
+
+export async function enqueueWhatsapp(tx: Tx, command: WhatsappCommand, opts: { dedupeKey?: string } = {}): Promise<void> {
+  await enqueue(tx, "whatsapp.command", command as unknown as Record<string, unknown>, { priority: 4, maxAttempts: 6, ...(opts.dedupeKey ? { dedupeKey: opts.dedupeKey } : {}) });
+}
+
+/**
+ * The details a booking approval must hold, key for key (plan/01 6.4): what the organiser saw on the
+ * Send request sheet. Built from the bookings row, so the app and this worker agree.
+ */
+export interface BookingDetails extends Record<string, string | number | boolean | null> {
+  placeId: string;
+  requestedSlot: string;
+  windowStart: string | null;
+  windowEnd: string | null;
+  partySize: number;
+  tableName: string | null;
+  notes: string | null;
+}
+
+export async function bookingDetails(tx: Tx, bookingId: string): Promise<(BookingDetails & { planId: string | null; organiserId: string | null; placeName: string; publicPhone: string | null }) | null> {
+  const [b] = await tx<{ placeId: string; planId: string | null; organiserId: string | null; requestedSlot: Date; ws: Date | null; we: Date | null; partySize: number;
+    tableName: string | null; notes: string | null; placeName: string; publicPhone: string | null }[]>`
+    select b.place_id, b.plan_id, p.organiser_id, b.requested_slot, lower(b.acceptable_window) as ws, upper(b.acceptable_window) as we,
+           b.party_size, b.table_name, b.notes, pl.name as place_name, coalesce(pl.whatsapp, pl.phone) as public_phone
+      from public.bookings b join public.places pl on pl.id = b.place_id left join public.plans p on p.id = b.plan_id
+     where b.id = ${bookingId}`;
+  if (!b) return null;
+  return {
+    placeId: b.placeId,
+    requestedSlot: new Date(b.requestedSlot).toISOString(),
+    windowStart: b.ws ? new Date(b.ws).toISOString() : null,
+    windowEnd: b.we ? new Date(b.we).toISOString() : null,
+    partySize: b.partySize,
+    tableName: b.tableName,
+    notes: b.notes,
+    planId: b.planId,
+    organiserId: b.organiserId,
+    placeName: b.placeName,
+    publicPhone: b.publicPhone,
+  };
+}
+
+const HOW_TO_GATEWAY = { claim_flow: "venue_claim_flow", inbound_message: "whatsapp_reply", recorded_call: "phone_call", recorded_email: "email" } as const;
+
+async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand): Promise<Record<string, unknown>> {
+  const db = deps.db;
+  switch (cmd.name) {
+    case "venue_optin": {
+      const [o] = await db.service(null, (tx) => tx<{ number: string; how: keyof typeof HOW_TO_GATEWAY; recordedBy: string | null; evidenceRef: string; optedOutAt: Date | null; paused: boolean; name: string; phoneHash: string | null; offReason: string | null }[]>`
+        select o.whatsapp_number as number, o.how, o.recorded_by, o.evidence_ref, o.opted_out_at, o.paused, p.name, o.phone_hash, o.off_reason
+          from public.venue_messaging_optins o join public.places p on p.id = o.place_id
+         where o.place_id = ${cmd.placeId} and o.channel = 'whatsapp'`);
+      if (!o) return { skipped: "no opt-in row" };
+      return rt.run(async (gw) => {
+        const known = gw.venueState(cmd.placeId);
+        if (o.optedOutAt) {
+          // Off by the venue page or a change of owner (the venue's own STOP the gateway already knows).
+          if (known && o.offReason !== "stop") await gw.setVenueStatus({ venueId: cmd.placeId, optedOut: true });
+          return { venue: "opted_out" };
+        }
+        // The row's hash is the number the venue confirmed; the number column must agree with it.
+        const hash = o.phoneHash ?? gw.ctx.hasher.hash(o.number);
+        if (gw.ctx.hasher.hash(o.number) !== hash) return { refused: "the row's number does not match its confirmed number" };
+        // A number that sent STOP is never switched back on from a table row: only the venue's own
+        // START or a code from that number does that (both in the gateway).
+        if (gw.ctx.optOut.has(hash)) {
+          if (known) await gw.setVenueStatus({ venueId: cmd.placeId, paused: o.paused });
+          return { refused: "the venue sent STOP" };
+        }
+        const same = known && known.optedIn && !known.revokedAt && known.phoneHash === hash && known.evidenceRef === (o.evidenceRef === "none" ? undefined : o.evidenceRef);
+        if (!same) {
+          try {
+            gw.registerVenueOptIn({ venueId: cmd.placeId, name: o.name, phone: o.number, method: HOW_TO_GATEWAY[o.how], recordedBy: o.recordedBy ?? "venue", ...(o.evidenceRef !== "none" ? { evidenceRef: o.evidenceRef } : {}) });
+          } catch (e) {
+            if (e instanceof RefusedError) return { refused: e.message };
+            throw e;
+          }
+        }
+        await gw.setVenueStatus({ venueId: cmd.placeId, paused: o.paused });
+        return { venue: o.paused ? "paused" : "opted_in" };
+      });
+    }
+    case "contact_on": {
+      const [r] = await db.service(null, (tx) => tx<{ phone: string | null }[]>`select private.wa_user_phone(${cmd.userId}) as phone`);
+      if (!r?.phone) return { skipped: "no number on the account" };
+      return rt.run(async (gw) => {
+        const { waRef } = gw.registerContact({ memberRef: cmd.userId, phone: r.phone!, consent: cmd.marketing ? ["wa_plan_updates", "wa_marketing"] : ["wa_plan_updates"], noticeVersion: cmd.noticeVersion });
+        await db.service(null, (tx) => tx`
+          insert into public.whatsapp_contacts (phone_hash, user_id, opted_out)
+          values (${waRef.slice(3)}, ${cmd.userId}, exists (select 1 from public.whatsapp_optouts where phone_hash = ${waRef.slice(3)}))
+          on conflict (phone_hash) do update set user_id = excluded.user_id, updated_at = now()`);
+        return { linked: true };
+      });
+    }
+    case "contact_off":
+      return rt.run(async (gw) => ({ unlinked: gw.unregisterContact(cmd.userId, cmd.noticeVersion) }));
+    case "add_to_plan": {
+      const [p] = await db.service(null, (tx) => tx<{ end: Date | null }[]>`
+        select upper(coalesce(agreed_window, proposed_window)) as end from public.plans where id = ${cmd.planId}`);
+      if (!p) return { skipped: "no such plan" };
+      return rt.run(async (gw) => ({ added: gw.addToPlan(cmd.planId, cmd.userId, p.end ?? new Date(Date.now() + 86_400_000)) }));
+    }
+    case "plan_invite": {
+      // Plan 03, section 5: templates only for a Plan the person created or joined.
+      const [m] = await db.service(null, (tx) => tx`
+        select 1 from public.plan_members where plan_id = ${cmd.planId} and user_id = ${cmd.userId} and join_approved and state <> 'out'`);
+      if (!m) return { skipped: "not in this plan" };
+      return rt.run(async (gw) => ({ result: summarise([await gw.sendPlanInvite(cmd.planId, cmd.userId)]) }));
+    }
+    case "vote_reminders":
+      return rt.run(async (gw) => ({ result: summarise(await gw.sendVoteReminders(cmd.planId, cmd.requestId)) }));
+    case "its_on": {
+      const slot = await winnerSlot(deps, cmd.planId);
+      if (!slot) return { skipped: "no decision" };
+      return rt.run(async (gw) => ({ result: summarise(await gw.notifyItsOn(cmd.planId, slot.at)) }));
+    }
+    case "plan_reminder": {
+      const slot = await winnerSlot(deps, cmd.planId);
+      if (!slot) return { skipped: "no decision" };
+      return rt.run(async (gw) => ({ result: summarise(await gw.sendPlanReminder(cmd.planId, slot.placeName, slot.at, slot.directions)) }));
+    }
+    case "booking_request": {
+      // The approval is spent inside the unit of work, after the lease is held, so a hand-over
+      // cannot spend it without the send. A retry of the same job finds it spent for this same
+      // booking and goes on: the gateway sends a booking request at most once (its send key).
+      return rt.run(async (gw) => {
+        const gate = await db.service(null, async (tx) => {
+          const d = await bookingDetails(tx, cmd.bookingId);
+          if (!d || !d.organiserId || !d.planId || !d.windowStart || !d.windowEnd || !d.tableName) return { ok: false as const, reason: "incomplete booking" };
+          const details: BookingDetails = { placeId: d.placeId, requestedSlot: d.requestedSlot, windowStart: d.windowStart, windowEnd: d.windowEnd, partySize: d.partySize, tableName: d.tableName, notes: d.notes };
+          // A retry of this same request: this job's own record says it spent the tap for this
+          // booking, and nothing was saved since. Same organiser still, same details, within 30 minutes.
+          const [mine] = await tx<{ ok: boolean; ageSeconds: number }[]>`
+            select (s.value ->> 'bookingId') = ${cmd.bookingId}
+                   and a.details_hash = private.approval_hash(${tx.json(details as never)})
+                   and not exists (select 1 from public.whatsapp_booking_threads t where t.booking_ref = ${cmd.bookingId})
+                   and a.used_at > now() - interval '30 minutes' as ok,
+                   extract(epoch from now() - a.created_at)::int as age_seconds
+              from public.whatsapp_state s join public.user_approvals a on a.id = (s.key)::uuid
+             where s.kind = 'approvalUse' and s.key = ${cmd.approvalId}`;
+          if (mine?.ok) {
+            if (!(await mayApprove(tx, d.organiserId, "bookings", cmd.bookingId))) return { ok: false as const, reason: "refused" };
+            return { ok: true as const, d, ageSeconds: mine.ageSeconds };
+          }
+          const g = await useApproval(tx, { approvalId: cmd.approvalId, userId: d.organiserId, action: "booking_send", targetTable: "bookings", targetId: cmd.bookingId, details });
+          if (!g.ok) return { ok: false as const, reason: g.reason };
+          await tx`insert into public.whatsapp_state (kind, key, value) values ('approvalUse', ${cmd.approvalId}, ${tx.json({ bookingId: cmd.bookingId })})
+                   on conflict (kind, key) do nothing`;
+          const [age] = await tx<{ ageSeconds: number }[]>`select extract(epoch from now() - created_at)::int as age_seconds from public.user_approvals where id = ${cmd.approvalId}::uuid`;
+          return { ok: true as const, d, ageSeconds: age?.ageSeconds ?? 0 };
+        });
+        if (!gate.ok) return { refused: gate.reason };
+        const d = gate.d;
+        const result = await gw.requestBooking({
+          bookingId: cmd.bookingId,
+          planId: d.planId!,
+          venueId: d.placeId,
+          placeName: d.placeName,
+          ...(d.publicPhone ? { venuePublicPhone: d.publicPhone } : {}),
+          partySize: d.partySize,
+          slot: new Date(d.requestedSlot),
+          windowStart: new Date(d.windowStart!),
+          windowEnd: new Date(d.windowEnd!),
+          guestFirstName: d.tableName!,
+          organiserRef: d.organiserId!,
+          // When the organiser tapped, on the gateway's clock (the gateway refuses a tap older than 15 minutes).
+          // Ages are measured on the database's clock, then placed on the gateway's.
+          approvedAt: new Date(gw.ctx.clock.now().getTime() - Math.max(0, gate.ageSeconds) * 1000),
+        });
+        return { route: result.route, ...("reason" in result ? { reason: result.reason } : {}), approvalId: cmd.approvalId };
+      }, async (tx, r) => {
+        // Every send to a venue is in the audit log with the approval it used (plan/01 6.4).
+        if ("route" in r) await tx`select private.log('whatsapp.booking_request', 'bookings', ${cmd.bookingId}, ${tx.json({ route: r.route, approvalId: cmd.approvalId } as never)})`;
+      });
+    }
+    case "counter_decision":
+      return rt.run(async (gw) => ({ result: await gw.counterDecision({ bookingId: cmd.bookingId, memberRef: cmd.userId, answer: cmd.answer, offered: new Date(cmd.offered) }) }));
+    case "forget_hash":
+      return rt.run(async (gw) => {
+        // The number wrote to us again after the row was deleted: it is a new contact, keep it.
+        const seen = gw.ctx.vault.lastSeen(cmd.phoneHash as never);
+        if (cmd.at && seen && seen.getTime() > new Date(cmd.at).getTime()) return { skipped: "came back" };
+        return { forgotten: await gw.forgetPerson(`wa:${cmd.phoneHash}`) };
+      });
+    case "forget": {
+      const hashes = await db.service(null, (tx) => tx<{ phoneHash: string }[]>`
+        select phone_hash from public.whatsapp_contacts where user_id = ${cmd.userId}
+        union select phone_hash from public.whatsapp_member_links where member_ref = ${cmd.userId}`);
+      return rt.run(async (gw) => {
+        let n = 0;
+        if (await gw.forgetPerson(cmd.userId)) n++;
+        for (const h of hashes) if (await gw.forgetPerson(`wa:${h.phoneHash}`)) n++;
+        return { forgotten: n };
+      });
+    }
+  }
+}
+
+/** The agreed time and the winning place of a locked Plan, with a directions link. */
+async function winnerSlot(deps: Deps, planId: string): Promise<{ at: Date; placeName: string; directions: string } | null> {
+  const [r] = await deps.db.service(null, (tx) => tx<{ at: Date | null; placeName: string | null; lat: number | null; lng: number | null; startsAt: Date | null }[]>`
+    select lower(coalesce(p.agreed_window, p.proposed_window)) as at, coalesce(pl.name, e.title) as place_name,
+           extensions.st_y(coalesce(pl.location, epl.location)::extensions.geometry) as lat,
+           extensions.st_x(coalesce(pl.location, epl.location)::extensions.geometry) as lng, e.starts_at
+      from public.plans p
+      join lateral (select winning_pitch_id from public.plan_results r where r.plan_id = p.id order by r.created_at desc limit 1) r on true
+      join public.pitches x on x.id = r.winning_pitch_id
+      left join public.places pl on pl.id = x.place_id
+      left join public.events e on e.id = x.event_id
+      left join public.places epl on epl.id = e.place_id
+     where p.id = ${planId}`);
+  if (!r || !r.placeName) return null;
+  const at = r.startsAt ?? r.at;
+  if (!at) return null;
+  const directions = r.lat !== null && r.lng !== null ? `https://maps.google.com/?q=${r.lat.toFixed(5)},${r.lng.toFixed(5)}` : "https://maps.google.com/";
+  return { at: new Date(at), placeName: r.placeName, directions };
+}
+
+/**
+ * One line per person, for the caller's push fallback: `memberRef` (an account ID, or "wa:..." for a
+ * WhatsApp-only guest) and whether WhatsApp reached them. A message already sent under the same key
+ * (a retried job) counts as reached.
+ */
+function summarise(results: Array<{ memberRef: string; result: SendResult | { ok: false; reason: string } }>) {
+  return results.map((r) => {
+    const reached = "attempts" in r.result ? Boolean(sentMessageId(r.result)) : r.result.ok;
+    return { memberRef: r.memberRef, ok: reached, ...(reached || r.result.ok ? {} : { reason: (r.result as { reason: string }).reason }) };
+  });
+}
+
+/** Webhook event bodies are stored with dates as strings. */
+function revive(raw: Record<string, unknown>): InboundEvent {
+  return { ...raw, at: new Date(String(raw.at)) } as InboundEvent;
+}
+
+/** The scope guard's intent, as the class B08's whatsapp_messages stores (plan/03 section 5). */
+function intentClass(ev: InboundEvent): string | null {
+  if (ev.kind !== "message") return null;
+  const k = classify(ev.content).kind;
+  if (k === "join" || k === "vote_word" || k === "cant_make_it" || k === "running_late") return "plan";
+  if (k === "tap") return "vote";
+  if (k === "poster" || k === "not_a_photo") return "poster";
+  if (k === "find") return "find";
+  if (k === "help" || k === "stop" || k === "start") return "help";
+  if (k === "claim") return "booking";
+  return "other";
+}
+
+/**
+ * The lease moved while this job waited or ran (another worker holds the gateway now): put the
+ * same job back at once, without spending one of its tries, so a STOP or a vote is never lost to
+ * a hand-over. Nothing of the unit was saved (the save checks the lease).
+ */
+function handBack(handler: JobHandler): JobHandler {
+  return async (deps, job) => {
+    try {
+      return await handler(deps, job);
+    } catch (e) {
+      if (!(e instanceof NotLeader) && !(e instanceof LostLease)) throw e;
+      // The copy keeps the job's place in the queue (priority and time), so one person's events stay in order.
+      await deps.db.service(null, (tx) => tx`
+        insert into public.jobs (kind, payload, run_at, priority, max_attempts)
+        select kind, payload, run_at, priority, max_attempts from public.jobs where id = ${job.id}`);
+      return { handedBack: true };
+    }
+  };
+}
+
+/** The WhatsApp worker's jobs. Register these on a Worker of their own (see worker-main.ts). */
+export function whatsappJobHandlers(rt: WhatsappRuntime): Record<string, JobHandler> {
+  const h = rawHandlers(rt);
+  return Object.fromEntries(Object.entries(h).map(([k, fn]) => [k, handBack(fn)]));
+}
+
+/**
+ * Runs the WhatsApp worker: jobs only while this process holds the lease, the lease renewed during
+ * long work, and the minute tick and hourly sweep queued. Returns a stop function.
+ */
+export function startWhatsappWorker(deps: Deps, rt: WhatsappRuntime, worker: { tick(max?: number): Promise<{ jobs: unknown[] }> }): () => Promise<void> {
+  let running = true;
+  let timer: NodeJS.Timeout | null = null;
+  let lastSweep = 0;
+  let lastTimers = 0;
+  let pass: Promise<void> = Promise.resolve();
+  const loop = () => {
+    pass = onePass();
+  };
+  const onePass = async () => {
+    if (!running) return;
+    let busy = false;
+    try {
+      if (await rt.hold()) {
+        if (Date.now() - lastTimers >= 60_000) {
+          const sweep = Date.now() - lastSweep >= 3600_000;
+          await queueTimers(deps, { sweep });
+          lastTimers = Date.now();
+          if (sweep) lastSweep = Date.now();
+        }
+        // Small batches, so a stop waits for little.
+        busy = (await worker.tick(5)).jobs.length > 0;
+      }
+    } catch (e) {
+      deps.log.error("whatsapp worker pass failed", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
+    }
+    if (running) timer = setTimeout(loop, busy ? 0 : deps.config.workerPollMs);
+  };
+  const renew = setInterval(() => void rt.renew().catch(() => {}), Math.max(3000, (rt.cfg.leaseSeconds * 1000) / 3));
+  loop();
+  return async () => {
+    // Finish the work in flight (its save and its sends), then hand the lease over at once.
+    running = false;
+    if (timer) clearTimeout(timer);
+    await pass.catch(() => {});
+    clearInterval(renew);
+    await rt.stop();
+  };
+}
+
+function rawHandlers(rt: WhatsappRuntime): Record<string, JobHandler> {
+  return {
+    "whatsapp.inbound": async (deps: Deps, job: Job) => {
+      const id = Number(job.payload.inboundId);
+      const [row] = await deps.db.service(null, (tx) => tx<{ eventKey: string; sealed: Buffer | null; handledAt: Date | null }[]>`
+        select event_key, sealed, handled_at from public.whatsapp_inbound where id = ${id}`);
+      if (!row || row.handledAt || !row.sealed) return { skipped: true };
+      const ev = revive(JSON.parse(open(rt.cfg.gateway.contactVaultKey, row.eventKey, row.sealed)) as Record<string, unknown>);
+      const handled = await rt.run(
+          (gw: Gateway) => gw.handleEvent(ev),
+          async (tx, handled) => {
+            await tx`update public.whatsapp_inbound set handled_at = now(), outcome = ${handled ? "handled" : "ignored"}, sealed = null, updated_at = now()
+                      where id = ${id}`;
+            if (ev.kind === "message") {
+              const hash = rt.gateway!.ctx.hasher.hash(ev.from);
+              await tx`insert into public.whatsapp_messages (wa_message_id, direction, contact_id, intent_class, line)
+                       values (${ev.messageId}, 'inbound', (select id from public.whatsapp_contacts where phone_hash = ${hash}), ${intentClass(ev)},
+                               ${rt.gateway!.lineOf(ev.phoneNumberId)})
+                       on conflict (wa_message_id) do nothing`;
+            }
+          },
+        );
+      return { handled };
+    },
+    "whatsapp.command": async (deps: Deps, job: Job) => runCommand(deps, rt, job.payload as unknown as WhatsappCommand),
+    "whatsapp.tick": async () => {
+      await rt.run((gw) => gw.tick());
+      return { ok: true };
+    },
+    "whatsapp.sweep": async (deps: Deps) => {
+      const [r] = await deps.db.service(null, (tx) => tx<{ report: Record<string, number> }[]>`select private.wa_retention_sweep() as report`);
+      if (r && r.report.staleClaims) deps.log.warn("whatsapp send keys left claimed", { count: r.report.staleClaims });
+      return r?.report ?? {};
+    },
+  };
+}
+
+/** Queues the WhatsApp worker's timers (each at most once in the queue). */
+export async function queueTimers(deps: Deps, opts: { sweep: boolean }): Promise<void> {
+  await deps.db.service(null, async (tx) => {
+    await enqueue(tx, "whatsapp.tick", {}, { dedupeKey: "whatsapp.tick", priority: 3, maxAttempts: 3 });
+    if (opts.sweep) await enqueue(tx, "whatsapp.sweep", {}, { dedupeKey: "whatsapp.sweep", maxAttempts: 3 });
+  });
+}

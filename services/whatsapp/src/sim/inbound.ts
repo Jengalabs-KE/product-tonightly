@@ -9,11 +9,22 @@ export interface InboundBuilderOptions {
   phoneNumberId: string;
   displayNumber: string;
   businessAccountId: string;
+  /** Message ids are wamid.<prefix><n>. Give each run its own prefix when the store outlives the run. */
+  idPrefix?: string;
 }
 
 export class InboundBuilder {
   private seq = 0;
-  constructor(private readonly o: InboundBuilderOptions) {}
+  private number: string;
+  constructor(private readonly o: InboundBuilderOptions) {
+    this.number = o.phoneNumberId;
+  }
+
+  /** Later messages arrive on this phone number id (for the venue number). */
+  useNumber(phoneNumberId: string): this {
+    this.number = phoneNumberId;
+    return this;
+  }
 
   private wrap(value: Record<string, unknown>): string {
     return JSON.stringify({
@@ -21,14 +32,14 @@ export class InboundBuilder {
       entry: [
         {
           id: this.o.businessAccountId,
-          changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { display_phone_number: this.o.displayNumber, phone_number_id: this.o.phoneNumberId }, ...value } }],
+          changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { display_phone_number: this.o.displayNumber, phone_number_id: this.number }, ...value } }],
         },
       ],
     });
   }
 
   private message(from: string, at: Date, name: string | undefined, body: Record<string, unknown>): { raw: string; signature: string; id: string } {
-    const id = `wamid.SIM${String(++this.seq).padStart(4, '0')}`;
+    const id = `wamid.${this.o.idPrefix ?? 'SIM'}${String(++this.seq).padStart(4, '0')}`;
     const raw = this.wrap({
       contacts: [{ wa_id: from, profile: name ? { name } : {} }],
       messages: [{ from, id, timestamp: String(Math.floor(at.getTime() / 1000)), ...body }],

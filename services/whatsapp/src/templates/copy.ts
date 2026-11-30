@@ -57,7 +57,7 @@ export const copy = {
     'This is the Tonightly plans number. Here you can join and vote on plans, get reminders and booking updates, ' +
     `and forward event posters. To find places or ask Tilly anything else, open the app: ${appLink}`,
   offTopic: (appLink: string) =>
-    `I can only help with your Tonightly plans here: votes, bookings, reminders and posters. For anything else, open the app: ${appLink}`,
+    `I can only help with your Tonightly plans here: votes, bookings, reminders and posters. For anything else, open the app: ${appLink} Reply STOP to stop messages.`,
   findInApp: (appLink: string) => `Tilly can find that for you in the app: ${appLink}`,
   unsupported: 'I can read text, button taps and photos of posters here. For anything else, open the Tonightly app.',
 
@@ -79,6 +79,22 @@ export const copy = {
     `${AI}: the guest is happy with ${time} on ${day}. Please confirm the table for ${size} for ${guest}.`,
   venueClosed: `${AI}: this booking request has closed. Thank you.`,
   venueStopped: `${AI}: done. Tonightly won't send you booking requests any more. Reply START to turn them back on.`,
+  venueOffOnPage: `${AI}: booking requests are switched off on your Tonightly venue page. Turn them on there to get them again.`,
   venueStarted: `${AI}: thank you. Booking requests are on again. Reply STOP any time to stop them.`,
   venueNoBooking: `${AI}: thanks. There's no open booking request from us right now.`,
+  /** Someone who is not a known venue wrote to the venue number. */
+  venueLineOnly: (peopleLink: string) =>
+    `This number is only for venue bookings. To plan a night out with friends, message Tonightly here: ${peopleLink}`,
+
+  // Venue claims (the claimant sends CLAIM <code> from the venue's own WhatsApp)
+  claimVerified: (venue: string, optedIn: boolean) =>
+    `Thanks. Your claim of ${venue} on Tonightly is confirmed. You can now edit the listing on the venue page.` +
+    (optedIn ? ` ${AI} will send booking requests to this number. Reply STOP any time to stop them.` : ''),
+  claimWrongNumber: (venue: string) =>
+    `That code is for ${venue}, but this isn't the WhatsApp number on its listing. Send it from the venue's own WhatsApp, or verify another way on the venue page.`,
+  claimNeedsReview: (venue: string) =>
+    `Thanks. ${venue} is already claimed on Tonightly, so our team will check your claim and reply on the venue page within a day.`,
+  optInConfirmed: (venue: string) =>
+    `Thanks. ${AI} will now send booking requests for ${venue} to this number, 9am to 9pm. Reply STOP any time to stop them.`,
+  claimUnknown: "That claim code didn't work or has expired. Start again on the venue page to get a new one.",
 } as const;

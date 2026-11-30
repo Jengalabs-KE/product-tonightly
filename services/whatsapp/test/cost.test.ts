@@ -47,7 +47,7 @@ describe('cost meter (Kenya, Rest of Africa rates)', () => {
     m.settle('a', 'delivered', { billable: true, category: 'marketing' });
     expect(m.report(now).spendByCategory.marketing).toBeCloseTo(0.0248, 6);
   });
-  it('warns at 70%, keeps essentials at 100%, stops paid sends at 150%', () => {
+  it('warns at 70%, keeps essentials at 100%, and at 150% still never cuts booking and plan-of-tonight messages (plan 03, section 7)', () => {
     const alerts: string[] = [];
     const m = new CostMeter(0.01, (level) => alerts.push(level));
     m.record('a', 'utility', 0.004, now);
@@ -61,7 +61,9 @@ describe('cost meter (Kenya, Rest of Africa rates)', () => {
     expect(m.check('utility', { essential: false, windowOpen: true }, now).allowed).toBe(true); // free
     m.record('d', 'utility', 0.004, now);
     expect(m.level(now)).toBe('hard_stop');
-    expect(m.check('utility', { essential: true, windowOpen: false }, now).allowed).toBe(false);
+    expect(m.check('utility', { essential: true, windowOpen: false }, now).allowed).toBe(true);
+    expect(m.check('utility', { essential: false, windowOpen: false }, now).allowed).toBe(false);
+    expect(m.check('marketing', { essential: false, windowOpen: true }, now).allowed).toBe(false);
     expect(alerts).toEqual(['warn', 'over', 'hard_stop']);
   });
   it('resets on the next Nairobi day (midnight is 21:00 UTC)', () => {

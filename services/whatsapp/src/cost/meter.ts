@@ -1,3 +1,4 @@
+import type { Snapshot } from '../store/snapshot.js';
 import { localDay, localMonth } from '../util/clock.js';
 import { REST_OF_AFRICA, type RateCard } from './rates.js';
 
@@ -38,7 +39,8 @@ export interface DailyReport {
  * - At 70% of the budget an alert fires once a day.
  * - At 100% only essential messages go out (booking messages, "It's on", booking results,
  *   reminders on the day). Everything else falls back to app push.
- * - At 150% (hard stop) only free messages go out (replies inside the free tier and STOP confirmations).
+ * - At 150% (hard stop) the same: essential messages still go out (plan 03, section 7: booking
+ *   messages and plan-of-tonight reminders are never cut); the alert repeats at this level.
  * Spend is estimated at send time and settled from Meta's status webhooks: a failed message is
  * refunded and a message Meta marks as not billable is free.
  */
@@ -83,7 +85,9 @@ export class CostMeter {
     const estimateUsd = this.estimate(category, opts.windowOpen, now);
     const level = this.level(now);
     if (estimateUsd === 0) return { allowed: true, level, estimateUsd };
-    if (level === 'hard_stop') return { allowed: false, level, estimateUsd, reason: 'daily WhatsApp budget hard stop reached' };
+    // Plan 03, section 7: booking messages and plan-of-tonight messages are never cut. At the hard
+    // stop only they go out; the provider-side monthly limit is the last line.
+    if (level === 'hard_stop' && !opts.essential) return { allowed: false, level, estimateUsd, reason: 'daily WhatsApp budget hard stop reached' };
     if (level === 'over' && !opts.essential) return { allowed: false, level, estimateUsd, reason: 'daily WhatsApp budget used up; only essential messages go out' };
     // Hold the spend now (the level above counts held spend), so sends running at the same time
     // see each other and cannot all pass a budget that only fits some of them.
@@ -172,6 +176,41 @@ export class CostMeter {
     if (this.alerted.has(key)) return;
     this.alerted.add(key);
     this.onAlert(r.level, r);
+  }
+
+  /** Spend held by sends not finished yet. Zero between units of work. */
+  heldCount(): number {
+    return this.held.size;
+  }
+
+  exportRows(s: Snapshot): void {
+    for (const [id, c] of this.charges) s.charge.set(id, c.settled ? { day: c.day, category: c.category, estimateUsd: c.estimateUsd, settled: c.settled } : { day: c.day, category: c.category, estimateUsd: c.estimateUsd });
+    for (const [m, n] of this.serviceCount) s.serviceMonth.set(m, { n });
+    for (const k of this.alerted) s.alert.set(k, {});
+  }
+
+  importRows(s: Snapshot): void {
+    for (const [id, raw] of s.charge) this.charges.set(id, { ...(raw as Charge) });
+    for (const [m, raw] of s.serviceMonth) this.serviceCount.set(m, (raw as { n: number }).n);
+    for (const k of s.alert.keys()) this.alerted.add(k);
+  }
+
+  /** Retention: budget alerts and service counts only matter for today and this month. */
+  sweepAlerts(today: string, thisMonth: string): number {
+    let removed = 0;
+    for (const k of [...this.alerted]) {
+      if (k.slice(0, 10) < today) {
+        this.alerted.delete(k);
+        removed++;
+      }
+    }
+    for (const m of [...this.serviceCount.keys()]) {
+      if (m < thisMonth) {
+        this.serviceCount.delete(m);
+        removed++;
+      }
+    }
+    return removed;
   }
 
   /** Retention: charges are aggregated; drop per-message rows older than the given day. */

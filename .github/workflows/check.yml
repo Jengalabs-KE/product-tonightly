@@ -81,7 +81,7 @@ jobs:
           else
             echo "ingest=false" >> "$GITHUB_OUTPUT"
           fi
-          if echo "$files" | grep -qE '^(apps/api/|services/notify/|packages/(contracts|huddle-engine|geo)/|supabase/|\.github/)'; then
+          if echo "$files" | grep -qE '^(apps/api/|services/(notify|whatsapp)/|packages/(contracts|huddle-engine|geo)/|supabase/|\.github/)'; then
             echo "api=true" >> "$GITHUB_OUTPUT"
           else
             echo "api=false" >> "$GITHUB_OUTPUT"
@@ -232,6 +232,11 @@ jobs:
         run: pnpm test:db
       - name: Notify SQL checks (pgTAP in tonightly_b24)
         run: bash services/notify/scripts/run-sql-tests.sh
+      - name: WhatsApp tests (B22; builds its own database, tonightly_b22, from the template; its pgTAP file runs in the pgTAP step above)
+        working-directory: apps/api
+        env:
+          TEST_DB_FROM_TEMPLATE: "1"
+        run: pnpm exec vitest run --config src/modules/whatsapp/vitest.config.ts
       - name: Show the test database log on failure
         if: failure()
         run: cat apps/api/.test-db.log || true

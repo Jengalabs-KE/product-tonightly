@@ -1,6 +1,6 @@
 import type { FlowContext } from '../flows/context.js';
 import type { IdempotencyStore } from '../webhook/dedupe.js';
-import { DAY, HOUR, localDay } from '../util/clock.js';
+import { DAY, HOUR, localDay, localMonth } from '../util/clock.js';
 import type { PhoneHash } from './hash.js';
 
 /**
@@ -53,6 +53,7 @@ export async function sweepRetention(ctx: FlowContext, idempotency: IdempotencyS
   r.idempotency = idempotency.sweep(now);
   r.statuses = ctx.statuses.sweep(now, RETENTION.statusMs);
   r.costRows = ctx.meter.sweep(localDay(new Date(t - RETENTION.costRowsDays * DAY), ctx.cfg.timeZone));
+  ctx.meter.sweepAlerts(localDay(now, ctx.cfg.timeZone), localMonth(now, ctx.cfg.timeZone));
   for (const b of ctx.bookings.all()) {
     if (t - b.slot.getTime() >= RETENTION.bookingAfterSlotMs) {
       ctx.bookings.delete(b.bookingId);

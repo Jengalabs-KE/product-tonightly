@@ -1,10 +1,34 @@
 name: check
 
+# CI runs only where it is needed (GitHub minutes are limited):
+# - pushes to main and pull requests into main, never on every work-branch push
+#   (server and cloud sessions run `pnpm check` and their database tests themselves);
+# - not at all when only documents change;
+# - by hand (Actions tab, "Run workflow") to check a branch before a merge.
 on:
   push:
-    branches: [main, "oracle/**", "cloud/**", "claude/**", "ci/**"]
+    branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "plan/**"
+      - "briefs/**"
+      - "knowledge/**"
+      - "design/**"
+      - "brand/**"
+      - "**/shots/**"
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "plan/**"
+      - "briefs/**"
+      - "knowledge/**"
+      - "design/**"
+      - "brand/**"
+      - "**/shots/**"
+  workflow_dispatch:
 
 concurrency:
   group: check-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -56,6 +80,8 @@ jobs:
       api: ${{ steps.diff.outputs.api }}
       warehouse: ${{ steps.diff.outputs.warehouse }}
       ranking: ${{ steps.diff.outputs.ranking }}
+      js: ${{ steps.diff.outputs.js }}
+      base: ${{ steps.diff.outputs.base }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,18 +90,34 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
         run: |
-          # Full run on main; on every other ref, only what differs from origin/main.
-          if [ "$REF" = "refs/heads/main" ]; then
-            echo "ingest=true" >> "$GITHUB_OUTPUT"
-            echo "discovery=true" >> "$GITHUB_OUTPUT"
-            echo "api=true" >> "$GITHUB_OUTPUT"
-            echo "warehouse=true" >> "$GITHUB_OUTPUT"
-            echo "ranking=true" >> "$GITHUB_OUTPUT"
+          # Only run the jobs whose code changed. On main: what this push changed.
+          # Elsewhere (pull request, run by hand): what differs from origin/main.
+          # Full run when the base is unknown (first push, force push) or run by hand on main.
+          all() {
+            for k in ingest discovery api warehouse ranking js; do echo "$k=true" >> "$GITHUB_OUTPUT"; done
+            echo "base=" >> "$GITHUB_OUTPUT"
             exit 0
+          }
+          if [ "$REF" = "refs/heads/main" ]; then
+            if [ "$EVENT" != "push" ] || [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
+               || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+              all
+            fi
+            base="$BEFORE"
+            files=$(git diff --name-only "$BEFORE" HEAD)
+          else
+            base="origin/main"
+            files=$(git diff --name-only origin/main...HEAD)
           fi
-          files=$(git diff --name-only origin/main...HEAD)
+          echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "$files"
+          if echo "$files" | grep -qE '^(apps|packages|services|tests|scripts|supabase|\.github)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|tsconfig[^/]*\.json|eslint[^/]*)$'; then
+            echo "js=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "js=false" >> "$GITHUB_OUTPUT"
+          fi
           if echo "$files" | grep -qE '^(services/ingest/|supabase/|\.github/)'; then
             echo "ingest=true" >> "$GITHUB_OUTPUT"
           else
@@ -104,6 +146,8 @@ jobs:
 
   js:
     name: lint, types, tests (JS)
+    needs: changes
+    if: needs.changes.outputs.js == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -133,14 +177,14 @@ jobs:
           # pnpm 12 stops on unapproved build scripts (esbuild, sharp); the lockfile is the gate here.
           npm_config_strict_dep_builds: "false"
         run: pnpm install --frozen-lockfile --config.strict-dep-builds=false
-      - name: Check (affected packages on branches, everything on main)
+      - name: Check (only packages affected by the change, and what depends on them)
         env:
-          REF: ${{ github.ref }}
+          BASE: ${{ needs.changes.outputs.base }}
         run: |
           # The ingest, API and warehouse packages need a database; the jobs below cover them.
           args=(--filter='!@tonightly/ingest' --filter='!@tonightly/api' --filter='!@tonightly/warehouse' --cache-dir=.turbo)
-          if [ "$REF" != "refs/heads/main" ]; then
-            args+=(--filter='...[origin/main]')
+          if [ -n "$BASE" ]; then
+            args+=(--filter="...[$BASE]")
           fi
           pnpm exec turbo run lint typecheck test "${args[@]}"
 

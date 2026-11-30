@@ -1,0 +1,230 @@
+"use client";
+/**
+ * The venue page's signed-in session and the two callers that use it: `api` (the shared contract
+ * client) and `venue` (the venue routes in routes.ts).
+ *
+ * Its own session, apart from the consumer web's, because the consumer provider does not share its
+ * token getter (request to B18 in the README). Refresh tokens work once: tabs take turns through a
+ * browser lock, and the newest token is always the one stored.
+ */
+import { ApiCallError, createClient, type Client, type ResponseOf } from "@tonightly/contracts";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createVenueCaller, type VenueCaller } from "./client";
+import { apiBase, MOCK_BASE } from "./config";
+
+type Session = ResponseOf<"otpVerify">;
+export type Me = Session["user"];
+type Stored = Pick<Session, "accessToken" | "refreshToken" | "expiresAt" | "sessionEndsAt" | "user">;
+
+export const SESSION_KEY = "tn.venue.session.v1";
+const DEVICE_KEY = "tn.venue.device.v1";
+
+export function readStored(now = Date.now()): Stored | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw) as Stored;
+    if (!s.refreshToken || !s.user?.id) return null;
+    if (Date.parse(s.sessionEndsAt) < now) {
+      localStorage.removeItem(SESSION_KEY);
+      return null;
+    }
+    return s;
+  } catch {
+    return null;
+  }
+}
+
+function writeStored(s: Stored | null) {
+  try {
+    if (s) localStorage.setItem(SESSION_KEY, JSON.stringify(s));
+    else localStorage.removeItem(SESSION_KEY);
+  } catch {
+    // Storage off: the session lasts until the access token runs out.
+  }
+}
+
+/** One id per browser for the API's per-device limits; a new one after sign-out. */
+export function deviceId(): string {
+  try {
+    let id = localStorage.getItem(DEVICE_KEY);
+    if (!id) {
+      id = `web-venue-${crypto.randomUUID()}`;
+      localStorage.setItem(DEVICE_KEY, id);
+    }
+    return id;
+  } catch {
+    return "web-venue-unknown";
+  }
+}
+
+async function withLock<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== "undefined" ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
+  return locks ? (locks.request("tn-venue-refresh", fn) as Promise<T>) : fn();
+}
+
+export type SessionState = { status: "loading"; me: null } | { status: "signed-out"; me: null } | { status: "signed-in"; me: Me };
+
+type Ctx = {
+  state: SessionState;
+  api: Client;
+  venue: VenueCaller;
+  mockOn: boolean;
+  signedIn: (s: Session) => void;
+  signOut: () => Promise<void>;
+};
+
+const SessionCtx = createContext<Ctx | null>(null);
+
+const toStored = (s: Session | Stored): Stored => ({ accessToken: s.accessToken, refreshToken: s.refreshToken, expiresAt: s.expiresAt, sessionEndsAt: s.sessionEndsAt, user: s.user });
+
+export function VenueSessionProvider({ children, mockOn }: { children: ReactNode; mockOn: boolean }) {
+  const [state, setState] = useState<SessionState>({ status: "loading", me: null });
+  const current = useRef<Stored | null>(null);
+  const inflight = useRef<Promise<Stored | null> | null>(null);
+
+  const adopt = useCallback((s: Stored | null) => {
+    current.current = s;
+    setState(s ? { status: "signed-in", me: s.user } : { status: "signed-out", me: null });
+  }, []);
+
+  // The device id is read on every call, so a new one after sign-out applies at once.
+  const withDevice = useCallback<typeof fetch>(
+    (input, init) => fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...(typeof window === "undefined" ? {} : { "x-device-id": deviceId() }) } }),
+    [],
+  );
+  const bare = useMemo(() => createClient({ baseUrl: apiBase(), fetch: withDevice }), [withDevice]);
+
+  /**
+   * Swaps the refresh token for a new session. `refused`: the access token the API just refused;
+   * then the local clock is not trusted, and only a newer token from another tab is taken as is.
+   */
+  const refresh = useCallback(async (refused?: string): Promise<Stored | null> => {
+    if (inflight.current) return inflight.current;
+    const run = withLock(async () => {
+      const latest = readStored();
+      if (!latest) return null;
+      // Another tab refreshed while this one waited for the lock.
+      if (refused ? latest.accessToken !== refused : Date.parse(latest.expiresAt) - Date.now() > 60_000) return latest;
+      try {
+        const next = toStored(await bare.call("refresh", { body: { refreshToken: latest.refreshToken } }));
+        writeStored(next);
+        return next;
+      } catch (e) {
+        if (e instanceof ApiCallError && (e.code === "network" || e.status >= 500 || e.code === "rate_limited")) return latest;
+        if (e instanceof ApiCallError && e.code === "conflict") {
+          await new Promise((r) => setTimeout(r, 1200));
+          const now = readStored();
+          return now && now.refreshToken !== latest.refreshToken ? now : latest;
+        }
+        const now = readStored();
+        if (now && now.refreshToken !== latest.refreshToken) return now;
+        writeStored(null);
+        return null;
+      }
+    }).finally(() => {
+      inflight.current = null;
+    });
+    inflight.current = run;
+    const s = await run;
+    adopt(s);
+    return s;
+  }, [adopt, bare]);
+
+  const getToken = useCallback(async (): Promise<string | null> => {
+    let s = current.current ?? readStored();
+    if (!s) return null;
+    if (Date.parse(s.expiresAt) - Date.now() < 60_000) s = await refresh();
+    return s?.accessToken ?? null;
+  }, [refresh]);
+
+  // A refused token gets one refresh and one retry; then the page goes back to sign-in.
+  const retrying = useCallback(
+    <T,>(run: () => Promise<T>): Promise<T> =>
+      run().catch(async (e: unknown) => {
+        if (!(e instanceof ApiCallError) || e.status !== 401 || !current.current) throw e;
+        const refused = current.current.accessToken;
+        const s = await refresh(refused);
+        // No new token (offline, or the API is down): keep the session and show the error.
+        if (!s || s.accessToken === refused) throw e;
+        try {
+          return await run();
+        } catch (e2) {
+          if (e2 instanceof ApiCallError && e2.status === 401) {
+            writeStored(null);
+            adopt(null);
+          }
+          throw e2;
+        }
+      }),
+    [adopt, refresh],
+  );
+
+  // getToken reads refs when a call is made, never during render (same as the consumer provider).
+  const api = useMemo<Client>(() => {
+    // eslint-disable-next-line react-hooks/refs
+    const c = createClient({ baseUrl: apiBase(), getToken, fetch: withDevice, validate: process.env.NODE_ENV !== "production" });
+    return { call: (name, req) => retrying(() => c.call(name, req)) };
+  }, [getToken, withDevice, retrying]);
+
+  const venue = useMemo<VenueCaller>(() => {
+    // eslint-disable-next-line react-hooks/refs
+    const c = createVenueCaller({ baseUrl: apiBase(), mockBase: MOCK_BASE, mockOn, getToken, fetch: (input, init) => withDevice(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(20_000) }) });
+    return (name, req) => retrying(() => c(name, req));
+  }, [getToken, withDevice, mockOn, retrying]);
+
+  useEffect(() => {
+    const s = readStored();
+    // localStorage exists only in the browser: read it after mount so server and client agree.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    adopt(s);
+    if (s && Date.parse(s.expiresAt) - Date.now() < 60_000) void refresh();
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === SESSION_KEY) adopt(readStored());
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [adopt, refresh]);
+
+  useEffect(() => {
+    if (state.status !== "signed-in") return;
+    const t = setInterval(() => {
+      const s = current.current;
+      if (s && Date.parse(s.expiresAt) - Date.now() < 90_000) void refresh();
+    }, 30_000);
+    return () => clearInterval(t);
+  }, [state.status, refresh]);
+
+  const signedIn = useCallback(
+    (s: Session) => {
+      const next = toStored(s);
+      writeStored(next);
+      adopt(next);
+    },
+    [adopt],
+  );
+
+  const signOut = useCallback(async () => {
+    try {
+      if (current.current) await api.call("signOut");
+    } catch {
+      // Signed out here either way.
+    }
+    writeStored(null);
+    try {
+      localStorage.removeItem(DEVICE_KEY);
+    } catch {
+      // nothing to clear
+    }
+    adopt(null);
+  }, [adopt, api]);
+
+  const value = useMemo<Ctx>(() => ({ state, api, venue, mockOn, signedIn, signOut }), [state, api, venue, mockOn, signedIn, signOut]);
+  return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
+}
+
+export function useVenueSession(): Ctx {
+  const c = useContext(SessionCtx);
+  if (!c) throw new Error("useVenueSession outside VenueSessionProvider");
+  return c;
+}

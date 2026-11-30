@@ -1,5 +1,99 @@
 # Status
 
+## 30 Nov 2026: B20 venue page (done; proposed routes wait for B09; on `oracle/tonightly-venue`)
+
+### Done
+
+- `apps/web/app/(venue)/`: the light venue page, V1 to V8, phone first with a sidebar from 1024 px,
+  light and dark. Claim landing and proof (WhatsApp code from the listed number, site link or
+  documents), venue terms VT-1 (summary, full text at `/venues/terms`, unticked acceptance), then the
+  WhatsApp booking opt-in V-OPT v1 word for word **on its own screen** (docs/legal/07), listing editor
+  with a checklist (hours with split days and holidays, "still right", closed for now, contact,
+  parking and security, how guests book, booking requests on WhatsApp, photos, about and prices,
+  tags), menu upload and reading review with allergens per dish under plan/03 G4, read-only bookings,
+  Takes with one reply each (and report), remove-or-correct requests with the 24-hour clock. Members
+  who are not on the team are refused everywhere; hosts read only. How it works and the run steps:
+  `apps/web/app/(venue)/README.md`.
+- **Real API** for sign-in, claims and the opt-in (B22) and Takes and replies (B30). **Local mock**
+  (`VENUE_MOCK=1`, local or test only) for the listing editor, photos, menu, bookings and requests,
+  because no route exists yet: 17 routes proposed to B09 with their rules in the README (the mock
+  applies each rule). With the mock off those parts say "opens soon" and the rest works.
+- **Done criteria (plan/04):** Playwright flow F-10 passes end to end on a production build against
+  the real API on the own database `tonightly_b20` (about 30 s; 10 checks; no console errors), run
+  through a one-port harness on 5184 (`_e2e/harness.ts`). The opt-in writes `venue_messaging_optins`
+  with `how = claim_flow` and evidence (checked in the database); `venue_claims` verified with VT-1;
+  an edit publishes at once and resets the freshness date (mock today; the exact rule for B09 is in the
+  README: `place_field_values` from source `venue`, recompute, `last_verified = now()`, audit).
+- Tests: 61 unit tests in `_tests/` (hours, rules, G4 menu rules, checklist, caller, mock access,
+  freshness, uploads, contract drift against B22's and B30's real schemas). The web app's own 74
+  tests, lint and types still pass. Screenshots: `apps/web/app/(venue)/_e2e/shots/` (phone light and
+  dark, two desktop).
+- Review round 1 (three Opus reviewers): no blocker; majors fixed with tests: G4 holes (rename,
+  re-reading), "contains" ticks dropped on unchecked dishes, no link to the full terms, untrue "we'll
+  text you", an endless wait on a claimed venue, documents dead-ending with uploads off, irreversible
+  reply take-down, unsaved menu lost on a tab, a reading poll that came back after Cancel, the takedown
+  form hidden, a 401 that signed staff out with a valid refresh token.
+- Review round 2 (three fresh Opus reviewers; **the last round allowed for B20**, plan/04): no
+  blocker; 6 majors fixed with tests: a new reading dropped saved dishes and their locked risks (now
+  kept and flagged; each dish matched once so ids never repeat; locks kept by name across saves), wrong
+  advice for a misread risk (now a "dish allergen info is wrong" request), rejected claimants pointed at
+  documents, a correct sender told to resend on a claimed venue, unsaved listing edits lost, an untrue
+  sign-in privacy line. Round 2's fixes are tested (unit tests and F-10 again) but not re-reviewed.
+
+### Working defaults (DECISIONS-WAITING.md, until Nilay decides)
+
+- #12 and #23: the opt-in wording is V-OPT v1 as drafted; WhatsApp stays on B22's local fake until
+  Meta set-up. #26: VT-1 is the advocate's draft, shown with its bracketed placeholders on
+  `/venues/terms`. B22 founder question 1 (first claim by the listed WhatsApp is automatic): built as
+  B22 has it.
+
+### Requests to other workstreams (one line each; full list in the README)
+
+1. **B09:** build the 17 proposed routes (`_lib/routes.ts`, `pending`); move B22's and B30's contracts into `packages/contracts`; let `createClient` take a route table.
+2. **B18:** expose `getToken` on the consumer session context (so the venue page can share one sign-in).
+3. **B18 (`apps/web/vitest.config.ts`):** add `"app/[(]venue[)]/**/*.test.ts"` to `include`.
+4. **B18 (place page):** "Is this your venue? Claim it free" to `/venues/claim/<placeId>` on unclaimed places; "Manage this venue" for its staff.
+5. **B18 (`next.config.ts`):** Storage origin in `connect-src` and `img-src` once uploads go to Storage.
+6. **B10:** select, text area, checkbox and file picker; the prototype's venue icons; a whole-day countdown wording.
+7. **B08:** `menu_items.may_contain_from_menu` (G4 locks); `takedown_requests.place_id` and `requested_by`; `route` and `created_at` in `venue_bookings`; parking and security note columns; `hours.special`; a retention rule for claim documents.
+8. **B22:** store the opt-in wording version (V-OPT-1); add `codeReceivedAt` or `needsReview` to `VenueClaim`.
+9. **B21:** claims from this page in the claims queue; act on `takedown_requests` from channel `venue_page` (including "unclaim" and "dish allergen info is wrong").
+10. **B26 or B28:** the menu reader (may-contain only, never allergens).
+11. **B21 or B24:** tell a claimant when staff decide a link or document claim.
+12. **B33:** the F-10 stub can call `_e2e/f10.mjs`.
+13. **B37:** the approved VT-1 replaces the draft on `/venues/terms` (regenerate with `_e2e/gen-terms.py`).
+14. **Integrator:** drop the database `tonightly_b20` on the server after the merge.
+
+### Minors left open
+
+- Arrow keys do not move between the custom radio cards, and Up/Down do nothing in the desktop
+  sidebar (the kit's TabBar answers Left/Right only).
+- Tag labels come from slugs ("M pesa accepted"); real labels wait for B09.
+- A reload in the middle of the claim's method or terms step forgets the choices.
+- The 401 retry reads the current token, not the one the failed call sent (an extra refresh in a race).
+- No unit tests for `_lib/session.tsx` (covered by F-10 sign-in only).
+- The claim tracker is hidden on phones (desktop only).
+- F-10 failed once in five production runs, in the screenshot phase, right after a harness restart; it
+  did not repeat.
+
+### Founder said
+
+- 30 Nov (B20 session): carry out B20 fully in `apps/web/app/(venue)/` only; B22 gives the claim and
+  WhatsApp opt-in endpoints and B05's site claim forms feed the same queue; requests for anything
+  outside in STATUS.md; the UI kit for every component, `packages/contracts` for every API call,
+  `packages/fixtures` for data; never reset the shared database, build an own one as
+  `apps/api/scripts/test-db.sh` does; port 5184 only, stop only own PIDs; no real keys, sign up for
+  nothing; check every screen at phone size, light and dark, against the prototype; Opus reviews until
+  a round finds no blocker or major; commit and push after every step, never main; no mention of the
+  AI vendor anywhere; use the Recommended answers in DECISIONS-WAITING.md as working defaults.
+
+### Status
+
+**Done, within the review cap.** Everything B20 can build without B09's routes is built, tested
+(unit, F-10 in a browser, screenshots) and reviewed twice (the cap; round 2's fixes tested, not
+re-reviewed). Left: B09's 17 routes (then delete `_mock/` and flip the routes to `live`), the
+requests above, and the founder's decisions on the opt-in and terms wording.
+
 ## 30 Nov 2026: B30 Takes, trust and moderation (on `oracle/tonightly-takes`)
 
 ### Done

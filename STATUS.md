@@ -1,5 +1,53 @@
 # Status
 
+## 30 Nov 2026: B30 Takes, trust and moderation (on `oracle/tonightly-takes`)
+
+### Done
+
+- `services/trust` (new package `@tonightly/trust`, pure TypeScript): criteria by venue type, limits,
+  weights, trust score v0, fake-review patterns v0, phone-number and offer checks, moderation
+  categories and due times, custom-tag cleaning, the location check. 50 tests.
+- `apps/api/src/modules/takes`: 29 routes in a contract written in B09's shape (`contract.ts`), mounted
+  by a binder with B09's rules (`binder.ts`). Takes (create, edit, delete, read, lists, ratings,
+  criteria, tags, location checks), reactions, comments and votes, venue replies, reports, the
+  moderation queue and decisions, notices and one appeal, custom tags, the nightly trust sweep.
+  How each rule works: `apps/api/src/modules/takes/README.md`.
+- Migration `20261202100000_b30_01_takes_trust.sql` (after every migration on `main`): location-check
+  results (no position), comment votes, custom-tag uses, moderation notices, per-Take device and
+  network hashes, report category and due times, `place_stats` kept by trigger from any write path,
+  notices from a trigger on `moderation_actions` (so the admin console's decisions tell authors too).
+- Tests on the module's own database `tonightly_b30` (the shared one untouched): 56 API tests, 44 new
+  pgTAP checks (all 1,901 pass), B09's 104 API tests still pass with the migration. Lint and types clean.
+- Done criteria: a test for every limit and weight; owners and staff cannot review their own venue
+  (and competitors within 1 km); fewer than 5 Takes show "New on Tonightly" (API and `place_stats`).
+
+### Running
+
+- Review round 1 (Opus).
+
+### Requests to other workstreams (one line each)
+
+1. **B09, route table:** add `mountTakes(app, deps)` from `./modules/takes` in `buildApp` (or move
+   `contract.ts` into `packages/contracts` and spread the routes and handlers; steps in the module README).
+2. **B09, `apps/api/package.json`:** add `"@tonightly/trust": "workspace:*"` (imports are by path until then).
+3. **B09, worker:** schedule `runTakesNightly(deps)` nightly after the retention sweep.
+4. **B09, tests:** include `src/modules/*/test/**/*.test.ts` in the API's vitest run (or run the module's config).
+5. **Integrator:** add `services/trust` to the workspace checks (it is already under `services/*`);
+   regenerate the lock file.
+6. **B21 (admin console):** its `admin_report_decide` and this module's `staffDecideReport` both decide
+   reports. Either works with this migration (notices, stats and trust follow); pick one for the console.
+   Venue replies can now be reported (`reports.target_table` allows `venue_replies`).
+7. **B17 (mobile Takes):** compose against `GET /criteria` and `GET /tags`; upload photos to
+   `takes/<user id>/<file>` and strip location data before upload; send `x-device-id`.
+8. **B24 (notifications):** this module queues `notifications` rows of type `moderation_notice`,
+   `moderation_appeal`, `take_comment`, `take_comment_reply` and `take_reply` (channel `in_app`, IDs only).
+
+### Founder said
+
+- 30 Nov: carry out B30 fully in its own folders; new migrations only; ask for changes elsewhere in
+  STATUS.md; use `packages/contracts` shapes and `packages/fixtures`; own test database; review with
+  Opus until clean; no mention of the AI vendor anywhere.
+
 ## 30 Nov 2026: B19 guest vote page and party RSVP (done, on `oracle/tonightly-guest`)
 
 ### Done

@@ -278,7 +278,7 @@ function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d:
         <Notice tone="plain" icon="arrow-counter-clockwise">You can cancel any time before they confirm. Nothing is charged.</Notice>
       </View>
       {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
-      {opened ? <Text variant="caption" color="muted" style={{ marginTop: 10 }}>{phoneOnly ? "When they answer, tap how it went. It's saved on this phone; tell your crew in the plan chat." : "When they answer, tap how it went so your crew knows."}</Text> : null}
+      {opened ? <Text variant="caption" color="muted" style={{ marginTop: 10 }}>{phoneOnly ? "When they answer, tap how it went. Plansy can't show it to your crew yet, so tell them in the plan chat." : "When they answer, tap how it went so your crew knows."}</Text> : null}
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
     </Screen>
   );
@@ -356,7 +356,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
             ].map(([k, v]) => <Row key={k} title={v!} detail={k} />)}
           </View>
         </Card>
-        <View style={{ marginTop: 14 }}><TillyBubble showName={false}>{phoneOnly ? "Done. This is saved on this phone only for now, so tell your crew in the plan chat." : "Done. Your crew sees it in the plan."}</TillyBubble></View>
+        <View style={{ marginTop: 14 }}><TillyBubble showName={false}>{phoneOnly ? "Done. For now this shows only on this phone, until you close the app. Share it with your crew so nobody misses it." : "Done. Your crew sees it in the plan."}</TillyBubble></View>
         {iOrganise ? <Button variant="danger" size="sm" full style={{ marginTop: 16 }} onPress={() => setCancelOpen(true)} testID="cancel-booking">Cancel booking</Button> : null}
         {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
         <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />

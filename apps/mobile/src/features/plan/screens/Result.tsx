@@ -11,8 +11,8 @@ import { ScrollView } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { useApi } from "@/src/shell/Shell";
 import { artFor, pitchMeta } from "../logic/huddle";
-import { isDecided, tallyText } from "../logic/rules";
-import { dayText, windowText } from "../logic/time";
+import { isDecided, isOpen, tallyText } from "../logic/rules";
+import { dayText, deadlineText, windowText } from "../logic/time";
 import type { Pitch, Result } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { useBooking, useBookings } from "../data/bookingPort";
@@ -67,7 +67,11 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const plan = d.plan;
   const [showDeciding, setShowDeciding] = useState(deciding);
   const [changed, setResult] = useState<Result | null>(null);
-  const result = changed ?? d.result;
+  // Open again (a quick re-vote after the venue said no): the old result no longer stands. Just
+  // after a lock the copy on screen can still say "voting" until the first refresh lands.
+  const [mountedAt] = useState(() => Date.now());
+  const reopened = isOpen(plan.status) && (!deciding || d.at >= mountedAt);
+  const result = reopened ? null : changed ?? d.result;
   const [runners, setRunners] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -99,7 +103,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const booking = currentBooking(stored, result?.lockedAt);
   const winScore = result?.scores.find((s) => s.pitchId === result.winningPitchId);
   const iOrganise = plan.myRole === "organiser";
-  const h = headline(result, winner);
+  const h = reopened ? { over: "Voting is open again", title: "Back to the Huddle." } : headline(result, winner);
   const day = plan.planDate;
   const window = plan.agreedWindow ?? plan.proposedWindow;
   const going = plan.members.filter((m) => m.state === "in" || m.state === "maybe");
@@ -168,6 +172,11 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
                 {winScore?.flags.length ? <Text variant="caption" color="warning" style={{ marginTop: 6 }}>{winScore.flags[0]}</Text> : null}
               </View>
             </Card>
+          ) : reopened ? (
+            <Card style={{ alignSelf: "stretch", marginTop: 20, padding: 16, gap: 10 }}>
+              <Text variant="body">{`The crew is voting again${plan.deadline ? `, until ${deadlineText(plan.deadline, new Date())}` : ""}. Your vote counts.`}</Text>
+              <Button onPress={() => router.replace(`/plan/${plan.id}/vote` as never)} testID="vote-again">Go to the Huddle</Button>
+            </Card>
           ) : (
             <Card style={{ alignSelf: "stretch", marginTop: 20, padding: 16, gap: 10 }}>
               <Text variant="body">{result?.help ?? result?.summary ?? "Nothing could win this time."}</Text>
@@ -227,7 +236,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
               ) : winner.eventId ? (
                 <Button variant="white" full icon="ticket" onPress={() => router.push(`/event/${winner.eventId}` as never)}>See the event and tickets</Button>
               ) : !iOrganise ? (
-                <Text variant="caption" color="inherit" style={[white, { textAlign: "center" }]}>The organiser books it. You'll see it here.</Text>
+                <Text variant="caption" color="inherit" style={[white, { textAlign: "center" }]}>{tillyBooks ? "The organiser books it. You'll see it here." : "The organiser books it and tells you in the plan chat."}</Text>
               ) : null}
             </View>
           ) : null}

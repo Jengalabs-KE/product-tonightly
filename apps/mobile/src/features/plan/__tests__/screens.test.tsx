@@ -265,6 +265,34 @@ describe("F-5: booking by the organiser", () => {
     fireEvent.click(await find("they-said-yes"));
     expect((await find("booked")).textContent).toBe("You're booked.");
   });
+
+  it("a release build never claims a booking is saved or shared when it lives only in this run of the app", async () => {
+    const port = localBookings({ optedIn: () => false, testMode: false });
+    const h = await planHarness({ bookings: port });
+    const planId = await seedPlan(h);
+    const a = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    h.api.as(WANJIRU).vote(planId, a, "in");
+    h.api.lock(planId);
+    env.params = { planId };
+    render(h.wrap(<PlanBookingScreen />));
+    fireEvent.click(await find("message-venue"));
+    expect(await screen.findByText(/can't show it to your crew yet/)).toBeTruthy();
+    fireEvent.click(await find("they-said-yes"));
+    await find("booked");
+    expect(screen.getByText(/until you close the app/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/saved on this phone|Your crew sees it/);
+  });
+
+  it("It's on after a quick re-vote says voting is open again, not that nothing won", async () => {
+    const { h, planId } = await lockedPlan();
+    await h.client.call("reopenPlan", { params: { planId }, body: { deadline: new Date(Date.now() + 10 * 60_000).toISOString() } });
+    render(h.wrap(<PlanResultScreen />));
+    expect((await find("headline")).textContent).toBe("Back to the Huddle.");
+    expect(screen.queryByText(/No winner yet|organiser can open the plan again/)).toBeNull();
+    expect(screen.queryByTestId("book-tilly")).toBeNull();
+    fireEvent.click(id("vote-again"));
+    expect(router.replace).toHaveBeenCalledWith(`/plan/${planId}/vote`);
+  });
 });
 
 describe("privacy: no private answer on a shared screen", () => {
@@ -314,6 +342,29 @@ describe("offline and back", () => {
     await waitFor(() => expect(h.api.writes(`/plans/${planId}/pitches/${p}/vote`)[0]!.body).toEqual({ value: "maybe", via: "list" }));
     await waitFor(() => expect(screen.queryByTestId("queued-notice")).toBeNull());
     expect(h.api.plans.get(planId)!.votes.get(ME)!.get(p)).toBe("maybe");
+  });
+
+  it("the organiser can't lock while their own votes are still waiting to send", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    const p = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    h.api.as(WANJIRU).vote(planId, p, "in");
+    env.params = { planId };
+    render(h.wrap(<PlanVoteScreen />));
+    await find(`vote-card-${p}`);
+    h.api.setVotesBusy(true);
+    fireEvent.click(screen.getAllByRole("radio", { name: "Pass" })[0]!);
+    await find("queued-notice");
+    fireEvent.click(id("lock-now"));
+    fireEvent.click(await find("lock-confirm"));
+    expect(await screen.findByText("Your own votes haven't sent yet. Try again in a moment.")).toBeTruthy();
+    expect(h.api.writes(`/plans/${planId}/lock`)).toHaveLength(0);
+    // Once the server takes votes again, the lock sends mine first, then locks.
+    h.api.setVotesBusy(false);
+    fireEvent.click(id("lock-now"));
+    fireEvent.click(await find("lock-confirm"));
+    await waitFor(() => expect(h.api.writes(`/plans/${planId}/lock`)).toHaveLength(1));
+    expect(h.api.plans.get(planId)!.votes.get(ME)!.get(p)).toBe("pass");
   });
 });
 

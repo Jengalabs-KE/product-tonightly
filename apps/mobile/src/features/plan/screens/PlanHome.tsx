@@ -209,16 +209,18 @@ function NeedsCard({ planId }: { planId: string }) {
   const api = useApi();
   const [open, setOpen] = useState(false);
   const [needs, setNeeds] = useState<Needs | null | undefined>(undefined);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
   useEffect(() => {
     if (!open) return;
-    api.call("getNeeds", { params: { planId } }).then((r) => setNeeds(r.needs)).catch(() => setNeeds(null));
+    // On a failed read, no empty form: saving it would wipe what was saved before.
+    api.call("getNeeds", { params: { planId } }).then((r) => { setLoadErr(null); setNeeds(r.needs); }).catch((e) => setLoadErr(messageFor(e)));
   }, [api, planId, open]);
   return (
     <>
       <SectionLabel>Just for you</SectionLabel>
-      <Row left={<IconTile icon="eyes" tone="plain" />} title="Your private needs" detail="Budget, not tonight, where you start. Only you see these." onPress={() => setOpen(true)} testID="needs" right={<Icon name="caret-right" size={18} />} />
+      <Row left={<IconTile icon="eyes" tone="plain" />} title="Your private needs" detail="Your budget and what's not for tonight. Only you see these." onPress={() => setOpen(true)} testID="needs" right={<Icon name="caret-right" size={18} />} />
       <Sheet open={open} title="Just for you" onClose={() => setOpen(false)}>
-        {needs === undefined ? <Text variant="body" color="muted">Loading…</Text> : <NeedsForm planId={planId} initial={needs} onDone={() => setOpen(false)} />}
+        {loadErr ? <Notice tone="error">{loadErr}</Notice> : needs === undefined ? <Text variant="body" color="muted">Loading…</Text> : <NeedsForm planId={planId} initial={needs} onDone={() => setOpen(false)} />}
       </Sheet>
     </>
   );

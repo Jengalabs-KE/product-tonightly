@@ -33,6 +33,8 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
   const iso = (ms = now()) => new Date(ms).toISOString();
   const calls: Array<{ method: string; path: string; body: unknown; as: string }> = [];
   let offline = false;
+  /** Votes get "busy" (503) while every other route works. */
+  let votesBusy = false;
   const consents = new Map<string, { type: string; granted: boolean; wordingVersion: string; surface: string; at: string }>();
   const crews = [{ id: CREW_ID, name: "Friday crew", cityId: null, myRole: "owner" as const, members: [ME, WANJIRU, OTIENO], createdAt: iso() }];
   const names: Record<string, string> = { [ME]: "Amani", [WANJIRU]: first("wanjiru"), [OTIENO]: first("otieno") };
@@ -217,6 +219,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       return json(200, { ok: true });
     }
     if (seg[2] === "pitches" && seg[4] === "vote") {
+      if (votesBusy) return err(503, "unavailable", "Busy, try again.");
       if (!open) return err(409, "plan_closed", "Voting has closed.");
       const vs = p.votes.get(me) ?? new Map<string, Vote>();
       if (method === "DELETE") vs.delete(seg[3]!);
@@ -297,6 +300,9 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     as,
     setOffline(v: boolean) {
       offline = v;
+    },
+    setVotesBusy(v: boolean) {
+      votesBusy = v;
     },
     tillyPick(planId: string, placeId: string, reason: string) {
       plans.get(planId)!.pitches.push({ id: uuid(), placeId, by: "tilly", byTilly: true, status: "active", createdAt: iso(), reason, flags: [] });

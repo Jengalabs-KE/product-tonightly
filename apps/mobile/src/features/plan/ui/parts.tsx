@@ -226,7 +226,7 @@ export function QueueNotice({ q }: { q: UsePlan }) {
         </View>
       ) : null}
       {q.note ? (
-        <Pressable onPress={q.clearNote} role="button" aria-label="Dismiss">
+        <Pressable onPress={q.clearNote} role="button" aria-label={`${q.note} Tap to dismiss.`}>
           <Notice tone="error">{q.note}</Notice>
         </Pressable>
       ) : null}

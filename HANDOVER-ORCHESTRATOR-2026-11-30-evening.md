@@ -38,3 +38,17 @@ The Mac is closing. Orchestrator 2 stops. Read this, then `TRACKER.md` (log at t
 ## Still mention venue fees (fix after review)
 
 `docs/business/00`, `05`, `docs/product/01`, `15`, `docs/legal/03`, `00`, `packages/huddle-engine/README.md`.
+
+## Prompt for Nilay to paste when the Mac is back
+
+```
+You are the Plansy orchestrator on the Mac (repo ~/Work/repos/Jengalabs-KE/product-tonightly, GitHub Jengalabs-KE/product-tonightly, PUBLIC). Goal: get every finished piece of work from the server and the cloud merged into main on this Mac, and main up to date, today.
+
+1. Read HANDOVER-ORCHESTRATOR-2026-11-30-evening.md, the bottom of TRACKER.md, DECISIONS.md and CLAUDE.md. Check usage first (ssh jenga-cloud ~/Work/bin/usage-reading); nothing new from 85%.
+2. git pull on main. git fetch. List every oracle/tonightly-*, cloud/tonightly-* and claude/tonightly-* branch with commits not in main (expect at least B13 m-hub, B14 m-plan, B15 m-ask, B16 m-night, B17 m-me, B26 discovery-live, B27 vendor-import, and the cloud branches for Prototype v2, the beefy MVP plan (cloud/tonightly-mvp-plan), B38, B46, B47). Read each branch's STATUS/README for "done" and its last review round.
+3. Check who is still working: tmux -L orch on jenga-cloud (tn-* windows and tn-orch's merge-queue notes in TRACKER) and the cloud sessions (ListAgents). Ask any session with unpushed work to commit and push its branch now. Do not merge a branch whose session is mid-change; note it.
+4. For each finished branch, in a sensible order (shared code and migrations first): check it passed review under decision 144 (Opus for logic, Fable for money, security and data rules); if not, run the missing round and get fixes made on the branch. Then merge with a Sonnet merge agent per branch: merge --no-ff, keep both sides of STATUS.md and pnpm-lock.yaml, migration timestamps after main's, wire new packages into the pnpm workspace and CI jobs, run pnpm check (and the database tests on the server where Docker is needed), commit only that merge, push. Never force-push. Never delete a branch without my OK.
+5. CI never starts on its own. After the batch, run it once by hand: gh workflow run check --ref main -f since=<last checked commit in TRACKER.md, empty for a full run>; fix failures with a Sonnet agent; record the new last checked commit.
+6. Update TRACKER.md (rows and a log line per merge; commit only TRACKER.md), close finished server windows (kill only that window), remove their worktrees, drop their test databases.
+7. Report to me in plain English: a table of every branch (merged / waiting / why), CI result, what is still running, and the decisions waiting for me (review pack in the hand-over). Plain English, model named on every launch, no mention of Claude in commits.
+```

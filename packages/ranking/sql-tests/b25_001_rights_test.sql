@@ -24,7 +24,11 @@ select set_eq(
      where n.nspname = 'ranking' and has_function_privilege('service_role', p.oid, 'EXECUTE') $$,
   array['search', 'feed', 'refresh_dirty', 'refresh_all', 'refresh_momentum', 'release_momentum_hold',
         'set_onboarding_taste', 'set_taste_vector', 'embedding_backlog', 'store_embeddings', 'settings', 'vocabulary',
-        'refresh_taste_neighbours'],
+        'refresh_taste_neighbours',
+        -- B46 buzz jobs (service key only).
+        'record_buzz', 'refresh_buzz', 'release_buzz_hold', 'buzz_labels', 'buzz_sources',
+        -- B26: the service key is a member of the discovery writer role, which may call norm for B25's index.
+        'norm'],
   'the service key can call exactly the search, feed and job functions');
 
 select is(

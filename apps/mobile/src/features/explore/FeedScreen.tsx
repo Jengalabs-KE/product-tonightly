@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@tonightly/ui-native";
 import { useAnalytics } from "@/src/shell/Shell";
 import { ItemRow } from "./components/ItemCard";
-import { WhereChip, LocationAsk } from "./components/LocationParts";
+import { LocationAsk, PickAreaHint, WhereChip } from "./components/LocationParts";
 import { Empty, LoadError, Loading, ModeNote } from "./components/Parts";
 import type { HubItem } from "./hub/cards";
 import { loadFeed, type FeedPage, type Mode } from "./hub/feeds";
@@ -122,6 +122,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
       {meta.sub ? <Text variant="body" color="text-2">{meta.sub}</Text> : null}
       {meta.usesLocation ? <WhereChip /> : null}
       {meta.usesLocation && loc.state.kind === "ask" ? <LocationAsk /> : null}
+      {meta.usesLocation ? <PickAreaHint /> : null}
       {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}
     </View>
   );

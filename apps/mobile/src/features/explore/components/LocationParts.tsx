@@ -55,6 +55,23 @@ export function WhereSheet({ open, onClose }: { open: boolean; onClose: () => vo
   );
 }
 
+/** After a no to location (or the phone refusing): say what still works, and offer the areas. */
+export function PickAreaHint() {
+  const loc = useHubLocation();
+  const [open, setOpen] = useState(false);
+  const s = loc.state;
+  if (s.kind !== "none" || s.reason === "signed_out") return null;
+  return (
+    <View style={{ gap: 8 }} testID="pick-area-hint">
+      <Text variant="caption" color="text-2">{s.reason === "declined" ? C_LOC.ifNo : "Location is off for Plansy on this phone. Pick an area instead."}</Text>
+      <View style={{ alignSelf: "flex-start" }}>
+        <Button size="sm" variant="secondary" icon="map-pin" onPress={() => setOpen(true)}>Pick an area</Button>
+      </View>
+      <WhereSheet open={open} onClose={() => setOpen(false)} />
+    </View>
+  );
+}
+
 /** C-LOC asked in context (F-1 step 5: the first time someone taps Near me or Right Now). */
 export function LocationAsk({ compact }: { compact?: boolean }) {
   const loc = useHubLocation();

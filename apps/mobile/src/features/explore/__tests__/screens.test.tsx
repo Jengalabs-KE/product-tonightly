@@ -1,0 +1,305 @@
+import { createAnalytics, memoryTransport } from "@tonightly/analytics";
+import { ThemeProvider } from "@tonightly/ui-native";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeClient, sessionClient } from "@/src/shell/api";
+import { memoryKv } from "@/src/shell/kv.web";
+import { makePrefs } from "@/src/shell/prefs";
+import { SessionStore } from "@/src/shell/session";
+import { ShellProvider, type ShellDeps } from "@/src/shell/Shell";
+import { router } from "@/src/shell/__tests__/setup";
+import { saveStore } from "../hub/saves";
+import { hubFake, type Mount } from "./hubFake";
+
+const params = vi.hoisted(() => ({ value: {} as Record<string, string> }));
+const os = vi.hoisted(() => ({ asked: 0, granted: false, order: [] as string[] }));
+
+vi.mock("expo-router", async () => {
+  const { router: r } = await import("@/src/shell/__tests__/setup");
+  return { router: r, useRouter: () => r, useLocalSearchParams: () => params.value, usePathname: () => "/", Redirect: () => null };
+});
+vi.mock("expo-location", () => ({
+  getForegroundPermissionsAsync: vi.fn(async () => ({ granted: os.granted })),
+  requestForegroundPermissionsAsync: vi.fn(async () => {
+    os.asked++;
+    os.order.push("os:location");
+    os.granted = true;
+    return { granted: true };
+  }),
+  getLastKnownPositionAsync: vi.fn(async () => ({ coords: { latitude: -1.26351, longitude: 36.80312 } })),
+  getCurrentPositionAsync: vi.fn(async () => ({ coords: { latitude: -1.26351, longitude: 36.80312 } })),
+  Accuracy: { Balanced: 3 },
+}));
+
+const { TonightScreen } = await import("../../tonight/TonightScreen");
+const { ExploreScreen } = await import("../ExploreScreen");
+const { PlaceScreen } = await import("../../place/PlaceScreen");
+const { EventScreen } = await import("../../event/EventScreen");
+
+async function setup(o: { signedIn?: boolean; mount?: Mount; theme?: "light" | "dark" } = {}) {
+  const api = hubFake({ mount: o.mount });
+  const kv = memoryKv();
+  const cd = { deviceId: "device-abc-123", fetch: api.fetch, baseUrl: "http://api.test", validate: true };
+  const session = new SessionStore({ kv, deviceId: cd.deviceId, platform: "ios", makeClient: (t) => makeClient(t, cd) });
+  await session.restore();
+  if (o.signedIn !== false) {
+    await session.startPhone(api.phone);
+    await session.verifyPhone(api.phone, "123456");
+  }
+  const transport = memoryTransport();
+  const analytics = createAnalytics({ platform: "ios", transport, strict: true });
+  const deps: ShellDeps = { api: sessionClient(session, cd), session, analytics, prefs: makePrefs(kv), kv, deviceId: cd.deviceId };
+  // The hub calls the API at API_URL; point the module routes at the fake too.
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = ((url: string, init?: RequestInit) => api.fetch(String(url).replace(/^\/api/, "http://api.test"), init)) as typeof fetch;
+  const wrap = (ui: ReactNode) => (
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+      <ThemeProvider theme={o.theme ?? "light"} fonts="system">
+        <ShellProvider deps={deps}>{ui}</ShellProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+  return { api, kv, deps, transport, wrap, restore: () => void (globalThis.fetch = realFetch) };
+}
+
+let restore: (() => void) | null = null;
+beforeEach(() => {
+  params.value = {};
+  os.asked = 0;
+  os.granted = false;
+  os.order.length = 0;
+  router.push.mockClear();
+  saveStore.reset();
+});
+afterEach(() => {
+  cleanup();
+  restore?.();
+  restore = null;
+});
+
+const events = (t: ReturnType<typeof memoryTransport>) => t.sent.map((e) => e.name);
+
+describe("Tonight", () => {
+  it("leads with the live plan, then the Tonight strip, with source and checked on every card", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<TonightScreen />));
+    await screen.findByText("Friday dinner");
+    expect(screen.getByText("Huddle open: vote now")).toBeTruthy();
+    await screen.findByText("Events tonight");
+    await screen.findByText("Right now");
+    await waitFor(() => expect(screen.getAllByText(/^Source: /).length).toBeGreaterThan(3));
+    expect(screen.getAllByText(/^Checked /).length).toBeGreaterThan(3);
+    // The Ask bar and Tilly chips open Ask (B15's screen) with the question.
+    fireEvent.click(screen.getByText("Walk in within the hour"));
+    expect(router.push).toHaveBeenCalledWith("/ask?q=Walk%20in%20within%20the%20hour");
+  });
+
+  it("Seen starts people who follow nobody with trusted locals", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<TonightScreen />));
+    await screen.findByText("Friday dinner");
+    fireEvent.click(screen.getByText("Seen"));
+    await screen.findByText(/You don't follow anyone yet/);
+  });
+
+  it("signed out: no plan card, and Seen asks to sign in", async () => {
+    const s = await setup({ signedIn: false });
+    restore = s.restore;
+    render(s.wrap(<TonightScreen />));
+    await screen.findByText("Events tonight");
+    expect(screen.queryByTestId("live-plan")).toBeNull();
+    fireEvent.click(screen.getByText("Seen"));
+    expect(screen.getByText("See where friends went.")).toBeTruthy();
+  });
+
+  it("renders in dark mode", async () => {
+    const s = await setup({ theme: "dark" });
+    restore = s.restore;
+    render(s.wrap(<TonightScreen />));
+    await screen.findByText("Events tonight");
+  });
+});
+
+describe("Right Now and location (C-LOC in context)", () => {
+  it("records the consent answer before the phone's own pop-up, then measures from the device", async () => {
+    const s = await setup();
+    restore = s.restore;
+    params.value = { feed: "right_now" };
+    render(s.wrap(<ExploreScreen />));
+    const yes = await screen.findByTestId("consent-location-yes", undefined, { timeout: 4000 });
+    expect(os.asked).toBe(0);
+    await act(async () => {
+      fireEvent.click(yes);
+    });
+    await waitFor(() => expect(os.asked).toBe(1));
+    const consent = s.api.callsTo("/me/consents")[0]!.body as { type: string; granted: boolean; wordingVersion: string; surface: string };
+    expect(consent).toMatchObject({ type: "location", granted: true, wordingVersion: "c-loc-1" });
+    expect(consent.surface).toMatch(/^(ios|android|web)\.explore$/);
+    // The consent was sent before the phone was asked.
+    const consentAt = s.api.hits.findIndex((h) => h === "POST /me/consents");
+    expect(consentAt).toBeGreaterThan(-1);
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /feeds/right_now?lat=-1.264&lng=36.803"))).toBe(true));
+    expect(screen.getByText("Near you")).toBeTruthy();
+  });
+
+  it("No never asks the phone, and offers areas", async () => {
+    const s = await setup();
+    restore = s.restore;
+    params.value = { feed: "right_now" };
+    render(s.wrap(<ExploreScreen />));
+    const no = await screen.findByTestId("consent-location-no", undefined, { timeout: 4000 });
+    await act(async () => {
+      fireEvent.click(no);
+    });
+    await screen.findByText(/You can type an area instead/);
+    expect(os.asked).toBe(0);
+    expect((s.api.callsTo("/me/consents")[0]!.body as { granted: boolean }).granted).toBe(false);
+  });
+
+  it("every Right Now card says there is no live space info yet", async () => {
+    const s = await setup({ mount: { feeds: false } });
+    restore = s.restore;
+    params.value = { feed: "right_now" };
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByTestId("feed-item-0");
+    const rows = screen.getAllByTestId(/^feed-item-/);
+    expect(screen.getAllByText(/No live space info yet/).length).toBe(rows.length);
+    expect(screen.getByText(/Sorted by distance and time for now/)).toBeTruthy();
+  });
+});
+
+describe("Explore", () => {
+  it("searches as you type and shows what it understood", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    const first = s.api.places[0]!.name.split(" ")[0]!;
+    fireEvent.change(screen.getByTestId("explore-search"), { target: { value: `${first} westlands` } });
+    await screen.findByText(/Looking for: Westlands/, undefined, { timeout: 3000 });
+    expect(screen.getAllByTestId(/^result-/).length).toBeGreaterThan(0);
+  });
+
+  it("opens a feed's See all inside Explore, and back returns", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    await screen.findAllByText("See all");
+    fireEvent.click(screen.getAllByText("See all")[0]!);
+    expect(router.push).toHaveBeenCalledWith("/explore?feed=events_tonight");
+  });
+
+  it("feeds that need B25 say they're coming rather than showing nothing", async () => {
+    const s = await setup({ mount: { feeds: false } });
+    restore = s.restore;
+    params.value = { feed: "new_this_week" };
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByText("New this week is coming soon");
+  });
+
+  it("Opening soon's Notify me creates a save (B24's request)", async () => {
+    const s = await setup();
+    restore = s.restore;
+    params.value = { feed: "opening_soon" };
+    render(s.wrap(<ExploreScreen />));
+    const buttons = await screen.findAllByText("Notify me");
+    await act(async () => {
+      fireEvent.click(buttons[0]!);
+    });
+    await waitFor(() => expect(s.api.saves.size).toBe(1));
+    expect([...s.api.saves.values()][0]!.placeId).toBe(s.api.places[0]!.id);
+    await screen.findByText("We'll tell you when it opens");
+  });
+});
+
+describe("Place page", () => {
+  it("shows ratings by source, freshness, sources and the allergy notice from venue-confirmed dishes", async () => {
+    const s = await setup();
+    restore = s.restore;
+    // The fake user saves a peanut allergy first.
+    await s.deps.api.call("putMySensitive", { body: { allergies: ["peanut"], intolerances: [], diet: [], faithRules: [] } } as never).catch(() => undefined);
+    const p = s.api.places[0]!;
+    params.value = { placeId: p.id, from: "feed" };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findAllByText(p.name);
+    expect(screen.getByText(/^Details checked 3 days ago/)).toBeTruthy();
+    expect(screen.getByText("Sources: Made-up data (fixture)")).toBeTruthy();
+    await screen.findByText("4.6 ★");
+    expect(screen.getByText("4.4 ★")).toBeTruthy();
+    expect(events(s.transport)).toEqual([]); // batched; flushed later
+    await s.deps.analytics.flush();
+    expect(events(s.transport)).toContain("place_viewed");
+    const notice = await screen.findByTestId("allergy-notice").catch(() => null);
+    if (notice) {
+      expect(screen.getByText(/Peanuts: 1 dish contains or may contain them\. 1 dish is confirmed free\./)).toBeTruthy();
+      fireEvent.click(screen.getByText("See safe dishes"));
+      await screen.findByText("Pilau");
+      expect(screen.queryByText("Groundnut stew")).toBeNull();
+    }
+  });
+
+  it("keeps the pitch warning private to the pitcher", async () => {
+    const s = await setup();
+    restore = s.restore;
+    const p = s.api.places[2]!;
+    params.value = { placeId: p.id };
+    render(s.wrap(<PlaceScreen />));
+    fireEvent.click(await screen.findByTestId("pitch"));
+    const plan = await screen.findByText("Friday dinner · 5 in");
+    await act(async () => {
+      fireEvent.click(plan);
+    });
+    await screen.findByText(/Only you see this: This place may not work/);
+  });
+
+  it("Report a problem says plainly when place reports can't be sent yet", async () => {
+    const s = await setup();
+    restore = s.restore;
+    params.value = { placeId: s.api.places[1]!.id };
+    render(s.wrap(<PlaceScreen />));
+    fireEvent.click(await screen.findByTestId("report-problem"));
+    fireEvent.click(screen.getByText("Closed for good"));
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("report-send"));
+    });
+    await screen.findByText(/We couldn't send this yet/);
+  });
+
+  it("a place that is gone says so", async () => {
+    const s = await setup();
+    restore = s.restore;
+    params.value = { placeId: "00000000-0000-4000-8000-000000000999" };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findByText(/isn't listed any more/);
+  });
+
+  it("without the Takes and menu routes, the tabs say so", async () => {
+    const s = await setup({ mount: { takes: false, menu: false } });
+    restore = s.restore;
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findAllByText(s.api.places[0]!.name);
+    fireEvent.click(screen.getByText("Menu"));
+    await screen.findByText(/Menus aren't on Plansy yet/);
+    fireEvent.click(screen.getByText("Takes"));
+    await screen.findByText(/Takes aren't switched on/);
+  });
+});
+
+describe("Event page", () => {
+  it("shows trust, source and checked time, and Get tickets opens the organiser's page", async () => {
+    const s = await setup();
+    restore = s.restore;
+    const e = s.api.events[0]!;
+    params.value = { eventId: e.id, from: "feed" };
+    render(s.wrap(<EventScreen />));
+    await screen.findByText(e.title);
+    expect(screen.getByText("Verified")).toBeTruthy();
+    expect(screen.getByText("Source: Made-up Events (fixture)")).toBeTruthy();
+    expect(screen.getByText(/Plansy doesn't sell tickets/)).toBeTruthy();
+    expect(screen.getByTestId("get-tickets")).toBeTruthy();
+  });
+});

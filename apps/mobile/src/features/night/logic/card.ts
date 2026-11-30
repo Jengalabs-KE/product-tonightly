@@ -1,0 +1,288 @@
+/**
+ * The night's plan card (docs/product/11 screen 33): where, when, who, booking code, directions and
+ * parking, built from the Plan bundle (B14), the booking (B14's port) and the place or event.
+ *
+ * The card is plain data so the phone can keep a copy and open it in flight mode (E12). It holds
+ * only what the person already sees on the Plan screens: no one's private needs, no phone numbers
+ * of members, no location history.
+ */
+import { addDays, dayOf, isoAt, minutesOf, DEFAULT_TZ } from "../../plan/logic/time";
+import { isDecided, occasionLabel } from "../../plan/logic/rules";
+import type { Booking } from "../../plan/data/booking";
+import type { Pitch, Plan, PlanStatus, Result } from "../../plan/logic/types";
+
+export const CARD_VERSION = 1;
+
+/** How long the night lasts when nothing says otherwise (window end or booking + this). */
+export const DEFAULT_LENGTH_MIN = 180;
+
+export type PersonState = "in" | "maybe" | "out" | "invited";
+
+export interface CardPerson {
+  id: string;
+  name: string;
+  state: PersonState;
+  organiser: boolean;
+  me: boolean;
+}
+
+export interface CardVenue {
+  name: string;
+  category: string | null;
+  placeId: string | null;
+  eventId: string | null;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+  /** The venue's own public numbers (from the place page), for "call" and "message". */
+  phone: string | null;
+  whatsapp: string | null;
+  /** Parking in words when we know it; null when we don't (the card then says to ask). */
+  parking: string | null;
+  /** Source credits we must show with place facts. */
+  credits: string[];
+}
+
+export interface CardBooking {
+  /** Booked and confirmed by the venue (or by the person, when they booked it themselves). */
+  confirmed: boolean;
+  state: Booking["state"];
+  code: string | null;
+  freeCancelUntil: string | null;
+  partySize: number;
+  /** "tilly" (WhatsApp by Plansy) or the person's own message or call. */
+  by: "tilly" | "self";
+  name: string;
+}
+
+export interface NightCard {
+  v: typeof CARD_VERSION;
+  planId: string;
+  title: string;
+  status: PlanStatus;
+  tz: string;
+  planDate: string | null;
+  /** Minutes after midnight of the plan date (can pass 1440). Null until there is a time. */
+  startMin: number | null;
+  endMin: number | null;
+  /** Where the start time came from, so the card can say "booked for" or "from". */
+  timeFrom: "booking" | "event" | "window" | null;
+  venue: CardVenue | null;
+  booking: CardBooking | null;
+  people: CardPerson[];
+  myId: string;
+  myState: PersonState;
+  organiserName: string | null;
+  /** When this copy was made (ms). Shown as "Saved 2h ago" when offline. */
+  savedAt: number;
+}
+
+export interface PlaceFacts {
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+  phone: string | null;
+  whatsapp: string | null;
+  category: string | null;
+  parking: string | null;
+  credits: string[];
+}
+
+export interface EventFacts {
+  title: string;
+  startsAt: string;
+  endsAt: string | null;
+  placeId: string | null;
+  venueText: string | null;
+  timeZone: string;
+}
+
+const nameOf = (m: { firstName: string | null; kind: string }) => m.firstName?.trim() || (m.kind === "guest" ? "Guest" : "Friend");
+
+/** The pitch that won, when the Plan is decided. */
+export function winningPitch(result: Result | null, pitches: readonly Pitch[]): Pitch | null {
+  if (!result || result.status !== "decided" || !result.winningPitchId) return null;
+  return pitches.find((p) => p.id === result.winningPitchId) ?? null;
+}
+
+/** A confirmed booking, or one waiting, is shown; history from an earlier decision is not (B14's rule). */
+function cardBooking(b: Booking | null | undefined): CardBooking | null {
+  if (!b) return null;
+  if (b.state === "withdrawn" || b.state === "cancelled_by_user" || b.state === "declined" || b.state === "no_reply") return null;
+  return {
+    confirmed: b.state === "confirmed",
+    state: b.state,
+    code: b.code,
+    freeCancelUntil: b.freeCancelUntil,
+    partySize: b.details.partySize,
+    by: b.route === "whatsapp" ? "tilly" : "self",
+    name: b.details.name,
+  };
+}
+
+export function buildCard(input: {
+  plan: Plan;
+  pitches: readonly Pitch[];
+  result: Result | null;
+  booking: Booking | null | undefined;
+  place: PlaceFacts | null;
+  event: EventFacts | null;
+  myId: string;
+  now: number;
+  tz?: string;
+}): NightCard {
+  const { plan, result, myId } = input;
+  const tz = input.event?.timeZone || input.tz || DEFAULT_TZ;
+  const win = winningPitch(result, input.pitches);
+  const decided = isDecided(plan.status);
+  const booking = decided ? cardBooking(input.booking) : null;
+  const day = plan.planDate ?? (input.event ? dayOf(new Date(input.event.startsAt), tz) : null);
+
+  let startMin: number | null = null;
+  let endMin: number | null = null;
+  let timeFrom: NightCard["timeFrom"] = null;
+  const window = plan.agreedWindow ?? plan.proposedWindow;
+  if (day && booking?.confirmed && input.booking) {
+    startMin = input.booking.details.time;
+    timeFrom = "booking";
+  } else if (day && input.event) {
+    startMin = minutesOf(input.event.startsAt, day, tz);
+    if (input.event.endsAt) endMin = minutesOf(input.event.endsAt, day, tz);
+    timeFrom = "event";
+  } else if (day && window) {
+    startMin = minutesOf(window.start, day, tz);
+    timeFrom = "window";
+  }
+  if (startMin !== null && endMin === null && day && window) {
+    const wEnd = minutesOf(window.end, day, tz);
+    endMin = wEnd > startMin ? wEnd : null;
+  }
+  if (startMin !== null && (endMin === null || endMin <= startMin)) endMin = startMin + DEFAULT_LENGTH_MIN;
+
+  const venue: CardVenue | null = win
+    ? {
+        name: win.target?.name ?? input.event?.title ?? "The place you picked",
+        category: input.place?.category ?? win.target?.category ?? null,
+        placeId: win.placeId ?? input.event?.placeId ?? null,
+        eventId: win.eventId,
+        address: input.place?.address ?? input.event?.venueText ?? null,
+        lat: input.place?.lat ?? null,
+        lng: input.place?.lng ?? null,
+        phone: input.place?.phone ?? null,
+        whatsapp: input.place?.whatsapp ?? null,
+        parking: input.place?.parking ?? null,
+        credits: input.place?.credits ?? [],
+      }
+    : null;
+
+  const people: CardPerson[] = plan.members.map((m) => ({
+    id: m.userId,
+    name: nameOf(m),
+    state: m.state,
+    organiser: m.role === "organiser",
+    me: m.userId === myId,
+  }));
+  const organiser = plan.members.find((m) => m.role === "organiser");
+
+  return {
+    v: CARD_VERSION,
+    planId: plan.id,
+    title: plan.title?.trim() || occasionLabel(plan.occasion),
+    status: plan.status,
+    tz,
+    planDate: day,
+    startMin,
+    endMin,
+    timeFrom,
+    venue,
+    booking,
+    people,
+    myId,
+    myState: plan.myState,
+    organiserName: organiser ? nameOf(organiser) : null,
+    savedAt: input.now,
+  };
+}
+
+/** The start and end as epoch milliseconds, or null without a time. */
+export function cardTimes(card: Pick<NightCard, "planDate" | "startMin" | "endMin" | "tz">): { start: number; end: number } | null {
+  if (!card.planDate || card.startMin === null) return null;
+  const start = Date.parse(isoAt(card.planDate, card.startMin, card.tz));
+  const end = Date.parse(isoAt(card.planDate, card.endMin ?? card.startMin + DEFAULT_LENGTH_MIN, card.tz));
+  return { start, end: end > start ? end : start + DEFAULT_LENGTH_MIN * 60000 };
+}
+
+/**
+ * Where the night is, seen from `now`:
+ * - `not_decided`: still voting; `called_off`: cancelled or expired.
+ * - `ahead`: a day or more away; `today`: later today; `soon`: within 2 hours of the start.
+ * - `on`: between the start and the end; `after`: from the end until 6am the next morning.
+ * - `morning`: the morning after (6am to midnight), when the Take prompt and Square up lead.
+ * - `past`: later than that.
+ */
+export type NightPhase = "not_decided" | "called_off" | "no_time" | "ahead" | "today" | "soon" | "on" | "after" | "morning" | "past";
+
+export const SOON_MS = 2 * 3600_000;
+
+export function phaseOf(card: NightCard, now: number): NightPhase {
+  if (card.status === "cancelled" || card.status === "expired") return "called_off";
+  if (!isDecided(card.status)) return "not_decided";
+  const t = cardTimes(card);
+  if (!t || !card.planDate) return "no_time";
+  const { morning, morningEnd } = morningAfter(t.end, card.tz);
+  if (now >= t.start && now < t.end) return "on";
+  if (now >= t.end) {
+    if (now < morning) return "after";
+    if (now < morningEnd) return "morning";
+    return "past";
+  }
+  if (t.start - now <= SOON_MS) return "soon";
+  if (dayOf(new Date(now), card.tz) === dayOf(new Date(t.start), card.tz)) return "today";
+  return "ahead";
+}
+
+/**
+ * 6am after the night ends, and midnight after that. A night that ends at 11pm Friday has its
+ * morning after on Saturday; one that ends at 2am Saturday also has it on Saturday.
+ */
+export function morningAfter(end: number, tz: string): { morning: number; morningEnd: number } {
+  const endDay = dayOf(new Date(end), tz);
+  const day = minutesOf(new Date(end).toISOString(), endDay, tz) < 6 * 60 ? endDay : addDays(endDay, 1);
+  return { morning: Date.parse(isoAt(day, 6 * 60, tz)), morningEnd: Date.parse(isoAt(addDays(day, 1), 0, tz)) };
+}
+
+export function peopleCount(card: Pick<NightCard, "people">): { in: number; maybe: number; out: number; invited: number } {
+  const n = { in: 0, maybe: 0, out: 0, invited: 0 };
+  for (const p of card.people) n[p.state] += 1;
+  return n;
+}
+
+/** "4 going · 1 maybe" for the card. Never more than names the group already sees. */
+export function whoLine(card: Pick<NightCard, "people">): string {
+  const n = peopleCount(card);
+  const parts = [`${n.in} going`];
+  if (n.maybe) parts.push(`${n.maybe} maybe`);
+  if (n.out) parts.push(`${n.out} can't make it`);
+  return parts.join(" · ");
+}
+
+/** Is a saved copy for an account and plan still useful? (Kept for a week after the night.) */
+export const KEEP_AFTER_MS = 7 * 24 * 3600_000;
+
+export function stillUseful(card: NightCard, now: number): boolean {
+  const t = cardTimes(card);
+  if (!t) return now - card.savedAt < KEEP_AFTER_MS;
+  return now - t.end < KEEP_AFTER_MS;
+}
+
+/** A card read back from storage, or null if it is not one this version can show. */
+export function readCard(raw: string | null): NightCard | null {
+  if (!raw) return null;
+  try {
+    const c = JSON.parse(raw) as Partial<NightCard>;
+    if (c.v !== CARD_VERSION || typeof c.planId !== "string" || typeof c.title !== "string" || !Array.isArray(c.people)) return null;
+    return c as NightCard;
+  } catch {
+    return null;
+  }
+}

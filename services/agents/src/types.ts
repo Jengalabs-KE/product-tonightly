@@ -62,6 +62,8 @@ export interface Place {
   area: string;
   category: Category;
   tags: string[]; // normalised vocabulary: "biryani", "rooftop", "karaoke"
+  /** "Rooftop bar", "Sushi": the place's own type, when the data has one. */
+  subcategory?: string;
   diet: Diet[]; // diets the venue clearly serves
   allergenNotes?: string[]; // "nut-heavy menu"
   alcoholFocus: boolean; // bars and clubs where drinks are the point
@@ -114,4 +116,6 @@ export interface UserContext {
   phoneVerified: boolean;
   /** Optional typed area when location consent is not given. */
   homeArea?: string;
+  /** False when live web search is not offered (signed-out visitors). Default: allowed. */
+  liveWebAllowed?: boolean;
 }

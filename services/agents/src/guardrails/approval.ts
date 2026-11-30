@@ -22,7 +22,7 @@ export type TapAction =
   | 'post_review'
   | 'message_venue'
   | 'join_waitlist'
-  /** "I've paid": the person paid in their own M-Pesa, outside Tonightly. Moves no money. */
+  /** "I've paid": the person paid in their own M-Pesa, outside Plansy. Moves no money. */
   | 'report_paid';
 
 /** What the person saw on the sheet before the tap. Every key must match at use time. */

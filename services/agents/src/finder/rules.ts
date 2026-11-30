@@ -1,0 +1,183 @@
+/**
+ * Reading an Ask with rules, no model.
+ *
+ * Two jobs:
+ * 1. **Data-only answers.** When the tier S breaker has tripped, or the model host is down, the
+ *    finder still answers from our data: these rules turn the words into a StructuredQuery
+ *    (plan/03 section 7: "Finder answers from data and cache").
+ * 2. **Hard-limit backstop.** Limits typed into an Ask ("vegan", "nut allergy", "under 1,500",
+ *    "no alcohol") are hard (G3). They must not depend on the model's parse alone, so the words are
+ *    read here too and merged in: the stricter one wins.
+ *
+ * The vocabulary is small and Nairobi-first; the API passes B25's city vocabulary (areas and tags
+ * from the database) when it has one.
+ */
+import { NAIROBI_AREAS } from '../fixtures/areas.js';
+import type { Category, Diet } from '../types.js';
+import { WEEKDAYS } from '../util/clock.js';
+import type { Intent, StructuredQuery, When } from './query.js';
+
+export interface TagWord {
+  tag: string;
+  words: string[];
+  category: Category;
+  intent?: Intent;
+}
+
+export interface RuleVocabulary {
+  areas: string[];
+  tags: TagWord[];
+}
+
+/** Built-in tags with English, Swahili and Sheng words. Slugs follow the Plansy tag list. */
+export const DEFAULT_TAGS: TagWord[] = [
+  { tag: 'nyama_choma', words: ['nyama choma', 'nyama', 'choma', 'roast meat'], category: 'food', intent: 'food' },
+  { tag: 'biryani', words: ['biryani', 'biriani'], category: 'food', intent: 'food' },
+  { tag: 'pizza', words: ['pizza'], category: 'food', intent: 'food' },
+  { tag: 'sushi', words: ['sushi'], category: 'food', intent: 'food' },
+  { tag: 'seafood', words: ['seafood', 'fish', 'samaki'], category: 'food', intent: 'food' },
+  { tag: 'ethiopian', words: ['ethiopian'], category: 'food', intent: 'food' },
+  { tag: 'indian', words: ['indian', 'curry'], category: 'food', intent: 'food' },
+  { tag: 'italian', words: ['italian', 'pasta'], category: 'food', intent: 'food' },
+  { tag: 'brunch', words: ['brunch'], category: 'food', intent: 'food' },
+  { tag: 'breakfast', words: ['breakfast', 'chai na mandazi'], category: 'food', intent: 'food' },
+  { tag: 'coffee', words: ['coffee', 'cafe', 'café', 'kahawa'], category: 'food', intent: 'venue' },
+  { tag: 'cheap_eats', words: ['cheap eats', 'cheap food', 'kibanda', 'budget food'], category: 'food', intent: 'food' },
+  { tag: 'fine_dining', words: ['fine dining', 'fancy dinner'], category: 'food', intent: 'food' },
+  { tag: 'rooftop', words: ['rooftop', 'roof top'], category: 'drinks', intent: 'venue' },
+  { tag: 'cocktails', words: ['cocktail', 'cocktails'], category: 'drinks', intent: 'venue' },
+  { tag: 'happy_hour', words: ['happy hour'], category: 'drinks', intent: 'deal' },
+  { tag: 'karaoke', words: ['karaoke'], category: 'nightlife', intent: 'venue' },
+  { tag: 'afrobeats', words: ['afrobeats', 'afrobeat'], category: 'nightlife', intent: 'event' },
+  { tag: 'amapiano', words: ['amapiano', 'piano'], category: 'nightlife', intent: 'event' },
+  { tag: 'jazz', words: ['jazz'], category: 'events', intent: 'event' },
+  { tag: 'live_music', words: ['live music', 'live band', 'gig'], category: 'events', intent: 'event' },
+  { tag: 'comedy', words: ['comedy', 'stand up', 'standup', 'vichekesho'], category: 'events', intent: 'event' },
+  { tag: 'open_mic', words: ['open mic', 'poetry'], category: 'events', intent: 'event' },
+  { tag: 'salsa', words: ['salsa'], category: 'events', intent: 'event' },
+  { tag: 'rugby', words: ['rugby'], category: 'events', intent: 'event' },
+  { tag: 'screening', words: ['screening', 'watch the game', 'match', 'mechi'], category: 'events', intent: 'event' },
+  { tag: 'party', words: ['party', 'sherehe', 'bash', 'turn up', 'kuparty'], category: 'nightlife', intent: 'event' },
+  { tag: 'networking', words: ['networking'], category: 'business', intent: 'business_event' },
+  { tag: 'tech', words: ['tech meetup', 'tech event', 'developers'], category: 'business', intent: 'business_event' },
+  { tag: 'conference', words: ['conference', 'summit'], category: 'business', intent: 'business_event' },
+  { tag: 'staycation', words: ['staycation'], category: 'getaways', intent: 'getaway' },
+  { tag: 'day_pass', words: ['day pass', 'pool day'], category: 'hospitality', intent: 'venue' },
+  { tag: 'work_friendly', words: ['work from', 'laptop', 'wifi'], category: 'food', intent: 'venue' },
+  { tag: 'kids', words: ['kids', 'children', 'watoto', 'family'], category: 'family', intent: 'venue' },
+];
+
+export const DEFAULT_VOCABULARY: RuleVocabulary = { areas: NAIROBI_AREAS.map((a) => a.name), tags: DEFAULT_TAGS };
+
+const DIET_WORDS: [Diet, RegExp][] = [
+  ['vegan', /\bvegan\b/i],
+  ['vegetarian', /\b(vegetarian|veggie|veg only|sili nyama|sikuli nyama)\b/i],
+  ['halal', /\bhalal\b/i],
+  ['gluten_free', /\b(gluten[ -]?free|coeliac|celiac)\b/i],
+  ['kosher', /\bkosher\b/i],
+];
+
+const ALLERGY_WORDS: [string, RegExp][] = [
+  ['nuts', /\b(nut|nuts|peanut|peanuts|njugu)\b[^.]{0,20}\b(allerg\w*|free|no)\b|\b(allerg\w*|no)\b[^.]{0,20}\b(nut|nuts|peanut|peanuts|njugu)\b/i],
+  ['shellfish', /\b(shellfish|prawns?|shrimp)\b[^.]{0,20}\ballerg\w*|\ballerg\w*[^.]{0,20}\b(shellfish|prawns?|shrimp)\b/i],
+  ['dairy', /\b(dairy|lactose|milk)\b[^.]{0,20}\b(allerg\w*|free|intoleran\w*)|\b(allerg\w*|no)\b[^.]{0,20}\b(dairy|lactose)\b/i],
+  ['eggs', /\beggs?\b[^.]{0,20}\ballerg\w*|\ballerg\w*[^.]{0,20}\beggs?\b/i],
+  ['gluten', /\bgluten\b[^.]{0,20}\ballerg\w*|\ballerg\w*[^.]{0,20}\bgluten\b/i],
+];
+
+const NO_ALCOHOL = /\b(no alcohol|alcohol[ -]free|non[ -]?alcoholic|sober|dry night|bila pombe|sitaki pombe|hakuna pombe|sinywi)\b/i;
+
+/** "under 1,500", "below 2k", "chini ya 2000", "budget 3000", "max KSh 1.5k", "less than 800 bob". */
+const BUDGET = /\b(?:under|below|less than|max(?:imum)?|budget(?: of)?|up to|within|chini ya|isizidi|si zaidi ya)\s*(?:ksh\.?|kes|sh\.?)?\s*(\d{1,3}(?:[,\s]\d{3})+|\d+(?:\.\d+)?)\s*(k|thao|thou|bob|\/=)?/i;
+
+export function budgetFromText(text: string): number | undefined {
+  const m = BUDGET.exec(text);
+  if (!m) return undefined;
+  let n = Number(m[1]!.replace(/[,\s]/g, ''));
+  if (m[2] && /^(k|thao|thou)$/i.test(m[2])) n *= 1000;
+  if (!Number.isFinite(n) || n <= 0) return undefined;
+  if (n < 50) return undefined; // "under 5" is not a budget in shillings
+  return Math.round(n);
+}
+
+export function dietsFromText(text: string): Diet[] {
+  return DIET_WORDS.filter(([, re]) => re.test(text)).map(([d]) => d);
+}
+
+export function allergiesFromText(text: string): string[] {
+  return ALLERGY_WORDS.filter(([, re]) => re.test(text)).map(([a]) => a);
+}
+
+export function noAlcoholFromText(text: string): boolean {
+  return NO_ALCOHOL.test(text);
+}
+
+function whenFromText(text: string): When | undefined {
+  const t = text.toLowerCase();
+  if (/\b(right now|now|sasa hivi|saa hii)\b/.test(t)) return { kind: 'now' };
+  if (/\b(tonight|leo usiku|usiku wa leo|tonite)\b/.test(t)) return { kind: 'tonight' };
+  if (/\b(tomorrow|kesho)\b/.test(t)) return { kind: 'tomorrow' };
+  if (/\b(this weekend|weekend|wikendi|wiikend)\b/.test(t)) return { kind: 'this_weekend' };
+  if (/\b(next week|wiki ijayo)\b/.test(t)) return { kind: 'next_week' };
+  if (/\b(today|leo)\b/.test(t)) return { kind: 'today' };
+  for (const wd of WEEKDAYS) if (new RegExp(`\\b${wd}\\b`).test(t)) return { kind: 'weekday', weekday: wd };
+  return undefined;
+}
+
+function partySizeFromText(text: string): number | undefined {
+  const m = /\b(?:for|group of|table for|we are|tuko)\s+(\d{1,3})\b/i.exec(text) ?? /\b(\d{1,3})\s+(?:people|pax|guests|of us|watu)\b/i.exec(text);
+  const n = m ? Number(m[1]) : NaN;
+  return Number.isInteger(n) && n > 0 && n <= 500 ? n : undefined;
+}
+
+function hasWord(text: string, w: string): boolean {
+  const esc = w.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^a-z])${esc}([^a-z]|$)`, 'i').test(text);
+}
+
+/**
+ * A StructuredQuery from the words alone. Never off-topic or a clarify: the caller has already
+ * passed the unsafe backstop, and a rules answer is a best effort shown with a plain note.
+ */
+export function ruleParse(text: string, vocab: RuleVocabulary = DEFAULT_VOCABULARY): StructuredQuery {
+  const lower = text.toLowerCase();
+  const tags = vocab.tags.filter((t) => t.words.some((w) => hasWord(lower, w)));
+  const area = vocab.areas.find((a) => hasWord(lower, a));
+  const categories = [...new Set(tags.map((t) => t.category))];
+  const intent: Intent | undefined = tags.find((t) => t.intent === 'event')?.intent ?? tags[0]?.intent ?? (/\b(event|events|what's on|whats on)\b/.test(lower) ? 'event' : undefined);
+  if (!categories.length) {
+    if (/\b(bar|drinks?|pub|beer|wine)\b/.test(lower)) categories.push('drinks');
+    else if (/\b(club|clubbing|night out|nightlife)\b/.test(lower)) categories.push('nightlife');
+    else if (/\b(eat|food|restaurant|dinner|lunch|chakula|kula)\b/.test(lower)) categories.push('food');
+  }
+  return {
+    topic: 'going_out',
+    intent: intent ?? (categories[0] === 'food' ? 'food' : categories.length ? 'venue' : undefined),
+    categories,
+    tags: tags.map((t) => t.tag).slice(0, 6),
+    area,
+    near: !/\b(only in|exactly in|right in)\b/.test(lower),
+    when: whenFromText(text),
+    budgetMaxKes: budgetFromText(text),
+    partySize: partySizeFromText(text),
+    diet: dietsFromText(text),
+    forGroup: /\b(group|we|us|friends|marafiki|crew|squad)\b/.test(lower),
+    language: /\b(leo|kesho|chakula|pombe|marafiki|tuko|wapi|nataka)\b/.test(lower) ? 'mixed' : 'en',
+  };
+}
+
+/** Hard limits read from the words, merged into a model parse: the stricter value always wins (G3). */
+export function withTypedLimits(q: StructuredQuery, text: string): StructuredQuery {
+  const ruleBudget = budgetFromText(text);
+  const budgets = [q.budgetMaxKes, ruleBudget].filter((b): b is number => b !== undefined);
+  return {
+    ...q,
+    diet: [...new Set([...q.diet, ...dietsFromText(text)])],
+    budgetMaxKes: budgets.length ? Math.min(...budgets) : undefined,
+  };
+}
+
+/** A query has enough to search on: a tag, a venue name, a category or an area. */
+export function searchable(q: StructuredQuery): boolean {
+  return q.tags.length > 0 || Boolean(q.venueName) || q.categories.length > 0 || Boolean(q.area);
+}

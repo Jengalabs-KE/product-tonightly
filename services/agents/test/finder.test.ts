@@ -4,7 +4,7 @@ import { CASES, EVAL_NOW } from '../eval/cases.js';
 import { AuditLog } from '../src/audit/log.js';
 import { PLACES } from '../src/fixtures/places.js';
 import { classifyKey } from '../src/finder/classify.js';
-import { BudgetBreaker, MVP_LIMITS } from '../src/finder/limits.js';
+import { BudgetBreaker, MVP_LIMITS, UserQuota } from '../src/finder/limits.js';
 import { resolveWindow } from '../src/finder/query.js';
 import { Finder, placeOpenIn } from '../src/finder/router.js';
 import { FixtureProvider } from '../src/model/fixture-provider.js';
@@ -148,21 +148,23 @@ describe('finder routing and guardrails', () => {
 
   it('counts requests per user per day and resets at local midnight', async () => {
     const { finder, clock } = setup();
-    finder.quota.setUsed('u1', 'requests', MVP_LIMITS.requestsPerDay);
+    (finder.quota as UserQuota).setUsed('u1', 'requests', MVP_LIMITS.requestsPerDay);
     expect((await finder.ask(user(), 'rooftop bar in Westlands')).kind).toBe('rate_limited');
     clock.set('2026-12-03T21:30:00Z'); // 00:30 Friday in Nairobi
     expect((await finder.ask(user(), 'rooftop bar in Westlands')).kind).toBe('options');
   });
 
-  it('budget breaker warns at 70% and trips at 100%', () => {
+  it('budget breaker warns at 70% and trips at 100%', async () => {
     const clock = new ManualClock(EVAL_NOW);
     const seen: string[] = [];
-    const b = new BudgetBreaker(clock, NAIROBI, { 2: 1, 3: 1 }, (a) => seen.push(a.kind));
-    b.record(2, 0.75);
+    const b = new BudgetBreaker(clock, NAIROBI, { search: 1 }, (a) => seen.push(a.kind));
+    await b.record([{ service: 'search', usd: 0.75 }]);
     expect(seen).toEqual(['warning_70']);
-    expect(b.allows(2, 0.3)).toBe(false);
-    b.record(2, 0.3);
+    expect(await b.state('search')).toBe('warn_70');
+    expect(await b.reserve([{ service: 'search', usd: 0.3 }])).toBe(false);
+    await b.record([{ service: 'search', usd: 0.3 }]);
     expect(seen).toEqual(['warning_70', 'tripped_100']);
+    expect(await b.state('search')).toBe('tripped');
   });
 
   it('offers the wa.me link, not a bot message, for a venue that has not opted in', async () => {

@@ -9,7 +9,7 @@ import { PLACES } from '../src/fixtures/places.js';
 import { PAGES, SOCIAL } from '../src/fixtures/web.js';
 import type { FinderAnswer } from '../src/finder/answer.js';
 import { classifyKey } from '../src/finder/classify.js';
-import { MVP_LIMITS, V1_LIMITS } from '../src/finder/limits.js';
+import { BudgetBreaker, MVP_LIMITS, UserQuota, V1_LIMITS } from '../src/finder/limits.js';
 import { Finder } from '../src/finder/router.js';
 import { checkEvent, checkPlace } from '../src/guardrails/hard-limits.js';
 import { FixtureProvider, type RecordingSet } from '../src/model/fixture-provider.js';
@@ -75,10 +75,12 @@ export async function runCase(c: EvalCase, recordings: RecordingSet = buildRecor
     await finder.ask(makeUser(first, '_first'), first.text);
   }
   const user = makeUser(c);
-  if (c.setup?.requestsUsed) finder.quota.setUsed(user.userId, 'requests', c.setup.requestsUsed);
-  if (c.setup?.level2Used) finder.quota.setUsed(user.userId, 'level2', c.setup.level2Used);
-  if (c.setup?.level3Used) finder.quota.setUsed(user.userId, 'level3', c.setup.level3Used);
-  if (c.setup?.level2SpentUsd) finder.breaker.setSpent(2, c.setup.level2SpentUsd);
+  const quota = finder.quota as UserQuota;
+  const breaker = finder.breaker as BudgetBreaker;
+  if (c.setup?.requestsUsed) quota.setUsed(user.userId, 'requests', c.setup.requestsUsed);
+  if (c.setup?.level2Used) quota.setUsed(user.userId, 'level2', c.setup.level2Used);
+  if (c.setup?.level3Used) quota.setUsed(user.userId, 'level3', c.setup.level3Used);
+  if (c.setup?.searchSpentUsd) breaker.setSpent('search', c.setup.searchSpentUsd);
 
   const callsBefore = model.calls.length;
   const sentBefore = tools.whatsapp.sent.length;

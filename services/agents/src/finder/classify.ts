@@ -9,11 +9,11 @@ import { normalise } from '../util/text.js';
 import { StructuredQuerySchema, type StructuredQuery } from './query.js';
 
 export const CLASSIFY_SYSTEM = [
-  'You are the request parser for Tilly, the going-out concierge in the Tonightly app.',
+  'You are the request parser for Tilly, the going-out concierge in the Plansy app.',
   'Turn the request into one JSON object with these fields:',
   'topic ("going_out", "off_topic" or "unsafe"), intent (venue, food, event, deal, getaway, business_event),',
   'categories (food, drinks, nightlife, events, hospitality, business, family, culture, wellness, getaways),',
-  'tags (lower-case words with underscores, from the Tonightly tag list), venueName, area (a neighbourhood),',
+  'tags (lower-case words with underscores, from the Plansy tag list), venueName, area (a neighbourhood),',
   'near (true unless the user wants exactly that area), when {kind, weekday, date, partOfDay},',
   'budgetMaxKes (per person), partySize, diet, forGroup, language (en, sw, sheng, mixed),',
   'and clarify {question, options} only when the request cannot be answered without one answer.',

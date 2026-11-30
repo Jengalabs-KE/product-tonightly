@@ -33,6 +33,9 @@ vi.mock("expo-contacts", () => ({ requestPermissionsAsync: vi.fn(async () => ({ 
 vi.mock("expo-location", () => ({ getForegroundPermissionsAsync: vi.fn(async () => ({ granted: false })), getCurrentPositionAsync: vi.fn(), Accuracy: { Balanced: 3 } }));
 vi.mock("expo-notifications", () => ({ requestPermissionsAsync: vi.fn(async () => ({ granted: true })), getExpoPushTokenAsync: vi.fn(async () => { throw new Error("no project id"); }) }));
 
+// Whole flows with three members (and the 1.6 s deciding moment) run past 5 s when the suite runs in parallel.
+vi.setConfig({ testTimeout: 20_000 });
+
 const id = (t: string) => screen.getByTestId(t);
 const find = (t: string) => screen.findByTestId(t);
 

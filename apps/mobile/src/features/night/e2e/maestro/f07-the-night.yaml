@@ -1,0 +1,93 @@
+# The night (B16), after F-4 (same run, three members): book it (B14's stand-in, test mode), open the
+# plan card from the "leave now" link, check maps, rides, calendar and sharing, the home-safe check,
+# Square up as the person who paid, then the plan card in flight mode.
+#
+# Flight mode: `setAirplaneMode` works on the Android emulator only. On the iOS simulator, turn the
+# Mac's network off by hand at the marked step (the simulator has no flight mode of its own).
+appId: ke.tonightly.app.dev
+name: "The night and Square up (B16)"
+tags:
+  - night
+---
+- runFlow: ../../../plan/e2e/maestro/f04-group-plan.yaml
+- tapOn:
+    id: "book-tilly"
+- tapOn:
+    id: "send-request"
+- tapOn: "Confirmed"
+- assertVisible: "You're booked."
+
+# The plan card: where, when, who, the booking code (B24's "leave now" link opens it).
+- openLink: "tonightly://plan/${output.planId}/directions"
+- assertVisible:
+    id: "night-card"
+- assertVisible: "PLS-.*"
+- assertVisible: "Table for 3"
+- assertVisible: "Parking: .*"
+- assertVisible: "Who's coming.*"
+- assertVisible: "Reminders"
+- tapOn:
+    id: "act-directions"
+- assertVisible:
+    id: "maps-google"
+- back
+- tapOn:
+    id: "act-ride"
+- assertVisible: "Uber to .*"
+- back
+- tapOn:
+    id: "open-share"
+- assertVisible: "Amani is at .*"
+- back
+
+# Home safe: a trusted contact on this phone only, and the check turned on.
+- tapOn:
+    id: "go-home-safe"
+- tapOn:
+    id: "contact-name"
+- inputText: "Mum"
+- tapOn:
+    id: "contact-phone"
+- inputText: "0700000123"
+- tapOn:
+    id: "contact-save"
+- assertVisible: "Mum · +254 700 000 123"
+- tapOn: "Ask if I got home"
+- assertVisible: "First check at .*"
+- back
+
+# Square up as the person who paid: amounts, number and what happens next before sharing.
+- tapOn:
+    id: "go-square-up"
+- tapOn:
+    id: "bill-total"
+- inputText: "11680"
+- tapOn: "10%"
+- assertVisible: "Total KSh 12,848.*"
+- tapOn:
+    id: "pay-number"
+- inputText: "0700000456"
+- tapOn: "Show this number to the people in the split"
+- tapOn:
+    id: "review-split"
+- assertVisible: "Before you share"
+- assertVisible: ".*Plansy never touches the money.*"
+- tapOn:
+    id: "share-split"
+- assertVisible: "You're still owed"
+- assertVisible: "KSh 8,565"
+- tapOn: "Wanjiru"
+- tapOn:
+    id: "confirm-received"
+- assertVisible: "KSh 4,282"
+- back
+
+# Flight mode: the plan card opens from the copy on this phone.
+- setAirplaneMode: enabled
+- killApp
+- launchApp
+- openLink: "tonightly://plan/${output.planId}/directions"
+- assertVisible:
+    id: "saved-copy"
+- assertVisible: "PLS-.*"
+- setAirplaneMode: disabled

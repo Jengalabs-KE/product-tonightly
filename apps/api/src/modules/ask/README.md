@@ -11,7 +11,7 @@ per-person caps and company budget breakers (plan/03 section 7).
 | `POST /ask` | anyone | The answer as a stream of newline-delimited JSON events: `run` → `heard` (voice) → `understood` → `searching` (ours) → `options` (1) → `searching` (web) → `options` (2) → `answer`, or `error`. Body `AskBody` in `contract.ts`. |
 | `GET /ask/quota` | anyone | `{ asksLeft, asksPerDay, liveLeft, livePerDay }` |
 | `POST /ask/:runId/feedback` | members | "Wrong or missing? Tell us." Missing becomes a demand signal (parsed intent only); wrong goes to the verification queue. 10 an hour. |
-| `POST /ask/voice-uploads` | members | A one-time upload link for a voice note (60 s, 640 KB at most; 30 a day), bucket `voice-notes`. Every link is written in `ask_voice_uploads`; `sweepVoiceNotes` deletes notes that never reached Tilly after a day. |
+| `POST /ask/voice-uploads` | members | A one-time upload link for a voice note (M4A or PCM WAV, 60 s and 2 MB at most; 30 a day), bucket `voice-notes`. Every link is written in `ask_voice_uploads`; `sweepVoiceNotes` deletes every path again once its link has expired (3 hours). |
 | `POST /ask/take-drafts` | members | The Take helper: notes or a voice note to a draft Take. Never posts (posting is B30's). 10 a day. |
 | `POST /plans/:planId/tilly-picks` | Plan members | Up to 3 picks that fit the whole group, as pitches by Tilly, through the engine's pitch rules (pool of 12, at most 3 of Tilly's active). Once, then 2 "More ideas", which first retire Tilly's picks nobody said In to. A Plan in `gathering` moves to `voting`, as with any pitch. |
 
@@ -35,8 +35,11 @@ no model call.
   in one statement (`private.b28_usage_take`). The $0.50 month is hard: every paid step books its
   estimate first (`private.b28_month_reserve`, one person at a time) and swaps it for the real cost
   after (`b28_month_settle`), even when the step fails.
-- **Voice:** a note is at most 640 KB; the worst case a host could bill for that file (8 kbps, about
-  11 minutes) is booked before the host is called.
+- **Voice:** the note's real length is read from the file (the M4A sample table, or the WAV header)
+  before any host is paid; other formats, and anything over 61 s, are refused. That length is booked.
+- **Takedowns:** every answer is checked again just before it is sent (cached answers too): places
+  must still be live and open, events live, and live finds must not come from a source in
+  `sources` (off or paused), `source_optouts` or `discovery_optouts`.
 - **Company:** `budget_days`, one row per service per Nairobi day: `tier_s`, `tier_l`, `stt`, `search`,
   `pages`, `social`. Before any paid step the estimate is booked for every service it uses, all or none
   (`private.b28_budget_reserve`, into `reserved_micro_usd`); afterwards it is swapped for the real cost
@@ -78,6 +81,6 @@ On the module's own database `tonightly_b28` (never the shared one):
 cd apps/api && npx vitest run --config src/modules/ask/vitest.config.ts
 ```
 
-21 tests: stream order and run logging, the web step and its breaker spend, follow-up chips, caps
+31 tests: stream order and run logging, the web step and its breaker spend, follow-up chips, caps
 (daily, live, monthly, two at once), the breaker demo (tier S tripped, search tripped, 70% then cap, no
 model key), visitors, voice, feedback, Take drafts, Tilly picks.

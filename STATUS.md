@@ -1,5 +1,159 @@
 # Status
 
+## 30 Nov 2026: B28 Tilly go-live (built on fixtures, live steps wait on keys; on `oracle/tonightly-tilly-live`)
+
+### Done
+
+- **The Ask bar answers from our data and, when a key exists, the live web, within budget.** Everything
+  sits behind settings and defaults to fixtures or off. With no keys Tilly reads each Ask with rules
+  and answers from our own places and events. Nothing was bought, signed up for or called live.
+- **Tiers, not models** (decision #33). Tier S, tier L, STT and EMB are set up in `services/agents/src/live/config.ts`.
+  - Chat runs on any `/chat/completions` host, STT on any `/audio/transcriptions` host. EMB uses B25's embedder.
+  - Planning prices are the open-model ones. After 30 tier L turns a person stays on tier S.
+- **Live adapters:**
+  - Brave web search.
+  - **Our own polite page reader.** Same rules as the discovery fetcher: robots.txt (merged groups, encoded paths), stop at any 401/403/429 or challenge page, never retry another way, honest `PlansyReader/` user agent, a gap between requests to one host, opt-outs and takedowns, public addresses only (checked at connect time, every IPv6 spelling, ports 80/443).
+  - Speech to text.
+  - A hard spend meter for live runs.
+- **Caps and breakers** (plan/03 section 7). These are money rules:
+  - Per person, in `usage_counters` (migration `b28_01`): 20 Asks, 5 live web Asks (decision #18), 20 voice notes a day, and **a hard $0.50 a month**. Every paid step books its worst case first (one person at a time) and settles the real cost after, even when it fails.
+  - Per company, per service per Nairobi day, in `budget_days` (tier_s, tier_l, stt, search, pages, social). Reservations are kept apart from settled spend. The 70% alert and the trip are each sent once. The trip comes when real spend leaves no room for the next step. Caps come from `app_config` (`budget.company_day_usd` for `budget.stage`, or `tilly.service_day_usd`). Ops switch: `private.b28_budget_force`.
+- **Breaker demo:** trip it and you get data-only answers.
+  - `pnpm --filter @tonightly/agents demo:breaker`
+  - API tests "the breaker demo": tier S tripped means no model call, the Ask is read by rules, our data answers with a plain note. Search tripped means no web.
+- **Streaming `POST /ask`** (`apps/api/src/modules/ask/`) in the order B15 reads: run → heard → understood → searching → options → answer.
+  - B04's answer, with `runId`, plus `category`, `subtitle`, `venueName`, `searched`, `leftOut` and `followUps`.
+  - Follow-up chips are applied in code.
+  - Other routes: quota, feedback (missing goes to demand signals, wrong goes to the queue), voice upload links, the Take helper, and Tilly's picks.
+- **Who gets what:** members get the above. Web guests get 20 Asks from data. Visitors get 10 a day per device from data, no voice.
+- **Hard limits typed into an Ask** (diet, allergies, no alcohol, budget, age) are in the parse and in a rules backstop. A follow-up chip keeps them. Under-18s never get a drinks-led place with no stated age.
+- **Takedowns win over caches.** Every answer is checked again before it is sent. Cached pages re-check opt-outs. Place answers are cached for 12 hours.
+- **Voice:** the real length is read from the file (M4A sample table, or WAV) before a host is paid. Notes over 61 s, and other formats, are refused. The note is deleted at once, and the sweep catches leftovers within 3 to 4 hours.
+- **Suggest agent** (Tilly's picks):
+  - Candidates come from B25's search with the Plan's members' limits. The Huddle engine checks and scores them, and they go into the Plan through `addPitch` (pool 12, at most 3 of Tilly's).
+  - Reasons are templates. No model is called.
+  - The limit is 1 picks run and 2 "More ideas" runs. "More ideas" retires Tilly's unliked picks. A place closed for now is never picked.
+- **Take helper:** speech to text, then the draft. G11 checks: no new opinion words, no dropped "not", stars must agree with the quote. It never posts.
+- **Submission reader for B31** (`TillySubmissionReader`): text and links, redacted and tool-less. Posters wait for the vision tier.
+- **Evaluation at the plan/03 sizes** (`services/agents/eval/suites/`): 1,060 cases in 9 suites plus a cost check, all passing on fixtures.
+  - Finder routing and grounding 200 (83 not plain English), hard limits 150 (independent oracle, 30 typed-limit cases), extraction 150, venue replies 300, injection 60, privacy 40, Take helper 60, WhatsApp scope 100.
+  - The booking simulation (40) is B29's and is reported as "not run".
+  - The weekly live run is `eval/live.run.ts`, with a $5 cap.
+
+### Checks
+
+- `services/agents`: 250 tests pass (the 3 suite tests run all 1,060 cases). Typecheck, lint and build are clean.
+- `apps/api`:
+  - Ask module: 31 tests on its own database `tonightly_b28`.
+  - The whole API suite: 148 tests, 14 files, pass on `tonightly_b28` with migration b28_01.
+  - `tsc` and eslint are clean.
+- Live path smoke test against a local fake host on port 5185 (stopped after): the run stopped at $0.041 of a $0.05 cap and wrote its report. The report was deleted.
+- The shared Supabase stack was not reset. `tonightly_b28` was dropped at the end.
+
+### Reviews
+
+Three rounds, each with three fresh Opus reviewers (money rules, API module, adapters and evals).
+
+- **Round 1:** 4 blockers, about 18 majors. All fixed, with tests.
+  - Soft monthly cap.
+  - Voice cost.
+  - SSRF through IPv6 spellings.
+  - Typed limits.
+  - Breaker trips and alerts.
+  - Pitch rules.
+  - Opt-out spelling.
+  - and others.
+- **Round 2:** 4 blockers, about 8 majors. All fixed, with tests.
+  - Billed-but-unusable model answers counted at $0.
+  - Takedown lists.
+  - Trailing-dot hosts.
+  - More typed-limit phrasings.
+  - Worst-case estimates.
+  - Picks evicting pitches.
+  - Phone feedback body.
+- **Round 3** (the cap): 4 blockers, 6 majors. **All fixed after the round, with tests, but not reviewed again.**
+  - Voice length.
+  - URL takedowns.
+  - Cached answers after a takedown.
+  - Under-18s and drinks venues.
+  - Search failure.
+  - wa.me links.
+  - Robots encoding.
+  - Opinion flips.
+  - Rule phrasings.
+- **Not fixed (minors from round 3):**
+  - A Take-draft model timeout is booked at $0 (at most about $0.0005).
+  - Estimates assume 4 characters a token (emoji can overrun by fractions of a cent).
+  - A reserve that trips does not stamp the 70% alert first.
+  - Releasing a forced trip uses the stored cap.
+  - If the breaker settle throws, the month settle is skipped (over-count, safe).
+  - More bot-check vendors (Incapsula, AWS WAF 202, Sucuri).
+  - `::ffff:0:a.b.c.d`.
+  - Login walls on another host.
+  - A few budget phrasings ("budget ya 2000").
+  - A visitor's device count is kept when the IP backstop refuses.
+  - `ask_voice_uploads` rows go with a deleted account (see B37).
+  - Pausing `tilly_finder` does not stop write-backs.
+  - Raw IPs in the in-memory audit.
+- **A deeper review is owed.** Caps and breakers are money rules, and round 3's fixes had no fresh round. If the founder approves, run one more Opus review of the money rules, takedowns and the voice path before any key is used.
+
+### Waiting on keys (exact steps)
+
+1. **Model host key (founder, by 14 Dec).** On staging set:
+   - `TILLY_MODEL_PROVIDER=http`, `TILLY_MODEL_BASE_URL=<host>/v1`, `TILLY_MODEL_API_KEY=<key>`
+   - `TILLY_MODEL_SMALL=<tier S>`, `TILLY_MODEL_LARGE=<tier L>`
+   - `TILLY_MODEL_PRICES='{"small":{"inputPerM":..,"outputPerM":..},"large":{...}}'`
+   - For voice: `TILLY_STT_PROVIDER=compat`, `TILLY_STT_BASE_URL`, `TILLY_STT_API_KEY`, `TILLY_STT_MODEL`, `TILLY_STT_PRICE_PER_MIN`, `TILLY_STT_MIN_SECONDS`.
+   - Keep a hard limit on the key at the host.
+2. **Weekly live run under $5:**
+   - `TILLY_LIVE_EVAL=1 TILLY_EVAL_MAX_USD=5 <the TILLY_MODEL_* settings above> pnpm --filter @tonightly/agents eval:live`
+   - It writes `services/agents/eval/reports/<date>-live.md` and fails unless every suite passes, the cap was never hit, and no suite was left out.
+   - Re-record the B04 parses if a case fails (services/agents README, "Refreshing fixtures").
+3. **Tier bake-off:** run B47's harness (`cloud/tonightly-models`, once merged) per candidate with `TILLY_EVAL_MAX_USD=0.50`, then this live run on the winner.
+4. **Brave key (founder, 3 Jan):** `TILLY_SEARCH_PROVIDER=brave TILLY_BRAVE_API_KEY=<key> TILLY_SEARCH_PRICE_PER_CALL=0.005 TILLY_READER=own`. Level 2 runs only with both set.
+5. **Staging timings** (level 1 under 3 s, level 2 under 15 s):
+   - Time one Ask: `curl -sS -o /dev/null -w '%{time_total}\n' -X POST https://<staging-api>/ask -H 'content-type: application/json' -H 'authorization: Bearer <test member token>' -d '{"mode":"text","conversationId":"t","text":"rooftop bar in Westlands"}'`
+   - Then the 95th percentile from the runs:
+     ```sql
+     select level_used,
+            percentile_cont(0.95) within group (order by latency_ms)
+       from agent_runs
+      where agent = 'finder' and started_at > now() - interval '1 day'
+      group by 1;
+     ```
+
+### Requests (one line each)
+
+- **B09, `src/app.ts`:** add `mountAsk(app, deps)` from `./modules/ask` after `mountRoutes`.
+- **B09, `apps/api/package.json`:** add `"@tonightly/agents": "workspace:*"` and `"@tonightly/ranking": "workspace:*"`; then `modules/ask/agents.ts` becomes one line. The bundle keeps `zod` external, and agents use zod 3.24 while the API uses zod 4: bundle the agents' zod, or move agents to zod 4.
+- **B09, `server.ts` and `worker.ts`:** `setSubmissionReader(new TillySubmissionReader(deps))`.
+- **B09, worker schedule:** run `sweepVoiceNotes(deps)` hourly.
+- **B09:** add the `TILLY_*` and `EMBEDDINGS_*` lines to `.env.example` (`apps/api/src/modules/ask/README.md`).
+- **B09:** export `resolveAuth` (or let `mountRoutes` take a table) so `ask/binder.ts` can go; add `src/modules/*/test/**` to the API's vitest include.
+- **B09, `packages/contracts`:** move `ask/contract.ts` in as `ask.ts` and spread `askRoutes` into `routes`.
+- **B15:** switch to live Tilly.
+  - Record voice as M4A on every platform, web included. WebM and Ogg are refused because their length cannot be read before paying. Notes may be up to 2 MB, and `seconds` may be a decimal.
+  - Visitors get 10 Asks a day and no live web.
+  - Voice refusals arrive as `error` events.
+  - The rate-limit wording changed (B15's suggestion).
+- **B29:** the venue-reply rules read "No problem, see you at 8" as a no (safe direction, 3 of 300 replies). The 40-venue booking simulation is yours.
+- **B21:** show `budget_days` (state, reserved, alerts) and the `b28_budget_force` switch in the console; until then breaker alerts are log warnings ("tilly budget breaker").
+- **B24 or ops:** an alert channel for those warnings.
+- **B37:** on account deletion, delete the person's `voice-notes/<user id>/` folder: the `ask_voice_uploads` rows go with the account.
+- **B47 (merge):**
+  - Both branches change `ModelError`: B28 adds `response`, and both add `budget`.
+  - Re-enable `openai-compat` in `live/config.ts`.
+  - `DEFAULT_PRICES` are now the open-model prices.
+- **B22's request 8** (read `whatsapp_agent_events` stream `member`) belongs to the plan manager on the night. Not built here.
+- **B31's request 10** (party Plans out of export views): Tilly runs only for `kind = 'plan'`, so no party Plan id reaches `agent_runs`.
+
+### Founder questions
+
+1. Company caps are per service: in the build that is $5 × 6 services, up to $30 a day in all. Is that what you mean, or $5 in total?
+2. Signed-out visitors get 10 Asks a day from our data, with no live web and no voice. OK?
+3. "More ideas" retires Tilly's own picks that nobody said In to, so the engine's limit of 3 Tilly picks holds. OK?
+4. Approve the deeper money-rules review owed above?
+
 ## 30 Nov 2026: B20 venue page (done; proposed routes wait for B09; on `oracle/tonightly-venue`)
 
 ### Done

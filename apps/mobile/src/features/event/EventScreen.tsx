@@ -188,7 +188,8 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
         </View>
       </ScrollView>
       <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line }}>
-        {open.length && !ended ? (
+        {/* Nothing to plan around an event that is off, moved or over. */}
+        {ended || ["cancelled", "postponed", "moved"].includes(event.status) ? null : open.length ? (
           <Button variant="ghost" icon="pitch" onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button>
         ) : (
           <Button variant="ghost" icon="users-three" onPress={() => router.push(`/plans?eventId=${event.id}` as never)} testID="plan-this">Plan this</Button>
@@ -199,7 +200,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
           </Button>
         </View>
       </View>
-      <PitchSheet open={sheet === "pitch"} onClose={() => setSheet(null)} plans={open} target={target} name={event.title} source={from === "feed" ? "feed" : "search"} />
+      <PitchSheet open={sheet === "pitch"} onClose={() => setSheet(null)} plans={open} target={target} name={event.title} source={from === "search" ? "search" : from === "link" ? "link_paste" : "feed"} />
       <ReportSheet open={sheet === "report"} onClose={() => setSheet(null)} target={{ kind: "event", id: event.id }} name={event.title} />
     </View>
   );

@@ -30,6 +30,11 @@ describe("menu safety", () => {
     expect(dishSafety(menu[0]!, ["Peanut allergy"])).toBe("contains");
     expect(dishSafety(menu[1]!, ["nuts"])).toBe("safe");
   });
+  it("a dish listing a word we can't read is never safe", () => {
+    expect(dishSafety(dish("Prawn curry", { allergens: ["crustacean"] }), ["shellfish"])).toBe("contains");
+    expect(dishSafety(dish("Mystery", { allergens: ["lupin"] }), ["peanut"])).toBe("unknown");
+    expect(dishSafety(dish("Cake", { mayContain: ["almonds"] }), ["tree nut"])).toBe("may_contain");
+  });
   it("counts a listed may-contain even when the venue hasn't confirmed the rest", () => {
     expect(dishSafety(dish("Stew", { allergensConfirmed: false, mayContain: ["sesame"] }), ["sesame"])).toBe("may_contain");
   });

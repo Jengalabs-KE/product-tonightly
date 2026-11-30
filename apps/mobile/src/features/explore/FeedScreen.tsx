@@ -19,15 +19,19 @@ import { useLowData } from "./hub/lowData";
 import { openItem, trackFeed } from "./hub/nav";
 import type { FeedName } from "./hub/routes";
 import { useSaves } from "./hub/saves";
-import { useAsync, useHubSource } from "./hub/useHub";
+import { useAsync, useHubSource, useWho } from "./hub/useHub";
 
-export const FEED_META: Record<FeedName, { title: string; sub?: string; icon: IconName; usesLocation?: boolean }> = {
+/**
+ * `usesLocation`: measured from the device or area. `asksLocation`: the screens where C-LOC is asked in
+ * context (docs/legal/07: Near me and Right Now); other feeds use an answer already given.
+ */
+export const FEED_META: Record<FeedName, { title: string; sub?: string; icon: IconName; usesLocation?: boolean; asksLocation?: boolean }> = {
   for_you: { title: "For you", icon: "sparkle", usesLocation: true },
   friends: { title: "Seen by friends", sub: "Takes and visits from people you follow", icon: "eyes" },
-  nearby: { title: "Near you", icon: "map-pin", usesLocation: true },
+  nearby: { title: "Near you", icon: "map-pin", usesLocation: true, asksLocation: true },
   trending: { title: "Trending this week", icon: "star" },
   collections: { title: "Collections", icon: "bookmark-simple" },
-  right_now: { title: "Right now", sub: "Open for the next 90 minutes, within 30 minutes of you", icon: "timer", usesLocation: true },
+  right_now: { title: "Right now", sub: "Open for the next 90 minutes, a short trip away", icon: "timer", usesLocation: true, asksLocation: true },
   events_tonight: { title: "Events tonight", icon: "ticket", usesLocation: true },
   new_this_week: { title: "New this week", sub: "Places and events we found in the last 7 days", icon: "sparkle" },
   opening_soon: { title: "Opening soon", sub: "Dated openings checked by our team. Dates can change.", icon: "clock" },
@@ -47,7 +51,8 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
   const insets = useSafeAreaInsets();
   const c = useTheme().colors;
   const ready = !meta.usesLocation || loc.state.kind !== "loading";
-  const key = ready ? `${feed}:${occasion ?? ""}:${collectionId ?? ""}:${loc.where.lat},${loc.where.lng}` : null;
+  const who = useWho();
+  const key = ready ? `${who}:${feed}:${occasion ?? ""}:${collectionId ?? ""}:${loc.where.lat},${loc.where.lng}` : null;
   const first = useAsync(key, () => loadFeed(src, feed, loc.where, { page: 0, occasion, collectionId }));
   // Later pages for this key only; a new key (another area) starts again from page 0.
   const [later, setLater] = useState<{ key: string | null; pages: FeedPage[]; error: unknown; busy: boolean }>({ key: null, pages: [], error: null, busy: false });
@@ -123,7 +128,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
         <Text variant="body" color="text-2">Places near you. Opening hours and space aren't checked yet: call ahead.</Text>
       ) : meta.sub ? <Text variant="body" color="text-2">{meta.sub}</Text> : null}
       {meta.usesLocation ? <WhereChip /> : null}
-      {meta.usesLocation && loc.shouldAsk ? <LocationAsk /> : null}
+      {meta.asksLocation && loc.shouldAsk ? <LocationAsk /> : null}
       {meta.usesLocation ? <PickAreaHint /> : null}
       {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}
     </View>
@@ -138,7 +143,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
   ) : feed === "friends" && page?.coldStart === "no_follows" ? (
     <Empty kind="quiet-feed" title="Your feed is quiet." body="Follow friends to see where they've been. Until then, here's what trusted locals say." />
   ) : (
-    <Empty title="Nothing here right now." body={feed === "right_now" ? "Nothing open with space near you. Try another area." : "Check back later, or try Explore."} action="Back" onAction={onBack} />
+    <Empty title="Nothing here right now." body={feed === "right_now" ? "Nothing open near you right now. Try another area." : "Check back later, or try Explore."} action="Back" onAction={onBack} />
   );
 
   return (

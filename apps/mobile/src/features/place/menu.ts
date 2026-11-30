@@ -18,7 +18,8 @@ const NORMAL: Record<string, string[]> = {
   // "Nuts" means both kinds until the person says otherwise.
   nut: ["peanut", "tree_nut"], nuts: ["peanut", "tree_nut"], tree_nut: ["tree_nut"], tree_nuts: ["tree_nut"],
   milk: ["dairy"], dairy: ["dairy"], lactose: ["dairy"], eggs: ["egg"], egg: ["egg"], wheat: ["gluten"], gluten: ["gluten"],
-  shellfish: ["shellfish"], crustaceans: ["shellfish"], fish: ["fish"], soya: ["soy"], soy: ["soy"], sesame: ["sesame"],
+  shellfish: ["shellfish"], crustacean: ["shellfish"], crustaceans: ["shellfish"], prawn: ["shellfish"], prawns: ["shellfish"],
+  almond: ["tree_nut"], almonds: ["tree_nut"], cashew: ["tree_nut"], cashews: ["tree_nut"], walnut: ["tree_nut"], walnuts: ["tree_nut"], fish: ["fish"], soya: ["soy"], soy: ["soy"], sesame: ["sesame"],
 };
 
 const key = (a: string) => a.toLowerCase().trim().replace(/\s+allergy$/, "").replace(/[\s-]+/g, "_");
@@ -48,6 +49,8 @@ export function dishSafety(d: MenuItem, allergies: readonly string[]): DishSafet
   if (mine.some((ks) => ks.some((k) => has.has(k)))) return "contains";
   if (mine.some((ks) => ks.some((k) => may.has(k)))) return "may_contain";
   if (!d.allergensConfirmed) return "unknown";
+  // A listed word we can't read might be one of the person's allergens: never call that dish safe.
+  if ([...d.allergens, ...d.mayContain].some((a) => allergenKeys(a).length === 0)) return "unknown";
   // An allergy no menu can confirm is never "safe".
   if (mine.some((ks) => ks.length === 0)) return "unknown";
   return "safe";

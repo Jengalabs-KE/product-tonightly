@@ -18,7 +18,7 @@ import { useLowData } from "../explore/hub/lowData";
 import { feedHref, openItem } from "../explore/hub/nav";
 import { useSaves } from "../explore/hub/saves";
 import { addDays, cityParts, cityTime, DAY_SHORT, MONTH_SHORT, nightOf } from "../explore/hub/time";
-import { useAsync, useHubSource } from "../explore/hub/useHub";
+import { useAsync, useHubSource, useWho } from "../explore/hub/useHub";
 
 /** Tilly chips under the Ask bar: one tap runs the question (Ask is B15's screen). */
 export const ASK_CHIPS = ["Dinner for 6 in Kilimani", "Live music under KSh 1,500", "Walk in within the hour", "Sunday brunch with kids"];
@@ -128,7 +128,9 @@ function RightNow() {
   const analytics = useAnalytics();
   const lowData = useLowData();
   const ready = loc.state.kind !== "loading";
-  const data = useAsync(ready ? `right_now:${loc.where.lat},${loc.where.lng}` : null, () => loadFeed(src, "right_now", loc.where, { pageSize: 3 }));
+  // Feeds are personal (taste and hard limits): a list belongs to whoever asked for it.
+  const who = useWho();
+  const data = useAsync(ready ? `${who}:right_now:${loc.where.lat},${loc.where.lng}` : null, () => loadFeed(src, "right_now", loc.where, { pageSize: 3 }));
   const items = data.data?.items.slice(0, 3) ?? [];
   if (data.status === "ready" && (data.data.mode === "none" || items.length === 0)) return null;
   return (
@@ -158,7 +160,9 @@ function ForYou() {
   const saves = useSaves();
   const lowData = useLowData();
   const ready = loc.state.kind !== "loading";
-  const data = useAsync(ready ? `for_you:${loc.where.lat},${loc.where.lng}` : null, () => loadFeed(src, "for_you", loc.where, { pageSize: 10 }));
+  // Feeds are personal (taste and hard limits): a list belongs to whoever asked for it.
+  const who = useWho();
+  const data = useAsync(ready ? `${who}:for_you:${loc.where.lat},${loc.where.lng}` : null, () => loadFeed(src, "for_you", loc.where, { pageSize: 10 }));
   useEffect(() => {
     analytics.track("feed_viewed", { feed: "for_you" });
   }, [analytics]);

@@ -1,6 +1,7 @@
 import { Button, EmptyState, ErrorState, Icon, Notice, Text, useTheme, type IconName } from "@tonightly/ui-native";
 import { useCallback, type ReactElement, type ReactNode } from "react";
 import { ActivityIndicator, FlatList, Platform, Pressable, View, type ListRenderItemInfo } from "react-native";
+import { brandWords } from "../hub/words";
 import { isNetworkError, messageFor } from "@/src/shell/api";
 import type { HubItem } from "../hub/cards";
 import type { Mode } from "../hub/feeds";
@@ -84,7 +85,7 @@ export function LoadError({ error, onRetry }: { error: unknown; onRetry: () => v
   if (isNetworkError(error)) return <ErrorState kind="network" actions={["Try again"]} onAction={onRetry} />;
   return (
     <View style={{ gap: 10 }}>
-      <Notice tone="error" icon="warning-circle">{messageFor(error)}</Notice>
+      <Notice tone="error" icon="warning-circle">{brandWords(messageFor(error))}</Notice>
       <Button variant="secondary" size="sm" onPress={onRetry}>Try again</Button>
     </View>
   );

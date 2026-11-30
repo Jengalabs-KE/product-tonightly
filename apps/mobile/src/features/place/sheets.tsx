@@ -9,10 +9,17 @@ import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { isMissingRoute } from "../explore/hub/call";
 import type { ListingReportReason } from "../explore/hub/routes";
 import { useHubSource } from "../explore/hub/useHub";
-import { bookingWords } from "../explore/hub/words";
+import { bookingWords, brandWords } from "../explore/hub/words";
 
 type Place = ResponseOf<"getPlace">["place"];
 type PlanSummary = ResponseOf<"listPlans">["plans"][number];
+
+/** "+254 712 345 678" for a Kenyan number; other numbers as given. */
+export function phoneWords(phone: string): string {
+  const d = phone.replace(/[^\d+]/g, "");
+  const m = /^\+254(\d{3})(\d{3})(\d{3})$/.exec(d);
+  return m ? `+254 ${m[1]} ${m[2]} ${m[3]}` : phone;
+}
 
 /** wa.me wants digits only. */
 export function waLink(phone: string, text: string): string {
@@ -60,8 +67,8 @@ export function BookSheet({ open, onClose, place, onPlan }: { open: boolean; onC
         ) : how ? (
           <Text variant="body" color="text-2">{`${how}. You book with the venue directly; Plansy doesn't take a fee or a deposit here.`}</Text>
         ) : null}
-        {place.whatsapp ? <Button variant="whatsapp" icon="whatsapp-logo" full onPress={() => void go(waLink(place.whatsapp!, msg), "phone_call")}>Message on WhatsApp</Button> : null}
-        {place.phone ? <Button variant="secondary" full onPress={() => void go(`tel:${place.phone!.replace(/[^\d+]/g, "")}`, "phone_call")}>{`Call ${place.phone}`}</Button> : null}
+        {place.whatsapp ? <Button variant="whatsapp" icon="whatsapp-logo" full onPress={() => void go(waLink(place.whatsapp!, msg), "phone_call" /* no "whatsapp" kind in the tracking plan yet: B32 request */)}>Message on WhatsApp</Button> : null}
+        {place.phone ? <Button variant="secondary" full onPress={() => void go(`tel:${place.phone!.replace(/[^\d+]/g, "")}`, "phone_call")}>{`Call ${phoneWords(place.phone)}`}</Button> : null}
         {place.website ? <Button variant="secondary" full onPress={() => void go(place.website!, "venue_site")}>Open their website</Button> : null}
         {!hasAny ? <Notice tone="warning" icon="warning">We don't have a way to book this place yet. Try calling on the day, or plan with friends and pick another spot.</Notice> : null}
         {failed ? <Notice tone="error" icon="warning-circle">That link didn't open on this phone.</Notice> : null}
@@ -88,7 +95,7 @@ export function PitchSheet({ open, onClose, plans, target, name, source }: {
   plans: PlanSummary[];
   target: { placeId: string } | { eventId: string };
   name: string;
-  source: "search" | "feed" | "right_now" | "saved";
+  source: "search" | "feed" | "right_now" | "saved" | "link_paste";
 }) {
   const api = useApi();
   const router = useRouter();
@@ -102,7 +109,7 @@ export function PitchSheet({ open, onClose, plans, target, name, source }: {
       const r = await api.call("createPitch", { params: { planId }, body: { ...target, source } });
       setDone({ planId, warning: r.warning, left: r.allowance.left, replaced: !!r.replacedPitchId });
     } catch (e) {
-      setError(messageFor(e));
+      setError(brandWords(messageFor(e)));
     } finally {
       setBusy(null);
     }
@@ -164,7 +171,7 @@ export function ReportSheet({ open, onClose, target, name }: { open: boolean; on
       // Reports take Takes, comments and people today; places and events are asked for (B30).
       if (isMissingRoute(e) || (e as { status?: number }).status === 400) setState("not_yet");
       else {
-        setError(messageFor(e));
+        setError(brandWords(messageFor(e)));
         setState("error");
       }
     }

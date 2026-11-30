@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useShell } from "@/src/shell/Shell";
+import { useSession, useShell } from "@/src/shell/Shell";
+
+/** Who is asking: the account ID, or "out". Part of every personal list's key. */
+export function useWho(): string {
+  const s = useSession();
+  return s.status === "signedIn" ? s.user.id : s.status;
+}
 import { makeHubCaller } from "./call";
 import type { HubSource } from "./feeds";
 
@@ -27,9 +33,9 @@ export type Async<T> =
 type Held<T> = { key: string | null; tick: number; s: Async<T> };
 
 /**
- * Runs `load` whenever `key` changes (null: not yet, stays loading). Keeps the last data while a
- * new key loads, and drops answers for an old key (typing in search). `load` may read the latest
- * props: it is called once per key.
+ * Runs `load` whenever `key` changes (null: not yet, stays loading). Data belongs to its key: while
+ * a new key loads, nothing from the old one is shown (a list for Westlands never sits under a
+ * "Kilimani" chip), and answers for an old key are dropped. `load` may read the latest props.
  */
 export function useAsync<T>(key: string | null, load: () => Promise<T>): Async<T> & { reload: () => void } {
   const [held, setHeld] = useState<Held<T>>({ key: null, tick: -1, s: { status: "loading" } });
@@ -43,11 +49,11 @@ export function useAsync<T>(key: string | null, load: () => Promise<T>): Async<T
     let live = true;
     loadRef.current().then(
       (data) => live && setHeld({ key, tick, s: { status: "ready", data } }),
-      (error: unknown) => live && setHeld((h) => ({ key, tick, s: { status: "error", error, data: h.s.data } })),
+      (error: unknown) => live && setHeld({ key, tick, s: { status: "error", error } }),
     );
     return () => void (live = false);
   }, [key, tick]);
   const reload = useCallback(() => setTick((t) => t + 1), []);
-  const s: Async<T> = held.key === key && held.tick === tick ? held.s : { status: "loading", data: held.s.data };
+  const s: Async<T> = held.key === key && held.tick === tick ? held.s : { status: "loading" };
   return { ...s, reload };
 }

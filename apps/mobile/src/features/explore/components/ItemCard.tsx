@@ -5,6 +5,7 @@ import { memo, type ReactNode } from "react";
 import { Pressable, View, type DimensionValue } from "react-native";
 import type { BadgeSpec, Checked } from "../hub/words";
 import type { HubItem } from "../hub/cards";
+import { shortDate } from "../hub/time";
 
 function Badges({ list, max = 3 }: { list: BadgeSpec[]; max?: number }) {
   if (!list.length) return null;
@@ -31,14 +32,22 @@ export function splitBadges(list: BadgeSpec[]): { art: BadgeSpec[]; below: Badge
   return { art, below };
 }
 
-/** The one small line every card has (docs/product/11): checked, then where it came from. */
+/**
+ * The small line every card has (docs/product/11): when it was checked, then where it came from. It
+ * stays one line when it fits and wraps rather than cut the source short.
+ */
 export function ProofLine({ checked, source }: { checked: Checked; source: string }) {
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-      <Freshness stale={checked.stale}>{checked.text}</Freshness>
-      <Text variant="caption" color="muted" truncate style={{ flex: 1 }}>{`· ${source}`}</Text>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 4 }}>
+      {checked.neutral ? <Text variant="caption" color="muted">{checked.text}</Text> : <Freshness stale={checked.stale}>{checked.text}</Freshness>}
+      <Text variant="caption" color="muted">{`· ${source}`}</Text>
     </View>
   );
+}
+
+function EndsBadge({ item }: { item: HubItem }) {
+  if (item.kind !== "deal" || !item.until) return null;
+  return <Badge tone="dusk" icon="clock">{`Ends ${shortDate(item.until)}`}</Badge>;
 }
 
 /** Everything a card says, in one sentence for screen readers. */
@@ -102,9 +111,11 @@ function OpenLine({ item }: { item: HubItem }) {
 function Why({ text }: { text: string | null }) {
   const c = useTheme().colors;
   if (!text) return null;
+  // An opening date is a fact, not a reason it fits: a clock, not a green tick.
+  const date = text.startsWith("Opens ");
   return (
     <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
-      <Icon name="check-circle" weight="fill" size={15} color={c.success} />
+      <Icon name={date ? "clock" : "check-circle"} weight={date ? "regular" : "fill"} size={15} color={date ? c["text-2"] : c.success} />
       <Text variant="caption" weight={500} style={{ flex: 1 }}>{text}</Text>
     </View>
   );
@@ -123,7 +134,7 @@ export type CardProps = {
 
 /** A wide card for carousels (Tonight strip, Explore rows). */
 export const ItemTile = memo(function ItemTile({ item, onPress, saved, onSave, lowData, width = 250 }: CardProps & { width?: number }) {
-  if (lowData) return <CompactTile item={item} onPress={onPress} width={width} />;
+  if (lowData) return <CompactTile item={item} onPress={onPress} width={width} saved={saved} onSave={onSave} />;
   const { art, below } = splitBadges(item.badges);
   if (item.kind === "place" || item.kind === "deal") {
     return (
@@ -139,6 +150,7 @@ export const ItemTile = memo(function ItemTile({ item, onPress, saved, onSave, l
           onPress={onPress}
           footer={
             <View style={{ gap: 6 }}>
+              <EndsBadge item={item} />
               <Badges list={below} max={4} />
               <OpenLine item={item} />
               {item.kind === "place" && item.claimed ? <CredentialMark>Claimed by the venue</CredentialMark> : null}
@@ -191,7 +203,7 @@ export const ItemTile = memo(function ItemTile({ item, onPress, saved, onSave, l
 });
 
 /** Low data: text first, a small icon tile, no illustration. */
-function CompactTile({ item, onPress, width }: { item: HubItem; onPress: () => void; width: number }) {
+function CompactTile({ item, onPress, width, saved, onSave }: { item: HubItem; onPress: () => void; width: number; saved?: boolean; onSave?: () => void }) {
   return (
     <Card width={width}>
       <Pressable role="button" aria-label={spokenCard(item)} onPress={onPress} style={{ padding: 12, gap: 6 }}>
@@ -203,9 +215,16 @@ function CompactTile({ item, onPress, width }: { item: HubItem; onPress: () => v
           </View>
         </View>
         <Text variant="caption" color="muted" lines={2}>{metaLine(item)}</Text>
-        <Badges list={item.badges} max={3} />
+        <OpenLine item={item} />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+          {item.kind === "event" ? <TrustLabel kind={item.label} /> : null}
+          <EndsBadge item={item} />
+          {item.badges.slice(0, 3).map((b) => <Badge key={b.text} tone={b.tone} icon={b.icon}>{b.text}</Badge>)}
+        </View>
+        {item.kind === "place" && item.claimed ? <CredentialMark>Claimed by the venue</CredentialMark> : null}
         <ProofLine checked={item.checked} source={item.source} />
       </Pressable>
+      {onSave ? <SaveButton saved={!!saved} name={title(item)} onPress={onSave} /> : null}
     </Card>
   );
 }
@@ -258,23 +277,25 @@ export const ItemRow = memo(function ItemRow({ item, onPress, saved, onSave, low
                 <Text variant="caption" weight={700}>{`${item.rating} on Plansy`}</Text>
               </View>
             ) : null}
-            {item.badges.length || item.kind === "event" ? (
+            {item.badges.length || item.kind === "event" || item.kind === "deal" ? (
               <View style={{ marginTop: 4, flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
                 {item.kind === "event" ? <TrustLabel kind={item.label} /> : null}
+                <EndsBadge item={item} />
                 {item.badges.slice(0, 4).map((b) => <Badge key={b.text} tone={b.tone} icon={b.icon}>{b.text}</Badge>)}
               </View>
             ) : null}
             {item.kind === "place" && item.claimed ? <CredentialMark>Claimed by the venue</CredentialMark> : null}
-            <View style={{ marginTop: 4 }}>
-              <ProofLine checked={item.checked} source={item.source} />
-            </View>
           </View>
         </Pressable>
         {onSave ? (
           <IconButton icon="heart" iconWeight={saved ? "fill" : "regular"} size={40} label={saved ? `Saved: ${name}. Tap to unsave` : `Save ${name}`} selected={saved} onPress={onSave} />
         ) : null}
       </View>
-      {extra ? <View style={{ paddingHorizontal: 12, paddingBottom: 12, marginTop: -4, paddingLeft: (lowData ? 52 : 76) + 24 }}>{extra}</View> : null}
+      {/* The proof line runs the card's full width, so the source is never cut short. */}
+      <View style={{ paddingHorizontal: 12, paddingBottom: 12, marginTop: -4, gap: 8 }}>
+        <ProofLine checked={item.checked} source={item.source} />
+        {extra}
+      </View>
     </Card>
   );
 });

@@ -93,10 +93,11 @@ export function flagBadge(flag: string): BadgeSpec | null {
   const [head, kind, what] = flag.split(":");
   if (head === "unconfirmed" && kind && what) {
     const w = humanise(what).toLowerCase();
-    if (kind === "allergy") return { text: `Not confirmed safe for ${ALLERGEN[what] ?? w} allergy`, tone: "warning", icon: "warning" };
-    if (kind === "diet") return { text: `${humanise(what)} not confirmed`, tone: "warning", icon: "warning" };
-    if (kind === "intolerance") return { text: `${humanise(ALLERGEN[what] ?? what)}-free not confirmed`, tone: "warning", icon: "warning" };
-    return { text: `${humanise(what)} not confirmed`, tone: "warning", icon: "warning" };
+    // Short enough to fit a card without losing the word that matters.
+    if (kind === "allergy") return { text: `${humanise(ALLERGEN[what] ?? w)} allergy: not confirmed`, tone: "warning", icon: "warning" };
+    if (kind === "diet") return { text: `${humanise(what)}: not confirmed`, tone: "warning", icon: "warning" };
+    if (kind === "intolerance") return { text: `${humanise(ALLERGEN[what] ?? what)}-free: not confirmed`, tone: "warning", icon: "warning" };
+    return { text: `${humanise(what)}: not confirmed`, tone: "warning", icon: "warning" };
   }
   switch (flag) {
     case "adults_only": return { text: "18+", tone: "dusk" };
@@ -138,7 +139,8 @@ export function flagBadges(flags: readonly string[]): BadgeSpec[] {
 /** How long a "checked" date stays fresh before the badge turns amber (DESIGN-NOTES, freshness badge). */
 export const FRESH_FOR_DAYS = { place: 30, event: 2, deal: 7 } as const;
 
-export type Checked = { text: string; stale: boolean };
+/** `neutral`: not a check at all (a collection, a Take's date): plain text, no green or amber dot. */
+export type Checked = { text: string; stale: boolean; neutral?: boolean };
 
 export function checked(iso: string | null | undefined, kind: keyof typeof FRESH_FOR_DAYS, now: Date): Checked {
   if (!iso) return { text: "Not checked yet", stale: true };

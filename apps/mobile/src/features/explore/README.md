@@ -46,24 +46,42 @@ Places and events always come from the API; data for tests and previews comes fr
 
 ## Rules the screens keep
 
-- **Every card shows its source and when it was checked** (`ProofLine`: freshness dot, "Checked 2 days
-  ago", amber past the check interval: places 30 days, events 2 days, deals 7 days; "Source: ...").
-  A card with no date says "Not checked yet"; with no source, "Source not recorded". Events also carry
-  their trust label (Verified, Found, Unconfirmed).
+- **Every card shows its source and when it was checked** (`ProofLine`, one small line: green or amber
+  dot, "Checked 2 days ago · Plansy checks"; amber past the check interval: places 30 days, events 2
+  days, deals 7 days). It wraps rather than cut the source short; on list rows it runs the card's full
+  width. A card with no date says "Not checked yet"; with no source, "Source not recorded". Collections
+  and Takes are not "checked": they say "Places checked one by one" or "Posted 2 days ago", with no dot.
+  Events also carry their trust label (Verified, Found, Unconfirmed). Screen readers hear the whole card
+  in one label (`spokenCard`), proof included.
+- **Lists belong to their request**: data is shown only for the key it was loaded for (area, search
+  words, signed-in person), so an old area's list never sits under a new area's chip, and a personal
+  list never outlives a sign-out.
 - **Every flag from B25 is shown in words** (`hub/words.ts`): "Not confirmed safe for peanut allergy",
   "18+", "Hours not checked yet", "Sold out", "Date may change", "Offer"... An unknown flag is shown, not
   dropped. Right Now says "No live space info yet" on every card.
 - **Ratings by source, never blended**: Friends and Plansy tiles from B30. The Plansy rating shows only
   once enough Takes exist ("New on Plansy" before).
-- **Allergies**: a dish is "safe" only when the venue confirmed its allergens; anything else is "not
-  confirmed", never safe. The person's own allergies come from `GET /me/sensitive` (only they see them)
+- **Allergies**: a dish is "safe" only when the venue confirmed its allergens, the person's allergies are
+  all ones a venue can confirm (peanut, tree nut, gluten, dairy, egg, fish, shellfish, soy, sesame;
+  "nuts" means both kinds), and the dish lists no word the app can't read. Anything else is "not
+  confirmed", never safe. "Nut-free" in the filters asks for both kinds of nut. The person's own allergies come from `GET /me/sensitive` (only they see them)
   and stay on the phone screen; "Always tell staff" is on every allergy line.
 - **Private stays private**: a pitch's limit warning is shown only to the pitcher ("Only you see this").
 - **Location (C-LOC)** is asked in context, with B12's `ConsentCard` and the exact `docs/legal/07` words,
-  the first time someone opens Right Now or a location feed without an answer. The consent is recorded
+  on Right Now and Near you (the legal triggers) while it is unanswered, even if an area is picked. The
+  answer is kept apart from the area: "Use my location" appears only after a recorded yes, and the
+  answer is read again when a screen comes back into view or the app to the front, so a withdrawal in
+  Settings takes effect at once. The consent is recorded
   before the phone's own pop-up; "Not now" never shows the pop-up and offers areas instead. The device
   position is rounded to about 100 m, sent with a request and never stored. A picked area is kept on this
   phone (`tonightly.hub.area`). Signed out, only areas are offered.
+- **Places and events that are off**: closed places never say "Open now" (special-day hours count) and
+  drop Book and Pitch; cancelled, postponed or moved events drop Pitch and Plan this. Basic lists leave
+  places that aren't open out of Near you, Right Now and For you, and show status words elsewhere.
+- **Basic search is honest**: filters it can't apply (diets, allergens, price, open now, areas, rating)
+  give "These filters need our new search" rather than an unfiltered list.
+- **Deals** show their end date; tapping one opens the place page with the offer on top (title, terms,
+  ends, checked and source, "may have ended" past a week). There is no deal route yet.
 - **Saves**: the heart and Opening soon's "Notify me" (B24's request) create a save; signed out, they open
   sign-in.
 - **Outside links** (tickets, WhatsApp, phone, website, maps) open only `http(s)`, `tel`, `geo` and `maps`
@@ -95,7 +113,10 @@ node src/features/explore/dev/perf.mjs       # scroll smoothness at 4× and 6× 
 ```
 
 `build-db.mts` builds `tonightly_mobile_hub` with `apps/api/scripts/test-db.sh`, loads B33's fixtures
-through B25's loader anchored to now, and gives one made-up fixture person the demo number.
+through B25's loader anchored to now, and gives two made-up fixture people demo numbers (+254 000 000 001 with live plans and a peanut
+allergy; +254 000 000 002 who has never answered the location ask, for that screenshot: consents are
+append-only). Sign-in codes are rate-limited in the database: before another screenshot run, clear them in
+the own database only (`delete from public.rate_limits` in `tonightly_mobile_hub`).
 `hub-preview.mjs` mounts the routes above that the API doesn't have yet (dev only);
 `HUB_PREVIEW_BASIC=1` leaves them out to check the fallbacks.
 

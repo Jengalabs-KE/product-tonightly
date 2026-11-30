@@ -42,7 +42,7 @@ describe("feeds", () => {
     expect(r.mode).toBe("ranked");
     expect(r.items.length).toBe(8);
     r.items.forEach(hasProof);
-    expect(r.items[0]!.badges.map((b) => b.text)).toContain("Not confirmed safe for peanut allergy");
+    expect(r.items[0]!.badges.map((b) => b.text)).toContain("Peanut allergy: not confirmed");
     expect(r.items[1]!.badges.map((b) => b.text)).toEqual(["18+", "Hours not checked yet"]);
     expect(r.items[0]!.source).toBe("Plansy checks");
   });
@@ -106,6 +106,21 @@ describe("search", () => {
     expect(q.get("lat")).toBe("-1.3");
   });
 
+  it("basic Events chip lists upcoming events; a place category leaves events out", async () => {
+    const { src, fake } = source({ feeds: false });
+    const events = await search(src, "", { kinds: ["event"] }, {});
+    expect(events.items.length).toBeGreaterThan(0);
+    expect(events.items.every((i) => i.kind === "event")).toBe(true);
+    const word = fake.events[0]!.title.split(" ")[0]!;
+    const food = await search(src, word, { categories: ["food"] }, {});
+    expect(food.items.every((i) => i.kind === "place")).toBe(true);
+  });
+
+  it("basic search refuses filters it can't apply", async () => {
+    const { src } = source({ feeds: false });
+    expect((await search(src, "pizza", { allergenFree: ["peanut", "tree_nut"] }, {})).filtersNotApplied).toBe(true);
+  });
+
   it("falls back to names when the search route is missing", async () => {
     const { src, fake } = source({ feeds: false });
     const place = fake.places[3]!;
@@ -123,12 +138,17 @@ describe("cards", () => {
   });
   it("reads deals, lists and Takes from feeds, and drops unknown kinds", () => {
     const deal = fromRanking({ kind: "deal", id: "d", score: 1, parts: {}, flags: ["offer", "on_today"], display: { name: "Acacia", deal_title: "Two-for-one cocktails", place_id: "p", valid_to: "2026-12-18", checked_at: NOW.toISOString(), source: "Tonightly checks" } } as never, NOW);
-    expect(deal).toMatchObject({ kind: "deal", placeId: "p", title: "Two-for-one cocktails", meta: "Acacia · Ends 18 Dec" });
+    expect(deal).toMatchObject({ kind: "deal", placeId: "p", title: "Two-for-one cocktails", meta: "Acacia", until: "2026-12-18" });
     expect(deal!.badges.map((b) => b.text)).toEqual(["Offer", "On today"]);
     const list = fromRanking({ kind: "list", id: "l", score: 1, parts: {}, flags: [], display: { kind: "curated", title: "Late night eats", places: 11, occasion: "late-night" } } as never, NOW);
     expect(list).toMatchObject({ kind: "list", title: "Late night eats", count: 11, source: "Picked by the Plansy team" });
     const take = fromRanking({ kind: "take", id: "t", score: 1, parts: {}, flags: [], display: { author: "Njeri", place: "Copper Bean", place_id: "p", overall: 4, text: "Lovely", verification: "v1", posted_at: NOW.toISOString() } } as never, NOW);
-    expect(take).toMatchObject({ kind: "take", author: "Njeri", verified: true, placeId: "p" });
+    expect(take).toMatchObject({ kind: "take", author: "Njeri", verified: true, placeId: "p", source: "A friend's Take" });
+    const local = fromRanking({ kind: "take", id: "t2", score: 1, parts: {}, flags: [], reason: { why: "people_with_your_taste" }, display: { author: "Amina", place: "X", place_id: "p", posted_at: NOW.toISOString() } } as never, NOW);
+    expect(local!.source).toBe("A trusted local's Take");
+    // A deal with no place has nowhere to go.
+    const orphan = fromRanking({ kind: "deal", id: "d2", score: 1, parts: {}, flags: [], display: { deal_title: "X" } } as never, NOW);
+    expect(orphan).toMatchObject({ placeId: null });
     expect(fromRanking({ kind: "something_new", id: "x", score: 1, parts: {}, flags: [], display: {} } as never, NOW)).toBeNull();
   });
 });

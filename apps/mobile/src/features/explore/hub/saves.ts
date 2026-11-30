@@ -64,6 +64,7 @@ class SaveStore {
     if (this.pending.has(k)) return this.saved.has(k);
     this.pending.add(k);
     this.error = null;
+    const owner = this.loadedFor;
     const had = this.saved.get(k);
     if (had) this.saved.delete(k);
     else this.saved.set(k, "pending");
@@ -73,9 +74,11 @@ class SaveStore {
         if (had !== "pending") await api.call("deleteSave", { params: { saveId: had } });
       } else {
         const r = await api.call("createSave", { body: t });
-        this.saved.set(k, r.save.id);
+        // Signed out (or someone else signed in) meanwhile: this heart isn't theirs.
+        if (this.loadedFor === owner) this.saved.set(k, r.save.id);
       }
     } catch {
+      if (this.loadedFor !== owner) return false;
       if (had) this.saved.set(k, had);
       else this.saved.delete(k);
       this.error = had ? "We couldn't remove that save. Try again." : "We couldn't save that. Try again.";

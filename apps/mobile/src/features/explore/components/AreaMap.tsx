@@ -44,13 +44,15 @@ function frame(points: Array<{ lat: number; lng: number }>) {
   return { minLat: minLat - padLat, maxLat: maxLat + padLat, minLng: minLng - padLng, maxLng: maxLng + padLng };
 }
 
-export const AreaMap = memo(function AreaMap({ pins, me, selected, onSelect, width, height }: {
+export const AreaMap = memo(function AreaMap({ pins, me, selected, onSelect, width, height, still }: {
   pins: Pin[];
   me?: { lat: number; lng: number } | null;
   selected: string | null;
   onSelect: (pin: Pin) => void;
   width: number;
   height: number;
+  /** A picture only (the place page's own pin): nothing to tap. */
+  still?: boolean;
 }) {
   const theme = useTheme();
   const c = theme.colors;
@@ -78,6 +80,8 @@ export const AreaMap = memo(function AreaMap({ pins, me, selected, onSelect, wid
       const px = x(p.lng), py = y(p.lat);
       const w = 34 + p.label.length * 7.4;
       const box: [number, number, number, number] = [px - 4, py - 36, px - 4 + w, py - 4];
+      // A label that would run off the map shows as a dot.
+      if (box[0] < 2 || box[2] > width - 2 || box[1] < 18) continue;
       if (boxes.every((b) => box[0] > b[2] + 2 || box[2] < b[0] - 2 || box[1] > b[3] + 2 || box[3] < b[1] - 2)) {
         boxes.push(box);
         labelled.add(p.item.key);
@@ -107,6 +111,11 @@ export const AreaMap = memo(function AreaMap({ pins, me, selected, onSelect, wid
         const bg = on ? c.primary : ev ? c.accent : c.surface;
         const fg = on ? c["on-primary"] : ev ? c["on-accent"] : c.text;
         const name = p.item.kind === "place" ? p.item.name : p.item.kind === "event" ? p.item.title : "";
+        if (still) {
+          return (
+            <View key={p.item.key} aria-label={`${name} on the map`} style={{ position: "absolute", left: x(p.lng) - 9, top: y(p.lat) - 9, width: 18, height: 18, borderRadius: 9, backgroundColor: c.primary, borderWidth: 3, borderColor: "#FFFFFF" }} />
+          );
+        }
         const a11y = { role: "button" as const, "aria-label": `${name}, ${p.label}${on ? ", selected" : ""}`, "aria-selected": on, onPress: () => onSelect(p) };
         if (!placed.has(p.item.key)) {
           return (

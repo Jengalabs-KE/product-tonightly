@@ -87,7 +87,7 @@ export function ReviewsTab({ target, ratings }: { target: { placeId: string } | 
         : await src.hub("listEventTakes", { params: { eventId: target.eventId }, query: { view, limit: 20, before: next } });
       setOlder({ key, takes: [...page.takes, ...r.takes], next: r.nextBefore });
     } catch (e) {
-      setMoreError(messageFor(e));
+      setMoreError(brandWords(messageFor(e)));
     } finally {
       setBusy(false);
     }
@@ -105,7 +105,7 @@ export function ReviewsTab({ target, ratings }: { target: { placeId: string } | 
         </View>
       ) : list.status === "error" ? (
         <View style={{ gap: 8 }}>
-          <Notice tone="error" icon="warning-circle">{messageFor(list.error)}</Notice>
+          <Notice tone="error" icon="warning-circle">{brandWords(messageFor(list.error))}</Notice>
           <Button variant="secondary" size="sm" onPress={list.reload}>Try again</Button>
         </View>
       ) : list.status === "loading" ? (

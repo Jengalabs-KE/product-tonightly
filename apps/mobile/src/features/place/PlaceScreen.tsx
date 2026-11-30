@@ -22,7 +22,7 @@ import { useLowData } from "../explore/hub/lowData";
 import { openItem, type ViewFrom } from "../explore/hub/nav";
 import type { MenuResponse, PlaceRatings } from "../explore/hub/routes";
 import { useSaves } from "../explore/hub/saves";
-import { agoText } from "../explore/hub/time";
+import { agoText, shortDate } from "../explore/hub/time";
 import { useAsync, useHubSource } from "../explore/hub/useHub";
 import { artFor, artVariant, bookingWords, brandWords, categoryWord, checked, priceText, ratingText } from "../explore/hub/words";
 import { ItemRow } from "../explore/components/ItemCard";
@@ -44,7 +44,7 @@ export function freshnessLine(p: Pick<Place, "lastVerified" | "lastSeen">, now: 
 }
 
 export function PlaceScreen() {
-  const p = useLocalSearchParams<{ placeId: string; from?: string; tab?: string }>();
+  const p = useLocalSearchParams<{ placeId: string; from?: string; tab?: string; feed?: string; deal?: string; dealEnds?: string; dealTerms?: string; dealChecked?: string; dealStale?: string; dealSource?: string }>();
   const placeId = typeof p.placeId === "string" ? p.placeId : "";
   const api = useApi();
   const analytics = useAnalytics();
@@ -66,10 +66,33 @@ export function PlaceScreen() {
     );
   }
   if (!data.data) return <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 60 }}><Loading label="Loading the place" /></View>;
-  return <PlaceBody place={data.data.place} initialTab={(["overview", "menu", "reviews", "events"] as const).find((t) => t === p.tab) ?? "overview"} from={from} />;
+  const offer: Offer | null = typeof p.deal === "string" && p.deal
+    ? { title: p.deal, ends: p.dealEnds || null, terms: p.dealTerms || null, checked: p.dealChecked || "Not checked yet", stale: p.dealStale === "1", source: p.dealSource || "Source not recorded" }
+    : null;
+  // Pitch sources the contract knows: right_now, feed, search (a pasted link counts as link_paste).
+  const pitchSource = p.feed === "right_now" ? "right_now" : from === "search" ? "search" : from === "link" ? "link_paste" : "feed";
+  return <PlaceBody place={data.data.place} initialTab={(["overview", "menu", "reviews", "events"] as const).find((t) => t === p.tab) ?? "overview"} offer={offer} pitchSource={pitchSource} />;
 }
 
-function PlaceBody({ place, initialTab, from }: { place: Place; initialTab: Tab; from: ViewFrom }) {
+type Offer = { title: string; ends: string | null; terms: string | null; checked: string; stale: boolean; source: string };
+
+/** The offer someone tapped in Deals or This weekend (no deal route yet: B09 request). */
+function OfferCard({ offer }: { offer: Offer }) {
+  return (
+    <Card flat style={{ padding: 14, gap: 6 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        <Badge tone="glow" icon="sparkle">Offer</Badge>
+        {offer.ends ? <Badge tone="dusk" icon="clock">{`Ends ${shortDate(offer.ends)}`}</Badge> : null}
+        {offer.stale ? <Badge tone="warning" icon="warning">Offer may have ended</Badge> : null}
+      </View>
+      <Text variant="title-3" heading>{offer.title}</Text>
+      {offer.terms && offer.terms !== offer.title ? <Text variant="body" color="text-2">{offer.terms}</Text> : null}
+      <Text variant="caption" color="muted">{`${offer.checked} · ${offer.source}. The venue sets the terms: check with them before you go.`}</Text>
+    </Card>
+  );
+}
+
+function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; initialTab: Tab; offer: Offer | null; pitchSource: "right_now" | "feed" | "search" | "link_paste" }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const theme = useTheme();
@@ -163,6 +186,7 @@ function PlaceBody({ place, initialTab, from }: { place: Place; initialTab: Tab;
           </View>
         </View>
         <View style={{ paddingHorizontal: 20, marginTop: 16, gap: 10 }}>
+          {offer ? <OfferCard offer={offer} /> : null}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {statusBadge ? <Badge tone={place.status === "opening_soon" ? "new" : "error"}>{statusBadge}</Badge> : null}
             {place.ageLimit && place.ageLimit >= 18 ? <Badge tone="dusk">18+</Badge> : null}
@@ -199,7 +223,7 @@ function PlaceBody({ place, initialTab, from }: { place: Place; initialTab: Tab;
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }} role="group" aria-label="Actions">
             <Button size="sm" variant="secondary" icon="map-pin" onPress={() => void directions()}>Directions</Button>
             <Button size="sm" variant="secondary" icon="heart" iconWeight={saved ? "fill" : "regular"} onPress={toggleSave}>{saved ? "Saved" : "Save"}</Button>
-            <Button size="sm" variant="secondary" icon="pencil-simple-line" onPress={() => setNotice("Write a Take after you go: Plansy asks you the morning after a plan. Writing one from here comes soon.")}>Review</Button>
+            <Button size="sm" variant="secondary" icon="pencil-simple-line" onPress={() => setNotice("Write a Take after you go: Plansy asks you the morning after a plan. Writing one from here comes soon.")}>Write a Take</Button>
           </View>
           {notice ? <Notice tone="plain" icon="info">{notice}</Notice> : null}
           {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}
@@ -221,15 +245,19 @@ function PlaceBody({ place, initialTab, from }: { place: Place; initialTab: Tab;
         </View>
       </ScrollView>
       <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line }}>
-        {open.length ? (
+        {place.status === "closed_temporarily" || place.status === "closed_permanently" ? (
+          <View style={{ flex: 1 }}><Notice tone="plain" icon="info">{place.status === "closed_permanently" ? "This place has closed for good." : "This place is closed for now. Save it to hear when it opens again."}</Notice></View>
+        ) : open.length ? (
           <View style={{ flex: 1 }}><Button variant="glow" full icon="pitch" label={open.length === 1 ? `Pitch to ${open[0]!.title ?? "your plan"}` : "Pitch to one of your plans"} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button></View>
         ) : (
           <View style={{ flex: 1 }}><Button variant="secondary" full icon="users-three" onPress={planThis} testID="plan-this">Plan this</Button></View>
         )}
-        <View style={{ flex: 1 }}><Button full icon="check-circle" onPress={() => setSheet("book")} testID="book">Book</Button></View>
+        {place.status === "closed_temporarily" || place.status === "closed_permanently" ? null : (
+          <View style={{ flex: 1 }}><Button full icon="check-circle" onPress={() => setSheet("book")} testID="book">Book</Button></View>
+        )}
       </View>
       <BookSheet open={sheet === "book"} onClose={() => setSheet(null)} place={place} onPlan={planThis} />
-      <PitchSheet open={sheet === "pitch"} onClose={() => setSheet(null)} plans={open} target={{ placeId: place.id }} name={place.name} source={from === "search" ? "search" : from === "feed" ? "feed" : "search"} />
+      <PitchSheet open={sheet === "pitch"} onClose={() => setSheet(null)} plans={open} target={{ placeId: place.id }} name={place.name} source={pitchSource} />
       <ReportSheet open={sheet === "report"} onClose={() => setSheet(null)} target={{ kind: "place", id: place.id }} name={place.name} />
     </View>
   );
@@ -266,7 +294,7 @@ function Overview({ place, width }: { place: Place; width: number }) {
     how,
     place.groupCapacity ? `Groups up to ${place.groupCapacity}` : null,
     place.ageLimit ? `${place.ageLimit}+ only` : null,
-    place.opensOn ? `Opens ${place.opensOn} (date may change)` : null,
+    place.opensOn ? `Opens ${shortDate(place.opensOn)} (date may change)` : null,
   ].filter(Boolean) as string[];
   const item = fromContractPlace(place);
   return (
@@ -284,7 +312,7 @@ function Overview({ place, width }: { place: Place; width: number }) {
       </View>
       {place.address ? <Text variant="body" color="text-2">{place.address}</Text> : null}
       <Card flat>
-        <AreaMap pins={[{ item, lat: place.location.lat, lng: place.location.lng, label: place.name }]} selected={item.key} onSelect={() => undefined} width={width - 2} height={180} />
+        <AreaMap pins={[{ item, lat: place.location.lat, lng: place.location.lng, label: place.name }]} selected={item.key} onSelect={() => undefined} width={width - 2} height={180} still />
       </Card>
       {place.website || place.instagram ? (
         <Text variant="caption" color="muted">{[place.website ? `Website: ${place.website}` : null, place.instagram ? `Instagram: ${place.instagram}` : null].filter(Boolean).join(" · ")}</Text>

@@ -42,7 +42,12 @@ export function hrefFor(item: HubItem): string | null {
   switch (item.kind) {
     case "place": return `/place/${item.id}`;
     case "event": return `/event/${item.id}`;
-    case "deal": return `/place/${item.placeId}`;
+    case "deal": {
+      if (!item.placeId) return null;
+      // There is no deal route yet (B09 request): the place page shows the offer from these.
+      const q = new URLSearchParams({ deal: item.title, dealEnds: item.until ?? "", dealTerms: item.terms ?? "", dealChecked: item.checked.text, dealStale: item.checked.stale ? "1" : "0", dealSource: item.source });
+      return `/place/${item.placeId}?${q.toString()}`;
+    }
     case "list": return feedHref({ feed: "collections", occasion: item.occasion ?? undefined, collectionId: item.occasion ? undefined : item.id, title: item.title });
     default: return item.placeId ? `/place/${item.placeId}` : item.eventId ? `/event/${item.eventId}` : null;
   }
@@ -55,7 +60,8 @@ export function openItem(router: Router, analytics: Analytics, item: HubItem, fe
   if (!href) return;
   const f = feed ? trackFeed(feed) : undefined;
   analytics.track("card_tapped", { ...(f ? { feed: f } : {}), position, target: TARGET[item.kind] });
-  router.push((item.kind === "list" ? href : `${href}?from=${from}`) as never);
+  const extra = feed === "right_now" ? "&feed=right_now" : "";
+  router.push((item.kind === "list" ? href : `${href}${href.includes("?") ? "&" : "?"}from=${from}${extra}`) as never);
 }
 
 /** "from" for place_viewed / event_viewed. */

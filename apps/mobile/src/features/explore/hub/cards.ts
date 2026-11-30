@@ -59,7 +59,7 @@ export type EventItem = Base & {
   startsAt: string;
 };
 
-export type DealItem = Base & { kind: "deal"; placeId: string; title: string; place: string; meta: string; until: string | null };
+export type DealItem = Base & { kind: "deal"; placeId: string | null; title: string; place: string; meta: string; until: string | null; terms: string | null };
 export type ListItem = Base & { kind: "list"; title: string; count: number | null; occasion: string | null; curated: boolean };
 export type TakeItem = Base & {
   kind: "take" | "visit";
@@ -99,7 +99,9 @@ function place(row: { id: string; flags: string[]; display: Record<string, unkno
   const area = str(d.area);
   const price = priceText({ pricePerHeadMinor: num(d.price_per_head_minor), priceBand: num(d.price_band), currency: str(d.currency) });
   const rating = num(d.rating);
-  const badges = flagBadges(row.flags);
+  const why = whyText(row.reason);
+  // The "Opens 9 Dec (date may change)" line already says it: no second badge.
+  const badges = flagBadges(row.reason?.opens_on ? row.flags.filter((f) => f !== "date_may_change") : row.flags);
   if (d.is_new === true) badges.unshift({ text: "New", tone: "new" });
   return {
     kind: "place",
@@ -117,7 +119,7 @@ function place(row: { id: string; flags: string[]; display: Record<string, unkno
     lat: num(d.lat),
     lng: num(d.lng),
     noLiveInfo: row.flags.includes("no_live_info"),
-    why: whyText(row.reason),
+    why,
     priceShort: money(num(d.price_per_head_minor), str(d.currency)),
     art: artFor(category, sub),
     artVariant: artVariant(row.id),
@@ -137,6 +139,7 @@ function event(row: { id: string; flags: string[]; display: Record<string, unkno
   const venue = str(d.venue);
   const area = str(d.area);
   const organiser = str(d.organiser);
+  const proof = checked(str(d.checked_at), "event", now);
   return {
     kind: "event",
     key: `event:${row.id}`,
@@ -153,11 +156,12 @@ function event(row: { id: string; flags: string[]; display: Record<string, unkno
     startsAt,
     art: artFor(str(d.category), Array.isArray(d.subcategories) ? String(d.subcategories[0] ?? "") : null),
     artVariant: artVariant(row.id),
-    badges: flagBadges(row.flags),
+    // "Not re-checked" says the same as an amber "Checked 3 days ago": show it once.
+    badges: flagBadges(proof.stale ? row.flags.filter((f) => f !== "not_rechecked") : row.flags),
     flags: row.flags,
     // The trust label says how sure we are; the source line names who it came from.
     source: organiser ? brandWords(organiser) : LABEL_SOURCE[label],
-    checked: checked(str(d.checked_at), "event", now),
+    checked: proof,
   };
 }
 
@@ -172,10 +176,11 @@ function deal(row: { id: string; flags: string[]; display: Record<string, unknow
     kind: "deal",
     key: `deal:${row.id}`,
     id: row.id,
-    placeId: str(d.place_id) ?? row.id,
+    placeId: str(d.place_id),
     title: str(d.deal_title) ?? str(d.terms) ?? "An offer",
     place: str(d.name) ?? "A place",
-    meta: [str(d.name), str(d.area), until ? `Ends ${shortDate(until)}` : null].filter(Boolean).join(" · "),
+    meta: [str(d.name), str(d.area)].filter(Boolean).join(" · "),
+    terms: str(d.terms),
     until,
     art: artFor(str(d.category), str(d.subcategory)),
     artVariant: artVariant(row.id),
@@ -203,11 +208,11 @@ function list(row: { id: string; flags: string[]; display: Record<string, unknow
     flags: row.flags,
     source: curated ? "Picked by the Plansy team" : "A member's public list",
     // A list is not "checked": each place in it carries its own check. Say when it changed, neutrally.
-    checked: str(d.updated_at) ? { text: agoText(str(d.updated_at)!, now, "Updated"), stale: false } : { text: "Places checked one by one", stale: false },
+    checked: str(d.updated_at) ? { text: agoText(str(d.updated_at)!, now, "Updated"), stale: false, neutral: true } : { text: "Places checked one by one", stale: false, neutral: true },
   };
 }
 
-function take(row: { id: string; kind: string; flags: string[]; display: Record<string, unknown> }, now: Date): TakeItem {
+function take(row: { id: string; kind: string; flags: string[]; display: Record<string, unknown>; reason?: Record<string, unknown> }, now: Date): TakeItem {
   const d = row.display;
   const verification = str(d.verification);
   const posted = str(d.posted_at) ?? str(d.visited_on);
@@ -228,8 +233,9 @@ function take(row: { id: string; kind: string; flags: string[]; display: Record<
     artVariant: artVariant(row.id),
     badges: flagBadges(row.flags),
     flags: row.flags,
-    source: row.kind === "visit" ? "A friend's visit" : "A friend's Take",
-    checked: posted ? { text: `Posted ${checked(posted, "place", now).text.replace(/^Checked /, "")}`, stale: false } : { text: "Date not shown", stale: false },
+    // Someone who follows nobody sees trusted locals, not friends (B25 cold start).
+    source: row.reason?.why === "people_with_your_taste" ? (row.kind === "visit" ? "A trusted local's visit" : "A trusted local's Take") : row.kind === "visit" ? "A friend's visit" : "A friend's Take",
+    checked: posted ? { text: agoText(posted, now, "Posted"), stale: false, neutral: true } : { text: "Date not shown", stale: false, neutral: true },
   };
 }
 

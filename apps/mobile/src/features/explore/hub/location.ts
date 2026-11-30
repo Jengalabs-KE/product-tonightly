@@ -6,6 +6,8 @@
  * the cards say so.
  */
 import * as Location from "expo-location";
+import { useFocusEffect } from "expo-router";
+import { AppState } from "react-native";
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LAUNCH_AREAS } from "@tonightly/geo";
 import { answerConsent } from "@/src/shell/consent";
@@ -77,6 +79,7 @@ export type LocationConsent = "yes" | "no" | "unanswered" | "unknown";
 export interface HubLocation {
   state: LocationState;
   consent: LocationConsent;
+  signedIn: boolean;
   /** Signed in with a recorded yes: "Use my location" may be offered. */
   canUseDevice: boolean;
   /** Signed in and never answered: ask in context (even when an area is picked). */
@@ -159,6 +162,18 @@ function useLocationState(device: DeviceLocation): HubLocation {
     return () => void listeners.delete(l);
   }, [read, session.status]);
 
+  // docs/legal/07 rule 7: a withdrawal (in Settings, B17) takes effect at once. Tabs stay mounted,
+  // so read the answer again whenever this screen comes back into view or the app to the front.
+  useFocusEffect(useCallback(() => {
+    if (session.status !== "loading") void read();
+  }, [read, session.status]));
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active" && session.status !== "loading") void read();
+    });
+    return () => sub.remove();
+  }, [read, session.status]);
+
   const locateMe = useCallback(async () => {
     // The phone is never asked, and its position never read, without a recorded yes (docs/legal/07 rule 6).
     if (!signedIn || consentRef.current !== "yes") return;
@@ -217,7 +232,7 @@ function useLocationState(device: DeviceLocation): HubLocation {
     const label = state.kind === "device" ? "Near you" : state.kind === "area" ? state.name : "Nairobi";
     const canUseDevice = signedIn && consent === "yes";
     const shouldAsk = signedIn && consent === "unanswered";
-    return { state, consent, canUseDevice, shouldAsk, where, label, answer, locateMe, pickArea, busy, note };
+    return { state, consent, signedIn, canUseDevice, shouldAsk, where, label, answer, locateMe, pickArea, busy, note };
   }, [answer, busy, consent, note, pickArea, signedIn, state, locateMe]);
 }
 

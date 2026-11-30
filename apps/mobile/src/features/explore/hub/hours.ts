@@ -4,7 +4,7 @@
  * - B09's note: {"0": ["08:00-23:30"]} with 0 = Monday.
  * Anything else is "hours not known": we never guess that a place is open.
  */
-import { cityParts, clock, CITY_TZ, DAY_LONG } from "./time";
+import { addDays, cityParts, clock, CITY_TZ, DAY_LONG } from "./time";
 
 export type DayHours = { day: number; ranges: Array<[number, number]> };
 
@@ -82,14 +82,16 @@ export function openState(hours: Record<string, unknown> | null | undefined, now
   if (!week) return null;
   const p = cityParts(now, tz);
   const minute = p.hh * 60 + p.mm;
+  // Special days replace the weekly hours, for today and for last night's late hours.
   const special = specialFor(hours, p.date);
-  if (special && !special.ranges.length) return { open: false, text: special.note ? `Closed today · ${special.note}` : "Closed today" };
+  const lastNight = specialFor(hours, addDays(p.date, -1));
   const today = special ? { day: p.dow, ranges: special.ranges } : week[p.dow]!;
-  const yesterday = week[(p.dow + 6) % 7]!;
-  for (const [a, b] of today.ranges) if (minute >= a && minute < b) return { open: true, text: `Open now · until ${clock(b)}`, closesSoon: b - minute <= 60 };
+  const yesterday = lastNight ? { day: (p.dow + 6) % 7, ranges: lastNight.ranges } : week[(p.dow + 6) % 7]!;
   for (const [, b] of yesterday.ranges) {
     if (b > 24 * 60 && minute < b - 24 * 60) return { open: true, text: `Open now · until ${clock(b)}`, closesSoon: b - 24 * 60 - minute <= 60 };
   }
+  if (special && !special.ranges.length) return { open: false, text: special.note ? `Closed today · ${special.note}` : "Closed today" };
+  for (const [a, b] of today.ranges) if (minute >= a && minute < b) return { open: true, text: `Open now · until ${clock(b)}`, closesSoon: b - minute <= 60 };
   const later = today.ranges.find(([a]) => a > minute);
   if (later) return { open: false, text: `Closed now · opens ${clock(later[0])}` };
   for (let i = 1; i <= 7; i++) {

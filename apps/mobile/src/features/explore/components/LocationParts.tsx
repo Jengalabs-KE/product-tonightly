@@ -13,7 +13,7 @@ export function WhereChip({ testID = "where-chip" }: { testID?: string }) {
   const c = useTheme().colors;
   return (
     <>
-      <Pressable role="button" testID={testID} onPress={() => setOpen(true)} hitSlop={10} aria-label={`Showing places for ${loc.label}. Change`}
+      <Pressable role="button" testID={testID} onPress={() => setOpen(true)} hitSlop={10} aria-label={loc.label === "Near you" ? "Showing places near you. Change" : `Showing places for ${loc.label}. Change`}
         style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 32, alignSelf: "flex-start" }}>
         <Icon name="map-pin" size={16} weight="fill" color={c["primary-text"]} />
         <Text variant="label" heading>{loc.label}</Text>
@@ -39,8 +39,10 @@ export function WhereSheet({ open, onClose }: { open: boolean; onClose: () => vo
           </Button>
         ) : loc.consent === "no" ? (
           <Text variant="body" color="text-2">You said no to location. Pick an area, or change your answer in Settings.</Text>
-        ) : (
+        ) : !loc.signedIn ? (
           <Text variant="body" color="text-2">Sign in to use your location. Until then, pick an area.</Text>
+        ) : (
+          <Text variant="body" color="text-2">We couldn't check your location setting just now. Pick an area, or try again later.</Text>
         )}
         {loc.note ? <Notice tone="warning" icon="warning">{loc.note}</Notice> : null}
         <Text variant="label" heading>Or pick an area</Text>

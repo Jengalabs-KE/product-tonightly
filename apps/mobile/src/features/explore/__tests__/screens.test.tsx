@@ -18,7 +18,8 @@ const os = vi.hoisted(() => ({ asked: 0, granted: false, order: [] as string[] }
 
 vi.mock("expo-router", async () => {
   const { router: r } = await import("@/src/shell/__tests__/setup");
-  return { router: r, useRouter: () => r, useLocalSearchParams: () => params.value, usePathname: () => "/", Redirect: () => null };
+  const React = await import("react");
+  return { router: r, useRouter: () => r, useLocalSearchParams: () => params.value, usePathname: () => "/", Redirect: () => null, useFocusEffect: (fn: () => void) => React.useEffect(fn, [fn]) };
 });
 vi.mock("expo-location", () => ({
   getForegroundPermissionsAsync: vi.fn(async () => ({ granted: os.granted })),

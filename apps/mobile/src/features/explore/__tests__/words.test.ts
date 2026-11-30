@@ -20,8 +20,9 @@ describe("money and prices", () => {
 
 describe("flags in words", () => {
   it("names the allergy that is not confirmed, never says safe", () => {
-    expect(flagBadge("unconfirmed:allergy:peanut")).toEqual({ text: "Not confirmed safe for peanut allergy", tone: "warning", icon: "warning" });
-    expect(flagBadge("unconfirmed:diet:vegetarian")?.text).toBe("Vegetarian not confirmed");
+    expect(flagBadge("unconfirmed:allergy:peanut")).toEqual({ text: "Peanut allergy: not confirmed", tone: "warning", icon: "warning" });
+    expect(flagBadge("unconfirmed:allergy:tree_nut")?.text).toBe("Tree nut allergy: not confirmed");
+    expect(flagBadge("unconfirmed:diet:vegetarian")?.text).toBe("Vegetarian: not confirmed");
     expect(flagBadge("adults_only")?.text).toBe("18+");
     expect(flagBadge("hours_unknown")?.text).toBe("Hours not checked yet");
   });
@@ -109,6 +110,13 @@ describe("opening hours", () => {
     const h = { mon: [["08:00", "23:00"]], special: [{ date: "2026-11-30", ranges: [], note: "Closed for renovation" }] };
     expect(openState(h, NOW)).toEqual({ open: false, text: "Closed today · Closed for renovation" });
     expect(openState({ mon: [["08:00", "12:00"]], special: [{ date: "2026-11-30", ranges: [["17:00", "22:00"]], note: "" }] }, NOW)?.open).toBe(true);
+  });
+  it("last night's late hours count before today's special, and a special last night replaces them", () => {
+    const h = { sun: [["16:00", "02:00"]], mon: [["16:00", "02:00"]], special: [{ date: "2026-11-30", ranges: [], note: "Closed" }] };
+    // 00:30 Monday (Sunday night still open) although Monday is a closed day.
+    expect(openState(h, new Date("2026-11-29T21:30:00Z"))?.open).toBe(true);
+    // 00:30 Tuesday after a closed Monday: Monday's weekly late hours don't apply.
+    expect(openState(h, new Date("2026-11-30T21:30:00Z"))?.open).toBe(false);
   });
   it("lists the week, Monday first", () => {
     expect(weekLines({ mon: [["08:00", "22:00"]] })?.[0]).toMatchObject({ day: "Monday", text: "8am – 10pm" });

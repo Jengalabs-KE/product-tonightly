@@ -56,6 +56,12 @@
 - B37 and B12: the consent words say "Tonightly"; Plansy needs new wording versions (c-loc-2 and the rest), never an edit under the old version.
 - B36: set `EXPO_PUBLIC_WEB_URL` per build profile, so shared place and event links point at the web pages.
 - B11 (founder's cost call): host the Kenya tile file so the map can swap to MapLibre with B11's style.
+- B09: a deal route (`GET /deals/:id`, or the offer on `getPlace`), so a tapped offer doesn't travel in the link.
+- B09: vote counts and my own vote in `listPlans`, so Tonight's plan card can say "3 of 5 voted. You haven't yet."
+- B25: a closing time on Right Now cards ("open until 11pm"); `lat`/`lng` on event cards; deals in This weekend only on the days they run; stale offers out of Deals.
+- B32: an `outbound_link_tapped` kind for WhatsApp (counted as `phone_call` today).
+- B12: `messageFor` says "We can't reach Tonightly" (B13 shows it as Plansy); on `ConsentCard`, "Allow while using the app" wraps and sits left while "Not now" is centred.
+- B10: let `Badge` shrink and wrap inside a card; a sticky footer slot on `Sheet`; half stars in `Stars`; a pressable `TakeCard` with a target line; `Freshness` saying "may be out of date" in words, not only amber.
 
 ### Choices made without asking (please check)
 

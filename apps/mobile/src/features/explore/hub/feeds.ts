@@ -191,18 +191,21 @@ export async function search(s: HubSource, q: string, f: Filters, where: Where, 
   const wantEvents = !f.kinds || f.kinds.includes("event");
   const near = where.lat !== undefined && where.lng !== undefined ? nearText({ lat: where.lat, lng: where.lng }) : undefined;
   const category = f.categories?.length === 1 ? f.categories[0] : undefined;
+  // Events only, no words (the Events chip): upcoming events.
+  const browseEvents = wantEvents && !wantPlaces && text.length < 2;
   const [places, events] = await Promise.all([
     wantPlaces && (text.length >= 2 || category)
       ? s.api.call("searchPlaces", { query: { q: text.length >= 2 ? text.slice(0, 80) : undefined, category, near, radiusM: near ? 50_000 : undefined, limit: 30 } })
       : Promise.resolve({ places: [] }),
-    wantEvents && text.length >= 2
+    // A place category ("Food") says nothing about events: leave them out rather than mix them in.
+    wantEvents && !category && (text.length >= 2 || browseEvents)
       ? s.api.call("listEvents", { query: { from: now.toISOString(), to: new Date(now.getTime() + 14 * 86_400_000).toISOString(), limit: 100 } })
       : Promise.resolve({ events: [] }),
   ]);
   const needle = text.toLowerCase();
   const items: HubItem[] = [
     ...places.places.map((p) => withDistance(fromContractPlace(p, now), p.distanceM)),
-    ...events.events.filter((e) => e.title.toLowerCase().includes(needle) || (e.venueText ?? "").toLowerCase().includes(needle)).map((e) => fromContractEvent(e, now)),
+    ...events.events.filter((e) => e.status !== "cancelled" && (browseEvents || e.title.toLowerCase().includes(needle) || (e.venueText ?? "").toLowerCase().includes(needle))).map((e) => fromContractEvent(e, now)),
   ];
   return { items, hasMore: false, mode: "basic" };
 }

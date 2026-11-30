@@ -21,7 +21,7 @@ import { useLowData } from "./hub/lowData";
 import { feedHref, openItem, type FeedLink } from "./hub/nav";
 import { FEED_NAMES, type FeedName } from "./hub/routes";
 import { useSaves } from "./hub/saves";
-import { useAsync, useHubSource } from "./hub/useHub";
+import { useAsync, useHubSource, useWho } from "./hub/useHub";
 
 const CHIP_ICONS: Record<string, IconName> = { food: "fork-knife", drinks: "moon-stars", nightlife: "music-notes", events: "ticket", hospitality: "sun-horizon", business: "buildings", family: "users-three", culture: "star" };
 
@@ -83,7 +83,7 @@ function ExploreHome() {
   const category = eventsOnly && !filters.categories?.length ? "events" : filters.categories?.length === 1 ? filters.categories[0]! : null;
   const nothing = !filters.categories?.length && !filters.kinds?.length;
   const setCategory = (k: string | null) => {
-    setFilters((f) => (k === "events" ? { ...f, categories: undefined, kinds: ["event"] } : { ...f, kinds: k ? undefined : f.kinds, categories: k ? [k] : undefined }));
+    setFilters((f) => (k === "events" ? { ...f, categories: undefined, kinds: ["event"] } : { ...f, kinds: undefined, categories: k ? [k] : undefined }));
     if (k) analytics.track("filter_used", { filter: "category" });
   };
   const n = filterCount(filters);
@@ -171,7 +171,9 @@ export function FeedRow({ link, testID }: { link: FeedLink; testID?: string }) {
   const lowData = useLowData();
   const meta = FEED_META[link.feed];
   const ready = loc.state.kind !== "loading";
-  const data = useAsync(ready ? `${link.feed}:${loc.where.lat},${loc.where.lng}` : null, () => loadFeed(src, link.feed, loc.where, { pageSize: 10 }));
+  // Feeds are personal (taste and hard limits): a list belongs to whoever asked for it.
+  const who = useWho();
+  const data = useAsync(ready ? `${who}:${link.feed}:${loc.where.lat},${loc.where.lng}` : null, () => loadFeed(src, link.feed, loc.where, { pageSize: 10 }));
   const render = useMemo(() => tileRenderer({
     lowData,
     width: link.feed === "collections" ? 200 : 250,
@@ -203,7 +205,9 @@ function BrowseMap() {
   const src = useHubSource();
   const loc = useHubLocation();
   const ready = loc.state.kind !== "loading";
-  const data = useAsync(ready ? `map:${loc.where.lat},${loc.where.lng}` : null, async () => {
+  // Feeds are personal (taste and hard limits): a list belongs to whoever asked for it.
+  const who = useWho();
+  const data = useAsync(ready ? `${who}:map:${loc.where.lat},${loc.where.lng}` : null, async () => {
     const [near, tonight] = await Promise.all([loadFeed(src, "nearby", loc.where, { pageSize: 20 }), loadFeed(src, "events_tonight", loc.where)]);
     return { items: [...near.items, ...tonight.items], mode: near.mode };
   });

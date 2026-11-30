@@ -94,6 +94,7 @@ Many big events repeat at near-fixed dates (Nairobi International Trade Fair, Af
 | Places grid scan | Weekly per neighbourhood |
 | Partner hotel offers | Weekly, and on expiry dates |
 | Luma iCal, newsletters | Daily |
+| Buzz label (`19`) | Hourly SQL pass over what the adapters above already wrote; no extra fetches |
 
 ## Extraction
 
@@ -188,6 +189,26 @@ Always human, whatever the score:
 | Plan link | If an event in a group plan changes, the plan manager agent (`07`) tells the group at once and offers re-plan |
 
 On cancel: hide from feeds, keep the page with "Cancelled" for 7 days, tell people who saved it. On sold out: show "Sold out (checked 2h ago)" and any official resale link. Stale rule: an event in the next 3 days whose sources have not been re-checked for 48 hours shows "Not re-checked yet" and drops in ranking.
+
+## Popularity signals for the buzz label (B46)
+
+The same fetchers that find events also bring the outside signals behind the buzz label (H15, spec in `19`). No new collection is built for buzz: each adapter writes what it already sees, as counts, to `public.buzz_observations`.
+
+| Adapter | What it writes | Source family |
+| --- | --- | --- |
+| Instagram Business Discovery (curated list, after App Review) | Posts by **other** accounts that tag or name a venue or event (a mention); likes and comments on the venue's own posts (engagement); posts marked as paid partnerships flagged paid | Instagram |
+| Connected Instagram, Facebook Page, TikTok (with the venue's consent) | The venue's own posts and their engagement, flagged as self | That platform |
+| Instagram hashtag search (30 a week) | Post counts for an event's hashtag | Instagram |
+| Ticket pages and partner feeds (re-checks above) | "Few left", a tier sold out, an extra date added | Ticketing |
+| News, blogs, city guides | One mention per outlet per day | Press |
+| Poster queue (WhatsApp) | How many different people forwarded a poster for the event that day (a count, never a number) | WhatsApp |
+
+Rules for adapters:
+- An outside account is stored as a keyed fingerprint, never a handle. The post or page link is kept for credit and shown on the buzz sheet.
+- The adapter marks an observation **suspect** when likes run far above the account's normal for its follower count, followers jump overnight, or many new accounts engage. Suspect rows never count.
+- Self-posts (the venue or promoter about itself) and paid partnerships are flagged; they count at a low weight and never as mentions.
+- Nothing logged in, no personal accounts, no Stories, no private groups (our line above). Google counts are never used.
+- A source opt-out, pause or purge removes its buzz observations with everything else.
 
 ## Credit, link back and what we store
 

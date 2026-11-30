@@ -37,6 +37,7 @@ The 2020 order rule stays: the backend decides what goes in each feed and in wha
 | Quality | Trust-weighted rating, review quality, verified visits. | Reviews |
 | Freshness | How new the item is; how fresh the place data is. | Timestamps, data plan |
 | Momentum | Growth in saves, plans, visits and reviews this week compared with the usual. | Events |
+| Buzz (shown, not ranked in v1) | Mentions this week across lawful outside sources and Plansy (`19`). A label only; weight 0 in every feed until an A/B test says otherwise. | `ranking.buzz` |
 | Distance and travel | Minutes to get there at this time. | Maps |
 | Bookability | Can the group book it tonight? | Booking routes |
 | Novelty | New to the user, not seen recently. | Impressions |
@@ -84,6 +85,9 @@ score = 0.35 × distance_score + 0.25 × taste_match + 0.20 × quality
 momentum = (this_week_actions − expected_actions) / sqrt(expected_actions + 10)
 ```
 Actions are weighted: plan win 5, booking 4, verified review 3, save 2, page view 0.2. Only actions from users with a normal trust score count. A place needs actions from at least 15 different users to trend. Show the words people use most this week (the 2020 "trending with keywords" idea, V1).
+
+### Buzz label (not a feed)
+The social buzz label (H15, full spec in `19`) is a separate score from Trending. Trending asks "is this rising on Plansy?"; buzz asks "is this talked about this week, here and outside?" Buzz counts mentions from lawful outside sources (Instagram Business Discovery once approved, connected venue accounts, ticket pages, press, forwarded posters) and Plansy's own saves, Takes, shares and searches. It shows on cards as "120+ mentions this week · Instagram, Plansy", "Selling fast · Mookh" or "Saved by 40+ people on Plansy this week", and shows nothing when data is thin. In v1 it does not change any feed order (`ranking.buzz.feed_weight` is 0), never changes a rating and never enters group scoring.
 
 ### Occasion collections
 - Places tagged for the occasion by reviewers (tags such as "Good for dates", "With friends", "Course meal").
@@ -142,6 +146,7 @@ Each user has weights over the 10 categories (`03`, section P), set by the 3-tap
 | Venues paying for placement | Promotion only in labelled slots (V2), never in reviews, ratings, group scoring, Trending or collections. |
 | Engagement farming (reaction rings) | Reactions from the same small cluster count once; reactions from low-trust accounts count little. |
 | Trending manipulation | Minimum distinct users; trust filter; momentum capped per day; manual review when a place jumps 10× in a day. |
+| Buzz manipulation (bought likes, self-posts, paid influencers, one loud source) | Self-posts and paid partnerships weigh 0.2 and are never counted; bot patterns dropped and a 30% suspect share holds the item; per-source caps; two independent sources needed; a 10× day is held for a person; paying Plansy buys nothing (`19`). |
 | Creators taking money for lists | Paid placements must be disclosed with a "Paid partnership" label; undisclosed paid lists lead to removal. |
 | Group-score gaming (all-Love from fake members) | Only members who joined via the link with a verified phone count; plans with many brand-new accounts are flagged; one Love per member. |
 | Bots | Phone verification; rate limits on posts, follows and reactions; device checks. |

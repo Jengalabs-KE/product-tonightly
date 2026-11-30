@@ -195,6 +195,7 @@ Every feature, grouped by area. Feature IDs (A1, D12...) are used in every other
 | H12 | Streaks and stamps | Weekly going-out streaks, neighbourhood stamps. | RS-20 | V1 | None |
 | H13 | Loyalty across venues | Points earned at partner venues, redeemable at others. | RS-22 | Later | None |
 | H14 | Promoted cards | Paid placement in feeds, always labelled "Promoted", never in reviews or group scoring. | R20 App_Specs ("maybe advertised"), changed | V2 | None |
+| H15 | Social buzz label | A label on a place or event card showing real-world popularity from lawful sources, for example "120+ mentions this week · Instagram, Plansy" or "Selling fast · Mookh". Separate from Trending (H4); never changes a rating, a feed order (v1) or group scoring; no label when data is thin. Spec in `19`. | Founder walkthrough item 1 (30 Nov 2026) | MVP (ticketing, press, posters, Plansy), V1 (Instagram once Meta approves) | Light |
 
 ## I. AI concierge and agents (full spec in `07-ai-concierge-and-agents.md`)
 
@@ -363,4 +364,4 @@ The core app stays free: hub, finder, plans, voting, booking, bill split and rev
 
 ## Count
 
-219 features. 153 start in MVP (19 of them only in a basic form, finished later), 47 start in V1, 12 in V2, 6 Later, 1 Dropped. That MVP list is the long list; `14-mvp-scope.md` cuts it to what a small team can ship well in the first Nairobi release.
+220 features. 154 start in MVP (20 of them only in a basic form, finished later), 47 start in V1, 12 in V2, 6 Later, 1 Dropped. That MVP list is the long list; `14-mvp-scope.md` cuts it to what a small team can ship well in the first Nairobi release.

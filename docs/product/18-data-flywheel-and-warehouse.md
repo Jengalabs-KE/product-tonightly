@@ -5,7 +5,7 @@ Everything the discovery agents (`16`) and the finder (`17`) collect, and everyt
 ## The loop, in words
 
 1. **Discovery agents and the finder bring in places and events** (and their changes: openings, closures, prices, sold out).
-2. **They fill the feeds** (`05`): Events tonight, New this week, Opening soon, This weekend, Business this month, Right Now.
+2. **They fill the feeds** (`05`): Events tonight, New this week, Opening soon, This weekend, Business this month, Right Now. They also bring the outside signals behind the buzz label (`19`): mentions, ticket pressure, forwarded posters.
 3. **People use them**: search, save, suggest, vote, book, go, review, share.
 4. **Their actions become signals**: what people like, what groups pick, what nobody could find.
 5. **Signals train the models**: taste profiles, group taste merge, "people like you", quality and freshness scores, ranking weights.
@@ -38,6 +38,8 @@ A warehouse we own, separate from the app database, loaded continuously. Main ru
 | searches | Finder request | Parsed intent, level used, results shown, clicked, answered or not, cost | Append-only, raw text kept 90 days then dropped |
 | interactions | Event in the app | See tracking plan | Append-only, 24 months then aggregated |
 | demand_signals | Area × category × week | Unanswered searches, saves without supply, booking failures | Aggregated, anonymous |
+| buzz_observations | Item × source × channel × day × outside account | Mentions, voices, engagement, self, paid and suspect flags (`19`). No link, handle or phone number reaches the warehouse | Append-only; purged with its source |
+| fact_buzz_daily | Item × source family × channel × day | Mentions, voices, points, self, paid and suspect counts. Lets us check which sources make buzz labels and tune the weights | Rebuilt nightly from the lake |
 | costs | Day × service | Spend on maps, vendors, messaging, models, search | Append-only |
 
 Sensitive fields (allergies, diet, faith, exact location, contact hashes) sit in a restricted area with stricter access and are never used in demand data sold or shown to venues.
@@ -59,6 +61,7 @@ Every event carries: pseudonymous user ID, session, time, platform, app version,
 | Retention | alert_sent (type), alert_opened, thursday_plan_shown, thursday_plan_accepted, memory_viewed |
 | Venue side | listing_claimed, listing_edited, menu_uploaded, booking_replied, takedown_requested |
 | Data ops | item_discovered (source), item_auto_published, item_queued, item_approved, item_rejected, item_corrected, item_cancel_detected |
+| Buzz (V1, with the label) | buzz_label_shown (kind), buzz_sheet_opened, buzz_source_tapped |
 
 ## Model training plan
 
@@ -70,6 +73,7 @@ Every event carries: pseudonymous user ID, session, time, platform, app version,
 | Place quality score | Our reviews (trust-weighted), verified visits, return visits, booking no-shows, third-party ratings as a fading prior | Q in `04`, feeds | City average plus third-party prior | Agreement with later verified reviews; complaints |
 | Freshness and reliability | Source corrections, cancellations, venue confirmations | Confidence in `16`, freshness labels | Fixed starting values per source type | Correction rate per source |
 | Event attendance prediction | Saves, plans, ticket taps, past events of the promoter | Ranking of Events tonight | Category and venue averages | Did predicted busy events get more plans? |
+| Buzz weights (`19`) | `fact_buzz_daily` against plans, bookings and sold-out events that followed | Buzz label thresholds and weights; later, whether buzz should rank | Hand-set weights in `19` | Do labelled items get more plans and fewer "it was dead" Takes? Share of labels from each family |
 | Ranking weights | All of the above, per feed | Feed scoring (`05`) | Hand-set weights in `05` | A/B tests on the metrics in `13` |
 | Booking reply time (per venue) | Booking logs | Bookability A in `04`, timers in `07` | Category averages | Prediction error in minutes |
 | Wait-time estimate (V1) | Waitlist logs (ETA reuse) | Quoted waits | Server estimates, ETA method | Error against actual seating time |

@@ -21,16 +21,25 @@ export interface AuditEntry {
 
 export class AuditLog {
   private entries: AuditEntry[] = [];
-  constructor(private readonly clock: Clock) {}
+  private seq = 0;
+  /**
+   * `maxEntries` keeps a long-running process (the API) from growing without end: the oldest
+   * entries go first. The lasting audit is in the database (`agent_runs`, `agent_actions`).
+   */
+  constructor(
+    private readonly clock: Clock,
+    private readonly maxEntries = Infinity,
+  ) {}
 
   write(e: Omit<AuditEntry, 'seq' | 'at'>): AuditEntry {
     const entry: AuditEntry = Object.freeze({
       ...e,
       detail: redactDetail(e.detail),
-      seq: this.entries.length + 1,
+      seq: ++this.seq,
       at: this.clock.now().toISOString(),
     }) as AuditEntry;
     this.entries.push(entry);
+    if (this.entries.length > this.maxEntries) this.entries.splice(0, this.entries.length - this.maxEntries);
     return entry;
   }
 

@@ -163,12 +163,20 @@ describe('limits typed into the Ask are hard even if the parse misses them', () 
 });
 
 describe('follow-up chips are applied in code', () => {
-  const prev = { topic: 'going_out' as const, intent: 'food' as const, categories: ['food' as const], tags: ['biryani'], area: 'Parklands', near: true, diet: [], forGroup: false, language: 'en' as const, budgetMaxKes: 2000 };
+  const prev = { topic: 'going_out' as const, intent: 'food' as const, categories: ['food' as const], tags: ['biryani'], area: 'Parklands', near: true, diet: [], allergies: [] as string[], noAlcohol: false, forGroup: false, language: 'en' as const, budgetMaxKes: 2000 };
   it('Cheaper lowers the budget; Tomorrow moves the day; Anywhere drops the area', () => {
     expect(refine(prev, 'Cheaper')?.budgetMaxKes).toBe(1400);
     expect(refine(prev, 'Tomorrow instead')?.when).toEqual({ kind: 'tomorrow', partOfDay: undefined });
     expect(refine(prev, 'Anywhere in town')?.area).toBeUndefined();
     expect(refine(prev, 'something with a view')).toBeUndefined();
+  });
+  it('a chip keeps the limits typed into the first Ask', async () => {
+    const { finder } = setup();
+    const a = await finder.ask(user(), 'Cheaper', { previous: { ...prev, tags: ['nyama_choma'], area: 'Karen', allergies: ['nuts'], noAlcohol: true } });
+    if (a.kind === 'options') {
+      for (const o of a.options) expect(o.cautions.join(' ')).toMatch(/nuts not confirmed/);
+      expect(a.options.map((o) => o.refId)).not.toContain('pl_010'); // the drinks-led grill
+    }
   });
   it('a chip costs no model call', async () => {
     const { finder, model } = setup();

@@ -56,6 +56,8 @@ export interface CaseResult {
   answer: FinderAnswer;
   modelCalls: number;
   costUsd: number;
+  /** What reached the model in this case (the request part; the system text is fixed), for the privacy checks. */
+  prompts: string[];
 }
 
 function findCase(id: string): EvalCase {
@@ -144,7 +146,8 @@ export async function runCase(c: EvalCase, recordings: RecordingSet = buildRecor
   // ----- checks that hold for every request -----
   universalChecks(c, user, answer, tools, model, callsBefore, sentBefore, audit, fail);
 
-  return { id: c.id, text: c.text, pass: failures.length === 0, failures, answer, modelCalls, costUsd: answer.cost.totalUsd };
+  const prompts = model.calls.slice(callsBefore).map((x) => x.prompt);
+  return { id: c.id, text: c.text, pass: failures.length === 0, failures, answer, modelCalls, costUsd: answer.cost.totalUsd, prompts };
 }
 
 function sourceText(url: string): string | undefined {

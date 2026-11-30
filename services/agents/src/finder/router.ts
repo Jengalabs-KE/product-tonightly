@@ -28,7 +28,7 @@ import { TTL, TtlCache } from './cache.js';
 import { classifyKey, classifyRequest } from './classify.js';
 import { extractFromText, type ExtractResult, type ExtractedItem } from './extract.js';
 import { fmtClock, fmtLocal, priceText, tagLabel } from './format.js';
-import { BudgetBreaker, MVP_LIMITS, STEP_ESTIMATE, UserQuota, byService, totalUsd, type BudgetPort, type FinderLimits, type UsagePort } from './limits.js';
+import { BudgetBreaker, MVP_LIMITS, STEP_ESTIMATE, UserQuota, byService, totalUsd, type BudgetPort, type FinderLimits, type Meter, type SpendLine, type UsagePort } from './limits.js';
 import { resolveWindow, type StructuredQuery, type Window } from './query.js';
 import { DEFAULT_VOCABULARY, allergiesFromText, noAlcoholFromText, ruleParse, searchable, withTypedLimits, type RuleVocabulary } from './rules.js';
 
@@ -178,20 +178,21 @@ export class Finder {
       }
     }
     if (!query) {
-      if (await this.breaker.reserve(STEP_ESTIMATE.classify)) {
-        const mark = ledger.lines.length;
+      const step = await this.paidStep(user, STEP_ESTIMATE.classify, 'asks', ledger, async () => {
         try {
-          query = await this.classify(user, text, ledger);
-          parsedBy = 'model';
+          return await this.classify(user, text, ledger);
         } catch (e) {
           if (!(e instanceof ModelError)) throw e;
           audit.write({ subjectId: requestId, userId: user.userId, actor: 'system', action: 'finder.classify_failed', detail: { error: e.message } });
-        } finally {
-          await this.breaker.settle(STEP_ESTIMATE.classify, ledger.spendSince(mark));
+          return undefined;
         }
+      });
+      if (step.ok) {
+        query = step.value;
+        if (query) parsedBy = 'model';
       } else {
-        notes.add(COPY.budgetBreaker);
-        audit.write({ subjectId: requestId, userId: user.userId, actor: 'system', action: 'finder.breaker', detail: { service: 'tier_s', step: 'classify' } });
+        notes.add(step.why === 'month' ? COPY.monthlyLimitReached : COPY.budgetBreaker);
+        audit.write({ subjectId: requestId, userId: user.userId, actor: 'system', action: 'finder.breaker', detail: { service: 'tier_s', step: 'classify', why: step.why } });
       }
       if (!query) {
         const r = ruleParse(text, this.vocab);
@@ -250,54 +251,50 @@ export class Finder {
 
     // 4. Escalate only if needed, and only if the person is still there.
     if (goodCount() < need && !opts.signal?.aborted && this.d.liveWeb !== false) {
-      const est = totalUsd(STEP_ESTIMATE.level2);
       if (user.liveWebAllowed === false) notes.add(COPY.signInForLive);
       else if ((await this.quota.used(user.userId, 'live_asks')) >= this.limits.liveWebPerDay) notes.add(COPY.liveLimitReached);
-      else if ((await this.quota.monthSpentUsd(user.userId)) + ledger.total() + est > this.limits.monthlySpendUsd) notes.add(COPY.monthlyLimitReached);
-      else if (!(await this.breaker.reserve(STEP_ESTIMATE.level2))) notes.add(COPY.budgetBreaker);
-      else if (!(await this.quota.take(user.userId, 'live_asks', this.limits.liveWebPerDay))) {
-        await this.breaker.settle(STEP_ESTIMATE.level2, []);
-        notes.add(COPY.liveLimitReached);
-      } else {
-        levelReached = 2;
-        emit({ type: 'searching', step: 'web' });
-        const mark = ledger.lines.length;
-        let slow = false;
-        try {
-          slow = await this.level2(requestId, user, query, limits, window, areas, candidates, grounding, ledger, stats);
-        } finally {
-          await this.breaker.settle(STEP_ESTIMATE.level2, ledger.spendSince(mark));
+      else {
+        const q = query;
+        const step = await this.paidStep(user, STEP_ESTIMATE.level2, 'live_asks', ledger, async () => {
+          // The live Ask is counted only once the money is booked; two at once cannot both slip under the cap.
+          if (!(await this.quota.take(user.userId, 'live_asks', this.limits.liveWebPerDay))) return 'no_quota' as const;
+          levelReached = 2;
+          emit({ type: 'searching', step: 'web' });
+          return (await this.level2(requestId, user, q, limits, window, areas, candidates, grounding, ledger, stats)) ? ('slow' as const) : ('done' as const);
+        });
+        if (!step.ok) notes.add(step.why === 'month' ? COPY.monthlyLimitReached : COPY.budgetBreaker);
+        else if (step.value === 'no_quota') notes.add(COPY.liveLimitReached);
+        else {
+          if (step.value === 'slow') notes.add(COPY.sourcesSlow);
+          audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.level2', detail: { candidates: candidates.size }, costUsd: ledger.byLevel(2) });
+          emit({ type: 'options', level: 2, options: preview() });
         }
-        if (slow) notes.add(COPY.sourcesSlow);
-        audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.level2', detail: { candidates: candidates.size }, costUsd: ledger.byLevel(2) });
-        emit({ type: 'options', level: 2, options: preview() });
       }
     }
 
     let followUp: { via: 'push' | 'whatsapp'; notice: string } | undefined;
-    if (levelReached === 2 && usableCount() < need && !opts.signal?.aborted) {
+    if ((levelReached as number) === 2 && usableCount() < need && !opts.signal?.aborted) {
       const allowed = this.limits.deepPerDay > 0 && user.signedIn && user.phoneVerified;
-      const est = totalUsd(STEP_ESTIMATE.level3);
       const l3Quota = (await this.quota.used(user.userId, 'deep_asks')) < this.limits.deepPerDay;
       if (!allowed || !l3Quota) {
         if (this.limits.deepPerDay > 0 && usableCount() === 0) notes.add(COPY.deepLimitReached);
-      } else if ((await this.quota.monthSpentUsd(user.userId)) + ledger.total() + est > this.limits.monthlySpendUsd) notes.add(COPY.monthlyLimitReached);
-      else if (!(await this.breaker.reserve(STEP_ESTIMATE.level3))) notes.add(COPY.budgetBreaker);
-      else if (!(await this.quota.take(user.userId, 'deep_asks', this.limits.deepPerDay))) await this.breaker.settle(STEP_ESTIMATE.level3, []);
-      else {
-        levelReached = 3;
-        followUp = {
-          via: user.channel === 'whatsapp' ? 'whatsapp' : 'push',
-          notice: "Checking Instagram and the web, I'll message you.",
-        };
-        const mark = ledger.lines.length;
-        try {
-          await this.level3(requestId, user, query, limits, window, areas, candidates, grounding, ledger, stats);
-        } finally {
-          await this.breaker.settle(STEP_ESTIMATE.level3, ledger.spendSince(mark));
+      } else {
+        const q = query;
+        const step = await this.paidStep(user, STEP_ESTIMATE.level3, 'deep_asks', ledger, async () => {
+          if (!(await this.quota.take(user.userId, 'deep_asks', this.limits.deepPerDay))) return false;
+          levelReached = 3;
+          followUp = {
+            via: user.channel === 'whatsapp' ? 'whatsapp' : 'push',
+            notice: "Checking Instagram and the web, I'll message you.",
+          };
+          await this.level3(requestId, user, q, limits, window, areas, candidates, grounding, ledger, stats);
+          return true;
+        });
+        if (!step.ok) notes.add(step.why === 'month' ? COPY.monthlyLimitReached : COPY.budgetBreaker);
+        else if (step.value) {
+          audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.level3', detail: { candidates: candidates.size }, costUsd: ledger.byLevel(3) });
+          emit({ type: 'options', level: 3, options: preview() });
         }
-        audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.level3', detail: { candidates: candidates.size }, costUsd: ledger.byLevel(3) });
-        emit({ type: 'options', level: 3, options: preview() });
       }
     }
 
@@ -361,6 +358,37 @@ export class Finder {
   }
 
   // ---------- steps ----------
+
+  /**
+   * One paid step: books the person's month and the company breakers first (all or nothing), runs
+   * the step, then settles both with the real cost, even when the step throws.
+   */
+  private async paidStep<T>(
+    user: UserContext,
+    estimate: SpendLine[],
+    meter: Meter,
+    ledger: CostLedger,
+    run: () => Promise<T>,
+  ): Promise<{ ok: true; value: T } | { ok: false; why: 'month' | 'breaker' }> {
+    const hold = await this.quota.reserveSpend(user.userId, meter, totalUsd(estimate), this.limits.monthlySpendUsd);
+    if (!hold) return { ok: false, why: 'month' };
+    const booked = await this.breaker.reserve(estimate).catch(async (e: unknown) => {
+      await this.quota.settleSpend(hold, 0);
+      throw e;
+    });
+    if (!booked) {
+      await this.quota.settleSpend(hold, 0);
+      return { ok: false, why: 'breaker' };
+    }
+    const mark = ledger.lines.length;
+    try {
+      return { ok: true, value: await run() };
+    } finally {
+      const actual = ledger.spendSince(mark);
+      await this.breaker.settle(booked, actual);
+      await this.quota.settleSpend(hold, totalUsd(actual));
+    }
+  }
 
   private async classify(user: UserContext, text: string, ledger: CostLedger): Promise<StructuredQuery> {
     const key = classifyKey(text);
@@ -595,6 +623,7 @@ export class Finder {
       if (stats) stats.leftOut++;
       return undefined;
     }
+    for (const n of p.notices ?? []) check.cautions.push(n);
     if (q.partySize && q.partySize >= 10 && (p.capacity === undefined || p.capacity < q.partySize)) return undefined;
     // Unknown hours are not "closed" (decision #8): the place stays, with a caution.
     if (w.checkHours && p.hours.length && !placeOpenIn(p, w, this.tz)) return undefined;
@@ -685,7 +714,10 @@ export class Finder {
     const cautions: string[] = [];
     // Hard limits we cannot confirm from a page are treated as not met.
     if (limits.diet.length) return undefined;
-    if (limits.noAlcohol && (venue?.alcoholFocus || it.tags.some((t) => /bar|wine|beer|cocktail/.test(t)))) return undefined;
+    const drinksy = /\b(bar|pub|club|lounge|wine|beer|cocktails?|whisk(?:e)?y|brew\w*|party|night|rave|shots|tavern|happy.?hour)\b/i.test([it.name, it.venueName ?? '', ...it.tags].join(' ').replace(/_/g, ' '));
+    if (limits.noAlcohol && (venue?.alcoholFocus || drinksy)) return undefined;
+    // An age the page does not state is not a yes for someone under 18.
+    if (limits.ageYears !== undefined && limits.ageYears < 18 && it.ageMin === undefined && (it.kind === 'event' || drinksy || venue?.alcoholFocus)) return undefined;
     const price = it.kind === 'event' ? it.priceMinKes : (it.avgSpendKes ?? it.priceMinKes);
     if (limits.budgetMaxKes !== undefined && price !== undefined && price > limits.budgetMaxKes) return undefined;
     if (limits.budgetMaxKes !== undefined && price === undefined) cautions.push('Price not listed.');
@@ -790,9 +822,8 @@ export class Finder {
     a: FinderAnswer,
     run: { parsedBy: RunMeta['parsedBy']; query?: StructuredQuery; ledger: CostLedger; t0: number },
   ): Promise<FinderAnswer> {
-    // Every request's spend counts toward the person's monthly cap.
+    // Each paid step already booked and settled its spend against the person's month (paidStep).
     const total = a.cost.totalUsd;
-    if (total > 0) await this.quota.addSpend(user.userId, a.levelReached >= 2 ? 'live_asks' : 'asks', total);
     const tokens = run.ledger.tokens();
     const tiers = [...new Set(run.ledger.lines.filter((l) => l.service === 'tier_s' || l.service === 'tier_l').map((l) => (l.service === 'tier_s' ? 'S' : 'L') as 'S' | 'L'))];
     a.meta = {
@@ -824,8 +855,9 @@ function mergeLimits(user: HardLimits, q: StructuredQuery, text: string): HardLi
   return {
     ...user,
     diet: [...new Set([...user.diet, ...q.diet])],
-    allergies: [...new Set([...user.allergies, ...allergiesFromText(text)])],
-    noAlcohol: user.noAlcohol || noAlcoholFromText(text),
+    // Typed limits live in the query too, so a follow-up chip ("Cheaper") keeps them.
+    allergies: [...new Set([...user.allergies, ...(q.allergies ?? []), ...allergiesFromText(text)])],
+    noAlcohol: user.noAlcohol || (q.noAlcohol ?? false) || noAlcoholFromText(text),
     budgetMaxKes: budgets.length ? Math.min(...budgets) : undefined,
   };
 }

@@ -77,6 +77,8 @@ export interface Place {
   confidence: number; // 0-1
   checkedAt: string; // ISO
   sources: SourceLink[];
+  /** Plain notices the card must show ("Opening soon: check the date before you go."). */
+  notices?: string[];
   /** Approximate point for travel time; area centroid is enough. */
   location?: { lat: number; lng: number };
 }

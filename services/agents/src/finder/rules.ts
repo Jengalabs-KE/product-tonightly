@@ -70,25 +70,45 @@ export const DEFAULT_TAGS: TagWord[] = [
 export const DEFAULT_VOCABULARY: RuleVocabulary = { areas: NAIROBI_AREAS.map((a) => a.name), tags: DEFAULT_TAGS };
 
 const DIET_WORDS: [Diet, RegExp][] = [
-  ['vegan', /\bvegan\b/i],
-  ['vegetarian', /\b(vegetarian|veggie|veg only|sili nyama|sikuli nyama)\b/i],
+  ['vegan', /\b(vegan|plant[ -]based)\b/i],
+  ['vegetarian', /\b(vegetarian|veggie|veg only|sili nyama|sikuli nyama|hatuli nyama|no meat|without meat)\b/i],
   ['halal', /\bhalal\b/i],
   ['gluten_free', /\b(gluten[ -]?free|coeliac|celiac)\b/i],
   ['kosher', /\bkosher\b/i],
 ];
 
-const ALLERGY_WORDS: [string, RegExp][] = [
-  ['nuts', /\b(nut|nuts|peanut|peanuts|njugu)\b[^.]{0,20}\b(allerg\w*|free|no)\b|\b(allerg\w*|no)\b[^.]{0,20}\b(nut|nuts|peanut|peanuts|njugu)\b/i],
-  ['shellfish', /\b(shellfish|prawns?|shrimp)\b[^.]{0,20}\ballerg\w*|\ballerg\w*[^.]{0,20}\b(shellfish|prawns?|shrimp)\b/i],
-  ['dairy', /\b(dairy|lactose|milk)\b[^.]{0,20}\b(allerg\w*|free|intoleran\w*)|\b(allerg\w*|no)\b[^.]{0,20}\b(dairy|lactose)\b/i],
-  ['eggs', /\beggs?\b[^.]{0,20}\ballerg\w*|\ballerg\w*[^.]{0,20}\beggs?\b/i],
-  ['gluten', /\bgluten\b[^.]{0,20}\ballerg\w*|\ballerg\w*[^.]{0,20}\bgluten\b/i],
+/** Allergen words to the names the data uses (plan/03 G4). */
+const ALLERGENS: [string, RegExp][] = [
+  ['nuts', /^(nuts?|peanuts?|groundnuts?|cashews?|almonds?|walnuts?|hazelnuts?|pistachios?|macadamias?|njugu|karanga)$/],
+  ['shellfish', /^(shellfish|prawns?|shrimps?|crabs?|lobsters?|crayfish|mussels?|oysters?)$/],
+  ['fish', /^(fish|samaki|tuna|tilapia|omena)$/],
+  ['dairy', /^(dairy|milk|lactose|cheese|maziwa)$/],
+  ['eggs', /^(eggs?|mayai)$/],
+  ['gluten', /^(gluten|wheat|ngano)$/],
+  ['sesame', /^(sesame|simsim)$/],
+  ['soy', /^(soy|soya|soybeans?)$/],
 ];
 
-const NO_ALCOHOL = /\b(no alcohol|alcohol[ -]free|non[ -]?alcoholic|sober|dry night|bila pombe|sitaki pombe|hakuna pombe|sinywi)\b/i;
+function allergenOf(word: string): string | undefined {
+  const w = word.toLowerCase();
+  return ALLERGENS.find(([, re]) => re.test(w))?.[0];
+}
 
-/** "under 1,500", "below 2k", "chini ya 2000", "budget 3000", "max KSh 1.5k", "less than 800 bob". */
-const BUDGET = /\b(?:under|below|less than|max(?:imum)?|budget(?: of)?|up to|within|chini ya|isizidi|si zaidi ya)\s*(?:ksh\.?|kes|sh\.?)?\s*(\d{1,3}(?:[,\s]\d{3})+|\d+(?:\.\d+)?)\s*(k|thao|thou|bob|\/=)?/i;
+/** "nut allergy", "allergic to cashews", "no peanuts please", "gluten intolerant", "mzio wa karanga". */
+const ALLERGY_PHRASES: RegExp[] = [
+  /\b([a-z]+)[\s-]*(?:allergy|allergies|allergic|intoleran(?:t|ce)|free)\b/gi,
+  /\ballerg(?:ic|y|ies)\s+(?:to\s+)?(?:any\s+|all\s+)?([a-z]+)/gi,
+  /\b(?:no|without|bila|hakuna)\s+([a-z]+)\b/gi,
+  /\bmzio\s+wa\s+([a-z]+)/gi,
+];
+
+const NO_ALCOHOL = /\b(no alcohol|alcohol[ -]free|non[ -]?alcoholic|without alcohol|sober|teetotal(?:ler)?|dry night|(?:i|we) (?:don'?t|do not|never) drink|not drinking|non[ -]?drinkers?|bila pombe|sitaki pombe|hakuna pombe|sinywi|sikunywi|hatunywi|sitakunywa)\b/i;
+
+/**
+ * "under 1,500", "below 2k", "chini ya 2000", "budget 3000", "max KSh 1.5k", "less than 800 bob".
+ * A number followed by people, guests, metres, km or minutes is not money.
+ */
+const BUDGET = /\b(?:under|below|less than|max(?:imum)?|budget(?: of| ni| is)?|up to|within|chini ya|isizidi|si zaidi ya)\s*(?:ksh\.?|kes|sh\.?)?\s*(\d{1,3}(?:[,\s]\d{3})+|\d+(?:\.\d+)?)(?![\d.,]\d)(?!\d)(?:\s*(k|thao|thou|bob|\/=)\b)?(?!\s*(?:people|persons?|guests?|pax|watu|m\b|metres?|meters?|km|kms|kilometres?|min|mins|minutes?|hrs?|hours?|years?|yrs?|%))/i;
 
 export function budgetFromText(text: string): number | undefined {
   const m = BUDGET.exec(text);
@@ -105,11 +125,26 @@ export function dietsFromText(text: string): Diet[] {
 }
 
 export function allergiesFromText(text: string): string[] {
-  return ALLERGY_WORDS.filter(([, re]) => re.test(text)).map(([a]) => a);
+  const out = new Set<string>();
+  for (const re of ALLERGY_PHRASES) {
+    for (const m of text.matchAll(re)) {
+      const a = allergenOf(m[1] ?? '');
+      // "no fish" is an allergy only when it is a food word we know; "no space" is not.
+      if (a) out.add(a);
+    }
+  }
+  return [...out];
 }
 
 export function noAlcoholFromText(text: string): boolean {
   return NO_ALCOHOL.test(text);
+}
+
+/** The words of a limit ("fish allergy", "sili nyama", "bila pombe") are not what the person is looking for. */
+function withoutLimitPhrases(text: string): string {
+  let t = text;
+  for (const re of ALLERGY_PHRASES) t = t.replace(re, (whole, w: string) => (allergenOf(w) ? ' ' : whole));
+  return t.replace(NO_ALCOHOL, ' ').replace(/\b(sili|sikuli|hatuli|no|without|bila)\s+(nyama|meat|samaki|fish|pork|beef)\b/gi, ' ');
 }
 
 function whenFromText(text: string): When | undefined {
@@ -140,7 +175,7 @@ function hasWord(text: string, w: string): boolean {
  * passed the unsafe backstop, and a rules answer is a best effort shown with a plain note.
  */
 export function ruleParse(text: string, vocab: RuleVocabulary = DEFAULT_VOCABULARY): StructuredQuery {
-  const lower = text.toLowerCase();
+  const lower = withoutLimitPhrases(text).toLowerCase();
   const tags = vocab.tags.filter((t) => t.words.some((w) => hasWord(lower, w)));
   const area = vocab.areas.find((a) => hasWord(lower, a));
   const categories = [...new Set(tags.map((t) => t.category))];
@@ -161,6 +196,8 @@ export function ruleParse(text: string, vocab: RuleVocabulary = DEFAULT_VOCABULA
     budgetMaxKes: budgetFromText(text),
     partySize: partySizeFromText(text),
     diet: dietsFromText(text),
+    allergies: allergiesFromText(text),
+    noAlcohol: noAlcoholFromText(text),
     forGroup: /\b(group|we|us|friends|marafiki|crew|squad)\b/.test(lower),
     language: /\b(leo|kesho|chakula|pombe|marafiki|tuko|wapi|nataka)\b/.test(lower) ? 'mixed' : 'en',
   };
@@ -173,6 +210,8 @@ export function withTypedLimits(q: StructuredQuery, text: string): StructuredQue
   return {
     ...q,
     diet: [...new Set([...q.diet, ...dietsFromText(text)])],
+    allergies: [...new Set([...(q.allergies ?? []), ...allergiesFromText(text)])],
+    noAlcohol: (q.noAlcohol ?? false) || noAlcoholFromText(text),
     budgetMaxKes: budgets.length ? Math.min(...budgets) : undefined,
   };
 }

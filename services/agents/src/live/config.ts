@@ -43,7 +43,8 @@ function mode(v: string | undefined, live: string[], name: string): Mode {
 }
 
 export function liveFromEnv(env: NodeJS.ProcessEnv = process.env, opts: { isOptedOut?: (host: string) => boolean | Promise<boolean> } = {}): LiveSetup {
-  const modelMode = mode(env.TILLY_MODEL_PROVIDER, ['http', 'openai-compat'], 'TILLY_MODEL_PROVIDER');
+  // 'openai-compat' joins when B47's adapter is merged.
+  const modelMode = mode(env.TILLY_MODEL_PROVIDER, ['http'], 'TILLY_MODEL_PROVIDER');
   const searchMode = mode(env.TILLY_SEARCH_PROVIDER, ['brave'], 'TILLY_SEARCH_PROVIDER');
   const pagesMode = mode(env.TILLY_READER, ['own'], 'TILLY_READER');
   const sttMode = mode(env.TILLY_STT_PROVIDER, ['compat'], 'TILLY_STT_PROVIDER');

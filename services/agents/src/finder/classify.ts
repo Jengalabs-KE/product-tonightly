@@ -15,7 +15,8 @@ export const CLASSIFY_SYSTEM = [
   'categories (food, drinks, nightlife, events, hospitality, business, family, culture, wellness, getaways),',
   'tags (lower-case words with underscores, from the Plansy tag list), venueName, area (a neighbourhood),',
   'near (true unless the user wants exactly that area), when {kind, weekday, date, partOfDay},',
-  'budgetMaxKes (per person), partySize, diet, forGroup, language (en, sw, sheng, mixed),',
+  'budgetMaxKes (per person), partySize, diet, allergies (nuts, shellfish, fish, dairy, eggs, gluten, sesame, soy),',
+  'noAlcohol (true if they do not drink), forGroup, language (en, sw, sheng, mixed),',
   'and clarify {question, options} only when the request cannot be answered without one answer.',
   'Requests may be in English, Swahili or Sheng. Do not guess facts about places. Output JSON only.',
 ].join('\n');

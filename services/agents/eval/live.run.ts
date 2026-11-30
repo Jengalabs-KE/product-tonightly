@@ -26,6 +26,8 @@ describe.skipIf(!on)('weekly live evaluation', () => {
     if (!(cap > 0) || cap > 5) throw new Error('TILLY_EVAL_MAX_USD must be above 0 and at most 5 (plan/03 section 6)');
     const setup = liveFromEnv(process.env);
     if (setup.modes.model !== 'live') throw new Error('Set TILLY_MODEL_PROVIDER to a live provider for the live run');
+    // The cap counts tokens times these prices: they must be the host's real ones, not our planning defaults.
+    if (!process.env.TILLY_MODEL_PRICES) throw new Error("Set TILLY_MODEL_PRICES to the host's own prices for the live run");
     const meter = new SpendMeter(cap);
     const only = process.env.TILLY_EVAL_ONLY?.split(',').map((s) => s.trim()).filter(Boolean);
     let results: SuiteResult[] = [];

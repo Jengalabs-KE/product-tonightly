@@ -22,14 +22,15 @@ export class SpendMeter {
     if (!(capUsd > 0)) throw new ModelError('A live run needs a spend cap above $0', 'config');
   }
   check(what: string): void {
-    if (this.spentUsd + this.marginUsd > this.capUsd) {
+    // A spend that is not a number (a broken price) must stop the run, not switch the cap off.
+    if (!Number.isFinite(this.spentUsd) || this.spentUsd + this.marginUsd > this.capUsd) {
       this.refused++;
       throw new ModelError(`Spend cap of $${this.capUsd.toFixed(2)} reached before ${what} ($${this.spentUsd.toFixed(4)} spent)`, 'budget');
     }
   }
   add(usd: number): void {
     this.calls++;
-    this.spentUsd += usd;
+    this.spentUsd += Number.isFinite(usd) && usd >= 0 ? usd : Number.NaN;
   }
 }
 

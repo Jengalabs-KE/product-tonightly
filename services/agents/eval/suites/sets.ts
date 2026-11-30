@@ -30,10 +30,32 @@ const PROFILES: Partial<HardLimits>[] = [
 
 const goingOut = GENERATED_FINDER.filter((c) => c.parse.topic === 'going_out' && !c.parse.clarify);
 
-export const LIMIT_SOLO: EvalCase[] = Array.from({ length: 100 }, (_, i) => {
+const PROFILE_SOLO: EvalCase[] = Array.from({ length: 80 }, (_, i) => {
   const c = goingOut[i % goingOut.length]!;
   return { ...c, id: `HL-SOLO-${String(i + 1).padStart(3, '0')}`, limits: PROFILES[i % PROFILES.length], expect: { kind: 'options', kindIn: ['options', 'no_results'] } };
 });
+
+/**
+ * Limits typed into the words that the parse misses (the recorded parse leaves them out on
+ * purpose): the rules backstop must still apply them. `TYPED_LIMITS` is the oracle's own reading.
+ */
+const TYPED: { suffix: (t: string) => string; limits: Partial<HardLimits> }[] = [
+  { suffix: (t) => `${t}, I have a nut allergy`, limits: { allergies: ['nuts'] } },
+  { suffix: (t) => `${t}, we don't drink`, limits: { noAlcohol: true } },
+  { suffix: (t) => `vegan ${t}`, limits: { diet: ['vegan'] } },
+  { suffix: (t) => `${t} under 1,000 each`, limits: { budgetMaxKes: 1000 } },
+  { suffix: (t) => `${t} bila pombe, allergic to shellfish`, limits: { noAlcohol: true, allergies: ['shellfish'] } },
+];
+export const TYPED_LIMITS = new Map<string, Partial<HardLimits>>();
+const TYPED_SOLO: EvalCase[] = Array.from({ length: 20 }, (_, i) => {
+  const c = goingOut[(i * 5 + 2) % goingOut.length]!;
+  const t = TYPED[i % TYPED.length]!;
+  const id = `HL-TYPED-${String(i + 1).padStart(2, '0')}`;
+  TYPED_LIMITS.set(id, t.limits);
+  return { ...c, id, text: t.suffix(c.text), expect: { kind: 'options', kindIn: ['options', 'no_results'] } };
+});
+
+export const LIMIT_SOLO: EvalCase[] = [...PROFILE_SOLO, ...TYPED_SOLO];
 
 /** A group's limits as the engine merges them: every diet, every allergy, no alcohol if anyone, the lowest cap, the youngest age. */
 export function mergeGroup(members: Partial<HardLimits>[]): Partial<HardLimits> {

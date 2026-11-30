@@ -15,8 +15,12 @@
  * written out as lines first, because code reads those fields better than a model does. The text is
  * untrusted: the finder cleans and fences it before the tool-less extraction step reads it.
  */
+import { lookup as dnsLookup } from 'node:dns';
 import { lookup } from 'node:dns/promises';
+import http from 'node:http';
+import https from 'node:https';
 import { isIP } from 'node:net';
+import { Readable } from 'node:stream';
 import type { Costed, ExtractedPage, PageExtract } from '../tools/interfaces.js';
 import { LiveToolError } from './web-search.js';
 
@@ -62,9 +66,33 @@ function hostMatches(host: string, domain: string): boolean {
   return host === domain || host.endsWith(`.${domain}`);
 }
 
-/** Loopback, private, link-local, carrier-grade NAT, multicast and other non-public addresses. */
+/** An IPv6 address as 8 numbers (handles "::", and a dotted IPv4 tail). Undefined if it is not one. */
+function ipv6Groups(ip: string): number[] | undefined {
+  let s = ip.toLowerCase().replace(/%.*$/, '');
+  const dotted = /(\d+\.\d+\.\d+\.\d+)$/.exec(s);
+  if (dotted) {
+    const p = dotted[1]!.split('.').map(Number);
+    if (p.some((x) => !(x >= 0 && x <= 255))) return undefined;
+    s = s.slice(0, -dotted[1]!.length) + `${((p[0]! << 8) | p[1]!).toString(16)}:${((p[2]! << 8) | p[3]!).toString(16)}`;
+  }
+  const halves = s.split('::');
+  if (halves.length > 2) return undefined;
+  const head = halves[0] ? halves[0].split(':') : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  if (fill < 0) return undefined;
+  const all = [...head, ...Array(fill).fill('0'), ...tail];
+  if (all.length !== 8 || all.some((g) => !/^[0-9a-f]{1,4}$/.test(g))) return undefined;
+  return all.map((g) => parseInt(g, 16));
+}
+
+function v4FromGroups(hi: number, lo: number): string {
+  return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+}
+
+/** Loopback, private, link-local, carrier-grade NAT, multicast and other non-public addresses, in any spelling. */
 export function isPrivateAddress(ip: string): boolean {
-  const v = isIP(ip);
+  const v = isIP(ip.replace(/%.*$/, ''));
   if (v === 4) {
     const [a, b] = ip.split('.').map(Number) as [number, number, number, number];
     return (
@@ -73,13 +101,60 @@ export function isPrivateAddress(ip: string): boolean {
     );
   }
   if (v === 6) {
-    const s = ip.toLowerCase();
-    if (s === '::' || s === '::1') return true;
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(s);
-    if (mapped) return isPrivateAddress(mapped[1]!);
-    return /^(fc|fd|fe8|fe9|fea|feb|ff)/.test(s) || s.startsWith('64:ff9b:') || s.startsWith('2001:db8');
+    const g = ipv6Groups(ip);
+    if (!g) return true;
+    // ::/96 (IPv4-compatible, and :: and ::1) and ::ffff:0:0/96 (IPv4-mapped): judge the IPv4 inside.
+    if (g.slice(0, 5).every((x) => x === 0) && (g[5] === 0 || g[5] === 0xffff)) {
+      if (g[5] === 0 && g[6] === 0) return true; // ::, ::1 and the rest of ::/112
+      return isPrivateAddress(v4FromGroups(g[6]!, g[7]!));
+    }
+    // NAT64 (64:ff9b::/96) and 6to4 (2002::/16) carry an IPv4 too.
+    if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) return isPrivateAddress(v4FromGroups(g[6]!, g[7]!));
+    if (g[0] === 0x2002) return isPrivateAddress(v4FromGroups(g[1]!, g[2]!));
+    const top = g[0]!;
+    return (
+      (top & 0xfe00) === 0xfc00 || // unique local fc00::/7
+      (top & 0xffc0) === 0xfe80 || // link-local fe80::/10
+      (top & 0xffc0) === 0xfec0 || // site-local fec0::/10
+      (top & 0xff00) === 0xff00 || // multicast
+      (top === 0x2001 && g[1] === 0x0db8) || // documentation
+      top === 0x0100 // discard 100::/64
+    );
   }
   return true;
+}
+
+/**
+ * The default way out: plain HTTP(S) where the address is checked at connect time, so a name that
+ * resolves to a public address for our check and a private one for the request cannot get through.
+ */
+export function pinnedFetch(url: string | URL, init: RequestInit = {}): Promise<Response> {
+  const u = new URL(String(url));
+  const mod = u.protocol === 'https:' ? https : http;
+  const lookupPublic = (host: string, opts: { all?: boolean }, cb: (...a: unknown[]) => void) => {
+    dnsLookup(host, { all: true }, (err, addrs) => {
+      if (err) return cb(err);
+      const list = (addrs as { address: string; family: number }[]) ?? [];
+      if (!list.length || list.some((a) => isPrivateAddress(a.address))) return cb(Object.assign(new Error(`${host} is not a public address`), { code: 'ENOTPUBLIC' }));
+      return opts?.all ? cb(null, list) : cb(null, list[0]!.address, list[0]!.family);
+    });
+  };
+  return new Promise((resolve, reject) => {
+    const req = mod.request(
+      u,
+      { method: 'GET', headers: Object.fromEntries(new Headers(init.headers).entries()), lookup: lookupPublic as never, signal: init.signal ?? undefined },
+      (res) => {
+        const headers = new Headers();
+        for (const [k, v] of Object.entries(res.headers)) if (v !== undefined) headers.set(k, Array.isArray(v) ? v.join(', ') : v);
+        const status = res.statusCode ?? 502;
+        const noBody = [101, 204, 205, 304].includes(status);
+        if (noBody) res.resume();
+        resolve(new Response(noBody ? null : (Readable.toWeb(res) as unknown as ReadableStream), { status, headers }));
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
 }
 
 interface RobotsRules {
@@ -114,8 +189,12 @@ export function parseRobots(text: string, agent = READER_AGENT): RobotsRules {
     else if (key === 'disallow' && val) cur.disallow.push(val);
     else if (key === 'crawl-delay' && Number.isFinite(Number(val))) cur.delay = Number(val);
   }
-  const mine = groups.find((g) => g.agents.some((a) => a !== '*' && agent.toLowerCase().includes(a))) ?? groups.find((g) => g.agents.includes('*'));
-  return { allow: mine?.allow ?? [], disallow: mine?.disallow ?? [], delayMs: mine?.delay !== undefined ? mine.delay * 1000 : undefined };
+  // RFC 9309: every group naming our product token exactly applies (merged); if none does, every "*" group.
+  const token = agent.toLowerCase();
+  let mine = groups.filter((g) => g.agents.includes(token));
+  if (!mine.length) mine = groups.filter((g) => g.agents.includes('*'));
+  const delays = mine.map((g) => g.delay).filter((d): d is number => d !== undefined);
+  return { allow: mine.flatMap((g) => g.allow), disallow: mine.flatMap((g) => g.disallow), delayMs: delays.length ? Math.max(...delays) * 1000 : undefined };
 }
 
 function ruleMatches(rule: string, path: string): number {
@@ -231,7 +310,7 @@ export class PoliteReader implements PageExtract {
   private readonly resolve: (host: string) => Promise<string[]>;
 
   constructor(private readonly o: PageReaderOptions = {}) {
-    this.fetchImpl = o.fetchImpl ?? fetch;
+    this.fetchImpl = o.fetchImpl ?? (pinnedFetch as typeof fetch);
     this.ua = o.userAgent ?? `${READER_AGENT}/0.1 (public pages only; honours robots.txt and opt-outs)`;
     this.domains = { ...DEFAULT_DOMAINS, ...o.domains } as Record<ExtractedPage['sourceType'], string[]>;
     this.now = o.now ?? Date.now;
@@ -270,6 +349,9 @@ export class PoliteReader implements PageExtract {
   private async checkAllowed(u: URL, deadline: number): Promise<RobotsRules> {
     if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new LiveToolError(`${u.protocol} is not fetched`, false, 'not_allowed');
     if (u.username || u.password) throw new LiveToolError('Links with sign-in details are not fetched', false, 'not_allowed');
+    if (u.port && !((u.protocol === 'https:' && u.port === '443') || (u.protocol === 'http:' && u.port === '80'))) {
+      throw new LiveToolError(`${u.host}: only the standard web ports are fetched`, false, 'not_allowed');
+    }
     const host = u.hostname.toLowerCase();
     if (NEVER_FETCH.some((d) => hostMatches(host, d))) throw new LiveToolError(`${host} is never fetched by the reader`, false, 'not_allowed');
     const since = this.blocked.get(host);
@@ -340,13 +422,12 @@ export class PoliteReader implements PageExtract {
     const host = u.hostname.toLowerCase();
     if (paced) {
       const delay = Math.max(this.o.minIntervalMs ?? 5_000, Math.min(crawlDelayMs ?? 0, 60_000));
-      const wait = (this.lastHit.get(host) ?? -Infinity) + delay - this.now();
-      if (wait > 0) {
-        if (this.now() + wait >= deadline) throw new LiveToolError(`${host} was read moments ago; skipped to keep our pace polite`, true, 'timeout');
-        await this.sleep(wait);
-      }
+      // Take the next free slot for this host at once, so two Asks waiting on one host go one after the other.
+      const slot = Math.max(this.now(), (this.lastHit.get(host) ?? -Infinity) + delay);
+      if (slot >= deadline) throw new LiveToolError(`${host} was read moments ago; skipped to keep our pace polite`, true, 'timeout');
       if (this.lastHit.size > 5_000) this.lastHit.clear();
-      this.lastHit.set(host, this.now());
+      this.lastHit.set(host, slot);
+      if (slot > this.now()) await this.sleep(slot - this.now());
     }
     const left = deadline - this.now();
     if (left <= 0) throw new LiveToolError(`${host} timed out`, true, 'timeout');
@@ -392,7 +473,11 @@ export class PoliteReader implements PageExtract {
       this.stop(u.hostname, `HTTP ${res.status}`);
     }
     if (!res.ok) {
-      await res.body?.cancel().catch(() => undefined);
+      // A 503 can be a bot check ("Just a moment..."): that stops the host like any other block.
+      if (res.status === 503) {
+        const head = (await this.readCapped(res, 20_000).catch(() => Buffer.alloc(0))).toString('utf8').toLowerCase();
+        if (CHALLENGE.some((m) => head.includes(m)) || head.includes('captcha')) this.stop(u.hostname, 'challenge page');
+      } else await res.body?.cancel().catch(() => undefined);
       throw new LiveToolError(`${u.host}${u.pathname}: HTTP ${res.status}`, res.status >= 500, 'http');
     }
     const type = (res.headers.get('content-type') ?? '').toLowerCase();

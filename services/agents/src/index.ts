@@ -30,6 +30,8 @@ export interface TillyOptions {
   limits?: FinderLimits;
   tz?: CityTime;
   replan?: ReplanPort;
+  /** Keep at most this many audit entries in memory (the API passes a small number). */
+  auditMax?: number;
   takes?: TakeSink;
   deleteVoiceNote?: (draftId: string) => Promise<void>;
   /** Per-user meters and company breakers (the API passes its database stores). */
@@ -49,7 +51,7 @@ export function createTilly(o: TillyOptions = {}) {
   const model = o.model ?? providerFromEnv();
   const tools = o.tools ?? createMockTools(clock, ids);
   const tz = o.tz ?? NAIROBI;
-  const audit = new AuditLog(clock);
+  const audit = new AuditLog(clock, o.auditMax);
   /** Held by the app API only. Agents get `taps.verifier()`. */
   const taps = new TapRegistry(clock, ids);
   const verifier = taps.verifier();

@@ -50,8 +50,23 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
   return v;
 }
 
-function parsePrices(raw: string | undefined): Record<ModelTier, TierPrice> {
+/** TILLY_MODEL_PRICES: each tier given must have both prices, as finite numbers of 0 or more. */
+export function parsePrices(raw: string | undefined): Record<ModelTier, TierPrice> {
   if (!raw) return DEFAULT_PRICES;
-  const parsed = JSON.parse(raw) as Partial<Record<ModelTier, TierPrice>>;
-  return { ...DEFAULT_PRICES, ...parsed };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new ModelError('TILLY_MODEL_PRICES is not valid JSON', 'config');
+  }
+  if (!parsed || typeof parsed !== 'object') throw new ModelError('TILLY_MODEL_PRICES must be an object', 'config');
+  const out = { ...DEFAULT_PRICES };
+  for (const [tier, p] of Object.entries(parsed as Record<string, unknown>)) {
+    if (!(tier in DEFAULT_PRICES)) continue;
+    const v = p as Partial<TierPrice> | null;
+    const ok = (x: unknown) => typeof x === 'number' && Number.isFinite(x) && x >= 0;
+    if (!v || !ok(v.inputPerM) || !ok(v.outputPerM)) throw new ModelError(`TILLY_MODEL_PRICES.${tier} needs inputPerM and outputPerM as numbers`, 'config');
+    out[tier as ModelTier] = { inputPerM: v.inputPerM!, outputPerM: v.outputPerM! };
+  }
+  return out;
 }

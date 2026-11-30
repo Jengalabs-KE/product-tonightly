@@ -31,6 +31,10 @@ export const StructuredQuerySchema = z
     budgetMaxKes: z.number().int().positive().max(1_000_000).optional(),
     partySize: z.number().int().positive().max(500).optional(),
     diet: z.array(z.enum(['vegetarian', 'vegan', 'halal', 'gluten_free', 'kosher'])).default([]),
+    /** Allergies named in the Ask ("nut allergy"): hard limits, never guessed safe (G4). */
+    allergies: z.array(z.string().regex(/^[a-z]+$/).max(20)).max(8).default([]),
+    /** The Ask says they do not drink. */
+    noAlcohol: z.boolean().default(false),
     forGroup: z.boolean().default(false),
     language: z.enum(['en', 'sw', 'sheng', 'mixed']).default('en'),
     clarify: z

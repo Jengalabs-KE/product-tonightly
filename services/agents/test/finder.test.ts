@@ -154,17 +154,34 @@ describe('finder routing and guardrails', () => {
     expect((await finder.ask(user(), 'rooftop bar in Westlands')).kind).toBe('options');
   });
 
-  it('budget breaker warns at 70% and trips at 100%', async () => {
+  it('budget breaker warns at 70%, trips once real spend leaves no room, and alerts once each', async () => {
     const clock = new ManualClock(EVAL_NOW);
     const seen: string[] = [];
     const b = new BudgetBreaker(clock, NAIROBI, { search: 1 }, (a) => seen.push(a.kind));
-    await b.record([{ service: 'search', usd: 0.75 }]);
+    const h = await b.reserve([{ service: 'search', usd: 0.2 }]);
+    await b.settle(h!, [{ service: 'search', usd: 0.75 }]);
     expect(seen).toEqual(['warning_70']);
     expect(await b.state('search')).toBe('warn_70');
-    expect(await b.reserve([{ service: 'search', usd: 0.3 }])).toBe(false);
-    await b.record([{ service: 'search', usd: 0.3 }]);
+    // Settled spend plus this step would pass the cap: refused, and the breaker trips (said once).
+    expect(await b.reserve([{ service: 'search', usd: 0.3 }])).toBeNull();
+    expect(await b.reserve([{ service: 'search', usd: 0.3 }])).toBeNull();
     expect(seen).toEqual(['warning_70', 'tripped_100']);
     expect(await b.state('search')).toBe('tripped');
+    // Open reservations from others refuse a step without tripping the breaker.
+    const b2 = new BudgetBreaker(clock, NAIROBI, { search: 1 });
+    expect(await b2.reserve([{ service: 'search', usd: 0.6 }])).not.toBeNull();
+    expect(await b2.reserve([{ service: 'search', usd: 0.6 }])).toBeNull();
+    expect(await b2.state('search')).toBe('ok');
+  });
+
+  it('a reservation made before midnight settles on its own day', async () => {
+    const clock = new ManualClock('2026-12-03T20:59:00Z'); // 23:59 in Nairobi
+    const b = new BudgetBreaker(clock, NAIROBI, { search: 1 });
+    const h = await b.reserve([{ service: 'search', usd: 0.5 }]);
+    clock.advanceMinutes(2);
+    await b.settle(h!, [{ service: 'search', usd: 0.1 }]);
+    expect(b.spentToday('search')).toBe(0);
+    expect(await b.reserve([{ service: 'search', usd: 0.95 }])).not.toBeNull();
   });
 
   it('offers the wa.me link, not a bot message, for a venue that has not opted in', async () => {

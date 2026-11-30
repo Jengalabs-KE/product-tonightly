@@ -43,13 +43,29 @@ export const V1_LIMITS: FinderLimits = { ...MVP_LIMITS, deepPerDay: 2 };
 /** The meters in `usage_counters` (plus `deep_asks` and `voice_seconds`, added by migration b28_01). */
 export type Meter = 'asks' | 'live_asks' | 'deep_asks' | 'large_turns' | 'pages' | 'voice_seconds';
 
+/** Money booked against one person's month before a paid step; settled with the real cost after. */
+export interface SpendHold {
+  userId: string;
+  meter: Meter;
+  /** The local day the hold was booked on (settled on the same day, even past midnight). */
+  day: string;
+  usd: number;
+}
+
 export interface UsagePort {
   /** Counts `n` uses of `meter` today if that keeps it at or under `cap`. False (and nothing counted) otherwise. */
   take(userId: string, meter: Meter, cap: number, n?: number): Promise<boolean>;
   used(userId: string, meter: Meter): Promise<number>;
-  /** This person's Tilly spend this month (city time), in USD. */
+  /** This person's Tilly spend this month (city time), in USD, holds included. */
   monthSpentUsd(userId: string): Promise<number>;
-  /** Adds spend to today's row of a meter. */
+  /**
+   * Books `usd` against the person's month if the month (spend and open holds) stays at or under
+   * `capUsd`, in one step. Null, and nothing booked, otherwise. This is what makes the monthly cap hard.
+   */
+  reserveSpend(userId: string, meter: Meter, usd: number, capUsd: number): Promise<SpendHold | null>;
+  /** Swaps a hold for the real cost. */
+  settleSpend(hold: SpendHold, actualUsd: number): Promise<void>;
+  /** Adds spend that had no hold (it already happened). */
   addSpend(userId: string, meter: Meter, usd: number): Promise<void>;
 }
 
@@ -72,11 +88,21 @@ export interface BudgetAlert {
   kind: 'warning_70' | 'tripped_100';
 }
 
+/** Company spend booked before a paid step, on the day it was booked. */
+export interface BudgetHold {
+  day: string;
+  lines: SpendLine[];
+}
+
 export interface BudgetPort {
-  /** Books every line, or none. False when any service would go over its cap (or is already tripped). */
-  reserve(lines: SpendLine[]): Promise<boolean>;
-  /** Swaps a reservation for the real spend. Alerts fire here. */
-  settle(reserved: SpendLine[], actual: SpendLine[]): Promise<void>;
+  /**
+   * Books every line, or none. Null when any service would go over its cap (or is tripped). A
+   * refusal because settled spend plus this step would pass the cap trips the service (and raises
+   * the 100% alert once).
+   */
+  reserve(lines: SpendLine[]): Promise<BudgetHold | null>;
+  /** Swaps a reservation for the real spend, on the reservation's day. Alerts fire here, once each. */
+  settle(hold: BudgetHold, actual: SpendLine[]): Promise<void>;
   /** Records spend that had no reservation (it cannot be refused: it already happened). */
   record(actual: SpendLine[]): Promise<void>;
   state(service: Service): Promise<BreakerState>;
@@ -145,6 +171,17 @@ export class UserQuota implements UsagePort {
   async monthSpentUsd(userId: string): Promise<number> {
     return this.spend.get(this.monthKey(userId)) ?? 0;
   }
+  async reserveSpend(userId: string, meter: Meter, usd: number, capUsd: number): Promise<SpendHold | null> {
+    const k = this.monthKey(userId);
+    const now = this.spend.get(k) ?? 0;
+    if (!(usd >= 0) || now + usd > capUsd) return null;
+    this.spend.set(k, now + usd);
+    return { userId, meter, day: localDayKey(this.clock.now(), this.tz), usd };
+  }
+  async settleSpend(hold: SpendHold, actualUsd: number): Promise<void> {
+    const k = `${hold.day.slice(0, 7)}|${hold.userId}`;
+    this.spend.set(k, Math.max(0, (this.spend.get(k) ?? 0) - hold.usd + (Number.isFinite(actualUsd) ? actualUsd : hold.usd)));
+  }
   async addSpend(userId: string, _meter: Meter, usd: number): Promise<void> {
     const k = this.monthKey(userId);
     this.spend.set(k, (this.spend.get(k) ?? 0) + usd);
@@ -170,8 +207,10 @@ export class UserQuota implements UsagePort {
 /** The company breaker in memory: one cap per service per day. Alerts at 70%, trips at 100%. */
 export class BudgetBreaker implements BudgetPort {
   private spent = new Map<string, number>();
+  private reserved = new Map<string, number>();
   private alerted = new Set<string>();
   private forced = new Set<string>();
+  private tripped = new Set<string>();
   readonly alerts: BudgetAlert[] = [];
   readonly caps: Record<Service, number>;
 
@@ -187,54 +226,65 @@ export class BudgetBreaker implements BudgetPort {
   private day() {
     return localDayKey(this.clock.now(), this.tz);
   }
-  private key(s: Service) {
-    return `${this.day()}|${s}`;
+  private key(s: Service, day = this.day()) {
+    return `${day}|${s}`;
   }
+  /** Settled spend today (open reservations not included). */
   spentToday(s: Service): number {
     return this.spent.get(this.key(s)) ?? 0;
   }
+  private reservedToday(s: Service, day = this.day()): number {
+    return this.reserved.get(this.key(s, day)) ?? 0;
+  }
   async state(s: Service): Promise<BreakerState> {
-    if (this.forced.has(this.key(s))) return 'tripped';
+    if (this.forced.has(this.key(s)) || this.tripped.has(this.key(s))) return 'tripped';
     const spent = this.spentToday(s);
     const cap = this.caps[s];
     return spent >= cap ? 'tripped' : spent >= cap * 0.7 ? 'warn_70' : 'ok';
   }
-  async reserve(lines: SpendLine[]): Promise<boolean> {
+  async reserve(lines: SpendLine[]): Promise<BudgetHold | null> {
     const merged = byService(lines);
+    const day = this.day();
     for (const l of merged) {
-      if (this.forced.has(this.key(l.service))) return false;
-      if (this.spentToday(l.service) + l.usd > this.caps[l.service]) return false;
+      const k = this.key(l.service, day);
+      if (this.forced.has(k) || this.tripped.has(k)) return null;
+      if (!(l.usd >= 0)) return null;
+      const settled = this.spent.get(k) ?? 0;
+      if (settled + l.usd > this.caps[l.service]) {
+        // Real spend leaves no room for even this step: the breaker trips (and says so once).
+        this.tripped.add(k);
+        this.alert(l.service, day, 'tripped_100');
+        return null;
+      }
+      if (settled + this.reservedToday(l.service, day) + l.usd > this.caps[l.service]) return null;
     }
-    for (const l of merged) this.spent.set(this.key(l.service), this.spentToday(l.service) + l.usd);
-    return true;
+    for (const l of merged) this.reserved.set(this.key(l.service, day), this.reservedToday(l.service, day) + l.usd);
+    return { day, lines: merged };
   }
-  async settle(reserved: SpendLine[], actual: SpendLine[]): Promise<void> {
-    for (const l of byService(reserved)) this.spent.set(this.key(l.service), Math.max(0, this.spentToday(l.service) - l.usd));
-    await this.record(actual);
-    // A service that was reserved but not used still gets its alert check.
-    for (const l of byService(reserved)) this.alert(l.service);
+  async settle(hold: BudgetHold, actual: SpendLine[]): Promise<void> {
+    for (const l of hold.lines) this.reserved.set(this.key(l.service, hold.day), Math.max(0, this.reservedToday(l.service, hold.day) - l.usd));
+    this.add(actual, hold.day);
   }
   async record(actual: SpendLine[]): Promise<void> {
+    this.add(actual, this.day());
+  }
+  private add(actual: SpendLine[], day: string) {
     for (const l of byService(actual)) {
-      this.spent.set(this.key(l.service), this.spentToday(l.service) + l.usd);
-      this.alert(l.service);
+      const k = this.key(l.service, day);
+      const usd = Number.isFinite(l.usd) && l.usd > 0 ? l.usd : 0;
+      const total = (this.spent.get(k) ?? 0) + usd;
+      this.spent.set(k, total);
+      if (total >= this.caps[l.service] * 0.7) this.alert(l.service, day, 'warning_70');
+      if (total >= this.caps[l.service]) this.alert(l.service, day, 'tripped_100');
     }
   }
-  private alert(s: Service) {
-    const total = this.spentToday(s);
-    const cap = this.caps[s];
-    for (const [ratio, kind] of [
-      [0.7, 'warning_70'],
-      [1, 'tripped_100'],
-    ] as const) {
-      const ak = `${this.key(s)}|${kind}`;
-      if (total >= cap * ratio && !this.alerted.has(ak)) {
-        this.alerted.add(ak);
-        const a: BudgetAlert = { service: s, day: this.day(), spentUsd: total, capUsd: cap, kind };
-        this.alerts.push(a);
-        this.onAlert?.(a);
-      }
-    }
+  private alert(s: Service, day: string, kind: BudgetAlert['kind']) {
+    const ak = `${this.key(s, day)}|${kind}`;
+    if (this.alerted.has(ak)) return;
+    this.alerted.add(ak);
+    const a: BudgetAlert = { service: s, day, spentUsd: this.spent.get(this.key(s, day)) ?? 0, capUsd: this.caps[s], kind };
+    this.alerts.push(a);
+    this.onAlert?.(a);
   }
 
   // Sync helpers for tests, the evaluation and the breaker demo.

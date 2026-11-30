@@ -66,12 +66,21 @@ export function PlaceScreen() {
     );
   }
   if (!data.data) return <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 60 }}><Loading label="Loading the place" /></View>;
-  const offer: Offer | null = typeof p.deal === "string" && p.deal
+  // Native deep links drop the query (shell/links.ts); on the web a crafted link could carry a fake
+  // offer, so the offer card shows only in the app until there is a deal route (B09 request).
+  const offer: Offer | null = Platform.OS !== "web" && typeof p.deal === "string" && p.deal
     ? { title: p.deal, ends: p.dealEnds || null, terms: p.dealTerms || null, checked: p.dealChecked || "Not checked yet", stale: p.dealStale === "1", source: p.dealSource || "Source not recorded" }
     : null;
   // Pitch sources the contract knows: right_now, feed, search (a pasted link counts as link_paste).
   const pitchSource = p.feed === "right_now" ? "right_now" : from === "search" ? "search" : from === "link" ? "link_paste" : "feed";
   return <PlaceBody place={data.data.place} initialTab={(["overview", "menu", "reviews", "events"] as const).find((t) => t === p.tab) ?? "overview"} offer={offer} pitchSource={pitchSource} />;
+}
+
+/** A short quote cut at a word, with "…" when cut. */
+function quote(t: string, max = 80): string {
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max);
+  return `${cut.slice(0, cut.lastIndexOf(" ") > 40 ? cut.lastIndexOf(" ") : max).trimEnd()}…`;
 }
 
 type Offer = { title: string; ends: string | null; terms: string | null; checked: string; stale: boolean; source: string };
@@ -107,7 +116,9 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   const mine = useMyAllergies();
   const { allergies } = mine;
   const [tab, setTab] = useState<Tab>(initialTab);
-  const [safeOnly, setSafeOnly] = useState(false);
+  // Each "See safe dishes" tap opens the menu filtered, even when the Menu tab is already open.
+  const [safeOnly, setSafeOnly] = useState(0);
+  const notTrading = place.status === "closed_temporarily" || place.status === "closed_permanently" || place.status === "opening_soon";
   const [sheet, setSheet] = useState<"book" | "pitch" | "report" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const now = new Date();
@@ -210,14 +221,14 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           {summary ? (
             <View style={{ gap: 6 }} testID="allergy-notice">
               <Notice tone={summary.contains + summary.may_contain + summary.unknown > 0 ? "warning" : "success"} icon="warning-circle">{allergyNotice(summary, allergies, allergyDate)}</Notice>
-              <Pressable role="button" onPress={() => { setSafeOnly(true); setTab("menu"); }} hitSlop={10} style={{ alignSelf: "flex-start", minHeight: 32, justifyContent: "center" }}>
+              <Pressable role="button" onPress={() => { setSafeOnly((n) => n + 1); setTab("menu"); }} hitSlop={10} style={{ alignSelf: "flex-start", minHeight: 32, justifyContent: "center" }}>
                 <Text variant="label" color="primary">See safe dishes</Text>
               </Pressable>
             </View>
           ) : null}
 
           {friendTakes.length ? (
-            <Text variant="caption" color="text-2">{`${friendTakes.slice(0, 2).map((t) => t.author?.firstName ?? "A friend").join(" and ")}${friendTakes.length > 2 ? ` and ${friendTakes.length - 2} more` : ""} you follow ${friendTakes.length === 1 ? "has" : "have"} been.${friendTakes[0]?.text ? ` "${friendTakes[0].text.slice(0, 80)}"` : ""}`}</Text>
+            <Text variant="caption" color="text-2">{`${friendTakes.slice(0, 2).map((t) => t.author?.firstName ?? "Someone").join(" and ")}${friendTakes.length > 2 ? ` and ${friendTakes.length - 2} more` : ""} (people you follow) ${friendTakes.length === 1 ? "has" : "have"} been here.${friendTakes[0]?.text ? ` "${quote(friendTakes[0].text)}"` : ""}`}</Text>
           ) : null}
 
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }} role="group" aria-label="Actions">
@@ -234,7 +245,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           </View>
           <View style={{ marginTop: 6 }}>
             {tab === "overview" ? <Overview place={place} width={width - 40} /> : null}
-            {tab === "menu" ? <MenuTab menu={menu} placeName={place.name} startSafeOnly={safeOnly} mine={mine} /> : null}
+            {tab === "menu" ? <MenuTab key={safeOnly} menu={menu} placeName={place.name} startSafeOnly={safeOnly > 0} mine={mine} /> : null}
             {tab === "reviews" ? <ReviewsTab target={{ placeId: place.id }} ratings={ratings.data ?? null} /> : null}
             {tab === "events" ? <PlaceEvents placeId={place.id} lowData={lowData} onOpen={(e, i) => openItem(router, analytics, e, null, i, "list")} /> : null}
           </View>
@@ -245,14 +256,14 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
         </View>
       </ScrollView>
       <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line }}>
-        {place.status === "closed_temporarily" || place.status === "closed_permanently" ? (
-          <View style={{ flex: 1 }}><Notice tone="plain" icon="info">{place.status === "closed_permanently" ? "This place has closed for good." : "This place is closed for now. Save it to hear when it opens again."}</Notice></View>
+        {notTrading ? (
+          <View style={{ flex: 1 }}><Notice tone="plain" icon="info">{place.status === "closed_permanently" ? "This place has closed for good." : place.status === "opening_soon" ? `Not open yet${place.opensOn ? `: opens ${shortDate(place.opensOn)} (date may change)` : ""}. Save it to hear when it opens.` : "This place is closed for now. Save it to hear when it opens again."}</Notice></View>
         ) : open.length ? (
           <View style={{ flex: 1 }}><Button variant="glow" full icon="pitch" label={open.length === 1 ? `Pitch to ${open[0]!.title ?? "your plan"}` : "Pitch to one of your plans"} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button></View>
         ) : (
           <View style={{ flex: 1 }}><Button variant="secondary" full icon="users-three" onPress={planThis} testID="plan-this">Plan this</Button></View>
         )}
-        {place.status === "closed_temporarily" || place.status === "closed_permanently" ? null : (
+        {notTrading ? null : (
           <View style={{ flex: 1 }}><Button full icon="check-circle" onPress={() => setSheet("book")} testID="book">Book</Button></View>
         )}
       </View>

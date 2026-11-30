@@ -10,6 +10,7 @@ import { isMissingRoute } from "../explore/hub/call";
 import type { ListingReportReason } from "../explore/hub/routes";
 import { useHubSource } from "../explore/hub/useHub";
 import { bookingWords, brandWords } from "../explore/hub/words";
+import { planDay } from "../explore/hub/time";
 
 type Place = ResponseOf<"getPlace">["place"];
 type PlanSummary = ResponseOf<"listPlans">["plans"][number];
@@ -70,6 +71,7 @@ export function BookSheet({ open, onClose, place, onPlan }: { open: boolean; onC
         {place.whatsapp ? <Button variant="whatsapp" icon="whatsapp-logo" full onPress={() => void go(waLink(place.whatsapp!, msg), "phone_call" /* no "whatsapp" kind in the tracking plan yet: B32 request */)}>Message on WhatsApp</Button> : null}
         {place.phone ? <Button variant="secondary" full onPress={() => void go(`tel:${place.phone!.replace(/[^\d+]/g, "")}`, "phone_call")}>{`Call ${phoneWords(place.phone)}`}</Button> : null}
         {place.website ? <Button variant="secondary" full onPress={() => void go(place.website!, "venue_site")}>Open their website</Button> : null}
+        {place.instagram ? <Button variant="secondary" full onPress={() => void go(`https://www.instagram.com/${place.instagram!.replace(/^@/, "").replace(/[^A-Za-z0-9._]/g, "")}/`, "venue_site")}>Message them on Instagram</Button> : null}
         {!hasAny ? <Notice tone="warning" icon="warning">We don't have a way to book this place yet. Try calling on the day, or plan with friends and pick another spot.</Notice> : null}
         {failed ? <Notice tone="error" icon="warning-circle">That link didn't open on this phone.</Notice> : null}
         <View style={{ height: 1, marginVertical: 4 }} />
@@ -107,7 +109,7 @@ export function PitchSheet({ open, onClose, plans, target, name, source }: {
     setError(null);
     try {
       const r = await api.call("createPitch", { params: { planId }, body: { ...target, source } });
-      setDone({ planId, warning: r.warning, left: r.allowance.left, replaced: !!r.replacedPitchId });
+      setDone({ planId, warning: r.warning ? brandWords(r.warning) : null, left: r.allowance.left, replaced: !!r.replacedPitchId });
     } catch (e) {
       setError(brandWords(messageFor(e)));
     } finally {
@@ -129,9 +131,13 @@ export function PitchSheet({ open, onClose, plans, target, name, source }: {
             <Text variant="body" color="text-2">Pick the plan. Everyone in it sees the pitch; your private needs stay private.</Text>
             {plans.map((p) => (
               <Button key={p.id} variant="secondary" full loading={busy === p.id} disabled={!!busy} onPress={() => void pitch(p.id)} testID={`pitch-to-${p.id}`}>
-                {`${p.title ?? "Your plan"} · ${p.memberCount} in`}
+                {`${p.title ?? "Your plan"} · ${p.planDate ? planDay(p.planDate) : "day to agree"} · ${p.memberCount} in`}
               </Button>
             ))}
+            <Text variant="label" heading style={{ marginTop: 6 }}>Or a different night?</Text>
+            <Button variant="ghost" icon="users-three" full onPress={() => { onClose(); router.push(`/plans?${"placeId" in target ? `placeId=${target.placeId}` : `eventId=${target.eventId}`}` as never); }} testID="start-new-plan">
+              Start a new plan with this
+            </Button>
             {error ? <Notice tone="error" icon="warning-circle">{error}</Notice> : null}
           </>
         )}

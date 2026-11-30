@@ -2,7 +2,7 @@
  * Explore (screens 10, 11, 13): search, category chips, the filters sheet, the feeds list, and
  * results as a list or on the map with a card carousel. `?feed=` opens one feed (FeedScreen).
  */
-import { Badge, Chip, ChipRow, Icon, IconButton, SegmentedControl, Text, TextField, useTheme, type IconName } from "@tonightly/ui-native";
+import { Badge, Chip, Icon, IconButton, SegmentedControl, Text, TextField, useTheme, type IconName } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Platform, ScrollView, View, useWindowDimensions, type ListRenderItemInfo } from "react-native";
@@ -36,6 +36,7 @@ export function ExploreScreen() {
 function ExploreRouter() {
   const p = useLocalSearchParams<{ feed?: string; occasion?: string; collectionId?: string; title?: string }>();
   const router = useRouter();
+  const who = useWho();
   const feed = typeof p.feed === "string" && (FEED_NAMES as readonly string[]).includes(p.feed) ? (p.feed as FeedName) : null;
   if (feed) {
     return (
@@ -49,7 +50,8 @@ function ExploreRouter() {
       />
     );
   }
-  return <ExploreHome />;
+  // A new person on this phone starts from an empty search: no words, filters or results of the last one.
+  return <ExploreHome key={who} />;
 }
 
 /** The rows on Explore's home, in order. */
@@ -112,10 +114,10 @@ function ExploreHome() {
             {n ? <View pointerEvents="none" style={{ position: "absolute", right: -4, top: -4 }}><Badge tone="new">{String(n)}</Badge></View> : null}
           </View>
         </View>
-        <ChipRow scroll label="Kind of night">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} aria-label="Kind of night" style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
           <Chip icon="compass" selected={nothing} onPress={() => setFilters((f) => ({ ...f, categories: undefined, kinds: undefined }))}>All</Chip>
           {CATEGORIES.map((k) => <Chip key={k.key} icon={CHIP_ICONS[k.key]} selected={category === k.key} onPress={() => setCategory(category === k.key ? null : k.key)}>{k.label}</Chip>)}
-        </ChipRow>
+        </ScrollView>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <WhereChip />
           <View style={{ width: 168 }}>
@@ -213,7 +215,7 @@ function BrowseMap() {
   });
   if (data.status === "error" && !data.data) return <View style={{ padding: 20 }}><LoadError error={data.error} onRetry={data.reload} /></View>;
   if (!data.data) return <Loading label="Loading the map" />;
-  return <MapView items={data.data.items} title={`${data.data.items.length} near ${loc.label === "Near you" ? "you" : loc.label}`} />;
+  return <MapView items={data.data.items} title={`${pinsFor(data.data.items).length} near ${loc.label === "Near you" ? "you" : loc.label}`} />;
 }
 
 /** Search results: list or map (screen 11). */
@@ -225,7 +227,9 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
   const saves = useSaves();
   const lowData = useLowData();
   const insets = useSafeAreaInsets();
-  const key = JSON.stringify([q, filters, loc.where.lat, loc.where.lng]);
+  // Search answers carry the asker's own limits (allergy flags): they belong to that person.
+  const who = useWho();
+  const key = JSON.stringify([who, q, filters, loc.where.lat, loc.where.lng]);
   const data = useAsync(key, () => search(src, q, filters, loc.where));
   // Later pages, for this search only (a new search starts again from its first page).
   const [extra, setExtra] = useState<{ key: string; items: HubItem[]; hasMore: boolean; error: unknown }>({ key: "", items: [], hasMore: false, error: null });
@@ -271,7 +275,7 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
       </View>
     );
   }
-  if (view === "map") return <MapView key={key} items={items} title={`${items.length} results`} />;
+  if (view === "map") return <MapView key={key} items={items} title={`${pinsFor(items).length} on the map`} />;
   const u = data.data.understood;
   const understood = u ? [...u.areas, ...u.tags.map((t) => t.replace(/-/g, " ")), ...u.diets, u.maxPriceMinor ? `under KSh ${Math.round(u.maxPriceMinor / 100).toLocaleString("en-US")}` : null, u.openNow ? "open now" : null].filter(Boolean) : [];
   return (
@@ -302,18 +306,20 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
 
 /** Map with pins and a card carousel that follows the selected pin (screen 13). */
 function MapView({ items, title }: { items: HubItem[]; title: string }) {
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  // The room this view really has (under the header, above the tab bar): the map gives way, not the cards.
+  const [room, setRoom] = useState(0);
   const router = useRouter();
   const analytics = useAnalytics();
   const loc = useHubLocation();
-  const lowData = useLowData();
   const c = useTheme().colors;
   const pins = useMemo(() => pinsFor(items), [items]);
   const [selected, setSelected] = useState<string | null>(pins[0]?.item.key ?? null);
   const list = useRef<FlatList<Pin>>(null);
   const me = loc.state.kind === "device" ? { lat: loc.state.lat, lng: loc.state.lng } : null;
-  const mapH = Math.max(260, height - insets.top - 470);
+  const CARDS = 236; // title row + a compact card with its proof line
+  const mapH = Math.max(160, room - CARDS);
   const select = (p: Pin) => {
     setSelected(p.item.key);
     const i = pins.findIndex((x) => x.item.key === p.item.key);
@@ -321,8 +327,8 @@ function MapView({ items, title }: { items: HubItem[]; title: string }) {
   };
   if (!pins.length) return <Empty title="Nothing to show on the map." body="None of these have a map location yet. Try the list." />;
   return (
-    <View style={{ flex: 1 }} testID="explore-map">
-      <AreaMap pins={pins} me={me} selected={selected} onSelect={select} width={width} height={mapH} />
+    <View style={{ flex: 1 }} testID="explore-map" onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
+      {room ? <AreaMap pins={pins} me={me} selected={selected} onSelect={select} width={width} height={mapH} /> : null}
       <View style={{ flex: 1, backgroundColor: c.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, marginTop: -24, paddingTop: 14 }}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, marginBottom: 10 }}>
           <Text variant="title-3" heading>{title}</Text>
@@ -338,7 +344,8 @@ function MapView({ items, title }: { items: HubItem[]; title: string }) {
           keyExtractor={(p) => p.item.key}
           renderItem={({ item: p, index }) => (
             <View style={{ width: 250 }}>
-              <ItemTile item={p.item} width={250} lowData={lowData} onPress={() => openItem(router, analytics, p.item, null, index, "map")} />
+              {/* Compact cards, so the whole card (proof line included) fits under the map on any phone. */}
+              <ItemTile item={p.item} width={250} lowData onPress={() => openItem(router, analytics, p.item, null, index, "map")} />
             </View>
           )}
           getItemLayout={(_, index) => ({ length: 262, offset: 20 + 262 * index, index })}

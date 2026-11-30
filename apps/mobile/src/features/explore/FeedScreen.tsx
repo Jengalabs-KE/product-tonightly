@@ -4,7 +4,7 @@
  */
 import { Button, IconButton, Notice, Text, type IconName } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Platform, View, type ListRenderItemInfo } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@tonightly/ui-native";
@@ -37,7 +37,7 @@ export const FEED_META: Record<FeedName, { title: string; sub?: string; icon: Ic
   opening_soon: { title: "Opening soon", sub: "Dated openings checked by our team. Dates can change.", icon: "clock" },
   this_weekend: { title: "This weekend", sub: "Friday 5pm to Sunday night", icon: "sun-horizon" },
   business_this_month: { title: "Business this month", sub: "Expos, talks and networking in the next 30 days", icon: "buildings" },
-  deals: { title: "Deals and offers", sub: "Live offers, soonest to end first. Offers are always labelled.", icon: "sparkle" },
+  deals: { title: "Deals and offers", sub: "Offers, soonest to end first. Each says when we last checked it: confirm with the venue.", icon: "sparkle" },
 };
 
 export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { feed: FeedName; occasion?: string; collectionId?: string; title?: string; onBack: () => void }) {
@@ -67,8 +67,11 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
   const error = first.status === "error" ? first.error : mine.error;
   const page = first.data ?? null;
 
+  // One page at a time: onEndReached can fire twice before a render (Android).
+  const fetching = useRef(false);
   const more = async () => {
-    if (loading || !lastPage?.hasMore || first.status !== "ready") return;
+    if (fetching.current || loading || !lastPage?.hasMore || first.status !== "ready") return;
+    fetching.current = true;
     const n = mine.pages.length + 1;
     setLater({ ...mine, busy: true, error: null });
     try {
@@ -76,6 +79,8 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
       setLater((l) => (l.key === key ? { key, pages: [...l.pages, r], error: null, busy: false } : l));
     } catch (e) {
       setLater((l) => (l.key === key ? { ...l, error: e, busy: false } : l));
+    } finally {
+      fetching.current = false;
     }
   };
   const retry = () => (first.status === "error" ? first.reload() : void more());

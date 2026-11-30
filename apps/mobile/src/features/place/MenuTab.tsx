@@ -1,8 +1,8 @@
 /** Screen 17: the menu, with "my allergies" and diet filters. */
-import { Button, Card, Chip, ChipRow, Icon, Notice, Text, TextField, useTheme } from "@tonightly/ui-native";
+import { Button, Card, Chip, Icon, Notice, Text, TextField, useTheme } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { useApi, useSession } from "@/src/shell/Shell";
 import { LoadError } from "../explore/components/Parts";
 import type { MenuItem, MenuResponse } from "../explore/hub/routes";
@@ -67,10 +67,11 @@ export function MenuTab({ menu, placeName, startSafeOnly, mine: me }: { menu: As
     <View style={{ gap: 12 }} testID="menu-tab">
       <Text variant="caption" color="muted">{confirmed}</Text>
       <TextField label="Search dishes" hideLabel icon="magnifying-glass" placeholder="Search dishes" value={q} onChangeText={setQ} />
-      <ChipRow scroll label="Menu filters">
-        <Chip selected={filtering} onPress={() => (allergies.length ? setMine(!mine) : setHint(true))}>My allergies</Chip>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} aria-label="Menu filters" style={{ marginHorizontal: -20 }} contentContainerStyle={{ paddingHorizontal: 20, gap: 8 }}>
+        {/* While allergies load, the filter switches on and waits; it never shows "add your allergies" to someone who has them. */}
+        <Chip selected={mine && (filtering || !me.loaded)} onPress={() => (!me.loaded ? setMine(!mine) : allergies.length ? setMine(!mine) : setHint(true))}>My allergies</Chip>
         {["vegetarian", "vegan", "halal"].map((d) => <Chip key={d} selected={diets.includes(d)} onPress={() => toggleDiet(d)}>{humanise(d)}</Chip>)}
-      </ChipRow>
+      </ScrollView>
       {mine && !me.loaded ? <Text variant="body" color="muted">Loading your allergies…</Text> : null}
       {mine && me.failed ? <Notice tone="error" icon="warning-circle">We couldn't load your allergies, so the menu isn't filtered. Try again in a moment.</Notice> : null}
       {filtering ? (

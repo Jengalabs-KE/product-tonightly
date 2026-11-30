@@ -154,7 +154,8 @@ function event(row: { id: string; flags: string[]; display: Record<string, unkno
     lat: num(d.lat),
     lng: num(d.lng),
     startsAt,
-    art: artFor(str(d.category), Array.isArray(d.subcategories) ? String(d.subcategories[0] ?? "") : null),
+    // From the category only, so the card and the event page draw the same picture.
+    art: artFor(str(d.category), null),
     artVariant: artVariant(row.id),
     // "Not re-checked" says the same as an amber "Checked 3 days ago": show it once.
     badges: flagBadges(proof.stale ? row.flags.filter((f) => f !== "not_rechecked") : row.flags),

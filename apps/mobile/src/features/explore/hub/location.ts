@@ -125,8 +125,13 @@ function useLocationState(device: DeviceLocation): HubLocation {
     return a ? { kind: "area", ...a } : null;
   }, [kv]);
 
+  // Reads can overlap (mount, focus, another screen's change): only the newest may set the state.
+  const gen = useRef(0);
   const read = useCallback(async () => {
+    const my = ++gen.current;
+    const current = () => live.current && my === gen.current;
     const area = await fromArea();
+    if (!current()) return;
     if (!signedIn) {
       keep("unknown");
       return setState(area ?? { kind: "none", reason: "signed_out" });
@@ -139,10 +144,11 @@ function useLocationState(device: DeviceLocation): HubLocation {
     } catch {
       c = "unknown"; // never ask again or use the device on a guess
     }
-    if (!live.current) return;
+    if (!current()) return;
     keep(c);
     if (c === "yes" && (await device.allowed())) {
       const p = await device.current();
+      if (!current()) return;
       if (p) return setState({ kind: "device", ...p });
     }
     if (area) return setState(area);
@@ -177,6 +183,7 @@ function useLocationState(device: DeviceLocation): HubLocation {
   const locateMe = useCallback(async () => {
     // The phone is never asked, and its position never read, without a recorded yes (docs/legal/07 rule 6).
     if (!signedIn || consentRef.current !== "yes") return;
+    gen.current++;
     setBusy(true);
     setNote(null);
     try {
@@ -207,6 +214,7 @@ function useLocationState(device: DeviceLocation): HubLocation {
       return false;
     }
     setBusy(false);
+    gen.current++; // a read that started before this answer must not bring the ask back
     keep(yes ? "yes" : "no");
     if (yes) await locateMe();
     else setState((await fromArea()) ?? { kind: "none", reason: "declined" });

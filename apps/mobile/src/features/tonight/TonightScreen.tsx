@@ -17,7 +17,9 @@ import { HubLocationProvider, useHubLocation } from "../explore/hub/location";
 import { useLowData } from "../explore/hub/lowData";
 import { feedHref, openItem } from "../explore/hub/nav";
 import { useSaves } from "../explore/hub/saves";
-import { addDays, cityParts, cityTime, DAY_SHORT, MONTH_SHORT, nightOf } from "../explore/hub/time";
+import { cityParts, planDay } from "../explore/hub/time";
+
+export { planDay };
 import { useAsync, useHubSource, useWho } from "../explore/hub/useHub";
 
 /** Tilly chips under the Ask bar: one tap runs the question (Ask is B15's screen). */
@@ -111,14 +113,6 @@ function LivePlan() {
   );
 }
 
-/** "Tonight", "Tomorrow", "Fri 4 Dec". After midnight, tonight's plan is still tonight. */
-export function planDay(date: string, now: Date = new Date()): string {
-  const night = nightOf(now);
-  if (date === night) return "Tonight";
-  if (date === addDays(night, 1)) return "Tomorrow";
-  const p = cityParts(cityTime(date, 12));
-  return `${DAY_SHORT[p.dow]} ${p.day} ${MONTH_SHORT[p.month - 1]}`;
-}
 
 /** Right now: three places you can walk into within the hour, then "See all". */
 function RightNow() {
@@ -127,6 +121,7 @@ function RightNow() {
   const router = useRouter();
   const analytics = useAnalytics();
   const lowData = useLowData();
+  const saves = useSaves();
   const ready = loc.state.kind !== "loading";
   // Feeds are personal (taste and hard limits): a list belongs to whoever asked for it.
   const who = useWho();
@@ -144,7 +139,9 @@ function RightNow() {
         <View style={{ gap: 10 }}>
           {items.map((item, i) => (
             <ItemRow key={item.key} item={item} lowData={lowData} testID={`right-now-${i}`} onPress={() => openItem(router, analytics, item, "right_now", i)}
-              extra={item.kind === "place" && item.noLiveInfo ? <Text variant="caption" color="muted">No live space info yet.</Text> : undefined} />
+              saved={item.kind === "place" ? saves.isSaved({ placeId: item.id }) : undefined}
+              onSave={item.kind === "place" ? () => (saves.canSave ? void saves.toggle({ placeId: item.id }) : router.push("/welcome")) : undefined}
+              extra={item.kind === "place" && item.noLiveInfo ? <Text variant="caption" color="muted">No live space info yet. Call ahead if it matters.</Text> : undefined} />
           ))}
         </View>
       )}

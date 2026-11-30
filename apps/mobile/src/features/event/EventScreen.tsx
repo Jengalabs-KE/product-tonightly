@@ -156,7 +156,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
             <TrustLabel kind={event.label} />
             <Text variant="body" color="text-2">{LABEL_WORDS[event.label]}</Text>
             <Freshness pill stale={fresh.stale}>{fresh.text}</Freshness>
-            <Text variant="caption" color="muted">{`Source: ${event.organiserName ? brandWords(event.organiserName) : "the organiser's public page"}`}</Text>
+            <Text variant="caption" color="muted">{`Source: ${event.organiserName ? brandWords(event.organiserName) : event.label === "found" ? "a public page" : event.label === "verified" ? "organiser not named" : "not confirmed yet"}`}</Text>
           </View>
           {notice ? <Notice tone="error" icon="warning-circle">{notice}</Notice> : null}
 
@@ -190,7 +190,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
       <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line }}>
         {/* Nothing to plan around an event that is off, moved or over. */}
         {ended || ["cancelled", "postponed", "moved"].includes(event.status) ? null : open.length ? (
-          <Button variant="ghost" icon="pitch" onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button>
+          <Button variant="ghost" icon="pitch" label={`Pitch ${event.title} to a plan, or start a new plan`} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button>
         ) : (
           <Button variant="ghost" icon="users-three" onPress={() => router.push(`/plans?eventId=${event.id}` as never)} testID="plan-this">Plan this</Button>
         )}

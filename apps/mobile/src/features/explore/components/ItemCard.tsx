@@ -7,12 +7,26 @@ import type { BadgeSpec, Checked } from "../hub/words";
 import type { HubItem } from "../hub/cards";
 import { shortDate } from "../hub/time";
 
-function Badges({ list, max = 3 }: { list: BadgeSpec[]; max?: number }) {
-  if (!list.length) return null;
+const loud = (b: BadgeSpec) => b.tone === "warning" || b.tone === "error";
+
+/**
+ * Warnings first, and every warning shown: a hidden "Peanut allergy: not confirmed" would read as
+ * confirmed safe. Only calm badges ("New", "18+", "Offer") are capped, with a "+N" for the rest.
+ */
+export function visibleBadges(list: BadgeSpec[], calmMax: number): { shown: BadgeSpec[]; more: number } {
+  const warnings = list.filter(loud);
+  const calm = list.filter((b) => !loud(b));
+  return { shown: [...warnings, ...calm.slice(0, calmMax)], more: Math.max(0, calm.length - calmMax) };
+}
+
+function Badges({ list, max = 3, lead }: { list: BadgeSpec[]; max?: number; lead?: ReactNode }) {
+  const { shown, more } = visibleBadges(list, max);
+  if (!shown.length && !lead) return null;
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
-      {list.slice(0, max).map((b) => <Badge key={b.text} tone={b.tone} icon={b.icon}>{b.text}</Badge>)}
-      {list.length > max ? <Badge tone="glass">{`+${list.length - max}`}</Badge> : null}
+      {lead}
+      {shown.map((b) => <Badge key={b.text} tone={b.tone} icon={b.icon}>{b.text}</Badge>)}
+      {more ? <Badge tone="promo">{`+${more} more`}</Badge> : null}
     </View>
   );
 }
@@ -216,11 +230,7 @@ function CompactTile({ item, onPress, width, saved, onSave }: { item: HubItem; o
         </View>
         <Text variant="caption" color="muted" lines={2}>{metaLine(item)}</Text>
         <OpenLine item={item} />
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
-          {item.kind === "event" ? <TrustLabel kind={item.label} /> : null}
-          <EndsBadge item={item} />
-          {item.badges.slice(0, 3).map((b) => <Badge key={b.text} tone={b.tone} icon={b.icon}>{b.text}</Badge>)}
-        </View>
+        <Badges list={item.badges} max={2} lead={<>{item.kind === "event" ? <TrustLabel kind={item.label} /> : null}<EndsBadge item={item} /></>} />
         {item.kind === "place" && item.claimed ? <CredentialMark>Claimed by the venue</CredentialMark> : null}
         <ProofLine checked={item.checked} source={item.source} />
       </Pressable>
@@ -278,10 +288,8 @@ export const ItemRow = memo(function ItemRow({ item, onPress, saved, onSave, low
               </View>
             ) : null}
             {item.badges.length || item.kind === "event" || item.kind === "deal" ? (
-              <View style={{ marginTop: 4, flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
-                {item.kind === "event" ? <TrustLabel kind={item.label} /> : null}
-                <EndsBadge item={item} />
-                {item.badges.slice(0, 4).map((b) => <Badge key={b.text} tone={b.tone} icon={b.icon}>{b.text}</Badge>)}
+              <View style={{ marginTop: 4 }}>
+                <Badges list={item.badges} max={3} lead={<>{item.kind === "event" ? <TrustLabel kind={item.label} /> : null}<EndsBadge item={item} /></>} />
               </View>
             ) : null}
             {item.kind === "place" && item.claimed ? <CredentialMark>Claimed by the venue</CredentialMark> : null}

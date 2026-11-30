@@ -3,6 +3,7 @@ import { parseHours, openState, weekLines } from "../hub/hours";
 import { agoText, cityTime, dayWord, nightOf, whenText } from "../hub/time";
 import { artFor, brandWords, checked, eventPrice, flagBadge, flagBadges, money, priceText, travelText } from "../hub/words";
 import { tonightWindow, weekendWindow } from "../hub/feeds";
+import { visibleBadges } from "../components/ItemCard";
 
 // Mon 30 Nov 2026, 18:30 in Nairobi (15:30 UTC).
 const NOW = new Date("2026-11-30T15:30:00Z");
@@ -31,6 +32,16 @@ describe("flags in words", () => {
   });
   it("leaves out flags said elsewhere, and duplicates", () => {
     expect(flagBadges(["no_live_info", "unconfirmed", "offer", "offer"]).map((b) => b.text)).toEqual(["Offer"]);
+  });
+});
+
+describe("badges on cards", () => {
+  it("shows every warning, warnings first, and caps only calm badges", () => {
+    const list = flagBadges(["opening_soon", "adults_only", "offer", "unconfirmed:diet:vegetarian", "unconfirmed:allergy:peanut", "unconfirmed:allergy:tree_nut", "hours_unknown"]);
+    const { shown, more } = visibleBadges(list, 1);
+    expect(shown.slice(0, 4).map((b) => b.text)).toEqual(["Vegetarian: not confirmed", "Peanut allergy: not confirmed", "Tree nut allergy: not confirmed", "Hours not checked yet"]);
+    expect(shown).toHaveLength(5);
+    expect(more).toBe(2);
   });
 });
 

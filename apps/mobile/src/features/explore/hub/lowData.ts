@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useState } from "react";
 import { useShell } from "@/src/shell/Shell";
 
 /**
@@ -11,10 +12,11 @@ export const LOW_DATA_KEY = "tonightly.settings.low-data";
 export function useLowData(): boolean {
   const { kv } = useShell();
   const [on, setOn] = useState(false);
-  useEffect(() => {
+  // Tabs stay mounted: read it again whenever the screen comes back into view (Settings may have changed it).
+  useFocusEffect(useCallback(() => {
     let live = true;
     kv.get(LOW_DATA_KEY).then((v) => live && setOn(v === "1"), () => undefined);
     return () => void (live = false);
-  }, [kv]);
+  }, [kv]));
   return on;
 }

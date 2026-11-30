@@ -115,3 +115,12 @@ export function shortDate(date: string): string {
   const [, mo, d] = date.split("-").map(Number) as [number, number, number];
   return `${d} ${MONTH_SHORT[mo - 1]}`;
 }
+
+/** "Tonight", "Tomorrow", "Fri 4 Dec". After midnight, tonight's plan is still tonight. */
+export function planDay(date: string, now: Date = new Date()): string {
+  const night = nightOf(now);
+  if (date === night) return "Tonight";
+  if (date === addDays(night, 1)) return "Tomorrow";
+  const p = cityParts(cityTime(date, 12));
+  return `${DAY_SHORT[p.dow]} ${p.day} ${MONTH_SHORT[p.month - 1]}`;
+}

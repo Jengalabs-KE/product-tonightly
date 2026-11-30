@@ -250,6 +250,20 @@ describe("Explore", () => {
     await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("allergenFree=peanut%2Ctree_nut"))).toBe(true));
   });
 
+  it("a sign-out clears the search: the next person never sees the last one's results", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    const first = s.api.places[0]!.name.split(" ")[0]!;
+    fireEvent.change(screen.getByTestId("explore-search"), { target: { value: first } });
+    await screen.findAllByTestId(/^result-/, undefined, { timeout: 3000 });
+    await act(async () => {
+      await s.deps.session.signOut();
+    });
+    await waitFor(() => expect(screen.queryAllByTestId(/^result-/).length).toBe(0));
+    expect((screen.getByTestId("explore-search") as HTMLInputElement).value).toBe("");
+  });
+
   it("opens a feed's See all inside Explore, and back returns", async () => {
     const s = await setup();
     restore = s.restore;
@@ -315,7 +329,8 @@ describe("Place page", () => {
     params.value = { placeId: p.id };
     render(s.wrap(<PlaceScreen />));
     fireEvent.click(await screen.findByTestId("pitch"));
-    const plan = await screen.findByText("Friday dinner · 5 in");
+    expect(await screen.findByTestId("start-new-plan")).toBeTruthy();
+    const plan = await screen.findByText("Friday dinner · day to agree · 5 in");
     await act(async () => {
       fireEvent.click(plan);
     });

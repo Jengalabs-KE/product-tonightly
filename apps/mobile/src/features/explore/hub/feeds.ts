@@ -88,7 +88,11 @@ async function basicPlaces(s: HubSource, where: Where, radiusM: number, now: Dat
   const near = where.lat !== undefined && where.lng !== undefined ? { lat: where.lat, lng: where.lng } : CITY_CENTRE;
   const r = await s.api.call("searchPlaces", { query: { near: nearText(near), radiusM, limit } });
   // GET /places has no status filter: places that aren't open don't belong in "near you" lists.
-  return r.places.filter((p) => p.status === "open").map((p) => withDistance(fromContractPlace(p, now), p.distanceM));
+  const fromCentre = near === CITY_CENTRE;
+  return r.places.filter((p) => p.status === "open").map((p) => {
+    const item = withDistance(fromContractPlace(p, now), p.distanceM);
+    return fromCentre && item.travel ? { ...item, travel: `${item.travel} from the city centre` } : item;
+  });
 }
 
 async function basicEvents(s: HubSource, from: Date, to: Date, now: Date, limit = 50): Promise<HubItem[]> {
@@ -191,8 +195,13 @@ export async function search(s: HubSource, q: string, f: Filters, where: Where, 
   const wantEvents = !f.kinds || f.kinds.includes("event");
   const near = where.lat !== undefined && where.lng !== undefined ? nearText({ lat: where.lat, lng: where.lng }) : undefined;
   const category = f.categories?.length === 1 ? f.categories[0] : undefined;
-  // Events only, no words (the Events chip): upcoming events.
+  // Events only, no words (the Events chip): upcoming events. Places only, no words: places near.
   const browseEvents = wantEvents && !wantPlaces && text.length < 2;
+  if (wantPlaces && !wantEvents && text.length < 2 && !category) {
+    return { items: await basicPlaces(s, where, 5000, now, 30), hasMore: false, mode: "basic" };
+  }
+  // Events with a place category: the basic search can't tell, so it says so.
+  if (wantEvents && !wantPlaces && category) return { items: [], hasMore: false, mode: "basic", filtersNotApplied: true };
   const [places, events] = await Promise.all([
     wantPlaces && (text.length >= 2 || category)
       ? s.api.call("searchPlaces", { query: { q: text.length >= 2 ? text.slice(0, 80) : undefined, category, near, radiusM: near ? 50_000 : undefined, limit: 30 } })

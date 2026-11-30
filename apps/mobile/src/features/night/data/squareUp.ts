@@ -96,8 +96,9 @@ export function makeSquareUp(planId: string, collectorId: string, members: reado
   if (!answer.ok) throw new SquareUpRefused(answer.message);
   const shares = answer.result.lines.map((l) => {
     const sh = newShare(l.memberId, l.due);
-    // The collector paid the bill: their own part is settled.
-    return l.memberId === collectorId && sh.state === "owed" ? confirmReceived(sh, { kind: "organiser", memberId: collectorId }) : sh;
+    // Paying the collector back: they paid the bill, so their own part is settled. Paying the venue's
+    // till (V1): everyone pays their own part, the collector too.
+    return s.payTo.kind === "mpesa" && l.memberId === collectorId && sh.state === "owed" ? confirmReceived(sh, { kind: "organiser", memberId: collectorId }) : sh;
   });
   return {
     id: `su-${now.toString(36)}-${++seq}`,

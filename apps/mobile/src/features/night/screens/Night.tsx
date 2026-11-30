@@ -1,0 +1,306 @@
+/**
+ * The plan card on the night (docs/product/11 screen 33; prototype "Plan day view"): where, when,
+ * who, the booking code, directions and parking, ride links, reminders, the calendar file, share my
+ * plan, the home-safe check, Square up, and the morning-after Take prompt. Opens from the saved
+ * copy with no network (E12). Route: /plan/<id>/directions (B24's "leave now" link lands here).
+ */
+import { Button, Card, Icon, Notice, Sheet, Text, formatClock, useTheme } from "@tonightly/ui-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+import { Platform, View } from "react-native";
+import { Screen } from "@/src/shell/Screen";
+import { useAnalytics, useShell } from "@/src/shell/Shell";
+import { formatPhone } from "@/src/shell/phone";
+import { dayOf, dayText } from "../../plan/logic/time";
+import { CantMakeIt } from "../../plan/ui/parts";
+import { buildIcs, eventNotes, icsFileName } from "../logic/calendar";
+import { cardTimes, phaseOf, whoLine, type NightCard, type NightPhase } from "../logic/card";
+import { checkState, sharePlanMessage, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
+import { directionsUrl, googleCalendarUrl, rideLinks, smsUrl, telUrl } from "../logic/links";
+import { remindersFor, whenText } from "../logic/reminders";
+import { whatsappToUrl, whatsappShareUrl } from "../../plan/logic/invite";
+import { useNightPorts } from "../data/ports";
+import { loadContact, loadHomeSafe } from "../data/store";
+import { useNight } from "../data/useNight";
+import { ActionTile, NightFrame, PlanHeader, Row, SavedCopyNotice, SectionLabel, StarPicker, TimelineRow, useBack, IconTile } from "../ui/parts";
+
+export function PlanDirectionsScreen() {
+  const { planId } = useLocalSearchParams<{ planId: string }>();
+  const { now } = useNightPorts();
+  const n = useNight(planId, { now });
+  return (
+    <NightFrame n={n} back={`/plan/${planId}`} title="The night" testID="night">
+      {(card) => <Night card={card} n={n} />}
+    </NightFrame>
+  );
+}
+
+/** Ticks once a minute so "leave in 25 min" and the phase stay right while the screen is open. */
+function useClock(now: () => number): number {
+  const [t, setT] = useState(now);
+  useEffect(() => {
+    const id = setInterval(() => setT(now()), 60_000);
+    return () => clearInterval(id);
+  }, [now]);
+  return t;
+}
+
+function minutesText(ms: number): string {
+  const m = Math.max(1, Math.round(ms / 60000));
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return r ? `${h} h ${r} min` : `${h} h`;
+}
+
+/** The one line that changes with the clock. */
+function phaseLine(card: NightCard, phase: NightPhase, now: number): { text: string; icon: "clock" | "car-simple" | "moon-stars" | "warning" | "check-circle" } | null {
+  const t = cardTimes(card);
+  switch (phase) {
+    case "called_off":
+      return { text: "This plan was called off.", icon: "warning" };
+    case "ahead":
+    case "today":
+      return t ? { text: `Starts in ${minutesText(t.start - now)}`, icon: "clock" } : null;
+    case "soon": {
+      if (!t) return null;
+      const leave = t.start - 45 * 60_000;
+      return leave > now ? { text: `Leave in about ${minutesText(leave - now)} to be there on time`, icon: "car-simple" } : { text: `Starts in ${minutesText(t.start - now)}. Time to head out.`, icon: "car-simple" };
+    }
+    case "on":
+      return { text: "It's on now. Have a good one.", icon: "moon-stars" };
+    case "after":
+    case "morning":
+    case "past":
+      return { text: "That's a wrap.", icon: "check-circle" };
+    default:
+      return null;
+  }
+}
+
+function overline(card: NightCard, now: number): string {
+  if (!card.planDate) return card.title;
+  const t = cardTimes(card);
+  const clock = t ? whenText(t.start, null, card.tz) : "";
+  const label = card.planDate === dayOf(new Date(now), card.tz) ? "Today" : dayText(card.planDate);
+  return `${label}${clock ? ` · ${clock}` : ""}`;
+}
+
+function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> }) {
+  const router = useRouter();
+  const c = useTheme().colors;
+  const analytics = useAnalytics();
+  const { device, now: nowFn } = useNightPorts();
+  const now = useClock(nowFn);
+  const goBack = useBack(`/plan/${card.planId}`);
+  const { kv } = useShell();
+  const [sheet, setSheet] = useState<null | "directions" | "ride" | "share" | "calendar">(null);
+  const [contact, setContact] = useState<TrustedContact | null>(null);
+  const [homeSafe, setHomeSafe] = useState<HomeSafeSettings | null>(null);
+  const [calNote, setCalNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void loadContact(kv, card.myId).then((x) => live && setContact(x));
+    void loadHomeSafe(kv, card.myId, card.planId).then((x) => live && setHomeSafe(x));
+    return () => {
+      live = false;
+    };
+  }, [kv, card.myId, card.planId]);
+
+  const phase = phaseOf(card, now);
+  const line = phaseLine(card, phase, now);
+  const v = card.venue;
+  const b = card.booking;
+  const me = card.people.find((p) => p.me);
+  const reminders = remindersFor(card, now, { homeSafeAt: homeSafe?.on ? homeSafe.at : null });
+  const decided = phase !== "not_decided";
+  const afterNight = phase === "after" || phase === "morning" || phase === "past";
+  const hs = homeSafe ? checkState(homeSafe, now) : "off";
+
+  /** Opens another app. Tracks the kind only (never the address or a number). */
+  const open = async (url: string, what: "directions" | "ride" | "phone_call" | "share") => {
+    const refs = { planId: card.planId };
+    if (what === "ride") analytics.track("ride_link_tapped", {}, refs);
+    else if (what === "share") analytics.track("share_to_whatsapp", { what: "plan" }, refs);
+    else {
+      if (what === "directions" && phase === "soon") analytics.track("leave_now_tapped", {}, refs);
+      analytics.track("outbound_link_tapped", { kind: what, affiliate: false }, refs);
+    }
+    await device.open(url);
+  };
+
+  const addToCalendar = async () => {
+    setCalNote(null);
+    const ics = buildIcs(card, now);
+    if (!ics) return;
+    const ok = await device.calendarFile(icsFileName(card), ics);
+    if (ok) {
+      setCalNote("Calendar file ready. Open it to add the plan.");
+      return;
+    }
+    const g = googleCalendarUrl(card, eventNotes(card));
+    if (g) await device.open(g);
+  };
+
+  const shareText = sharePlanMessage(card, me?.name ?? null);
+
+  return (
+    <Screen testID="night">
+      <PlanHeader title={card.title} sub={card.planDate ? dayText(card.planDate) : null} onBack={goBack}
+        right={decided && v ? <Button variant="secondary" size="sm" icon="share-fat" onPress={() => setSheet("share")} label="Share my plan" testID="open-share">Share</Button> : undefined} />
+      <SavedCopyNotice n={n} now={now} />
+
+      {!decided ? (
+        <View style={{ gap: 12 }} testID="night-not-decided">
+          <Notice tone="plain" icon="clock">The crew is still deciding. The plan card fills in once it's on.</Notice>
+          <Button full onPress={() => router.push(`/plan/${card.planId}` as never)}>Back to the plan</Button>
+        </View>
+      ) : (
+        <>
+          {afterNight && v && me?.state === "in" ? (
+            <Card style={{ padding: 16, marginBottom: 14 }}>
+              <View testID="take-prompt" style={{ gap: 10, alignItems: "center" }}>
+                <Text variant="title-3" heading>{`How was ${v.name}?`}</Text>
+                <Text variant="caption" color="muted">One tap to rate. Add a few words or a voice note after.</Text>
+                <StarPicker label={`Rate ${v.name}`} onPick={(stars) => {
+                  router.push(`/plan/${card.planId}/take?rating=${stars}` as never);
+                }} />
+              </View>
+            </Card>
+          ) : null}
+
+          <Card style={{ padding: 18 }}>
+            <View testID="night-card" style={{ gap: 6 }}>
+              <Text variant="caption" color="muted" weight={700}>{overline(card, now)}</Text>
+              <Text variant="title-1" heading testID="night-venue">{v?.name ?? "Place to be confirmed"}</Text>
+              <Text variant="body" color="text-2" testID="night-when">
+                {[
+                  card.startMin !== null ? `${card.timeFrom === "window" ? "From " : ""}${formatClock(card.startMin)}` : null,
+                  b?.confirmed ? `Table for ${b.partySize}` : whoLine(card),
+                ].filter(Boolean).join(" · ")}
+              </Text>
+              {line ? (
+                <View style={{ flexDirection: "row", gap: 10, alignItems: "center", marginTop: 8, padding: 12, borderRadius: 14, backgroundColor: c["surface-2"] }} testID="phase-line">
+                  <Icon name={line.icon} size={20} color={c["primary-text"]} />
+                  <Text variant="label" style={{ flex: 1 }}>{line.text}</Text>
+                </View>
+              ) : null}
+              <View style={{ height: 1, backgroundColor: c.line, marginVertical: 10 }} />
+              {b?.confirmed ? (
+                <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }} testID="booking-block">
+                  <View style={{ flex: 1 }}>
+                    <Text variant="caption" color="muted">Booking code</Text>
+                    <Text variant="title-3" testID="booking-code" style={{ fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" }), letterSpacing: 1 }}>{b.code ?? "None given"}</Text>
+                    <Text variant="caption" color="muted">{b.by === "tilly" ? "Booked by Tilly on WhatsApp" : "You booked it yourself"}{b.name ? ` · name ${b.name}` : ""}</Text>
+                  </View>
+                  {b.freeCancelUntil ? (
+                    <View style={{ alignItems: "flex-end" }}>
+                      <Text variant="caption" color="muted">Free cancellation</Text>
+                      <Text variant="label">{b.freeCancelUntil}</Text>
+                    </View>
+                  ) : null}
+                </View>
+              ) : (
+                <View style={{ gap: 8 }} testID="not-booked">
+                  <Text variant="label">{b ? "Booking request sent. Waiting for the venue." : "Not booked yet."}</Text>
+                  {phase !== "called_off" && !afterNight ? (
+                    <Button variant="secondary" size="sm" onPress={() => router.push(`/plan/${card.planId}/booking` as never)} testID="go-booking">{b ? "See the booking" : "Book it"}</Button>
+                  ) : null}
+                </View>
+              )}
+            </View>
+          </Card>
+
+          {v && phase !== "called_off" ? (
+            <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
+              <ActionTile icon="navigation-arrow" label="Directions" onPress={() => setSheet("directions")} testID="act-directions" />
+              <ActionTile icon="car-simple" label="Ride" onPress={() => setSheet("ride")} testID="act-ride" />
+              <ActionTile icon="device-mobile" label="Call" disabled={!v.phone} onPress={() => v.phone && void open(telUrl(v.phone), "phone_call")} testID="act-call" />
+              <ActionTile icon="clock" label="Calendar" onPress={() => void addToCalendar()} testID="act-calendar" />
+            </View>
+          ) : null}
+          {calNote ? <View style={{ marginTop: 10 }}><Notice tone="success">{calNote}</Notice></View> : null}
+
+          {v ? (
+            <>
+              <SectionLabel>Getting there</SectionLabel>
+              <Row left={<IconTile icon="map-pin" />} title={v.address ?? "Address not listed yet"} detail={v.address ? null : "Use Directions: the map has the pin."} testID="address" />
+              <Row left={<IconTile icon="car-simple" tone="plain" />} title={v.parking ? `Parking: ${v.parking}` : "Parking: not known yet"}
+                detail={v.parking ? null : v.phone ? "Ask the venue when you call." : "Ask the venue before you go."} testID="parking" />
+              {v.credits.length ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{`Place details: ${v.credits.join(", ")}`}</Text> : null}
+            </>
+          ) : null}
+
+          <SectionLabel>{`Who's coming · ${whoLine(card)}`}</SectionLabel>
+          {card.people.filter((p) => p.state !== "invited").map((p) => (
+            <Row key={p.id} title={`${p.name}${p.me ? " (you)" : ""}`}
+              detail={p.state === "in" ? (p.organiser ? "Coming · organiser" : "Coming") : p.state === "maybe" ? "Maybe" : "Can't make it"}
+              detailTone={p.state === "in" ? "success" : p.state === "out" ? "warning" : "muted"} testID={`person-${p.id}`} />
+          ))}
+
+          {reminders.length && !afterNight ? (
+            <>
+              <SectionLabel>Reminders</SectionLabel>
+              <View testID="reminders">
+                {reminders.map((r) => <TimelineRow key={r.key} title={r.title} detail={r.detail} when={whenText(r.at, card.planDate, card.tz)} state={r.state} testID={`reminder-${r.key}`} />)}
+              </View>
+              <Text variant="caption" color="muted" style={{ marginTop: 4 }}>Change what you get in Me, Settings, Notifications.</Text>
+            </>
+          ) : null}
+
+          <SectionLabel>After</SectionLabel>
+          <Row left={<IconTile icon="moon-stars" />} title="Home safe check"
+            detail={hs === "off" ? "Off. We'll ask if you got home, and tell your crew." : hs === "done" ? "You're home. Your crew knows." : homeSafe?.at ? `On · ${whenText(homeSafe.at, card.planDate, card.tz)}` : "On"}
+            onPress={() => router.push(`/plan/${card.planId}/home-safe` as never)} testID="go-home-safe" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} />
+          <Row left={<IconTile icon="users-three" />} title="Square up" detail="Split the bill. Pay the organiser from your own M-Pesa."
+            onPress={() => router.push(`/plan/${card.planId}/square-up` as never)} testID="go-square-up" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} />
+
+          {!afterNight && !n.fromCache ? <CantMakeIt plan={{ id: card.planId, myState: card.myState, status: card.status }} onChanged={() => void n.q.refresh()} /> : null}
+        </>
+      )}
+
+      <Sheet open={sheet === "directions"} title="Directions" onClose={() => setSheet(null)}>
+        {v ? (
+          <View style={{ gap: 10 }} testID="directions-sheet">
+            <Text variant="body" color="text-2">{`To ${v.name}${v.address ? `, ${v.address}` : ""}.`}</Text>
+            <Button full icon="navigation-arrow" onPress={() => void open(directionsUrl(v, "google"), "directions")} testID="maps-google">Google Maps</Button>
+            {Platform.OS !== "android" ? <Button full variant="secondary" onPress={() => void open(directionsUrl(v, "apple"), "directions")} testID="maps-apple">Apple Maps</Button> : null}
+            {v.lat === null ? <Notice tone="plain">We don't have a map pin for this place, so the map searches by name and address.</Notice> : null}
+          </View>
+        ) : null}
+      </Sheet>
+
+      <Sheet open={sheet === "ride"} title="Get a ride" onClose={() => setSheet(null)}>
+        {v ? (
+          <View style={{ gap: 10 }} testID="ride-sheet">
+            {rideLinks(v).map((r) => (
+              <Button key={r.key} full variant={r.key === "uber" ? "primary" : "secondary"} onPress={() => void open(r.url, "ride")} testID={`ride-${r.key}`}>
+                {r.fillsDropOff ? `${r.label} to ${v.name}` : `Open ${r.label}`}
+              </Button>
+            ))}
+            <Text variant="caption" color="muted">{`Bolt and Little open without the drop-off, so type ${v.address ? `"${v.address}"` : `"${v.name}"`}. Share your trip with someone you trust from the ride app.`}</Text>
+          </View>
+        ) : null}
+      </Sheet>
+
+      <Sheet open={sheet === "share"} title="Share my plan" onClose={() => setSheet(null)}>
+        <View style={{ gap: 10 }} testID="share-sheet">
+          <Text variant="body" color="text-2">Send where you'll be and until when to someone you trust. It's a message from your own phone: Plansy doesn't track where you are.</Text>
+          <View style={{ padding: 12, borderRadius: 12, backgroundColor: c["surface-2"] }}><Text variant="caption" testID="share-text">{shareText}</Text></View>
+          {contact ? (
+            <>
+              <Button full variant="whatsapp" icon="whatsapp-logo" onPress={() => void open(whatsappToUrl(contact.phone, shareText), "share")} testID="share-contact-whatsapp">{`WhatsApp ${contact.name || formatPhone(contact.phone)}`}</Button>
+              <Button full variant="secondary" onPress={() => void open(smsUrl(contact.phone, shareText), "share")} testID="share-contact-sms">{`Text ${contact.name || formatPhone(contact.phone)}`}</Button>
+            </>
+          ) : (
+            <Button full variant="whatsapp" icon="whatsapp-logo" onPress={() => void open(whatsappShareUrl(shareText), "share")} testID="share-whatsapp">Pick a WhatsApp chat</Button>
+          )}
+          <Button full variant="ghost" onPress={() => void device.share(shareText, "My plan")} testID="share-other">Other apps</Button>
+          {!contact ? <Button full variant="ghost" onPress={() => { setSheet(null); router.push(`/plan/${card.planId}/home-safe` as never); }} testID="set-contact">Save a trusted contact</Button> : null}
+          <Text variant="caption" color="muted">For live location, share it from WhatsApp. It stops when you say.</Text>
+        </View>
+      </Sheet>
+    </Screen>
+  );
+}

@@ -1,16 +1,7 @@
-// Stubs from B12 (plan/05: every flow has a stub from day one). B16 owns this folder and
-// replaces them with the real screens; the route files in app/ stay as they are.
-import { StubScreen } from "@/src/shell/StubScreen";
-
-export function PlanDirectionsScreen() {
-  return <StubScreen title="Directions" owner="B16" back />;
-}
-
-export function SquareUpScreen() {
-  return <StubScreen title="Square up" owner="B16" back />;
-}
-
-export function HomeSafeScreen() {
-  return <StubScreen title="Home safe?" owner="B16" back />;
-}
-
+// B16: the night and Square up (docs/product/11 screens 33-35). Route files in app/ re-export these.
+export { PlanDirectionsScreen } from "./screens/Night";
+export { SquareUpScreen } from "./screens/SquareUp";
+export { HomeSafeScreen } from "./screens/HomeSafe";
+/** Call at sign-out with the account's ID (B12's forgetAccount): the night's saved cards, contact and Square ups. */
+export { forgetNightData } from "./data/store";
+export { NightPortsProvider } from "./data/ports";

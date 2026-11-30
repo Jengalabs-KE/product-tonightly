@@ -49,12 +49,14 @@ create schema if not exists realtime;
 create table if not exists realtime.messages (id bigserial primary key, topic text not null, extension text not null default 'broadcast', payload jsonb, event text, private boolean default false, updated_at timestamp not null default now(), inserted_at timestamp not null default now());
 alter table realtime.messages enable row level security;
 create or replace function realtime.topic() returns text language sql stable as $$ select current_setting('realtime.topic', true) $$;
-create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void language sql as $$
+create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void language sql security definer as $$
   insert into realtime.messages (topic, extension, payload, event, private) values (topic, 'broadcast', payload, event, private) $$;
 grant usage on schema realtime to postgres, anon, authenticated, service_role;
 grant select on realtime.messages to authenticated;
 grant all on schema realtime to postgres;
 grant all on realtime.messages to postgres;
+grant all on sequence realtime.messages_id_seq to postgres, authenticated, service_role;
+grant execute on function realtime.send(jsonb, text, text, boolean) to public;
 SQL
     for f in "$repo"/supabase/migrations/*.sql; do
       psql_as postgres "$DB" < "$f" >/dev/null || { echo "migration failed: $(basename "$f")" >&2; exit 1; }

@@ -1,5 +1,95 @@
 # Status
 
+## 30 Nov 2026: B15 Ask and Tilly chat on the phone (done on the fixture Tilly; waits for B28's routes and the Mac device check; on `oracle/tonightly-m-ask`)
+
+### Done
+
+- `apps/mobile/src/features/ask/` (route `/ask`, B12's `app/ask.tsx` unchanged): the Ask bar's results
+  page and Tilly chat in one screen, from prototype screens "Ask results" and "Tilly chat". How it
+  works, the proposed routes and run steps: `apps/mobile/src/features/ask/README.md`.
+- **Ask with streaming:** what Tilly understood (chips), our records at once, a "Searching the web…"
+  row, then live finds; one pick card, then rows; Verified, Found or Unconfirmed on every card, a live
+  find never Verified (checked on the phone too) and linked to its source; "Left out 17 places that
+  don't serve halal"; "Wrong or missing? Tell us"; "Start a plan with these 3".
+- **Tilly chat:** follow-up chips ("Cheaper", "Tomorrow instead", "In Westlands", "Something else") or
+  typing; cards with buttons; `/ask?chat=1` opens with starters ("Plan Friday with my crew"). Stated
+  limits (diet, no alcohol, budget, party size) carry into follow-ups. A booking Ask never books; it
+  points at Plan this and the tap (plan/03 G2). Off-topic, unsafe, vague, rate-limited, budget-breaker
+  and "Tilly is down" each get their fixed line.
+- **Voice:** C-MIC v1 word for word (with Plansy), asked at the first voice Ask only, equal buttons,
+  our ask before the phone's pop-up, "Type instead" never triggers it; recorded with ID and version
+  when signed in. Hold to talk up to 60 s, or tap to start and tap to send; screen readers start and
+  send with "activate". The microphone is always released when the sheet closes.
+- **Posters, links and forwarded invites:** B31's real routes (`startPosterUpload` → PUT →
+  `createSubmission` → `confirmSubmission`); check the name, day, time and venue; "I made this, or it's
+  public" required; organisers get C-POS v1 with equal choices; others the C-POS thank-you.
+- **Caps (founder decision 18):** 5 live web searches a day ("4 of 5 live web searches left today"),
+  20 Asks a day, per account (per device signed out), reset at midnight in Nairobi; the honest notes
+  from B04 when a cap or the budget breaker stops a live search.
+- **B28 not built yet:** coded against B04's shapes (`model/contract.ts` mirrors `FinderAnswer`) with a
+  **fixture Tilly** that runs B04's finder rules on the phone over a slim copy of `packages/fixtures`
+  (297 places, 150 events, 8 posters). It switches to the live routes once `packages/contracts` has
+  `askStream`; a release build never shows made-up places unless `EXPO_PUBLIC_TILLY=fixture` is set.
+- **Tests:** 48 Ask tests (parser, finder rules and guardrails G1/G3/G4/G8, caps and midnight reset,
+  stream reader, reducer, posters live and fixture, consent words against `docs/legal/07`, screens);
+  the app's 121 tests, lint and types pass.
+- **Screenshots and browser walk:** 19 screens each in light and dark at 393 × 852 against the
+  prototype, `apps/mobile/src/features/ask/dev/shots/`; `dev/walk.mjs` runs flow F-6's steps on Expo web
+  (11 of 11 checks, no console errors, both themes) on the preview server on port 5183 with its own
+  database `tonightly_b15_test` (dropped at the end; preview server stopped). The shared stack was never reset.
+- **Flow F-6 for phones:** `apps/mobile/src/features/ask/maestro/f06-ask-and-chat.yaml` (not run: needs
+  the Mac and the requests below).
+- **Reviews:** three Opus rounds (the cap). Round 1: no blocker, 10 majors (overlapping) fixed: stuck
+  turns, posters going to the fixture, C-MIC asked twice with `voice=1`, TalkBack, a hold-to-talk race,
+  keyboard in sheets. Round 2: no blocker, 3 majors fixed: microphone left on after closing, keyboard
+  space in the wrong place, an edited question jumping to the bottom. Round 3: no blocker, 1 major
+  fixed with a test (allergy "not confirmed" and "not checked" lines hidden in chat rows); its fix is
+  tested but not re-reviewed.
+
+### Choices made without asking (please check)
+
+1. **One screen for Ask results and Tilly chat:** the first Ask reads as the prototype's results page;
+   a follow-up turns it into the chat. The prototype's sticky "Start a plan with these 3" sits under
+   the cards instead, so the bottom bar can hold the follow-up chips, the field and the microphone.
+2. **Voice shows what Tilly heard as your question** (no confirm step before the search); tap the
+   question to edit it and ask again.
+3. **After "Type instead", tapping the microphone again shows C-MIC again** (the person asked for voice);
+   it is never shown unprompted.
+4. **Posters are photos only (JPEG, PNG, WebP, 5 MB)**, B31's limits; other files get "We can't read
+   that kind of photo yet".
+5. **"Tell me if one shows up"** (alerts, V1) is not offered on "no results": nothing would send it yet.
+
+### Requests to other workstreams (one line each)
+
+- B28: build `askStream` (POST /ask, newline-delimited events), `startVoiceUpload`, `askFeedback`, `askQuota` as in the B15 README; keep B04's `why` and `intro` built from record fields; add `category`, `subtitle`, `venueName`, `searched`, `leftOut`, `followUps`.
+- B28: send the `run` event before the voice upload ends (or say how long uploads may take), so the phone's 25-second limit can tell an upload from a stall.
+- B09: add those routes to `packages/contracts` (the app switches from the fixture on `askStream`).
+- Integrator: add `expo-audio`, `expo-image-picker` and `expo-file-system` to `apps/mobile/package.json` (loaded as optional modules today; voice and photo picking are off on phones until then).
+- B36: microphone and photo-library purpose texts in `app.json` (C-MIC words), no camera; drop `src/features/ask/fixture/world.json` from release builds once B28 is live.
+- B12: let `tonightly://ask` and `tonightly://ask?chat=1` through `src/shell/links.ts` (flow F-6 opens them).
+- B12: `forgetAccount` should also clear `tonightly.ask.caps.<id>` and `tonightly.ask.mic.<id>`; widen `ConsentWords.id` to include C-MIC (the Ask casts it today).
+- B12: `Screen` on Android uses no keyboard avoidance; check on a device that the composer stays above the keyboard (edge-to-edge in RN 0.88), else use `behavior="padding"`.
+- B12 / rename pass: `messageFor` in `src/shell/api.ts` and the consent words in `src/shell/consents.ts` still say "Tonightly" on screen; `app.json` name too.
+- B10: the kit `Sheet` needs keyboard handling, `keyboardShouldPersistTaps="handled"` and bottom safe-area padding; icons for image, send and stop.
+- B13: wire Tonight's Ask bar microphone to `/ask?voice=1` and the chips to `/ask?q=...`.
+- B14: read `/plans?from=ask&startWith=place:<id>,event:<id>` and open New plan with those pitched.
+- B17: withdrawing the microphone consent in Settings should clear `tonightly.ask.mic.<id>` on the phone.
+- B31 / B37: `ConfirmSubmissionBody` has no wording-version field, so C-POS v1 is not stored with its version (docs/legal/07 rule 8).
+- B37: update docs/legal/07 to the name Plansy (the app shows Plansy in C-MIC and C-POS; a test maps the old name).
+- B33: point `tests/e2e/mobile/flows/f06-concierge-chat.yaml` at B15's flow (or replace it); its appId should be `app.tonightly.dev`.
+- B04 / B28: the rate-limit line "finder requests ... the feeds" reads like jargon; consider "You've used today's 20 Asks. Come back tomorrow, or browse what's on tonight." (the app copies B04 today).
+
+### Founder said
+
+- 30 Nov (B15 session): carry out B15 fully on `oracle/tonightly-m-ask`: own only `apps/mobile/src/features/ask/`, one-line requests in STATUS.md for anything else; B28 not built, so code against B04's shapes and `packages/contracts` with a mock; free live searches 5 a day (decision 18); UI kit for every component, contracts for every call, fixtures for data; own test database, never reset the shared stack; servers on port 5183 only, stop only own PIDs; no real keys, sign up for and buy nothing; screenshots at phone size, light and dark, against the prototype; Opus reviews until clean (cap three); commit and push after every step, never main; no mention of the AI vendor (the concierge is Tilly).
+- 30 Nov (orchestrator note): the founder renamed the app to **Plansy**. Everything a user sees says Plansy; code names (`@tonightly/*`, `tonightly_*`, `TONIGHTLY_*`, database names) stay until a separate rename pass; the concierge is still Tilly.
+
+### Status
+
+**Done**, on the fixture Tilly. Left: B28's routes (then the app switches to live Tilly), the three
+dependencies for voice and photos on phones, and the Mac device check (iOS and Android simulators,
+Maestro F-6, keyboard on Android, VoiceOver and TalkBack).
+
 ## 30 Nov 2026: B20 venue page (done; proposed routes wait for B09; on `oracle/tonightly-venue`)
 
 ### Done

@@ -125,9 +125,11 @@ the own database only (`delete from public.rate_limits` in `tonightly_mobile_hub
 - Screenshots of every screen at phone size, light and dark: `dev/shots/` (checked against the
   prototype's "tonight" and "detail" flows).
 - Scroll smoothness, web build at 360 × 640 with the CPU slowed (a stand-in for a low-end Android phone):
-  Tonight and feed lists 60 fps at 4× and 6× (p95 frame 17 ms, no frame over 50 ms); carousels 54 fps at
-  4× and 49 fps at 6× (3 and 5 frames over 50 ms in 3 s). The device check on a real low-end Android
-  phone is the Mac's.
+  Tonight and feed lists 59–60 fps at 4× and 6× (p95 frame 17 ms, no frame over 50 ms); carousels 51 fps
+  at 4× and 48 fps at 6× (6 frames over 50 ms in 3 s). The device check on a real low-end Android phone
+  is the Mac's.
+- The map with cards carrying warnings, at 360 × 640 and 393 × 852: the map gives way, every card shows
+  in full with its proof line.
 - Maestro flows F-2 and F-3 with the real screen ids: `e2e/` (B33 moves them into `tests/e2e/mobile/`;
   they run on the Mac's simulators).
 

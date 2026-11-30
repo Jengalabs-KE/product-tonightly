@@ -4,7 +4,12 @@
 
 ### Status
 
-**In review.** Built, tested and checked on screenshots; Opus review rounds running (see below).
+**Done on the branch, pending the Mac device check and merge.** Three Opus review rounds (the cap), two
+reviewers each (correctness and privacy; design, accessibility and the prototype), plus a verification
+pass. Round 1: 2 blockers, 15 majors; round 2: 0 blockers, 10 majors; round 3: 1 blocker, 4 majors. All
+fixed and tested; the verification pass found one major left (map cards cut off when they carry
+warnings), fixed and checked on screenshots at 360 × 640 and 393 × 852. None open. Not yet run on a
+simulator or phone: that needs the Mac (see "What is left").
 
 ### Done
 
@@ -25,12 +30,12 @@
   pop-up; "Not now" offers areas and never shows the pop-up (B12's request done).
 - **Opening soon "Notify me" creates a save** (B24's request, via B12).
 - **Low-data mode** reads `tonightly.settings.low-data` (B17 writes it): icon tiles, no hero art.
-- **Tests**: 46 B13 tests (pure helpers, data layer and fallbacks, contract drift against B30's routes and
-  B25's feed names, menu safety, screens on a fake API built from `packages/fixtures`); the mobile app's
-  tests, lint and types pass.
+- **Tests**: 67 B13 tests (pure helpers, data layer and fallbacks, contract drift against B30's routes and
+  B25's feed names, menu safety, location consent order, sign-out clearing search, screens on a fake API
+  built from `packages/fixtures`); the whole mobile app: 139 tests, lint and types pass.
 - **Screenshots**, phone size, light and dark: `apps/mobile/src/features/explore/dev/shots/`.
 - **Smoothness** (web build, 360 x 640, CPU slowed 4x and 6x, a stand-in for a low-end Android phone):
-  Tonight and feed lists 60 fps (p95 frame 17 ms), carousels 49-54 fps.
+  Tonight and feed lists 59-60 fps (p95 frame 17 ms), carousels 48-51 fps.
 - **Maestro F-2 and F-3** with the real screen ids: `apps/mobile/src/features/explore/e2e/` (B33 to move).
 - Own database `tonightly_mobile_hub` (built with `apps/api/scripts/test-db.sh` plus the fixtures); the
   shared stack was never reset. Preview on 127.0.0.1:5181 only; stopped at the end.
@@ -79,6 +84,50 @@
 8. **Founder decisions applied**: #6 signed-out visitors see 18+ places with an "18+" flag (as B25 returns
    them); #8 Right Now shows places with unknown hours after known-open ones, flagged "Hours not checked
    yet"; #10 the menu never calls a dish safe unless the venue confirmed its allergens.
+
+### Review rounds
+
+- **Round 1** (2 blockers, 15 majors): location could be read or prompted without a recorded C-LOC yes
+  (an area picked, or after a no); the menu called dishes safe for allergies a venue can't confirm and
+  read "nuts" as tree nuts only. Majors: basic search silently ignored filters; closed places and moved
+  events had no status in basic lists; "Open now" on closed places; menu filtered on an empty allergy list
+  while loading; collections and Takes without proof lines; row labels hid the date and proof from screen
+  readers; Opening soon without its date; safety badges cut off on the art; proof on two lines; ratings
+  not spoken; filters' apply button buried; "Nut-free" meant peanuts only; report sheet said "can't send"
+  after typing; Right Now didn't say open now.
+- **Round 2** (0 blockers, 10 majors): a dish listing a word the app can't read could be "safe"; the
+  Events chip showed nothing in basic mode; a place category mixed in events; an old area's list stayed
+  under a new chip; a consent withdrawal didn't take effect until the screen remounted; sources cut to
+  stubs; long safety badges clipped; deal end dates lost; a tapped deal didn't show the offer; low-data
+  tiles dropped trust labels.
+- **Round 3** (1 blocker, 4 majors): search results not tied to the signed-in person (the next person on
+  the phone could see the last one's allergy flags); badges beyond the first few dropped silently (could
+  be a warning); map cards under the tab bar; no way to start a new plan when one was live.
+- **Verification pass**: all round-3 items fixed except the map with warning cards, then fixed by letting
+  the map give way to the card strip.
+
+### Open minors (none blocks use)
+
+- Map: labels only for pins that don't overlap; events have no map position yet (B25); at 360 × 640 the map
+  is small when the cards carry several warnings.
+- "Report a problem" treats any 400 answer as "reports open soon" (B30's validation message can't be told
+  apart yet).
+- The offer card on a place page reads from the link (no deal route); it is off on the web build.
+- Feed screens live inside the Explore tab until B12 adds a feed route; Android back from a feed opened on
+  Tonight goes to Explore's list.
+- Collections open as a feed of places (`occasion`), not a list page; the Collections feed with
+  `collectionId` depends on B25 routes.
+
+### What is left
+
+- **Mac device check**: iOS simulator and an Android emulator (and a low-end Android phone if possible):
+  scrolling, VoiceOver and TalkBack on cards and the map, the location pop-up after a yes, Maestro F-2 and
+  F-3 once B33 moves them into `tests/e2e/mobile/`.
+- **Routes from other workstreams** (requests above): B25 feeds and search in contracts and mounted; B30
+  Takes mounted and place/event reports; B09 menu, deal, tags, outside ratings. The screens already fall
+  back honestly without them.
+- Merge: no migrations and no lockfile change; only `apps/mobile/src/features/{tonight,explore,place,event}/`
+  and STATUS.md.
 
 ### Founder said
 

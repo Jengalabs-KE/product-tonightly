@@ -42,20 +42,28 @@ async function scrollFor(page, x, y, dy, steps) {
 }
 
 const browser = await chromium.launch();
+// Sign in once (sign-in codes are rate-limited per number) and reuse the session.
+const signIn = await browser.newContext({ viewport: { width: 360, height: 640 } });
+{
+  const p = await signIn.newPage();
+  await p.goto(BASE + "/welcome");
+  await p.getByTestId("continue-phone").click();
+  await p.getByTestId("phone-input").fill(PHONE.slice(4));
+  await p.getByTestId("send-code").click();
+  await p.waitForTimeout(1000);
+  const { code } = await (await p.request.get(`${BASE}/__dev/last-code?phone=${encodeURIComponent(PHONE)}`)).json();
+  await p.getByTestId("code-input").fill(code);
+  await p.getByTestId("tonight").waitFor({ timeout: 15000 });
+}
+const session = await signIn.storageState();
+await signIn.close();
 const results = [];
 for (const rate of [4, 6]) {
-  const ctx = await browser.newContext({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, storageState: session });
   const page = await ctx.newPage();
   const cdp = await ctx.newCDPSession(page);
-  // Sign in at full speed, then slow everything down.
-  await page.goto(BASE + "/welcome");
-  await page.getByTestId("continue-phone").click();
-  await page.getByTestId("phone-input").fill(PHONE.slice(4));
-  await page.getByTestId("send-code").click();
-  await page.waitForTimeout(800);
-  const { code } = await (await page.request.get(`${BASE}/__dev/last-code?phone=${encodeURIComponent(PHONE)}`)).json();
-  await page.getByTestId("code-input").fill(code);
-  await page.getByTestId("tonight").waitFor({ timeout: 15000 });
+  await page.goto(BASE + "/tonight");
+  await page.getByTestId("tonight").waitFor({ timeout: 30000 });
   await page.waitForTimeout(2500);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate });
   results.push({ cpu: `${rate}x`, ...(await measure(page, "Tonight: scroll down", () => scrollFor(page, 180, 400, 120, 40))) });

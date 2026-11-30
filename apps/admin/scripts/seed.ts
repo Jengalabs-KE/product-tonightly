@@ -134,13 +134,16 @@ async function seed(c: pg.Client) {
 
   // Places: 40 fixture venues live, from the vendor source -------------------------------------------
   const venues = world.tables.places.slice(0, 40);
+  // Demo rows that an earlier `--remove` could only set to removed come back live (the removed-row
+  // guard lets the staff actions, and this demo seed, through).
+  await q(c, `select set_config('tonightly.admin_listing', 'on', true)`);
   await q(c, `select set_config('tonightly.source', 'fx-vendor', true)`);
   for (const v of venues) {
     await q(
       c,
       `insert into public.places (id, name, category, subcategory, location, address, phone, website, status, price_band, listing_status, source_ids, last_seen)
        values ($1, $2, $3, $4, extensions.st_setsrid(extensions.st_makepoint($6, $5), 4326)::extensions.geography, $7, $8, $9, 'open', $10, 'live', '{}', now())
-       on conflict (id) do nothing`,
+       on conflict (id) do update set listing_status = 'live' where public.places.listing_status <> 'live'`,
       [v.id, v.name, v.category, v.subcategory, v.location.lat, v.location.lng, v.address, v.phone, v.website, v.price_band],
     );
   }
@@ -150,7 +153,7 @@ async function seed(c: pg.Client) {
     c,
     `insert into public.places (id, name, category, location, address, status, listing_status, source_ids)
      values ($1, $2, $3, extensions.st_setsrid(extensions.st_makepoint($5, $4), 4326)::extensions.geography, $6, 'open', 'live', '{}')
-     on conflict (id) do nothing`,
+     on conflict (id) do update set listing_status = 'live' where public.places.listing_status <> 'live'`,
     [id("place:duplicate"), `${dupOf.name} `.trim() + " (Westlands branch?)", dupOf.category, dupOf.location.lat, dupOf.location.lng, dupOf.address],
   );
   await q(c, `select set_config('tonightly.source', '', true)`);
@@ -162,7 +165,7 @@ async function seed(c: pg.Client) {
       c,
       `insert into public.events (id, title, category, starts_at, ends_at, place_id, listing_status, label, status, city_id, organiser_name, price_from_minor, last_checked)
        values ($1, $2, $3, $4, $5, $6, 'live', 'found', 'scheduled', $7, $8, $9, now() - interval '3 days')
-       on conflict (id) do nothing`,
+       on conflict (id) do update set listing_status = 'live' where public.events.listing_status <> 'live'`,
       [e.id, e.title, e.category === "other" ? "events" : e.category, e.starts_at, e.ends_at, e.place_id, nairobi, e.organiser, e.price_from_minor],
     );
   }

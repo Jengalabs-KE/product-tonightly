@@ -93,7 +93,10 @@ $$;
 -- deletion queue through B08's triggers. Never a hard delete (bookings and venue changes point here).
 create or replace function private.admin_remove_listing(p_table text, p_id uuid, p_why text) returns void
 language plpgsql security definer set search_path = '' as $$
+declare
+  was text := current_setting('tonightly.admin_listing', true);
 begin
+  perform set_config('tonightly.admin_listing', 'on', true);
   if p_table = 'places' then
     update public.places set listing_status = 'removed', embedding = null where id = p_id;
     delete from public.place_field_values v using public.sources s
@@ -105,10 +108,8 @@ begin
     -- Columns whose values came only from those sources are emptied (name, category and location
     -- stay so the row stays valid; the listing is removed and shown nowhere).
     perform private.recompute_place_fields(p_id, private.place_field_columns(), false);
-    perform set_config('tonightly.recompute', 'on', true);
-    update public.places set source_ids = '{}'::jsonb where id = p_id and source_ids <> '{}'::jsonb;
-    perform set_config('tonightly.recompute', 'off', true);
-    delete from public.place_external_ids where place_id = p_id;
+    -- The outside IDs stay: they are links, not content, and they let the next bulk load find this
+    -- row (and leave it alone, see admin_keep_removed) instead of adding the venue again as new.
     -- Old versions hold the outside values too (the removal's own updates included).
     delete from public.places_history where row_id = p_id;
     insert into public.warehouse_tombstones (kind, target_id, reason) values ('place', p_id, p_why);
@@ -126,7 +127,36 @@ begin
     raise exception 'only places and events can be removed' using errcode = '22023';
   end if;
   delete from public.answer_cache where p_id = any (result_ids);
+  perform set_config('tonightly.admin_listing', coalesce(was, 'off'), true);
 end $$;
+
+-- A removed listing stays removed (B21 review round 3). Bulk loaders match removed rows by their
+-- outside ID and would fill them again; a report or a job could set them live. Only the staff
+-- actions here (which check the founder's role) may change a removed row's status or listing
+-- fields. Other columns (claimed_by for account deletion, embeddings) still change as usual.
+create or replace function private.admin_keep_removed() returns trigger
+language plpgsql set search_path = '' as $$
+declare
+  cols text[];
+  kept jsonb;
+begin
+  if old.listing_status <> 'removed' or current_setting('tonightly.admin_listing', true) = 'on' then
+    return new;
+  end if;
+  cols := case tg_table_name
+            when 'places' then private.place_field_columns() || array['listing_status']
+            else array['listing_status', 'title', 'description', 'ticket_url', 'affiliate_tag', 'organiser_name',
+                       'performers', 'dress_code', 'price_tiers', 'price_from_minor'] end;
+  select jsonb_object_agg(k, to_jsonb(old) -> k) into kept from unnest(cols) k;
+  new := jsonb_populate_record(new, kept);
+  return new;
+end $$;
+drop trigger if exists places_keep_removed on public.places;
+create trigger places_keep_removed before update on public.places
+  for each row execute function private.admin_keep_removed();
+drop trigger if exists events_keep_removed on public.events;
+create trigger events_keep_removed before update on public.events
+  for each row execute function private.admin_keep_removed();
 
 -- An opt-out ("never read me") goes on both lists: plan/02's source_optouts and B02's
 -- discovery_optouts, which the discovery service checks before every fetch and publish.
@@ -273,6 +303,11 @@ declare
 begin
   select * into src from public.sources where id = p_cand.source_id;
   city := coalesce((m ->> 'city_id')::uuid, (select id from public.cities where slug = 'nairobi'));
+  if m ->> 'place_id' is not null and (
+       (select listing_status from public.places where id = (m ->> 'place_id')::uuid) = 'removed'
+       or private.admin_takedown_hold('places', (m ->> 'place_id')::uuid) is not null) then
+    raise exception 'that place is removed or under a takedown; nothing is published there' using errcode = '55000';
+  end if;
 
   if p_cand.kind = 'place' then
     perform private.admin_check_keys(coalesce(p_edits, '{}'::jsonb), private.admin_place_keys());
@@ -590,7 +625,9 @@ begin
   if p_status = 'removed' then
     perform private.admin_remove_listing(p_table, p_id, 'admin_removed');
   else
+    perform set_config('tonightly.admin_listing', 'on', true);
     execute format('update public.%I set listing_status = $1 where id = $2', p_table) using p_status, p_id;
+    perform set_config('tonightly.admin_listing', 'off', true);
   end if;
   perform private.admin_log('listing.status', p_table, p_id::text, v_role,
     jsonb_build_object('from', was, 'to', p_status, 'reason', reason));
@@ -619,6 +656,12 @@ begin
   if private.admin_takedown_hold(p_kind || 's', p_kept) is not null or private.admin_takedown_hold(p_kind || 's', p_merged) is not null then
     raise exception 'a takedown covers one of these records; decide it first' using errcode = '55000';
   end if;
+  execute format('select count(*)::text from public.%I where id in ($1, $2) and listing_status = $3', p_kind || 's')
+    into was using p_kept, p_merged, 'removed';
+  if was <> '0' then
+    raise exception 'one of these records is removed; nothing merges with it' using errcode = '55000';
+  end if;
+  was := null;
   if p_kind = 'place' then
     -- Lock both in a fixed order, so two merges of the same pair cannot deadlock.
     perform 1 from public.places where id in (p_kept, p_merged) order by id for update;
@@ -692,6 +735,10 @@ begin
   end if;
   if mg.undone_at is not null then
     raise exception 'this merge is already undone' using errcode = '55000';
+  end if;
+  if private.admin_takedown_hold(mg.kind || 's', mg.kept_id) is not null
+     or private.admin_takedown_hold(mg.kind || 's', mg.merged_id) is not null then
+    raise exception 'a takedown covers this venue or event; decide it before splitting' using errcode = '55000';
   end if;
   select detail into d from public.audit_log
    where action = 'admin.merge.create' and target_table = 'merges' and target_id = p_merge::text
@@ -1021,6 +1068,12 @@ begin
       raise exception 'target % was not found', item ->> 'id' using errcode = 'P0002';
     end if;
     clean := clean || jsonb_build_array(jsonb_build_object('table', item ->> 'table', 'id', lower(item ->> 'id')));
+    -- The same venue or event under the record it was merged into is covered too.
+    clean := clean || coalesce((
+      select jsonb_agg(jsonb_build_object('table', item ->> 'table', 'id', mg.kept_id::text))
+        from public.merges mg
+       where mg.merged_id = (item ->> 'id')::uuid and mg.undone_at is null
+         and not clean @> jsonb_build_array(jsonb_build_object('table', item ->> 'table', 'id', mg.kept_id::text))), '[]'::jsonb);
   end loop;
   if t.hidden_at is not null then
     -- Once hidden (whether the request is now hidden or escalated), a listing leaves the request only
@@ -1101,6 +1154,9 @@ begin
   if p_action in ('hide', 'remove')
      and not exists (select 1 from jsonb_array_elements(t.targets) x where jsonb_typeof(x) = 'object') then
     raise exception 'set the listings this request covers first' using errcode = '22023';
+  end if;
+  if p_action = 'hide' and t.state = 'escalated' then
+    new_state := 'escalated';
   end if;
   update public.takedown_requests
      set state = new_state,
@@ -1522,15 +1578,17 @@ end $$;
 -- B08's staff policies all ask private.is_staff. Until now it checked only the role, so a suspended
 -- staff member's token, or a token signed in without the second factor (the phone app's code, an
 -- email code), read every staff table straight from the REST API, around the console. Now it also
--- needs an active account and, for a token that carries an `aal` claim (every real sign-in does),
--- `aal2`, unless app_config `admin.require_aal2` is false (set on local stacks only, where TOTP is
+-- needs an active account and, for a token from a sign-in (it carries `iss`), `aal2`, unless app_config `admin.require_aal2` is false (set on local stacks only, where TOTP is
 -- off; scripts/db-apply.sh). Same name, arguments and rights, so B08's policies and grants are kept.
 create or replace function private.is_staff(roles text[] default null) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.staff_roles s join public.users u on u.id = s.user_id
                  where s.user_id = auth.uid() and u.status = 'active'
                    and (roles is null or s.role = any (roles)))
-     and (not (coalesce(auth.jwt(), '{}'::jsonb) ? 'aal')
+     -- Every token from a sign-in has an issuer (the auth server, or the API's own tokens); such a
+     -- token needs aal2, and one without the claim is refused. Only sessions inside the database
+     -- (the pgTAP suite) carry no issuer, and those can set any claim anyway.
+     and (not (coalesce(auth.jwt(), '{}'::jsonb) ?| array['iss', 'aal'])
           or auth.jwt() ->> 'aal' = 'aal2'
           or exists (select 1 from public.app_config g
                       where g.scope = 'global' and g.key = 'admin.require_aal2' and g.value = 'false'::jsonb))
@@ -1628,7 +1686,7 @@ grant select on public.admin_quality_by_area, public.admin_spend_daily, public.a
 -- Rights: the actions are for the service key only (the API's admin module).
 revoke execute on function
   private.admin_begin(uuid, text[]), private.admin_log(text, text, text, text, jsonb), private.admin_need_reason(text),
-  private.admin_point(jsonb), private.admin_place_keys(), private.admin_takedown_hold(text, uuid),
+  private.admin_point(jsonb), private.admin_place_keys(), private.admin_takedown_hold(text, uuid), private.admin_keep_removed(),
   private.admin_remove_listing(text, uuid, text), private.admin_add_optout(text, text, uuid), private.admin_event_keys(), private.admin_check_keys(jsonb, text[]),
   private.admin_write_place_values(uuid, jsonb), private.admin_publish_candidate(public.candidates, jsonb, uuid),
   private.admin_merge_candidate(public.candidates, uuid),

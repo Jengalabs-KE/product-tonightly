@@ -95,12 +95,12 @@ export class Db {
   }
 
   /** Reads as a signed-in user under row-level security. */
-  async asUser<T = Record<string, unknown>>(who: Who, text: string, values: unknown[] = [], aal = "aal1"): Promise<T[]> {
+  async asUser<T = Record<string, unknown>>(who: Who, text: string, values: unknown[] = [], aal: string | null = "aal1", iss: string | null = null): Promise<T[]> {
     const id = this.world.users[who];
     await this.client.query("savepoint as_user");
     try {
       await this.client.query(`select set_config('request.jwt.claims', $1, true), set_config('request.jwt.claim.sub', $2, true)`, [
-        JSON.stringify({ sub: id, role: "authenticated", aal }),
+        JSON.stringify({ sub: id, role: "authenticated", ...(aal ? { aal } : {}), ...(iss ? { iss } : {}) }),
         id,
       ]);
       await this.client.query("set local role authenticated");

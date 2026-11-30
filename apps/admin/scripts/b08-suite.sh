@@ -19,6 +19,8 @@ docker exec -i "$CONTAINER" sh -c "cat > $WORK/b21.sql" < <(cat supabase/migrati
 # its views, functions and the local second-factor row are dropped inside the rolled-back transaction.
 docker exec -i "$CONTAINER" sh -c "cat > $WORK/drop-b21.sql" <<'SQL'
 drop view if exists public.admin_queue, public.admin_quality_by_area, public.admin_spend_daily, public.admin_source_stats;
+drop trigger if exists places_keep_removed on public.places;
+drop trigger if exists events_keep_removed on public.events;
 do $$ declare f regprocedure; begin
   for f in select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'private' and p.proname like 'admin\_%' loop

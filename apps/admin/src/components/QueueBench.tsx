@@ -83,7 +83,8 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
         return;
       }
       if (decision === "merge") input.mergeInto = mergeInto.trim();
-      if (reason.trim()) input.reason = reason.trim();
+      // A reason goes only with a reject or a hold (a cancelled reject never rides along with Approve).
+      if ((decision === "reject" || decision === "hold") && reason.trim()) input.reason = reason.trim();
       start(async () => {
         const r = await runAdminAction("queue.decide", input);
         if (r.ok) go(props.nextId);
@@ -108,6 +109,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
       if (e.key === "Escape") {
         setMode("view");
         setEdits({});
+        setReason("");
         (document.activeElement as HTMLElement | null)?.blur();
         return;
       }
@@ -361,7 +363,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
               <button className="primary" onClick={() => decide("merge")} disabled={pending || !mergeInto.trim()}>
                 Merge <kbd>Ctrl</kbd>+<kbd>Enter</kbd>
               </button>
-              <button onClick={() => setMode("view")}>Cancel</button>
+              <button onClick={() => { setMode("view"); setReason(""); }}>Cancel</button>
             </>
           ) : null}
           {mode === "reject" || mode === "hold" ? (
@@ -388,7 +390,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
                 <button className={mode === "reject" ? "danger" : "primary"} onClick={() => decide(mode)} disabled={pending || (mode === "reject" && reason.trim().length < 3)} data-testid="confirm-decision">
                   {mode === "reject" ? "Reject" : "Hold"} <kbd>Ctrl</kbd>+<kbd>Enter</kbd>
                 </button>
-                <button onClick={() => setMode("view")}>Cancel</button>
+                <button onClick={() => { setMode("view"); setReason(""); }}>Cancel</button>
               </div>
             </div>
           ) : null}

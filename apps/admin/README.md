@@ -17,14 +17,18 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
 - Every write is a staff action in `supabase/migrations/20261130230000_b21_01_admin_actions.sql`: the
   database checks the role again, locks the row, checks its state and writes one `audit_log` row
   (`admin.<area>.<verb>`) in the same transaction. The console has no service key and writes no table.
-- Tests: 21 unit, 92 database (each file rolled back), 13 browser (F-11 and the 60-items check).
+- Tests: 21 unit, 97 database (each file rolled back), 13 browser (F-11 and the 60-items check).
   B08's own suite shows no new failures with this migration (`scripts/b08-suite.sh`: 1,024 coverage
   checks with it, 1,008 without; every other file identical).
-- Review round 1 (Opus): 1 blocker and 8 majors. Round 2: 0 blockers, 6 majors (gaps in the round 1
-  fixes). All fixed, each with a test in `test/db/review-fixes.test.ts`; most minors fixed (see "Open").
-- **Changes B08's `private.is_staff`** (same name, arguments and grants): every staff policy now also
-  needs an active account and, for a real sign-in token, the second factor (`aal2`), unless app_config
-  `admin.require_aal2` is false (local stacks only). For the integrator to review at merge.
+- Reviews (Opus, three rounds, the cap for a large workstream): round 1 found 1 blocker and 8 majors,
+  round 2 0 and 6, round 3 0 and 4 (one a regression from a round 2 fix). All fixed, each with a test in
+  `test/db/review-fixes.test.ts`; most minors fixed (see "Open").
+- **Touches two B08 objects, for the integrator to review at merge:** it redefines `private.is_staff`
+  (same name, arguments and grants: every staff policy now also needs an active account and, for any
+  token from a sign-in, which carries `iss`, the second factor `aal2`, unless app_config
+  `admin.require_aal2` is false on a local stack), and adds a guard trigger on `places` and `events`:
+  a removed listing keeps its status and listing fields against loaders, jobs and reports (only the
+  staff actions pass it).
 
 **Measured.** A curator cleared 60 fixture items from the keyboard in 41 s of console time (median
 0.6 s, worst 2.6 s an item), so an hour for 60 leaves almost the whole minute per item for reading.
@@ -53,7 +57,8 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
    Never set app_config `admin.require_aal2` = false outside local stacks (`scripts/db-apply.sh` sets it
    locally because TOTP is off there).
 4. B09: `POST /admin/actions/{name}` per the contract, refusing tokens without `aal2` (outside local
-   runs) and of suspended accounts.
+   runs) and of suspended accounts. The API's own tokens (issuer `tonightly-api`) carry no `aal`, so
+   they get no staff access at all; staff use Supabase Auth sessions with the second factor.
 5. Integrator: this branch redefines B08's `private.is_staff` (see Done). Staging and production must
    turn TOTP on before staff can read anything (every real token then needs `aal2`). `users.email` is
    readable under B08's staff policy on `users` (the console never reads it).
@@ -140,6 +145,10 @@ reaches them) and the curator's edits as our own checks.
 - Hold decides the item and marks the candidate `held`; the 7-day drop is the retention sweep's. When
   a second source lifts it, the writer (B26) queues a new item. "Ask the organiser" copies a message;
   nothing is sent from the console.
+- Takedowns follow merges (a merged-away record brings in the record it was merged into); a split
+  waits until the takedown is decided; nothing merges with or publishes onto a removed or held listing.
+  A removed place keeps its outside IDs as links, so the next bulk load finds it and the guard leaves
+  it removed. Hiding an escalated request keeps it escalated.
 - Takedowns: hide first; remove is final (outside values, ratings, photos, sightings, the poster and
   the embedding go; our own checks stay; nobody but the founder can bring it back); reject or correct
   shows again what the request hid. Legal notices, platform and whole-source requests: others may hide

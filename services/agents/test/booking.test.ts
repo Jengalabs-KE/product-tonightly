@@ -208,6 +208,16 @@ describe('booking agent: WhatsApp route', () => {
     expect(audit.forSubject(b.id).some((e) => e.action === 'booking.reply_duplicate')).toBe(true);
   });
 
+  it('review fix: two copies of one reply delivered while the first is being read are applied once', async () => {
+    const b = await agent.create(req('pl_009'));
+    await agent.handle(b.id, { type: 'user_tap', approvalId: tap(b.id) });
+    const sentBefore = tools.whatsapp.sent.length;
+    const ev = { type: 'venue_reply' as const, text: 'How many people?', messageId: 'wamid.2' };
+    await Promise.all([agent.handle(b.id, ev), agent.handle(b.id, ev)]);
+    expect(tools.whatsapp.sent.length - sentBefore).toBe(1);
+    expect(audit.forSubject(b.id).filter((e) => e.action === 'booking.reply_duplicate')).toHaveLength(1);
+  });
+
   it('answers "what name?" inside the approved request, and stops at 6 messages', async () => {
     const b = await agent.create(req('pl_009'));
     await agent.handle(b.id, { type: 'user_tap', approvalId: tap(b.id) });

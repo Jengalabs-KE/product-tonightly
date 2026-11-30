@@ -274,7 +274,13 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
           maxOutputTokens: 300,
           recordKey: `discovery.read_poster:${c.id}`,
         });
-        const parsed = PosterSchema.safeParse(parseJsonReply(res.text));
+        let raw: unknown;
+        try {
+          raw = parseJsonReply(res.text);
+        } catch {
+          raw = undefined; // counted by json_validity
+        }
+        const parsed = PosterSchema.safeParse(raw);
         total++;
         if (!parsed.success) continue;
         for (const [f, v] of Object.entries(scorePoster(parsed.data, c.truth))) {
@@ -286,6 +292,13 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
       }
     }
     quality.posters = { total, fields };
+  }
+
+  // ----- model calls that failed -----
+  // The finder and the Take helper fall back quietly when a model call fails, so a case can "pass"
+  // without the model under test having answered. Every failed call (other than the spend cap) fails the run.
+  for (const rec of metered.records) {
+    if (rec.error && !/spend cap/.test(rec.error)) errors.push(`model call failed (${rec.task}): ${rec.error}`);
   }
 
   // ----- JSON validity, cost, latency -----

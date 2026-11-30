@@ -185,6 +185,27 @@ describe('OpenAI-compatible provider', () => {
     expect(() => new OpenAICompatProvider({ tiers: same({ baseUrl: DI, model: 'm', headers: { Authorization: 'x' } }) })).toThrow(/apiKey/);
   });
 
+  it('review fix: recordingFetch never stores a key a host echoes back, or a 401 body, or a key in the URL', async () => {
+    const echo = (async (_u: unknown, init?: RequestInit) => {
+      const auth = new Headers(init?.headers).get('authorization') ?? '';
+      return new Response(JSON.stringify({ error: { message: `model not found for ${auth.replace('Bearer ', '')}` } }), { status: 404 });
+    }) as typeof fetch;
+    const rec = recordingFetch(echo);
+    const p = new OpenAICompatProvider({ tiers: same({ baseUrl: DI, model: 'm', apiKey: 'live-secret-987' }), fetchImpl: rec.fetch, sleep: noSleep });
+    await p.complete(req()).catch(() => undefined);
+    expect(JSON.stringify(rec.exchanges)).not.toContain('live-secret-987');
+    expect(JSON.stringify(rec.exchanges)).toContain('[key]');
+
+    const rec401 = recordingFetch(replayFetch(cassette('auth-error-echoes-key')).fetch);
+    const p401 = new OpenAICompatProvider({ tiers: same({ baseUrl: DI, model: 'm', apiKey: 'other-value' }), fetchImpl: rec401.fetch });
+    await p401.complete(req()).catch(() => undefined);
+    expect(JSON.stringify(rec401.exchanges)).not.toContain('test-secret-123');
+
+    const recUrl = recordingFetch((async () => new Response('{}', { status: 200 })) as typeof fetch);
+    await recUrl.fetch('https://host.example/v1/chat/completions?api-key=url-secret-555', { method: 'POST', body: '{}' });
+    expect(JSON.stringify(recUrl.exchanges)).not.toContain('url-secret-555');
+  });
+
   it('recordingFetch saves exchanges without any key, ready to commit as a cassette', async () => {
     const inner = replayFetch(cassette('hosted-json-object'));
     const rec = recordingFetch(inner.fetch);

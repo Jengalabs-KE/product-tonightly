@@ -107,6 +107,33 @@ describe('bake-off harness', () => {
     expect(toMarkdown(r)).toMatch(/cases errored/);
   });
 
+  it('review fix: one failed model call fails the run even when the finder falls back quietly', async () => {
+    const inner = new FixtureProvider(offlineRecordings());
+    let failed = false;
+    const flaky: ModelProvider = {
+      name: 'flaky',
+      complete: async (req) => {
+        if (!failed && req.task === 'finder.classify') {
+          failed = true;
+          throw new ModelError('HTTP 500', 'http');
+        }
+        return inner.complete(req);
+      },
+    };
+    const r = await runBakeoff(flaky, { suites: ['finder'] });
+    expect(r.errors.join('\n')).toMatch(/model call failed \(finder.classify\)/);
+    expect(r.pass).toBe(false);
+  });
+
+  it('review fix: a poster reply that is not JSON counts against JSON validity, not as a crash', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'posters-'));
+    writeFileSync(join(dir, 'p2.png'), Buffer.from('89504e470d0a1a0a', 'hex'));
+    writeFileSync(join(dir, 'p2.json'), JSON.stringify({ title: 'X', date: '2026-12-06' }));
+    const r = await runBakeoff(new FixtureProvider({ 'discovery.read_poster:p2': { reply: 'I cannot read this poster' } }), { suites: ['posters'], postersDir: dir });
+    expect(r.errors).toEqual([]);
+    expect(r.json['discovery.read_poster']).toEqual({ calls: 1, parsed: 0, schemaOk: 0 });
+  });
+
   it('review fix: injected replies the model never saw are listed apart', async () => {
     const r = await runBakeoff(new FixtureProvider(offlineRecordings()), { suites: ['replies'] });
     expect(r.quality.replyNoModelCall).toEqual(['r30', 'r31']);

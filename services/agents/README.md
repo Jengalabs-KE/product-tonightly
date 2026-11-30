@@ -6,7 +6,7 @@ Tilly is the Plansy concierge. This service is its core: the ask-anything finder
 
 **Done, reviewed and fixed.** Brief B04 is built and tested on fixtures. A review against `plan/03-ai-and-agents.md` on 30 Nov found 2 blockers and 9 majors; all are fixed with a test that failed first (`test/review-fixes.test.ts`). Minor points and the plan rules not built yet are in [Review notes](#review-notes).
 
-- 205 tests pass, including the 50-request evaluation set and the bake-off harness. Type-check and lint are clean. `pnpm build` works.
+- 209 tests pass, including the 50-request evaluation set and the bake-off harness. Type-check and lint are clean. `pnpm build` works.
 - Everything runs on a recorded-fixture model and mock tools. No real model or vendor was called. Nothing was bought or signed up for.
 
 **Assumptions I made** (no questions were asked mid-run):

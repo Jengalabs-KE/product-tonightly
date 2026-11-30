@@ -23,7 +23,7 @@ import '../../styles/mock.css';
       <li class="step reveal" style="--d:120ms">
         <div class="illus-step tint-violet" role="img" aria-label="Sample: friends vote In, Maybe or Pass">
           <div class="vote-stack">
-            <div class="vote-line"><span class="dotav a"></span><span class="chip in">In</span></div>
+            <div class="vote-line"><span class="dotav a"></span><span class="chip yes">In</span></div>
             <div class="vote-line"><span class="dotav b"></span><span class="chip maybe">Maybe</span></div>
             <div class="vote-line"><span class="dotav c"></span><span class="chip">Pass</span></div>
           </div>
@@ -75,9 +75,9 @@ import '../../styles/mock.css';
   .dotav.b { background: var(--c-jacaranda); }
   .dotav.c { background: var(--c-grey-300); }
   .chip { margin-left: auto; padding: 6px 16px; border-radius: 999px; font-family: var(--font-display); font-weight: 800; font-size: 0.9375rem; background: var(--surface-2); color: var(--text-2); }
-  .chip.in { background: var(--vote-in); color: var(--vote-in-text); animation: pop 0.6s var(--ease-bounce) both; }
+  .chip.yes { background: var(--vote-in); color: var(--vote-in-text); transition: transform 0.6s var(--ease-bounce) 0.5s; }
   .chip.maybe { background: var(--accent-soft); color: var(--accent-text); }
-  html.js .step:not(.in) .chip.in { animation: none; opacity: 0.4; }
+  html.js .step:not(.in) .chip.yes { transform: scale(0.8); }
 
   .bubble-demo { display: grid; gap: 10px; justify-items: start; width: min(260px, 80%); }
   .b-tilly, .b-ok { display: inline-flex; align-items: center; gap: 8px; padding: 12px 18px; border-radius: 22px; font-weight: 700; box-shadow: var(--shadow-sm); }

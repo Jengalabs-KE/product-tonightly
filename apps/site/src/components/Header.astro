@@ -38,16 +38,16 @@ import Icon from './Icon.astro';
   nav ul { list-style: none; display: flex; align-items: center; gap: clamp(12px, 2.4vw, 28px); }
   nav a:not(.btn) { color: var(--text); text-decoration: none; font-weight: 600; font-size: 0.9375rem; padding: 10px 0; display: inline-block; }
   nav a:not(.btn):hover { text-decoration: underline; }
-  .btn-sm { min-height: 44px; padding: 0 20px; font-size: 0.9375rem; }
+  .btn-sm { min-height: 44px; padding: 0 20px; font-size: 0.9375rem; white-space: nowrap; }
   .hide-sm { display: none; }
   @media (min-width: 900px) { .hide-sm { display: list-item; } }
-  .only-dark { display: none; }
+  :global(.only-dark) { display: none; }
   @media (prefers-color-scheme: dark) {
-    :global(:root:not([data-theme="light"])) .only-light { display: none; }
-    :global(:root:not([data-theme="light"])) .only-dark { display: block; }
+    :global(:root:not([data-theme="light"])) :global(.only-light) { display: none; }
+    :global(:root:not([data-theme="light"])) :global(.only-dark) { display: block; }
   }
-  :global(:root[data-theme="dark"]) .only-light { display: none; }
-  :global(:root[data-theme="dark"]) .only-dark { display: block; }
+  :global(:root[data-theme="dark"]) :global(.only-light) { display: none; }
+  :global(:root[data-theme="dark"]) :global(.only-dark) { display: block; }
 
   /* Light/dark button. Shows a moon in light mode and a sun in dark mode. */
   .theme-toggle {

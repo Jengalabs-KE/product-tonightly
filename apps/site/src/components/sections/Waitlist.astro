@@ -15,20 +15,21 @@ import { AREAS, PERSONAS } from '../../lib/forms/schema.ts';
         <h2 id="join-title" class="display">Get in early.</h2>
         <p class="lead">We open area by area, starting in Nairobi.</p>
         <div class="illus-crew" role="img" aria-label="Illustration: five friends around a table under string lights">
-          <svg viewBox="0 0 360 210" aria-hidden="true" focusable="false">
-            <path d="M12 38 Q180 84 348 38" fill="none" stroke="#17181C" stroke-width="3" stroke-linecap="round" />
-            <g>
-              <circle cx="52" cy="54" r="7" fill="#FFD66B" /><circle cx="116" cy="68" r="7" fill="#FFFFFF" /><circle cx="180" cy="72" r="7" fill="#FFD66B" /><circle cx="244" cy="68" r="7" fill="#FFFFFF" /><circle cx="308" cy="54" r="7" fill="#FFD66B" />
+          <svg viewBox="0 0 420 250" aria-hidden="true" focusable="false">
+            <path d="M10 30 Q210 92 410 30" fill="none" stroke="#17181C" stroke-width="3.5" stroke-linecap="round" />
+            <g stroke="#17181C" stroke-width="2.5">
+              <circle cx="58" cy="52" r="8" fill="#FFD66B" /><circle cx="134" cy="72" r="8" fill="#FFFFFF" /><circle cx="210" cy="80" r="8" fill="#FFD66B" /><circle cx="286" cy="72" r="8" fill="#FFFFFF" /><circle cx="362" cy="52" r="8" fill="#FFD66B" />
             </g>
-            <rect x="40" y="150" width="280" height="14" rx="7" fill="#17181C" />
-            <rect x="170" y="164" width="20" height="40" rx="6" fill="#17181C" />
-            <g>
-              <circle cx="70" cy="112" r="17" fill="#FFFFFF" /><rect x="52" y="130" width="36" height="42" rx="18" fill="#FFFFFF" />
-              <circle cx="125" cy="104" r="18" fill="#17181C" /><rect x="106" y="123" width="38" height="46" rx="19" fill="#17181C" />
-              <circle cx="180" cy="98" r="20" fill="var(--c-jacaranda)" stroke="#17181C" stroke-width="3" /><rect x="159" y="119" width="42" height="50" rx="21" fill="var(--c-jacaranda)" stroke="#17181C" stroke-width="3" />
-              <circle cx="235" cy="104" r="18" fill="#93B2FF" /><rect x="216" y="123" width="38" height="46" rx="19" fill="#93B2FF" />
-              <circle cx="290" cy="112" r="17" fill="#FFFFFF" /><rect x="272" y="130" width="36" height="42" rx="18" fill="#FFFFFF" />
+            <g stroke="#17181C" stroke-width="3.5">
+              <rect x="40" y="148" width="48" height="70" rx="24" fill="#FFFFFF" /><circle cx="64" cy="126" r="20" fill="#FFFFFF" />
+              <rect x="108" y="140" width="50" height="78" rx="25" fill="#17181C" /><circle cx="133" cy="114" r="22" fill="#17181C" />
+              <rect x="182" y="132" width="56" height="86" rx="28" fill="var(--c-jacaranda)" /><circle cx="210" cy="104" r="24" fill="var(--c-jacaranda)" />
+              <rect x="262" y="140" width="50" height="78" rx="25" fill="#93B2FF" /><circle cx="287" cy="114" r="22" fill="#93B2FF" />
+              <rect x="332" y="148" width="48" height="70" rx="24" fill="#FFFFFF" /><circle cx="356" cy="126" r="20" fill="#FFFFFF" />
             </g>
+            <rect x="20" y="186" width="380" height="18" rx="9" fill="#17181C" />
+            <rect x="196" y="204" width="28" height="44" rx="8" fill="#17181C" />
+            <g fill="#FFD66B" stroke="#17181C" stroke-width="2.5"><rect x="92" y="164" width="14" height="22" rx="4" /><rect x="312" y="164" width="14" height="22" rx="4" /></g>
           </svg>
         </div>
         <p class="cap">Illustration, sample people</p>
@@ -78,10 +79,10 @@ import { AREAS, PERSONAS } from '../../lib/forms/schema.ts';
     --sticker-bg: #FFFFFF; --sticker-ink: #17181C; --sticker-shadow: #17181C;
   }
   @media (min-width: 960px) { .panel { grid-template-columns: 1fr 1fr; gap: 72px; } }
-  .pitch { display: grid; gap: 20px; justify-items: start; align-content: start; }
+  .pitch { display: grid; gap: 20px; justify-items: start; align-content: start; align-self: stretch; grid-template-rows: auto auto auto 1fr auto; }
   .pitch h2, .pitch .lead { margin: 0; }
   .pitch .lead { color: #FFFFFF; max-width: 22ch; }
-  .illus-crew { width: min(100%, 420px); margin-top: 8px; }
+  .illus-crew { width: min(100%, 460px); margin-top: 8px; align-self: center; }
   .illus-crew svg { width: 100%; height: auto; }
   .pitch .cap { margin: 0; font-size: 0.8125rem; color: #FFFFFF; }
 </style>

@@ -15,7 +15,7 @@ import ScreenItsOn from '../mock/ScreenItsOn.astro';
     </div>
   </div>
 
-  <div class="stage">
+  <div class="stage reveal">
     <span class="blob" aria-hidden="true"></span>
     <div class="row">
       <Phone class="p-left" scale={0.9} label="Plansy app sample: pitching a spot to the crew"><ScreenPitch /></Phone>
@@ -33,30 +33,34 @@ import ScreenItsOn from '../mock/ScreenItsOn.astro';
   .copy { display: grid; justify-items: center; gap: 22px; }
   .eyebrow { margin-bottom: 4px; }
   h1 { max-width: 12ch; }
-  .lead { max-width: 30ch; margin: 0; font-size: clamp(1.1875rem, 2.2vw, 1.4rem); }
+  .lead { max-width: 40ch; margin: 0; font-size: clamp(1.1875rem, 2.2vw, 1.4rem); }
   .btn-row { justify-content: center; margin-top: 6px; }
 
-  .stage { position: relative; height: clamp(440px, 56vw, 640px); margin-top: clamp(28px, 5vw, 56px); overflow: clip; }
+  .stage { position: relative; height: clamp(440px, 46vw, 664px); margin-top: clamp(28px, 5vw, 56px); overflow: clip; }
   .blob {
     position: absolute; left: 50%; top: 22%; width: min(1180px, 170vw); aspect-ratio: 1; margin-left: calc(min(1180px, 170vw) / -2);
     border-radius: 50%; background: var(--blob);
   }
+  .stage.reveal, html.js .stage.reveal:not(.in) { opacity: 1; transform: none; }
   .row { position: absolute; inset: 0; }
-  .row :global(.phone) { position: absolute; top: clamp(24px, 4vw, 40px); left: 50%; }
-  .row :global(.p-mid) { z-index: 2; margin-left: -10em; animation: rise 800ms var(--ease-enter) 100ms both; }
-  .row :global(.p-left) { z-index: 1; margin-left: -10em; transform: translateX(-62%) rotate(-6deg) translateY(2.4em); animation: rise-l 800ms var(--ease-enter) 250ms both; }
-  .row :global(.p-right) { z-index: 1; margin-left: -10em; transform: translateX(62%) rotate(6deg) translateY(2.4em); animation: rise-r 800ms var(--ease-enter) 350ms both; }
-  @keyframes rise-l { from { opacity: 0; transform: translateX(-40%) rotate(-2deg) translateY(4em); } }
-  @keyframes rise-r { from { opacity: 0; transform: translateX(40%) rotate(2deg) translateY(4em); } }
+  .row :global(.phone) { transition: transform 900ms var(--ease-enter), opacity 900ms var(--ease-enter); }
+  html.js .stage:not(.in) :global(.p-mid) { transform: translateY(3em); opacity: 0; }
+  html.js .stage:not(.in) :global(.p-left) { transform: translateX(-70%) rotate(-2deg) translateY(4em); opacity: 0; }
+  html.js .stage:not(.in) :global(.p-right) { transform: translateX(70%) rotate(2deg) translateY(4em); opacity: 0; }
+  .row :global(.phone) { position: absolute; top: clamp(16px, 2.4vw, 24px); left: 50%; }
+  .row :global(.p-mid) { z-index: 2; margin-left: -10em; }
+  .row :global(.p-left) { z-index: 1; margin-left: -10em; transform: translateX(-104%) rotate(-6deg) translateY(2.4em); }
+  .row :global(.p-right) { z-index: 1; margin-left: -10em; transform: translateX(104%) rotate(6deg) translateY(2.4em); }
 
-  .sticker.s1 { position: absolute; z-index: 3; left: 50%; top: 18%; margin-left: -32em; margin-left: calc(-1 * min(31vw, 28em)); }
-  .sticker.s2 { position: absolute; z-index: 3; right: 50%; top: 40%; margin-right: calc(-1 * min(32vw, 30em)); }
-  .cap { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); bottom: 14px; margin: 0; padding: 4px 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-sm); white-space: nowrap; font-size: 0.8125rem; color: var(--text-2); }
+  .sticker.s1 { position: absolute; z-index: 3; left: max(16px, calc(50% - 600px)); top: 110px; }
+  .sticker.s2 { position: absolute; z-index: 3; right: max(16px, calc(50% - 600px)); top: 150px; }
+  .cap { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); bottom: 10px; margin: 0; padding: 4px 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-sm); white-space: nowrap; font-size: 0.8125rem; color: var(--text-2); }
 
   @media (max-width: 719px) {
     .stage { height: 470px; }
     .row :global(.phone) { top: 22px; }
-    .sticker.s1 { left: 12px; margin-left: 0; top: 4%; }
-    .sticker.s2 { right: 12px; margin-right: 0; top: 46%; }
+    .row :global(.p-left), .row :global(.p-right) { display: none; }
+    .sticker.s1 { left: 10px; top: 6px; }
+    .sticker.s2 { right: 10px; top: 330px; }
   }
 </style>

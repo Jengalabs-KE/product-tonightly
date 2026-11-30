@@ -8,7 +8,7 @@ import ScreenPlace from '../mock/ScreenPlace.astro';
 <section class="moments" aria-label="What Plansy does">
   <article class="moment container reveal">
     <div class="shot-panel tint-blue">
-      <Phone scale={1} label="Plansy sample: a crew chat with the vote link and a link preview"><ScreenChat /></Phone>
+      <Phone scale={1.2} label="Plansy sample: a crew chat with the vote link and a link preview"><ScreenChat /></Phone>
       <p class="cap">Illustration, sample data</p>
     </div>
     <div class="text">
@@ -20,7 +20,7 @@ import ScreenPlace from '../mock/ScreenPlace.astro';
 
   <article class="moment container flip reveal">
     <div class="shot-panel tint-violet">
-      <Phone scale={1} label="Plansy sample: Tilly asks to book a table and the venue confirms"><ScreenTilly /></Phone>
+      <Phone scale={1.2} label="Plansy sample: Tilly asks to book a table and the venue confirms"><ScreenTilly /></Phone>
       <p class="cap">Illustration, sample data</p>
     </div>
     <div class="text">
@@ -32,7 +32,7 @@ import ScreenPlace from '../mock/ScreenPlace.astro';
 
   <article class="moment container reveal">
     <div class="shot-panel tint-blue strong">
-      <Phone scale={1} blue label="Plansy sample: phone notifications with the booking, directions and bill split"><ScreenLock /></Phone>
+      <Phone scale={1.2} blue label="Plansy sample: phone notifications with the booking, directions and bill split"><ScreenLock /></Phone>
       <p class="cap">Illustration, sample data</p>
     </div>
     <div class="text">
@@ -44,7 +44,7 @@ import ScreenPlace from '../mock/ScreenPlace.astro';
 
   <article class="moment container flip reveal">
     <div class="shot-panel tint-green">
-      <Phone scale={1} label="Plansy sample: a place page with a map and a checked this week tag"><ScreenPlace /></Phone>
+      <Phone scale={1.2} label="Plansy sample: a place page with a map and a checked this week tag"><ScreenPlace /></Phone>
       <p class="cap">Illustration, sample data</p>
     </div>
     <div class="text">
@@ -72,7 +72,7 @@ import ScreenPlace from '../mock/ScreenPlace.astro';
   .tint-violet { background: var(--tint-violet); }
   .tint-green { background: var(--tint-green); }
   .shot-panel.strong { background: var(--blob); border-color: transparent; }
-  .shot-panel :global(.phone) { transition: transform 600ms var(--ease-enter); }
+  @media (max-width: 719px) { .shot-panel :global(.phone) { --s: 0.95 !important; } .shot-panel { height: 470px; } }
   .cap { position: absolute; left: 50%; transform: translateX(-50%); bottom: 14px; z-index: 5; margin: 0; padding: 4px 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-sm); white-space: nowrap; font-size: 0.8125rem; color: var(--text-2); }
   .text { display: grid; gap: 16px; justify-items: start; align-content: center; }
   .big { max-width: 12ch; font-size: clamp(2.25rem, 5vw, 3.5rem); line-height: 1; letter-spacing: -0.04em; }

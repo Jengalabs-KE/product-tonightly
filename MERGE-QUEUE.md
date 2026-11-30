@@ -4,6 +4,7 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 
 ## Status lines for Nilay
 
+- 30 Nov, 17:45 EAT: Started your WhatsApp question as research and design (Opus, window tn-wa-agent, branch `oracle/tonightly-wa-agent`): how Tilly gets into group chats (link, 1:1 Tilly, short-lived Plansy group, adding and removing the number, anything like a WhatsApp mini app), what Meta allows (including its 2026 rule on AI chatbots), how Slack, Telegram and others do it, how comfortable people are, and how to make it a habit. Output: a report, a design with flows and every case, proposed doc changes, and decisions for you. No code (group loop held to 7 Dec). Usage 77%.
 - 30 Nov, 17:15 EAT: B16 (the night, Square up) and B26 (discovery) are reviewed and ready to merge. B16's review found a money bug: after "Start over", an old KSh 3,000 payment could settle someone's new KSh 4,000 share; fixed. B26's review found it could reach Instagram, Facebook or TikTok pages through a link check, and read a login page as "robots.txt allows everything"; both fixed, so social data now comes only through official APIs. Only B28 (Tilly go-live) is still running, in its own review round 2. Usage 76%.
 - 30 Nov, 17:05 EAT: Everything waiting on you is now in one list, "What Nilay needs to do" below: A to finish the merge, B decisions, C accounts and money.
 - 30 Nov, 16:55 EAT: Your rule: no more launches from 85% weekly; finish these tasks, then stop for review and merge. Usage 75%. B13 (Tonight, Explore, place) and B17 (Takes, Me, privacy) are reviewed and ready. B16 (the night, Square up) and B26 (discovery) reviews are running as their own server sessions (tn-rev-m-night, tn-rev-discovery-live). Your decks are done (links below). B28 Tilly go-live is still building. After these finish I start nothing new and hand the queue to the Mac.
@@ -105,6 +106,7 @@ Nothing in its section 5 is acted on until you say yes.
 
 | Window | Work | Branch | Note |
 | --- | --- | --- | --- |
+| tn-wa-agent | Tilly in WhatsApp groups: research and design (Nilay's request) | `oracle/tonightly-wa-agent` | started 17:45 EAT; writes `knowledge/research/2026-11-30-whatsapp-group-agent.md` and `docs/product/audits/2026-11-30-whatsapp-agent-design.md` |
 | tn-tilly-live | B28 Tilly go-live | `oracle/tonightly-tilly-live` | building behind config, no keys |
 
 Closed (finished): tn-rev-m-night, tn-rev-discovery-live, tn-m-hub, tn-m-me, tn-m-night, tn-discovery-live, tn-vendor-import, tn-deck-v2.

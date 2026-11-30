@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, Chip, CredentialMark, Freshness, Icon, Illustration, Notice, Text, TextField, TrackerSteps, TrustLabel, type TrackerStep } from "@tonightly/ui-web";
 import { OPTIN_WORDING_VERSION, VENUE_TERMS_VERSION, landingUrl } from "../../_lib/config";
 import { errorText, isNotOpen } from "../../_lib/errors";
-import { CATEGORY_LABEL, ago, maskPhone } from "../../_lib/format";
+import { CATEGORY_LABEL, ago, maskPhone, phoneText, words } from "../../_lib/format";
 import { useVenueSession } from "../../_lib/session";
 import { OPTIN, PROMISES, TERMS_SUMMARY } from "../../_lib/terms";
 import type { ClaimMethod, ClaimRole, VenueClaim, WhatsappCode } from "../../_lib/types";
@@ -63,7 +63,7 @@ function PlaceSide({ place }: { place: ClaimPlace }) {
       <Illustration kind={place.category === "drinks" || place.category === "nightlife" ? "rooftop" : "dinner"} className="v-claim-art" />
       <div className="v-claim-place-body">
         <Text variant="title-3" as="h2">{place.name}</Text>
-        <Text variant="caption" color="muted" as="p">{[place.subcategory ?? CATEGORY_LABEL[place.category], place.address].filter(Boolean).join(" · ")}</Text>
+        <Text variant="caption" color="muted" as="p">{[place.subcategory ? words(place.subcategory) : CATEGORY_LABEL[place.category], place.address].filter(Boolean).join(" · ")}</Text>
         <div className="v-badges">
           {place.isClaimed ? <TrustLabel kind="claimed" /> : <TrustLabel kind="not-claimed" />}
           <Freshness stale={!place.lastVerified}>{place.source ? `From ${place.source}` : "Found by our team"}{place.lastVerified ? `, checked ${ago(place.lastVerified)}` : ""}</Freshness>
@@ -321,7 +321,7 @@ function Steps({ place }: { place: ClaimPlace }) {
       {phase === "optin" && place.whatsapp ? (
         <section className="v-card" aria-labelledby="v-optin">
           <Badge tone="dusk" icon="whatsapp-logo" iconWeight="fill">Booking requests</Badge>
-          <Text variant="title-2" as="h1" id="v-optin">{OPTIN.question(maskPhone(place.whatsapp))}</Text>
+          <Text variant="title-2" as="h1" id="v-optin">{OPTIN.question(phoneText(place.whatsapp))}</Text>
           <Text variant="body" color="text-2" as="p">{OPTIN.body}</Text>
           <Text variant="caption" color="muted" as="p">You can change this any time on your venue page. Wording {OPTIN_WORDING_VERSION}.</Text>
           <div className="v-actions v-actions-stack">
@@ -340,7 +340,7 @@ function Steps({ place }: { place: ClaimPlace }) {
               <>
                 <Text variant="body" color="text-2" as="p">Open WhatsApp on the phone with the number ending in {code.numberEndsWith}, and send this message to Tonightly:</Text>
                 <p className="v-code" aria-label={`Message: CLAIM ${code.code.split("").join(" ")}`}>CLAIM {code.code}</p>
-                <ButtonLink href={code.link} variant="whatsapp" icon="whatsapp-logo" external full>Open WhatsApp with the message</ButtonLink>
+                <ButtonLink href={code.link} variant="whatsapp" icon="whatsapp-logo" external full>Open WhatsApp</ButtonLink>
                 <Text variant="caption" color="muted" as="p">The code works until {new Date(code.expiresAt).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Nairobi" })}. It only works from that number.</Text>
               </>
             ) : (

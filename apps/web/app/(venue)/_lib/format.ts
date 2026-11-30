@@ -71,6 +71,16 @@ export function looksLikePhone(s: string): boolean {
   return /^\+?\d{9,15}$/.test(digits);
 }
 
+/** "+254 712 345 214": a business number shown in full (it is public on the listing). */
+export function phoneText(s: string): string {
+  const d = s.replace(/\D/g, "");
+  if (d.startsWith("254") && d.length === 12) return `+254 ${d.slice(3, 6)} ${d.slice(6, 9)} ${d.slice(9)}`;
+  return s.trim();
+}
+
+/** "Street food" from a slug like "street-food". */
+export const words = (slug: string) => slug.replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());
+
 /** "+254 7•• ••• 214": enough to recognise a number without showing it. */
 export function maskPhone(s: string): string {
   const d = s.replace(/\D/g, "");

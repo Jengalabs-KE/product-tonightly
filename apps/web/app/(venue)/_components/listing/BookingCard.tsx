@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Icon, Notice, Text, TextField } from "@tonightly/ui-web";
 import { OPTIN_WORDING_VERSION, VENUE_TERMS_VERSION } from "../../_lib/config";
 import { errorStatus, errorText } from "../../_lib/errors";
-import { ago, looksLikePhone, maskPhone } from "../../_lib/format";
+import { ago, looksLikePhone, phoneText } from "../../_lib/format";
 import { BOOKING_METHOD_LABEL, OPTIN_LABEL } from "../../_lib/labels";
 import { BOOKING_METHODS } from "../../_lib/rules";
 import { useVenueSession } from "../../_lib/session";
@@ -142,7 +142,7 @@ export function WhatsappCard({ suggestedNumber }: { suggestedNumber: string | nu
               {code ?? wa.wa.confirm ? (
                 <>
                   <p className="v-code">CLAIM {(code ?? wa.wa.confirm)!.code}</p>
-                  <ButtonLink href={(code ?? wa.wa.confirm)!.link} variant="whatsapp" icon="whatsapp-logo" external>Open WhatsApp with the message</ButtonLink>
+                  <ButtonLink href={(code ?? wa.wa.confirm)!.link} variant="whatsapp" icon="whatsapp-logo" external>Open WhatsApp</ButtonLink>
                 </>
               ) : (
                 <Text variant="caption" color="muted" as="p">Lost the code? Turn requests on again below for a new one.</Text>
@@ -155,7 +155,7 @@ export function WhatsappCard({ suggestedNumber }: { suggestedNumber: string | nu
               <div className="v-optin">
                 <TextField label="Your venue's WhatsApp number" type="tel" inputMode="tel" placeholder="0712 345 678" value={number} outline onChange={(e) => setNumber(e.target.value)}
                   hint="The venue's business number, not a staff member's own." />
-                <Text variant="label" as="p">{OPTIN.question(looksLikePhone(number) ? maskPhone(number) : "this number")}</Text>
+                <Text variant="label" as="p">{OPTIN.question(looksLikePhone(number) ? phoneText(number) : "this number")}</Text>
                 <Text variant="caption" color="text-2" as="p">{OPTIN.body}</Text>
                 <div className="v-actions v-actions-stack">
                   <Button variant="whatsapp" icon="whatsapp-logo" loading={busy} onClick={() => void turnOn()}>{OPTIN.yes}</Button>

@@ -1,10 +1,10 @@
 "use client";
 /** V8: remove or correct. Each request starts the 24-hour clock (takedown_requests.due_at). */
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Button, Countdown, Notice, Text, TextField } from "@tonightly/ui-web";
+import { Badge, Button, Notice, Text, TextField } from "@tonightly/ui-web";
 import { landingUrl } from "../../_lib/config";
 import { errorText, isNotOpen } from "../../_lib/errors";
-import { ago } from "../../_lib/format";
+import { ago, dueIn } from "../../_lib/format";
 import { REQUEST_KINDS, requestLabel, requestStatus } from "../../_lib/labels";
 import { useVenueSession } from "../../_lib/session";
 import type { RequestKind, VenueRequest } from "../../_lib/types";
@@ -108,7 +108,11 @@ export function HelpPage() {
                   </span>
                   <span className="v-request-side">
                     <Badge tone={s.tone}>{s.text}</Badge>
-                    {open ? <Countdown to={new Date(r.dueAt)} now={new Date(now)} prefix="We act within" urgentUnder={120} /> : null}
+                    {open ? (
+                      <span role="timer" aria-label={`Our answer is due ${dueIn(r.dueAt, now)}`}>
+                        <Badge tone={Date.parse(r.dueAt) - now < 2 * 3600_000 ? "warning" : "glow"} icon="timer">Due {dueIn(r.dueAt, now)}</Badge>
+                      </span>
+                    ) : null}
                   </span>
                 </li>
               );

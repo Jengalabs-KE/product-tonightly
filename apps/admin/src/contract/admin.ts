@@ -10,6 +10,9 @@
  * member's access token as `Authorization: Bearer …`. The API checks the token, takes the staff
  * member's ID from it (never from the body) and calls `private.admin_<name>` in one transaction.
  * The database checks the role again and writes the audit row.
+ *
+ * The API must also refuse a staff token without a second factor (`aal` claim `aal2`) outside
+ * local runs, and a token of a suspended account (the database refuses those too).
  */
 import { z } from "zod";
 

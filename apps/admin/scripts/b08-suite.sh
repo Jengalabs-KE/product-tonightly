@@ -15,12 +15,24 @@ WORK="/tmp/b21-suite-$$"
 docker exec "$CONTAINER" mkdir -p "$WORK"
 docker cp supabase/tests/. "$CONTAINER:$WORK/tests"
 docker exec -i "$CONTAINER" sh -c "cat > $WORK/b21.sql" < <(cat supabase/migrations/*_b21_*.sql)
+# "Without b21" must really be without it, even when db-apply.sh has put it on the shared database:
+# its views, functions and the local second-factor row are dropped inside the rolled-back transaction.
+docker exec -i "$CONTAINER" sh -c "cat > $WORK/drop-b21.sql" <<'SQL'
+drop view if exists public.admin_queue, public.admin_quality_by_area, public.admin_spend_daily, public.admin_source_stats;
+do $$ declare f regprocedure; begin
+  for f in select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'private' and p.proname like 'admin\_%' loop
+    execute 'drop function ' || f::text;
+  end loop;
+end $$;
+delete from public.app_config where scope = 'global' and key = 'admin.require_aal2';
+SQL
 
 run() {
   local with="$1" file="$2"
   # Short timeouts: this is the shared database; never hold or wait on other sessions' locks for long.
   local pre="begin; set client_min_messages = error; set local statement_timeout = '90s'; set local lock_timeout = '5s'; create extension if not exists pgtap with schema extensions;"
-  if [ "$with" = yes ]; then pre="$pre \\i $WORK/b21.sql"; fi
+  if [ "$with" = yes ]; then pre="$pre \\i $WORK/b21.sql"; else pre="$pre \\i $WORK/drop-b21.sql"; fi
   docker exec -i "$CONTAINER" sh -c "cd $WORK/tests && { printf '%s\n' \"$pre\"; cat $file; } | psql -U postgres -d postgres -X -q -At -v ON_ERROR_STOP=0 2>&1" \
     | grep -E '^(not ok|ok) ' | sed -E 's/^(not ok|ok) [0-9]+ - /\1 /' || true
 }

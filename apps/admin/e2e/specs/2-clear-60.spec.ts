@@ -23,14 +23,14 @@ test("a curator clears 60 queue items from the keyboard, well inside an hour", a
   let rejected = 0;
 
   for (let i = 0; i < 60; i++) {
-    await expect(bench).toBeVisible();
+    await expect(bench).toHaveAttribute("data-ready", "1");
     const t0 = Date.now();
     const current = await bench.getAttribute("data-item");
     const reasons = await page.locator("[data-reason]").evaluateAll((els) => els.map((e) => e.getAttribute("data-reason")));
     if (reasons.some((r) => r && RISKY.includes(r))) {
       await page.keyboard.press("r");
-      await page.keyboard.press("4");
-      await page.getByTestId("reason").fill("Not suitable for a public listing");
+      await page.keyboard.press("6"); // "Not suitable (children or explicit content)"
+      await expect(page.getByTestId("reason")).toHaveValue(/Not suitable/);
       await page.keyboard.press("Control+Enter");
       rejected++;
     } else {

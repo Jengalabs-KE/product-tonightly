@@ -17,11 +17,14 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
 - Every write is a staff action in `supabase/migrations/20261130230000_b21_01_admin_actions.sql`: the
   database checks the role again, locks the row, checks its state and writes one `audit_log` row
   (`admin.<area>.<verb>`) in the same transaction. The console has no service key and writes no table.
-- Tests: 21 unit, 65 database (each file rolled back), 13 browser (F-11 and the 60-items check).
-  B08's own suite shows no new failures with this migration (`scripts/b08-suite.sh`).
+- Tests: 21 unit, 87 database (each file rolled back), 13 browser (F-11 and the 60-items check).
+  B08's own suite shows no new failures with this migration (`scripts/b08-suite.sh`: 1,024 coverage
+  checks with it, 1,008 without; every other file identical).
+- Review round 1 (Opus): 1 blocker and 8 majors, all fixed, each with a test in
+  `test/db/review-fixes.test.ts`; 9 of 12 minors fixed (see "Open").
 
-**Measured.** A curator cleared 60 fixture items from the keyboard in 44 s of console time (median
-0.7 s, worst 1.2 s an item), so an hour for 60 leaves almost the whole minute per item for reading.
+**Measured.** A curator cleared 60 fixture items from the keyboard in 41 s of console time (median
+0.6 s, worst 2.6 s an item), so an hour for 60 leaves almost the whole minute per item for reading.
 
 **Stubbed, or waiting for others**
 
@@ -42,12 +45,27 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
 2. Integrator: for two-factor in staging and production, turn on `auth.mfa.totp` and set
    `ADMIN_REQUIRE_MFA=true` (default in production). Enrolling a factor is not built here (founder step).
 3. B34/B35: deploy behind the access gateway (single sign-on with two-factor) and set
-   `ADMIN_GATEWAY_HEADER`; in production the console refuses every request without it.
-4. B09: `POST /admin/actions/{name}` per the contract; `users.email` is granted to signed-in users by
-   B08 (the console never reads it, but a policy-level check is B09's or a B08 follow-up).
-5. B26/B28 and the integrator: one queue. The console works `verification_queue` + `candidates`
+   `ADMIN_GATEWAY_HEADER`, `ADMIN_GATEWAY_JWKS_URL`, `ADMIN_GATEWAY_AUDIENCE` (and the issuer). In
+   production the console verifies the gateway's signed token on every request and refuses without it.
+   Never set app_config `admin.require_aal2` = false outside local stacks (`scripts/db-apply.sh` sets it
+   locally because TOTP is off there).
+4. B09: `POST /admin/actions/{name}` per the contract, refusing tokens without `aal2` (outside local
+   runs) and of suspended accounts.
+5. B08 follow-up (integrator): `private.is_staff` ignores a suspended account and the second factor, so
+   B08's own staff policies still let any staff token read staff tables straight from the REST API (the
+   four console views and every action check both). Suggest `is_staff` also require
+   `users.status = 'active'` and `aal2` outside local runs. Also `users.email` is readable by signed-in
+   users under the staff policy (the console never reads it).
+6. B26/B28 and the integrator: one queue. The console works `verification_queue` + `candidates`
    (plan/02). B02's `discovery_queue` is not shown; B26 should write each item it queues into
    `candidates` and `verification_queue` with the shapes in `src/lib/queue.ts`.
+
+## Open (minor, not fixed)
+
+- Splitting an automatic merge (B02's or a loader's) restores the hidden record only; there is no
+  audit detail to move IDs back, and "never merge this pair again" is not recorded anywhere B02 reads.
+- The local email template sends a link to the auth server, not a code (ask 1).
+- Two-factor enrolment is not built (founder step with the auth provider's tools).
 
 ## Run it
 
@@ -114,8 +132,17 @@ reaches them) and the curator's edits as our own checks.
 - A merge hides the duplicate (never deletes it), moves its outside IDs and copies its current values
   as losers; the split puts all of that back. A later bulk reload that re-sends the duplicate's outside
   ID can move it back: B27/B01 loaders should check `merges` before re-linking.
-- Hold marks the candidate `held` (dropped after 7 days unless a second source lifts it). "Ask the
-  organiser" copies a message; nothing is sent from the console.
+- Hold decides the item and marks the candidate `held`; the 7-day drop is the retention sweep's. When
+  a second source lifts it, the writer (B26) queues a new item. "Ask the organiser" copies a message;
+  nothing is sent from the console.
+- Takedowns: hide first; remove is final (outside values, ratings, photos, sightings, the poster and
+  the embedding go; our own checks stay; nobody but the founder can bring it back); reject or correct
+  shows again what the request hid. Legal notices, platform and whole-source requests: others may hide
+  and escalate, only the founder closes them. Opt-outs go on `source_optouts` and B02's
+  `discovery_optouts`.
+- The desk confirms one table per Plan: not while another attempt is confirmed or with a venue, and
+  never past the hard stop. A question for the organiser is stored on the booking event they can read.
+- An item another staff member took in the last 30 minutes is theirs; "next" skips it.
 - The bookings desk can confirm only inside the window the organiser approved; any other time goes back
   to the organiser. It sends nothing; the worker tells the Plan on the state change (B29 to review).
 - The source breaker trips automatically when a spot check pushes a source past 3% wrong in 7 days

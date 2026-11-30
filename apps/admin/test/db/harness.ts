@@ -49,6 +49,9 @@ export class Db {
     await this.client.connect();
     await this.client.query("begin");
     for (const sql of b21Migrations()) await this.client.query(sql);
+    // As on a local stack (scripts/db-apply.sh); tests that need the second factor set it to true.
+    await this.client.query(`insert into public.app_config (scope, key, value) values ('global', 'admin.require_aal2', 'false')
+                             on conflict (scope, key) do update set value = 'false'`);
     this.world = await this.build();
   }
 
@@ -92,12 +95,12 @@ export class Db {
   }
 
   /** Reads as a signed-in user under row-level security. */
-  async asUser<T = Record<string, unknown>>(who: Who, text: string, values: unknown[] = []): Promise<T[]> {
+  async asUser<T = Record<string, unknown>>(who: Who, text: string, values: unknown[] = [], aal = "aal1"): Promise<T[]> {
     const id = this.world.users[who];
     await this.client.query("savepoint as_user");
     try {
       await this.client.query(`select set_config('request.jwt.claims', $1, true), set_config('request.jwt.claim.sub', $2, true)`, [
-        JSON.stringify({ sub: id, role: "authenticated" }),
+        JSON.stringify({ sub: id, role: "authenticated", aal }),
         id,
       ]);
       await this.client.query("set local role authenticated");
@@ -138,15 +141,15 @@ export class Db {
     const vendor = (
       await this.one<{ id: string }>(
         `insert into public.sources (key, type, name, url_or_handle, risk_tier, reliability, licence_class)
-         values ($1, 'vendor', 'Test vendor (fixture)', 'https://vendor.example.test', 3, 0.6, 'vendor') returning id`,
-        [`test-vendor-${randomUUID().slice(0, 8)}`],
+         values ($1, 'vendor', 'Test vendor (fixture)', $2, 3, 0.6, 'vendor') returning id`,
+        [`test-vendor-${randomUUID().slice(0, 8)}`, `https://vendor-${randomUUID().slice(0, 8)}.example.test`],
       )
     ).id;
     const page = (
       await this.one<{ id: string }>(
         `insert into public.sources (key, type, name, url_or_handle, risk_tier, reliability, licence_class)
-         values ($1, 'site', 'Test listings page (fixture)', 'https://listings.example.test', 2, 0.75, 'public_page') returning id`,
-        [`test-page-${randomUUID().slice(0, 8)}`],
+         values ($1, 'site', 'Test listings page (fixture)', $2, 2, 0.75, 'public_page') returning id`,
+        [`test-page-${randomUUID().slice(0, 8)}`, `https://listings-${randomUUID().slice(0, 8)}.example.test`],
       )
     ).id;
     const venues = fixtures.tables.places;

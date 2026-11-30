@@ -304,8 +304,10 @@ async function seed(c: pg.Client) {
 
   // Bookings that need the desk -------------------------------------------------------------------------
   const organiser = w;
-  await q(c, `insert into public.plans (id, organiser_id, city_id, link_code, status) values ($1, $2, $3, 'b21demo01', 'booking') on conflict (id) do nothing`,
-    [id("plan:desk"), organiser, nairobi]);
+  for (const k of ["b1", "b2", "b3"]) {
+    await q(c, `insert into public.plans (id, organiser_id, city_id, link_code, status) values ($1, $2, $3, $4, 'booking') on conflict (id) do nothing`,
+      [id(`plan:desk:${k}`), organiser, nairobi, `b21demo${k}`]);
+  }
   const bookings = [
     { k: "b1", state: "human_review", place: venues[9]!.id, slotH: 6, code: "TNL-B21A" },
     { k: "b2", state: "no_reply", place: venues[10]!.id, slotH: 8, code: "TNL-B21B" },
@@ -317,7 +319,7 @@ async function seed(c: pg.Client) {
       `insert into public.bookings (id, plan_id, place_id, requested_by, attempt, route, state, requested_slot, acceptable_window, party_size, table_name, code, hard_stop_at, message_count)
        values ($1, $2, $3, $4, 1, 'whatsapp', $5, $6, tstzrange($6::timestamptz - interval '30 minutes', $6::timestamptz + interval '60 minutes'), 6, 'Wanjiru', $7, $6::timestamptz - interval '2 hours', 2)
        on conflict (id) do nothing`,
-      [id(`booking:${b.k}`), id("plan:desk"), b.place, organiser, b.state, at(b.slotH), b.code],
+      [id(`booking:${b.k}`), id(`plan:desk:${b.k}`), b.place, organiser, b.state, at(b.slotH), b.code],
     );
   }
 
@@ -363,8 +365,9 @@ async function removeAll(c: pg.Client) {
   await q(c, `delete from public.verification_queue where candidate_id in (select id from public.candidates where source_id = any($1::uuid[]))`, [mine]);
   await q(c, `delete from public.candidates where source_id = any($1::uuid[])`, [mine]);
   await q(c, `delete from public.spot_checks where source_id = any($1::uuid[])`, [mine]);
-  await q(c, `delete from public.bookings where plan_id = $1`, [id("plan:desk")]);
-  await q(c, `delete from public.plans where id = $1`, [id("plan:desk")]);
+  const plans = [id("plan:desk"), ...["b1", "b2", "b3"].map((k) => id(`plan:desk:${k}`))];
+  await q(c, `delete from public.bookings where plan_id = any($1::uuid[])`, [plans]);
+  await q(c, `delete from public.plans where id = any($1::uuid[])`, [plans]);
   await q(c, `delete from public.reports where id = any($1::uuid[])`, [["r1", "r2", "r3"].map((k) => id(`report:${k}`))]);
   await q(c, `delete from public.takes where id = any($1::uuid[])`, [["t1", "t2", "t3"].map((k) => id(`take:${k}`))]);
   await q(c, `delete from public.venue_claims where id = any($1::uuid[])`, [[id("claim:app"), id("claim:site")]]);

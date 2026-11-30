@@ -21,6 +21,9 @@ export async function runAction<N extends AdminActionName>(staff: Staff, name: N
   }
   const input = parsed.data as Record<string, unknown>;
   const e = env();
+  if (e.requireMfa && staff.aal !== "aal2") {
+    return { ok: false, error: { code: "unauthenticated", message: "Confirm your second factor first." } };
+  }
 
   if (e.apiUrl) {
     try {

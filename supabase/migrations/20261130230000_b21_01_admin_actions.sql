@@ -76,6 +76,72 @@ begin
   return extensions.st_setsrid(extensions.st_makepoint(lng, lat), 4326)::extensions.geography;
 end $$;
 
+-- Is a listing held by a takedown? 'open' while a request that covers it is open, 'removed' when
+-- a closed request removed it, null otherwise. Staff cannot bring such a listing back by another
+-- door (the listing switch, a report, an appeal).
+create or replace function private.admin_takedown_hold(p_table text, p_id uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select case when bool_or(t.state in ('received', 'hidden', 'escalated')) then 'open'
+              when bool_or(t.state = 'removed') then 'removed' end
+    from public.takedown_requests t
+   where t.targets @> jsonb_build_array(jsonb_build_object('table', p_table, 'id', p_id::text))
+$$;
+
+-- "Remove" (plan/03 section 11.3): the listing is set to removed and loses what it holds from
+-- outside sources (field values, ratings, excerpts, photos, raw facts, sightings, the poster), its
+-- embedding and cached answers; the warehouse is told. Our own checks stay. Files go to the
+-- deletion queue through B08's triggers. Never a hard delete (bookings and venue changes point here).
+create or replace function private.admin_remove_listing(p_table text, p_id uuid, p_why text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_table = 'places' then
+    update public.places set listing_status = 'removed', embedding = null where id = p_id;
+    delete from public.place_field_values v using public.sources s
+     where v.place_id = p_id and s.id = v.source_id and s.key <> 'staff';
+    delete from public.place_ratings_external where place_id = p_id;
+    delete from public.place_review_excerpts where place_id = p_id;
+    delete from public.place_photos where place_id = p_id;
+    delete from public.place_sources where place_id = p_id;
+    -- Columns whose values came only from those sources are emptied (name, category and location
+    -- stay so the row stays valid; the listing is removed and shown nowhere).
+    perform private.recompute_place_fields(p_id, private.place_field_columns(), false);
+    insert into public.warehouse_tombstones (kind, target_id, reason) values ('place', p_id, p_why);
+  elsif p_table = 'events' then
+    update public.events set listing_status = 'removed', embedding = null where id = p_id;
+    delete from public.event_sources where event_id = p_id;
+    update public.event_submissions set poster_path = null where event_id = p_id and poster_path is not null;
+    insert into public.warehouse_tombstones (kind, target_id, reason) values ('event', p_id, p_why);
+  else
+    raise exception 'only places and events can be removed' using errcode = '22023';
+  end if;
+  delete from public.answer_cache where p_id = any (result_ids);
+end $$;
+
+-- An opt-out ("never read me") goes on both lists: plan/02's source_optouts and B02's
+-- discovery_optouts, which the discovery service checks before every fetch and publish.
+create or replace function private.admin_add_optout(p_pattern text, p_scope text, p_request uuid) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  pat text := lower(btrim(p_pattern));
+  oid uuid;
+begin
+  if pat is null or length(pat) < 3 or length(pat) > 300 then
+    raise exception 'give a pattern of 3 to 300 characters' using errcode = '22023';
+  end if;
+  if p_scope is null or p_scope not in ('domain', 'handle', 'venue', 'url') then
+    raise exception 'opt-out scope must be domain, handle, venue or url' using errcode = '22023';
+  end if;
+  insert into public.source_optouts (pattern, scope, request_id) values (pat, p_scope, p_request)
+  on conflict (pattern) do nothing returning id into oid;
+  if p_scope in ('domain', 'url', 'venue') then
+    insert into public.discovery_optouts (kind, value, reason)
+    values (case p_scope when 'domain' then 'domains' when 'url' then 'urls' else 'venues' end, pat,
+            coalesce('takedown ' || p_request::text, 'admin console'))
+    on conflict (kind, value) do nothing;
+  end if;
+  return oid;
+end $$;
+
 -- Keys staff may set on a place: the listing columns, with `location` given as lat and lng.
 create or replace function private.admin_place_keys() returns text[]
 language sql immutable set search_path = '' as $$
@@ -199,17 +265,22 @@ begin
 
   if p_cand.kind = 'place' then
     perform private.admin_check_keys(coalesce(p_edits, '{}'::jsonb), private.admin_place_keys());
-    if f ->> 'name' is null or f ->> 'category' is null or private.admin_point(f) is null then
+    if m ->> 'name' is null or m ->> 'category' is null or private.admin_point(m) is null then
       raise exception 'a place needs name, category, lat and lng' using errcode = '22023';
     end if;
     -- The source's own values are recorded as that source's (so a purge reaches them).
     perform set_config('tonightly.source', src.key, true);
-    insert into public.places (name, category, subcategory, location, address, phone, whatsapp, website, instagram,
+    -- Required columns may come from the curator's edits when the source left them out; the edits
+    -- are also written as our own values below, so they win either way.
+    insert into public.places (name, category, subcategory, location, address, locality, country, phone, whatsapp,
+                               website, instagram,
                                hours, status, opens_on, price_band, price_per_head_minor, currency, booking_method,
                                group_capacity, age_limit, description, city_id, confidence, listing_status,
                                first_seen, last_seen, source_ids)
-    values (f ->> 'name', f ->> 'category', f ->> 'subcategory', private.admin_point(f), f ->> 'address',
-            f ->> 'phone', f ->> 'whatsapp', f ->> 'website', f ->> 'instagram', f -> 'hours',
+    values (coalesce(f ->> 'name', m ->> 'name'), coalesce(f ->> 'category', m ->> 'category'), f ->> 'subcategory',
+            coalesce(private.admin_point(f), private.admin_point(m)), f ->> 'address', f ->> 'locality', f ->> 'country',
+            f ->> 'phone', f ->> 'whatsapp',
+            f ->> 'website', f ->> 'instagram', f -> 'hours',
             coalesce(f ->> 'status', 'open'), (f ->> 'opens_on')::date, (f ->> 'price_band')::smallint,
             (f ->> 'price_per_head_minor')::bigint, coalesce(f ->> 'currency', 'KES'), f ->> 'booking_method',
             (f ->> 'group_capacity')::integer, (f ->> 'age_limit')::smallint, f ->> 'description', city,
@@ -353,6 +424,9 @@ begin
   if q.state = 'decided' then
     raise exception 'this item is already decided' using errcode = '55000';
   end if;
+  if q.assigned_to is not null and q.assigned_to <> p_actor and q.updated_at > now() - interval '30 minutes' then
+    raise exception 'another staff member took this item; take it first if they have left it' using errcode = '55000';
+  end if;
   select * into c from public.candidates where id = q.candidate_id for update;
   if not found then
     raise exception 'the candidate behind this item is gone (purged or expired)' using errcode = 'P0002';
@@ -482,11 +556,22 @@ begin
   if was = p_status then
     raise exception 'the listing is already %', p_status using errcode = '55000';
   end if;
-  execute format('update public.%I set listing_status = $1 where id = $2', p_table) using p_status, p_id;
+  if was = 'removed' then
+    -- A removal is final: its source rows are gone. Only the founder may show the row again.
+    if v_role <> 'founder' then
+      raise exception 'only the founder can bring back a removed listing' using errcode = '42501';
+    end if;
+  end if;
+  if p_status = 'live' and private.admin_takedown_hold(p_table, p_id) = 'open' then
+    raise exception 'an open takedown covers this listing; decide it on Takedowns' using errcode = '55000';
+  end if;
+  if p_status = 'live' and private.admin_takedown_hold(p_table, p_id) = 'removed' and v_role <> 'founder' then
+    raise exception 'a takedown removed this listing; only the founder can bring it back' using errcode = '42501';
+  end if;
   if p_status = 'removed' then
-    delete from public.answer_cache where p_id = any (result_ids);
-    insert into public.warehouse_tombstones (kind, target_id, reason)
-    values (case p_table when 'places' then 'place' else 'event' end, p_id, 'admin_removed');
+    perform private.admin_remove_listing(p_table, p_id, 'admin_removed');
+  else
+    execute format('update public.%I set listing_status = $1 where id = $2', p_table) using p_status, p_id;
   end if;
   perform private.admin_log('listing.status', p_table, p_id::text, v_role,
     jsonb_build_object('from', was, 'to', p_status, 'reason', reason));
@@ -803,6 +888,9 @@ begin
       raise exception 'the reported account is gone or being deleted' using errcode = 'P0002';
     end if;
   elsif r.target_table in ('places', 'events') and p_action in ('hide', 'restore') then
+    if p_action = 'restore' and private.admin_takedown_hold(r.target_table, r.target_id) is not null then
+      raise exception 'a takedown covers this listing; it cannot be restored from a report' using errcode = '55000';
+    end if;
     execute format('update public.%I set listing_status = $1 where id = $2 and listing_status in (''live'', ''hidden'')',
                    r.target_table) using case p_action when 'hide' then 'hidden' else 'live' end, r.target_id;
     if not found then
@@ -836,8 +924,16 @@ begin
   if not found then
     raise exception 'report not found' using errcode = 'P0002';
   end if;
-  if r.appeal_state <> 'requested' then
+  if r.status not in ('actioned', 'dismissed') or r.appeal_state is distinct from 'requested' then
     raise exception 'there is no open appeal on this report' using errcode = '55000';
+  end if;
+  if p_outcome = 'overturned' and r.target_table = 'users' and v_role <> 'founder'
+     and exists (select 1 from public.staff_roles where user_id = r.target_id) then
+    raise exception 'only the founder can overturn a decision on a staff account' using errcode = '42501';
+  end if;
+  if p_outcome = 'overturned' and r.target_table in ('places', 'events')
+     and private.admin_takedown_hold(r.target_table, r.target_id) is not null then
+    raise exception 'a takedown covers this listing; it cannot be restored from an appeal' using errcode = '55000';
   end if;
   -- The person who made the decision does not judge the appeal, unless they are the founder.
   if r.decided_by = p_actor and v_role <> 'founder' then
@@ -870,6 +966,8 @@ declare
   t public.takedown_requests;
   item jsonb;
   clean jsonb := '[]'::jsonb;
+  hid jsonb := '[]'::jsonb;
+  hit uuid;
 begin
   select * into t from public.takedown_requests where id = p_request for update;
   if not found then
@@ -886,18 +984,36 @@ begin
       clean := clean || jsonb_build_array(item);       -- a link, kept as given
       continue;
     end if;
-    if item ->> 'table' not in ('places', 'events') or (item ->> 'id') is null then
+    if jsonb_typeof(item) <> 'object' or item ->> 'table' is null or item ->> 'table' not in ('places', 'events')
+       or (item ->> 'id') !~ '^[0-9a-fA-F-]{36}$' then
       raise exception 'each target is a link or {table: places|events, id}' using errcode = '22023';
     end if;
     if (item ->> 'table' = 'places' and not exists (select 1 from public.places where id = (item ->> 'id')::uuid))
        or (item ->> 'table' = 'events' and not exists (select 1 from public.events where id = (item ->> 'id')::uuid)) then
       raise exception 'target % was not found', item ->> 'id' using errcode = 'P0002';
     end if;
-    clean := clean || jsonb_build_array(jsonb_build_object('table', item ->> 'table', 'id', item ->> 'id'));
+    clean := clean || jsonb_build_array(jsonb_build_object('table', item ->> 'table', 'id', lower(item ->> 'id')));
   end loop;
+  if t.state = 'hidden' then
+    -- Once hidden, a listing leaves the request only by rejecting or correcting it (which shows it again).
+    if exists (select 1 from jsonb_array_elements(t.targets) o where jsonb_typeof(o) = 'object' and not clean @> jsonb_build_array(o)) then
+      raise exception 'a hidden listing cannot be dropped from the request; reject or correct the request to show it again'
+        using errcode = '55000';
+    end if;
+    -- Listings added now are hidden at once, like the first ones.
+    for item in select * from jsonb_array_elements(clean) loop
+      continue when jsonb_typeof(item) <> 'object' or t.targets @> jsonb_build_array(item);
+      execute format('update public.%I set listing_status = ''hidden'' where id = $1 and listing_status in (''live'', ''candidate'') returning id',
+                     item ->> 'table') into hit using (item ->> 'id')::uuid;
+      if hit is not null then
+        hid := hid || jsonb_build_array(item);
+      end if;
+      hit := null;
+    end loop;
+  end if;
   update public.takedown_requests set targets = clean where id = p_request;
   perform private.admin_log('takedown.targets', 'takedown_requests', p_request::text, v_role,
-                            jsonb_build_object('targets', clean, 'before', t.targets));
+                            jsonb_build_object('targets', clean, 'before', t.targets, 'hid', hid));
   return jsonb_build_object('id', p_request, 'targets', clean);
 end $$;
 
@@ -912,11 +1028,14 @@ declare
   t public.takedown_requests;
   item jsonb;
   new_state text;
-  listing text;
   n integer := 0;
+  hit uuid;
+  hid jsonb := '[]'::jsonb;
+  shown jsonb := '[]'::jsonb;
   reason text;
+  founders_call boolean;
 begin
-  if p_action not in ('hide', 'remove', 'correct', 'reject', 'escalate') then
+  if p_action is null or p_action not in ('hide', 'remove', 'correct', 'reject', 'escalate') then
     raise exception 'unknown action' using errcode = '22023';
   end if;
   select * into t from public.takedown_requests where id = p_request for update;
@@ -926,47 +1045,33 @@ begin
   if t.state in ('removed', 'corrected', 'rejected') then
     raise exception 'this request is closed (%)', t.state using errcode = '55000';
   end if;
-  if p_action = 'hide' and t.state <> 'received' and t.state <> 'escalated' then
+  if p_action = 'hide' and t.state not in ('received', 'escalated') then
     raise exception 'this request is already %', t.state using errcode = '55000';
   end if;
-  if p_action = 'reject' then
+  -- Legal notices, platform requests and whole-source requests are the founder's the same day
+  -- (plan/03 section 11.2). Others may hide them first and escalate; only the founder closes them.
+  founders_call := t.legal_notice or t.channel = 'legal' or t.scope in ('source', 'all_from_domain');
+  if founders_call and v_role <> 'founder' and p_action not in ('hide', 'escalate') then
+    raise exception 'only the founder can close a legal notice, a platform request or a whole-source request'
+      using errcode = '42501';
+  end if;
+  if p_action in ('reject', 'escalate') then
     reason := private.admin_need_reason(p_reason);
-    if t.legal_notice and v_role <> 'founder' then
-      raise exception 'only the founder can reject a legal notice (with the lawyer)' using errcode = '42501';
-    end if;
-    if p_optout_pattern is not null then
-      raise exception 'a rejected request adds no opt-out' using errcode = '22023';
-    end if;
   elsif p_reason is not null then
     reason := private.admin_need_reason(p_reason);
   end if;
-  if p_action = 'escalate' and reason is null then
-    reason := private.admin_need_reason(p_reason);
+  if p_action = 'reject' and p_optout_pattern is not null then
+    raise exception 'a rejected request adds no opt-out' using errcode = '22023';
+  end if;
+  if (p_optout_pattern is null) <> (p_optout_scope is null) then
+    raise exception 'give the opt-out pattern and its scope together' using errcode = '22023';
   end if;
 
   new_state := case p_action when 'hide' then 'hidden' when 'remove' then 'removed' when 'correct' then 'corrected'
                              when 'reject' then 'rejected' else 'escalated' end;
-  listing := case p_action when 'hide' then 'hidden' when 'remove' then 'removed' end;
-  if listing is not null then
-    if not exists (select 1 from jsonb_array_elements(t.targets) x where jsonb_typeof(x) = 'object') then
-      raise exception 'set the listings this request covers first' using errcode = '22023';
-    end if;
-    for item in select * from jsonb_array_elements(t.targets) loop
-      continue when jsonb_typeof(item) <> 'object';
-      if item ->> 'table' not in ('places', 'events') then
-        raise exception 'a target must be a place or an event' using errcode = '22023';
-      end if;
-      execute format('update public.%I set listing_status = $1 where id = $2 and listing_status <> ''removed''',
-                     item ->> 'table') using listing, (item ->> 'id')::uuid;
-      if found then
-        n := n + 1;
-      end if;
-      if listing = 'removed' then
-        delete from public.answer_cache where (item ->> 'id')::uuid = any (result_ids);
-        insert into public.warehouse_tombstones (kind, target_id, reason)
-        values (case item ->> 'table' when 'places' then 'place' else 'event' end, (item ->> 'id')::uuid, 'takedown');
-      end if;
-    end loop;
+  if p_action in ('hide', 'remove')
+     and not exists (select 1 from jsonb_array_elements(t.targets) x where jsonb_typeof(x) = 'object') then
+    raise exception 'set the listings this request covers first' using errcode = '22023';
   end if;
   update public.takedown_requests
      set state = new_state,
@@ -974,16 +1079,53 @@ begin
          decided_by = case when p_action in ('remove', 'correct', 'reject') then p_actor else decided_by end,
          decision_reason = coalesce(reason, decision_reason)
    where id = p_request;
-  if p_optout_pattern is not null then
-    if p_optout_scope not in ('domain', 'handle', 'venue', 'url') then
-      raise exception 'opt-out scope must be domain, handle, venue or url' using errcode = '22023';
+
+  for item in select * from jsonb_array_elements(t.targets) loop
+    continue when jsonb_typeof(item) <> 'object';
+    if item ->> 'table' not in ('places', 'events') then
+      raise exception 'a target must be a place or an event' using errcode = '22023';
     end if;
-    insert into public.source_optouts (pattern, scope, request_id)
-    values (lower(btrim(p_optout_pattern)), p_optout_scope, p_request)
-    on conflict (pattern) do nothing;
+    if p_action = 'hide' then
+      execute format('update public.%I set listing_status = ''hidden'' where id = $1 and listing_status in (''live'', ''candidate'') returning id',
+                     item ->> 'table') into hit using (item ->> 'id')::uuid;
+      if hit is not null then
+        hid := hid || jsonb_build_array(item);
+        n := n + 1;
+      end if;
+      hit := null;
+    elsif p_action = 'remove' then
+      perform private.admin_remove_listing(item ->> 'table', (item ->> 'id')::uuid, 'takedown');
+      n := n + 1;
+    end if;
+  end loop;
+
+  if p_action in ('reject', 'correct') then
+    -- Show again what this request hid (plan/03 section 11.4: a real, open business stays listed),
+    -- unless another open request still covers it.
+    for item in
+      select distinct x from public.audit_log a, jsonb_array_elements(coalesce(a.detail -> 'hid', '[]')) x
+       where a.action in ('admin.takedown.hide', 'admin.takedown.targets') and a.target_table = 'takedown_requests'
+         and a.target_id = p_request::text
+    loop
+      continue when item ->> 'table' not in ('places', 'events');
+      continue when private.admin_takedown_hold(item ->> 'table', (item ->> 'id')::uuid) = 'open';
+      execute format('update public.%I set listing_status = ''live'' where id = $1 and listing_status = ''hidden'' returning id',
+                     item ->> 'table') into hit using (item ->> 'id')::uuid;
+      if hit is not null then
+        shown := shown || jsonb_build_array(item);
+        n := n + 1;
+      end if;
+      hit := null;
+    end loop;
+  end if;
+
+  if p_optout_pattern is not null then
+    perform private.admin_add_optout(p_optout_pattern, p_optout_scope, p_request);
   end if;
   perform private.admin_log('takedown.' || p_action, 'takedown_requests', p_request::text, v_role,
     jsonb_strip_nulls(jsonb_build_object('from', t.state, 'to', new_state, 'listings_changed', n, 'reason', reason,
+                                         'hid', case when jsonb_array_length(hid) > 0 then hid end,
+                                         'shown_again', case when jsonb_array_length(shown) > 0 then shown end,
                                          'optout', p_optout_pattern, 'legal_notice', t.legal_notice,
                                          'hours_since_received', round(extract(epoch from now() - t.received_at) / 3600.0, 2))));
   return jsonb_build_object('id', p_request, 'state', new_state, 'listings_changed', n);
@@ -1099,6 +1241,14 @@ begin
                      'sent', 'delivered', 'read') then
     raise exception 'the desk cannot resolve a booking that is %', b.state using errcode = '55000';
   end if;
+  -- The Plan's other attempts, locked in a fixed order, so two desks cannot confirm two tables.
+  if b.plan_id is not null then
+    perform 1 from public.bookings where plan_id = b.plan_id and id <> b.id order by id for update;
+  end if;
+  if p_outcome <> 'decline' and b.hard_stop_at is not null and now() >= b.hard_stop_at then
+    raise exception 'past the hard stop (2 hours before the time): the booking has expired; offer the organiser other options'
+      using errcode = '55000';
+  end if;
   if p_outcome = 'confirm' then
     if p_slot is null then
       raise exception 'give the confirmed time' using errcode = '22023';
@@ -1109,6 +1259,16 @@ begin
     end if;
     if b.acceptable_window is null and p_slot <> b.requested_slot then
       raise exception 'that time is not the one the organiser approved' using errcode = '22023';
+    end if;
+    if p_slot <= now() then
+      raise exception 'the confirmed time has already passed' using errcode = '22023';
+    end if;
+    if b.plan_id is not null and exists (
+         select 1 from public.bookings o where o.plan_id = b.plan_id and o.id <> b.id
+            and o.state in ('confirmed', 'approved', 'sending', 'sent', 'delivered', 'read', 'waiting', 'followed_up',
+                            'clarifying', 'counter_offered', 'deposit_info')) then
+      raise exception 'another booking for this Plan is confirmed or still with a venue; decline this one or sort that one first'
+        using errcode = '55000';
     end if;
     to_state := 'confirmed';
   elsif p_outcome = 'decline' then
@@ -1125,7 +1285,10 @@ begin
    where id = p_booking;
   -- Chain order (supabase/README.md): booking_events, then audit_log.
   insert into public.booking_events (booking_id, plan_id, from_state, to_state, cause, detail)
-  values (p_booking, b.plan_id, b.state, to_state, 'staff', jsonb_build_object('outcome', p_outcome));
+  values (p_booking, b.plan_id, b.state, to_state, 'staff',
+          -- Plan members read booking events: only the question for the organiser goes here, never desk notes.
+          case when to_state = 'needs_info' then jsonb_build_object('outcome', p_outcome, 'question', note)
+               else jsonb_build_object('outcome', p_outcome) end);
   perform private.admin_log('booking.resolve', 'bookings', p_booking::text, v_role,
     jsonb_strip_nulls(jsonb_build_object('from', b.state, 'to', to_state, 'slot', p_slot, 'note', note)));
   return jsonb_build_object('id', p_booking, 'state', to_state, 'state_version', b.state_version + 1);
@@ -1244,14 +1407,7 @@ declare
   oid uuid;
   pat text := lower(btrim(p_pattern));
 begin
-  if pat is null or length(pat) < 3 or length(pat) > 300 then
-    raise exception 'give a pattern of 3 to 300 characters' using errcode = '22023';
-  end if;
-  if p_scope not in ('domain', 'handle', 'venue', 'url') then
-    raise exception 'scope must be domain, handle, venue or url' using errcode = '22023';
-  end if;
-  insert into public.source_optouts (pattern, scope, request_id) values (pat, p_scope, p_request)
-  on conflict (pattern) do nothing returning id into oid;
+  oid := private.admin_add_optout(p_pattern, p_scope, p_request);
   if oid is null then
     raise exception 'that pattern is already on the list' using errcode = '55000';
   end if;
@@ -1278,13 +1434,17 @@ begin
   if p_scope is null or not (p_scope = 'global' or p_scope ~ '^(country:[A-Z]{2}|city:[a-z0-9-]+)$') then
     raise exception 'scope is global, country:XX or city:slug' using errcode = '22023';
   end if;
+  if (p_scope like 'city:%' and not exists (select 1 from public.cities where 'city:' || slug = p_scope))
+     or (p_scope like 'country:%' and not exists (select 1 from public.cities where 'country:' || country = p_scope)) then
+    raise exception 'no city or country for %', p_scope using errcode = 'P0002';
+  end if;
   select value into was from public.app_config where scope = p_scope and key = p_key for update;
   if found and was = to_jsonb(p_on) then
     raise exception 'the switch is already %', case when p_on then 'on' else 'off' end using errcode = '55000';
   end if;
   insert into public.app_config (scope, key, value, is_public, note)
-  values (p_scope, p_key, to_jsonb(p_on), false, 'set in the admin console')
-  on conflict (scope, key) do update set value = excluded.value;
+  values (p_scope, p_key, to_jsonb(p_on), true, 'set in the admin console')
+  on conflict (scope, key) do update set value = excluded.value, is_public = true;
   perform private.admin_log('switch.set', 'app_config', p_scope || ':' || p_key, v_role,
     jsonb_build_object('scope', p_scope, 'key', p_key, 'from', was, 'to', p_on, 'reason', reason));
   return jsonb_build_object('scope', p_scope, 'key', p_key, 'on', p_on);
@@ -1302,7 +1462,7 @@ begin
   if p_role not in ('curator', 'moderator', 'ops', 'founder') then
     raise exception 'unknown role' using errcode = '22023';
   end if;
-  if not exists (select 1 from public.users where id = p_user and kind = 'member' and status = 'active') then
+  if p_grant and not exists (select 1 from public.users where id = p_user and kind = 'member' and status = 'active') then
     raise exception 'no active member account with that ID' using errcode = 'P0002';
   end if;
   if p_grant then
@@ -1328,8 +1488,12 @@ begin
 end $$;
 
 -- Read views for the console ----------------------------------------------------------------------
--- Run as their owner, so each checks the caller's staff role itself (like B08's views). They hold
--- counts and IDs only: no names, numbers or contacts.
+-- Run as their owner, so each checks the caller itself (like B08's views): a staff role, an active
+-- account, and a second factor (the token's `aal` is `aal2`) unless app_config `admin.require_aal2`
+-- is false. That row is set only on local stacks (apps/admin/scripts/db-apply.sh); staging and
+-- production leave it out, so the second factor is required there. They hold counts and IDs only.
+-- The views are recreated because a column changed type (starts_at is text now).
+drop view if exists public.admin_queue;
 
 -- X9: coverage, freshness and duplicates by area.
 create or replace view public.admin_quality_by_area with (security_barrier = true) as
@@ -1357,7 +1521,9 @@ create or replace view public.admin_quality_by_area with (security_barrier = tru
              and e.last_checked < now() - interval '48 hours')                                       as events_not_rechecked
     from public.areas a
     left join p on p.area_id = a.id
-   where private.is_staff(array['curator', 'ops', 'founder'])
+   where private.is_staff(array['curator', 'ops', 'founder']) and (exists (select 1 from public.users me where me.id = auth.uid() and me.status = 'active')
+          and (coalesce((select g.value from public.app_config g where g.scope = 'global' and g.key = 'admin.require_aal2'), 'true'::jsonb) = 'false'::jsonb
+               or auth.jwt() ->> 'aal' = 'aal2'))
    group by a.id, a.name, a.city_id;
 
 -- X10: spend per day and service, from the agent and discovery run logs.
@@ -1366,13 +1532,17 @@ create or replace view public.admin_spend_daily with (security_barrier = true) a
          count(*) as runs, sum(r.cost_micro_usd)::bigint as cost_micro_usd,
          count(*) filter (where r.outcome in ('failed', 'error', 'refused')) as failed
     from public.agent_runs r
-   where private.is_staff(array['ops', 'founder']) and r.started_at > now() - interval '35 days'
+   where private.is_staff(array['ops', 'founder']) and (exists (select 1 from public.users me where me.id = auth.uid() and me.status = 'active')
+          and (coalesce((select g.value from public.app_config g where g.scope = 'global' and g.key = 'admin.require_aal2'), 'true'::jsonb) = 'false'::jsonb
+               or auth.jwt() ->> 'aal' = 'aal2')) and r.started_at > now() - interval '35 days'
    group by 1, 2
   union all
   select (d.started_at at time zone 'Africa/Nairobi')::date, 'discovery:' || s.key, count(*), sum(d.cost_micro_usd)::bigint,
          count(*) filter (where d.errors > 0)
     from public.discovery_runs d join public.sources s on s.id = d.source_id
-   where private.is_staff(array['ops', 'founder']) and d.started_at > now() - interval '35 days'
+   where private.is_staff(array['ops', 'founder']) and (exists (select 1 from public.users me where me.id = auth.uid() and me.status = 'active')
+          and (coalesce((select g.value from public.app_config g where g.scope = 'global' and g.key = 'admin.require_aal2'), 'true'::jsonb) = 'false'::jsonb
+               or auth.jwt() ->> 'aal' = 'aal2')) and d.started_at > now() - interval '35 days'
    group by 1, 2;
 
 -- X11 and X1: what people found when they checked each source (the last 30 days), which trains its
@@ -1391,7 +1561,9 @@ create or replace view public.admin_source_stats with (security_barrier = true) 
     from public.sources s
     left join public.candidates c on c.source_id = s.id
     left join public.verification_queue q on q.candidate_id = c.id
-   where private.is_staff(array['curator', 'ops', 'founder'])
+   where private.is_staff(array['curator', 'ops', 'founder']) and (exists (select 1 from public.users me where me.id = auth.uid() and me.status = 'active')
+          and (coalesce((select g.value from public.app_config g where g.scope = 'global' and g.key = 'admin.require_aal2'), 'true'::jsonb) = 'false'::jsonb
+               or auth.jwt() ->> 'aal' = 'aal2'))
    group by s.id;
 
 -- X1: the queue with everything a curator needs on one row, sorted by urgency in the console.
@@ -1400,7 +1572,8 @@ create or replace view public.admin_queue with (security_barrier = true) as
   select q.id, q.candidate_id, q.reason_codes, q.urgent, q.due_by, q.assigned_to, q.state, q.decision, q.decided_by,
          q.decided_at, q.edit_diff, q.created_at,
          c.kind, c.fields, c.evidence, c.confidence, c.confidence_parts, c.match_id, c.match_score, c.fetched_at,
-         case when c.fields ->> 'starts_at' ~ '^\d{4}-\d{2}-\d{2}' then (c.fields ->> 'starts_at')::timestamptz end as starts_at,
+         -- As text: a writer's malformed date must not break the whole queue. The console parses it.
+         c.fields ->> 'starts_at' as starts_at,
          c.fields ->> 'category' as category,
          s.id as source_id, s.key as source_key, s.name as source_name, s.type as source_type,
          s.url_or_handle as source_url, s.risk_tier as source_risk_tier, s.reliability as source_reliability,
@@ -1408,7 +1581,9 @@ create or replace view public.admin_queue with (security_barrier = true) as
     from public.verification_queue q
     left join public.candidates c on c.id = q.candidate_id
     left join public.sources s on s.id = c.source_id
-   where private.is_staff(array['curator', 'ops', 'founder']);
+   where private.is_staff(array['curator', 'ops', 'founder']) and (exists (select 1 from public.users me where me.id = auth.uid() and me.status = 'active')
+          and (coalesce((select g.value from public.app_config g where g.scope = 'global' and g.key = 'admin.require_aal2'), 'true'::jsonb) = 'false'::jsonb
+               or auth.jwt() ->> 'aal' = 'aal2'));
 
 grant select on public.admin_quality_by_area, public.admin_spend_daily, public.admin_source_stats, public.admin_queue
   to authenticated;
@@ -1416,7 +1591,8 @@ grant select on public.admin_quality_by_area, public.admin_spend_daily, public.a
 -- Rights: the actions are for the service key only (the API's admin module).
 revoke execute on function
   private.admin_begin(uuid, text[]), private.admin_log(text, text, text, text, jsonb), private.admin_need_reason(text),
-  private.admin_point(jsonb), private.admin_place_keys(), private.admin_event_keys(), private.admin_check_keys(jsonb, text[]),
+  private.admin_point(jsonb), private.admin_place_keys(), private.admin_takedown_hold(text, uuid),
+  private.admin_remove_listing(text, uuid, text), private.admin_add_optout(text, text, uuid), private.admin_event_keys(), private.admin_check_keys(jsonb, text[]),
   private.admin_write_place_values(uuid, jsonb), private.admin_publish_candidate(public.candidates, jsonb, uuid),
   private.admin_merge_candidate(public.candidates, uuid),
   private.admin_queue_take(uuid, uuid), private.admin_queue_release(uuid, uuid),

@@ -19,7 +19,12 @@ export async function GET(request: NextRequest) {
   if (!/^[A-Za-z0-9_-]{20,200}$/.test(tokenHash)) return back("/sign-in");
   const { data, error } = await authClient().auth.verifyOtp({ token_hash: tokenHash, type });
   if (error || !data.session) return back("/sign-in?expired=1");
-  const res = back("/");
+  // The link was opened from an email (another site), so a redirect would arrive without the
+  // SameSite=Strict cookie. A tiny page that moves on by itself starts a same-site visit instead.
+  const res = new NextResponse(
+    '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/"><title>Signing in</title><p>Signing in… <a href="/">Continue</a></p>',
+    { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
+  );
   res.cookies.set(
     SESSION_COOKIE,
     encodeSession({ accessToken: data.session.access_token, refreshToken: data.session.refresh_token, expiresAt: data.session.expires_at ?? 0 }),

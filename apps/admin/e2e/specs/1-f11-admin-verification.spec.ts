@@ -51,6 +51,7 @@ test("3. approve, edit, merge and reject with a reason, from the keyboard", asyn
   const bench = page.getByTestId("queue-bench");
 
   const step = async (keys: () => Promise<void>) => {
+    await expect(bench).toHaveAttribute("data-ready", "1");
     const before = await bench.getAttribute("data-item");
     await keys();
     await expect(bench).not.toHaveAttribute("data-item", before ?? "");
@@ -98,8 +99,11 @@ test("3. approve, edit, merge and reject with a reason, from the keyboard", asyn
   }
 
   // A reject without a reason is refused.
+  const decidedPath = new URL(page.url()).pathname;
   await page.getByRole("link", { name: /Next open item/ }).click();
+  await page.waitForURL((u) => u.pathname !== decidedPath);
   await expect(page.getByTestId("actions")).toBeVisible();
+  await expect(page.getByTestId("queue-bench")).toHaveAttribute("data-ready", "1");
   await page.keyboard.press("r");
   await expect(page.getByTestId("confirm-decision")).toBeDisabled();
 });

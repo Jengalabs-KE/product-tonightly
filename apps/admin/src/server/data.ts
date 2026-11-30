@@ -181,11 +181,14 @@ export async function queueItem(staff: Staff, id: string): Promise<{
       ? c.from("admin_source_stats").select(SOURCE_STATS_COLS).eq("source_id", item.source_id).maybeSingle().then((r) => one(r, "source stats"))
       : Promise.resolve(null),
   ]);
-  const open = list.filter((r) => r.id !== id);
-  const at = list.findIndex((r) => r.id === id);
-  // Next: the item after this one in queue order (or the first open one if this one is decided).
-  const nextId = at >= 0 ? (list[at + 1]?.id ?? null) : (open[0]?.id ?? null);
-  const prevId = at > 0 ? (list[at - 1]?.id ?? null) : null;
+  // Next and previous skip items another staff member has taken (two curators never collide).
+  const free = (r: QueueListRow) => r.id === id || !r.assigned_to || r.assigned_to === staff.userId;
+  const workable = list.filter(free);
+  const at = workable.findIndex((r) => r.id === id);
+  // At the end of the list, start again from the top: the order moves as events cross the 48-hour
+  // line, so open items can sit above this one.
+  const nextId = (at >= 0 ? workable[at + 1]?.id : undefined) ?? workable.find((r) => r.id !== id)?.id ?? null;
+  const prevId = at > 0 ? (workable[at - 1]?.id ?? null) : null;
   return { item, match, stats, nextId, prevId, position: at + 1, total: list.length };
 }
 

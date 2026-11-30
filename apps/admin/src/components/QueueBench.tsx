@@ -43,6 +43,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   const reasonRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const decided = item.state === "decided";
 
   const fields = useMemo(() => orderedFields(item.kind, item.fields), [item.kind, item.fields]);
@@ -117,10 +118,21 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
         else if (mode === "hold") decide("hold");
         return;
       }
-      if (typing || e.metaKey || e.ctrlKey || e.altKey || pending) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || pending) return;
+      // In reject mode a digit picks a preset reason, while the reason box is still empty.
+      if (mode === "reject" && /^[1-8]$/.test(e.key) && reason.trim() === "") {
+        const preset = REJECT_REASONS[Number(e.key) - 1];
+        if (preset) {
+          e.preventDefault();
+          setReason(preset);
+        }
+        return;
+      }
+      if (typing) return;
       if (e.key === "j") go(props.nextId);
       else if (e.key === "k" && props.prevId) go(props.prevId);
-      if (decided) return;
+      // Decision keys work only from the plain view, so a stray key never drops typed edits.
+      if (decided || mode !== "view") return;
       if (e.key === "a") decide("publish");
       else if (e.key === "e") setMode("edit");
       else if (e.key === "m") setMode("merge");
@@ -131,19 +143,18 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
       else if (e.key === "r") {
         setMode("reject");
         setTimeout(() => reasonRef.current?.focus(), 0);
-      } else if (mode === "reject" && /^[1-8]$/.test(e.key)) {
-        const preset = REJECT_REASONS[Number(e.key) - 1];
-        if (preset) setReason(preset);
       }
     }
     window.addEventListener("keydown", onKey);
+    // Marks the keys as live (the page is interactive); tests and staff scripts wait for it.
+    rootRef.current?.setAttribute("data-ready", "1");
     return () => window.removeEventListener("keydown", onKey);
-  }, [decide, decided, go, mode, pending, props.nextId, props.prevId, take]);
+  }, [decide, decided, go, mode, pending, props.nextId, props.prevId, reason, take]);
 
   const askText = `Hello, this is Tonightly. We found "${title}"${item.starts_at ? ` on ${formatTime(item.starts_at)}` : ""}. Before we list it, could you confirm the date, time, venue and price? Thank you.`;
 
   return (
-    <div data-testid="queue-bench" data-item={item.id}>
+    <div data-testid="queue-bench" data-item={item.id} ref={rootRef}>
       <div className="spread">
         <div>
           <h1>{title}</h1>

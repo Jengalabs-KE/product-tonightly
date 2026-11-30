@@ -1,21 +1,47 @@
+import { createRemoteJWKSet, jwtVerify } from "jose";
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, cookieOptions, decodeSession, encodeSession, needsRefresh } from "./src/server/session-cookie.ts";
 
 /**
  * Runs before every request:
- *   1. Outside local runs the console answers only requests that came through the access gateway
- *      (single sign-on with two-factor, plan/01 section 6.1), recognised by its header.
+ *   1. In production the console answers only requests that came through the access gateway
+ *      (single sign-on with two-factor, plan/01 section 6.1), proven by its signed token.
  *   2. Renews the staff session shortly before the access token expires (pages cannot set
  *      cookies, so it happens here). Who the person is and what they may do is checked on every
  *      page and action, not here.
  */
+let jwks: ReturnType<typeof createRemoteJWKSet> | null = null;
+
+/**
+ * The gateway's signed assertion (for example a Cloudflare Access token) checked against its
+ * published keys, audience and issuer. A header that is merely present proves nothing: anyone who
+ * reaches the origin could send one. Without keys configured it is accepted only outside production.
+ */
+async function gatewayOk(request: NextRequest, production: boolean): Promise<boolean> {
+  const header = process.env.ADMIN_GATEWAY_HEADER?.trim().toLowerCase();
+  if (!header) return !production;
+  const token = request.headers.get(header);
+  if (!token) return false;
+  const url = process.env.ADMIN_GATEWAY_JWKS_URL?.trim();
+  if (!url) return !production;
+  // In production the token must be for this application (its audience), not any app of the team.
+  if (production && !process.env.ADMIN_GATEWAY_AUDIENCE?.trim()) return false;
+  try {
+    jwks ??= createRemoteJWKSet(new URL(url));
+    await jwtVerify(token, jwks, {
+      audience: process.env.ADMIN_GATEWAY_AUDIENCE?.trim() || undefined,
+      issuer: process.env.ADMIN_GATEWAY_ISSUER?.trim() || undefined,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function proxy(request: NextRequest) {
   const production = process.env.NODE_ENV === "production";
-  const gateway = process.env.ADMIN_GATEWAY_HEADER?.trim().toLowerCase();
-  if ((production || gateway) && !request.nextUrl.pathname.startsWith("/refused")) {
-    if (!gateway || !request.headers.get(gateway)) {
-      return new NextResponse("The admin console is only reachable through the access gateway.", { status: 403 });
-    }
+  if (!request.nextUrl.pathname.startsWith("/refused") && !(await gatewayOk(request, production))) {
+    return new NextResponse("The admin console is only reachable through the access gateway.", { status: 403 });
   }
 
   const tokens = decodeSession(request.cookies.get(SESSION_COOKIE)?.value);

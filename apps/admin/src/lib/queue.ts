@@ -29,6 +29,7 @@ export function isUrgent(row: Pick<QueueRow, "urgent" | "starts_at">, now: Date 
   if (row.urgent) return true;
   if (!row.starts_at) return false;
   const t = new Date(row.starts_at).getTime();
+  if (Number.isNaN(t)) return false; // a writer's malformed date: not urgent, never a crash
   return t >= now.getTime() - 6 * 3_600_000 && t <= now.getTime() + URGENT_WINDOW_H * 3_600_000;
 }
 

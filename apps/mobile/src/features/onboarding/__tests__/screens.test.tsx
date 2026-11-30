@@ -1,0 +1,189 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { router } from "@/src/shell/__tests__/setup";
+import { useOnboarding } from "../Onboarding";
+import { AsksScreen } from "../screens/Asks";
+import { CodeScreen } from "../screens/Code";
+import { DietScreen } from "../screens/Diet";
+import { NightScreen } from "../screens/Night";
+import { PersonaScreen } from "../screens/Persona";
+import { PhoneScreen } from "../screens/Phone";
+import { WelcomeScreen } from "../screens/Welcome";
+import { harness } from "./harness";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+const byTestId = (id: string) => screen.getByTestId(id);
+const disabled = (el: HTMLElement) => el.getAttribute("aria-disabled") === "true";
+
+describe("sign-in", () => {
+  it("refuses a number that is not a number, then sends a code and opens the code screen", async () => {
+    const h = await harness({ signedIn: false });
+    render(h.wrap(<PhoneScreen />));
+    fireEvent.change(byTestId("phone-input"), { target: { value: "07123 45" } });
+    fireEvent.change(byTestId("phone-input"), { target: { value: "0712 34x 678" } });
+    fireEvent.click(byTestId("send-code"));
+    expect(await screen.findByText("Enter your mobile number, like 0712 345 678.")).toBeTruthy();
+    fireEvent.change(byTestId("phone-input"), { target: { value: h.api.phone.slice(4) } });
+    fireEvent.click(byTestId("send-code"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/code"));
+    expect(h.api.callsTo("/auth/otp/start")[0]!.body).toEqual({ phone: h.api.phone, deviceId: "device-abc-123" });
+    await h.analytics.flush();
+    expect(h.transport.sent.filter((e) => e.name !== "app_opened").map((e) => [e.name, e.properties])).toEqual([["signup_started", { method: "phone" }]]);
+  });
+
+  it("checks the code as soon as six digits are in; a new account goes to onboarding", async () => {
+    const h = await harness({ signedIn: false, newAccount: true });
+    function Seed() {
+      const { setPhone, phone } = useOnboarding();
+      if (!phone) setPhone(h.api.phone);
+      return phone ? <CodeScreen /> : null;
+    }
+    await h.deps.session.startPhone(h.api.phone);
+    render(h.wrap(<Seed />));
+    fireEvent.change(byTestId("code-input"), { target: { value: "123456" } });
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/persona"));
+    expect(await h.deps.prefs.onboardingPendingFor()).toBe("7d4e79da-7d92-406c-b496-ccbc7378f047");
+    expect(await h.deps.prefs.firstOpenSeen()).toBe(true);
+  });
+
+  it("a returning account goes straight to Tonight; a wrong code says so and clears", async () => {
+    const h = await harness({ signedIn: false, newAccount: false });
+    function Seed() {
+      const { setPhone, phone } = useOnboarding();
+      if (!phone) setPhone(h.api.phone);
+      return phone ? <CodeScreen /> : null;
+    }
+    await h.deps.session.startPhone(h.api.phone);
+    render(h.wrap(<Seed />));
+    fireEvent.change(byTestId("code-input"), { target: { value: "999999" } });
+    expect(await screen.findByText("That code didn't work. Check it, or ask for a new one.")).toBeTruthy();
+    fireEvent.change(byTestId("code-input"), { target: { value: "123456" } });
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/tonight"));
+  });
+
+  it("Google and Apple say they are not switched on yet instead of failing", async () => {
+    const h = await harness({ signedIn: false });
+    render(h.wrap(<WelcomeScreen />));
+    fireEvent.click(screen.getByLabelText("Continue with Google"));
+    expect(await screen.findByText("Google sign-in isn't switched on yet. Use your phone number for now.")).toBeTruthy();
+    fireEvent.click(byTestId("look-around"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/tonight"));
+  });
+});
+
+describe("onboarding steps", () => {
+  it("persona: one pick, saved on Next", async () => {
+    const h = await harness();
+    render(h.wrap(<PersonaScreen />));
+    fireEvent.click(byTestId("persona-family"));
+    expect(byTestId("persona-family").getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(byTestId("persona-visitor"));
+    expect(byTestId("persona-family").getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(byTestId("next"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/diet"));
+    expect(h.api.callsTo("/me/profile")[0]!.body).toEqual({ persona: "visitor" });
+  });
+
+  it("diet: Save stays off until the separate box is ticked; then consent, then the profile", async () => {
+    const h = await harness();
+    render(h.wrap(<DietScreen />));
+    fireEvent.click(screen.getByRole("button", { name: "Vegetarian" }));
+    fireEvent.click(byTestId("allergen-Peanuts"));
+    expect(byTestId("sen-consent").getAttribute("aria-checked")).toBe("false");
+    expect(disabled(byTestId("sen-save"))).toBe(true);
+    expect(screen.getByText(/Tick the box above to save these/)).toBeTruthy();
+    fireEvent.click(byTestId("sen-consent"));
+    await waitFor(() => expect(disabled(byTestId("sen-save"))).toBe(false));
+    // Save and Skip look the same (docs/legal/07 rule 3).
+    expect(byTestId("sen-save").className).toBe(byTestId("sen-skip").className);
+    fireEvent.click(byTestId("sen-save"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/night"));
+    expect(h.api.calls.map((c) => c.path)).toEqual(["/me/consents", "/me/sensitive"]);
+    expect(h.api.callsTo("/me/sensitive")[0]!.body).toEqual({ allergies: ["peanut"], diet: ["vegetarian"], faithRules: [] });
+  });
+
+  it("diet: Skip records a no and keeps nothing", async () => {
+    const h = await harness();
+    render(h.wrap(<DietScreen />));
+    fireEvent.click(byTestId("allergen-Gluten"));
+    fireEvent.click(byTestId("sen-skip"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/night"));
+    expect(h.api.callsTo("/me/consents")[0]!.body).toMatchObject({ type: "sensitive_profile", granted: false, wordingVersion: "c-sen-1" });
+    expect(h.api.callsTo("/me/sensitive")).toHaveLength(0);
+  });
+
+  it("night: a budget band, areas and tastes; nothing private leaves without the consent", async () => {
+    const h = await harness();
+    render(h.wrap(<NightScreen />));
+    expect(byTestId("budget-value").textContent).toBe("Pick one");
+    fireEvent.click(screen.getByRole("button", { name: "KSh 2,500 – 5,000" }));
+    expect(byTestId("budget-value").textContent).toBe("KSh 2,500 – 5,000");
+    expect(screen.getByText(/Kept on this phone only/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Karen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Live music" }));
+    fireEvent.click(byTestId("next"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/asks"));
+    expect(h.api.callsTo("/me/sensitive")).toHaveLength(0);
+  });
+
+  it("asks: our ask first, the phone's pop-up only after a yes; No never triggers it", async () => {
+    const h = await harness();
+    render(h.wrap(<AsksScreen />));
+    const yes = byTestId("consent-location-yes");
+    const no = byTestId("consent-location-no");
+    expect(yes.className).toBe(no.className);
+    fireEvent.click(byTestId("consent-contacts-no"));
+    await waitFor(() => expect(screen.getByText("Share a plan link on WhatsApp or anywhere else.")).toBeTruthy());
+    expect(h.permissions.contacts).not.toHaveBeenCalled();
+
+    h.order.length = 0;
+    fireEvent.click(yes);
+    await waitFor(() => expect(h.permissions.location).toHaveBeenCalledTimes(1));
+    expect(h.order).toEqual(["os:location after contacts,location"]);
+    expect(await screen.findByText(/Your phone said no/)).toBeTruthy();
+
+    fireEvent.click(byTestId("consent-personalisation-yes"));
+    await waitFor(() => expect(h.api.callsTo("/me/consents")).toHaveLength(3));
+    expect(h.api.callsTo("/me/consents").map((c) => c.body)).toEqual([
+      { type: "contacts", granted: false, wordingVersion: "c-con-1", surface: "web.onboarding" },
+      { type: "location", granted: true, wordingVersion: "c-loc-1", surface: "web.onboarding" },
+      { type: "personalisation", granted: true, wordingVersion: "c-per-1", surface: "web.onboarding" },
+    ]);
+    expect(screen.getByText(/Kenya's Data Protection Act 2019/)).toBeTruthy();
+  });
+
+  it("finishing clears the pending flag, tracks completion and opens Tonight", async () => {
+    const h = await harness();
+    await h.deps.prefs.setOnboardingPending("7d4e79da-7d92-406c-b496-ccbc7378f047");
+    render(h.wrap(<AsksScreen />));
+    await act(async () => {
+      fireEvent.click(byTestId("finish"));
+    });
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/tonight"));
+    expect(await h.deps.prefs.onboardingPendingFor()).toBeNull();
+    await h.analytics.flush();
+    expect(h.transport.sent.find((e) => e.name === "onboarding_completed")?.properties).toEqual({ steps_skipped: 0 });
+  });
+
+  it("Skip on step 1 ends onboarding and counts all four steps as skipped", async () => {
+    const h = await harness();
+    render(h.wrap(<PersonaScreen />));
+    fireEvent.click(byTestId("onboarding-skip"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/tonight"));
+    await h.analytics.flush();
+    expect(h.transport.sent.find((e) => e.name === "onboarding_completed")?.properties).toEqual({ steps_skipped: 4 });
+  });
+
+  it("an API failure shows one plain line and stays on the step", async () => {
+    const h = await harness();
+    render(h.wrap(<PersonaScreen />));
+    fireEvent.click(byTestId("persona-student"));
+    h.api.failNext(503, "unavailable", "Down for a moment.");
+    fireEvent.click(byTestId("next"));
+    expect(await screen.findByText("That didn't work on our side. Try again in a moment.")).toBeTruthy();
+    expect(router.push).not.toHaveBeenCalled();
+  });
+});

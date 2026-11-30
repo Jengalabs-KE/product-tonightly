@@ -117,7 +117,8 @@ export function ConsentCard({ words, icon, answer, busy, onAnswer, note }: {
   answer: boolean | null;
   busy?: boolean;
   onAnswer: (yes: boolean) => void;
-  note?: string | null;
+  /** Replaces the line shown after an answer; `ok: false` when the phone refused after a yes. */
+  note?: { text: string; ok: boolean } | null;
 }) {
   const c = useTheme().colors;
   return (
@@ -140,8 +141,8 @@ export function ConsentCard({ words, icon, answer, busy, onAnswer, note }: {
         </View>
       ) : (
         <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }} accessible role="status">
-          <Icon name={answer ? "check-circle" : "info"} size={18} weight="fill" color={answer ? c.success : c["text-muted"]} />
-          <Text variant="caption" color="text-2" style={{ flex: 1 }}>{note ?? (answer ? "Done. Change it any time in Settings." : words.ifNo)}</Text>
+          <Icon name={answer && note?.ok !== false ? "check-circle" : "info"} size={18} weight="fill" color={answer && note?.ok !== false ? c.success : c["text-muted"]} />
+          <Text variant="caption" color="text-2" style={{ flex: 1 }}>{note?.text ?? (answer ? "Done. Change it any time in Settings." : words.ifNo)}</Text>
         </View>
       )}
     </View>

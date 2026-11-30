@@ -11,8 +11,10 @@
     "android": "EXPO_NO_TELEMETRY=1 expo start --localhost --android --port 5181",
     "build:web": "EXPO_NO_TELEMETRY=1 expo export --platform web --output-dir dist",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json",
+    "test": "vitest run",
+    "preview": "node --import ../api/node_modules/tsx/dist/esm/index.mjs src/shell/dev/preview-server.mjs",
+    "test:api": "TEST_DB_NAME=${MOBILE_IT_DB:-tonightly_mobile_it} bash ../api/scripts/test-db.sh && vitest run -c vitest.integration.config.ts"
   },
   "dependencies": {
     "@expo-google-fonts/bricolage-grotesque": "^0.4.1",

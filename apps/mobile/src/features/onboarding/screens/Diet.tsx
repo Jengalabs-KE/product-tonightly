@@ -34,18 +34,15 @@ export function DietScreen() {
       onBack={back}
       onSkip={skipAll}
       bottom={
-        <View style={{ gap: 8 }}>
-          <Checkbox checked={agreed} onChange={(v) => update({ sensitiveConsent: v ? true : null })} label={C_SEN.checkbox!} testID="sen-consent" />
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            <View style={{ flex: 1 }}>
-              <Button full variant="primary" disabled={busy || !agreed} loading={busy && agreed} onPress={save} testID="sen-save"
-                label={agreed ? C_SEN.yes : `${C_SEN.yes}. Tick the box first.`}>
-                {C_SEN.yes}
-              </Button>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Button full variant="secondary" disabled={busy} onPress={skip} testID="sen-skip">{C_SEN.no}</Button>
-            </View>
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Button full variant="secondary" disabled={busy || !agreed} loading={busy && agreed} onPress={save} testID="sen-save"
+              label={agreed ? C_SEN.yes : `${C_SEN.yes}. Tick the box first.`}>
+              {C_SEN.yes}
+            </Button>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Button full variant="secondary" disabled={busy} onPress={skip} testID="sen-skip">{C_SEN.no}</Button>
           </View>
         </View>
       }
@@ -70,10 +67,13 @@ export function DietScreen() {
         <Text variant="label" heading>{C_SEN.title}</Text>
         <Text variant="caption" color="text-2" style={{ fontSize: 13, lineHeight: 18 }}>{C_SEN.body}</Text>
         <Text variant="caption" color="muted" style={{ fontSize: 13, lineHeight: 18 }}>{`If you skip: ${C_SEN.ifNo}`}</Text>
+        <View style={{ marginTop: 6 }}>
+          <Checkbox checked={agreed} onChange={(v) => update({ sensitiveConsent: v ? true : null })} label={C_SEN.checkbox!} testID="sen-consent" />
+        </View>
       </View>
       {picked > 0 && !agreed ? (
         <View style={{ marginTop: 12 }}>
-          <Notice tone="dusk" icon="info">Tick the box to save these. Only you see them; in a group plan, Tilly just filters places and never names who has which allergy.</Notice>
+          <Notice tone="dusk" icon="info">Tick the box above to save these. Only you see them; in a group plan, Tilly just filters places and never names who has which allergy.</Notice>
         </View>
       ) : null}
       {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}

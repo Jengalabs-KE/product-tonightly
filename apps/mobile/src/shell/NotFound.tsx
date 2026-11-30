@@ -10,7 +10,7 @@ export function NotFoundScreen() {
       <View style={{ marginTop: 80, gap: 12, alignItems: "center" }}>
         <Text variant="title-2" heading style={{ textAlign: "center" }}>We couldn't find that page</Text>
         <Text variant="body" color="text-2" style={{ textAlign: "center" }}>The link may be old, or the plan may have ended.</Text>
-        <Button size="sm" onPress={() => router.replace("/tonight")} style={{ marginTop: 8 }}>Go to Tonight</Button>
+        <Button size="sm" onPress={() => router.replace("/tonight")} style={{ alignSelf: "center", marginTop: 8 }}>Go to Tonight</Button>
       </View>
     </Screen>
   );

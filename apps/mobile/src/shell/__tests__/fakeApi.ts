@@ -1,0 +1,98 @@
+import { fakePhone } from "@tonightly/fixtures";
+
+/**
+ * A stand-in for apps/api over fetch: phone sign-in with a code, single-use refresh tokens, and a
+ * log of every call. Numbers are from the fixtures' fake range. Answers follow packages/contracts.
+ */
+export interface Call {
+  method: string;
+  path: string;
+  body: unknown;
+  auth: string | null;
+  deviceId: string | null;
+}
+
+export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; now?: () => number } = {}) {
+  const now = opts.now ?? Date.now;
+  const calls: Call[] = [];
+  const codes = new Map<string, string>();
+  let tokenN = 0;
+  const live = new Set<string>();
+  const refresh = new Set<string>();
+  let failNext: { status: number; code: string; message: string } | null = null;
+  const userId = "7d4e79da-7d92-406c-b496-ccbc7378f047";
+
+  const session = (isNew: boolean) => {
+    const n = ++tokenN;
+    const access = `access-${n}-${"x".repeat(20)}`;
+    const r = `refresh-${n}-${"y".repeat(30)}`;
+    live.add(access);
+    refresh.add(r);
+    return {
+      accessToken: access,
+      refreshToken: r,
+      expiresAt: new Date(now() + (opts.accessSeconds ?? 900) * 1000).toISOString(),
+      sessionEndsAt: new Date(now() + 60 * 86400_000).toISOString(),
+      sessionId: "5b1f6a9e-2c3d-4e5f-8a7b-9c0d1e2f3a4b",
+      isNewAccount: isNew,
+      user: { id: userId, kind: "member", firstName: null, handle: null, photoPath: null, cityId: null, language: "en", declared18Plus: false, hasPhone: true, staffRoles: [], createdAt: new Date(now()).toISOString() },
+    };
+  };
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const err = (status: number, code: string, message: string) => json(status, { error: { code, message } });
+
+  const fetchImpl = (async (url: string, init?: RequestInit) => {
+    const u = new URL(url, "http://api.test");
+    const path = u.pathname.replace(/^\/api/, "");
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    const auth = headers.authorization?.replace(/^Bearer /, "") ?? null;
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    const method = init?.method ?? "GET";
+    calls.push({ method, path, body, auth, deviceId: headers["x-device-id"] ?? null });
+    if (failNext) {
+      const f = failNext;
+      failNext = null;
+      return err(f.status, f.code, f.message);
+    }
+    if (path === "/auth/otp/start") {
+      codes.set(body.phone, "123456");
+      return json(202, { sent: true, expiresInSeconds: 300, resendAfterSeconds: 30 });
+    }
+    if (path === "/auth/otp/verify") {
+      if (codes.get(body.phone) !== body.code) return err(400, "bad_request", "That code didn't work. Check it, or ask for a new one.");
+      return json(200, session(opts.newAccount ?? true));
+    }
+    if (path === "/auth/refresh") {
+      if (!refresh.delete(body.refreshToken)) return err(401, "unauthorised", "Session ended. Sign in again.");
+      return json(200, session(false));
+    }
+    if (!auth || !live.has(auth)) return err(401, "unauthorised", "Sign in first.");
+    if (path === "/auth/sign-out") {
+      live.delete(auth);
+      return json(200, { ok: true });
+    }
+    if (path === "/me/consents") return json(201, { consent: { ...body, at: new Date(now()).toISOString() } });
+    if (path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: body.persona ?? null, privacy: { visits: "friends", takes: "everyone", plans: "friends", hideFromSearch: false } });
+    if (path === "/me/sensitive") return json(200, { sensitive: { allergies: [], intolerances: [], diet: [], faithRules: [], dateOfBirth: null, usualStartAreas: [], usualSpendMinor: null, currency: null, ...body } });
+    if (path === "/me") return json(200, session(false).user);
+    return err(404, "not_found", "No such route in the fake.");
+  }) as typeof fetch;
+
+  return {
+    fetch: fetchImpl,
+    calls,
+    phone: fakePhone("person", 2),
+    expire(token: string) {
+      live.delete(token);
+    },
+    /** Ends every session on the server (signed out elsewhere). */
+    endAll() {
+      live.clear();
+      refresh.clear();
+    },
+    failNext(status: number, code: string, message: string) {
+      failNext = { status, code, message };
+    },
+    callsTo: (path: string) => calls.filter((c) => c.path === path),
+  };
+}

@@ -18,7 +18,7 @@ export function AsksScreen() {
   const { saveDeps, permissions } = useOnboarding();
   const finish = useFinish();
   const [answers, setAnswers] = useState<Answers>({ location: null, contacts: null, personalisation: null, sensitive_profile: null });
-  const [notes, setNotes] = useState<Partial<Record<ConsentWords["type"], string>>>({});
+  const [notes, setNotes] = useState<Partial<Record<ConsentWords["type"], { text: string; ok: boolean }>>>({});
   const [busy, setBusy] = useState<ConsentWords["type"] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
@@ -30,13 +30,15 @@ export function AsksScreen() {
       await answerConsent(saveDeps, words, yes);
       setAnswers((a) => ({ ...a, [words.type]: yes }));
       if (yes && words.type === "location" && !(await permissions.location())) {
-        setNotes((n) => ({ ...n, location: "Your phone said no. You can turn location on in its Settings, or type an area instead." }));
+        setNotes((n) => ({ ...n, location: { text: "Your phone said no. You can turn location on in its Settings, or type an area instead.", ok: false } }));
       }
       if (yes && words.type === "contacts") {
         const ok = await permissions.contacts();
         setNotes((n) => ({
           ...n,
-          contacts: ok ? "Done. We'll show friends already here when you invite people." : "Your phone said no. You can still invite people by link.",
+          contacts: ok
+            ? { text: "Done. We'll show friends already here when you invite people.", ok: true }
+            : { text: "Your phone said no. You can still invite people by link.", ok: false },
         }));
       }
     } catch (e) {

@@ -1,0 +1,130 @@
+import { z } from "zod";
+import { CurrencyCode, IsoDate, IsoTime, Platform, Uuid } from "./common";
+import { UserKind } from "./auth";
+
+export const UpdateMeBody = z
+  .strictObject({
+    firstName: z.string().trim().min(1).max(40),
+    handle: z.string().regex(/^[a-z0-9_.]{3,30}$/),
+    cityId: Uuid.nullable(),
+    language: z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/),
+    declared18Plus: z.boolean(),
+    /** An object in the user's own folder: "<user id>/<file>". */
+    photoPath: z.string().max(300).nullable(),
+  })
+  .partial();
+
+export const Audience = z.enum(["everyone", "friends", "only_me"]);
+export const Privacy = z.strictObject({
+  visits: Audience,
+  takes: Audience,
+  plans: Audience,
+  hideFromSearch: z.boolean(),
+});
+export const Persona = z.enum(["student", "young_professional", "founder_exec", "family", "visitor"]);
+
+export const Profile = z.object({
+  bio: z.string().nullable(),
+  favouriteCuisine: z.string().nullable(),
+  homeAreaId: Uuid.nullable(),
+  persona: Persona.nullable(),
+  privacy: Privacy,
+});
+export const UpdateProfileBody = z
+  .strictObject({
+    bio: z.string().max(300).nullable(),
+    favouriteCuisine: z.string().max(60).nullable(),
+    homeAreaId: Uuid.nullable(),
+    persona: Persona.nullable(),
+    privacy: Privacy.partial(),
+  })
+  .partial();
+
+const Tag = z.string().trim().min(1).max(40);
+/** Sensitive: owner only. Needs the sensitive_profile consent. */
+export const Sensitive = z.object({
+  allergies: z.array(Tag).max(30),
+  intolerances: z.array(Tag).max(30),
+  diet: z.array(Tag).max(10),
+  faithRules: z.array(Tag).max(10),
+  dateOfBirth: IsoDate.nullable(),
+  usualStartAreas: z.array(Uuid).max(5),
+  usualSpendMinor: z.number().int().nonnegative().nullable(),
+  currency: CurrencyCode.nullable(),
+});
+export const PutSensitiveBody = Sensitive.partial().strict();
+export const SensitiveResponse = z.object({ sensitive: Sensitive.nullable() });
+
+export const PublicProfile = z.object({
+  id: Uuid,
+  handle: z.string().nullable(),
+  firstName: z.string().nullable(),
+  photoPath: z.string().nullable(),
+  cityId: Uuid.nullable(),
+  kind: UserKind,
+  bio: z.string().nullable(),
+  favouriteCuisine: z.string().nullable(),
+  persona: Persona.nullable(),
+});
+export const PublicProfileList = z.object({ users: z.array(PublicProfile) });
+
+export const RegisterDeviceBody = z.strictObject({
+  pushToken: z.string().min(10).max(300),
+  platform: Platform,
+  appVersion: z.string().max(30).optional(),
+});
+export const Device = z.object({
+  id: Uuid,
+  platform: Platform,
+  appVersion: z.string().nullable(),
+  lastSeen: IsoTime,
+});
+export const DeviceResponse = z.object({ device: Device });
+
+export const ConsentType = z.enum([
+  "location",
+  "contacts",
+  "microphone",
+  "notifications",
+  "sensitive_profile",
+  "personalisation",
+  "marketing",
+  "whatsapp_reminders",
+]);
+export const Consent = z.object({
+  type: ConsentType,
+  granted: z.boolean(),
+  wordingVersion: z.string(),
+  surface: z.string(),
+  at: IsoTime,
+});
+export const ConsentList = z.object({ consents: z.array(Consent) });
+export const RecordConsentBody = z.strictObject({
+  type: ConsentType,
+  granted: z.boolean(),
+  wordingVersion: z.string().regex(/^[a-z0-9_.-]{1,40}$/),
+  surface: z.string().regex(/^[a-z0-9_.-]{1,40}$/),
+});
+export const ConsentResponse = z.object({ consent: Consent });
+
+export const SaveTarget = z
+  .strictObject({
+    placeId: Uuid.optional(),
+    eventId: Uuid.optional(),
+    folder: z.string().trim().min(1).max(40).optional(),
+  })
+  .refine((b) => [b.placeId, b.eventId].filter(Boolean).length === 1, {
+    message: "send exactly one of placeId or eventId",
+  });
+export const Save = z.object({
+  id: Uuid,
+  placeId: Uuid.nullable(),
+  eventId: Uuid.nullable(),
+  collectionId: Uuid.nullable(),
+  folder: z.string().nullable(),
+  createdAt: IsoTime,
+});
+export const SaveResponse = z.object({ save: Save });
+export const SaveList = z.object({ saves: z.array(Save) });
+
+export const FollowResponse = z.object({ following: z.boolean() });

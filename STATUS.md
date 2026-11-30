@@ -1,5 +1,193 @@
 # Status
 
+## 30 Nov 2026: B09 API, worker and sign-in (on `oracle/tonightly-api`)
+
+### Done
+
+- `apps/api`: one module folder per domain, 73 routes in a typed contract (`packages/contracts`),
+  served on 127.0.0.1:5185 (76 routes after the review rounds). Auth (phone code through a mock SMS provider, Google and Apple ID tokens,
+  web guests, staff roles), you and your profile, sensitive profile (needs consent), consents, devices,
+  Crews, Plans (create, share link, preview, join, invites, approvals, leave and hand-over, in/maybe/out,
+  cancel), availability, private needs, pitches, votes, totals, lock with `@tonightly/huddle-engine`,
+  results, plan chat, saves, follows, places and events reads, approvals (the tap) and the tool gate
+  helper for B28/B29, health and version.
+- The worker (second entry point): Postgres job queue, the `job_timers` sweep (deadlines, nudges,
+  auto-lock), schedules for B08's nightly retention sweep (03:00 Nairobi), overdue promises (07:00),
+  the file-deletion queue (every 15 min) and clean-ups. Heartbeats show in `/health`.
+- Migration `20261130110000_b09_01_api.sql`: sign-in codes, sessions, identities, rate limits, jobs,
+  schedules, worker heartbeats, `plans.state_version`, and live Plan totals on a private Realtime
+  topic per Plan (members only; counts only).
+- Module folders left empty with a README for B22 (whatsapp), B28 (ask), B29 (bookings), B30 (takes),
+  B31 (parties, submissions) and B37 (privacy).
+- Tests, all on the real local database (an isolated copy, see below): 104 API tests (whole Plan with a
+  web guest to a deadline lock, plus all-voted, extension and early lock; sign-in with the mock SMS
+  provider and every limit in plan/01 6.1; no endpoint returns another member's private needs or vote;
+  every endpoint through the contract-checking client; the worker), 8 contract-package tests, and
+  1,674 pgTAP checks (B08's plus 35 new in `015_b09_api_test.sql`). Lint and types clean.
+- Checked over the wire on port 5185: sign-in with the mock SMS code, `/me`, `/health`; PostgREST
+  accepts the API's access tokens and refuses a tampered one. Server and worker stopped after.
+
+### How the tests run
+
+Three other sessions (admin, ranking, warehouse) share the local stack and can reset it at any time,
+so the API tests build their own database, `tonightly_api_test`, on the same Postgres server
+(`apps/api/scripts/test-db.sh`, about 10 s): Supabase's managed schemas are copied from `postgres`,
+then every migration is applied. pgTAP runs against it with
+`supabase test db --db-url postgresql://postgres:postgres@127.0.0.1:54422/tonightly_api_test`.
+The shared `postgres` database was not touched.
+
+### Open, for other workstreams
+
+1. **Merge blocker, one line, `packages/geo` (B11's folder):** its build fails in a clean checkout
+   (`tsconfig.build.json` has no Node types: `AbortSignal`, `setTimeout`). It still writes `dist/`, so
+   the API runs, but Turborepo's `^build` for `@tonightly/api` fails. Fix: add `"types": ["node"]` to
+   `packages/geo/tsconfig.build.json` (or `"lib": ["ES2022", "DOM"]`).
+2. **Root `.env.example` (integrator):** point to `apps/api/.env.example` for the API's settings.
+3. **B08 follow-up:** a signed-in user can still write `user_sensitive` straight through PostgREST
+   without the `sensitive_profile` consent (the API checks it and the engine ignores a profile without
+   a yes, but the table policy allows the write). A policy check needing the latest consent would close
+   it; B08's tests 002 and 008 write the table as a user and would need the consent row first. Also:
+   `plan_vote_totals` should leave out members who said "can't make it", as the API's totals now do.
+4. **B12, B18, B19 (apps):** use `@tonightly/contracts` `createClient`; send `x-device-id`; refresh before
+   `expiresAt`; use the same access token for PostgREST and Realtime (`supabase-js` `accessToken`
+   option). Live totals: private channel `plan:<id>`, events `totals` and `status`.
+5. **B28/B29:** create Tilly picks and booking sends through the API; the gate is
+   `apps/api/src/modules/approvals/gate.ts`. Add booking timer kinds to `TIMER_JOBS` with handlers.
+6. **Storage buckets** do not exist yet; the file-deletion job maps tables to `avatars`, `takes`,
+   `voice-notes`, `place-photos` and `posters` and records "not_found" until they are made.
+7. **Before staging:** check which JWT signing the managed project uses. The API signs with the
+   project's JWT secret (legacy HS256); a project on asymmetric keys needs the API registered as a
+   third-party issuer.
+8. **Product, small:** the 2-hour auto-confirm of the time is applied at the nudge and at the lock, not
+   on its own timer (job_timers has no kind for it).
+
+### Assumptions (made without asking)
+
+1. New Plans start with "show who pitched" off: docs/product/04 (D13) says suggestions are anonymous
+   by default, although B08's column default is on.
+2. Flags the whole Plan can read never name a personal need (diet, faith, allergy, age, "not
+   tonight", budget): they say "doesn't fit everyone's needs". The pitcher's private warning keeps the
+   detail; when nothing can win, the help line names the blocking limit in general terms, as the spec says.
+3. Open voting cannot be turned on after anyone has voted (B08 open item 12), and is off for groups over 12.
+4. Google and Apple accounts are not linked to an existing account by email.
+5. Sessions: access tokens 15 minutes, members 60 days from the last refresh, guests their latest
+   Plan's date plus 7 days. Refresh tokens are single-use; reuse after 10 seconds ends the session.
+6. Money goes to the engine in major units (minor / 100), the same for prices and budgets.
+7. Opening hours are read as `{"0": ["HH:MM-HH:MM"], ...}` with 0 = Monday in the city's time zone;
+   anything else counts as unknown. An event that overlaps the Plan's window counts as open for it.
+8. You can invite someone only if they follow you or are in a Crew with you; a start
+   point needs the location consent; someone the organiser removed can't rejoin by the link.
+
+### Founder decisions waiting (new)
+
+- **How phone sign-in works (a change from plan/01 6.1, please confirm).** The plan says Supabase Auth
+  sends codes through an SMS hook. B09 runs the code sign-in in the API instead and signs sessions
+  with the project's JWT secret, so the limits per device and IP and the 5 tries are ours, phone
+  numbers never sit in `auth.users`, and the shared stack's Auth settings did not change. The cost:
+  sessions are the API's, not Supabase Auth's (the apps pass the API's token to `supabase-js`), and a
+  managed project on the new signing keys needs the API set up as a token issuer. Options: keep this
+  (recommended), or move to the Auth SMS hook (the limits per device would then need Auth's own).
+- SMS provider and sender name (plan/00 accounts #12) and Google/Apple sign-in credentials (#15). Until
+  then sign-in works with the mock provider only (fake numbers +254 000 ...).
+
+### Review round 1 (three Opus reviewers: security and privacy, Plan and worker logic, scope and tests)
+
+1 blocker and 10 majors, all fixed with a test that fails without the fix:
+
+- Blocker: a crashed or failed job could collide with its waiting twin on the dedupe key, after which
+  every worker pass failed and no deadline would fire. A twin now supersedes it.
+- Majors: pitches withdrawn when their pitcher left after the lock (the winner vanished); a Plan where
+  nothing could win was a dead end (now `reopenPlan`); events could never win (their time was checked
+  against the whole window); no endpoint to confirm a lock without quorum or pick the other after a
+  coin flip (now `confirmResult`, `pickOtherWinner`, and the tie message is in the result); anyone
+  could pull a person into a Crew or Plan by following them; start points saved without the location
+  consent; the per-IP sign-in limit could be skipped by signing in, and the proxy address could be
+  faked; removed members could rejoin by the link; chat paging skipped messages written at the same
+  moment (now pages by message ID); the budget flag showed the group that someone's cap was low; the
+  privacy test never triggered a needs flag (now it does, and checks the warning and the group view).
+- Minors also fixed: hand-over skips people who are out, a stale pitch by someone who is out gives way,
+  withdrawing a pitch can complete the vote, a new deadline must be before the time and does not reset
+  the extension, the time-zone offset is taken at local midnight, one set of vote words in results,
+  pitch cards carry the place or event name and price, camelCase privacy settings, the Realtime status
+  event has a schema, the client keeps unknown error messages, the gate re-checks the organiser or
+  payer, the share-link preview says nothing when the link is off, the test log is no longer tracked,
+  a real-shaped phone number in a test replaced.
+- Minors left open: refresh-token reuse is caught one rotation back only; a push token moves to the
+  account that registers it; the staff gateway header is required in production only; tokens keep
+  working for direct database reads up to 15 minutes after sign-out; a number's limits can be spent by
+  someone else (an hour's lock-out); the 2-hour auto-confirm of the time runs at the nudge and at the
+  lock, not on its own timer.
+
+### Review round 2 (two fresh Opus reviewers: security and privacy; logic, scope and tests)
+
+1 blocker and 7 majors, all fixed with a test that fails without the fix:
+
+- Blocker: the decision showed every pitch's travel times and member-score averages. In a two-person
+  Plan one member could work out the other's start point (to about 500 m) and budget. The result now
+  holds only place facts (quality, freshness, bookability), vote counts, rank and flags; the summary
+  names a travel time only for groups of 4 or more.
+- Majors: a shared Plan still counted as knowing someone, so an unanswered invite or a link joiner
+  could pull people into Crews and Plans (now only "follows you" or a shared Crew); no cap on SMS cost
+  (now a country allow-list, IPv6 counted per /64, company-wide hourly and daily caps that fail
+  closed); a sensitive profile written straight through PostgREST without consent was used for
+  matching (now ignored without a yes; the table policy itself is B08's, see open item 3); a re-opened
+  Plan locked again at once on the old votes (re-open now clears votes, and `getResult` says "no
+  decision yet" while open); pick-other left the old winner's words (now rebuilt with the engine's
+  `pickOther`); fairness credits counted twice (not moved at all now: V1 in plan/02); totals, Realtime
+  and the pitch list counted people who said "can't make it".
+- Minors fixed: the 6-letter keycode join (docs/product/04 step 2, with its own guess limit),
+  pick-other only for a two-way tie.
+- Minors left open: the private pitch warning can be probed by withdrawing and re-pitching (60 an
+  hour); consent and the write are in separate transactions for the sensitive profile and start point
+  (a withdrawal landing in between can still save once); a deadline job that fails 5 times leaves the
+  Plan open with no alarm; no nudges after a re-open; the "two workers" test would pass without
+  SKIP LOCKED; B08's `plan_vote_totals` view still counts members who are out.
+
+### Review round 3 (two fresh Opus reviewers; the last round allowed for a large workstream)
+
+No blocker; 5 majors, all fixed with a test that fails without the fix:
+
+- Live totals dropped a member's votes the moment they said "can't make it" (a round-2 change), which
+  showed the group exactly how they had voted, and hid their pitch (so the winner could vanish after
+  the lock). Totals now count every vote cast and every active pitch stays listed; the engine still
+  leaves out-members out when it decides.
+- The "nothing fits" line named the private limit ("budget", "allergies"). It now says "everyone's
+  needs", naming only place facts (opening hours, group size).
+- Anyone could fill the company-wide SMS cap and lock every member out of phone sign-in. The cap now
+  applies only to numbers with no account; a whole IPv6 /48 gets a cap of its own.
+- Pick-other ran the engine again on changed data and could move the win to a place that was never
+  in the tie. It now swaps the two tied pitches in the stored result.
+- Minors fixed: IPv4 addresses seen through an IPv6 socket count as themselves; "show who pitched"
+  can't be turned on once anyone has pitched; a guest session lasts at most 60 days; the README's
+  fairness line; a flaky sign-in test (test phone numbers could collide; now a run-wide counter).
+- Minors left open: a member who leaves or is removed takes their votes with them (B08's foreign key
+  cascades), so totals change at that moment; a pitch whose pitcher was removed after the lock stays
+  listed after a re-open, and votes on it don't count.
+
+**The review cap is reached (3 rounds).** Round 3's fixes are proven by tests (104 API tests, two
+clean full runs) but were not re-reviewed. A fourth round would be the founder's call.
+
+### Founder questions from the reviews (small, product)
+
+1. **Votes of people who said "can't make it".** The live totals keep them (privacy: dropping them would
+   show how that person voted), but the decision does not count them. So the group can see a vote that
+   will not count. Fine as is, or show a neutral "some votes won't count" note?
+2. **"Everyone can get there in under N minutes"** is shown only for groups of 4 or more (in smaller
+   groups it tells everyone where someone starts). OK?
+
+### Next
+
+- Merge on the Mac after the one-line `packages/geo` build fix (open item 1).
+- B12, B14, B18, B19 can build on `packages/contracts`; B28 and B29 on the approval gate and the
+  worker's timer kinds.
+
+### Founder said
+
+- 30 Nov (B09 session): carry out B09 fully on `oracle/tonightly-api`; local stack on 54421-54424,
+  API on 5185 only; contract tests, a whole-Plan integration test, mock SMS sign-in with limits, and
+  tests that no endpoint leaks private needs or votes; Opus reviews until clean; commit and push after
+  every step; never push `main`; stop only my own PIDs. Nothing else from Nilay in this run.
+
 ## 30 Nov 2026: Fable review of B08 (schema v1, row-level security, audit)
 
 **Ready to merge: yes.** The review found 1 blocker and 9 major issues. All ten are fixed, each with

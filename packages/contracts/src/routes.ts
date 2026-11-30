@@ -1,0 +1,277 @@
+import { z } from "zod";
+import * as A from "./auth";
+import * as Ap from "./approvals";
+import { Ok, PageQuery, StaffRole, Uuid } from "./common";
+import * as C from "./crews";
+import * as P from "./people";
+import * as Pl from "./places";
+import * as Pn from "./plans";
+import * as S from "./system";
+
+export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+/**
+ * Who may call a route.
+ * - public: anyone; a token is used if sent.
+ * - user: any signed-in account, web guests included.
+ * - member: a full account (not a web guest).
+ * - staff: a staff role row, one of `staffRoles`.
+ */
+export type Access = "public" | "user" | "member" | "staff";
+
+/** Rate-limit classes; the API holds the numbers (apps/api/src/lib/limits.ts). */
+export type LimitClass =
+  | "otp_start"
+  | "otp_verify"
+  | "token"
+  | "read"
+  | "write"
+  | "plan_create"
+  | "pitch"
+  | "vote"
+  | "chat"
+  | "follow"
+  | "preview"
+  | "approval"
+  | "staff";
+
+export interface RouteDef {
+  method: Method;
+  path: string;
+  access: Access;
+  staffRoles?: readonly StaffRole[];
+  limit: LimitClass;
+  params?: z.ZodType;
+  query?: z.ZodType;
+  body?: z.ZodType;
+  response: z.ZodType;
+  /** Success status. */
+  status: 200 | 201 | 202;
+  summary: string;
+}
+
+const r = <const T extends RouteDef>(def: T): T => def;
+
+const PlanParams = z.strictObject({ planId: Uuid });
+const PitchParams = z.strictObject({ planId: Uuid, pitchId: Uuid });
+const PlanUserParams = z.strictObject({ planId: Uuid, userId: Uuid });
+const CrewParams = z.strictObject({ crewId: Uuid });
+const CrewUserParams = z.strictObject({ crewId: Uuid, userId: Uuid });
+const UserParams = z.strictObject({ userId: Uuid });
+
+export const routes = {
+  // System ------------------------------------------------------------------------------------
+  health: r({ method: "GET", path: "/health", access: "public", limit: "read", response: S.Health, status: 200,
+    summary: "Is the API up, can it reach the database, and when was a worker last seen." }),
+  version: r({ method: "GET", path: "/version", access: "public", limit: "read", response: S.Version, status: 200,
+    summary: "API, contract and engine versions." }),
+
+  // Sign-in ------------------------------------------------------------------------------------
+  otpStart: r({ method: "POST", path: "/auth/otp/start", access: "public", limit: "otp_start",
+    body: A.OtpStartBody, response: A.OtpStartResponse, status: 202,
+    summary: "Send a 6-digit sign-in code by SMS. Same answer whether or not the number has an account." }),
+  otpVerify: r({ method: "POST", path: "/auth/otp/verify", access: "public", limit: "otp_verify",
+    body: A.OtpVerifyBody, response: A.Session, status: 200,
+    summary: "Check the code and sign in. Creates the account (or a web guest) if the number is new." }),
+  refresh: r({ method: "POST", path: "/auth/refresh", access: "public", limit: "token",
+    body: A.RefreshBody, response: A.Session, status: 200,
+    summary: "Swap a refresh token for a new session. Each refresh token works once." }),
+  signOut: r({ method: "POST", path: "/auth/sign-out", access: "user", limit: "token", response: Ok, status: 200,
+    summary: "End this session." }),
+  googleSignIn: r({ method: "POST", path: "/auth/google", access: "public", limit: "otp_verify",
+    body: A.GoogleSignInBody, response: A.Session, status: 200, summary: "Sign in with a Google ID token." }),
+  appleSignIn: r({ method: "POST", path: "/auth/apple", access: "public", limit: "otp_verify",
+    body: A.AppleSignInBody, response: A.Session, status: 200, summary: "Sign in with an Apple ID token." }),
+  listSessions: r({ method: "GET", path: "/auth/sessions", access: "user", limit: "read",
+    response: A.SessionList, status: 200, summary: "Your signed-in devices." }),
+  endSession: r({ method: "DELETE", path: "/auth/sessions/:sessionId", access: "user", limit: "write",
+    params: z.strictObject({ sessionId: Uuid }), response: Ok, status: 200, summary: "Sign one of your devices out." }),
+
+  // Staff ----------------------------------------------------------------------------------------
+  staffListRoles: r({ method: "GET", path: "/staff/roles", access: "staff", staffRoles: ["ops", "founder"], limit: "staff",
+    response: A.StaffRoleList, status: 200, summary: "Every staff role." }),
+  staffGrantRole: r({ method: "POST", path: "/staff/roles", access: "staff", staffRoles: ["founder"], limit: "staff",
+    body: A.GrantStaffRoleBody, response: A.StaffRoleRow, status: 201, summary: "Give someone a staff role (founder only; logged)." }),
+  staffRevokeRole: r({ method: "DELETE", path: "/staff/roles/:userId/:role", access: "staff", staffRoles: ["founder"],
+    limit: "staff", params: z.strictObject({ userId: Uuid, role: StaffRole }), response: Ok, status: 200,
+    summary: "Take a staff role away (founder only; logged)." }),
+  staffEndUserSessions: r({ method: "POST", path: "/staff/users/:userId/sign-out", access: "staff",
+    staffRoles: ["ops", "founder"], limit: "staff", params: UserParams, response: A.EndedSessions, status: 200,
+    summary: "Sign a person out everywhere (lost device, abuse; logged)." }),
+
+  // You ------------------------------------------------------------------------------------------
+  getMe: r({ method: "GET", path: "/me", access: "user", limit: "read", response: A.Me, status: 200, summary: "Your account." }),
+  updateMe: r({ method: "PATCH", path: "/me", access: "user", limit: "write", body: P.UpdateMeBody, response: A.Me,
+    status: 200, summary: "Change your name, handle, city, language, photo or 18+ answer." }),
+  getMyProfile: r({ method: "GET", path: "/me/profile", access: "user", limit: "read", response: P.Profile, status: 200,
+    summary: "Your public profile and privacy settings." }),
+  updateMyProfile: r({ method: "PATCH", path: "/me/profile", access: "member", limit: "write",
+    body: P.UpdateProfileBody, response: P.Profile, status: 200, summary: "Change your profile or privacy settings." }),
+  getMySensitive: r({ method: "GET", path: "/me/sensitive", access: "user", limit: "read",
+    response: P.SensitiveResponse, status: 200, summary: "Your allergies, diet, faith rules and the rest. Only you see this." }),
+  putMySensitive: r({ method: "PUT", path: "/me/sensitive", access: "user", limit: "write", body: P.PutSensitiveBody,
+    response: P.SensitiveResponse, status: 200, summary: "Set your sensitive profile. Needs the sensitive_profile consent." }),
+  getUser: r({ method: "GET", path: "/users/:userId", access: "user", limit: "read", params: UserParams,
+    response: P.PublicProfile, status: 200, summary: "Someone's public profile, if their settings allow it." }),
+  registerDevice: r({ method: "POST", path: "/me/devices", access: "member", limit: "write",
+    body: P.RegisterDeviceBody, response: P.DeviceResponse, status: 201, summary: "Register this phone for push." }),
+  removeDevice: r({ method: "DELETE", path: "/me/devices/:deviceId", access: "member", limit: "write",
+    params: z.strictObject({ deviceId: Uuid }), response: Ok, status: 200, summary: "Stop push to a device." }),
+
+  // Consent --------------------------------------------------------------------------------------
+  listConsents: r({ method: "GET", path: "/me/consents", access: "user", limit: "read", response: P.ConsentList,
+    status: 200, summary: "Your current answer for each consent." }),
+  recordConsent: r({ method: "POST", path: "/me/consents", access: "user", limit: "write",
+    body: P.RecordConsentBody, response: P.ConsentResponse, status: 201,
+    summary: "Give or withdraw a consent. Withdrawing sensitive_profile clears it at once." }),
+
+  // Crews ----------------------------------------------------------------------------------------
+  createCrew: r({ method: "POST", path: "/crews", access: "member", limit: "write", body: C.CreateCrewBody,
+    response: C.CrewResponse, status: 201, summary: "Start a Crew." }),
+  listCrews: r({ method: "GET", path: "/crews", access: "user", limit: "read", response: C.CrewList, status: 200,
+    summary: "Your Crews." }),
+  getCrew: r({ method: "GET", path: "/crews/:crewId", access: "user", limit: "read", params: CrewParams,
+    response: C.CrewResponse, status: 200, summary: "A Crew you are in." }),
+  updateCrew: r({ method: "PATCH", path: "/crews/:crewId", access: "member", limit: "write", params: CrewParams,
+    body: C.UpdateCrewBody, response: C.CrewResponse, status: 200, summary: "Rename a Crew (owner)." }),
+  addCrewMember: r({ method: "POST", path: "/crews/:crewId/members", access: "member", limit: "write",
+    params: CrewParams, body: C.AddCrewMemberBody, response: C.CrewResponse, status: 201,
+    summary: "Add someone who follows you, or who is in a Crew with you (owner)." }),
+  removeCrewMember: r({ method: "DELETE", path: "/crews/:crewId/members/:userId", access: "user", limit: "write",
+    params: CrewUserParams, response: Ok, status: 200, summary: "Leave a Crew, or remove someone (owner)." }),
+  deleteCrew: r({ method: "DELETE", path: "/crews/:crewId", access: "member", limit: "write", params: CrewParams,
+    response: Ok, status: 200, summary: "Delete a Crew (owner)." }),
+
+  // Plans ----------------------------------------------------------------------------------------
+  createPlan: r({ method: "POST", path: "/plans", access: "member", limit: "plan_create", body: Pn.CreatePlanBody,
+    response: Pn.PlanResponse, status: 201, summary: "Start a Plan. Sets the deadline and its timers." }),
+  listPlans: r({ method: "GET", path: "/plans", access: "user", limit: "read", query: Pn.PlanListQuery,
+    response: Pn.PlanList, status: 200, summary: "Plans you are in." }),
+  getPlan: r({ method: "GET", path: "/plans/:planId", access: "user", limit: "read", params: PlanParams,
+    response: Pn.PlanResponse, status: 200, summary: "A Plan you are in." }),
+  updatePlan: r({ method: "PATCH", path: "/plans/:planId", access: "user", limit: "write", params: PlanParams,
+    body: Pn.UpdatePlanBody, response: Pn.PlanResponse, status: 200, summary: "Change a Plan (organiser)." }),
+  confirmWindow: r({ method: "POST", path: "/plans/:planId/window", access: "user", limit: "write", params: PlanParams,
+    body: Pn.ConfirmWindowBody, response: Pn.PlanResponse, status: 200, summary: "Confirm the agreed time (organiser)." }),
+  cancelPlan: r({ method: "POST", path: "/plans/:planId/cancel", access: "user", limit: "write", params: PlanParams,
+    response: Pn.PlanResponse, status: 200, summary: "Call the Plan off (organiser)." }),
+  planPreview: r({ method: "GET", path: "/plans/link/:linkCode", access: "public", limit: "preview",
+    params: z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) }), response: Pn.PlanPreview,
+    status: 200, summary: "What a share link shows before you join." }),
+  joinPlan: r({ method: "POST", path: "/plans/join", access: "user", limit: "write", body: Pn.JoinPlanBody,
+    response: Pn.JoinPlanResponse, status: 200, summary: "Join a Plan by its share link." }),
+  addPlanMembers: r({ method: "POST", path: "/plans/:planId/members", access: "member", limit: "write",
+    params: PlanParams, body: Pn.AddPlanMembersBody, response: Pn.PlanResponse, status: 201,
+    summary: "Invite people who follow you, or who are in a Crew with you (organiser)." }),
+  approveMember: r({ method: "POST", path: "/plans/:planId/members/:userId/approve", access: "user", limit: "write",
+    params: PlanUserParams, response: Pn.MembershipResponse, status: 200, summary: "Let someone in (organiser)." }),
+  removeMember: r({ method: "DELETE", path: "/plans/:planId/members/:userId", access: "user", limit: "write",
+    params: PlanUserParams, response: Ok, status: 200,
+    summary: "Leave a Plan, or remove someone (organiser). An organiser who leaves hands over to the earliest member." }),
+  setMyState: r({ method: "POST", path: "/plans/:planId/me/state", access: "user", limit: "write", params: PlanParams,
+    body: Pn.SetMyStateBody, response: Pn.MembershipResponse, status: 200,
+    summary: "In, maybe, or can't make it (out). Out: your pitches and votes stop counting." }),
+
+  putAvailability: r({ method: "PUT", path: "/plans/:planId/availability", access: "user", limit: "write",
+    params: PlanParams, body: Pn.PutAvailabilityBody, response: Pn.AvailabilityResponse, status: 200,
+    summary: "Answer the time question." }),
+  listAvailability: r({ method: "GET", path: "/plans/:planId/availability", access: "user", limit: "read",
+    params: PlanParams, response: Pn.AvailabilityList, status: 200, summary: "Everyone's time answers and the best bands." }),
+
+  putNeeds: r({ method: "PUT", path: "/plans/:planId/needs", access: "user", limit: "write", params: PlanParams,
+    body: Pn.PutNeedsBody, response: Pn.NeedsResponse, status: 200,
+    summary: "Your private budget, not-tonight items and start area. Nobody else sees them." }),
+  getNeeds: r({ method: "GET", path: "/plans/:planId/needs", access: "user", limit: "read", params: PlanParams,
+    response: Pn.NeedsResponse, status: 200, summary: "Your own private needs for this Plan." }),
+  deleteNeeds: r({ method: "DELETE", path: "/plans/:planId/needs", access: "user", limit: "write", params: PlanParams,
+    response: Ok, status: 200, summary: "Clear your private needs for this Plan." }),
+
+  createPitch: r({ method: "POST", path: "/plans/:planId/pitches", access: "user", limit: "pitch", params: PlanParams,
+    body: Pn.CreatePitchBody, response: Pn.CreatePitchResponse, status: 201,
+    summary: "Pitch a place or event, inside your limit. A private warning if it breaks someone's limit." }),
+  listPitches: r({ method: "GET", path: "/plans/:planId/pitches", access: "user", limit: "read", params: PlanParams,
+    response: Pn.PitchList, status: 200, summary: "The Plan's pitches." }),
+  withdrawPitch: r({ method: "DELETE", path: "/plans/:planId/pitches/:pitchId", access: "user", limit: "write",
+    params: PitchParams, response: Ok, status: 200, summary: "Take your own pitch back." }),
+
+  castVote: r({ method: "PUT", path: "/plans/:planId/pitches/:pitchId/vote", access: "user", limit: "vote",
+    params: PitchParams, body: Pn.CastVoteBody, response: Pn.VoteResponse, status: 200,
+    summary: "Vote Love, In, Maybe or Pass. One Love per Plan." }),
+  clearVote: r({ method: "DELETE", path: "/plans/:planId/pitches/:pitchId/vote", access: "user", limit: "vote",
+    params: PitchParams, response: Ok, status: 200, summary: "Take your vote back." }),
+  myVotes: r({ method: "GET", path: "/plans/:planId/votes/me", access: "user", limit: "read", params: PlanParams,
+    response: Pn.MyVoteList, status: 200, summary: "Your own votes." }),
+  openVotes: r({ method: "GET", path: "/plans/:planId/votes", access: "user", limit: "read", params: PlanParams,
+    response: Pn.OpenVoteList, status: 200, summary: "Who voted what. Only when the Plan has open voting on." }),
+  planTotals: r({ method: "GET", path: "/plans/:planId/totals", access: "user", limit: "read", params: PlanParams,
+    response: Pn.TotalsResponse, status: 200, summary: "Vote totals per pitch, and the Realtime topic for live updates." }),
+
+  lockPlan: r({ method: "POST", path: "/plans/:planId/lock", access: "user", limit: "write", params: PlanParams,
+    response: Pn.ResultResponse, status: 200, summary: "Lock early (organiser, needs quorum)." }),
+  getResult: r({ method: "GET", path: "/plans/:planId/result", access: "user", limit: "read", params: PlanParams,
+    response: Pn.ResultResponse, status: 200, summary: "The decision: winner, reasons and score parts." }),
+  confirmResult: r({ method: "POST", path: "/plans/:planId/result/confirm", access: "user", limit: "write", params: PlanParams,
+    response: Pn.ResultResponse, status: 200, summary: "The organiser confirms a decision made without enough votes." }),
+  pickOtherWinner: r({ method: "POST", path: "/plans/:planId/result/pick-other", access: "user", limit: "write",
+    params: PlanParams, response: Pn.ResultResponse, status: 200,
+    summary: "After a coin flip, the organiser takes the other tied place instead (once)." }),
+  reopenPlan: r({ method: "POST", path: "/plans/:planId/reopen", access: "user", limit: "write", params: PlanParams,
+    body: Pn.ReopenPlanBody, response: Pn.PlanResponse, status: 200,
+    summary: "Open a locked Plan again (organiser), for example when nothing could win. New pitches and votes; a new deadline." }),
+
+  listMessages: r({ method: "GET", path: "/plans/:planId/messages", access: "user", limit: "read", params: PlanParams,
+    query: PageQuery, response: Pn.PlanMessageList, status: 200, summary: "Plan chat, newest first." }),
+  postMessage: r({ method: "POST", path: "/plans/:planId/messages", access: "user", limit: "chat", params: PlanParams,
+    body: Pn.PostMessageBody, response: Pn.PlanMessageResponse, status: 201, summary: "Say something in the Plan chat." }),
+
+  // Saves and follows ----------------------------------------------------------------------------
+  listSaves: r({ method: "GET", path: "/me/saves", access: "member", limit: "read", response: P.SaveList, status: 200,
+    summary: "Your saved places and events." }),
+  createSave: r({ method: "PUT", path: "/me/saves", access: "member", limit: "write", body: P.SaveTarget,
+    response: P.SaveResponse, status: 200, summary: "Save a place or event (saving twice is fine)." }),
+  deleteSave: r({ method: "DELETE", path: "/me/saves/:saveId", access: "member", limit: "write",
+    params: z.strictObject({ saveId: Uuid }), response: Ok, status: 200, summary: "Unsave." }),
+  follow: r({ method: "POST", path: "/users/:userId/follow", access: "member", limit: "follow", params: UserParams,
+    response: P.FollowResponse, status: 200, summary: "Follow someone." }),
+  unfollow: r({ method: "DELETE", path: "/users/:userId/follow", access: "member", limit: "follow", params: UserParams,
+    response: P.FollowResponse, status: 200, summary: "Stop following someone." }),
+  listFollowing: r({ method: "GET", path: "/me/following", access: "member", limit: "read",
+    response: P.PublicProfileList, status: 200, summary: "People you follow." }),
+  listFollowers: r({ method: "GET", path: "/me/followers", access: "member", limit: "read",
+    response: P.PublicProfileList, status: 200, summary: "People who follow you." }),
+
+  // Places and events ------------------------------------------------------------------------------
+  searchPlaces: r({ method: "GET", path: "/places", access: "public", limit: "read", query: Pl.PlaceSearchQuery,
+    response: Pl.PlaceList, status: 200, summary: "Live places by name, category and distance." }),
+  getPlace: r({ method: "GET", path: "/places/:placeId", access: "public", limit: "read",
+    params: z.strictObject({ placeId: Uuid }), response: Pl.PlaceResponse, status: 200, summary: "A live place." }),
+  listEvents: r({ method: "GET", path: "/events", access: "public", limit: "read", query: Pl.EventListQuery,
+    response: Pl.EventList, status: 200, summary: "Live events in a time range." }),
+  getEvent: r({ method: "GET", path: "/events/:eventId", access: "public", limit: "read",
+    params: z.strictObject({ eventId: Uuid }), response: Pl.EventResponse, status: 200, summary: "A live event." }),
+
+  // Approvals --------------------------------------------------------------------------------------
+  createApproval: r({ method: "POST", path: "/approvals", access: "user", limit: "approval",
+    body: Ap.CreateApprovalBody, response: Ap.ApprovalResponse, status: 201,
+    summary: "Record your tap on Send request, Accept, Cancel or Pay, with exactly what you saw." }),
+} as const;
+
+export type Routes = typeof routes;
+export type RouteName = keyof Routes;
+
+type In<T> = T extends z.ZodType ? z.input<T> : never;
+type Out<T> = T extends z.ZodType ? z.output<T> : never;
+
+export type RequestOf<N extends RouteName> = (Routes[N] extends { params: infer P } ? { params: In<P> } : { params?: never }) &
+  (Routes[N] extends { query: infer Q } ? { query?: In<Q> } : { query?: never }) &
+  (Routes[N] extends { body: infer B } ? { body: In<B> } : { body?: never });
+export type ResponseOf<N extends RouteName> = Out<Routes[N]["response"]>;
+
+/** Fills ":name" segments of a path. */
+export function fillPath(path: string, params: Record<string, string> | undefined): string {
+  return path.replace(/:([A-Za-z]+)/g, (_, k: string) => {
+    const v = params?.[k];
+    if (v === undefined) throw new Error(`missing path parameter ${k}`);
+    return encodeURIComponent(v);
+  });
+}

@@ -1,0 +1,128 @@
+import { isoReq, type Tx } from "../../lib/db";
+import { bad, forbidden, notFound } from "../../lib/errors";
+import { handler, type Handlers } from "../../lib/http";
+
+const MAX_CREW = 40;
+
+/** A Crew as one of its members sees it, read as that member (row-level security applies). */
+async function readCrew(tx: Tx, crewId: string, me: string) {
+  const [c] = await tx<{ id: string; name: string; cityId: string | null; createdAt: Date }[]>`
+    select id, name, city_id, created_at from public.crews where id = ${crewId} and deleted_at is null`;
+  if (!c) throw notFound("No such Crew.");
+  const members = await tx<{ userId: string; role: "owner" | "member"; joinedAt: Date; firstName: string | null; photoPath: string | null }[]>`
+    select m.user_id, m.role, m.joined_at, p.first_name, p.photo_path
+      from public.crew_members m left join public.public_profiles p on p.id = m.user_id
+     where m.crew_id = ${crewId} order by m.joined_at, m.user_id`;
+  const mine = members.find((m) => m.userId === me);
+  if (!mine) throw notFound("No such Crew.");
+  return {
+    crew: {
+      id: c.id,
+      name: c.name,
+      cityId: c.cityId,
+      myRole: mine.role,
+      createdAt: isoReq(c.createdAt),
+      members: members.map((m) => ({ userId: m.userId, role: m.role, firstName: m.firstName, photoPath: m.photoPath, joinedAt: isoReq(m.joinedAt) })),
+    },
+  };
+}
+
+/**
+ * You may add someone who follows you, or who is in a Crew with you; never across a block.
+ * Following someone yourself is not enough, and neither is a shared Plan (an invitation nobody
+ * answered, or a stranger who joined by link, is not a person's say): either would let anyone pull a
+ * person into a group, and its matching on their private limits, without their say.
+ */
+export async function canInvite(tx: Tx, inviter: string, invitee: string): Promise<boolean> {
+  const [r] = await tx<{ ok: boolean }[]>`
+    select exists (select 1 from public.users u where u.id = ${invitee} and u.status = 'active' and u.deleted_at is null)
+       and not private.is_blocked_between(${inviter}::uuid, ${invitee}::uuid)
+       and (exists (select 1 from public.follows f where f.follower_id = ${invitee} and f.followed_id = ${inviter})
+            or exists (select 1 from public.crew_members a join public.crew_members b on b.crew_id = a.crew_id
+                        join public.crews c on c.id = a.crew_id and c.deleted_at is null
+                        where a.user_id = ${inviter} and b.user_id = ${invitee})) as ok`;
+  return !!r?.ok;
+}
+
+async function ownerOf(tx: Tx, crewId: string, userId: string): Promise<void> {
+  const [r] = await tx<{ role: string }[]>`
+    select m.role from public.crew_members m join public.crews c on c.id = m.crew_id
+     where m.crew_id = ${crewId} and m.user_id = ${userId} and c.deleted_at is null for update of c`;
+  if (!r) throw notFound("No such Crew.");
+  if (r.role !== "owner") throw forbidden("Only the Crew's owner can do that.");
+}
+
+export const crewHandlers: Handlers = {
+  createCrew: handler("createCrew", async ({ deps, user, body }) => {
+    const ids = [...new Set(body.memberIds ?? [])].filter((id) => id !== user.userId);
+    if (ids.length + 1 > MAX_CREW) throw bad(`A Crew has at most ${MAX_CREW} people.`);
+    const crewId = await deps.db.service(user.userId, async (tx) => {
+      for (const id of ids) if (!(await canInvite(tx, user.userId, id))) throw bad("You can add only people you know on Tonightly.");
+      const [c] = await tx<{ id: string }[]>`
+        insert into public.crews (name, created_by, city_id) values (${body.name}, ${user.userId}, ${body.cityId ?? null}) returning id`;
+      // Schema v0's trigger makes the creator the owner.
+      for (const id of ids) await tx`insert into public.crew_members (crew_id, user_id, role) values (${c!.id}, ${id}, 'member')`;
+      return c!.id;
+    });
+    return deps.db.asUser(user.userId, (tx) => readCrew(tx, crewId, user.userId));
+  }),
+
+  listCrews: handler("listCrews", async ({ deps, user }) => {
+    const rows = await deps.db.asUser(user.userId, (tx) => tx<{ id: string; name: string; memberCount: number; myRole: "owner" | "member" }[]>`
+      select c.id, c.name, m.role as my_role,
+             (select count(*)::int from public.crew_members x where x.crew_id = c.id) as member_count
+        from public.crews c join public.crew_members m on m.crew_id = c.id and m.user_id = ${user.userId}
+       where c.deleted_at is null order by c.created_at desc`);
+    return { crews: rows };
+  }),
+
+  getCrew: handler("getCrew", ({ deps, user, params }) => deps.db.asUser(user.userId, (tx) => readCrew(tx, params.crewId, user.userId))),
+
+  updateCrew: handler("updateCrew", async ({ deps, user, params, body }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      await ownerOf(tx, params.crewId, user.userId);
+      await tx`update public.crews set name = ${body.name}, updated_at = now() where id = ${params.crewId}`;
+    });
+    return deps.db.asUser(user.userId, (tx) => readCrew(tx, params.crewId, user.userId));
+  }),
+
+  addCrewMember: handler("addCrewMember", async ({ deps, user, params, body }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      await ownerOf(tx, params.crewId, user.userId);
+      if (!(await canInvite(tx, user.userId, body.userId))) throw bad("You can add only people you know on Tonightly.");
+      const [n] = await tx<{ n: number }[]>`select count(*)::int as n from public.crew_members where crew_id = ${params.crewId}`;
+      if (n!.n >= MAX_CREW) throw bad(`A Crew has at most ${MAX_CREW} people.`);
+      await tx`insert into public.crew_members (crew_id, user_id, role) values (${params.crewId}, ${body.userId}, 'member')
+               on conflict do nothing`;
+    });
+    return deps.db.asUser(user.userId, (tx) => readCrew(tx, params.crewId, user.userId));
+  }),
+
+  removeCrewMember: handler("removeCrewMember", async ({ deps, user, params }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      const [me] = await tx<{ role: string }[]>`
+        select role from public.crew_members where crew_id = ${params.crewId} and user_id = ${user.userId}`;
+      if (!me) throw notFound("No such Crew.");
+      if (params.userId !== user.userId && me.role !== "owner") throw forbidden("Only the Crew's owner can remove people.");
+      const rows = await tx<{ role: string }[]>`
+        delete from public.crew_members where crew_id = ${params.crewId} and user_id = ${params.userId} returning role`;
+      if (rows.length === 0) throw notFound("They're not in this Crew.");
+      if (rows[0]!.role === "owner") {
+        // The owner left: the member who joined first takes over; an empty Crew is deleted.
+        const [next] = await tx<{ userId: string }[]>`
+          select user_id from public.crew_members where crew_id = ${params.crewId} order by joined_at, user_id limit 1`;
+        if (next) await tx`update public.crew_members set role = 'owner' where crew_id = ${params.crewId} and user_id = ${next.userId}`;
+        else await tx`update public.crews set deleted_at = now() where id = ${params.crewId}`;
+      }
+    });
+    return { ok: true as const };
+  }),
+
+  deleteCrew: handler("deleteCrew", async ({ deps, user, params }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      await ownerOf(tx, params.crewId, user.userId);
+      await tx`update public.crews set deleted_at = now(), updated_at = now() where id = ${params.crewId}`;
+    });
+    return { ok: true as const };
+  }),
+};

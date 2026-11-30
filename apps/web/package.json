@@ -16,6 +16,7 @@
   "dependencies": {
     "@tonightly/contracts": "workspace:*",
     "@tonightly/core": "workspace:*",
+    "@tonightly/fixtures": "workspace:*",
     "@tonightly/geo": "workspace:*",
     "@tonightly/payments": "workspace:*",
     "@tonightly/tokens": "workspace:*",
@@ -27,7 +28,6 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
-    "@tonightly/fixtures": "workspace:*",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "tsx": "4.23.15"

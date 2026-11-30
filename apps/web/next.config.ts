@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
-const API = process.env.NEXT_PUBLIC_TONIGHTLY_API_URL ?? "http://127.0.0.1:5185";
+// The API as browsers reach it. Consumer pages read NEXT_PUBLIC_TONIGHTLY_API_URL, guest pages
+// NEXT_PUBLIC_API_URL; the policy allows both, so setting either one works.
 // Map tiles: OpenFreeMap by default, or the hosts of the styles set by env (ExploreMap.tsx).
 const origin = (u: string | undefined) => {
   try {
@@ -9,6 +10,8 @@ const origin = (u: string | undefined) => {
     return null;
   }
 };
+const apiUrls = [process.env.NEXT_PUBLIC_TONIGHTLY_API_URL, process.env.NEXT_PUBLIC_API_URL].filter(Boolean);
+const APIS = [...new Set((apiUrls.length ? apiUrls : ["http://127.0.0.1:5185"]).map((u) => origin(u)).filter(Boolean))].join(" ");
 const TILES = [...new Set(["https://tiles.openfreemap.org", origin(process.env.NEXT_PUBLIC_MAP_STYLE_URL), origin(process.env.NEXT_PUBLIC_MAP_STYLE_DARK_URL)].filter(Boolean))].join(" ");
 const prod = process.env.NODE_ENV === "production";
 
@@ -20,7 +23,7 @@ const CSP = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${prod ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
-  `connect-src 'self' ${new URL(API).origin} ${TILES}${prod ? "" : " ws:"}`,
+  `connect-src 'self' ${APIS} ${TILES}${prod ? "" : " ws:"}`,
   `img-src 'self' data: blob: ${TILES}`,
   "font-src 'self' data:",
   "worker-src 'self' blob:",

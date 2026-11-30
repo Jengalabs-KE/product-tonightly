@@ -18,13 +18,13 @@ pnpm db:start                                  # the shared local Supabase stack
 pnpm --filter @tonightly/web e2e:db            # builds tonightly_web_test, a copy with made-up Nairobi (never the shared db)
 # API on its own port against that database (the API's default is 5185):
 cd apps/api && TONIGHTLY_ENV=local API_PORT=5187 DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54422/tonightly_web_test pnpm dev
-NEXT_PUBLIC_TONIGHTLY_API_URL=http://127.0.0.1:5187 pnpm --filter @tonightly/web dev     # http://127.0.0.1:5180
+NEXT_PUBLIC_API_URL=http://127.0.0.1:5187 API_URL=http://127.0.0.1:5187 pnpm --filter @tonightly/web dev     # http://127.0.0.1:5180
 ```
 
 Sign in with a fake number (`+254 000 xxx xxx`); the API's mock SMS prints the code in its log.
 
-Settings: `NEXT_PUBLIC_TONIGHTLY_API_URL` (the API as browsers reach it), `TONIGHTLY_API_URL` (as this server
-reaches it, optional), `NEXT_PUBLIC_SITE_URL` (canonical links and share cards; **set it in every deployed
+Settings: `NEXT_PUBLIC_API_URL` or `NEXT_PUBLIC_TONIGHTLY_API_URL` (the API as browsers reach it; the guest
+pages read the first, consumer pages either), `API_URL` or `TONIGHTLY_API_URL` (as this server reaches it, optional), `NEXT_PUBLIC_SITE_URL` (canonical links and share cards; **set it in every deployed
 build**), `NEXT_PUBLIC_MAP_STYLE_URL` and `NEXT_PUBLIC_MAP_STYLE_DARK_URL` (map styles, OpenFreeMap by default).
 
 ## How the consumer web works

@@ -22,7 +22,7 @@ so not "ready" in the plan/06 sense. Remaining minors are listed below.
     Deciding, It's on, re-plan, the plan card, chat, leave, call off); Square up calculator (the
     payments package's maths, on the server; no money moves); Me (name, handle, 18+, theme, devices,
     sign out); privacy settings (audiences, consents, rights); a public "Privacy at a glance" page.
-- **Tests**: 24 unit tests; 26 Playwright tests (`pnpm --filter @tonightly/web e2e`): F-2, F-3 and
+- **Tests**: 24 unit tests (74 in apps/web with B01's and B19's); 26 Playwright tests (`pnpm --filter @tonightly/web e2e`): F-2, F-3 and
   F-4 on desktop, F-2 and F-3 on a low-end Android profile (Galaxy S5 size, 4x slower CPU, 1.6 Mbit/s),
   no sideways scroll on a 360px phone on any public page, and page weight on a production build.
   F-4 plays three made-up people through a whole plan to It's on and Square up.
@@ -65,8 +65,10 @@ security headers and CSP), `app/layout.tsx` (kit styles, fonts, theme script, de
     40px tap target. The kit's tokens.css has no `--shadow-*` (the web loads `@tonightly/tokens` first).
     Swipe up means Maybe in the kit; docs/product/04 says Love.
 12. **B09 (contracts):** a client path that doesn't bundle zod schemas (~41 KB of web JS).
-13. **B19:** the plan share link the web shows is `/p/<linkCode>` (`planLinkPath` in
-    `src/consumer/plan/words.ts`); merge B18 and B19 together so the link works.
+13. **Done in this branch:** `origin/main` (with B19 and B25) is merged in; the plan link `/p/<code>`
+    opens B19's guest page, checked in the browser. B19's request 5 (no framing of `/p/` and
+    `/party/`) is met by the shared CSP `frame-ancestors 'none'` and `X-Frame-Options: DENY`. One API
+    setting serves both groups: `NEXT_PUBLIC_API_URL` (B19's name) or `NEXT_PUBLIC_TONIGHTLY_API_URL`.
 14. **B08/B26 (data):** places closed for good are `listing_status = hidden`, so their pages 404; F-3
     says a closed venue keeps its page. Decide which; the web shows a "Closed for good" notice if served.
 15. **B09 route:** a paged list of every live place id and name for the sitemap; today it is built
@@ -142,6 +144,77 @@ security headers and CSP), `app/layout.tsx` (kit styles, fonts, theme script, de
   no "answered" count once the time is agreed, named search landmarks, no Sign in button on the sign-in
   page, shorter phone placeholder, map credit starts closed, nights run to 5am in every label, more
   precise specs (event freshness and tickets, kind and area, closed places, the deadline control).
+## 30 Nov 2026: B19 guest vote page and party RSVP (done, on `oracle/tonightly-guest`)
+
+### Done
+
+- `apps/web/app/(guest)/`: W1 to W4 on `/p/<code>` (invite, phone and one-time code, approval wait,
+  light plan home with time answer, Huddle vote as list or swipe, private needs, pitches, It's on with
+  the plan card, one "get the app" prompt after the lock) and the party invite on `/party/<code>`
+  (details, RSVP with questions and plus-ones, 18+ confirmation, address only after acceptance).
+  WhatsApp link card image for both. Hand-over, design and how to run it:
+  `apps/web/app/(guest)/README.md`. Screenshots for the taste review: `apps/web/app/(guest)/_e2e/shots/`.
+- Done criteria, measured in a real browser against the real API on an own database
+  (`tonightly_b19`, API on 5188, web on 5189; the shared database was not touched): first load
+  272 KB on the wire (budget 300 KB); link to "all voted" in about 14 s on a throttled 3G profile
+  (budget 60 s); closed and switched-off links show one "expired" page while members still get in;
+  "approval needed" shows the wait and lets the guest in when approved; the link card is a 1200 × 630
+  PNG of about 84 KB with only public fields. Not checked on a real phone in WhatsApp: that needs
+  the production domain (founder).
+- Every screen checked with Playwright at phone and desktop width, light and dark, against the
+  prototype; off-brand items fixed (dark-mode wordmark, one gradient per screen, kit components only,
+  token colours).
+- 55 unit tests; lint and types clean for `apps/web`.
+- Reviews (repo rule 7): round 1, 7 majors; round 2, 5 majors; round 3 (the cap for a large
+  workstream), 3 majors; a verification pass on round 3's fixes, 2 majors. All fixed; no blocker in
+  any round. Minors left: hard-coded `disc` colour on the moon mark (the kit's own documented value),
+  KSh-only budget chips, 30 s preview cache staleness for member counts.
+- Servers stopped; ports 5188 and 5189 free. The database `tonightly_b19` is kept for the merge
+  check; drop it after the merge.
+
+### Running
+
+- Nothing.
+
+### Requests to other workstreams (one line each)
+
+1. **B31 (parties API), new routes in `packages/contracts` and `apps/api/src/modules/parties`:**
+   `partyPreview` GET `/parties/link/:linkCode` (public, no address), `getMyParty` GET
+   `/parties/:planId` (user; the address only with an accepted RSVP), `rsvpParty` PUT
+   `/parties/:planId/rsvp` (user; joins by link code if new; answer, answers, plus-ones; 18+ parties
+   need `declared18Plus`). Shapes: `apps/web/app/(guest)/_lib/party.ts`. Until then the party page runs
+   only on a local mock.
+2. **B09:** a `listAreas` route (a city's areas with IDs and names), so a guest can set a start area
+   in private needs; and the area name on `PlanPreview` and pitch targets, so cards can say "Westlands".
+3. **Integrator:** the three one-line changes outside the owner folder listed in the guest README
+   (`apps/web/package.json`, `next.config.ts`, `vitest.config.ts`) and the lock file.
+4. **B09, preview allowance:** every share-link preview leaves the web server signed out, so the API
+   counts all of them against the web server's one IP (60 a minute). The page keeps each answer for
+   30 s, which helps, but production needs a server-to-server allowance: a secret header from the web
+   server, and the visitor's IP forwarded under it. Also `deadline` on `PlanPreview`, so W1 can show
+   "Votes close 6pm" as the prototype does.
+5. **Integrator or B18, one block in `apps/web/next.config.ts`:** send `Content-Security-Policy:
+   frame-ancestors 'none'` (or `X-Frame-Options: DENY`) on `/p/*` and `/party/*`, so the vote and
+   "I can't make it" buttons cannot be framed by another site. A route group cannot set headers itself.
+6. **Session owner (B09):** a refresh whose answer is lost on the network signs the guest out at the
+   next refresh, because the API never re-sends a session inside its 10 s grace. Worth a look.
+7. **B37 or B05:** a public "Terms of use" page beside `/privacy` on the landing site, so the guest
+   sign-in can link it (it links the privacy notice now).
+8. **B33:** the guest Playwright stubs in `tests/e2e/web/specs/guest/` can call
+   `apps/web/app/(guest)/_e2e/flow.mjs` and `party.mjs`, or take their steps.
+
+### What is left (status: done, with these open)
+
+1. Party routes from B31; until then the party page runs only on the local mock (request 1).
+2. Production: the preview allowance (request 4) and framing headers (request 5) before launch.
+3. Founder: the domain for link cards, store links for "Get the app", and a look at the screenshots.
+4. Merge: the integrator applies the three one-line changes and regenerates the lock file.
+
+### Founder said
+
+- 30 Nov: carry out B19 fully in its own folder; use `packages/ui-web` and `packages/contracts`; ask
+  for new API routes in STATUS.md rather than editing the API; check every screen at phone and desktop
+  width, light and dark, against the prototype; review with Opus until clean.
 
 ## 30 Nov 2026: B09 API, worker and sign-in (on `oracle/tonightly-api`)
 
@@ -330,6 +403,189 @@ clean full runs) but were not re-reviewed. A fourth round would be the founder's
   API on 5185 only; contract tests, a whole-Plan integration test, mock SMS sign-in with limits, and
   tests that no endpoint leaks private needs or votes; Opus reviews until clean; commit and push after
   every step; never push `main`; stop only my own PIDs. Nothing else from Nilay in this run.
+
+## 30 Nov 2026: B32 warehouse and analytics (done, ready to merge, on `oracle/tonightly-warehouse`)
+
+The warehouse keeps our own history and builds the Monday numbers. Every night it copies what changed in the
+database into Parquet files (people as pseudonymous IDs only), builds the facts, dimensions and marts in plan/02
+section 13, checks them, sends six marts back to the database for the admin dashboards, and writes the scorecard
+page from docs/product/13. Apps record events with one typed `track()`.
+
+### What was built
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Typed `track()` | `packages/analytics/` | 77 events: every one in the docs/product/18 tracking plan, plus `app_opened` and `onboarding_completed` (added for the retention and onboarding metrics), each with the only properties it may carry; batching, offline retry, a queue cap; the wire contract for `POST /v1/events`. 39 tests. |
+| Event intake | migration `20261130120000_b32_warehouse.sql` | `private.track_events(account, events, 'client' or 'server')`: refuses anything off the plan, any screen off a fixed list, server-only events from a phone; swaps the account for its pseudonymous ID; area only, never a point. A trigger applies the same rules to direct inserts. |
+| Export window | same migration | `wh_export`: 54 pseudonymous views (security barriers) read only by the role `tonightly_warehouse`, which can read nothing else. No names, contacts, free text, links, points or sensitive fields; field values as keyed fingerprints. |
+| Deletion | same migration and the worker | Any account deletion (`delete_account`, Auth admin API, Studio) writes the warehouse tombstone and clears raw events at once; the worker removes the person from every lake file before the database marks it done. Purges by source and undo deletes (unsave, unfollow, leave a Plan, personalisation off) reach the lake too. |
+| Marts | same migration | `mart_quality_by_area`, `mart_cost_daily`, `mart_source_reliability`, `mart_venue_reply_time`, `mart_place_momentum`, `mart_funnel_weekly` (43 scorecard metrics) and `warehouse_runs`: staff-only (ops and founder; curators read quality, reliability, momentum). |
+| Weekly source reliability | same migration | Sets `sources.reliability` from the warehouse's proposal: at least 20 finished decisions, at most 0.15 per move, 0.05–0.98, once in 6 days per source under a lock, logged. |
+| Warehouse worker | `services/warehouse/` | Python 3.12 and DuckDB in Docker. Nightly: audit-head copy and check (B08's open item), export, deletions, retention (events 24 months then daily totals), monthly compaction, build (14 dimensions, 20 facts and aggregates, 6 marts plus the scorecard mart), checks, privacy scan, publish, scorecard page. |
+| Test world | `services/warehouse/fixtures/` | Loads the `@tonightly/fixtures` world onto B08's real tables and adds six weeks of activity with planted personal-looking text, in the private database `tonightly_b32` only. |
+
+### Verified
+
+- **Rebuild from zero on fixture data:** `bin/rebuild-fixtures.sh` then `bin/run.sh nightly` passes: 130 checks
+  (row counts by key and version against the database, fact counts, grains, references, undo checks), privacy
+  scan clean, marts published. `build --from-zero` gives the same rows (test).
+- **No name, number or exact coordinate in any Parquet file:** the scan walks every value in every file; a test
+  plants each kind of leak and proves the scan catches it; an integration test proves none of the planted names,
+  phone numbers, Ask text, chat or booking notes reach any file.
+- **Marts feed the admin dashboards:** the six marts are in Postgres after a run, readable by staff roles only
+  (pgTAP).
+- **Drills:** account deletion (the pseudonymous ID is in no file except the deletion ledger), vendor purge (no
+  row from the source left, every place still has a current version), a long transaction open during the export,
+  a write and an unsave during the run, personalisation turned off, reliability once a week.
+- **Tests:** `bash services/warehouse/bin/test.sh` (about 75 s): 52 Python tests, and all database tests in
+  `tonightly_b32`: B08's 14 files still pass (the coverage test now also covers the 7 new tables, 1,066
+  checks) plus 96 new checks. `packages/analytics`: 39 tests, types and lint clean. Ruff clean.
+- **Scorecard page:** served on 127.0.0.1:5188 and checked in a browser at desktop width (light) and phone
+  width (dark); no sideways scroll. Preview stopped.
+
+### Reviews
+
+Three Opus rounds, two reviewers each (database and privacy; worker logic). The cap for this size is 3.
+
+| Round | Blockers | Majors | Result |
+| --- | --- | --- | --- |
+| 1 | 0 | 15 | All fixed: free-text screen and occasion, guessable venue-phone fingerprints, reliability rule not enforced in the database, undo deletes never reaching the lake, check failing under live traffic, long transactions missed, retention dropping rows the database holds, daily totals double-counted, privacy-scan blind spots and false alarms, model files outliving a deletion, reliability counting undecided items, audit check cost growing nightly, six metric definitions, momentum baseline. |
+| 2 | 0 | 3 | All fixed: views not security barriers (a planted function could read hidden rows), cut-off check under concurrent writes, compaction rewriting whole tables. |
+| 3 | 0 | 2 (worker only; database clean) | Both fixed with tests that fail without the fix: cut-off off by one when a long transaction sets it; a withdrawn taste profile kept inside its gone marker. No fourth round (cap reached); a short verification round is cheap if the integrator wants one. |
+
+### Open items (not blocking)
+
+- **For B09 (API):** add `POST /v1/events` → `select private.track_events(<session user or null>, <body.events>, 'client')`,
+  rate-limited by account and IP; re-export `packages/analytics/src/contract.ts` from `packages/contracts`; record
+  server events (Plan locked, booking confirmed, Take posted…) with `'server'`. Schedule `bin/run.sh nightly` on the
+  worker host, 00:00–06:00, after the retention sweep.
+- **For B34 (environments):** the warehouse login (`create role warehouse_job login … in role tonightly_warehouse`,
+  founder's yes), the lake on object storage, `WAREHOUSE_DATABASE_URL` and `WAREHOUSE_LAKE`; set
+  `idle_in_transaction_session_timeout` for app and dashboard roles; consider revoking TEMP from PUBLIC (B39);
+  the run lock uses `flock`, which may not hold on a network mount; the turbo test task for `@tonightly/warehouse`
+  should not be cached.
+- **For B35 (monitoring):** alert on a failed `warehouse_runs` row, a broken audit chain, and an old
+  `oldest_open_transaction` in the run report.
+- **For the integrator:** `pnpm-lock.yaml` gains two importer entries (the two new packages); the migration
+  timestamp may need moving after B09's; `services/warehouse/bin/test-db.sh` builds a private database by copying
+  the auth schema, Vault and default grants from the shared one (read-only), which other workstreams could reuse.
+  `tonightly_b32` stays in the shared stack until merge; drop it then with `bin/test-db.sh drop`.
+- **Small known gaps:** the privacy scan does not check map keys or international phone numbers stored as whole
+  numbers; a long build number in `app_version` would be flagged (fails closed); a user's `_changed_at` could move
+  back after the 7-year consent sweep (from about 2033); a re-created row inside a few milliseconds of a gone
+  marker is caught by a check but needs a manual re-export. Scorecard metrics not computable yet: coverage against
+  the curator's true list, crash-free sessions and app size (B35), live finds verified (B28), no-shows and false
+  confirmations (B20), menus with allergens (B21).
+- **Assumptions [A]:** Eid dates for 2026–2028 and Kenyan school terms in `calendar_ke.py` until gazetted; weeks
+  start Monday, Nairobi time.
+
+### Questions for Nilay
+
+1. **Take authors in the warehouse.** Public Takes carry the author's pseudonymous ID, so someone with warehouse
+   access who also opens a Take in the app could link that ID to a public profile and read that person's
+   pseudonymous history. Keep it (author-level review metrics), or give authorship its own separate pseudonym?
+2. **Personalisation turned off.** The warehouse now removes that person's whole taste history, including the
+   12-month daily snapshots. Is that what you want, or should snapshots from before the withdrawal stay?
+3. **Raw events and consent.** Events are recorded on legitimate interest (docs/legal/08, P27) whether or not
+   personalisation is on. Confirm with the advocate.
+
+### Founder said
+
+- Nothing new from Nilay in this session.
+
+## 30 Nov 2026: B25 search, feeds and ranking v1
+
+Branch `oracle/tonightly-ranking`, server session. **Done, reviewed in 3 rounds, ready for the
+integrator's review.** Not merged. Details in `packages/ranking/README.md`.
+
+### What was built
+
+- **Search** for places and events, in Postgres: full text (English stems and whole words,
+  accent-blind), typo-tolerant names, tags, venue types, opening hours, prices, areas, every chip
+  in docs/product/03 B1 to B4, and meaning search through an embeddings provider interface. A light
+  parser reads "rooftop in Westlands under 2k", "open now", "tonight".
+- **All 12 MVP feeds** from docs/product/05 with their formulas, mix rules and cold start. Weights
+  are in `app_config` and change without a release.
+- **Hard limits always apply** (allergies, diet and faith, age, "not tonight", budget cap, group
+  size), from the person's profile or every member of a Plan who is in. A request can add limits,
+  never remove them.
+- **Taste from onboarding** (persona and taste tiles), the **embeddings job** (free local embedder
+  now; the real model after the bake-off), the **Trending job**.
+- Four migrations, all named `b25`: `supabase/migrations/20261201120000` to `...120300`. Schema
+  `ranking` is for the service key only. One index each was added on `places` and `events`.
+
+### Done criteria
+
+| Criterion | Result |
+| --- | --- |
+| p95 under 300 ms on 10,000 places and 5,000 events, on the server | One call at a time: 214 and 217 ms. Four at once: 280 ms (server load 6) and 414 ms (load 9.9 from other sessions). **To re-check on staging.** |
+| Hard limits always filter | Every fixture person and Plan, search and all 12 feeds, checked by an oracle that reads the raw tables. No breaks. |
+| Relevance on 50 Nairobi queries | 50 of 50, plus 10 trap queries (60 of 60), with and without the embedder. |
+| Cold start as specified | Tested: new person, follows nobody, new place, personalisation off. |
+
+Tests: 45 unit, 37 database, 61 SQL checks. B08's 1,575 checks still pass with these migrations.
+
+### Reviews (Opus, two reviewers: safety and spec)
+
+| Round | Blockers | Majors | Result |
+| --- | ---: | ---: | --- |
+| 1 | 5 | about 25 | All fixed, each with a test |
+| 2 | 0 | 1 | Fixed |
+| 3 | 0 | 1 | Fixed |
+
+Round 1, in short. A minor could make themselves older by sending a future date. Events at 18+
+venues reached minors. Friends applied no hard limits. "Not tonight" was ignored for events.
+Members who had said they were out could use a Plan. This weekend dropped Saturday and Sunday
+daytime. Browsing by area chip only looked near you. Paging repeated cards. Prices were misread
+("up to 100 guests" became KES 100). A purge took twice as long. Pausing a source left stale text
+searchable until the worker ran.
+
+Round 2: one bad team collection could break For You for the whole city. Round 3: a purge could
+deadlock with the worker. All fixed.
+
+Minors left open, for later workstreams:
+- Page views are not trust-filtered for Trending.
+- Allergen facts follow the latest venue-confirmed menu even when a newer, unconfirmed menu exists.
+- `is_bulk` can go stale after a venue claim adds data without changing a place column.
+- Two embedding jobs can run at once (no lock), and taste vectors are made only once.
+- `tonightEnd` in TypeScript assumes UTC+3.
+- Some secondary scores are fixed numbers, not settings: the This weekend deal score and the
+  collections listing.
+- The benchmark's "far-away area chip" job sends no area.
+
+### Running
+
+Nothing. My databases in the shared stack are `tonightly_b25` and `tonightly_b25_scale` (made by
+`packages/ranking/scripts/db-create.sh`). Drop them when B25 is merged. The shared `postgres`
+database was only read: the load test copied open-data places from it, read-only. Nothing was reset.
+No preview server was started.
+
+### Next
+
+1. Integrator: review and merge. The lockfile changed: `@tonightly/ranking` with `pg`, `tsx` and
+   `fast-check`.
+2. B09: copy the shapes in `packages/ranking/src/types.ts` into `packages/contracts`. Add the routes
+   `GET /search`, `GET /feeds/:feed` and `POST /me/taste/onboarding`. Schedule the worker jobs:
+   `ranking.refresh_dirty()` every minute, `ranking.refresh_momentum()` hourly, the embeddings job.
+   Connect as `service_role`.
+3. Re-run `bench/bench.ts` on staging once B34 sets it up.
+4. B08/B11: add the area aliases the parser misses: Upper Hill, "Westy", Eastleigh.
+
+### Questions for Nilay
+
+1. **Signed-out visitors and 18+ places:** shown with an "18+" flag (now), or hidden until sign-in?
+2. **All-ages events at 18+ venues:** the venue's limit wins now, so an all-ages matinee at a bar is
+   hidden from under-18s. Keep that, the safe choice?
+3. **Right Now with unknown hours:** shown after the places we know are open, flagged (now), or left
+   out? Open data has no hours yet, so leaving them out would empty Right Now until discovery fills
+   hours in.
+4. **The embedding model:** pick one at the bake-off. The free local embedder works but finds shared
+   words, not meaning. A paid provider is roughly one call per thin search plus a nightly job (cost to
+   be priced at the bake-off; nothing bought).
+
+### Founder said
+
+Nothing new from Nilay in this session.
 
 ## 30 Nov 2026: Fable review of B08 (schema v1, row-level security, audit)
 

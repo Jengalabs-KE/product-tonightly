@@ -1,3 +1,5 @@
+> **Orchestrator note, 30 Nov 2026, after this status was written:** the founder kept Maybe: the open vote is **In / Maybe / Pass** (decision 17 in force; #38 amended). Ignore any instruction to drop Maybe. Simple mode stays one tap "I'm in".
+
 # Prototype v2: status (30 Nov 2026, stopped because the Mac closed)
 
 ## Where it stopped

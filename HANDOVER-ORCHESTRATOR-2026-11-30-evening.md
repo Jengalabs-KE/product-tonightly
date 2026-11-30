@@ -11,7 +11,7 @@ The Mac is closing. Orchestrator 2 stops. Read this, then `TRACKER.md` (log at t
 
 ## Founder decisions made today (all in DECISIONS.md)
 
-- #33 open-source models for every AI tier; #34 Cobalt blue brand (Brand v2, `brand/v2/`); #35 free data first, one engine, research before build; #36 all B48 WhatsApp audit answers (Simple mode default; free Tilly in 1:1 chats; paid Plan groups test-first); #37 no venue payments; #38 group loop GD-0 to GD-18 answered (open vote In / Pass, changes #17).
+- #33 open-source models for every AI tier; #34 Cobalt blue brand (Brand v2, `brand/v2/`); #35 free data first, one engine, research before build; #36 all B48 WhatsApp audit answers (Simple mode default; free Tilly in 1:1 chats; paid Plan groups test-first); #37 no venue payments; #38 group loop GD-0 to GD-18 answered. **The open vote stays In / Maybe / Pass** (Nilay reversed GD-16's drop of Maybe; #17 in force; dropping Maybe is a provision for later).
 
 ## Merge queue (needs the Mac; main moves only there)
 
@@ -19,7 +19,7 @@ The Mac is closing. Orchestrator 2 stops. Read this, then `TRACKER.md` (log at t
 
 ## Work in flight when the Mac closed
 
-- **Prototype v2 (D9)**: Mac agent told to push `design/prototype-v2/` with `design/prototype-v2/STATUS.md` (where it stopped, next steps). A cloud session continues it on `cloud/tonightly-prototype-v2`. Must include: Cobalt tokens from `brand/v2/tokens.json`; Simple mode (organiser 4 steps, friend 1 tap, tap counts in the README); open vote In / Pass (#38); booking sheet "send from my WhatsApp" option (GD-18); tabs comparison board (tabs question open: #32 vs Brand v2's Today, Explore, Plans, Crews, You). Show Nilay before any code changes, then the Reaper loop (`agency-plan/design/review/UI-REAPER.md`).
+- **Prototype v2 (D9)**: Mac agent told to push `design/prototype-v2/` with `design/prototype-v2/STATUS.md` (where it stopped, next steps). A cloud session continues it on `cloud/tonightly-prototype-v2`. Must include: Cobalt tokens from `brand/v2/tokens.json`; Simple mode (organiser 4 steps, friend 1 tap, tap counts in the README); open vote In / Maybe / Pass (#17; Maybe kept, see #38); booking sheet "send from my WhatsApp" option (GD-18); tabs comparison board (tabs question open: #32 vs Brand v2's Today, Explore, Plans, Crews, You). Show Nilay before any code changes, then the Reaper loop (`agency-plan/design/review/UI-REAPER.md`).
 - **MVP and phases plan (`plan/13-mvp-and-phases.md`)**: Fable agent told to push its draft with a status line at the top. Finish it if unfinished (Fable).
 
 ## Waiting for the founder (bring as one review pack)

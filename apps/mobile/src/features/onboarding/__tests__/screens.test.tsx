@@ -241,6 +241,29 @@ describe("after the round-2 review", () => {
     expect(h.api.callsTo("/me/consents")[0]!.body).toMatchObject({ type: "sensitive_profile", granted: false });
   });
 
+  it("a Skip tapped before the saved profile has loaded still never records a no over it", async () => {
+    const h = await harness();
+    await h.deps.api.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: "c-sen-1", surface: "web.onboarding" } });
+    await h.deps.api.call("putMySensitive", { body: { allergies: ["peanut"] } });
+    h.api.calls.length = 0;
+    render(h.wrap(<DietScreen />));
+    fireEvent.click(byTestId("sen-skip"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/night"));
+    expect(h.api.writes()).toHaveLength(0);
+    expect(h.api.savedSensitive()).toMatchObject({ allergies: ["peanut"] });
+  });
+
+  it("if the check at Skip fails, nothing is recorded and the step stays", async () => {
+    const h = await harness();
+    render(h.wrap(<DietScreen />));
+    await waitFor(() => expect(h.api.calls.some((c) => c.path === "/me/sensitive")).toBe(true));
+    h.api.failNext(503, "unavailable", "Down.");
+    fireEvent.click(byTestId("sen-skip"));
+    expect(await screen.findByText("That didn't work on our side. Try again in a moment.")).toBeTruthy();
+    expect(h.api.writes()).toHaveLength(0);
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
   it("ticking and saving with nothing picked asks for a pick instead of recording a consent", async () => {
     const h = await harness();
     render(h.wrap(<DietScreen />));

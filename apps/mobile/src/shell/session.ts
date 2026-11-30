@@ -46,6 +46,8 @@ export class SessionStore {
   private refreshing: Promise<boolean> | null = null;
   /** Bumped by every sign-in and sign-out, so a refresh that started before one is thrown away. */
   private generation = 0;
+  /** Refresh tokens this store has already swapped: never offered again (reuse ends the session). */
+  private spent = new Set<string>();
   private readonly auth: Client;
   private readonly now: () => number;
   private readonly margin: number;
@@ -155,9 +157,10 @@ export class SessionStore {
     // Another tab (web) may have rotated the token since: start from the newest stored copy.
     const latest = parseStored(await this.opts.kv.get(KEY).catch(() => null));
     if (gen !== this.generation || !this.stored) return false;
-    if (latest && latest.user.id === this.stored.user.id && latest.refreshToken !== this.stored.refreshToken) this.stored = latest;
+    if (latest && latest.user.id === this.stored.user.id && latest.refreshToken !== this.stored.refreshToken && !this.spent.has(latest.refreshToken)) this.stored = latest;
     const stored = this.stored;
     try {
+      this.spent.add(stored.refreshToken);
       const s = await this.auth.call("refresh", { body: { refreshToken: stored.refreshToken } });
       // Signed out (or in as someone else) while this was on its way: drop the answer.
       if (gen !== this.generation) return false;
@@ -171,7 +174,7 @@ export class SessionStore {
       if (e instanceof ApiCallError && e.status === 409 && !retried) {
         const newer = parseStored(await this.opts.kv.get(KEY).catch(() => null));
         if (gen !== this.generation) return false;
-        if (newer && newer.user.id === stored.user.id && newer.refreshToken !== stored.refreshToken) {
+        if (newer && newer.user.id === stored.user.id && newer.refreshToken !== stored.refreshToken && !this.spent.has(newer.refreshToken)) {
           this.stored = newer;
           return this.doRefresh(true);
         }

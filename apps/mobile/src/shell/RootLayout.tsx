@@ -21,10 +21,11 @@ import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from "reac
 import { screenFor } from "./analytics";
 import { MISSING_RELEASE_SETTINGS, PLATFORM } from "./config";
 
-// A phone release build without its addresses would call localhost: say so loudly in the device log.
-// (The web preview serves the API from its own address, so it needs neither.)
-if (typeof __DEV__ !== "undefined" && !__DEV__ && PLATFORM !== "web" && MISSING_RELEASE_SETTINGS.length > 0) {
-  console.error(`Release build is missing ${MISSING_RELEASE_SETTINGS.join(", ")}; it will call localhost.`);
+// A release build without its addresses would call localhost: say so loudly in the device log.
+// The web build serves the API from its own address, so only the privacy notice address counts there.
+const missing = MISSING_RELEASE_SETTINGS.filter((k) => PLATFORM !== "web" || k !== "EXPO_PUBLIC_API_URL");
+if (typeof __DEV__ !== "undefined" && !__DEV__ && missing.length > 0) {
+  console.error(`Release build is missing ${missing.join(", ")}; it will use localhost.`);
 }
 import { hasRoute } from "./api";
 import { ErrorBoundary } from "./ErrorBoundary";

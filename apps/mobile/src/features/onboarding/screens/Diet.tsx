@@ -1,6 +1,6 @@
 import { Button, Chip, ChipRow, Notice, Text, useTheme } from "@tonightly/ui-native";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { View } from "react-native";
 import { useShell } from "@/src/shell/Shell";
 import { C_SEN } from "@/src/shell/consents";
@@ -27,15 +27,22 @@ export function DietScreen() {
    */
   const [alreadySaved, setAlreadySaved] = useState(false);
   const [action, setAction] = useState<"save" | "skip" | null>(null);
+  // Chips tapped while the saved profile loads win over it.
+  const tappedSinceFocus = useRef(false);
+  const pick = (patch: Parameters<typeof update>[0]) => {
+    tappedSinceFocus.current = true;
+    update(patch);
+  };
   useFocusEffect(
     useCallback(() => {
       let live = true;
+      tappedSinceFocus.current = false;
       void api
         .call("getMySensitive")
         .then(({ sensitive }) => {
           if (!live || !sensitive) return;
           setAlreadySaved(true);
-          update({ diet: [...sensitive.diet, ...sensitive.faithRules], allergies: [...sensitive.allergies] });
+          if (!tappedSinceFocus.current) update({ diet: [...sensitive.diet, ...sensitive.faithRules], allergies: [...sensitive.allergies] });
         })
         .catch(() => undefined);
       return () => {
@@ -66,7 +73,16 @@ export function DietScreen() {
   // Skip keeps nothing new: the picks are dropped from this phone too. A profile saved earlier stays.
   const skip = () => {
     setAction("skip");
-    return go((d) => (alreadySaved ? Promise.resolve() : saveDiet(d, { ...draft, sensitiveConsent: false })), { skipped: !alreadySaved })
+    // Asked again at the moment of Skip, so a tap before the profile loaded (or a failed load) can
+    // never record a "no" over a saved profile. If the check fails, nothing is recorded.
+    return go(async (d) => {
+      const { sensitive } = await d.api.call("getMySensitive");
+      if (sensitive) {
+        setAlreadySaved(true);
+        return;
+      }
+      await saveDiet(d, { ...draft, sensitiveConsent: false });
+    }, { skipped: !alreadySaved })
       .then((ok) => {
         if (ok) update({ diet: [], allergies: [], sensitiveConsent: null });
       })
@@ -103,7 +119,7 @@ export function DietScreen() {
       <ChipRow label="Diet and faith">
         {DIETS.map((d) => (
           <Chip key={d.key} selected={draft.diet.includes(d.key)} icon={draft.diet.includes(d.key) ? "check" : undefined}
-            onPress={() => update((cur) => ({ diet: toggle(cur.diet, d.key) }))}>
+            onPress={() => pick((cur) => ({ diet: toggle(cur.diet, d.key) }))}>
             {d.label}
           </Chip>
         ))}
@@ -112,7 +128,7 @@ export function DietScreen() {
       <View role="group" aria-label="Allergies" style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
         {ALLERGENS.map((a) => (
           <AllergenTile key={a.key} label={a.label} selected={draft.allergies.includes(a.key)}
-            onPress={() => update((cur) => ({ allergies: toggle(cur.allergies, a.key) }))} />
+            onPress={() => pick((cur) => ({ allergies: toggle(cur.allergies, a.key) }))} />
         ))}
       </View>
       <View style={{ marginTop: 16, padding: 14, borderRadius: 16, backgroundColor: c["surface-2"], gap: 6 }} testID="sen-words">

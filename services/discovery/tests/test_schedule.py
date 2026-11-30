@@ -210,3 +210,12 @@ def test_source_breaker_sends_everything_from_the_source_to_a_person(sched):
     assert "source_breaker:luma:nairobi" in out["alerts"]
     luma = next(x for x in out["sources"] if x.get("source") == "luma:nairobi")
     assert luma["published"] == 0
+
+
+@pg
+def test_a_night_run_by_hand_for_another_date_reports_its_sources_as_done(sched):
+    s, clock, _ = sched
+    clock.t = datetime(2026, 12, 3, 15, 0, tzinfo=NAIROBI)
+    s.tick(force_night=date(2026, 12, 4))
+    rep = s.finish_night(date(2026, 12, 4))
+    assert rep["not_finished"] == [] and rep["found"] > 0

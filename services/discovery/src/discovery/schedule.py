@@ -589,7 +589,12 @@ class Scheduler:
                              ("rejected", "rejected")):
             if theirs in distinct:
                 totals[ours] = int(distinct[theirs])  # each item once, however many sources saw it
-        due_left = [s.id for s in self.due_sources(night, start)] + self._gave_up(night, start)
+        ran = {r[0] for r in self.db.execute(
+            """select source_key from discovery_runs where city = ? and trigger = 'nightly' and started_at >= ?
+                 and finished_at is not null and (stopped_reason is null or stopped_reason not like 'failed:%')""",
+            (self.city.id, _iso(start))).fetchall()}
+        due_left = [s.id for s in self.due_sources(night, start) if s.id not in ran] + \
+            [k for k in self._gave_up(night, start) if k not in ran]
         open_q = self.db.execute(
             """select count(*) from verification_queue v join discovery_queue q on q.candidate_id = v.candidate_id
                 where v.state <> 'decided'""").fetchone()[0]

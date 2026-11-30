@@ -14,7 +14,7 @@ Specs: `docs/product/06-reviews-and-trust.md`, `plan/02-data-model.md` section 8
 cd apps/api
 npx vitest run --config src/modules/takes/vitest.config.ts        # 56 tests, own database tonightly_b30 (built first, about 20 s)
 TEST_DB_REUSE=1 npx vitest run --config src/modules/takes/vitest.config.ts   # reuse it
-pnpm --filter @tonightly/trust test                               # 54 rule tests, no database
+pnpm --filter @tonightly/trust test                               # 53 rule tests, no database
 supabase test db --db-url postgresql://postgres:postgres@127.0.0.1:54422/tonightly_b30   # pgTAP, incl. b30_takes_test.sql
 ```
 

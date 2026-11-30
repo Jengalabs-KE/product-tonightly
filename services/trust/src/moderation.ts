@@ -85,42 +85,8 @@ export const ACTIONS_FOR: Record<ModerationTarget, readonly ModerationAction[]> 
 /** Actions that tell the author and offer one appeal ("every removal tells the author why"). */
 export const NOTICE_ACTIONS: readonly ModerationAction[] = ["hide", "remove", "warn", "suspend"];
 
-const WHAT: Record<ModerationTarget, string> = {
-  takes: "Take",
-  take_comments: "comment",
-  venue_replies: "reply",
-  users: "account",
-};
-
-const WHY: Record<ModerationCategory, string> = {
-  harm: "it broke our rules on hate, threats, sexual or illegal content, or other people's personal details",
-  fraud: "it looked fake or paid for. Venues may not reward reviews",
-  spam: "it was spam or not about the place or event",
-  dispute: "it did not follow our review rules",
-  safety: "it needed a check by our team",
-  legal: "of a legal notice we received",
-  other: "it did not follow our community rules",
-};
-
-/** The plain-English notice the author gets. Never names the reporter. */
-export function noticeText(target: ModerationTarget, action: ModerationAction, category: ModerationCategory, autoPhone = false): string {
-  const thing = WHAT[target];
-  if (autoPhone) {
-    return `We hid your ${thing} because it seems to include a phone number. A person will check it within a day. Edit it to take the number out and it comes back at once.`;
-  }
-  switch (action) {
-    case "hide":
-      return `We hid your ${thing} while we check it, because ${WHY[category]}. You can appeal once.`;
-    case "remove":
-      return `We removed your ${thing} because ${WHY[category]}. You can appeal once.`;
-    case "warn":
-      return `This is a warning: your ${thing} was reported and ${WHY[category]}. Nothing was removed. You can appeal once.`;
-    case "suspend":
-      return `We suspended your account because ${WHY[category]}. You can appeal once.`;
-    default:
-      return `We looked at a report on your ${thing}.`;
-  }
-}
+// The notice wording lives in one place: the database function private.b30_notice_text (migration
+// b30_01), so a decision made in the admin console reads the same as one made through the API.
 
 export function dueBy(category: ModerationCategory, from: Date): Date {
   return new Date(from.getTime() + DUE_HOURS[category] * 3_600_000);

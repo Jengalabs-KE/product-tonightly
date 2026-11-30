@@ -11,7 +11,6 @@ import {
   isOpenAt,
   isTrustedTaster,
   normaliseCustomTag,
-  noticeText,
   takeWeight,
   trustScore,
   weightConfigFrom,
@@ -175,15 +174,11 @@ describe("location check", () => {
   });
 });
 
-describe("moderation timings and notices", () => {
+describe("moderation timings", () => {
   it("sets the due time by category", () => {
     const t = new Date("2027-01-01T00:00:00Z");
     expect(dueBy("harm", t).toISOString()).toBe("2027-01-02T00:00:00.000Z");
     expect(dueBy("fraud", t).toISOString()).toBe("2027-01-04T00:00:00.000Z");
     expect(dueBy("dispute", t).toISOString()).toBe("2027-01-08T00:00:00.000Z");
-  });
-  it("tells the author why and offers one appeal, never naming the reporter", () => {
-    expect(noticeText("takes", "remove", "fraud")).toMatch(/removed your Take.*fake or paid for.*appeal once/);
-    expect(noticeText("takes", "hide", "harm", true)).toMatch(/phone number/);
   });
 });

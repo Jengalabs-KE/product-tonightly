@@ -42,7 +42,7 @@ alter default privileges for role postgres in schema public grant all on functio
 alter default privileges for role postgres revoke execute on functions from public;
 SQL
     psql_as supabase_admin "$DB" -c "alter database $DB set search_path = \"\$user\", public, extensions"
-    docker exec "$DB_CONTAINER" pg_dump -U supabase_admin -d postgres -s -n auth | psql_as supabase_admin "$DB" >/dev/null
+    docker exec "$DB_CONTAINER" pg_dump -U supabase_admin -d postgres -s -n auth -n realtime | psql_as supabase_admin "$DB" >/dev/null
     for f in "$repo"/supabase/migrations/*.sql; do
       psql_as postgres "$DB" < "$f" >/dev/null || { echo "migration failed: $(basename "$f")" >&2; exit 1; }
     done

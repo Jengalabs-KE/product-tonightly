@@ -7,7 +7,7 @@ const env = loadEnv(process.env.NODE_ENV ?? 'production', process.cwd(), '');
 
 // Static site: every page is plain HTML and CSS. A little JavaScript only sends the forms.
 export default defineConfig({
-  site: env.SITE_URL || 'https://tonightly.example',
+  site: env.SITE_URL || 'https://plansy.netlify.app',
   output: 'static',
   trailingSlash: 'always',
   build: { inlineStylesheets: 'always' },

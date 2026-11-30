@@ -1,8 +1,4 @@
 ---
-import '@fontsource-variable/plus-jakarta-sans/wght.css';
-import '@fontsource-variable/bricolage-grotesque/wght.css';
-import jakartaLatin from '@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2?url';
-import bricolageLatin from '@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2?url';
 import '../styles/tokens.css';
 import '../styles/global.css';
 import Header from '../components/Header.astro';
@@ -11,18 +7,19 @@ import Footer from '../components/Footer.astro';
 interface Props {
   title?: string;
   description?: string;
-  /** Header style: over the night hero, or on a plain page. */
+  /** Header style: over the dark hero band, or on a plain page. */
   header?: 'night' | 'plain';
   noindex?: boolean;
 }
 const {
-  title = 'Tonightly: tonight, sorted',
-  description = "Suggest a spot, vote with your crew, and Tilly books it. What's on tonight in one app, checked today. Coming to Nairobi first.",
+  title = "Plansy: everyone's in",
+  description = "Pitch a spot, vote with your crew, and Tilly books it. Lunch, drinks, gigs or a night out, any day, any hour. Coming to Nairobi first.",
   header = 'night',
   noindex = false,
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
-const og = new URL('/generated/og.png', Astro.site);
+// Share card: always the full Netlify address, so link previews work wherever the page is opened.
+const og = 'https://plansy.netlify.app/generated/og.png';
 ---
 <!doctype html>
 <html lang="en-KE">
@@ -33,26 +30,29 @@ const og = new URL('/generated/og.png', Astro.site);
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     {noindex && <meta name="robots" content="noindex" />}
-    <meta name="theme-color" content="#2A2140" />
+    <meta name="theme-color" content="#17181C" />
     <meta name="color-scheme" content="light dark" />
+    <!-- Applies the saved light/dark choice before the page paints. -->
+    <script is:inline>try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+    <!-- Without JavaScript the light/dark button cannot work, so it is not shown. -->
+    <noscript><style>.theme-toggle{display:none!important}</style></noscript>
     <link rel="icon" href="/generated/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/generated/favicon-32.png" sizes="32x32" type="image/png" />
     <link rel="apple-touch-icon" href="/generated/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="preload" href={jakartaLatin} as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href={bricolageLatin} as="font" type="font/woff2" crossorigin />
 
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Tonightly" />
+    <meta property="og:site_name" content="Plansy" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
     <meta property="og:image" content={og} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Tonightly. Tonight, sorted. Suggest a spot, vote with your crew, and Tilly books it." />
+    <meta property="og:image:alt" content="Plansy. Everyone's in. From maybe to it's on. Pitch a spot, vote with your crew, and Tilly books it." />
     <meta property="og:locale" content="en_KE" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content={og} />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>

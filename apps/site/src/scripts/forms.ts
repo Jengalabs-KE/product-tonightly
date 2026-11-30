@@ -71,7 +71,7 @@ function showSuccess(form: HTMLFormElement, kind: FormKind, result: Extract<Subm
     });
     if (code) {
       const link = `${location.origin}/?ref=${code}#join`;
-      const text = `I'm on the Tonightly waitlist. Join with my code ${code} to help me move up: ${link}`;
+      const text = `I'm on the Plansy waitlist. Join with my code ${code} to help me move up: ${link}`;
       success.querySelectorAll<HTMLElement>('[data-code]').forEach((el) => (el.textContent = code));
       const wa = success.querySelector<HTMLAnchorElement>('[data-share-whatsapp]');
       if (wa) wa.href = `https://wa.me/?text=${encodeURIComponent(text)}`;

@@ -9,11 +9,11 @@ import Select from '../../components/forms/Select.astro';
 import Check from '../../components/forms/Check.astro';
 import { AREAS, VENUE_ROLES } from '../../lib/forms/schema.ts';
 ---
-<Base title="Claim your venue on Tonightly" description="Claim your venue's page on Tonightly for free. Keep your hours, menu and allergy info right, and get group booking requests on WhatsApp.">
+<Base title="Claim your venue on Plansy" description="Claim your venue's page on Plansy for free. Keep your hours, menu and allergy info right, and get group booking requests on WhatsApp.">
   <PageIntro
     overline="For venues"
     title="Claim your venue. It's free."
-    lead="Groups use Tonightly to pick where to go tonight. Claim your page to keep it right, and get their booking requests on WhatsApp."
+    lead="Groups use Plansy to pick where to go. Claim your page to keep it right, and get their booking requests on WhatsApp."
   />
   <TwoCol>
     <Fragment slot="info">
@@ -23,7 +23,7 @@ import { AREAS, VENUE_ROLES } from '../../lib/forms/schema.ts';
           <li><Icon name="check-circle" /><span>Fix your hours, menu, photos, prices and allergy info. Changes go live at once.</span></li>
           <li><Icon name="check-circle" /><span>Booking requests from groups on WhatsApp. Reply yes, no or another time. No new app.</span></li>
           <li><Icon name="check-circle" /><span>A Claimed badge, so guests know the details come from you.</span></li>
-          <li><Icon name="check-circle" /><span>See the bookings that came from Tonightly.</span></li>
+          <li><Icon name="check-circle" /><span>See the bookings that came from Plansy.</span></li>
         </ul>
       </div>
       <div>
@@ -45,16 +45,16 @@ import { AREAS, VENUE_ROLES } from '../../lib/forms/schema.ts';
       <Select form="vc" name="role" label="Your role" options={VENUE_ROLES} required />
       <Field form="vc" name="contact" label="Phone or email" required maxlength={254} autocomplete="tel" placeholder="0712 345 678 or you@example.com" hint="We'll use it to check the claim and talk to you about the venue." />
       <Check form="vc" name="whatsapp_bookings">
-        Tonightly may send booking requests for this venue to the phone number above on WhatsApp. You can stop them at any time.
+        Plansy may send booking requests for this venue to the phone number above on WhatsApp. You can stop them at any time.
       </Check>
       <Check form="vc" name="consent" required>
         Use these details to check my claim and to contact me about this venue. <a href="/privacy/">Privacy</a>.
       </Check>
       <Fragment slot="success">
-        <div class="success-moon" aria-hidden="true"></div>
+        <div class="success-tick" aria-hidden="true"></div>
         <h3 tabindex="-1">Thanks, we've got your claim.</h3>
         <p>We'll contact you soon to check the venue is yours. Then your page is yours to edit.</p>
-        <a class="btn btn-outline" href="/">Back to Tonightly</a>
+        <a class="btn btn-outline" href="/">Back to Plansy</a>
       </Fragment>
     </FormShell>
   </TwoCol>

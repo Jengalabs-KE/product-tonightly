@@ -1,10 +1,10 @@
 ---
-// Inlines a logo SVG from brand/logo (copied by scripts/make-assets.mjs).
+// Inlines a Plansy logo SVG from brand/v2/logo (copied by scripts/make-assets.mjs).
 // Ids inside each copy get a unique prefix so two logos on one page never clash.
-import wordmark from '../generated/brand/tonightly-wordmark.svg?raw';
-import wordmarkDark from '../generated/brand/tonightly-wordmark-dark.svg?raw';
-import mark from '../generated/brand/tonightly-mark.svg?raw';
-import markDark from '../generated/brand/tonightly-mark-dark.svg?raw';
+import wordmark from '../generated/brand/plansy-wordmark.svg?raw';
+import wordmarkDark from '../generated/brand/plansy-wordmark-dark.svg?raw';
+import mark from '../generated/brand/plansy-mark.svg?raw';
+import markDark from '../generated/brand/plansy-mark-dark.svg?raw';
 
 interface Props {
   variant?: 'wordmark' | 'wordmark-dark' | 'mark' | 'mark-dark';
@@ -12,7 +12,7 @@ interface Props {
   label?: string;
   decorative?: boolean;
 }
-const { variant = 'wordmark', class: className = '', label = 'Tonightly', decorative = false } = Astro.props;
+const { variant = 'wordmark', class: className = '', label = 'Plansy', decorative = false } = Astro.props;
 const raw = { wordmark, 'wordmark-dark': wordmarkDark, mark, 'mark-dark': markDark }[variant];
 const prefix = `lg${Math.random().toString(36).slice(2, 7)}-`;
 const svg = raw

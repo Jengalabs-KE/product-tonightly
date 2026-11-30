@@ -139,7 +139,7 @@ await step('no JavaScript: pages read fine, and the dev form still posts', async
   const p = await ctx.newPage();
   p.setDefaultTimeout(8000);
   await p.goto(base + '/');
-  assert.ok(await p.isVisible('h1:has-text("Tonight, sorted.")'));
+  assert.ok(await p.isVisible('h1:has-text("Everyone\'s in.")'));
   assert.ok(await p.isHidden('[data-success]'));
   await p.click('summary:has-text("How are listings checked?")');
   assert.ok(await p.isVisible('text=Every listing shows where its details came from'));

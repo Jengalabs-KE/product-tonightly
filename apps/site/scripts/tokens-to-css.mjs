@@ -1,4 +1,4 @@
-// Copies the brand tokens (brand/tokens.json) into CSS variables for the site.
+// Copies the brand tokens (brand/v2/tokens.json, the Plansy v2 brand) into CSS variables for the site.
 // The site keeps its own copy until the shared tokens package (B01) lands; then switch to it.
 // Run: npm run tokens
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const src = resolve(here, '../../../brand/tokens.json');
+const src = resolve(here, '../../../brand/v2/tokens.json');
 const out = resolve(here, '../src/styles/tokens.css');
 const t = JSON.parse(readFileSync(src, 'utf8'));
 
@@ -22,7 +22,7 @@ const push = (name, v) => lines.push(`  --${name}: ${v};`);
 
 for (const g of ['brand', 'neutral', 'status']) for (const [k, v] of tokensIn(t.color[g])) push(`c-${k}`, val(v.$value));
 for (const [k, v] of tokensIn(t.color.gradient)) {
-  const stops = v.$value.map((s) => `${s.color} ${s.position * 100}%`).join(', ');
+  const stops = val(v.$value).map((s) => `${s.color} ${s.position * 100}%`).join(', ');
   push(`grad-${k}`, `linear-gradient(${k === 'moon' ? '180deg' : '135deg'}, ${stops})`);
 }
 for (const [k, v] of tokensIn(t.space)) push(`space-${k}`, `${v.$value}px`);
@@ -35,9 +35,9 @@ for (const [k, v] of tokensIn(t.shadow)) {
 for (const [k, v] of tokensIn(t.motion.duration)) push(`dur-${k}`, v.$value);
 for (const [k, v] of tokensIn(t.motion.easing)) push(`ease-${k}`, `cubic-bezier(${v.$value.join(', ')})`);
 const fam = (a) => a.map((f) => (f.includes(' ') ? `'${f}'` : f)).join(', ');
-// Self-hosted variable fonts register as "... Variable"; list them first.
-push('font-display', `'Bricolage Grotesque Variable', ${fam(t.font.family.display.$value)}`);
-push('font-body', `'Plus Jakarta Sans Variable', ${fam(t.font.family.body.$value)}`);
+// v2: Figtree for display (used when installed; otherwise the system face), the system face for body text.
+push('font-display', fam(t.font.family.display.$value));
+push('font-body', fam(t.font.family.body.$value));
 push('font-mono', fam(t.font.family.mono.$value));
 for (const [k, v] of tokensIn(t.typography)) {
   const ty = v.$value;
@@ -49,7 +49,7 @@ for (const [k, v] of tokensIn(t.typography)) {
 
 const theme = (name) => tokensIn(t.theme[name]).map(([k, v]) => `  --${k}: ${val(v.$value)};`).join('\n');
 
-const css = `/* Generated from brand/tokens.json by scripts/tokens-to-css.mjs. Do not edit by hand. */
+const css = `/* Generated from brand/v2/tokens.json by scripts/tokens-to-css.mjs. Do not edit by hand. */
 :root {
 ${lines.join('\n')}
 }
@@ -59,11 +59,15 @@ ${lines.join('\n')}
 ${theme('light')}
 }
 
-/* Semantic theme: dark (follows the device setting) */
+/* Semantic theme: dark. Follows the device setting unless the header button chose light
+   (data-theme="light" on <html>); data-theme="dark" turns it on whatever the device says. */
 @media (prefers-color-scheme: dark) {
-  :root, .theme-base {
+  :root:not([data-theme="light"]), :root:not([data-theme="light"]) .theme-base {
 ${theme('dark').replace(/^/gm, '  ')}
   }
+}
+:root[data-theme="dark"], :root[data-theme="dark"] .theme-base {
+${theme('dark')}
 }
 `;
 writeFileSync(out, css);

@@ -2,7 +2,7 @@
 
 30 Nov 2026. Branch `oracle/tonightly-wa-agent`. Product design, not a build request: the group loop build is held until 7 Dec. Nilay decides section 10.
 
-**Readable copy for Nilay:** (link added after review)
+**Readable copy for Nilay:** https://claude.ai/artifact/TMMo3VaaMAmGhe2DyZHqZr (summary version; this file is the full design)
 
 ## Summary (for the orchestrator)
 

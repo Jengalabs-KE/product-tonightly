@@ -1,0 +1,208 @@
+# B38: the 12 curated collections for the Nairobi beta (1 Mar 2027).
+# Definitions and selection rules only. No venue picks live here: the curator tags venues in
+# ops/venues/top500-checklist.csv (`collections` column) after checking them, then builds the
+# collection in the admin console (curated_collections: title, occasion, items[{place_id}], published).
+#
+# Fields
+#   id            stable slug; used in the checklist `collections` column
+#   title         as shown in the app; sentence case; 80 characters at most (DB check)
+#   occasion      the moment it answers (curated_collections.occasion)
+#   promise       one line under the title: what the group gets
+#   kind          places | events (events are filled from the events feed, not the checklist)
+#   min_items / max_items   size when published
+#   must          every item must meet all of these (checked by a person, recorded in the console)
+#   prefer        order of preference when there are more candidates than slots
+#   never         never include
+#   spread        mix rules so a collection is not one street
+#   recheck_days  each item re-checked at least this often while published
+#   publish_by    date it must be live for the beta
+#
+# Rules for every collection (docs/product/05 and 06):
+#   - Only venues with status checked or fixed in the top-500 checklist, checked within recheck_days.
+#   - Facts we can show: hours, price band, booking method, groups of 6. Allergens only if the venue
+#     confirmed them (decision #10 and doc 10). Never call a place "vegan" or "halal" unless the venue
+#     confirmed it.
+#   - Collections are editorial. Paid placement never decides membership (promoted placements are V2 and
+#     labelled; decision #20). Affiliate links never change order.
+#   - No rating from Google or a vendor decides membership: we cannot store Google ratings (plan/10 s7).
+#   - A venue that opted out, or asked us to stop messaging, is never featured.
+
+[[collection]]
+id = "friday-westlands"
+title = "Friday night in Westlands"
+occasion = "friday_night"
+promise = "Dinner, then drinks, then dancing, all within a short walk."
+kind = "places"
+min_items = 10
+max_items = 15
+must = ["area is westlands", "open after 22:00 on Friday", "groups_of_6 = y"]
+prefer = ["places that take WhatsApp bookings", "a mix: 4 dinner, 5 bars, 3 clubs or live music"]
+never = ["venues that refused groups in the check call"]
+spread = "no more than 3 in one building or mall"
+recheck_days = 14
+publish_by = "2027-02-22"
+
+[[collection]]
+id = "big-table"
+title = "Tables for 8 or more"
+occasion = "group_dinner"
+promise = "Places that seat the whole crew together and take a booking."
+kind = "places"
+min_items = 12
+max_items = 20
+must = ["seats 8 or more at one table or joined tables (asked in the check call)", "booking_method is whatsapp, call or partner"]
+prefer = ["WhatsApp booking opt-in = yes", "clear deposit rules"]
+never = ["walk-in only"]
+spread = "at least 4 launch areas"
+recheck_days = 30
+publish_by = "2027-02-22"
+
+[[collection]]
+id = "sunday-brunch"
+title = "Sunday brunch"
+occasion = "weekend_brunch"
+promise = "Long, slow Sundays: buffets, garden tables and bottomless coffee."
+kind = "places"
+min_items = 10
+max_items = 15
+must = ["serves brunch on Sunday (hours or offer confirmed this month)"]
+prefer = ["partner hotel brunch offers with a price and a booking link (ops/partners)", "garden or outdoor seating"]
+never = ["hotel offers with no end date or a past end date"]
+spread = "at least 3 hotels and at least 5 independent venues"
+recheck_days = 14
+publish_by = "2027-02-22"
+
+[[collection]]
+id = "rooftops"
+title = "Rooftops and views"
+occasion = "sundowners"
+promise = "Sundowners above the traffic."
+kind = "places"
+min_items = 8
+max_items = 12
+must = ["rooftop or high terrace confirmed by the venue or its own site", "open from 17:00 at least 4 days a week"]
+prefer = ["takes group bookings"]
+never = ["views from a photo only, not confirmed"]
+spread = "any area"
+recheck_days = 30
+publish_by = "2027-02-22"
+
+[[collection]]
+id = "under-1500"
+title = "Good food under KSh 1,500 a head"
+occasion = "budget_meal"
+promise = "Fill up with friends without a scary bill."
+kind = "places"
+min_items = 15
+max_items = 20
+must = ["typical meal and a soft drink under KSh 1,500 per person, from the menu or the venue (check date in console)"]
+prefer = ["seats 6", "near a matatu stage or parking"]
+never = ["prices from a menu older than 90 days"]
+spread = "at least 6 launch areas including CBD and South B/C"
+recheck_days = 30
+publish_by = "2027-02-22"
+
+[[collection]]
+id = "after-work"
+title = "After-work drinks near the office"
+occasion = "after_work"
+promise = "Close to CBD, Upper Hill and Westlands offices, with room for the team."
+kind = "places"
+min_items = 10
+max_items = 15
+must = ["open from 17:00 on weekdays", "within about 15 minutes' drive of CBD, Upper Hill or Westlands office areas"]
+prefer = ["happy hour confirmed by the venue", "takes team bookings"]
+never = ["clubs that open after 22:00 only"]
+spread = "CBD and Upper Hill at least 4"
+recheck_days = 30
+publish_by = "2027-02-22"
+
+[[collection]]
+id = "live-music-week"
+title = "Live music this week"
+occasion = "live_music"
+promise = "Bands, jazz nights and DJs worth leaving the house for."
+kind = "events"
+min_items = 6
+max_items = 15
+must = ["event label Verified (curator or venue confirmed)", "starts within the next 7 days", "ticket or entry price known, or free entry stated"]
+prefer = ["regular weekly nights from event series", "group ticket link"]
+never = ["private parties", "events whose payment goes to a personal number (scam check)"]
+spread = "at least 3 venues"
+recheck_days = 3
+publish_by = "2027-02-26"
+
+[[collection]]
+id = "day-pass"
+title = "Pool day passes and staycations"
+occasion = "day_out"
+promise = "A hotel pool, lunch and a day off, at a set price."
+kind = "places"
+min_items = 6
+max_items = 12
+must = ["live hotel offer in ops/partners/hotel-offers.csv with a price, an end date and a booking link"]
+prefer = ["partner hotels that agreed to send offers", "price per person shown"]
+never = ["offers past their end date (opscheck offers)"]
+spread = "at least 2 hotel groups"
+recheck_days = 7
+publish_by = "2027-02-22"
+
+[[collection]]
+id = "family-saturday"
+title = "Saturday with the kids"
+occasion = "family_day"
+promise = "Space to run, food for grown-ups, and no one is bored."
+kind = "places"
+min_items = 10
+max_items = 15
+must = ["family-friendly confirmed by the venue (play area, kids' menu or open space)", "open Saturday daytime"]
+prefer = ["parks, markets and garden restaurants", "parking"]
+never = ["18+ venues (decision #6)", "venues whose main business is alcohol"]
+spread = "at least Karen, Gigiri and one east or south area"
+recheck_days = 30
+publish_by = "2027-02-22"
+
+[[collection]]
+id = "birthday-night"
+title = "Birthday dinners"
+occasion = "celebration"
+promise = "Places that make a fuss: cake allowed, a big table, a good room."
+kind = "places"
+min_items = 10
+max_items = 15
+must = ["seats 8 or more (check call)", "allows outside cake or offers a celebration set-up (asked in the check call)"]
+prefer = ["WhatsApp booking opt-in = yes", "private or semi-private area"]
+never = ["venues that charge a cake fee they would not state"]
+spread = "at least 4 areas and 3 price bands"
+recheck_days = 30
+publish_by = "2027-02-22"
+
+[[collection]]
+id = "new-this-month"
+title = "New this month"
+occasion = "discovery"
+promise = "Openings in Nairobi in the last 60 days, checked by a person."
+kind = "places"
+min_items = 5
+max_items = 12
+must = ["opened in the last 60 days", "two independent signals plus a person's check (doc 16, new-venue detection)", "trading_status = open"]
+prefer = ["the venue's own announcement as one signal", "a call to the venue"]
+never = ["opening soon without a confirmed date", "a rename of an old place presented as new"]
+spread = "any area"
+recheck_days = 14
+publish_by = "2027-02-26"
+
+[[collection]]
+id = "big-events-2027"
+title = "Big dates in Nairobi this year"
+occasion = "plan_ahead"
+promise = "Festivals, fairs and match days to put in the group calendar early."
+kind = "events"
+min_items = 8
+max_items = 20
+must = ["from ops/events/recurring-2027.csv", "confirmed-2027, or shown as 'Expected in <month>' for pattern rows", "never an uncertain row without a person's check"]
+prefer = ["events in the next 90 days first"]
+never = ["series with no edition found since 2025 (Koroga, Africa Nouveau, Jameson Connects) until announced"]
+spread = "at least 4 categories"
+recheck_days = 14
+publish_by = "2027-02-26"

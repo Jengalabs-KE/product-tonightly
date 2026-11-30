@@ -1,0 +1,41 @@
+# B38: how the top-500 venue checklist is split. Read by `opscheck.py checklist`.
+# Change the numbers here, not in code. Totals must add up to `total`.
+
+total = 500
+
+# Weekly targets for hand-checked venues (status checked, fixed, closed, not_found or duplicate
+# all count as "done": each needed a person). Plan: founder and desk start on 11 Jan
+# (integration-workarounds research, section 4), curator from 1 Feb, all 500 by 28 Feb (B38).
+[targets]
+"2027-01-17" = 25
+"2027-01-24" = 60
+"2027-01-31" = 100
+"2027-02-07" = 200
+"2027-02-14" = 300
+"2027-02-21" = 400
+"2027-02-28" = 500
+
+# Venues per area. The nine launch areas (packages/geo, docs/business/04), weighted by where
+# groups go out at night and at weekends [A]. "other" takes the best of every other area
+# (Upper Hill, Hurlingham, Langata, Runda and so on).
+[areas]
+westlands = 90
+kilimani = 70
+cbd = 55
+karen = 55
+lavington = 45
+kileleshwa = 40
+parklands = 35
+gigiri = 35
+south-b-c = 30
+other = 45
+
+# Share of each area's quota per category. Must add up to 1.0.
+[categories]
+food = 0.40
+drinks = 0.22
+nightlife = 0.12
+hospitality = 0.10
+culture = 0.06
+family = 0.05
+wellness = 0.05

@@ -1129,6 +1129,70 @@ Three rounds, each with three fresh Opus reviewers (money rules, API module, ada
 2. Signed-out visitors get 10 Asks a day from our data, with no live web and no voice. OK?
 3. "More ideas" retires Tilly's own picks that nobody said In to, so the engine's limit of 3 Tilly picks holds. OK?
 4. Approve the deeper money-rules review owed above?
+## 30 Nov 2026: B38 seed content and ops set-up, tool and data-file parts (done; on `cloud/tonightly-ops`; independent review 30 Nov: clean after fixes, ready to merge)
+
+### Done
+
+- `ops/` created (B38 owns it). Index: `ops/README.md`.
+- **Top-500 venue checklist:** column format and check steps (`ops/venues/README.md`); a read-only
+  candidate query over our own places (website, phone and hours counted only from Overture, OSM, claims
+  and our checks through per-field provenance; no vendor or Google data; read-only transaction);
+  quotas by area and category with weekly targets (25 by 17 Jan up to 500 by 28 Feb). The checklist CSV
+  is empty until the query runs against the database. `opscheck.py checklist` fills it by quota and
+  keeps progress; `progress` reports against the targets and exits 1 when behind.
+- **12 curated collections:** definitions and selection rules in `ops/collections/collections.toml`
+  (no venue picks). `opscheck.py collections` says which are ready.
+- **Recurring events 2027:** 49 rows (12 public holidays; Safari Rally, Magical Kenya Open and AFCON 2027
+  with announced dates; 34 fairs, summits, festivals, film and sport series), each with a source link
+  and a confidence mark. Checked by web search on 30 Nov 2026 (search summaries, pages not opened); most
+  dates are patterns from 2026. `due` and `series` (fields for the console's `series.save`).
+- **Sources:** 36 rows with risk tier 1–4, licence class, schedule and switch, matching plan/10 and
+  decision #35. The 8 founder's-risk options (plan/10 s11 A–H) are tier 4 and **off**; `validate`
+  refuses otherwise. 16 business-event sources (KICC, KAM, KNCCI, KEPSA and AmCham URLs checked by
+  search). 30 hashtags (leads only).
+- **Instagram business-account list:** format and rules (business handles only, a source link for each
+  handle, personal accounts never active); empty list.
+- **Partner hotels:** 10 targets from the 29 Nov research, offer record format, one draft offer,
+  outreach email, weekly `offers` check.
+- **"You're on Plansy, claim it free":** WhatsApp, follow-up, after-YES with booking opt-in, email,
+  Instagram, printed card, check-call script, correction and takedown replies (brand v2 voice; no fees,
+  decision #37; claim by replying from the listed number, decision #30).
+- **Curator handbook:** rules, daily and weekly routine, the console screen by screen (queue keys and
+  reject presets from `apps/admin`), what to check, takedowns within 24 hours, weekly note.
+- `ops/tools/opscheck.py` (standard library only) with 18 tests; `validate` passes (8 data files, no
+  personal data).
+
+### Open
+
+- The checklist itself is empty until the candidate query runs on the database. Pattern and uncertain
+  event dates were read from search summaries (only the 3 confirmed rows' pages were opened, in review).
+- Not done (curator's or founder's part of B38): the 500 checks, the collections' venue picks, entering
+  series in the console, hotel outreach, the 20 WhatsApp opt-ins.
+- Asks: B21 bulk import for series and collections, and a places export with check fields; B26 to read
+  the source switches and account list; integrator to run the ops tests in CI.
+- Founder: confirm the 12 collections; Swahili message versions need a native speaker; the 2027 holiday
+  substitutes and Eid dates need the gazette notice.
+- Curator, from 1 Feb: run the candidate query, then the checks. Load is about 17 hours a week in
+  February (risk in `ops/README.md`).
+
+### Independent review (Mac integrator, 30 Nov)
+
+One round (decision 144). Found 0 blockers, 4 majors, 8 minors. Fixed all 4 majors on this branch:
+(1) the candidate query read the places row's website, phone and hours, which can be a vendor's winning
+value, and let vendor-only places in; it now counts those fields only from open, venue and our own
+values in `place_field_values`, leaves vendor-only places out and runs in a read-only transaction
+(checked on a throw-away Postgres with vendor rows); (2) the Instagram list kept personal handles as
+`removed` rows in this public repo; personal rows are now never written and `validate` refuses them;
+(3) the booking opt-in message did not say requests come from an AI booking assistant; it does now
+(doc 07 rule 3); (4) claim messages said groups "use" Plansy and "are already planning" before launch;
+reworded. Also fixed one minor: `series` no longer gives a usual month of January for year-only rows.
+Confirmed-2027 dates checked on their source pages and match. Seven minors open: the repo is public while
+`CLAUDE.md` says private, so outreach status and the checklist will be public once filled; `skip` counts
+as done in `progress`; `offers` crashes on a malformed date if `validate` was not run first; the phone
+guard catches Kenyan mobiles only, not 020 landlines; `aggregators` (10times) is on without a recorded
+robots.txt or terms check; Jamhuri Day's Monday substitute is marked `fixed-by-law` while Boxing Day's
+is `uncertain`; nothing checks "Google key or vendor, never both" in `sources.csv`. Tests: 18 pass;
+`validate` OK.
 
 ## 30 Nov 2026: B20 venue page (done; proposed routes wait for B09; on `oracle/tonightly-venue`)
 

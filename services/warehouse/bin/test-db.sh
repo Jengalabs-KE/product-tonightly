@@ -51,7 +51,7 @@ SQL
     # Every pgTAP file in supabase/tests (B08's and ours), each in its own rolled-back transaction,
     # with `\ir _fixtures.psql` expanded in place (psql over stdin cannot follow \ir).
     fails=0
-    for t in "$repo"/supabase/tests/[0-9]*_test.sql; do
+    for t in "$repo"/supabase/tests/*_test.sql; do
       out=$(sed -e "/\\\\ir _fixtures.psql/{r $repo/supabase/tests/_fixtures.psql" -e 'd}' "$t" | psql_as postgres "$DB" 2>&1 || true)
       ok=$(grep -c '^ *ok ' <<<"$out" || true); bad=$(grep -c 'not ok' <<<"$out" || true); err=$(grep -c 'ERROR' <<<"$out" || true)
       printf '%-44s ok %5s  not ok %s  errors %s\n' "$(basename "$t")" "$ok" "$bad" "$err"

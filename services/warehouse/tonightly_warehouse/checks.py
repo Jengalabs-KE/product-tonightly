@@ -19,9 +19,11 @@ FACT_COUNTS = [
     ("fact_plan", "select count(*) from cur_plans", "one row per Plan"),
     ("fact_pitch_vote", "select count(*) from cur_votes", "one row per vote"),
     ("fact_booking", "select count(*) from cur_bookings", "one row per booking attempt"),
-    ("fact_take", "select count(*) from cur_takes where deleted_at is null and status <> 'removed'", "one row per live Take"),
+    ("fact_take", "select count(*) from cur_takes where deleted_at is null and status <> 'removed'",
+     "one row per live Take"),
     ("fact_discovery_item", "select count(*) from cur_candidates", "one row per candidate"),
-    ("fact_verification", "select count(*) from cur_verification_queue where state = 'decided'", "one row per queue decision"),
+    ("fact_verification", "select count(*) from cur_verification_queue where state = 'decided'",
+     "one row per queue decision"),
     ("fact_ask", "select count(*) from cur_agent_runs where agent = 'finder'", "one row per Ask"),
     ("fact_agent_run", "select count(*) from cur_agent_runs", "one row per agent run"),
     ("fact_cost_daily", "select count(*) from cur_budget_days", "one row per day and service"),
@@ -64,7 +66,8 @@ def run(con: duckdb.DuckDBPyConnection, now_literal: str, with_database: bool) -
         out.append({"check": f"{fact}: {words}", "ok": want == got, "detail": f"expected {want}, got {got}"})
     for m in all_models():
         g = ", ".join(m.grain)
-        dup = con.execute(f"select count(*) from (select {g} from {m.name} group by all having count(*) > 1)").fetchone()[0]
+        dup = con.execute(f"select count(*) from (select {g} from {m.name} group by all having count(*) > 1)"
+                          ).fetchone()[0]
         out.append({"check": f"{m.name} grain ({g}) is unique", "ok": dup == 0, "detail": f"{dup} repeated"})
     for fact, col, dim, dcol in REFS:
         bad = con.execute(f"select count(*) from {fact} f where f.{col} is not null "

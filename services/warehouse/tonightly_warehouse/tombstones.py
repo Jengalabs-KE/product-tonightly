@@ -58,8 +58,8 @@ class Ledger:
             targets = [c for c in (t.place, t.event) if c]
             if targets:
                 hit = " or ".join(f"l.target_id = r.{c}" for c in targets)
-                parts.append(f"exists (select 1 from ledger l where l.kind = 'source_rows' and l.source_id = r.{t.source}"
-                             f" and ({hit}) and r.{t.time_col} < l.created_at)")
+                parts.append(f"exists (select 1 from ledger l where l.kind = 'source_rows'"
+                             f" and l.source_id = r.{t.source} and ({hit}) and r.{t.time_col} < l.created_at)")
             parts.append(f"exists (select 1 from ledger l where l.kind = 'purge' and l.target_id = r.{t.source}"
                          f" and r.{t.time_col} <= l.created_at)")
         if t.listing_history_of:
@@ -85,7 +85,8 @@ class Ledger:
         """Rewrites each landing file of one table that holds a row the ledger removes or blanks."""
         pred = self.drop_predicate(t)
         blanks = self.blank_columns(t)
-        mention_hit = " or ".join(f"r.{c} in (select target_id from ledger where kind = 'user')" for c in blanks) or "false"
+        users = "(select target_id from ledger where kind = 'user')"
+        mention_hit = " or ".join(f"r.{c} in {users}" for c in blanks) or "false"
         dropped = blanked = 0
         for f in self.lake.landing_files(t.name):
             src = f"read_parquet({sql_str(str(f))})"
@@ -155,6 +156,10 @@ def refresh_listings(cfg: Config, lake: Lake, con: duckdb.DuckDBPyConnection, ru
     for name in ("places", "events"):
         sql = f"select * from wh_export.{name} where id in ({id_list})"
         con.execute(f"create or replace temp table refresh as select * from postgres_query('pg', {sql_str(sql)})")
+        # Stamped no earlier than the purge, so the rule "versions before the purge go" keeps it next time.
+        con.execute("""update refresh set _changed_at = greatest(_changed_at,
+                         (select max(l.created_at) from ledger l
+                          where l.kind = 'source_rows' and l.target_id = refresh.id))""")
         if con.execute("select count(*) from refresh").fetchone()[0]:
             write_batch(con, lake, BY_NAME[name], f"{run_id}-refresh", "refresh")
     con.execute("drop table if exists refresh")

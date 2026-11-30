@@ -27,7 +27,8 @@ def copy_and_verify(cfg: Config, lake: Lake, con: duckdb.DuckDBPyConnection, run
     con.execute(f"create or replace temp table anchors as select * from postgres_query('pg', "
                 f"{sql_str('select * from wh_export.audit_anchors')})")
     if con.execute("select count(*) from anchors").fetchone()[0]:
-        con.execute(f"copy anchors to {sql_str(str(lake.path('audit', 'anchors', f'{run_id}.parquet')))} (format parquet)")
+        dest = lake.path("audit", "anchors", f"{run_id}.parquet")
+        con.execute(f"copy anchors to {sql_str(str(dest))} (format parquet)")
 
     every = con.execute(f"select distinct chain, last_seq, last_hash, taken_at from "
                         f"read_parquet({sql_str(str(lake.root / 'audit' / 'checkpoints' / '*.parquet'))}) "

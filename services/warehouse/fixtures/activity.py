@@ -167,7 +167,7 @@ class Activity:
             self.ev(u, "ask_no_result", t + timedelta(seconds=3), {"run_id": run}, **ctx, screen="ask")
 
     def plan_events(self) -> None:
-        for pid, org, created, status, area in self.q(
+        for pid, org, created, _status, area in self.q(
                 "select id::text, organiser_id::text, created_at, status, area_id::text from public.plans"):
             ctx = {"plan_id": pid, "city_id": self.city, "area_id": area}
             self.ev(org, "plan_created", created, {"kind": "plan", "from": "crew", "occasion": "dinner"}, **ctx,
@@ -185,13 +185,13 @@ class Activity:
         for pid, how, at, org in self.q("""select r.plan_id::text, r.locked_how, r.created_at, p.organiser_id::text
                                            from public.plan_results r join public.plans p on p.id = r.plan_id"""):
             self.ev(org, "plan_locked", at, {"how": how, "tilly_pick_won": False}, plan_id=pid, city_id=self.city)
-        for b, pid, u, route, at, state in self.q("""select id::text, plan_id::text, requested_by::text, route, created_at,
+        for _b, pid, u, route, at, state in self.q("""select id::text, plan_id::text, requested_by::text, route, created_at,
                                                      state from public.bookings"""):
             self.ev(u, "booking_requested", at, {"route": route, "attempt": 1}, plan_id=pid, city_id=self.city)
             if state in ("confirmed", "completed"):
                 self.ev(u, "booking_confirmed", at + timedelta(minutes=12), {"route": route, "minutes_to_reply": 12},
                         plan_id=pid, city_id=self.city)
-        for t, u, lvl, at in self.q("select id::text, author_id::text, verification_level, created_at from public.takes"
+        for _t, u, lvl, at in self.q("select id::text, author_id::text, verification_level, created_at from public.takes"
                                     " where author_id is not null"):
             self.ev(u, "review_posted", at, {"level": lvl, "has_photo": False, "mode": "text"}, city_id=self.city)
 

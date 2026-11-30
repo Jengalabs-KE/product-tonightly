@@ -81,7 +81,7 @@ def scan(lake: Lake, forbidden_names: list[str] | None = None) -> list[dict]:
                 if MEASURE_COLUMNS.search(col):
                     continue
                 n = con.execute(f"""select count(*) from {src} where "{col}" is not null
-                    and abs("{col}" * 10000 - round("{col}" * 10000)) < 1e-6 and abs("{col}" * 1000 - round("{col}" * 1000)) > 1e-6
+                    and abs("{col}" * 1000 - round("{col}" * 1000)) > 1e-6
                     and (("{col}" between -5 and 5.5) or ("{col}" between 33.5 and 42))""").fetchone()[0]
                 if n:
                     findings.append({"where": where, "what": f"{n} numbers that look like coordinates"})
@@ -100,5 +100,6 @@ def scan(lake: Lake, forbidden_names: list[str] | None = None) -> list[dict]:
                             break
                     else:
                         if name_re and name_re.search(v):
-                            findings.append({"where": where, "what": "a person's name", "sample": name_re.search(v).group(0)})
+                            findings.append({"where": where, "what": "a person's name",
+                                             "sample": name_re.search(v).group(0)})
     return findings

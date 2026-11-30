@@ -145,7 +145,8 @@ METRICS: list[Metric] = [
         select {wk('created_at')} as week, quantile_cont(minutes_to_lock, 0.5) as value, null as numerator,
                null as denominator from fact_plan where minutes_to_lock is not null group by 1"""),
     Metric("group", "invite_open_rate", "share", "60%", f"""
-        select {wk('occurred_at')} as week, count(*) filter (where event_name = 'invite_opened') as numerator,
+        select {wk('occurred_at')} as week,
+               count(distinct (user_pid, plan_id)) filter (where event_name = 'invite_opened') as numerator,
                sum(case when event_name = 'invite_sent' then coalesce(try_cast(properties->>'count' as integer), 1) end)
                  as denominator, null as value
         from fact_interaction where event_name in ('invite_sent', 'invite_opened') group by 1"""),
@@ -156,9 +157,9 @@ METRICS: list[Metric] = [
         with per as (select v.plan_id, v.user_pid, count(*) as n from fact_pitch_vote v group by all)
         select {wk('p.created_at')} as week,
                count(*) filter (where per.n >= least(3, p.pitches)) as numerator, count(*) as denominator, null as value
-        from fact_plan p join cur_plan_members m on m.plan_id = p.id and m.state = 'in'
+        from fact_plan p join cur_plan_members m on m.plan_id = p.plan_id and m.state = 'in'
         left join per on per.plan_id = p.plan_id and per.user_pid = m.user_pid
-        where p.pitches > 0 group by 1""".replace("m.plan_id = p.id", "m.plan_id = p.plan_id")),
+        where p.pitches > 0 group by 1"""),
     Metric("group", "tilly_pick_win_rate", "share", "30-50%", f"""
         select {wk('locked_at')} as week, count(*) filter (where tilly_pick_won) as numerator, count(*) as denominator,
                null as value from fact_plan where locked_at is not null group by 1"""),

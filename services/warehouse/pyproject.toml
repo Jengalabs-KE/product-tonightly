@@ -20,4 +20,10 @@ select = ["E", "F", "I", "B", "UP", "S"]
 ignore = ["S608"]  # SQL is built from fixed names in code (tables, columns), values are bound.
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+"tests/**" = ["S101", "E501"]
+# SQL models and made-up data generators: long SQL and literal rows read better unwrapped.
+"tonightly_warehouse/models.py" = ["E501"]
+"tonightly_warehouse/funnel.py" = ["E501"]
+"fixtures/**" = ["E501", "S311"]
+"tonightly_warehouse/scorecard.py" = ["E501"]  # the page template
+"tonightly_warehouse/calendar_ke.py" = ["E501"]  # date tables

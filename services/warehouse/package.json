@@ -5,7 +5,7 @@
   "description": "Warehouse worker (Python 3.12 + DuckDB), run in Docker: export, build, publish, checks.",
   "scripts": {
     "lint": "bash bin/run.sh --lint",
-    "test": "bash bin/run.sh --pytest",
+    "test": "bash bin/test.sh",
     "rebuild:fixtures": "bash bin/rebuild-fixtures.sh"
   }
 }

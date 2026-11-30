@@ -48,7 +48,8 @@ def publish(cfg: Config, con: duckdb.DuckDBPyConnection, weekly: bool) -> dict:
     return {"marts": out, "sources_reliability_updated": applied, "weekly": weekly}
 
 
-def record_run(cfg: Config, run_id: str, kind: str, started: datetime, finished: datetime, ok: bool, report: dict) -> None:
+def record_run(cfg: Config, run_id: str, kind: str, started: datetime, finished: datetime, ok: bool,
+               report: dict) -> None:
     with pg(cfg) as conn:
         conn.execute("select wh_export.record_run(%s, %s, %s, %s, %s, %s::jsonb)",
                      (run_id, kind, started, finished, ok, json.dumps(report, default=str)))

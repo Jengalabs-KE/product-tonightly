@@ -61,10 +61,11 @@ def calendar_tables(con: duckdb.DuckDBPyConnection, now: datetime) -> None:
 def kept_aggregates(lake: Lake, con: duckdb.DuckDBPyConnection) -> None:
     f = lake.root / "state" / "agg_interaction_daily.parquet"
     if f.exists():
-        con.execute(f"create or replace temp table agg_interaction_daily_kept as select * from read_parquet({sql_str(str(f))})")
+        con.execute("create or replace temp table agg_interaction_daily_kept as "
+                    f"select * from read_parquet({sql_str(str(f))})")
     else:
-        con.execute("create or replace temp table agg_interaction_daily_kept (date date, city_id uuid, event_name varchar, "
-                    "platform varchar, events bigint, users bigint)")
+        con.execute("create or replace temp table agg_interaction_daily_kept (date date, city_id uuid, "
+                    "event_name varchar, platform varchar, events bigint, users bigint)")
 
 
 def build(lake: Lake, con: duckdb.DuckDBPyConnection, now: datetime) -> dict:

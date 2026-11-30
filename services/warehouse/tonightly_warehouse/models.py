@@ -233,24 +233,32 @@ MODELS: list[Model] = [
                case v.value when 'love' then 1.0 when 'in' then 0.8 when 'maybe' then 0.55 else 0.0 end as value_score,
                v.via, v.cast_at, p.source as pitch_source, p.by_tilly, p.place_id, p.event_id
         from cur_votes v left join cur_pitches p on p.id = v.pitch_id"""),
+    # A reply counts only after the request left (a venue's own earlier message is not a reply).
     Model("fact_booking", ("booking_id",), """
-        with ev as (select booking_id, min(created_at) filter (where cause = 'venue') as first_venue_at,
-                           count(*) as state_changes from cur_booking_events group by 1),
-        msg as (select booking_id, count(*) as messages,
-                       min(created_at) filter (where direction = 'inbound') as first_inbound_at,
-                       min(created_at) filter (where direction = 'outbound') as first_sent_at
-                from cur_booking_messages group by 1)
+        with sent as (
+          select b.id as booking_id,
+                 coalesce((select min(m.created_at) from cur_booking_messages m
+                           where m.booking_id = b.id and m.direction = 'outbound'),
+                          (select min(e.created_at) from cur_booking_events e
+                           where e.booking_id = b.id and e.to_state = 'sent'), b.created_at) as sent_at,
+                 (select count(*) from cur_booking_messages m where m.booking_id = b.id) as messages
+          from cur_bookings b),
+        reply as (
+          select s.booking_id,
+                 least((select min(e.created_at) from cur_booking_events e
+                        where e.booking_id = s.booking_id and e.cause = 'venue' and e.created_at >= s.sent_at),
+                       (select min(m.created_at) from cur_booking_messages m
+                        where m.booking_id = s.booking_id and m.direction = 'inbound' and m.created_at >= s.sent_at))
+                   as first_reply_at
+          from sent s)
         select b.id as booking_id, b.plan_id, b.place_id, b.attempt, b.route, b.state as outcome, b.party_size,
-               b.created_at as requested_at, cast(b.created_at as date) as date,
-               coalesce(msg.first_sent_at, b.created_at) as sent_at,
-               least(ev.first_venue_at, msg.first_inbound_at) as first_reply_at,
-               date_diff('minute', coalesce(msg.first_sent_at, b.created_at), least(ev.first_venue_at, msg.first_inbound_at))
-                 as minutes_to_reply,
+               b.created_at as requested_at, cast(b.created_at as date) as date, s.sent_at, r.first_reply_at,
+               date_diff('minute', s.sent_at, r.first_reply_at) as minutes_to_reply,
                b.state in ('confirmed', 'completed', 'no_show') as confirmed,
                b.state in ('declined', 'cancelled_by_venue') as declined, b.state = 'no_reply' as no_reply,
-               b.route = 'human' or b.state = 'human_review' as human, coalesce(msg.messages, 0) as messages,
+               b.route = 'human' or b.state = 'human_review' as human, s.messages,
                b.attempt > 1 as replan_used, b.deposit_asked_minor is not null as deposit_asked
-        from cur_bookings b left join ev on ev.booking_id = b.id left join msg on msg.booking_id = b.id"""),
+        from cur_bookings b join sent s on s.booking_id = b.id join reply r on r.booking_id = b.id"""),
     Model("fact_payment", ("payment_intent_id",), """
         select id as payment_intent_id, purpose, payer_pid, plan_id, target_kind, provider, state as outcome,
                case when amount_minor < 100000 then 'under_1k' when amount_minor < 500000 then '1k_5k'

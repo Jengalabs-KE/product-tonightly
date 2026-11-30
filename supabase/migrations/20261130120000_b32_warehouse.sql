@@ -900,7 +900,13 @@ begin
   select string_agg(quote_ident(a.attname), ', ' order by a.attnum) into cols
   from pg_attribute a
   where a.attrelid = ('public.' || p_mart)::regclass and a.attnum > 0 and not a.attisdropped
-    and a.attname not in ('id', 'created_at', 'updated_at');
+    and a.attname not in ('id', 'created_at', 'updated_at')
+    -- Columns the rows leave out keep their defaults.
+    and a.attname in (select distinct k from jsonb_array_elements(p_rows) x, jsonb_object_keys(x) k);
+  if cols is null then
+    if not p_append then execute format('delete from public.%I', p_mart); end if;
+    return 0;
+  end if;
   if not p_append then
     execute format('delete from public.%I', p_mart);
   end if;

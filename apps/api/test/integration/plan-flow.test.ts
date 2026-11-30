@@ -79,10 +79,11 @@ describe("a whole Plan", () => {
     await wanjiru.client.call("castVote", { params: { planId: plan.id, pitchId: p2.pitch.id }, body: { value: "in" } });
     await wanjiru.client.call("castVote", { params: { planId: plan.id, pitchId: p3.pitch.id }, body: { value: "maybe" } });
     await guest.client.call("castVote", { params: { planId: plan.id, pitchId: p1.pitch.id }, body: { value: "in" } });
-    await guest.client.call("castVote", { params: { planId: plan.id, pitchId: p3.pitch.id }, body: { value: "love" } });
+    await guest.client.call("castVote", { params: { planId: plan.id, pitchId: p3.pitch.id }, body: { value: "maybe" } });
     const totals = await guest.client.call("planTotals", { params: { planId: plan.id } });
     expect(totals.totals.voters).toBe(2);
     expect(totals.totals.pitches.find((t) => t.pitchId === p1.pitch.id)).toMatchObject({ love: 1, in: 1, total: 2 });
+    expect(totals.totals.pitches.find((t) => t.pitchId === p3.pitch.id)).toMatchObject({ maybe: 2, total: 2 });
     expect(totals.realtime.topic).toBe(`plan:${plan.id}`);
 
     // The vote queued a lock check; the worker runs it and the Plan stays open.
@@ -105,7 +106,8 @@ describe("a whole Plan", () => {
     const { result } = await guest.client.call("getResult", { params: { planId: plan.id } });
     expect(result.lockedHow).toBe("deadline");
     expect(result.status).toBe("decided");
-    expect(result.winningPitchId).toBe(p1.pitch.id); // Love + In, nobody said no
+    expect(result.winningPitchId).toBe(p1.pitch.id); // Love + In beats Maybe + Maybe and In + Pass
+    expect(result.tieBreak).toBeNull();
     expect(result.scores).toHaveLength(3);
     expect(result.summary).toMatch(/won/);
     const text = JSON.stringify(result);

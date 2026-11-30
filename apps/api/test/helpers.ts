@@ -137,7 +137,7 @@ export async function nairobi(env: TestEnv): Promise<string> {
   return c!.id;
 }
 
-const OPEN_LATE = JSON.stringify(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), ["10:00-02:00"]])));
+const OPEN_LATE = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), ["10:00-02:00"]]));
 
 /** Made-up live places (no real venue). Each call makes new ones. */
 export async function seedPlaces(env: TestEnv, n = 4, over: { priceMinor?: number; tags?: string[] } = {}): Promise<string[]> {
@@ -148,7 +148,7 @@ export async function seedPlaces(env: TestEnv, n = 4, over: { priceMinor?: numbe
       insert into public.places (name, category, location, city_id, listing_status, price_per_head_minor, currency, hours, booking_method)
       values (${`Test Place ${randomUUID().slice(0, 6)}`}, 'food',
               extensions.st_setsrid(extensions.st_makepoint(${36.78 + i * 0.01}, ${-1.29 - i * 0.005}), 4326)::extensions.geography,
-              ${city}, 'live', ${over.priceMinor ?? 150000 + i * 10000}, 'KES', ${OPEN_LATE}::jsonb, 'whatsapp')
+              ${city}, 'live', ${over.priceMinor ?? 150000 + i * 10000}, 'KES', ${env.admin.sql.json(OPEN_LATE)}, 'whatsapp')
       returning id`;
     ids.push(p!.id);
   }

@@ -103,7 +103,9 @@ export const placeHandlers: Handlers = {
     return {
       place: {
         ...card(p),
-        address, cityId, phone, whatsapp, website, instagram, hours, bookingMethod, groupCapacity, ageLimit, description, opensOn,
+        address, cityId, phone, whatsapp, website, instagram, bookingMethod, groupCapacity, ageLimit, description, opensOn,
+        // Loader data that is not an object is shown as unknown hours, never as an error.
+        hours: hours && typeof hours === "object" && !Array.isArray(hours) ? hours : null,
         lastVerified: iso(lastVerified),
         lastSeen: iso(lastSeen),
         credits,

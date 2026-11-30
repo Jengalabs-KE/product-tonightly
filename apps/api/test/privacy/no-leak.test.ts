@@ -81,7 +81,7 @@ describe("no endpoint returns another member's private needs or vote", () => {
     await amani.client.call("postMessage", { params: { planId: plan.id }, body: { body: "See you there" } });
 
     // Pitches: the first one fails Amani's limits, which the group may only see as an effect.
-    const pitches = [];
+    const pitches: Awaited<ReturnType<typeof brian.client.call<"createPitch">>>[] = [];
     pitches.push(await brian.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[0]! } }));
     pitches.push(await chebet.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[1]! } }));
     pitches.push(await amani.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[2]! } }));
@@ -207,7 +207,7 @@ describe("no endpoint returns another member's private needs or vote", () => {
       version: handler("version", async () => ({ name: "tonightly-api", version: "x", commit: null, contract: "1", engine: "e", phone: "+254000100001" }) as never),
     });
     const r = await app.request("http://api.test/version", { headers: { "x-forwarded-for": "10.3.3.3" } });
-    const body = await r.json();
+    const body = (await r.json()) as { error: { code: string; issues: unknown[] }; version?: string };
     expect(body).not.toHaveProperty("phone");
     expect(body.version).toBe("x");
     void buildApp;

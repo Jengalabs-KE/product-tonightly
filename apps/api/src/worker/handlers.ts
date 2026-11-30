@@ -70,7 +70,8 @@ export const jobHandlers: Record<string, JobHandler> = {
       // A file Storage refuses stays queued for the next run; an unknown bucket has nothing to delete.
       if (!ok && bucket) continue;
       const outcome = ok ? "deleted" : "not_found";
-      ok ? deleted++ : missing++;
+      if (ok) deleted++;
+      else missing++;
       await deps.db.service(null, (tx) => tx`
         update public.storage_deletions set done_at = now(), outcome = ${outcome}, updated_at = now() where id = ${d.id} and done_at is null`);
     }

@@ -1,0 +1,110 @@
+/**
+ * One Take as a card (prototype "Seen feed" first card): who, where and when, the verification
+ * badge, stars and the details line, the words, photos, reactions and the comment count. Built from
+ * the UI kit's Card, Avatar, Badge, Stars and Chip.
+ */
+import { Avatar, Badge, Card, Chip, Icon, Illustration, Stars, Text, useTheme, type ArtKind, type IconName } from "@tonightly/ui-native";
+import { Image, Pressable, View } from "react-native";
+import type { ReactionKind, Take } from "../me/data/types";
+import { ago, nameOf, variantFor } from "../me/ui";
+
+export const REACTIONS: Array<{ kind: ReactionKind; label: string; icon: IconName; mutual: boolean }> = [
+  { kind: "yummy", label: "Yummy", icon: "fork-knife", mutual: false },
+  { kind: "helpful", label: "Helpful", icon: "thumbs-up", mutual: false },
+  { kind: "found_it", label: "Found it thanks to you", icon: "magnifying-glass", mutual: false },
+  { kind: "want_to_go", label: "I want to go", icon: "bookmark-simple", mutual: true },
+  { kind: "happy_you_went", label: "Happy you went", icon: "heart", mutual: true },
+  { kind: "love_your_writing", label: "Love your writing", icon: "pencil-simple-line", mutual: true },
+];
+
+/** "Food 5 · Vibe 4.5" from the details given. */
+export function criteriaLine(t: Take, labels?: Map<string, string>): string | null {
+  const parts = Object.entries(t.criteria).map(([k, v]) => `${labels?.get(k) ?? k[0]!.toUpperCase() + k.slice(1)} ${v}`);
+  return parts.length ? parts.slice(0, 4).join(" · ") : null;
+}
+
+/** Where the photos live (Supabase Storage, bucket `takes`); null until the app has a public base. */
+export function photoUrl(path: string, base: string | undefined = process.env.EXPO_PUBLIC_TAKES_PHOTO_BASE): string | null {
+  if (/^(file|blob|data|https?):/.test(path)) return path;
+  return base ? `${base.replace(/\/$/, "")}/${path}` : null;
+}
+
+export function TakeBlock({ take, where, art, onOpen, onAuthor, onReact, showReactions = true, mutual = false, testID }: {
+  take: Take;
+  /** The place or event name, when the card is not already on its page. */
+  where?: string | null;
+  art?: ArtKind | null;
+  onOpen?: () => void;
+  onAuthor?: () => void;
+  onReact?: (kind: ReactionKind, on: boolean) => void;
+  showReactions?: boolean;
+  /** The viewer and the author follow each other: the three friends-only reactions show. */
+  mutual?: boolean;
+  testID?: string;
+}) {
+  const c = useTheme().colors;
+  const who = take.formerUser ? "Former user" : nameOf(take.author);
+  const context = [where, ago(take.createdAt), take.editedAt ? "edited" : null].filter(Boolean).join(" · ");
+  const crit = criteriaLine(take);
+  const photos = take.photos.map((p) => ({ id: p.id, url: photoUrl(p.path) })).filter((p) => p.url);
+  const reactions = REACTIONS.filter((r) => !r.mutual || mutual || (take.reactions.counts[r.kind] ?? 0) > 0);
+  return (
+    <View testID={testID}>
+    <Card>
+      <Pressable role="button" aria-label={`${who}'s Take${where ? ` on ${where}` : ""}, ${take.overall} stars`} onPress={onOpen} disabled={!onOpen}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingTop: 14, paddingBottom: 10 }}>
+          <Pressable onPress={onAuthor} disabled={!onAuthor || !take.author} aria-label={onAuthor && take.author ? `Open ${who}'s profile` : undefined} role={onAuthor && take.author ? "link" : undefined}>
+            <Avatar name={who} size={38} decorative />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text variant="label" heading>{take.mine ? "You" : who} <Text variant="label" color="muted" weight={500} heading={false}>wrote a Take</Text></Text>
+            <Text variant="caption" color="muted" truncate>{context}</Text>
+          </View>
+          {take.verification.badge ? <Badge tone="success" icon="seal-check" iconWeight="fill">{take.verification.badge}</Badge> : null}
+        </View>
+        {photos.length ? (
+          <View style={{ flexDirection: "row", gap: 2 }}>
+            {photos.slice(0, 3).map((p) => <Image key={p.id} source={{ uri: p.url! }} style={{ flex: 1, height: 150 }} accessibilityLabel="Photo from the Take" />)}
+          </View>
+        ) : art ? <Illustration kind={art} variant={variantFor(take.id)} style={{ height: 130 }} /> : null}
+        <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: showReactions ? 4 : 14 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Stars value={take.overall} />
+              <Text variant="caption" weight={700}>{take.overall}</Text>
+            </View>
+            {crit ? <Text variant="caption" color="muted" truncate style={{ flexShrink: 1 }}>{crit}</Text> : null}
+          </View>
+          {take.isSafetyReport ? <View style={{ marginTop: 8 }}><Badge tone="warning" icon="warning">Safety report</Badge></View> : null}
+          {take.status !== "live" ? (
+            <View style={{ marginTop: 8 }}><Badge tone="error" icon="eyes">{take.status === "removed" ? "Removed: only you see this" : "Hidden while we check it"}</Badge></View>
+          ) : null}
+          {take.text ? <Text variant="body" style={{ marginTop: 8 }} lines={onOpen ? 5 : undefined}>{take.text}</Text> : null}
+          {take.tags.length + take.customTags.length ? (
+            <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{[...take.tags, ...take.customTags].map((t) => t.replace(/-/g, " ")).join(" · ")}</Text>
+          ) : null}
+        </View>
+      </Pressable>
+      {showReactions ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 14, alignItems: "center" }} role="group" aria-label="React to this Take">
+          {reactions.map((r) => {
+            const n = take.reactions.counts[r.kind] ?? 0;
+            const on = take.reactions.mine.includes(r.kind);
+            return (
+              <Chip key={r.kind} size="sm" icon={r.icon} selectedLook="soft" selected={on} onPress={onReact && !take.mine ? () => onReact(r.kind, !on) : undefined}>
+                {n ? `${r.label} · ${n}` : r.label}
+              </Chip>
+            );
+          })}
+          {!take.commentsOff ? (
+            <Pressable onPress={onOpen} disabled={!onOpen} role="link" aria-label={`${take.commentCount} comments`} style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 32, paddingHorizontal: 4 }}>
+              <Icon name="list-bullets" size={16} color={c["text-muted"]} />
+              <Text variant="caption" color="muted">{take.commentCount === 1 ? "1 comment" : `${take.commentCount} comments`}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+    </Card>
+    </View>
+  );
+}

@@ -1,0 +1,39 @@
+import type { Analytics } from "@tonightly/analytics";
+import type { Client } from "@tonightly/contracts";
+import { Button, Icon, Text, useTheme, type IconName } from "@tonightly/ui-native";
+import { View } from "react-native";
+import { PLATFORM } from "@/src/shell/config";
+import type { AskWords } from "./consents";
+
+/**
+ * Records one answer with its exact wording version (docs/legal/07 rule 8) and tracks the type only.
+ * `where` names the screen: "settings", "take".
+ */
+export async function recordAnswer(d: { api: Client; analytics: Analytics }, words: AskWords, granted: boolean, where: string): Promise<void> {
+  await d.api.call("recordConsent", { body: { type: words.type, granted, wordingVersion: words.version, surface: `${PLATFORM}.${where}` } });
+  d.analytics.track(granted ? "consent_given" : "consent_declined", { type: words.type });
+}
+
+/** One ask: title, the exact words, Yes and No as equal buttons (rule 3). Same look as the shell's card. */
+export function ConsentAsk({ words, icon, busy, onAnswer }: { words: AskWords; icon: IconName; busy?: boolean; onAnswer: (yes: boolean) => void }) {
+  const c = useTheme().colors;
+  return (
+    <View style={{ padding: 18, borderRadius: 20, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, gap: 10 }} testID={`ask-${words.type}`}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: c["primary-soft"], alignItems: "center", justifyContent: "center" }}>
+          <Icon name={icon} size={24} weight="fill" color={c["primary-text"]} />
+        </View>
+        <Text variant="title-3" heading style={{ flex: 1 }}>{words.title}</Text>
+      </View>
+      <Text variant="body" color="text-2">{words.body}</Text>
+      <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
+        <View style={{ flex: 1 }}>
+          <Button variant="secondary" size="sm" full disabled={busy} onPress={() => onAnswer(true)} testID={`ask-${words.type}-yes`}>{words.yes}</Button>
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button variant="secondary" size="sm" full disabled={busy} onPress={() => onAnswer(false)} testID={`ask-${words.type}-no`}>{words.no}</Button>
+        </View>
+      </View>
+    </View>
+  );
+}

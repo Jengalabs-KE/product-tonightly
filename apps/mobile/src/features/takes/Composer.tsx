@@ -1,0 +1,444 @@
+/**
+ * Write a Take (prototype screen "take"; docs/product/06 G1, G2, G4, G5; flow F-7): overall stars
+ * in half steps, tags, the four details for this kind of place (collapsed), a few words, photos and
+ * a voice note whose transcript sits beside Tilly's tidied draft. Reviewing takes 20 seconds; the
+ * rest is optional. Tilly tidies words but never picks the stars for you.
+ */
+import { ApiCallError } from "@tonightly/contracts";
+import { Button, Chip, Icon, IconButton, Illustration, Notice, Sheet, Text, TextField, TillyAvatar, Toggle, useTheme } from "@tonightly/ui-native";
+import { useRouter } from "expo-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Image, Pressable, View } from "react-native";
+import { messageFor } from "@/src/shell/api";
+import { Screen } from "@/src/shell/Screen";
+import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
+import { isNotServed, useB17 } from "../me/data/client";
+import { useLoad } from "../me/data/load";
+import type { CriterionKey, TakeDraft } from "../me/data/types";
+import { nav, type TakeTarget } from "../me/nav";
+import { artFor, LoadError, Loading, OpensSoon, variantFor } from "../me/ui";
+import { ASKS, C_MIC, latestConsents } from "../settings/consents";
+import { ConsentAsk, recordAnswer } from "../settings/ConsentAsk";
+import { DotsInput, StarInput } from "./inputs";
+import { useMedia, useVoice, type VoiceResult } from "./media";
+import {
+  blocker, createBody, EMPTY, fromTake, MAX_CUSTOM_TAGS, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, suggestionsFrom, toggle, updateBody,
+  cleanCustomTag, type Photo, type TakeDraftState,
+} from "./model";
+
+const PROMPTS = ["What did you have?", "Would you go back with friends?", "Best seat or time to go?"];
+
+export function Composer({ target, planId, editId }: { target: TakeTarget; planId?: string; editId?: string }) {
+  const router = useRouter();
+  const api = useApi();
+  const b17 = useB17();
+  const analytics = useAnalytics();
+  const session = useSession();
+  const media = useMedia();
+  const c = useTheme().colors;
+  const userId = session.status === "signedIn" ? session.user.id : null;
+
+  const [d, setD] = useState<TakeDraftState>(EMPTY);
+  const [showDetails, setShowDetails] = useState(false);
+  const [tagSheet, setTagSheet] = useState(false);
+  const [customTag, setCustomTag] = useState("");
+  const [posting, setPosting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const started = useRef(false);
+  const query = target.kind === "place" ? { placeId: target.id } : { eventId: target.id };
+
+  // What is being reviewed (name, art), the four details and the tag list; the Take itself when editing.
+  const head = useLoad(async () => {
+    if (target.kind === "place") {
+      const { place } = await api.call("getPlace", { params: { placeId: target.id } });
+      return { name: place.name, art: artFor(place.category, place.subcategory) };
+    }
+    const { event } = await api.call("getEvent", { params: { eventId: target.id } });
+    return { name: event.title, art: artFor(event.category) };
+  }, `${target.kind}:${target.id}`);
+  const criteria = useLoad(() => b17.call("getCriteria", { query }), `criteria:${target.id}`);
+  const tags = useLoad(() => b17.call("listTags"), "tags");
+  const editing = useLoad(() => b17.call("getTake", { params: { takeId: editId! } }), `edit:${editId}`, !!editId);
+  // Fill the draft once from the Take being edited (state set during render, not in an effect).
+  const [filledFrom, setFilledFrom] = useState<string | null>(null);
+  if (editing.data && filledFrom !== editing.data.take.id) {
+    setFilledFrom(editing.data.take.id);
+    setD(fromTake(editing.data.take));
+  }
+
+  const name = head.data?.name ?? target.name ?? (target.kind === "place" ? "this place" : "this event");
+  const tagLabel = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const g of tags.data?.groups ?? []) for (const t of g.tags) m.set(t.slug, t.label);
+    return m;
+  }, [tags.data]);
+  // A short first row: two from each group, then whatever is already picked.
+  const quickTags = useMemo(() => {
+    const picks = (tags.data?.groups ?? []).flatMap((g) => g.tags.slice(0, 2)).slice(0, 8).map((t) => t.slug);
+    return [...new Set([...d.tags, ...picks])];
+  }, [tags.data, d.tags]);
+
+  const change = (f: (x: TakeDraftState) => TakeDraftState) => {
+    if (!started.current && !editId) {
+      started.current = true;
+      analytics.track("review_started", { mode: "text" });
+    }
+    setD(f);
+  };
+
+  // Photos -------------------------------------------------------------------------------------------
+  const [photosOff, setPhotosOff] = useState(false);
+  const addPhotos = async () => {
+    const room = MAX_PHOTOS - d.photos.length;
+    if (room <= 0) return;
+    let uris: string[] = [];
+    try {
+      uris = await media.pickPhotos(room);
+    } catch {
+      setNote("We couldn't open your photos. Try again.");
+      return;
+    }
+    for (const uri of uris) {
+      change((x) => ({ ...x, photos: [...x.photos, { localUri: uri, path: null, state: "uploading" }] }));
+      void (async () => {
+        let next: Photo = { localUri: uri, path: null, state: "failed" };
+        try {
+          const clean = await media.cleanPhoto(uri);
+          const up = await b17.call("startUpload", { body: { purpose: "take_photo", contentType: "image/jpeg", bytes: clean.bytes } });
+          await media.upload(up, clean.uri, "image/jpeg");
+          next = { localUri: clean.uri, path: up.path, state: "ready" };
+        } catch (e) {
+          if (isNotServed(e)) setPhotosOff(true);
+        }
+        setD((x) => ({ ...x, photos: next.state === "failed" && photosOffRef.current ? x.photos.filter((p) => p.localUri !== uri) : x.photos.map((p) => (p.localUri === uri ? next : p)) }));
+      })();
+    }
+  };
+  const photosOffRef = useRef(false);
+  useEffect(() => {
+    photosOffRef.current = photosOff;
+  }, [photosOff]);
+
+  // Voice -------------------------------------------------------------------------------------------
+  const consents = useLoad(() => api.call("listConsents"), "consents", !!userId);
+  const micAnswer = consents.data ? latestConsents(consents.data.consents).get("microphone")?.granted ?? null : null;
+  const [micAsk, setMicAsk] = useState(false);
+  const [voiceOff, setVoiceOff] = useState<string | null>(null);
+  const [drafting, setDrafting] = useState(false);
+  const applyDraft = (draft: TakeDraft) => {
+    if (!started.current) {
+      started.current = true;
+      analytics.track("review_started", { mode: "voice" });
+    }
+    // The tidied words go in the box only when it is empty; otherwise the person picks.
+    setD((x) => ({ ...x, voice: draft, language: draft.language, text: x.text.trim() ? x.text : draft.text }));
+  };
+  const onVoice = async (r: VoiceResult) => {
+    if (!r) {
+      setNote("That was too short. Hold the button while you talk.");
+      return;
+    }
+    analytics.track("voice_recorded", { seconds: r.seconds });
+    setDrafting(true);
+    try {
+      const bytes = await media.size(r.uri);
+      const up = await b17.call("startUpload", { body: { purpose: "take_voice", contentType: "audio/m4a", bytes } });
+      await media.upload(up, r.uri, "audio/m4a");
+      const { draft } = await b17.call("createTakeDraft", { body: { ...query, audioPath: up.path, seconds: r.seconds } });
+      applyDraft(draft);
+    } catch (e) {
+      if (isNotServed(e)) setVoiceOff("Voice notes open soon. Type your Take for now; nothing was sent.");
+      else setNote(messageFor(e));
+    } finally {
+      setDrafting(false);
+    }
+  };
+  const voice = useVoice((r) => void onVoice(r));
+  const startVoice = async () => {
+    if (micAnswer !== true) {
+      setMicAsk(true);
+      return;
+    }
+    if (!(await voice.start())) setNote("Your phone didn't let us record. Check microphone access in its Settings, or type instead.");
+  };
+  const answerMic = async (yes: boolean) => {
+    try {
+      await recordAnswer({ api, analytics }, C_MIC, yes, "take");
+      await consents.reload();
+      setMicAsk(false);
+      if (yes && !(await media.micPermission())) setNote("Your phone said no. You can allow the microphone in its Settings, or type instead.");
+      else if (yes) setNote("Ready. Hold the microphone button while you talk.");
+    } catch (e) {
+      setNote(messageFor(e));
+    }
+  };
+
+  // Visited badge (location check) --------------------------------------------------------------------
+  const locAnswer = consents.data ? latestConsents(consents.data.consents).get("location")?.granted ?? null : null;
+  const [locAsk, setLocAsk] = useState(false);
+  const [visited, setVisited] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const checkHere = async () => {
+    if (locAnswer !== true) {
+      setLocAsk(true);
+      return;
+    }
+    setChecking(true);
+    try {
+      if (!(await media.locationPermission())) {
+        setVisited("Your phone said no to location. You can still post; the Take just won't say Visited.");
+        return;
+      }
+      const at = await media.here();
+      if (!at) {
+        setVisited("We couldn't find your phone's location just now. Try again outside, or post without it.");
+        return;
+      }
+      const { check } = await b17.call("createLocationCheck", { body: { placeId: target.id, location: { lat: at.lat, lng: at.lng }, accuracyM: at.accuracyM } });
+      setVisited(check.passed ? "Checked. Your Take will say Visited." :
+        check.why === "too_far" ? "You don't seem to be at this place right now, so no Visited badge." :
+        check.why === "closed" ? "This place is closed right now, so we can't check a visit." : "Your phone's location is too rough to check. Try again in a minute.");
+    } catch (e) {
+      setVisited(isNotServed(e) ? "Visit checks open soon." : messageFor(e));
+    } finally {
+      setChecking(false);
+    }
+  };
+  const answerLoc = async (yes: boolean) => {
+    try {
+      await recordAnswer({ api, analytics }, ASKS.location!, yes, "take");
+      await consents.reload();
+      setLocAsk(false);
+      if (yes) void checkHere();
+    } catch (e) {
+      setNote(messageFor(e));
+    }
+  };
+
+  // Post -------------------------------------------------------------------------------------------
+  const why = blocker(d);
+  const post = async () => {
+    if (why || posting) return;
+    setPosting(true);
+    setError(null);
+    try {
+      if (editId && editing.data) {
+        const body = updateBody(d, editing.data.take);
+        if (body) {
+          await b17.call("updateTake", { params: { takeId: editId }, body });
+          analytics.track("review_edited", {});
+        }
+        router.back();
+        return;
+      }
+      const { take } = await b17.call("createTake", { body: createBody(d, target, planId) });
+      router.replace(nav.take(take.id) as never);
+    } catch (e) {
+      setError(isNotServed(e) ? "Posting Takes opens soon. Your words are still here." : messageFor(e));
+      if (e instanceof ApiCallError && e.code === "unauthorised") router.push("/welcome");
+    } finally {
+      setPosting(false);
+    }
+  };
+
+  if (!userId) {
+    return (
+      <Screen testID="take-composer">
+        <Text variant="title-2" heading style={{ marginTop: 10 }}>Sign in to write a Take</Text>
+        <Text variant="body" color="text-2" style={{ marginTop: 8 }}>Takes come from real people with a phone number, so friends can trust them.</Text>
+        <Button style={{ marginTop: 16 }} onPress={() => router.push("/welcome")}>Sign in</Button>
+      </Screen>
+    );
+  }
+  if (editId && editing.loading) return <Screen><Loading /></Screen>;
+  if (editId && editing.error) return <Screen><LoadError message={editing.error} onRetry={() => void editing.reload()} /></Screen>;
+
+  const sugg = suggestionsFrom(d);
+  const crit = criteria.data;
+
+  return (
+    <Screen
+      testID="take-composer"
+      bottom={
+        <View style={{ gap: 8 }}>
+          {why && d.overall !== null ? <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{why}</Text> : null}
+          <Button full loading={posting} disabled={!!why || posting} onPress={() => void post()} testID="post-take">
+            {editId ? "Save changes" : "Post Take"}
+          </Button>
+        </View>
+      }
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 4 }}>
+        <Text variant="title-3" heading style={{ flex: 1 }}>{editId ? "Edit your Take" : "Your Take"}</Text>
+        <IconButton icon="x" label="Close" onPress={() => (router.canGoBack() ? router.back() : router.replace("/me"))} />
+      </View>
+
+      <View style={{ flexDirection: "row", gap: 12, alignItems: "center", marginTop: 12 }}>
+        <Illustration kind={head.data?.art ?? "dinner"} variant={variantFor(target.id)} style={{ width: 52, height: 52, borderRadius: 14 }} />
+        <View style={{ flex: 1 }}>
+          <Text variant="title-3" heading>{`How was ${name}?`}</Text>
+          <Text variant="caption" color="muted">{planId ? "From your plan" : target.kind === "event" ? "Event" : "Place"}</Text>
+        </View>
+      </View>
+
+      <View style={{ marginTop: 18 }}>
+        <StarInput value={d.overall} onChange={(v) => change((x) => ({ ...x, overall: v }))} />
+        {sugg.overall !== null ? (
+          <View style={{ alignItems: "center", marginTop: 8 }}>
+            <Chip variant="tilly" size="sm" onPress={() => change((x) => ({ ...x, overall: sugg.overall }))}>{`Tilly heard ${sugg.overall} stars. Use it?`}</Chip>
+          </View>
+        ) : null}
+      </View>
+
+      {/* Tags */}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 18 }} role="group" aria-label="Tags">
+        {quickTags.map((slug) => (
+          <Chip key={slug} size="sm" selectedLook="soft" selected={d.tags.includes(slug)} onPress={() => change((x) => ({ ...x, tags: toggle(x.tags, slug, MAX_TAGS) }))}>
+            {tagLabel.get(slug) ?? slug}
+          </Chip>
+        ))}
+        {d.customTags.map((t) => (
+          <Chip key={`c-${t}`} size="sm" selectedLook="soft" selected onPress={() => change((x) => ({ ...x, customTags: x.customTags.filter((y) => y !== t) }))}>{t}</Chip>
+        ))}
+        {sugg.tags.map((slug) => (
+          <Chip key={`s-${slug}`} size="sm" variant="tilly" onPress={() => change((x) => ({ ...x, tags: toggle(x.tags, slug, MAX_TAGS) }))}>{tagLabel.get(slug) ?? slug}</Chip>
+        ))}
+        <Chip size="sm" icon="plus" onPress={() => setTagSheet(true)}>More tags</Chip>
+      </View>
+      {tags.notServed ? <View style={{ marginTop: 8 }}><OpensSoon what="The tag list" /></View> : null}
+
+      {/* The four details, collapsed (G2) */}
+      <Pressable role="button" aria-expanded={showDetails} onPress={() => setShowDetails((s) => !s)} testID="details-toggle"
+        style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, marginTop: 12 }}>
+        <Icon name="sliders-horizontal" size={18} color={c["primary-text"]} />
+        <Text variant="label" color="primary" style={{ flex: 1 }}>{showDetails ? "Hide the details" : "Rate the details (optional)"}</Text>
+        <Icon name={showDetails ? "caret-left" : "caret-right"} size={16} color={c["text-muted"]} />
+      </Pressable>
+      {showDetails ? (
+        <View style={{ backgroundColor: c.surface, borderRadius: 16, borderWidth: 1, borderColor: c.line, paddingHorizontal: 14, paddingVertical: 4 }}>
+          {crit ? (
+            [...crit.criteria, ...crit.optional].map((k) => (
+              <DotsInput key={k.key} label={k.label} value={d.criteria[k.key]}
+                onChange={(v) => change((x) => {
+                  const next = { ...x.criteria } as Partial<Record<CriterionKey, number>>;
+                  if (v === undefined) delete next[k.key];
+                  else next[k.key] = v;
+                  return { ...x, criteria: next };
+                })} />
+            ))
+          ) : criteria.notServed ? <View style={{ paddingVertical: 10 }}><OpensSoon what="Details" /></View> : <Loading />}
+        </View>
+      ) : null}
+
+      {/* Voice: transcript beside the draft (G4) */}
+      <View style={{ marginTop: 16, gap: 10 }}>
+        {micAsk ? <ConsentAsk words={C_MIC} icon="microphone" onAnswer={(y) => void answerMic(y)} /> : null}
+        {voiceOff ? <Notice tone="plain" icon="clock">{voiceOff}</Notice> : null}
+        {!micAsk && !voiceOff && micAnswer !== false ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface }}>
+            <Pressable role="button" aria-label={voice.state.recording ? "Recording. Let go to finish" : "Hold to talk"}
+              onPressIn={() => void startVoice()} onPressOut={() => void voice.stop()} testID="voice"
+              style={{ width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: voice.state.recording ? c.accent : c.primary }}>
+              <Icon name="microphone" size={26} weight="fill" color={voice.state.recording ? c["on-accent"] : c["on-primary"]} />
+            </Pressable>
+            <View style={{ flex: 1 }}>
+              <Text variant="label">{voice.state.recording ? `Recording… 0:${String(voice.state.seconds).padStart(2, "0")}` : drafting ? "Tilly is tidying your words…" : "Hold to talk"}</Text>
+              <Text variant="caption" color="muted">Up to 60 seconds. English, Swahili or Sheng.</Text>
+            </View>
+          </View>
+        ) : null}
+        {d.voice ? (
+          <View style={{ gap: 6, padding: 12, borderRadius: 16, backgroundColor: c["surface-2"] }} testID="transcript">
+            <Text variant="overline" color="muted" heading>What you said</Text>
+            <Text variant="body" color="text-2">{`“${d.voice.transcript}”`}</Text>
+          </View>
+        ) : null}
+      </View>
+
+      {/* Words */}
+      <View style={{ marginTop: 12, gap: 8 }}>
+        <TextField label={d.voice ? "Tilly's tidy-up (edit anything)" : "A few words (optional)"} placeholder={PROMPTS[0]} multiline
+          value={d.text} onChangeText={(t) => change((x) => ({ ...x, text: t }))} maxLength={MAX_TEXT + 50} testID="take-text"
+          hint={d.text.length > MAX_TEXT - 200 ? `${d.text.length} of ${MAX_TEXT}` : undefined} />
+        {d.voice ? (
+          <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+            <TillyAvatar size={18} label={null} />
+            <Text variant="caption" color="primary">Tilly tidied your voice note. The stars and the opinion are yours.</Text>
+          </View>
+        ) : !d.text ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {PROMPTS.map((p) => <Chip key={p} size="sm" onPress={() => change((x) => ({ ...x, text: `${p} ` }))}>{p}</Chip>)}
+          </View>
+        ) : null}
+      </View>
+
+      {/* Photos (G5) */}
+      <View style={{ marginTop: 16, gap: 8 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {d.photos.map((p) => (
+            <View key={p.localUri} style={{ width: 72, height: 72, borderRadius: 12, overflow: "hidden", backgroundColor: c["surface-2"] }}>
+              <Image source={{ uri: p.localUri }} style={{ width: 72, height: 72, opacity: p.state === "ready" ? 1 : 0.5 }} accessibilityLabel={p.state === "failed" ? "Photo, failed to upload" : "Photo"} />
+              <View style={{ position: "absolute", top: 2, right: 2 }}>
+                <IconButton icon="x" size={28} variant="glass" label="Remove photo" onPress={() => change((x) => ({ ...x, photos: x.photos.filter((y) => y.localUri !== p.localUri) }))} />
+              </View>
+            </View>
+          ))}
+        </View>
+        {photosOff ? <OpensSoon what="Photo uploads" still="Post your Take without photos for now." /> : d.photos.length < MAX_PHOTOS ? (
+          <Button variant="secondary" size="sm" icon="plus" onPress={() => void addPhotos()} style={{ alignSelf: "flex-start" }} testID="add-photos">
+            {d.photos.length ? "Add more photos" : "Add photos"}
+          </Button>
+        ) : null}
+        {d.photos.some((p) => p.state === "failed") ? <Notice tone="warning">Some photos didn't upload. Remove them or post without them.</Notice> : null}
+        <Text variant="caption" color="muted">We remove location and camera details from photos before they leave your phone.</Text>
+      </View>
+
+      {/* Visited and safety */}
+      <View style={{ marginTop: 16, gap: 10 }}>
+        {target.kind === "place" && !editId ? (
+          locAsk ? <ConsentAsk words={ASKS.location!} icon="navigation-arrow" onAnswer={(y) => void answerLoc(y)} /> : (
+            <View style={{ gap: 6 }}>
+              <Button variant="ghost" size="sm" icon="seal-check" loading={checking} onPress={() => void checkHere()} style={{ alignSelf: "flex-start" }} testID="check-here">
+                I'm here now: add a Visited badge
+              </Button>
+              {visited ? <Text variant="caption" color="text-2" testID="visited-note">{visited}</Text> : null}
+            </View>
+          )
+        ) : null}
+        <Toggle checked={d.isSafetyReport} onChange={(v) => change((x) => ({ ...x, isSafetyReport: v }))}
+          label="This is a safety report" description="Food safety or harassment. Our team checks these first." />
+      </View>
+
+      {note ? <View style={{ marginTop: 12 }}><Notice tone="plain">{note}</Notice></View> : null}
+      {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}
+
+      <Sheet open={tagSheet} title="Tags" onClose={() => setTagSheet(false)}>
+        <View style={{ gap: 14 }}>
+          {(tags.data?.groups ?? []).map((g) => (
+            <View key={g.group} style={{ gap: 8 }}>
+              <Text variant="overline" color="muted" heading>{g.group}</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {g.tags.map((t) => (
+                  <Chip key={t.slug} size="sm" selectedLook="soft" selected={d.tags.includes(t.slug)} onPress={() => change((x) => ({ ...x, tags: toggle(x.tags, t.slug, MAX_TAGS) }))}>{t.label}</Chip>
+                ))}
+              </View>
+            </View>
+          ))}
+          <View style={{ gap: 8 }}>
+            <TextField label="Your own tag" value={customTag} onChangeText={setCustomTag} maxLength={40} placeholder="Like “Best chapati in town”" testID="custom-tag" />
+            <Button size="sm" variant="secondary" disabled={!cleanCustomTag(customTag) || d.customTags.length >= MAX_CUSTOM_TAGS}
+              onPress={() => {
+                const t = cleanCustomTag(customTag);
+                if (t) change((x) => ({ ...x, customTags: toggle(x.customTags, t, MAX_CUSTOM_TAGS) }));
+                setCustomTag("");
+              }} style={{ alignSelf: "flex-start" }}>
+              Add tag
+            </Button>
+            <Text variant="caption" color="muted">{`Up to ${MAX_CUSTOM_TAGS} of your own. A new tag joins the shared list once enough people use it.`}</Text>
+          </View>
+        </View>
+      </Sheet>
+    </Screen>
+  );
+}

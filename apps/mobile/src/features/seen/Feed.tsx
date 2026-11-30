@@ -1,0 +1,114 @@
+/**
+ * Seen (prototype "Seen feed"; docs/product/05 Friends feed; founder decision: Seen sits under Me):
+ * Takes and shared visits from people you follow, newest and closest first, at most 3 per person in
+ * every 10. Follow nobody yet and it shows "people with your taste" and a nudge to start a plan.
+ */
+import { Avatar, Button, Card, EmptyState, IconButton, Illustration, Notice, Text } from "@tonightly/ui-native";
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { Pressable, View } from "react-native";
+import { messageFor } from "@/src/shell/api";
+import { Screen } from "@/src/shell/Screen";
+import { useAnalytics, useSession } from "@/src/shell/Shell";
+import { useB17 } from "../me/data/client";
+import { useLoad } from "../me/data/load";
+import { useFollows } from "../me/data/social";
+import type { ReactionKind, SeenFeed, SeenItem, Take } from "../me/data/types";
+import { nav } from "../me/nav";
+import { ago, artFor, LoadError, Loading, nameOf, OpensSoon, PageHeader, variantFor } from "../me/ui";
+import { TakeBlock } from "../takes/TakeBlock";
+
+export function SeenFeedScreen() {
+  const router = useRouter();
+  const b17 = useB17();
+  const analytics = useAnalytics();
+  const session = useSession();
+  const follows = useFollows();
+  const signedIn = session.status === "signedIn";
+  const feed = useLoad(() => b17.call("getSeenFeed", { query: { page: 0 } }), "seen", signedIn);
+  const [more, setMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadMore = async () => {
+    const page = feed.data?.nextPage;
+    if (page === null || page === undefined) return;
+    setMore(true);
+    try {
+      const next = await b17.call("getSeenFeed", { query: { page } });
+      feed.setData((d: SeenFeed | null) => (d ? { ...next, items: [...d.items, ...next.items.filter((i) => !d.items.some((x) => x.id === i.id))] } : next));
+    } catch (e) {
+      setError(messageFor(e));
+    } finally {
+      setMore(false);
+    }
+  };
+
+  const react = async (take: Take, kind: ReactionKind, on: boolean) => {
+    try {
+      const summary = await b17.call(on ? "reactToTake" : "unreactToTake", { params: { takeId: take.id, kind } });
+      feed.setData((d) => (d ? { ...d, items: d.items.map((i) => (i.kind === "take" && i.take.id === take.id ? { ...i, take: { ...i.take, reactions: summary } } : i)) } : d));
+      if (on) analytics.track("reaction", { kind });
+    } catch (e) {
+      setError(messageFor(e));
+    }
+  };
+
+  const card = (i: SeenItem) => {
+    if (i.kind === "take") {
+      return (
+        <View key={i.id} style={{ gap: 4 }}>
+          <TakeBlock take={i.take} where={i.name} art={artFor(i.category)} testID={`seen-${i.id}`} mutual={follows.isMutual(i.take.author?.id)}
+            onOpen={() => router.push(nav.take(i.take.id) as never)}
+            onAuthor={i.take.author && !i.take.mine ? () => router.push(nav.user(i.take.author!.id) as never) : undefined}
+            onReact={(k, on) => void react(i.take, k, on)} />
+          {i.why ? <Text variant="caption" color="muted" style={{ paddingHorizontal: 4 }}>{i.why}</Text> : null}
+        </View>
+      );
+    }
+    const who = nameOf(i.who);
+    const others = i.withCount > 0 ? ` with ${i.withCount === 1 ? "1 other" : `${i.withCount} others`}` : "";
+    const open = () => router.push((i.target.kind === "place" ? nav.place(i.target.placeId) : nav.event(i.target.eventId)) as never);
+    return (
+      <Pressable key={i.id} role="link" aria-label={`${who} went to ${i.name}${others}`} onPress={open} testID={`seen-${i.id}`}>
+        <Card flat style={{ padding: 14, flexDirection: "row", gap: 12, alignItems: "center" }}>
+          <Pressable onPress={() => router.push(nav.user(i.who.id) as never)} role="link" aria-label={`Open ${who}'s profile`}>
+            <Avatar name={who} size={38} decorative />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text variant="body"><Text variant="body" weight={700}>{who}</Text>{` went to `}<Text variant="body" weight={700}>{i.name}</Text>{others}</Text>
+            <Text variant="caption" color="muted">{[ago(i.at), i.meta].filter(Boolean).join(" · ")}</Text>
+          </View>
+          <Illustration kind={artFor(i.category)} variant={variantFor(i.id)} style={{ width: 52, height: 52, borderRadius: 12 }} />
+        </Card>
+      </Pressable>
+    );
+  };
+
+  if (!signedIn) {
+    return (
+      <Screen testID="seen">
+        <PageHeader title="Seen" />
+        <EmptyState kind="quiet-feed" title="See where friends go." body="Sign in to follow friends and see their Takes and nights out." action="Sign in" onAction={() => router.push("/welcome")} />
+      </Screen>
+    );
+  }
+
+  const items = feed.data?.items ?? [];
+  return (
+    <Screen testID="seen">
+      <PageHeader title="Seen" sub="Where your people have been" right={<IconButton icon="users" label="People you follow" onPress={() => router.push(nav.people("following") as never)} />} />
+      {feed.loading ? <Loading /> : feed.notServed ? <OpensSoon what="Seen" still="Your own Takes are on your profile." /> : feed.error ? <LoadError message={feed.error} onRetry={() => void feed.reload()} /> : (
+        <View style={{ gap: 14 }}>
+          {feed.data?.coldStart ? (
+            <Notice tone="dusk" icon="sparkle">You don't follow anyone yet, so here are people with your taste. Start a plan: it's the fastest way to bring friends in.</Notice>
+          ) : null}
+          {items.length === 0 ? (
+            <EmptyState kind="quiet-feed" onAction={() => router.push("/plans")} action="Start a plan" />
+          ) : items.map(card)}
+          {feed.data?.nextPage !== null && items.length ? <Button variant="secondary" loading={more} onPress={() => void loadMore()}>Show more</Button> : null}
+          {error ? <Notice tone="error">{error}</Notice> : null}
+        </View>
+      )}
+    </Screen>
+  );
+}

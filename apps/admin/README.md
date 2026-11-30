@@ -1,0 +1,122 @@
+# Admin console (`apps/admin`, B21)
+
+The tool the curator, moderators, ops and the founder use to keep the hub true: the verification
+queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, never on the public web host.
+
+## Hand-over (30 Nov 2026, branch `oracle/tonightly-admin`)
+
+**Done**
+
+- Screens: Today, X1 verification queue (with daily spot checks), X2 places (field sources, history,
+  corrections, merge and split, hide), X3 events and the recurring table, X4 claims, X5 moderation and
+  appeals, X6 takedowns with the 24-hour clock, X7 agents (runs, audit trail, pause switches), X8 bookings
+  desk, X9 data quality by area, X10 cost and breakers, X11 sources (risk, reliability, opt-outs, the
+  review-text and vendor switches per market, the kill switch). Plus the activity log and staff roles.
+- Staff sign-in: work email, one-time link or code (Supabase Auth), then the staff role check on every
+  page and action. A member, or a suspended staff account, is refused. Optional second factor (TOTP).
+- Every write is a staff action in `supabase/migrations/20261130230000_b21_01_admin_actions.sql`: the
+  database checks the role again, locks the row, checks its state and writes one `audit_log` row
+  (`admin.<area>.<verb>`) in the same transaction. The console has no service key and writes no table.
+- Tests: 21 unit, 65 database (each file rolled back), 13 browser (F-11 and the 60-items check).
+  B08's own suite shows no new failures with this migration (`scripts/b08-suite.sh`).
+
+**Measured.** A curator cleared 60 fixture items from the keyboard in 44 s of console time (median
+0.7 s, worst 1.2 s an item), so an hour for 60 leaves almost the whole minute per item for reading.
+
+**Stubbed, or waiting for others**
+
+- `packages/contracts` is not on `main` yet. The contract is `src/contract/admin.ts`, written to the
+  shape in plan/01; it should move to `packages/contracts/admin` unchanged (B09).
+- Until B09 serves `POST /admin/actions/{name}`, a local stand-in (`src/server/api/local.ts`) does what
+  that endpoint must: check the token, take the staff ID from it, run the function with the service
+  role's rights. It is refused in production. B09 can lift `runSqlAction` as it is.
+- Replies to takedown requesters: the contact is sealed, so the API must send them (B09 with B24).
+  Until then the founder replies from the team inbox and marks it sent.
+
+**Asks for other owners (one line each)**
+
+1. Integrator, `supabase/config.jsonc`: add `http://127.0.0.1:5186` to `auth.additional_redirect_urls`,
+   and an email template that shows `{{ .Token }}` (to type the code) or links to
+   `<admin>/sign-in/link?token_hash={{ .TokenHash }}&type=email`. Today the local template sends only
+   a link to the auth server, so locally staff sign in through `/sign-in/link` (the browser tests do).
+2. Integrator: for two-factor in staging and production, turn on `auth.mfa.totp` and set
+   `ADMIN_REQUIRE_MFA=true` (default in production). Enrolling a factor is not built here (founder step).
+3. B34/B35: deploy behind the access gateway (single sign-on with two-factor) and set
+   `ADMIN_GATEWAY_HEADER`; in production the console refuses every request without it.
+4. B09: `POST /admin/actions/{name}` per the contract; `users.email` is granted to signed-in users by
+   B08 (the console never reads it, but a policy-level check is B09's or a B08 follow-up).
+5. B26/B28 and the integrator: one queue. The console works `verification_queue` + `candidates`
+   (plan/02). B02's `discovery_queue` is not shown; B26 should write each item it queues into
+   `candidates` and `verification_queue` with the shapes in `src/lib/queue.ts`.
+
+## Run it
+
+```bash
+pnpm install                                   # from the repo root
+pnpm --filter @tonightly/admin db:apply        # this branch's migration on the shared local database
+pnpm --filter @tonightly/admin seed            # made-up staff, sources, 70 queue items, takedowns…
+pnpm --filter @tonightly/admin dev             # http://127.0.0.1:5186
+```
+
+`.env.local` (copy `.env.example`): the local API URL and anon key from `pnpm exec supabase status`,
+and `ADMIN_LOCAL_DB_URL` for the stand-in. Sign in as `rehema@staff.tonightly.test` (curator),
+`tom@…` (moderator), `wairimu@…` (ops) or `jabari@…` (founder); the email arrives in the local inbox
+at http://127.0.0.1:54424. `amani@staff.tonightly.test` has no staff role and is refused.
+
+| Command | What it does |
+| --- | --- |
+| `pnpm test` | Unit tests (no database) |
+| `pnpm test:db` | Every staff action against the local database, inside one rolled-back transaction per file |
+| `pnpm e2e` | Re-seeds, then F-11 and the 60-items check in Chromium against port 5186 |
+| `pnpm shots` | Screenshots of every screen, dark and light (`SHOTS_DIR` or `./shots`) |
+| `pnpm seed -- --remove` | Takes the demo rows out (listings with append-only history are set to removed) |
+| `bash scripts/b08-suite.sh` | B08's pgTAP suite with and without this migration, each file rolled back; prints new failures |
+
+The shared database is never reset by these scripts. Staff actions taken in the preview leave
+`audit_log` rows behind: they are append-only by design.
+
+## How it is built
+
+| Part | Where |
+| --- | --- |
+| Screens (App Router, server components) | `app/(console)/*` |
+| Roles per screen | `src/lib/roles.ts` (follows B08's read policies) |
+| Reads, as the staff member under row-level security, columns named | `src/server/data.ts`, `src/lib/columns.ts` |
+| Staff actions: one door, checked three times (screen, API, database) | `src/server/actions.ts` → `src/server/api/` → `private.admin_*` |
+| Contract | `src/contract/admin.ts` |
+| Sign-in, session cookie (httpOnly, SameSite=Strict, 12 h), renewal | `app/sign-in/*`, `src/server/session*.ts`, `proxy.ts` |
+| Queue workbench and keys | `src/components/QueueBench.tsx`, `src/lib/queue.ts` |
+
+Queue keys: `a` approve, `e` edit (then Ctrl+Enter), `m` merge, `r` reject (`1`–`8` pick a reason),
+`h` hold, `t` take, `j`/`k` next and previous, `Esc` cancel.
+
+### Who can do what (the database enforces it)
+
+| Action | curator | moderator | ops | founder |
+| --- | --- | --- | --- | --- |
+| Queue, spot checks, places, merges, events, series, claims, takedowns, opt-outs, pause a source | ✓ | | ✓ | ✓ |
+| Reports and appeals (a second moderator judges an appeal) | | ✓ | | ✓ |
+| Pause switches, bookings desk | | | ✓ | ✓ |
+| Lift the pause on everything, reject a legal notice, turn a source back on, market switches, kill switch, cost caps, staff roles, suspend a staff account | | | | ✓ |
+
+### Candidate shape (for the writers: B26, B28, user reports)
+
+`candidates.fields` holds the fields in `FIELD_ORDER` (`src/lib/queue.ts`): events need `title`,
+`category`, `starts_at` and a venue (`place_id`, `venue_text` or `lat`/`lng`); places need `name`,
+`category`, `lat`, `lng`; venue changes need `place_id` and `type`. `candidates.evidence` is
+`{ text, url, poster_url, organiser_contact, fields: { <field>: { quote } } }`; the quotes are
+highlighted in the source text. Publishing writes the source's values as that source's (so a purge
+reaches them) and the curator's edits as our own checks.
+
+### Decisions made here (without asking)
+
+- Publishing a human-checked event labels it Verified (plan/03 section 10.3).
+- A merge hides the duplicate (never deletes it), moves its outside IDs and copies its current values
+  as losers; the split puts all of that back. A later bulk reload that re-sends the duplicate's outside
+  ID can move it back: B27/B01 loaders should check `merges` before re-linking.
+- Hold marks the candidate `held` (dropped after 7 days unless a second source lifts it). "Ask the
+  organiser" copies a message; nothing is sent from the console.
+- The bookings desk can confirm only inside the window the organiser approved; any other time goes back
+  to the organiser. It sends nothing; the worker tells the Plan on the state change (B29 to review).
+- The source breaker trips automatically when a spot check pushes a source past 3% wrong in 7 days
+  (at least 20 samples); any curator, ops or the founder may reset it.

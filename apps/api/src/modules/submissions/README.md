@@ -12,11 +12,16 @@ before anyone sees it.
 2. `createSubmission` with `kind` (`event` or `place`) and a link, text, the poster, or nothing.
    It returns a **draft** with the fields read and a `missing` list.
 3. `confirmSubmission` with the checked fields and `hasRights: true`. Events need a title,
-   category, start and venue; places need a name, category and an address or area. The submission
+   category, start and venue; places need a name, category, an address or area, and the map pin
+   (`lat`, `lng`), which the console needs to publish. The submission
    becomes a **candidate** in the verification queue, filed under the human-only `submissions`
    source. Its status goes to `in_review`.
-4. The curator decides in the console (B21). A trigger copies the decision back (`accepted` or
-   `rejected`; "hold" stays in review) and the person gets a `submission_decided` notification.
+4. The curator decides in the console (B21). Triggers copy the decision back (`accepted` or
+   `rejected`) and the person gets a `submission_decided` notification. "Hold" stays in review; when
+   the nightly sweep drops the held candidate after 7 days, the submission is closed as rejected and
+   the person told. A published event (B21's `event_sources` row, URL `candidate:<id>` or the ticket
+   link) or a merge (`candidates.match_id`) is linked back to the submission (`event_id`, `place_id`),
+   so takedowns find the poster.
 
 Also `listMySubmissions`, `getSubmission`, and `withdrawSubmission` (until decided; it leaves the
 queue too).
@@ -27,23 +32,29 @@ queue too).
   the person fills the form in. B28 plugs in the real reader with `setSubmissionReader()` from
   `reader.ts` at start-up. Whatever a reader returns is checked against the contract **field by
   field**; anything else is dropped, and reader flags are kept only if they are queue reason codes.
-  A reader that fails or takes over 20 s reads nothing.
+  A reader that fails or takes over 20 s reads nothing. **A reader never fetches the user's link
+  from the API host** (that would be a server-side request to any address a user types); page
+  reading belongs to Tilly's page reader with its own allow-list and network rules.
 - **Every submission goes to a person.** Reason codes come from plan/03's "always human" list:
   `new_venue` (every place), `age_18_imagery` (18+ with a poster), `children`, `private_party_like`,
   `payment_to_personal_number`, `government_or_brand_claim`, `free_at_new_venue`,
   `paid_business_event_unknown_organiser`; otherwise `mid_confidence`.
-- **Urgency:** an event starting within 48 hours is urgent and due within 2 hours; others are due by
-  23:00 Nairobi time the same day (the next day after 21:00).
+- **Urgency:** an event starting within 48 hours is urgent and due within 2 working hours
+  (09:00-23:00 Nairobi); others are due by 23:00 the same day (the next day after 21:00).
 - **Candidate fields** use the names the console expects (`apps/admin/src/lib/queue.ts` on B21's
-  branch). Evidence holds the text, link and poster path, never the person's ID.
+  branch); the area goes in `locality`. Evidence holds the text (phone numbers removed, at most 600
+  characters, since publishing copies it to the listing's source), the link, and
+  `poster_submission_id`, never the person's ID. Staff open the poster with
+  `GET /staff/submissions/:id/poster` (a 10-minute link; each view is in `audit_log`).
 - **Posters** live in the private `posters` bucket (migration `b31_02`) under
   `<user id>/<random>.<ext>`. Only the API (service key) reads them. A poster is deleted 30 days
   after the decision unless the person allowed reuse (B08's sweep), with the submission if it is
-  withdrawn or the draft expires, and the next day if it was never sent.
+  withdrawn or its unsent draft expires (7 days), and the next day if it was uploaded but never
+  attached to a submission. One poster can be in one submission only.
 - **Drafts** nobody sends are deleted after 7 days (`submissions.expire_draft` jobs).
 - **Limits:** 8 submissions an hour and 20 a day per person; 10 poster uploads an hour.
 - **Places** are kept in `place_submissions` (new in `b31_02`), events in `event_submissions` (B08).
-  A place with the same name as one we list is matched (`candidates.match_id`) so the curator can
+  A place with the same name as one we list in the person's city is matched (`candidates.match_id`) so the curator can
   merge it.
 
 ## Settings

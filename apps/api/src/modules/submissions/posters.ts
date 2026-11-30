@@ -21,6 +21,8 @@ export interface PosterStore {
   /** The stored file's type and size, or null if nothing was uploaded there. */
   info(path: string): Promise<PosterInfo | null>;
   download(path: string): Promise<Uint8Array>;
+  /** A short-lived link to read the file (staff only). */
+  signDownload(path: string, seconds: number): Promise<{ url: string; expiresAt: Date }>;
 }
 
 /** Supabase Storage over its REST API with the service key. */
@@ -68,6 +70,19 @@ export class SupabasePosterStore implements PosterStore {
     return { contentType: it.metadata.mimetype ?? "", bytes: it.metadata.size ?? 0 };
   }
 
+  async signDownload(path: string, seconds: number): Promise<{ url: string; expiresAt: Date }> {
+    const res = await this.f(`${this.url}/storage/v1/object/sign/${this.objectPath(path)}`, {
+      method: "POST",
+      headers: this.headers(),
+      body: JSON.stringify({ expiresIn: seconds }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) throw new Error(`storage refused a download link (${res.status})`);
+    const body = (await res.json()) as { signedURL?: string };
+    if (!body.signedURL || !body.signedURL.startsWith("/")) throw new Error("storage sent no download link");
+    return { url: `${this.url}/storage/v1${body.signedURL}`, expiresAt: new Date(Date.now() + seconds * 1000) };
+  }
+
   async download(path: string): Promise<Uint8Array> {
     const res = await this.f(`${this.url}/storage/v1/object/authenticated/${this.objectPath(path)}`, {
       headers: this.headers(false),
@@ -94,6 +109,9 @@ export class MemoryPosterStore implements PosterStore {
     const f = this.files.get(path);
     if (!f) throw new Error("no such file");
     return f.data;
+  }
+  async signDownload(path: string, seconds: number) {
+    return { url: `http://storage.test/sign/${path}?token=d`, expiresAt: new Date(Date.now() + seconds * 1000) };
   }
 }
 

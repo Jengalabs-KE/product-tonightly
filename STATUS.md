@@ -24,8 +24,8 @@
   (`apps/api/test/parties/privacy.test.ts`). Ask's own-data step is B25's search, which is covered.
 - **Flow F-8** end to end through the API (`apps/api/test/parties/f8-flow.test.ts`), checked against
   B19's own page types and its `rsvpProblem` check, so B19's swap from its mock is a drop-in change.
-- **Tests** on an own database (`tonightly_b31`; the shared one was not touched): API 130 (B09's 104
-  plus 26 new), pgTAP 1,861 (36 new, every earlier check still passes). Types and lint clean.
+- **Tests** on an own database (`tonightly_b31`; the shared one was not touched): API 142 (B09's 104
+  plus 38 new), pgTAP 1,868 (43 new, every earlier check still passes). Types and lint clean.
   Checked over the wire on port 5187 (sign-in with the mock SMS code, party, preview, RSVP, guest
   list, submission, poster upload without Storage); the server was stopped after.
 
@@ -42,21 +42,31 @@
 
 ### Requests to other workstreams (one line each)
 
-1. **B19:** swap `_lib/party-client.ts` for the contracts client (`partyPreview`; `getMyParty` with
+1. **B19:** swap `_lib/party-client.ts` for the contracts client (it works by plan ID, so take
+   `planId` from the preview) (`partyPreview`; `getMyParty` with
    `?linkCode=` before the first answer; `rsvpParty` with `linkCode` in the first answer), load the page
    and link card from `partyPreview`, and delete the mock. The body field is `confirmed18Plus`, as in
-   `_lib/party.ts` (STATUS said `declared18Plus`).
-2. **B09:** refuse `kind = 'party'` in the Plan write routes (`updatePlan`, `lockPlan`, pitches, votes,
-   chat). Only the host can reach a party there today, but `updatePlan` would set deadline timers on it.
-3. **B09:** count party RSVPs in `sessionEnd` (`modules/auth/sessions.ts`); `rsvpParty` extends a web
-   guest's session itself until then.
+   `_lib/party.ts` (STATUS said `declared18Plus`). Show `rsvp.declined` ("The host couldn't fit you
+   in"), which the mock never sets.
+2. **B09, before the app ships party screens:** refuse `kind = 'party'` in every Plan route but
+   `getPlan`/`listPlans` (`updatePlan`, `cancelPlan`, `addPlanMembers`, `lockPlan`, pitches, votes,
+   chat), and filter `kind = 'plan'` in `listPlans`. Only the host reaches a party there, but
+   `updatePlan` changes the time without the party checks and cancels the reminders, `cancelPlan`
+   tells no guest, and members added by `addPlanMembers` could read the host's messages in Plan chat.
+3. **B09, before launch:** count party answers in `sessionEnd` (`modules/auth/sessions.ts`): add
+   `party_rsvps` that are not declined, with `upper(proposed_window) + 7 days`. Today a web guest who
+   answers weeks ahead is signed out 7 days after their last visit and needs a new SMS code on the
+   night.
 4. **B24:** send the new notification types: `party_rsvp`, `party_join_request`, `party_accepted`,
    `party_declined`, `party_message`, `party_updated`, `party_cancelled`, `party_reminder`,
    `submission_decided` (payloads hold IDs only).
 5. **B28:** plug the real reader in with `setSubmissionReader()` (tool-less poster and page
    extraction), at API and worker start-up; and keep the finder away from `plans` of kind `party`.
-6. **B21:** show `evidence.poster_path` (a short-lived signed link for staff) on queue items from the
-   `submissions` source.
+6. **B21:** for queue items from the `submissions` source, open the poster through
+   `GET /staff/submissions/:id/poster` with `evidence.poster_submission_id` (a 10-minute link); add
+   `lat`/`lng` to the editable place fields; keep filing a published event's source row with URL
+   `candidate:<id>` or the ticket link and merges in `candidates.match_id` (B31's triggers link the
+   submission from those).
 7. **B30:** reports with `target_table = 'party_details'` belong in moderation (X5, "parties reported").
 8. **B33:** the fixture party `party-kevin-birthday` makes its guests Plan members; in the API, party
    guests are `party_rsvps` only. The F-8 stub can call these routes.
@@ -73,9 +83,22 @@
 5. The address is sealed with the existing Vault contact key; a separate key is a small change later.
 6. No model key exists, so submissions read nothing until B28 plugs a reader in; people fill the form.
 
+### Reviews
+
+- Round 1 (two Opus reviewers: parties; submissions and migrations): 0 blockers, 11 majors, 16
+  minors. All majors fixed except two that need B09's code (requests 2 and 3, now marked before the
+  app ships and before launch). Fixed: blocks after an answer, a stranger using up the host's message
+  limit, edits after the RSVP deadline, approval switched off, a hold that never closed, places
+  the console could not publish (pin and `locality`), posters curators could not open (staff link
+  route), submissions never linked to their event, phone numbers and account IDs in evidence. Minors
+  fixed: plus-ones trimmed, change notices, messages after a call-off, a host who deletes their
+  account, the status comment, F-8 hand-over wording, withdraw/decide lock order, one poster per
+  submission, draft expiry, due times in working hours, the children pattern, own-key checks on
+  reader output, city-scoped matching, the reader's no-fetch rule.
+
 ### Running
 
-- Opus review round 1.
+- Opus review round 2.
 
 ### What is left (status: in review)
 

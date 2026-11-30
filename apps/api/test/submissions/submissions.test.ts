@@ -6,7 +6,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { MemoryPosterStore, setPosterStore, SupabasePosterStore } from "../../src/modules/submissions/posters";
 import { NoReader, setSubmissionReader, type ReadInput, type SubmissionReader } from "../../src/modules/submissions/reader";
-import { reasonCodes } from "../../src/modules/submissions/queue";
+import { dueBy, evidenceText, reasonCodes } from "../../src/modules/submissions/queue";
 import { expectApiError, seedPlaces, signIn, testEnv, type TestEnv } from "../helpers";
 
 let env: TestEnv;
@@ -144,8 +144,17 @@ describe("events", () => {
     const sent = await u.client.call("confirmSubmission", { params: { submissionId: s.id }, body: { kind: "event", fields: s.fields as never, hasRights: true, consentReusePoster: true } });
     expect(sent.consentReusePoster).toBe(true);
     const q = await queueRow(await candidateOf("event", s.id));
-    expect(q!.evidence).toMatchObject({ poster_path: `posters/${up.posterPath}` });
+    expect(q!.evidence).toMatchObject({ poster_submission_id: s.id });
+    expect(JSON.stringify(q!.evidence)).not.toContain(u.userId);
     expect(q!.reasonCodes).toContain("age_18_imagery");
+    // Staff open the poster with a short link; others cannot.
+    await expectApiError(u.client.call("staffPosterLink", { params: { submissionId: s.id } }), 403);
+    const staff = await signIn(env);
+    await env.admin.sql`insert into public.staff_roles (user_id, role) values (${staff.userId}, 'curator')`;
+    const link = await staff.client.call("staffPosterLink", { params: { submissionId: s.id } });
+    expect(link.url).toContain(up.posterPath);
+    const [log] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.audit_log where action = 'submission.poster_viewed' and target_id = ${s.id}`;
+    expect(log!.n).toBe(1);
     // A poster never sent with a submission is deleted the next day; a used one is kept.
     await env.admin.sql`update public.jobs set run_at = now() - interval '1 second' where kind = 'submissions.orphan_poster' and payload ->> 'path' in (${up.posterPath}, ${big.posterPath})`;
     await env.worker.tick(200);
@@ -161,10 +170,13 @@ describe("events", () => {
     const q = await queueRow(await candidateOf("event", s.id));
     expect(q!.urgent).toBe(true);
     expect(q!.reasonCodes).toEqual(["children", "free_at_new_venue", "government_or_brand_claim", "payment_to_personal_number"]);
-    const [d] = await env.admin.sql<{ soon: boolean }[]>`select due_by <= now() + interval '2 hours 1 minute' as soon from public.verification_queue where id = ${q!.id}`;
-    expect(d!.soon).toBe(true);
-    expect(reasonCodes({ kind: "event", fields: { title: "Surprise birthday at my place, RSVP" }, link: null, text: null, posterPath: null, confidence: null, fieldEvidence: {}, readerFlags: [] })).toEqual(["private_party_like"]);
-    expect(reasonCodes({ kind: "event", fields: { title: "Founders breakfast", category: "business", priceFromMinor: 200_000 }, link: null, text: null, posterPath: null, confidence: null, fieldEvidence: {}, readerFlags: [] })).toEqual(["paid_business_event_unknown_organiser"]);
+    const [d] = await env.admin.sql<{ due: Date }[]>`select due_by as due from public.verification_queue where id = ${q!.id}`;
+    expect(Math.abs(d!.due.getTime() - dueBy(Date.now(), true).getTime())).toBeLessThan(60_000);
+    // Phone numbers never reach the evidence.
+    expect(JSON.stringify(q!.evidence)).not.toContain("0712");
+    expect(String(q!.evidence.text)).toContain("[number removed]");
+    expect(reasonCodes({ kind: "event", fields: { title: "Surprise birthday at my place, RSVP" }, link: null, text: null, posterPath: null, confidence: null, fieldEvidence: {}, readerFlags: [], submissionId: "x", cityId: null })).toEqual(["private_party_like"]);
+    expect(reasonCodes({ kind: "event", fields: { title: "Founders breakfast", category: "business", priceFromMinor: 200_000 }, link: null, text: null, posterPath: null, confidence: null, fieldEvidence: {}, readerFlags: [], submissionId: "x", cityId: null })).toEqual(["paid_business_event_unknown_organiser"]);
   });
 });
 
@@ -173,16 +185,17 @@ describe("places", () => {
     setSubmissionReader(new FixtureReader());
     const u = await signIn(env);
     const s = await u.client.call("createSubmission", { body: { kind: "place", channel: "app", link: "https://example.com/test-corner" } });
-    expect(s).toMatchObject({ kind: "place", readFrom: "link", fields: { name: "Test Corner Cafe (made up)", category: "food", areaName: "Kilimani" }, missing: [] });
-    await expectApiError(u.client.call("confirmSubmission", { params: { submissionId: s.id }, body: { kind: "place", fields: { name: "Nameless", category: "food" }, hasRights: true } }), 400);
+    expect(s).toMatchObject({ kind: "place", readFrom: "link", fields: { name: "Test Corner Cafe (made up)", category: "food", areaName: "Kilimani" }, missing: ["location"] });
+    await expectApiError(u.client.call("confirmSubmission", { params: { submissionId: s.id }, body: { kind: "place", fields: { name: "Nameless", category: "food", lat: -1.29, lng: 36.8 }, hasRights: true } }), 400);
+    await expectApiError(u.client.call("confirmSubmission", { params: { submissionId: s.id }, body: { kind: "place", fields: { name: "No pin", category: "food", areaName: "Kilimani" }, hasRights: true } }), 400);
     const [placeId] = await seedPlaces(env, 1);
     const [p] = await env.admin.sql<{ name: string }[]>`select name from public.places where id = ${placeId!}`;
     const sent = await u.client.call("confirmSubmission", { params: { submissionId: s.id },
-      body: { kind: "place", fields: { name: p!.name.toUpperCase(), category: "food", address: "Test Road (made up)", phone: "+254 000 100 200", instagram: "@testcorner" }, hasRights: true } });
+      body: { kind: "place", fields: { name: p!.name.toUpperCase(), category: "food", address: "Test Road (made up)", areaName: "Kilimani", lat: -1.29, lng: 36.78, phone: "+254 000 100 200", instagram: "@testcorner" }, hasRights: true } });
     expect(sent.status).toBe("in_review");
     const q = await queueRow(await candidateOf("place", s.id));
     expect(q).toMatchObject({ kind: "place", reasonCodes: ["new_venue"], urgent: false });
-    expect(q!.fields).toMatchObject({ name: p!.name.toUpperCase(), category: "food", address: "Test Road (made up)", status: "unverified" });
+    expect(q!.fields).toMatchObject({ name: p!.name.toUpperCase(), category: "food", address: "Test Road (made up)", locality: "Kilimani", lat: -1.29, lng: 36.78, status: "unverified" });
     const [c] = await env.admin.sql<{ matchId: string }[]>`select match_id from public.candidates where id = ${await candidateOf("place", s.id)}`;
     expect(c!.matchId).toBe(placeId);
   });
@@ -210,11 +223,8 @@ describe("yours only, and the decision comes back", () => {
 
     // A curator decides: accepted, and the submitter hears.
     await u.client.call("confirmSubmission", { params: { submissionId: b.id },
-      body: { kind: "place", fields: { name: "Test Spot (made up)", category: "drinks", areaName: "Westlands" }, hasRights: true } });
+      body: { kind: "place", fields: { name: "Test Spot (made up)", category: "drinks", areaName: "Westlands", lat: -1.26, lng: 36.8 }, hasRights: true } });
     const cb = await candidateOf("place", b.id);
-    await env.admin.sql`update public.verification_queue set state = 'decided', decision = 'hold', decided_at = now() where candidate_id = ${cb}`;
-    expect((await u.client.call("getSubmission", { params: { submissionId: b.id } })).status).toBe("in_review");
-    await env.admin.sql`update public.verification_queue set state = 'open', decision = null where candidate_id = ${cb}`;
     await env.admin.sql`update public.verification_queue set state = 'decided', decision = 'publish', decided_at = now() where candidate_id = ${cb}`;
     const done = await u.client.call("getSubmission", { params: { submissionId: b.id } });
     expect(done.status).toBe("accepted");
@@ -232,7 +242,8 @@ describe("yours only, and the decision comes back", () => {
     store.files.set(up.posterPath, { contentType: "image/webp", data: new Uint8Array(10) });
     const s = await u.client.call("createSubmission", { body: { kind: "event", channel: "app", posterPath: up.posterPath } });
     const kept = await u.client.call("createSubmission", { body: { kind: "place", channel: "app" } });
-    await env.admin.sql`update public.event_submissions set created_at = now() - interval '8 days' where id = ${s.id}`;
+    // A sent one is kept, whatever its age.
+    await env.admin.sql`update public.place_submissions set status = 'reviewing' where id = ${kept.id}`;
     await env.admin.sql`update public.jobs set run_at = now() - interval '1 second' where kind = 'submissions.expire_draft' and payload ->> 'submissionId' in (${s.id}, ${kept.id})`;
     await env.worker.tick(200);
     expect(await env.admin.sql`select 1 from public.event_submissions where id = ${s.id}`).toHaveLength(0);
@@ -268,5 +279,68 @@ describe("the Storage adapter", () => {
     expect([...(await s.download("u/p.png"))]).toEqual([1, 2, 3]);
     expect(calls.every((c) => c.auth === "Bearer service-key")).toBe(true);
     expect(calls[1]).toMatchObject({ url: "http://storage.test/storage/v1/object/list/posters", body: JSON.stringify({ prefix: "u", search: "p.png", limit: 2 }) });
+  });
+});
+
+describe("review round 1", () => {
+  const event = { title: "A gig", category: "events" as const, startsAt: inDays(6), venueName: "Somewhere (made up)" };
+
+  it("a hold waits; when the held candidate is dropped the submission is closed and the person told", async () => {
+    const u = await signIn(env);
+    const s = await u.client.call("createSubmission", { body: { kind: "event", channel: "app" } });
+    await u.client.call("confirmSubmission", { params: { submissionId: s.id }, body: { kind: "event", fields: event, hasRights: true } });
+    const c = await candidateOf("event", s.id);
+    // The console's real sequence (B21): the item is decided as hold and the candidate marked held.
+    await env.admin.sql`update public.verification_queue set state = 'decided', decision = 'hold', decided_at = now() where candidate_id = ${c}`;
+    await env.admin.sql`update public.candidates set decision = 'held', created_at = now() - interval '8 days' where id = ${c}`;
+    expect((await u.client.call("getSubmission", { params: { submissionId: s.id } })).status).toBe("in_review");
+    // The nightly sweep drops held candidates after 7 days.
+    await env.admin.sql`select private.retention_sweep()`;
+    const done = await u.client.call("getSubmission", { params: { submissionId: s.id } });
+    expect(done.status).toBe("rejected");
+    expect(done.decidedAt).not.toBeNull();
+    const [n] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.notifications where user_id = ${u.userId} and type = 'submission_decided'`;
+    expect(n!.n).toBe(1);
+  });
+
+  it("a published or merged event is linked to its submission", async () => {
+    const u = await signIn(env);
+    const [placeId] = await seedPlaces(env, 1);
+    const a = await u.client.call("createSubmission", { body: { kind: "event", channel: "app" } });
+    await u.client.call("confirmSubmission", { params: { submissionId: a.id }, body: { kind: "event", fields: event, hasRights: true } });
+    const ca = await candidateOf("event", a.id);
+    // As B21 publishes: a new event, its source row under the candidate's source with "candidate:<id>".
+    const [ev] = await env.admin.sql<{ id: string }[]>`insert into public.events (title, category, starts_at, city_id, listing_status, label, place_id)
+      values ('A gig', 'events', now() + interval '6 days', (select id from public.cities where slug = 'nairobi'), 'live', 'verified', ${placeId!}) returning id`;
+    await env.admin.sql`insert into public.event_sources (event_id, source_id, url, evidence) select ${ev!.id}, source_id, ${"candidate:" + ca}, evidence from public.candidates where id = ${ca}`;
+    await env.admin.sql`update public.verification_queue set state = 'decided', decision = 'publish', decided_at = now() where candidate_id = ${ca}`;
+    const [la] = await env.admin.sql<{ eventId: string; status: string }[]>`select event_id, status from public.event_submissions where id = ${a.id}`;
+    expect(la).toEqual({ eventId: ev!.id, status: "accepted" });
+
+    const b = await u.client.call("createSubmission", { body: { kind: "event", channel: "app" } });
+    await u.client.call("confirmSubmission", { params: { submissionId: b.id }, body: { kind: "event", fields: event, hasRights: true } });
+    const cbid = await candidateOf("event", b.id);
+    await env.admin.sql`update public.candidates set decision = 'merged', match_id = ${ev!.id} where id = ${cbid}`;
+    await env.admin.sql`update public.verification_queue set state = 'decided', decision = 'merge', decided_at = now() where candidate_id = ${cbid}`;
+    const [lb] = await env.admin.sql<{ eventId: string; status: string }[]>`select event_id, status from public.event_submissions where id = ${b.id}`;
+    expect(lb).toEqual({ eventId: ev!.id, status: "accepted" });
+  });
+
+  it("due times keep to the 09:00-23:00 working day (Nairobi)", () => {
+    const at = (iso: string) => Date.parse(iso);
+    expect(dueBy(at("2027-02-12T10:00:00+03:00"), true).toISOString()).toBe(new Date("2027-02-12T12:00:00+03:00").toISOString());
+    expect(dueBy(at("2027-02-12T22:30:00+03:00"), true).toISOString()).toBe(new Date("2027-02-13T10:30:00+03:00").toISOString());
+    expect(dueBy(at("2027-02-13T02:00:00+03:00"), true).toISOString()).toBe(new Date("2027-02-13T11:00:00+03:00").toISOString());
+    expect(dueBy(at("2027-02-12T23:30:00+03:00"), true).toISOString()).toBe(new Date("2027-02-13T11:00:00+03:00").toISOString());
+    expect(dueBy(at("2027-02-12T10:00:00+03:00"), false).toISOString()).toBe(new Date("2027-02-12T23:00:00+03:00").toISOString());
+    expect(dueBy(at("2027-02-12T21:30:00+03:00"), false).toISOString()).toBe(new Date("2027-02-13T23:00:00+03:00").toISOString());
+    expect(evidenceText("Call Wanjiku on 0712 345 678 or +254 712 345 678")).toBe("Call Wanjiku on [number removed] or [number removed]");
+    expect(evidenceText("x".repeat(700))!.length).toBe(600);
+  });
+
+  it("per-person limits stop a flood of submissions", async () => {
+    const u = await signIn(env);
+    for (let i = 0; i < 8; i++) await u.client.call("createSubmission", { body: { kind: "place", channel: "app" } });
+    await expectApiError(u.client.call("createSubmission", { body: { kind: "place", channel: "app" } }), 429, "rate_limited");
   });
 });

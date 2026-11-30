@@ -13,12 +13,17 @@ import type { Tx } from "../../lib/db";
 export const URGENT_HOURS = 48;
 
 const PRIVATE_PARTY = /\b(birthday|house ?party|my (place|house|crib)|rsvp|surprise party|bring a friend|bash at)\b/i;
-const CHILDREN = /\b(kids?|children|child|family fun|toddlers?|under[- ]?1[0-8]s?)\b/i;
+const CHILDREN = /\b(kids?|children|child|family fun( day)?|toddlers?)\b/i;
 const PERSONAL_PAYMENT = /\b(send|pay|lipa|m-?pesa|till)\b[^\n]{0,40}(\+?254|0)7\d{2}[ -]?\d{3}[ -]?\d{3}/i;
+/** Phone numbers (Kenyan and international), removed from evidence: a private person's number is never kept. */
+const PHONE = /(\+?\d[\d ()-]{7,}\d)/g;
+const EVIDENCE_TEXT_MAX = 600;
 const BRAND_CLAIM = /\b(ministry of|county government|government of kenya|official partner|in partnership with|sponsored by|powered by)\b/i;
 
 export interface QueueInput {
   kind: "event" | "place";
+  submissionId: string;
+  cityId: string | null;
   fields: EventFields | PlaceFields;
   /** What was sent and read: the curator sees this as the evidence. */
   link: string | null;
@@ -59,13 +64,42 @@ function candidateFields(q: QueueInput): Record<string, unknown> {
   }
   const f = q.fields as PlaceFields;
   return dropEmpty({
-    name: f.name, category: f.category, subcategory: f.subcategory, address: f.address, area_name: f.areaName, lat: f.lat, lng: f.lng,
+    // B21's publish reads the area as `locality`.
+    name: f.name, category: f.category, subcategory: f.subcategory, address: f.address, locality: f.areaName, lat: f.lat, lng: f.lng,
     phone: f.phone, website: f.website, instagram: f.instagram, description: f.description, status: "unverified",
   });
 }
 
 function dropEmpty(o: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null));
+}
+
+const HOUR = 3600_000;
+/** Kenya keeps East Africa Time all year (no daylight saving). */
+const NAIROBI_OFFSET = 3 * HOUR;
+
+/**
+ * When a person must look at it (plan/03 10.1): an event starting within 48 hours within 2 working
+ * hours (09:00 to 23:00 Nairobi); anything else by 23:00 the same day, or the next day's 23:00
+ * when it arrives after 21:00.
+ */
+export function dueBy(nowMs: number, urgent: boolean): Date {
+  const local = nowMs + NAIROBI_OFFSET;
+  const midnight = local - (((local % (24 * HOUR)) + 24 * HOUR) % (24 * HOUR));
+  const open = midnight + 9 * HOUR;
+  const close = midnight + 23 * HOUR;
+  if (!urgent) return new Date((local < midnight + 21 * HOUR ? close : close + 24 * HOUR) - NAIROBI_OFFSET);
+  let t = local < open ? open : local >= close ? open + 24 * HOUR : local;
+  const dayClose = t >= open + 24 * HOUR ? close + 24 * HOUR : close;
+  const left = 2 * HOUR - (dayClose - t);
+  t = left <= 0 ? t + 2 * HOUR : dayClose + 10 * HOUR + left;
+  return new Date(t - NAIROBI_OFFSET);
+}
+
+export function evidenceText(text: string | null): string | undefined {
+  if (!text) return undefined;
+  const clean = text.replace(PHONE, "[number removed]").trim();
+  return clean.length > EVIDENCE_TEXT_MAX ? `${clean.slice(0, EVIDENCE_TEXT_MAX - 1)}…` : clean;
 }
 
 /** Writes the candidate and its queue row; returns the candidate's ID. */
@@ -76,14 +110,18 @@ export async function queueSubmission(tx: Tx, q: QueueInput): Promise<string> {
   if (q.kind === "place") {
     const name = (q.fields as PlaceFields).name ?? "";
     const [m] = await tx<{ id: string }[]>`
-      select id from public.places where listing_status = 'live' and lower(name) = lower(${name}) order by last_verified desc nulls last limit 1`;
+      select id from public.places where listing_status = 'live' and lower(name) = lower(${name})
+         and city_id is not distinct from ${q.cityId}::uuid
+       order by last_verified desc nulls last limit 1`;
     matchId = m?.id ?? null;
   }
   const evidence = dropEmpty({
-    text: q.text ?? undefined,
+    // What was sent, with phone numbers taken out and kept short (it may be copied to the listing's source).
+    text: evidenceText(q.text),
     url: q.link ?? undefined,
-    // Staff open it through the console; it is never re-hosted without the submitter's consent.
-    poster_path: q.posterPath ? `posters/${q.posterPath}` : undefined,
+    // Staff open the poster with GET /staff/submissions/:id/poster (a 10-minute link); never re-hosted
+    // without the submitter's consent. The file name is not used here: it carries the account ID.
+    poster_submission_id: q.posterPath ? q.submissionId : undefined,
     fields: Object.keys(q.fieldEvidence).length ? Object.fromEntries(Object.entries(q.fieldEvidence).map(([k, v]) => [k, { quote: v }])) : undefined,
     sent_by: "a Tonightly user",
   });
@@ -93,15 +131,9 @@ export async function queueSubmission(tx: Tx, q: QueueInput): Promise<string> {
             ${q.confidence ?? 0.5}, 'queued', ${matchId}, ${matchId ? 1 : null})
     returning id`;
   const startsAt = q.kind === "event" ? (q.fields as EventFields).startsAt : undefined;
-  // Due within 2 hours if the event starts within 48 hours; the same day otherwise (by 23:00 Nairobi,
-  // or the next day's 23:00 when the evening is already late).
-  await tx`
-    insert into public.verification_queue (candidate_id, reason_codes, urgent, due_by)
-    select ${c!.id}, ${reasonCodes(q)}::text[], u.urgent,
-           case when u.urgent then now() + interval '2 hours'
-                when (now() at time zone 'Africa/Nairobi')::time < time '21:00'
-                  then ((now() at time zone 'Africa/Nairobi')::date + time '23:00') at time zone 'Africa/Nairobi'
-                else ((now() at time zone 'Africa/Nairobi')::date + 1 + time '23:00') at time zone 'Africa/Nairobi' end
-      from (select coalesce(${startsAt ?? null}::timestamptz < now() + make_interval(hours => ${URGENT_HOURS}), false) as urgent) u`;
+  const [n] = await tx<{ now: number }[]>`select (extract(epoch from now()) * 1000)::float8 as now`;
+  const urgent = startsAt !== undefined && Date.parse(startsAt) < n!.now + URGENT_HOURS * HOUR;
+  await tx`insert into public.verification_queue (candidate_id, reason_codes, urgent, due_by)
+           values (${c!.id}, ${reasonCodes(q)}::text[], ${urgent}, ${dueBy(n!.now, urgent)})`;
   return c!.id;
 }

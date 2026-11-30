@@ -50,7 +50,7 @@ export const EventFields = z.strictObject({
 }).partial();
 export type EventFields = z.infer<typeof EventFields>;
 
-/** Place fields. `confirmSubmission` needs a name, a category, and an address or an area. */
+/** Place fields. `confirmSubmission` needs a name, a category, an address or an area, and the map pin (lat, lng). */
 export const PlaceFields = z.strictObject({
   name: Short(120),
   category: SubmissionCategory,
@@ -113,6 +113,9 @@ export const Submission = z.object({
 export type Submission = z.infer<typeof Submission>;
 export const SubmissionList = z.object({ submissions: z.array(Submission) });
 
+/** For staff: a short-lived link to a submission's poster in the private bucket. */
+export const PosterLink = z.object({ url: z.url(), expiresAt: IsoTime });
+
 export const ConfirmSubmissionBody = z.union([
   z.strictObject({
     kind: z.literal("event"),
@@ -141,6 +144,9 @@ export const submissionRoutes = {
   confirmSubmission: r({ method: "POST", path: "/submissions/:submissionId/confirm", access: "user", limit: "write",
     params: SubmissionParams, body: ConfirmSubmissionBody, response: Submission, status: 200,
     summary: "Send the checked fields to our team. A person checks every one." }),
+  staffPosterLink: r({ method: "GET", path: "/staff/submissions/:submissionId/poster", access: "staff",
+    staffRoles: ["curator", "moderator", "ops", "founder"], limit: "staff", params: SubmissionParams, response: PosterLink,
+    status: 200, summary: "A 10-minute link to a submitted poster, for the verification queue (staff)." }),
   withdrawSubmission: r({ method: "DELETE", path: "/submissions/:submissionId", access: "user", limit: "write",
     params: SubmissionParams, response: Ok, status: 200, summary: "Take back a submission we have not decided yet." }),
 } as const;

@@ -87,16 +87,33 @@ values ('00000000-0000-4000-8000-0000000b3103', '00000000-0000-4000-8000-0000000
 update public.place_submissions set status = 'reviewing', candidate_id = '00000000-0000-4000-8000-0000000b3102'
  where id = '00000000-0000-4000-8000-0000000b3101';
 update public.verification_queue set state = 'decided', decision = 'hold' where id = '00000000-0000-4000-8000-0000000b3103';
+update public.candidates set decision = 'held' where id = '00000000-0000-4000-8000-0000000b3102';
 select is((select status from public.place_submissions where id = '00000000-0000-4000-8000-0000000b3101'), 'reviewing', 'hold keeps it in review');
-update public.verification_queue set state = 'open', decision = null where id = '00000000-0000-4000-8000-0000000b3103';
-update public.verification_queue set state = 'decided', decision = 'reject' where id = '00000000-0000-4000-8000-0000000b3103';
-select is((select status from public.place_submissions where id = '00000000-0000-4000-8000-0000000b3101'), 'rejected', 'a rejection comes back');
+-- The nightly sweep drops a held candidate after 7 days: the submission is closed and the person told.
+delete from public.candidates where id = '00000000-0000-4000-8000-0000000b3102';
+select is((select status from public.place_submissions where id = '00000000-0000-4000-8000-0000000b3101'), 'rejected', 'a dropped hold closes the submission');
+select ok((select decided_at is not null from public.place_submissions where id = '00000000-0000-4000-8000-0000000b3101'), 'with a decision time');
 select is((select payload from public.notifications where user_id = '00000000-0000-4000-8000-0000000ca201'::uuid and type = 'submission_decided'),
   jsonb_build_object('submissionId', '00000000-0000-4000-8000-0000000b3101', 'kind', 'place', 'outcome', 'rejected'),
   'the submitter is told, with IDs only');
 select ok(not has_function_privilege('service_role', 'private.submission_decided()', 'EXECUTE'), 'the trigger function is not callable');
 
--- 6. Posters --------------------------------------------------------------------------------------
+-- 6. Blocks, a host who leaves, and the other export views ------------------------------------------
+update public.party_rsvps set declined = false, accepted = true, answer = 'going' where plan_id = '00000000-0000-4000-8000-000000000a02'::uuid and user_id = '00000000-0000-4000-8000-000000000b0b'::uuid;
+select is(private.party_address_for('00000000-0000-4000-8000-000000000a02'::uuid, '00000000-0000-4000-8000-000000000b0b'::uuid), 'Test House 1, Made-up Road', 'set-up: bob sees the address');
+insert into public.blocks (blocker_id, blocked_id) values ('00000000-0000-4000-8000-00000000a11c', '00000000-0000-4000-8000-000000000b0b');
+select is(private.party_address_for('00000000-0000-4000-8000-000000000a02'::uuid, '00000000-0000-4000-8000-000000000b0b'::uuid), null, 'a guest the host blocked does not');
+select pg_temp.login('bob');
+select is((select count(*)::int from public.party_details where plan_id = '00000000-0000-4000-8000-000000000a02'::uuid), 0, 'nor can read the party row');
+reset role;
+delete from public.blocks where blocker_id = '00000000-0000-4000-8000-00000000a11c';
+insert into public.pitches (plan_id, place_id, pitched_by) values ('00000000-0000-4000-8000-000000000a02', pg_temp.id('P1'), '00000000-0000-4000-8000-00000000a11c');
+select is((select count(*)::int from wh_export.pitches where plan_id = '00000000-0000-4000-8000-000000000a02'::uuid), 0, 'no pitch in a party reaches the export');
+update public.plans set organiser_id = null where id = '00000000-0000-4000-8000-000000000a02'::uuid;
+select is((select status from public.plans where id = '00000000-0000-4000-8000-000000000a02'::uuid), 'cancelled', 'a party whose host left is called off');
+select ok(exists (select 1 from public.notifications where user_id = '00000000-0000-4000-8000-000000000b0b'::uuid and type = 'party_cancelled'), 'and its guests are told');
+
+-- 7. Posters --------------------------------------------------------------------------------------
 select is((select public from storage.buckets where id = 'posters'), false, 'the posters bucket is private');
 select is((select file_size_limit from storage.buckets where id = 'posters'), 5242880::bigint, 'posters are at most 5 MB');
 

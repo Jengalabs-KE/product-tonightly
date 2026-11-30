@@ -6,7 +6,7 @@
  * `read.ts`, and the address in the database (`private.party_address_for`).
  */
 import { linkCode } from "../../lib/crypto";
-import { iso, isoReq, type Tx } from "../../lib/db";
+import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { notifyAll, partyAudience, scheduleReminders } from "./jobs";
@@ -43,17 +43,19 @@ function localDate(ms: number, zone: string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
 }
 
-function checkWhen(planDate: string, w: { start: string; end: string }, deadline: string | null | undefined, now: number, zone: string) {
+function checkWindow(planDate: string, w: { start: string; end: string }, now: number, zone: string) {
   const s = Date.parse(w.start);
   const e = Date.parse(w.end);
   if (s <= now) throw bad("The party has to start in the future.");
   if (e - s > MAX_HOURS * 3600_000) throw bad(`A party can last at most ${MAX_HOURS} hours.`);
   if (localDate(s, zone) !== planDate) throw bad("The date and the start time don't match.");
-  if (deadline) {
-    const d = Date.parse(deadline);
-    if (d <= now) throw bad("The RSVP deadline is already over.");
-    if (d > s) throw bad("The RSVP deadline must be before the party starts.");
-  }
+}
+
+/** A new RSVP deadline: still ahead, and not after the start. */
+function checkDeadline(deadline: string, startMs: number, now: number) {
+  const d = Date.parse(deadline);
+  if (d <= now) throw bad("The RSVP deadline is already over.");
+  if (d > startMs) throw bad("The RSVP deadline must be before the party starts.");
 }
 
 async function cityOf(tx: Tx, cityId: string | undefined, userId: string): Promise<{ id: string; timeZone: string }> {
@@ -84,14 +86,6 @@ function requireNotCancelled(p: PartyRow) {
   if (p.status === "cancelled") throw new ApiError(409, "plan_closed", "This party was called off.");
 }
 
-/** Web guests: a session lasts until 7 days after the party (at most 60 days from now). */
-async function extendGuestSession(tx: Tx, userId: string, p: PartyRow): Promise<void> {
-  await tx`update public.api_sessions
-              set expires_at = greatest(expires_at, least(now() + interval '60 days', ${p.wEnd}::timestamptz + interval '7 days')),
-                  updated_at = now()
-            where user_id = ${userId} and revoked_at is null`;
-}
-
 /** Going guests the host has let in, with plus-ones, leaving one person out (they are answering). */
 async function goingExcept(tx: Tx, planId: string, userId: string): Promise<number> {
   const [r] = await tx<{ n: number }[]>`
@@ -118,7 +112,9 @@ export const partyHandlers: Handlers = {
     await deps.limiter.hit(PARTY_CREATE_LIMIT, `user:${user.userId}`);
     const planId = await deps.db.service(user.userId, async (tx) => {
       const city = await cityOf(tx, body.cityId, user.userId);
-      checkWhen(body.planDate, body.window, body.rsvpDeadline, await dbNow(tx), city.timeZone);
+      const now = await dbNow(tx);
+      checkWindow(body.planDate, body.window, now, city.timeZone);
+      if (body.rsvpDeadline) checkDeadline(body.rsvpDeadline, Date.parse(body.window.start), now);
       await checkPlaceAndArea(tx, city.id, body.placeId, body.areaId);
       const settings = { anonymous_pitches: true, open_voting: false, show_pitched_by: false, tilly_picks: false,
         anyone_with_link: true, approval_needed: body.approvalNeeded };
@@ -189,12 +185,19 @@ export const partyHandlers: Handlers = {
       await requireHost(tx, p, user.userId);
       requireNotCancelled(p);
       if (partyStatus(p) === "over") throw new ApiError(409, "plan_closed", "This party is over.");
-      if (body.planDate && body.window) {
-        checkWhen(body.planDate, body.window, body.rsvpDeadline !== undefined ? body.rsvpDeadline : iso(p.rsvpDeadline), await dbNow(tx), p.timeZone);
-      } else if (body.rsvpDeadline) {
-        checkWhen(p.planDate, { start: isoReq(p.wStart), end: isoReq(p.wEnd) }, body.rsvpDeadline, await dbNow(tx), p.timeZone);
-      }
+      const now = await dbNow(tx);
+      const timeChanged = body.window !== undefined &&
+        (Date.parse(body.window.start) !== p.wStart.getTime() || Date.parse(body.window.end) !== p.wEnd.getTime());
+      // An unchanged date and time are not checked again (a form may send them with any edit).
+      if (body.window && body.planDate && (timeChanged || body.planDate !== p.planDate)) checkWindow(body.planDate, body.window, now, p.timeZone);
+      const startMs = body.window ? Date.parse(body.window.start) : p.wStart.getTime();
+      if (body.rsvpDeadline) checkDeadline(body.rsvpDeadline, startMs, now);
+      else if (body.rsvpDeadline === undefined && timeChanged && p.rsvpDeadline && p.rsvpDeadline.getTime() > startMs)
+        throw bad("The RSVP deadline must be before the party starts. Move it too.");
       if (p.cityId) await checkPlaceAndArea(tx, p.cityId, body.placeId, body.areaId);
+      const [old] = body.address !== undefined
+        ? await tx<{ address: string | null }[]>`select private.party_address_for(${p.id}::uuid, ${user.userId}::uuid) as address`
+        : [{ address: null }];
       const settings = {
         ...p.settings,
         ...(body.approvalNeeded !== undefined ? { approval_needed: body.approvalNeeded } : {}),
@@ -221,16 +224,35 @@ export const partyHandlers: Handlers = {
                  updated_at = now()
                where plan_id = ${p.id}`;
       if (body.address !== undefined) await tx`select private.seal_party_address(${p.id}::uuid, ${body.address})`;
+      // Fewer plus-ones allowed: answers above the new limit are trimmed (they count toward the limit).
+      if (body.plusOnesAllowed !== undefined && body.plusOnesAllowed < p.plusOnesAllowed)
+        await tx`update public.party_rsvps set plus_ones = ${body.plusOnesAllowed}, updated_at = now()
+                  where plan_id = ${p.id} and plus_ones > ${body.plusOnesAllowed}`;
+      // Approval switched off: everyone waiting is let in, oldest first, while the guest limit allows.
+      if (body.approvalNeeded === false && approvalNeeded(p)) {
+        const waiting = await tx<{ userId: string; answer: string; plusOnes: number }[]>`
+          select user_id, answer, plus_ones from public.party_rsvps
+           where plan_id = ${p.id} and not accepted and not declined and answer in ('going', 'maybe') order by created_at`;
+        const max = body.maxGuests !== undefined ? body.maxGuests : p.maxGuests;
+        const letIn: string[] = [];
+        for (const w of waiting) {
+          if (w.answer === "going" && max !== null && (await goingExcept(tx, p.id, w.userId)) + 1 + w.plusOnes > max) continue;
+          await tx`update public.party_rsvps set accepted = true, updated_at = now() where plan_id = ${p.id} and user_id = ${w.userId}`;
+          letIn.push(w.userId);
+        }
+        await notifyAll(tx, letIn, "party_accepted", { planId: p.id });
+      }
       const what: string[] = [];
-      const timeChanged = body.window !== undefined &&
-        (Date.parse(body.window.start) !== p.wStart.getTime() || Date.parse(body.window.end) !== p.wEnd.getTime());
       if (timeChanged) what.push("time");
-      if (body.address !== undefined || (body.placeId !== undefined && body.placeId !== p.placeId)) what.push("place");
+      const newAddress = body.address === undefined ? undefined : (body.address?.trim() ?? null);
+      if ((newAddress !== undefined && newAddress !== old!.address) || (body.placeId !== undefined && body.placeId !== p.placeId)) what.push("place");
+      if (body.adultsOnly === true && !p.adultsOnly) what.push("age");
       if (timeChanged) {
         await tx`update public.plans set state_version = state_version + 1, updated_at = now() where id = ${p.id}`;
         await scheduleReminders(tx, p.id);
       }
-      if (what.length) await notifyAll(tx, await partyAudience(tx, p.id, { hosts: false }), "party_updated", { planId: p.id, what });
+      // Everyone coming hears, also those still waiting for the host.
+      if (what.length) await notifyAll(tx, await partyAudience(tx, p.id, { hosts: false, waiting: true }), "party_updated", { planId: p.id, what });
     });
     return deps.db.service(user.userId, (tx) => partyView(tx, params.planId, user.userId));
   }),
@@ -254,11 +276,9 @@ export const partyHandlers: Handlers = {
       const p = await loadParty(tx, params.planId, { forUpdate: true });
       if (await isHost(tx, p.id, user.userId)) throw new ApiError(409, "conflict", "You're hosting this party.");
       const before = await loadRsvp(tx, p.id, user.userId, true);
-      if (!before) {
-        // The first answer needs the link, while the link works (planIds are not secret enough).
-        if (body.linkCode !== p.linkCode || !linkOn(p) || (await blockedWithHost(tx, p, user.userId)))
-          throw notFound("This link has expired.");
-      }
+      if (await blockedWithHost(tx, p, user.userId)) throw notFound("This link has expired.");
+      // The first answer needs the link, while the link works (planIds are not secret enough).
+      if (!before && (body.linkCode !== p.linkCode || !linkOn(p))) throw notFound("This link has expired.");
       if (before?.declined) throw forbidden("The host couldn't fit you in this time.");
       requireNotCancelled(p);
       if (!rsvpOpen(p)) throw new ApiError(409, "plan_closed", "Answers for this party have closed.");
@@ -284,7 +304,6 @@ export const partyHandlers: Handlers = {
         const hosts = await tx<{ userId: string }[]>`select user_id from public.plan_members where plan_id = ${p.id} and role in ('organiser', 'cohost')`;
         await notifyAll(tx, hosts.map((h) => h.userId), coming && !accepted ? "party_join_request" : "party_rsvp", { planId: p.id, userId: user.userId });
       }
-      if (user.kind === "guest") await extendGuestSession(tx, user.userId, p);
     });
     return deps.db.service(user.userId, (tx) => partyView(tx, params.planId, user.userId));
   }),
@@ -322,7 +341,9 @@ export const partyHandlers: Handlers = {
     deps.db.service(user.userId, async (tx) => {
       const p = await loadParty(tx, params.planId);
       const host = await isHost(tx, p.id, user.userId);
-      if (!host && !(seesDetails(await loadRsvp(tx, p.id, user.userId)) && p.status !== "cancelled")) throw notFound("No such party.");
+      // Accepted guests who are coming; after a call-off too, so they can read why.
+      if (!host && (!seesDetails(await loadRsvp(tx, p.id, user.userId)) || (await blockedWithHost(tx, p, user.userId))))
+        throw notFound("No such party.");
       const rows = await tx<{ id: string; body: string; createdAt: Date }[]>`
         select id, body, created_at from public.plan_messages
          where plan_id = ${p.id} and kind = 'party_update' order by created_at desc, id desc limit 50`;
@@ -330,6 +351,8 @@ export const partyHandlers: Handlers = {
     })),
 
   postPartyMessage: handler("postPartyMessage", async ({ deps, user, params, body }) => {
+    // Only the host's own messages count toward the party's daily limit.
+    await deps.db.service(user.userId, async (tx) => requireHost(tx, await loadParty(tx, params.planId), user.userId));
     await deps.limiter.hit(PARTY_MESSAGE_LIMIT, `party:${params.planId}`);
     return deps.db.service(user.userId, async (tx) => {
       const p = await loadParty(tx, params.planId, { forUpdate: true });

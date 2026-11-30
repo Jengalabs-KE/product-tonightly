@@ -167,10 +167,12 @@ export async function partyView(tx: Tx, planId: string, userId: string, opts: { 
   const p = await loadParty(tx, planId);
   const host = await isHost(tx, planId, userId);
   const rsvp = host ? null : await loadRsvp(tx, planId, userId);
+  // Someone the host has blocked (or who blocked the host) sees nothing, answered or not.
+  if (!host && (await blockedWithHost(tx, p, userId))) throw notFound("This link has expired.");
   if (!host && !rsvp) {
     // Not answered yet: only with the link, while the link works.
     const ok = opts.linkCode !== undefined && opts.linkCode === p.linkCode && linkOn(p) && partyStatus(p) === "open";
-    if (!ok || (await blockedWithHost(tx, p, userId))) throw notFound("This link has expired.");
+    if (!ok) throw notFound("This link has expired.");
   }
   const details = host || (seesDetails(rsvp) && p.status !== "cancelled");
   const [addr] = await tx<{ address: string | null }[]>`select private.party_address_for(${planId}::uuid, ${userId}::uuid) as address`;

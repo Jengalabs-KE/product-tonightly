@@ -15,7 +15,9 @@ address and the venue stay hidden until the host accepts them.
 | A guest who said "can't go", or was declined | Their own answer only. A declined guest cannot answer again. |
 | The host | Everything: the link code, the guest list with every answer, counts, accept or decline. |
 
-After a party is called off, guests no longer see the address or the venue.
+After a party is called off, guests no longer see the address or the venue (accepted guests can
+still read the host's messages, so they can read why). Anyone the host has blocked, or who blocked
+the host, sees nothing and hears nothing, whether or not they answered.
 
 ## Routes (packages/contracts/src/parties.ts)
 
@@ -34,7 +36,12 @@ After a party is called off, guests no longer see the address or the venue.
   apps can never read the column. The venue follows the same rule in `read.ts`.
 - **The first answer needs the link code.** Plan IDs are not secret enough on their own.
 - **Approval:** with "approval needed" off, a going or maybe answer is accepted at once. "Accepted"
-  is the host's decision and stays when the guest changes their answer.
+  is the host's decision and stays when the guest changes their answer. Switching approval off lets
+  everyone waiting in, oldest first, inside the guest limit.
+- **Changing the rules:** fewer plus-ones allowed trims answers above the new limit; turning 18+ on
+  tells everyone coming (`what: ["age"]`). An unchanged date, time or address is not checked again and
+  tells nobody. The RSVP deadline is checked only when it is changed, or when a new start would come
+  before it.
 - **18+:** each guest who is coming ticks "I'm 18 or over" once per party
   (`party_rsvps.confirmed_18_plus_at`). The host checks at the door (docs/product/09, J10).
 - **Capacity:** `maxGuests` counts accepted going guests plus their plus-ones.
@@ -47,7 +54,10 @@ After a party is called off, guests no longer see the address or the venue.
 - **Reminders:** `party.reminder` jobs, queued for the day before and 3 hours before, to the host and
   every accepted guest who is coming. A new time bumps `plans.state_version`, so old reminders do
   nothing.
-- **Web guests' sessions** last until 7 days after the party (at most 60 days), like a Plan's.
+- **Web guests' sessions** follow B09's rule, which counts Plans only: a party guest's session
+  lasts 7 days from their last visit. B09 is asked to count party answers too (STATUS.md).
+- **A host who deletes their account** calls the party off (trigger in `b31_01`); everyone coming
+  is told.
 - **Deletion:** B08's nightly sweep deletes guest answers, and clears the address and questions, 90
   days after the party. A guest who deletes their account takes their answer with them.
 - **Out of search, feeds, Ask and the warehouse:** search and feeds read only places and events
@@ -63,6 +73,6 @@ chip-in, saving the guest list as a Crew, cover uploads.
 
 ## Tests
 
-`apps/api/test/parties/`: `parties.test.ts` (every rule above), `privacy.test.ts` (no leak through
+`apps/api/test/parties/`: `parties.test.ts` (every rule above, and the review round fixes), `privacy.test.ts` (no leak through
 the API or the database; never in search, feeds or the warehouse; 90-day deletion), `f8-flow.test.ts`
 (flow F-8, checked against B19's page types). pgTAP: `supabase/tests/b31_parties_submissions_test.sql`.

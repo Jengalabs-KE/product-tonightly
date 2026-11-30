@@ -45,7 +45,8 @@ begin
 end $$;
 
 -- The address for one person, or null. The host and co-hosts always; a guest only while the host
--- has accepted them and their answer is going or maybe, and never after the party is called off.
+-- has accepted them, their answer is going or maybe, neither has blocked the other, and never after
+-- the party is called off.
 create or replace function private.party_address_for(p_plan uuid, p_user uuid) returns text
 language sql stable security definer set search_path = '' as $$
   select extensions.pgp_sym_decrypt(d.private_address_enc, private.contact_key())
@@ -53,7 +54,7 @@ language sql stable security definer set search_path = '' as $$
    where d.plan_id = p_plan and p.kind = 'party' and d.private_address_enc is not null
      and (exists (select 1 from public.plan_members m
                    where m.plan_id = p_plan and m.user_id = p_user and m.role in ('organiser', 'cohost'))
-          or (p.status <> 'cancelled'
+          or (p.status <> 'cancelled' and not private.is_blocked_between(p.organiser_id, p_user)
               and exists (select 1 from public.party_rsvps r
                            where r.plan_id = p_plan and r.user_id = p_user and r.accepted and not r.declined
                              and r.answer in ('going', 'maybe'))))
@@ -63,18 +64,40 @@ revoke execute on function private.seal_party_address(uuid, text), private.party
   from public, anon, authenticated;
 grant execute on function private.seal_party_address(uuid, text), private.party_address_for(uuid, uuid) to service_role;
 
--- B08's read helper let an accepted guest read the party row even after saying "can't go" or being
--- declined. Same rule as the address now: accepted, not declined, going or maybe.
+-- B08's read helper let an accepted guest read the party row even after saying "can't go", being
+-- declined or being blocked. Same rule as the address now: accepted, not declined, going or maybe,
+-- no block with the host.
 create or replace function private.has_accepted_rsvp(p uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.party_rsvps r
+  select exists (select 1 from public.party_rsvps r join public.plans pl on pl.id = r.plan_id
                   where r.plan_id = p and r.user_id = auth.uid() and r.accepted and not r.declined
-                    and r.answer in ('going', 'maybe'))
+                    and r.answer in ('going', 'maybe') and not private.is_blocked_between(pl.organiser_id, r.user_id))
 $$;
 
--- 3. Parties stay out of the warehouse -------------------------------------------------------------
--- Same columns as B32's views; only party Plans (and their members) are left out, and a tracked
--- event that names a party Plan loses that ID. Counts such as "parties created" come from tracked
+-- 3. A host who deletes their account calls the party off -----------------------------------------
+-- Account deletion (B08) keeps a party that others answered, with no host. Nobody could accept,
+-- decline, message or call it off, so it is called off at once and everyone coming is told.
+create or replace function private.party_host_gone() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.kind = 'party' and old.organiser_id is not null and new.organiser_id is null
+     and new.status not in ('cancelled', 'happened', 'expired') then
+    new.status := 'cancelled';
+    new.state_version := new.state_version + 1;
+    insert into public.notifications (user_id, type, payload)
+    select r.user_id, 'party_cancelled', jsonb_build_object('planId', new.id)
+      from public.party_rsvps r
+     where r.plan_id = new.id and r.answer in ('going', 'maybe') and not r.declined;
+  end if;
+  return new;
+end $$;
+revoke execute on function private.party_host_gone() from public, anon, authenticated, service_role;
+create trigger plans_party_host_gone before update of organiser_id on public.plans
+  for each row execute function private.party_host_gone();
+
+-- 4. Parties stay out of the warehouse -------------------------------------------------------------
+-- Same columns as B32's views; party Plans, their members, and anything pitched, voted or decided
+-- in one are left out, and a tracked event that names a party Plan loses that ID. Counts such as "parties created" come from tracked
 -- events, which carry no Plan.
 
 create or replace view wh_export.plans with (security_barrier = true) as
@@ -101,3 +124,21 @@ create or replace view wh_export.events_raw with (security_barrier = true) as
               else e.plan_id end as plan_id,
          e.properties, e.created_at as _changed_at
   from public.events_raw e join wh_export.tracked_events() t on t.name = e.name;
+
+create or replace view wh_export.pitches with (security_barrier = true) as
+  select p.id, p.plan_id, p.place_id, p.event_id, k.pseudo_id as pitched_by_pid, p.by_tilly, p.source, p.status,
+         p.created_at, p.updated_at as _changed_at
+  from public.pitches p left join pseudo.pseudonym_keys k on k.user_id = p.pitched_by
+  where not exists (select 1 from public.plans x where x.id = p.plan_id and x.kind = 'party');
+
+create or replace view wh_export.votes with (security_barrier = true) as
+  select v.plan_id, v.pitch_id, k.pseudo_id as user_pid, v.value, v.via, coalesce(v.cast_at, v.created_at) as cast_at,
+         v.updated_at as _changed_at
+  from public.votes v join pseudo.pseudonym_keys k on k.user_id = v.user_id
+  where not exists (select 1 from public.plans x where x.id = v.plan_id and x.kind = 'party');
+
+create or replace view wh_export.plan_results with (security_barrier = true) as
+  select r.id, r.plan_id, r.winning_pitch_id, coalesce(cardinality(r.runner_up_ids), 0) as runner_ups, r.locked_how,
+         r.tie_break, r.engine_version, r.weights_version, r.created_at, r.updated_at as _changed_at
+  from public.plan_results r
+  where not exists (select 1 from public.plans x where x.id = r.plan_id and x.kind = 'party');

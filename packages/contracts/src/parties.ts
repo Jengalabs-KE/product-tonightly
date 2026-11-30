@@ -28,7 +28,7 @@ export const PartyCover = z.enum(["confetti", "candles", "balloons", "grill", "d
 export const RsvpAnswer = z.enum(["going", "maybe", "cant"]);
 export type RsvpAnswer = z.infer<typeof RsvpAnswer>;
 
-/** "open" until the party starts; then "over". "cancelled" when the host calls it off. */
+/** "open" until the party ends (answers close at the start or the RSVP deadline); then "over". "cancelled" when the host calls it off. */
 export const PartyStatus = z.enum(["open", "over", "cancelled"]);
 
 export const LinkCode = z.string().regex(/^[A-Za-z0-9_-]{6,16}$/);

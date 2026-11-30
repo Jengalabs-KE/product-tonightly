@@ -1,7 +1,7 @@
 /**
  * Submission clean-up jobs, each queued for its time when the draft or upload is made.
  * - `submissions.expire_draft`: a draft nobody sent is deleted after 7 days (its poster with it,
- *   through B08's storage_deletions queue).
+ *   through B08's storage_deletions queue). The job is queued for that time; a sent one is kept.
  * - `submissions.orphan_poster`: a poster uploaded but never sent with a submission is deleted the
  *   next day.
  */
@@ -13,10 +13,9 @@ export const submissionJobHandlers: Record<string, JobHandler> = {
     deps.db.service(null, async (tx) => {
       const id = String(job.payload.submissionId ?? "");
       const rows = job.payload.kind === "place"
-        ? await tx`delete from public.place_submissions where id = ${id}::uuid and status = 'received'
-                     and created_at < now() - interval '7 days' + interval '1 minute' returning id`
+        ? await tx`delete from public.place_submissions where id = ${id}::uuid and status = 'received' returning id`
         : await tx`delete from public.event_submissions where id = ${id}::uuid and status = 'received' and channel in ('app', 'web')
-                     and created_at < now() - interval '7 days' + interval '1 minute' returning id`;
+                     returning id`;
       return { deleted: rows.length };
     }),
 

@@ -7,6 +7,8 @@
  * and the submitter fills the form in by hand. B28 plugs the real reader in with
  * `setSubmissionReader` at start-up (server.ts and worker.ts), and tests plug in a fixture reader.
  *
+ * A reader must not fetch the user's link from the API host (no server-side fetch of user URLs: SSRF);
+ * page reading belongs to Tilly's page reader with its own allow-list and network rules (plan/03).
  * Whatever a reader returns is untrusted: every field is checked against the contract one by one,
  * anything that fails is dropped, and nothing a reader says can trigger an action. The curator
  * sees the fields and the evidence; a person decides every submission.
@@ -68,7 +70,7 @@ export function cleanFields(kind: SubmissionKind, raw: unknown): Record<string, 
   const shape = (kind === "event" ? EventFields : PlaceFields).shape as Record<string, { safeParse(v: unknown): { success: boolean; data?: unknown } }>;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    const field = shape[k];
+    const field = Object.hasOwn(shape, k) ? shape[k] : undefined;
     if (!field || v === null || v === undefined) continue;
     const r = field.safeParse(v);
     if (r.success && r.data !== undefined) out[k] = r.data;
@@ -93,8 +95,9 @@ export async function readSubmission(input: ReadInput, onError: (e: unknown) => 
     const fields = cleanFields(input.kind, result.fields);
     const confidence = Number.isFinite(result.confidence) ? Math.min(1, Math.max(0, result.confidence)) : 0;
     const evidence: Record<string, string> = {};
-    for (const [k, v] of Object.entries(result.evidence ?? {})) if (k in fields && typeof v === "string") evidence[k] = v.slice(0, 300);
-    const flags = (result.flags ?? []).filter((f): f is ReaderFlag => (READER_FLAGS as readonly string[]).includes(f));
+    const ev = result.evidence && typeof result.evidence === "object" ? result.evidence : {};
+    for (const [k, v] of Object.entries(ev)) if (Object.hasOwn(fields, k) && typeof v === "string") evidence[k] = v.slice(0, 300);
+    const flags = (Array.isArray(result.flags) ? result.flags : []).filter((f): f is ReaderFlag => (READER_FLAGS as readonly string[]).includes(f));
     const readFrom = ["poster", "link", "text"].includes(result.readFrom) ? result.readFrom : "text";
     return { readFrom, fields, confidence, evidence, flags };
   } catch (e) {

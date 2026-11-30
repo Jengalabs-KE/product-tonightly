@@ -39,6 +39,8 @@ export function missingFields(kind: "event" | "place", f: Record<string, unknown
   if (kind === "event") return ["title", "category", "startsAt", "venueName"].filter((k) => f[k] === undefined);
   const out = ["name", "category"].filter((k) => f[k] === undefined);
   if (f.address === undefined && f.areaName === undefined) out.push("address");
+  // A place goes on the map: the curator cannot publish it without the pin.
+  if (f.lat === undefined || f.lng === undefined) out.push("location");
   return out;
 }
 
@@ -110,6 +112,19 @@ async function checkEvent(tx: Tx, f: EventFields): Promise<void> {
 }
 
 export const submissionHandlers: Handlers = {
+  staffPosterLink: handler("staffPosterLink", async ({ deps, user, params }) => {
+    const store = posterStore(deps);
+    if (!store) throw unavailable("Storage isn't set up here.");
+    const path = await deps.db.service(user.userId, async (tx) => {
+      const [r] = await tx<{ posterPath: string | null }[]>`select poster_path from public.event_submissions where id = ${params.submissionId}`;
+      if (!r?.posterPath) throw notFound("That submission has no poster.");
+      await tx`select private.log('submission.poster_viewed', 'event_submissions', ${params.submissionId}, '{}'::jsonb)`;
+      return r.posterPath;
+    });
+    const link = await store.signDownload(path, 600);
+    return { url: link.url, expiresAt: isoReq(link.expiresAt) };
+  }),
+
   startPosterUpload: handler("startPosterUpload", async ({ deps, user, body }) => {
     const store = posterStore(deps);
     if (!store) throw unavailable("Poster uploads aren't switched on yet. Paste a link or type the details instead.");
@@ -186,8 +201,12 @@ export const submissionHandlers: Handlers = {
       if (missing.length) throw bad(`Fill in: ${missing.join(", ")}.`, missing.map((m) => ({ path: `body.fields.${m}`, message: "needed" })));
       if (body.kind === "event") await checkEvent(tx, fields as EventFields);
       const sentAt = new Date().toISOString();
+      const [me] = await tx<{ cityId: string | null }[]>`
+        select coalesce((select city_id from public.users where id = ${user.userId}), (select id from public.cities where slug = 'nairobi')) as city_id`;
       const candidateId = await queueSubmission(tx, {
         kind: body.kind,
+        submissionId: row.id,
+        cityId: me?.cityId ?? null,
         fields: fields as EventFields | PlaceFields,
         link: row.payload.link ?? null,
         text: row.payload.text ?? null,
@@ -221,19 +240,24 @@ export const submissionHandlers: Handlers = {
 
   withdrawSubmission: handler("withdrawSubmission", async ({ deps, user, params }) => {
     await deps.db.service(user.userId, async (tx) => {
+      // Lock in the curator's order (queue row, then submission), so a decision at the same moment waits.
+      const [c] = await tx<{ candidateId: string | null }[]>`
+        select candidate_id from public.event_submissions where id = ${params.submissionId} and submitter_id = ${user.userId}
+        union all
+        select candidate_id from public.place_submissions where id = ${params.submissionId} and submitter_id = ${user.userId}`;
+      if (c?.candidateId) await tx`select id from public.verification_queue where candidate_id = ${c.candidateId} for update`;
       const [row] = await loadRows(tx, user.userId, params.submissionId, true);
       if (!row) throw notFound("No such submission.");
       if (row.status === "accepted" || row.status === "rejected") throw new ApiError(409, "conflict", "We've already decided on this one.");
       const table = row.kind === "event" ? tx`public.event_submissions` : tx`public.place_submissions`;
-      const [c] = await tx<{ candidateId: string | null }[]>`select candidate_id from ${table} where id = ${row.id}`;
+      // The submission goes first (deleting the row queues its poster for deletion, B08), then its
+      // queue item and candidate, unless a curator has decided it meanwhile.
+      await tx`delete from ${table} where id = ${row.id}`;
       if (c?.candidateId) {
-        // Out of the queue too, unless a curator has decided it meanwhile.
         await tx`delete from public.verification_queue where candidate_id = ${c.candidateId} and state <> 'decided'`;
         await tx`delete from public.candidates c where c.id = ${c.candidateId}
                    and not exists (select 1 from public.verification_queue q where q.candidate_id = c.id)`;
       }
-      // Deleting the row queues its poster for deletion (B08 storage_deletions).
-      await tx`delete from ${table} where id = ${row.id}`;
     });
     return { ok: true as const };
   }),

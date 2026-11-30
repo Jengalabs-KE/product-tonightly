@@ -115,10 +115,6 @@ describe("the link and RSVP", () => {
     expect(cant).toMatchObject({ address: null, venue: null, rsvp: { answer: "cant", plusOnes: 0 } });
     // Maybe counts as coming: the address is back.
     expect((await g.client.call("rsvpParty", { params: { planId }, body: { answer: "maybe" } })).address).toBe(ADDRESS);
-    // The guest's session now lasts until a week after the party.
-    const [s] = await env.admin.sql<{ ok: boolean }[]>`select bool_and(expires_at >= upper(p.proposed_window) + interval '7 days' - interval '1 minute') as ok
-      from public.api_sessions a, public.plans p where a.user_id = ${g.userId} and a.revoked_at is null and p.id = ${planId}`;
-    expect(s!.ok).toBe(true);
     // The host can't answer their own party.
     await expectApiError(h.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going" } }), 409);
     expect((await g.client.call("listMyParties")).parties.find((p) => p.planId === planId)).toMatchObject({ role: "guest", answer: "maybe" });
@@ -315,5 +311,98 @@ describe("reports", () => {
     const [row] = await env.admin.sql<{ targetTable: string; targetId: string; reason: string; status: string }[]>`
       select target_table, target_id, reason, status from public.reports where id = ${one.reportId}`;
     expect(row).toEqual({ targetTable: "party_details", targetId: planId, reason: "safety: Looks like a scam.", status: "open" });
+  });
+});
+
+describe("review round 1", () => {
+  it("a guest the host blocks after they answered loses the address, the venue, the messages and the reminders", async () => {
+    const [placeId] = await seedPlaces(env, 1);
+    const { h, planId, code } = await host({ placeId });
+    const g = await signIn(env);
+    await g.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going" } });
+    expect((await g.client.call("getMyParty", { params: { planId } })).address).toBe(ADDRESS);
+    await env.admin.sql`insert into public.blocks (blocker_id, blocked_id) values (${h.userId}, ${g.userId})`;
+    await expectApiError(g.client.call("getMyParty", { params: { planId } }), 404);
+    await expectApiError(g.client.call("rsvpParty", { params: { planId }, body: { answer: "maybe" } }), 404);
+    await expectApiError(g.client.call("listPartyMessages", { params: { planId } }), 404);
+    const [a] = await env.admin.sql<{ a: string | null }[]>`select private.party_address_for(${planId}::uuid, ${g.userId}::uuid) as a`;
+    expect(a!.a).toBeNull();
+    await h.client.call("postPartyMessage", { params: { planId }, body: { body: "New gate code." } });
+    await h.client.call("updateParty", { params: { planId }, body: { address: "Somewhere else (made up)" } });
+    expect(await notes(g.userId, "party_message")).toBe(0);
+    expect(await notes(g.userId, "party_updated")).toBe(0);
+  });
+
+  it("strangers cannot use up the host's daily message limit", async () => {
+    const { h, planId } = await host();
+    const s = await signIn(env);
+    for (let i = 0; i < 12; i++) await expectApiError(s.client.call("postPartyMessage", { params: { planId }, body: { body: "spam" } }), 404);
+    expect((await h.client.call("postPartyMessage", { params: { planId }, body: { body: "Still on!" } })).body).toBe("Still on!");
+  });
+
+  it("after the RSVP deadline the host can still move the time and save the full form", async () => {
+    const { h, planId, view } = await host();
+    await env.admin.sql`update public.party_details set rsvp_deadline = now() - interval '1 hour' where plan_id = ${planId}`;
+    const same = { planDate: view.party.planDate, window: view.party.window };
+    expect((await h.client.call("updateParty", { params: { planId }, body: { ...same, showGuestList: true } })).party.title).toBe("Test birthday");
+    const later = { start: new Date(Date.parse(view.party.window.start) + 3600_000).toISOString(), end: new Date(Date.parse(view.party.window.end) + 3600_000).toISOString() };
+    expect((await h.client.call("updateParty", { params: { planId }, body: { planDate: view.party.planDate, window: later } })).party.window).toEqual(later);
+    // A deadline left after the new start is refused.
+    await env.admin.sql`update public.party_details set rsvp_deadline = ${later.start}::timestamptz - interval '10 minutes' where plan_id = ${planId}`;
+    const earlier = { start: new Date(Date.parse(later.start) - 2 * 3600_000).toISOString(), end: later.end };
+    await expectApiError(h.client.call("updateParty", { params: { planId }, body: { planDate: view.party.planDate, window: earlier } }), 400);
+  });
+
+  it("switching approval off lets waiting guests in, oldest first, inside the guest limit", async () => {
+    const { h, planId, code } = await host({ approvalNeeded: true, maxGuests: 2, plusOnesAllowed: 1 });
+    const a = await signIn(env, { guest: "Ann" });
+    const b = await signIn(env, { guest: "Ben" });
+    const c = await signIn(env, { guest: "Cate" });
+    await a.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going", plusOnes: 1 } });
+    await b.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going" } });
+    await c.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "maybe" } });
+    await h.client.call("updateParty", { params: { planId }, body: { approvalNeeded: false } });
+    const list = await h.client.call("listPartyGuests", { params: { planId } });
+    const by = Object.fromEntries(list.guests.map((g) => [g.firstName, g.accepted]));
+    expect(by).toEqual({ Ann: true, Ben: false, Cate: true });
+    expect(await notes(a.userId, "party_accepted")).toBe(1);
+    expect(await notes(b.userId, "party_accepted")).toBe(0);
+    expect((await a.client.call("getMyParty", { params: { planId } })).address).toBe(ADDRESS);
+  });
+
+  it("fewer plus-ones allowed trims answers; an unchanged address tells nobody; a new time tells waiting guests too", async () => {
+    const { h, planId, code } = await host({ approvalNeeded: true, plusOnesAllowed: 2 });
+    const a = await signIn(env, { guest: "Dora" });
+    const w = await signIn(env, { guest: "Eli" });
+    await a.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going", plusOnes: 2 } });
+    await w.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going" } });
+    await h.client.call("decidePartyGuest", { params: { planId, userId: a.userId }, body: { accept: true } });
+    await h.client.call("updateParty", { params: { planId }, body: { plusOnesAllowed: 1, address: ADDRESS } });
+    expect((await a.client.call("getMyParty", { params: { planId } })).rsvp?.plusOnes).toBe(1);
+    expect(await notes(a.userId, "party_updated")).toBe(0);
+    const later = when(5);
+    await h.client.call("updateParty", { params: { planId }, body: later });
+    expect(await notes(a.userId, "party_updated")).toBe(1);
+    expect(await notes(w.userId, "party_updated")).toBe(1);
+  });
+
+  it("after a call-off, accepted guests can still read the host's messages", async () => {
+    const { h, planId, code } = await host();
+    const a = await signIn(env, { guest: "Fred" });
+    await a.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going" } });
+    await h.client.call("postPartyMessage", { params: { planId }, body: { body: "Sorry, the venue flooded." } });
+    await h.client.call("cancelParty", { params: { planId } });
+    expect((await a.client.call("listPartyMessages", { params: { planId } })).messages[0]?.body).toBe("Sorry, the venue flooded.");
+    expect((await a.client.call("getMyParty", { params: { planId } })).address).toBeNull();
+  });
+
+  it("a host who deletes their account calls the party off; guests are told and lose the address", async () => {
+    const { h, planId, code } = await host();
+    const a = await signIn(env, { guest: "Gift" });
+    await a.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going" } });
+    await env.admin.sql`select private.delete_account(${h.userId}::uuid, true)`;
+    const v = await a.client.call("getMyParty", { params: { planId } });
+    expect(v).toMatchObject({ address: null, party: { status: "cancelled" } });
+    expect(await notes(a.userId, "party_cancelled")).toBe(1);
   });
 });

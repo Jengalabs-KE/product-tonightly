@@ -1,0 +1,11 @@
+id,hotel,group,area,offers_url,offer_types,url_checked,outreach_status,notes
+ht-01,Nairobi Serena Hotel,Serena Hotels,cbd,https://www.serenahotels.com/offers/sunday-brunch-nairobi,brunch;staycation,yes,not_contacted,Brunch and brunch-and-stay offers seen in research 29 Nov 2026
+ht-02,Dusit Princess Hotel and Residences Nairobi,Dusit,,https://www.dusit.com/dusitprincess-hotelresidencesnairobi/specialoffers/5117,staycation,yes,not_contacted,Weekend package seen in research 29 Nov 2026
+ht-03,Muthu Silver Springs Hotel,MGM Muthu Hotels,,https://www.muthuhotelsmgm.com/muthu-silver-springs-hotel/special-offers/all-inclusive-daypass.html,day_pass;pool,yes,not_contacted,All-inclusive day pass at KES 3000 seen in research 29 Nov 2026
+ht-04,voco Nairobi Airport Suites,IHG,,https://www.ihgplc.com/en/news-and-media/news-releases/2026/voco-hotels-says-come-on-in-to-east-africa-with-the-opening-of-voco-nairobi-airport-suites,staycation,no,not_contacted,Opened Sept 2026 (press release); find its own offers page
+ht-05,The Gama by Swiss-Belhotel,Swiss-Belhotel International,kilimani,https://www.hospitalitynet.org/announcement/41013877/swiss-belhotel-international-strengthens-africa-portfolio-with-the-launch-of-the-gama-by-swiss-belhotel-kilimani-nairobi,staycation,no,not_contacted,Press announcement; find its own offers page
+ht-06,Sarova hotels in Nairobi,Sarova Hotels,,,brunch;staycation;day_pass,no,not_contacted,Named in research as a target group; add each property once its offers page is found
+ht-07,Kempinski Nairobi,Kempinski,,,brunch;spa;staycation,no,not_contacted,Named in research as a target
+ht-08,Hilton hotels in Nairobi,Hilton,,,brunch;staycation,no,not_contacted,Named in research as a target
+ht-09,Four Points by Sheraton Nairobi,Marriott,,,brunch;pool,no,not_contacted,Named in research as a target
+ht-10,Radisson Blu hotels in Nairobi,Radisson,,,brunch;pool;staycation,no,not_contacted,Named in research as a target

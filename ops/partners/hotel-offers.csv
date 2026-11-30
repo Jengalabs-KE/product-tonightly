@@ -1,0 +1,2 @@
+id,hotel_id,offer_type,title,days,price_kes,price_basis,includes,valid_from,valid_to,booking_url,source_url,seen_on,checked_on,status
+of-001,ht-03,day_pass,All-inclusive day pass,,3000,per_person,Pool and meals (check the page),,,,https://www.muthuhotelsmgm.com/muthu-silver-springs-hotel/special-offers/all-inclusive-daypass.html,2026-11-29,,draft

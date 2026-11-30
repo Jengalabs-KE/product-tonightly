@@ -1,0 +1,94 @@
+/** Dates, money and small text helpers. Times are shown in Nairobi time, where the venues are. */
+
+export const CITY_TZ = "Africa/Nairobi";
+
+/** YYYY-MM-DD for a moment, in Nairobi. */
+export function cityDate(d: Date = new Date()): string {
+  const p = new Intl.DateTimeFormat("en-CA", { timeZone: CITY_TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  return p; // en-CA gives YYYY-MM-DD
+}
+
+/** "Fri 5 Dec · 8:00pm". */
+export function slotText(iso: string): string {
+  const d = new Date(iso);
+  const day = new Intl.DateTimeFormat("en-GB", { timeZone: CITY_TZ, weekday: "short", day: "numeric", month: "short" }).format(d);
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: CITY_TZ, hour: "numeric", minute: "2-digit", hour12: true }).format(d).replace(" ", "").toLowerCase();
+  return `${day.replace(",", "")} · ${time}`;
+}
+
+/** "5 Dec 2026". */
+export function dayText(isoOrDate: string): string {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(isoOrDate) ? new Date(`${isoOrDate}T12:00:00+03:00`) : new Date(isoOrDate);
+  return new Intl.DateTimeFormat("en-GB", { timeZone: CITY_TZ, day: "numeric", month: "short", year: "numeric" }).format(d);
+}
+
+/** "just now", "5 minutes ago", "2 days ago", "3 months ago". */
+export function ago(iso: string | null | undefined, now: number = Date.now()): string {
+  if (!iso) return "never";
+  const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
+  if (s < 60) return "just now";
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} minute${m === 1 ? "" : "s"} ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} hour${h === 1 ? "" : "s"} ago`;
+  const d = Math.round(h / 24);
+  if (d < 31) return `${d} day${d === 1 ? "" : "s"} ago`;
+  const mo = Math.round(d / 30);
+  if (mo < 12) return `${mo} month${mo === 1 ? "" : "s"} ago`;
+  const y = Math.round(d / 365);
+  return `${y} year${y === 1 ? "" : "s"} ago`;
+}
+
+/** "in 23 hours", "in 40 minutes", "overdue". */
+export function dueIn(iso: string, now: number = Date.now()): string {
+  const m = Math.round((Date.parse(iso) - now) / 60_000);
+  if (m <= 0) return "overdue";
+  if (m < 60) return `in ${m} minute${m === 1 ? "" : "s"}`;
+  const h = Math.floor(m / 60);
+  return `in ${h} hour${h === 1 ? "" : "s"}`;
+}
+
+/** KSh 1,800 from minor units (cents). */
+export function money(minor: number | null | undefined, currency = "KES"): string {
+  if (minor === null || minor === undefined) return "";
+  const v = Math.round(minor / 100);
+  return `${currency === "KES" ? "KSh" : currency} ${v.toLocaleString("en-KE")}`;
+}
+
+/** Whole shillings typed in a field → minor units; null when blank; NaN when not a number. */
+export function parseShillings(s: string): number | null {
+  const t = s.replace(/[,\s]/g, "").replace(/^ksh/i, "");
+  if (!t) return null;
+  if (!/^\d{1,7}$/.test(t)) return Number.NaN;
+  return Number(t) * 100;
+}
+
+export const minorToShillings = (minor: number | null | undefined) => (minor === null || minor === undefined ? "" : String(Math.round(minor / 100)));
+
+/** Looks like a phone number we can use (Kenyan or international). */
+export function looksLikePhone(s: string): boolean {
+  const digits = s.replace(/[\s()-]/g, "");
+  return /^\+?\d{9,15}$/.test(digits);
+}
+
+/** "+254 7•• ••• 214": enough to recognise a number without showing it. */
+export function maskPhone(s: string): string {
+  const d = s.replace(/\D/g, "");
+  if (d.length < 6) return "•••";
+  return `+${d.slice(0, 3)} ${d[3]}•• ••• ${d.slice(-3)}`;
+}
+
+export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-KE")} ${n === 1 ? one : many}`;
+
+export const CATEGORY_LABEL: Record<string, string> = {
+  food: "Restaurant",
+  drinks: "Bar",
+  nightlife: "Nightlife",
+  hospitality: "Hotel",
+  family: "Family",
+  culture: "Culture",
+  events: "Events venue",
+  business: "Business venue",
+  wellness: "Wellness",
+  getaways: "Getaway",
+};

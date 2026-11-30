@@ -167,10 +167,7 @@
 .wn { position: absolute; width: 210px; margin-left: -105px; margin-top: -22px; text-align: center; font-size: 19px; line-height: 1.32; color: var(--g200); }
 .wn span { display: inline-block; background: var(--ink); padding: 2px 6px; border-radius: 6px; }
 .wn b { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 22px; margin: 0 auto 8px; background: var(--cobalt-3); color: var(--ink); font-size: 18px; }
-.wcore { position: absolute; left: 50%; top: 50%; width: 200px; margin: -46px 0 0 -100px; text-align: center; }
 .wlist { display: none; }
-.wcore b { font: 800 26px/1.1 var(--disp); letter-spacing: -0.02em; }
-.wcore span { display: block; font-size: 16px; color: var(--g300); margin-top: 6px; }
 
 /* categories */
 .cats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: 300px 150px; gap: 16px; margin-top: 40px; }
@@ -300,7 +297,7 @@
   .cover .logo, .closing .logo { position: absolute; left: max(5vw, 18px); top: 56px; }
   .pill { height: 34px; font-size: 14px; padding: 0 14px; }
   .chat { width: 100%; padding: 14px; border-radius: 22px; }
-  .msg p { font-size: 15px; } .msg p small { font-size: 12px; }
+  .msg p { font-size: 15px; } .msg p small { font-size: 13px; }
   .apps { gap: 8px 14px; margin-top: 24px; } .apps b { font-size: 16px; } .apps span { font-size: 15px; }
   .two { grid-template-columns: minmax(0, 1fr); margin-top: 28px; }
   .two .card { padding: 22px; }
@@ -310,7 +307,7 @@
   .verb { grid-template-columns: 44px minmax(0, 1fr); gap: 14px; }
   .verb .ic { width: 44px; height: 44px; border-radius: 12px; }
   .verb b { font-size: 18px; } .verb span { font-size: 15px; }
-  .split .phone, .flowgrid .phone { margin: 0 auto; width: min(290px, 74vw); }
+  .split .phone, .flowgrid .phone { margin: 0 auto; width: min(330px, 84vw); }
   .flowgrid .phone { order: -1; }
   .stats { gap: 20px; flex-wrap: wrap; } .stats span { font-size: 14px; }
   .legend3 span { height: 36px; font-size: 15px; }
@@ -332,7 +329,6 @@
   .wheel svg { display: block; }
   .wn { width: 120px; margin-left: -60px; margin-top: -24px; font-size: 11px; }
   .wn b { width: 28px; height: 28px; font-size: 13px; margin-bottom: 4px; }
-  .wcore { width: 120px; margin: -26px 0 0 -60px; } .wcore b { font-size: 17px; } .wcore span { font-size: 11px; }
   .cats { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: 150px; margin-top: 24px; gap: 10px; }
   .cat b { font-size: 17px; } .cat span { font-size: 13px; } .cat div { left: 14px; right: 14px; bottom: 12px; }
   .bars .row { grid-template-columns: 110px minmax(0, 1fr) 54px; gap: 10px; }
@@ -350,7 +346,7 @@
   .mrow .tm { font-size: 13px; }
   .mrow .meter { font-size: 13px; white-space: normal; }
   .mrow .meter.now::before { content: "Today:"; color: var(--muted); }
-  .mrow .meter:not(.now)::before { content: "In 24 months:"; color: var(--muted); }
+  .mrow .meter:not(.now)::before { content: "By 2029:"; color: var(--muted); }
   .road svg { display: none; }
   .stop { padding: 0 0 0 34px; } .stop::before { top: 4px; } .stop h3 { font-size: 19px; } .stop p { font-size: 15px; } .stop .u { font-size: 15px; }
   .gate { font-size: 15px; margin-top: 24px; padding: 18px; }
@@ -361,6 +357,9 @@
   .next div { grid-template-columns: 90px minmax(0, 1fr); font-size: 15px; }
   .closing .end { flex-direction: column; align-items: flex-start; gap: 20px; margin-top: 28px; }
   .closing .end span { font-size: 15px; }
+  .closing .xl { font-size: clamp(52px, 15vw, 88px); }
+  .closing .logo { filter: brightness(0) invert(1); }
+  .closing .end .num.m { font-size: 46px; }
   .scrim.side { background: linear-gradient(180deg, rgba(23,24,28,.25) 0%, rgba(23,24,28,.1) 30%, rgba(23,24,28,.72) 60%, rgba(23,24,28,.9) 100%); }
   .closing .bgimg.half, .closing .scrim.fadeleft { width: 100%; }
   .closing .scrim.fadeleft { background: linear-gradient(180deg, rgba(23,24,28,.2) 0%, rgba(23,24,28,.1) 30%, rgba(23,24,28,.8) 58%, var(--ink) 100%); }
@@ -434,7 +433,7 @@
       </div>
     </div>
     <p class="so rv" style="--d:700">So the winner is not the smartest AI. It is the freshest local hub, built for groups, on WhatsApp and M-Pesa.</p>
-    <p class="src">[S/A] Always-fresh hub research, 29 Nov 2026 (knowledge/research), sections 1.5, 3 and 5; docs/business/02, section 2.</p>
+    <p class="src">$1–4 [S/A]: always-fresh hub research, 29 Nov 2026 (knowledge/research), section 5, and docs/business/02, section 2. WhatsApp and M-Pesa [S]: the same research, sections 1.5 and 3.</p>
   </div>
   <aside class="notes">Two things changed. First, AI agents can read a flyer, an event page or a ticket listing and turn it into a clean, dated listing for about one to four dollars per thousand events. One small team can keep a whole city fresh. Second, the big AI assistants that book tables depend on booking systems that barely exist in Nairobi. Here, venues answer WhatsApp and everyone pays by M-Pesa. So the winner is the freshest local hub, built for groups, on WhatsApp and M-Pesa. That is the bet.</aside>
 </section>
@@ -695,7 +694,7 @@
       <div class="lane rv" style="--d:550"><span class="when">From 2028</span><h3>Plus tiers</h3>
         <div class="ln"><span>Plus, people who go out weekly</span> <b>KES 299 / mo</b></div><div class="ln"><span>Plus Group, the friend who organises</span> <b>KES 799 / mo</b></div><div class="ln"><span>Plan pass, one birthday or outing</span> <b>KES 99</b></div><div class="ln"><span>Everyone else</span> <b>Free</b></div></div>
     </div>
-    <div class="venue0 rv" style="--d:750"><div class="num s">Venues: KES 0</div><p><b>Venues pay no fees.</b> They claim and fix their page free and take bookings by WhatsApp. Promoted cards are optional and prepaid. Money never buys a rating, a review's place or a spot in the organic list.</p></div>
+    <div class="venue0 rv" style="--d:750"><div class="num s">Venues: KES 0</div><p><b>Venues pay no fees.</b> They claim and fix their page free and take bookings by WhatsApp. Promoted cards are optional, prepaid and always marked.</p></div>
     <p class="src">docs/business/01, section 7, and 06 (tiers); decisions #20 (promoted from Dec 2027), #19 (Plus Group), #37 (no venue fees). All prices and rates [A]; rates reported, unverified.</p>
   </div>
   <aside class="notes">People never pay to use the core app, and venues pay nothing: they claim and fix their page free and take bookings by WhatsApp. From launch we earn from link-outs: hotels and staycations at about 4 percent, experiences at about 8, tickets at about 2.5 by direct deals, and table bookings paid by partner booking systems. From December 2027, promoted placements and featured events, always marked Promoted and never more than one card in ten. From 2028, Plus at 299 shillings a month, Plus Group at 799 for the friend who always organises, and a 99-shilling Plan pass. Money never buys a rating or a place in the organic list.</aside>
@@ -828,7 +827,7 @@
   <img class="bgimg half" style="object-position:50% 30%" src="assets/photos/crew2.jpg" alt="Friends laughing together on a night out">
   <div class="scrim fadeleft"></div>
   <div class="canvas">
-    <img class="logo fd" src="assets/logo/plansy-wordmark-mono-white.svg" alt="Plansy">
+    <img class="logo fd" src="assets/logo/plansy-wordmark-dark.svg" alt="Plansy">
     <h1 class="xl rv" style="--d:200">Everyone's in.</h1>
     <p class="lead rv" style="--d:350">From maybe to it's on. No more twenty-message threads that end with nobody going out.</p>
     <div class="end rv" style="--d:500">

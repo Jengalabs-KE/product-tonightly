@@ -39,7 +39,7 @@ Photographer names for most photos are not listed: unsplash.com shows a browser 
 
 ## Logo
 
-`assets/logo/plansy-wordmark-mono-white.svg` is copied from `brand/v2/logo/` (drawn in-house; Jenga Labs).
+`assets/logo/plansy-wordmark-mono-white.svg` (on photos) and `plansy-wordmark-dark.svg` (on dark grey) are copied from `brand/v2/logo/` (drawn in-house; Jenga Labs).
 
 ## Fonts
 

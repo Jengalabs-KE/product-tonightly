@@ -1,5 +1,76 @@
 # Status
 
+## 30 Nov 2026: B22 WhatsApp go-live (built; live step waits for the founder; on `oracle/tonightly-whatsapp-live`)
+
+### Done
+
+- **The gateway runs inside the API** (`apps/api/src/modules/whatsapp/`, README there). The Meta webhook
+  checks the signature on the raw body, stores each event once, sealed, in `whatsapp_inbound` and
+  queues a job; repeats and events older than 7 days do nothing. A WhatsApp worker (its own process,
+  `worker-main.ts`) holds the gateway under a lease, loads its rows, runs each event, command or
+  timer tick, and writes only the rows that changed, with the lease checked. Send keys are claimed in
+  the database before each call to Meta: a restart or a second worker never sends twice.
+- **Stored in the schema** (migration `20261201130000_b22_01_whatsapp.sql`): contacts (sealed numbers,
+  windows), opt-outs, the consent log (append-only), venue opt-ins in `venue_messaging_optins`,
+  message status and cost in `whatsapp_messages`, plan threads, booking threads, the inbox, send keys,
+  the lease, an agent-event outbox, claim codes. STOP and START on WhatsApp also land in the
+  account's `consents`. The day's spend goes to `budget_days` (service `whatsapp`).
+- **Wired to B09:** WhatsApp joins, votes and "can't make it" go through B09's own Plan and vote
+  handlers (a WhatsApp person gets a web-guest account, or their own if the number has one); booking
+  requests go only through the approval gate with exactly the details the organiser saw.
+- **Endpoints B20 needs:** venue claims (`CLAIM <code>` from the listed WhatsApp, or site link and
+  documents checked by staff), the venue's WhatsApp booking opt-in (a new number is pending until the
+  venue sends the code from it), plus a person's WhatsApp updates on/off and staff tools (templates,
+  pause, record a phone or email yes, status). 17 routes in contract form (`contract.ts`).
+- **Gateway changes** (`services/whatsapp`): state as rows, two numbers (people and venue, each its own
+  24-hour window), claim by WhatsApp, only approved templates in staging and production, new template
+  `venue_booking_closed` (plan/03 8.3), join codes keep their case.
+- **Template pack for Meta:** `services/whatsapp/meta/TEMPLATES.md` and `templates.json` (12: 11 utility,
+  1 marketing; wording, samples, category and why). Drafts are synced into `message_templates`;
+  the founder marks each approved in the staff tools after Meta approves it.
+- **Scope suite** (plan/03 section 6): 100 messages in English, Swahili and Sheng; 100% routed, every
+  off-topic message refused, no STOP missed. No model is called on WhatsApp.
+- **Go-live checklist for Nilay:** `services/whatsapp/GO-LIVE.md` (business verification, test number
+  set-up notes, the live test run, the two numbers, template approval, the written use-case
+  confirmation with a draft request and a checklist, costs).
+- **Tests:** gateway 344; API module 26 on its own database `tonightly_b22` (a whole Plan through the
+  API, webhook security, routes, lease and persistence); pgTAP 2,010 (B08, B09, B32 and the new
+  `b22_whatsapp_test.sql`). Lint and types clean for both folders. The shared `postgres` database
+  was not touched; no server was started.
+
+### Running
+
+- Opus review rounds (cap 3 for B22).
+
+### Requests to other workstreams (one line each)
+
+1. **B09, `apps/api/package.json`:** add `"@tonightly/whatsapp-gateway": "workspace:*"`; then `src/modules/whatsapp/lib.ts` becomes one re-export line.
+2. **B09, `apps/api/src/app.ts`:** `mountWhatsapp(app, deps, loadWhatsappConfig(deps.config))` before `app.notFound` (until then `server-main.ts` does it).
+3. **B09, `packages/contracts`:** move `src/modules/whatsapp/contract.ts` in as `whatsapp.ts`, spread `whatsappRoutes` into `routes`, and let `mountRoutes` take a table; then `mount.ts` can go.
+4. **B09, `apps/api/package.json` scripts:** `dev:whatsapp` (`tsx watch src/modules/whatsapp/worker-main.ts`) and `test:whatsapp` (`vitest run --config src/modules/whatsapp/vitest.config.ts`); point `.env.example` to the module's one.
+5. **B34 (CI):** run `test:whatsapp` in the API database job (it builds `tonightly_b22`; `TEST_DB_FROM_TEMPLATE` works too).
+6. **B29:** read `whatsapp_agent_events` (stream `booking`) to move `bookings`; queue `booking_request` with the approval ID (details: placeId, requestedSlot, windowStart, windowEnd, partySize, tableName, notes); write `agent_actions` for venue sends.
+7. **B24:** queue `its_on`, `vote_reminders`, `plan_reminder` with `enqueueWhatsapp`; the job result says per person who WhatsApp did not reach, for the push fallback.
+8. **B28:** read `whatsapp_agent_events` stream `member` (running late, can't make it, back in).
+9. **B37 or B09 (account deletion):** queue the `forget` command when an account is deleted; the gateway holds the number in memory between writes.
+10. **Storage set-up (B09 open item 6):** buckets `posters` (WhatsApp posters, 30 days) and `venue-claims` (claim documents).
+11. **B20:** the claim and opt-in routes are in `contract.ts`; show the `wa.me` link from `whatsappCode.link`.
+12. **B21:** staff pages for `/staff/venue-claims` and `/staff/whatsapp/*`.
+
+### Founder said
+
+- 30 Nov (B22 session): carry out B22 fully except the live step: the API module, wiring
+  `services/whatsapp` to B09 (jobs, approvals, opt-in and claim endpoints B20 needs), templates
+  ready for Meta approval, and a go-live checklist for the founder (Meta business verification,
+  numbers, template approval). Stay within Meta's rule against general-purpose AI bots. Own only
+  B22's folders; new migrations only; requests in STATUS.md; contracts and fixtures as documented;
+  own test database; port 5182 only; nothing signed up for or bought; Opus reviews until clean;
+  commit and push each step; never push main; no mention of the AI vendor anywhere.
+
+### Status
+
+- Reviewing.
+
 ## 30 Nov 2026: B19 guest vote page and party RSVP (done, on `oracle/tonightly-guest`)
 
 ### Done

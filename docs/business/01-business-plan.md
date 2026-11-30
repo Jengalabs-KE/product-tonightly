@@ -1,6 +1,6 @@
 # Plansy: business plan
 
-Version 1, 29 Nov 2026. Number marks: **[S]** sourced, **[A]** assumed, **[C]** calculated (see `00-INDEX.md`). KES 129 = $1 [A].
+Version 1, 29 Nov 2026; venue income removed on 30 Nov 2026 (founder decision #37: venues pay nothing; income is consumer-side only). Number marks: **[S]** sourced, **[A]** assumed, **[C]** calculated (see `00-INDEX.md`). KES 129 = $1 [A].
 
 ---
 
@@ -16,13 +16,13 @@ Version 1, 29 Nov 2026. Number marks: **[S]** sourced, **[A]** assumed, **[C]** 
 
 **Why now.** AI agents can now read an Instagram flyer, an event page or a ticket listing and turn it into a clean, dated listing at a cost of cents. They can hold a booking conversation with a venue on WhatsApp. M-Pesa lets every friend pay their share with one tap. Nobody joins these into one always-fresh hub plus a group loop, and no product does it well in Nairobi.
 
-**How we make money.** Free for diners. From launch we earn from link-outs: hotel and experience affiliates (the richest per booking), ticket and table-booking affiliates, ride-hailing referrals, and clearly marked promoted placements. Event organisers and expos pay for featured listings. Promoted and featured placement start in V2, Dec 2027 (founder decision #20). Corporate and team outings pay 8%. When the paid venue dashboard arrives (V1, month 7), venues pay for tools (Pro KES 2,500 / $19 a month; Premium KES 7,500 / $58), per booking on the free plan (KES 100 / $0.78), and 3% on deposits. Paid user tiers (Plus, Plus Group) come in year two. All tiers are in `06-tiers-and-pricing.md`.
+**How we make money.** Free for diners and free for venues. Venues pay nothing (founder decision #37: charging venues is hard to manage and has not worked in Kenya). From launch we earn from link-outs: hotel and experience affiliates (the richest per booking), ticket and table-booking affiliates (the booking affiliate is paid by partner booking systems, not venues), and ride-hailing referrals. From V2 (Dec 2027, founder decision #20), clearly marked promoted placements and featured event listings. From 2028, paid user tiers: Plus (KES 299 a month), Plus Group (KES 799 a month, with WhatsApp Plan groups) and a KES 99 Plan pass for one plan (founder decision #36). All tiers are in `06-tiers-and-pricing.md`; the parked venue tiers are in its section 7.
 
-**Venue side at launch (MVP): no venue app.** We book venues by WhatsApp, the way they already work, and each venue gets a light web page to claim and correct its listing. The paid venue dashboard comes in V1 (booking inbox, deposits, deals) and V2 (AI reply helper, table plan, multi-site).
+**Venue side: free, no venue app.** We book venues by WhatsApp, the way they already work, and each venue gets a free light web page to claim and correct its listing. The paid venue dashboard planned for V1 and V2 is parked with the venue fees (`docs/product/10`).
 
-**What we know and what we do not.** The gap is real: nobody owns fresh discovery + group decision + booking + payment + review, and none of the big players is strong in Nairobi [S, research section 0]. AI booking alone is no moat: Google, ChatGPT, Perplexity and Yelp all added it in 2025–26 [S, research 1.5]. Our moat must be freshness for one city at a time, the group, the friend graph and their reviews, WhatsApp and M-Pesa built in, and venue supply we verify by hand (section 6 and `07-defensibility.md`: honest about which of these are strong and which are weak). Market size, affiliate rates, venue willingness to pay and user activity are all [A] until the pilot.
+**What we know and what we do not.** The gap is real: nobody owns fresh discovery + group decision + booking + payment + review, and none of the big players is strong in Nairobi [S, research section 0]. AI booking alone is no moat: Google, ChatGPT, Perplexity and Yelp all added it in 2025–26 [S, research 1.5]. Our moat must be freshness for one city at a time, the group, the friend graph and their reviews, WhatsApp and M-Pesa built in, and venue supply we verify by hand (section 6 and `07-defensibility.md`: honest about which of these are strong and which are weak). Market size, affiliate rates, willingness to pay for Plus Group and user activity are all [A] until the pilot.
 
-**The plan.** Build cheaply with a tiny team and AI tools (fun-project case: about KES 1.4M / $10,900 of spend before it pays for itself). Seed 300–500 Nairobi venues and every event we can find, launch through campus and office groups, creators and WhatsApp sharing. If people come back weekly and venues pay, grow to the steady case: 30,000 monthly users and 140 paying venues by Dec 2027, 400,000 users and 1,800 venues by Dec 2029 across Kenya and two more African cities, with revenue of about KES 228M ($1.76M) in 2029 [C, file 03]. The steady case needs about KES 8.5M ($66,000) before it pays for itself in May 2028, or about KES 13M ($100,000) with a buffer.
+**The plan.** Build cheaply with a tiny team and AI tools (low case, the fun project: about KES 1.5M / $11,600 of spend before it pays for itself in Jun 2028). Seed 300–500 Nairobi venues and every event we can find, launch through campus and office groups, creators and WhatsApp sharing. If people come back weekly and click out to book, grow to the base case: 30,000 monthly users by Dec 2027, 400,000 by Dec 2029 across Kenya and two more African cities, with revenue of about KES 123M ($953,000) in 2029 [C, file 03]. Without venue fees the base case needs about KES 40M ($307,000) before it pays for itself in Aug 2029, or about KES 59M ($461,000) with a buffer (was KES 8.5M and May 2028 with venue fees). That is a founder decision: file 03, section 6 recommends staying in the low case until the month-10 gate shows real link-out income per user.
 
 ---
 
@@ -73,8 +73,9 @@ One app (and web link) that takes a group from "what's on?" to "everyone got hom
 | Stage | What venues get | Price |
 | --- | --- | --- |
 | MVP (launch, month 4) | No venue app. Bookings arrive as clear WhatsApp messages. A light web page (no install) to claim the listing, fix hours, menu, photos and diet info, and submit events | free |
-| V1 (month 7) | Paid venue dashboard: booking inbox, deposits, waitlist with wait times, deals for quiet nights, insights | Pro |
-| V2 (month 12 onwards) | Venue AI agent (answers and books on the venue's WhatsApp), table plan, guest list, group and party packages, promoted placement credit, multi-site | Premium |
+| V1 (month 7) | M-Pesa deposits paid straight to the venue's own till (no Plansy fee) | free |
+| V2 (month 12 onwards) | Promoted placements, if a venue chooses to buy them, always marked "Promoted" | prepaid, by choice |
+| Parked | The paid venue dashboard (booking inbox, waitlist, deals, insights) and the venue AI agent were planned as Pro and Premium. Parked with the venue fees (founder decision #37) | — |
 
 ## 5. Market
 
@@ -101,13 +102,11 @@ No clean figure exists for Nairobi's going-out market [S, research 5]. So we bui
 
 | Pool | Formula | KES per year | USD |
 | --- | --- | --- | --- |
-| Venue tools | 1,500 venues × 40% paying × KES 4,300 average a month × 12 | 31.0M | 240,000 |
-| Link-out (hotels, experiences, tickets, bookings, rides), booking, deposit and promotion fees, Plus | 20% of core users active (112,000) × KES 40 a month × 12 | 53.8M | 417,000 |
-| Corporate outings | 30 a month × KES 9,600 × 12 | 3.5M | 27,000 |
+| Link-out (hotels, experiences, tickets, bookings, rides), promoted placements, Plus, Plus Group and Plan passes | 20% of core users active (112,000) × KES 30 a month × 12 | 40.3M | 312,000 |
 | Event organiser and expo listings | 30 a month × KES 7,000 × 12 | 2.5M | 19,500 |
-| **Total Nairobi at maturity** | | **about 91M** | **about 704,000** |
+| **Total Nairobi at maturity** | | **about 43M** | **about 332,000** |
 
-KES 4,300 is the 2029 average plan price and KES 40 per active user a month is the 2028 fee yield, both from file 03. Honest reading: **Nairobi alone is a good small business, not a venture-scale one.** Scale needs more cities. The hub model helps here: the AI collection pipeline copies to a new city for about $300 a month plus a local verification team (file 02).
+KES 30 per active user a month is the 2028 income per user, rounded up from KES 28.7 (file 03, section 1.2). Venue tools (was KES 31.0M) and corporate outings (was KES 3.5M) are parked (founder decision #37); the old total was about KES 91M. Honest reading: **Nairobi alone is a good small business, not a venture-scale one.** Scale needs more cities. The hub model helps here: the AI collection pipeline copies to a new city for about $300 a month plus a local verification team (file 02).
 
 ### 5.2 Kenya, Africa, world
 
@@ -166,10 +165,9 @@ What we should not claim: better AI than Google or OpenAI; a unique feature set;
 | 4 | **Table-booking affiliate** (partner booking systems: EatOut / Eat App; OpenTable and others abroad) | booking platform | about KES 40 ($0.31) per seated booking | month 7 | [A] |
 | 5 | **Ride-hailing referrals** (Bolt, Uber) | ride partner | modelled at KES 1.5 per user a month | month 6 | [A]; Bolt already partners with Mookh for event rides [S, hub research] |
 | 6 | **Other affiliate** (cake, drinks, decor, delivery for parties) | partner | modelled at KES 0.5 per user a month | month 6 | [A] |
-| 7 | **Promoted placements**, always marked "Promoted" | venue, hotel, organiser | KES 15 ($0.12) per tap, or KES 1,500 ($11.60) per day per area slot | V2, Dec 2027 (founder decision #20; the model in file 03 still starts it in month 5 until it is re-run) | [A] |
-| 8 | **WhatsApp booking fee** at free-plan venues | venue | KES 100 ($0.78) per seated booking | month 7 (free until then, to build supply) | [A] |
-| 9 | **Deposit and prepaid package fee** | venue | 3% (min KES 10) | month 7 | [A] |
-| 10 | **Deals** (quiet-night offers) | venue | KES 50 ($0.39) per redeemed deal on the free plan; included in paid plans | month 7 | [A] |
+| 7 | **Promoted placements and featured events**, always marked "Promoted"; prepaid and self-serve | venue, hotel, organiser (by choice) | KES 15 ($0.12) per tap, or KES 1,500 ($11.60) per day per area slot; featured event KES 3,000–15,000 | V2, Dec 2027 (founder decision #20; file 03 re-run 30 Nov 2026) | [A] |
+
+No venue fees (founder decision #37): the WhatsApp booking fee, deposit fee, deal fee, venue plans and the corporate outing fee are parked in file 06, section 7.
 
 **Tiers** (file 06)
 
@@ -177,16 +175,13 @@ What we should not claim: better AI than Google or OpenAI; a unique feature set;
 | --- | --- | --- | --- |
 | Free | everyone | 0 | launch |
 | Plus | frequent planners | 299 / 2.30 a month (or 2,500 / 19 a year) | 2028 |
-| Plus Group | group organisers (covers up to 10 members) | 799 / 6.20 a month | 2028 |
-| Venue: Free claim | any venue | 0 (pays per booking) | launch |
-| Venue: Pro | restaurants, bars, clubs | 2,500 / 19 a month | month 7 (V1) |
-| Venue: Premium | busy venues, hotels | 7,500 / 58 a month | month 12 (V2) |
+| Plus Group | group organisers (covers up to 10 members; 4 WhatsApp Plan groups a month if the test passes) | 799 / 6.20 a month | 2028 |
+| Plan pass | one Plan group for a birthday or office outing | 99 / 0.77 once | 2028 |
+| Venues | any venue: claim and fix the page, bookings by WhatsApp | 0 | launch |
 | Events organiser | promoters, expo and conference organisers | free listing; featured 3,000 / 23 per event; expo package 15,000 / 116 per event; Organiser Pro 7,500 / 58 a month | free listing at launch; featured in V2, Dec 2027 (founder decision #20) |
-| Corporate and teams | companies | 8% of the outing bill, paid by the venue; Teams account 5,000 / 39 a month | month 6 (Teams 2028) |
+| Teams | companies (the company pays, not the venue) | 5,000 / 39 a month; not modelled | 2028 |
 
-**Founding offer** [A]: the first 100 paying venues get 25% off for 12 months.
-
-**Business events are the easiest to verify and the best B2B revenue** (paid listings, featured placement, corporate outings) [S, hospitality research]. **Hotels are the richest link-out per transaction** (a KES 15,000 two-night stay at 4% earns KES 600) [S, hospitality research estimate].
+**Business events are the easiest to verify and the best B2B revenue** (featured listings and promoted placement) [S, hospitality research]. **Hotels are the richest link-out per transaction** (a KES 15,000 two-night stay at 4% earns KES 600) [S, hospitality research estimate].
 
 **Trust rules:**
 - Every paid card says "Promoted". At most 1 in 10 cards (product rule, `docs/product/05`). Never inside a friend's feed post.
@@ -202,7 +197,7 @@ The full 12-week playbook is in `04-go-to-market-nairobi.md`. The parts:
 
 1. **Fill the hub before launch.** Load the open place base (Overture + OpenStreetMap) and the founder's vendor pull of about 10,000 Nairobi venues (section 12). AI agents collect two weeks of events ahead from Instagram, event pages and ticket sites, plus hotel offers, new openings and business events. The verification team checks the top 500 venues by visit or call and every event in the first two weeks' feed.
 2. **Sign venues for WhatsApp booking.** Target 100 claimed venue pages and 50 venues agreeing to take Plansy bookings by WhatsApp by launch week: Westlands, Kilimani, Karen, CBD, Lavington, Kileleshwa, Gigiri, Parklands, South B/C.
-3. **Campus and office groups.** Ambassadors at Strathmore, USIU-Africa, University of Nairobi, KU, JKUAT [A, no partnership agreed]. Office "Friday plan" pilots with 10 companies; corporate outings feed the Corporate tier.
+3. **Campus and office groups.** Ambassadors at Strathmore, USIU-Africa, University of Nairobi, KU, JKUAT [A, no partnership agreed]. Office "Friday plan" pilots with 10 companies; they lead to Teams accounts in 2028 (the company pays; no venue fee).
 4. **Creators and promoters.** 20 Nairobi food, nightlife and lifestyle creators publish lists in the app. Promoters submit events directly (faster than our agents find them). Creators are paid in perks, small fees and affiliate share, never for reviews.
 5. **WhatsApp loops.** Every plan creates a WhatsApp link; friends vote without the app; the "tonight in Nairobi" card and the result card are made to be shared. Target: each plan brings 1.5 new people [A].
 6. **Launch events.** "Plansy Tuesdays" with partner venues (quiet-night deals), one launch party, Nairobi Restaurant Week tie-in if EatOut agrees [A].
@@ -213,9 +208,9 @@ The full 12-week playbook is in `04-go-to-market-nairobi.md`. The parts:
 | --- | --- | --- |
 | Hub pipeline | AI agents re-check top venues weekly (the rest monthly) and collect new events daily from the vendor's Google Maps data, public Instagram and Facebook pages read logged out, event pages, ticket sites and submissions; each item gets a source, a confidence score and a "last checked" date (`docs/product/16`) | [A] |
 | Verification team | Two verifiers in year 1 (Nairobi): a daily day shift plus Thu–Sat evenings. Human work needed: about 31 hours a week at launch, rising to about 47 by month 6, for venues, openings, hospitality and business events, of which about 8–15 hours is partner outreach [S, hospitality research estimate]; plus about 15–20 hours for events [S, hub research estimate]. With some overlap, plan for about 45 hours a week at launch and about 60 by month 6. They check items the AI marks new, unclear or popular (confidence 0.6–0.9, `docs/product/16`), by call, WhatsApp or visit, and handle "this is wrong" reports. Target: queued items for events in the next 48 hours checked within 2 hours during shifts, otherwise the same day | [A] |
-| Venue supply | Venue lead signs venues for WhatsApp booking and, from month 7, the paid dashboard; venues self-serve on their claim page | [A] |
+| Venue supply | Partnerships lead signs venues for WhatsApp booking (free for them) and closes hotel, experience and ticket deals; venues self-serve on their claim page | [A] |
 | Booking desk | AI agent handles WhatsApp bookings; a person on shift Thu–Sat 5pm–midnight catches failed or slow confirmations (first year). In the steady case the verifiers share this shift | [A] |
-| Payments | M-Pesa STK Push goes straight to the venue's till where possible, so Plansy does not hold diners' money; our fees are invoiced to venues monthly. A licensed gateway (Pesapal, Flutterwave) for cards | [A]; payments rules in section 12 |
+| Payments | M-Pesa STK Push goes straight to the venue's till where possible, so Plansy does not hold diners' money. Venues pay Plansy nothing. Plus, Plus Group and Plan passes are sold on the web with M-Pesa first; a licensed gateway (Pesapal, Flutterwave) for cards | [A]; payments rules in section 12 |
 | Support | In-app chat and WhatsApp; AI first line; ops lead second | [A] |
 | Trust and safety | Review moderation (AI flag + human decision), fake review checks (booking or M-Pesa receipt match), takedown process, private party locations shown only after RSVP | [A] |
 | Tech | Small cloud footprint, open map tiles, Google Places only on tap, small AI models by default (file 02) | [A] |
@@ -227,7 +222,7 @@ The full 12-week playbook is in `04-go-to-market-nairobi.md`. The parts:
 | Founder (product, partnerships) | yes, unpaid | yes, unpaid | paid |
 | Engineering | founder + AI coding tools | 1 contract full-stack engineer from month 1 | 2 engineers |
 | Verification team | 1 verifier, about 30 hours a week, from month 3 | 2 verifiers from month 2 | 4 (Nairobi + Mombasa) |
-| Venue sales and ops | founder, evenings | 1 lead from month 3 | 3 people |
+| Venue supply and partnerships (WhatsApp booking venues, hotels, ticket sellers) | founder, evenings | 1 lead from month 3 | 3 people |
 | Community, creators, promoters | volunteers, ambassadors | 1 lead from month 4 | 2 people |
 | Design | founder + design tools | contract, as needed | contract |
 | Legal (data protection, payments, terms, data sources) | one-off review | one-off review + retainer | retainer |
@@ -246,15 +241,15 @@ Month 1 = Jan 2027 [A].
 | 3 (Mar) | Closed beta, 300 users; 300 venues verified; 100 claimed | 40% of beta users open the tonight feed 2+ times in week 2 |
 | 4 (Apr) | Public launch in Nairobi (iOS, Android, web); link-outs live with tracking (most unpaid until deals sign); Booking.com application filed | 1,500 monthly users |
 | 5 (May) | Tune the launch features (bill-split calculator, reviews, friends' feed, basic private parties all ship at launch, `docs/product/14`) | WhatsApp booking confirm rate ≥ 80% within 30 min |
-| 6 (Jun) | Corporate outings pilot (human concierge desk); hotel and experience affiliates; ride referrals | 5,000 users |
-| 7 (Jul) | **V1 venue dashboard** (paid Pro); booking and deposit fees start; STK Push bill split and deposits; first direct ticket deals | 15 paying venues |
-| 8 (Aug) | More ticket partners | 10,000 users; 35 paying venues |
+| 6 (Jun) | Office outings planned through the human concierge desk (no venue fee); hotel and experience affiliates; ride referrals | 5,000 users |
+| 7 (Jul) | **V1**: STK Push bill split and deposits to venue tills (no Plansy fee); first direct ticket deals; Plan groups built only if the hand-run test passed | link-out income per user measured monthly |
+| 8 (Aug) | More ticket partners | 10,000 users |
 | 9 (Sep) | Campus term launch wave | 13,000 users |
 | 10 (Oct) | Decide: stay fun project, steady, or raise for breakout (gates below) | gate review |
 | 11 (Nov) | Festive season packages (office parties) | 22,000 users |
-| 12 (Dec) | **V2 venue tools** (Premium: venue AI agent, table plan); second-city plan (Mombasa) | 30,000 users; 140 paying venues; monthly loss below KES 200,000 |
+| 12 (Dec) | **V2**: promoted placements and featured events (always marked); second-city plan (Mombasa) | 30,000 users; monthly loss about KES 600,000 in the base case [C, file 03] |
 
-**Decision gates [A]** (month 10): go to steady or breakout only if (1) at least 40% of monthly users open the tonight feed weekly, (2) at least 25% make or join a plan each month, (3) 4-week retention of plan makers ≥ 30%, (4) at least 50 venues paying, (5) WhatsApp booking confirm rate ≥ 80%, (6) listing error rate reported by users below 2%. If not, stay in the fun-project cost line and keep learning.
+**Decision gates [A]** (month 10): go to steady or breakout only if (1) at least 40% of monthly users open the tonight feed weekly, (2) at least 25% make or join a plan each month, (3) 4-week retention of plan makers ≥ 30%, (4) link-out income of at least KES 13 per monthly user a month (about 80% of the KES 16.8 in file 03; at half, the base case does not break even by 2029) [A, new gate replacing "50 venues paying", decision #37; founder to confirm], (5) WhatsApp booking confirm rate ≥ 80%, (6) listing error rate reported by users below 2%. If not, stay in the fun-project cost line and keep learning.
 
 ## 12. Risks and how we handle them
 
@@ -264,7 +259,7 @@ Month 1 = Jan 2027 [A].
 | **Open-data licences** | Breaking attribution or share-alike terms | Overture Maps (Apache 2.0 / CDLA, keep Foursquare credit) and OpenStreetMap (ODbL, credit and share-alike) [S, research 2.4]; lawyer's read on mixing. |
 | **Wrong listings** | An event is cancelled, a venue closed; the group arrives to nothing | "Last checked" on every item; human check for anything on the tonight feed; one-tap "this is wrong"; auto re-plan with alternatives. |
 | **Trust** | Users think rankings are bought, or reviews are fake | Promotion and affiliate rules (section 7); receipt-matched "verified visit" badge; no paid reviews; source labels on every rating. |
-| **Affiliate income does not exist at our size** | Ticket sellers or ride apps will not sign, or pay little | Start with the partners most likely to sign (local ticketing, EatOut); halving all per-user fees still leaves the steady case profitable in 2029, but needs about KES 20.6M of cash instead of 8.5M (file 03, section 6). |
+| **Affiliate income does not exist at our size** | Ticket sellers or ride apps will not sign, or pay little. With no venue fees (decision #37), link-outs are most of our income | Start with the partners most likely to sign (local ticketing, EatOut, hotels); measure link-out income per user from launch (month-10 gate). If link-out and promoted income come in at half, the base case is not profitable by Dec 2029 and needs about KES 90M by then; the low case still breaks even, in Mar 2029 (file 03, section 6). |
 | **Payments rules** | Holding diners' money may need Central Bank of Kenya payment service provider authorisation; Safaricom Daraja terms | Route M-Pesa straight to venue tills; invoice our fees; use a licensed gateway for cards; lawyer review before handling any funds ourselves. [A: legal position to confirm] |
 | **Data protection (Kenya DPA 2019)** | Fines, complaints; ODPC fines have included KES 2.9M [S, research 5]. Vendor-sourced reviews carry reviewers' names: personal data | Register with ODPC; drop reviewer identities from vendor data on import; consent asked at the moment of use for location and contacts; hashed contact matching, unmatched deleted; invite-by-link as the default; data impact assessment for location; 72-hour breach plan; takedown process; GDPR/POPIA/NDPA checklists before each new country. |
 | **Competition from Google and ChatGPT** | They add fresh local events, group planning and booking in Kenya | Do not compete on AI; compete on verified freshness, the group, friends' reviews, WhatsApp/M-Pesa and local venue supply. Offer our verified listings to AI assistants later as a channel, not a rival. |

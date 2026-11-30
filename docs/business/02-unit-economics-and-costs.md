@@ -1,8 +1,8 @@
 # Plansy: unit economics and running costs
 
-Version 1, 29 Nov 2026; AI lines redone on open models on 30 Nov 2026 (founder decision #33, `plan/03`, sections 1 and 7). Marks: **[S]** sourced, **[A]** assumed, **[C]** calculated. KES 129 = $1 [A]. MAU = monthly active user.
+Version 1, 29 Nov 2026; AI lines redone on open models on 30 Nov 2026 (founder decision #33, `plan/03`, sections 1 and 7); venue income removed and break-even redone as a user count on 30 Nov 2026 (founder decision #37). Marks: **[S]** sourced, **[A]** assumed, **[C]** calculated. KES 129 = $1 [A]. MAU = monthly active user.
 
-The questions this file answers: what does it cost to serve 1,000 monthly users, what does the always-fresh hub cost per city, what stops costs running away, and how many paying venues cover the bills?
+The questions this file answers: what does it cost to serve 1,000 monthly users, what does the always-fresh hub cost per city, what stops costs running away, and how many monthly users cover the bills? (Venues pay nothing: founder decision #37, 30 Nov 2026.)
 
 Research used: `knowledge/research/2026-11-29-market-data-booking-research.md`, `2026-11-29-review-data-vendors.md`, `2026-11-29-always-fresh-hub-research.md`, `2026-11-29-ask-anything-finder-research.md`, `2026-11-29-venues-hospitality-business-discovery.md` (all read 29 Nov 2026; many of their figures are from secondary sources and say so).
 
@@ -70,13 +70,13 @@ All [A]. These drive both cost (this file) and fees (file 03). Replace them with
 | Push notifications | free | 0.00 | 0 | [A] |
 | **Total** | | **66.55** | **8,585** | [C] |
 | **Per MAU per month** | | **$0.067** | **KES 8.6** | [C] |
-| **Planning figure (total + 25% buffer for support tools, monitoring, retries, overruns)** | | **$0.083** | **KES 11** | [A] for 2027; KES 9 in 2028 and KES 8 in 2029 as caching and the database answer more requests. Was KES 18 / 15 / 13 before decision #33. WhatsApp re-priced to KES 0.52 a message (was 0.6) on 30 Nov 2026. File 03 has not been re-run with these yet |
+| **Planning figure (total + 25% buffer for support tools, monitoring, retries, overruns)** | | **$0.083** | **KES 11** | [A] for 2027; KES 9 in 2028 and KES 8 in 2029 as caching and the database answer more requests. Was KES 18 / 15 / 13 before decision #33. WhatsApp re-priced to KES 0.52 a message (was 0.6) on 30 Nov 2026. File 03 re-run with these on 30 Nov 2026 |
 
 AI is now about 40% of the user cost; WhatsApp, voice and the Google API are the rest. Live web search is the biggest AI line, and three quarters of it is the search itself, not the model. Every answer the hub already holds is about 17 times cheaper than a live search [C: $0.00038 vs $0.0066]. So the hub lowers user cost as it grows. With the answer cache and the search engine's free allowance, Tilly alone comes to about $0.012–0.015 a user at 1,000 to 100,000 users (`plan/03`, section 7).
 
 At small scale much of this is free (the first 1,000 Google Enterprise calls a month, the vendor's $5 monthly credit, cloud free tiers). A 1,000-user beta costs about $55–70 a month in user-linked costs [C] (was about $100).
 
-**Cost per venue served** [A]: KES 600 a month for a paying venue (WhatsApp inbox messages, AI reply helper, insights). **Cost to sign a paying venue** [A]: KES 3,000 (ambassador or sales commission, visit, printed QR card).
+**Venues:** they pay nothing (founder decision #37), so there is no cost to serve or sign a paying venue. Free venues' WhatsApp booking messages are already in the user cost above. **Free 1:1 WhatsApp Plan mode** (founder decision #36) adds about KES 2.5 a user a month on top (section 6).
 
 ## 4. Cost of the always-fresh hub (per city, fixed)
 
@@ -127,52 +127,59 @@ This is the full-schedule case. The cheap discovery path in `plan/10` (change ch
 | Alerts | Daily spend dashboard; alert at 80% of each monthly budget; stop non-essential calls at 100% | |
 | Unit test | If cost per MAU goes above KES 25 for two months, cut features before adding users | |
 
-## 6. Revenue per 1,000 monthly users (link-out and use-linked fees)
+## 6. Revenue per 1,000 monthly users (consumer income only)
 
-2027 prices (file 06). [C] from [A] drivers. Affiliate rates are thin and mostly unverified: abroad, ticket affiliates pay about 1–8% [S, hub research 4]; Kenyan ticket sites have no public affiliate programmes, so we need direct deals [S, hub research 4]; Booking.com is reported at about 4% via CJ and GetYourGuide at about 8%, both unverified [S, hospitality research].
+2027 prices (file 06). [C] from [A] drivers. Venues pay nothing (founder decision #37, 30 Nov 2026): no booking fee, deposit fee, deal fee or venue plan. Affiliate rates are thin and mostly unverified: abroad, ticket affiliates pay about 1–8% [S, hub research 4]; Kenyan ticket sites have no public affiliate programmes, so we need direct deals [S, hub research 4]; Booking.com is reported at about 4% via CJ and GetYourGuide at about 8%, both unverified [S, hospitality research].
 
-| Fee | Formula | Starts | KES per 1,000 MAU a month |
+| Income | Formula | Starts | KES per 1,000 MAU a month |
 | --- | --- | --- | --- |
 | Hotel and staycation affiliate | 10 bookings × KES 15,000 × 4% | month 6 | 6,000 |
 | Experience affiliate | 10 bookings × KES 5,000 × 8% | month 6 | 4,000 |
 | Ride referrals | KES 1.5 per MAU | month 6 | 1,500 |
 | Other affiliate | KES 0.5 per MAU | month 6 | 500 |
-| Promoted placements | KES 2 per MAU | V2, Dec 2027 (founder decision #20; model to re-run) | 2,000 |
 | Ticket affiliate (direct deals) | 30 buyers × 2.5 tickets × KES 1,500 × 2.5% | month 7 | 2,813 |
-| Booking affiliate (partner booking systems) | 52 link-out bookings × about KES 40 | month 7 | 2,000 |
-| Booking fee (WhatsApp bookings, free-plan venues) | 150 bookings × 80% seated × 50% at free-plan venues × KES 100 | month 7 | 6,000 |
-| Deposit fee | 50 deposits × KES 2,500 × 3% | month 7 | 3,750 |
-| Deals | KES 1 per MAU | month 7 | 1,000 |
-| **Total, from month 7** | | | **29,563 (about $229)** |
+| Booking affiliate (paid by partner booking systems, not venues) | 52 link-out bookings × about KES 40 | month 7 | 2,000 |
+| **Total, from month 7 (2027)** | | | **16,813 (about $130)** |
+| Promoted placements | KES 1 per MAU in Dec 2027, 3 in 2028, 6 in 2029 | V2, Dec 2027 (founder decision #20) | 1,000 → 6,000 |
+| Plus, Plus Group, Plan passes (net of 10% payment and store fees and their extra cost to serve) | section 7 | 2028 | 4,340 in 2028; 6,820 in 2029 |
 
-In 2028 the same lines give about KES 39,850 per 1,000 MAU (more bookings per user, promotion KES 4, Plus 1% × KES 299) [A/C, file 03]. Event organiser listings and corporate outings are counted per item, not per user (file 03).
+In 2028 the same lines give about KES 28,700 per 1,000 MAU before the paid tiers' costs, and about KES 38,000 in 2029 (file 03, section 1.2). Featured event listings are counted per item, not per user (file 03). Version 1 had KES 29,563 from month 7 in 2027; KES 12,750 of that was venue fees, now parked (file 06, section 7).
 
-Against KES 11,000 per 1,000 MAU of user cost (planning figure on open models; was KES 18,000), fees cover the user cost from month 7 with about KES 18,500 per 1,000 MAU to spare. Hotels and experiences are the richest link-outs per transaction [S, hospitality research]. **Until there is scale, venue plans, organiser listings and the founder's own time pay for the hub and the team.**
+Against KES 11,000 per 1,000 MAU of user cost (planning figure) plus about KES 2,500 for the free 1:1 WhatsApp Plan mode (5% of users organise a crew there at about KES 50 a month, audit `docs/product/audits/2026-11-30-group-flow-and-whatsapp-group-mode.md`, section 5.1), link-outs cover the user cost from month 7 with only about **KES 3,300 per 1,000 MAU to spare** in 2027. Hotels and experiences are the richest link-outs per transaction [S, hospitality research]. **Until there is scale, the founder's own time, featured listings from Dec 2027 and outside money pay for the hub and the team.**
 
-## 7. Contribution per paying venue
+## 7. Contribution per paying user
 
-| Item | 2027 (Pro, founding price) | 2028 | Full-price mix | Mark |
+| Item | Plus | Plus Group (a crew of up to 8) | Plan pass (one plan) | Mark |
 | --- | --- | --- | --- | --- |
-| Average plan revenue | KES 2,000 | KES 3,800 | KES 3,750 (75% Pro, 25% Premium) to 4,300 (with multi-site) | [A] / [C] file 06 |
-| Cost to serve | KES 600 | KES 600 | KES 600 | [A] |
-| **Contribution a month** | **KES 1,400 ($11)** | **KES 3,200 ($25)** | **KES 3,150–3,700** | [C] |
-| Months to pay back the KES 3,000 signing cost | 2.1 | 0.9 | under 1 | [C] |
-| Lifetime value, 24-month average life [A] | KES 33,600 | KES 76,800 | KES 75,600–88,800 | [C] |
+| Price | KES 299 a month | KES 799 a month | KES 99 once | [A] file 06 |
+| Payment and store fees (web checkout with M-Pesa first; some in-app) | KES 30 | KES 80 | KES 10 | [A] 10% blended |
+| Extra cost to serve (more live searches; Plan group WhatsApp fees and model calls) | KES 40 | KES 120 | KES 40 | [A]; audit section 5.1–5.2 |
+| **Contribution** | **KES 229 ($1.78) a month** | **KES 599 ($4.64) a month** | **KES 49 ($0.38) a plan** | [C] |
 
-## 8. Break-even venue count
+All start in 2028 (audit decision B-13: not brought forward yet). File 03 assumes 1% / 1.5% of users on Plus, 0.3% / 0.5% on Plus Group and 0.5% / 0.8% buying a Plan pass each month in 2028 / 2029 [A].
+
+## 8. Break-even user count
+
+Venues pay nothing, so break-even is a user count, not a venue count.
 
 **Formula:**
 
-> Paying venues needed = (monthly fixed cost − monthly user contribution − organiser and corporate income) ÷ contribution per venue
+> Monthly users needed = (monthly fixed cost − featured listing income) ÷ contribution per user
 >
-> where user contribution = MAU × (fees per MAU − cost per MAU), and fixed cost includes the hub (section 4) and the team
+> where contribution per user = income per user (section 6) − user cost (section 3) − KES 2.5 for the free WhatsApp Plan mode + paid tiers' contribution (section 7), and fixed cost includes the hub (section 4) and the team
 
-| Case and stage | Fixed cost a month | MAU | User contribution | Organiser listings + corporate | Contribution per venue | **Venues to break even** |
-| --- | --- | --- | --- | --- | --- | --- |
-| Fun project, Dec 2027 | KES 136,000 [A] (tools 40k, marketing 20k, hub 71k, legal 5k) | 5,000 | 5,000 × (29.6 − 11) = KES 93,000 | 5 × 7,000 = KES 35,000 | KES 1,400 | **6** [C] (was 41) |
-| Fun project, 2028 at 10,000 MAU | KES 166,000 [A] | 10,000 | 10,000 × (39.9 − 9) = KES 309,000 | KES 66,000 | KES 3,200 | **0**: fees alone cover it [C] |
-| Steady, Dec 2027 (engineer, venue lead, community lead, 2 verifiers) | KES 826,000 [A] | 30,000 | 30,000 × 18.6 = KES 558,000 | 20 × 7,000 + 8 × 9,600 = KES 217,000 | KES 1,400 | **37** [C] (was 197) |
-| Steady, Dec 2027, at full venue prices | KES 826,000 | 30,000 | KES 558,000 | KES 217,000 | KES 3,150 | **17** [C] (was 88) |
-| Steady, 2028 team (about 11 people, 2 cities) | KES 2,637,000 [A] | 120,000 | 120,000 × (39.9 − 9) = KES 3,708,000 | KES 708,000 | KES 3,200 | **0** [C] |
+| Year | Income per user (link-outs + promoted) | Cost per user (incl. WhatsApp Plan mode) | Paid tiers, net per user | **Contribution per user** |
+| --- | --- | --- | --- | --- |
+| 2027, from month 7 | KES 16.8 | KES 13.5 | 0 | **KES 3.3** (KES 4.3 in Dec with promoted) |
+| 2028 | KES 22.8 | KES 11.5 | KES 4.3 | **KES 15.6** |
+| 2029 | KES 28.7 | KES 10.5 | KES 6.8 | **KES 25.1** |
 
-**Reading (updated 30 Nov 2026 for open models):** cheaper AI moves break-even a long way. The steady case now needs about 37 paying venues in Dec 2027 (was 197), because user cost falls from KES 18 to KES 11 a user and the hub's AI from KES 39,000 to KES 24,000 a month. This leans hard on the fee-per-user figures, which are all [A]: if fees per user come in at half, the steady case needs about 350 venues. The profitable-month dates in this paragraph come from file 03 and have **not** been re-run with the new costs (that re-run is still open with decision #20). The earlier reading: a paid team cannot break even in Nairobi in 2027; the hub plus team costs about KES 840,000 a month and venues are still on founding prices. Break-even comes from scale in 2028, when link-out and booking fees from about 50,000+ users cover the fixed costs. The steady case turns its first profitable month in May 2028 (month 17); the fun-project case in January 2028. Every input here is [A] until the pilot; fees per user (do people actually click out and buy?) is the number to measure first.
+| Case and stage | Fixed cost a month | Featured listings | Contribution per user | **Users to break even** | Users there in the plan |
+| --- | --- | --- | --- | --- | --- |
+| Low, Dec 2027 (1 verifier, cheap discovery) | KES 118,000 [A] (verifier 45k, marketing 20k, tech 40k, hub 8k, legal 5k) | 2.5 × 7,000 = KES 17,500 | KES 4.3 | **about 23,000** [C] | 5,000 |
+| Low, 2028 | KES 166,000 [A] (hub on the full schedule from 2028) | 8 × 7,000 = KES 56,000 | KES 15.6 | **about 7,000** [C] | 5,000 → 15,000 (break-even Jun 2028, file 03) |
+| Base, Dec 2027 (engineer, partnerships lead, community lead, 2 verifiers) | KES 808,000 [A] | 10 × 7,000 = KES 70,000 | KES 4.3 | **about 171,000** [C] | 30,000 |
+| Base, 2028 (about 11 people, 2 cities) | KES 2,637,000 [A] | 60 × 7,000 = KES 420,000 | KES 15.6 | **about 142,000** [C] | 30,000 → 120,000 |
+| Base, 2029 (about 25 people, 4 cities) | KES 7,554,000 [A] | 200 × 7,000 = KES 1,400,000 | KES 25.1 | **about 246,000** [C] | 120,000 → 400,000 (break-even Aug 2029, file 03) |
+
+**Reading (re-run 30 Nov 2026, decisions #20, #33, #36 and #37):** a paid team cannot break even in 2027 or 2028 on consumer income. In 2027 each user leaves only about KES 3 after their own cost. The paid tiers and promoted placements, which start in 2028 and Dec 2027, are what make each user worth KES 15–25. So the paid-team cases depend on scale and on the 2028 tiers. The low case breaks even in Jun 2028 at about 9,000 users; the base case in Aug 2029 at about 270,000 users across four cities. Every input is [A] until the pilot. **Link-out income per user** (do people click out and buy?) is the number to measure first; the Plan group hand-run test is the second.

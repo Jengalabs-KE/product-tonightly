@@ -80,8 +80,11 @@ $$;
 create or replace function private.party_host_gone() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  -- Only a party still to come: a past one keeps its answers until the 90-day sweep, and nobody
+  -- is told a party they went to was "called off".
   if new.kind = 'party' and old.organiser_id is not null and new.organiser_id is null
-     and new.status not in ('cancelled', 'happened', 'expired') then
+     and new.status not in ('cancelled', 'happened', 'expired')
+     and coalesce(upper(new.proposed_window) > now(), new.plan_date >= current_date, true) then
     new.status := 'cancelled';
     new.state_version := new.state_version + 1;
     insert into public.notifications (user_id, type, payload)
@@ -142,3 +145,10 @@ create or replace view wh_export.plan_results with (security_barrier = true) as
          r.tie_break, r.engine_version, r.weights_version, r.created_at, r.updated_at as _changed_at
   from public.plan_results r
   where not exists (select 1 from public.plans x where x.id = r.plan_id and x.kind = 'party');
+
+-- Notifications: the party kinds stay out (they would show who hosted or went to parties).
+create or replace view wh_export.notifications with (security_barrier = true) as
+  select n.id, k.pseudo_id as user_pid, n.type, n.channel, n.state, n.suppression_reason, n.cost_minor, n.created_at,
+         n.updated_at as _changed_at
+  from public.notifications n join pseudo.pseudonym_keys k on k.user_id = n.user_id
+  where n.type not like 'party\_%';

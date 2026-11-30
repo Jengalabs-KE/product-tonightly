@@ -87,7 +87,7 @@ describe("events", () => {
 
     const q = await queueRow(await candidateOf("event", s.id));
     expect(q).toMatchObject({ kind: "event", state: "open", urgent: false, source: "submissions", decision: "queued", reasonCodes: ["free_at_new_venue"].filter(() => false).concat(["mid_confidence"]) });
-    expect(q!.fields).toMatchObject({ title: "Jazz on the lawn", category: "culture", starts_at: fields.startsAt, venue_text: "The Garden (made up)", price_from_minor: 50_000, currency: "KES", status: "scheduled" });
+    expect(q!.fields).toMatchObject({ title: "Jazz on the lawn", category: "culture", starts_at: fields.startsAt, venue_text: "The Garden (made up)", price_from_minor: 50_000, currency: "KES" });
     expect(q!.evidence).toMatchObject({ sent_by: "a Tonightly user" });
     expect(JSON.stringify(q!.evidence)).not.toContain(u.userId);
     // The site-form columns are filled in too (Nairobi time).
@@ -195,7 +195,7 @@ describe("places", () => {
     expect(sent.status).toBe("in_review");
     const q = await queueRow(await candidateOf("place", s.id));
     expect(q).toMatchObject({ kind: "place", reasonCodes: ["new_venue"], urgent: false });
-    expect(q!.fields).toMatchObject({ name: p!.name.toUpperCase(), category: "food", address: "Test Road (made up)", locality: "Kilimani", lat: -1.29, lng: 36.78, status: "unverified" });
+    expect(q!.fields).toMatchObject({ name: p!.name.toUpperCase(), category: "food", address: "Test Road (made up)", locality: "Kilimani", lat: -1.29, lng: 36.78 });
     const [c] = await env.admin.sql<{ matchId: string }[]>`select match_id from public.candidates where id = ${await candidateOf("place", s.id)}`;
     expect(c!.matchId).toBe(placeId);
   });
@@ -342,5 +342,50 @@ describe("review round 1", () => {
     const u = await signIn(env);
     for (let i = 0; i < 8; i++) await u.client.call("createSubmission", { body: { kind: "place", channel: "app" } });
     await expectApiError(u.client.call("createSubmission", { body: { kind: "place", channel: "app" } }), 429, "rate_limited");
+  });
+});
+
+describe("review round 2", () => {
+  it("phone numbers go from the text and every quote; dates and prices stay", async () => {
+    expect(evidenceText("Sat 2026-12-12 from 9pm, entry 1 000 - 2 500, 12-12-2026")).toBe("Sat 2026-12-12 from 9pm, entry 1 000 - 2 500, 12-12-2026");
+    expect(evidenceText("Tables: 0712 345 678, 0112-345-678, +254 712 345 678, 254712345678, +44 20 7946 0958")).toBe(
+      "Tables: [number removed], [number removed], [number removed], [number removed], [number removed]");
+    setSubmissionReader({ name: "quotes", read: async () => ({ readFrom: "text", fields: { title: "Rooftop jazz" }, confidence: 0.6, evidence: { title: "Rooftop jazz, call 0722 000 111" } }) });
+    const u = await signIn(env);
+    const s = await u.client.call("createSubmission", { body: { kind: "event", channel: "app", text: "Rooftop jazz" } });
+    await u.client.call("confirmSubmission", { params: { submissionId: s.id }, body: { kind: "event", fields: { title: "Rooftop jazz", category: "culture", startsAt: inDays(9), venueName: "A roof (made up)" }, hasRights: true } });
+    const q = await queueRow(await candidateOf("event", s.id));
+    expect(JSON.stringify(q!.evidence)).not.toContain("0722");
+    expect(q!.fields).not.toHaveProperty("status");
+    expect(q!.fields.city_id).toBeTruthy();
+  });
+
+  it("a user's submission never outranks open data, and a rejected poster loses its reuse consent", async () => {
+    const [r] = await env.admin.sql<{ lower: boolean }[]>`
+      select private.licence_rank(licence_class) > private.licence_rank('open') and private.licence_rank(licence_class) > private.licence_rank('partner') as lower
+        from public.sources where key = 'submissions'`;
+    expect(r!.lower).toBe(true);
+    const store = new MemoryPosterStore();
+    setPosterStore(store);
+    const u = await signIn(env);
+    const up = await u.client.call("startPosterUpload", { body: { contentType: "image/png", bytes: 10 } });
+    store.files.set(up.posterPath, { contentType: "image/png", data: new Uint8Array(10) });
+    const s = await u.client.call("createSubmission", { body: { kind: "event", channel: "app", posterPath: up.posterPath } });
+    await u.client.call("confirmSubmission", { params: { submissionId: s.id }, body: { kind: "event", fields: { title: "Poster gig", category: "events", startsAt: inDays(9), venueName: "Hall (made up)" }, hasRights: true, consentReusePoster: true } });
+    const c = await candidateOf("event", s.id);
+    await env.admin.sql`update public.verification_queue set state = 'decided', decision = 'reject', decided_at = now() where candidate_id = ${c}`;
+    expect((await u.client.call("getSubmission", { params: { submissionId: s.id } }))).toMatchObject({ status: "rejected", consentReusePoster: false });
+  });
+
+  it("a place merged into one we list is linked to it", async () => {
+    const u = await signIn(env);
+    const [placeId] = await seedPlaces(env, 1);
+    const s = await u.client.call("createSubmission", { body: { kind: "place", channel: "app" } });
+    await u.client.call("confirmSubmission", { params: { submissionId: s.id }, body: { kind: "place", fields: { name: "Merge me (made up)", category: "food", areaName: "Kilimani", lat: -1.29, lng: 36.78 }, hasRights: true } });
+    const c = await candidateOf("place", s.id);
+    await env.admin.sql`update public.candidates set decision = 'merged', match_id = ${placeId!} where id = ${c}`;
+    await env.admin.sql`update public.verification_queue set state = 'decided', decision = 'merge', decided_at = now() where candidate_id = ${c}`;
+    const [row] = await env.admin.sql<{ placeId: string; status: string }[]>`select place_id, status from public.place_submissions where id = ${s.id}`;
+    expect(row).toEqual({ placeId, status: "accepted" });
   });
 });

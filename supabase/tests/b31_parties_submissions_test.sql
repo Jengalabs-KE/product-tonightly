@@ -112,6 +112,16 @@ select is((select count(*)::int from wh_export.pitches where plan_id = '00000000
 update public.plans set organiser_id = null where id = '00000000-0000-4000-8000-000000000a02'::uuid;
 select is((select status from public.plans where id = '00000000-0000-4000-8000-000000000a02'::uuid), 'cancelled', 'a party whose host left is called off');
 select ok(exists (select 1 from public.notifications where user_id = '00000000-0000-4000-8000-000000000b0b'::uuid and type = 'party_cancelled'), 'and its guests are told');
+-- A past party whose host leaves is left as it was.
+update public.plans set status = 'gathering', organiser_id = '00000000-0000-4000-8000-00000000a11c',
+       proposed_window = tstzrange(now() - interval '3 days', now() - interval '2 days', '[)')
+ where id = '00000000-0000-4000-8000-000000000a02'::uuid;
+delete from public.notifications where type = 'party_cancelled';
+update public.plans set organiser_id = null where id = '00000000-0000-4000-8000-000000000a02'::uuid;
+select is((select status from public.plans where id = '00000000-0000-4000-8000-000000000a02'::uuid), 'gathering', 'a past party is not called off when its host leaves');
+select ok(not exists (select 1 from public.notifications where type = 'party_cancelled'), 'and nobody is told it was');
+select ok(private.licence_rank((select licence_class from public.sources where key = 'submissions')) > private.licence_rank('open'),
+  'a user submission ranks below open data when a field is chosen');
 
 -- 7. Posters --------------------------------------------------------------------------------------
 select is((select public from storage.buckets where id = 'posters'), false, 'the posters bucket is private');

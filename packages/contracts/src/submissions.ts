@@ -145,7 +145,7 @@ export const submissionRoutes = {
     params: SubmissionParams, body: ConfirmSubmissionBody, response: Submission, status: 200,
     summary: "Send the checked fields to our team. A person checks every one." }),
   staffPosterLink: r({ method: "GET", path: "/staff/submissions/:submissionId/poster", access: "staff",
-    staffRoles: ["curator", "moderator", "ops", "founder"], limit: "staff", params: SubmissionParams, response: PosterLink,
+    staffRoles: ["curator", "ops", "founder"], limit: "staff", params: SubmissionParams, response: PosterLink,
     status: 200, summary: "A 10-minute link to a submitted poster, for the verification queue (staff)." }),
   withdrawSubmission: r({ method: "DELETE", path: "/submissions/:submissionId", access: "user", limit: "write",
     params: SubmissionParams, response: Ok, status: 200, summary: "Take back a submission we have not decided yet." }),

@@ -1,7 +1,7 @@
 /**
  * B31 parties: host a party, the link preview, RSVP without the app (web guests), approval, the
  * hidden address and venue, 18+ confirmation, plus-ones, questions, capacity, deadlines, host
- * messages, changes, calling it off, reports, reminders and the guest session.
+ * messages, changes, calling it off, reports and reminders.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { caller, expectApiError, seedPlaces, signIn, testEnv, type TestEnv } from "../helpers";
@@ -344,7 +344,10 @@ describe("review round 1", () => {
     const { h, planId, view } = await host();
     await env.admin.sql`update public.party_details set rsvp_deadline = now() - interval '1 hour' where plan_id = ${planId}`;
     const same = { planDate: view.party.planDate, window: view.party.window };
-    expect((await h.client.call("updateParty", { params: { planId }, body: { ...same, showGuestList: true } })).party.title).toBe("Test birthday");
+    const [d] = await env.admin.sql<{ dl: Date }[]>`select rsvp_deadline as dl from public.party_details where plan_id = ${planId}`;
+    const dl = d!.dl;
+    // The whole form, old deadline included.
+    expect((await h.client.call("updateParty", { params: { planId }, body: { ...same, rsvpDeadline: dl.toISOString(), title: "Test birthday!", showGuestList: true } })).party.title).toBe("Test birthday!");
     const later = { start: new Date(Date.parse(view.party.window.start) + 3600_000).toISOString(), end: new Date(Date.parse(view.party.window.end) + 3600_000).toISOString() };
     expect((await h.client.call("updateParty", { params: { planId }, body: { planDate: view.party.planDate, window: later } })).party.window).toEqual(later);
     // A deadline left after the new start is refused.
@@ -379,10 +382,11 @@ describe("review round 1", () => {
     await h.client.call("decidePartyGuest", { params: { planId, userId: a.userId }, body: { accept: true } });
     await h.client.call("updateParty", { params: { planId }, body: { plusOnesAllowed: 1, address: ADDRESS } });
     expect((await a.client.call("getMyParty", { params: { planId } })).rsvp?.plusOnes).toBe(1);
-    expect(await notes(a.userId, "party_updated")).toBe(0);
+    // Told once: about the trimmed plus-one, not about the unchanged address.
+    expect(await notes(a.userId, "party_updated")).toBe(1);
     const later = when(5);
     await h.client.call("updateParty", { params: { planId }, body: later });
-    expect(await notes(a.userId, "party_updated")).toBe(1);
+    expect(await notes(a.userId, "party_updated")).toBe(2);
     expect(await notes(w.userId, "party_updated")).toBe(1);
   });
 
@@ -404,5 +408,46 @@ describe("review round 1", () => {
     const v = await a.client.call("getMyParty", { params: { planId } });
     expect(v).toMatchObject({ address: null, party: { status: "cancelled" } });
     expect(await notes(a.userId, "party_cancelled")).toBe(1);
+  });
+});
+
+describe("review round 2", () => {
+  it("a blocked guest frees their seat and leaves who's going", async () => {
+    const { h, planId, code } = await host({ maxGuests: 3, plusOnesAllowed: 2, showGuestList: true });
+    const b = await signIn(env, { guest: "Hawa" });
+    const o = await signIn(env, { guest: "Ivy" });
+    await b.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going", plusOnes: 2 } });
+    await o.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "maybe" } });
+    expect((await o.client.call("getMyParty", { params: { planId } })).whoIsGoing).toEqual(["Hawa"]);
+    await env.admin.sql`insert into public.blocks (blocker_id, blocked_id) values (${h.userId}, ${b.userId})`;
+    const v = await o.client.call("getMyParty", { params: { planId } });
+    expect(v.whoIsGoing).toEqual([]);
+    expect(v.party).toMatchObject({ goingCount: 0, joinable: true });
+    expect((await o.client.call("rsvpParty", { params: { planId }, body: { answer: "going", plusOnes: 2 } })).party.goingCount).toBe(3);
+    expect((await b.client.call("listMyParties")).parties.some((p) => p.planId === planId)).toBe(false);
+  });
+
+  it("guests whose plus-ones are trimmed are told", async () => {
+    const { h, planId, code } = await host({ plusOnesAllowed: 2 });
+    const a = await signIn(env, { guest: "Jabali" });
+    const z = await signIn(env, { guest: "Kioko" });
+    await a.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going", plusOnes: 2 } });
+    await z.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going" } });
+    await h.client.call("updateParty", { params: { planId }, body: { plusOnesAllowed: 1 } });
+    const [n] = await env.admin.sql<{ payload: { what: string[] } }[]>`select payload from public.notifications where user_id = ${a.userId} and type = 'party_updated'`;
+    expect(n!.payload.what).toEqual(["plus_ones"]);
+    expect(await notes(z.userId, "party_updated")).toBe(0);
+  });
+
+  it("a host who deletes their account after the party leaves it as it was", async () => {
+    const { h, planId, code } = await host();
+    const a = await signIn(env, { guest: "Lilian" });
+    await a.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going" } });
+    await env.admin.sql`update public.plans set proposed_window = tstzrange(now() - interval '2 days', now() - interval '1 day 20 hours', '[)'),
+                         plan_date = current_date - 2 where id = ${planId}`;
+    await env.admin.sql`select private.delete_account(${h.userId}::uuid, true)`;
+    const [p] = await env.admin.sql<{ status: string }[]>`select status from public.plans where id = ${planId}`;
+    expect(p!.status).toBe("gathering");
+    expect(await notes(a.userId, "party_cancelled")).toBe(0);
   });
 });

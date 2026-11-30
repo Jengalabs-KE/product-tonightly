@@ -15,8 +15,12 @@ export const URGENT_HOURS = 48;
 const PRIVATE_PARTY = /\b(birthday|house ?party|my (place|house|crib)|rsvp|surprise party|bring a friend|bash at)\b/i;
 const CHILDREN = /\b(kids?|children|child|family fun( day)?|toddlers?)\b/i;
 const PERSONAL_PAYMENT = /\b(send|pay|lipa|m-?pesa|till)\b[^\n]{0,40}(\+?254|0)7\d{2}[ -]?\d{3}[ -]?\d{3}/i;
-/** Phone numbers (Kenyan and international), removed from evidence: a private person's number is never kept. */
-const PHONE = /(\+?\d[\d ()-]{7,}\d)/g;
+/**
+ * Phone numbers, removed from evidence: a private person's number is never kept. Kenyan mobile and
+ * landline shapes (07.., 01.., +254 7.., 254 1..) and other numbers written with a "+" country code.
+ * Dates ("2026-12-12") and prices ("1 000 - 2 500") are left alone.
+ */
+const PHONE = /(?:(?:\+|\b)254[\s-]?|\b0)[17]\d{2}[\s-]?\d{3}[\s-]?\d{3}\b|\+\d{1,3}(?:[\s-]?\d){7,12}\b/g;
 const EVIDENCE_TEXT_MAX = 600;
 const BRAND_CLAIM = /\b(ministry of|county government|government of kenya|official partner|in partnership with|sponsored by|powered by)\b/i;
 
@@ -59,14 +63,14 @@ function candidateFields(q: QueueInput): Record<string, unknown> {
       title: f.title, category: f.category, starts_at: f.startsAt, ends_at: f.endsAt, venue_text: f.venueName, place_id: f.placeId,
       organiser_name: f.organiser, price_from_minor: f.priceFromMinor, currency: f.currency ?? (f.priceFromMinor !== undefined ? "KES" : undefined),
       ticket_url: f.ticketUrl, age_limit: f.ageLimit, dress_code: f.dressCode, performers: f.performers, description: f.description,
-      status: "scheduled",
+      city_id: q.cityId ?? undefined,
     });
   }
   const f = q.fields as PlaceFields;
   return dropEmpty({
     // B21's publish reads the area as `locality`.
     name: f.name, category: f.category, subcategory: f.subcategory, address: f.address, locality: f.areaName, lat: f.lat, lng: f.lng,
-    phone: f.phone, website: f.website, instagram: f.instagram, description: f.description, status: "unverified",
+    phone: f.phone, website: f.website, instagram: f.instagram, description: f.description, city_id: q.cityId ?? undefined,
   });
 }
 
@@ -122,7 +126,9 @@ export async function queueSubmission(tx: Tx, q: QueueInput): Promise<string> {
     // Staff open the poster with GET /staff/submissions/:id/poster (a 10-minute link); never re-hosted
     // without the submitter's consent. The file name is not used here: it carries the account ID.
     poster_submission_id: q.posterPath ? q.submissionId : undefined,
-    fields: Object.keys(q.fieldEvidence).length ? Object.fromEntries(Object.entries(q.fieldEvidence).map(([k, v]) => [k, { quote: v }])) : undefined,
+    fields: Object.keys(q.fieldEvidence).length
+      ? Object.fromEntries(Object.entries(q.fieldEvidence).map(([k, v]) => [k, { quote: evidenceText(v) }]))
+      : undefined,
     sent_by: "a Tonightly user",
   });
   const [c] = await tx<{ id: string }[]>`

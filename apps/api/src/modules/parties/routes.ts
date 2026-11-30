@@ -89,8 +89,9 @@ function requireNotCancelled(p: PartyRow) {
 /** Going guests the host has let in, with plus-ones, leaving one person out (they are answering). */
 async function goingExcept(tx: Tx, planId: string, userId: string): Promise<number> {
   const [r] = await tx<{ n: number }[]>`
-    select coalesce(sum(1 + plus_ones), 0)::int as n from public.party_rsvps
-     where plan_id = ${planId} and user_id <> ${userId} and answer = 'going' and accepted and not declined`;
+    select coalesce(sum(1 + r.plus_ones), 0)::int as n from public.party_rsvps r join public.plans p on p.id = r.plan_id
+     where r.plan_id = ${planId} and r.user_id <> ${userId} and r.answer = 'going' and r.accepted and not r.declined
+       and not private.is_blocked_between(p.organiser_id, r.user_id)`;
   return r!.n;
 }
 
@@ -145,8 +146,9 @@ export const partyHandlers: Handlers = {
         from (select m.plan_id, 'host'::text as role, null::text as answer from public.plan_members m
                where m.user_id = ${user.userId} and m.role in ('organiser', 'cohost')
               union all
-              select r.plan_id, 'guest', r.answer from public.party_rsvps r
-               where r.user_id = ${user.userId} and not r.declined) x
+              select r.plan_id, 'guest', r.answer from public.party_rsvps r join public.plans pp on pp.id = r.plan_id
+               where r.user_id = ${user.userId} and not r.declined
+                 and not private.is_blocked_between(pp.organiser_id, r.user_id)) x
         join public.plans p on p.id = x.plan_id and p.kind = 'party'
        order by upper(p.proposed_window) < now(),
                 case when upper(p.proposed_window) >= now() then lower(p.proposed_window) end asc,
@@ -191,8 +193,10 @@ export const partyHandlers: Handlers = {
       // An unchanged date and time are not checked again (a form may send them with any edit).
       if (body.window && body.planDate && (timeChanged || body.planDate !== p.planDate)) checkWindow(body.planDate, body.window, now, p.timeZone);
       const startMs = body.window ? Date.parse(body.window.start) : p.wStart.getTime();
-      if (body.rsvpDeadline) checkDeadline(body.rsvpDeadline, startMs, now);
-      else if (body.rsvpDeadline === undefined && timeChanged && p.rsvpDeadline && p.rsvpDeadline.getTime() > startMs)
+      // The deadline is checked only when it changes; a form that sends the old one with any edit is fine.
+      const deadlineChanged = !!body.rsvpDeadline && Date.parse(body.rsvpDeadline) !== p.rsvpDeadline?.getTime();
+      if (deadlineChanged) checkDeadline(body.rsvpDeadline!, startMs, now);
+      else if (body.rsvpDeadline !== null && timeChanged && p.rsvpDeadline && p.rsvpDeadline.getTime() > startMs)
         throw bad("The RSVP deadline must be before the party starts. Move it too.");
       if (p.cityId) await checkPlaceAndArea(tx, p.cityId, body.placeId, body.areaId);
       const [old] = body.address !== undefined
@@ -225,14 +229,20 @@ export const partyHandlers: Handlers = {
                where plan_id = ${p.id}`;
       if (body.address !== undefined) await tx`select private.seal_party_address(${p.id}::uuid, ${body.address})`;
       // Fewer plus-ones allowed: answers above the new limit are trimmed (they count toward the limit).
-      if (body.plusOnesAllowed !== undefined && body.plusOnesAllowed < p.plusOnesAllowed)
-        await tx`update public.party_rsvps set plus_ones = ${body.plusOnesAllowed}, updated_at = now()
-                  where plan_id = ${p.id} and plus_ones > ${body.plusOnesAllowed}`;
+      if (body.plusOnesAllowed !== undefined && body.plusOnesAllowed < p.plusOnesAllowed) {
+        const trimmed = await tx<{ userId: string }[]>`
+          update public.party_rsvps set plus_ones = ${body.plusOnesAllowed}, updated_at = now()
+           where plan_id = ${p.id} and plus_ones > ${body.plusOnesAllowed} returning user_id`;
+        const told = new Set(await partyAudience(tx, p.id, { hosts: false, waiting: true }));
+        await notifyAll(tx, trimmed.map((t) => t.userId).filter((u) => told.has(u)), "party_updated", { planId: p.id, what: ["plus_ones"] });
+      }
       // Approval switched off: everyone waiting is let in, oldest first, while the guest limit allows.
       if (body.approvalNeeded === false && approvalNeeded(p)) {
         const waiting = await tx<{ userId: string; answer: string; plusOnes: number }[]>`
-          select user_id, answer, plus_ones from public.party_rsvps
-           where plan_id = ${p.id} and not accepted and not declined and answer in ('going', 'maybe') order by created_at`;
+          select r.user_id, r.answer, r.plus_ones from public.party_rsvps r
+           where r.plan_id = ${p.id} and not r.accepted and not r.declined and r.answer in ('going', 'maybe')
+             and not private.is_blocked_between(${p.organiserId}::uuid, r.user_id)
+           order by r.created_at`;
         const max = body.maxGuests !== undefined ? body.maxGuests : p.maxGuests;
         const letIn: string[] = [];
         for (const w of waiting) {
@@ -329,10 +339,10 @@ export const partyHandlers: Handlers = {
         if (r.answer === "going" && p.maxGuests !== null && (await goingExcept(tx, p.id, r.userId)) + 1 + r.plusOnes > p.maxGuests)
           throw new ApiError(409, "plan_full", "The party is full. Raise the guest limit first.");
         await tx`update public.party_rsvps set accepted = true, declined = false, updated_at = now() where plan_id = ${p.id} and user_id = ${r.userId}`;
-        await notifyAll(tx, [r.userId], "party_accepted", { planId: p.id });
+        if (!(await blockedWithHost(tx, p, r.userId))) await notifyAll(tx, [r.userId], "party_accepted", { planId: p.id });
       } else if (!body.accept && !r.declined) {
         await tx`update public.party_rsvps set accepted = false, declined = true, updated_at = now() where plan_id = ${p.id} and user_id = ${r.userId}`;
-        await notifyAll(tx, [r.userId], "party_declined", { planId: p.id });
+        if (!(await blockedWithHost(tx, p, r.userId))) await notifyAll(tx, [r.userId], "party_declined", { planId: p.id });
       }
       return guestRow(tx, p.id, r.userId);
     })),

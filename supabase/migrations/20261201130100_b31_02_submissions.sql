@@ -8,7 +8,9 @@
 
 -- 1. The source every submission is filed under -------------------------------------------------
 insert into public.sources (key, type, name, url_or_handle, licence_class, risk_tier, reliability, human_only)
-values ('submissions', 'form', 'Sent in by Tonightly users', 'submissions', 'ours', 2, 0.5, true)
+-- Filed as 'public_page': a person checks each one, but one user's word never outranks open data or
+-- a partner when a field is chosen (B08 licence_rank), so a merge cannot overwrite a listing.
+values ('submissions', 'form', 'Sent in by Tonightly users', 'submissions', 'public_page', 2, 0.5, true)
 on conflict (key) do nothing;
 
 -- 2. Events: the link to the queue ---------------------------------------------------------------
@@ -57,7 +59,10 @@ declare
 begin
   for r in
     update public.event_submissions set status = outcome, decided_at = now(), updated_at = now(),
-                                        event_id = coalesce(p_listing, event_id)
+                                        event_id = coalesce(p_listing, event_id),
+                                        -- A rejected poster is never shown, so its reuse consent ends and
+                                        -- the 30-day deletion applies.
+                                        consent_reuse_poster = consent_reuse_poster and outcome = 'accepted'
      where candidate_id = p_candidate and status = 'reviewing'
     returning id, submitter_id
   loop
@@ -122,7 +127,7 @@ begin
   if new.source_id = (select id from public.sources where key = 'submissions') then
     update public.event_submissions s set event_id = new.event_id, updated_at = now()
       from public.candidates c
-     where c.id = s.candidate_id and s.event_id is null
+     where c.id = s.candidate_id and s.event_id is null and s.status = 'reviewing'
        and (new.url = 'candidate:' || c.id::text or new.url = c.fields ->> 'ticket_url');
   end if;
   return new;

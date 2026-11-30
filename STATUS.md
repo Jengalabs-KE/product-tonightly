@@ -11,7 +11,8 @@
   the venue stay hidden until the host accepts them. Host's guest list with answers, accept or
   decline, host messages, changes that tell guests, calling it off, reports, reminders the day before
   and 3 hours before. B19's three routes are in: `partyPreview`, `getMyParty`, `rsvpParty`.
-- **Submissions** (`apps/api/src/modules/submissions/`, hand-over in its README): 6 routes. Send an
+- **Submissions** (`apps/api/src/modules/submissions/`, hand-over in its README): 7 routes (one for
+  staff: a 10-minute poster link). Send an
   event or a missing place by form, link, pasted text or poster (one-time upload link to a private
   bucket). Tonightly reads what it can, the person checks the fields, and it goes to the verification
   queue as a candidate with its reason codes; a person checks every one. The decision comes back with
@@ -24,8 +25,8 @@
   (`apps/api/test/parties/privacy.test.ts`). Ask's own-data step is B25's search, which is covered.
 - **Flow F-8** end to end through the API (`apps/api/test/parties/f8-flow.test.ts`), checked against
   B19's own page types and its `rsvpProblem` check, so B19's swap from its mock is a drop-in change.
-- **Tests** on an own database (`tonightly_b31`; the shared one was not touched): API 142 (B09's 104
-  plus 38 new), pgTAP 1,868 (43 new, every earlier check still passes). Types and lint clean.
+- **Tests** on an own database (`tonightly_b31`; the shared one was not touched): API 148 (B09's 104
+  plus 44 new), pgTAP 1,871 (46 new, every earlier check still passes). Types and lint clean.
   Checked over the wire on port 5187 (sign-in with the mock SMS code, party, preview, RSVP, guest
   list, submission, poster upload without Storage); the server was stopped after.
 
@@ -38,7 +39,7 @@
 4. New test folders `apps/api/test/parties/` and `apps/api/test/submissions/` (B09's coverage check
    reads only `apps/api/test`), and `supabase/tests/b31_parties_submissions_test.sql`. Both run in the
    existing CI jobs.
-5. `packages/contracts/README.md` still says 76 routes; it is 94 now.
+5. `packages/contracts/README.md` still says 76 routes; it is 95 now.
 
 ### Requests to other workstreams (one line each)
 
@@ -70,8 +71,13 @@
 7. **B30:** reports with `target_table = 'party_details'` belong in moderation (X5, "parties reported").
 8. **B33:** the fixture party `party-kevin-birthday` makes its guests Plan members; in the API, party
    guests are `party_rsvps` only. The F-8 stub can call these routes.
-9. **B32:** migration `b31_01` re-makes `wh_export.plans`, `plan_members` and `events_raw` with the same
-   columns, leaving party Plans out; keep the filter if the views are made again.
+9. **B32:** migration `b31_01` re-makes `wh_export.plans`, `plan_members`, `pitches`, `votes`,
+   `plan_results`, `notifications` and `events_raw` with the same columns, leaving party Plans and
+   `party_*` notifications out; keep the filter if the views are made again.
+10. **B28, B29, B30 (and B32):** the export views `bookings`, `booking_events`, `payment_intents`,
+    `agent_runs`, `takes` and `visits` carry a Plan ID with no party filter. Nothing writes a party's
+    Plan ID there yet; when a booking, an Ask run or a Take can belong to a party, leave party Plans out
+    of those views the same way.
 
 ### Decisions made here (for review)
 
@@ -96,9 +102,23 @@
   submission, draft expiry, due times in working hours, the children pattern, own-key checks on
   reader output, city-scoped matching, the reader's no-fetch rule.
 
+- Round 2 (two fresh Opus reviewers, also checking each round 1 fix): 0 blockers, 3 majors, 13
+  minors. All majors fixed: a host deleting their account after a party no longer "calls it off"; an
+  unchanged RSVP deadline is no longer checked again; a merge of a user's place can no longer
+  overwrite a listing's fields (the `submissions` source ranks below open data and partners, and
+  candidates carry no status). Minors fixed: a blocked guest frees their seat and leaves "who's
+  going"; trimmed plus-ones are told; the export also leaves out party pitches, votes, results and
+  `party_*` notifications, with tests; phone numbers removed from every evidence quote, with dates and
+  prices kept; ticket-link matching only for submissions in review; a confirm racing a withdraw; the
+  person's city on the candidate; a rejected poster loses its reuse consent; staff poster link for
+  curators, ops and the founder only.
+- Open minors: published places are not linked back to their submission (merges are); decided
+  submissions keep the pasted text with no end date (a sweep rule is needed, B08's function); B08's
+  non-unique `event_submissions_poster_path_idx` now sits beside B31's unique one.
+
 ### Running
 
-- Opus review round 2.
+- A verification pass on the round 2 fixes (the cap of 2 rounds is reached).
 
 ### What is left (status: in review)
 

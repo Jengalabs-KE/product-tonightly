@@ -198,7 +198,9 @@ export const submissionHandlers: Handlers = {
       if (row.status !== "received") throw new ApiError(409, "conflict", "You've already sent this one.");
       const fields = cleanFields(body.kind, body.fields);
       const missing = missingFields(body.kind, fields);
-      if (missing.length) throw bad(`Fill in: ${missing.join(", ")}.`, missing.map((m) => ({ path: `body.fields.${m}`, message: "needed" })));
+      if (missing.length)
+        throw bad(`Fill in: ${missing.join(", ")}.`,
+          missing.flatMap((m) => (m === "location" ? ["lat", "lng"] : [m])).map((m) => ({ path: `body.fields.${m}`, message: "needed" })));
       if (body.kind === "event") await checkEvent(tx, fields as EventFields);
       const sentAt = new Date().toISOString();
       const [me] = await tx<{ cityId: string | null }[]>`
@@ -250,6 +252,9 @@ export const submissionHandlers: Handlers = {
       if (!row) throw notFound("No such submission.");
       if (row.status === "accepted" || row.status === "rejected") throw new ApiError(409, "conflict", "We've already decided on this one.");
       const table = row.kind === "event" ? tx`public.event_submissions` : tx`public.place_submissions`;
+      // Sent at the same moment: the candidate was made after the first read. Try again.
+      const [now] = await tx<{ candidateId: string | null }[]>`select candidate_id from ${table} where id = ${row.id}`;
+      if ((now?.candidateId ?? null) !== (c?.candidateId ?? null)) throw new ApiError(409, "conflict", "That was just sent. Try again.");
       // The submission goes first (deleting the row queues its poster for deletion, B08), then its
       // queue item and candidate, unless a curator has decided it meanwhile.
       await tx`delete from ${table} where id = ${row.id}`;

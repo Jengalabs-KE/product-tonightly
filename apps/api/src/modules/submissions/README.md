@@ -19,9 +19,10 @@ before anyone sees it.
 4. The curator decides in the console (B21). Triggers copy the decision back (`accepted` or
    `rejected`) and the person gets a `submission_decided` notification. "Hold" stays in review; when
    the nightly sweep drops the held candidate after 7 days, the submission is closed as rejected and
-   the person told. A published event (B21's `event_sources` row, URL `candidate:<id>` or the ticket
-   link) or a merge (`candidates.match_id`) is linked back to the submission (`event_id`, `place_id`),
-   so takedowns find the poster.
+   the person told; a rejected poster loses its reuse consent, so the 30-day deletion applies. A
+   published event (B21's `event_sources` row, URL `candidate:<id>` or the ticket link, for
+   submissions still in review) or a merge (`candidates.match_id`) is linked back to the submission
+   (`event_id`, `place_id`). A published place is not linked yet (open item).
 
 Also `listMySubmissions`, `getSubmission`, and `withdrawSubmission` (until decided; it leaves the
 queue too).
@@ -35,6 +36,9 @@ queue too).
   A reader that fails or takes over 20 s reads nothing. **A reader never fetches the user's link
   from the API host** (that would be a server-side request to any address a user types); page
   reading belongs to Tilly's page reader with its own allow-list and network rules.
+- **A user's word never outranks other data.** The `submissions` source is filed as `public_page`,
+  so when a curator merges a submission into a listing, open data, partners and claimed venues keep
+  winning each field (B08 `licence_rank`). Candidates carry no `status` and carry the person's city.
 - **Every submission goes to a person.** Reason codes come from plan/03's "always human" list:
   `new_venue` (every place), `age_18_imagery` (18+ with a poster), `children`, `private_party_like`,
   `payment_to_personal_number`, `government_or_brand_claim`, `free_at_new_venue`,
@@ -42,8 +46,8 @@ queue too).
 - **Urgency:** an event starting within 48 hours is urgent and due within 2 working hours
   (09:00-23:00 Nairobi); others are due by 23:00 the same day (the next day after 21:00).
 - **Candidate fields** use the names the console expects (`apps/admin/src/lib/queue.ts` on B21's
-  branch); the area goes in `locality`. Evidence holds the text (phone numbers removed, at most 600
-  characters, since publishing copies it to the listing's source), the link, and
+  branch); the area goes in `locality`. Evidence holds the text and each field quote (phone numbers
+  removed, at most 600 characters, since publishing copies it to the listing's source), the link, and
   `poster_submission_id`, never the person's ID. Staff open the poster with
   `GET /staff/submissions/:id/poster` (a 10-minute link; each view is in `audit_log`).
 - **Posters** live in the private `posters` bucket (migration `b31_02`) under

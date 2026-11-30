@@ -63,7 +63,8 @@ describe("private parties stay private", () => {
     const g = await signIn(env, { guest: "Achieng" });
     await g.client.call("rsvpParty", { params: { planId }, body: { linkCode: code, answer: "going" } });
     await env.admin.sql`insert into pseudo.pseudonym_keys (user_id) values (${h.userId}), (${g.userId}) on conflict do nothing`;
-    await env.admin.sql`insert into public.events_raw (name, occurred_at, plan_id, screen) values ('plan_created', now(), ${planId}, 'party')`;
+    const [ev] = await env.admin.sql<{ id: string }[]>`insert into public.events_raw (name, occurred_at, plan_id, screen)
+      values ('plan_created', now(), ${planId}, 'party') returning id`;
     // A normal Plan is exported, so the filter is not just an empty view.
     const t = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
     const { plan } = await h.client.call("createPlan", { body: { occasion: "dinner", planDate: t, proposedWindow: { start: `${t}T16:30:00.000Z`, end: `${t}T19:00:00.000Z` } } });
@@ -71,6 +72,18 @@ describe("private parties stay private", () => {
     expect(await env.admin.sql`select 1 from wh_export.plans where id = ${planId}`).toHaveLength(0);
     expect(await env.admin.sql`select 1 from wh_export.plan_members where plan_id = ${planId}`).toHaveLength(0);
     expect(await env.admin.sql`select 1 from wh_export.events_raw where plan_id = ${planId}`).toHaveLength(0);
+    // The tracked event itself is still exported, without the party's ID.
+    expect(await env.admin.sql`select plan_id from wh_export.events_raw where id = ${ev!.id}`).toEqual([{ planId: null }]);
+    // Nothing pitched, voted or decided in a party, and no party notification, is exported.
+    const [placeId] = await seedPlaces(env, 1);
+    const [pi] = await env.admin.sql<{ id: string }[]>`insert into public.pitches (plan_id, place_id, pitched_by) values (${planId}, ${placeId!}, ${h.userId}) returning id`;
+    await env.admin.sql`insert into public.votes (pitch_id, plan_id, user_id, value) values (${pi!.id}, ${planId}, ${h.userId}, 'in')`;
+    await env.admin.sql`insert into public.plan_results (plan_id, locked_how, engine_version, weights_version) values (${planId}, 'organiser', 't', 't')`;
+    expect(await env.admin.sql`select 1 from wh_export.pitches where plan_id = ${planId}`).toHaveLength(0);
+    expect(await env.admin.sql`select 1 from wh_export.votes where plan_id = ${planId}`).toHaveLength(0);
+    expect(await env.admin.sql`select 1 from wh_export.plan_results where plan_id = ${planId}`).toHaveLength(0);
+    expect(await env.admin.sql`select 1 from wh_export.notifications where type like 'party%'`).toHaveLength(0);
+    expect((await env.admin.sql`select 1 from public.notifications where type like 'party%'`).length).toBeGreaterThan(0);
     // No export view reads the party tables at all.
     const uses = await env.admin.sql`select distinct view_name from information_schema.view_table_usage
       where view_schema = 'wh_export' and table_schema = 'public' and table_name in ('party_details', 'party_rsvps', 'plan_messages')`;

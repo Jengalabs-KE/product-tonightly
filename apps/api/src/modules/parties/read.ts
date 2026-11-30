@@ -65,7 +65,8 @@ export async function loadParty(tx: Tx, planId: string, opts: { forUpdate?: bool
            coalesce(d.type, 'other') as type, d.cover, d.plus_ones_allowed, d.max_guests, d.rsvp_deadline, d.questions,
            d.adults_only, d.show_guest_list, d.place_id, pl.name as place_name, pa.name as place_area_name,
            (select coalesce(sum(1 + r.plus_ones), 0)::int from public.party_rsvps r
-             where r.plan_id = p.id and r.answer = 'going' and r.accepted and not r.declined) as going_count,
+             where r.plan_id = p.id and r.answer = 'going' and r.accepted and not r.declined
+               and not private.is_blocked_between(p.organiser_id, r.user_id)) as going_count,
            now() as now
       from public.plans p
       join public.party_details d on d.plan_id = p.id
@@ -182,6 +183,7 @@ export async function partyView(tx: Tx, planId: string, userId: string, opts: { 
       select u.first_name from public.party_rsvps r join public.users u on u.id = r.user_id
        where r.plan_id = ${planId} and r.answer = 'going' and r.accepted and not r.declined and u.deleted_at is null
          and not private.is_blocked_between(${userId}::uuid, r.user_id)
+         and not private.is_blocked_between(${p.organiserId}::uuid, r.user_id)
        order by r.created_at`;
     whoIsGoing = rows.map((r) => r.firstName ?? "A guest");
   }

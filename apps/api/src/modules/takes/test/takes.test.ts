@@ -181,10 +181,12 @@ describe("verification and weights", () => {
       returning id`;
     const maybe = await env.person();
     const late = await env.person();
-    await env.admin.sql`insert into public.plan_members (plan_id, user_id, state, created_at) values
-      (${plan!.id}, ${friend.userId}, 'in', now() - interval '30 hours'),
-      (${plan!.id}, ${maybe.userId}, 'maybe', now() - interval '30 hours'),
-      (${plan!.id}, ${late.userId}, 'in', now())`;
+    const lateAnswer = await env.person();
+    await env.admin.sql`insert into public.plan_members (plan_id, user_id, state, created_at, answered_at) values
+      (${plan!.id}, ${friend.userId}, 'in', now() - interval '30 hours', now() - interval '29 hours'),
+      (${plan!.id}, ${maybe.userId}, 'maybe', now() - interval '30 hours', now() - interval '29 hours'),
+      (${plan!.id}, ${late.userId}, 'in', now(), now()),
+      (${plan!.id}, ${lateAnswer.userId}, 'in', now() - interval '30 hours', now())`;
     const b = await confirmedBooking(env, place, organiser.userId);
     await env.admin.sql`update public.bookings set plan_id = ${plan!.id}, party_size = 2 where id = ${b}`;
     const { take } = await friend.api.call("createTake", quick(place, 4, { planId: plan!.id }));
@@ -192,10 +194,12 @@ describe("verification and weights", () => {
     // "Maybe" is not "went"; joining after the booked time is not going either.
     expect((await maybe.api.call("createTake", quick(place, 4))).take.verification.level).toBe("v0");
     expect((await late.api.call("createTake", quick(place, 4))).take.verification.level).toBe("v0");
+    // Invited in time but said "in" only after the night: not going either.
+    expect((await lateAnswer.api.call("createTake", quick(place, 4))).take.verification.level).toBe("v0");
     // Two seats: the organiser's Take is the second and last one the booking backs.
     expect((await organiser.api.call("createTake", quick(place, 4))).take.verification.level).toBe("v2");
     const third = await env.person();
-    await env.admin.sql`insert into public.plan_members (plan_id, user_id, state, created_at) values (${plan!.id}, ${third.userId}, 'in', now() - interval '30 hours')`;
+    await env.admin.sql`insert into public.plan_members (plan_id, user_id, state, created_at, answered_at) values (${plan!.id}, ${third.userId}, 'in', now() - interval '30 hours', now() - interval '29 hours')`;
     expect((await third.api.call("createTake", quick(place, 4))).take.verification.level).toBe("v0");
   });
 
@@ -251,6 +255,23 @@ describe("location checks", () => {
     const cols = await env.admin.sql<{ c: string }[]>`
       select column_name as c from information_schema.columns where table_schema = 'public' and table_name = 'take_location_checks'`;
     expect(cols.map((c) => c.c).sort()).toEqual(["checked_at", "created_at", "hours_known", "id", "passed", "place_id", "updated_at", "user_id"]);
+  });
+
+  it("counts for an event only inside the event's own window", async () => {
+    const me = await env.person();
+    await grantLocation(env, me.userId);
+    const venue = await env.place({ category: "nightlife" });
+    const ev = await env.event(venue, -1);
+    await env.admin.sql`insert into public.take_location_checks (user_id, place_id, passed, checked_at)
+                        values (${me.userId}, ${venue}, true, now() - interval '5 days')`;
+    expect((await me.api.call("createTake", { body: { eventId: ev, overall: 4 } })).take.verification.level).toBe("v0");
+    const ev2 = await env.event(venue, -2);
+    await env.admin.sql`insert into public.take_location_checks (user_id, place_id, passed, checked_at)
+                        values (${me.userId}, ${venue}, true, now() - interval '30 minutes')`;
+    const t = (await me.api.call("createTake", { body: { eventId: ev2, overall: 4 } })).take;
+    expect(t.verification.level).toBe("v1");
+    const [ev3] = await env.admin.sql<{ e: Record<string, string> }[]>`select verification_evidence as e from public.takes where id = ${t.id}`;
+    expect(ev3!.e).toEqual({ location_check: "pass" });
   });
 
   it("fails while the venue is closed", async () => {
@@ -346,6 +367,8 @@ describe("privacy and visibility", () => {
     const mod = await env.staff("moderator");
     await expectError(mod.api.call("getTake", { params: { takeId: take.id } }), 404);
     expect((await mod.api.call("listPlaceTakes", { params: { placeId: place } })).takes).toHaveLength(0);
+    await follow(env, mod.userId, author.userId);
+    expect((await mod.api.call("getPlaceRatings", { params: { placeId: place } })).friends).toBeNull();
   });
 
   it("shows a former user's Take without a name", async () => {

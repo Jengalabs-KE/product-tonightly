@@ -30,19 +30,24 @@ select is((select tonightly_rating from public.place_stats where place_id = pg_t
           'under 5 Takes there is no number: "New on Tonightly"');
 insert into public.takes (place_id, author_id, overall, weight, verification_level, tags)
 select pg_temp.id('P1'), pg_temp.uid(n), s, w, l, array['rooftop']
-from (values ('bob', 4.0, 3.0, 'v2'), ('carol', 3.0, 1.0, 'v0'), ('dave', 2.0, 1.0, 'v0'), ('sam', 5.0, 2.0, 'v1')) v(n, s, w, l);
--- (4.5x1 + 4x3 + 3x1 + 2x1 + 5x2) / 8 = 3.94
-select is((select tonightly_rating from public.place_stats where place_id = pg_temp.id('P1')), 3.94::numeric, 'at 5 Takes: the weighted mean');
+from (values ('bob', 1.0, 3.0, 'v2'), ('carol', 3.0, 1.0, 'v0'), ('dave', 2.0, 1.0, 'v0'), ('sam', 5.0, 2.0, 'v1')) v(n, s, w, l);
+-- (4.5x1 + 1x3 + 3x1 + 2x1 + 5x2) / 8 = 2.81, published at one decimal
+select is((select tonightly_rating from public.place_stats where place_id = pg_temp.id('P1')), 2.8::numeric, 'at 5 Takes: the weighted mean, one decimal');
 select is((select take_counts from public.place_stats where place_id = pg_temp.id('P1')),
           '{"v0": 3, "v1": 1, "v2": 1, "v3": 0, "total": 5}'::jsonb, 'counts by verification level');
 select is((select rating_spread from public.place_stats where place_id = pg_temp.id('P1')),
-          '{"1": 0, "2": 1, "3": 1, "4": 2, "5": 1}'::jsonb, 'the spread behind the number');
+          '{"1": 1, "2": 1, "3": 1, "4": 1, "5": 1}'::jsonb, 'the spread behind the number');
 select is((select count(*)::int from public.place_tags pt join public.tags t on t.id = pt.tag_id
             where pt.place_id = pg_temp.id('P1') and t.slug = 'rooftop' and pt.origin = 'takes'), 1, 'tags from Takes reach the place page');
 update public.users set trust_score = 0.1 where id = pg_temp.uid('bob');
 update public.takes set edited_at = now() where author_id = pg_temp.uid('bob');
-select is((select tonightly_rating from public.place_stats where place_id = pg_temp.id('P1')), 3.90::numeric,
+select is((select tonightly_rating from public.place_stats where place_id = pg_temp.id('P1')), 3.9::numeric,
           'an author under the trust line no longer counts (still listed)');
+update public.users set trust_score = 0.25 where id = pg_temp.uid('bob');
+update public.takes set edited_at = now() where author_id = pg_temp.uid('bob');
+-- (4.5 + 1x3x0.5 + 3 + 2 + 10) / (1 + 1.5 + 1 + 1 + 2) = 21 / 6.5 = 3.23
+select is((select tonightly_rating from public.place_stats where place_id = pg_temp.id('P1')), 3.2::numeric,
+          'a low-trust author counts for less');
 update public.takes set status = 'hidden_pending' where author_id = pg_temp.uid('dave');
 select is((select tonightly_rating from public.place_stats where place_id = pg_temp.id('P1')), null::numeric,
           'back under 5 live Takes: no number again');
@@ -100,11 +105,12 @@ select is((select array[up_count, down_count] from public.take_comments where id
           'up and down counts follow the votes');
 
 -- 6. Retention ------------------------------------------------------------------------------------------
-update public.take_location_checks set checked_at = now() - interval '31 days';
+update public.take_location_checks set checked_at = now() - interval '8 days';
+insert into public.take_location_checks (user_id, place_id, passed, checked_at) values (pg_temp.uid('bob'), pg_temp.id('P1'), true, now() - interval '6 days');
 update public.take_signals set created_at = now() - interval '91 days';
 select ok((private.b30_nightly() ->> 'take_location_checks')::int >= 1, 'the nightly job runs');
-select is((select count(*)::int from public.take_location_checks) + (select count(*)::int from public.take_signals), 0,
-          'location checks go after 30 days and signals after 90');
+select is((select count(*)::int from public.take_location_checks), 1, 'location checks go after 7 days, not before');
+select is((select count(*)::int from public.take_signals), 0, 'signals go after 90 days');
 
 -- 7. Account deletion takes B30's rows with it --------------------------------------------------------------
 insert into public.tag_uses (tag_id, user_id) select id, pg_temp.uid('carol') from public.tags limit 1;

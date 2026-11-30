@@ -25,8 +25,26 @@ function looksLikePhone(raw: string): boolean {
   return false;
 }
 
-/** Phone numbers in a text, as written. */
+/**
+ * The text with the usual ways of hiding a number undone: letters that look like digits next to
+ * digits ("o712", "07l2") and digits spaced one by one ("0 7 1 2 3 4 5 6 7 8").
+ */
+function unmask(text: string): string {
+  return text
+    .replace(/(?<=\d[\s.-]?)[oO]|[oO](?=[\s.-]?\d)/g, "0")
+    .replace(/(?<=\d[\s.-]?)[lI|]|[lI|](?=[\s.-]?\d)/g, "1")
+    .replace(/(?<!\d)\d(?:[ .-]\d(?!\d)){8,13}/g, (m) => m.replace(/[ .-]/g, ""));
+}
+
+/** Phone numbers in a text: as written, or as found once a hidden number is unmasked. */
 export function findPhoneNumbers(text: string): string[] {
+  const found = scan(text);
+  if (found.length) return found;
+  const plain = unmask(text);
+  return plain === text ? [] : scan(plain);
+}
+
+function scan(text: string): string[] {
   const out: string[] = [];
   for (const m of text.matchAll(CANDIDATE)) {
     const s = m[0];

@@ -162,5 +162,10 @@ describe("venue replies", () => {
     const { take: t2 } = await someone.api.call("createTake", quick(unclaimed));
     await expectError(host.api.call("putVenueReply", { params: { takeId: t2.id }, body: { body: "Thanks!" } }), 403);
     await expectError(stranger.api.call("deleteVenueReply", { params: { takeId: take.id } }), 404);
+    // A Take on an event at the venue: a clear "not yet", not "no such Take".
+    const ev = await env.event((await env.admin.sql<{ p: string }[]>`select place_id as p from public.takes where id = ${take.id}`)[0]!.p, -1);
+    const guest = await env.person();
+    const { take: et } = await guest.api.call("createTake", { body: { eventId: ev, overall: 4 } });
+    await expectError(owner.api.call("putVenueReply", { params: { takeId: et.id }, body: { body: "Thanks for coming" } }), 400);
   });
 });

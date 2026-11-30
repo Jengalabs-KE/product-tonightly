@@ -16,6 +16,10 @@ describe("phone numbers (hidden until checked)", () => {
     "+44 20 7946 0958",
     "ring 0712345678 7 30pm",
     "table 2 0712 345 678",
+    "0 7 1 2 3 4 5 6 7 8",
+    "07l2345678",
+    "o712345678",
+    "call O7I2 345 678",
   ])("finds a number in %j", (text) => {
     expect(hasPhoneNumber(text)).toBe(true);
   });
@@ -30,6 +34,8 @@ describe("phone numbers (hidden until checked)", () => {
     "1 2 3 4 5 6 7 8 9 0 stars",
     "Order number 123456",
     "Plot 4521 off Ngong Road",
+    "Lol, 10 out of 10 would go again",
+    "Open 10am to 11pm, closed on Mondays",
     "",
   ])("does not flag %j", (text) => {
     expect(findPhoneNumbers(text)).toEqual([]);

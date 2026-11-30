@@ -408,3 +408,68 @@ describe("round 1 review: decisions settle only what they decide", () => {
     expect((await author.api.call("listMyNotices")).notices[0]!.appeal.state).toBe("upheld");
   });
 });
+
+describe("round 2 review", () => {
+  it("an overturned appeal never publishes a phone number nobody ruled on", async () => {
+    const { author, take } = await takeBy();
+    const r = await env.person();
+    const rep = (await r.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "threat" } })).report;
+    await author.api.call("updateTake", { params: { takeId: take.id }, body: { text: "Call him on 0712 345 678" } });
+    await mo.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "hide", reason: "Threat" } });
+    const n = (await author.api.call("listMyNotices")).notices.find((x) => !x.auto)!;
+    await author.api.call("appealNotice", { params: { noticeId: n.id }, body: { text: "Not a threat" } });
+    await mo2.api.call("staffDecideAppeal", { params: { noticeId: n.id }, body: { outcome: "overturned", reason: "Not a threat" } });
+    await expectError(env.anon.call("getTake", { params: { takeId: take.id } }), 404);
+    expect((await queueItem(take.id)).map((i) => i.reason)).toEqual(["auto_phone_number"]);
+  });
+
+  it("a restore never publishes a phone number either, unless the phone report itself is ruled on", async () => {
+    const { author, take } = await takeBy();
+    const r = await env.person();
+    const spam = (await r.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "spam" } })).report;
+    await author.api.call("updateTake", { params: { takeId: take.id }, body: { text: "Book via 0712 345 678" } });
+    await mo.api.call("staffDecideReport", { params: { reportId: spam.id }, body: { action: "restore", reason: "Not spam" } });
+    await expectError(env.anon.call("getTake", { params: { takeId: take.id } }), 404);
+    const auto = (await queueItem(take.id)).find((i) => i.reason === "auto_phone_number")!;
+    await mo2.api.call("staffDecideReport", { params: { reportId: auto.reportId }, body: { action: "restore", reason: "A booking code, not a phone" } });
+    expect((await env.anon.call("getTake", { params: { takeId: take.id } })).take.status).toBe("live");
+  });
+
+  it("a hide keeps the case in the queue until it is decided, and the author cannot delete it meanwhile", async () => {
+    const { author, take } = await takeBy();
+    const r = await env.person();
+    const rep = (await r.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "fake" } })).report;
+    const d = await mo.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "hide", reason: "Looks paid for", category: "fraud" } });
+    expect(d.closedReports).toBe(0);
+    const items = await queueItem(take.id);
+    expect(items).toHaveLength(1);
+    expect(items[0]!.target?.status).toBe("hidden_pending");
+    await expectError(author.api.call("deleteTake", { params: { takeId: take.id } }), 409);
+    const fin = await mo2.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "remove", reason: "Confirmed paid", category: "fraud" } });
+    expect(fin.closedReports).toBe(1);
+    expect(await queueItem(take.id)).toHaveLength(0);
+    // An automatically hidden Take can still be deleted by its author.
+    const { author: a2, take: t2 } = await takeBy("Ring 0712 000 222 for tables");
+    await a2.api.call("deleteTake", { params: { takeId: t2.id } });
+  });
+
+  it("dismissing a report on a deleted item leaves legal and safety reports open", async () => {
+    const author = await env.person();
+    const { take } = await author.api.call("createTake", quick(await env.place(), 1, { text: "Unsafe door staff.", isSafetyReport: true }));
+    const a = await env.person();
+    const b = await env.person();
+    const spam = (await a.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "spam" } })).report;
+    await b.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "legal" } });
+    await author.api.call("deleteTake", { params: { takeId: take.id } });
+    expect((await mo.api.call("staffDecideReport", { params: { reportId: spam.id }, body: { action: "dismiss", reason: "Gone" } })).closedReports).toBe(1);
+    const open = await env.admin.sql<{ reason: string }[]>`select reason from public.reports where target_id = ${take.id} and status = 'open' order by reason`;
+    expect(open.map((o) => o.reason)).toEqual(["legal", "safety_report"]);
+  });
+
+  it("a moderator cannot decide a report they filed", async () => {
+    const { take } = await takeBy();
+    const rep = (await mo.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "spam" } })).report;
+    await expectError(mo.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "remove", reason: "My own report" } }), 403);
+    await mo2.api.call("staffDecideReport", { params: { reportId: rep.id }, body: { action: "dismiss", reason: "Not spam" } });
+  });
+});

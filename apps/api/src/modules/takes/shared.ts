@@ -133,9 +133,10 @@ export async function systemReport(
  * hide; plan/03 section 3). Files the report and tells the author at once.
  */
 export async function autoHide(tx: Tx, r: { table: "takes" | "take_comments"; id: string; authorId: string | null }): Promise<void> {
-  await tx.unsafe(`update public.${r.table} set status = 'hidden_pending' where id = $1 and status = 'live'`, [r.id]);
+  const hid = await tx.unsafe(`update public.${r.table} set status = 'hidden_pending' where id = $1 and status = 'live' returning id`, [r.id]);
   const reportId = await systemReport(tx, { table: r.table, id: r.id, reason: "auto_phone_number", source: "auto", detail: { found: "phone_number" } });
-  if (!r.authorId) return;
+  // Already hidden by a moderator: "edit the number out and it comes back" would not be true.
+  if (!r.authorId || hid.length === 0) return;
   const [open] = await tx`select 1 from public.moderation_notices
     where target_table = ${r.table} and target_id = ${r.id} and auto and appeal_state in ('none', 'requested')`;
   if (open) return;

@@ -180,7 +180,7 @@ begin
     into v_counts, v_spread
     from public.takes where place_id = p and status = 'live' and deleted_at is null;
 
-  select coalesce(jsonb_object_agg(c.key, jsonb_build_object('avg', round(c.avg, 2), 'n', c.n)), '{}'::jsonb) into v_criteria
+  select coalesce(jsonb_object_agg(c.key, jsonb_build_object('avg', round(c.avg, 1), 'n', c.n)), '{}'::jsonb) into v_criteria
     from (select e.key, sum(e.value::numeric * k.weight::numeric * private.b30_trust_share(u.trust_score, min_trust))
                           / nullif(sum(k.weight::numeric * private.b30_trust_share(u.trust_score, min_trust)), 0) as avg, count(*) as n
             from public.takes k left join public.users u on u.id = k.author_id
@@ -201,7 +201,8 @@ begin
 
   insert into public.place_stats as s (place_id, tonightly_rating, criteria_averages, take_counts, take_count, rating_spread,
                                        takes_removed_90d, takes_refreshed_at)
-  values (p, case when n_live >= min_n then round(v_rating, 2) end, v_criteria, v_counts, n_live, v_spread, v_removed, now())
+  -- One decimal, as shown: a finer public number would let someone work back to one author's trust share.
+  values (p, case when n_live >= min_n then round(v_rating, 1) end, v_criteria, v_counts, n_live, v_spread, v_removed, now())
   on conflict (place_id) do update set
     tonightly_rating = excluded.tonightly_rating, criteria_averages = excluded.criteria_averages,
     take_counts = excluded.take_counts, take_count = excluded.take_count, rating_spread = excluded.rating_spread,
@@ -369,7 +370,13 @@ begin
                     (select m.id from public.moderation_notices m
                       where m.target_table = new.target_table and m.target_id = new.target_id and m.appeal_state = 'requested'
                         and (new.appeal_of is null or m.moderation_action_id = new.appeal_of)
-                      order by m.appealed_at limit 1))
+                      -- The console marks the judged report first: prefer the notice linked to it.
+                      order by (m.report_id is not null and m.report_id = (
+                                 select r.id from public.reports r where r.target_table = new.target_table
+                                    and r.target_id = new.target_id and r.appeal_state = substr(new.action, 8)
+                                  order by r.updated_at desc limit 1)) desc,
+                               m.appealed_at
+                      limit 1))
       returning n.id, n.user_id
     loop
       insert into public.notifications (user_id, type, payload, channel)

@@ -72,21 +72,26 @@ async function bestEvidence(tx: Tx, userId: string, target: TargetInfo, planId: 
        and coalesce(b.confirmed_slot, b.requested_slot) <= now()
        and (b.requested_by = ${userId}
             or exists (select 1 from public.plan_members m where m.plan_id = b.plan_id and m.user_id = ${userId}
-                        and m.join_approved and m.state = 'in' and m.created_at <= coalesce(b.confirmed_slot, b.requested_slot)))
+                        and m.join_approved and m.state = 'in' and m.created_at <= coalesce(b.confirmed_slot, b.requested_slot)
+                        and m.answered_at is not null and m.answered_at <= coalesce(b.confirmed_slot, b.requested_slot)))
        and (select count(*) from public.takes o
              where o.verification_evidence ->> 'booking_id' = b.id::text and o.author_id <> ${userId} and o.deleted_at is null) < b.party_size
      order by (b.plan_id is not distinct from ${planId}::uuid) desc, coalesce(b.confirmed_slot, b.requested_slot) desc
      limit 1`;
   if (b) return { level: "v2", evidence: { booking_id: b.id } };
+  // For an event, the check must fall in the event's own window (not any visit to the venue that week).
   const consent = await latestConsent(tx, userId, "location");
+  const isEvent = target.kind === "event" && !!target.startsAt;
   const [c] = consent?.granted
     ? await tx<{ checkedAt: Date }[]>`
         select checked_at from public.take_location_checks
          where user_id = ${userId} and place_id = ${target.venueId} and passed
            and checked_at > now() - make_interval(days => ${lc.valid_days ?? TAKE_RULES.locationCheckDays})
+           and (not ${isEvent} or checked_at between ${window.from} and ${window.to})
          order by checked_at desc limit 1`
     : [];
-  if (c) return { level: "v1", evidence: { location_check: "pass", checked_on: isoReq(c.checkedAt).slice(0, 10) } };
+  // Only the result: not the day, which would say when the author was at the venue.
+  if (c) return { level: "v1", evidence: { location_check: "pass" } };
   return { level: "v0", evidence: {} };
 }
 
@@ -340,8 +345,14 @@ export const takeCoreHandlers: TakeHandlers = {
       const [k] = await tx<{ status: string }[]>`
         select status from public.takes where id = ${params.takeId} and author_id = ${user.userId} and deleted_at is null for update`;
       if (!k) throw notFound("No such Take.");
-      // A Take removed for breaking the rules stays on record (trust, "We removed X reviews"): appeal instead.
+      // A Take removed for breaking the rules stays on record (trust, "We removed X reviews"), and so
+      // does one a moderator hid while the case is open: appeal instead.
       if (k.status === "removed") throw conflict("conflict", "This Take was removed by our team. You can appeal from your notices.");
+      if (k.status === "hidden_pending") {
+        const [held] = await tx`select 1 from public.reports where target_table = 'takes' and target_id = ${params.takeId}
+                                 and status = 'reviewing'`;
+        if (held) throw conflict("conflict", "Our team is checking this Take. You can delete it once they have decided, or appeal from your notices.");
+      }
       await tx`update public.takes set deleted_at = now() where id = ${params.takeId}`;
     });
     return { ok: true as const };
@@ -391,6 +402,7 @@ export const takeCoreHandlers: TakeHandlers = {
       const [f] = await deps.db.asUser(auth.userId, (tx) => tx<{ avg: number | null; n: number }[]>`
         select avg(k.overall)::float8 as avg, count(*)::int as n from public.takes k
          where k.place_id = ${params.placeId} and k.status = 'live' and k.deleted_at is null
+           and private.audience_allows(k.author_id, 'takes')
            and k.author_id in (select followed_id from public.follows where follower_id = ${auth.userId})`);
       if (f && f.n > 0 && f.avg !== null) friends = { rating: Math.round(f.avg * 10) / 10, count: f.n };
     }

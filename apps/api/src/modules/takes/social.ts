@@ -169,7 +169,8 @@ export const takeSocialHandlers: TakeHandlers = {
 
   putVenueReply: takeHandler("putVenueReply", async ({ deps, user, params, body }) => {
     const take = await visibleTake(deps, user.userId, params.takeId, true);
-    if (!take || !take.placeId) throw notFound("No such Take.");
+    if (!take) throw notFound("No such Take.");
+    if (!take.placeId) throw bad("Venues reply to Takes on their place. Replies to Takes on events are not open yet.");
     const placeId = take.placeId;
     // Replies are public: no guest's personal details, and nothing offered for a changed review.
     if (findPhoneNumbers(body.body).length || findEmails(body.body).length)

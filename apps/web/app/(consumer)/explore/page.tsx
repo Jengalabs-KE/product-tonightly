@@ -14,15 +14,24 @@ export const revalidate = 300;
 
 const CATEGORIES = ["food", "drinks", "nightlife", "culture", "family", "hospitality", "wellness", "business"];
 type SP = { q?: string; category?: string; area?: string; view?: string };
+type RawSP = Record<string, string | string[] | undefined>;
+const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
+function clean(raw: RawSP): SP {
+  return { q: one(raw.q), category: one(raw.category), area: one(raw.area), view: one(raw.view) };
+}
 
-export async function generateMetadata({ searchParams }: { searchParams: Promise<SP> }): Promise<Metadata> {
-  const sp = await searchParams;
-  const parts = [sp.category && CATEGORIES.includes(sp.category) ? categoryName(sp.category) : null, sp.area ? `in ${sp.area}` : null].filter(Boolean);
+export async function generateMetadata({ searchParams }: { searchParams: Promise<RawSP> }): Promise<Metadata> {
+  const sp = clean(await searchParams);
+  const category = sp.category && CATEGORIES.includes(sp.category) ? sp.category : undefined;
+  const area = sp.area ? areaByName(sp.area) : null;
+  const parts = [category ? categoryName(category) : null, area ? `in ${area.name}` : null].filter(Boolean);
+  // Kind and area pages are useful local landing pages: each is its own canonical. Searches are not indexed.
+  const canonical = href({ category, area: area?.name }, {});
   return {
     title: parts.length ? `${parts.join(" ")}, Nairobi` : "Explore Nairobi",
-    description: "Every place in Nairobi with its source and when we last checked it. Search by name, kind of place and area.",
-    alternates: { canonical: "/explore" },
-    robots: sp.q ? { index: false, follow: true } : undefined,
+    description: `${parts.length ? `${parts.join(" ")}, Nairobi` : "Every place in Nairobi"}, each with its source. Search by name, kind of place and area.`,
+    alternates: { canonical },
+    robots: sp.q || sp.view ? { index: false, follow: true } : undefined,
   };
 }
 
@@ -34,8 +43,8 @@ function href(sp: SP, change: Partial<SP>): string {
   return s ? `/explore?${s}` : "/explore";
 }
 
-export default async function ExplorePage({ searchParams }: { searchParams: Promise<SP> }) {
-  const sp = await searchParams;
+export default async function ExplorePage({ searchParams }: { searchParams: Promise<RawSP> }) {
+  const sp = clean(await searchParams);
   const q = sp.q?.trim().slice(0, 80) ?? "";
   const category = sp.category && CATEGORIES.includes(sp.category) ? sp.category : undefined;
   const area = sp.area ? areaByName(sp.area) : null;

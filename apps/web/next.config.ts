@@ -1,5 +1,27 @@
 import type { NextConfig } from "next";
 
+const API = process.env.NEXT_PUBLIC_TONIGHTLY_API_URL ?? "http://127.0.0.1:5185";
+const TILES = "https://tiles.openfreemap.org";
+const prod = process.env.NODE_ENV === "production";
+
+// Content-Security-Policy. Scripts must allow inline: Next streams its page data in inline scripts,
+// and a nonce would make every page dynamic (no cached place pages). The rest is strict: the page
+// may only talk to itself, the API and the map tiles, so an injected script has nowhere to send data
+// by fetch, and nothing can frame, re-base or post the page elsewhere.
+const CSP = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${prod ? "" : " 'unsafe-eval'"}`,
+  "style-src 'self' 'unsafe-inline'",
+  `connect-src 'self' ${new URL(API).origin} ${TILES}${prod ? "" : " ws:"}`,
+  `img-src 'self' data: blob: ${TILES}`,
+  "font-src 'self' data:",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 const config: NextConfig = {
   transpilePackages: ["@tonightly/core", "@tonightly/tokens", "@tonightly/contracts", "@tonightly/ui-web", "@tonightly/geo", "@tonightly/payments"],
   poweredByHeader: false,
@@ -13,7 +35,9 @@ const config: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Frame-Options", value: "DENY" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          { key: "Content-Security-Policy", value: CSP },
+          ...(prod ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }] : []),
         ],
       },
     ];

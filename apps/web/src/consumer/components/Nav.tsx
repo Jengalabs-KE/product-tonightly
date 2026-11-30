@@ -1,8 +1,8 @@
 "use client";
 // Top bar on every consumer page; on phones, the kit's tab bar at the bottom.
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { Avatar, Icon, TabBar, type TabItem } from "@tonightly/ui-web";
+import { usePathname } from "next/navigation";
+import { Avatar, Icon, type IconName } from "@tonightly/ui-web";
 import { useSession } from "../session/SessionProvider";
 import { AskForm } from "./AskForm";
 import { ButtonLink } from "./links";
@@ -15,7 +15,7 @@ const LINKS = [
 ];
 
 // The web has no Seen feed at MVP (docs/product/14): four tabs, in the app's order.
-const TABS: TabItem[] = [
+const TABS: Array<{ key: string; label: string; icon: IconName }> = [
   { key: "/", label: "Tonight", icon: "moon-stars" },
   { key: "/explore", label: "Explore", icon: "compass" },
   { key: "/plans", label: "Plans", icon: "users-three" },
@@ -33,7 +33,8 @@ function section(path: string): string {
 export function TopBar() {
   const path = usePathname() ?? "/";
   const { state } = useSession();
-  const next = encodeURIComponent(path);
+  // The sign-in button shows only once the session has loaded in the browser, so the query is known.
+  const next = encodeURIComponent(typeof window === "undefined" ? path : window.location.pathname + window.location.search);
   return (
     <header className="c-top">
       <div className="c-wrap c-top-in">
@@ -61,13 +62,27 @@ export function TopBar() {
   );
 }
 
+/**
+ * The phone tab bar. On the web the tabs are pages, so they are links (they work without scripts,
+ * open in a new tab, and read as navigation), drawn with the kit's tab bar styles.
+ */
 export function BottomTabs() {
   const path = usePathname() ?? "/";
-  const router = useRouter();
+  const active = section(path);
   return (
-    <div className="c-tabs">
-      <TabBar items={TABS} active={section(path)} onChange={(k) => router.push(k)} label="Main" />
-    </div>
+    <nav className="c-tabs" aria-label="Sections">
+      <div className="tn-tabbar">
+        {TABS.map((t) => {
+          const on = t.key === active;
+          return (
+            <Link key={t.key} href={t.key} className="tn-tab" aria-current={on ? "page" : undefined}>
+              <Icon name={t.icon} weight={on ? "fill" : "regular"} size={26} />
+              <span>{t.label}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
   );
 }
 
@@ -79,7 +94,7 @@ export function Footer() {
         <span className="c-wrap-row" style={{ gap: "1rem" }}>
           <Link href="/explore">Explore Nairobi</Link>
           <Link href="/events">Events</Link>
-          <Link href="/me/privacy">Privacy</Link>
+          <Link href="/privacy">Privacy</Link>
           <span>Map data © OpenStreetMap contributors, Overture Maps</span>
         </span>
       </div>

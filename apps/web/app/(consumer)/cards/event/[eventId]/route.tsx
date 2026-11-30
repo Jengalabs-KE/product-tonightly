@@ -10,5 +10,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ eventId
   const r = /^[0-9a-f-]{36}$/i.test(eventId) ? await orNotFound(serverApi(3600).call("getEvent", { params: { eventId } })).catch(() => null) : null;
   if (!r) return shareCard({ over: "Nairobi", title: "What's on tonight?", line: "Find an event and decide together." });
   const e = r.event;
-  return shareCard({ over: joinMeta([dayLabel(e.startsAt), clock(e.startsAt)]), title: e.title, line: e.venueText ?? "In Nairobi" });
+  const venue = e.placeId ? (await orNotFound(serverApi(3600).call("getPlace", { params: { placeId: e.placeId } })).catch(() => null))?.place.name : null;
+  return shareCard({ over: joinMeta([dayLabel(e.startsAt), clock(e.startsAt)]), title: e.title, line: venue ?? e.venueText ?? "In Nairobi" });
 }

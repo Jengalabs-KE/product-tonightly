@@ -63,8 +63,8 @@
 
 /* ---------- hero (home) ---------- */
 .c-hero { background: var(--gradient-night); color: #fff; position: relative; overflow: hidden; }
-.c-hero-moon { position: absolute; right: -150px; top: -150px; opacity: 0.55; pointer-events: none; transform: scale(0.55); transform-origin: top right; }
-@media (min-width: 700px) { .c-hero-moon { right: -40px; top: -60px; opacity: 0.8; transform: scale(0.8); } }
+.c-hero-moon { display: none; position: absolute; pointer-events: none; transform-origin: top right; }
+@media (min-width: 700px) { .c-hero-moon { display: block; right: -40px; top: -60px; opacity: 0.8; transform: scale(0.8); } }
 @media (min-width: 1100px) { .c-hero-moon { right: 6%; top: -40px; opacity: 0.95; transform: none; } }
 .c-hero-in { position: relative; padding-block: 2.5rem 2.25rem; }
 @media (min-width: 900px) { .c-hero-in { padding-block: 3.5rem; } }
@@ -92,7 +92,7 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-collection { position: relative; display: block; border-radius: var(--radius-lg); overflow: hidden; color: #fff; text-decoration: none; height: 8.5rem; }
 .c-collection .tn-art { position: absolute; inset: 0; height: 100%; }
 .c-collection::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, #1C1A2100 20%, #1C1A21E6 85%); }
-.c-collection span { position: absolute; left: 0.875rem; right: 0.875rem; bottom: 0.75rem; z-index: 2; font: var(--type-label); font-size: 0.9375rem; text-shadow: 0 1px 2px #1C1A2199; }
+.c-collection .c-collection-label { position: absolute; left: 0.875rem; right: 0.875rem; bottom: 0.75rem; z-index: 2; font: var(--type-label); font-size: 0.9375rem; text-shadow: 0 1px 2px #1C1A2199; }
 .c-collection:focus-visible { outline: 2.5px solid var(--primary); outline-offset: 2px; }
 
 /* ---------- cards around kit cards ---------- */
@@ -185,7 +185,7 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-link-btn:focus-visible { outline: 2.5px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
 .c-phone-only { display: inline-flex; }
 @media (min-width: 900px) { .c-phone-only { display: none !important; } }
-.c-pin { display: block; width: 22px; height: 22px; border-radius: 50%; background: var(--primary); border: 3px solid var(--surface); box-shadow: 0 2px 6px #0004; }
+.c-pin { display: block; position: relative; width: 22px; height: 22px; border-radius: 50%; background: var(--primary); border: 3px solid var(--surface); box-shadow: 0 2px 6px #0004; }
 .c-pin:hover, .c-pin:focus-visible { background: var(--accent); outline: 2.5px solid var(--primary); outline-offset: 2px; }
 .c-toolbar { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-6); }
 .c-searchrow { display: flex; gap: 0.5rem; align-items: flex-end; }
@@ -203,3 +203,8 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-title-link:focus-visible { outline: 2.5px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
 .c-winner .c-plan-head { position: relative; padding-right: 6.5rem; }
 .c-winner-moon { position: absolute; right: 1.25rem; top: 1.25rem; }
+.c-pin::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
+/* Focus on the night bands: the kit's Dusk ring is too dark there, so it turns white. */
+.c-hero :focus-visible, .c-plan-head :focus-visible { outline-color: #fff !important; }
+.c-tabs .tn-tab { text-decoration: none; }
+.c-tabs .tn-tab[aria-current="page"] { color: var(--primary-text); }

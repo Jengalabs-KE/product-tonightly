@@ -4,6 +4,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { ResponseOf } from "@tonightly/contracts";
+import { ApiCallError } from "@tonightly/contracts";
 import { Badge, Button, Chip, EmptyState, HuddleVote, Illustration, Notice, PitchCounter, RoundVoteButtons, SegmentedControl, Sheet, SwipeCard, Text, TextField, type Vote } from "@tonightly/ui-web";
 import { artFor, artVariant, eventHref, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -36,7 +37,8 @@ export function Pitches({ data, onChange, patch }: { data: PlanData; onChange: (
 
   const vote = async (pitchId: string, value: VoteValue) => {
     setError(null);
-    const before = new Map(votes);
+    const was = votes.get(pitchId);
+    const oldLove = value === "love" ? [...votes].find(([, v]) => v === "love")?.[0] : undefined;
     patch((d) => {
       const next = new Map(d.votes);
       if (value === "love") for (const [k, v] of next) if (v === "love") next.set(k, "in");
@@ -47,8 +49,16 @@ export function Pitches({ data, onChange, patch }: { data: PlanData; onChange: (
       await api.call("castVote", { params: { planId: plan.id, pitchId }, body: { value, via: mode === "swipe" ? "swipe" : "list" } });
       onChange();
     } catch (e) {
-      patch((d) => ({ ...d, votes: before }));
+      // Put back only what this vote changed, so a later vote that did land is kept.
+      patch((d) => {
+        const next = new Map(d.votes);
+        if (was) next.set(pitchId, was);
+        else next.delete(pitchId);
+        if (oldLove && oldLove !== pitchId) next.set(oldLove, "love");
+        return { ...d, votes: next };
+      });
       setError(errorText(e));
+      if (e instanceof ApiCallError && (e.code === "plan_closed" || e.code === "not_found")) onChange();
     }
   };
 
@@ -161,7 +171,7 @@ function PitchSearch({ plan, pitched, open, onClose, onPitched }: { plan: Plan; 
     setMsg(null);
     try {
       const r = await api.call("searchPlaces", { query: { q: q.trim(), limit: 12 } });
-      setHits(r.places.filter((p) => p.status !== "closed_permanently"));
+      setHits(r.places.filter((p) => p.status === "open" || p.status === "unverified"));
     } catch (e) {
       setMsg({ tone: "error", text: errorText(e) });
     } finally {
@@ -173,7 +183,8 @@ function PitchSearch({ plan, pitched, open, onClose, onPitched }: { plan: Plan; 
     setMsg(null);
     try {
       const r = await api.call("createPitch", { params: { planId: plan.id }, body: { placeId: p.id, source: "search", note: note.trim() || undefined } });
-      setMsg(r.warning ? { tone: "warning", text: `Pitched. Heads up (only you see this): ${r.warning}` } : { tone: "success", text: `Pitched ${p.name}. ${r.allowance.left} left.` });
+      const replaced = r.replacedPitchId ? " It replaced your oldest pitch, because the list was full." : "";
+      setMsg(r.warning ? { tone: "warning", text: `Pitched.${replaced} Heads up (only you see this): ${r.warning}` } : { tone: "success", text: `Pitched ${p.name}. ${r.allowance.left} left.${replaced}` });
       setNote("");
       onPitched();
     } catch (e) {

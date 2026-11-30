@@ -9,6 +9,9 @@ import { useSession } from "./SessionProvider";
 export function RequireSignIn({ children, title = "Sign in to see your plans", body = "Plans, votes and saves live with your account. It takes a phone number and a code." }: { children: ReactNode; title?: string; body?: string }) {
   const { state } = useSession();
   const path = usePathname() ?? "/";
+  // The prompt only shows in the browser (the session loads there), so the full address, with
+  // ?placeId= and the like, is known: signing in comes back to exactly this page.
+  const here = typeof window === "undefined" ? path : window.location.pathname + window.location.search;
   if (state.status === "loading") return <div className="c-wrap" style={{ paddingTop: "3rem" }} aria-busy="true"><span className="tn-spinner tn-spinner-primary" aria-label="Loading" /></div>;
   if (state.status === "signed-out")
     return (
@@ -16,7 +19,7 @@ export function RequireSignIn({ children, title = "Sign in to see your plans", b
         <CrewArt width={170} />
         <Text variant="title-2" as="h1">{title}</Text>
         <Text variant="body" color="text-2" as="p">{body}</Text>
-        <ButtonLink href={`/sign-in?next=${encodeURIComponent(path)}`}>Sign in</ButtonLink>
+        <ButtonLink href={`/sign-in?next=${encodeURIComponent(here)}`}>Sign in</ButtonLink>
       </div>
     );
   return <>{children}</>;

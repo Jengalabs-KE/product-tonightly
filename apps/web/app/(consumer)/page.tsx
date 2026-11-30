@@ -15,7 +15,9 @@ import { tonightRange, weekRange } from "@/src/consumer/lib/time";
 import { eventWheres } from "@/src/consumer/lib/venues";
 import Link from "next/link";
 
-export const revalidate = 300;
+// Rendered per visit so "tonight" and the date are never yesterday's; the API reads underneath are
+// cached for 5 minutes (the time ranges are rounded so they share a cache entry).
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: { absolute: "Tonightly: what's on in Nairobi tonight" },
@@ -54,11 +56,11 @@ export default async function HomePage() {
         <div className="c-wrap c-hero-in">
           <p className="c-hero-over" style={{ margin: 0 }}>{dayLabel(now)} · {DEFAULT_CITY.name}</p>
           <h1 id="hero-h">What&apos;s on tonight?</h1>
-          <p className="c-hero-sub" style={{ marginBottom: 0 }}>Places and events across Nairobi, each with its source and when we last checked it.</p>
-          <AskForm large id="hero-ask" placeholder={'Ask for anything: "quiet dinner for 4 in Karen, under 3k"'} />
+          <p className="c-hero-sub" style={{ marginBottom: 0 }}>Places and events across Nairobi, each with its source. Decide with your crew, no app needed.</p>
+          <AskForm large id="hero-ask" placeholder={'Try "dinner for 4 in Karen"'} />
           <nav className="c-hero-chips" aria-label="Try asking">
             {ASK_EXAMPLES.map((q) => (
-              <ChipLink key={q} href={`/ask?q=${encodeURIComponent(q)}`} size="sm">{q}</ChipLink>
+              <ChipLink key={q} href={`/ask?q=${encodeURIComponent(q)}`} size="sm" prefetch={false}>{q}</ChipLink>
             ))}
           </nav>
         </div>
@@ -86,9 +88,9 @@ export default async function HomePage() {
         <Section id="collections" title="Collections for every occasion">
           <div className="c-collections">
             {COLLECTIONS.map((c) => (
-              <Link key={c.title} href={c.href} className="c-collection">
+              <Link key={c.title} href={c.href} className="c-collection" prefetch={false}>
                 <Illustration kind={c.art} variant={c.v} />
-                <span>{c.title}</span>
+                <span className="c-collection-label">{c.title}</span>
               </Link>
             ))}
           </div>

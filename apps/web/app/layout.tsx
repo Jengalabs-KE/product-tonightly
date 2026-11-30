@@ -25,8 +25,8 @@ export const metadata: Metadata = {
   title: { default: "Tonightly: tonight, sorted", template: "%s · Tonightly" },
   description: "Find what's on in Nairobi tonight, then decide with your crew: suggest, vote, go.",
   applicationName: "Tonightly",
-  openGraph: { siteName: "Tonightly", type: "website", locale: "en_KE" },
-  twitter: { card: "summary_large_image" },
+  openGraph: { siteName: "Tonightly", type: "website", locale: "en_KE", images: [{ url: "/cards/site", width: 1200, height: 630, alt: "Tonightly" }] },
+  twitter: { card: "summary_large_image", images: ["/cards/site"] },
 };
 
 export const viewport: Viewport = {

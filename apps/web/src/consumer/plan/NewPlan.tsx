@@ -28,7 +28,6 @@ export function NewPlan() {
   const [otherDate, setOtherDate] = useState(cityDate(now, 2));
   const [window, setWindow] = useState<[number, number]>([19 * 60, 22 * 60]);
   const [approval, setApproval] = useState(false);
-  const [tilly, setTilly] = useState(true);
   const [crews, setCrews] = useState<Crew[]>([]);
   const [crewId, setCrewId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -47,13 +46,18 @@ export function NewPlan() {
       api.call("getEvent", { params: { eventId } }).then((r) => {
         if (gone) return;
         setTarget({ name: r.event.title, category: r.event.category });
+        // An event before 6am belongs to the night before (a 00:30 party is a Friday night out).
         const p = cityParts(r.event.startsAt);
-        const date = `${p.y}-${String(p.m).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`;
+        const early = p.hh < 6;
+        const at = new Date(Date.parse(r.event.startsAt) - (early ? 86_400_000 : 0));
+        const q = cityParts(at);
+        const date = `${q.y}-${String(q.m).padStart(2, "0")}-${String(q.d).padStart(2, "0")}`;
         if (date === cityDate(now)) setDay("today");
         else if (date === cityDate(now, 1)) setDay("tomorrow");
         else { setDay("other"); setOtherDate(date); }
-        const start = p.hh * 60 + p.mm;
-        setWindow([Math.max(6 * 60, start - 60), Math.min(26 * 60, start + 120)]);
+        const start = p.hh * 60 + p.mm + (early ? 24 * 60 : 0);
+        const a = Math.min(Math.max(6 * 60, start - 60), 26 * 60 - 60);
+        setWindow([a, Math.min(26 * 60, Math.max(a + 60, start + 120))]);
       }, () => undefined);
     return () => { gone = true; };
   }, [api, placeId, eventId, now]);
@@ -73,7 +77,8 @@ export function NewPlan() {
           planDate,
           proposedWindow: { start: startIso, end: wallToIso(planDate, window[1]) },
           crewId: crewId || undefined,
-          settings: { approvalNeeded: approval, tillyPicks: tilly },
+          // Tilly's picks arrive with the finder (B28); until then plans start without them.
+          settings: { approvalNeeded: approval, tillyPicks: false },
         },
       });
       if (placeId || eventId) {
@@ -119,7 +124,7 @@ export function NewPlan() {
         ) : null}
       </fieldset>
       <div className="c-soft">
-        <TimeRangeSlider min={6 * 60} max={26 * 60} step={15} value={window} onChange={setWindow} label={`Time window, ${dayLabel(`${planDate}T12:00:00+03:00`)}`} />
+        <TimeRangeSlider min={6 * 60} max={26 * 60} step={15} value={window} onChange={(v) => setWindow(v[1] - v[0] > 18 * 60 ? (v[0] !== window[0] ? [v[1] - 18 * 60, v[1]] : [v[0], v[0] + 18 * 60]) : v)} label={`Time window, ${dayLabel(`${planDate}T12:00:00+03:00`)}`} />
       </div>
       {startsInPast ? <Notice tone="warning">That start time has passed. Move it later or pick another day.</Notice> : null}
       <TextField label="Name it (optional)" placeholder="Friday dinner" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} />
@@ -133,7 +138,6 @@ export function NewPlan() {
         </div>
       ) : null}
       <div className="c-panel-flat c-stack">
-        <Toggle checked={tilly} onChange={setTilly} label="Tilly suggests too" description="Up to 3 picks that fit everyone, marked as Tilly's." />
         <Toggle checked={approval} onChange={setApproval} label="Ask me before someone joins" description="Off: anyone with the link can join." />
       </div>
       <Text variant="caption" color="muted" as="p">Voting closes before the plan starts. We set the deadline for you; you can lock early once enough people have voted.</Text>

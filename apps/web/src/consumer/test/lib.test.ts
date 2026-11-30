@@ -102,6 +102,7 @@ describe("Ask parsing (level 1, our data)", () => {
     expect(parseAsk("Lantern House", isArea)).toMatchObject({ name: "lantern house", category: null });
     expect(parseAsk("live music tonight", isArea)).toMatchObject({ wantsEvents: true, category: "nightlife" });
     expect(parseAsk("dinner for six", isArea).partySize).toBe(6);
+    expect(parseAsk("places I know in karen", isArea).when).toBeNull();
   });
 });
 
@@ -113,6 +114,10 @@ describe("safety", () => {
     expect(safeNext("https://evil.example")).toBe("/");
     expect(safeNext("/sign-in?next=/x")).toBe("/");
     expect(safeNext(null)).toBe("/");
+    expect(safeNext("/\t/evil.example")).toBe("/");
+    expect(safeNext("/\n/evil.example")).toBe("/");
+    expect(safeNext("/%09/evil.example")).toBe("/%09/evil.example");
+    expect(safeNext("/plans/new?placeId=abc")).toBe("/plans/new?placeId=abc");
   });
   it("structured data can never close its script tag", () => {
     const out = safeJson({ name: "</script><script>alert(1)</script>", x: "a b" });

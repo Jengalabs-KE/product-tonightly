@@ -3,7 +3,7 @@
 // the organiser from their own M-Pesa; Tonightly never holds or moves money (plan/00, payments).
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Button, Chip, ChipRow, Notice, SegmentedControl, Text, TextField } from "@tonightly/ui-web";
+import { Button, Chip, ChipRow, ErrorState, Notice, SegmentedControl, Text, TextField } from "@tonightly/ui-web";
 import { money } from "../lib/format";
 import { useSession } from "../session/SessionProvider";
 import { Card } from "./PlanSections";
@@ -22,17 +22,19 @@ export function SquareUp({ planId }: { planId: string }) {
   const [fixed, setFixed] = useState<Record<string, string>>({});
   const [reply, setReply] = useState<SquareUpReply | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let gone = false;
     api.call("getPlan", { params: { planId } }).then((r) => {
       if (gone) return;
       setPlan(r.plan);
-      setIncluded(r.plan.members.filter((m) => m.state !== "out").sort((a, b) => (a.role === "organiser" ? -1 : b.role === "organiser" ? 1 : 0)).map((m) => m.userId));
-    }, () => undefined);
+      setIncluded(r.plan.members.filter((m) => m.joinApproved && m.state !== "out").sort((a, b) => (a.role === "organiser" ? -1 : b.role === "organiser" ? 1 : 0)).map((m) => m.userId));
+    }, () => !gone && setFailed(true));
     return () => { gone = true; };
   }, [api, planId]);
 
+  if (failed && !plan) return <div className="c-wrap c-narrow" style={{ paddingTop: "2rem" }}><ErrorState kind="broke" onAction={() => location.reload()} /></div>;
   if (!plan) return <div className="c-wrap" style={{ paddingTop: "3rem" }}><span className="tn-spinner tn-spinner-primary" aria-label="Loading" /></div>;
   const name = (id: string) => plan.members.find((m) => m.userId === id)?.firstName ?? "Guest";
   const organiser = plan.members.find((m) => m.role === "organiser");
@@ -69,7 +71,7 @@ export function SquareUp({ planId }: { planId: string }) {
           <fieldset className="c-fieldset">
             <legend className="c-label">Who&apos;s paying</legend>
             <div className="c-stack" style={{ gap: "0.5rem" }}>
-              {plan.members.map((m) => {
+              {plan.members.filter((m) => m.joinApproved).map((m) => {
                 const on = included.includes(m.userId);
                 return (
                   <div key={m.userId} className="c-row-between c-soft" style={{ padding: "0.5rem 0.75rem" }}>

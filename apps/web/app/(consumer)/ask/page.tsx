@@ -9,15 +9,15 @@ import { DirectionsLink, ReportProblem, SaveButton } from "@/src/consumer/compon
 import { areaByName, areaNameAt } from "@/src/consumer/lib/areas";
 import { parseAsk } from "@/src/consumer/lib/ask";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
-import { kindLabel, money, placeHref } from "@/src/consumer/lib/format";
+import { eventHref, kindLabel, money, placeHref } from "@/src/consumer/lib/format";
 import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
-import { tonightRange, weekendRange, weekRange } from "@/src/consumer/lib/time";
+import { tomorrowRange, tonightRange, weekendRange, weekRange } from "@/src/consumer/lib/time";
 import { eventWheres } from "@/src/consumer/lib/venues";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Ask Tilly", robots: { index: false, follow: true } };
 
-type SP = { q?: string };
+type SP = Record<string, string | string[] | undefined>;
 
 function whyFor(p: PlaceCardData, budgetMinor: number | null): string | undefined {
   if (budgetMinor && p.pricePerHeadMinor !== null && p.pricePerHeadMinor <= budgetMinor) return `Under ${money(budgetMinor, p.currency)} a head`;
@@ -26,7 +26,7 @@ function whyFor(p: PlaceCardData, budgetMinor: number | null): string | undefine
 
 export default async function AskPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
-  const text = (sp.q ?? "").trim().slice(0, 200);
+  const text = (typeof sp.q === "string" ? sp.q : "").trim().slice(0, 200);
   if (text.length < 2) {
     return (
       <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "1.5rem" }}>
@@ -57,7 +57,7 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
   }
   places = places.slice(0, 7);
 
-  const range = ask.when === "weekend" ? weekendRange(now) : ask.when === "tonight" ? tonightRange(now) : weekRange(now);
+  const range = ask.when === "weekend" ? weekendRange(now) : ask.when === "tonight" ? tonightRange(now) : ask.when === "tomorrow" ? tomorrowRange(now) : weekRange(now);
   const evRes = (ask.wantsEvents || ask.when) && !(ask.name && !ask.category && !places.length) ? await orUnavailable(api.call("listEvents", { query: { ...range, limit: 100 } }), { events: [] }) : { value: { events: [] }, failed: false };
   const words = text.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
   const events = evRes.value.events
@@ -77,7 +77,7 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
   const actions = (p: PlaceCardData) => (
     <div className="c-card-actions">
       <ButtonLink href={`/plans/new?placeId=${p.id}`} variant="secondary" size="xs" icon="users-three">Plan this</ButtonLink>
-      <ButtonLink href={placeHref(p)} variant="ghost" size="xs" icon="fork-knife">Book</ButtonLink>
+      <ButtonLink href={placeHref(p)} variant="ghost" size="xs" icon="fork-knife" prefetch={false}>How to book</ButtonLink>
       <SaveButton target={{ kind: "place", placeId: p.id }} name={p.name} size="xs" />
       <DirectionsLink lat={p.location.lat} lng={p.location.lng} name={p.name} size="xs" />
     </div>
@@ -85,6 +85,7 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
 
   return (
     <div className="c-wrap" style={{ paddingTop: "1.5rem" }}>
+      <h1 className="tn-sr">Tilly&apos;s answer: {text}</h1>
       <div className="c-narrow c-stack">
         <AskForm id="ask-again" defaultValue={text} />
         <TillyBubble>
@@ -122,13 +123,14 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
 
       {events.length ? (
         <section aria-labelledby="ev-h" style={{ marginTop: "2rem" }}>
-          <Text variant="title-3" as="h2" id="ev-h">Events {ask.when === "weekend" ? "this weekend" : ask.when === "tonight" ? "tonight" : "coming up"}</Text>
+          <Text variant="title-3" as="h2" id="ev-h">Events {ask.when === "weekend" ? "this weekend" : ask.when === "tonight" ? "tonight" : ask.when === "tomorrow" ? "tomorrow" : "coming up"}</Text>
           <div className="c-grid" style={{ marginTop: "0.75rem" }}>
             {events.map((e) => (
               <div key={e.id}>
                 <EventTile event={e} now={now} where={wheres.get(e.id)} />
                 <div className="c-card-actions">
                   <ButtonLink href={`/plans/new?eventId=${e.id}`} variant="secondary" size="xs" icon="users-three">Plan this</ButtonLink>
+                  <ButtonLink href={eventHref(e)} variant="ghost" size="xs" icon="ticket" prefetch={false}>Get tickets</ButtonLink>
                   <SaveButton target={{ kind: "event", eventId: e.id }} name={e.title} size="xs" />
                 </div>
               </div>

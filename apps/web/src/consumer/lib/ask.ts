@@ -56,7 +56,7 @@ export function parseAsk(raw: string, isArea: (word: string) => boolean): AskQue
   }
   const sizeM = /\b(?:for|party of|group of|table for)\s+(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|twelve)\b/.exec(t) ?? /\b(\d{1,2})\s+(?:people|of us|friends)\b/.exec(t);
   const partySize = sizeM ? (Number(sizeM[1]) || NUMBER_WORDS[sizeM[1]!] || null) : null;
-  const when: AskWhen = /\btonight|today|now\b/.test(t) ? "tonight" : /\btomorrow\b/.test(t) ? "tomorrow" : /\bweekend|saturday|sunday\b/.test(t) ? "weekend" : null;
+  const when: AskWhen = /\b(tonight|today|now)\b/.test(t) ? "tonight" : /\btomorrow\b/.test(t) ? "tomorrow" : /\b(weekend|saturday|sunday)\b/.test(t) ? "weekend" : null;
   const budget = /\b(?:under|below|max|less than)\s*(?:ksh|kes)?\s*([\d,.]+)\s*(k)?\b/.exec(t);
   const budgetMinor = budget ? Math.round(Number(budget[1]!.replace(/,/g, "")) * (budget[2] ? 1000 : 1) * 100) || null : null;
   let areaWord: string | null = null;

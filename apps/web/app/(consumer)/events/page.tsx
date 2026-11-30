@@ -13,18 +13,19 @@ export const revalidate = 300;
 const WHEN = { tonight: "Tonight", weekend: "This weekend", week: "Next 7 days" } as const;
 type When = keyof typeof WHEN;
 const CATS = ["nightlife", "events", "drinks", "food", "culture", "family", "business", "wellness"];
-type SP = { when?: string; category?: string };
+type SP = Record<string, string | string[] | undefined>;
+const whenOf = (v: unknown): When => (typeof v === "string" && Object.hasOwn(WHEN, v) ? (v as When) : "tonight");
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<SP> }): Promise<Metadata> {
   const sp = await searchParams;
-  const when = (sp.when && sp.when in WHEN ? sp.when : "tonight") as When;
+  const when = whenOf(sp.when);
   return { title: `Events in Nairobi ${WHEN[when].toLowerCase()}`, description: "Gigs, parties, markets, talks and more in Nairobi, each with its source and when we last checked it.", alternates: { canonical: when === "tonight" ? "/events" : `/events?when=${when}` } };
 }
 
 export default async function EventsPage({ searchParams }: { searchParams: Promise<SP> }) {
   const sp = await searchParams;
-  const when = (sp.when && sp.when in WHEN ? sp.when : "tonight") as When;
-  const category = sp.category && CATS.includes(sp.category) ? sp.category : undefined;
+  const when = whenOf(sp.when);
+  const category = typeof sp.category === "string" && CATS.includes(sp.category) ? sp.category : undefined;
   const now = new Date();
   const range = when === "tonight" ? tonightRange(now) : when === "weekend" ? weekendRange(now) : weekRange(now);
   const api = serverApi(300);

@@ -13,6 +13,7 @@ import { SITE_URL } from "@/src/consumer/lib/config";
 import { artFor, artVariant, categoryName, cityParts, joinMeta, kindLabel, placeHref, placeTrust, priceLine, slugify } from "@/src/consumer/lib/format";
 import { DAY_NAMES, openState, parseHours, rangesText } from "@/src/consumer/lib/hours";
 import { orNotFound, orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
+import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { placeJsonLd } from "@/src/consumer/lib/structured";
 
 export const revalidate = 600;
@@ -71,6 +72,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
   const target = { kind: "place" as const, placeId: place.id };
   const waDigits = place.whatsapp?.replace(/[^0-9]/g, "");
   const telHref = place.phone ? `tel:${place.phone.replace(/[^0-9+]/g, "")}` : null;
+  const website = safeHttpUrl(place.website);
 
   const overview = (
     <div className="c-stack">
@@ -104,9 +106,9 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
         <Text variant="title-3" as="h2" id="contact-h">Contact</Text>
         <div className="c-mini-actions" style={{ marginTop: "0.5rem" }}>
           {telHref ? <ButtonLink href={telHref} variant="ghost" size="sm" icon="device-mobile">Call</ButtonLink> : null}
-          {place.website ? <ButtonLink href={place.website} variant="ghost" size="sm" icon="link" external>Website</ButtonLink> : null}
+          {website ? <ButtonLink href={website} variant="ghost" size="sm" icon="link" external>Website</ButtonLink> : null}
           {place.instagram ? <ButtonLink href={`https://www.instagram.com/${encodeURIComponent(place.instagram.replace(/^@/, ""))}/`} variant="ghost" size="sm" icon="link" external>Instagram</ButtonLink> : null}
-          {!telHref && !place.website && !place.instagram ? <Text variant="body" color="muted">No contact details yet.</Text> : null}
+          {!telHref && !website && !place.instagram ? <Text variant="body" color="muted">No contact details yet.</Text> : null}
         </div>
       </section>
     </div>
@@ -211,12 +213,12 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
               {place.status !== "closed_permanently" && (place.bookingMethod === "call" || (place.bookingMethod === "whatsapp" && !waDigits)) && telHref ? (
                 <ButtonLink href={telHref} variant="secondary" icon="device-mobile" full>Call to book</ButtonLink>
               ) : null}
-              {place.bookingMethod === "partner" && place.website ? (
-                <ButtonLink href={place.website} variant="secondary" icon="link" full external>Book on their site</ButtonLink>
+              {place.bookingMethod === "partner" && website ? (
+                <ButtonLink href={website} variant="secondary" icon="link" full external>Book on their site</ButtonLink>
               ) : null}
             </div>
             <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem", textAlign: "center" }}>
-              Tilly booking for you comes with the app. Nothing is ever booked or charged without your tap.
+              Your crew votes on the web, no app needed. Book with the venue directly; Tonightly never charges you.
             </Text>
           </div>
         </aside>

@@ -2,6 +2,7 @@
 // Only facts we hold; no ratings until we have our own (we never re-publish another site's).
 import type { ResponseOf } from "@tonightly/contracts";
 import { parseHours } from "./hours";
+import { safeHttpUrl } from "./safe-url";
 
 type Place = ResponseOf<"getPlace">["place"];
 type Event = ResponseOf<"getEvent">["event"];
@@ -37,7 +38,8 @@ export function placeJsonLd(p: Place, area: string | null, url: string): string 
   if (p.description) data.description = p.description;
   if (p.phone) data.telephone = p.phone;
   if (p.priceBand) data.priceRange = "$".repeat(p.priceBand);
-  if (p.website) data.sameAs = [p.website];
+  const site = safeHttpUrl(p.website);
+  if (site) data.sameAs = [site];
   if (week)
     data.openingHoursSpecification = week.flatMap((d) =>
       d.ranges.map(([a, b]) => ({ "@type": "OpeningHoursSpecification", dayOfWeek: DAY[d.day], opens: hhmm(a), closes: hhmm(b) })),
@@ -52,7 +54,8 @@ const EVENT_STATUS: Record<string, string> = {
   sold_out: "https://schema.org/EventScheduled",
   cancelled: "https://schema.org/EventCancelled",
   postponed: "https://schema.org/EventPostponed",
-  moved: "https://schema.org/EventRescheduled",
+  // Moved to another venue: still on, at the new place (EventRescheduled means a new date).
+  moved: "https://schema.org/EventScheduled",
 };
 
 export function eventJsonLd(e: Event, venue: { name: string; address: string | null } | null, url: string): string {
@@ -76,7 +79,7 @@ export function eventJsonLd(e: Event, venue: { name: string; address: string | n
       price: (e.priceFromMinor / 100).toFixed(0),
       priceCurrency: e.currency ?? "KES",
       availability: e.status === "sold_out" ? "https://schema.org/SoldOut" : "https://schema.org/InStock",
-      url: e.ticketUrl ?? url,
+      url: safeHttpUrl(e.ticketUrl) ?? url,
     };
   return safeJson(data);
 }

@@ -30,7 +30,7 @@ export function SaveButton({ target, name, size = "sm" }: { target: Target; name
   }, [api, member, targetId]);
 
   const toggle = async () => {
-    if (state.status !== "signed-in") return router.push(`/sign-in?next=${encodeURIComponent(location.pathname)}`);
+    if (state.status !== "signed-in") return router.push(`/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`);
     setBusy(true);
     setError(null);
     try {

@@ -27,7 +27,7 @@ export function Invite({ plan }: { plan: Plan }) {
   if (!plan.linkCode || !plan.settings.anyoneWithLink) {
     return (
       <Card id="invite" title="Invite your crew">
-        <Text variant="body" color="text-2" as="p">The share link is off for this plan.{plan.keycode ? <> Friends can join with the code <span className="c-keycode">{plan.keycode}</span>.</> : null}</Text>
+        <Text variant="body" color="text-2" as="p">The share link is off for this plan, so only people you invite from the app can join.</Text>
       </Card>
     );
   }
@@ -66,7 +66,7 @@ function minutesOf(iso: string, planDate: string): number {
   return Math.round((Date.parse(iso) - base) / 60000);
 }
 
-export function TimeAnswer({ plan, meId, onChange }: { plan: Plan; meId: string; onChange: () => void }) {
+export function TimeAnswer({ plan, meId, tick, onChange }: { plan: Plan; meId: string; tick: number; onChange: () => void }) {
   const { api } = useSession();
   const [list, setList] = useState<AvailabilityList | null>(null);
   const [answer, setAnswer] = useState<"works" | "other_time" | "cant" | null>(null);
@@ -85,7 +85,7 @@ export function TimeAnswer({ plan, meId, onChange }: { plan: Plan; meId: string;
         if (mine.answer === "other_time" && mine.ranges[0] && date) setRange([minutesOf(mine.ranges[0].start, date), minutesOf(mine.ranges[0].end, date)]);
       }
     }, () => undefined);
-  useEffect(() => { void load(); }, [plan.id, plan.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void load(); }, [plan.id, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async (a: "works" | "other_time" | "cant") => {
     setBusy(a);
@@ -128,7 +128,7 @@ export function TimeAnswer({ plan, meId, onChange }: { plan: Plan; meId: string;
       <ChipRow label="Your answer">
         <Chip selected={answer === "works"} onClick={() => save("works")} icon="check-circle" disabled={!!busy}>Works for me</Chip>
         <Chip selected={answer === "other_time"} onClick={() => setAnswer("other_time")} icon="clock" disabled={!!busy}>Different time</Chip>
-        <Chip selected={answer === "cant"} onClick={() => save("cant")} icon="calendar-x" disabled={!!busy}>Can&apos;t that day</Chip>
+        <Chip selected={answer === "cant"} onClick={() => save("cant")} icon="calendar-x" disabled={!!busy}>Can&apos;t do that day</Chip>
       </ChipRow>
       {answer === "other_time" && date ? (
         <div className="c-soft" style={{ marginTop: "0.75rem" }}>
@@ -193,7 +193,8 @@ export function PrivateNeeds({ plan }: { plan: Plan }) {
   }, [api, plan.id]);
 
   const toggle = (t: string) => setTags((xs) => (xs.includes(t) ? xs.filter((x) => x !== t) : [...xs, t]));
-  const cap = budget.trim() ? Math.round(Number(budget.replace(/[, ]/g, ""))) : null;
+  const digits = budget.replace(/[^0-9]/g, "");
+  const cap = digits ? Math.round(Number(digits)) : null;
   const bad = cap !== null && (!Number.isFinite(cap) || cap < 0 || cap > 1_000_000);
 
   const save = async () => {
@@ -240,6 +241,45 @@ export function PrivateNeeds({ plan }: { plan: Plan }) {
         </div>
         {error ? <p className="c-error" role="alert">{error}</p> : null}
       </form>
+    </Card>
+  );
+}
+
+// ---------- people waiting to join (organiser, "Ask me before someone joins") ----------
+
+export function PendingJoins({ plan, onChange }: { plan: Plan; onChange: () => void }) {
+  const { api } = useSession();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const waiting = plan.members.filter((m) => !m.joinApproved);
+  if (plan.myRole !== "organiser" || !waiting.length) return null;
+  const act = async (userId: string, approve: boolean) => {
+    setBusy(userId);
+    setError(null);
+    try {
+      if (approve) await api.call("approveMember", { params: { planId: plan.id, userId } });
+      else await api.call("removeMember", { params: { planId: plan.id, userId } });
+      onChange();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <Card id="waiting" title="Waiting to join" note="You asked to approve each person who joins by the link.">
+      <ul className="c-stack" style={{ listStyle: "none", padding: 0, margin: 0, gap: "0.5rem" }}>
+        {waiting.map((m) => (
+          <li key={m.userId} className="c-row-between c-soft" style={{ padding: "0.625rem 0.875rem" }}>
+            <Text variant="label" as="span">{m.firstName ?? "Guest"}</Text>
+            <span className="c-wrap-row">
+              <Button size="xs" onClick={() => act(m.userId, true)} loading={busy === m.userId}>Let them in</Button>
+              <Button size="xs" variant="ghost" onClick={() => act(m.userId, false)} disabled={!!busy}>Not this time</Button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {error ? <p className="c-error" role="alert">{error}</p> : null}
     </Card>
   );
 }

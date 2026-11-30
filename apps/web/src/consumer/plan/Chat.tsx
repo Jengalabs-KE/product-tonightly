@@ -10,7 +10,7 @@ import type { Plan } from "./words";
 
 type Message = ResponseOf<"listMessages">["messages"][number];
 
-export function Chat({ plan, meId, version }: { plan: Plan; meId: string; version: number }) {
+export function Chat({ plan, meId, tick }: { plan: Plan; meId: string; tick: number }) {
   const { api } = useSession();
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState("");
@@ -23,7 +23,7 @@ export function Chat({ plan, meId, version }: { plan: Plan; meId: string; versio
     let gone = false;
     api.call("listMessages", { params: { planId: plan.id }, query: { limit: 50 } }).then((r) => !gone && setMessages([...r.messages].reverse()), () => undefined);
     return () => { gone = true; };
-  }, [api, plan.id, version]);
+  }, [api, plan.id, tick]);
   useEffect(() => {
     box.current?.scrollTo({ top: box.current.scrollHeight });
   }, [messages.length]);

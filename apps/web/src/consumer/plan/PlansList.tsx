@@ -17,6 +17,7 @@ export function PlansList() {
   const [keycode, setKeycode] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
+  const [asked, setAsked] = useState(false);
 
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -31,7 +32,8 @@ export function PlansList() {
     setJoinError(null);
     try {
       const r = await api.call("joinPlan", { body: { keycode: keycode.trim().toUpperCase() } });
-      router.push(`/plans/${r.planId}`);
+      if (r.joinApproved) router.push(`/plans/${r.planId}`);
+      else setAsked(true);
     } catch (e) {
       setJoinError(errorText(e));
     } finally {
@@ -87,6 +89,7 @@ export function PlansList() {
           <TextField label="Plan code" hideLabel placeholder="ABCDEF" value={keycode} onChange={(e) => setKeycode(e.target.value.replace(/[^a-zA-Z]/g, "").toUpperCase())} maxLength={6} autoCapitalize="characters" error={joinError ?? undefined} />
           <Button type="submit" size="sm" style={{ minHeight: 52 }} loading={joining} disabled={keycode.length !== 6}>Join</Button>
         </form>
+        <div role="status">{asked ? <Text variant="body" color="success" as="p" style={{ marginTop: "0.5rem" }}>Asked to join. The organiser lets people in one by one; the plan shows up here once they do.</Text> : null}</div>
       </section>
     </div>
   );

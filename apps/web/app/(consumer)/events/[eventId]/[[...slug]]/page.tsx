@@ -10,6 +10,7 @@ import { areaNameAt } from "@/src/consumer/lib/areas";
 import { SITE_URL } from "@/src/consumer/lib/config";
 import { artFor, artVariant, categoryName, clock, dayLabel, eventHref, joinMeta, money, placeHref, slugify, whenLabel } from "@/src/consumer/lib/format";
 import { orNotFound, serverApi } from "@/src/consumer/lib/server-api";
+import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { eventJsonLd } from "@/src/consumer/lib/structured";
 
 export const revalidate = 300;
@@ -61,14 +62,17 @@ export default async function EventPage({ params }: { params: Promise<Params> })
   const area = venue ? areaNameAt(venue.location) : null;
   const price = e.priceFromMinor === 0 ? "Free entry" : money(e.priceFromMinor, e.currency) ? `From ${money(e.priceFromMinor, e.currency)}` : "Price not listed";
   const status = STATUS[e.status];
-  const past = Date.parse(e.endsAt ?? e.startsAt) < now.getTime();
+  // With no end time, an event counts as on for 4 hours after it starts.
+  const past = (e.endsAt ? Date.parse(e.endsAt) : Date.parse(e.startsAt) + 4 * 3600_000) < now.getTime();
   const target = { kind: "event" as const, eventId: e.id };
+  const tickets = safeHttpUrl(e.ticketUrl);
 
   return (
     <div className="c-wrap">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: eventJsonLd(e, venue ? { name: venue.name, address: venue.address } : null, SITE_URL + canonical) }} />
       <nav className="c-crumbs" aria-label="Breadcrumb">
-        <Link href="/events">Events</Link><span aria-hidden>›</span><Link href={`/events?category=${e.category}`}>{categoryName(e.category)}</Link>
+        <Link href="/events">Events</Link>
+        {e.category !== "events" ? <><span aria-hidden>›</span><Link href={`/events?when=week&category=${e.category}`}>{categoryName(e.category)}</Link></> : null}
       </nav>
       <div className="c-row-between" style={{ alignItems: "flex-end" }}>
         <div>
@@ -115,7 +119,7 @@ export default async function EventPage({ params }: { params: Promise<Params> })
             <Text variant="caption" color="muted" as="p" style={{ marginTop: 2 }}>{price}</Text>
             <div className="c-stack" style={{ marginTop: "1rem", gap: "0.5rem" }}>
               {!past && e.status !== "cancelled" ? <ButtonLink href={`/plans/new?eventId=${e.id}`} variant="glow" icon="users-three" full>Plan this with friends</ButtonLink> : null}
-              {!past && e.ticketUrl && e.status !== "cancelled" ? <ButtonLink href={e.ticketUrl} variant="secondary" icon="ticket" full external>Get tickets</ButtonLink> : null}
+              {!past && tickets && e.status !== "cancelled" ? <ButtonLink href={tickets} variant="secondary" icon="ticket" full external>Get tickets</ButtonLink> : null}
             </div>
             <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem", textAlign: "center" }}>Tickets are sold by the organiser, not Tonightly.</Text>
           </div>

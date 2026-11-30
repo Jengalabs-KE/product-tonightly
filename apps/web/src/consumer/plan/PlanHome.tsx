@@ -11,7 +11,7 @@ import { Chat } from "./Chat";
 import { Decided, LockPanel } from "./Decided";
 import { Pitches } from "./Pitches";
 import { PlanHeader } from "./PlanHeader";
-import { Invite, PrivateNeeds, TimeAnswer } from "./PlanSections";
+import { Invite, PendingJoins, PrivateNeeds, TimeAnswer } from "./PlanSections";
 import { usePlan } from "./usePlan";
 import { isOpen } from "./words";
 
@@ -73,12 +73,13 @@ export function PlanHome({ planId }: { planId: string }) {
 
       {decided ? <Decided data={data} onChange={() => void reload()} /> : null}
       {open && (organiser || justMade) ? <Invite plan={plan} /> : null}
-      {open ? <TimeAnswer plan={plan} meId={meId} onChange={() => void reload()} /> : null}
+      <PendingJoins plan={plan} onChange={() => void reload()} />
+      {open ? <TimeAnswer plan={plan} meId={meId} tick={data.tick} onChange={() => void reload()} /> : null}
       {open && plan.myState !== "out" ? <PrivateNeeds plan={plan} /> : null}
       {plan.status !== "cancelled" ? <Pitches data={data} onChange={() => void reload()} patch={patch} /> : null}
       <LockPanel data={data} onChange={() => void reload()} />
       {open && !organiser ? <Invite plan={plan} /> : null}
-      <Chat plan={plan} meId={meId} version={plan.version} />
+      <Chat plan={plan} meId={meId} tick={data.tick} />
 
       {open || plan.status === "locked" ? (
         <div className="c-wrap-row" style={{ justifyContent: "center" }}>

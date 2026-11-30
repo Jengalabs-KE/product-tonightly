@@ -19,6 +19,7 @@ function prefersDark(): boolean {
 export function ExploreMap({ pins, centre }: { pins: Pin[]; centre: { lat: number; lng: number } }) {
   const el = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
+  // (the map's own error events are tile-level and not shown)
 
   useEffect(() => {
     let map: import("maplibre-gl").Map | null = null;
@@ -46,7 +47,9 @@ export function ExploreMap({ pins, centre }: { pins: Pin[]; centre: { lat: numbe
           bounds.extend([p.lng, p.lat]);
         }
         if (pins.length > 1) map.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 0 });
-        map.on("error", () => setFailed(true));
+        // Only a style that never loads counts as failed; a single missing tile is normal.
+        const t = setTimeout(() => map && !map.isStyleLoaded() && setFailed(true), 15_000);
+        map.once("load", () => clearTimeout(t));
       })
       .catch(() => setFailed(true));
     return () => {

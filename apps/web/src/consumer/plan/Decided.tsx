@@ -105,7 +105,7 @@ export function Decided({ data, onChange }: { data: PlanData; onChange: () => vo
 
   const name = winner.target?.name ?? "The winner";
   const href = winner.placeId ? placeHref({ id: winner.placeId, name }) : winner.eventId ? eventHref({ id: winner.eventId, title: name }) : null;
-  const coming = plan.members.filter((m) => m.state === "in" || m.state === "maybe");
+  const coming = plan.members.filter((m) => m.joinApproved && (m.state === "in" || m.state === "maybe"));
   const runnersUp = result.runnerUpIds.map((id) => pitches.find((p) => p.id === id)).filter((p): p is NonNullable<typeof p> => !!p);
   const wa = place?.whatsapp?.replace(/[^0-9]/g, "");
   const tel = place?.phone ? `tel:${place.phone.replace(/[^0-9+]/g, "")}` : null;
@@ -124,7 +124,7 @@ export function Decided({ data, onChange }: { data: PlanData; onChange: () => vo
           {result.summary ? <TillyBubble>{result.summary}</TillyBubble> : null}
           {result.reasons.length ? (
             <ul className="tn-reasons" style={{ listStyle: "none", padding: 0, margin: 0 }} aria-label="Why it won">
-              {result.reasons.map((r) => <li key={r} className="tn-reason"><span className="tn-c-success" aria-hidden>✓</span> {r}</li>)}
+              {result.reasons.map((r) => <li key={r} className="tn-reason"><span className="tn-c-success" aria-hidden>✓</span> {r.charAt(0).toUpperCase() + r.slice(1)}</li>)}
             </ul>
           ) : null}
           {result.tieMessage ? (
@@ -160,7 +160,7 @@ export function Decided({ data, onChange }: { data: PlanData; onChange: () => vo
         {organiser && place && place.status !== "closed_permanently" ? (
           <div className="c-stack" style={{ marginTop: "1rem", gap: "0.5rem" }}>
             <Text variant="label" as="p">Book the table</Text>
-            <Text variant="caption" color="muted" as="p">Tilly will book for you from the app. For now, message or call the venue yourself: a table for {coming.length}, {when}.</Text>
+            <Text variant="caption" color="muted" as="p">Message or call the venue yourself: a table for {coming.length}, {when}.</Text>
             <div className="c-mini-actions">
               {wa ? <ButtonLink href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi ${place.name}, could we book a table for ${coming.length}, ${when}? Thank you.`)}`} variant="whatsapp" size="sm" icon="whatsapp-logo" external>Message on WhatsApp</ButtonLink> : null}
               {tel ? <ButtonLink href={tel} variant="ghost" size="sm" icon="device-mobile">Call them</ButtonLink> : null}

@@ -19,6 +19,8 @@ export type PlanData = {
   votes: Map<string, MyVote["value"]>;
   totals: Totals | null;
   result: Result | null;
+  /** Goes up on every load, so parts that load their own data (time answers, chat) refresh too. */
+  tick: number;
 };
 
 export function usePlan(planId: string) {
@@ -26,10 +28,19 @@ export function usePlan(planId: string) {
   const [data, setData] = useState<PlanData | null>(null);
   const [error, setError] = useState<ApiCallError | Error | null>(null);
   const loading = useRef(false);
+  const again = useRef(false);
+  const ticks = useRef(0);
 
-  const reload = useCallback(async () => {
-    if (loading.current) return;
+  const self = useRef<() => Promise<void>>(async () => undefined);
+  const reload = useCallback(async (): Promise<void> => {
+    // One load at a time; a reload asked for meanwhile (after a vote or a lock) runs straight after,
+    // so an older answer never has the last word.
+    if (loading.current) {
+      again.current = true;
+      return;
+    }
     loading.current = true;
+    again.current = false;
     try {
       const { plan } = await api.call("getPlan", { params: { planId } });
       const [p, v, t, r] = await Promise.all([
@@ -44,6 +55,7 @@ export function usePlan(planId: string) {
         votes: new Map(v.votes.map((x) => [x.pitchId, x.value])),
         totals: t?.totals ?? null,
         result: r?.result ?? null,
+        tick: ++ticks.current,
       });
       setError(null);
     } catch (e) {
@@ -51,11 +63,14 @@ export function usePlan(planId: string) {
     } finally {
       loading.current = false;
     }
+    if (again.current) await self.current();
   }, [api, planId]);
+  useEffect(() => {
+    self.current = reload;
+  }, [reload]);
 
   useEffect(() => {
-    // reload sets state only after the network answers; the rule cannot see past the await.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    // reload sets state only after the network answers.
     void reload();
     const tick = () => document.visibilityState === "visible" && void reload();
     const t = setInterval(tick, 15_000);

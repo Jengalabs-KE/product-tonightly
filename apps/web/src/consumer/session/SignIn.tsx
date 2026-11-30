@@ -6,11 +6,25 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Button, CrewArt, Notice, Text, TextField } from "@tonightly/ui-web";
 import { deviceId, errorText, useSession } from "./SessionProvider";
 
-/** Only same-site paths: never send someone to another site after sign-in. */
+/**
+ * Only same-site paths: never send someone to another site after sign-in. Browsers drop tabs and
+ * new lines inside URLs ("/\t/evil.example" is "//evil.example"), so anything but plain printable
+ * text is refused, and the result is parsed and checked to stay on this origin.
+ */
 export function safeNext(raw: string | null): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) return "/";
-  if (raw.startsWith("/sign-in")) return "/";
-  return raw;
+  if (!raw || raw.length > 500 || !raw.startsWith("/") || raw.includes("\\")) return "/";
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw.charCodeAt(i);
+    if (c < 0x20 || c === 0x7f) return "/";
+  }
+  let u: URL;
+  try {
+    u = new URL(raw, "https://tonightly.invalid");
+  } catch {
+    return "/";
+  }
+  if (u.origin !== "https://tonightly.invalid" || u.pathname.startsWith("/sign-in") || u.pathname.startsWith("//")) return "/";
+  return u.pathname + u.search + u.hash;
 }
 
 type Step = "phone" | "code" | "name";
@@ -92,7 +106,7 @@ export function SignIn() {
           </div>
           <TextField label="Phone number" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="07XX XXX XXX or +254..." value={phone} onChange={(e) => setPhone(e.target.value)} required minLength={9} maxLength={20} icon="device-mobile" error={error ?? undefined} />
           <Button type="submit" full loading={busy} disabled={phone.trim().length < 9}>Send code</Button>
-          <Text variant="caption" color="muted" as="p">We use your number to sign you in and to let friends add you to plans. We never show it to anyone. Your rights are in our <a href="/me/privacy">privacy settings</a>.</Text>
+          <Text variant="caption" color="muted" as="p">We use your number to sign you in and to let friends add you to plans. We never show it to anyone. How we use it and your rights: <a href="/privacy">privacy at a glance</a>.</Text>
           <Button variant="ghost" type="button" onClick={() => router.push(next)}>Skip for now</Button>
         </form>
       ) : step === "code" ? (

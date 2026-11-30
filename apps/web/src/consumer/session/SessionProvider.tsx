@@ -39,11 +39,12 @@ function write(s: Stored | null) {
     if (s) localStorage.setItem(KEY, JSON.stringify(s));
     else localStorage.removeItem(KEY);
   } catch {
-    // Private mode or storage off: the session lasts this page only.
+    // Private mode or storage off: the session lasts until its access token expires.
   }
 }
 
-/** One id per browser, so the API can apply its per-device limits. Not tied to the person. */
+/** One id per browser, so the API can apply its per-device limits. A new one after each sign-out,
+ * so two people who share a computer are not linked by it. */
 export function deviceId(): string {
   try {
     let id = localStorage.getItem(DEVICE_KEY);
@@ -109,6 +110,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         // Offline or the API is down: keep the session and try again later.
         if (e instanceof ApiCallError && (e.code === "network" || e.status >= 500 || e.code === "rate_limited")) return latest;
+        // Another tab (or a lost answer) may have just rotated the token: the API answers "conflict"
+        // inside its grace window. Wait a beat and take whatever is stored now.
+        if (e instanceof ApiCallError && e.code === "conflict") {
+          await new Promise((r) => setTimeout(r, 1200));
+          const now = read();
+          if (now && now.refreshToken !== latest.refreshToken) return now;
+          return latest;
+        }
+        // Only sign out if nobody has stored a newer session meanwhile.
+        const now = read();
+        if (now && now.refreshToken !== latest.refreshToken) return now;
         write(null);
         return null;
       }
@@ -186,6 +198,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // Signed out here either way; the API ends the session when the token expires.
     }
     write(null);
+    try {
+      localStorage.removeItem(DEVICE_KEY);
+    } catch {
+      // storage off: nothing stored
+    }
     adopt(null);
   }, [adopt, api]);
 

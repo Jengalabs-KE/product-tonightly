@@ -21,8 +21,9 @@ export function PlanHeader({ plan, pitchCount, onChange }: { plan: Plan; pitchCo
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const organiser = plan.members.find((m) => m.role === "organiser");
-  const coming = plan.members.filter((m) => m.state !== "out");
-  const answered = plan.members.filter((m) => m.answered).length;
+  const members = plan.members.filter((m) => m.joinApproved);
+  const coming = members.filter((m) => m.state !== "out");
+  const answered = members.filter((m) => m.answered).length;
   const step = stepIndex(plan, pitchCount);
   const open = isOpen(plan.status);
 
@@ -54,9 +55,9 @@ export function PlanHeader({ plan, pitchCount, onChange }: { plan: Plan; pitchCo
       <div className="c-row-between" style={{ marginTop: "1rem" }}>
         <span className="c-wrap-row">
           <span style={{ ["--surface" as string]: "#2A2140" }}>
-            <AvatarStack people={plan.members.map((m) => ({ name: m.firstName ?? "Guest", away: m.state === "out" }))} size={30} label={`${coming.length} coming: ${coming.map((m) => m.firstName ?? "Guest").join(", ")}`} />
+            <AvatarStack people={members.map((m) => ({ name: m.firstName ?? "Guest", away: m.state === "out" }))} size={30} label={`${coming.length} coming: ${coming.map((m) => m.firstName ?? "Guest").join(", ")}`} />
           </span>
-          <Text variant="caption" color="inherit">{coming.length} coming · {answered} of {plan.members.length} answered</Text>
+          <Text variant="caption" color="inherit">{coming.length} coming · {answered} of {members.length} answered the time</Text>
         </span>
       </div>
       <ol className="c-steps" aria-label="Plan progress">
@@ -73,7 +74,7 @@ export function PlanHeader({ plan, pitchCount, onChange }: { plan: Plan; pitchCo
           <Button size="sm" variant={plan.myState === "out" ? "white" : "dark"} icon="calendar-x" iconWeight="regular" onClick={() => setState("out")} loading={busy === "out"} aria-pressed={plan.myState === "out"}>Can&apos;t make it</Button>
         </div>
       ) : null}
-      {plan.myState === "out" ? <Text variant="caption" color="inherit" as="p" style={{ marginTop: 8 }}>You said you can&apos;t make it. Your pitches and votes don&apos;t count. Change your mind any time before it locks.</Text> : null}
+      {plan.myState === "out" ? <Text variant="caption" color="inherit" as="p" style={{ marginTop: 8 }}>You said you can&apos;t make it. Your pitches and votes don&apos;t count. You can change your mind here.</Text> : null}
       {error ? <p className="c-error" role="alert" style={{ color: "#FFB3BA", marginTop: 8 }}>{error}</p> : null}
     </header>
   );

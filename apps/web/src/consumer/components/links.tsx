@@ -19,11 +19,11 @@ export function ButtonLink({ href, children, icon, variant = "primary", size = "
   return <Link className={cls} href={href} prefetch={prefetch} {...rest}>{inner}</Link>;
 }
 
-export function ChipLink({ href, children, icon, selected, variant = "default", size = "md", className }: Common & { selected?: boolean; variant?: "default" | "soft" | "tilly"; size?: "md" | "sm" }) {
+export function ChipLink({ href, children, icon, selected, variant = "default", size = "md", className, prefetch }: Common & { selected?: boolean; variant?: "default" | "soft" | "tilly"; size?: "md" | "sm" }) {
   const ic = icon ?? (variant === "tilly" ? "sparkle" : undefined);
   const cls = ["tn-chip", variant !== "default" && `tn-chip-${variant}`, size === "sm" && "tn-chip-sm", className].filter(Boolean).join(" ");
   return (
-    <Link className={cls} href={href} aria-current={selected ? "page" : undefined} data-selected={selected || undefined}>
+    <Link className={cls} href={href} prefetch={prefetch} aria-current={selected ? "page" : undefined} data-selected={selected || undefined}>
       {ic ? <Icon name={ic} size={size === "sm" ? 15 : 17} weight={variant === "tilly" ? "fill" : "regular"} /> : null}
       {children}
     </Link>

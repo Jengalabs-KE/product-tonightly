@@ -54,6 +54,8 @@ export interface TakeDraft {
   checks: string[];
   voiceNoteDeleteBy: string;
   createdAt: string;
+  /** What the draft call cost (tier S); 0 when the model was not used. */
+  costUsd: number;
 }
 
 export interface PostedTake {
@@ -82,7 +84,7 @@ export interface ReviewDeps {
 }
 
 export const REVIEW_SYSTEM = [
-  'You help someone turn their voice note about a venue into a short written Take for Tonightly.',
+  'You help someone turn their voice note about a venue into a short written Take for Plansy.',
   'Keep their words, opinion and language mix (English, Swahili, Sheng). Remove filler words and repeats only.',
   'Do not make it more positive or more negative. Do not add any fact they did not say.',
   'Suggest scores (1-5) only for things they talked about, each with an exact short quote.',
@@ -124,6 +126,7 @@ export class ReviewHelper {
     let text = lightClean(transcript);
     let scores: ScoreSuggestion[] = [];
     let tags: string[] = [];
+    let costUsd = 0;
 
     try {
       const res = await this.d.model.complete({
@@ -136,6 +139,7 @@ export class ReviewHelper {
         maxOutputTokens: 700,
         recordKey: `review.draft:${normalise(transcript)}`,
       });
+      costUsd = res.costUsd;
       const parsed = DraftReplySchema.parse(parseJsonReply(res.text));
       const issues = meaningIssues(transcript, parsed.text);
       if (issues.length) checks.push(`Kept closer to your words: ${issues.join('; ')}.`);
@@ -176,6 +180,7 @@ export class ReviewHelper {
       checks,
       voiceNoteDeleteBy: new Date(now.getTime() + 7 * DAY).toISOString(),
       createdAt: now.toISOString(),
+      costUsd,
     };
     this.drafts.set(draft.id, draft);
     this.d.audit.write({ subjectId: draft.id, userId: q.authorId, actor: 'agent', action: 'review.drafted', detail: { scores: scores.length, warnings: privacyWarnings.length } });

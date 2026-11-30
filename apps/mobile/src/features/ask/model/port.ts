@@ -30,4 +30,6 @@ export const COPY = {
   sourcesSlow: "Some sources were slow; showing what we have.",
   feedback: "Wrong or missing? Tell us",
   vague: "What are you in the mood for?",
+  down: "I can't answer right now. You can still search our places and events.",
+  bookingNeedsTap: "To book, tap Plan this or open the place. You'll see the exact details before anything is sent.",
 } as const;

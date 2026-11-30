@@ -9,7 +9,7 @@ import world from "./fixture/world.json";
 import { openLink, openOption, planHref, saveOption } from "./components/actions";
 import { Composer, type ComposerHandle } from "./components/Composer";
 import { FeedbackSheet } from "./components/FeedbackSheet";
-import { EXAMPLES, QuotaLine, TurnView } from "./components/TurnView";
+import { CHAT_STARTERS, EXAMPLES, QuotaLine, TurnView } from "./components/TurnView";
 import type { AskOption, AskStreamEvent, VoiceNote } from "./model/contract";
 import type { World } from "./model/fixtureTilly";
 import { uuid } from "./model/ids";
@@ -191,7 +191,7 @@ export function AskScreen() {
           <View style={{ gap: 16 }} testID="ask-empty">
             <TillyBubble>Ask me for anything: food, drinks, events, nights out or getaways. I look in our places first, then the web, and tell you how sure I am.</TillyBubble>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginLeft: 42 }} role="group" aria-label="Try one">
-              {EXAMPLES.map((t) => <Chip key={t} size="sm" variant="tilly" onPress={() => void ask({ text: t })}>{t}</Chip>)}
+              {(params.chat === "1" ? CHAT_STARTERS : EXAMPLES).map((t) => <Chip key={t} size="sm" variant="tilly" onPress={() => void ask({ text: t })}>{t}</Chip>)}
             </View>
             <Pressable role="button" onPress={() => setPosterOpen(true)} style={{ marginLeft: 42, flexDirection: "row", gap: 8, alignItems: "center", minHeight: 44 }} testID="poster-open">
               <Icon name="cards" size={18} color={c["primary-text"]} />

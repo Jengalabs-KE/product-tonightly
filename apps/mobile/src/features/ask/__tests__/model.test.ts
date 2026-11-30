@@ -220,3 +220,27 @@ describe("caps store", () => {
     expect((await caps.quota("a")).liveLeft).toBe(1);
   });
 });
+
+describe("flow F-6 extras", () => {
+  it("chat starters get cards with buttons", async () => {
+    const { t } = tilly();
+    for (const text of ["Plan Friday with my crew", "Something new this weekend"]) {
+      const { answer } = await run(t, text, undefined, text);
+      expect(answer.kind).toBe("options");
+      expect(opts(answer).some((o) => o.actions.some((a) => a.kind === "plan_this"))).toBe(true);
+    }
+  });
+
+  it("a booking request never books: it points at the tap (G2)", async () => {
+    const { t } = tilly();
+    const { answer } = await run(t, "book us a table for 4 at a rooftop tonight");
+    expect(answer.kind === "options" && answer.notes).toContain("To book, tap Plan this or open the place. You'll see the exact details before anything is sent.");
+  });
+
+  it("with the model provider down, Tilly says so", async () => {
+    const t = fixtureTilly({ world: W, kv: memoryKv(), who: () => "u", delays: { ours: 0, web: 0 }, now: () => NOW, down: true });
+    const events: AskStreamEvent[] = [];
+    await t.ask({ text: "jazz tonight", mode: "text", conversationId: "c", channel: "app" }, (e) => events.push(e));
+    expect(events.at(-1)).toEqual({ type: "error", message: "I can't answer right now. You can still search our places and events." });
+  });
+});

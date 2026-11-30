@@ -47,12 +47,15 @@ export interface FixtureOptions {
   delays?: { ours: number; web: number };
   /** The company budget breaker is tripped (plan/03 section 7). */
   breaker?: boolean;
+  /** The model provider is down: Tilly says so (flow F-6). */
+  down?: boolean;
   /** What speech-to-text "hears" (the fixture cannot listen). */
   heard?: (n: number) => string;
   newId?: () => string;
 }
 
 const GOOD = 0.8;
+const BOOKING_WORDS = /\b(book|booking|reserve|reservation|hold (a|us a) table|save us (seats|a table)|get us a table)\b/i;
 const DAY = 86_400_000;
 const HEARD = ["Live music tonight under 1,500", "Rooftop for 6 on Friday, halal, under 2k", "Brunch this Sunday with kids in Karen"];
 
@@ -379,6 +382,11 @@ export function fixtureTilly(o: FixtureOptions): TillyPort {
       }
       emit({ type: "run", runId, quota: await quotaNow() });
 
+      if (o.down) {
+        emit({ type: "error", message: COPY.down });
+        return;
+      }
+
       if (req.voice && !text) {
         text = (await transcribe(req.voice, signal)).text;
         emit({ type: "heard", text });
@@ -423,6 +431,8 @@ export function fixtureTilly(o: FixtureOptions): TillyPort {
       }
       aborted(signal);
 
+      // Tilly never books on its own (G2): a booking goes through the Plan's booking sheet and a tap.
+      if (BOOKING_WORDS.test(text)) notes.push(COPY.bookingNeedsTap);
       const options = [...l1.options, ...l2.options].slice(0, 8);
       convo.set(req.conversationId, { q, shown: [...(prev?.shown ?? []), ...options.map((x) => x.refId)] });
       const secs = Math.max(1, Math.round((now() - started) / 1000));

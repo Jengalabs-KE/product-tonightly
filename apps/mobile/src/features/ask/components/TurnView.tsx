@@ -6,6 +6,8 @@ import { plannable, type Turn } from "../model/thread";
 import { OptionRow, PickCard, type CardHandlers } from "./OptionCard";
 
 export const EXAMPLES = ["Rooftop for 6 on Friday, halal, under 2k", "Live music tonight under 1,500", "Sunday brunch with kids in Karen", "Comedy tomorrow"];
+/** Tilly chat opens with these (docs/product/11, F-6). */
+export const CHAT_STARTERS = ["Plan Friday with my crew", "Something new this weekend", "Live music tonight under 1,500"];
 
 export interface TurnHandlers extends Omit<CardHandlers, "saved"> {
   saved: Set<string>;
@@ -128,7 +130,10 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
       {turn.status === "failed" ? (
         <View style={{ gap: 10 }}>
           <Notice tone="warning" icon="wifi-slash">{turn.error ?? "That didn't work on our side. Try again in a moment."}</Notice>
-          <Button variant="secondary" size="sm" icon="arrow-clockwise" onPress={() => h.onRetry(turn)}>Try again</Button>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Button variant="secondary" size="sm" icon="arrow-clockwise" onPress={() => h.onRetry(turn)}>Try again</Button>
+            <Button variant="secondary" size="sm" icon="magnifying-glass" onPress={() => h.onNav("/explore")} testID="search-instead">Search instead</Button>
+          </View>
         </View>
       ) : null}
 

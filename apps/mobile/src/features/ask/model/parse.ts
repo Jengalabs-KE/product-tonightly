@@ -57,6 +57,7 @@ const VIBE_WORDS: Array<{ re: RegExp; tag: string }> = [
   { re: /\b(late|after midnight|all night)\b/, tag: "late-night" },
   { re: /\b(group|crew|squad|birthday|30th|21st)\b/, tag: "good-for-groups" },
   { re: /\b(parking)\b/, tag: "parking" },
+  { re: /\b(new|just opened|newest)\b/, tag: "new" },
   { re: /\b(wheelchair|step[- ]free|accessible)\b/, tag: "step-free" },
 ];
 

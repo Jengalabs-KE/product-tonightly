@@ -24,12 +24,14 @@ export function tillyMode(env: string | undefined = process.env.EXPO_PUBLIC_TILL
 
 /** The company budget breaker, for checking its message in the fixture (EXPO_PUBLIC_TILLY_BREAKER=1). */
 const FIXTURE_BREAKER = process.env.EXPO_PUBLIC_TILLY_BREAKER === "1";
+/** The model provider down, for flow F-6 (EXPO_PUBLIC_TILLY_DOWN=1). */
+const FIXTURE_DOWN = process.env.EXPO_PUBLIC_TILLY_DOWN === "1";
 
 export function makeTilly(o: { mode: TillyMode; kv: Kv; who: () => string; getToken: () => Promise<string | null>; deviceId: string }): TillyPort {
   if (o.mode === "live") return liveTilly({ baseUrl: API_URL, getToken: o.getToken, deviceId: o.deviceId, fetch: streamingFetch as unknown as typeof fetch });
   // EXPO_PUBLIC_TILLY_FAST=1 drops the pauses that make the stream visible (unit tests).
   const fast = process.env.EXPO_PUBLIC_TILLY_FAST === "1";
-  return fixtureTilly({ world: world as unknown as World, kv: o.kv, who: o.who, breaker: FIXTURE_BREAKER, delays: fast ? { ours: 0, web: 0 } : undefined });
+  return fixtureTilly({ world: world as unknown as World, kv: o.kv, who: o.who, breaker: FIXTURE_BREAKER, down: FIXTURE_DOWN, delays: fast ? { ours: 0, web: 0 } : undefined });
 }
 
 /** The account the caps count for; "device" when signed out. */

@@ -20,7 +20,8 @@ test.describe("F-3 Place page", () => {
     // Suggest to plan only shows with an open plan: a visitor has none.
     await expect(page.getByRole("button", { name: "Suggest to plan" })).toHaveCount(0);
 
-    // Tabs.
+    // Tabs (wait until the page's scripts have loaded: a slow phone takes a while).
+    await page.waitForLoadState("networkidle");
     await page.getByRole("tab", { name: "Menu" }).click();
     await expect(page.getByText(/We never guess allergens/)).toBeVisible();
     await page.getByRole("tab", { name: "Takes" }).click();

@@ -39,10 +39,10 @@ export function Me() {
   const [handle, setHandle] = useState(me?.handle ?? "");
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
-  const [theme, setTheme] = useState<Theme>("system");
+  // Me renders only in the browser (after the session loads), so reading storage here is safe.
+  const [theme, setTheme] = useState<Theme>(() => (typeof window === "undefined" ? "system" : readTheme()));
   const [sessions, setSessions] = useState<Sess[]>([]);
 
-  useEffect(() => setTheme(readTheme()), []);
   useEffect(() => {
     let gone = false;
     api.call("listSessions").then((r) => !gone && setSessions(r.sessions), () => undefined);

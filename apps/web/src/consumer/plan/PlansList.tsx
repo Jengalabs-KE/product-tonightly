@@ -18,11 +18,13 @@ export function PlansList() {
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
 
-  const load = () => {
-    setFailed(false);
-    api.call("listPlans").then((r) => setPlans(r.plans), () => setFailed(true));
-  };
-  useEffect(load, [api]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let gone = false;
+    api.call("listPlans").then((r) => { if (!gone) { setPlans(r.plans); setFailed(false); } }, () => !gone && setFailed(true));
+    return () => { gone = true; };
+  }, [api, attempt]);
+  const load = () => setAttempt((n) => n + 1);
 
   const join = async () => {
     setJoining(true);

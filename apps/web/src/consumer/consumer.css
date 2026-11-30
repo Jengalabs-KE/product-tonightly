@@ -8,6 +8,7 @@
 @media (min-width: 900px) { .c-wrap { padding-inline: 2rem; } }
 .c-narrow { max-width: 720px; }
 .c-stack { display: flex; flex-direction: column; gap: var(--space-4); }
+.c-stack > *, .c-stack-lg > * { min-width: 0; }
 .c-stack-lg { display: flex; flex-direction: column; gap: var(--space-8); }
 .c-row-between { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 .c-wrap-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
@@ -112,8 +113,8 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
   .c-gallery { grid-template-columns: 2fr 1fr 1fr; grid-template-rows: 10.5rem 10.5rem; }
   .c-gallery > :first-child { grid-column: auto; grid-row: span 2; }
 }
-.c-two { display: grid; gap: var(--space-8); margin-top: var(--space-6); }
-@media (min-width: 900px) { .c-two { grid-template-columns: 1fr 380px; gap: 2.5rem; } .c-aside { position: sticky; top: 5.5rem; align-self: start; } }
+.c-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); margin-top: var(--space-6); }
+@media (min-width: 900px) { .c-two { grid-template-columns: minmax(0, 1fr) 380px; gap: 2.5rem; } .c-aside { position: sticky; top: 5.5rem; align-self: start; } }
 .c-ratings { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--space-3); }
 .c-rating { background: var(--surface-2); border-radius: var(--radius-md); padding: 0.875rem 1rem; }
 .c-rating b { font: 800 1.75rem/1 var(--font-display); }
@@ -188,7 +189,7 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-pin:hover, .c-pin:focus-visible { background: var(--accent); outline: 2.5px solid var(--primary); outline-offset: 2px; }
 .c-toolbar { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-6); }
 .c-searchrow { display: flex; gap: 0.5rem; align-items: flex-end; }
-.c-searchrow > :first-child { flex: 1; }
+.c-searchrow > :first-child { flex: 1; min-width: 0; }
 .c-view { display: inline-flex; gap: 0.25rem; padding: 0.25rem; border-radius: var(--radius-pill); background: var(--surface-2); }
 .c-view a { min-height: 2.5rem; padding: 0 1rem; display: inline-flex; align-items: center; border-radius: var(--radius-pill); color: var(--text-2); font: var(--type-label); text-decoration: none; }
 .c-view a[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }

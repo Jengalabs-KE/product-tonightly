@@ -54,6 +54,8 @@ export function usePlan(planId: string) {
   }, [api, planId]);
 
   useEffect(() => {
+    // reload sets state only after the network answers; the rule cannot see past the await.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void reload();
     const tick = () => document.visibilityState === "visible" && void reload();
     const t = setInterval(tick, 15_000);

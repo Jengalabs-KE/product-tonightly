@@ -128,8 +128,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return s?.accessToken ?? null;
   }, [refresh]);
 
+  // getToken reads refs when a call is made, never during render.
   const api = useMemo(
     () =>
+      // eslint-disable-next-line react-hooks/refs
       createClient({
         baseUrl: API_URL,
         getToken,
@@ -140,8 +142,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
+    // The session lives in localStorage, which only exists in the browser: read it after mount
+    // so the server and first client render agree ("loading").
     const s = read();
     if (!s) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       adopt(null);
       return;
     }

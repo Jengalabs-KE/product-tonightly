@@ -42,6 +42,7 @@ test.describe("F-2 Home and Ask", () => {
     await expect(pick.getByRole("button", { name: /^Save / })).toBeVisible();
     await expect(pick.getByRole("link", { name: /Directions to / })).toBeVisible();
     await expect(page.getByText("Wrong or missing?")).toBeVisible();
+    await page.waitForLoadState("networkidle");
     await page.getByRole("button", { name: "Report a problem" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
   });

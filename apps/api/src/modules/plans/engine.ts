@@ -48,6 +48,7 @@ export interface PlanRow {
   extended: boolean;
   settings: Record<string, unknown>;
   linkCode: string | null;
+  keycode: string | null;
   maxMembers: number;
   stateVersion: number;
   createdAt: Date;
@@ -61,7 +62,7 @@ export async function lockPlanRow(tx: Tx, planId: string, forUpdate: boolean): P
            to_char(p.plan_date, 'YYYY-MM-DD') as plan_date,
            lower(p.proposed_window) as w_start, upper(p.proposed_window) as w_end,
            lower(p.agreed_window) as a_start, upper(p.agreed_window) as a_end,
-           p.deadline, p.extended, p.settings, p.link_code, p.max_members, p.state_version, p.created_at,
+           p.deadline, p.extended, p.settings, p.link_code, p.keycode, p.max_members, p.state_version, p.created_at,
            c.time_zone, c.slug as city_slug
       from public.plans p left join public.cities c on c.id = p.city_id
      where p.id = ${planId} ${forUpdate ? tx`for update of p` : tx``}`;
@@ -241,7 +242,11 @@ async function loadProfiles(
                     extensions.st_x(extensions.st_pointonsurface(a.polygon::extensions.geometry))) as lng
       from public.plan_members m
       join public.users u on u.id = m.user_id
-      left join public.user_sensitive s on s.user_id = m.user_id
+      -- The sensitive profile counts only while its consent is a yes (it can be written straight
+      -- through PostgREST, which does not check the consent).
+      left join lateral (select c.granted from public.consents c where c.user_id = m.user_id and c.type = 'sensitive_profile'
+                          order by c.at desc, c.created_at desc limit 1) sc on true
+      left join public.user_sensitive s on s.user_id = m.user_id and sc.granted
       left join public.plan_private_needs n on n.plan_id = m.plan_id and n.user_id = m.user_id
       left join public.areas a on a.id = coalesce(n.start_area_id, s.usual_start_areas[1])
      where m.plan_id = ${planId} and m.join_approved`;
@@ -413,27 +418,38 @@ export function flagsOf(
   return [...new Set(out)];
 }
 
+/**
+ * "Kilimani Rooftop won. 3 of 4 said yes and nobody said no." The engine's own line adds the
+ * longest travel time, which in a small group tells everyone where someone starts, so it is said
+ * only for groups of 4 or more.
+ */
+export function groupSummary(winner: Result["ranking"][number], inCount: number): string {
+  const yes = winner.votes.love + winner.votes.yes;
+  const nos = winner.votes.no;
+  const travel = inCount >= 4 && Number.isFinite(winner.travel.longest)
+    ? `, and everyone can get there in under ${Math.max(5, Math.ceil(winner.travel.longest / 5) * 5)} minutes`
+    : "";
+  return `${winner.name} won. ${yes} of ${inCount} said yes${nos === 0 ? ", nobody said no" : `, ${nos} said no`}${travel}.`;
+}
+
 /** The group-level copy of the engine's result: no member IDs, no per-member scores. */
 export function publicResult(result: Result, targetToPitch: Map<string, string>) {
-  const scores = result.ranking.map((s) => ({
+  // Only what comes from the place and the vote counts. The engine's member-based numbers (mean and
+  // lowest member score, travel times, travel fairness, the total) are left out: in a small group
+  // they give away another member's start point or budget.
+  const scores = result.ranking.map((s, i) => ({
     pitchId: targetToPitch.get(s.placeId)!,
-    score: s.score,
+    rank: i + 1,
     eligible: s.eligible,
     vetoed: s.vetoed,
     canWin: s.canWin,
     parts: {
-      meanU: s.parts.meanU,
-      minU: s.parts.minU,
-      fairnessTravel: s.parts.fairnessTravel,
       quality: s.parts.quality,
       freshness: s.parts.freshness,
       bookability: s.parts.bookability,
-      penalties: { ...s.parts.penalties },
-      total: s.parts.total,
     },
     // The brand's words, the same as totals and votes: In = yes, Maybe = fine, Pass = no.
     votes: { love: s.votes.love, in: s.votes.yes, maybe: s.votes.fine, pass: s.votes.no, none: s.votes.none },
-    travel: { average: s.travel.average, longest: s.travel.longest },
     flags: flagsOf(s.failures, s.unknowns),
   })).filter((s) => s.pitchId);
   const winner = result.winner ? targetToPitch.get(result.winner.placeId) ?? null : null;
@@ -447,7 +463,7 @@ export function publicResult(result: Result, targetToPitch: Map<string, string>)
     winningPitchId: winner,
     runnerUpIds: runnerUps,
     reasons: result.reasons,
-    summary: result.summary ?? null,
+    summary: result.winner ? groupSummary(result.winner, result.inMemberIds.length) : null,
     help: result.help ?? null,
     tieBreak: result.tie?.decidedBy ?? null,
     tieMessage: result.tie?.message ?? null,

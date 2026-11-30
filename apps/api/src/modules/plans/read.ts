@@ -103,6 +103,7 @@ export async function readPlanView(deps: Deps, planId: string, userId: string): 
         extended: r.extended,
         settings: settingsOut(r.settings),
         linkCode: r.linkCode,
+        keycode: r.keycode,
         organiserId: r.organiserId,
         myRole: me.role,
         myState: me.state,

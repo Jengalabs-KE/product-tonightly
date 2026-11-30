@@ -28,17 +28,16 @@ async function readCrew(tx: Tx, crewId: string, me: string) {
 }
 
 /**
- * You may add someone who follows you, or who already shares an approved Plan or a Crew with you;
- * never across a block. Following someone yourself is not enough: that would let anyone pull a
- * person into a group (and its matching on their private limits) without their say.
+ * You may add someone who follows you, or who is in a Crew with you; never across a block.
+ * Following someone yourself is not enough, and neither is a shared Plan (an invitation nobody
+ * answered, or a stranger who joined by link, is not a person's say): either would let anyone pull a
+ * person into a group, and its matching on their private limits, without their say.
  */
 export async function canInvite(tx: Tx, inviter: string, invitee: string): Promise<boolean> {
   const [r] = await tx<{ ok: boolean }[]>`
     select exists (select 1 from public.users u where u.id = ${invitee} and u.status = 'active' and u.deleted_at is null)
        and not private.is_blocked_between(${inviter}::uuid, ${invitee}::uuid)
        and (exists (select 1 from public.follows f where f.follower_id = ${invitee} and f.followed_id = ${inviter})
-            or exists (select 1 from public.plan_members a join public.plan_members b on b.plan_id = a.plan_id
-                        where a.user_id = ${inviter} and b.user_id = ${invitee} and a.join_approved and b.join_approved)
             or exists (select 1 from public.crew_members a join public.crew_members b on b.crew_id = a.crew_id
                         join public.crews c on c.id = a.crew_id and c.deleted_at is null
                         where a.user_id = ${inviter} and b.user_id = ${invitee})) as ok`;

@@ -162,6 +162,23 @@ describe("phone sign-in", () => {
     await expectApiError(c.client.call("otpVerify", { body: { phone, code: env.sms.lastCode(phone)! } }), 429, "rate_limited");
   });
 
+  it("counts IPv6 callers per /64", async () => {
+    for (let i = 0; i < 30; i++) {
+      await caller(env, { ip: `2001:db8:77:1::${(i + 1).toString(16)}` }).client.call("otpStart", { body: { phone: fakePhone() } });
+    }
+    await expectApiError(caller(env, { ip: "2001:db8:77:1:ffff::9" }).client.call("otpStart", { body: { phone: fakePhone() } }), 429, "rate_limited");
+    await caller(env, { ip: "2001:db8:77:2::1" }).client.call("otpStart", { body: { phone: fakePhone() } });
+  });
+
+  it("company-wide caps stop phone sign-in when reached (fails closed)", async () => {
+    const capped = await testEnv({ sms: { ...env.config.sms, maxPerHour: 3, maxPerDay: 1000 } });
+    await capped.admin.sql`delete from public.rate_limits`;
+    for (let i = 0; i < 3; i++) await caller(capped).client.call("otpStart", { body: { phone: fakePhone() } });
+    await expectApiError(caller(capped).client.call("otpStart", { body: { phone: fakePhone() } }), 429, "rate_limited");
+    await capped.admin.sql`delete from public.rate_limits`;
+    await capped.close();
+  });
+
   it("says plainly when the code could not be sent", async () => {
     env.sms.failNext();
     await expectApiError(caller(env).client.call("otpStart", { body: { phone: fakePhone() } }), 503, "unavailable");
@@ -170,7 +187,9 @@ describe("phone sign-in", () => {
   it("the mock provider never sends to a real number", async () => {
     // +44 7700 900xxx is the UK's range kept for drama: it can never belong to anyone.
     await expect(new MockSmsProvider().send({ to: "+447700900123", body: "x" })).rejects.toThrow(/fake range/);
-    await expectApiError(caller(env).client.call("otpStart", { body: { phone: "+447700900123" } }), 503, "unavailable");
+    // The API refuses it before any provider: codes go only to the countries we serve.
+    await expectApiError(caller(env).client.call("otpStart", { body: { phone: "+447700900123" } }), 400);
+    await expectApiError(caller(env).client.call("otpStart", { body: { phone: "+88212345678" } }), 400);
   });
 });
 

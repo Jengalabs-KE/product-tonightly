@@ -17,7 +17,15 @@ export interface Config {
   guestSessionDays: number;
   /** Keys the API's own hashes: sign-in codes, device IDs, rate-limit buckets. */
   hashKey: string;
-  sms: { provider: "mock" | "none"; senderName: string };
+  sms: {
+    provider: "mock" | "none";
+    senderName: string;
+    /** Country calling codes we send codes to (SMS pumping guard). Kenya first. */
+    countries: string[];
+    /** Company-wide caps on codes sent; over them, sign-in by phone pauses (fails closed). */
+    maxPerHour: number;
+    maxPerDay: number;
+  };
   google: { clientIds: string[]; jwksUrl: string };
   apple: { clientIds: string[]; jwksUrl: string };
   /** If set, staff routes also need this value in x-staff-gateway (the access gateway adds it). */
@@ -60,7 +68,13 @@ export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
     memberSessionDays: int(e.MEMBER_SESSION_DAYS, 60),
     guestSessionDays: int(e.GUEST_SESSION_DAYS, 7),
     hashKey: e.API_HASH_KEY ?? LOCAL_HASH_KEY,
-    sms: { provider: (e.SMS_PROVIDER ?? "mock") as "mock" | "none", senderName: e.SMS_SENDER_NAME ?? "Tonightly" },
+    sms: {
+      provider: (e.SMS_PROVIDER ?? "mock") as "mock" | "none",
+      senderName: e.SMS_SENDER_NAME ?? "Tonightly",
+      countries: list(e.SMS_COUNTRIES ?? "254"),
+      maxPerHour: int(e.SMS_MAX_PER_HOUR, 300),
+      maxPerDay: int(e.SMS_MAX_PER_DAY, 2000),
+    },
     google: { clientIds: list(e.GOOGLE_CLIENT_IDS), jwksUrl: e.GOOGLE_JWKS_URL ?? "https://www.googleapis.com/oauth2/v3/certs" },
     apple: { clientIds: list(e.APPLE_CLIENT_IDS), jwksUrl: e.APPLE_JWKS_URL ?? "https://appleid.apple.com/auth/keys" },
     staffGatewaySecret: e.STAFF_GATEWAY_SECRET || null,

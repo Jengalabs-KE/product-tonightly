@@ -230,7 +230,8 @@ alter table public.plan_results
 -- 5. Live Plan totals on Realtime ----------------------------------------------------------------
 -- Topic "plan:<plan id>", private. Only approved members may listen (policy below); nobody may
 -- send on it from an app (no insert policy). The payload is the same shape as plan_vote_totals:
--- counts per active pitch, never who voted.
+-- counts per active pitch, never who voted. Like the engine, it leaves out people who said they
+-- can't make it (docs/product/04 step 3: "their picks and votes are not counted").
 
 create or replace function private.plan_totals_payload(p uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
@@ -241,17 +242,21 @@ language sql stable security definer set search_path = '' as $$
         'total', t.total) order by t.created_at, t.pitch_id), '[]'::jsonb),
     'voters', (select count(distinct v.user_id) from public.votes v
                  join public.pitches pp on pp.id = v.pitch_id
-                where v.plan_id = p and pp.status = 'active'))
+                 join public.plan_members m on m.plan_id = v.plan_id and m.user_id = v.user_id
+                where v.plan_id = p and pp.status = 'active' and m.state <> 'out'))
   from (
     select pi.id as pitch_id, pi.created_at,
-           count(v.*) filter (where v.value = 'love')  as love,
-           count(v.*) filter (where v.value = 'in')    as in_count,
-           count(v.*) filter (where v.value = 'maybe') as maybe,
-           count(v.*) filter (where v.value = 'pass')  as pass,
-           count(v.*)                                  as total
+           count(v.value) filter (where v.value = 'love')  as love,
+           count(v.value) filter (where v.value = 'in')    as in_count,
+           count(v.value) filter (where v.value = 'maybe') as maybe,
+           count(v.value) filter (where v.value = 'pass')  as pass,
+           count(v.value)                                  as total
     from public.pitches pi
-    left join public.votes v on v.pitch_id = pi.id
-    where pi.plan_id = p and pi.status = 'active'
+    left join public.plan_members pm on pm.plan_id = pi.plan_id and pm.user_id = pi.pitched_by
+    left join lateral (select vv.value from public.votes vv
+                         join public.plan_members vm on vm.plan_id = vv.plan_id and vm.user_id = vv.user_id
+                        where vv.pitch_id = pi.id and vm.state <> 'out') v on true
+    where pi.plan_id = p and pi.status = 'active' and (pi.pitched_by is null or coalesce(pm.state, 'out') <> 'out')
     group by pi.id, pi.created_at
   ) t
 $$;
@@ -304,6 +309,18 @@ end $$;
 create trigger plans_broadcast after update of status, state_version on public.plans
   for each row execute function private.plans_broadcast();
 
+-- Someone saying "can't make it" (or coming back) changes what counts.
+create or replace function private.members_broadcast() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.state is distinct from old.state and (new.state = 'out' or old.state = 'out') then
+    perform private.broadcast_plan(new.plan_id, 'totals');
+  end if;
+  return null;
+end $$;
+create trigger plan_members_broadcast after update of state on public.plan_members
+  for each row execute function private.members_broadcast();
+
 -- Who may listen. Answers yes or no about the caller only, and never errors on a bad topic.
 create or replace function private.plan_topic_member(p_topic text) returns boolean
 language plpgsql stable security definer set search_path = '' as $$
@@ -337,7 +354,7 @@ revoke execute on function private.phone_hash(text), private.user_by_phone(text)
   private.set_user_phone(uuid, text), private.create_auth_anchor(uuid),
   private.rate_limit_hit(text, integer, integer), private.next_daily(time, text, timestamptz),
   private.plan_totals_payload(uuid), private.broadcast_plan(uuid, text),
-  private.votes_broadcast(), private.pitches_broadcast(), private.plans_broadcast(),
+  private.votes_broadcast(), private.pitches_broadcast(), private.plans_broadcast(), private.members_broadcast(),
   private.plan_topic_member(text)
   from public, anon, authenticated, service_role;
 

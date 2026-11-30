@@ -10,7 +10,7 @@ through here (plan/01 section 1). Routes and shapes: `packages/contracts`.
 pnpm db:start                                   # the shared local Supabase stack (127.0.0.1:54421-54424)
 pnpm --filter @tonightly/api dev                # API on http://127.0.0.1:5185
 pnpm --filter @tonightly/api dev:worker         # the worker (jobs, timers, nightly sweep)
-pnpm --filter @tonightly/api test               # builds its own test database first (about 10 s), then 90 tests
+pnpm --filter @tonightly/api test               # builds its own test database first (about 10 s), then 98 tests
 bash apps/api/scripts/test-db.sh                # just rebuild the test database
 pnpm exec supabase test db --db-url postgresql://postgres:postgres@127.0.0.1:54422/tonightly_api_test   # pgTAP, incl. 015
 ```
@@ -41,7 +41,7 @@ the Supabase-managed schemas are copied from `postgres` and every migration is a
 | Worker | `src/worker` | Postgres job queue (`jobs`, claimed with `FOR UPDATE SKIP LOCKED`, retries with backoff, dead-worker release, dedupe), `job_timers` sweep (only kinds with a handler), schedules: retention sweep 03:00 Nairobi, overdue promises 07:00, file deletions every 15 min, sign-in clean-up hourly, queue clean-up daily. Heartbeats feed `/health`. |
 | Module folders for others | `src/modules/{whatsapp,ask,bookings,takes,parties,submissions,privacy}` | Empty, each with a README for B22, B28, B29, B30, B31 and B37. They add handlers in `src/app.ts` (the route table) through B09's owner. |
 
-## Tests (90, plus 35 pgTAP checks in `supabase/tests/015_b09_api_test.sql`)
+## Tests (98, plus 35 pgTAP checks in `supabase/tests/015_b09_api_test.sql`)
 
 | File | What it proves |
 | --- | --- |
@@ -49,7 +49,7 @@ the Supabase-managed schemas are copied from `postgres` and every migration is a
 | `test/auth/sign-in.test.ts` | Sign-in with the mock SMS provider and every limit in plan/01 6.1, encryption at rest, refresh rotation and reuse, sign-out, guests, Google and Apple, staff roles and the gateway. |
 | `test/privacy/no-leak.test.ts` | No endpoint returns another member's private needs or vote: every read, for a member and a guest, before and after the lock; Realtime and stored results too; responses carry only contract fields. |
 | `test/contract/*.test.ts` | Every endpoint called through the typed client, which checks each response against the contract; errors in the contract's shape. |
-| `test/contract/plan-rules.test.ts` | Rules from the first review: removed members stay out, hand-over, invites, re-opening a Plan nothing could win, confirming and picking the other after a coin flip, events, stale pitches, chat paging. |
+| `test/contract/plan-rules.test.ts` | Rules from the review rounds: removed members stay out, hand-over, invites, re-opening a Plan nothing could win, confirming and picking the other after a coin flip, events, stale pitches, chat paging. |
 | `test/worker/worker.test.ts` | Queue, two workers, retries, stale jobs, the dedupe key never jamming the worker, schedules, stale timers, nudges, cancelled Plans, the data jobs. |
 | `test/coverage.test.ts` | Every route has a handler and a test. |
 
@@ -64,6 +64,9 @@ the Supabase-managed schemas are copied from `postgres` and every migration is a
 3. **Suggestions are anonymous by default** (docs/product/04 D13): new Plans start with "show who
    pitched" off, although B08's column default is on.
 4. **Group-visible flags never name a personal need**, budgets included (see "The engine" above).
-6. **Invites need the person's link to you:** they follow you, or already share a Plan or Crew with you. Following someone yourself is not enough. People the organiser removed can't rejoin by the link.
+6. **Invites need the person's link to you:** they follow you, or are in a Crew with you. Following someone yourself, or sharing a Plan, is not enough. People the organiser removed can't rejoin by the link.
+8. **The decision shows the group only place facts and vote counts.** Travel times, member-score averages and totals are kept out of `plan_results` (in a small group they give away a start point or a budget); the summary gives the travel time only for groups of 4 or more.
+9. **Fairness credits are not moved yet** (V1 in plan/02), so a re-opened or re-picked Plan can never count twice.
+10. **Codes go only to the countries in `SMS_COUNTRIES`** (Kenya), IPv6 callers count per /64, and company-wide hourly and daily caps stop phone sign-in when reached.
 7. **A start point needs the location consent;** an area does not.
 5. **No account linking by email** for Google and Apple: each is its own account until a person links them.

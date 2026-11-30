@@ -23,6 +23,14 @@ export function token(prefix: string, bytes = 32): string {
   return `${prefix}_${randomBytes(bytes).toString("base64url")}`;
 }
 
+/** Keycodes: 6 capital letters, no I or O (they look like 1 and 0). */
+export function keycode(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  let s = "";
+  for (let i = 0; i < 6; i++) s += alphabet[randomInt(0, alphabet.length)];
+  return s;
+}
+
 /** Share link codes: 10 characters, URL-safe, about 60 bits. */
 export function linkCode(): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";

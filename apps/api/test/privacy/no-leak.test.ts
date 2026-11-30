@@ -66,6 +66,7 @@ describe("no endpoint returns another member's private needs or vote", () => {
     const { plan } = await amani.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
     await brian.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
     await chebet.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    await brian.client.call("follow", { params: { userId: amani.userId } });
     const crew = await amani.client.call("createCrew", { body: { name: "Friday people", memberIds: [brian.userId] } });
 
     // Amani's private things.
@@ -171,6 +172,13 @@ describe("no endpoint returns another member's private needs or vote", () => {
     const rtText = JSON.stringify(rt);
     for (const u of [amani.userId, brian.userId, chebet.userId]) expect(rtText).not.toContain(u);
     for (const m of MARKERS) expect(rtText).not.toContain(m);
+
+    // No number built from members' own inputs reaches the group: no travel times, no member-score
+    // averages, no totals (in a small group they give away a start point or a budget).
+    const stored0 = await env.admin.sql<{ doc: Record<string, unknown> }[]>`select score_parts as doc from public.plan_results where plan_id = ${plan.id}`;
+    const storedText = JSON.stringify(stored0);
+    for (const k of ['"travel"', '"meanU"', '"minU"', '"fairnessTravel"', '"total"', '"score"']) expect(storedText).not.toContain(k);
+    expect(JSON.stringify(res)).not.toMatch(/minutes/);
 
     // The stored result and pitch flags hold nothing from Amani's needs.
     const stored = await env.admin.sql<{ doc: string }[]>`

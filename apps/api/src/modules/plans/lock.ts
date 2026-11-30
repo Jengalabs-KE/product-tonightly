@@ -13,7 +13,6 @@ import {
   lockStatus,
   nudgeTimes,
   turnout,
-  updateCredits,
   whoToNudge,
 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
@@ -68,9 +67,8 @@ async function maybeAutoConfirm(tx: Tx, state: PlanState): Promise<void> {
   }
 }
 
-async function doLock(tx: Tx, planId: string, how: LockHow, withoutQuorum: boolean) {
-  // Settle the time first, so opening hours are checked against the window that will be used.
-  await maybeAutoConfirm(tx, await loadPlanState(tx, planId, { forUpdate: true }));
+/** Runs the engine on the Plan as it stands, with everyone's limits (server only). */
+export async function decideNow(tx: Tx, planId: string, withoutQuorum: boolean) {
   const state = await loadPlanState(tx, planId, { forUpdate: true, withProfiles: true, placesFor: "all" });
   const result = decide({
     plan: state.plan,
@@ -80,11 +78,13 @@ async function doLock(tx: Tx, planId: string, how: LockHow, withoutQuorum: boole
     votes: state.votes,
     now: state.now,
     lockedWithoutQuorum: withoutQuorum,
-    ...(state.credits ? { credits: state.credits } : {}),
   });
-  const targetToPitch = new Map(state.poolRows.map((p) => [p.targetId, p.id]));
-  const pub = publicResult(result, targetToPitch);
-  const scoreParts = {
+  return { state, result, targetToPitch: new Map(state.poolRows.map((p) => [p.targetId, p.id])) };
+}
+
+/** What plan_results stores: group-level parts only. */
+export function storedParts(pub: ReturnType<typeof publicResult>) {
+  return {
     status: pub.status,
     summary: pub.summary,
     help: pub.help,
@@ -93,22 +93,24 @@ async function doLock(tx: Tx, planId: string, how: LockHow, withoutQuorum: boole
     needsOrganiserConfirm: pub.needsOrganiserConfirm,
     scores: pub.scores,
   };
+}
+
+async function doLock(tx: Tx, planId: string, how: LockHow, withoutQuorum: boolean) {
+  // Settle the time first, so opening hours are checked against the window that will be used.
+  await maybeAutoConfirm(tx, await loadPlanState(tx, planId, { forUpdate: true }));
+  const { state, result, targetToPitch } = await decideNow(tx, planId, withoutQuorum);
+  const pub = publicResult(result, targetToPitch);
   await tx`insert into public.plan_results (plan_id, winning_pitch_id, runner_up_ids, score_parts, reasons, locked_how,
                                             tie_break, engine_version, weights_version)
-           values (${planId}, ${pub.winningPitchId}, ${pub.runnerUpIds}, ${tx.json(scoreParts as never)}, ${tx.json(pub.reasons)},
+           values (${planId}, ${pub.winningPitchId}, ${pub.runnerUpIds}, ${tx.json(storedParts(pub) as never)}, ${tx.json(pub.reasons)},
                    ${how}, ${pub.tieBreak}, ${ENGINE_VERSION}, ${WEIGHTS_VERSION})`;
   await tx`update public.plans set status = 'locked', decided_pitch_id = ${pub.winningPitchId},
              state_version = state_version + 1, updated_at = now() where id = ${planId}`;
   await tx`update public.job_timers set fired_at = now(), result = 'locked', updated_at = now()
             where target_id = ${planId} and kind in ('plan_deadline', 'plan_nudge') and fired_at is null`;
-  if (state.row.crewId && state.credits && result.status === "decided") {
-    const next = updateCredits(state.credits, result);
-    for (const [userId, credit] of Object.entries(next)) {
-      await tx`update public.crew_members set fairness_credit = ${credit}, updated_at = now()
-                where crew_id = ${state.row.crewId} and user_id = ${userId}`;
-    }
-  }
-  await systemMessage(tx, planId, "locked", pub.summary ?? "The Plan is locked.");
+  // Fairness credits (crew_members.fairness_credit) are V1 in plan/02: the engine reads them as 0
+  // and the lock does not move them yet, so a re-opened or re-picked Plan can't count twice.
+  await systemMessage(tx, planId, "locked", pub.summary ?? pub.help ?? "The Plan is locked.");
   await notifyMembers(tx, state, "plan_locked", { winningPitchId: pub.winningPitchId, needsOrganiserConfirm: pub.needsOrganiserConfirm });
   return { locked: true as const, how };
 }

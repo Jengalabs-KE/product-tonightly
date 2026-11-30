@@ -1,6 +1,6 @@
 import { defaultDeadline, timeOptions } from "@tonightly/huddle-engine";
 import type { Deps } from "../../deps";
-import { linkCode } from "../../lib/crypto";
+import { keycode, linkCode } from "../../lib/crypto";
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -74,6 +74,15 @@ async function privateVotingForBigGroups(tx: Tx, planId: string): Promise<void> 
               and (select count(*) from public.plan_members m where m.plan_id = ${planId} and m.join_approved) > 12`;
 }
 
+/** A keycode no open Plan uses (keycodes are only looked up among open Plans). */
+async function freeKeycode(tx: Tx): Promise<string> {
+  for (;;) {
+    const k = keycode();
+    const [used] = await tx`select 1 from public.plans where keycode = ${k} and status in ('draft', 'gathering', 'voting')`;
+    if (!used) return k;
+  }
+}
+
 async function nairobiId(tx: Tx): Promise<string | null> {
   const [c] = await tx<{ id: string }[]>`select id from public.cities where slug = 'nairobi'`;
   return c?.id ?? null;
@@ -102,11 +111,11 @@ export const planHandlers: Handlers = {
         anyone_with_link: true, approval_needed: false, custom_deadline: !!body.deadline }, body.settings ?? {});
       const [p] = await tx<{ id: string }[]>`
         insert into public.plans (title, crew_id, organiser_id, occasion, city_id, area_id, plan_date, proposed_window,
-                                  deadline, settings, link_code, status)
+                                  deadline, settings, link_code, keycode, status)
         values (${body.title ?? null}, ${body.crewId ?? null}, ${user.userId}, ${body.occasion},
                 ${body.cityId ?? me?.cityId ?? (await nairobiId(tx))}, ${body.areaId ?? null}, ${body.planDate},
                 tstzrange(${body.proposedWindow.start}::timestamptz, ${body.proposedWindow.end}::timestamptz, '[)'),
-                ${body.deadline ?? null}, ${tx.json(settings as never)}, ${linkCode()}, 'gathering')
+                ${body.deadline ?? null}, ${tx.json(settings as never)}, ${linkCode()}, ${await freeKeycode(tx)}, 'gathering')
         returning id`;
       const row = await lockPlanRow(tx, p!.id, true);
       await insertInvites(tx, row, user.userId, invitees.filter((i) => i !== user.userId));
@@ -233,10 +242,15 @@ export const planHandlers: Handlers = {
     };
   }),
 
-  joinPlan: handler("joinPlan", async ({ deps, user, body }) =>
-    deps.db.service(user.userId, async (tx) => {
-      const [found] = await tx<{ id: string }[]>`select id from public.plans where link_code = ${body.linkCode} and kind = 'plan'`;
-      if (!found) throw notFound("This link has expired.");
+  joinPlan: handler("joinPlan", async ({ deps, user, body }) => {
+    // A keycode has 6 letters, so guesses are limited on their own.
+    if ("keycode" in body) await deps.limiter.hit([{ name: "join.keycode.hour", windowSeconds: 3600, max: 20 }], `user:${user.userId}`);
+    return deps.db.service(user.userId, async (tx) => {
+      const [found] = "keycode" in body
+        ? await tx<{ id: string }[]>`select id from public.plans where keycode = ${body.keycode} and kind = 'plan'
+                                       and status in ('draft', 'gathering', 'voting') order by created_at desc limit 1`
+        : await tx<{ id: string }[]>`select id from public.plans where link_code = ${body.linkCode} and kind = 'plan'`;
+      if (!found) throw notFound("That code doesn't match an open Plan.");
       const row = await lockPlanRow(tx, found.id, true);
       const existing = await membership(tx, row.id, user.userId);
       if (existing) return { planId: row.id, joinApproved: existing.joinApproved, state: existing.state };
@@ -252,14 +266,14 @@ export const planHandlers: Handlers = {
       if (n!.n >= row.maxMembers) throw new ApiError(409, "plan_full", `This Plan is full (${row.maxMembers} people).`);
       const approved = row.settings.approval_needed !== true;
       await tx`insert into public.plan_members (plan_id, user_id, role, state, joined_via, join_approved)
-               values (${row.id}, ${user.userId}, 'member', 'in', 'link', ${approved})`;
+               values (${row.id}, ${user.userId}, 'member', 'in', ${"keycode" in body ? "keycode" : "link"}, ${approved})`;
       if (!approved && row.organiserId)
         await tx`insert into public.notifications (user_id, type, payload) values (${row.organiserId}, 'plan_join_request', ${tx.json({ planId: row.id, userId: user.userId })})`;
       if (approved) await privateVotingForBigGroups(tx, row.id);
       if (user.kind === "guest") await extendGuestSessions(tx, deps, user.userId);
       return { planId: row.id, joinApproved: approved, state: "in" as const };
-    }),
-  ),
+    });
+  }),
 
   // Members -------------------------------------------------------------------------------------
 

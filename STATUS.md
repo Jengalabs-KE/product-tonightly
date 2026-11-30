@@ -5,7 +5,7 @@
 ### Done
 
 - `apps/api`: one module folder per domain, 73 routes in a typed contract (`packages/contracts`),
-  served on 127.0.0.1:5185 (76 routes after review round 1). Auth (phone code through a mock SMS provider, Google and Apple ID tokens,
+  served on 127.0.0.1:5185 (76 routes after the review rounds). Auth (phone code through a mock SMS provider, Google and Apple ID tokens,
   web guests, staff roles), you and your profile, sensitive profile (needs consent), consents, devices,
   Crews, Plans (create, share link, preview, join, invites, approvals, leave and hand-over, in/maybe/out,
   cancel), availability, private needs, pitches, votes, totals, lock with `@tonightly/huddle-engine`,
@@ -19,7 +19,7 @@
   topic per Plan (members only; counts only).
 - Module folders left empty with a README for B22 (whatsapp), B28 (ask), B29 (bookings), B30 (takes),
   B31 (parties, submissions) and B37 (privacy).
-- Tests, all on the real local database (an isolated copy, see below): 90 API tests (whole Plan with a
+- Tests, all on the real local database (an isolated copy, see below): 98 API tests (whole Plan with a
   web guest to a deadline lock, plus all-voted, extension and early lock; sign-in with the mock SMS
   provider and every limit in plan/01 6.1; no endpoint returns another member's private needs or vote;
   every endpoint through the contract-checking client; the worker), 8 contract-package tests, and
@@ -44,8 +44,10 @@ The shared `postgres` database was not touched.
    `packages/geo/tsconfig.build.json` (or `"lib": ["ES2022", "DOM"]`).
 2. **Root `.env.example` (integrator):** point to `apps/api/.env.example` for the API's settings.
 3. **B08 follow-up:** a signed-in user can still write `user_sensitive` straight through PostgREST
-   without the `sensitive_profile` consent (the API checks it; the table policy does not). A trigger
-   that needs the latest consent would close it.
+   without the `sensitive_profile` consent (the API checks it and the engine ignores a profile without
+   a yes, but the table policy allows the write). A policy check needing the latest consent would close
+   it; B08's tests 002 and 008 write the table as a user and would need the consent row first. Also:
+   `plan_vote_totals` should leave out members who said "can't make it", as the API's totals now do.
 4. **B12, B18, B19 (apps):** use `@tonightly/contracts` `createClient`; send `x-device-id`; refresh before
    `expiresAt`; use the same access token for PostgREST and Realtime (`supabase-js` `accessToken`
    option). Live totals: private channel `plan:<id>`, events `totals` and `status`.
@@ -73,7 +75,7 @@ The shared `postgres` database was not touched.
 6. Money goes to the engine in major units (minor / 100), the same for prices and budgets.
 7. Opening hours are read as `{"0": ["HH:MM-HH:MM"], ...}` with 0 = Monday in the city's time zone;
    anything else counts as unknown. An event that overlaps the Plan's window counts as open for it.
-8. You can invite someone only if they follow you or already share a Plan or Crew with you; a start
+8. You can invite someone only if they follow you or are in a Crew with you; a start
    point needs the location consent; someone the organiser removed can't rejoin by the link.
 
 ### Founder decisions waiting (new)
@@ -116,9 +118,34 @@ The shared `postgres` database was not touched.
   someone else (an hour's lock-out); the 2-hour auto-confirm of the time runs at the nudge and at the
   lock, not on its own timer.
 
+### Review round 2 (two fresh Opus reviewers: security and privacy; logic, scope and tests)
+
+1 blocker and 7 majors, all fixed with a test that fails without the fix:
+
+- Blocker: the decision showed every pitch's travel times and member-score averages. In a two-person
+  Plan one member could work out the other's start point (to about 500 m) and budget. The result now
+  holds only place facts (quality, freshness, bookability), vote counts, rank and flags; the summary
+  names a travel time only for groups of 4 or more.
+- Majors: a shared Plan still counted as knowing someone, so an unanswered invite or a link joiner
+  could pull people into Crews and Plans (now only "follows you" or a shared Crew); no cap on SMS cost
+  (now a country allow-list, IPv6 counted per /64, company-wide hourly and daily caps that fail
+  closed); a sensitive profile written straight through PostgREST without consent was used for
+  matching (now ignored without a yes; the table policy itself is B08's, see open item 3); a re-opened
+  Plan locked again at once on the old votes (re-open now clears votes, and `getResult` says "no
+  decision yet" while open); pick-other left the old winner's words (now rebuilt with the engine's
+  `pickOther`); fairness credits counted twice (not moved at all now: V1 in plan/02); totals, Realtime
+  and the pitch list counted people who said "can't make it".
+- Minors fixed: the 6-letter keycode join (docs/product/04 step 2, with its own guess limit),
+  pick-other only for a two-way tie.
+- Minors left open: the private pitch warning can be probed by withdrawing and re-pitching (60 an
+  hour); consent and the write are in separate transactions for the sensitive profile and start point
+  (a withdrawal landing in between can still save once); a deadline job that fails 5 times leaves the
+  Plan open with no alarm; no nudges after a re-open; the "two workers" test would pass without
+  SKIP LOCKED; B08's `plan_vote_totals` view still counts members who are out.
+
 ### Next
 
-- Review round 2.
+- Review round 3 (the last allowed for a large workstream).
 
 ### Founder said
 

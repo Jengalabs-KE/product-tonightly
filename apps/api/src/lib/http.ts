@@ -5,7 +5,7 @@ import type { Deps } from "../deps";
 import { verifyAccessToken } from "../modules/auth/tokens";
 import { safeEqual } from "./crypto";
 import { ApiError, bad, forbidden, fromPostgres, unauthorised } from "./errors";
-import { CLASS_LIMITS } from "./limits";
+import { CLASS_LIMITS, ipKey } from "./limits";
 
 export interface AuthInfo {
   userId: string;
@@ -103,7 +103,7 @@ export function mountRoutes(app: Hono, deps: Deps, handlers: Handlers): void {
         if (!roles.some((r) => need.includes(r))) throw forbidden("Your staff role can't do this.");
       }
 
-      await deps.limiter.hit(CLASS_LIMITS[def.limit], auth ? `user:${auth.userId}` : `ip:${ip}`);
+      await deps.limiter.hit(CLASS_LIMITS[def.limit], auth ? `user:${auth.userId}` : `ip:${ipKey(ip)}`);
 
       const params = parseWith("params" in def ? def.params : undefined, c.req.param(), "params");
       const rawQuery: Record<string, string> = {};

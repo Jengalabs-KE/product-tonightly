@@ -1,4 +1,5 @@
 import type { LimitClass } from "@tonightly/contracts";
+import { isIPv6 } from "node:net";
 import type { Db } from "./db";
 import { hmac } from "./crypto";
 import { rateLimited } from "./errors";
@@ -49,6 +50,19 @@ export const OTP = {
   startPerIp: [{ name: "otp.ip.hour", windowSeconds: 3600, max: 30 }],
   verifyPerIp: [{ name: "otp_verify.ip.only.hour", windowSeconds: 3600, max: 60 }],
 } as const;
+
+/**
+ * The key an IP is counted under. IPv6 is counted per /64, the block one customer usually gets, so
+ * a caller cannot dodge the limit by walking through their own addresses.
+ */
+export function ipKey(ip: string): string {
+  if (!isIPv6(ip)) return ip;
+  const [head, tail = ""] = ip.split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const full = ip.includes("::") ? [...h, ...Array(8 - h.length - t.length).fill("0"), ...t] : h;
+  return full.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
 
 export class RateLimiter {
   constructor(

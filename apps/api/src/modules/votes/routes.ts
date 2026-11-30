@@ -3,7 +3,9 @@ import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import type { Deps } from "../../deps";
 import { loadPlanState, lockPlanRow } from "../plans/engine";
-import { evaluatePlan, scheduleTimers } from "../plans/lock";
+import { decideNow, evaluatePlan, scheduleTimers, storedParts } from "../plans/lock";
+import { pickOther } from "@tonightly/huddle-engine";
+import { publicResult } from "../plans/engine";
 import { readPlanView, requireMember, requireOpen, requireOrganiser } from "../plans/read";
 import { queueLockCheck } from "../plans/routes";
 
@@ -122,21 +124,26 @@ export const voteHandlers: Handlers = {
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireOrganiser(tx, row, user.userId);
-      const [r] = await tx<{ id: string; winner: string | null; tieBreak: string | null; tie: string[] | null; picked: boolean; runnerUps: string[] }[]>`
-        select id, winning_pitch_id as winner, tie_break, runner_up_ids as runner_ups,
+      const [r] = await tx<{ id: string; tieBreak: string | null; tie: string[] | null; picked: boolean; how: string }[]>`
+        select id, tie_break, locked_how as how,
                (select array_agg(x) from jsonb_array_elements_text(score_parts -> 'tiePitchIds') x) as tie,
                picked_other_at is not null as picked
           from public.plan_results where plan_id = ${row.id} order by created_at desc limit 1`;
       if (!r || row.status !== "locked") throw notFound("No decision to change.");
-      const other = (r.tie ?? []).find((t) => t !== r.winner);
-      // Only a coin flip leaves the choice to the organiser (docs/product/04: "pick in a tie").
-      if (r.tieBreak !== "coin_flip" || !other || r.picked) throw new ApiError(409, "conflict", "There's no coin-flip tie to change.");
-      const runnerUps = [r.winner!, ...r.runnerUps.filter((x) => x !== other && x !== r.winner)];
-      await tx`update public.plan_results set winning_pitch_id = ${other}, runner_up_ids = ${runnerUps}, picked_other_at = now(), updated_at = now()
+      // Only a coin flip between two places leaves the choice to the organiser (docs/product/04).
+      if (r.tieBreak !== "coin_flip" || (r.tie?.length ?? 0) !== 2 || r.picked) throw new ApiError(409, "conflict", "There's no coin-flip tie to change.");
+      // Votes are closed since the lock, so the engine gives the same result; then its own pickOther
+      // rebuilds the winner, reasons, summary and tie message.
+      const { state, result, targetToPitch } = await decideNow(tx, row.id, r.how === "extension");
+      if (result.tie?.decidedBy !== "coin_flip") throw new ApiError(409, "conflict", "There's no coin-flip tie to change.");
+      const picked = pickOther(result, state.plan, user.userId);
+      const pub = publicResult(picked, targetToPitch);
+      await tx`update public.plan_results set winning_pitch_id = ${pub.winningPitchId}, runner_up_ids = ${pub.runnerUpIds},
+                 score_parts = ${tx.json(storedParts(pub) as never)}, reasons = ${tx.json(pub.reasons)}, picked_other_at = now(), updated_at = now()
                 where id = ${r.id}`;
-      await tx`update public.plans set decided_pitch_id = ${other}, state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
+      await tx`update public.plans set decided_pitch_id = ${pub.winningPitchId}, state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
       await tx`insert into public.plan_messages (plan_id, author_kind, kind, body)
-               values (${row.id}, 'system', 'picked_other', 'It was a tie. The organiser picked the other place.')`;
+               values (${row.id}, 'system', 'picked_other', ${pub.summary ?? "It was a tie. The organiser picked the other place."})`;
     });
     return readResult(deps, params.planId, user.userId);
   }),
@@ -151,6 +158,8 @@ export const voteHandlers: Handlers = {
       let deadline = body.deadline ? Date.parse(body.deadline) : Math.min(t!.now + 3600_000, start);
       if (deadline > start) deadline = start;
       if (deadline <= t!.now + 60_000) throw new ApiError(400, "bad_request", "The new deadline must be at least a minute from now, before the time starts.");
+      // Everyone votes again: the old votes decided the old result and would lock it again at once.
+      await tx`delete from public.votes where plan_id = ${row.id}`;
       await tx`update public.plans set status = 'voting', decided_pitch_id = null, extended = false, deadline = ${new Date(deadline)},
                  settings = settings || '{"custom_deadline": true}'::jsonb, state_version = state_version + 1, updated_at = now()
                where id = ${row.id}`;
@@ -167,6 +176,10 @@ export const voteHandlers: Handlers = {
 
 /** The latest result, read as a member under the policy. Group-level parts only. */
 async function readResult(deps: Deps, planId: string, userId: string) {
+  // While the Plan is open (also after a re-open) there is no decision to show.
+  const [p] = await deps.db.asUser(userId, (tx) => tx<{ status: string }[]>`select status from public.plans where id = ${planId}`);
+  if (!p) throw notFound("No such Plan.");
+  if (["draft", "gathering", "voting"].includes(p.status)) throw notFound("No decision yet.");
   const [r] = await deps.db.asUser(userId, (tx) => tx<{
     winningPitchId: string | null; runnerUpIds: string[]; scoreParts: Record<string, unknown>; reasons: string[];
     lockedHow: "all_voted" | "deadline" | "organiser" | "extension"; tieBreak: string | null; engineVersion: string; createdAt: Date;

@@ -144,8 +144,14 @@ export const pitchHandlers: Handlers = {
       if (!p) throw notFound("No such Plan.");
       return readPitches(tx, params.planId);
     });
-    const mine = await deps.db.service(user.userId, (tx) => myPitchIds(tx, params.planId, user.userId));
-    return { pitches: rows.map((r) => toPitch(r, mine)) };
+    const { mine, outs } = await deps.db.service(user.userId, async (tx) => ({
+      mine: await myPitchIds(tx, params.planId, user.userId),
+      // Pitches from people who said "can't make it" don't count (docs/product/04 step 3), so they are not listed.
+      outs: new Set((await tx<{ id: string }[]>`
+        select p.id from public.pitches p join public.plan_members m on m.plan_id = p.plan_id and m.user_id = p.pitched_by
+         where p.plan_id = ${params.planId} and m.state = 'out'`).map((r) => r.id)),
+    }));
+    return { pitches: rows.filter((r) => !outs.has(r.id)).map((r) => toPitch(r, mine)) };
   }),
 
   withdrawPitch: handler("withdrawPitch", async ({ deps, user, params }) => {

@@ -81,6 +81,8 @@ export const Plan = z.object({
   extended: z.boolean(),
   settings: PlanSettings,
   linkCode: z.string().nullable(),
+  /** 6 letters to say out loud; works while the Plan is open. */
+  keycode: z.string().nullable(),
   organiserId: Uuid.nullable(),
   myRole: MemberRole,
   myState: MemberState,
@@ -143,7 +145,11 @@ export const PlanPreview = z.object({
   approvalNeeded: z.boolean(),
 });
 
-export const JoinPlanBody = z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) });
+/** Join by the share link's code, or by the 6-letter keycode said out loud (docs/product/04 step 2). */
+export const JoinPlanBody = z.union([
+  z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) }),
+  z.strictObject({ keycode: z.string().trim().toUpperCase().pipe(z.string().regex(/^[A-Z]{6}$/)) }),
+]);
 export const JoinPlanResponse = z.object({
   planId: Uuid,
   joinApproved: z.boolean(),
@@ -298,24 +304,16 @@ export const TotalsResponse = z.object({ totals: PlanTotals, realtime: RealtimeC
 
 // Lock and result -------------------------------------------------------------------------------
 
+/** Parts that come from the place itself, 0 to 1. Member-based parts are never shown to the group. */
 export const ScoreParts = z.object({
-  meanU: z.number(),
-  minU: z.number(),
-  fairnessTravel: z.number(),
   quality: z.number(),
   freshness: z.number(),
   bookability: z.number(),
-  penalties: z.object({
-    extraNos: z.number(),
-    unconfirmedData: z.number(),
-    repeatWinner: z.number(),
-    total: z.number(),
-  }),
-  total: z.number(),
 });
 export const PitchScore = z.object({
   pitchId: Uuid,
-  score: z.number(),
+  /** 1 = the winner. Places that can win first, then vetoed ones, then ones that fail a hard limit. */
+  rank: z.number().int(),
   eligible: z.boolean(),
   vetoed: z.boolean(),
   canWin: z.boolean(),
@@ -328,7 +326,6 @@ export const PitchScore = z.object({
     pass: z.number().int(),
     none: z.number().int(),
   }),
-  travel: z.object({ average: z.number(), longest: z.number() }),
   /** Why it cannot win, or what is not confirmed, in words that name nobody. */
   flags: z.array(z.string()),
 });

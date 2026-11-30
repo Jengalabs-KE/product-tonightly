@@ -3,7 +3,7 @@ import type { Session } from "@tonightly/contracts";
 import type { Deps } from "../../deps";
 import { hmac, safeEqual, sixDigitCode } from "../../lib/crypto";
 import { ApiError, bad, forbidden, unavailable } from "../../lib/errors";
-import { OTP } from "../../lib/limits";
+import { ipKey, OTP } from "../../lib/limits";
 import { isFakePhone, toE164 } from "../../lib/phone";
 import { createAccount } from "./accounts";
 import { startSession } from "./sessions";
@@ -29,13 +29,25 @@ export function smsText(code: string, minutes: number): string {
  */
 export async function startOtp(deps: Deps, a: { phone: string; deviceId: string | null; ip: string }) {
   const e164 = normalise(deps, a.phone);
-  await deps.limiter.hit(OTP.startPerIp, `ip:${a.ip}`);
+  // Only countries we serve (SMS to premium international ranges is the classic way to run up a bill).
+  if (!deps.config.sms.countries.some((cc) => e164.startsWith(`+${cc}`)))
+    throw bad("We can't send codes to numbers in that country yet.");
+  await deps.limiter.hit(OTP.startPerIp, `ip:${ipKey(a.ip)}`);
   const phoneHash = await deps.db.service(null, async (tx) => {
     const [r] = await tx<{ h: string }[]>`select private.phone_hash(${e164}) as h`;
     return r!.h;
   });
   await deps.limiter.hit(OTP.perPhone, `phone:${phoneHash}`);
   if (a.deviceId) await deps.limiter.hit(OTP.perDevice, `device:${a.deviceId}`);
+
+  // Company-wide caps last, so a refused request elsewhere does not use them up. Fails closed.
+  await deps.limiter.hit(
+    [
+      { name: "otp.global.hour", windowSeconds: 3600, max: deps.config.sms.maxPerHour },
+      { name: "otp.global.day", windowSeconds: 86400, max: deps.config.sms.maxPerDay },
+    ],
+    "global",
+  );
 
   const code = sixDigitCode();
   const codeId = await deps.db.service(null, async (tx) => {
@@ -71,7 +83,7 @@ export async function verifyOtp(
   a: { phone: string; code: string; deviceId: string | null; platform: string | null; guestFirstName: string | null; ip: string },
 ): Promise<Session> {
   const e164 = normalise(deps, a.phone);
-  await deps.limiter.hit(OTP.verifyPerIp, `ip:${a.ip}`);
+  await deps.limiter.hit(OTP.verifyPerIp, `ip:${ipKey(a.ip)}`);
   const phoneHash = await deps.db.service(null, async (tx) => {
     const [r] = await tx<{ h: string }[]>`select private.phone_hash(${e164}) as h`;
     return r!.h;

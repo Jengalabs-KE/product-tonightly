@@ -13,11 +13,13 @@ afterAll(async () => env.close());
 describe("places and events", () => {
   it("search by name, category and distance; signed out works too", async () => {
     const [p1, p2] = await seedPlaces(env, 2);
+    // A spot no other seeded place uses (seeded places start from the same point).
+    await env.admin.sql`update public.places set location = extensions.st_setsrid(extensions.st_makepoint(36.9012, -1.2101), 4326)::extensions.geography where id = ${p1!}`;
     const [row] = await env.admin.sql<{ name: string }[]>`select name from public.places where id = ${p1!}`;
     const visitor = caller(env);
     const byName = await visitor.client.call("searchPlaces", { query: { q: row!.name.slice(-6) } });
     expect(byName.places[0]!.id).toBe(p1);
-    const near = await visitor.client.call("searchPlaces", { query: { near: { lat: -1.29, lng: 36.78 } as never, radiusM: 500, category: "food" } });
+    const near = await visitor.client.call("searchPlaces", { query: { near: { lat: -1.2101, lng: 36.9012 } as never, radiusM: 500, category: "food" } });
     expect(near.places.some((p) => p.id === p1)).toBe(true);
     expect(near.places.every((p) => p.distanceM !== null && p.distanceM <= 500)).toBe(true);
     expect(near.places.some((p) => p.id === p2)).toBe(false);

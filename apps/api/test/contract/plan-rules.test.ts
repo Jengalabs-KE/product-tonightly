@@ -207,3 +207,100 @@ describe("chat paging", () => {
     expect(new Set(seen).size).toBe(6);
   });
 });
+
+describe("review round 2", () => {
+  it("a shared Plan is not enough to pull someone into your Crew or Plan", async () => {
+    const o = await signIn(env);
+    const b = await signIn(env);
+    const c = await signIn(env);
+    await b.client.call("follow", { params: { userId: o.userId } });
+    await c.client.call("follow", { params: { userId: o.userId } });
+    await o.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), memberIds: [b.userId, c.userId] } });
+    await expectApiError(b.client.call("createCrew", { body: { name: "x", memberIds: [c.userId] } }), 400);
+    await expectApiError(b.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), memberIds: [c.userId] } }), 400);
+  });
+
+  it("a re-opened Plan starts its vote again and does not lock at once", async () => {
+    const [p1] = await seedPlaces(env, 1);
+    const { a, plan, others } = await planOf(3);
+    const x = await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p1! } });
+    for (const m of [a, ...others]) await m.client.call("castVote", { params: { planId: plan.id, pitchId: x.pitch.id }, body: { value: "pass" } });
+    await env.worker.tick();
+    expect((await a.client.call("getResult", { params: { planId: plan.id } })).result.status).toBe("all_vetoed");
+    await a.client.call("reopenPlan", { params: { planId: plan.id }, body: {} });
+    await expectApiError(a.client.call("getResult", { params: { planId: plan.id } }), 404);
+    expect((await a.client.call("myVotes", { params: { planId: plan.id } })).votes).toEqual([]);
+    await others[0]!.client.call("castVote", { params: { planId: plan.id, pitchId: x.pitch.id }, body: { value: "in" } });
+    await env.worker.tick();
+    expect((await a.client.call("getPlan", { params: { planId: plan.id } })).plan.status).toBe("voting");
+    const totals = await a.client.call("planTotals", { params: { planId: plan.id } });
+    expect(totals.totals.voters).toBe(1);
+  });
+
+  it("after pick-other the result's words name the new winner", async () => {
+    const [p1, p2] = await seedPlaces(env, 2, { priceMinor: 150000 });
+    await env.admin.sql`update public.places set location = (select location from public.places where id = ${p1!}) where id = ${p2!}`;
+    const { a, plan, others } = await planOf(2);
+    const x = await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p1! } });
+    const y = await others[0]!.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p2! } });
+    for (const m of [a, ...others]) for (const p of [x, y]) await m.client.call("castVote", { params: { planId: plan.id, pitchId: p.pitch.id }, body: { value: "in" } });
+    await env.worker.tick();
+    const before = (await a.client.call("getResult", { params: { planId: plan.id } })).result;
+    const after = (await a.client.call("pickOtherWinner", { params: { planId: plan.id } })).result;
+    const names = (await a.client.call("listPitches", { params: { planId: plan.id } })).pitches;
+    const winnerName = names.find((p) => p.id === after.winningPitchId)!.target!.name;
+    const loserName = names.find((p) => p.id === before.winningPitchId)!.target!.name;
+    expect(after.summary).toContain(winnerName);
+    expect(after.summary).not.toContain(loserName);
+    expect(after.reasons[0]).toMatch(/organiser picked/);
+    expect(after.tieMessage).toMatch(/organiser picked/);
+    expect(after.scores[0]!.pitchId).toBe(after.winningPitchId);
+  });
+
+  it("people who said they can't make it are left out of the totals and the pitch list", async () => {
+    const [p1, p2] = await seedPlaces(env, 2);
+    const { a, plan, others } = await planOf(3);
+    const b = others[0]!;
+    const x = await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p1! } });
+    await b.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p2! } });
+    await b.client.call("castVote", { params: { planId: plan.id, pitchId: x.pitch.id }, body: { value: "pass" } });
+    await a.client.call("castVote", { params: { planId: plan.id, pitchId: x.pitch.id }, body: { value: "in" } });
+    await b.client.call("setMyState", { params: { planId: plan.id }, body: { state: "out" } });
+    const t = await a.client.call("planTotals", { params: { planId: plan.id } });
+    expect(t.totals.voters).toBe(1);
+    expect(t.totals.pitches).toEqual([expect.objectContaining({ pitchId: x.pitch.id, in: 1, pass: 0, total: 1 })]);
+    expect((await a.client.call("listPitches", { params: { planId: plan.id } })).pitches.map((p) => p.id)).toEqual([x.pitch.id]);
+    const [rt] = await env.admin.sql<{ payload: { voters: number } }[]>`
+      select payload from realtime.messages where topic = ${"plan:" + plan.id} and event = 'totals' order by inserted_at desc limit 1`;
+    expect(rt!.payload.voters).toBe(1);
+  });
+
+  it("joins by the 6-letter keycode, with its own guess limit", async () => {
+    const a = await signIn(env);
+    const { plan } = await a.client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening() } });
+    expect(plan.keycode).toMatch(/^[A-HJ-NP-Z]{6}$/);
+    const b = await signIn(env);
+    const j = await b.client.call("joinPlan", { body: { keycode: plan.keycode!.toLowerCase() } });
+    expect(j.planId).toBe(plan.id);
+    const view = await a.client.call("getPlan", { params: { planId: plan.id } });
+    expect(view.plan.members.find((m) => m.userId === b.userId)!.joinedVia).toBe("keycode");
+    const c = await signIn(env);
+    for (let i = 0; i < 20; i++) await c.client.call("joinPlan", { body: { keycode: "ZZZZZZ" } }).catch(() => undefined);
+    await expectApiError(c.client.call("joinPlan", { body: { keycode: plan.keycode! } }), 429, "rate_limited");
+  });
+
+  it("a sensitive profile written without consent is not used for matching", async () => {
+    const [p1] = await seedPlaces(env, 1);
+    await env.admin.sql`insert into public.tags (slug, label, tag_group, status) values ('vegetarian', 'Vegetarian', 'diet', 'shared') on conflict do nothing`;
+    const { a, plan, others } = await planOf(2);
+    const b = others[0]!;
+    // Written straight to the table as b (what PostgREST allows), with no consent.
+    await env.deps.db.asUser(b.userId, (tx) => tx`insert into public.user_sensitive (user_id, diet) values (${b.userId}, '{vegan}')`);
+    const x = await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p1! } });
+    expect(x.pitch.flags).not.toContain("needs not confirmed for everyone");
+    await b.client.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: "v1", surface: "test" } });
+    await a.client.call("withdrawPitch", { params: { planId: plan.id, pitchId: x.pitch.id } });
+    const y = await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: p1! } });
+    expect(y.pitch.flags).toContain("needs not confirmed for everyone");
+  });
+});

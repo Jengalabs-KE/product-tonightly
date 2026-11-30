@@ -42,7 +42,14 @@ export interface TestEnv {
 }
 
 export async function testEnv(over: Partial<Config> = {}): Promise<TestEnv> {
-  const config = { ...loadConfig({ TONIGHTLY_ENV: "test", DATABASE_URL: TEST_DB_URL, TRUST_PROXY: "1", WORKER_ID: `test-${randomUUID().slice(0, 8)}` }), ...over };
+  // The company-wide SMS caps are raised for tests (every test signs people in); one test checks them.
+  const config = {
+    ...loadConfig({
+      TONIGHTLY_ENV: "test", DATABASE_URL: TEST_DB_URL, TRUST_PROXY: "1", WORKER_ID: `test-${randomUUID().slice(0, 8)}`,
+      SMS_COUNTRIES: "254", SMS_MAX_PER_HOUR: "1000000", SMS_MAX_PER_DAY: "1000000",
+    }),
+    ...over,
+  };
   const sms = new MockSmsProvider();
   const storage = new MemoryStorage();
   const keys = await idKeys();

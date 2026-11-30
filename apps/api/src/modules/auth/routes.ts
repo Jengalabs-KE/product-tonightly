@@ -4,7 +4,7 @@ import { isoReq } from "../../lib/db";
 import { ApiError, conflict, notFound, unavailable } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { IdTokenError, type IdProvider } from "../../lib/providers";
-import { OTP } from "../../lib/limits";
+import { ipKey, OTP } from "../../lib/limits";
 import { createAccount } from "./accounts";
 import { startOtp, verifyOtp } from "./otp";
 import { endSessions, refreshSession, startSession } from "./sessions";
@@ -65,11 +65,11 @@ export const authHandlers: Handlers = {
   }),
 
   googleSignIn: handler("googleSignIn", async ({ deps, body, deviceId, ip }) => {
-    await deps.limiter.hit(OTP.verifyPerIp, `ip:${ip}`);
+    await deps.limiter.hit(OTP.verifyPerIp, `ip:${ipKey(ip)}`);
     return idTokenSignIn(deps, "google", { ...body, deviceId: body.deviceId ?? deviceId ?? undefined });
   }),
   appleSignIn: handler("appleSignIn", async ({ deps, body, deviceId, ip }) => {
-    await deps.limiter.hit(OTP.verifyPerIp, `ip:${ip}`);
+    await deps.limiter.hit(OTP.verifyPerIp, `ip:${ipKey(ip)}`);
     return idTokenSignIn(deps, "apple", { ...body, deviceId: body.deviceId ?? deviceId ?? undefined });
   }),
 

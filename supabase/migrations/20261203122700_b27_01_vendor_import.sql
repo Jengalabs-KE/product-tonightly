@@ -26,7 +26,7 @@ create table public.vendor_import_runs (
   id            uuid primary key default gen_random_uuid(),
   source_id     uuid not null references public.sources (id) on delete restrict,
   mode          text not null check (mode in ('import', 'refresh', 'reviews', 'decisions', 'purge', 'source_switch',
-                                    'text_switch', 'drill')),
+                                    'text_switch', 'drill', 'takedown')),
   format        text,
   file_name     text,
   file_sha256   text check (file_sha256 ~ '^[0-9a-f]{64}$'),
@@ -416,6 +416,60 @@ end $$;
 create trigger a_b27_purge_finished after update of finished_at on public.purge_runs
   for each row execute function private.b27_on_purge_finished();
 
+-- 4b. Takedown of one review excerpt ---------------------------------------------------------------
+-- docs/product/08: a notice from a reviewer (or Google) about one review is answered within 24 hours.
+-- Deleting the excerpt is not enough: the next vendor file carries the same review and would put it
+-- back. A block keeps only a hash of the excerpt's text (never the text) for that place, and any
+-- writer's copy of it is dropped at the door. Blocks hold no vendor content and outlive a purge, so
+-- data bought again later cannot bring the review back either.
+create table public.vendor_excerpt_blocks (
+  place_id            uuid not null references public.places (id) on delete cascade,
+  body_sha256         text not null check (body_sha256 ~ '^[0-9a-f]{64}$'),
+  takedown_request_id uuid references public.takedown_requests (id) on delete set null,
+  created_at          timestamptz not null default now(),
+  primary key (place_id, body_sha256)
+);
+comment on table public.vendor_excerpt_blocks is
+  'B27: review excerpts taken down (hash of the text only); never stored or shown again for that place.';
+
+create or replace function private.b27_excerpt_hash(p_body text) returns text
+language sql immutable set search_path = '' as $$
+  select encode(sha256(convert_to(lower(regexp_replace(btrim(p_body), '\s+', ' ', 'g')), 'UTF8')), 'hex')
+$$;
+
+create or replace function private.b27_excerpt_blocked() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if exists (select 1 from public.vendor_excerpt_blocks b
+             where b.place_id = new.place_id and b.body_sha256 = private.b27_excerpt_hash(new.body)) then
+    return null;   -- dropped quietly: a bulk load goes on with the other rows
+  end if;
+  return new;
+end $$;
+create trigger place_review_excerpts_b27_blocked before insert or update of body, place_id
+  on public.place_review_excerpts for each row execute function private.b27_excerpt_blocked();
+
+-- Removes one excerpt (and any copy of the same text for that place, from any source) and blocks it.
+create or replace function private.vendor_excerpt_takedown(p_excerpt uuid, p_request uuid default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  e public.place_review_excerpts;
+  h text;
+  n integer;
+begin
+  select * into e from public.place_review_excerpts where id = p_excerpt;
+  if e.id is null then
+    raise exception 'no review excerpt %', p_excerpt using errcode = 'no_data_found';
+  end if;
+  h := private.b27_excerpt_hash(e.body);
+  insert into public.vendor_excerpt_blocks (place_id, body_sha256, takedown_request_id)
+  values (e.place_id, h, p_request) on conflict (place_id, body_sha256) do nothing;
+  delete from public.place_review_excerpts x where x.place_id = e.place_id and private.b27_excerpt_hash(x.body) = h;
+  get diagnostics n = row_count;
+  return jsonb_build_object('excerpt', p_excerpt, 'place', e.place_id, 'source', e.source_id, 'removed', n,
+                            'blocked', true, 'takedown', p_request);
+end $$;
+
 -- DECISIONS 25 at read time: from a dated "off" step (public launch), review text is off for that
 -- market even if no job has run yet, unless someone switched it on by hand after that date.
 create or replace function private.b27_plan_text_off(p_market char(2)) returns boolean
@@ -528,6 +582,9 @@ alter table public.vendor_rating_holds enable row level security;
 alter table public.vendor_flag_paused  enable row level security;
 alter table public.vendor_switched_off_places enable row level security;
 alter table public.vendor_scrubbed_places enable row level security;
+alter table public.vendor_excerpt_blocks enable row level security;
+create policy vendor_excerpt_blocks_staff_read on public.vendor_excerpt_blocks for select to authenticated
+  using (private.is_staff(array['ops', 'curator', 'founder']));
 create policy vendor_scrubbed_places_staff_read on public.vendor_scrubbed_places for select to authenticated
   using (private.is_staff(array['ops', 'curator', 'founder']));
 create policy vendor_flag_paused_staff_read on public.vendor_flag_paused for select to authenticated
@@ -541,16 +598,18 @@ create policy vendor_rating_holds_staff_read on public.vendor_rating_holds for s
 
 -- Writes: the importer (service) only. Reads: staff, through the policies above.
 revoke all on public.vendor_import_runs, public.vendor_rating_holds, public.vendor_flag_paused,
-  public.vendor_switched_off_places, public.vendor_scrubbed_places from anon, authenticated;
+  public.vendor_switched_off_places, public.vendor_scrubbed_places, public.vendor_excerpt_blocks from anon, authenticated;
 grant select on public.vendor_import_runs, public.vendor_rating_holds, public.vendor_flag_paused,
-  public.vendor_switched_off_places, public.vendor_scrubbed_places to authenticated;
+  public.vendor_switched_off_places, public.vendor_scrubbed_places, public.vendor_excerpt_blocks to authenticated;
 grant all on public.vendor_import_runs, public.vendor_rating_holds, public.vendor_flag_paused,
-  public.vendor_switched_off_places, public.vendor_scrubbed_places to service_role;
+  public.vendor_switched_off_places, public.vendor_scrubbed_places, public.vendor_excerpt_blocks to service_role;
 
 revoke execute on function private.b27_on_purge_started(), private.b27_on_purge_finished(),
   private.b27_source_switched(), private.b27_vendor_flag_changed(), private.b27_vendor_flag_removed(),
   private.b27_plan_text_off(char), private.b27_market_vendor_off(uuid, text), private.b27_needs_hiding(uuid),
   private.b27_show_again(), private.b27_keep_vendor_off(), private.b27_check_new_place(),
-  private.b27_vendor_flag_public(),
+  private.b27_vendor_flag_public(), private.b27_excerpt_hash(text), private.b27_excerpt_blocked(),
+  private.vendor_excerpt_takedown(uuid, uuid),
   private.place_vendor_ratings(uuid, char), private.vendor_source_on() from public, anon, authenticated, service_role;
-grant execute on function private.place_vendor_ratings(uuid, char), private.vendor_source_on() to service_role;
+grant execute on function private.place_vendor_ratings(uuid, char), private.vendor_source_on(),
+  private.vendor_excerpt_takedown(uuid, uuid) to service_role;

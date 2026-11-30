@@ -54,7 +54,7 @@ and purge before merge: still owed. Nothing is bought; vendor data is **off by d
     Start-up check: never with `GOOGLE_PLACES_API_KEY` (or `GOOGLE_MAPS_API_KEY`) configured.
     `text-switch KE on|off` and `--apply-plan` (DECISIONS 25 dates, enforced at read time too).
   - `purge` (B08's purge_source plus proof) and `drill` (copies only).
-- Migration `supabase/migrations/20261203120000_b27_01_vendor_import.sql` (sorts after main's last,
+- Migration `supabase/migrations/20261203122700_b27_01_vendor_import.sql` (sorts after main's last,
   20261202180000): vendor source row; run log; rating holds; switch tables and triggers; purge
   hooks; `private.place_vendor_ratings()` for the API (the data plan's label, every switch
   applied); `private.vendor_source_on()` for start-up checks; DECISIONS 25 plan and jump

@@ -1,0 +1,66 @@
+// Events: tonight, this weekend or the next seven days (screen 14 feeds), with category chips.
+import type { Metadata } from "next";
+import { EmptyState, Notice, Text } from "@tonightly/ui-web";
+import { EventTile } from "@/src/consumer/components/cards";
+import { ChipLink } from "@/src/consumer/components/links";
+import { categoryName } from "@/src/consumer/lib/format";
+import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
+import { tonightRange, weekendRange, weekRange } from "@/src/consumer/lib/time";
+import { eventWheres } from "@/src/consumer/lib/venues";
+
+export const revalidate = 300;
+
+const WHEN = { tonight: "Tonight", weekend: "This weekend", week: "Next 7 days" } as const;
+type When = keyof typeof WHEN;
+const CATS = ["nightlife", "events", "drinks", "food", "culture", "family", "business", "wellness"];
+type SP = Record<string, string | string[] | undefined>;
+const whenOf = (v: unknown): When => (typeof v === "string" && Object.hasOwn(WHEN, v) ? (v as When) : "tonight");
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<SP> }): Promise<Metadata> {
+  const sp = await searchParams;
+  const when = whenOf(sp.when);
+  return { title: `Events in Nairobi ${WHEN[when].toLowerCase()}`, description: "Gigs, parties, markets, talks and more in Nairobi, each with its source and when we last checked it.", alternates: { canonical: when === "tonight" ? "/events" : `/events?when=${when}` } };
+}
+
+export default async function EventsPage({ searchParams }: { searchParams: Promise<SP> }) {
+  const sp = await searchParams;
+  const when = whenOf(sp.when);
+  const category = typeof sp.category === "string" && CATS.includes(sp.category) ? sp.category : undefined;
+  const now = new Date();
+  const range = when === "tonight" ? tonightRange(now) : when === "weekend" ? weekendRange(now) : weekRange(now);
+  const api = serverApi(300);
+  const { value, failed } = await orUnavailable(api.call("listEvents", { query: { ...range, limit: 100 } }), { events: [] });
+  const events = value.events.filter((e) => !category || e.category === category);
+  const wheres = await eventWheres(api, events.slice(0, 24));
+  const link = (w: When | undefined, c: string | undefined) => {
+    const qs = new URLSearchParams();
+    if (w && w !== "tonight") qs.set("when", w);
+    if (c) qs.set("category", c);
+    const s = qs.toString();
+    return s ? `/events?${s}` : "/events";
+  };
+  return (
+    <div className="c-wrap">
+      <div className="c-toolbar">
+        <Text variant="title-1" as="h1">Events {WHEN[when].toLowerCase()}</Text>
+        <nav className="tn-chips" aria-label="When">
+          {(Object.keys(WHEN) as When[]).map((w) => <ChipLink key={w} href={link(w, category)} selected={w === when} size="sm">{WHEN[w]}</ChipLink>)}
+        </nav>
+        <nav className="tn-chips tn-chips-scroll" aria-label="Kind of event">
+          <ChipLink href={link(when, undefined)} selected={!category} size="sm">All</ChipLink>
+          {CATS.map((c) => <ChipLink key={c} href={link(when, c)} selected={category === c} size="sm">{categoryName(c)}</ChipLink>)}
+        </nav>
+      </div>
+      <div style={{ marginTop: "1rem" }}>
+        <h2 className="tn-sr">Events</h2>
+        {failed ? (
+          <Notice tone="warning">We can&apos;t reach our listings right now. Try again in a moment.</Notice>
+        ) : events.length ? (
+          <div className="c-grid">{events.map((e) => <EventTile key={e.id} event={e} now={now} where={wheres.get(e.id)} />)}</div>
+        ) : (
+          <EmptyState kind="no-results" title="Nothing listed yet." body={when === "tonight" ? "Try this weekend, or explore places instead." : "Try another day or kind of event."} />
+        )}
+      </div>
+    </div>
+  );
+}

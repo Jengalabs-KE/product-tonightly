@@ -1,0 +1,231 @@
+// Place page (docs/product/11 screen 16, flow F-3). Server-rendered for search engines, with
+// structured data and a share card. Facts and their sources only; nothing is made up for a gap.
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, permanentRedirect } from "next/navigation";
+import { Badge, CredentialMark, EmptyState, Illustration, Notice, Text, TrustLabel } from "@tonightly/ui-web";
+import { EventTile, FreshLine } from "@/src/consumer/components/cards";
+import { ButtonLink } from "@/src/consumer/components/links";
+import { DirectionsLink, ReportProblem, SaveButton, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
+import { Tabs } from "@/src/consumer/components/Tabs";
+import { areaNameAt } from "@/src/consumer/lib/areas";
+import { SITE_URL } from "@/src/consumer/lib/config";
+import { artFor, artVariant, categoryName, cityParts, joinMeta, kindLabel, placeHref, placeTrust, priceLine, slugify } from "@/src/consumer/lib/format";
+import { DAY_NAMES, openState, parseHours, rangesText } from "@/src/consumer/lib/hours";
+import { orNotFound, orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
+import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
+import { placeJsonLd } from "@/src/consumer/lib/structured";
+
+export const revalidate = 600;
+
+type Params = { placeId: string; slug?: string[] };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function load(placeId: string) {
+  if (!UUID.test(placeId)) return null;
+  const r = await orNotFound(serverApi(600).call("getPlace", { params: { placeId } }));
+  return r?.place ?? null;
+}
+
+export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
+  const { placeId } = await params;
+  const place = await load(placeId).catch(() => null);
+  if (!place) return { title: "Place not found", robots: { index: false } };
+  const area = areaNameAt(place.location);
+  const description = joinMeta([kindLabel(place.category, place.subcategory), area, priceLine(place)]) + (place.description ? `. ${place.description}` : "");
+  const url = placeHref(place);
+  return {
+    title: `${place.name}${area ? `, ${area}` : ""}`,
+    description: description.slice(0, 300),
+    alternates: { canonical: url },
+    robots: place.status === "closed_permanently" ? { index: false, follow: true } : undefined,
+    openGraph: { title: place.name, description, url, type: "website", images: [{ url: `/cards/place/${place.id}`, width: 1200, height: 630, alt: place.name }] },
+    twitter: { card: "summary_large_image", images: [`/cards/place/${place.id}`] },
+  };
+}
+
+const BOOKING: Record<string, string> = {
+  whatsapp: "Books by WhatsApp",
+  call: "Books by phone",
+  walk_in: "Walk-ins only",
+  partner: "Books on their own site",
+  tickets: "Entry by ticket",
+};
+
+export default async function PlacePage({ params }: { params: Promise<Params> }) {
+  const { placeId, slug } = await params;
+  const place = await load(placeId);
+  if (!place) notFound();
+  const canonical = placeHref(place);
+  if ((slug?.[0] ?? "") !== (slugify(place.name) || "place")) permanentRedirect(canonical);
+
+  const now = new Date();
+  const area = areaNameAt(place.location);
+  const open = place.status === "open" || place.status === "unverified" ? openState(place.hours, now) : null;
+  const week = parseHours(place.hours);
+  const today = cityParts(now).dow;
+  const { value: ev } = await orUnavailable(serverApi(600).call("listEvents", { query: { placeId: place.id, limit: 12 } }), { events: [] });
+  const art = artFor(place.category, place.subcategory);
+  const v = artVariant(place.id);
+  const price = priceLine(place);
+  const target = { kind: "place" as const, placeId: place.id };
+  const waDigits = place.whatsapp?.replace(/[^0-9]/g, "");
+  const telHref = place.phone ? `tel:${place.phone.replace(/[^0-9+]/g, "")}` : null;
+  const website = safeHttpUrl(place.website);
+  // Open (or not yet checked) and opening soon take plans; closed places don't.
+  const takesPlans = place.status === "open" || place.status === "unverified" || place.status === "opening_soon";
+  const bookable = place.status === "open" || place.status === "unverified";
+
+  const overview = (
+    <div className="c-stack">
+      {place.description ? <Text variant="body-lg" color="text-2" as="p">{place.description}</Text> : null}
+      <dl className="c-facts">
+        <div><dt>Kind</dt><dd>{kindLabel(place.category, place.subcategory)}</dd></div>
+        {price ? <div><dt>Price</dt><dd>{price}</dd></div> : null}
+        {place.bookingMethod ? <div><dt>Booking</dt><dd>{BOOKING[place.bookingMethod] ?? place.bookingMethod}</dd></div> : null}
+        {place.groupCapacity ? <div><dt>Groups</dt><dd>Up to {place.groupCapacity} people</dd></div> : null}
+        {place.ageLimit ? <div><dt>Age</dt><dd>{place.ageLimit}+ only</dd></div> : null}
+        {place.address ? <div><dt>Address</dt><dd>{place.address}</dd></div> : null}
+      </dl>
+      <section aria-labelledby="hours-h">
+        <Text variant="title-3" as="h2" id="hours-h">{place.status === "closed_temporarily" ? "Usual hours" : "Opening hours"}</Text>
+        {week ? (
+          <table className="c-hours" style={{ marginTop: "0.5rem" }}>
+            <tbody>
+              {week.map((d) => (
+                <tr key={d.day} aria-current={d.day === today && !place.status.startsWith("closed") ? "date" : undefined}>
+                  <th scope="row">{DAY_NAMES[d.day]}</th>
+                  <td>{rangesText(d.ranges)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <Text variant="body" color="muted" as="p" style={{ marginTop: "0.5rem" }}>We don&apos;t have checked hours yet. Call ahead.</Text>
+        )}
+      </section>
+      <section aria-labelledby="contact-h">
+        <Text variant="title-3" as="h2" id="contact-h">Contact</Text>
+        <div className="c-mini-actions" style={{ marginTop: "0.5rem" }}>
+          {telHref ? <ButtonLink href={telHref} variant="ghost" size="sm" icon="device-mobile">Call</ButtonLink> : null}
+          {website ? <ButtonLink href={website} variant="ghost" size="sm" icon="link" external>Website</ButtonLink> : null}
+          {place.instagram ? <ButtonLink href={`https://www.instagram.com/${encodeURIComponent(place.instagram.replace(/^@/, ""))}/`} variant="ghost" size="sm" icon="link" external>Instagram</ButtonLink> : null}
+          {!telHref && !website && !place.instagram ? <Text variant="body" color="muted">No contact details yet.</Text> : null}
+        </div>
+      </section>
+    </div>
+  );
+
+  return (
+    <div className="c-wrap">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: placeJsonLd(place, area, SITE_URL + canonical) }} />
+      <nav className="c-crumbs" aria-label="Breadcrumb">
+        <Link href="/explore">Nairobi</Link><span aria-hidden>›</span>
+        {area ? <><Link href={`/explore?area=${encodeURIComponent(area)}`}>{area}</Link><span aria-hidden>›</span></> : null}
+        <Link href={`/explore?category=${place.category}`}>{categoryName(place.category)}</Link>
+      </nav>
+      <div className="c-row-between" style={{ alignItems: "flex-end" }}>
+        <div>
+          <h1 className="c-title">{place.name}</h1>
+          <Text variant="body-lg" color="text-2" as="p" style={{ marginTop: 4 }}>{joinMeta([kindLabel(place.category, place.subcategory), area, price])}</Text>
+        </div>
+        <div className="c-mini-actions">
+          <ShareButton title={place.name} text={`${place.name} on Tonightly`} />
+          <SaveButton target={target} name={place.name} />
+        </div>
+      </div>
+
+      <div className="c-gallery" aria-hidden>
+        <Illustration kind={art} variant={v} />
+        <Illustration kind={art} variant={(v + 1) % 3} />
+        <Illustration kind={art} variant={(v + 2) % 3} />
+        <Illustration kind={artFor(place.category === "food" ? "drinks" : "food")} variant={v} />
+        <Illustration kind="music" variant={(v + 1) % 3} />
+      </div>
+      <Text variant="caption" color="muted" as="p" style={{ marginTop: 6 }}>Illustrations stand in until the venue adds photos.</Text>
+
+      <div className="c-two">
+        <div className="c-stack-lg">
+          {place.status === "closed_permanently" ? (
+            <Notice tone="warning"><b>Closed for good.</b> We keep this page so links still work. <Link href={`/explore?category=${place.category}`}>Find somewhere like it</Link>.</Notice>
+          ) : place.status === "closed_temporarily" ? (
+            <Notice tone="warning"><b>Closed for now.</b> Check with the venue before you go.</Notice>
+          ) : place.status === "opening_soon" ? (
+            <Notice tone="dusk"><b>Opening soon</b>{place.opensOn ? `: from ${place.opensOn}` : ""}.</Notice>
+          ) : null}
+
+          <div className="c-wrap-row">
+            {place.isClaimed ? <CredentialMark pill>Claimed by the venue</CredentialMark> : <TrustLabel kind="not-claimed" />}
+            <TrustLabel kind={placeTrust(place)} />
+            <FreshLine at={place.lastVerified ?? place.lastSeen} kind="place" now={now} />
+            {open ? <Badge tone={open.open ? "success" : "promo"} icon="clock">{open.text}</Badge> : null}
+          </div>
+
+          <div className="c-mini-actions">
+            {takesPlans ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" size="sm" icon="users-three" className="c-phone-only">Start a plan</ButtonLink> : null}
+            {takesPlans ? <SuggestToPlan target={target} name={place.name} /> : null}
+            <DirectionsLink lat={place.location.lat} lng={place.location.lng} name={place.name} />
+            <ButtonLink href="/get-the-app#takes" variant="ghost" size="sm" icon="pencil-simple-line">Write a take</ButtonLink>
+          </div>
+
+          <section aria-labelledby="ratings-h">
+            <Text variant="title-3" as="h2" id="ratings-h">Ratings by source</Text>
+            <div className="c-ratings" style={{ marginTop: "0.75rem" }}>
+              <div className="c-rating"><Text variant="caption" color="muted" as="p">Friends</Text><Text variant="label" as="p">No takes from friends yet</Text></div>
+              <div className="c-rating"><Text variant="caption" color="muted" as="p">Tonightly</Text><Text variant="label" as="p">No takes yet</Text></div>
+            </div>
+            <Text variant="caption" color="muted" as="p" style={{ marginTop: 6 }}>We show each source on its own, never blended.</Text>
+          </section>
+
+          <Tabs
+            label={`About ${place.name}`}
+            tabs={[
+              { key: "overview", label: "Overview", panel: overview },
+              { key: "menu", label: "Menu", panel: <EmptyState kind="no-results" title="No menu yet." body="Menus and allergy info appear when the venue adds them or our team checks them. We never guess allergens." /> },
+              { key: "reviews", label: "Takes", panel: <EmptyState kind="quiet-feed" title="No takes yet." body="Been here? Takes are short reviews from people who went. Write one in the app." /> },
+              {
+                key: "events",
+                label: `Events${ev.events.length ? ` (${ev.events.length})` : ""}`,
+                panel: ev.events.length ? (
+                  <div className="c-grid">{ev.events.map((e) => <EventTile key={e.id} event={e} now={now} where={place.name} />)}</div>
+                ) : (
+                  <Text variant="body" color="muted" as="p">No events listed here in the next two weeks.</Text>
+                ),
+              },
+            ]}
+          />
+
+          <div className="c-stack" style={{ gap: 4, alignItems: "flex-start" }}>
+            {place.credits.length ? (
+              <Text variant="caption" color="muted" as="p">Sources: {place.credits.map((c) => c.attribution ?? c.source).join(" · ")}</Text>
+            ) : null}
+            <ReportProblem name={place.name} />
+          </div>
+        </div>
+
+        <aside className="c-aside" aria-labelledby="book-h">
+          <div className="c-panel" style={{ padding: "1.375rem" }}>
+            <Text variant="title-3" as="h2" id="book-h">Go with friends</Text>
+            <Text variant="caption" color="muted" as="p" style={{ marginTop: 2 }}>{place.bookingMethod ? BOOKING[place.bookingMethod] : "Booking method not known yet"}</Text>
+            <div className="c-stack" style={{ marginTop: "1rem", gap: "0.5rem" }}>
+              {takesPlans ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" icon="users-three" full>Start a plan with friends</ButtonLink> : <Text variant="body" color="muted" as="p">Not taking plans while it&apos;s closed.</Text>}
+              {bookable && place.bookingMethod === "whatsapp" && waDigits ? (
+                <ButtonLink href={`https://wa.me/${waDigits}?text=${encodeURIComponent(`Hi ${place.name}, I found you on Tonightly. Do you have a table for `)}`} variant="whatsapp" icon="whatsapp-logo" full external>Message them on WhatsApp</ButtonLink>
+              ) : null}
+              {bookable && (place.bookingMethod === "call" || (place.bookingMethod === "whatsapp" && !waDigits)) && telHref ? (
+                <ButtonLink href={telHref} variant="secondary" icon="device-mobile" full>Call to book</ButtonLink>
+              ) : null}
+              {place.bookingMethod === "partner" && website ? (
+                <ButtonLink href={website} variant="secondary" icon="link" full external>Book on their site</ButtonLink>
+              ) : null}
+            </div>
+            <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem", textAlign: "center" }}>
+              Your crew votes on the web, no app needed. Book with the venue directly; Tonightly never charges you.
+            </Text>
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

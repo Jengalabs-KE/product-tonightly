@@ -1,0 +1,53 @@
+"use client";
+// "Your plans" on Home, for signed-in people: live plans first, one action each (design principle 1).
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { EmptyState, PlanCard } from "@tonightly/ui-web";
+import { Section } from "../components/Section";
+import { errorText, useSession } from "../session/SessionProvider";
+import { formatDeadline } from "./deadline";
+import { isActive, planTitle, STATUS_TEXT, windowText, type PlanSummary } from "./words";
+
+export function MyPlansStrip() {
+  const { state, api } = useSession();
+  const router = useRouter();
+  const [plans, setPlans] = useState<PlanSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (state.status !== "signed-in") return;
+    let gone = false;
+    api.call("listPlans").then(
+      (r) => !gone && setPlans(r.plans.filter((p) => isActive(p.status))),
+      (e) => !gone && setError(errorText(e)),
+    );
+    return () => { gone = true; };
+  }, [api, state.status]);
+
+  if (state.status !== "signed-in") return null;
+  if (error) return null;
+  if (!plans) return null;
+  return (
+    <Section id="my-plans" title="Your plans" icon="users-three" more={{ href: "/plans", label: "All plans" }}>
+      {plans.length ? (
+        <div className="c-grid-2">
+          {plans.slice(0, 2).map((p) => (
+            <PlanCard
+              key={p.id}
+              title={planTitle(p)}
+              crew={`${p.memberCount} ${p.memberCount === 1 ? "person" : "people"} · ${STATUS_TEXT[p.status]}`}
+              when={p.planDate ? windowText({ planDate: p.planDate, proposedWindow: null }) : "Date to be set"}
+              deadline={p.deadline && (p.status === "voting" || p.status === "gathering") ? formatDeadline(p.deadline) ?? undefined : undefined}
+              people={[]}
+              status={p.myRole === "organiser" ? "You're organising" : "You're in it"}
+              actionLabel={p.status === "voting" ? "Vote" : "Open"}
+              onAction={() => router.push(`/plans/${p.id}`)}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="c-panel-flat"><EmptyState kind="no-plans" onAction={() => router.push("/plans/new")} /></div>
+      )}
+    </Section>
+  );
+}

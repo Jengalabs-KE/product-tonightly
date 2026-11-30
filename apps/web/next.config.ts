@@ -1,10 +1,58 @@
 import type { NextConfig } from "next";
 
+// The API as browsers reach it. Consumer pages read NEXT_PUBLIC_TONIGHTLY_API_URL, guest pages
+// NEXT_PUBLIC_API_URL; the policy allows both, so setting either one works.
+// Map tiles: OpenFreeMap by default, or the hosts of the styles set by env (ExploreMap.tsx).
+const origin = (u: string | undefined) => {
+  try {
+    return u ? new URL(u).origin : null;
+  } catch {
+    return null;
+  }
+};
+const apiUrls = [process.env.NEXT_PUBLIC_TONIGHTLY_API_URL, process.env.NEXT_PUBLIC_API_URL].filter(Boolean);
+const APIS = [...new Set((apiUrls.length ? apiUrls : ["http://127.0.0.1:5185"]).map((u) => origin(u)).filter(Boolean))].join(" ");
+const TILES = [...new Set(["https://tiles.openfreemap.org", origin(process.env.NEXT_PUBLIC_MAP_STYLE_URL), origin(process.env.NEXT_PUBLIC_MAP_STYLE_DARK_URL)].filter(Boolean))].join(" ");
+const prod = process.env.NODE_ENV === "production";
+
+// Content-Security-Policy. Scripts must allow inline: Next streams its page data in inline scripts,
+// and a nonce would make every page dynamic (no cached place pages). The rest is strict: the page
+// may only talk to itself, the API and the map tiles, so an injected script has nowhere to send data
+// by fetch, and nothing can frame, re-base or post the page elsewhere.
+const CSP = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${prod ? "" : " 'unsafe-eval'"}`,
+  "style-src 'self' 'unsafe-inline'",
+  `connect-src 'self' ${APIS} ${TILES}${prod ? "" : " ws:"}`,
+  `img-src 'self' data: blob: ${TILES}`,
+  "font-src 'self' data:",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 const config: NextConfig = {
-  transpilePackages: ["@tonightly/core", "@tonightly/tokens", "@tonightly/contracts"],
+  transpilePackages: ["@tonightly/core", "@tonightly/tokens", "@tonightly/contracts", "@tonightly/ui-web", "@tonightly/geo", "@tonightly/payments"],
   poweredByHeader: false,
   // Do not write agent instruction files into the repo on `next dev`.
   agentRules: false,
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          { key: "Content-Security-Policy", value: CSP },
+          ...(prod ? [{ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" }] : []),
+        ],
+      },
+    ];
+  },
 };
 
 export default config;

@@ -1,5 +1,151 @@
 # Status
 
+## 30 Nov 2026: B18 consumer web app (on `oracle/tonightly-web`)
+
+### Status
+
+**Done on the branch, pending merge.** Three review rounds (the cap for this size): round 3 found no
+blocker; its majors (all small) are fixed and checked. Not yet seen by the founder on a staging link,
+so not "ready" in the plan/06 sense. Remaining minors are listed below.
+
+### Done
+
+- **Pages** (`apps/web/app/(consumer)/`, code in `apps/web/src/consumer/`), every component from
+  `@tonightly/ui-web`, every API call through `@tonightly/contracts`:
+  - Home (Ask bar, events tonight, collections, your plans), Ask results (our own listings, Tilly's
+    pick first, Plan this / How to book / Save / Directions on every card, "Wrong or missing?"),
+    Explore (search, kind and area chips, list or map), Events (tonight, weekend, week).
+  - Place and event pages, server-rendered for search engines: canonical links, JSON-LD, share cards
+    (`/cards/...`), hours and open now, trust labels and freshness, closed notices; sitemap and robots.
+  - Sign-in with phone and code; Plans list and join by code; new plan with defaults; the plan home
+    (time answers, private needs, pitch and vote by list or swipe with one Love, approve joiners, lock,
+    Deciding, It's on, re-plan, the plan card, chat, leave, call off); Square up calculator (the
+    payments package's maths, on the server; no money moves); Me (name, handle, 18+, theme, devices,
+    sign out); privacy settings (audiences, consents, rights); a public "Privacy at a glance" page.
+- **Tests**: 24 unit tests (74 in apps/web with B01's and B19's); 26 Playwright tests (`pnpm --filter @tonightly/web e2e`): F-2, F-3 and
+  F-4 on desktop, F-2 and F-3 on a low-end Android profile (Galaxy S5 size, 4x slower CPU, 1.6 Mbit/s),
+  no sideways scroll on a 360px phone on any public page, and page weight on a production build.
+  F-4 plays three made-up people through a whole plan to It's on and Square up.
+- **Page weight** (production, first load, compressed): JavaScript 241-256 KB, total 371-432 KB.
+  Budget set at 270 KB / 450 KB. About 117 KB is React and Next.
+- **Own test database**: `pnpm --filter @tonightly/web e2e:db` builds `tonightly_web_test` with
+  `apps/api/scripts/test-db.sh` and maps the fixture places and events onto the real tables. The
+  shared `postgres` database was not touched. API on 5187 and its worker against it; preview on 5180.
+- Lint, types, unit tests and the production build are clean.
+- The preview (5180), the API (5187) and its worker that this session started are stopped. The
+  `tonightly_web_test` database stays on the shared server; `e2e:db` rebuilds it.
+
+### Changed outside the two B18 folders (B18 owns the apps/web skeleton, plan/05 section 3)
+
+`apps/web/package.json` (new deps: contracts, ui-web, geo, payments; dev: Playwright 1.65.1 to match
+the installed browsers, fixtures, tsx), `pnpm-lock.yaml`, `apps/web/next.config.ts` (transpile list,
+security headers and CSP), `app/layout.tsx` (kit styles, fonts, theme script, default share card),
+`app/globals.css`, `app/not-found.tsx`, `vitest.config.ts`, `.gitignore`, `README.md`. B01's
+`app/page.tsx` moved into `(consumer)`; B01's `PlacesExplorer` and `/api/places` are left, unused.
+
+### Requests for other workstreams (one line each)
+
+1. **Merge blocker, `services/payments` (B23):** `tsconfig.build.json` needs `"types": ["node"]`
+   (Buffer); its build fails in a clean checkout, so turbo's `^build` for `@tonightly/web` fails. Same
+   fix as `packages/geo` had.
+2. **B09 route:** `GET /areas` (ids and names), and `areaName` on place cards. The web names areas from
+   B11's shapes today, and can't offer a plan area or a private start area (screens 21 and 25) without ids.
+3. **B09 route:** add `placeName` to event cards; the web looks each venue up.
+4. **B09 route:** add `lastChecked` to place cards, so cards can show "Checked 2 days ago".
+5. **B09 routes:** a place's ratings by source, Takes list and menu with allergens (F-3 tabs show
+   honest empty states until then).
+6. **B09 route:** `POST /reports` for "Report a problem" (C11); the web sheet says reports open soon.
+7. **B37 routes:** download my data and delete my account, for the privacy page.
+8. **B09:** hide 18+ listings from callers who have not said they are 18+ (F-2 step 6); the web can't.
+9. **B09, before launch:** set the refresh token as an httpOnly cookie on the API host (path
+   `/auth/refresh`, credentials CORS) so web sessions no longer keep it in localStorage.
+10. **B09, before launch:** a server-to-server key or trusted forwarded IP for the web server's reads;
+    today all server-rendered pages share one per-IP read limit (600 a minute). Reads are cached
+    5 minutes and time ranges rounded to soften this.
+11. **B10 (ui-web):** the `Icon` map ships all six Phosphor weights of every icon (~38 KB of web JS);
+    import only regular, fill and bold. Plain chips (30px) and segmented options (34px) are under the
+    40px tap target. The kit's tokens.css has no `--shadow-*` (the web loads `@tonightly/tokens` first).
+    Swipe up means Maybe in the kit; docs/product/04 says Love.
+12. **B09 (contracts):** a client path that doesn't bundle zod schemas (~41 KB of web JS).
+13. **Done in this branch:** `origin/main` (with B19 and B25) is merged in; the plan link `/p/<code>`
+    opens B19's guest page, checked in the browser. B19's request 5 (no framing of `/p/` and
+    `/party/`) is met by the shared CSP `frame-ancestors 'none'` and `X-Frame-Options: DENY`. One API
+    setting serves both groups: `NEXT_PUBLIC_API_URL` (B19's name) or `NEXT_PUBLIC_TONIGHTLY_API_URL`.
+14. **B08/B26 (data):** places closed for good are `listing_status = hidden`, so their pages 404; F-3
+    says a closed venue keeps its page. Decide which; the web shows a "Closed for good" notice if served.
+15. **B09 route:** a paged list of every live place id and name for the sitemap; today it is built
+    from one search per kind and area (50 each), so busy areas are cut short.
+16. **B09:** when the organiser sets a deadline, reset `extended` (today a change during the 30-minute
+    extension adds 30 minutes; the web hides the control then); and when the time is confirmed, move a
+    custom deadline that falls after the agreed start.
+17. **B28:** Ask level 2 (live web search, "Searching the web..." row) and Tilly's picks in plans; the
+    web hides the Tilly picks switch until then.
+
+### Assumptions (made without asking)
+
+1. Browser calls the API directly; session in localStorage with a cross-tab lock (request 9 replaces it).
+2. Live vote totals by polling every 15 seconds while the page is open, not Realtime (lighter page).
+3. Ask is level 1 only: our listings, parsed for kind, area, party size, day and budget.
+4. Place photos are brand illustrations, labelled as stand-ins.
+5. The CSP allows inline scripts (Next streams page data inline; nonces would make every page dynamic).
+6. Booking: the web shows the venue's own WhatsApp or phone; nothing says Tilly books until B29.
+7. Plan windows run 6am to 2am, at most 18 hours; an event before 6am belongs to the night before.
+
+### Open minors (left after the last round, none blocks use)
+
+- Prices can wrap between "KSh" and the amount on narrow cards (needs a non-breaking space in the
+  shared money format).
+- `?invite=1` and `?pitch=failed` stay in the plan URL after the notice has shown.
+- Pitching from inside a plan searches places only; events are pitched from their own pages.
+- A 15-second refresh that started before a vote can show the old vote for a moment, until the queued
+  reload lands.
+- Explore lists the nearest 48 places per filter with no "more" (the sitemap covers crawling).
+- Plan page title says "Plan" on a not-found plan; share-card headlines use a system font, not
+  Bricolage Grotesque; the map view loads about 550 KB of script when opened (MapLibre).
+- Playwright does not yet cover: asking to join and being approved, keeping an unsaved time answer,
+  re-opening a plan after a lock with no winner.
+
+### Founder decisions waiting (new)
+
+- **Vote totals in very small plans.** Members see live totals per pitch ("1 in · 1 pass"). In a plan
+  of two, your own vote plus the total shows the other person's vote. Options: show totals only from
+  three voters or after the lock (recommended), or keep them live and say so. Today they are live, and
+  the privacy page says "vote totals, with no names next to votes".
+
+### Founder said
+
+- Nothing new from Nilay in this session (the work order came as written instructions).
+
+### Review rounds
+
+- **Round 1** (three Opus reviewers: security and privacy, flow correctness, design/accessibility/search):
+  no blocker, 15 majors, all fixed: open redirect after sign-in (tab characters), no CSP, joiners stuck
+  when approval was on, promises of unbuilt Tilly picks and booking, stale time answers and chat,
+  events after midnight, sign-in dropping `?placeId`, reloads dropped after an action, one shared
+  read limit for server pages (softened: cached, rounded ranges), F-4 not proving the lock, collection
+  labels unreadable, focus ring invisible on night bands, phone tabs as buttons, privacy notice behind
+  sign-in, no sitemap. Most minors fixed too.
+- **Round 2** (three new Opus reviewers): security found no blocker or major (round 1 fixes held under
+  20 redirect payloads and 13 malformed queries). Flows and design found 11 majors, all fixed:
+  robots.txt not served from a route group (moved to `app/robots.ts`, share cards left open), an
+  unsaved "different time" answer wiped by the refresh, the lock panel stuck on "Deciding" after
+  re-opening, no deadline control (now on new plan and the plan home), the map credit under the phone
+  tab bar, sideways scroll at 900-959px, hero text over the moon at mid widths, an event caption
+  contradicting its freshness line, the privacy page promising a request route that doesn't exist yet,
+  cropped event art. Minors fixed: closed-for-now places take no plans and publish no hours, event
+  JSON-LD claims no stock and carries an image, no tab marked on other pages, named Love buttons,
+  answered counts without pending joiners, chat closed on ended plans, a notice when the first pitch
+  fails, the removed member sees "can't find that plan", events after midnight say Tonight, sign-out
+  reloads so the device id renews, CSP follows the map style env.
+- **Round 3** (two new Opus reviewers, the last round under the cap): flows and security found no
+  blocker or major. Design found 3 majors, fixed and checked by hand: focus lost when the pitch sheet
+  closed (now returns to "Pitch a spot"), "Suggest to plan" on closed places (one "takes plans" rule
+  for every action), the hero moon touching the text at 1100-1140px (now from 1240px, measured clear).
+  Minors fixed: Love buttons keep their visible words in their names, deadline choices name the day
+  and are kept by label, the control hides during the extension, "Usual hours" for closed places,
+  no "answered" count once the time is agreed, named search landmarks, no Sign in button on the sign-in
+  page, shorter phone placeholder, map credit starts closed, nights run to 5am in every label, more
+  precise specs (event freshness and tickets, kind and area, closed places, the deadline control).
 ## 30 Nov 2026: B19 guest vote page and party RSVP (done, on `oracle/tonightly-guest`)
 
 ### Done

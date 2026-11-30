@@ -20,6 +20,20 @@
 The branch includes B14's merge-review fix (28d7c0a, merged in on the orchestrator's note). Votes
 stay In / Maybe / Pass (founder, 30 Nov: Maybe kept as a provision). B16 shows no vote buttons.
 
+**Merge review (server orchestrator, money).** One independent pass over B16's own diff. Found 0
+blockers, 1 major, 4 minors; all fixed with tests that fail on the old code (5888be2).
+- *Major:* an STK success was matched to a share by plan and payer only. After the collector started
+  over, a KSh 3,000 payment for the old split settled the payer's new KSh 4,000 share. Now a payment
+  carries its split and amount and settles only that share; an older one shows a warning instead.
+- *Minors:* a fixed amount typed for someone, who was then picked as the payer, still counted with no
+  field to clear it; a double tap could send a third reminder or post the split twice; a stopped
+  home-safe retry could start a timer that later stopped the next account's retries.
+- *Checked and fine:* B23's maths copy matches word for word (whole shillings, rounded up, totals add
+  up); only the payer marks paid and only the collector confirms, waives or reminds; no M-Pesa call
+  outside the sandbox, and the flag is off by default; no location is tracked; fake numbers only.
+  The "0712 345 678" format hint on two screens is left as it is: the shell uses the same one.
+- *Checks:* mobile lint and typecheck clean; 188 tests pass (70 night tests).
+
 **Left:**
 - the Mac device check: Maestro `e2e/maestro/f07-the-night.yaml` on the iOS simulator and an Android
   emulator;
@@ -117,8 +131,9 @@ stay In / Maybe / Pass (founder, 30 Nov: Maybe kept as a provision). B16 shows n
 
 ### Open (minors, not blocking)
 
-- **STK (flag off):** a payment is tied to the plan and payer, not to the Square up's ID and amount.
-  "Start over" doesn't count a waiting STK payment as paid. Fix before V1, with the live routes.
+- **STK (flag off):** a payment is now tied to the Square up's ID and amount (merge review), but the
+  collector can still "Start over" while a payer's STK payment is waiting; the payer then sees a
+  warning, not a settled share. The live routes should refuse that. Fix before V1.
 - **Home-safe retries:** 403/404 errors are retried every minute like any other failure. A
   home-safe key with no card is never swept.
 - **On-device check needed:** the Bolt and Little links, Apple Maps on iOS, and the local alerts.

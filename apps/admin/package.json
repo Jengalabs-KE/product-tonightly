@@ -1,0 +1,36 @@
+{
+  "name": "@tonightly/admin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tonightly admin console: verification queue, place and event editors, claims, moderation, takedowns, agent controls, bookings desk, quality, cost and sources.",
+  "scripts": {
+    "dev": "NEXT_TELEMETRY_DISABLED=1 next dev --port 5186 --hostname 127.0.0.1",
+    "build": "NEXT_TELEMETRY_DISABLED=1 next build",
+    "start": "next start --port 5186 --hostname 127.0.0.1",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --project unit",
+    "test:db": "vitest run --project db",
+    "db:apply": "bash scripts/db-apply.sh",
+    "seed": "node --experimental-strip-types scripts/seed.ts",
+    "e2e": "playwright test -c e2e/playwright.config.ts"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.86.0",
+    "@tonightly/tokens": "workspace:*",
+    "next": "16.4.6",
+    "pg": "^8.16.3",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "server-only": "^0.0.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@tonightly/fixtures": "workspace:*",
+    "@types/pg": "^8.15.6",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0"
+  }
+}

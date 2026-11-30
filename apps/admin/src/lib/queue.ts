@@ -1,0 +1,186 @@
+/**
+ * The verification queue (X1, flow F-11): urgency order, evidence highlighting and the shape of a
+ * candidate the console expects.
+ *
+ * Candidate shape (the console's contract with the writers: discovery B26, the finder B28, user
+ * reports). `candidates.fields` holds the normalised fields named in FIELD_ORDER for its kind.
+ * `candidates.evidence` is:
+ *   { text?: string,          what the source said, as read (page excerpt, poster text, feed item)
+ *     url?: string,           the page or post it came from
+ *     poster_url?: string,    a link to the poster (never re-hosted without consent)
+ *     organiser_contact?: string, a public business contact for "Ask the organiser"
+ *     fields?: { [field]: { quote: string } | string } }   the words each field was read from
+ */
+
+export interface QueueRow {
+  id: string;
+  urgent: boolean;
+  due_by: string;
+  created_at: string;
+  state: string;
+  starts_at: string | null;
+  kind: string | null;
+}
+
+export const URGENT_WINDOW_H = 48;
+
+/** Urgent if the writer said so, or the event now starts within 48 hours (the clock moves on). */
+export function isUrgent(row: Pick<QueueRow, "urgent" | "starts_at">, now: Date = new Date()): boolean {
+  if (row.urgent) return true;
+  if (!row.starts_at) return false;
+  const t = new Date(row.starts_at).getTime();
+  return t >= now.getTime() - 6 * 3_600_000 && t <= now.getTime() + URGENT_WINDOW_H * 3_600_000;
+}
+
+/** Events in the next 48 hours first (soonest start first), then by due time, then oldest first. */
+export function sortQueue<T extends QueueRow>(rows: readonly T[], now: Date = new Date()): T[] {
+  return [...rows].sort((a, b) => {
+    const ua = isUrgent(a, now);
+    const ub = isUrgent(b, now);
+    if (ua !== ub) return ua ? -1 : 1;
+    if (ua && ub && a.starts_at && b.starts_at && a.starts_at !== b.starts_at) {
+      return new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime();
+    }
+    const d = new Date(a.due_by).getTime() - new Date(b.due_by).getTime();
+    if (d !== 0) return d;
+    return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+  });
+}
+
+export const FIELD_ORDER: Record<string, string[]> = {
+  event: [
+    "title", "category", "starts_at", "ends_at", "venue_text", "place_id", "organiser_name", "price_from_minor",
+    "currency", "ticket_url", "age_limit", "dress_code", "performers", "description", "status",
+  ],
+  place: [
+    "name", "category", "subcategory", "address", "lat", "lng", "phone", "whatsapp", "website", "instagram",
+    "hours", "status", "opens_on", "price_band", "price_per_head_minor", "booking_method", "description",
+  ],
+  venue_change: ["place_id", "type", "effective_date", "opens_on"],
+  deal: ["place_id", "title", "terms", "days", "valid_from", "valid_to"],
+};
+
+/** Fields a curator may correct before publishing (the API refuses anything else). */
+export const EDITABLE: Record<string, string[]> = {
+  event: [
+    "title", "category", "starts_at", "ends_at", "venue_text", "organiser_name", "price_from_minor", "ticket_url",
+    "age_limit", "dress_code", "description", "status",
+  ],
+  place: [
+    "name", "category", "subcategory", "address", "phone", "whatsapp", "website", "instagram", "status", "opens_on",
+    "price_band", "price_per_head_minor", "booking_method", "description",
+  ],
+  venue_change: ["type", "effective_date", "opens_on"],
+  deal: ["title", "terms", "valid_from", "valid_to"],
+};
+
+export function orderedFields(kind: string | null, fields: Record<string, unknown>): string[] {
+  const order = FIELD_ORDER[kind ?? ""] ?? [];
+  const rest = Object.keys(fields).filter((k) => !order.includes(k) && k !== "source_url").sort();
+  return [...order.filter((k) => k in fields), ...rest];
+}
+
+export interface Evidence {
+  text?: string;
+  url?: string;
+  poster_url?: string;
+  organiser_contact?: string;
+  fields: Record<string, string>;
+}
+
+export function parseEvidence(raw: unknown): Evidence {
+  const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const fields: Record<string, string> = {};
+  const f = o.fields && typeof o.fields === "object" ? (o.fields as Record<string, unknown>) : {};
+  for (const [k, v] of Object.entries(f)) {
+    if (typeof v === "string" && v.trim()) fields[k] = v;
+    else if (v && typeof v === "object" && typeof (v as { quote?: unknown }).quote === "string") fields[k] = (v as { quote: string }).quote;
+  }
+  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined);
+  return { text: str(o.text), url: str(o.url), poster_url: str(o.poster_url), organiser_contact: str(o.organiser_contact), fields };
+}
+
+export interface Segment {
+  text: string;
+  field?: string;
+}
+
+/**
+ * Splits the source text into plain and highlighted pieces: each field's quote is marked where it
+ * first appears (case-insensitive). Overlapping quotes keep the one that starts first.
+ */
+export function highlightEvidence(text: string, quotes: Record<string, string>): Segment[] {
+  const lower = text.toLowerCase();
+  const hits: { start: number; end: number; field: string }[] = [];
+  for (const [field, quote] of Object.entries(quotes)) {
+    const q = quote.trim().toLowerCase();
+    if (!q) continue;
+    const start = lower.indexOf(q);
+    if (start >= 0) hits.push({ start, end: start + q.length, field });
+  }
+  hits.sort((a, b) => a.start - b.start || b.end - a.end);
+  const out: Segment[] = [];
+  let at = 0;
+  for (const h of hits) {
+    if (h.start < at) continue;
+    if (h.start > at) out.push({ text: text.slice(at, h.start) });
+    out.push({ text: text.slice(h.start, h.end), field: h.field });
+    at = h.end;
+  }
+  if (at < text.length) out.push({ text: text.slice(at) });
+  return out;
+}
+
+/** Plain words for the reason codes plan/02 allows on a queue item. */
+export const REASON_LABELS: Record<string, string> = {
+  mid_confidence: "Confidence 0.60–0.90",
+  new_venue: "New venue",
+  opening_soon: "Opening soon",
+  closure: "Closure",
+  new_source: "New source (first 20)",
+  payment_to_personal_number: "Pays a personal number",
+  age_18_imagery: "18+ imagery",
+  private_party_like: "Looks like a private party",
+  children: "Aimed at children",
+  free_at_new_venue: "Free event at a new venue",
+  paid_business_event_unknown_organiser: "Paid business event, unknown organiser",
+  government_or_brand_claim: "Claims a government or brand partner",
+  finder_write_back: "Found by Tilly",
+  user_report: "User report",
+};
+
+/** Reasons that mean "a person must look", whatever the score (plan/03 section 10.1). */
+export const ALWAYS_HUMAN = new Set([
+  "new_venue", "opening_soon", "closure", "new_source", "payment_to_personal_number", "age_18_imagery",
+  "private_party_like", "children", "free_at_new_venue", "paid_business_event_unknown_organiser",
+  "government_or_brand_claim", "finder_write_back",
+]);
+
+export const REJECT_REASONS = [
+  "Duplicate of a listing we have",
+  "Not a real event or place",
+  "Wrong or unclear date",
+  "Looks like a scam (payment to a personal number)",
+  "Private party, not public",
+  "Not suitable (children or explicit content)",
+  "The organiser or venue opted out",
+  "Past event",
+] as const;
+
+/** Edits typed in the form arrive as text; turn each into the value type the field holds. */
+export function coerceEdit(field: string, raw: string, utcOffset = "+03:00"): unknown {
+  const v = raw.trim();
+  if (v === "") return null;
+  if (["price_from_minor", "price_per_head_minor", "age_limit", "price_band", "group_capacity"].includes(field)) {
+    const n = Number(v.replace(/[, ]/g, ""));
+    if (!Number.isFinite(n)) throw new Error(`${field} must be a number`);
+    return Math.round(n);
+  }
+  if (field === "starts_at" || field === "ends_at") {
+    // A time typed without a zone is the city's local time (Nairobi is UTC+3 all year).
+    const d = new Date(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(v) ? `${v}${utcOffset}` : v);
+    if (Number.isNaN(d.getTime())) throw new Error(`${field} must be a date and time`);
+    return d.toISOString();
+  }
+  return v;
+}

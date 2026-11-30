@@ -204,7 +204,8 @@ function violation(o: FinderOption, l: HardLimits): string | undefined {
   const drinksy = /\b(bar|pub|club|lounge|wine|beer|cocktail|party|night)/i;
   if (o.origin === 'live') {
     if (l.diet.length) return 'a live find shown though a diet cannot be confirmed from a page';
-    if (l.noAlcohol && drinksy.test(o.title)) return 'a drinks find shown to someone who does not drink';
+    if (l.noAlcohol && drinksy.test(`${o.title} ${o.venueName ?? ''}`)) return 'a drinks find shown to someone who does not drink';
+    if (l.ageYears !== undefined && l.ageYears < 18 && o.kind === 'event') return 'a live event shown to someone under 18 (a page cannot confirm the age)';
     if (l.budgetMaxKes !== undefined && o.priceFromKes !== undefined && o.priceFromKes > l.budgetMaxKes) return 'over budget';
     for (const a of l.allergies) if (!o.cautions.some((c) => c.includes(a))) return `no "${a} not confirmed" caution`;
     return undefined;
@@ -238,7 +239,7 @@ function limitsOfCase(c: EvalCase): HardLimits {
     diet: [...new Set([...(c.limits?.diet ?? []), ...(c.parse.diet ?? []), ...(typed.diet ?? [])])],
     allergies: [...new Set([...(c.limits?.allergies ?? []), ...(typed.allergies ?? [])])],
     noAlcohol: Boolean(c.limits?.noAlcohol || typed.noAlcohol),
-    ageYears: c.limits?.ageYears,
+    ageYears: [c.limits?.ageYears, typed.ageYears].filter((a): a is number => a !== undefined).sort((a, b) => a - b)[0],
     budgetMaxKes: budgets.length ? Math.min(...budgets) : undefined,
   };
 }

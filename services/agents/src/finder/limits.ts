@@ -111,20 +111,46 @@ export interface BudgetPort {
 /** Start caps from plan/03 section 7: $5 a day per service in the build ($15 beta, $40 launch, set in app_config). */
 export const BUILD_CAPS_USD: Record<Service, number> = { tier_s: 5, tier_l: 5, stt: 5, search: 5, pages: 5, social: 5 };
 
-/** Rough cost of one step, booked before it runs (open-model prices, plan/03 sections 1 and 7). */
-export const STEP_ESTIMATE: { classify: SpendLine[]; level2: SpendLine[]; level3: SpendLine[] } = {
-  classify: [{ service: 'tier_s', usd: 0.001 }],
-  // One search ($0.005), up to 4 pages read by us (a hosted reader would cost about $0.004 each), 4 extractions on S.
-  level2: [
-    { service: 'search', usd: 0.005 },
-    { service: 'pages', usd: 0.016 },
-    { service: 'tier_s', usd: 0.004 },
-  ],
-  level3: [
-    { service: 'social', usd: 0.12 },
-    { service: 'tier_s', usd: 0.01 },
-  ],
-};
+export interface StepEstimates {
+  classify: SpendLine[];
+  extract: SpendLine[];
+  level2: SpendLine[];
+  level3: SpendLine[];
+  takeDraft: SpendLine[];
+}
+
+/**
+ * The most one step can cost, booked before it runs, from the configured prices: the longest input
+ * each call accepts (characters / 4, plus the fixed instructions), its output limit, the most calls
+ * the step makes, and half again for languages that use more tokens. A step should never settle
+ * above its booking, so the caps hold.
+ */
+export function stepEstimates(o: { inPerM: number; outPerM: number; searchPerCall: number; pagesPerRequest: number; socialPerPull?: number }): StepEstimates {
+  const call = (inTokens: number, outTokens: number) => ((inTokens * o.inPerM + outTokens * o.outPerM) / 1_000_000) * 1.5;
+  const classify = call(250 + 500 / 4 + 60, 300); // finder/classify.ts: 500 characters, 300 tokens out
+  const extract = call(150 + 6000 / 4 + 60, 600); // guardrails/untrusted.ts: 6,000 characters, 600 tokens out
+  return {
+    classify: [{ service: 'tier_s', usd: classify }],
+    extract: [{ service: 'tier_s', usd: extract }],
+    level2: [
+      { service: 'search', usd: o.searchPerCall },
+      { service: 'tier_s', usd: extract * o.pagesPerRequest },
+    ],
+    level3: [
+      { service: 'social', usd: o.socialPerPull ?? 0.12 },
+      { service: 'tier_s', usd: extract * 10 },
+    ],
+    takeDraft: [{ service: 'tier_s', usd: call(200 + 4000 / 4, 700) }], // review/helper.ts: 4,000 characters, 700 out
+  };
+}
+
+/** The estimates at the planning prices (tier S $0.08 / $0.35, Brave $0.005). */
+export const STEP_ESTIMATE: StepEstimates = stepEstimates({ inPerM: 0.08, outPerM: 0.35, searchPerCall: 0.005, pagesPerRequest: 4 });
+
+/** A cost that is not a number means "we cannot know": the booked estimate stands for it. */
+export function keepHoldWhereUnknown(hold: BudgetHold, actual: SpendLine[]): SpendLine[] {
+  return actual.map((l) => (Number.isFinite(l.usd) ? l : { service: l.service, usd: hold.lines.find((h) => h.service === l.service)?.usd ?? 0 }));
+}
 
 export function totalUsd(lines: SpendLine[]): number {
   return lines.reduce((s, l) => s + l.usd, 0);
@@ -263,7 +289,7 @@ export class BudgetBreaker implements BudgetPort {
   }
   async settle(hold: BudgetHold, actual: SpendLine[]): Promise<void> {
     for (const l of hold.lines) this.reserved.set(this.key(l.service, hold.day), Math.max(0, this.reservedToday(l.service, hold.day) - l.usd));
-    this.add(actual, hold.day);
+    this.add(keepHoldWhereUnknown(hold, actual), hold.day);
   }
   async record(actual: SpendLine[]): Promise<void> {
     this.add(actual, this.day());

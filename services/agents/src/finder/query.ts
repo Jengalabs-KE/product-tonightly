@@ -35,6 +35,8 @@ export const StructuredQuerySchema = z
     allergies: z.array(z.string().regex(/^[a-z]+$/).max(20)).max(8).default([]),
     /** The Ask says they do not drink. */
     noAlcohol: z.boolean().default(false),
+    /** An age under 18 typed into the Ask ("I'm 17"). */
+    ageYears: z.number().int().min(0).max(120).optional(),
     forGroup: z.boolean().default(false),
     language: z.enum(['en', 'sw', 'sheng', 'mixed']).default('en'),
     clarify: z

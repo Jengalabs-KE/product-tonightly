@@ -51,9 +51,12 @@ export const VoiceUpload = z.object({
 });
 
 export const FeedbackBody = z.strictObject({
+  /** The phone sends the run's id in the body too (B15's AskFeedback); it must match the path. */
+  runId: Uuid.optional(),
   kind: z.enum(["missing", "wrong"]),
   /** The card that is wrong, when kind is "wrong". */
-  refId: z.string().max(80).optional(),
+  /** A place or event id, or "live:<key>" for a live find. Never free text. */
+  refId: z.union([Uuid, z.string().regex(/^live:[a-z0-9_-]{1,60}$/)]).optional(),
   note: z.string().trim().min(1).max(300),
 });
 

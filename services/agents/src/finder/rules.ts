@@ -102,30 +102,60 @@ const ALLERGY_PHRASES: RegExp[] = [
   /\bmzio\s+wa\s+([a-z]+)/gi,
 ];
 
-const NO_ALCOHOL = /\b(no alcohol|alcohol[ -]free|non[ -]?alcoholic|without alcohol|sober|teetotal(?:ler)?|dry night|(?:i|we) (?:don'?t|do not|never) drink|not drinking|non[ -]?drinkers?|bila pombe|sitaki pombe|hakuna pombe|sinywi|sikunywi|hatunywi|sitakunywa)\b/i;
+/** A list after a cue: "allergic to nuts and shellfish", "allergies: peanuts, shellfish", "can't eat nuts or dairy". */
+const ALLERGY_LISTS = /\b(?:allerg(?:ic|y|ies)(?:\s+to)?|can'?t\s+(?:eat|have)|cannot\s+(?:eat|have)|mzio\s+wa)\s*:?\s*([a-z ,&/-]{2,80})/gi;
 
+const NO_ALCOHOL = /\b(no[ -]alcohol|zero[ -]alcohol|alcohol[ -]free|non[ -]?alcoholic|(?:without|no|bila|hakuna|zero)\s+(?:alcohol|booze|pombe|drinks?)|sober|teetotal(?:ler)?|dry night|mocktails? only|only mocktails?|(?:i|we) (?:don'?t|do not|never) drink|not drinking|non[ -]?drinkers?|sitaki pombe|sinywi|sikunywi|hatunywi|sitakunywi|sitakunywa)\b/i;
+
+const NUM = String.raw`(\d{1,3}(?:[,\s]\d{3})+|\d+(?:\.\d+)?)(?![\d.,]\d)(?!\d)`;
+const NOT_MONEY = String.raw`(?!\s*(?:people|persons?|guests?|pax|watu|seats?|capacity|m\b|metres?|meters?|km|kms|kilometres?|min|mins|minutes?|hrs?|hours?|years?|yrs?|%))`;
+const SUFFIX = String.raw`(?:\s*(k|thao|thou|bob|\/=)\b)?`;
 /**
- * "under 1,500", "below 2k", "chini ya 2000", "budget 3000", "max KSh 1.5k", "less than 800 bob".
- * A number followed by people, guests, metres, km or minutes is not money.
+ * Money cues that are always a budget ("under 1,500", "chini ya 2000", "budget: 2000", "no more
+ * than 2000"), and cues that are a budget only with a money word ("up to KSh 2,000", "max 1.5k",
+ * "1500 max each"): "up to 80" and "max 200 capacity" are not money.
  */
-const BUDGET = /\b(?:under|below|less than|max(?:imum)?|budget(?: of| ni| is)?|up to|within|chini ya|isizidi|si zaidi ya)\s*(?:ksh\.?|kes|sh\.?)?\s*(\d{1,3}(?:[,\s]\d{3})+|\d+(?:\.\d+)?)(?![\d.,]\d)(?!\d)(?:\s*(k|thao|thou|bob|\/=)\b)?(?!\s*(?:people|persons?|guests?|pax|watu|m\b|metres?|meters?|km|kms|kilometres?|min|mins|minutes?|hrs?|hours?|years?|yrs?|%))/i;
+const BUDGET_SURE = new RegExp(String.raw`\b(?:under|below|less than|budget(?:\s+(?:of|ni|is))?\s*:?|(?:no|not)\s+more\s+than|chini ya|isizidi|si zaidi ya)\s*(?:ksh\.?|kes|sh\.?)?\s*${NUM}${SUFFIX}${NOT_MONEY}`, 'i');
+const BUDGET_CUED = new RegExp(String.raw`\b(?:up to|max(?:imum)?|within|at most|tops)\s*(ksh\.?|kes|sh\.?)?\s*${NUM}${SUFFIX}${NOT_MONEY}(\s*(?:each|per person|a head|pp|kila mtu))?`, 'i');
+const BUDGET_TRAILING = new RegExp(String.raw`(ksh\.?|kes|sh\.?)?\s*${NUM}${SUFFIX}\s*(?:max(?:imum)?|tops|at most)\b${NOT_MONEY}`, 'i');
+
+function money(n: string, suffix: string | undefined): number | undefined {
+  let v = Number(n.replace(/[,\s]/g, ''));
+  if (suffix && /^(k|thao|thou)$/i.test(suffix)) v *= 1000;
+  if (!Number.isFinite(v) || v < 50) return undefined; // "under 5" is not a budget in shillings
+  return Math.round(v);
+}
 
 export function budgetFromText(text: string): number | undefined {
-  const m = BUDGET.exec(text);
-  if (!m) return undefined;
-  let n = Number(m[1]!.replace(/[,\s]/g, ''));
-  if (m[2] && /^(k|thao|thou)$/i.test(m[2])) n *= 1000;
-  if (!Number.isFinite(n) || n <= 0) return undefined;
-  if (n < 50) return undefined; // "under 5" is not a budget in shillings
-  return Math.round(n);
+  const sure = BUDGET_SURE.exec(text);
+  if (sure) return money(sure[1]!, sure[2]);
+  const cued = BUDGET_CUED.exec(text);
+  if (cued && (cued[1] || cued[3] || cued[4])) return money(cued[2]!, cued[3]);
+  const trailing = BUDGET_TRAILING.exec(text);
+  if (trailing && (trailing[1] || trailing[3] || /\b(?:each|per person|a head|budget|bob|ksh|kes)\b/i.test(text))) return money(trailing[2]!, trailing[3]);
+  return undefined;
+}
+
+/** "I'm 17", "we are 16", "nina miaka 17": an age under 18 typed into the Ask. */
+export function ageFromText(text: string): number | undefined {
+  const m = /\b(?:i'?m|i am|we'?re|we are|nina miaka|tuko na miaka)\s+(1[0-7])\b(?!\s*(?:people|of us|guests|watu|min|minutes|km|k\b))/i.exec(text);
+  return m ? Number(m[1]) : undefined;
 }
 
 export function dietsFromText(text: string): Diet[] {
-  return DIET_WORDS.filter(([, re]) => re.test(text)).map(([d]) => d);
+  // "not vegan", "non vegetarian", "si vegan" are not diets.
+  const t = text.replace(/\b(?:not|non|si|sio)[\s-]+(?:a\s+)?(vegan|vegetarian|veggie|halal|kosher)\b/gi, ' ');
+  return DIET_WORDS.filter(([, re]) => re.test(t)).map(([d]) => d);
 }
 
 export function allergiesFromText(text: string): string[] {
   const out = new Set<string>();
+  for (const m of text.matchAll(ALLERGY_LISTS)) {
+    for (const w of (m[1] ?? '').split(/[\s,&/]+|\band\b|\bor\b|\bna\b/i)) {
+      const a = allergenOf(w.trim());
+      if (a) out.add(a);
+    }
+  }
   for (const re of ALLERGY_PHRASES) {
     for (const m of text.matchAll(re)) {
       const a = allergenOf(m[1] ?? '');
@@ -142,7 +172,7 @@ export function noAlcoholFromText(text: string): boolean {
 
 /** The words of a limit ("fish allergy", "sili nyama", "bila pombe") are not what the person is looking for. */
 function withoutLimitPhrases(text: string): string {
-  let t = text;
+  let t = text.replace(ALLERGY_LISTS, (whole, list: string) => (list.split(/[\s,&/]+/).some((w) => allergenOf(w)) ? ' ' : whole));
   for (const re of ALLERGY_PHRASES) t = t.replace(re, (whole, w: string) => (allergenOf(w) ? ' ' : whole));
   return t.replace(NO_ALCOHOL, ' ').replace(/\b(sili|sikuli|hatuli|no|without|bila)\s+(nyama|meat|samaki|fish|pork|beef)\b/gi, ' ');
 }
@@ -198,6 +228,7 @@ export function ruleParse(text: string, vocab: RuleVocabulary = DEFAULT_VOCABULA
     diet: dietsFromText(text),
     allergies: allergiesFromText(text),
     noAlcohol: noAlcoholFromText(text),
+    ageYears: ageFromText(text),
     forGroup: /\b(group|we|us|friends|marafiki|crew|squad)\b/.test(lower),
     language: /\b(leo|kesho|chakula|pombe|marafiki|tuko|wapi|nataka)\b/.test(lower) ? 'mixed' : 'en',
   };
@@ -212,6 +243,7 @@ export function withTypedLimits(q: StructuredQuery, text: string): StructuredQue
     diet: [...new Set([...q.diet, ...dietsFromText(text)])],
     allergies: [...new Set([...(q.allergies ?? []), ...allergiesFromText(text)])],
     noAlcohol: (q.noAlcohol ?? false) || noAlcoholFromText(text),
+    ageYears: [q.ageYears, ageFromText(text)].filter((a): a is number => a !== undefined).sort((a, b) => a - b)[0],
     budgetMaxKes: budgets.length ? Math.min(...budgets) : undefined,
   };
 }

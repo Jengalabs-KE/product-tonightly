@@ -129,6 +129,12 @@ describe('review helper', () => {
 });
 
 describe('meaning checks', () => {
+  it('round 2: a dropped "not" and stars against the words are caught (G11)', () => {
+    expect(meaningIssues('it was not great', 'It was great')).not.toEqual([]);
+    expect(meaningIssues('not good at all, the food was cold', 'Good food.')).not.toEqual([]);
+    expect(meaningIssues('the staff gave us a warm welcome', 'The staff gave us a warm welcome.')).toEqual([]);
+  });
+
   it('passes a faithful clean-up', () => {
     expect(meaningIssues(T1, lightClean(T1))).toEqual([]);
   });

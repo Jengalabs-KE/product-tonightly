@@ -28,7 +28,7 @@ import { TTL, TtlCache } from './cache.js';
 import { classifyKey, classifyRequest } from './classify.js';
 import { extractFromText, type ExtractResult, type ExtractedItem } from './extract.js';
 import { fmtClock, fmtLocal, priceText, tagLabel } from './format.js';
-import { BudgetBreaker, MVP_LIMITS, STEP_ESTIMATE, UserQuota, byService, totalUsd, type BudgetPort, type FinderLimits, type Meter, type SpendLine, type UsagePort } from './limits.js';
+import { BudgetBreaker, MVP_LIMITS, STEP_ESTIMATE, UserQuota, byService, totalUsd, type BudgetPort, type FinderLimits, type Meter, type SpendLine, type StepEstimates, type UsagePort } from './limits.js';
 import { resolveWindow, type StructuredQuery, type Window } from './query.js';
 import { DEFAULT_VOCABULARY, allergiesFromText, noAlcoholFromText, ruleParse, searchable, withTypedLimits, type RuleVocabulary } from './rules.js';
 
@@ -50,6 +50,8 @@ export interface FinderDeps {
   nearAreas?: (area: string) => string[];
   /** False when web search or the page reader is switched off: level 2 never runs. */
   liveWeb?: boolean;
+  /** Worst-case cost per step at the real prices (stepEstimates). Defaults to the planning prices. */
+  estimates?: StepEstimates;
 }
 
 export interface AskOptions {
@@ -115,6 +117,7 @@ export class Finder {
   readonly quota: UsagePort;
   readonly breaker: BudgetPort;
   readonly limits: FinderLimits;
+  private readonly est: StepEstimates;
   private readonly tz: CityTime;
   private readonly vocab: RuleVocabulary;
   private readonly near: (area: string) => string[];
@@ -126,6 +129,7 @@ export class Finder {
   constructor(private readonly d: FinderDeps) {
     this.tz = d.tz ?? NAIROBI;
     this.limits = d.limits ?? MVP_LIMITS;
+    this.est = d.estimates ?? STEP_ESTIMATE;
     this.quota = d.quota ?? new UserQuota(d.clock, this.tz, this.limits);
     this.breaker = d.breaker ?? new BudgetBreaker(d.clock, this.tz, { tier_s: 25, search: 25, pages: 25, social: 10 });
     this.vocab = d.vocabulary ?? DEFAULT_VOCABULARY;
@@ -178,11 +182,12 @@ export class Finder {
       }
     }
     if (!query) {
-      const step = await this.paidStep(user, STEP_ESTIMATE.classify, 'asks', ledger, async () => {
+      const step = await this.paidStep(user, this.est.classify, 'asks', ledger, async () => {
         try {
           return await this.classify(user, text, ledger);
         } catch (e) {
           if (!(e instanceof ModelError)) throw e;
+          this.billFailed(ledger, 'model:finder.classify', e, this.est.classify, 1);
           audit.write({ subjectId: requestId, userId: user.userId, actor: 'system', action: 'finder.classify_failed', detail: { error: e.message } });
           return undefined;
         }
@@ -255,7 +260,7 @@ export class Finder {
       else if ((await this.quota.used(user.userId, 'live_asks')) >= this.limits.liveWebPerDay) notes.add(COPY.liveLimitReached);
       else {
         const q = query;
-        const step = await this.paidStep(user, STEP_ESTIMATE.level2, 'live_asks', ledger, async () => {
+        const step = await this.paidStep(user, this.est.level2, 'live_asks', ledger, async () => {
           // The live Ask is counted only once the money is booked; two at once cannot both slip under the cap.
           if (!(await this.quota.take(user.userId, 'live_asks', this.limits.liveWebPerDay))) return 'no_quota' as const;
           levelReached = 2;
@@ -280,7 +285,7 @@ export class Finder {
         if (this.limits.deepPerDay > 0 && usableCount() === 0) notes.add(COPY.deepLimitReached);
       } else {
         const q = query;
-        const step = await this.paidStep(user, STEP_ESTIMATE.level3, 'deep_asks', ledger, async () => {
+        const step = await this.paidStep(user, this.est.level3, 'deep_asks', ledger, async () => {
           if (!(await this.quota.take(user.userId, 'deep_asks', this.limits.deepPerDay))) return false;
           levelReached = 3;
           followUp = {
@@ -358,6 +363,15 @@ export class Finder {
   }
 
   // ---------- steps ----------
+
+  /**
+   * A model call that failed still costs money when the host answered (bad JSON) or may have
+   * (a timeout or network error): the answer's own cost, or the call's worst case, goes on the ledger.
+   */
+  private billFailed(ledger: CostLedger, item: string, e: ModelError, worst: SpendLine[], level: 1 | 2 | 3) {
+    if (e.response) ledger.addModel(item, e.response, level);
+    else if (e.code === 'http') for (const l of worst) ledger.add(`${item}(failed)`, l.usd, level, l.service);
+  }
 
   /**
    * One paid step: books the person's month and the company breakers first (all or nothing), runs
@@ -505,6 +519,7 @@ export class Finder {
           this.extractCache.set(url, cached, TTL.page);
         } catch (e) {
           if (!(e instanceof ModelError)) throw e;
+          this.billFailed(ledger, 'model:finder.extract', e, this.est.extract, 2);
           slow = true;
           continue;
         }
@@ -541,6 +556,7 @@ export class Finder {
         result = await extractFromText(this.d.model, post.url, text, { city: user.city, postedAt: post.postedAt });
       } catch (e) {
         if (!(e instanceof ModelError)) throw e;
+        this.billFailed(ledger, 'model:finder.extract', e, this.est.extract, 3);
         continue;
       }
       if (result.response) ledger.addModel('model:finder.extract', result.response, 3);
@@ -858,6 +874,7 @@ function mergeLimits(user: HardLimits, q: StructuredQuery, text: string): HardLi
     // Typed limits live in the query too, so a follow-up chip ("Cheaper") keeps them.
     allergies: [...new Set([...user.allergies, ...(q.allergies ?? []), ...allergiesFromText(text)])],
     noAlcohol: user.noAlcohol || (q.noAlcohol ?? false) || noAlcoholFromText(text),
+    ageYears: [user.ageYears, q.ageYears].filter((a): a is number => a !== undefined).sort((a, b) => a - b)[0],
     budgetMaxKes: budgets.length ? Math.min(...budgets) : undefined,
   };
 }

@@ -74,7 +74,15 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
     },
 
     async savePicks(planId: string, trigger: SuggestTrigger, picks: Pick[]): Promise<Pick[]> {
-      return deps.db.service(byUserId, async (tx) => {
+      return deps.db.service(byUserId, async (tx): Promise<Pick[]> => {
+        // Only places that are listed and open (or opening) can be picked, as createPitch requires.
+        const liveIds = new Set(
+          (await tx<{ id: string }[]>`
+            select id from public.places where id = any(${picks.map((p) => p.id)}::uuid[])
+               and listing_status = 'live' and status not in ('closed_permanently', 'closed_temporarily')`).map((r) => r.id),
+        );
+        picks = picks.filter((p) => liveIds.has(p.id));
+        if (!picks.length) return [];
         // The Plan row is locked (forUpdate), so two taps at once cannot both pass the cap.
         const placeIds = picks.filter((p) => p.kind === "place").map((p) => p.id);
         const state = await loadPlanState(tx, planId, { forUpdate: true, withProfiles: true, placesFor: placeIds });
@@ -85,13 +93,12 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
         let pool = state.pool;
         // "More ideas" makes room: Tilly's earlier picks that nobody said In to give way (the
         // engine keeps at most 3 of Tilly's picks active; members' pitches are never touched).
+        // They are retired only if at least one new pick is saved (else everything rolls back).
+        let idle: string[] = [];
         if (trigger !== "picks") {
           const liked = new Set(state.votes.filter((v) => v.value === "yes" || v.value === "love").map((v) => v.placeId));
-          const idle = state.poolRows.filter((p) => p.byTilly && !liked.has(p.targetId)).map((p) => p.id);
-          if (idle.length) {
-            await tx`update public.pitches set status = 'replaced', updated_at = now() where id = any(${idle}::uuid[])`;
-            pool = pool.filter((p) => !idle.includes(p.id));
-          }
+          idle = state.poolRows.filter((p) => p.byTilly && !liked.has(p.targetId)).map((p) => p.id);
+          pool = pool.filter((p) => !idle.includes(p.id));
         }
         const ins = new Set(inMemberIds(state.plan));
         const members = (state.profiles ?? []).filter((m) => ins.has(m.id));
@@ -102,29 +109,35 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
           const pitch: EnginePitch = { id: `tilly-new-${i}`, placeId: p.id, by: CONCIERGE, source: "concierge", at: state.now, reason: p.reason };
           const place = state.places?.find((x) => x.id === p.id);
           const r = addPitch(pool, pitch, { plan: state.plan, check: () => (place ? checkPlace(place, { members, window }) : { failures: [] }) });
-          if (!r.ok) continue;
-          if (r.replaced) await tx`update public.pitches set status = 'replaced', updated_at = now() where id = ${r.replaced.id}`;
+          // Tilly never pushes a pitch out of a full pool to make room for its own.
+          if (!r.ok || r.replaced) continue;
           pool = r.pool;
           const filter = place ? checkPlace(place, { members, window }) : { failures: [], unknowns: [] };
           const flags = flagsOf(filter.failures, "unknowns" in filter ? filter.unknowns : []);
           const [row] = await tx<{ id: string }[]>`
             insert into public.pitches (plan_id, place_id, event_id, pitched_by, by_tilly, source, reason, hard_limit_flags)
             values (${planId}, ${p.id}, null, null, true, 'tilly', ${p.reason}, ${tx.json({ flags })})
-            on conflict do nothing returning id`;
+            returning id`;
           if (row) saved.push({ ...p, flags });
         }
-        if (!saved.length) return saved;
+        if (!saved.length) throw new NothingSaved();
+        if (idle.length) await tx`update public.pitches set status = 'replaced', updated_at = now() where id = any(${idle}::uuid[])`;
         if (state.row.status === "gathering") await tx`update public.plans set status = 'voting', updated_at = now() where id = ${planId}`;
         await tx`
           insert into public.agent_runs (agent, user_id, plan_id, trigger, model_tiers, tool_calls, cost_micro_usd, outcome, prompt_version)
           values ('suggest', ${byUserId}, ${planId}, ${trigger}, '{}', 1, 0, ${`picked:${saved.length}`}, 'suggest@b28.1')`;
         return saved;
+      }).catch((e: unknown) => {
+        if (e instanceof NothingSaved) return [];
+        throw e;
       });
     },
   };
 }
 
 export class CapReached extends Error {}
+/** Nothing could be saved: the transaction rolls back, so nothing was retired either. */
+export class NothingSaved extends Error {}
 
 async function countRuns(tx: Parameters<Parameters<Deps["db"]["service"]>[1]>[0], planId: string): Promise<{ picks: number; more_ideas: number }> {
   const [row] = await tx<{ picks: number; more: number }[]>`

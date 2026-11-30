@@ -16,7 +16,7 @@ import { ReviewHelper } from '../src/review/helper.js';
 import { TakeHelper } from '../src/review/take-helper.js';
 import { SuggestAgent, choosePicks, pickReason, type RankedCandidate, type SuggestPorts } from '../src/suggest/agent.js';
 import { TapRegistry } from '../src/guardrails/approval.js';
-import { createMockTools } from '../src/tools/mocks/index.js';
+import { MockPageExtract, MockWebSearch, createMockTools } from '../src/tools/mocks/index.js';
 import { NO_LIMITS, type UserContext } from '../src/types.js';
 import { ManualClock, NAIROBI } from '../src/util/clock.js';
 import { CounterIds } from '../src/util/ids.js';
@@ -162,6 +162,38 @@ describe('limits typed into the Ask are hard even if the parse misses them', () 
   });
 });
 
+describe('round 2 review: billed failures and live finds', () => {
+  it('a parse the model got wrong is still billed to the breaker and the month', async () => {
+    const text = 'something wonky';
+    const { finder, breaker, quota } = setup({ extra: { [classifyKey(text)]: { reply: { not: 'a parse' } } } });
+    const a = await finder.ask(user(), text);
+    expect(a.cost.totalUsd).toBeGreaterThan(0);
+    expect(breaker.spentToday('tier_s')).toBeGreaterThan(0);
+    expect((quota as UserQuota).monthSpent('u1')).toBeGreaterThan(0);
+  });
+
+  it('a bar event found on the web is not offered to someone who does not drink, or to a 17-year-old with no age on the page', async () => {
+    const clock = new ManualClock(EVAL_NOW);
+    const ids = new CounterIds();
+    const tools = createMockTools(clock, ids);
+    tools.web = new MockWebSearch([{ terms: [], results: [{ title: 'Axe night', url: 'https://made-up.example/axe', snippet: '' }] }]);
+    tools.pages = new MockPageExtract(clock, { 'https://made-up.example/axe': { url: 'https://made-up.example/axe', title: 'Axe night', markdown: 'Axe Night Party at The Tap Bar, Westlands. Friday 8pm, KES 500.', fetchedAt: EVAL_NOW, sourceType: 'venue_site' } });
+    const model = new FixtureProvider({
+      [classifyKey('axe throwing in Westlands')]: { reply: { topic: 'going_out', intent: 'event', categories: ['events'], tags: ['axe_throwing'], area: 'Westlands', near: true, diet: [], language: 'en' } },
+      'finder.extract:https://made-up.example/axe': { reply: { items: [{ kind: 'event', name: 'Axe Night Party', venueName: 'The Tap Bar', area: 'Westlands', tags: ['axe_throwing'], start: '2026-12-04T20:00:00+03:00', priceMinKes: 500, evidence: 'Axe Night Party' }] } },
+    });
+    for (const limits of [{ ...NO_LIMITS, noAlcohol: true }, { ...NO_LIMITS, ageYears: 17 }]) {
+      const finder = new Finder({ model, tools, clock, ids, audit: new AuditLog(clock) });
+      const a = await finder.ask(user('u-' + JSON.stringify(limits), { limits }), 'axe throwing in Westlands');
+      const opts = a.kind === 'options' ? a.options : [];
+      expect(opts.filter((o) => o.origin === 'live')).toEqual([]);
+    }
+    const finder = new Finder({ model, tools, clock, ids, audit: new AuditLog(clock) });
+    const a = await finder.ask(user('u-free'), 'axe throwing in Westlands');
+    expect(a.kind === 'options' ? a.options.some((o) => o.origin === 'live') : false).toBe(true);
+  });
+});
+
 describe('follow-up chips are applied in code', () => {
   const prev = { topic: 'going_out' as const, intent: 'food' as const, categories: ['food' as const], tags: ['biryani'], area: 'Parklands', near: true, diet: [], allergies: [] as string[], noAlcohol: false, forGroup: false, language: 'en' as const, budgetMaxKes: 2000 };
   it('Cheaper lowers the budget; Tomorrow moves the day; Anywhere drops the area', () => {
@@ -277,6 +309,16 @@ describe('Take helper: voice to draft', () => {
     expect(r.draft.text).toBe('The nyama choma was tamu but the service was slow.');
     expect(r.draft.scores[0]).toMatchObject({ criterion: 'service', score: 2 });
     expect(r.cost.lines.map((l) => l.item)).toEqual(['tool:stt.transcribe', 'model:review.draft']);
+  });
+
+  it('drops stars that disagree with the words they quote (G11)', async () => {
+    const { th } = helper({
+      'review.draft:the food was bland but the music was great': {
+        reply: { text: 'The food was bland but the music was great.', scores: [{ criterion: 'food', score: 5, quote: 'the food was bland' }, { criterion: 'music', score: 5, quote: 'the music was great' }], tags: [], personalData: [] },
+      },
+    });
+    const r = await th.draft({ authorId: 'u1', placeId: 'pl_001', text: 'the food was bland but the music was great' });
+    expect(r.draft.scores.map((s) => s.criterion)).toEqual(['music']);
   });
 
   it('deletes the audio even when speech-to-text fails', async () => {

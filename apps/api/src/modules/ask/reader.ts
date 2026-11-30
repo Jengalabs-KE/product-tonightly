@@ -16,7 +16,7 @@
  */
 import type { Deps } from "../../deps";
 import type { ReadInput, ReadResult, SubmissionReader } from "../submissions/reader";
-import { extractFromText, type ExtractedItem } from "./agents";
+import { extractFromText, redactPII, type ExtractedItem } from "./agents";
 import { paidStep } from "./paid";
 import { askRuntime } from "./runtime";
 
@@ -40,8 +40,9 @@ export class TillySubmissionReader implements SubmissionReader {
     }
     if (!text) return null;
     try {
-      const step = await paidStep(rt, null, "asks", [{ service: "tier_s", usd: 0.001 }], async () => {
-        const r = await extractFromText(rt.tilly.model, `submission:${input.kind}`, text, { city: input.city.name });
+      const step = await paidStep(rt, null, "asks", rt.est.extract, async () => {
+        // Personal data never goes to the model host (plan/03 section 4): numbers and emails are masked.
+        const r = await extractFromText(rt.tilly.model, `submission:${input.kind}`, redactPII(text), { city: input.city.name });
         return { value: r.items.find((i) => i.kind === input.kind), actual: r.response ? [{ service: "tier_s" as const, usd: r.response.costUsd }] : [] };
       });
       const item = step.ok ? step.value : undefined;

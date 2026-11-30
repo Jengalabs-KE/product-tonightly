@@ -45,7 +45,18 @@ export async function classifyRequest(
     maxOutputTokens: 300,
     recordKey: classifyKey(text),
   });
-  const parsed = StructuredQuerySchema.safeParse(parseJsonReply(response.text));
-  if (!parsed.success) throw new ModelError(`Request parse did not match the schema: ${parsed.error.issues[0]?.message}`, 'bad_json');
+  // An answer we cannot use was still billed: the error carries it, so the cost is counted.
+  let parsed;
+  try {
+    parsed = StructuredQuerySchema.safeParse(parseJsonReply(response.text));
+  } catch (e) {
+    if (e instanceof ModelError) e.response = response;
+    throw e;
+  }
+  if (!parsed.success) {
+    const err = new ModelError(`Request parse did not match the schema: ${parsed.error.issues[0]?.message}`, 'bad_json');
+    err.response = response;
+    throw err;
+  }
   return { query: parsed.data, response };
 }

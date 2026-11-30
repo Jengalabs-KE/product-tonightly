@@ -314,7 +314,9 @@ export class DbCatalog implements PlacesSearch, VerificationQueue {
              e.starts_at, e.ends_at, e.price_from_minor, e.ticket_url, greatest(e.age_limit, p.age_limit) as age_limit, e.status, e.label,
              e.confidence, coalesce(e.last_checked, e.last_seen) as checked_at
         from public.events e left join public.places p on p.id = e.place_id left join public.areas a on a.id = p.area_id
-       where e.id = any(${ids}::uuid[]) and e.listing_status = 'live'`);
+       where e.id = any(${ids}::uuid[]) and e.listing_status = 'live'
+         -- An event at a venue that was taken down is not shown with that venue's name.
+         and (e.place_id is null or p.listing_status = 'live')`);
     const order = new Map(ids.map((id, i) => [id, i]));
     return rows
       .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))

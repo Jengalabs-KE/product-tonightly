@@ -30,8 +30,8 @@ const DAY_MS = 86_400_000;
 export interface PageReaderOptions {
   /** Honest user agent with a contact URL. Default "PlansyReader/0.1 (public pages only; honours robots.txt and opt-outs)". */
   userAgent?: string;
-  /** Domains (and their subdomains) never fetched. Checked on every hop. */
-  isOptedOut?: (host: string) => boolean | Promise<boolean>;
+  /** Domains (and their subdomains) and URLs never fetched. Checked on every hop. */
+  isOptedOut?: (host: string, url: string) => boolean | Promise<boolean>;
   /** Minimum gap between two requests to the same host. Default 5 s (the discovery fetcher's). */
   minIntervalMs?: number;
   maxBytes?: number;
@@ -59,7 +59,19 @@ export const DEFAULT_DOMAINS: Record<ExtractedPage['sourceType'], string[]> = {
 /** Social sites are never fetched by the reader (plan/10 sections 4 and 6). */
 const NEVER_FETCH = ['facebook.com', 'instagram.com', 'tiktok.com', 'x.com', 'twitter.com', 'threads.net', 'google.com', 'maps.google.com'];
 
-const CHALLENGE = ['<title>just a moment', 'cf-challenge', 'challenge-platform', 'attention required', 'are you a robot', 'unusual traffic'];
+const CHALLENGE = [
+  '<title>just a moment', 'cf-challenge', 'challenge-platform', 'challenges.cloudflare.com', 'cf-turnstile', 'attention required',
+  'are you a robot', 'unusual traffic', 'hcaptcha', 'datadome', 'pardon our interruption', 'px-captcha', 'perimeterx', 'verify you are human',
+];
+
+/** One spelling per host: lower case, no trailing dot ("facebook.com." is facebook.com). */
+function cleanUrl(u: URL): URL {
+  const out = new URL(u.toString());
+  const h = out.hostname.toLowerCase().replace(/\.+$/, '');
+  if (!h) throw new LiveToolError('A link with no host is not fetched', false, 'not_allowed');
+  out.hostname = h;
+  return out;
+}
 const LOGIN_PATHS = ['/login', '/signin', '/sign-in', '/accounts/login', '/auth/'];
 
 function hostMatches(host: string, domain: string): boolean {
@@ -179,7 +191,8 @@ export function parseRobots(text: string, agent = READER_AGENT): RobotsRules {
         cur = { agents: [], allow: [], disallow: [] };
         groups.push(cur);
       }
-      cur.agents.push(val.toLowerCase());
+      // "PlansyReader/0.1" names the same product as "PlansyReader".
+      cur.agents.push(val.toLowerCase().split('/')[0]!.trim());
       lastWasAgent = true;
       continue;
     }
@@ -328,7 +341,7 @@ export class PoliteReader implements PageExtract {
 
   async fetch(url: string, opts: { timeoutMs: number }): Promise<Costed<ExtractedPage>> {
     const deadline = this.now() + Math.max(500, opts.timeoutMs);
-    let current = new URL(url);
+    let current = cleanUrl(new URL(url));
     for (let hop = 0; hop <= 3; hop++) {
       const rules = await this.checkAllowed(current, deadline);
       const res = await this.get(current, deadline, rules.delayMs);
@@ -338,7 +351,7 @@ export class PoliteReader implements PageExtract {
         if (!loc) throw new LiveToolError(`${current.host}: redirect without a target`, false, 'http');
         const next = new URL(loc, current);
         if (LOGIN_PATHS.some((p) => next.pathname.toLowerCase().includes(p))) this.stop(current.hostname, 'redirected to a login page');
-        current = next;
+        current = cleanUrl(next);
         continue;
       }
       return { data: await this.readPage(current, res), costUsd: 0 };
@@ -356,7 +369,7 @@ export class PoliteReader implements PageExtract {
     if (NEVER_FETCH.some((d) => hostMatches(host, d))) throw new LiveToolError(`${host} is never fetched by the reader`, false, 'not_allowed');
     const since = this.blocked.get(host);
     if (since !== undefined && this.now() - since < DAY_MS) throw new LiveToolError(`${host} pushed back earlier; not retrying`, false, 'blocked');
-    if (await this.o.isOptedOut?.(host)) throw new LiveToolError(`${host} has opted out`, false, 'not_allowed');
+    if (await this.o.isOptedOut?.(host, u.toString())) throw new LiveToolError(`${host} has opted out`, false, 'not_allowed');
     await this.checkAddress(host);
     const rules = await this.robotsFor(u, deadline);
     if (!robotsAllows(rules, u.pathname + u.search)) throw new LiveToolError(`${u.host}${u.pathname}: disallowed by robots.txt`, false, 'not_allowed');
@@ -414,7 +427,9 @@ export class PoliteReader implements PageExtract {
     }
     const text = (await this.readCapped(res, 200_000)).toString('utf8');
     if (/<html/i.test(text.slice(0, 500))) return BLOCK_ALL; // an app page instead of a robots file (plan/10 section 6)
-    return parseRobots(text);
+    const rules = parseRobots(text);
+    // A site that asks for more than a minute between requests is not one to read during an Ask.
+    return (rules.delayMs ?? 0) > 60_000 ? BLOCK_ALL : rules;
   }
 
   /** One GET, never following redirects (each hop is checked again), at a polite pace per host. */
@@ -448,6 +463,27 @@ export class PoliteReader implements PageExtract {
     throw new LiveToolError(`${host}: ${reason}. Stopped; we do not work around blocks.`, false, 'blocked');
   }
 
+  /** The first bytes of a body, never throwing; the rest is not read. */
+  private async readHead(res: Response, max: number): Promise<string> {
+    const reader = res.body?.getReader();
+    if (!reader) return '';
+    const chunks: Uint8Array[] = [];
+    let n = 0;
+    try {
+      while (n < max) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        n += value.byteLength;
+      }
+    } catch {
+      // A broken body: what we have is enough to look for a challenge.
+    } finally {
+      await reader.cancel().catch(() => undefined);
+    }
+    return Buffer.concat(chunks).subarray(0, max).toString('utf8');
+  }
+
   private async readCapped(res: Response, max: number): Promise<Buffer> {
     const reader = res.body?.getReader();
     if (!reader) return Buffer.alloc(0);
@@ -474,9 +510,9 @@ export class PoliteReader implements PageExtract {
     }
     if (!res.ok) {
       // A 503 can be a bot check ("Just a moment..."): that stops the host like any other block.
-      if (res.status === 503) {
-        const head = (await this.readCapped(res, 20_000).catch(() => Buffer.alloc(0))).toString('utf8').toLowerCase();
-        if (CHALLENGE.some((m) => head.includes(m)) || head.includes('captcha')) this.stop(u.hostname, 'challenge page');
+      if (res.status === 503 || res.headers.get('cf-mitigated') === 'challenge') {
+        const head = (await this.readHead(res, 20_000)).toLowerCase();
+        if (res.headers.get('cf-mitigated') === 'challenge' || CHALLENGE.some((m) => head.includes(m)) || head.includes('captcha')) this.stop(u.hostname, 'challenge page');
       } else await res.body?.cancel().catch(() => undefined);
       throw new LiveToolError(`${u.host}${u.pathname}: HTTP ${res.status}`, res.status >= 500, 'http');
     }
@@ -487,7 +523,7 @@ export class PoliteReader implements PageExtract {
     }
     const raw = (await this.readCapped(res, this.o.maxBytes ?? 1_500_000)).toString('utf8');
     const low = raw.slice(0, 20_000).toLowerCase();
-    if (CHALLENGE.some((m) => low.includes(m)) || (low.includes('g-recaptcha') && low.includes('<form'))) this.stop(u.hostname, 'captcha or bot check');
+    if (res.headers.get('cf-mitigated') === 'challenge' || CHALLENGE.some((m) => low.includes(m)) || (low.includes('g-recaptcha') && low.includes('<form'))) this.stop(u.hostname, 'captcha or bot check');
     const page = type.includes('html') ? htmlToText(raw, this.o.maxChars ?? 12_000) : { title: '', text: raw.slice(0, this.o.maxChars ?? 12_000) };
     return { url: u.toString(), title: page.title, markdown: page.text, fetchedAt: new Date(this.now()).toISOString(), sourceType: this.sourceTypeOf(host) };
   }

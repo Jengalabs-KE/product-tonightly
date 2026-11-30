@@ -79,6 +79,8 @@ export function estimateTokens(text: string): number {
 }
 
 export class ModelError extends Error {
+  /** The host's answer when one came back (it is billed even if it could not be used). */
+  response?: ModelResponse;
   constructor(
     message: string,
     readonly code: 'missing_fixture' | 'http' | 'bad_json' | 'config' | 'budget',

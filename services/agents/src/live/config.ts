@@ -42,7 +42,7 @@ function mode(v: string | undefined, live: string[], name: string): Mode {
   throw new ModelError(`${name} must be one of fixture, off, ${live.join(', ')}`, 'config');
 }
 
-export function liveFromEnv(env: NodeJS.ProcessEnv = process.env, opts: { isOptedOut?: (host: string) => boolean | Promise<boolean> } = {}): LiveSetup {
+export function liveFromEnv(env: NodeJS.ProcessEnv = process.env, opts: { isOptedOut?: (host: string, url: string) => boolean | Promise<boolean> } = {}): LiveSetup {
   // 'openai-compat' joins when B47's adapter is merged.
   const modelMode = mode(env.TILLY_MODEL_PROVIDER, ['http'], 'TILLY_MODEL_PROVIDER');
   const searchMode = mode(env.TILLY_SEARCH_PROVIDER, ['brave'], 'TILLY_SEARCH_PROVIDER');
@@ -59,9 +59,12 @@ export function liveFromEnv(env: NodeJS.ProcessEnv = process.env, opts: { isOpte
   let pages: PageExtract | undefined;
   if (pagesMode === 'live') {
     const optOut = (env.TILLY_READER_OPT_OUT ?? '').split(',').map((d) => d.trim().toLowerCase()).filter(Boolean);
+    // The reader always says who it is: a different name would disguise it (hard rule 1).
+    const ua = env.TILLY_READER_USER_AGENT;
+    if (ua !== undefined && !/^PlansyReader\/\S+ \(/.test(ua)) throw new ModelError('TILLY_READER_USER_AGENT must start with "PlansyReader/<version> (" and give a contact', 'config');
     pages = new PoliteReader({
-      userAgent: env.TILLY_READER_USER_AGENT,
-      isOptedOut: async (host) => optOut.some((d) => host === d || host.endsWith(`.${d}`)) || Boolean(await opts.isOptedOut?.(host)),
+      userAgent: ua,
+      isOptedOut: async (host, url) => optOut.some((d) => host === d || host.endsWith(`.${d}`)) || Boolean(await opts.isOptedOut?.(host, url)),
     });
   }
 

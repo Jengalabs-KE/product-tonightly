@@ -24,6 +24,7 @@ export const askHandlers: AskHandlers = {
   },
 
   async askFeedback({ deps, user, params, body }) {
+    if (body.runId && body.runId !== params.runId) throw bad("That answer id does not match.", [{ path: "body.runId", message: "Must match the path." }]);
     await deps.limiter.hit(FEEDBACK_LIMIT, `user:${user.userId}`);
     const [run] = await deps.db.service(user.userId, (tx) => tx<{ parsedIntent: Record<string, unknown> | null }[]>`
       select parsed_intent from public.agent_runs where id = ${params.runId} and user_id = ${user.userId} and agent = 'finder'`);
@@ -78,7 +79,7 @@ export const askHandlers: AskHandlers = {
       transcript = heard = t.text;
       sttCost = t.costUsd;
     }
-    const step = await paidStep(rt, user.userId, "asks", [{ service: "tier_s", usd: 0.001 }], async () => {
+    const step = await paidStep(rt, user.userId, "asks", rt.est.takeDraft, async () => {
       const r = await rt.tilly.takeHelper.draft({ authorId: user.userId, placeId: body.placeId, text: transcript });
       return { value: r.draft, actual: r.draft.costUsd > 0 ? [{ service: "tier_s" as const, usd: r.draft.costUsd }] : [] };
     });

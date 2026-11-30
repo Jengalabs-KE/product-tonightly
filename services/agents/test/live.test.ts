@@ -6,7 +6,7 @@ import { CompatSpeechToText, FixtureSpeechToText, sttCost } from '../src/live/st
 import { BraveWebSearch, LiveToolError } from '../src/live/web-search.js';
 import { FixtureProvider } from '../src/model/fixture-provider.js';
 import { ModelError } from '../src/model/provider.js';
-import { allergiesFromText, budgetFromText, dietsFromText, noAlcoholFromText, ruleParse, withTypedLimits } from '../src/finder/rules.js';
+import { ageFromText, allergiesFromText, budgetFromText, dietsFromText, noAlcoholFromText, ruleParse, withTypedLimits } from '../src/finder/rules.js';
 
 type Route = (url: URL, init: RequestInit) => Response | Promise<Response>;
 
@@ -343,6 +343,21 @@ describe('rules: reading an Ask without a model', () => {
   it('numbers of people, metres or minutes are not a budget', () => {
     for (const t of ['venue for under 100 people', 'up to 80 guests', 'within 500m', 'within 2km', 'under 20 minutes away']) expect(budgetFromText(t), t).toBeUndefined();
     expect(budgetFromText('budget ni 2k')).toBe(2000);
+  });
+
+  it('round 2 phrasings: lists of allergens, "can\'t eat", more ways to say no alcohol, budgets and ages', () => {
+    expect(allergiesFromText('allergic to nuts and shellfish').sort()).toEqual(['nuts', 'shellfish']);
+    expect(allergiesFromText('allergies: peanuts, shellfish').sort()).toEqual(['nuts', 'shellfish']);
+    expect(allergiesFromText("can't eat nuts")).toEqual(['nuts']);
+    expect(allergiesFromText("can't have dairy")).toEqual(['dairy']);
+    for (const t of ['no-alcohol bar', 'zero alcohol please', 'no booze', 'no pombe', 'mocktails only']) expect(noAlcoholFromText(t), t).toBe(true);
+    for (const [t, v] of [['budget: 2000', 2000], ['KSh 1,500 max each', 1500], ['no more than 2000', 2000], ['up to KSh 2,000', 2000], ['max 1.5k', 1500]] as const) expect(budgetFromText(t), t).toBe(v);
+    for (const t of ['max 200 capacity', 'up to 300', 'up to 80 guests']) expect(budgetFromText(t), t).toBeUndefined();
+    expect(dietsFromText('not vegan, just cheap')).toEqual([]);
+    expect(dietsFromText('non vegetarian place')).toEqual([]);
+    expect(ageFromText("I'm 17 and want a party")).toBe(17);
+    expect(ageFromText('we are 12 people')).toBeUndefined();
+    expect(ruleParse("dinner in Westlands, allergic to fish").tags).not.toContain('seafood');
   });
 
   it('a stricter typed limit always wins over the parse', () => {

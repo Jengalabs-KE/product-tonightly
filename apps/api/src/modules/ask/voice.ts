@@ -120,10 +120,11 @@ export function voiceStoreFrom(deps: Deps): VoiceStore | null {
 }
 
 /**
- * Deletes voice notes that never reached Tilly (an upload followed by an error, or a phone that went
- * away), a day after their link was made. B09: run it hourly from the worker (STATUS request).
+ * Deletes every voice note path once its upload link has expired (links last 2 hours): notes that
+ * never reached Tilly, and any upload made again with an old link after the note was heard. B09: run
+ * it hourly from the worker (STATUS request). A note is gone within 3 to 4 hours at most.
  */
-export async function sweepVoiceNotes(deps: Deps, store: VoiceStore | null = voiceStoreFrom(deps), olderThanHours = 24): Promise<number> {
+export async function sweepVoiceNotes(deps: Deps, store: VoiceStore | null = voiceStoreFrom(deps), olderThanHours = 3): Promise<number> {
   const rows = await deps.db.service(null, (tx) => tx<{ path: string }[]>`
     select path from public.ask_voice_uploads where created_at < now() - make_interval(hours => ${olderThanHours}) order by created_at limit 500`);
   let n = 0;

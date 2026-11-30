@@ -27,7 +27,8 @@ describe.skipIf(!on)('weekly live evaluation', () => {
     const setup = liveFromEnv(process.env);
     if (setup.modes.model !== 'live') throw new Error('Set TILLY_MODEL_PROVIDER to a live provider for the live run');
     // The cap counts tokens times these prices: they must be the host's real ones, not our planning defaults.
-    if (!process.env.TILLY_MODEL_PRICES) throw new Error("Set TILLY_MODEL_PRICES to the host's own prices for the live run");
+    const prices = JSON.parse(process.env.TILLY_MODEL_PRICES ?? '{}') as Record<string, unknown>;
+    if (!prices.small || !prices.large) throw new Error("Set TILLY_MODEL_PRICES with the host's own prices for small (tier S) and large (tier L)");
     const meter = new SpendMeter(cap);
     const only = process.env.TILLY_EVAL_ONLY?.split(',').map((s) => s.trim()).filter(Boolean);
     let results: SuiteResult[] = [];
@@ -45,5 +46,7 @@ describe.skipIf(!on)('weekly live evaluation', () => {
     console.log(md);
     expect(meter.refused).toBe(0);
     expect(results.filter((r) => !r.ok).map((r) => r.name)).toEqual([]);
+    // A run of some suites only is a check, not the weekly pass.
+    expect(only ?? []).toEqual([]);
   });
 });

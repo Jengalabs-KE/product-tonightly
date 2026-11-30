@@ -341,7 +341,7 @@ describe('review: finder caps and cache', () => {
 
   it('a user over $0.50 of Tilly spend this month gets data and cache only', async () => {
     const { finder, tools: t } = finderSetup();
-    (finder.quota as UserQuota).setMonthSpent('u1', 0.49);
+    (finder.quota as UserQuota).setMonthSpent('u1', 0.497); // a live web Ask books about $0.007
     const a = await finder.ask(user('u1'), 'sushi in Westlands');
     expect(a.levelReached).toBe(1);
     expect(t.web.calls).toHaveLength(0);

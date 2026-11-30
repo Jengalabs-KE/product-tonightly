@@ -59,8 +59,18 @@ export async function extractFromText(
     maxOutputTokens: 600,
     recordKey: `finder.extract:${sourceUrl}`,
   });
-  const parsed = ExtractionSchema.safeParse(parseJsonReply(response.text));
-  if (!parsed.success) throw new ModelError('Extraction did not match the schema', 'bad_json');
+  let parsed;
+  try {
+    parsed = ExtractionSchema.safeParse(parseJsonReply(response.text));
+  } catch (e) {
+    if (e instanceof ModelError) e.response = response;
+    throw e;
+  }
+  if (!parsed.success) {
+    const err = new ModelError('Extraction did not match the schema', 'bad_json');
+    err.response = response; // billed even though it is thrown away
+    throw err;
+  }
 
   const hay = squash(clean.text);
   const items: ExtractedItem[] = [];

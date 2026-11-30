@@ -177,7 +177,7 @@ export async function transcribe(
   rt: AskRuntime,
   a: Asker,
   path: string,
-  deps?: Deps,
+  _deps?: Deps,
 ): Promise<{ ok: true; text: string; costUsd: number; seconds: number; language?: string } | { ok: false; message: string }> {
   if (!rt.voice) return { ok: false, message: "Voice isn't available right now. Type your Ask instead." };
   const voice = rt.voice;
@@ -185,15 +185,17 @@ export async function transcribe(
     const info = await voice.info(path);
     if (!info) return { ok: false, message: "I didn't get your voice note. Try again." };
     if (info.bytes > VOICE_MAX_BYTES) return { ok: false, message: "That voice note is too long. Keep it under a minute." };
-    // Each note counts as its longest (60 s): 20 notes a day.
-    if (!(await rt.tilly.finder.quota.take(a.user.userId, "voice_seconds", 20 * MAX_VOICE_SECONDS, MAX_VOICE_SECONDS))) {
-      return { ok: false, message: "That's a lot of voice today. Type your Ask instead." };
-    }
-    const worstSeconds = Math.max(MAX_VOICE_SECONDS, Math.ceil(info.bytes / 1000));
+    // The lowest bitrate a phone codec uses (AMR, about 4.75 kbps) is about 600 bytes a second;
+    // 500 keeps a margin. That bounds what a host can bill for this file.
+    const worstSeconds = Math.max(MAX_VOICE_SECONDS, Math.ceil(info.bytes / 500));
     const estimate = [{ service: "stt" as const, usd: (worstSeconds / 60) * sttPricePerMinute() }];
     let r;
     try {
       r = await paidStep(rt, a.user.userId, "voice_seconds", estimate, async () => {
+        // Each note counts as its longest (60 s): 20 notes a day. Counted only once the money is booked.
+        if (!(await rt.tilly.finder.quota.take(a.user.userId, "voice_seconds", 20 * MAX_VOICE_SECONDS, MAX_VOICE_SECONDS))) {
+          return { value: null, actual: [] };
+        }
         const audio = await voice.download(path);
         const res = await rt.stt.transcribe({ audio, mimeType: info.contentType, seconds: MAX_VOICE_SECONDS });
         return { value: res.data, actual: [{ service: "stt", usd: res.costUsd }] };
@@ -202,6 +204,7 @@ export async function transcribe(
       return { ok: false, message: "I couldn't make out that note. Try again, or type it." };
     }
     if (!r.ok) return { ok: false, message: r.why === "month" ? "You've used this month's voice and live searches. Type your Ask instead." : "Voice is busy right now. Type your Ask instead." };
+    if (!r.value) return { ok: false, message: "That's a lot of voice today. Type your Ask instead." };
     const heard = r.value;
     if (heard.seconds > MAX_VOICE_SECONDS + 15) return { ok: false, message: "That voice note is too long. Keep it under a minute." };
     const text = heard.text.trim();
@@ -209,7 +212,8 @@ export async function transcribe(
     const costUsd = (heard.seconds / 60) * sttPricePerMinute();
     return { ok: true, text: text.slice(0, 500), costUsd, seconds: heard.seconds, language: heard.language };
   } finally {
+    // The register row stays: the upload link lives 2 hours and could be used again, so the sweep
+    // deletes the path once more after the link has expired (sweepVoiceNotes).
     await voice.remove(path).catch(() => undefined);
-    if (deps) await deps.db.service(a.user.userId, (tx) => tx`delete from public.ask_voice_uploads where path = ${path}`).catch(() => undefined);
   }
 }

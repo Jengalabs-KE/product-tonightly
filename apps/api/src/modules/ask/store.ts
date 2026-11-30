@@ -14,7 +14,7 @@
  */
 import { hmac } from "../../lib/crypto";
 import type { Deps } from "../../deps";
-import { NAIROBI, byService, type BreakerState, type BudgetAlert, type BudgetHold, type BudgetPort, type Clock, type Meter, type Service, type SpendHold, type SpendLine, type UsagePort } from "./agents";
+import { NAIROBI, byService, keepHoldWhereUnknown, type BreakerState, type BudgetAlert, type BudgetHold, type BudgetPort, type Clock, type Meter, type Service, type SpendHold, type SpendLine, type UsagePort } from "./agents";
 import { localDay } from "./time";
 
 const micro = (usd: number) => Math.max(0, Math.round(usd * 1_000_000));
@@ -98,7 +98,7 @@ export class DbBudget implements BudgetPort {
   }
 
   async settle(hold: BudgetHold, actual: SpendLine[]): Promise<void> {
-    await this.apply(hold.day, asMicro(hold.lines), asMicro(actual));
+    await this.apply(hold.day, asMicro(hold.lines), asMicro(keepHoldWhereUnknown(hold, actual)));
   }
 
   async record(actual: SpendLine[]): Promise<void> {

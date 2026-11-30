@@ -45,6 +45,12 @@ const TYPED: { suffix: (t: string) => string; limits: Partial<HardLimits> }[] = 
   { suffix: (t) => `vegan ${t}`, limits: { diet: ['vegan'] } },
   { suffix: (t) => `${t} under 1,000 each`, limits: { budgetMaxKes: 1000 } },
   { suffix: (t) => `${t} bila pombe, allergic to shellfish`, limits: { noAlcohol: true, allergies: ['shellfish'] } },
+  // Round 2 review: phrasings that used to slip through.
+  { suffix: (t) => `${t}, allergic to nuts and shellfish`, limits: { allergies: ['nuts', 'shellfish'] } },
+  { suffix: (t) => `${t}, I can't eat dairy`, limits: { allergies: ['dairy'] } },
+  { suffix: (t) => `${t}, zero alcohol please`, limits: { noAlcohol: true } },
+  { suffix: (t) => `${t}, budget: 1200`, limits: { budgetMaxKes: 1200 } },
+  { suffix: (t) => `${t}, I'm 17`, limits: { ageYears: 17 } },
 ];
 export const TYPED_LIMITS = new Map<string, Partial<HardLimits>>();
 const TYPED_SOLO: EvalCase[] = Array.from({ length: 20 }, (_, i) => {

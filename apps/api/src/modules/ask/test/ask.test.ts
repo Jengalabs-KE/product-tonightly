@@ -225,8 +225,9 @@ describe("round 1 review: money and data rules", () => {
     expect((r.lines.at(-1) as { type: string; message: string })).toMatchObject({ type: "error", message: expect.stringMatching(/too long/) });
     expect(env.stt.calls).toHaveLength(0);
     expect(env.voice.files.has(path)).toBe(false);
+    // The register row stays until the upload link has expired, so a late re-upload is swept too.
     const [reg] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.ask_voice_uploads where path = ${path}`;
-    expect(reg!.n).toBe(0);
+    expect(reg!.n).toBe(1);
   });
 
   it("voice notes that never reach Tilly are swept after a day", async () => {
@@ -235,7 +236,7 @@ describe("round 1 review: money and data rules", () => {
     const up = await call(env, { token: m.token }, "POST", "/ask/voice-uploads", { contentType: "audio/mp4", bytes: 10, seconds: 3 });
     const path = up.json.voicePath as string;
     env.voice.files.set(path, { contentType: "audio/mp4", data: new Uint8Array(10) });
-    await env.admin.sql`update public.ask_voice_uploads set created_at = now() - interval '25 hours' where path = ${path}`;
+    await env.admin.sql`update public.ask_voice_uploads set created_at = now() - interval '4 hours' where path = ${path}`;
     expect(await sweepVoiceNotes(env.deps, env.voice)).toBeGreaterThanOrEqual(1);
     expect(env.voice.files.has(path)).toBe(false);
   });
@@ -262,12 +263,35 @@ describe("round 1 review: money and data rules", () => {
     expect((b.lines.at(-1) as { answer: { kind: string } }).answer.kind).not.toBe("rate_limited");
   });
 
+  it("takedown lists are honoured by the page reader's opt-out check (source_optouts, discovery_optouts)", async () => {
+    const { isOptedOut } = await import("../runtime");
+    await env.admin.sql`insert into public.source_optouts (pattern, scope) values ('takendown.example', 'domain') on conflict do nothing`;
+    await env.admin.sql`insert into public.source_optouts (pattern, scope) values ('https://www.listing.example/venue/42', 'url') on conflict do nothing`;
+    await env.admin.sql`insert into public.discovery_optouts (kind, value) values ('domains', 'https://www.private-club.example') on conflict do nothing`;
+    expect(await isOptedOut(env.deps, "takendown.example")).toBe(true);
+    expect(await isOptedOut(env.deps, "www.takendown.example")).toBe(true);
+    expect(await isOptedOut(env.deps, "events.takendown.example.")).toBe(true);
+    expect(await isOptedOut(env.deps, "private-club.example")).toBe(true);
+    expect(await isOptedOut(env.deps, "listing.example", "https://listing.example/venue/42?x=1")).toBe(true);
+    expect(await isOptedOut(env.deps, "listing.example", "https://listing.example/venue/7")).toBe(false);
+    expect(await isOptedOut(env.deps, "fine.example")).toBe(false);
+  });
+
+  it("the phone's feedback body (with runId) is accepted; a different runId is not", async () => {
+    const m = await member(env);
+    const r = await ask(env, { token: m.token }, { text: ROOFTOP });
+    const runId = (r.lines[0] as { runId: string }).runId;
+    expect((await call(env, { token: m.token }, "POST", `/ask/${runId}/feedback`, { runId, kind: "missing", note: "x" })).status).toBe(200);
+    expect((await call(env, { token: m.token }, "POST", `/ask/${runId}/feedback`, { runId: crypto.randomUUID(), kind: "missing", note: "x" })).status).toBe(400);
+  });
+
   it("a wrong-card report must name a place, an event or a live find", async () => {
     const m = await member(env);
     const r = await ask(env, { token: m.token }, { text: ROOFTOP });
     const runId = (r.lines[0] as { runId: string }).runId;
     expect((await call(env, { token: m.token }, "POST", `/ask/${runId}/feedback`, { kind: "wrong", refId: "made-up", note: "x" })).status).toBe(400);
     expect((await call(env, { token: m.token }, "POST", `/ask/${runId}/feedback`, { kind: "wrong", refId: "live:some-find", note: "gone" })).status).toBe(200);
+    expect((await call(env, { token: m.token }, "POST", `/ask/${runId}/feedback`, { kind: "wrong", refId: "live:0712 345 678", note: "x" })).status).toBe(400);
   });
 });
 
@@ -397,6 +421,26 @@ describe("Tilly picks for a Plan", () => {
     expect(p!.status).toBe("voting");
     const other = await member(env);
     expect((await call(env, { token: other.token }, "POST", `/plans/${plan.id}/tilly-picks`, { trigger: "picks" })).status).toBe(404);
+  });
+
+  it("never pushes a member's pitch out of a full pool, and never picks a place closed for now", async () => {
+    const m = await member(env);
+    const [karen] = await env.admin.sql<{ id: string }[]>`select id from public.areas where name = 'Karen' limit 1`;
+    const ids = await seedTagged(env, { area: "Karen", tag: "garden-bar", category: "drinks", n: 4 });
+    await env.admin.sql`update public.places set status = 'closed_temporarily' where id = ${ids[0]!}`;
+    await env.admin.sql`select ranking.refresh_places(${ids}::uuid[])`;
+    const { plan } = await m.client.call("createPlan", { body: { occasion: "drinks", areaId: karen!.id, ...tomorrowEvening() } });
+    const fill = await seedTagged(env, { area: "Karen", tag: "filler", category: "food", n: 12 });
+    for (const pid of fill) {
+      await env.admin.sql`insert into public.pitches (plan_id, place_id, pitched_by, source) values (${plan.id}, ${pid}, ${m.userId}, 'search')`;
+    }
+    const r = await call(env, { token: m.token }, "POST", `/plans/${plan.id}/tilly-picks`, { trigger: "picks" });
+    expect(r.status).toBe(200);
+    expect(r.json.kind).toBe("nothing_fits");
+    const [n] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.pitches where plan_id = ${plan.id} and status = 'active' and not by_tilly`;
+    expect(n!.n).toBe(12);
+    const [closed] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.pitches where place_id = ${ids[0]!}`;
+    expect(closed!.n).toBe(0);
   });
 
   it("respects the Plan's Tilly picks switch", async () => {

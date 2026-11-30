@@ -94,10 +94,13 @@ export class CompatSpeechToText implements SpeechToText {
     if (res.status === 401 || res.status === 403) throw new LiveToolError(`Speech-to-text refused the key (HTTP ${res.status})`, false, 'config');
     if (!res.ok) throw new LiveToolError(`Speech-to-text failed with HTTP ${res.status}`, res.status >= 500, 'http');
     const body = (await res.json()) as { text?: string; language?: string; duration?: number };
-    const seconds = typeof body.duration === 'number' && body.duration > 0 ? body.duration : input.seconds;
+    const known = typeof body.duration === 'number' && body.duration > 0;
+    const seconds = known ? body.duration! : input.seconds;
     return {
       data: { text: (body.text ?? '').trim().slice(0, 2_000), language: normaliseLanguage(body.language), seconds },
-      costUsd: sttCost(seconds, this.o.pricePerMinute ?? 0.0007, this.o.minBilledSeconds ?? 0),
+      // With no duration from the host we cannot know what it billed: NaN makes the caller keep its
+      // worst-case booking (paid steps and breakers treat a cost that is not a number that way).
+      costUsd: known ? sttCost(seconds, this.o.pricePerMinute ?? 0.0007, this.o.minBilledSeconds ?? 0) : Number.NaN,
     };
   }
 }

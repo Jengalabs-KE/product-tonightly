@@ -8,7 +8,7 @@
 import { AuditLog } from './audit/log.js';
 import { BookingAgent, venuePortFor } from './booking/agent.js';
 import { Finder } from './finder/router.js';
-import { MVP_LIMITS, type BudgetPort, type FinderLimits, type UsagePort } from './finder/limits.js';
+import { MVP_LIMITS, type BudgetPort, type FinderLimits, type StepEstimates, type UsagePort } from './finder/limits.js';
 import type { RuleVocabulary } from './finder/rules.js';
 import { FixtureSpeechToText, type SpeechToText } from './live/stt.js';
 import { TakeHelper } from './review/take-helper.js';
@@ -43,6 +43,7 @@ export interface TillyOptions {
   nearAreas?: (area: string) => string[];
   /** False when web search or the page reader is off. */
   liveWeb?: boolean;
+  estimates?: StepEstimates;
 }
 
 export function createTilly(o: TillyOptions = {}) {
@@ -69,6 +70,7 @@ export function createTilly(o: TillyOptions = {}) {
     vocabulary: o.vocabulary,
     nearAreas: o.nearAreas,
     liveWeb: o.liveWeb,
+    estimates: o.estimates,
   });
   const booking = new BookingAgent({ tools, taps: verifier, audit, clock, ids, model, tz });
   const plans = new PlanManager({
@@ -107,9 +109,12 @@ export {
   BUILD_CAPS_USD,
   SERVICES,
   STEP_ESTIMATE,
+  stepEstimates,
+  type StepEstimates,
   BudgetBreaker,
   UserQuota,
   byService,
+  keepHoldWhereUnknown,
   totalUsd,
   type BreakerState,
   type BudgetAlert,
@@ -145,6 +150,6 @@ export { TapRegistry, type TapVerifier, type Approval, type TapAction } from './
 export { AuditLog, type AuditEntry } from './audit/log.js';
 export { FixtureProvider, RecordingProvider, type Recording, type RecordingSet } from './model/fixture-provider.js';
 export { HttpChatProvider } from './model/http-provider.js';
-export { providerFromEnv } from './model/config.js';
+export { providerFromEnv, parsePrices } from './model/config.js';
 export type { ModelProvider, ModelRequest, ModelResponse, ModelTier } from './model/provider.js';
 export type * from './tools/interfaces.js';

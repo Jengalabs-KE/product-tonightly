@@ -9,7 +9,7 @@ screen says "… opens soon" and the rest works. The user-facing name is **Plans
 
 | Area | Screens | Folder |
 | --- | --- | --- |
-| Write a Take | Stars in half steps, tags (plus your own), four details by venue type (collapsed), a few words with prompts, up to 6 photos (location data removed on the phone), a voice note (hold, or tap to start and stop) whose transcript sits above Tilly's tidied draft, Tilly's suggested stars offered as a chip and never applied on their own, "I'm here now" Visited check, safety-report mark, edit | `takes/Composer.tsx`, `model.ts`, `inputs.tsx`, `media.ts` |
+| Write a Take | Stars in half steps, tags (plus your own), four details by venue type (collapsed), a few words with prompts, up to 6 photos (location data removed on the phone), a voice note (hold, or tap to start and stop) whose transcript sits above Tilly's tidied draft (or her version offered beside words you already typed), Tilly's suggested stars offered as a chip and never applied on their own, "I'm here now" Visited check, safety-report mark, edit | `takes/Composer.tsx`, `model.ts`, `inputs.tsx`, `media.ts` |
 | A Take | Card, badge by level (Visited, Booked with Plansy, Verified receipt), reactions (friends-only ones for mutual follows), the venue's reply, comments where only the author replies, up and down votes, report, edit, delete, comments off | `takes/TakeView.tsx`, `TakeBlock.tsx`, `Report.tsx` |
 | Takes on a place or event | People you follow / Everyone, newest first, Write a Take | `takes/PlaceTakes.tsx` |
 | Seen | Friends' Takes and shared visits; "people with your taste" when you follow nobody | `seen/Feed.tsx` |
@@ -85,6 +85,6 @@ signs up, seeds, visits every screen and ends by deleting the account (signed ou
 
 ```bash
 pnpm --filter @tonightly/mobile lint && pnpm --filter @tonightly/mobile typecheck
-pnpm --filter @tonightly/mobile test                                    # B17: 75 of 147
+pnpm --filter @tonightly/mobile test                                    # B17: 78 of 150
 MOBILE_IT_DB=tonightly_b17_it pnpm --filter @tonightly/mobile test:api  # B17: 2 of 5, real API
 ```

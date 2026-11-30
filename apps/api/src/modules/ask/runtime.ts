@@ -30,6 +30,7 @@ import {
   type Meter,
   type ModelProvider,
   type PageExtract,
+  type SpendHold,
   type SpeechToText,
   type Tilly,
   type UsagePort,
@@ -88,6 +89,12 @@ class MixedUsage implements UsagePort {
   addSpend(userId: string, meter: Meter, usd: number) {
     return this.anon(userId)?.addSpend() ?? this.db.addSpend(userId, meter, usd);
   }
+  reserveSpend(userId: string, meter: Meter, usd: number, capUsd: number) {
+    return this.anon(userId)?.reserveSpend(userId, meter, usd) ?? this.db.reserveSpend(userId, meter, usd, capUsd);
+  }
+  settleSpend(hold: SpendHold, actualUsd: number) {
+    return hold.userId.startsWith("anon:") ? Promise.resolve() : this.db.settleSpend(hold, actualUsd);
+  }
 }
 
 const runtimes = new WeakMap<Deps, Promise<AskRuntime>>();
@@ -114,12 +121,16 @@ async function build(deps: Deps, o: AskRuntimeOptions): Promise<AskRuntime> {
   const clock = o.clock ?? systemClock;
   const catalog = new DbCatalog(deps, { embedder: HttpEmbeddingProvider.fromEnv(env) ?? undefined });
   const live = liveFromEnv(env, {
-    // Takedowns and opted-out sources are never read (plan/03 11.5).
+    // Takedowns and opted-out sources are never read (plan/03 11.5). Hosts are compared without
+    // "www.", and an opt-out of a domain covers its subdomains.
     isOptedOut: async (host) => {
+      const h = host.toLowerCase().replace(/^www\./, "");
       const [row] = await deps.db.service(null, (tx) => tx<{ n: number }[]>`
-        select count(*)::int as n from public.sources s
-         where (s.opted_out or s.paused) and s.type = 'site' and s.url_or_handle <> ''
-           and (lower(s.url_or_handle) like ${`%://${host}%`} or lower(s.url_or_handle) = ${host})`);
+        select count(*)::int as n from (
+          select regexp_replace(regexp_replace(lower(s.url_or_handle), '^[a-z][a-z0-9+.-]*://', ''), '^www\.|[/:?#].*$', '', 'g') as d
+            from public.sources s
+           where (s.opted_out or s.paused) and s.url_or_handle <> '' and s.type in ('site', 'feed', 'venue', 'partner')) x
+         where x.d <> '' and (${h} = x.d or ${h} like '%.' || x.d)`);
       return (row?.n ?? 0) > 0;
     },
   });
@@ -148,8 +159,11 @@ async function build(deps: Deps, o: AskRuntimeOptions): Promise<AskRuntime> {
     vocabulary: { areas: areaRows.flatMap((a) => [a.name, ...a.aliases]), tags: DEFAULT_TAGS },
     nearAreas: (area) => near.get(area.toLowerCase()) ?? [area],
     liveWeb,
+    // The lasting record is agent_runs; the in-memory audit keeps only the latest entries.
+    auditMax: 2_000,
   });
-  const voice = o.voice !== undefined ? o.voice : (voiceStoreFrom(deps) ?? (deps.config.env === "production" ? null : new MemoryVoiceStore()));
+  // Without Storage, only tests and local runs get a pretend store; staging and production say voice is off.
+  const voice = o.voice !== undefined ? o.voice : (voiceStoreFrom(deps) ?? (deps.config.env === "test" || deps.config.env === "local" ? new MemoryVoiceStore() : null));
   return { tilly, usage, budget, catalog, voice, stt: tilly.stt, setup: { modes: live.modes, liveWeb }, limits: MVP_LIMITS, clock };
 }
 

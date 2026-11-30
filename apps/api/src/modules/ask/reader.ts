@@ -17,6 +17,7 @@
 import type { Deps } from "../../deps";
 import type { ReadInput, ReadResult, SubmissionReader } from "../submissions/reader";
 import { extractFromText, type ExtractedItem } from "./agents";
+import { paidStep } from "./paid";
 import { askRuntime } from "./runtime";
 
 export class TillySubmissionReader implements SubmissionReader {
@@ -38,19 +39,16 @@ export class TillySubmissionReader implements SubmissionReader {
       }
     }
     if (!text) return null;
-    const estimate = [{ service: "tier_s" as const, usd: 0.001 }];
-    if (!(await rt.budget.reserve(estimate))) return null;
-    let cost = 0;
     try {
-      const r = await extractFromText(rt.tilly.model, `submission:${input.kind}`, text, { city: input.city.name });
-      cost = r.response?.costUsd ?? 0;
-      const item = r.items.find((i) => i.kind === input.kind);
+      const step = await paidStep(rt, null, "asks", [{ service: "tier_s", usd: 0.001 }], async () => {
+        const r = await extractFromText(rt.tilly.model, `submission:${input.kind}`, text, { city: input.city.name });
+        return { value: r.items.find((i) => i.kind === input.kind), actual: r.response ? [{ service: "tier_s" as const, usd: r.response.costUsd }] : [] };
+      });
+      const item = step.ok ? step.value : undefined;
       if (!item) return null;
       return { readFrom, fields: fieldsOf(item), confidence: Math.min(0.7, 0.4 + 0.1 * Object.keys(fieldsOf(item)).length), evidence: { name: item.evidence } };
     } catch {
       return null;
-    } finally {
-      await rt.budget.settle(estimate, cost > 0 ? [{ service: "tier_s", usd: cost }] : []);
     }
   }
 }

@@ -8,7 +8,7 @@
 import type { Deps } from "../../deps";
 
 export const VOICE_BUCKET = "voice-notes";
-export const VOICE_MAX_BYTES = 2 * 1024 * 1024;
+export const VOICE_MAX_BYTES = 640 * 1024;
 export const VOICE_TYPES: Record<string, string> = {
   "audio/mp4": "m4a",
   "audio/m4a": "m4a",
@@ -117,4 +117,26 @@ export class MemoryVoiceStore implements VoiceStore {
 export function voiceStoreFrom(deps: Deps): VoiceStore | null {
   const { url, serviceKey } = deps.config.storage;
   return url && serviceKey ? new SupabaseVoiceStore(url.replace(/\/$/, ""), serviceKey) : null;
+}
+
+/**
+ * Deletes voice notes that never reached Tilly (an upload followed by an error, or a phone that went
+ * away), a day after their link was made. B09: run it hourly from the worker (STATUS request).
+ */
+export async function sweepVoiceNotes(deps: Deps, store: VoiceStore | null = voiceStoreFrom(deps), olderThanHours = 24): Promise<number> {
+  const rows = await deps.db.service(null, (tx) => tx<{ path: string }[]>`
+    select path from public.ask_voice_uploads where created_at < now() - make_interval(hours => ${olderThanHours}) order by created_at limit 500`);
+  let n = 0;
+  for (const r of rows) {
+    if (store) {
+      try {
+        await store.remove(r.path);
+      } catch {
+        continue; // tried again next hour
+      }
+    }
+    await deps.db.service(null, (tx) => tx`delete from public.ask_voice_uploads where path = ${r.path}`);
+    n++;
+  }
+  return n;
 }

@@ -75,6 +75,7 @@ interface PlaceRow {
   isClaimed: boolean;
   lastVerified: Date | null;
   website: string | null;
+  status: string;
   sources: string[];
   tags: string[];
   dietTags: string[];
@@ -204,7 +205,8 @@ export class DbCatalog implements PlacesSearch, VerificationQueue {
   async findByName(city: string, name: string): Promise<Place | undefined> {
     const [row] = await this.deps.db.service(null, (tx) => tx<{ id: string }[]>`
       select p.id from public.places p join public.cities c on c.id = p.city_id
-       where c.slug = ${citySlug(city)} and p.listing_status = 'live' and lower(p.name) = lower(${name.slice(0, 120)})
+       where c.slug = ${citySlug(city)} and p.listing_status = 'live' and p.status not in ('closed_permanently', 'closed_temporarily')
+         and lower(p.name) = lower(${name.slice(0, 120)})
        order by p.last_verified desc nulls last limit 1`);
     return row ? this.get(row.id) : undefined;
   }
@@ -213,7 +215,7 @@ export class DbCatalog implements PlacesSearch, VerificationQueue {
     if (!ids.length) return [];
     const rows = await this.deps.db.service(null, (tx) => tx<PlaceRow[]>`
       select p.id, p.name, p.category, p.subcategory, a.name as area, p.price_per_head_minor, p.age_limit, p.group_capacity, p.hours,
-             p.booking_method, p.confidence, coalesce(p.last_verified, p.last_seen) as checked_at, p.is_claimed, p.last_verified, p.website,
+             p.booking_method, p.confidence, coalesce(p.last_verified, p.last_seen) as checked_at, p.is_claimed, p.last_verified, p.website, p.status,
              exists (select 1 from public.venue_messaging_optins o where o.place_id = p.id and o.opted_out_at is null and not o.paused) as opted_in,
              coalesce((select array_agg(distinct s.source) from public.place_sources s where s.place_id = p.id), '{}') as sources,
              coalesce((select array_agg(t.slug order by pt.weight desc) from public.place_tags pt join public.tags t on t.id = pt.tag_id
@@ -221,7 +223,9 @@ export class DbCatalog implements PlacesSearch, VerificationQueue {
              coalesce((select array_agg(t.slug) from public.place_tags pt join public.tags t on t.id = pt.tag_id
                         where pt.place_id = p.id and t.tag_group = 'diet'), '{}') as diet_tags
         from public.places p left join public.areas a on a.id = p.area_id
-       where p.id = any(${ids}::uuid[]) and p.listing_status = 'live'`);
+       where p.id = any(${ids}::uuid[]) and p.listing_status = 'live'
+         -- Closed places are never offered (closed for now included); opening soon is said on the card.
+         and p.status not in ('closed_permanently', 'closed_temporarily')`);
     const flags = new Map(results.map((r) => [r.id, r.flags]));
     const order = new Map(ids.map((id, i) => [id, i]));
     return rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)).map((r) => this.toPlace(r, flags.get(r.id) ?? []));
@@ -255,6 +259,7 @@ export class DbCatalog implements PlacesSearch, VerificationQueue {
         : method === "partner" ? { kind: "partner", partner: "partner", venueRef: r.id }
         : method === "call" ? { kind: "phone", venueRef: r.id }
         : { kind: "walk_in" },
+      notices: r.status === "opening_soon" ? ["Opening soon: check the date before you go."] : undefined,
       trust: verified ? "verified" : "found",
       confidence: r.confidence ?? 0.6,
       checkedAt,

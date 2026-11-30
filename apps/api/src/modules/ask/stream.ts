@@ -23,7 +23,9 @@ import { CLASS_LIMITS, ipKey } from "../../lib/limits";
 import { MAX_VOICE_SECONDS, redactPII, type FinderAnswer, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
 import { callerAuth, jsonBody } from "./binder";
 import { AskBody, type AskQuota, type AskStreamEvent } from "./contract";
+import { paidStep } from "./paid";
 import { askRuntime, limitsOf, type AskRuntime } from "./runtime";
+import { VOICE_MAX_BYTES } from "./voice";
 
 export const PROMPT_VERSION = "finder@b28.1";
 const ANON_ASKS = 10;
@@ -117,6 +119,8 @@ export function mountAskStream(app: Hono, deps: Deps): void {
     c.header("content-type", "application/x-ndjson; charset=utf-8");
     c.header("cache-control", "no-store");
     c.header("x-content-type-options", "nosniff");
+    // A buffering proxy would hold every event until the end.
+    c.header("x-accel-buffering", "no");
     return stream(c, async (s) => {
       const send = async (e: AskStreamEvent) => {
         if (!s.aborted) await s.write(JSON.stringify(e) + "\n");
@@ -126,7 +130,7 @@ export function mountAskStream(app: Hono, deps: Deps): void {
         let text = body.text ?? "";
         let sttCost = 0;
         if (body.mode === "voice") {
-          const heard = await transcribe(rt, asker, body.voicePath!);
+          const heard = await transcribe(rt, asker, body.voicePath!, deps);
           if (!heard.ok) {
             await send({ type: "error", message: heard.message });
             return;
@@ -157,39 +161,55 @@ export function mountAskStream(app: Hono, deps: Deps): void {
   });
 }
 
-/** Voice note to text (tier STT), billed to the stt breaker and the person's month; the note is deleted at once. */
+/** US$ per minute of speech-to-text, for booking the worst case (the host's real price). */
+const sttPricePerMinute = () => {
+  const n = Number(process.env.TILLY_STT_PRICE_PER_MIN ?? "0.0007");
+  return Number.isFinite(n) && n > 0 ? n : 0.0007;
+};
+
+/**
+ * Voice note to text (tier STT). The note is at most 640 KB; at the lowest bitrate a host bills
+ * (8 kbps, 1,000 bytes a second) that is about 11 minutes, and that worst case is what is booked
+ * against the person's month and the stt breaker before the host is called. The note is deleted at
+ * once, whatever happens, and taken off the upload register.
+ */
 export async function transcribe(
   rt: AskRuntime,
   a: Asker,
   path: string,
+  deps?: Deps,
 ): Promise<{ ok: true; text: string; costUsd: number; seconds: number; language?: string } | { ok: false; message: string }> {
   if (!rt.voice) return { ok: false, message: "Voice isn't available right now. Type your Ask instead." };
   const voice = rt.voice;
-  const info = await voice.info(path);
-  if (!info) return { ok: false, message: "I didn't get your voice note. Try again." };
   try {
-    const estimate = [{ service: "stt" as const, usd: (MAX_VOICE_SECONDS / 60) * 0.0007 }];
-    if (!(await rt.budget.reserve(estimate))) return { ok: false, message: "Voice is busy right now. Type your Ask instead." };
-    let costUsd = 0;
+    const info = await voice.info(path);
+    if (!info) return { ok: false, message: "I didn't get your voice note. Try again." };
+    if (info.bytes > VOICE_MAX_BYTES) return { ok: false, message: "That voice note is too long. Keep it under a minute." };
+    // Each note counts as its longest (60 s): 20 notes a day.
+    if (!(await rt.tilly.finder.quota.take(a.user.userId, "voice_seconds", 20 * MAX_VOICE_SECONDS, MAX_VOICE_SECONDS))) {
+      return { ok: false, message: "That's a lot of voice today. Type your Ask instead." };
+    }
+    const worstSeconds = Math.max(MAX_VOICE_SECONDS, Math.ceil(info.bytes / 1000));
+    const estimate = [{ service: "stt" as const, usd: (worstSeconds / 60) * sttPricePerMinute() }];
+    let r;
     try {
-      // Each note counts as its longest (60 s): 20 notes a day.
-      if (!(await rt.tilly.finder.quota.take(a.user.userId, "voice_seconds", 20 * MAX_VOICE_SECONDS, MAX_VOICE_SECONDS))) {
-        return { ok: false, message: "That's a lot of voice today. Type your Ask instead." };
-      }
-      const audio = await voice.download(path);
-      const r = await rt.stt.transcribe({ audio, mimeType: info.contentType, seconds: Math.min(MAX_VOICE_SECONDS, Math.ceil(audio.byteLength / 4000)) });
-      costUsd = r.costUsd;
-      await rt.tilly.finder.quota.addSpend(a.user.userId, "voice_seconds", costUsd);
-      const text = r.data.text.trim();
-      if (!text) return { ok: false, message: "I couldn't hear anything in that note. Try again, or type it." };
-      return { ok: true, text: text.slice(0, 500), costUsd, seconds: r.data.seconds, language: r.data.language };
+      r = await paidStep(rt, a.user.userId, "voice_seconds", estimate, async () => {
+        const audio = await voice.download(path);
+        const res = await rt.stt.transcribe({ audio, mimeType: info.contentType, seconds: MAX_VOICE_SECONDS });
+        return { value: res.data, actual: [{ service: "stt", usd: res.costUsd }] };
+      });
     } catch {
       return { ok: false, message: "I couldn't make out that note. Try again, or type it." };
-    } finally {
-      await rt.budget.settle(estimate, costUsd > 0 ? [{ service: "stt", usd: costUsd }] : []);
     }
+    if (!r.ok) return { ok: false, message: r.why === "month" ? "You've used this month's voice and live searches. Type your Ask instead." : "Voice is busy right now. Type your Ask instead." };
+    const heard = r.value;
+    if (heard.seconds > MAX_VOICE_SECONDS + 15) return { ok: false, message: "That voice note is too long. Keep it under a minute." };
+    const text = heard.text.trim();
+    if (!text) return { ok: false, message: "I couldn't hear anything in that note. Try again, or type it." };
+    const costUsd = (heard.seconds / 60) * sttPricePerMinute();
+    return { ok: true, text: text.slice(0, 500), costUsd, seconds: heard.seconds, language: heard.language };
   } finally {
     await voice.remove(path).catch(() => undefined);
+    if (deps) await deps.db.service(a.user.userId, (tx) => tx`delete from public.ask_voice_uploads where path = ${path}`).catch(() => undefined);
   }
 }
-

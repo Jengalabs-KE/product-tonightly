@@ -11,9 +11,9 @@ per-person caps and company budget breakers (plan/03 section 7).
 | `POST /ask` | anyone | The answer as a stream of newline-delimited JSON events: `run` → `heard` (voice) → `understood` → `searching` (ours) → `options` (1) → `searching` (web) → `options` (2) → `answer`, or `error`. Body `AskBody` in `contract.ts`. |
 | `GET /ask/quota` | anyone | `{ asksLeft, asksPerDay, liveLeft, livePerDay }` |
 | `POST /ask/:runId/feedback` | members | "Wrong or missing? Tell us." Missing becomes a demand signal (parsed intent only); wrong goes to the verification queue. 10 an hour. |
-| `POST /ask/voice-uploads` | members | A one-time upload link for a voice note (60 s, 2 MB at most), bucket `voice-notes`. |
+| `POST /ask/voice-uploads` | members | A one-time upload link for a voice note (60 s, 640 KB at most; 30 a day), bucket `voice-notes`. Every link is written in `ask_voice_uploads`; `sweepVoiceNotes` deletes notes that never reached Tilly after a day. |
 | `POST /ask/take-drafts` | members | The Take helper: notes or a voice note to a draft Take. Never posts (posting is B30's). 10 a day. |
-| `POST /plans/:planId/tilly-picks` | Plan members | Up to 3 picks that fit the whole group, as pitches by Tilly. Once, then 2 "More ideas". |
+| `POST /plans/:planId/tilly-picks` | Plan members | Up to 3 picks that fit the whole group, as pitches by Tilly, through the engine's pitch rules (pool of 12, at most 3 of Tilly's active). Once, then 2 "More ideas", which first retire Tilly's picks nobody said In to. A Plan in `gathering` moves to `voting`, as with any pitch. |
 
 The answer is B04's `FinderAnswer` with `runId` (= `requestId`) and these additions B15 asked for:
 `category`, `subtitle`, `venueName` on each card; `searched`, `leftOut`, `followUps` on the answer.
@@ -27,17 +27,24 @@ no model call.
 | --- | --- | --- | --- |
 | Member | 20 | 5 (founder decision #18), within $0.50 of Tilly a month | 20 notes |
 | Web guest in a Plan | 20 | 0 | no |
-| Signed-out visitor | 10 per IP and device | 0 | no |
+| Signed-out visitor | 10 per device (200 per IP as a backstop; 10 per IP with no device id) | 0 | no |
 
 ## Money rules
 
 - **Per person:** `usage_counters` (meters `asks`, `live_asks`, `deep_asks`, `voice_seconds`), counted
-  in one statement (`private.b28_usage_take`). Monthly spend is the sum of `cost_micro_usd`.
+  in one statement (`private.b28_usage_take`). The $0.50 month is hard: every paid step books its
+  estimate first (`private.b28_month_reserve`, one person at a time) and swaps it for the real cost
+  after (`b28_month_settle`), even when the step fails.
+- **Voice:** a note is at most 640 KB; the worst case a host could bill for that file (8 kbps, about
+  11 minutes) is booked before the host is called.
 - **Company:** `budget_days`, one row per service per Nairobi day: `tier_s`, `tier_l`, `stt`, `search`,
   `pages`, `social`. Before any paid step the estimate is booked for every service it uses, all or none
-  (`private.b28_budget_reserve`); afterwards it is swapped for the real cost (`b28_budget_settle`). Caps
-  come from `app_config`: `budget.company_day_usd` for `budget.stage` (build $5, beta $15, launch $40)
-  per service, or `tilly.service_day_usd` per service. 70% logs a warning alert; 100% trips.
+  (`private.b28_budget_reserve`, into `reserved_micro_usd`); afterwards it is swapped for the real cost
+  on the same day (`b28_budget_settle`). Caps come from `app_config`: `budget.company_day_usd` for
+  `budget.stage` (build $5, beta $15, launch $40) per service, or `tilly.service_day_usd` per service.
+  State and alerts follow settled spend only: 70% logs a warning alert once (`alert_70_at`); when
+  settled spend leaves no room for the next step the service trips for the day and the 100% alert is
+  logged once (`alert_100_at`).
 - **Tripped:** tier S tripped means the Ask is read by rules and answered from our data, with a plain
   note; search or pages tripped means no live web. Ops can trip a service by hand:
   `select private.b28_budget_force(current_date, 'tier_s', true);` (release with `false`).

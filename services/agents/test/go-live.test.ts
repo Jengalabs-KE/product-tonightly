@@ -237,6 +237,7 @@ describe('suggest agent (Tilly picks)', () => {
       savePicks: async (_p, trigger, picks) => {
         saved.push(picks.map((p) => p.id));
         runs[trigger === 'picks' ? 'picks' : 'more_ideas']++;
+        return picks;
       },
     };
     const agent = new SuggestAgent({ ports });

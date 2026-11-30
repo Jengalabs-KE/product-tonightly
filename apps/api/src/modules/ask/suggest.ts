@@ -6,7 +6,7 @@
  * Every member's private limits stay in this file's server-side calls: the engine sees them, the
  * pitch rows get only group-level flags (`flagsOf`), and reasons are templates (G5).
  */
-import { CONCIERGE, scoreAll, type Pitch as EnginePitch } from "@tonightly/huddle-engine";
+import { CONCIERGE, addPitch, checkPlace, inMemberIds, scoreAll, type Pitch as EnginePitch } from "@tonightly/huddle-engine";
 import type { Deps } from "../../deps";
 import { notFound } from "../../lib/errors";
 import { flagsOf, isOpen, loadPlanState, lockPlanRow } from "../plans/engine";
@@ -73,24 +73,52 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
       return deps.db.service(byUserId, (tx) => countRuns(tx, planId));
     },
 
-    async savePicks(planId: string, trigger: SuggestTrigger, picks: Pick[]): Promise<void> {
-      await deps.db.service(byUserId, async (tx) => {
-        // The Plan row is locked, so two taps at once cannot both pass the cap.
-        const row = await lockPlanRow(tx, planId, true);
-        if (!isOpen(row.status)) throw new PlanNotOpen();
+    async savePicks(planId: string, trigger: SuggestTrigger, picks: Pick[]): Promise<Pick[]> {
+      return deps.db.service(byUserId, async (tx) => {
+        // The Plan row is locked (forUpdate), so two taps at once cannot both pass the cap.
+        const placeIds = picks.filter((p) => p.kind === "place").map((p) => p.id);
+        const state = await loadPlanState(tx, planId, { forUpdate: true, withProfiles: true, placesFor: placeIds });
+        if (!isOpen(state.row.status)) throw new PlanNotOpen();
         const used = await countRuns(tx, planId);
         const bucket = trigger === "picks" ? "picks" : "more_ideas";
         if (used[bucket] >= SUGGEST_CAPS[bucket]) throw new CapReached();
-        for (const p of picks) {
-          await tx`
-            insert into public.pitches (plan_id, place_id, event_id, pitched_by, by_tilly, source, reason, hard_limit_flags)
-            values (${planId}, ${p.kind === "place" ? p.id : null}, ${p.kind === "event" ? p.id : null}, null, true, 'tilly', ${p.reason},
-                    ${tx.json({ flags: p.flags })})
-            on conflict do nothing`;
+        let pool = state.pool;
+        // "More ideas" makes room: Tilly's earlier picks that nobody said In to give way (the
+        // engine keeps at most 3 of Tilly's picks active; members' pitches are never touched).
+        if (trigger !== "picks") {
+          const liked = new Set(state.votes.filter((v) => v.value === "yes" || v.value === "love").map((v) => v.placeId));
+          const idle = state.poolRows.filter((p) => p.byTilly && !liked.has(p.targetId)).map((p) => p.id);
+          if (idle.length) {
+            await tx`update public.pitches set status = 'replaced', updated_at = now() where id = any(${idle}::uuid[])`;
+            pool = pool.filter((p) => !idle.includes(p.id));
+          }
         }
+        const ins = new Set(inMemberIds(state.plan));
+        const members = (state.profiles ?? []).filter((m) => ins.has(m.id));
+        const window = state.plan.agreedWindow ?? state.plan.suggestedWindow;
+        const saved: Pick[] = [];
+        for (const [i, p] of picks.entries()) {
+          if (p.kind !== "place") continue;
+          const pitch: EnginePitch = { id: `tilly-new-${i}`, placeId: p.id, by: CONCIERGE, source: "concierge", at: state.now, reason: p.reason };
+          const place = state.places?.find((x) => x.id === p.id);
+          const r = addPitch(pool, pitch, { plan: state.plan, check: () => (place ? checkPlace(place, { members, window }) : { failures: [] }) });
+          if (!r.ok) continue;
+          if (r.replaced) await tx`update public.pitches set status = 'replaced', updated_at = now() where id = ${r.replaced.id}`;
+          pool = r.pool;
+          const filter = place ? checkPlace(place, { members, window }) : { failures: [], unknowns: [] };
+          const flags = flagsOf(filter.failures, "unknowns" in filter ? filter.unknowns : []);
+          const [row] = await tx<{ id: string }[]>`
+            insert into public.pitches (plan_id, place_id, event_id, pitched_by, by_tilly, source, reason, hard_limit_flags)
+            values (${planId}, ${p.id}, null, null, true, 'tilly', ${p.reason}, ${tx.json({ flags })})
+            on conflict do nothing returning id`;
+          if (row) saved.push({ ...p, flags });
+        }
+        if (!saved.length) return saved;
+        if (state.row.status === "gathering") await tx`update public.plans set status = 'voting', updated_at = now() where id = ${planId}`;
         await tx`
           insert into public.agent_runs (agent, user_id, plan_id, trigger, model_tiers, tool_calls, cost_micro_usd, outcome, prompt_version)
-          values ('suggest', ${byUserId}, ${planId}, ${trigger}, '{}', 1, 0, ${`picked:${picks.length}`}, 'suggest@b28.1')`;
+          values ('suggest', ${byUserId}, ${planId}, ${trigger}, '{}', 1, 0, ${`picked:${saved.length}`}, 'suggest@b28.1')`;
+        return saved;
       });
     },
   };

@@ -113,10 +113,12 @@ export {
   totalUsd,
   type BreakerState,
   type BudgetAlert,
+  type BudgetHold,
   type BudgetPort,
   type FinderLimits,
   type Meter,
   type Service,
+  type SpendHold,
   type SpendLine,
   type UsagePort,
 } from './finder/limits.js';

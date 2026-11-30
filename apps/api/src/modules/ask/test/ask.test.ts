@@ -181,8 +181,15 @@ describe("the breaker demo: trip it, see data-only answers", () => {
     await env.rebuild({ recordings: RECORDED });
     const r = await ask(env, { token: c.token }, { text: SUSHI });
     expect(env.web.calls).toHaveLength(0);
-    const [row] = await env.admin.sql<{ breakerState: string }[]>`select breaker_state from public.budget_days where service = 'search'`;
-    expect(row!.breakerState).toBe("warn_70"); // $0.010 of $0.012: the next search would pass the cap, so it was refused
+    // $0.010 of $0.012 settled: the next $0.005 search cannot fit, so the breaker trips, and says so once.
+    const [row] = await env.admin.sql<{ breakerState: string; alert100At: Date | null }[]>`select breaker_state, alert_100_at from public.budget_days where service = 'search'`;
+    expect(row!.breakerState).toBe("tripped");
+    expect(row!.alert100At).not.toBeNull();
+    expect(env.alerts.map((x) => `${x.service}:${x.kind}`)).toEqual(["search:warning_70", "search:tripped_100"]);
+    env.alerts.length = 0;
+    await env.rebuild({ recordings: RECORDED });
+    await ask(env, { token: c.token }, { text: SUSHI });
+    expect(env.alerts).toEqual([]); // not sent again
     expect((r.lines.at(-1) as { answer: { notes: string[] } }).answer.notes.join(" ")).toMatch(/Live search is busy/);
   });
 
@@ -193,6 +200,74 @@ describe("the breaker demo: trip it, see data-only answers", () => {
     const a = (r.lines.at(-1) as { answer: { kind: string; notes: string[] } }).answer;
     expect(a.kind).toBe("options");
     expect(a.notes.join(" ")).toMatch(/our listings only/);
+  });
+});
+
+describe("round 1 review: money and data rules", () => {
+  beforeEach(() => reset(RECORDED));
+
+  it("the monthly cap is hard: parallel live Asks at $0.495 cannot pass $0.50", async () => {
+    const m = await member(env);
+    await env.admin.sql`insert into public.usage_counters (user_id, day, meter, count, cost_micro_usd) values (${m.userId}, ${env.today()}::date, 'pages', 0, 495000)`;
+    await Promise.all(Array.from({ length: 5 }, () => ask(env, { token: m.token }, { text: SUSHI })));
+    const [sum] = await env.admin.sql<{ total: number }[]>`select sum(cost_micro_usd)::int as total from public.usage_counters where user_id = ${m.userId}`;
+    expect(sum!.total).toBeLessThanOrEqual(500_000);
+    expect(env.web.calls).toHaveLength(0);
+  });
+
+  it("a voice note bigger than a minute can hold is refused before the host is called, and deleted", async () => {
+    const m = await member(env);
+    const up = await call(env, { token: m.token }, "POST", "/ask/voice-uploads", { contentType: "audio/ogg", bytes: 600_000, seconds: 59.6 });
+    expect(up.status).toBe(201);
+    const path = up.json.voicePath as string;
+    env.voice.files.set(path, { contentType: "audio/ogg", data: new Uint8Array(700 * 1024) });
+    const r = await ask(env, { token: m.token }, { mode: "voice", voicePath: path });
+    expect((r.lines.at(-1) as { type: string; message: string })).toMatchObject({ type: "error", message: expect.stringMatching(/too long/) });
+    expect(env.stt.calls).toHaveLength(0);
+    expect(env.voice.files.has(path)).toBe(false);
+    const [reg] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.ask_voice_uploads where path = ${path}`;
+    expect(reg!.n).toBe(0);
+  });
+
+  it("voice notes that never reach Tilly are swept after a day", async () => {
+    const { sweepVoiceNotes } = await import("../voice");
+    const m = await member(env);
+    const up = await call(env, { token: m.token }, "POST", "/ask/voice-uploads", { contentType: "audio/mp4", bytes: 10, seconds: 3 });
+    const path = up.json.voicePath as string;
+    env.voice.files.set(path, { contentType: "audio/mp4", data: new Uint8Array(10) });
+    await env.admin.sql`update public.ask_voice_uploads set created_at = now() - interval '25 hours' where path = ${path}`;
+    expect(await sweepVoiceNotes(env.deps, env.voice)).toBeGreaterThanOrEqual(1);
+    expect(env.voice.files.has(path)).toBe(false);
+  });
+
+  it("places closed for now are never offered; opening soon is said on the card", async () => {
+    const ids = await seedTagged(env, { area: "Karen", tag: "salsa-night", category: "nightlife", n: 3 });
+    await env.admin.sql`update public.places set status = 'closed_temporarily' where id = ${ids[0]!}`;
+    await env.admin.sql`update public.places set status = 'opening_soon' where id = ${ids[1]!}`;
+    await env.admin.sql`select ranking.refresh_places(${ids}::uuid[])`;
+    await env.rebuild({ recordings: { [classifyKey("salsa night in Karen")]: parse({ intent: "venue", categories: ["nightlife"], tags: ["salsa_night"], area: "Karen" }) } });
+    const m = await member(env);
+    const r = await ask(env, { token: m.token }, { text: "salsa night in Karen" });
+    const a = (r.lines.at(-1) as { answer: { options?: { refId: string; cautions: string[] }[]; closest?: unknown[] } }).answer;
+    const opts = a.options ?? [];
+    expect(opts.map((o) => o.refId)).not.toContain(ids[0]);
+    const soon = opts.find((o) => o.refId === ids[1]);
+    if (soon) expect(soon.cautions.join(" ")).toMatch(/Opening soon/);
+  });
+
+  it("visitors behind one shared IP each get their own 10 Asks", async () => {
+    const ip = fakeIp();
+    for (let i = 0; i < 10; i++) await ask(env, { ip, deviceId: "phone-a-" + ip }, { text: ROOFTOP });
+    const b = await ask(env, { ip, deviceId: "phone-b-" + ip }, { text: ROOFTOP });
+    expect((b.lines.at(-1) as { answer: { kind: string } }).answer.kind).not.toBe("rate_limited");
+  });
+
+  it("a wrong-card report must name a place, an event or a live find", async () => {
+    const m = await member(env);
+    const r = await ask(env, { token: m.token }, { text: ROOFTOP });
+    const runId = (r.lines[0] as { runId: string }).runId;
+    expect((await call(env, { token: m.token }, "POST", `/ask/${runId}/feedback`, { kind: "wrong", refId: "made-up", note: "x" })).status).toBe(400);
+    expect((await call(env, { token: m.token }, "POST", `/ask/${runId}/feedback`, { kind: "wrong", refId: "live:some-find", note: "gone" })).status).toBe(200);
   });
 });
 
@@ -313,6 +388,13 @@ describe("Tilly picks for a Plan", () => {
     const rows = await env.admin.sql<{ byTilly: boolean; source: string; pitchedBy: string | null }[]>`select by_tilly, source, pitched_by from public.pitches where plan_id = ${plan.id}`;
     expect(rows.every((r) => r.byTilly && r.source === "tilly" && r.pitchedBy === null)).toBe(true);
     expect((await call(env, { token: m.token }, "POST", `/plans/${plan.id}/tilly-picks`, { trigger: "picks" })).json.kind).toBe("capped");
+    // "More ideas" swaps Tilly's unliked picks; Tilly never has more than 3 active (the engine's rule).
+    const more = await call(env, { token: m.token }, "POST", `/plans/${plan.id}/tilly-picks`, { trigger: "more_ideas" });
+    expect(["picked", "nothing_fits"]).toContain(more.json.kind);
+    const [active] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.pitches where plan_id = ${plan.id} and by_tilly and status = 'active'`;
+    expect(active!.n).toBeLessThanOrEqual(3);
+    const [p] = await env.admin.sql<{ status: string }[]>`select status from public.plans where id = ${plan.id}`;
+    expect(p!.status).toBe("voting");
     const other = await member(env);
     expect((await call(env, { token: other.token }, "POST", `/plans/${plan.id}/tilly-picks`, { trigger: "picks" })).status).toBe(404);
   });
@@ -320,6 +402,8 @@ describe("Tilly picks for a Plan", () => {
   it("respects the Plan's Tilly picks switch", async () => {
     const m = await member(env);
     const { plan } = await m.client.call("createPlan", { body: { occasion: "drinks", settings: { tillyPicks: false }, ...tomorrowEvening() } });
-    expect((await call(env, { token: m.token }, "POST", `/plans/${plan.id}/tilly-picks`, {})).json.kind).toBe("off");
+    // No body at all is fine (the trigger defaults to picks).
+    const res = await env.app.request(`http://api.test/plans/${plan.id}/tilly-picks`, { method: "POST", headers: { authorization: `Bearer ${m.token}`, "x-forwarded-for": fakeIp() } });
+    expect(((await res.json()) as { kind: string }).kind).toBe("off");
   });
 });

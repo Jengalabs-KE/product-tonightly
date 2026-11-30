@@ -19,3 +19,4 @@ export function mountAsk(app: Hono, deps: Deps): void {
 export { askRoutes, type AskStreamEvent } from "./contract";
 export { askRuntime, setAskRuntime } from "./runtime";
 export { TillySubmissionReader } from "./reader";
+export { sweepVoiceNotes } from "./voice";

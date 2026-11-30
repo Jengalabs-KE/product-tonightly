@@ -7,12 +7,14 @@ import { bad, conflict, forbidden, notFound, unavailable } from "../../lib/error
 import { lightClean, redactPII, SuggestAgent, type TakeDraft } from "./agents";
 import type { AskHandlers } from "./binder";
 import { askRuntime } from "./runtime";
+import { paidStep } from "./paid";
 import { askerOf, quotaOf, transcribe } from "./stream";
 import { CapReached, PlanNotOpen, planForPicks, suggestPorts } from "./suggest";
 import { VOICE_TYPES } from "./voice";
 
 const FEEDBACK_LIMIT = [{ name: "ask.feedback.hour", windowSeconds: 3600, max: 10 }];
 const DRAFT_LIMIT = [{ name: "ask.take_draft.day", windowSeconds: 86400, max: 10 }];
+const UPLOAD_LIMIT = [{ name: "ask.voice_upload.day", windowSeconds: 86400, max: 30 }];
 
 
 export const askHandlers: AskHandlers = {
@@ -32,6 +34,15 @@ export const askHandlers: AskHandlers = {
       await rt.catalog.insert({ kind: "demand", query: "", structured: run.parsedIntent ?? {}, foundBy: params.runId });
     } else {
       if (!body.refId) throw bad("Say which card is wrong.", [{ path: "body.refId", message: "Required when kind is wrong." }]);
+      // Only a listed place or event, or a live find ("live:..."), can be reported.
+      if (!body.refId.startsWith("live:")) {
+        const id = /^[0-9a-f-]{36}$/i.test(body.refId) ? body.refId : null;
+        const [known] = id
+          ? await deps.db.service(user.userId, (tx) => tx<{ n: number }[]>`
+              select (exists (select 1 from public.places where id = ${id}) or exists (select 1 from public.events where id = ${id}))::int as n`)
+          : [];
+        if (!known?.n) throw bad("That card isn't one of ours.", [{ path: "body.refId", message: "Unknown place or event." }]);
+      }
       await rt.catalog.insert({ kind: "correction", subjectId: body.refId, note: redactPII(body.note), foundBy: params.runId });
     }
     return { ok: true as const };
@@ -40,8 +51,11 @@ export const askHandlers: AskHandlers = {
   async startVoiceUpload({ deps, user, body }) {
     const rt = await askRuntime(deps);
     if (!rt.voice) throw unavailable("Voice isn't available right now. Type your Ask instead.");
+    await deps.limiter.hit(UPLOAD_LIMIT, `user:${user.userId}`);
     const ext = VOICE_TYPES[body.contentType]!;
     const voicePath = `${user.userId}/${randomUUID()}.${ext}`;
+    // Written down first, so a note that never reaches Tilly is still swept (sweepVoiceNotes).
+    await deps.db.service(user.userId, (tx) => tx`insert into public.ask_voice_uploads (path, user_id) values (${voicePath}, ${user.userId})`);
     const link = await rt.voice.signUpload(voicePath);
     return { voicePath, uploadUrl: link.url, expiresAt: link.expiresAt.toISOString() };
   },
@@ -58,30 +72,25 @@ export const askHandlers: AskHandlers = {
     let heard: string | null = null;
     let sttCost = 0;
     if (body.voicePath) {
-      const t = await transcribe(rt, asker, body.voicePath);
+      // Speech to text books and settles its own spend (paidStep inside transcribe).
+      const t = await transcribe(rt, asker, body.voicePath, deps);
       if (!t.ok) throw unavailable(t.message);
       transcript = heard = t.text;
       sttCost = t.costUsd;
     }
-    const estimate = [{ service: "tier_s" as const, usd: 0.001 }];
-    let modelCost = 0;
-    let draft: TakeDraft | undefined;
-    if (await rt.budget.reserve(estimate)) {
-      try {
-        draft = (await rt.tilly.takeHelper.draft({ authorId: user.userId, placeId: body.placeId, text: transcript })).draft;
-        modelCost = draft.costUsd;
-      } finally {
-        await rt.budget.settle(estimate, modelCost > 0 ? [{ service: "tier_s", usd: modelCost }] : []);
-      }
-    }
+    const step = await paidStep(rt, user.userId, "asks", [{ service: "tier_s", usd: 0.001 }], async () => {
+      const r = await rt.tilly.takeHelper.draft({ authorId: user.userId, placeId: body.placeId, text: transcript });
+      return { value: r.draft, actual: r.draft.costUsd > 0 ? [{ service: "tier_s" as const, usd: r.draft.costUsd }] : [] };
+    });
+    const draft: TakeDraft | undefined = step.ok ? step.value : undefined;
+    const modelCost = draft?.costUsd ?? 0;
     const total = sttCost + modelCost;
-    if (total > 0) await rt.usage.addSpend(user.userId, "asks", total);
     await deps.db.service(user.userId, (tx) => tx`
       insert into public.agent_runs (agent, user_id, trigger, model_tiers, tool_calls, cost_micro_usd, outcome, prompt_version)
       values ('take_helper', ${user.userId}, ${heard !== null ? "take_voice" : "take_text"}, ${modelCost > 0 ? ["S"] : []}, ${heard !== null ? 1 : 0},
-              ${Math.round(total * 1_000_000)}, ${draft ? "drafted" : "drafted:rules"}, 'take_helper@b28.1')`);
+              ${Math.round(total * 1_000_000)}, ${draft ? "drafted" : `drafted:rules:${step.ok ? "model" : step.why}`}, 'take_helper@b28.1')`);
     if (!draft) {
-      // The tier S breaker is tripped: the person's own words, filler removed, no model.
+      // The tier S breaker is tripped, or the month is used up: the person's own words, filler removed, no model.
       return {
         heard,
         transcript,
@@ -97,7 +106,7 @@ export const askHandlers: AskHandlers = {
 
   async tillyPicks({ deps, user, params, body }) {
     const plan = await planForPicks(deps, params.planId, user.userId);
-    if (!plan.open) throw conflict("conflict", "This Plan is already decided.");
+    if (!plan.open) throw conflict("plan_closed", "This Plan is already decided.");
     const rt = await askRuntime(deps);
     const agent = new SuggestAgent({ ports: suggestPorts(deps, rt.catalog, user.userId), audit: rt.tilly.audit });
     try {
@@ -114,7 +123,7 @@ export const askHandlers: AskHandlers = {
       };
     } catch (e) {
       if (e instanceof CapReached) return { kind: "capped" as const, message: "Tilly has already suggested ideas for this Plan. Pitch your own, or search for more." };
-      if (e instanceof PlanNotOpen) throw conflict("conflict", "This Plan is already decided.");
+      if (e instanceof PlanNotOpen) throw conflict("plan_closed", "This Plan is already decided.");
       throw e;
     }
   },

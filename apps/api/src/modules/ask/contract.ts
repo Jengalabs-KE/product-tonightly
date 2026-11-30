@@ -24,7 +24,9 @@ export const AskBody = z.strictObject({
   /** The answer this one refines (a chip such as "Cheaper"). */
   followUpOf: Uuid.optional(),
   channel: z.enum(["app", "web"]).default("app"),
-}).refine((b) => (b.mode === "voice" ? !!b.voicePath : !!b.text), { message: "Send text, or a voice note for mode voice." });
+})
+  .refine((b) => (b.mode === "voice" ? !!b.voicePath : !!b.text), { message: "Send text, or a voice note for mode voice." })
+  .refine((b) => b.mode === "voice" || !b.voicePath, { message: "A voice note goes with mode voice." });
 export type AskBody = z.infer<typeof AskBody>;
 
 export const AskQuota = z.object({
@@ -37,8 +39,10 @@ export type AskQuota = z.infer<typeof AskQuota>;
 
 export const VoiceUploadBody = z.strictObject({
   contentType: z.enum(["audio/mp4", "audio/m4a", "audio/x-m4a", "audio/aac", "audio/mpeg", "audio/webm", "audio/ogg", "audio/wav", "audio/x-wav", "audio/3gpp"]),
-  bytes: z.number().int().min(1).max(2 * 1024 * 1024),
-  seconds: z.number().int().min(1).max(60),
+  /** 640 KB holds a minute at the phone's bitrate. */
+  bytes: z.number().int().min(1).max(640 * 1024),
+  /** The phone's own measure; a little over a minute is let through (the server checks the file). */
+  seconds: z.number().min(0).max(61),
 });
 export const VoiceUpload = z.object({
   voicePath: z.string(),
@@ -114,7 +118,7 @@ export const askRoutes = {
     body: VoiceUploadBody,
     response: VoiceUpload,
     status: 201,
-    summary: "A one-time link to upload a voice note (60 s at most). Deleted once it is text, 7 days at most.",
+    summary: "A one-time link to upload a voice note (60 s, 640 KB at most; 30 a day). Deleted once it is text, or within a day.",
   }),
   takeDraft: r({
     method: "POST",

@@ -78,7 +78,9 @@ export function mountAskRoutes(app: Hono, deps: Deps, table: AskRoutes, handlers
       const rawQuery: Record<string, string> = {};
       for (const [k, v] of Object.entries(c.req.queries())) rawQuery[k] = v[0] ?? "";
       const query = parse(def.query, rawQuery, "query");
-      const body = def.body ? parse(def.body, await jsonBody(c), "body") : undefined;
+      // An empty body counts as {} so defaults apply (POST /plans/:id/tilly-picks with nothing in it).
+      const raw = def.body ? ((await c.req.raw.clone().text()).trim() === "" ? {} : await jsonBody(c)) : undefined;
+      const body = def.body ? parse(def.body, raw, "body") : undefined;
       const ctx = {
         deps,
         auth,

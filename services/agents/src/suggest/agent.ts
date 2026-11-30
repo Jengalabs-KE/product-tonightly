@@ -58,8 +58,11 @@ export interface SuggestPorts {
   pitchedIds(planId: string): Promise<Set<string>>;
   /** Runs so far for this Plan. */
   runsSoFar(planId: string): Promise<{ picks: number; more_ideas: number }>;
-  /** Saves the picks as pitches by Tilly and records the run, in one step. */
-  savePicks(planId: string, trigger: SuggestTrigger, picks: Pick[]): Promise<void>;
+  /**
+   * Saves the picks as pitches by Tilly under the Plan's pitch rules and records the run, in one
+   * step. Returns the picks that were saved (the pool's rules may refuse some).
+   */
+  savePicks(planId: string, trigger: SuggestTrigger, picks: Pick[]): Promise<Pick[]>;
 }
 
 export type SuggestResult =
@@ -119,8 +122,9 @@ export class SuggestAgent {
     const picks = choosePicks(cands, already, q.groupSize);
     this.d.audit?.write({ subjectId: q.planId, userId: q.byUserId, actor: 'agent', action: 'suggest.ran', detail: { trigger: q.trigger, candidates: cands.length, picks: picks.length } });
     if (!picks.length) return { kind: 'nothing_fits', message: SUGGEST_COPY.nothingFits };
-    await this.d.ports.savePicks(q.planId, q.trigger, picks);
+    const saved = await this.d.ports.savePicks(q.planId, q.trigger, picks);
+    if (!saved.length) return { kind: 'nothing_fits', message: SUGGEST_COPY.nothingFits };
     const after = { ...used, [bucket]: used[bucket] + 1 };
-    return { kind: 'picked', picks, runsLeft: { picks: SUGGEST_CAPS.picks - after.picks, more_ideas: SUGGEST_CAPS.more_ideas - after.more_ideas } };
+    return { kind: 'picked', picks: saved, runsLeft: { picks: SUGGEST_CAPS.picks - after.picks, more_ideas: SUGGEST_CAPS.more_ideas - after.more_ideas } };
   }
 }

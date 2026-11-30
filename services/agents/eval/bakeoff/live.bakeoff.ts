@@ -4,7 +4,7 @@
  *
  * Needs TILLY_MODEL_PROVIDER=openai-compat (or http) and the TILLY_MODEL_* settings.
  * TILLY_EVAL_MAX_USD   spend cap for this run (required; for example 0.50)
- * TILLY_EVAL_SUITES    comma list, default all (finder,replies,booking,takes,posters)
+ * TILLY_EVAL_SUITES    comma list, default all (finder,replies,booking,takes; posters too when a folder is given)
  * TILLY_EVAL_POSTERS_DIR  folder of poster images with truth files (sets/posters.ts)
  * TILLY_RECORD=1       also save every answer as fixtures next to the report
  */
@@ -22,8 +22,8 @@ it('live bake-off', async () => {
   if (kind === 'fixture') throw new Error('Set TILLY_MODEL_PROVIDER=openai-compat and the TILLY_MODEL_* variables (README, "Model bake-off").');
   const maxUsd = Number(env.TILLY_EVAL_MAX_USD);
   if (!Number.isFinite(maxUsd) || maxUsd <= 0) throw new Error('Set TILLY_EVAL_MAX_USD to the most this run may spend, for example 0.50.');
-  const suites = (env.TILLY_EVAL_SUITES ? env.TILLY_EVAL_SUITES.split(',').map((s) => s.trim()) : ALL_SUITES) as Suite[];
-  for (const s of suites) if (!ALL_SUITES.includes(s)) throw new Error(`Unknown suite "${s}"`);
+  const suites = env.TILLY_EVAL_SUITES ? (env.TILLY_EVAL_SUITES.split(',').map((s) => s.trim()) as Suite[]) : undefined;
+  for (const s of suites ?? []) if (!ALL_SUITES.includes(s)) throw new Error(`Unknown suite "${s}"`);
 
   const provider = providerFromEnv(env);
   const report = await runBakeoff(provider, { suites, maxUsd, postersDir: env.TILLY_EVAL_POSTERS_DIR });

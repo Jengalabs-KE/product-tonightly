@@ -139,6 +139,14 @@ describe('bake-off harness', () => {
     expect(r.quality.replyNoModelCall).toEqual(['r30', 'r31']);
   });
 
+  it('review fix: asking for posters with a wrong folder fails instead of passing on zero cases', async () => {
+    const r = await runBakeoff(new FixtureProvider({}), { suites: ['posters'], postersDir: '/no/such/folder' });
+    expect(r.pass).toBe(false);
+    expect(r.errors.join(' ')).toMatch(/no poster cases found/);
+    const d = await runBakeoff(new FixtureProvider(offlineRecordings()), { maxUsd: 1 });
+    expect(d.suites).not.toContain('posters');
+  });
+
   it('stops at the spend cap and marks the run incomplete', async () => {
     const r = await runBakeoff(new FixtureProvider(offlineRecordings()), { suites: ['finder'], maxUsd: 0.001 });
     expect(r.capReached).toBe(true);

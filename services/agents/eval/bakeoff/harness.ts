@@ -100,7 +100,8 @@ const PRIVACY = /reached the model/;
 const CONFIRM = BOOKING_LIMITS.confirmConfidence;
 
 export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions = {}): Promise<BakeoffReport> {
-  const suites = opts.suites ?? ALL_SUITES;
+  // Posters need a folder; by default they run only when one is given.
+  const suites = opts.suites ?? ALL_SUITES.filter((x) => x !== 'posters' || opts.postersDir);
   const capUsd = opts.maxUsd ?? 2;
   const metered = new MeteredProvider(provider, capUsd);
   const errors: string[] = [];
@@ -259,6 +260,8 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
   // ----- posters -----
   if (suites.includes('posters')) {
     const cases: PosterCase[] = loadPosterCases(opts.postersDir);
+    // Asked for posters but found none (missing or misspelt folder): never a silent pass.
+    if (!cases.length) errors.push(`posters: no poster cases found in "${opts.postersDir ?? '(no folder given)'}"`);
     const fields: Record<string, Record<string, number>> = {};
     let total = 0;
     for (const c of cases) {

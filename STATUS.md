@@ -266,6 +266,148 @@ Independent review on 30 Nov 2026, against hard rules 1 and 2, plan/10 (section 
 - Grow the sets toward the beta sizes (finder 200, venue replies 300, Takes 60, posters 150), with real anonymised Nairobi phrasing.
 - Finding from the harness: limits typed into a request ("vegan", "nut allergy", "under 1,500") reach the finder only through the model's parse. Suggest a code keyword backstop for allergy, diet and budget words (small follow-up in services/agents; needs a B number).
 - Run `llama-bench` on jenga-cloud with Gemma 4 E4B and Qwen3.5 4B before relying on the CPU fallback figures.
+## 30 Nov 2026: B16 the night and Square up on the phone (done within the review cap; Mac device check owed; on `oracle/tonightly-m-night`)
+
+### Status
+
+**Done on the branch, within the review cap.**
+- **What's built:** screens 33 to 35 (the plan card for the night, Square up, Home safe) in
+  `apps/mobile/src/features/night/` only.
+- **Checks:** tested, and walked at phone size in light and dark against the real API (own database
+  `tonightly_b16`, port 5182, server stopped afterwards).
+- **Reviews:** Opus reviewed it three times, the cap for B16.
+
+| Round | Blockers | Majors | Minors | Fixed |
+| --- | --- | --- | --- | --- |
+| 1 | 1 | 9 | 15 | all blockers and majors, 14 minors, with tests |
+| 2 | 0 | 5 | 4 | all, with tests |
+| 3 | 0 | 2 | 7 | both majors and 5 minors, with tests; not re-reviewed (the cap) |
+
+The branch includes B14's merge-review fix (28d7c0a, merged in on the orchestrator's note). Votes
+stay In / Maybe / Pass (founder, 30 Nov: Maybe kept as a provision). B16 shows no vote buttons.
+
+**Merge review (server orchestrator, money).** One independent pass over B16's own diff. Found 0
+blockers, 1 major, 4 minors; all fixed with tests that fail on the old code (5888be2).
+- *Major:* an STK success was matched to a share by plan and payer only. After the collector started
+  over, a KSh 3,000 payment for the old split settled the payer's new KSh 4,000 share. Now a payment
+  carries its split and amount and settles only that share; an older one shows a warning instead.
+- *Minors:* a fixed amount typed for someone, who was then picked as the payer, still counted with no
+  field to clear it; a double tap could send a third reminder or post the split twice; a stopped
+  home-safe retry could start a timer that later stopped the next account's retries.
+- *Checked and fine:* B23's maths copy matches word for word (whole shillings, rounded up, totals add
+  up); only the payer marks paid and only the collector confirms, waives or reminds; no M-Pesa call
+  outside the sandbox, and the flag is off by default; no location is tracked; fake numbers only.
+  The "0712 345 678" format hint on two screens is left as it is: the shell uses the same one.
+- *Checks:* mobile lint and typecheck clean; 188 tests pass (70 night tests).
+
+**Left:**
+- the Mac device check: Maestro `e2e/maestro/f07-the-night.yaml` on the iOS simulator and an Android
+  emulator;
+- the Square up routes from B09 (until then a stand-in keeps the split on the collector's phone);
+- the requests below.
+
+### Done
+
+- **Plan card** (`/plan/<id>/directions`, where B24's "leave now" and "2 hours to go" land):
+  - venue, booked time (or "From" the window), table size, who's coming;
+  - booking code and free cancellation;
+  - one line that follows the clock ("Starts in 3 h", "Leave in about 25 min", "It's on now");
+  - Directions (Google or Apple Maps), Ride (Uber fills the drop-off; Bolt and Little open with the
+    address shown), Call the venue, Calendar (.ics, or Google Calendar's page);
+  - address, parking ("not known yet" until the data exists) and source credits;
+  - the reminders view, matching B24's schedule and rules, plans and parties;
+  - "Can't make it";
+  - the next morning, "How was it?" with five stars, which opens the Take with that rating.
+- **After a re-plan**, the card follows the booking: if the runner-up was booked, the venue,
+  directions, share text and calendar are the runner-up's, also after a restart. After a re-vote,
+  an old booking is not shown.
+- **Flight mode (E12):** the card opens from a copy saved per account, and says when it was saved.
+  - The copy is written only once the booking and place have answered.
+  - A failed call never wipes the booking code or address.
+  - Copies are removed a week after the night, when the plan is no longer open to the person, and at
+    sign-out (once wired; see requests).
+- **Share my plan (E4):** where and when (with the day), a map pin and the booking code, sent from the
+  person's own WhatsApp or SMS to a trusted contact or any chat. Plansy tracks no location.
+- **Home safe (E5):**
+  - the check at the end of the night (or 1 or 2 hours later), and once more 30 minutes later, as
+    local alerts;
+  - "I'm home" posts "I'm home safe." in the plan chat, words only. With no connection it is kept,
+    the screen says so, and it is retried while the app is open, only for the same signed-in
+    account;
+  - the trusted contact is kept on this phone only;
+  - rides home, and Call 999 or 112.
+- **Square up (calculator at launch, plan/03 9.2):**
+  - Even, By item or Custom, with a tip, on B23's maths (whole shillings that always add up; a copy of
+    B23's file with a test that fails if they ever differ).
+  - The person who paid shares only after a sheet shows each amount, their number and what happens
+    next. They must also turn on "Post this number in the plan chat".
+  - If the post doesn't reach the chat, they see a warning and can post again.
+  - Payers see the amount, who gets it and the number (with Copy, in M-Pesa's local form) before
+    "I've paid". The collector confirms, says it hasn't arrived, lets someone off (with a "can't be
+    undone" check), or sends up to two reminders from their own WhatsApp.
+  - Plansy never holds the money.
+- **STK Push screens** (V1, behind `EXPO_PUBLIC_STK_PUSH=1`, off by default, sandbox only):
+  - the sheet shows amount, registered payee and till, what it's for (day, time, table), fee, the
+    refund line and the PIN phone;
+  - the tap approves exactly that sheet (D3); the payment is tied to one plan and payer;
+  - "Check your phone", then "Please don't pay again yet" (D6); "Pay" never comes back while waiting
+    or after a success; a failure gives the reason and "Try again" (D7).
+- **Tests:**
+  - 66 night tests in `src/features/night/__tests__`;
+  - the mobile suite: 184 tests, typecheck and lint clean;
+  - the browser walk: `e2e/walk.mjs`, 16 screens in light and dark, in `e2e/shots/`. The
+    screenshots predate the last fix (reminders due before the decision are now left out).
+
+### Assumptions (please check)
+
+1. The plan card lives at `/plan/<id>/directions`. That is B12's route name, and B24's "leave now"
+   link opens it.
+2. In Square up, the person who paid the bill is the collector, and any plan member can start one.
+   The data model says "pay-to organiser"; usually they are the same person.
+3. Home-safe check times: the end of the night is the window's end, or the start plus 3 hours.
+4. The 30-minute second check and 999 / 112 come from docs/product/12. Emergency help is marked V1
+   there; it is one line here, because it costs nothing and could matter.
+5. Square ups kept on the phone go after 30 days, or once settled and a week past the night.
+
+### Requests
+
+1. **B09:** Square up routes in packages/contracts: `createSquareUp`, `getSquareUp`,
+   `squareUpShareAction`, `notePosted`, on `square_ups` and `square_up_shares`. The rules are at the
+   top of `data/squareUp.ts`. Also B23's payment routes for the STK screens (`approve`, `start`,
+   `status`, `latest` per plan and payer), and a client message ID on `postMessage` so a retried
+   "I'm home safe." can't post twice.
+2. **B12 (shell):**
+   - call `forgetNightData(kv, userId)` (exported from `features/night`) in `forgetAccount` at
+     sign-out. It removes the cards, home-safe settings, the contact and the Square ups, cancels the
+     alerts and stops the retries;
+   - optionally call `retryHomeSafe` at app start.
+3. **Integrator (`apps/mobile/package.json`):**
+   - `@tonightly/payments` as a dependency, or Metro resolving `.js` to `.ts`. Then
+     `logic/b23/squareup.ts` goes.
+   - `expo-file-system` and `expo-sharing` (calendar file on phones);
+   - `expo-clipboard` (Copy on phones; the share sheet stands in until then).
+4. **B25/B09:** the place's `safe-parking` tag in the place contract, so the card can show parking.
+5. **B14:** a "The night" button on It's on once the plan is booked. Today the card is reached by
+   B24's links and deep links only.
+6. **B17:** read `?rating=N` on `/plan/<id>/take` (the morning-after stars).
+7. **B24:** a server `home_safe` job, so the trusted contact can be told when both checks go
+   unanswered. That needs the contact's number held with consent; the phone alone can't do it.
+8. **B10 (UI kit):** switch to the brand v2 tokens (Cobalt). The night screens use only theme colour
+   names, so they follow. Icons wanted: receipt, calendar-plus, house, phone.
+
+### Open (minors, not blocking)
+
+- **STK (flag off):** a payment is now tied to the Square up's ID and amount (merge review), but the
+  collector can still "Start over" while a payer's STK payment is waiting; the payer then sees a
+  warning, not a settled share. The live routes should refuse that. Fix before V1.
+- **Home-safe retries:** 403/404 errors are retried every minute like any other failure. A
+  home-safe key with no card is never swept.
+- **On-device check needed:** the Bolt and Little links, Apple Maps on iOS, and the local alerts.
+
+### Founder questions
+
+None new. Square up stays a calculator until V1 (decision 3), and votes are In / Maybe / Pass.
+
 ## 30 Nov 2026: B14 Plan flow on the phone (done within the review cap; Mac device check owed; on `oracle/tonightly-m-plan`)
 
 ### Status

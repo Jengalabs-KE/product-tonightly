@@ -1,5 +1,7 @@
 # 09. Discovery and data go-live: the plan for "always fresh" and "finds anything"
 
+> **Newer plan (30 Nov 2026):** `plan/10-cheap-discovery-plan.md` replaces the sources, costs and vendor steps below with a cheaper design (official social APIs, own crawler, batch AI, vendor as an off switch); the curator and beta timeline here still stand.
+
 Written 30 Nov 2026. Pulls together what is spread over `docs/product/08`, `16`, `17`, `plan/03`, `plan/04` (B02, B21, B26, B27, B28, B38) and `plan/08`. Figures marked [S] are sourced in those files, [A] are assumptions.
 
 ## The goal

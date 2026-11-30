@@ -48,6 +48,8 @@
   "devDependencies": {
     "@testing-library/react": "^16.3.3",
     "@tonightly/fixtures": "workspace:*",
+    "@tonightly/geo": "workspace:*",
+    "@tonightly/huddle-engine": "workspace:*",
     "@types/react": "^19.3.3",
     "jsdom": "^31.0.1",
     "vitest": "^5.1.2"

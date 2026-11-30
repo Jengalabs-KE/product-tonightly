@@ -346,6 +346,12 @@ importers:
       '@tonightly/fixtures':
         specifier: workspace:*
         version: link:../../packages/fixtures
+      '@tonightly/geo':
+        specifier: workspace:*
+        version: link:../../packages/geo
+      '@tonightly/huddle-engine':
+        specifier: workspace:*
+        version: link:../../packages/huddle-engine
       '@types/react':
         specifier: ^19.3.3
         version: 19.3.3

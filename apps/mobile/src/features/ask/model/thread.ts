@@ -1,0 +1,84 @@
+/**
+ * One conversation with Tilly: each Ask is a turn that fills in as its stream arrives. A pure reducer,
+ * so the screen and the tests share one set of rules.
+ */
+import type { AskAnswer, AskOption, AskQuota, AskStreamEvent } from "./contract";
+
+export interface Turn {
+  id: string;
+  /** What the person asked (for voice: what Tilly heard, once known). */
+  text: string;
+  mode: "text" | "voice";
+  status: "streaming" | "done" | "failed";
+  runId?: string;
+  understood: string[];
+  /** The step running now, if any. */
+  searching: { step: "ours" | "web"; detail?: string } | null;
+  /** Whether a live web search ran (for the "Searching the web" row and the caps line). */
+  usedWeb: boolean;
+  options: AskOption[];
+  answer?: AskAnswer;
+  error?: string;
+}
+
+export interface Thread {
+  turns: Turn[];
+  quota?: AskQuota;
+}
+
+export type ThreadAction =
+  | { type: "start"; id: string; text: string; mode: "text" | "voice" }
+  | { type: "event"; id: string; event: AskStreamEvent }
+  | { type: "fail"; id: string; message: string }
+  | { type: "quota"; quota: AskQuota }
+  | { type: "reset" };
+
+export const EMPTY_THREAD: Thread = { turns: [] };
+
+function patch(t: Thread, id: string, f: (turn: Turn) => Turn): Thread {
+  return { ...t, turns: t.turns.map((x) => (x.id === id ? f(x) : x)) };
+}
+
+/** Options keep their order and appear once, even if a level repeats one. */
+function merge(a: AskOption[], b: AskOption[]): AskOption[] {
+  const seen = new Set(a.map((o) => o.refId));
+  return [...a, ...b.filter((o) => !seen.has(o.refId))];
+}
+
+export function threadReducer(t: Thread, a: ThreadAction): Thread {
+  switch (a.type) {
+    case "reset":
+      return { turns: [], quota: t.quota };
+    case "quota":
+      return { ...t, quota: a.quota };
+    case "start":
+      return { ...t, turns: [...t.turns, { id: a.id, text: a.text, mode: a.mode, status: "streaming", understood: [], searching: null, usedWeb: false, options: [] }] };
+    case "fail":
+      return patch(t, a.id, (x) => (x.status === "streaming" ? { ...x, status: "failed", searching: null, error: a.message } : x));
+    case "event": {
+      const e = a.event;
+      if (e.type === "run") return { ...patch(t, a.id, (x) => ({ ...x, runId: e.runId })), quota: e.quota };
+      if (e.type === "answer") {
+        const answer = e.answer;
+        // The final answer is the record: its options replace what streamed (same records, final order).
+        const final = answer.kind === "options" ? answer.options : answer.kind === "no_results" ? answer.closest : null;
+        return { ...patch(t, a.id, (x) => ({ ...x, status: "done", searching: null, answer, options: final ? merge([], final) : x.options })), quota: e.quota };
+      }
+      return patch(t, a.id, (x) => {
+        if (x.status !== "streaming") return x;
+        switch (e.type) {
+          case "heard": return { ...x, text: e.text };
+          case "understood": return { ...x, understood: e.summary };
+          case "searching": return { ...x, searching: { step: e.step, detail: e.detail }, usedWeb: x.usedWeb || e.step === "web" };
+          case "options": return { ...x, options: merge(x.options, e.options) };
+          case "error": return { ...x, status: "failed", searching: null, error: e.message };
+        }
+      });
+    }
+  }
+}
+
+/** The options a Plan can start from: our own records only (a live find has no record yet). */
+export function plannable(options: AskOption[]): AskOption[] {
+  return options.filter((o) => o.origin === "database" && o.actions.some((x) => x.kind === "plan_this"));
+}

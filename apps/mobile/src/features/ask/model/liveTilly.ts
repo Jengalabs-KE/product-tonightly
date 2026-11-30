@@ -1,0 +1,114 @@
+/**
+ * Tilly over the network: the routes this workstream proposes to B28 and B09 (README, "Routes for B28
+ * and B09"). Not used until `packages/contracts` has `askStream`; then `pickTilly` switches to it.
+ *
+ * - POST /ask                  AskRequest (voice as `voicePath`) → newline-delimited AskStreamEvent
+ * - POST /ask/voice-uploads    { contentType, bytes, seconds } → { voicePath, uploadUrl, expiresAt }
+ * - POST /ask/:runId/feedback  AskFeedback → { ok: true }
+ * - GET  /ask/quota            → AskQuota
+ *
+ * The phone deletes nothing on the server; the voice note is deleted there once turned into text
+ * (C-MIC: at most 7 days).
+ */
+import type { AskFeedback, AskQuota, AskRequest, AskStreamEvent } from "./contract";
+import type { TillyPort } from "./port";
+
+export interface LiveDeps {
+  baseUrl: string;
+  getToken: () => Promise<string | null>;
+  deviceId: string;
+  /** A fetch whose response body can be read as it arrives (expo/fetch on phones). */
+  fetch: typeof fetch;
+}
+
+const EVENT_TYPES = new Set(["run", "heard", "understood", "searching", "options", "answer", "error"]);
+
+/** Splits a byte stream into lines and hands each parsed event on. Unknown lines are skipped. */
+export function lineReader(onEvent: (e: AskStreamEvent) => void) {
+  let buf = "";
+  const take = (line: string) => {
+    const s = line.trim();
+    if (!s) return;
+    try {
+      const e = JSON.parse(s) as AskStreamEvent;
+      if (e && typeof e === "object" && EVENT_TYPES.has((e as { type?: string }).type ?? "")) onEvent(e);
+    } catch {
+      // A half line or a proxy's noise: not an event.
+    }
+  };
+  return {
+    push(chunk: string) {
+      buf += chunk;
+      const lines = buf.split("\n");
+      buf = lines.pop() ?? "";
+      for (const l of lines) take(l);
+    },
+    end() {
+      take(buf);
+      buf = "";
+    },
+  };
+}
+
+export function liveTilly(d: LiveDeps): TillyPort {
+  const url = (p: string) => d.baseUrl.replace(/\/$/, "") + p;
+  const headers = async (json = true): Promise<Record<string, string>> => {
+    const t = await d.getToken();
+    return { ...(json ? { "content-type": "application/json" } : {}), accept: "application/json", "x-device-id": d.deviceId, ...(t ? { authorization: `Bearer ${t}` } : {}) };
+  };
+  async function ok(res: Response): Promise<Response> {
+    if (res.ok) return res;
+    let msg = `HTTP ${res.status}`;
+    try {
+      const j = (await res.json()) as { error?: { message?: string } };
+      if (j?.error?.message) msg = j.error.message;
+    } catch {
+      // Not JSON.
+    }
+    throw new Error(msg);
+  }
+
+  return {
+    mode: "live",
+
+    async quota() {
+      const res = await ok(await d.fetch(url("/ask/quota"), { headers: await headers(false) }));
+      return (await res.json()) as AskQuota;
+    },
+
+    async feedback(f: AskFeedback) {
+      await ok(await d.fetch(url(`/ask/${encodeURIComponent(f.runId)}/feedback`), { method: "POST", headers: await headers(), body: JSON.stringify(f) }));
+    },
+
+    async ask(req: AskRequest, onEvent, signal) {
+      let voicePath: string | undefined;
+      if (req.voice) {
+        const blob = await (await d.fetch(req.voice.uri)).blob();
+        const up = await ok(await d.fetch(url("/ask/voice-uploads"), {
+          method: "POST", headers: await headers(), signal,
+          body: JSON.stringify({ contentType: req.voice.mimeType, bytes: blob.size, seconds: Math.round(req.voice.seconds) }),
+        }));
+        const { voicePath: path, uploadUrl } = (await up.json()) as { voicePath: string; uploadUrl: string };
+        await ok(await d.fetch(uploadUrl, { method: "PUT", headers: { "content-type": req.voice.mimeType }, body: blob, signal }));
+        voicePath = path;
+      }
+      const body = { text: req.text, voicePath, mode: req.mode, conversationId: req.conversationId, followUpOf: req.followUpOf, channel: req.channel };
+      const res = await ok(await d.fetch(url("/ask"), { method: "POST", headers: { ...(await headers()), accept: "application/x-ndjson" }, body: JSON.stringify(body), signal }));
+      const lines = lineReader(onEvent);
+      const reader = res.body?.getReader?.();
+      if (!reader) {
+        // No streaming body on this platform: the answer arrives at once.
+        lines.push(await res.text());
+        lines.end();
+        return;
+      }
+      const dec = new TextDecoder();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        lines.push(dec.decode(value, { stream: true }));
+      }
+      lines.end();
+    },
+  };
+}

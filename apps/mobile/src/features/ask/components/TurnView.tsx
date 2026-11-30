@@ -1,0 +1,140 @@
+import { Badge, Button, Chip, ChipRow, Icon, MyBubble, Notice, Text, TillyBubble, useTheme } from "@tonightly/ui-native";
+import { useState } from "react";
+import { ActivityIndicator, Pressable, View } from "react-native";
+import type { AskOption, AskQuota } from "../model/contract";
+import { plannable, type Turn } from "../model/thread";
+import { OptionRow, PickCard, type CardHandlers } from "./OptionCard";
+
+export const EXAMPLES = ["Rooftop for 6 on Friday, halal, under 2k", "Live music tonight under 1,500", "Sunday brunch with kids in Karen", "Comedy tomorrow"];
+
+export interface TurnHandlers extends Omit<CardHandlers, "saved"> {
+  saved: Set<string>;
+  onFollowUp: (text: string, opts?: { clarify?: boolean }) => void;
+  onFeedback: (t: Turn) => void;
+  onPlanAll: (options: AskOption[]) => void;
+  onRetry: (t: Turn) => void;
+  onNav: (href: string) => void;
+}
+
+function Searching({ step, detail }: { step: "ours" | "web"; detail?: string }) {
+  const c = useTheme().colors;
+  return (
+    <View style={{ flexDirection: "row", gap: 10, alignItems: "center", marginLeft: 42 }} role="status" aria-live="polite" testID={`searching-${step}`}>
+      <ActivityIndicator size="small" color={c.primary} />
+      <View style={{ flex: 1 }}>
+        <Text variant="caption" weight={700} color={step === "web" ? "primary" : "text-2"}>{step === "web" ? "Searching the web…" : "Searching our places and events…"}</Text>
+        {detail ? <Text variant="caption" color="muted">{detail}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
+function Link({ children, onPress, testID }: { children: string; onPress: () => void; testID?: string }) {
+  return (
+    <Pressable role="link" onPress={onPress} hitSlop={12} testID={testID}>
+      <Text variant="caption" color="primary" weight={700}>{children}</Text>
+    </Pressable>
+  );
+}
+
+function QuotaLine({ q }: { q: AskQuota }) {
+  return (
+    <Text variant="caption" color="muted" style={{ textAlign: "center" }} testID="quota-line">
+      {q.liveLeft > 0 ? `${q.liveLeft} of ${q.livePerDay} live web searches left today.` : "No live web searches left today. Tilly answers from what we already know until midnight."}
+    </Text>
+  );
+}
+
+/**
+ * One Ask and Tilly's answer. The first Ask from the Ask bar reads as a results page (big pick card,
+ * then rows); later turns read as a chat (prototype "Tilly chat").
+ */
+export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: Turn; first: boolean; chat: boolean; now: number; quota?: AskQuota; latest: boolean; h: TurnHandlers }) {
+  const c = useTheme().colors;
+  const [all, setAll] = useState(false);
+  const a = turn.answer;
+  const results = first && !chat;
+  const card = (o: AskOption, i: number) => {
+    const handlers: CardHandlers = { ...h, saved: h.saved.has(o.refId) };
+    if (results && i === 0 && o.level === 1) return <PickCard key={o.refId} o={o} now={now} h={handlers} />;
+    return <OptionRow key={o.refId} o={o} now={now} h={handlers} compact={!results} />;
+  };
+  const shown = results || all ? turn.options : turn.options.slice(0, 3);
+  const planWith = plannable(turn.options);
+
+  return (
+    <View style={{ gap: 12 }} testID={`turn-${turn.status}`}>
+      {results ? null : <MyBubble>{turn.text || (turn.mode === "voice" ? "Voice note" : "")}</MyBubble>}
+
+      {turn.understood.length && turn.status === "streaming" ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginLeft: 42 }} aria-label={`Looking for: ${turn.understood.join(", ")}`}>
+          {turn.understood.map((u) => <Badge key={u} tone="dusk">{u}</Badge>)}
+        </View>
+      ) : null}
+
+      {a?.kind === "options" ? <TillyBubble showName={!results}>{a.intro}</TillyBubble> : null}
+      {a && a.kind !== "options" ? (
+        <TillyBubble showName={!results}>{a.kind === "clarify" ? a.question : a.message}</TillyBubble>
+      ) : null}
+      {a?.kind === "options" && a.searched ? (
+        <View style={{ flexDirection: "row", gap: 6, alignItems: "center", marginLeft: 42 }}>
+          <Icon name="magnifying-glass" size={14} color={c["text-muted"]} />
+          <Text variant="caption" color="muted" style={{ flex: 1 }}>{a.searched}</Text>
+        </View>
+      ) : null}
+
+      {(a?.kind === "options" || a?.kind === "no_results") && a.notes.length ? a.notes.map((n) => <Notice key={n} tone="plain" icon="info">{n}</Notice>) : null}
+      {a?.kind === "options" && a.followUp ? <Notice tone="dusk" icon="timer">{a.followUp.notice}</Notice> : null}
+
+      {shown.length ? <View style={{ gap: 12, marginLeft: results ? 0 : 42 }}>{shown.map(card)}</View> : null}
+      {!results && !all && turn.options.length > 3 ? (
+        <View style={{ marginLeft: 42 }}><Link onPress={() => setAll(true)}>{`Show ${turn.options.length - 3} more`}</Link></View>
+      ) : null}
+
+      {turn.searching ? <Searching step={turn.searching.step} detail={turn.searching.detail} /> : null}
+
+      {turn.status === "done" && planWith.length >= 2 && (a?.kind === "options") ? (
+        <View style={{ marginLeft: results ? 0 : 42 }}>
+          <Button variant="glow" icon="users-three" full={results} size={results ? "lg" : "sm"} onPress={() => h.onPlanAll(planWith)} testID="plan-all">
+            {`Start a plan with ${planWith.length > 3 ? "these 3" : `these ${planWith.length}`}`}
+          </Button>
+        </View>
+      ) : null}
+
+      {a && (a.kind === "options" || a.kind === "no_results") ? (
+        <View style={{ alignItems: "center", gap: 4 }}>
+          {a.kind === "options" && a.leftOut ? <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{a.leftOut}</Text> : null}
+          <Link onPress={() => h.onFeedback(turn)} testID="wrong-or-missing">{a.feedback}</Link>
+        </View>
+      ) : null}
+
+      {a?.kind === "clarify" ? (
+        <View style={{ marginLeft: 42 }}>
+          <ChipRow label="Answers">{a.buttons.map((b) => <Chip key={b} size="sm" onPress={() => h.onFollowUp(b, { clarify: true })}>{b}</Chip>)}</ChipRow>
+        </View>
+      ) : null}
+      {a && (a.kind === "off_topic" || a.kind === "refused") && latest ? (
+        <View style={{ marginLeft: 42 }}>
+          <ChipRow label="Try">{EXAMPLES.slice(0, 3).map((b) => <Chip key={b} size="sm" variant="tilly" onPress={() => h.onFollowUp(b)}>{b}</Chip>)}</ChipRow>
+        </View>
+      ) : null}
+      {a?.kind === "rate_limited" ? (
+        <View style={{ flexDirection: "row", gap: 8, marginLeft: 42 }}>
+          <Button size="sm" variant="secondary" onPress={() => h.onNav("/tonight")}>Browse tonight</Button>
+          <Button size="sm" variant="secondary" onPress={() => h.onNav("/explore")}>Explore</Button>
+        </View>
+      ) : null}
+
+      {turn.status === "failed" ? (
+        <View style={{ gap: 10 }}>
+          <Notice tone="warning" icon="wifi-slash">{turn.error ?? "That didn't work on our side. Try again in a moment."}</Notice>
+          <Button variant="secondary" size="sm" icon="arrow-clockwise" onPress={() => h.onRetry(turn)}>Try again</Button>
+        </View>
+      ) : null}
+
+      {latest && turn.status === "done" && turn.usedWeb && quota ? <QuotaLine q={quota} /> : null}
+    </View>
+  );
+}
+
+export { QuotaLine };

@@ -568,6 +568,11 @@ class Scheduler:
     def finish_night(self, night: date) -> dict[str, Any]:
         now = self.clock()
         start, end = self.cfg.window_bounds(night, now)
+        opened = self.db.execute("select started_at from discovery_nights where city = ? and night = ?",
+                                 (self.city.id, night.isoformat())).fetchone()
+        if opened and opened[0]:
+            # A night run by hand (discovery night) starts outside the window: its runs count from when it opened.
+            start, end = min(start, datetime.fromisoformat(opened[0])), max(end, now)
         rows = self.db.execute(
             """select source_key, fetched, new_count, changed, published, queued, held, rejected, dropped, errors,
                       cost_micro_usd, fetches, stopped_reason, started_at, finished_at

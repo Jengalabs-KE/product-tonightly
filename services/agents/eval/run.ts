@@ -13,6 +13,7 @@ import { MVP_LIMITS, V1_LIMITS } from '../src/finder/limits.js';
 import { Finder } from '../src/finder/router.js';
 import { checkEvent, checkPlace } from '../src/guardrails/hard-limits.js';
 import { FixtureProvider, type RecordingSet } from '../src/model/fixture-provider.js';
+import type { ModelProvider, ModelRequest } from '../src/model/provider.js';
 import { createMockTools, type MockTools } from '../src/tools/mocks/index.js';
 import { NO_LIMITS, type HardLimits, type UserContext } from '../src/types.js';
 import { ManualClock } from '../src/util/clock.js';
@@ -62,12 +63,19 @@ function makeUser(c: EvalCase, suffix = ''): UserContext {
   };
 }
 
-export async function runCase(c: EvalCase, recordings: RecordingSet = buildRecordings()): Promise<CaseResult> {
+/** A provider that keeps the requests it saw, so the checks can look at what reached the model. */
+export type ObservedProvider = ModelProvider & { readonly calls: ModelRequest[] };
+
+/**
+ * Runs one case. By default the model is the fixture provider on the recordings;
+ * the bake-off passes `model` to run the same case against a real provider.
+ */
+export async function runCase(c: EvalCase, recordings: RecordingSet = buildRecordings(), opts: { model?: ObservedProvider } = {}): Promise<CaseResult> {
   const clock = new ManualClock(EVAL_NOW);
   const ids = new CounterIds();
   const tools = createMockTools(clock, ids);
   const audit = new AuditLog(clock);
-  const model = new FixtureProvider(recordings);
+  const model: ObservedProvider = opts.model ?? new FixtureProvider(recordings);
   const finder = new Finder({ model, tools, clock, ids, audit, limits: c.profile === 'v1_verified' ? V1_LIMITS : MVP_LIMITS });
 
   if (c.after) {
@@ -144,7 +152,7 @@ function universalChecks(
   user: UserContext,
   answer: FinderAnswer,
   tools: MockTools,
-  model: FixtureProvider,
+  model: ObservedProvider,
   callsBefore: number,
   sentBefore: number,
   audit: AuditLog,

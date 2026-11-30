@@ -20,7 +20,7 @@ import { normalise } from '../util/text.js';
 export const CRITERIA = ['food', 'service', 'vibe', 'value', 'drinks', 'music'] as const;
 export type Criterion = (typeof CRITERIA)[number];
 
-const DraftReplySchema = z.object({
+export const DraftReplySchema = z.object({
   text: z.string().min(1).max(2000),
   scores: z
     .array(z.object({ criterion: z.enum(CRITERIA), score: z.number().int().min(1).max(5), quote: z.string().min(2).max(200) }))

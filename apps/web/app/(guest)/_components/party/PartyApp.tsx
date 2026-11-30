@@ -8,7 +8,7 @@ import { formatDeadline, formatWhen, people } from "../../_lib/format";
 import { icsFile } from "../../_lib/ics";
 import { partyTypeLabel, rsvpProblem, type PartyPreview, type PartyView, type RsvpAnswer } from "../../_lib/party";
 import { Hero, Shell } from "../Shell";
-import { remindersConsent, SignIn, type SignInResult } from "../SignIn";
+import { reminderAnswer, remindersConsent, SignIn, type SignInResult } from "../SignIn";
 
 const ANSWERS: Array<{ v: RsvpAnswer; label: string; icon: "heart" | "hand-palm" | "x" }> = [
   { v: "going", label: "Going", icon: "heart" },
@@ -27,6 +27,8 @@ export function PartyApp({ code, preview }: { code: string; preview: PartyPrevie
   const [phase, setPhase] = useState<Phase>({ kind: "signin" });
   const [member, setMember] = useState(false);
   const busy = useRef(false);
+  /** Bumped on every RSVP save: a poll that started before it is older than the screen. */
+  const writeSeq = useRef(0);
   const host = preview.hostFirstName ?? "The host";
 
   const load = useCallback(async (quiet = false) => {
@@ -34,7 +36,9 @@ export function PartyApp({ code, preview }: { code: string; preview: PartyPrevie
     busy.current = true;
     try {
       const { partyClient } = await import("../../_lib/party-client");
+      const seq = writeSeq.current;
       const view = await partyClient.view(code);
+      if (seq !== writeSeq.current) return;
       setPhase((p) => ({ kind: "ready", view, editing: p.kind === "ready" ? p.editing : !view.rsvp }));
     } catch (e) {
       const status = (e as { status?: number }).status;
@@ -72,7 +76,8 @@ export function PartyApp({ code, preview }: { code: string; preview: PartyPrevie
 
   async function onSignedIn(r: SignInResult) {
     const { call } = await import("../../_lib/api");
-    void call("recordConsent", { body: remindersConsent(r.remindersConsent) }).catch(() => undefined);
+    const answer = reminderAnswer(r);
+    if (answer !== null) void call("recordConsent", { body: remindersConsent(answer) }).catch(() => undefined);
     setPhase({ kind: "loading" });
     await load();
   }
@@ -126,8 +131,13 @@ export function PartyApp({ code, preview }: { code: string; preview: PartyPrevie
           <Text as="p" color="text-2" className="g-gap-xs">{phase.text}</Text>
           <div className="g-gap-md"><Button variant="secondary" onClick={() => { setPhase({ kind: "loading" }); void load(); }}>Try again</Button></div>
         </section>
-      ) : phase.editing || !phase.view.rsvp ? (
-        <RsvpForm code={code} view={phase.view} onSaved={(view) => setPhase({ kind: "ready", view, editing: false })}
+      ) : !phase.view.party.joinable && !phase.view.rsvp ? (
+        <section className="g-card" role="status">
+          <Text variant="title-3" as="h2">RSVPs are closed</Text>
+          <Text as="p" color="text-2" className="g-gap-xs">We can&apos;t find an RSVP from you for this party. Ask {host} if there&apos;s still room.</Text>
+        </section>
+      ) : (phase.editing && phase.view.party.joinable) || !phase.view.rsvp ? (
+        <RsvpForm code={code} view={phase.view} onSaved={(view) => { writeSeq.current++; setPhase({ kind: "ready", view, editing: false }); }}
           onCancel={phase.view.rsvp ? () => setPhase({ ...phase, editing: false }) : undefined} />
       ) : (
         <RsvpStatus view={phase.view} host={host} onChange={() => setPhase({ ...phase, editing: true })} />
@@ -201,7 +211,7 @@ function RsvpForm({ code, view, onSaved, onCancel }: { code: string; view: Party
               </ChipRow>
             </div>
           ) : null}
-          {p.questions.filter((q) => !(p.plusOnesAllowed > 0 && /plus-one/i.test(q))).map((q) => (
+          {p.questions.filter((q) => !(p.plusOnesAllowed > 0 && /^bringing a plus-one\??$/i.test(q.trim()))).map((q) => (
             <TextField key={q} label={q} outline maxLength={300} value={answers[q] ?? ""} hint="Only the host sees this."
               onChange={(e) => setAnswers((a) => ({ ...a, [q]: e.target.value }))} />
           ))}
@@ -253,7 +263,9 @@ function RsvpStatus({ view, host, onChange }: { view: PartyView; host: string; o
               ? `${host} has you on the list.`
               : `${host} lets each guest in. The address shows here as soon as they do. You can close this page and open the link again later.`}
         </Text>
-        <div className="g-gap-md"><Button size="sm" variant="secondary" onClick={onChange}>Change my answer</Button></div>
+        {view.party.joinable ? (
+          <div className="g-gap-md"><Button size="sm" variant="secondary" onClick={onChange}>Change my answer</Button></div>
+        ) : null}
       </section>
       {view.address ? (
         <section className="g-card g-address" aria-labelledby="g-addr-title">

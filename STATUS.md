@@ -18,7 +18,7 @@
 
 ### Running
 
-- Opus review rounds (repo rule 7). Round 1: 7 majors, fixed. Round 2: 5 majors, fixed.
+- Opus review rounds (repo rule 7). Round 1: 7 majors, fixed. Round 2: 5 majors, fixed. Round 3 (the cap for a large workstream): 3 majors, fixed.
 
 ### Not built (choices, for Nilay)
 

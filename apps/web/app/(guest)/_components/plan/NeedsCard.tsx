@@ -37,6 +37,7 @@ export function NeedsCard({ planId, needs, track, onSaved }: { planId: string; n
       onSaved(r.needs);
       setSaved(true);
       setOpen(false);
+      requestAnimationFrame(() => document.getElementById("g-needs-open")?.focus());
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -54,7 +55,7 @@ export function NeedsCard({ planId, needs, track, onSaved }: { planId: string; n
           <Text variant="title-3" as="h2" id="g-needs-title">Anything we should know?</Text>
         </div>
         {!open ? (
-          <Button size="sm" variant="secondary" onClick={() => {
+          <Button size="sm" variant="secondary" id="g-needs-open" onClick={() => {
             // Start from what is saved now (it may have changed in the app since this page opened).
             setCap(needs?.budgetCapMinor ?? null);
             setTags(needs?.notTonight ?? []);
@@ -73,7 +74,7 @@ export function NeedsCard({ planId, needs, track, onSaved }: { planId: string; n
           ].filter(Boolean).join(" · ")}
         </Text>
       ) : null}
-      {saved && !open ? <Text variant="caption" color="success" as="p" className="g-gap-xs">Saved. Only you can see it.</Text> : null}
+      <p className="tn-t-caption tn-c-success g-gap-xs" role="status">{saved && !open ? "Saved. Only you can see it." : ""}</p>
       {open ? (
         <div className="g-gap-md">
           <Text variant="label" as="h3">Budget a head</Text>
@@ -91,7 +92,7 @@ export function NeedsCard({ planId, needs, track, onSaved }: { planId: string; n
           </ChipRow>
           <div className="g-row g-gap-md">
             <Button size="sm" loading={busy} onClick={() => void save()}>Save privately</Button>
-            <Button size="sm" variant="ghost" onClick={() => { setOpen(false); setCap(needs?.budgetCapMinor ?? null); setTags(needs?.notTonight ?? []); }}>Cancel</Button>
+            <Button size="sm" variant="ghost" onClick={() => { requestAnimationFrame(() => document.getElementById("g-needs-open")?.focus()); setOpen(false); setCap(needs?.budgetCapMinor ?? null); setTags(needs?.notTonight ?? []); }}>Cancel</Button>
           </div>
         </div>
       ) : null}

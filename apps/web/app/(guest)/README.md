@@ -32,7 +32,7 @@ shows once; party address hidden until the host accepts; no console errors.
 | W2 Code | same page | 6-digit code, auto-checks at 6 digits, resend after the API's wait, change number. Wrong, expired and used-up codes each say what to do. |
 | Waiting | same page | "Almost in" while the organiser approves; asks again every 15 s. |
 | W3 Plan home | same page | The time question (works, a different time on the slider, can't make it); the Huddle vote as a list or one card at a time, saved on each tap, with totals only; pitch a place with the limit counter and a private warning for the pitcher; private needs (budget, not tonight) marked "Only you see this"; "I can't make it" always in the sticky bar. Refreshes every 15 s. |
-| It's on | same page | The moon rises (a fade with Reduce Motion), the winner, why it won, when, the address, who is going, directions, add to calendar; booking status when there is one. "Nothing could win" and called-off states too. |
+| It's on | same page | The moon rises once per Plan (still with Reduce Motion: the kit turns animation off), the winner, why it won, when, the address, who is going, directions, add to calendar; booking status when there is one. "Nothing could win" and called-off states too. |
 | W4 Get the app | same page | Shown once per Plan after the lock, in this browser. |
 | Party invite | `/party/<code>` | Host, party, date, area (never the address), 18+ and plus-one badges. Sign in, then Going, Maybe or Can't go, plus-ones and the host's questions. 18+ parties need "I'm 18 or over" (saved on the account through `updateMe`). The address shows only once the host accepts. |
 
@@ -50,11 +50,15 @@ shows once; party address hidden until the host accepts; no console errors.
   (guests stay signed in for the Plan plus 7 days, as B09 sets). Refreshes take turns across tabs
   (Web Locks) so a single-use refresh token is never sent twice. A refused call gets one refresh and
   one retry, then the page goes back to sign-in.
+- **Joining:** opening a link while signed in never joins by itself. It goes straight in only for a
+  Plan this person joined in this browser, or a closed link (where the API lets only members back in);
+  otherwise one tap on "Join as <name>".
 - **Weight:** the first screen does not load the API client (and its schemas) or the plan home. They
   load when the guest focuses the form. Fonts come from the root layout (`next/font`).
 - **Privacy:** totals only, never who voted; private needs read and written only by their owner; the
   pitch warning only for the pitcher; phone shown as its last three digits; the reminders box is
-  unticked and records the `whatsapp_reminders` consent only when ticked; the link card shows what the
+  unticked and uses C-WAR v1 word for word: a tick records "yes"; an unticked box records "no" only
+  for a brand-new account, so it never withdraws an earlier "yes"; the link card shows what the
   preview shows (first name, plan, date, count) and the party card only the area.
 - **Link card** (`_og/card.tsx`): 1200 × 630 PNG (about 84 KB), night gradient, brand fonts. The two
   TTF files in `_og/fonts/` are OFL (licences beside them).

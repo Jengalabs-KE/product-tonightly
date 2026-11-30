@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { icsFile } from "../_lib/ics";
-import { artFor, artVariant, directionsUrl, pitchMeta, placeMeta, safeHttpUrl } from "../_lib/places";
+import { artFor, artForAt, artVariant, directionsUrl, pitchMeta, placeMeta, safeHttpUrl } from "../_lib/places";
 import { markPromptSeen, markSeen, promptSeen, seen } from "../_lib/prompt";
 import { shown, sliderScale, totalsLine } from "../_lib/vote";
 
@@ -44,6 +44,11 @@ describe("places", () => {
     expect(artFor("nightlife/comedy")).toBe("music");
     expect(artFor(null)).toBe("dinner");
     expect([0, 1]).toContain(artVariant("Saffron Yard"));
+  });
+  it("varies neighbouring cards", () => {
+    expect([artForAt("food", 0), artForAt("food", 1), artForAt("food", 2)]).toEqual(["dinner", "grill", "cafe"]);
+    expect(artForAt("drinks", 1)).toBe("rooftop");
+    expect(artVariant("x", 0)).not.toBe(artVariant("x", 1));
   });
   it("writes a short meta line", () => {
     expect(placeMeta({ category: "food", pricePerHeadMinor: 240000, currency: "KES", priceBand: 2 })).toBe("Food · KSh 2,400 a head");

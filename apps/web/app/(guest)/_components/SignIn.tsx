@@ -6,7 +6,16 @@ import { deviceId, saveSession } from "../_lib/store";
 import { errorCode, errorText } from "../_lib/errors";
 import { looksLikePhone, maskPhone } from "../_lib/format";
 
-export type SignInResult = { remindersConsent: boolean };
+export type SignInResult = { remindersConsent: boolean; isNewAccount: boolean };
+
+/**
+ * What to record for the reminders box. Consents are account-wide and the latest answer wins, so an
+ * unticked box records "no" only for a brand-new account; it never withdraws an earlier "yes".
+ */
+export function reminderAnswer(r: SignInResult): boolean | null {
+  if (r.remindersConsent) return true;
+  return r.isNewAccount ? false : null;
+}
 
 /** The privacy notice on the landing site (docs/legal/01). Set per environment. */
 const PRIVACY_URL = `${process.env.NEXT_PUBLIC_LANDING_URL || "http://127.0.0.1:5184"}/privacy`;
@@ -151,6 +160,7 @@ function CodeStep({
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [firstSent] = useState(step.sentAt);
   const input = useRef<HTMLInputElement>(null);
   const sentRef = useRef("");
 
@@ -170,7 +180,7 @@ function CodeStep({
         body: { phone: step.phone, code: value, deviceId: deviceId(), platform: "web", guest: { firstName: step.firstName } },
       });
       saveSession(session);
-      await onSignedIn({ remindersConsent: step.reminders });
+      await onSignedIn({ remindersConsent: step.reminders, isNewAccount: session.isNewAccount });
     } catch (e) {
       const c = errorCode(e);
       sentRef.current = "";
@@ -216,6 +226,7 @@ function CodeStep({
           id="g-code-input"
         />
         {resendError ? <p className="g-error" role="alert">{resendError}</p> : null}
+        <p className="tn-t-caption tn-c-success" role="status">{step.sentAt !== firstSent && !resendError ? `New code sent to ${maskPhone(step.phone)}.` : ""}</p>
         <Button type="submit" full loading={busy} disabled={code.length !== 6}>Check code</Button>
         <div className="g-row-between">
           <button type="button" className="g-link" onClick={onBack}>Change number</button>

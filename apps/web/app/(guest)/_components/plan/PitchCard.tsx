@@ -125,10 +125,11 @@ export function PitchCard({ planId, data, disabled, track }: { planId: string; d
           </ul>
         </div>
       ) : null}
-      {/* Always mounted, so the result of a pitch is read out (errors are alerts inside it). */}
+      {/* Always mounted, so a good result is read out. Warnings and errors are alerts of their own. */}
       <div className="g-gap-sm" role="status" aria-live="polite">
-        {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+        {message?.tone === "success" ? <Notice tone="success">{message.text}</Notice> : null}
       </div>
+      {message && message.tone !== "success" ? <Notice tone={message.tone}>{message.text}</Notice> : null}
     </section>
   );
 }

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Badge, EmptyState, HuddleVote, Illustration, RoundVoteButtons, SegmentedControl, SwipeCard, Text, TrustLabel, type Vote } from "@tonightly/ui-web";
 import { call } from "../../_lib/api";
 import { errorText } from "../../_lib/errors";
-import { artFor, artVariant, pitchMeta } from "../../_lib/places";
+import { artFor, artForAt, artVariant, pitchMeta } from "../../_lib/places";
 import type { Pitch, VoteValue } from "../../_lib/types";
 import { shown, totalsLine } from "../../_lib/vote";
 import type { PlanData, Track } from "./PlanHome";
@@ -98,6 +98,8 @@ export function VoteCard({
 
       {pitches.length === 0 ? (
         <EmptyState kind="blank-huddle" onAction={disabled ? undefined : () => document.getElementById("g-pitch-search")?.focus()} />
+      ) : mode === "swipe" && disabled ? (
+        <Text variant="caption" color="muted" as="p" className="g-gap-sm">Swiping is off while you&apos;re out.</Text>
       ) : mode === "swipe" ? (
         top ? (
           <div className="g-swipe">
@@ -124,13 +126,13 @@ export function VoteCard({
         )
       ) : (
         <ul className="g-pitches">
-          {pitches.map((p) => {
+          {pitches.map((p, i) => {
             const t = totals?.pitches.find((x) => x.pitchId === p.id);
             const line = totalsLine(t);
             const name = p.target?.name ?? "No longer listed";
             return (
               <li key={p.id} className="g-pitch" aria-busy={saving.has(p.id) || undefined}>
-                <Illustration kind={artFor(p.target?.category)} variant={artVariant(name)} className="g-pitch-art" />
+                <Illustration kind={artForAt(p.target?.category, i)} variant={artVariant(name, i)} className="g-pitch-art" />
                 <div className="g-pitch-body">
                   <div className="g-pitch-head">
                     <Text variant="title-3" as="h3">{name}</Text>

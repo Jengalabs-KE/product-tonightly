@@ -22,11 +22,18 @@ export function artFor(category: string | null | undefined): ArtKind {
   return (category && ART[category.split("/")[0]!]) || "dinner";
 }
 
-/** 0 or 1, steady per name, so two cards in a row do not look the same. */
-export function artVariant(name: string): number {
+/** 0 or 1: by position in a list when there is one (neighbours always differ), else steady per name. */
+export function artVariant(name: string, index?: number): number {
+  if (index !== undefined) return index % 2;
   let h = 0;
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0;
   return Math.abs(h) % 2;
+}
+
+/** Food has one scene; neighbouring food cards take the grill and cafe scenes too, so a list varies. */
+export function artForAt(category: string | null | undefined, index: number): ArtKind {
+  const kind = artFor(category);
+  return kind === "dinner" ? (["dinner", "grill", "cafe"] as const)[index % 3]! : kind;
 }
 
 const BANDS = ["", "KSh", "KSh KSh", "KSh KSh KSh", "KSh KSh KSh KSh"];

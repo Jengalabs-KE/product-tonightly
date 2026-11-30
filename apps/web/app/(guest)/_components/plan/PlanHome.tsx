@@ -61,8 +61,12 @@ async function loadAll(planId: string, userId: string) {
 /** Merges a fresh load into what is on screen; side reads that failed keep their last good value. */
 function merge(prev: PlanData | null, d: Awaited<ReturnType<typeof loadAll>>): PlanData {
   const pick = <T,>(v: Maybe<T>, old: T): T => (v === KEEP ? old : v);
+  // One failed result read keeps the winner on screen instead of flashing "can't load".
+  const keepResult = d.resultFailed && !!prev?.result;
   return {
     ...d,
+    result: keepResult ? prev!.result : d.result,
+    resultFailed: keepResult ? false : d.resultFailed,
     totals: pick(d.totals, prev?.totals ?? null),
     needs: pick(d.needs, prev?.needs ?? null),
     availability: pick(d.availability, prev?.availability ?? null),
@@ -86,6 +90,9 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
   const again = useRef(false);
   const writes = useRef({ pending: 0, seq: 0 });
   const heading = useRef<HTMLDivElement>(null);
+  const outNote = useRef<HTMLDivElement>(null);
+  const leaveButton = useRef<HTMLButtonElement>(null);
+  const [moveFocus, setMoveFocus] = useState<"out" | "in" | null>(null);
   const userId = readSession()?.userId ?? "";
 
   const refresh = useCallback(async () => {
@@ -162,6 +169,12 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
     if (loaded) heading.current?.focus();
   }, [loaded]);
 
+  // The button pressed is gone after "I can't make it" or "I'm in again": move focus to what replaced it.
+  useEffect(() => {
+    if (moveFocus === "out") outNote.current?.focus();
+    if (moveFocus === "in") leaveButton.current?.focus();
+  }, [moveFocus, data?.plan.myState]);
+
   const update = useCallback((fn: (d: PlanData) => PlanData) => setData((d) => (d ? fn(d) : d)), []);
 
   if (removed) {
@@ -206,6 +219,7 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
     try {
       await track(call("setMyState", { params: { planId }, body: { state } }));
       update((d) => ({ ...d, plan: { ...d.plan, myState: state } }));
+      setMoveFocus(state);
     } catch (e) {
       setStateError(errorText(e));
     } finally {
@@ -234,10 +248,12 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
       {loadError ? <Notice tone="warning" icon="wifi-slash">{loadError} We&apos;ll keep trying.</Notice> : null}
 
       {canLeave && out ? (
+        <div ref={outNote} tabIndex={-1} role="status" className="g-focus-target">
         <Notice tone="plain" icon="calendar-x">
           {decided ? "You said you can't make it." : "You said you can't make it, so your pitches and votes don't count."}{" "}
           <button type="button" className="g-link" onClick={() => void setMyState("in")} disabled={stateBusy}>I&apos;m in again</button>
         </Notice>
+        </div>
       ) : null}
       {stateError ? <p className="g-error" role="alert">{stateError}</p> : null}
 
@@ -254,14 +270,14 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
         <>
           <AvailabilityCard planId={planId} plan={plan} mine={data.availability} track={track}
             onSaved={(a) => update((d) => ({ ...d, availability: a, plan: { ...d.plan, myState: a.answer === "cant" ? "out" : d.plan.myState === "out" ? "in" : d.plan.myState } }))} />
-          <NeedsCard planId={planId} needs={data.needs} track={track} onSaved={(needs) => update((d) => ({ ...d, needs }))} />
           <VoteCard planId={planId} data={data} disabled={out} track={track} onVotes={(fn) => update((d) => ({ ...d, votes: fn(d.votes) }))} />
+          <NeedsCard planId={planId} needs={data.needs} track={track} onSaved={(needs) => update((d) => ({ ...d, needs }))} />
           <PitchCard planId={planId} data={data} disabled={out} track={track} />
         </>
       )}
       {canLeave && !out ? (
         <div className="g-sticky">
-          <button type="button" className="g-link g-link-muted" onClick={() => void setMyState("out")} disabled={stateBusy}>
+          <button ref={leaveButton} type="button" className="g-link g-link-muted" onClick={() => void setMyState("out")} disabled={stateBusy}>
             I can&apos;t make it
           </button>
           {open ? <VotedLine data={data} /> : null}

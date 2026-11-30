@@ -8,7 +8,7 @@ import { clearSession, readSession } from "../../_lib/store";
 import { errorCode, errorText } from "../../_lib/errors";
 import { formatWhen, people, planTitle } from "../../_lib/format";
 import { Hero, Shell } from "../Shell";
-import { remindersConsent, SignIn, type SignInResult } from "../SignIn";
+import { reminderAnswer, remindersConsent, SignIn, type SignInResult } from "../SignIn";
 import { browserStore, markSeen, seen } from "../../_lib/prompt";
 import { LinkGone } from "../LinkGone";
 
@@ -49,14 +49,15 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
     busy.current = true;
     try {
       const r = await call("joinPlan", { body: { linkCode: code } });
-      markSeen("joined", code, browserStore());
+      const who = readSession()?.userId;
+      if (who) markSeen("joined", `${who}:${code}`, browserStore());
       setPhase(r.joinApproved ? { kind: "home", planId: r.planId } : { kind: "waiting" });
     } catch (e) {
       const c = errorCode(e);
       if (c === "unauthorised" || c === "session_ended") {
         clearSession();
         setPhase({ kind: "signin" });
-      } else if (!preview && (c === "plan_closed" || c === "not_found" || c === "forbidden" || c === "plan_full")) {
+      } else if (!preview && (c === "plan_closed" || c === "not_found" || c === "forbidden" || c === "plan_full" || c === "bad_request")) {
         // No preview means the link is closed: a non-member gets the same "expired" as everyone (no hints).
         setPhase({ kind: "gone" });
       } else if (c === "plan_closed") {
@@ -81,11 +82,12 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
   useEffect(() => {
     const s = readSession();
     if (!s) return;
-    const known = !preview || seen("joined", code, browserStore());
+    // Closed link: the API cannot add anyone new, only let members back in. An outage is not that.
+    const known = gone === "expired" || (!!preview && seen("joined", `${s.userId}:${code}`, browserStore()));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the session lives in browser storage, outside React; the server render cannot know it
     setPhase(known ? { kind: "joining" } : { kind: "confirm", firstName: s.firstName });
     if (known) void join();
-  }, [join, code, preview]);
+  }, [join, code, preview, gone]);
 
   // Waiting for the organiser: asking again is safe (joining twice returns the same membership).
   useEffect(() => {
@@ -99,7 +101,8 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
   async function onSignedIn(r: SignInResult) {
     // The answer to the unticked reminders box, yes or no (docs/legal/07 rule 8). A failure here
     // must not stop the join.
-    void call("recordConsent", { body: remindersConsent(r.remindersConsent) }).catch(() => undefined);
+    const answer = reminderAnswer(r);
+    if (answer !== null) void call("recordConsent", { body: remindersConsent(answer) }).catch(() => undefined);
     setPhase({ kind: "joining" });
     await join();
   }
@@ -120,6 +123,7 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
 
   return (
     <Shell>
+      {!preview ? <h1 className="tn-sr">Your plan</h1> : null}
       {preview ? (
         <Hero
           overline={`${preview.organiserFirstName ?? "Someone"} invited you to`}

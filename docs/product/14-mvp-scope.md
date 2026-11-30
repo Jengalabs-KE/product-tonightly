@@ -33,7 +33,8 @@ A fun, working MVP in Nairobi. The founder's brief: build it for fun and see wha
 
 ## Waits (V1, about months 3–6)
 
-- Full venue dashboard (paid): bookings inbox, ETA waitlist, deals, insights, deposits, staff accounts.
+- Deposits by M-Pesa to the venue's own till (free for venues; no Plansy fee).
+- Full venue dashboard (bookings inbox, ETA waitlist, deals, insights, staff accounts): **parked**. It was the paid venue product; venues pay nothing (founder decision #37). Whether any part is built later, free, is open.
 - Partner booking APIs (Eat App if a deal is reached); AI voice calls (pilot with human backup).
 - STK Push bill split and deposits to partner venues; chip-in; group tickets.
 - Finder deep search (live social, level 3) and "watch this for me" alerts.
@@ -45,7 +46,7 @@ A fun, working MVP in Nairobi. The founder's brief: build it for fun and see wha
 
 ## Later (V2 and beyond)
 
-Venue AI agent, promoted placement, story reels, venue stories, own ticketing, shared rides, corporate accounts and invoicing, loyalty across venues, year in review, more cities (Mombasa and Kisumu first), profile magazine, party add-ons, demand insights for venues.
+Promoted placement (founder decision #20), story reels, venue stories, own ticketing, shared rides, corporate accounts and invoicing, loyalty across venues, year in review, more cities (Mombasa and Kisumu first), profile magazine, party add-ons, demand insights for venues. The venue AI agent is parked with the venue tiers (decision #37).
 
 ## Out of scope for the MVP, on purpose
 
@@ -76,7 +77,7 @@ Venue AI agent, promoted placement, story reels, venue stories, own ticketing, s
 | H6 | Voice-note reviews lift review rates | Review rate with and without voice | 2× text-only rate |
 | H7 | Vendor data plus Overture/OSM covers Nairobi well enough | Spot-check 200 random venues | 90% exist and are correct |
 | H8 | Venues will claim and keep data fresh for free | Claims and edits | 100 claims, 50% edit monthly |
-| H9 | Venues will pay for the full dashboard | V1 pricing test with 20 venues | 10 say yes at the test price |
+| H9 | People click out and book through Plansy's links (venue fees are parked, decision #37, so link-outs carry the income) | Tracked link-outs and affiliate income from launch | Link-out income of at least KES 13 per monthly user a month by month 10 (`docs/business/01`, section 11) |
 | H10 | Partner hotels and the business feed bring a second audience | Use by persona | 15% of weekly users open Business or Hospitality feeds |
 | H11 | Discovery risk stays manageable | Blocks, letters, takedowns per month | No unresolved legal notice; takedowns all within 24 h |
 | H12 | AI and data costs stay small per user | Cost dashboard | Under KES 25 (about US$0.19) per monthly active user all in; planning figure KES 18 (`docs/business/02`) |

@@ -44,6 +44,7 @@ create type ranking.ctx as (
   origin        extensions.geography(Point, 4326),
   origin_kind   text,         -- device, plan_area, home, city
   usual_spend   bigint,
+  min_takes     integer,      -- Takes needed before a Tonightly rating is shown
   actions       integer,      -- saves, Takes, visits and votes so far (cold start)
   speed_kmh     real,
   overhead_min  real,
@@ -135,6 +136,7 @@ begin
   select time_zone into c.tz from public.cities where id = c.city_id;
   c.tz := coalesce(c.tz, 'Africa/Nairobi');
   c.week_min := ranking.week_minute(c.at, c.tz);
+  c.min_takes := coalesce((private.config_value('ratings.min_takes_for_number', c.city_id) #>> '{}')::int, 5);
 
   -- Hard limits: from the database, then what the request adds.
   if c.plan_id is not null then
@@ -368,8 +370,7 @@ language sql stable parallel safe as $$
     'from', c.origin_kind,
     'price_band', p.price_band, 'price_per_head_minor', p.price_per_head_minor, 'currency', p.currency,
     'status', p.status, 'booking_method', p.booking_method, 'is_claimed', p.is_claimed,
-    'rating', case when d.take_count >= coalesce((private.config_value('ratings.min_takes_for_number', p.city_id) #>> '{}')::int, 5)
-                   then round(d.own_rating::numeric, 1) end,
+    'rating', case when d.take_count >= c.min_takes then round(d.own_rating::numeric, 1) end,
     'take_count', d.take_count,
     'open_now', ranking.open_from(d.week_open, d.specials, c.week_min, 1, c.at, c.tz),
     'checked_at', coalesce(p.last_verified, p.last_seen),
@@ -391,6 +392,36 @@ language sql stable parallel safe as $$
     'price_from_minor', e.price_from_minor, 'currency', e.currency, 'ticket_url', e.ticket_url,
     'status', e.status, 'label', e.label, 'checked_at', e.last_checked, 'age_limit', e.age_limit,
     'organiser', e.organiser_name))
+$$;
+
+-- Nearest documents by meaning, through the vector index. Postgres prices the index scan above a full
+-- scan for small tables (about 10,000 rows), which is slow with 1,024 numbers per row, so this runs
+-- on its own with the index required. The settings end with the call.
+create or replace function ranking.vector_neighbours(doc_kind text, qv extensions.vector, city uuid, n integer)
+returns table (id uuid, sim real)
+language sql stable security definer
+set search_path = ''
+set enable_seqscan = off
+set hnsw.ef_search = 100
+set hnsw.iterative_scan = relaxed_order
+as $$
+  (select d.place_id, (1 - (d.embedding operator(extensions.<=>) qv::extensions.vector(1024)))::real
+     from ranking.place_docs d
+    where doc_kind = 'place' and qv is not null and d.embedding is not null and d.city_id = city
+    order by d.embedding operator(extensions.<=>) qv::extensions.vector(1024) limit n)
+  union all
+  (select d.event_id, (1 - (d.embedding operator(extensions.<=>) qv::extensions.vector(1024)))::real
+     from ranking.event_docs d
+    where doc_kind = 'event' and qv is not null and d.embedding is not null and d.city_id = city
+    order by d.embedding operator(extensions.<=>) qv::extensions.vector(1024) limit n)
+$$;
+
+-- The n nearest documents to a point, by the location index.
+create or replace function ranking.nearest_places(c ranking.ctx, radius_km float8, n integer) returns setof uuid
+language sql stable as $$
+  select d.place_id from ranking.place_docs d
+   where d.city_id = c.city_id and (radius_km is null or ranking.within(d.location, c.origin, radius_km * 1000))
+   order by d.location operator(extensions.<->) c.origin limit n
 $$;
 
 -- Search -------------------------------------------------------------------------------------------
@@ -481,9 +512,7 @@ begin
       select d.place_id from ranking.place_docs d
        where d.city_id = c.city_id and length(qn) >= 3 and qn operator(extensions.<%) d.name_norm
       union
-      (select d.place_id from ranking.place_docs d
-        where d.city_id = c.city_id and qv is not null and d.embedding is not null
-        order by d.embedding operator(extensions.<=>) qv limit 60)
+      select vn.id from ranking.vector_neighbours('place', qv, c.city_id, 60) vn
       union
       -- Browsing (no words): the 2,000 nearest, by the location index; filters and scores follow.
       (select d.place_id from ranking.place_docs d
@@ -586,10 +615,7 @@ begin
        where d.city_id = c.city_id and d.starts_at < ev_to and coalesce(d.ends_at, d.starts_at) >= ev_from
          and length(qn) >= 3 and qn operator(extensions.<%) d.name_norm
       union
-      (select d.event_id from ranking.event_docs d
-        where d.city_id = c.city_id and qv is not null and d.embedding is not null
-          and d.starts_at < ev_to and coalesce(d.ends_at, d.starts_at) >= ev_from
-        order by d.embedding operator(extensions.<=>) qv limit 60)
+      select vn.id from ranking.vector_neighbours('event', qv, c.city_id, 60) vn
       union
       select d.event_id from ranking.event_docs d
        where browse and d.city_id = c.city_id and d.starts_at < ev_to and coalesce(d.ends_at, d.starts_at) >= ev_from

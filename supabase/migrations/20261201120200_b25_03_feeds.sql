@@ -277,9 +277,6 @@ begin
         from public.curated_collections cc, jsonb_array_elements(cc.items) it
        where cc.published and cc.city_id = c.city_id and jsonb_typeof(it) = 'object' and it ? 'place_id'
     ),
-    -- One pass over the city: places within reach are candidates; lists use every place.
-    city_pool as materialized (select * from ranking.place_pool(c, null)),
-    pool as (select * from city_pool where km <= pool_km),
     mine as (
       select x.place_id,
              bool_or(x.what = 'save') as saved, max(x.day) filter (where x.what in ('visit', 'take')) as last_been
@@ -305,12 +302,22 @@ begin
     -- Meaning: the 100 places closest to the person's taste vector (the vector index finds them) get
     -- a lift of up to 0.2 on taste. Everyone else is matched on features alone.
     near_taste as (
-      select x.place_id, greatest(0, 1 - x.dist)::real as sim from (
-        select d.place_id, d.embedding operator(extensions.<=>) c.taste_vec as dist
-        from ranking.place_docs d
-        where c.taste_vec is not null and d.city_id = c.city_id and d.embedding is not null
-        order by d.embedding operator(extensions.<=>) c.taste_vec limit 100) x
+      select vn.id as place_id, greatest(0, vn.sim)::real as sim from ranking.vector_neighbours('place', c.taste_vec, c.city_id, 100) vn
     ),
+    -- Two stages, so the cost stays flat as the city grows: candidates by index first (the 2,500
+    -- nearest within reach, team picks, friends' places, the taste-vector neighbours, new places and
+    -- rising places), then the full score for those only.
+    cand as (
+      select x from ranking.nearest_places(c, pool_km, 2500) x
+      union select place_id from curated
+      union select place_id from bubble
+      union select place_id from near_taste
+      union select p.id from public.places p
+             where p.city_id = c.city_id and p.listing_status = 'live' and p.first_seen > c.at - make_interval(days => new_days)
+      union select m.id from ranking.momentum m
+             where m.kind = 'place' and m.city_id = c.city_id and not m.held and m.users >= min_users and m.momentum > 0
+    ),
+    pool as materialized (select * from ranking.place_pool(c, null) x where (x.d).place_id in (select cand.x from cand)),
     places as (
       select pl.d, pl.p, pl.km,
              case when nt.sim is null then pl.taste else least(1, coalesce(pl.taste, 0) + 0.2 * nt.sim)::real end as taste,
@@ -379,7 +386,7 @@ begin
               + 0.15 * case when l.updated_at > c.at - interval '60 days' then 1 else 0 end)::real as total
       from lists l
       cross join lateral (select avg((pp.d).quality) as avg_q, avg(pp.taste) as avg_t, count(*) as n
-                          from city_pool pp where (pp.d).place_id = any (l.items)) q
+                          from ranking.place_pool(c, null) pp where (pp.d).place_id = any (l.items)) q
       where q.n > 0
     )
     (select 'place'::text, (s.p).id, s.total,
@@ -519,7 +526,8 @@ begin
   when 'nearby' then
     w := coalesce(private.config_value('ranking.weights.nearby', c.city_id), '{}'::jsonb);
     return query
-    with pool as (select * from ranking.place_pool(c, coalesce((r ->> 'radius_km')::float8, (fc ->> 'nearby_radius_km')::float8, 3)))
+    with pool as (select * from ranking.place_pool(c, null) x
+                  where (x.d).place_id in (select ranking.nearest_places(c, coalesce((r ->> 'radius_km')::float8, (fc ->> 'nearby_radius_km')::float8, 3), 2500)))
     select 'place'::text, (s.p).id,
            (coalesce((w ->> 'distance')::real, 0.35) * greatest(0, 1 - s.km / coalesce((r ->> 'radius_km')::float8, (fc ->> 'nearby_radius_km')::float8, 3))
             + coalesce((w ->> 'taste')::real, 0.25) * coalesce(s.taste, 0.5)
@@ -632,10 +640,11 @@ begin
       select s.*, ranking.open_from((s.d).week_open, (s.d).specials, c.week_min, coalesce((fc ->> 'right_now_open_min')::int, 90), c.at, c.tz) as open90,
              ranking.travel_min(s.km, c) as travel, st.reply_median_min
       -- Only as far as the travel limit allows, so the location index does the narrowing.
-      from ranking.place_pool(c, greatest(0.5, (coalesce((r ->> 'max_travel_min')::real, (fc ->> 'right_now_travel_min')::real, 30)
-                                                 - 2 * c.overhead_min) * c.speed_kmh / 60 / c.detour)) s
+      from ranking.place_pool(c, null) s
       left join public.place_stats st on st.place_id = (s.d).place_id
-      where ((s.p).booking_method in ('walk_in', 'call')
+      where (s.d).place_id in (select ranking.nearest_places(c, greatest(0.5, (coalesce((r ->> 'max_travel_min')::real, (fc ->> 'right_now_travel_min')::real, 30)
+                                                 - 2 * c.overhead_min) * c.speed_kmh / 60 / c.detour), 2500))
+        and ((s.p).booking_method in ('walk_in', 'call')
              or ((s.p).booking_method in ('whatsapp', 'partner', 'tickets') and coalesce(st.reply_median_min, 30) <= 60))
     )
     select 'place'::text, (s.p).id,
@@ -738,9 +747,9 @@ begin
     ),
     pl as (
       select s.*, ch.type as change, ch.staff_checked, ch.source_type, ch.source_name, ch.created_at as change_at
-      from ranking.place_pool(c, pool_km) s
+      from ranking.place_pool(c, null) s
       left join changes ch on ch.place_id = (s.d).place_id
-      where (s.d).place_id in (select f.pid from fresh f)
+      where (s.d).place_id in (select f.pid from fresh f) and s.km <= pool_km
         and coalesce((s.p).confidence, 0) >= new_conf
     ),
     ev as (

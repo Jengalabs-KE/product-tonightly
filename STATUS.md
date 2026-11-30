@@ -1,5 +1,116 @@
 # Status
 
+## 30 Nov 2026: B14 Plan flow on the phone (done within the review cap; Mac device check owed; on `oracle/tonightly-m-plan`)
+
+### Status
+
+**Done on the branch, within the review cap.** Screens 21 to 32 are built in `apps/mobile/src/features/plan/`
+only, tested, checked at phone size in light and dark against the prototype, and reviewed three times by
+Opus (the cap for B14). Round 1 found 4 majors, round 2 found 2, round 3 found 1; all are fixed and tested.
+Round 3's fixes are tested but not re-reviewed. **Left:** the Mac device check (Maestro F-4 and F-5 on the
+iOS simulator and an Android emulator), B29's booking routes (the screens use a local stand-in until then),
+and the requests below.
+
+### Done
+
+- **The core loop on the phone:** Plan tab (happening, past, Crews, join with a 6-letter code), New plan
+  (who, occasion, day, time slider, pitches each, when the Huddle closes, Tilly's picks on or off), Invite
+  (WhatsApp share with the words people see, link, keycode, add from Crews and recent plans, add from
+  contacts), Plan home (status steps, "does this time work?" with Works for me, Another time on the slider
+  over the crew's histogram, Can't make it; the organiser confirms the best band; private needs; who's
+  coming; chat), Pitch (counter, search, Tilly's picks, the pool, a private warning only the pitcher
+  sees, undo), the Huddle (vote list and swipe), the deciding moment, It's on (winner, top two reasons,
+  runners-up folded, tie and confirm actions for the organiser), the booking sheet (exact details before
+  the one tap), tracker, You're booked, another time, and re-plan (runner-up, a 10-minute quick re-vote,
+  or contact the venue yourself).
+- **Founder decisions followed:** #17 three votes, In, Maybe, Pass (a stored "love" shows as In); #4 live
+  totals only from 3 voters or after the lock, with a small-Plan notice in their place; #11 C-NOT says "No
+  more than 3 a day unless your plan is tonight".
+- **"Can't make it" on every Plan screen**, one confirm, one tap to rejoin.
+- **Live totals through Realtime:** a small client for the private topic `plan:<id>` (no new package),
+  joined with the API's access token, refreshed tokens, back-off, dead-socket detection; polling every
+  15 s whenever it is not live (60 s when it is). Switched on by `EXPO_PUBLIC_REALTIME_URL` and
+  `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
+- **Works offline and back:** every vote goes through one ordered chain per plan and is saved before it is
+  sent; no internet, a busy server or a request hanging past 15 s keeps it queued; it sends when the phone
+  is back; a lock sends queued votes first.
+- **Privacy:** budgets, "not tonight" items and other people's votes never appear on a shared screen
+  (tested by rendering every shared screen with them set); the app never asks who voted what. C-NOT is
+  asked when someone creates or joins a plan, our words before the phone's pop-up (B12's hand-over).
+  Contacts: C-CON first, then numbers are hashed (SHA-256 of E.164) on the phone; names never leave it;
+  nothing is sent until B09 has a match route.
+- **Booking rules (plan/03 8.1):** Tilly's WhatsApp route only for venues that opted in and only 2 hours
+  or more before the chosen time (checked again at the tap); otherwise a pre-written message for the
+  organiser's own WhatsApp or a call script with "They said yes / no"; the approval records exactly what
+  the sheet showed, window included; "You haven't been charged" on every state; honest cancel words when
+  only the organiser can reach the venue.
+- **The name people see is Plansy** in every screen, message and booking request; Tilly stays Tilly.
+- **Tests:** 43 Plan tests (logic, Realtime client, offline queue, booking stand-in, and screen flows F-4
+  and F-5 with three simulated members on an in-memory Plan API whose answers are checked against the
+  contract, the privacy test, offline and back, "Can't make it" everywhere). The whole mobile suite: 115
+  tests; lint and typecheck clean.
+- **Browser check against the real API:** `e2e/walk.mjs` signs up the organiser in a 393 × 852 browser,
+  two more members join by keycode, answer, pitch and vote through the API, then lock, It's on and booking.
+  Own database `tonightly_b14` (built like `apps/api/scripts/test-db.sh`, plus the made-up Nairobi);
+  preview on port 5182 only; the shared stack was never reset. Screenshots, light and dark:
+  `apps/mobile/src/features/plan/e2e/shots/`. Only console noise: B12's known "missing privacy URL" line.
+- **Maestro flows for the Mac:** `e2e/maestro/f04-group-plan.yaml`, `f05-booking.yaml`, with
+  `sim-members.js` playing the other two members. Not run (no simulator on the server).
+
+### Choices made without asking (please check)
+
+1. **A plan with no Crew** opens at `/crew/pick/new-plan` (B12's router has only `/crew/<id>/new-plan`).
+2. **Tapping your vote again takes it back** (the API's clearVote).
+3. **Who has voted shows as a count** ("3 of 5 voted"), not faces with ticks as in the prototype: the API
+   has no per-member flag, and in a small plan faces plus totals give votes away.
+4. **"Start from where I am" is left out of private needs:** it needs the location consent asked in place
+   and B09's areas route; budget cap and "not tonight" items work.
+5. **Deadlines are whole quarter hours** ("5:30pm", not "4:59pm") and always sent.
+6. **Release builds offer only "book it myself"** until B29's routes exist, and say the result is saved on
+   this phone only. Dev and test builds (or `EXPO_PUBLIC_BOOKING_TEST_MODE=1`) play Tilly's route with a
+   "Test mode: nothing is sent" badge.
+7. **Stand-in booking codes start `PLS-`** (Plansy).
+8. **Within 2 hours of the time, the call script comes first**, then the venue's WhatsApp.
+
+### Requests to other workstreams (one line each)
+
+- B12: add `app/plan/new.tsx` re-exporting `NewPlanScreen` (no-crew plans use `/crew/pick/new-plan` today).
+- B12: call `forgetPlanData(kv, userId)` (exported from `src/features/plan`) in `forgetAccount`, so queued votes leave the phone at sign-out.
+- B12: widen `ConsentWords` (`id`, `type`) to take C-NOT; the Plan flow casts it today.
+- B12: the "needs an account" guard with a return path, so a plan link opened while signed out comes back to the plan.
+- B09: `matchContacts` (POST /me/contacts/match: SHA-256 of E.164 in, matched people out, nothing else kept) and a match column it can use (users keep only a keyed hash today).
+- B09: hold back `planTotals` and the Realtime `totals` broadcast below 3 voters before the lock (decision 4 is kept only on the phone today).
+- B09: `listAreas`, so private needs can take a start area.
+- B29: booking routes in `packages/contracts` (get the plan's booking, send after `createApproval` booking_send, accept another time with counter_accept, cancel with booking_cancel, record a booking made directly), the venue's opt-in on the place, booking status on the plan's Realtime topic; then replace the port in `src/features/plan/data/bookingPort.tsx`.
+- B28: Tilly's picks into the pool (`byTilly` pitches with a reason) and "3 similar places with space" for re-plan.
+- B10: icons minus, phone, paper-plane-tilt, address-book, lock-simple, calendar-plus, copy, qr-code, chat-circle; `TillyAvatar` draws as a plain circle on the web (no moon-bubble or eyes, also in the kit's own gallery shot); a `TimeRangeSlider` option to hide its header.
+- B36: the EAS project ID, so `getExpoPushTokenAsync` works and the C-NOT yes can register the phone.
+- B33: replace `tests/e2e/mobile/flows/f04-group-plan.yaml` and `f05-booking.yaml` with B14's flows in `apps/mobile/src/features/plan/e2e/maestro/`.
+- Integrator: add `EXPO_PUBLIC_REALTIME_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_WEB_URL` and `EXPO_PUBLIC_BOOKING_TEST_MODE` to the mobile `.env.example`; drop database `tonightly_b14` on the server after the merge.
+
+### Open minors (not blocking)
+
+- Realtime is tested with a fake socket only: the shared stack's Realtime serves the shared database, not a private test one.
+- A vote request that hangs past 15 s and still reaches the server later could land after a newer queued vote (rare; B09 could reject votes older than the latest by tap time).
+- `logic/time.ts` reads offsets at the moment, not at midnight: right for Nairobi, an hour off on daylight-saving change days elsewhere.
+- Swipe up for Maybe is not wired (the kit's card takes left and right); Maybe is the middle button.
+- The plan's opening question shows on Plan home and again as the first chat line (the API posts it).
+
+### Founder said
+
+- 30 Nov (B14 session): carry out B14 fully in `apps/mobile/src/features/plan/` only; three vote options in
+  the app (DECISIONS #17); live totals stay visible with the small-Plan notice (#4); follow DECISIONS.md
+  exactly; requests for anything outside the folder in STATUS.md; the UI kit for every component,
+  `packages/contracts` for every API call, `packages/fixtures` for data; never reset the shared Supabase
+  stack, build an own database as `apps/api/scripts/test-db.sh` does; port 5182 only, stop only own PIDs;
+  no real keys, sign up for and buy nothing; check every screen at phone size, light and dark, against the
+  prototype (Expo web); Opus reviews until a round finds no blocker or major (cap three rounds); commit and
+  push after every step, never main; no mention of the AI vendor anywhere (the concierge is Tilly).
+- 30 Nov (orchestrator note during the session): the founder renamed the app to **Plansy**. Write Plansy in
+  anything a user sees (screens, notifications, templates, page titles, READMEs); keep code names
+  (`@tonightly/*`, `tonightly_*`, `TONIGHTLY_*`, database names) until a separate rename pass after this
+  wave merges. The concierge is still Tilly.
+
 ## 30 Nov 2026: B20 venue page (done; proposed routes wait for B09; on `oracle/tonightly-venue`)
 
 ### Done

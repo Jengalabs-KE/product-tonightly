@@ -1,0 +1,274 @@
+/**
+ * One card model for every list on the hub screens, built from either a B25 feed or search row or
+ * a contracts place or event card. Every card carries its source and when it was checked
+ * (B13 "done": every card shows source and "checked"), and every flag in words.
+ */
+import type { ResponseOf } from "@tonightly/contracts";
+
+type ContractPlace = ResponseOf<"searchPlaces">["places"][number];
+type ContractEvent = ResponseOf<"listEvents">["events"][number];
+import type { ArtKind } from "@tonightly/ui-native";
+import type { FeedItem, SearchResult } from "./routes";
+import { whenText, shortDate } from "./time";
+import {
+  artFor, artVariant, brandWords, categoryWord, checked, distanceText, eventPrice, flagBadges, humanise, money, priceText,
+  ratingText, sourceWords, travelText, type BadgeSpec, type Checked,
+} from "./words";
+
+type Base = {
+  /** Unique within a list (a deal and its place share a place ID). */
+  key: string;
+  id: string;
+  art: ArtKind;
+  artVariant: number;
+  badges: BadgeSpec[];
+  flags: string[];
+  source: string;
+  checked: Checked;
+};
+
+export type PlaceItem = Base & {
+  kind: "place";
+  name: string;
+  /** "Cocktail bar · Westlands · KSh 2,750 a head". */
+  meta: string;
+  area: string | null;
+  travel: string | null;
+  openNow: boolean | null;
+  rating: string | null;
+  isNew: boolean;
+  claimed: boolean;
+  lat: number | null;
+  lng: number | null;
+  noLiveInfo: boolean;
+  why: string | null;
+  priceShort: string | null;
+};
+
+export type EventItem = Base & {
+  kind: "event";
+  title: string;
+  when: string;
+  where: string;
+  price: string;
+  label: "verified" | "found" | "unconfirmed";
+  placeId: string | null;
+  ticketUrl: string | null;
+  lat: number | null;
+  lng: number | null;
+  startsAt: string;
+};
+
+export type DealItem = Base & { kind: "deal"; placeId: string; title: string; place: string; meta: string; until: string | null };
+export type ListItem = Base & { kind: "list"; title: string; count: number | null; occasion: string | null; curated: boolean };
+export type TakeItem = Base & {
+  kind: "take" | "visit";
+  author: string;
+  authorId: string | null;
+  placeId: string | null;
+  eventId: string | null;
+  target: string;
+  text: string | null;
+  overall: number | null;
+  verified: boolean;
+  tags: string[];
+};
+
+export type HubItem = PlaceItem | EventItem | DealItem | ListItem | TakeItem;
+
+const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** Words for why a card is here, from the feed's `reason`. */
+function whyText(reason: Record<string, unknown> | undefined): string | null {
+  if (!reason) return null;
+  if (reason.change === "new_place" || reason.change === "new_event") return `New this week${reason.confirmed_by_team ? ", confirmed by our team" : ""}`;
+  if (reason.change === "new_menu") return "New menu this week";
+  if (reason.change === "new_chef") return "New chef this week";
+  if (reason.opens_on && typeof reason.opens_on === "string") return `Opens ${shortDate(reason.opens_on)} (date may change)`;
+  if (reason.why === "close_friend") return "From a close friend";
+  if (reason.curated) return "In one of our collections";
+  return null;
+}
+
+function place(row: { id: string; flags: string[]; display: Record<string, unknown>; reason?: Record<string, unknown> }, now: Date): PlaceItem {
+  const d = row.display;
+  const name = str(d.name) ?? "A place";
+  const category = str(d.category);
+  const sub = str(d.subcategory);
+  const area = str(d.area);
+  const price = priceText({ pricePerHeadMinor: num(d.price_per_head_minor), priceBand: num(d.price_band), currency: str(d.currency) });
+  const rating = num(d.rating);
+  const badges = flagBadges(row.flags);
+  if (d.is_new === true) badges.unshift({ text: "New", tone: "new" });
+  return {
+    kind: "place",
+    key: `place:${row.id}`,
+    id: row.id,
+    name,
+    meta: [categoryWord(category, sub), area, price].filter(Boolean).join(" · "),
+    area,
+    travel: travelText(d),
+    openNow: typeof d.open_now === "boolean" ? d.open_now : null,
+    rating: rating !== null ? ratingText(rating) : null,
+    isNew: d.is_new === true,
+    claimed: d.is_claimed === true,
+    lat: num(d.lat),
+    lng: num(d.lng),
+    noLiveInfo: row.flags.includes("no_live_info"),
+    why: whyText(row.reason),
+    priceShort: money(num(d.price_per_head_minor), str(d.currency)),
+    art: artFor(category, sub),
+    artVariant: artVariant(row.id),
+    badges,
+    flags: row.flags,
+    source: sourceWords(str(d.source)),
+    checked: checked(str(d.checked_at), "place", now),
+  };
+}
+
+const LABEL_SOURCE = { verified: "Confirmed by the organiser or our team", found: "Found on a public page", unconfirmed: "Not confirmed yet" } as const;
+
+function event(row: { id: string; flags: string[]; display: Record<string, unknown> }, now: Date): EventItem {
+  const d = row.display;
+  const label = d.label === "verified" || d.label === "found" ? d.label : "unconfirmed";
+  const startsAt = str(d.starts_at) ?? now.toISOString();
+  const venue = str(d.venue);
+  const area = str(d.area);
+  const organiser = str(d.organiser);
+  return {
+    kind: "event",
+    key: `event:${row.id}`,
+    id: row.id,
+    title: str(d.title) ?? "An event",
+    when: whenText(startsAt, str(d.ends_at), now, str(d.time_zone) ?? undefined),
+    where: [venue, area].filter(Boolean).join(" · ") || "Venue to be confirmed",
+    price: eventPrice(num(d.price_from_minor), str(d.currency)),
+    label,
+    placeId: str(d.place_id),
+    ticketUrl: str(d.ticket_url),
+    lat: num(d.lat),
+    lng: num(d.lng),
+    startsAt,
+    art: artFor(str(d.category), Array.isArray(d.subcategories) ? String(d.subcategories[0] ?? "") : null),
+    artVariant: artVariant(row.id),
+    badges: flagBadges(row.flags),
+    flags: row.flags,
+    source: organiser ? `${LABEL_SOURCE[label]} · ${brandWords(organiser)}` : LABEL_SOURCE[label],
+    checked: checked(str(d.checked_at), "event", now),
+  };
+}
+
+function deal(row: { id: string; flags: string[]; display: Record<string, unknown> }, now: Date): DealItem {
+  const d = row.display;
+  const until = str(d.valid_to);
+  return {
+    kind: "deal",
+    key: `deal:${row.id}`,
+    id: row.id,
+    placeId: str(d.place_id) ?? row.id,
+    title: str(d.deal_title) ?? str(d.terms) ?? "An offer",
+    place: str(d.name) ?? "A place",
+    meta: [str(d.name), str(d.area), until ? `Ends ${shortDate(until)}` : null].filter(Boolean).join(" · "),
+    until,
+    art: artFor(str(d.category), str(d.subcategory)),
+    artVariant: artVariant(row.id),
+    badges: flagBadges(row.flags),
+    flags: row.flags,
+    source: sourceWords(str(d.source)),
+    checked: checked(str(d.checked_at), "deal", now),
+  };
+}
+
+function list(row: { id: string; flags: string[]; display: Record<string, unknown> }, now: Date): ListItem {
+  const d = row.display;
+  const curated = d.kind === "curated";
+  return {
+    kind: "list",
+    key: `list:${row.id}`,
+    id: row.id,
+    title: str(d.title) ?? "A list",
+    count: num(d.places),
+    occasion: str(d.occasion),
+    curated,
+    art: artFor(str(d.occasion), null),
+    artVariant: artVariant(row.id),
+    badges: flagBadges(row.flags),
+    flags: row.flags,
+    source: curated ? "Picked by the Plansy team" : "A member's public list",
+    checked: checked(str(d.updated_at) ?? null, "place", now),
+  };
+}
+
+function take(row: { id: string; kind: string; flags: string[]; display: Record<string, unknown> }, now: Date): TakeItem {
+  const d = row.display;
+  const verification = str(d.verification);
+  const posted = str(d.posted_at) ?? str(d.visited_on);
+  return {
+    kind: row.kind === "visit" ? "visit" : "take",
+    key: `${row.kind}:${row.id}`,
+    id: row.id,
+    author: str(d.author) ?? "A friend",
+    authorId: str(d.author_id),
+    placeId: str(d.place_id),
+    eventId: str(d.event_id),
+    target: str(d.place) ?? str(d.event) ?? "a place",
+    text: str(d.text),
+    overall: num(d.overall),
+    verified: verification === "v1" || verification === "v2" || verification === "v3",
+    tags: Array.isArray(d.tags) ? d.tags.filter((t): t is string => typeof t === "string").map(humanise) : [],
+    art: artFor(null, str(d.place)),
+    artVariant: artVariant(row.id),
+    badges: flagBadges(row.flags),
+    flags: row.flags,
+    source: row.kind === "visit" ? "A friend's visit" : "A friend's Take",
+    checked: posted ? { text: `Posted ${checked(posted, "place", now).text.replace(/^Checked /, "")}`, stale: false } : { text: "Date not shown", stale: false },
+  };
+}
+
+/** A B25 feed or search row as a card. Unknown kinds are dropped (a newer API, an older app). */
+export function fromRanking(row: FeedItem | SearchResult, now: Date = new Date()): HubItem | null {
+  const r = { id: row.id, kind: row.kind, flags: Array.isArray(row.flags) ? row.flags : [], display: (row.display ?? {}) as Record<string, unknown>, reason: (row as FeedItem).reason };
+  switch (r.kind) {
+    case "place": return place(r, now);
+    case "event": return event(r, now);
+    case "deal": return deal(r, now);
+    case "list": return list(r, now);
+    case "take":
+    case "visit": return take(r, now);
+    default: return null;
+  }
+}
+
+/** A contracts place card (GET /places). It carries no checked date or source yet (B09 request). */
+export function fromContractPlace(p: ContractPlace, now: Date = new Date(), areaName?: string | null): PlaceItem {
+  return place({
+    id: p.id,
+    flags: [],
+    display: {
+      name: p.name, category: p.category, subcategory: p.subcategory, area: areaName ?? undefined,
+      price_per_head_minor: p.pricePerHeadMinor, price_band: p.priceBand, currency: p.currency,
+      lat: p.location.lat, lng: p.location.lng, is_claimed: p.isClaimed,
+      // A place card from GET /places has no checked date or source yet: it says so.
+      source: null, checked_at: null,
+    },
+  }, now);
+}
+
+/** A contracts event card (GET /events). */
+export function fromContractEvent(e: ContractEvent, now: Date = new Date(), venueName?: string | null): EventItem {
+  return event({
+    id: e.id,
+    flags: [e.status === "sold_out" ? "sold_out" : null, e.label === "unconfirmed" ? "unconfirmed" : null].filter((x): x is string => !!x),
+    display: {
+      title: e.title, category: e.category, starts_at: e.startsAt, ends_at: e.endsAt, venue: venueName ?? e.venueText,
+      place_id: e.placeId, price_from_minor: e.priceFromMinor, currency: e.currency, status: e.status, label: e.label,
+      checked_at: e.lastChecked,
+    },
+  }, now);
+}
+
+/** Distance for a contracts place card (it has metres, not minutes). */
+export function withDistance(item: PlaceItem, metres: number | null): PlaceItem {
+  return { ...item, travel: distanceText(metres) };
+}

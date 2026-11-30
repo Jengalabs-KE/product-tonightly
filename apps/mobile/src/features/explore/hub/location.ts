@@ -1,0 +1,203 @@
+/**
+ * Where to measure from. The device location is used only when the person said yes to C-LOC
+ * (docs/legal/07) and the phone allows it, and only while the app is open; it is sent with a
+ * request and never stored (on the phone or by us). Otherwise the person can pick an area, which
+ * is kept on this phone; otherwise the API measures from their home area or the city centre and
+ * the cards say so.
+ */
+import * as Location from "expo-location";
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { LAUNCH_AREAS } from "@tonightly/geo";
+import { answerConsent } from "@/src/shell/consent";
+import { C_LOC } from "@/src/shell/consents";
+import { PLATFORM } from "@/src/shell/config";
+import { useShell, useSession } from "@/src/shell/Shell";
+import type { Where } from "./feeds";
+
+export interface DeviceLocation {
+  /** The phone's permission, without asking. */
+  allowed(): Promise<boolean>;
+  /** Ask the phone (only after a yes to C-LOC). */
+  ask(): Promise<boolean>;
+  /** One reading, rounded to about 100 m. Null when the phone can't say. */
+  current(): Promise<{ lat: number; lng: number } | null>;
+}
+
+const round = (n: number) => Math.round(n * 1000) / 1000;
+
+export const deviceLocation: DeviceLocation = {
+  async allowed() {
+    try {
+      return (await Location.getForegroundPermissionsAsync()).granted;
+    } catch {
+      return false;
+    }
+  },
+  async ask() {
+    try {
+      return (await Location.requestForegroundPermissionsAsync()).granted;
+    } catch {
+      return false;
+    }
+  },
+  async current() {
+    try {
+      const last = await Location.getLastKnownPositionAsync({ maxAge: 10 * 60_000 }).catch(() => null);
+      const p = last ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+      return { lat: round(p.coords.latitude), lng: round(p.coords.longitude) };
+    } catch {
+      return null;
+    }
+  },
+};
+
+export const AREA_KEY = "tonightly.hub.area";
+
+/** The nine launch areas, as the person picks one (packages/geo). */
+export const AREA_CHOICES = LAUNCH_AREAS.map((a) => ({ name: a.name, lat: a.centre.lat, lng: a.centre.lng }));
+
+export type LocationState =
+  /** Not known yet (loading). */
+  | { kind: "loading" }
+  /** Location consent not answered: ask in context with ConsentCard. */
+  | { kind: "ask" }
+  /** Using the device. */
+  | { kind: "device"; lat: number; lng: number }
+  /** A picked area. */
+  | { kind: "area"; name: string; lat: number; lng: number }
+  /** Neither: the API measures from home or the city centre. */
+  | { kind: "none"; reason: "declined" | "phone_off" | "signed_out" };
+
+export interface HubLocation {
+  state: LocationState;
+  where: Where;
+  /** Label for the header: "Near you", "Westlands", "Nairobi". */
+  label: string;
+  /** Answer the in-context C-LOC ask. */
+  answer(yes: boolean): Promise<void>;
+  /** Use the device (asks the phone if needed). Only after a yes. */
+  locateMe(): Promise<void>;
+  pickArea(name: string | null): Promise<void>;
+  busy: boolean;
+  /** Shown after the phone refused although the person said yes. */
+  note: string | null;
+}
+
+const Ctx = createContext<HubLocation | null>(null);
+
+/** Each hub screen holds its own copy; a change on one (an area picked, a yes) refreshes the others. */
+const listeners = new Set<() => void>();
+const changed = (except: () => void) => listeners.forEach((l) => l !== except && l());
+
+function useLocationState(device: DeviceLocation): HubLocation {
+  const { api, analytics, kv } = useShell();
+  const session = useSession();
+  const [state, setState] = useState<LocationState>({ kind: "loading" });
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const live = useRef(true);
+  useEffect(() => () => void (live.current = false), []);
+
+  const fromArea = useCallback(async (): Promise<LocationState | null> => {
+    const name = await kv.get(AREA_KEY).catch(() => null);
+    const a = AREA_CHOICES.find((x) => x.name === name);
+    return a ? { kind: "area", ...a } : null;
+  }, [kv]);
+
+  const read = useCallback(async () => {
+    const area = await fromArea();
+    if (session.status !== "signedIn") return setState(area ?? { kind: "none", reason: "signed_out" });
+    let granted: boolean | null = null;
+    try {
+      const r = await api.call("listConsents");
+      const c = r.consents.find((x) => x.type === "location");
+      granted = c ? c.granted : null;
+    } catch {
+      granted = null;
+    }
+    if (!live.current) return;
+    if (granted === true && (await device.allowed())) {
+      const p = await device.current();
+      if (p) return setState({ kind: "device", ...p });
+    }
+    if (area) return setState(area);
+    if (granted === null) return setState({ kind: "ask" });
+    setState({ kind: "none", reason: granted ? "phone_off" : "declined" });
+  }, [api, device, fromArea, session.status]);
+
+  const selfRef = useRef<() => void>(() => undefined);
+  const notify = useCallback(() => changed(selfRef.current), []);
+  useEffect(() => {
+    if (session.status === "loading") return;
+    void read();
+    const l = () => void read();
+    selfRef.current = l;
+    listeners.add(l);
+    return () => void listeners.delete(l);
+  }, [read, session.status]);
+
+  const locateMe = useCallback(async () => {
+    setBusy(true);
+    setNote(null);
+    try {
+      const ok = (await device.allowed()) || (await device.ask());
+      const p = ok ? await device.current() : null;
+      if (p) {
+        await kv.remove(AREA_KEY).catch(() => undefined);
+        setState({ kind: "device", ...p });
+        notify();
+      } else {
+        setNote(ok ? "Your phone couldn't find your location. Pick an area instead." : "Location is off for Plansy in your phone's settings. Pick an area instead.");
+        setState((await fromArea()) ?? { kind: "none", reason: "phone_off" });
+      }
+    } finally {
+      if (live.current) setBusy(false);
+    }
+  }, [device, fromArea, kv, notify]);
+
+  const answer = useCallback(async (yes: boolean) => {
+    setBusy(true);
+    try {
+      await answerConsent({ api, analytics, surface: `${PLATFORM}.explore` }, C_LOC, yes);
+    } catch {
+      setNote("We couldn't save that. Try again in a moment.");
+      setBusy(false);
+      return;
+    }
+    setBusy(false);
+    if (yes) await locateMe();
+    else setState((await fromArea()) ?? { kind: "none", reason: "declined" });
+    notify();
+  }, [analytics, api, fromArea, notify, locateMe]);
+
+  const pickArea = useCallback(async (name: string | null) => {
+    if (!name) {
+      await kv.remove(AREA_KEY).catch(() => undefined);
+      await read();
+      return notify();
+    }
+    const a = AREA_CHOICES.find((x) => x.name === name);
+    if (!a) return;
+    await kv.set(AREA_KEY, a.name).catch(() => undefined);
+    setState({ kind: "area", ...a });
+    notify();
+  }, [kv, notify, read]);
+
+  return useMemo(() => {
+    const where: Where = state.kind === "device" ? { lat: state.lat, lng: state.lng } : state.kind === "area" ? { lat: state.lat, lng: state.lng, areaName: state.name } : {};
+    const label = state.kind === "device" ? "Near you" : state.kind === "area" ? state.name : "Nairobi";
+    return { state, where, label, answer, locateMe, pickArea, busy, note };
+  }, [answer, busy, note, pickArea, state, locateMe]);
+}
+
+/** One location for every hub screen, so Tonight and Explore agree. */
+export function HubLocationProvider({ children, device = deviceLocation }: { children: ReactNode; device?: DeviceLocation }) {
+  const value = useLocationState(device);
+  return createElement(Ctx.Provider, { value }, children);
+}
+
+export function useHubLocation(): HubLocation {
+  const v = useContext(Ctx);
+  if (!v) throw new Error("useHubLocation outside HubLocationProvider");
+  return v;
+}

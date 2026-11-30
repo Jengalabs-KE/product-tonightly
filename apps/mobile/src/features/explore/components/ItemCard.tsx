@@ -1,0 +1,199 @@
+import {
+  Badge, Card, CredentialMark, Freshness, Icon, IconButton, Illustration, PlaceCard, Stars, Text, TrustLabel, useTheme, type ArtKind,
+} from "@tonightly/ui-native";
+import { memo, type ReactNode } from "react";
+import { Pressable, View, type DimensionValue } from "react-native";
+import type { BadgeSpec, Checked } from "../hub/words";
+import type { HubItem } from "../hub/cards";
+
+/** Badges over the art, at most three so the illustration still reads. */
+function Badges({ list, max = 3 }: { list: BadgeSpec[]; max?: number }) {
+  if (!list.length) return null;
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+      {list.slice(0, max).map((b) => <Badge key={b.text} tone={b.tone} icon={b.icon}>{b.text}</Badge>)}
+      {list.length > max ? <Badge tone="glass">{`+${list.length - max}`}</Badge> : null}
+    </View>
+  );
+}
+
+/** The one small line every card has: when it was checked, and where it came from. */
+export function ProofLine({ checked, source, claimed }: { checked: Checked; source: string; claimed?: boolean }) {
+  return (
+    <View style={{ gap: 4 }}>
+      {claimed ? <CredentialMark>Claimed by the venue</CredentialMark> : null}
+      <Freshness stale={checked.stale}>{checked.text}</Freshness>
+      <Text variant="caption" color="muted" truncate>{`Source: ${source}`}</Text>
+    </View>
+  );
+}
+
+/** Low-data mode: a small tinted tile with an icon instead of an illustration. */
+function ArtTile({ art, variant, size, lowData }: { art: ArtKind; variant: number; size: number; lowData?: boolean }) {
+  const c = useTheme().colors;
+  if (lowData) {
+    const icon = art === "music" ? "music-notes" : art === "cafe" ? "fork-knife" : art === "expo" ? "buildings" : art === "comedy" ? "ticket" : "storefront";
+    return (
+      <View aria-hidden style={{ width: size, height: size, borderRadius: 14, backgroundColor: c["primary-soft"], alignItems: "center", justifyContent: "center" }}>
+        <Icon name={icon} size={22} color={c["primary-text"]} />
+      </View>
+    );
+  }
+  return <Illustration kind={art} variant={variant} style={{ width: size, height: size, borderRadius: 14 }} />;
+}
+
+function title(item: HubItem): string {
+  switch (item.kind) {
+    case "place": return item.name;
+    case "event": return item.title;
+    case "deal": return item.title;
+    case "list": return item.title;
+    default: return `${item.author} on ${item.target}`;
+  }
+}
+
+function metaLine(item: HubItem): string {
+  switch (item.kind) {
+    case "place": return [item.meta, item.travel].filter(Boolean).join(" · ");
+    case "event": return `${item.where} · ${item.price}`;
+    case "deal": return item.meta;
+    case "list": return [item.count !== null ? `${item.count} places` : null, item.curated ? "Plansy collection" : null].filter(Boolean).join(" · ");
+    default: return item.text ?? "";
+  }
+}
+
+export type CardProps = {
+  item: HubItem;
+  onPress: () => void;
+  saved?: boolean;
+  onSave?: () => void;
+  lowData?: boolean;
+  /** Extra line under the meta (Right Now: "No live space info yet"). */
+  extra?: ReactNode;
+  testID?: string;
+};
+
+/** A wide card for carousels (Tonight strip, Explore rows). */
+export const ItemTile = memo(function ItemTile({ item, onPress, saved, onSave, lowData, width = 250 }: CardProps & { width?: number }) {
+  if (item.kind === "place" || item.kind === "deal") {
+    return (
+      <View style={{ width }}>
+        <PlaceCard
+          width={width}
+          name={title(item)}
+          meta={metaLine(item)}
+          art={item.art}
+          artVariant={item.artVariant}
+          badges={lowData ? undefined : <Badges list={item.badges} />}
+          why={item.kind === "place" ? item.why ?? undefined : undefined}
+          onPress={onPress}
+          footer={
+            <View style={{ gap: 6 }}>
+              {lowData ? <Badges list={item.badges} /> : null}
+              <ProofLine checked={item.checked} source={item.source} claimed={item.kind === "place" && item.claimed} />
+            </View>
+          }
+        />
+        {onSave ? <SaveButton saved={!!saved} name={title(item)} onPress={onSave} /> : null}
+      </View>
+    );
+  }
+  if (item.kind === "event") {
+    return (
+      <Card width={width}>
+        <Pressable role="button" aria-label={`${item.title}. ${item.when}. ${item.where}. ${item.price}. ${item.badges.map((b) => b.text).join(". ")}`} onPress={onPress}>
+          {lowData ? null : <Illustration kind={item.art} variant={item.artVariant} style={{ height: 128 }} topLeft={<Badges list={item.badges} />} />}
+          <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: 4, gap: 2 }}>
+            <Text variant="overline" color="accent">{item.when}</Text>
+            <Text variant="title-3" truncate>{item.title}</Text>
+            <Text variant="caption" color="muted" truncate>{item.where}</Text>
+            <Text variant="label" style={{ marginTop: 6 }}>{item.price}</Text>
+          </View>
+        </Pressable>
+        <View style={{ paddingHorizontal: 14, paddingBottom: 14, paddingTop: 6, gap: 6 }}>
+          {lowData ? <Badges list={item.badges} /> : null}
+          <TrustLabel kind={item.label} />
+          <ProofLine checked={item.checked} source={item.source} />
+        </View>
+        {onSave ? <SaveButton saved={!!saved} name={item.title} onPress={onSave} /> : null}
+      </Card>
+    );
+  }
+  if (item.kind === "list") {
+    return (
+      <Card width={width}>
+        <Pressable role="button" aria-label={`${item.title}. ${metaLine(item)}`} onPress={onPress}>
+          {lowData ? null : <Illustration kind={item.art} variant={item.artVariant} style={{ height: 110 }} />}
+          <View style={{ padding: 14, gap: 4 }}>
+            <Text variant="title-3" truncate>{item.title}</Text>
+            <Text variant="caption" color="muted">{metaLine(item)}</Text>
+            <Text variant="caption" color="muted">{`Source: ${item.source}`}</Text>
+          </View>
+        </Pressable>
+      </Card>
+    );
+  }
+  return <TakeTile item={item} onPress={onPress} width={width} />;
+});
+
+function TakeTile({ item, onPress, width }: { item: Extract<HubItem, { kind: "take" | "visit" }>; onPress: () => void; width?: DimensionValue }) {
+  return (
+    <Card width={width}>
+      <Pressable role="button" aria-label={`${item.author} ${item.kind === "visit" ? "went to" : "wrote a Take on"} ${item.target}${item.overall ? `, ${item.overall} out of 5` : ""}. ${item.text ?? ""}`} onPress={onPress} style={{ padding: 14, gap: 8 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+          <Text variant="label" heading truncate style={{ flex: 1 }}>{item.author}</Text>
+          {item.verified ? <TrustLabel kind="verified-visit" /> : null}
+        </View>
+        <Text variant="caption" color="muted" truncate>{item.kind === "visit" ? `Went to ${item.target}` : `On ${item.target}`}</Text>
+        {item.overall ? <Stars value={item.overall} /> : null}
+        {item.text ? <Text variant="body" lines={3}>{item.text}</Text> : null}
+        <Text variant="caption" color="muted">{item.checked.text}</Text>
+      </Pressable>
+    </Card>
+  );
+}
+
+function SaveButton({ saved, name, onPress }: { saved: boolean; name: string; onPress: () => void }) {
+  return (
+    <View style={{ position: "absolute", right: 10, top: 10 }}>
+      <IconButton icon="heart" iconWeight={saved ? "fill" : "regular"} variant="glass" size={40} label={saved ? `Saved: ${name}. Tap to unsave` : `Save ${name}`} selected={saved} onPress={onPress} />
+    </View>
+  );
+}
+
+/** A full-width row for lists (feed screens, Right Now, search results). */
+export const ItemRow = memo(function ItemRow({ item, onPress, saved, onSave, lowData, extra, testID }: CardProps) {
+  const c = useTheme().colors;
+  if (item.kind === "take" || item.kind === "visit") return <TakeTile item={item} onPress={onPress} />;
+  const name = title(item);
+  return (
+    <Card flat>
+      <View style={{ flexDirection: "row", gap: 12, padding: 12, alignItems: "flex-start" }}>
+        <Pressable role="button" testID={testID} aria-label={`${name}. ${metaLine(item)}. ${item.badges.map((b) => b.text).join(". ")}`} onPress={onPress}
+          style={({ pressed }) => [{ flex: 1, flexDirection: "row", gap: 12 }, pressed && { opacity: 0.85 }]}>
+          <ArtTile art={item.art} variant={item.artVariant} size={lowData ? 52 : 76} lowData={lowData} />
+          <View style={{ flex: 1, gap: 3 }}>
+            {item.kind === "event" ? <Text variant="overline" color="accent">{item.when}</Text> : null}
+            <Text variant="label" heading lines={2} style={{ fontSize: 15 }}>{name}</Text>
+            <Text variant="caption" color="muted" lines={2}>{metaLine(item)}</Text>
+            {item.kind === "place" && item.rating ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <Icon name="star" weight="fill" size={14} color={c["glow-text"]} />
+                <Text variant="caption" weight={700}>{`${item.rating} on Plansy`}</Text>
+              </View>
+            ) : null}
+            {item.badges.length ? <View style={{ marginTop: 4 }}><Badges list={item.badges} max={4} /></View> : null}
+            {extra}
+            <View style={{ marginTop: 6 }}>
+              {item.kind === "event" ? <View style={{ marginBottom: 4 }}><TrustLabel kind={item.label} /></View> : null}
+              <ProofLine checked={item.checked} source={item.source} claimed={item.kind === "place" && item.claimed} />
+            </View>
+          </View>
+        </Pressable>
+        {onSave ? (
+          <IconButton icon="heart" iconWeight={saved ? "fill" : "regular"} size={40} label={saved ? `Saved: ${name}. Tap to unsave` : `Save ${name}`} selected={saved} onPress={onSave} />
+        ) : null}
+      </View>
+    </Card>
+  );
+});

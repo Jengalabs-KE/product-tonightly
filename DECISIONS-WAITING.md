@@ -32,6 +32,10 @@ One list, each with the recommended answer. Reply "all defaults" or name the one
 | 19 | Rename the paid user tier "Crew" (clashes with the friend-group word). | Rename to "Tonightly Plus Group" or similar | review OD-4 |
 | 20 | Promoted placements start month 5 or V2. | V2 (product doc); re-run the model | review OD-1 |
 
+| 30 | "1 Take per venue per 30 days": per place and per event separately (as built), or does a Take on an event at a venue count against the venue? | Separately (as built): an event is a different experience | B30 |
+| 31 | After an upheld appeal on an automatic phone-number hide, does editing the number out bring the Take back? | Keep hidden (a person ruled); the author can post a new Take | B30 |
+| 32 | B22: automatic first claim of a venue page by the listed phone number, and "can't make it" acting at once from WhatsApp. | Both yes | B22 |
+
 ## Business and set-up (your accounts and money)
 
 | # | Decision | Recommended | From |

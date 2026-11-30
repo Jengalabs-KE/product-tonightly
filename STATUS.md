@@ -1,5 +1,95 @@
 # Status
 
+## 30 Nov 2026: B17 mobile Takes, Seen, profile, Activity, settings and privacy (on `oracle/tonightly-m-me`)
+
+### Status
+
+**Built and tested; review rounds below.** Hand-over: `apps/mobile/src/features/me/README.md`. The app's
+user-facing name is now Plansy (founder, 30 Nov); code names stay `@tonightly/*`.
+
+### Done
+
+- **Takes:** composer (half-step stars, tags and your own, four details by venue type, prompts, up to
+  6 photos re-drawn on the phone so location data never leaves it, voice note by hold or tap with the
+  transcript above Tilly's tidied draft and her stars offered but never applied, "I'm here now" Visited
+  check, safety-report mark, edit); a Take with reactions (friends-only ones for mutual follows), the
+  venue's reply, comments where only the author replies, votes, report, delete, comments off; Takes on a
+  place with People you follow / Everyone.
+- **Seen** (under Me, founder decision): friends' Takes and shared visits, "people with your taste" when
+  you follow nobody.
+- **Me:** profile, numbers, Takes / Spots / Lists / About, someone's profile with Follow, Report and
+  Block, followers and following, Crews with members and "Start a plan".
+- **Activity:** notifications by day with unread dots and Mark all read; moderation notices with one
+  appeal (an upheld one says we kept the decision, founder decision 31).
+- **Settings and privacy:** name and profile (also "correct my details"), interests, notifications per
+  type and quiet hours, language, low-data mode, who sees what, permissions with one-tap withdrawal
+  (docs/legal/07 rule 7), allergies diet and faith (edit, delete all), blocked people, signed-in phones,
+  download my data, delete my account, sign out.
+- **Consents at first use** (founder decision): C-MIC at the first voice note, C-LOC at the first Visited
+  check, each its own card with equal Yes and No, our ask before the phone's pop-up.
+- **Tests:** 67 new unit and screen tests (mobile now 139), 2 integration tests against the real API on
+  own database `tonightly_b17_it` (Takes through the app's client with B30's rules; account deletion
+  through B08's nightly job: account gone, Take kept as "Former user" only when asked), contract-drift
+  checks against B30's and B24's contracts, consent words against docs/legal/07. Lint and both
+  typechecks clean.
+- **Screens checked** at 393 × 852, light and dark, 48 each, against `design/prototype` (Seen, profile,
+  take, notifs, settings): `walk-b17.mjs` signs up, seeds, visits every screen and deletes the account to
+  the end (phone signed out, API answers 401). Preview server on 127.0.0.1:5186 only, own PID, stopped.
+- Shared Supabase stack never reset. Own databases: `tonightly_b17` (preview), `tonightly_b17_it` (tests).
+
+### Requests to other workstreams (one line each)
+
+- B12: add route files `app/take/[id].tsx` (TakeScreen), `app/take/new.tsx` (NewTakeScreen), `app/takes.tsx` (PlaceTakesScreen), `app/user/[id].tsx` (UserScreen), `app/crews.tsx` (CrewsScreen), `app/people.tsx` (PeopleScreen), `app/settings/[page].tsx` (SettingsScreen), all from `@/src/features/{takes,me,settings}`; B17 then changes `me/nav.ts` only.
+- B12: founder decision (location and contacts at first use, on their own screens): take C-LOC and C-CON out of onboarding's Asks step; B17 asks C-LOC at the first Visited check, B13 at Near me, B14 C-CON at the first invite.
+- B12: add `take/<id>` to the deep-link allow-list (`links.ts`) and B17's screens to `SCREEN_PATHS` (take/new, profile, saves, crews, activity, settings, privacy).
+- B12: `src/shell/dev/walk.mjs` taps `me` › `sign-out`; Sign out is now in Settings (Me › Settings › Sign out), as in the prototype.
+- B12: `src/shell/consents.ts` words still say Tonightly; B17 shows them with Plansy (`plansy()`), the rename pass should change them at source with B37.
+- B09: mount B30's Takes (`mountTakes`) and B24's five notification routes; until then those parts say "opens soon".
+- B09 with B25: `GET /me/seen` (shape `SeenFeed` in `apps/mobile/src/features/me/data/types.ts`) over `ranking.feed(viewer, "friends")`, Takes hydrated with B30's view plus place name and category.
+- B09: `POST /me/uploads` (purposes take_photo, take_voice, profile_photo; B20's Upload shape; objects under `<user id>/` in `takes`), and a public or signed read address for Take photos (`EXPO_PUBLIC_TAKES_PHOTO_BASE`).
+- B09: blocks: `GET /me/blocks`, `PUT` and `DELETE /users/:id/block` (also removes follows both ways; blocked people never see each other's Takes, plans or profile).
+- B28: `POST /takes/drafts` (audio path and seconds → transcript, tidied text, language, suggested stars and tags; row in `take_drafts`; audio deleted on post or after 7 days).
+- B37: `GET /me/data-requests`, `POST /me/data-requests/export`, `POST /me/delete` {confirm "DELETE", keepTakes} (ends every session at once, `deleted_at` at most 13 days ahead; `me/dev/standins.ts` is the exact path the integration test proves).
+- B30: `VERIFICATION_BADGE` says "Booked with Tonightly"; the app shows its own words by level, rename at source.
+- B24: give `take_comment`, `take_comment_reply` and `take_reply` the link `tonightly://take/<take id>` (Activity opens it).
+- B13: place and event pages link to `nav.write(...)` and `nav.takes(...)` from `src/features/me/nav.ts`.
+- B16: "How was it?" after the night opens `nav.write(target, { planId })`.
+- B10: icons gear-six, trash, camera, image, chat-circle, download-simple, share-network, prohibit, flag, user-plus, sign-out, dots-three (nearest kit icons used now); `testID` on Chip; a rating input (B17 drew stars and dots from `Icon`).
+- B36: `app.json` microphone purpose text from C-MIC (iOS NSMicrophoneUsageDescription, Android RECORD_AUDIO), photo library text for expo-image-picker, `EXPO_PUBLIC_TAKES_PHOTO_BASE` per build profile.
+- B33: Maestro F-7 and F-9 on the real ids (README "Checks"; composer `star-4`, `details-toggle`, `dot-Food-5`, `take-text`, `voice`, `ask-microphone-yes`, `add-photos`, `post-take`; profile `me-name`, Spots/Lists/About tabs, `open-seen`, Settings › `settings-privacy`, `settings-data`, `export-ask`, `settings-delete`, `delete-start`, `delete-word`, `delete-confirm`, `account-deleted`).
+- Integrator: three new Expo modules in `apps/mobile/package.json` (expo-audio, expo-image-picker, expo-image-manipulator, SDK 58, free); regenerate the lock file; drop databases `tonightly_b17` and `tonightly_b17_it` after the merge.
+
+### Choices made without asking (please check)
+
+1. B17's extra screens are pages of `/seen` and `/settings` until B12 adds routes (the router is B12's).
+2. Seen is the Friends feed only; the prototype's For you and Nearby segments are Tonight and Explore feeds (B13).
+3. Stamps and "your year in nights out" are not built: no data or rules exist yet. Me says they come later.
+4. Lists are saves in named folders (`saves.folder`); there is no collections route yet. A spot can move to a list but not back out (the API keeps the old folder).
+5. Voice notes record by holding or by tapping (start, then stop), so screen-reader users can record too.
+6. The badge words come from the verification level in the app (Visited, Booked with Plansy, Verified receipt).
+7. Marketing and WhatsApp reminders can only be turned off from Settings; they are turned on where they are asked (C-MKT's wording still has placeholders).
+8. Quiet hours are four presets on top of 23:00-09:00; language is English only (Kiswahili "coming soon").
+9. Delete my account asks the person to type DELETE; "keep my Takes public as Former user" is off by default.
+
+### What is left
+
+- The routes above (B09, B25, B28, B37) and the route files (B12); then remove the stand-ins' notes.
+- Maestro F-7 and F-9 (B33) and a simulator or phone run (Mac); delete-account "end to end on staging"
+  waits for B37's route and staging (B34): proven locally to the nightly job instead.
+
+### Founder said
+
+- 30 Nov (B17 session): carry out B17 fully in its own folders; location and contacts consent at first
+  use on their own screens (#31); tabs Tonight, Explore, Plan, Activity, Me with Seen under Me (#32);
+  requests for anything outside the folders in STATUS.md; UI kit for every component, contracts for every
+  call, fixtures for data; never reset the shared stack, own test database; port 5186 only, stop only own
+  PIDs; no real keys, sign up for nothing; screenshots light and dark against the prototype; Opus reviews
+  until a round finds no blocker or major (cap three); commit and push after every step, never main; no
+  mention of the AI vendor; the concierge is Tilly.
+- 30 Nov (orchestrator note): the founder renamed the app to Plansy. Anything a user sees says Plansy;
+  code names (`@tonightly/*`, `TONIGHTLY_*`, database names) stay until a separate rename pass. The
+  concierge is still Tilly.
+
 ## 30 Nov 2026: B20 venue page (done; proposed routes wait for B09; on `oracle/tonightly-venue`)
 
 ### Done

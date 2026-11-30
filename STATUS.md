@@ -106,6 +106,22 @@ simulator or phone: that needs the Mac (see "What is left").
 - **Verification pass**: all round-3 items fixed except the map with warning cards, then fixed by letting
   the map give way to the card strip.
 
+### Merge review (server orchestrator, 30 Nov)
+
+Independent review of the whole diff: 0 blockers, 2 majors, both fixed in `8c0f976`. (1) The menu
+showed a dish listing an allergen outside the nine a venue can confirm (say "mustard") as "not
+confirmed" to someone allergic to it, and the notice counted it as 0 dishes containing it; it now says
+"Contains". "Coeliac" now reads as gluten. (2) The place-page test skipped its allergy checks whenever
+the notice didn't show (the fake refused the allergy save), so it tested nothing; it now records C-SEN,
+saves the allergy and must find the notice. Also: a failed allergy load now says so on the place page
+and the menu, and the location test now proves the consent is sent before the phone is asked. Scope
+clean (own folders plus STATUS.md), no AI vendor named. Lint, types and 142 mobile tests pass. Merges
+cleanly with `main`; with `m-plan` and `m-ask` only STATUS.md conflicts (keep both sections).
+Minors left: Takes, plans and the friends line are keyed on signed-in or not rather than the account;
+times use Nairobi's offset for any time zone; a 404 "No such endpoint" is remembered for the whole
+session; `hub/routes.ts` imports types from `apps/api` and `packages/ranking` by relative path until
+B09 moves them into contracts; a website without `https://` won't open from the Book sheet.
+
 ### Open minors (none blocks use)
 
 - Map: labels only for pins that don't overlap; events have no map position yet (B25); at 360 × 640 the map

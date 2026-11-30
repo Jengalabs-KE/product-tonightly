@@ -34,7 +34,7 @@ describe("Meta webhook: signature and replay protection", () => {
     }
     expect(statuses.slice(0, 3)).toEqual([401, 401, 401]);
     expect(statuses.at(-1)).toBe(429);
-    const [n] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.whatsapp_inbound`;
+    const [n] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.whatsapp_inbound where event_key = ${`m:${m.id}`}`;
     expect(n!.n).toBe(0);
   });
 

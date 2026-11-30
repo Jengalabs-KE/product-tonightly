@@ -23,3 +23,5 @@ export { signBody, verifySignature, verifySubscription } from './webhook/verify.
 export { InboundBuilder } from './sim/inbound.js';
 export { type Clock, systemClock } from './util/clock.js';
 export type { Logger } from './util/logger.js';
+export { encodePayload, type Payload } from './flows/payloads.js';
+export { FakeClock } from './util/clock.js';

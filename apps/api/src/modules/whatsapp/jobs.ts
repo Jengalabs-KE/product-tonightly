@@ -157,7 +157,7 @@ async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand)
           windowEnd: new Date(d.windowEnd!),
           guestFirstName: d.tableName!,
           organiserRef: d.organiserId!,
-          approvedAt: new Date(),
+          approvedAt: gw.ctx.clock.now(),
         }),
       );
       return { route: result.route, ...("reason" in result ? { reason: result.reason } : {}) };

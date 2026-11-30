@@ -9,6 +9,8 @@ export interface InboundBuilderOptions {
   phoneNumberId: string;
   displayNumber: string;
   businessAccountId: string;
+  /** Message ids are wamid.<prefix><n>. Give each run its own prefix when the store outlives the run. */
+  idPrefix?: string;
 }
 
 export class InboundBuilder {
@@ -37,7 +39,7 @@ export class InboundBuilder {
   }
 
   private message(from: string, at: Date, name: string | undefined, body: Record<string, unknown>): { raw: string; signature: string; id: string } {
-    const id = `wamid.SIM${String(++this.seq).padStart(4, '0')}`;
+    const id = `wamid.${this.o.idPrefix ?? 'SIM'}${String(++this.seq).padStart(4, '0')}`;
     const raw = this.wrap({
       contacts: [{ wa_id: from, profile: name ? { name } : {} }],
       messages: [{ from, id, timestamp: String(Math.floor(at.getTime() / 1000)), ...body }],

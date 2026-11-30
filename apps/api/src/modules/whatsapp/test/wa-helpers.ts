@@ -4,7 +4,7 @@ import { Worker } from "../../../worker/worker";
 import { loadWhatsappConfig, type WhatsappConfig } from "../config";
 import { mountWhatsapp } from "../index";
 import { whatsappJobHandlers } from "../jobs";
-import { FakeGraph, InboundBuilder } from "../lib";
+import { FakeClock, FakeGraph, InboundBuilder } from "../lib";
 import { WhatsappRuntime } from "../runtime";
 
 export const VENUE_NUMBER_ID = "100000000000009";
@@ -12,6 +12,8 @@ export const VENUE_NUMBER_ID = "100000000000009";
 export interface WaEnv extends TestEnv {
   wa: WhatsappConfig;
   graph: FakeGraph;
+  /** The gateway's clock: today 12:00 in Nairobi (inside venue sending hours), moved only by tests. */
+  clock: FakeClock;
   rt: WhatsappRuntime;
   waWorker: Worker;
   inbound: InboundBuilder;
@@ -42,10 +44,11 @@ export async function waEnv(env: Record<string, string> = {}): Promise<WaEnv> {
   const e = base as WaEnv;
   e.wa = wa;
   e.graph = graph;
-  e.rt = new WhatsappRuntime(base.deps, wa, { transport: graph, holder });
+  e.clock = new FakeClock(`${new Date().toISOString().slice(0, 10)}T09:00:00Z`);
+  e.rt = new WhatsappRuntime(base.deps, wa, { transport: graph, holder, clock: e.clock });
   e.waWorker = new Worker(base.deps, whatsappJobHandlers(e.rt), {});
-  e.inbound = new InboundBuilder({ appSecret: wa.gateway.appSecret, phoneNumberId: wa.gateway.phoneNumberId, displayNumber: wa.gateway.displayNumber, businessAccountId: wa.gateway.businessAccountId });
-  e.deliver = (b) => base.app.request("http://api.test/webhooks/whatsapp", { method: "POST", headers: { "content-type": "application/json", "x-hub-signature-256": b.signature, "x-forwarded-for": "10.0.0.1" }, body: b.raw });
+  e.inbound = new InboundBuilder({ appSecret: wa.gateway.appSecret, phoneNumberId: wa.gateway.phoneNumberId, displayNumber: wa.gateway.displayNumber, businessAccountId: wa.gateway.businessAccountId, idPrefix: `T${randomUUID().slice(0, 8)}` });
+  e.deliver = async (b) => base.app.request("http://api.test/webhooks/whatsapp", { method: "POST", headers: { "content-type": "application/json", "x-hub-signature-256": b.signature, "x-forwarded-for": "10.0.0.1" }, body: b.raw });
   const line = (venue?: boolean) => e.inbound.useNumber(venue ? VENUE_NUMBER_ID : wa.gateway.phoneNumberId);
   e.drain = async () => {
     const out: { id: number; kind: string; outcome: string }[] = [];
@@ -81,7 +84,7 @@ export async function waEnv(env: Record<string, string> = {}): Promise<WaEnv> {
   };
   e.restart = async (h = `wa-${randomUUID().slice(0, 8)}`) => {
     await e.rt.stop();
-    e.rt = new WhatsappRuntime(base.deps, wa, { transport: graph, holder: h });
+    e.rt = new WhatsappRuntime(base.deps, wa, { transport: graph, holder: h, clock: e.clock });
     e.waWorker = new Worker(base.deps, whatsappJobHandlers(e.rt), {});
   };
   const close = base.close;

@@ -20,7 +20,7 @@
 - **Tilly everywhere:** one plan record and one Tilly across app, web link and WhatsApp. The phone number joins them up. Every hand-off is a link or a WhatsApp message the person starts.
 - **Applied now** (they follow decisions 36 and `plan/12` section 8): small edits to `docs/product/04`, `07` and `11` (section 9.1).
 - **Proposed:** changes to `plan/12` (G5, G6, G7, WG2, WG5), `plan/13` (V3, V8, V9), `docs/legal/07` and the prototype (section 9.2).
-- **10 decisions for Nilay** (section 10). The biggest:
+- **11 decisions for Nilay** (section 10). The biggest:
   - D-1, the default path.
   - D-3, which half of WG2 is built first and kept if WG2 is trimmed.
   - D-4 and D-5, "Forward to Tilly" and signed links.
@@ -80,7 +80,7 @@ Taps are counted from the moment the person sees the message or opens the app. "
 | **C. Plansy-made Plan group** for one plan, Tilly in it, closes after the night (decision 36) | As B, plus 1 tap "Make a WhatsApp group", then share its link (3 taps) | **4–6 taps and reading a notice**: tap the link, tick or say yes (C-WAG), tap the invite, Join. Then votes by typing "1", "2" or "3" | Yes, **only with the blue tick**. Max 8. No buttons | About **KES 40** | Weaker. Tilly is in the room. A filter drops messages not meant for it. Everyone's number is visible to the group | "Another group." Good for birthdays and office outings that make a group anyway. Not for a quick Friday |
 | **D. Add Plansy's number to the crew's own group, remove it after** | **Not possible** with the API number (research 2.1). Only possible with a desk phone on the WhatsApp Business **app**, used by a person by hand, after every member's yes (C-WAG-T): save the contact and add it, about 5 taps | Each member says YES in a 1:1 chat first | API: no. Business app run by a person: yes. **Automating it would break the terms** (decision 36) | Desk time | Worst. The desk person sees every message | Feels like a stranger in the chat. Only for the March hand-run test (WG-T) |
 | **E1. "We decided in the chat"**: the crew settles it their own way (WhatsApp's own poll, or just talking); the organiser tells Tilly the result | 1 message ("We're going to Mama Rocks, 8pm, 6 of us") or 1 tap in the app, then 1 Book tap | **0** | Yes | KES 0.1 to 8 | Best. Plansy sees only what the organiser types | Respects how crews already decide. Tilly does the booking and the night |
-| **E2. "Forward to Tilly"**: the organiser forwards one friend's message from the group to Tilly 1:1 ("running late 20", "can't make it"). **Logistics only:** late, out, +1, head count | Long-press, Forward, Tilly, Send, then pick who it is from (a forwarded message does not say who wrote it): 5–6 taps | 0 | Yes. The organiser's own act | Inside the free 1,000 replies, then about KES 0.5 | Tilly sees only what the organiser picks. It is a friend's words, so it is treated as the organiser's note. **Tilly never stores diet, faith or health details from a forward** (they need the friend's own consent, C-SEN); it replies "Ask Achieng to add that on the plan page, where only she sees it". Advocate question (section 10) | Natural for WhatsApp users. Forwarding is already a habit |
+| **E2. "Forward to Tilly"**: the organiser forwards one friend's message from the group to Tilly 1:1 ("running late 20", "can't make it"). **Logistics only:** late, out, +1, head count | Long-press, Forward, Tilly, Send, then pick who it is from (a forwarded message does not say who wrote it): 5–6 taps | 0 | Yes. The organiser's own act | Inside the free 1,000 replies, then about KES 0.5 | Tilly sees only what the organiser picks. It is a friend's words, so it is treated as the organiser's note. **Tilly keeps no diet, faith or health details from a forward**: it takes the logistics, then blanks the forwarded text from the chat log (they need the friend's own consent); it replies "Ask Achieng to add that on the plan page, where only she sees it". Advocate question (section 10) | Natural for WhatsApp users. Forwarding is already a habit |
 | **E3. WhatsApp Flows** (in-chat forms) | One form for the organiser: what, when, area, budget, in one screen | Friends who chose WhatsApp: one form for "I'm in" plus a pick plus a private note | Yes, **1:1 only**, after business verification | As B | As B | Smooth, native. Not in groups. Polish for V1 |
 | **E4. iOS App Clip / Android Instant App** | — | A mini version of the app from the link | App Clips: needs the Apple account; unproven from WhatsApp links. Instant Apps: **gone since Dec 2025** | Build time | As the app | Not worth it. The web page is lighter and works on every phone |
 
@@ -101,7 +101,7 @@ Taps are counted from the moment the person sees the message or opens the app. "
 
 ## 3. The recommended default: "Tilly beside the group"
 
-Three words used below: a **card** is a ready-made message with the plan link that the organiser posts in the crew's group; **relay** means Tilly writes it and the organiser sends it; the **blue tick** (Official Business Account, OBA) is Meta's badge for notable businesses.
+Codes used below: G5, G6, G7 and WG2 are build workstreams in `plan/12`; K9 (ask a friend to help book), K14 (keep or release a held table) and T25 (table lost) are its rules; B19 is the built guest page, B28 the built Tilly service, B39 the security review. Three words used below: a **card** is a ready-made message with the plan link that the organiser posts in the crew's group; **relay** means Tilly writes it and the organiser sends it; the **blue tick** (Official Business Account, OBA) is Meta's badge for notable businesses.
 
 ### 3.1 The idea in one picture
 
@@ -134,7 +134,7 @@ Three words used below: a **card** is a ready-made message with the plan link th
 6. **Few messages.**
    - Nothing in the crew's group unless the organiser posts it.
    - A friend on WhatsApp gets the capped set of `plan/12` 1.7: "It's on", one reminder, and one more only if the place or time changes (2, or 3 with a change). That sits inside decision 36's ceiling of 4.
-   - The organiser gets at most 5 capped messages before the table time (`plan/12` 1.7). Anything else (a score, the cards) comes only when the organiser asks or opens the plan.
+   - The organiser gets at most 5 capped messages before the table time (`plan/12` 1.7). The reminder and "leave now" reach the organiser as push or in the app, as 1.7 says; on WhatsApp the organiser gets them only when they open the chat or ask ("what's next?"), with the card ready to forward. A score comes only on request.
 
 ### 3.3 Ready-to-send updates (the "relay")
 
@@ -145,7 +145,7 @@ Three words used below: a **card** is a ready-made message with the plan link th
 | Invite | "Dinner Fri 8pm 🍽 Pick one: Mama Rocks, Cultiva or About Thyme. Tap: plansy.link/K7Q2" + card | App or web: **Send to crew** opens WhatsApp's picker with the text filled in (`wa.me/?text=`); pick the group, Send. 3 taps. In the WhatsApp 1:1: Tilly sends it as its own message to forward (long-press, Forward, group, Send: 4 taps) |
 | Score, on request | "3 of 6 in so far. Cultiva leads. Closes 3pm: plansy.link/K7Q2". Only when the organiser asks ("who's in?") or opens the plan; never pushed | Same |
 | It's on | "It's on: Cultiva, Fri 8pm, table for 6, booked ✅ Directions: plansy.link/K7Q2" | Same. The card image shows "It's on" |
-| Reminder | "Tomorrow 8pm at Cultiva. Leave by 7:15 from CBD" | Same. Friends with the app or WhatsApp updates get their own reminder as well |
+| Reminder | "Tomorrow 8pm at Cultiva. Leave by 7:15 from CBD" | Same. Friends with the app or WhatsApp updates get **one** reminder of their own: the day-before one for plans made ahead, else the leave-now one (`plan/12` 1.7) |
 | Change | "Moved to 8:30, same place" | Same |
 | Square up | "Bill KES 14,600 for 6: KES 2,433 each to Wanjiru, 07XX…" | Same. Each friend pays on M-Pesa themselves. Not sent to friends' own WhatsApp (it is outside the `plan/12` 1.7 set); a friend who asks Tilly "what do I owe?" gets the answer |
 | Recap | "Great night! 📸 Add your photos and say how it was: plansy.link/K7Q2" | Same |
@@ -153,7 +153,7 @@ Three words used below: a **card** is a ready-made message with the plan link th
 **Details to build and test:**
 
 - **The link card shows the plan's state** ("Voting", "It's on", "Done"). WhatsApp builds the preview when the link is pasted.
-- **Whether WhatsApp re-reads the same address for a fresh card is unconfirmed.** Test it in G5. If it does not, use a state page in the path (for example `/p/K7Q2/on`), never a query tag: Meta's link-preview page asks for addresses "undecorated, without session variables, user identifying parameters".
+- **Whether WhatsApp re-reads the same address for a fresh card is unconfirmed.** Test it in G5. If it does not, use a state page in the path (for example `/p/K7Q2/on`), never a query tag. Our reading of Meta's link-preview page, which asks for the page's `og:url` to be "undecorated, without session variables, user identifying parameters", is that clean addresses are safest.
 - **Cards meant to be forwarded carry only the plain plan link**, never a personal or organiser link (D-5).
 - `plansy.link` in the samples is a placeholder; the domain waits on decision 25.
 - **The organiser may @mention friends** when posting. A muted group still alerts the people mentioned. Tilly cannot do this; the organiser's post can.
@@ -176,7 +176,7 @@ Names and places are made up. Taps are estimates.
 | 5 | Friends tap (4.3). Wanjiru hears nothing until the first reply ("Brian's in"). She can ask "who's in?" any time | 0 |
 | 6 | Cutoff: "Cultiva won, 4 in, 2 no answer. Book a table for 6 at 8pm?" [Book] [Pick another] [We'll walk in] | 1 |
 | 7 | "Asking Cultiva…" then "Confirmed by Cultiva ✅" + the "It's on" card to forward | 4 |
-| 8 | Thursday 18:00: the reminder card to forward (Tilly sends the reminder message; outside 24 hours it is an approved template) | 4 |
+| 8 | Thursday: Wanjiru gets the day-before reminder as a push if she has the app. In WhatsApp, when she next writes or asks "what's next?", Tilly returns the reminder card to forward (an approved template only if she said yes to C-WAR and it falls inside her 5 capped messages) | 4 |
 | 9 | Friday: Brian posts "running late 20" in the group. Wanjiru forwards it to Tilly (E2). Tilly asks "Who's this from?" [Brian] [Achieng] [Other], notes it, and if over 15 minutes offers to tell the venue | 5 |
 | 10 | Saturday 10:00: "How was Cultiva? Send me the bill total for the split." She types 14600; Tilly returns the square-up card to forward | 1 message + 4 |
 
@@ -194,7 +194,7 @@ Names and places are made up. Taps are estimates.
 | # | What happens | Taps |
 | --- | --- | --- |
 | 1 | Sees Wanjiru's message and the card in "Friday Crew". Taps it. The page opens in their browser (Chrome or Safari) in about 2 seconds on 3G (B19: 270 KB first load) | 1 |
-| 2 | "Wanjiru's dinner, Fri 8pm. Pick one:" three big buttons with photo, price and travel time. "Can't make it" below. A small line: "Plansy isn't in your group chat. People in this plan see who's in." (small plans are not anonymous, decision 4) | 0 |
+| 2 | "Wanjiru's dinner, Fri 8pm. Pick one:" three big buttons with photo, price and travel time. "Can't make it" below. A small line: "Plansy isn't in your group chat. People in this plan see who's in and the vote totals; in a small plan they can tell who picked what." (decision 4) | 0 |
 | 3 | Taps "I'm in, Cultiva works". First time on this phone: "Your first name?" Then Done | 1 (+ name once) |
 | 4 | "You're in ✅ 4 in so far. Want reminders? [App] [WhatsApp] [No thanks]" | 0 or 1 |
 | 5 | Later sees "It's on" posted by Wanjiru in the group. Taps for directions if needed | 0 or 1 |
@@ -206,15 +206,15 @@ Names and places are made up. Taps are estimates.
 1. After "I'm in", taps [WhatsApp]. WhatsApp opens a chat with Plansy with a short code typed in ("JOIN K7Q2-B4": the plan code plus a code for this guest, valid for a day, so the number is linked to this guest). They press Send (2 taps). Sending opens the chat; it is not yet consent.
 2. Tilly sends the C-WAC notice [Yes, let's plan] (1 tap), then the C-WAR question [Yes, use WhatsApp] (1 tap). These are two separate asks, because `docs/legal/07` rule 1 allows one purpose per ask.
 3. From then on, the `plan/12` 1.7 set: "It's on", one reminder, and a change if any (at most 3, inside decision 36's ceiling of 4).
-4. They can ask "who's coming?" or "what do I owe?", or say "can't make it" in the chat. Diet or faith needs go on the plan page ("Only you see this"); saving them to a profile needs C-SEN in the app.
+4. They can ask "who's coming?" or "what do I owe?", or say "can't make it" in the chat. If they tell Tilly a private need here ("no pork for me"), it is kept as a private answer for this plan only, as C-WAC's note says, and never shown to the group. Saving it to a profile needs C-SEN in the app.
 5. STOP ends it. They stay in the plan.
 
 ### 4.5 The night, the morning after, and next week
 
 | When | Organiser | Friends |
 | --- | --- | --- |
-| Day before, 18:00 | Reminder card to post | App push or WhatsApp, if they took either |
-| 45 min before | "Leave now" (push or WhatsApp) | Same, if reachable |
+| Day before, 18:00 (plans made ahead) | Push or in-app: the reminder card to post | **One** reminder only (`plan/12` 1.7): this one, if they took app or WhatsApp updates |
+| 45 min before | Push or in-app: "Leave now" | **Only** for plans made the same day (else the day-before one was their reminder) |
 | At the table time | "We're here" tap: confirms the night happened (`plan/12` 1.7) | — |
 | Running late | Forward to Tilly, or friends tell Tilly in their own chat | — |
 | Next morning 10:00 | "How was it?" Split card. Recap card with "Add your photos and a Take" | Through the recap link: a Take in one minute (B30) |
@@ -267,7 +267,7 @@ Names and places are made up. Taps are estimates.
 | Web page → app | "Get the app" after the lock (B19 W4). After install, signing in with the same phone number brings their plans. **No paid deep-link service needed** | Phone code, once |
 | Link tapped with the app installed | The plan address is an **app link** (iOS Universal Links, Android App Links): the app opens on the plan. Otherwise the web page opens. **Test from inside WhatsApp on real phones** (unconfirmed) | No |
 | App ↔ WhatsApp 1:1 for the organiser | Same phone number: when Wanjiru messages Plansy, Tilly sees her open plans and says "Your Friday dinner: 4 in". In the app, the plan shows "Also on WhatsApp" | No |
-| WhatsApp 1:1 → web page | **Personal signed links** (D-5), with strict rules. (1) Sent only in their own message, marked "Your own link, don't forward"; **cards meant for the group always carry the plain plan link**. (2) Opening the link does nothing by itself (WhatsApp's preview robot also opens it). The person taps "Yes, I'm Brian", and only that ties the link to this one browser; a second browser gets "Join as yourself". (3) It never gives organiser rights; the organiser's tools need the app, or the organiser's own WhatsApp chat. (4) Private fields ("Only you see this") open only after that tap. (5) One plan, 7 days, no profile. B39 checks it | No |
+| WhatsApp 1:1 → web page | **Personal signed links** (D-5), with strict rules. (1) Sent only in their own message, marked "Your own link, don't forward"; **cards meant for the group always carry the plain plan link**. (2) Opening the link does nothing by itself (WhatsApp's preview robot also opens it). The person taps "Yes, I'm Brian", and only that ties the link to this one browser; a second browser gets "Join as yourself". (3) It never gives organiser rights. Organisers run a plan in the app, in their WhatsApp chat, or on the web after a phone code (decision 5). (4) **Private answers can be added through it but never read back.** To see saved private answers, the person confirms in their own WhatsApp chat: "Your plan opened in a new browser. Was this you?" [Yes] [No]. A No resets the link. (5) One plan, 7 days, no profile. B39 checks it | No |
 | Any surface → the night | Reminders go to wherever the person said yes: push, WhatsApp, or the organiser's card | — |
 
 **What is not merged:** a person's app taste profile is never used in a WhatsApp chat unless they are the same signed-in person. Private needs said in one plan stay in that plan (C-WAC note).
@@ -277,7 +277,7 @@ Names and places are made up. Taps are estimates.
 | Person | Default | Second choice |
 | --- | --- | --- |
 | Organiser, has the app | App, with **Send to crew** | WhatsApp 1:1 (same plan) |
-| Organiser, no app | **WhatsApp 1:1 with Tilly** (from a "Plan on WhatsApp" link or a past card) | Web: plansy.link/new (no install) |
+| Organiser, no app | **WhatsApp 1:1 with Tilly** (from a "Plan on WhatsApp" link or a past card) | Web, after a phone code (decision 5), no install |
 | Friend | **Web link** from the crew's group | WhatsApp updates (opt-in), then the app |
 | Friend with the app | The app opens from the link (app link) | Web |
 | Venue | Venue number (G7) or the desk (GD-18) | Organiser's own WhatsApp with Tilly's text |
@@ -300,7 +300,7 @@ Names and places are made up. Taps are estimates.
 - app links (the link files for iOS and Android, and tests on real phones from WhatsApp): 0.5 days. These need the domain (decision 25) and the Apple account;
 - Forward to Tilly and signed links in WG2: 1 day;
 - the B39 check of signed links: 0.5 days;
-- Swahili card texts and templates: 0.5 days. Swahili consent texts are V1 (`docs/legal/07` rule 5), so beta cards in Swahili sit beside English consent texts;
+- Swahili card texts and templates: 0.5 days. Swahili consent texts are V1 (`docs/legal/07` rule 5), and `plan/13` puts the Swahili app screens in phase 3, so Swahili cards in the beta are a choice (D-11).
 - the `docs/legal/07` lines and the prototype screens: 0.5 days.
 
 These are estimates. No new workstream.
@@ -318,7 +318,7 @@ These are estimates. No new workstream.
 | **The night happens** | Reminders, leave-now, "We're here" | Nights confirmed |
 | **Something stays open** | Split card, recap with photos and Takes, "Did you go?" | Recaps opened; Takes |
 | **Investment** | The crew is remembered (the people who tapped), with favourite areas and budgets. The next plan is faster | **Same crew plans again within two weeks** (`plan/13` test) |
-| **Rotation** | "Brian, your turn?" on the recap card, only if the crew turns it on | Second organisers per crew |
+| **Rotation** | "Brian, your turn?" on the recap card, only if the crew turns it on. Later, not in the MVP (D-11) | Second organisers per crew |
 
 **Things that would kill the habit:**
 
@@ -354,21 +354,22 @@ These are estimates. No new workstream.
 | **STOP and opt-out** | STOP in any 1:1 chat ends WhatsApp messages for every plan; Tilly confirms once. The person stays in the plan by link. The organiser cannot STOP for someone else. Plan group: leave, or STOP, and Plansy removes them | B, C |
 | **Withdrawing consent on the web** | "Stop updates" on the page; delete my guest answers (privacy notice) | A |
 | **Blue tick not granted** | Nothing in the default path needs it. Plan groups stay unavailable. Plus Group sells "Tilly runs it for you" in 1:1 (decision 36, B-12) | A, B |
-| **Meta restricts or bans the people number** | The default path keeps working: cards are the organiser's own messages, the page is ours. Reminders fall back to push and the organiser's card. The venue and Plan-group numbers are separate (B48). Status banner in the app. **A WhatsApp-only organiser** gets, at the start of each plan, the organiser's own web link in a separate "just for you" message (same rules as signed links, D-5); if the number goes down, the same link goes by SMS from the sign-in SMS account (decision 5) | A |
+| **Meta restricts or bans the people number** | The default path keeps working: cards are the organiser's own messages, the page is ours. Reminders fall back to push and the organiser's card. The venue and Plan-group numbers are separate (B48). Status banner in the app. **A WhatsApp-only organiser** carries on in the web app after a phone code (decision 5): the plan is there, with every card. No special organiser link is sent | A |
 | **Meta refuses a template** | Inside 24 hours: a normal reply. Outside: the organiser's card | A, B |
 | **Message costs climb** | Friends default to the link (KES 0.1 a plan); WhatsApp only where someone asked; caps; push first; the cost meter and the "Unit check" breaker (`plan/03` 7) | All |
 | **1,000 free replies used up** | Replies cost about KES 0.52 each (reported). Caps hold. Budget redone (WG7) | B |
 | **Someone asks Tilly off-topic on WhatsApp** | One polite line pointing back to plans, and how to STOP (`services/whatsapp` scope guard). Never a general assistant (Meta's AI rule) | B |
 | **The night itself** | Reminder, leave-now, directions, running late, "We're here" | All |
 | **Recap and "plan again"** | Morning after: split card, recap card, Take prompt. Thursday: "Same crew this Friday?" only inside the Thursday ideas message, to people who said yes (decision 14) | All |
-| **Under 18** | The 18+ rule holds on every surface (decision 6). Tilly refuses plans for under-18s | All |
-| **A signed link is forwarded** | Nothing happens on opening. Only the first browser that taps "Yes, I'm Brian" is tied to it; others see "Join as yourself". Private fields stay closed; no organiser rights; one plan, 7 days (D-5) | B |
+| **Under 18** | The 18+ rule holds on every surface (terms of use; C-WAC's 18+ line). Tilly refuses plans for under-18s | All |
+| **A signed link is forwarded** | Nothing happens on opening. The first browser that taps "Yes, I'm Brian" is tied to it; others see "Join as yourself". Saved private answers cannot be read through the link; the real Brian gets "Was this you?" in his WhatsApp chat, and a No resets the link. No organiser rights; one plan, 7 days (D-5) | B |
 | **Two people share one phone** | Each can join on the page by first name. WhatsApp updates go to the number's owner only | A |
 | **Organiser started in the app, continues in WhatsApp** | Same phone number, same plan. Tilly picks it up (6.2) | A, B |
 | **Web guest installs the app later** | Signs in with the same phone; plans appear | A |
 | **Link tapped with the app installed** | The app opens on the plan if app links work from WhatsApp; else the page with "Open in app" (test) | A |
 | **Crew already voted with a WhatsApp poll** | "We decided in the chat" (E1): the organiser tells Tilly the winner; Tilly books | E1 |
-| **Friend writes private things in the group** ("no pork for me") | Plansy never sees it. If the organiser forwards it, Tilly does not store it (diet and faith need the friend's own consent, C-SEN) and replies "Ask Achieng to add it on the plan page, where only she sees it" | A |
+| **Friend writes private things in the group** ("no pork for me") | Plansy never sees it. If the organiser forwards it, Tilly uses only the logistics in it (here: none), does not keep the text (it is blanked from the chat log once read) and replies "Ask Achieng to add it on the plan page, where only she sees it". On the page the friend's own private answer needs a one-plan consent (to add, section 9.2) | A |
+| **The organiser's 5th WhatsApp plan in a month** | Free 1:1 planning is capped at 4 plans a month per organiser (decision 36). The 5th: Tilly says so plainly and gives a link to run it in the app or on the web, with the same cards; later, Plus Group | B |
 | **A 9th person wants to join a Plan group** (later) | The group is full at 8. They join the plan by the link and get updates in their own chat or the app; Tilly says so in the group once | C |
 | **Venue uses Meta's own business agent** | Our booking agent may get answers from a bot. G7's reader must handle it; test | — |
 | **A crew wants Tilly "in the group"** | Offer the Plan group if available (C); else explain plainly: "WhatsApp doesn't let Plansy into your group. Post this card and I'll do the rest." | C |
@@ -399,13 +400,14 @@ These are estimates. No new workstream.
 | `plan/12` G6 | **Send to crew** on every plan card and organiser push (+1 day) | D-1 |
 | `plan/12` G7 | Reader test: venue replies that come from a venue's own bot (Meta Business Agent) | — |
 | `plan/12` WG2 (7.4 row) | Organiser side first: plan from one message, forwardable cards, Book, reminders, Forward to Tilly, signed links. The friend's opt-in chat second (+1 day) | D-3, D-4, D-5 |
+| `plan/12` 7.4 and 10.1 | WG-T moves from stage A to the March beta weekends, as `plan/13` already says | — |
 | `plan/12` WG5 | Unchanged rules. Add: offered only to crews of ≤ 8 who ask; the default path stays available inside every Plan group | D-10 |
 | `plan/12` 1.7 | "A line the organiser posts" becomes a one-tap card with **Send to crew**. The capped sets stay as they are | D-1 |
 | `docs/product/16`, `17` | Rule 9 there still has no exception; add the Plan group and WG-T lines as in `07` (G0 owns these files) | — |
 | `plan/13` V3 | Add "ready-to-send cards" and app links to the link promise | D-1 |
 | `plan/13` V8 | Reword: "Tilly beside the group: plan from one message in a 1:1 chat, ready-to-send cards for the crew's group, Book, reminders". Cut line: keep the organiser's side; the friends' 1:1 vote chat is what gets trimmed | D-3 |
 | `plan/13` V9 | Add the comparison with default-path crews to WG-T | D-10 |
-| `docs/legal/07` | C-WAC: a line on forwarded messages ("If you forward me a friend's message, I use it only for this plan's logistics, and I don't keep health, diet or faith details"). The signed link note. A permission line for third-party AI in the app if the model host is a third party (Apple 5.1.2(i)). The light guest's notice on the plan page ("Plansy isn't in your group chat") | D-4, D-5, D-9 |
+| `docs/legal/07` | C-WAC: a line on forwarded messages ("If you forward me a friend's message, I use it only for this plan's logistics, and I don't keep its text"). A new one-plan consent for a light guest's private answers on the plan page (diet, faith, allergies), since C-SEN is for account profiles (WG3). C-WAG-T's scope line: the test now runs on the March beta weekends (`plan/13`), not stage A. The signed link note. A permission line for third-party AI in the app if the model host is a third party (Apple 5.1.2(i)). The light guest's notice on the plan page ("Plansy isn't in your group chat") | D-4, D-5, D-9 |
 | `docs/legal` advocate questions | Is forwarding a friend's group message to Tilly lawful processing on the organiser's word? Is a WhatsApp-proven number enough to sign someone into a plan? | D-4, D-5 |
 | Prototype (`design/prototype-v2`) | Add: the cards and Send to crew (decided screen, reminder, split); the friend's one-tap page with the "isn't in your group" line; a WhatsApp chat mock of 4.1 | D-1 |
 | `services/whatsapp/GO-LIVE.md` | Templates to add: forwardable reminder and "It's on" texts for the organiser, in English and Swahili | D-3 |
@@ -426,6 +428,7 @@ These are estimates. No new workstream.
 | **D-8** | WhatsApp Flows (in-chat forms) | (a) **V1 polish**: the organiser's set-up form and a friend's private note, 1:1 only, after verification. (b) In the beta | **(a).** Buttons and lists cover the beta; Flows need verification and add build time |
 | **D-9** | App store rules for Tilly in the app | (a) **Add a "Report this answer" control** (Google Play requires it; Apple 1.2 and 4.7 expect it), and **ask permission before Tilly's first answer** if the model host is a third party (Apple 5.1.2(i)); a new consent row in `docs/legal/07`. (b) Self-host the model so (a)'s permission is not needed | **(a)**, whatever the host. The cost is small, and it keeps both stores happy. Pairs with decision 33 |
 | **D-10** | The March Plan group test (WG-T) | (a) **Keep the two arms as decided, and compare against crews on the default path the same weekends.** Add one pass mark: Plan-group crews book at least as often as default crews and no more than 1 in 10 mute or leave. (b) Keep WG-T as written | **(a).** Otherwise a pass would not show that the group beats the cheaper default |
+| **D-11** | Swahili cards in the beta, and crew rotation ("Brian, your turn?") | (a) **Swahili cards and templates in the beta** (short texts, about 0.5 days; consent texts stay English until V1); rotation later. (b) English only until the Swahili screens in phase 3 | **(a).** The card is what the crew reads; Swahili there costs little and helps reach. Rotation waits for pilot data |
 
 **Already decided and unchanged:**
 

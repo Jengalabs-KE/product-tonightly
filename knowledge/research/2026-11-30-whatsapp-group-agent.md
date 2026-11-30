@@ -52,7 +52,7 @@ Written 30 Nov 2026 for Nilay. **Research, not a build request.** The group loop
 | Polls | **No poll message type** in the Cloud API. Polls are a feature people use in their own chats. "Poll APIs" sold online run on WhatsApp Web automation: **do not use** | [M] (absence); B48 source 7 |
 | Forwarded messages | When a person forwards a message to a business, the Cloud API marks it as forwarded (`context.forwarded`) but **does not say who wrote the original**. So Plansy cannot tell whose words a forward holds without asking | [M] [Webhooks: messages](https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks/components) [bg on the exact field; check] |
 | 24-hour window | A person who writes to us opens a 24-hour window for free-form replies. Outside it, only approved templates. From 1 Oct 2026, replies in the window are free only up to 1,000 a month per number; utility templates in the window are charged | [M] [Pricing, effective 1 Oct 2026](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing) |
-| Kenya rates | Kenya has **its own entry** on Meta's rate card (not "Rest of Africa"), but the page shows no amounts. Press reports about KES 0.52 for utility and replies, about KES 3.2–3.3 for marketing. **Unconfirmed**: read Meta's rate card before budgeting | [M] pricing page; [P] [Tech-ish, 1 Oct 2026](https://tech-ish.com/2026/10/01/whatsapp-business-platform-charges-start-today-but-the-first-1000-replies-are-free/); [P] [Kenyans.co.ke](https://kenyans.co.ke/news/127393-how-much-kenyan-businesses-will-pay-send-whatsapp-messages-october-1) |
+| Kenya rates | Meta's pricing page lists **Kenya under "Rest of Africa"** (40 markets); only Morocco moved out of that region on 1 Oct 2026. The page shows no amounts; they are in Meta's rate card file. Press reports about KES 0.52 for utility and replies and about KES 3.2–3.3 for marketing. **Unconfirmed**: check against the Rest of Africa rate before budgeting | [M] [Pricing, effective 1 Oct 2026](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing); [P] [Tech-ish, 1 Oct 2026](https://tech-ish.com/2026/10/01/whatsapp-business-platform-charges-start-today-but-the-first-1000-replies-are-free/); [P] [Kenyans.co.ke](https://kenyans.co.ke/news/127393-how-much-kenyan-businesses-will-pay-send-whatsapp-messages-october-1) |
 | Starting limits | New portfolios: 2 numbers, 250 people a day outside the window; verification raises this | `integration-workarounds.md` row "WhatsApp live numbers" [M] |
 
 ### 2.3 Flows, the in-app browser, mini-apps
@@ -247,7 +247,7 @@ From B48 5.1 (Kenya rates reported, not confirmed; KES 129 = $1):
 | --- | --- | --- |
 | App and web link only | About **KES 0.1** | Model calls only (open-weight models, decision 33) |
 | + Organiser on WhatsApp 1:1 | About **KES 8** | About 15 messages to the organiser, after the 1,000 free a month |
-| + every friend on WhatsApp 1:1 | About **KES 25** | 4 messages a friend plus reminder templates |
+| + every friend on WhatsApp 1:1 | About **KES 25** (B48 costed 4 messages a friend; with the `plan/12` 1.7 set of 2–3 it is nearer KES 20) | Messages to friends plus reminder templates |
 | Plan group (later) | About **KES 40** | Every post charged per member |
 
 **WhatsApp fees, not the AI, are the cost.** Every friend we move from WhatsApp to the link saves money, and every organiser we keep on WhatsApp buys the habit.

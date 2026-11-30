@@ -72,6 +72,11 @@ create table if not exists discovery_takedowns (
   completed_at text not null, items_hidden integer not null default 0,
   sources_hidden integer not null default 0
 );
+create table if not exists discovery_page_state (
+  url_hash text primary key, url text not null, source_id text not null, etag text, last_modified text,
+  sitemap_lastmod text, content_hash text, items text not null default '[]', checked_at text not null,
+  changed_at text not null, created_at text not null, updated_at text not null
+);
 create table if not exists discovery_rechecks (
   id integer primary key autoincrement, item_id text not null, checked_at text not null,
   url text, http_status integer, detected_status text, changed integer not null default 0
@@ -596,6 +601,8 @@ class Store:
             self.update_item(rebuilt, now, title=rebuilt.display_name)
             self.history(iid, now, "purged", {"source": source_id, "reason": reason, "item_hidden": False})
         self.db.execute("update discovery_sources set opted_out=true, updated_at=? where id=?", (_iso(now), source_id))
+        if not self.db.is_pg:  # Postgres does this in a trigger (b26_01)
+            self.db.execute("delete from discovery_page_state where source_id=?", (source_id,))
         self.db.execute(
             """insert into discovery_takedowns (target_kind, target, reason, requested_by, requested_at, completed_at,
                  items_hidden, sources_hidden) values ('source', ?, ?, 'ops', ?, ?, ?, ?)""",

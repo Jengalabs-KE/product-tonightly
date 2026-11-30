@@ -5,7 +5,11 @@ description = "Tonightly discovery pipeline: finds places and events, cleans, de
 readme = "README.md"
 requires-python = ">=3.12"
 # Runtime: the standard library, tzdata (time zones on any OS) and psycopg (the Postgres writer).
-dependencies = ["tzdata>=2024.1", "psycopg[binary]==3.3.9"]
+dependencies = [
+    "tzdata>=2024.1",
+    "psycopg[binary]==3.3.9",
+    "trafilatura==2.4.0",
+]
 
 [project.scripts]
 discovery = "discovery.cli:main"

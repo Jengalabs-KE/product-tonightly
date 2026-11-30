@@ -13,7 +13,9 @@ CLI run the same rules against saved fixtures.
 
 from __future__ import annotations
 
+import ipaddress
 import json
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -25,8 +27,8 @@ from urllib.robotparser import RobotFileParser
 
 from .optout import OptOutList, host_of
 
-USER_AGENT = "TonightlyDiscoveryBot/0.1 (public pages only; honours robots.txt and opt-outs)"
-ROBOTS_AGENT = "TonightlyDiscoveryBot"
+USER_AGENT = "PlansyDiscoveryBot/0.2 (public pages only; honours robots.txt and opt-outs)"
+ROBOTS_AGENT = "PlansyDiscoveryBot"
 
 CAPTCHA_MARKERS = (
     "captcha",
@@ -60,6 +62,11 @@ class Response:
     content_type: str = ""
     final_url: str = ""
     location: str = ""  # redirect target for 3xx answers
+    headers: dict[str, str] = field(default_factory=dict)  # etag and last-modified, lower-case keys
+
+    @property
+    def not_modified(self) -> bool:
+        return self.status == 304
 
 
 Transport = Callable[[str, dict[str, str], float], Response]
@@ -89,10 +96,39 @@ def _http_only_opener() -> urllib.request.OpenerDirector:
 _OPENER = _http_only_opener()
 
 
+KEEP_HEADERS = ("etag", "last-modified")
+
+
+def _kept(h) -> dict[str, str]:
+    return {k: h.get(k) for k in KEEP_HEADERS if h is not None and h.get(k)}
+
+
+def is_private_host(host: str) -> bool:
+    """Loopback, private, link-local or reserved addresses and local names are never fetched."""
+    h = (host or "").strip("[]").lower()
+    if not h or h == "localhost" or h.endswith((".localhost", ".local", ".internal")):
+        return True
+    try:
+        ip = ipaddress.ip_address(h)
+    except ValueError:
+        return False
+    return ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified
+
+
+def _resolves_private(host: str) -> bool:
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return False  # the request itself will fail
+    return any(is_private_host(i[4][0]) for i in infos)
+
+
 def urllib_transport(url: str, headers: dict[str, str], timeout: float) -> Response:
     """Plain urllib GET, no redirects followed. No cookie jar, so nothing logged-in is ever sent."""
     if urlsplit(url).scheme not in ("http", "https"):
         raise Blocked(f"{url}: only http and https are fetched")
+    if _resolves_private(urlsplit(url).hostname or ""):
+        raise Blocked(f"{url}: points at a private address; never fetched")
     req = urllib.request.Request(url, headers=headers, method="GET")
     try:
         with _OPENER.open(req, timeout=timeout) as resp:  # noqa: S310 (http/https only, checked)
@@ -104,11 +140,12 @@ def urllib_transport(url: str, headers: dict[str, str], timeout: float) -> Respo
                 text=body.decode(charset, errors="replace"),
                 content_type=resp.headers.get("Content-Type", ""),
                 final_url=resp.geturl(),
+                headers=_kept(resp.headers),
             )
     except urllib.error.HTTPError as e:
         body = e.read(200_000).decode("utf-8", errors="replace") if e.fp else ""
         location = e.headers.get("Location", "") if e.headers else ""
-        return Response(url=url, status=e.code, text=body, final_url=url, location=location)
+        return Response(url=url, status=e.code, text=body, final_url=url, location=location, headers=_kept(e.headers))
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise FetchError(f"{url}: {e}") from e
 
@@ -136,12 +173,16 @@ class PoliteFetcher:
 
     max_redirects: int = 5
 
-    def get(self, url: str) -> Response:
+    def get(self, url: str, headers: dict[str, str] | None = None) -> Response:
+        """GET with every rule applied. `headers` may carry If-None-Match / If-Modified-Since; a 304
+        answer to those comes back as a Response whose `not_modified` is true."""
         start = url
         if self.cache and url in self._pages:
             return self._pages[url]
         for _ in range(self.max_redirects + 1):
-            resp = self._get_one(url)
+            resp = self._get_one(url, headers)
+            if resp.status == 304 and headers:
+                return resp
             if resp.status in (301, 302, 303, 307, 308) and resp.location:
                 url = urljoin(url, resp.location)  # the next hop gets every check again
                 continue
@@ -155,10 +196,12 @@ class PoliteFetcher:
             return resp
         raise FetchError(f"{start}: more than {self.max_redirects} redirects")
 
-    def _get_one(self, url: str) -> Response:
+    def _get_one(self, url: str, extra: dict[str, str] | None = None) -> Response:
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https"):
             raise Blocked(f"{url}: only http and https are fetched")
+        if is_private_host(parts.hostname or ""):
+            raise Blocked(f"{url}: points at a private address; never fetched")
         if self.optout.url_blocked(url):
             raise Blocked(f"{url}: opted out")
         host = host_of(url)
@@ -167,11 +210,11 @@ class PoliteFetcher:
         robots = self._robots_for(parts.scheme, parts.netloc)
         if robots is not None and not robots.can_fetch(ROBOTS_AGENT, url):
             raise Blocked(f"{url}: disallowed by robots.txt")
-        resp = self._timed(parts.netloc, robots, url)
+        resp = self._timed(parts.netloc, robots, url, extra)
         self._check_pushback(host, resp)
         return resp
 
-    def _timed(self, netloc: str, robots: RobotFileParser | None, url: str) -> Response:
+    def _timed(self, netloc: str, robots: RobotFileParser | None, url: str, extra: dict[str, str] | None = None) -> Response:
         interval = self.min_interval
         if robots is not None:
             delay = robots.crawl_delay(ROBOTS_AGENT)
@@ -182,7 +225,7 @@ class PoliteFetcher:
             wait = interval - (self.clock() - last)
             if wait > 0:
                 self.sleep(wait)
-        headers = {"User-Agent": self.user_agent, "Accept": "*/*"}
+        headers = {"User-Agent": self.user_agent, "Accept": "*/*", **(extra or {})}
         try:
             resp = self.transport(url, headers, self.timeout)
         finally:

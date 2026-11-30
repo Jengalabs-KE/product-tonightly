@@ -243,7 +243,7 @@ def hard_rejects(item: Item, ctx: ScoringContext) -> list[str]:
             if ends < ctx.now:
                 out.append("already over")
         if item.online:
-            out.append("online only (Tonightly lists places to go)")
+            out.append("online only (Plansy lists places to go)")
         if item.status == EventStatus.CANCELLED:
             out.append("already cancelled at the source")
     return out

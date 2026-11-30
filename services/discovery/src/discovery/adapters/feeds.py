@@ -266,18 +266,19 @@ class FeedAdapter(BaseAdapter):
         items: list[RawItem] = []
         for url in self.feed_urls():
             try:
-                resp = self.ctx.fetcher.get(url)
+                items.extend(self.read(url, lambda resp, url=url: self.parse_feed(url, resp.text)))
             except Exception as e:  # noqa: BLE001 (one bad feed must not stop the others)
                 self.errors.append(f"{self.source.id}: {e}")
-                continue
-            body = resp.text.lstrip("﻿ \r\n\t")
-            if body.startswith("BEGIN:VCALENDAR"):
-                items.extend(self.from_ics(url, body))
-            elif body.startswith("<") and re.search(r"<(rss|feed|rdf:RDF)\b", body[:2000]):
-                items.extend(self.from_rss(url, body))
-            else:
-                self.errors.append(f"{self.source.id}: {url} is neither iCal nor RSS/Atom")
         return items
+
+    def parse_feed(self, url: str, text: str) -> list[RawItem]:
+        body = text.lstrip("﻿ \r\n\t")
+        if body.startswith("BEGIN:VCALENDAR"):
+            return self.from_ics(url, body)
+        if body.startswith("<") and re.search(r"<(rss|feed|rdf:RDF)\b", body[:2000]):
+            return self.from_rss(url, body)
+        self.errors.append(f"{self.source.id}: {url} is neither iCal nor RSS/Atom")
+        return []
 
     # -- iCal
     def from_ics(self, url: str, text: str) -> list[RawItem]:

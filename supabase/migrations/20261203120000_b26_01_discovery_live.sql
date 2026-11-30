@@ -106,6 +106,42 @@ begin
   end loop;
 end $$;
 
+-- 5b. Change detection (plan/10 section 3, step 2) ---------------------------------------------------
+-- What each page looked like last time and what was read from it, so an unchanged page costs one
+-- conditional request (or none, when its sitemap date has not moved) and never reaches a model.
+-- Facts only, like discovery_item_sources. page_cache (B08) is swept after 24 hours for Tilly's page
+-- reads; weekly and monthly sources need longer, so this is its own table.
+create table public.discovery_page_state (
+  url_hash         text primary key,              -- sha256 of the normalised URL
+  url              text not null,
+  source_id        text not null references public.discovery_sources (id) on delete cascade,
+  etag             text,
+  last_modified    text,
+  sitemap_lastmod  text,
+  content_hash     text,                          -- main text plus schema.org blocks
+  items            jsonb not null default '[]'::jsonb,
+  checked_at       timestamptz not null,
+  changed_at       timestamptz not null,
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now()
+);
+create index discovery_page_state_source_idx on public.discovery_page_state (source_id);
+alter table public.discovery_page_state enable row level security;
+create policy discovery_page_state_staff_read on public.discovery_page_state for select to authenticated
+  using (private.is_staff(array['curator', 'ops', 'founder']));
+grant select on public.discovery_page_state to authenticated;
+-- A source that is purged or opted out forgets its pages at once.
+create or replace function private.discovery_forget_pages() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.opted_out and not old.opted_out then
+    delete from public.discovery_page_state where source_id = new.id;
+  end if;
+  return null;
+end $$;
+create trigger discovery_sources_forget_pages after update of opted_out on public.discovery_sources
+  for each row execute function private.discovery_forget_pages();
+
 -- 6. Opt-outs by social handle ---------------------------------------------------------------------
 alter table public.discovery_optouts drop constraint if exists discovery_optouts_kind_check;
 alter table public.discovery_optouts add constraint discovery_optouts_kind_check
@@ -131,7 +167,7 @@ grant usage on schema public, private, extensions to tonightly_discovery;
 -- The discovery store: everything except changing append-only proof.
 grant select, insert, update, delete on public.discovery_sources, public.discovery_items, public.discovery_item_sources,
   public.discovery_merges, public.discovery_merge_rules, public.discovery_queue, public.discovery_optouts,
-  public.discovery_alerts, public.discovery_nights to tonightly_discovery;
+  public.discovery_alerts, public.discovery_nights, public.discovery_page_state to tonightly_discovery;
 grant select, insert on public.discovery_history, public.discovery_takedowns, public.discovery_rechecks to tonightly_discovery;
 -- Reference data and switches it reads.
 grant select on public.cities, public.areas, public.categories, public.app_config, public.source_optouts,
@@ -176,7 +212,7 @@ begin
   foreach t in array array['discovery_sources', 'discovery_items', 'discovery_item_sources', 'discovery_merges',
                            'discovery_merge_rules', 'discovery_queue', 'discovery_history', 'discovery_optouts',
                            'discovery_takedowns', 'discovery_rechecks', 'discovery_alerts', 'discovery_nights',
-                           'sources', 'places', 'events', 'event_sources', 'place_field_values', 'place_external_ids',
+                           'discovery_page_state', 'sources', 'places', 'events', 'event_sources', 'place_field_values', 'place_external_ids',
                            'venue_changes', 'candidates', 'verification_queue', 'discovery_runs', 'budget_days',
                            'spot_checks', 'event_submissions', 'worker_heartbeats'] loop
     execute format('create policy %I on public.%I for all to tonightly_discovery using (true) with check (true)',

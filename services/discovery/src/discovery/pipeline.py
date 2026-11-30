@@ -142,6 +142,7 @@ def run(
     only: set[str] | None = None,
     fetcher_for: Callable[[SourceConfig], Fetcher] | None = None,
     before_source: Callable[[SourceConfig], bool] | None = None,
+    extractor: Any = None,
 ) -> RunReport:
     """One run. `stopped`: sources staff paused or opted out (never read). `human_only`: sources the
     source breaker sent to people (plan/03 10.2): everything they find is queued."""
@@ -159,7 +160,11 @@ def run(
     if not dry_run:
         store.ensure_sources(city, now)
     store.load_optouts_into(optout)
-    ctx = AdapterContext(city=city, fetcher=fetcher, optout=optout, now=now, data_dir=data_dir)
+    from .pages import PageStates
+
+    pages = None if dry_run else PageStates(store)
+    ctx = AdapterContext(city=city, fetcher=fetcher, optout=optout, now=now, data_dir=data_dir, pages=pages,
+                         extractor=extractor)
 
     # 1. Collect (each source with its own fetcher when the schedule gives it a budget)
     raws = []
@@ -174,7 +179,7 @@ def run(
         report.errors.extend(res.errors)
         report.dropped.extend(res.dropped)
         report.per_source[src.id] = {"found": len(res.items), "dropped": len(res.dropped), "errors": list(res.errors),
-                                     "skipped": False}
+                                     "skipped": False, "pages": (pages.counts.get(src.id) if pages else None) or {}}
     report.raw_count = len(raws)
 
     # 2. Normalise, skipping anything taken down before

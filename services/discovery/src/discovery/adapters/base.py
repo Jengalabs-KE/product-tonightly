@@ -11,10 +11,10 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from ..config import CityConfig, SourceConfig
-from ..fetch import Fetcher, FetchError
+from ..fetch import Fetcher, FetchError, Response
 from ..models import RawItem
 from ..optout import OptOutList
 
@@ -26,6 +26,8 @@ class AdapterContext:
     optout: OptOutList
     now: datetime
     data_dir: Path
+    pages: Any = None  # PageStates: change detection (None in dry runs: always read)
+    extractor: Any = None  # Extractor: model reading for what rules cannot read (extract/)
 
 
 @dataclass
@@ -70,6 +72,12 @@ class BaseAdapter(ABC):
                 continue
             result.items.append(raw)
         return result
+
+    def read(self, url: str, parse: Callable[[Response], list[RawItem]], lastmod: str | None = None) -> list[RawItem]:
+        """Fetch and parse a page, unless it has not changed since last time (pages.py)."""
+        if self.ctx.pages is None:
+            return parse(self.ctx.fetcher.get(url))
+        return self.ctx.pages.read(self.ctx.fetcher, self.source.id, url, parse, self.ctx.now, lastmod=lastmod)
 
     def path(self, value: str) -> Path:
         p = Path(value)

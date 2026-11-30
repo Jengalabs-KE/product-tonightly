@@ -78,9 +78,11 @@ One run per source at a time (a database lock); a run that stops or fails is log
 
 | Switch | Where | Effect |
 | --- | --- | --- |
-| Vendor data on or off | Global `app_config vendor_sources` (also the admin console's switch) | Off pauses every vendor source: their values stop being served, places only a vendor knew are hidden, new rows are refused (55000). On brings back what the switch paused and hid (not a purged source, not a listing a takedown holds). `source on` needs the founder's decision in words. A new vendor key starts paused. City or country switches only turn vendor data off there |
+| Vendor data on or off | Global `app_config vendor_sources` (also the admin console's switch) | Off pauses every vendor source: their values stop being served, new rows are refused (55000), and every place no running source names is hidden. On brings back what the switch paused (not a purged source) and shows again every place the rule now allows (not one a takedown holds or staff merged away). `source on` needs the founder's decision in words. A new vendor key starts paused |
+| Vendor data off in one city or country | `vendor_sources` with scope `city:…` or `country:…` (the console) | Hides there the places no allowed source names, and hides vendor ratings and excerpts there from readers and the API; the importer adds nothing there. A city row wins over its country's. Vendor values that only fill gaps on shared places (a phone, hours) still show there: request to B08 in STATUS.md |
+| The one rule | `private.b27_needs_hiding` | A place may be live only if a running source allowed in its market names it. Checked on every switch, by a guard on any change to live, and at commit for new places, so no door (a rejected takedown, the listing switch, a merge undo, a publish) shows a vendor place while vendor data is off |
 | Never with a Google key | Start-up check in every command that brings vendor data in | Refuses while `GOOGLE_PLACES_API_KEY` (or `GOOGLE_MAPS_API_KEY`) is set in the shell or the repo's `.env` and vendor data is on. `private.vendor_source_on()` lets other services check too |
-| Review text per market | `app_config vendor_review_text`, scope `country:KE` | Off hides excerpts at once (read time), then deletes them and proves none is readable. DECISIONS 25 dates in `vendor_review_text.plan`: on 1 Mar 2027 (closed beta), off 2 Apr 2027 (public launch). The API's read treats a due "off" step as off even before any job runs (Nairobi dates); `--apply-plan` (daily) applies each step once, deletes the excerpts, and respects later manual changes |
+| Review text per market | `app_config vendor_review_text`, scope `country:KE` | Off hides excerpts at once (read time), then deletes them and proves none is readable. DECISIONS 25 dates in `vendor_review_text.plan`: on 1 Mar 2027 (closed beta), off 2 Apr 2027 (public launch). B08's `review_text_on` (row policy, importer, nightly deletion, the API's read) treats a due "off" step as off even before any job runs (Nairobi dates; a manual country "on" after that date is respected, a city one is not); `--apply-plan` (daily) applies each step once, deletes the excerpts, and respects later manual changes |
 | Jump thresholds | `app_config vendor.refresh_jump` | Rating moves 0.5 stars or more (20+ reviews), count up by half and 50+, count down by a tenth and 10+ |
 
 ## Purge and proof
@@ -92,8 +94,10 @@ One run per source at a time (a database lock); a run that stops or fails is log
 * no place, outside ID or old version still names the source;
 * places another source knows keep their listing and their name, category and location;
 * places only the vendor knew are hidden, not deleted, and their row keeps none of the vendor's
-  content (name "Listing removed", details cleared, location moved to the city centre, old
-  versions deleted), so links and Plans that point at them still work;
+  content: a name or location the vendor gave that no running source gives becomes "Listing
+  removed" or the city centre, details are cleared, old versions deleted, and such a row never
+  comes back unnamed; listings B21 removed that are still linked to the vendor are emptied too.
+  Links and Plans that point at them still work;
 * signed-out visitors read no vendor rating or excerpt; the map still loads; the API serves nothing;
 * the source refuses new rows.
 
@@ -105,6 +109,14 @@ any purge, from wherever it is started.
 455 places with a Google tile, 1,426 excerpts served → 0 straight after the switch → all deleted;
 purge 6 s; 176 shared places kept; 279 vendor-only places hidden; nothing left; new rows refused.
 Screens before and after: `screens/README.md`.
+
+## Speed
+
+Import of the 500-venue file: about 6 s. Purge: about 7 s for 455 places. Switching vendor data
+off or on runs B08's recompute for every vendor place (about 5 ms each, so minutes for a whole
+city) inside one transaction; the importer refreshes table statistics after each import so the
+per-place checks plan well. For a city-scale switch, run it from the command line rather than
+the console (request to B21 in STATUS.md).
 
 ## Add a vendor
 

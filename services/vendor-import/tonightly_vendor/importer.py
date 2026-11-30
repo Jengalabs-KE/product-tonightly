@@ -649,6 +649,10 @@ def run(
             log.finish("failed", dict(rep.counts), rep.errors + [rep.message])
             raise
         log.finish(rep.state, dict(rep.counts), rep.errors + ([rep.message] if rep.state == "stopped" else []))
+        if rep.state == "done" and not dry_run:
+            # Fresh statistics after a bulk load: the switches' per-place checks plan badly without them.
+            for tbl in ("places", "place_field_values", "place_external_ids"):
+                conn.execute(f"analyze public.{tbl}")
     return rep
 
 

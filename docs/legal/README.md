@@ -1,6 +1,6 @@
 # Plansy legal and privacy pack (B37 drafts)
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 30 Nov 2026 (review pass; first draft 29 Nov 2026).
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.3, 30 Nov 2026 (WG3 drafts for decision 36 added; review pass and first draft 29–30 Nov 2026).
 
 This folder holds the drafts the advocate and the Office of the Data Protection Commissioner (ODPC) need. The aim: send it to a Kenyan advocate by **18 Jan 2027**, get one fixed-fee review (decision 19), and register with the ODPC before public launch (file by 15 Mar 2027, decision 20).
 
@@ -17,9 +17,9 @@ Kenya's Data Protection Act 2019 comes first. A short note covers the EU and UK 
 | `04-community-rules.md` | What you can and cannot post | Users |
 | `05-takedown-policy.md` | How anyone asks us to remove or correct content, with the 24-hour promise | Venues, promoters, rights holders, platforms |
 | `06-cookie-note.md` | Cookies and similar tech on the web app and site | Web users |
-| `07-consent-wording.md` | The exact words for every consent, with IDs and versions the app must match | Build team, ODPC |
+| `07-consent-wording.md` | The exact words for every consent, with IDs and versions the app must match (C-WAC, C-WAG, C-WAG-T are DRAFT for the advocate, decision 36) | Build team, ODPC |
 | `08-record-of-processing.md` | Record of processing: what data, why, legal basis, who, where, how long | ODPC, DPO |
-| `dpia/` | Six data protection impact assessments (numbers 09–14 are left free; the DPIAs sit in their own folder): location, contacts, discovery and vendor data, live search, voice notes, payments | ODPC, advocate |
+| `dpia/` | Seven data protection impact assessments (numbers 09–14 are left free; the DPIAs sit in their own folder): location, contacts, discovery and vendor data, live search, voice notes, payments, and WhatsApp chats and Plan groups (DPIA 7, DRAFT for the advocate) | ODPC, advocate |
 | `15-breach-plan.md` | What we do in the first 72 hours of a breach | Founder, DPO, on-call |
 | `16-risk-acceptance-template.md` | Template for the founder's signed, dated acceptance of the place and review data risk | Founder (kept in company files, not in git) |
 | `17-odpc-registration-checklist.md` | Step-by-step ODPC registration checklist | Founder |
@@ -107,7 +107,7 @@ Most important first.
 
 1. **Registration:** are we in a listed sector (hospitality, transport) that removes the small-business exemption, and which fee tier applies? Do we also register as a processor (`17`)?
 2. **Vendor and discovery data:** what is our exposure under Google's terms, copyright in review excerpts during the beta, and s.14 of the Computer Misuse and Cybercrimes Act for logged-out reading? Is "keep no personal data of third parties" enough to meet the indirect-collection notice rule (`00` K7, `dpia/03`, `16`)?
-3. **DPIAs:** which of our six fall under reg. 49's list? Must any be filed or go to prior consultation (reg. 51), and when (`dpia/`)?
+3. **DPIAs:** which of our seven fall under reg. 49's list? Must any be filed or go to prior consultation (reg. 51), and when (`dpia/`)?
 4. **Cross-border transfers:** which safeguard for each provider, and must we notify the ODPC under the Sep 2026 guidance (`00` T2, `08` s.3)?
 5. **Deletion in 14 days (reg. 12):** is it enough to delete live data in 14 days while backups age out in [35] days? Which kept records (bookings, payments, consents, abuse reports) are lawful exceptions, and for how long (`01` s.8)?
 6. **Payments:** confirm that the MVP calculator and V1 deposits to the venue's own till, or through a licensed partner, need no CBK licence, now and under the draft National Payment System Bill 2026 (`dpia/06`).
@@ -118,3 +118,18 @@ Most important first.
 11. **User content:** defamation and intermediary liability for reviews; do we need a formal copyright counter-notice step; whom do we report child sexual abuse material to, and how fast (`04`, `05`)?
 12. **Cybercrime amendments:** which 2025 provisions now bind platforms like us after the 2 Jul 2026 ruling, and was it appealed (`00` O1)?
 13. **Other:** call recording and automated calls (V1 voice agent); alcohol promotions and county rules; legitimate interest as the basis for security logs and discovery (`08` P21, P22, P28).
+
+### WhatsApp planning chats and Plansy Plan groups (added 30 Nov 2026, decision 36)
+
+> **DRAFT for the advocate.** From the audit `docs/product/audits/2026-11-30-group-flow-and-whatsapp-group-mode.md` section 4.3 (questions 14 to 21) and the WG3 drafting (22 and 23). The drafts are C-WAC, C-WAG and C-WAG-T in `07`, section 2a of `01`, rows P31 and P32 in `08`, and `dpia/07`. In short: free mode runs a plan in 1:1 WhatsApp chats with Tilly; paid mode (V1) runs it in a WhatsApp group that Plansy creates for one plan, which each member joins by their own link after saying yes; Tilly reads only messages addressed to it and drops the rest unstored; the group is deleted 48 hours after the night.
+
+14. **Consent to join:** is a tick on our page, or a YES in the person's own 1:1 chat, plus joining the group by their own link, a valid consent under s.32 for processing their group messages (C-WAG)?
+15. **Dropped messages:** Meta sends us every group message; we drop the ones not addressed to us without storing them. Is that "processing" that needs consent in itself, and is our notice enough (`01` s.2a)?
+16. **Phone numbers shown to the group:** members see each other's numbers (a WhatsApp feature we cannot turn off). Does Plansy, as the group's creator, become responsible for that disclosure?
+17. **People who are named but not in the chat:** is a member's mention of a non-user ("Brian is in") a lawful-basis issue, if we keep it only as a head count?
+18. **Controller scope:** does running the group make Plansy a controller for the whole group conversation, or only for the messages it acts on?
+19. **Meta's role and transfers:** Meta processes the messages as part of WhatsApp. What must the privacy notice and the record of processing say about Meta's role (our processor, its own controller, or both) and the transfer outside Kenya (`08` P16, P31, P32, s.2)?
+20. **Retention:** is 30 days for kept message bodies, 12 months for the plan record, and 48 hours for the group itself proportionate?
+21. **Deleting the group:** any rule on deleting a group that members may want to keep? Plansy cannot leave a group without deleting it.
+22. **People with no account (C-WAC):** many friends plan with Tilly in a 1:1 chat without ever accepting our terms. Is the short notice in C-WAC, with a link to the full notice, enough? Is consent the right basis, or contract (steps at the person's request)? If someone tells Tilly "no pork" or "I'm fasting" for one plan, is that sensitive data needing explicit consent (s.44–46), or is using it only for that plan and deleting it after 30 days enough?
+23. **Hand-run test (C-WAG-T):** in pilot stage A a person on our desk runs Plan groups for 6 to 10 crews from a WhatsApp Business app number, sometimes inside the crew's own group, and sees every message. Is each member's written YES first, plus deletion 48 hours after the night, enough to run it before your full review?

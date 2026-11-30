@@ -184,7 +184,7 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
   > - You can say no and still come. You can ask me to leave at any time.
   > Is it OK for me to be in the group? Reply YES or NO.
 - **If No:** the crew plans in 1:1 chats or by link; the person is never added to anything.
-- **Note:** a hand-run test with written notice may not need the advocate first (audit WG-T), but ask (advocate question 21). The desk phone is a company phone with a screen lock; the desk person signs a short confidentiality note before the test. Record each YES or NO in the test sheet with the time.
+- **Note:** a hand-run test with written notice may not need the advocate first (audit WG-T), but ask (advocate question 23 in `README.md`). The desk phone is a company phone with a screen lock; the desk person signs a short confidentiality note before the test. Record each YES or NO in the test sheet with the time.
 
 ## C-POS v1: poster reuse (submissions)
 

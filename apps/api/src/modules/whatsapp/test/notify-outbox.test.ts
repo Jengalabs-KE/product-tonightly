@@ -79,8 +79,7 @@ describe("services/notify on WhatsApp", () => {
     await e.drain();
     expect(itsOnTo(amani)).toHaveLength(0);
     let r = await row();
-    expect(r.state).toBe("queued");
-    expect(r.lastError).toBe("WhatsApp: error (api_error)");
+    expect({ state: r.state, lastError: r.lastError }).toEqual({ state: "queued", lastError: "WhatsApp: error (api_error)" });
 
     // --- Later B24 tries again. Meanwhile the trigger repeats: the same job twice, and the
     //     Plan-wide "It's on" for the same Plan. The WhatsApp worker restarts before it runs. -----
@@ -97,7 +96,7 @@ describe("services/notify on WhatsApp", () => {
     expect(itsOnTo(amani)).toHaveLength(1);
     expect(itsOnTo(brian)).toHaveLength(1);
     r = await row();
-    expect(r.state).toBe("sent");
+    expect({ state: r.state, lastError: r.lastError }).toEqual({ state: "sent", lastError: null });
     expect(r.channel).toBe("whatsapp");
     expect(r.deliveries.filter((d) => d.channel === "whatsapp")).toHaveLength(1);
     expect(r.deliveries.find((d) => d.channel === "whatsapp")?.message_id).toBe(itsOnTo(amani)[0]!.messageId);

@@ -276,11 +276,17 @@ async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand)
           recordWhatsAppOutcome(tx, cmd.notificationId, { ok: false, reason: "error", retryable: false }, { maxAttempts, detail: notice.refused }));
         return { refused: notice.refused, outcome };
       }
+      // A web guest who joined on WhatsApp is known to the gateway by their number ("wa:<hash>"),
+      // an app member by the account they linked; services/notify only knows the account.
+      const hashes = await db.service(null, (tx) => tx<{ phoneHash: string }[]>`
+        select phone_hash from public.whatsapp_contacts where user_id = ${n.userId}
+         order by last_inbound_at desc nulls last limit 1`);
       let outcome = "skipped";
       let at = new Date();
       const r = await rt.run(
         async (gw) => {
-          const res = await gw.notifyMember(n.userId, notice);
+          const ref = !gw.ctx.contacts.resolve(n.userId) && hashes[0] ? `wa:${hashes[0].phoneHash}` : n.userId;
+          const res = await gw.notifyMember(ref, notice);
           at = gw.ctx.clock.now(); // the gateway's clock, as services/notify uses its own
           return res;
         },

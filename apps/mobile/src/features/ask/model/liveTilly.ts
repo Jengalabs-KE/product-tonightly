@@ -126,6 +126,7 @@ export function liveTilly(d: LiveDeps): TillyPort {
       // Stopping the turn stops the download too, so the server can stop working on it.
       const stop = () => void reader.cancel?.().catch(() => undefined);
       signal?.addEventListener("abort", stop, { once: true });
+      if (signal?.aborted) stop();
       try {
         for (;;) {
           const { done, value } = await reader.read();

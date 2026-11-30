@@ -97,12 +97,11 @@ export function OptionRow({ o, now, h, compact }: { o: AskOption; now: number; h
           </View>
         </Pressable>
       </View>
-      {compact ? null : (
-        <View style={{ paddingHorizontal: 12, paddingBottom: 12, marginTop: -4, gap: 4 }}>
-          <CautionLines o={o} />
-          <Proof o={o} now={now} />
-        </View>
-      )}
+      {/* Warnings always show, chat or not (plan/03 G4: unknown allergens read "not confirmed"). */}
+      <View style={{ paddingHorizontal: compact ? 10 : 12, paddingBottom: compact ? 10 : 12, marginTop: -4, gap: 4 }}>
+        <CautionLines o={o} />
+        {!compact || o.origin === "live" ? <Proof o={o} now={now} /> : null}
+      </View>
     </Card>
   );
 }

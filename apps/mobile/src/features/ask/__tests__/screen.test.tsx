@@ -283,3 +283,16 @@ describe("posters", () => {
     expect(await screen.findByText("Thanks! A person on our team checks it, and we'll tell you when it's live.")).toBeTruthy();
   });
 });
+
+describe("warnings in chat (plan/03 G4)", () => {
+  it("a chat answer still says when allergy info is not confirmed", async () => {
+    params.chat = "1";
+    const { wrap } = await setup();
+    render(wrap(<AskScreen />));
+    await screen.findByTestId("ask-empty");
+    fireEvent.change(screen.getByTestId("ask-input"), { target: { value: "Something fun on Saturday with my sister. She's vegan, nothing too loud, Kilimani-ish" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask Tilly" }));
+    await screen.findByTestId("turn-done");
+    expect(screen.getAllByText("Allergy info not confirmed by the venue").length).toBeGreaterThan(0);
+  });
+});

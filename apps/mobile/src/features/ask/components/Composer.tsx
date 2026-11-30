@@ -41,7 +41,12 @@ export const Composer = forwardRef<ComposerHandle, {
     <View style={{ gap: 10 }}>
       {chips.length ? (
         <ChipRow scroll label="Follow-ups">
-          {chips.map((c) => <Chip key={c} size="sm" onPress={busy ? undefined : () => onChip(c)}>{c}</Chip>)}
+          {chips.map((c) => <Chip key={c} size="sm" onPress={busy ? undefined : () => {
+            // A chip is a follow-up: an unsent edit of the question is dropped.
+            setFresh(false);
+            setText("");
+            onChip(c);
+          }}>{c}</Chip>)}
         </ChipRow>
       ) : null}
       <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>

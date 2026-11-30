@@ -159,6 +159,8 @@ function VoiceBody({ onClose, recorder, consent, onConsent, onNote }: Props) {
       setBusy(false);
     }
     if (!yes) return onClose();
+    // Closed while the answer was being saved: no pop-up over a screen with no sheet.
+    if (closed.current) return;
     setStep("asking-phone");
     const ok = await recorder.requestPermission();
     if (closed.current) return void recorder.cancel();

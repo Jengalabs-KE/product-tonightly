@@ -12,7 +12,7 @@ import type { Recorder } from "./recorder.types";
 declare const require: (id: string) => unknown;
 interface ExpoAudio {
   useAudioRecorder(options: unknown): { prepareToRecordAsync(): Promise<void>; record(): void; stop(): Promise<void>; uri: string | null };
-  RecordingPresets: { HIGH_QUALITY: unknown };
+  RecordingPresets: { LOW_QUALITY: unknown };
   AudioModule: { requestRecordingPermissionsAsync(): Promise<{ granted: boolean }> };
   setAudioModeAsync(mode: { allowsRecording: boolean; playsInSilentMode: boolean }): Promise<void>;
 }
@@ -74,7 +74,8 @@ function expoRecorder(a: ExpoAudio, rec: ExpoRec): Recorder {
 
 function useExpoAudioRecorder(): Recorder {
   const a = audio!;
-  const rec = a.useAudioRecorder(a.RecordingPresets.HIGH_QUALITY);
+  // Speech, not music: the small preset keeps a 60-second note quick to send on a slow connection.
+  const rec = a.useAudioRecorder(a.RecordingPresets.LOW_QUALITY);
   return useMemo(() => expoRecorder(a, rec), [a, rec]);
 }
 

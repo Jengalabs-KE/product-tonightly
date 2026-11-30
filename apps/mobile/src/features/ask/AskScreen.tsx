@@ -176,7 +176,16 @@ export function AskScreen() {
     },
     onFeedback: (t: Turn) => setFeedbackFor(t),
     // A voice note that failed before it was heard is gone from the phone: record it again.
-    onRetry: (t: Turn) => (t.mode === "voice" && !t.text ? setVoiceOpen(true) : void ask({ text: t.text }, { followUp: thread.turns.length > 1 })),
+    onRetry: (t: Turn) => {
+      if (t.mode === "voice" && !t.text) return setVoiceOpen(true);
+      // The only Ask failed: start the results page again rather than turn it into a chat.
+      if (thread.turns.length === 1) {
+        conversationId.current = uuid();
+        dispatch({ type: "reset" });
+        return void ask({ text: t.text });
+      }
+      void ask({ text: t.text }, { followUp: true });
+    },
     onNav: (href: string) => router.push(href),
   };
 

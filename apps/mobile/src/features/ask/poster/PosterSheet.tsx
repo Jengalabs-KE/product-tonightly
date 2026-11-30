@@ -73,7 +73,7 @@ function PosterBody({ onClose, port, signedIn, onSignIn }: Props) {
   }
 
   async function choose() {
-    const r = await pickPoster();
+    const r = await pickPoster().catch(() => ({ kind: "unavailable" as const }));
     if (r.kind === "picked") return run(() => port.readPoster(r.image));
     if (r.kind === "wrong_type") setError("We can't read that kind of photo yet. Choose a JPEG or PNG, or take a screenshot of the poster.");
     else if (r.kind === "too_big") setError("That photo is over 5 MB. Choose a smaller one.");

@@ -163,7 +163,7 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
         if url is None:
             results.append(RecheckResult(item.id, item.display_name, None, None, before, before, "skipped"))
             if not dry_run:
-                store.update_item(item, now, next_check_at=next_check_at(item, now), stale=int(is_stale(item, now)))
+                store.update_item(item, now, next_check_at=next_check_at(item, now), stale=bool(is_stale(item, now)))
             continue
         if optout.url_blocked(url):
             results.append(RecheckResult(item.id, item.display_name, url, None, before, before, "skipped"))
@@ -208,11 +208,11 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
         results.append(RecheckResult(item.id, item.display_name, url, status_code, before, after, action))
         if dry_run:
             continue
-        cols.update(next_check_at=next_check_at(item, now), stale=0)
+        cols.update(next_check_at=next_check_at(item, now), stale=False)
         if isinstance(item, Event) and str(item.status) != before:
             cols.update(checked_status=str(item.status), checked_at=now)
         if action == "queued":
-            cols.update(visibility="pending", decision="queue", human_resolved=0)
+            cols.update(visibility="pending", decision="queue", human_resolved=False)
         store.update_item(item, now, **cols)
         store.record_recheck(item.id, now, url, status_code, after, action not in ("unchanged",))
         store.history(item.id, now, "recheck", {"url": url, "http_status": status_code, "before": before, "after": after, "action": action})
@@ -223,6 +223,6 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
         store.sweep(now)
         # Stale stamps for everything live, re-checked or not.
         for it in store.items(["live"]):
-            store.db.execute("update discovery_items set stale=? where id=?", (int(is_stale(it, now)), it.id))
+            store.db.execute("update discovery_items set stale=? where id=?", (bool(is_stale(it, now)), it.id))
         store.db.commit()
     return results

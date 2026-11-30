@@ -21,8 +21,8 @@ def _row(report, title, kind=None):
     return [r for r in report.rows if r.title == title and (kind is None or r.kind == kind)][0]
 
 
-def test_purged_source_does_not_come_back_on_the_next_run(now):
-    store = Store()
+def test_purged_source_does_not_come_back_on_the_next_run(make_store, now):
+    store = make_store()
     first = full_run(now, store)
     jiko = _row(first, "Jiko Collective Kitchen", "place")
     store.purge_source("vendor:apify", now, "switch off")
@@ -55,8 +55,8 @@ def _recheck(store, now, page_text):
     return run_rechecks(store, PoliteFetcher(transport=t, min_interval=0, sleep=lambda s: None), OptOutList(), now)
 
 
-def test_recheck_cancellation_survives_the_next_run(now):
-    store = Store()
+def test_recheck_cancellation_survives_the_next_run(make_store, now):
+    store = make_store()
     first = full_run(now, store)
     party = _row(first, "Amapiano Rooftop Party")
     res = _recheck(store, now, "<p>This event has been cancelled.</p>")
@@ -69,8 +69,8 @@ def test_recheck_cancellation_survives_the_next_run(now):
     assert store.get(party.id)["visibility"] == "off"
 
 
-def test_recheck_moved_stays_with_a_person_after_the_next_run(now):
-    store = Store()
+def test_recheck_moved_stays_with_a_person_after_the_next_run(make_store, now):
+    store = make_store()
     first = full_run(now, store)
     party = _row(first, "Amapiano Rooftop Party")
     _recheck(store, now, "<p>Moved to a new venue</p>")
@@ -80,8 +80,8 @@ def test_recheck_moved_stays_with_a_person_after_the_next_run(now):
     assert store.has_open_queue(party.id)
 
 
-def test_undo_merge_splits_and_stays_split(now):
-    store = Store()
+def test_undo_merge_splits_and_stays_split(make_store, now):
+    store = make_store()
     first = full_run(now, store)
     party = _row(first, "Amapiano Rooftop Party")
     ids = store.undo_merge(party.id, now, "ops-1")
@@ -91,8 +91,8 @@ def test_undo_merge_splits_and_stays_split(now):
     assert len([r for r in again.rows if "Amapiano" in r.title]) == 3
 
 
-def test_resolution_merged_joins_two_records(now):
-    store = Store()
+def test_resolution_merged_joins_two_records(make_store, now):
+    store = make_store()
     first = full_run(now, store)
     a, b = [r for r in first.rows if r.title.startswith("Mtaa Social") and r.kind == "place"]
     store.resolve(a.id, "merged", "ops-1", now, same_as=b.id)
@@ -148,7 +148,7 @@ def test_robots_429_and_redirect_to_nowhere_mean_fetch_nothing():
         f.get("https://q.test/page")
 
 
-def test_vendor_closure_on_a_merged_place_goes_to_a_person(now, tmp_path):
+def test_vendor_closure_on_a_merged_place_goes_to_a_person(make_store, now, tmp_path):
     import shutil
     root = tmp_path / "fx"
     shutil.copytree(FIXTURES, root)
@@ -160,7 +160,7 @@ def test_vendor_closure_on_a_merged_place_goes_to_a_person(now, tmp_path):
     from discovery.pipeline import load_state, run
     c = fixture_ctx(now)
     venues, checks = load_state(FIXTURES / "state.json")
-    store = Store()
+    store = make_store()
     store.seed_source_checks(checks, now)
     report = run(c.city, "all", store=store, fetcher=c.fetcher, optout=c.optout, now=now, data_dir=root, dry_run=True, known_venues=venues)
     jiko = _row(report, "Jiko Collective Kitchen", "place")
@@ -191,8 +191,8 @@ def test_review_excerpts_are_scrubbed(now):
 # ---- review round 2
 
 
-def test_reinstated_event_clears_cancelled_state(now):
-    store = Store()
+def test_reinstated_event_clears_cancelled_state(make_store, now):
+    store = make_store()
     first = full_run(now, store)
     party = _row(first, "Amapiano Rooftop Party")
     _recheck(store, now, "<p>This event has been cancelled.</p>")
@@ -208,9 +208,9 @@ def test_reinstated_event_clears_cancelled_state(now):
     assert store.get(party.id)["visibility"] == "live"
 
 
-def test_resolution_merged_keeps_one_item_and_no_shared_members(now):
+def test_resolution_merged_keeps_one_item_and_no_shared_members(make_store, now):
     for order in (0, 1):
-        store = Store()
+        store = make_store()
         first = full_run(now, store)
         a, b = sorted([r for r in first.rows if r.title.startswith("Mtaa Social") and r.kind == "place"], key=lambda r: r.id)
         dup, real = (a, b) if order == 0 else (b, a)
@@ -218,7 +218,7 @@ def test_resolution_merged_keeps_one_item_and_no_shared_members(now):
         assert store.get(dup.id) is None and len(store.member_records(real.id)) == 2
         full_run(now + timedelta(hours=1), store)
         shared = store.db.execute(
-            "select member_id, count(distinct item_id) c from discovery_item_sources group by member_id having c > 1").fetchall()
+            "select member_id, count(distinct item_id) c from discovery_item_sources group by member_id having count(distinct item_id) > 1").fetchall()
         assert shared == []
         assert store.get(real.id) is not None and store.get(dup.id) is None
 
@@ -263,8 +263,8 @@ def test_robots_redirect_to_file_or_optout_is_not_followed():
     assert not any(type(h).__name__ in ("FileHandler", "FTPHandler", "DataHandler") for h in _OPENER.handlers)
 
 
-def test_hold_timer_does_not_restart_and_dropped_stays_dropped(now):
-    store = Store()
+def test_hold_timer_does_not_restart_and_dropped_stays_dropped(make_store, now):
+    store = make_store()
     first = full_run(now, store)
     held = [r for r in first.rows if r.decision == "reject" and "held" in " ".join(r.reasons)][0]
     h1 = store.get(held.id)["hold_until"]
@@ -279,8 +279,8 @@ def test_hold_timer_does_not_restart_and_dropped_stays_dropped(now):
 # ---- review round 3 (minor)
 
 
-def test_cannot_merge_into_itself_and_off_items_leave_the_queue(now):
-    store = Store()
+def test_cannot_merge_into_itself_and_off_items_leave_the_queue(make_store, now):
+    store = make_store()
     first = full_run(now, store)
     q = store.queue()[0]["item_id"]
     with pytest.raises(ValueError):

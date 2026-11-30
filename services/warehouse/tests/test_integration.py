@@ -55,7 +55,8 @@ def test_nightly_from_zero_on_fixture_data(cfg, lake, names):
     assert r["privacy"] == []
     assert r["export"]["total"] > 10_000
     assert r["build"]["model_rows"]["fact_interaction"] > 3000
-    assert r["build"]["model_rows"]["fact_plan"] == 12
+    # 12 fixture plans, one of them a party; B31 keeps party plans out of the warehouse
+    assert r["build"]["model_rows"]["fact_plan"] == 11
     # The marts are back in Postgres for the admin console.
     with owner(cfg.database_url) as c:
         for m, n in r["publish"]["marts"].items():

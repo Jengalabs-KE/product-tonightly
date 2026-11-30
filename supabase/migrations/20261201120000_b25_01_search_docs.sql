@@ -540,9 +540,10 @@ begin
              || setweight(to_tsvector('ranking.en', coalesce(e.category_label, '') || ' '
                                                     || array_to_string(e.subcategories, ' ') || ' '
                                                     || array_to_string(e.performers, ' ')), 'B')
-             || setweight(to_tsvector('ranking.simple', coalesce(e.place_name, '') || ' ' || coalesce(e.venue_text, '')
-                                                        || ' ' || coalesce(e.area_name, '') || ' '
-                                                        || coalesce(e.organiser_name, '')), 'C')
+             || setweight(to_tsvector('ranking.simple', coalesce(e.area_name, '') || ' ' || coalesce(e.organiser_name, '')), 'C')
+             -- The venue's name only weighs like the description: "comedy" should find comedy nights,
+             -- not every event held at a place called "Comedy Cellar".
+             || setweight(to_tsvector('ranking.simple', coalesce(e.place_name, '') || ' ' || coalesce(e.venue_text, '')), 'D')
              || setweight(to_tsvector('ranking.en', left(coalesce(e.description, ''), 2000)), 'D') as doc,
            array(select distinct f from unnest(array['cat:' || e.category]
                    || array(select 't:' || ranking.norm(s) from unnest(e.subcategories) s)) f order by 1) as features,

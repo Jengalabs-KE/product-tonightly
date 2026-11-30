@@ -58,6 +58,13 @@ const CATEGORY_WORDS: Record<string, string> = {
   staycations: "hospitality",
 };
 
+/** Words that lean to a category without naming it. */
+const LEAN_WORDS: Record<string, string> = {
+  dinner: "food", lunch: "food", breakfast: "food", eat: "food", eats: "food", meal: "food", meals: "food",
+  hungry: "food", munchies: "food", drink: "drinks", sundowner: "drinks", sundowners: "drinks",
+  clubbing: "nightlife", dancing: "nightlife",
+};
+
 const EVENT_WORDS = new Set(["event", "events", "concert", "concerts", "gig", "gigs", "show", "shows", "festival", "party", "parties", "quiz", "comedy", "match"]);
 
 /** Filler that only adds noise to text search. Removed after tags are matched. */
@@ -151,7 +158,7 @@ function wordsMatch(have: string[], want: string[], fuzzy: boolean): boolean {
 }
 
 export function parseQuery(input: string, vocab: Vocabulary): ParsedQuery {
-  const out: ParsedQuery = { text: "", areaIds: [], areas: [], categories: [], subcategories: [], tags: [], diets: [], corrections: [] };
+  const out: ParsedQuery = { text: "", areaIds: [], areas: [], categories: [], boostCategories: [], subcategories: [], tags: [], diets: [], corrections: [] };
   let raw = input.slice(0, 200);
   const price = parsePrice(raw);
   if (price) {
@@ -167,6 +174,10 @@ export function parseQuery(input: string, vocab: Vocabulary): ParsedQuery {
     .split(" ")
     .filter(Boolean);
   if (words.some((w) => EVENT_WORDS.has(w))) out.kinds = ["event", "place"];
+  for (const w of words) {
+    const lean = LEAN_WORDS[w];
+    if (lean && !out.boostCategories.includes(lean)) out.boostCategories.push(lean);
+  }
 
   const phrases = buildPhrases(vocab);
   const subNorm = [...new Set(vocab.subcategories.map((s) => norm(s)))].filter(Boolean);

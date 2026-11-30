@@ -356,6 +356,7 @@ $$;
 --   filters {categories, subcategories, tags_all, tags_any, area_ids, radius_km, max_travel_min,
 --            open_now, open_at, open_for_min, min_rating, max_price_minor, max_price_band,
 --            diets, allergen_free, bookable, from, to},
+--   boost {subcategories, categories}  (what the parser read from the words: lifts, never filters),
 --   limit (max 50), offset }
 -- Filters narrow what the person asked for; limits are hard. Explicit diet and allergen filters (a
 -- "Vegetarian" chip) need a confirmed yes; profile limits only need "not a known no".
@@ -385,6 +386,8 @@ declare
   subs text[] := array(select ranking.norm(x) from unnest(ranking.json_words(f -> 'subcategories')) x);
   tags_all text[] := ranking.json_words(f -> 'tags_all');
   tags_any text[] := ranking.json_words(f -> 'tags_any');
+  boost_subs text[] := array(select ranking.norm(x) from unnest(ranking.json_words(req -> 'boost' -> 'subcategories')) x);
+  boost_cats text[] := ranking.json_words(req -> 'boost' -> 'categories');
   want_diets text[] := array(select ranking.diet_key(x) from unnest(ranking.json_words(f -> 'diets')) x);
   want_free text[] := array(select ranking.allergen_key(x) from unnest(ranking.json_words(f -> 'allergen_free')) x);
   area_ids uuid[];
@@ -402,7 +405,8 @@ declare
   w_q real := coalesce((w ->> 'quality')::real, 0.15);
   w_t real := coalesce((w ->> 'taste')::real, 0.15);
   w_d real := coalesce((w ->> 'distance')::real, 0.15);
-  w_tag real := coalesce((w ->> 'tag_boost')::real, 0.10);
+  w_tag real := coalesce((w ->> 'tag_boost')::real, 0.25);
+  w_sub real := coalesce((w ->> 'type_boost')::real, 0.25);
   pen real := coalesce((w ->> 'unconfirmed_penalty')::real, 0.10);
   browse boolean;
 begin
@@ -414,8 +418,11 @@ begin
   words := array(select x from unnest(string_to_array(qn, ' ')) x where length(x) >= 2 limit 12);
   browse := cardinality(words) = 0 and qv is null;
   if not browse and cardinality(words) > 0 then
+    -- Every word, stemmed or whole; the last word also as a prefix while it is being typed.
     q_or := to_tsquery('ranking.en', array_to_string(words, ' | '))
-         || to_tsquery('ranking.simple', array_to_string(array(select case when length(x) >= 3 then x || ':*' else x end from unnest(words) x), ' | '));
+         || to_tsquery('ranking.simple', array_to_string(words[1:cardinality(words) - 1]
+              || case when length(words[cardinality(words)]) >= 4 then words[cardinality(words)] || ':*'
+                      else words[cardinality(words)] end, ' | '));
     q_and := to_tsquery('ranking.en', array_to_string(words, ' & '));
   end if;
 
@@ -439,6 +446,10 @@ begin
       select d.place_id from ranking.place_docs d
        where d.city_id = c.city_id and cardinality(tags_any) > 0
          and d.tag_slugs && tags_any
+      union
+      select d.place_id from ranking.place_docs d
+       where d.city_id = c.city_id and cardinality(boost_subs) > 0
+         and d.features && array(select 't:' || s from unnest(boost_subs) s)
     ),
     rows as (
       select d, p,
@@ -450,8 +461,15 @@ begin
                 + 0.35 * case when length(qn) < 2 then 0
                               when d.name_norm = qn then 1
                               else extensions.word_similarity(qn, d.name_norm) end
+                -- A close name match is what the person meant ("cinamon cafe").
+                + case when length(qn) >= 4 and extensions.word_similarity(qn, d.name_norm) >= 0.7 then 0.2 else 0 end
                 + 0.20 * case when qv is null or d.embedding is null then 0
-                              else greatest(0, 1 - (d.embedding operator(extensions.<=>) qv)) end)::real
+                              else greatest(0, 1 - (d.embedding operator(extensions.<=>) qv)) end
+                -- A type the words name lifts in proportion to how much of the query it explains.
+                + case when cardinality(boost_subs) > 0 and ranking.norm(d.subcategory) = any (boost_subs)
+                       then w_sub * least(1, cardinality(string_to_array(ranking.norm(d.subcategory), ' '))::real / greatest(cardinality(words), 1))
+                       else 0 end
+                + case when cardinality(boost_cats) > 0 and d.category = any (boost_cats) then 0.10 else 0 end)::real
              end as rel,
              ranking.taste_of(d.features, d.embedding, c) as taste
       from cand join ranking.place_docs d on d.place_id = cand.place_id
@@ -489,7 +507,9 @@ begin
               end
               + w_tag * s.tagm
               - case when s.unconf then pen else 0 end
-              - case when (s.p).status = 'closed_temporarily' then 0.3 else 0 end)::real as total
+              -- Closed for now goes down, unless the person typed its name (they want its page).
+              - case when (s.p).status = 'closed_temporarily'
+                          and (length(qn) < 2 or extensions.word_similarity(qn, (s.d).name_norm) < 0.7) then 0.3 else 0 end)::real as total
       from scored s
       where browse or s.rel >= 0.05
     )
@@ -533,8 +553,14 @@ begin
                                  + case when q_and is not null and d.doc operator(pg_catalog.@@) q_and then 0.25 else 0 end end
                 + 0.35 * case when length(qn) < 2 then 0 when d.name_norm = qn then 1
                               else extensions.word_similarity(qn, d.name_norm) end
+                + case when length(qn) >= 4 and extensions.word_similarity(qn, d.name_norm) >= 0.7 then 0.2 else 0 end
                 + 0.20 * case when qv is null or d.embedding is null then 0
-                              else greatest(0, 1 - (d.embedding operator(extensions.<=>) qv)) end)::real
+                              else greatest(0, 1 - (d.embedding operator(extensions.<=>) qv)) end
+                + case when cardinality(boost_subs) > 0 and d.features && array(select 't:' || s from unnest(boost_subs) s)
+                       then w_sub * least(1, (select max(cardinality(string_to_array(s, ' '))) from unnest(boost_subs) s
+                                              where ('t:' || s) = any (d.features))::real / greatest(cardinality(words), 1))
+                       else 0 end
+                + case when cardinality(boost_cats) > 0 and d.category = any (boost_cats) then 0.10 else 0 end)::real
              end as rel,
              ranking.taste_of(d.features, d.embedding, c) as taste
       from cand join ranking.event_docs d on d.event_id = cand.event_id

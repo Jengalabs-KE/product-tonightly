@@ -155,7 +155,7 @@ $$;
 -- Weights and settings ---------------------------------------------------------------------------------
 
 insert into public.app_config (scope, key, value, is_public, note) values
-  ('global', 'search.weights', '{"relevance":0.55,"quality":0.15,"taste":0.15,"distance":0.15,"tag_boost":0.10,"unconfirmed_penalty":0.10}', false, 'B25. Search order.'),
+  ('global', 'search.weights', '{"relevance":0.55,"quality":0.15,"taste":0.15,"distance":0.15,"tag_boost":0.25,"type_boost":0.25,"unconfirmed_penalty":0.10}', false, 'B25. Search order.'),
   ('global', 'ranking.weights.friends', '{"social":0.40,"freshness":0.20,"taste":0.15,"quality":0.15,"engagement":0.10}', false, 'docs/product/05 Friends feed.'),
   ('global', 'ranking.weights.for_you', '{"taste":0.30,"bubble":0.20,"context":0.15,"quality":0.15,"novelty":0.10,"momentum":0.10}', false, 'docs/product/05 For You.'),
   ('global', 'ranking.weights.for_you_cold', '{"taste":0.10,"bubble":0.10,"context":0.15,"quality":0.40,"novelty":0.05,"momentum":0.20,"curated_boost":0.15}', false,

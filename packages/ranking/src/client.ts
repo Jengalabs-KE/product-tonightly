@@ -123,7 +123,7 @@ export function createRanking(opts: RankingOptions) {
     const started = Date.now();
     const clock = now();
     const f = req.filters ?? {};
-    let understood: ParsedQuery = { text: req.q ?? "", areaIds: [], areas: [], categories: [], subcategories: [], tags: [], diets: [], corrections: [] };
+    let understood: ParsedQuery = { text: req.q ?? "", areaIds: [], areas: [], categories: [], boostCategories: [], subcategories: [], tags: [], diets: [], corrections: [] };
     if (req.q && req.parse !== false) understood = parseQuery(req.q, await vocabulary(req.city));
     const at = req.at ? new Date(iso(req.at)!) : clock;
     const kinds = req.kinds ?? understood.kinds ?? ["place", "event"];
@@ -150,11 +150,13 @@ export function createRanking(opts: RankingOptions) {
       to: iso(f.to) ?? (understood.tonight ? tonightEnd(at).toISOString() : undefined),
     });
     const qEmbedding = await embedQuery(understood.text);
-    const run = async (flt: Record<string, unknown>) => {
+    const boost = strip({ subcategories: understood.subcategories, categories: understood.boostCategories });
+    const run = async (flt: Record<string, unknown>, text = understood.text) => {
       const body = strip({
         ...whereJson({ ...req, at }, clock),
-        q: understood.text,
-        q_embedding: qEmbedding,
+        q: text,
+        q_embedding: text ? qEmbedding : undefined,
+        boost: Object.keys(boost).length ? boost : undefined,
         kinds,
         filters: flt,
         limits: limitsJson(req.limits),
@@ -170,9 +172,16 @@ export function createRanking(opts: RankingOptions) {
     // An area the parser read from the words (not a chip the person picked) is relaxed when it
     // leaves almost nothing; the cards say they are outside it.
     if (rows.length < 3 && !f.areaIds && understood.areaIds.length > 0) {
-      const { area_ids: _drop, ...rest } = filters as Record<string, unknown>;
+      const rest: Record<string, unknown> = { ...filters };
+      delete rest.area_ids;
       const wider = (await run(rest)).filter((r) => !rows.some((x) => x.id === r.id));
       rows = [...rows, ...wider.map((r) => ({ ...r, flags: [...r.flags, "outside_area"] }))];
+    }
+    // Words that matched nothing, with filters that say enough ("dinner under 2k westlands"):
+    // show what fits the filters, and say the words were not matched.
+    const hasFilters = ["area_ids", "max_price_minor", "categories", "tags_all", "open_now", "diets", "allergen_free"].some((k) => k in filters);
+    if (rows.length === 0 && understood.text && hasFilters) {
+      rows = (await run(filters, "")).map((r) => ({ ...r, flags: [...r.flags, "words_not_matched"] }));
     }
     const merged = kinds.length > 1 ? rows.slice(offset, offset + limit) : rows.slice(0, limit);
     return { results: merged, understood, tookMs: Date.now() - started };

@@ -215,6 +215,8 @@ export interface ParsedQuery {
   areaIds: Uuid[];
   areas: string[];
   categories: string[];
+  /** Categories the words lean to ("dinner" → food). A lift, not a filter. */
+  boostCategories: string[];
   subcategories: string[];
   tags: string[];
   diets: string[];

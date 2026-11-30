@@ -625,7 +625,9 @@ declare
   p uuid[];
   e uuid[];
 begin
-  -- One queue drainer at a time (the worker, a purge or a source switch), so they never deadlock.
+  -- One queue drainer at a time (the worker, a purge or a source switch). A purge takes this lock
+  -- when it starts (b25_purge_started), before it refreshes anything, so it cannot deadlock with
+  -- the worker. The worker must commit straight after this call and should use a lock timeout.
   perform pg_advisory_xact_lock(hashtext('ranking.refresh'));
   select array_agg(id) into p from (select id from ranking.dirty where kind = 'place'
                                      order by queued_at limit greatest(max_rows, 1)
@@ -830,6 +832,17 @@ begin
 end $$;
 create trigger b25_purge_finished after update of finished_at on public.purge_runs
   for each row execute function ranking.on_purge_finished();
+
+-- A purge starts (B08 writes its purge_runs row before it deletes anything): take the refresh lock
+-- now, so the purge never holds document rows the worker waits for while it waits for the lock.
+create or replace function ranking.on_purge_started() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform pg_advisory_xact_lock(hashtext('ranking.refresh'));
+  return null;
+end $$;
+create trigger b25_purge_started after insert on public.purge_runs
+  for each row execute function ranking.on_purge_started();
 
 -- A source switched off (paused or opted out) changes what its ratings may do to quality.
 -- It fires after B08's sources_pause_changed (triggers run in name order), which puts the winning

@@ -287,6 +287,8 @@ describe("review round 2", () => {
 
   it("M5: a suspended staff token, or one without the second factor, reads no staff table at all", async () => {
     await db.queueItem({ kind: "event", fields: { title: "x", category: "nightlife", starts_at: new Date().toISOString(), venue_text: "y" } });
+    // Its own takedown row, so the test does not lean on rows already in a shared database (CI starts empty).
+    await takedown();
     for (const t of ["verification_queue", "candidates", "takedown_requests", "audit_log"]) {
       expect(await db.asUser("suspended", `select 1 from public.${t} limit 1`), t).toEqual([]);
     }

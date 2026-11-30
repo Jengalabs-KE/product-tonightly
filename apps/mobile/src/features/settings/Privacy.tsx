@@ -1,0 +1,335 @@
+/**
+ * Privacy (docs/product/11 screen 45; docs/product/12 L2 to L4; docs/legal/07 rule 7): who sees
+ * your visits, Takes and plans; every consent with one-tap withdrawal; allergies, diet and faith
+ * (edit or delete all at once); blocked people; signed-in phones.
+ */
+import { Button, Chip, Notice, Sheet, Text, Toggle } from "@tonightly/ui-native";
+import { useState } from "react";
+import { View } from "react-native";
+import { sayError as messageFor } from "@/src/features/me/data/say";
+import { PLATFORM } from "@/src/shell/config";
+import { answerConsent } from "@/src/shell/consent";
+import { C_SEN } from "@/src/shell/consents";
+import { Screen } from "@/src/shell/Screen";
+import { useAnalytics, useApi } from "@/src/shell/Shell";
+import { ALLERGENS, DIETS, sensitiveBody, toggle } from "../onboarding/model";
+import { AllergenTile, Checkbox } from "../onboarding/parts";
+import { isNotServed, useB17 } from "../me/data/client";
+import { useLoad } from "../me/data/load";
+import { useOnce } from "../me/data/once";
+import { ago, LoadError, Loading, nameOf, OpensSoon, PageHeader, Row, Section } from "../me/ui";
+import { ConsentAsk, recordAnswer } from "./ConsentAsk";
+import { ASKS, latestConsents, plansy, SETTINGS_LINES, type ConsentType } from "./consents";
+
+type Audience = "everyone" | "friends" | "only_me";
+const AUDIENCE: Array<{ value: Audience; label: string }> = [
+  { value: "everyone", label: "Everyone" },
+  { value: "friends", label: "Friends" },
+  { value: "only_me", label: "Only me" },
+];
+const FIELDS: Array<{ key: "visits" | "takes" | "plans"; label: string; detail: string }> = [
+  { key: "takes", label: "My Takes", detail: "Takes always count towards a place's rating." },
+  { key: "visits", label: "Places I've been", detail: "The \"went to\" cards in friends' Seen." },
+  { key: "plans", label: "My plans", detail: "Never the private answers: those stay yours." },
+];
+
+export function PrivacyPage() {
+  const api = useApi();
+  const profile = useLoad(() => api.call("getMyProfile"), "my-profile");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const p = profile.data?.privacy;
+
+  const set = async (patch: Partial<{ visits: Audience; takes: Audience; plans: Audience; hideFromSearch: boolean }>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const next = await api.call("updateMyProfile", { body: { privacy: patch } });
+      profile.setData(() => next);
+    } catch (e) {
+      setError(messageFor(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Screen testID="settings-privacy-page">
+      <PageHeader title="Who sees what" />
+      {profile.loading ? <Loading /> : profile.error || !p ? <LoadError message={profile.error ?? "We couldn't load your privacy settings."} onRetry={() => void profile.reload()} /> : (
+        <View>
+          <Text variant="body" color="text-2">"Friends" means people you follow who follow you back.</Text>
+          {FIELDS.map((f) => (
+            <Section key={f.key} title={f.label} footer={f.detail}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingVertical: 10 }} role="radiogroup" aria-label={f.label}>
+                {AUDIENCE.map((a) => (
+                  <Chip key={a.value} size="sm" selected={p[f.key] === a.value} onPress={busy ? undefined : () => void set({ [f.key]: a.value })}>{a.label}</Chip>
+                ))}
+              </View>
+            </Section>
+          ))}
+          <Section title="Finding me">
+            <View style={{ paddingVertical: 6 }}>
+              <Toggle checked={!p.hideFromSearch} disabled={busy} onChange={(v) => void set({ hideFromSearch: !v })}
+                label="Show me in search and friend suggestions" description={p.hideFromSearch ? "Hidden: people find you only by a plan link." : "People can find you by name."} />
+            </View>
+          </Section>
+          {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}
+        </View>
+      )}
+    </Screen>
+  );
+}
+
+export function PermissionsPage() {
+  const api = useApi();
+  const analytics = useAnalytics();
+  const consents = useLoad(() => api.call("listConsents"), "consents");
+  const [ask, setAsk] = useState<ConsentType | null>(null);
+  const once = useOnce();
+  const [askNote, setAskNote] = useState<{ tone: "plain" | "error"; text: string } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const latest = latestConsents(consents.data?.consents ?? []);
+
+  const turnOff = async (type: ConsentType) => {
+    const row = latest.get(type);
+    if (!row) return;
+    setBusy(type);
+    setError(null);
+    try {
+      // A withdrawal is its own row, against the words that were agreed to (rule 7).
+      await api.call("recordConsent", { body: { type, granted: false, wordingVersion: row.wordingVersion, surface: `${PLATFORM}.settings` } });
+      analytics.track("consent_declined", { type });
+      await consents.reload();
+    } catch (e) {
+      setError(messageFor(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const answer = (yes: boolean) => once(async () => {
+    const words = ask ? ASKS[ask] : undefined;
+    if (!words) return;
+    setBusy(words.type);
+    setAskNote(null);
+    try {
+      await recordAnswer({ api, analytics }, words, yes, "settings");
+      await consents.reload();
+      // After a No, say what still works (rule 4); after a Yes, close.
+      if (yes || !words.ifNo) setAsk(null);
+      else setAskNote({ tone: "plain", text: words.ifNo });
+    } catch (e) {
+      setAskNote({ tone: "error", text: messageFor(e) });
+    } finally {
+      setBusy(null);
+    }
+  });
+
+  return (
+    <Screen testID="settings-permissions-page">
+      <PageHeader title="Permissions" />
+      {consents.loading ? <Loading /> : consents.error ? <LoadError message={consents.error} onRetry={() => void consents.reload()} /> : (
+        <View>
+          <Text variant="body" color="text-2">Turn any of these off in one tap. It takes effect at once. Saying no never stops the rest of the app working.</Text>
+          <Section>
+            {SETTINGS_LINES.map((l, i) => {
+              const row = latest.get(l.type);
+              const on = row?.granted === true;
+              const canAsk = !!ASKS[l.type];
+              return (
+                <Row key={l.type} label={l.label} detail={on && l.offNote ? `${l.line} ${l.offNote}` : l.line} last={i === SETTINGS_LINES.length - 1} testID={`perm-${l.type}`}
+                  right={on ? (
+                    <Button size="xs" variant="secondary" loading={busy === l.type} label={`Turn off ${l.label}`} onPress={() => void turnOff(l.type)} testID={`perm-${l.type}-off`}>Turn off</Button>
+                  ) : canAsk ? (
+                    <Button size="xs" variant="secondary" label={`Turn on ${l.label}`} onPress={() => { setAskNote(null); setAsk(l.type); }} testID={`perm-${l.type}-on`}>Turn on</Button>
+                  ) : <Text variant="caption" color="muted">Off</Text>} />
+              );
+            })}
+          </Section>
+          <Text variant="caption" color="muted" style={{ marginTop: 10 }}>
+            Your phone has its own switches for location, contacts, microphone and notifications too. If you turn one on here, the phone asks once.
+          </Text>
+          {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}
+        </View>
+      )}
+      <Sheet open={!!ask} title="Turn on" onClose={() => setAsk(null)}>
+        {askNote ? <View style={{ marginBottom: 12 }}><Notice tone={askNote.tone}>{askNote.text}</Notice></View> : null}
+        {ask && ASKS[ask] && !(askNote && askNote.tone === "plain") ? <ConsentAsk words={ASKS[ask]!} icon={ask === "location" ? "navigation-arrow" : ask === "contacts" ? "users" : ask === "microphone" ? "microphone" : "sparkle"} busy={busy !== null} onAnswer={(y) => void answer(y)} /> : null}
+      </Sheet>
+    </Screen>
+  );
+}
+
+/** Allergies, diet and faith (C-SEN): edit with the separate tick, or delete everything at once. */
+export function FoodPage() {
+  const api = useApi();
+  const analytics = useAnalytics();
+  const sen = plansy(C_SEN);
+  const sensitive = useLoad(() => api.call("getMySensitive"), "sensitive");
+  const consents = useLoad(() => api.call("listConsents"), "consents");
+  const senRow = latestConsents(consents.data?.consents ?? []).get("sensitive_profile");
+  const agreed = senRow?.granted === true;
+  const [edit, setEdit] = useState<{ diet: string[]; allergies: string[] } | null>(null);
+  const [tick, setTick] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const once = useOnce();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ tone: "error" | "success"; text: string } | null>(null);
+  const s = sensitive.data?.sensitive ?? null;
+  const current = { diet: [...(s?.diet ?? []), ...(s?.faithRules ?? [])], allergies: s?.allergies ?? [] };
+  const label = (k: string) => DIETS.find((d) => d.key === k)?.label ?? ALLERGENS.find((a) => a.key === k)?.label ?? k.replace(/_/g, " ");
+
+  const save = () => once(async () => {
+    if (!edit) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      if (!agreed) await answerConsent({ api, analytics, surface: `${PLATFORM}.settings` }, C_SEN, true);
+      await api.call("putMySensitive", { body: sensitiveBody(edit) });
+      analytics.track("allergy_set", { has_any: edit.allergies.length > 0 });
+      setEdit(null);
+      setTick(false);
+      await Promise.all([sensitive.reload(), consents.reload()]);
+      setNote({ tone: "success", text: "Saved. We'll filter places with this." });
+    } catch (e) {
+      // The yes may be on record even if the save failed: reload, so a retry does not record it twice.
+      await consents.reload();
+      setNote({ tone: "error", text: messageFor(e) });
+    } finally {
+      setBusy(false);
+    }
+  });
+  const deleteAll = async () => {
+    setBusy(true);
+    try {
+      // Withdrawing C-SEN deletes the saved details at once (B09).
+      // The withdrawal is recorded against the words that were agreed to (rule 7).
+      await api.call("recordConsent", { body: { type: "sensitive_profile", granted: false, wordingVersion: senRow?.wordingVersion ?? C_SEN.version, surface: `${PLATFORM}.settings` } });
+      analytics.track("consent_declined", { type: "sensitive_profile" });
+      setConfirm(false);
+      await Promise.all([sensitive.reload(), consents.reload()]);
+      setNote({ tone: "success", text: "Deleted. Nothing about your food is kept." });
+    } catch (e) {
+      setNote({ tone: "error", text: messageFor(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loading = sensitive.loading || consents.loading;
+  return (
+    <Screen testID="settings-food-page" bottom={edit ? <Button full loading={busy} disabled={!agreed && !tick} onPress={() => void save()} testID="food-save">Save</Button> : undefined}>
+      <PageHeader title="Allergies, diet and faith" />
+      {loading ? <Loading /> : sensitive.error || consents.error ? <LoadError message={(sensitive.error ?? consents.error)!} onRetry={() => void Promise.all([sensitive.reload(), consents.reload()])} /> : edit ? (
+        <View style={{ gap: 14 }}>
+          <Text variant="body" color="text-2">{sen.body}</Text>
+          <Text variant="label">Diet and faith</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {DIETS.map((d) => <Chip key={d.key} selectedLook="soft" selected={edit.diet.includes(d.key)} onPress={() => setEdit({ ...edit, diet: toggle(edit.diet, d.key) })}>{d.label}</Chip>)}
+          </View>
+          <Text variant="label">Allergies</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {ALLERGENS.map((a) => <AllergenTile key={a.key} label={a.label} selected={edit.allergies.includes(a.key)} onPress={() => setEdit({ ...edit, allergies: toggle(edit.allergies, a.key) })} />)}
+          </View>
+          {!agreed ? <Checkbox checked={tick} onChange={setTick} label={sen.checkbox!} testID="food-consent" /> : null}
+          {/* docs/legal/07 C-SEN: [Save] [Skip], and the "if no" line after a Skip. */}
+          <Button variant="ghost" onPress={() => { setEdit(null); if (!agreed) setNote({ tone: "success", text: sen.ifNo }); }}>Skip</Button>
+        </View>
+      ) : (
+        <View>
+          <Section>
+            <Row label="Diet and faith" detail={current.diet.length ? current.diet.map(label).join(", ") : "None saved"} />
+            <Row label="Allergies" detail={current.allergies.length ? current.allergies.map(label).join(", ") : "None saved"} last />
+          </Section>
+          <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
+            <Button variant="secondary" size="sm" icon="pencil-simple-line" onPress={() => setEdit({ diet: current.diet, allergies: current.allergies })} testID="food-edit">Edit</Button>
+            {s ? <Button variant="ghost" size="sm" onPress={() => setConfirm(true)} testID="food-delete">Delete all</Button> : null}
+          </View>
+          <Text variant="caption" color="muted" style={{ marginTop: 12 }}>Never shown to friends or venues, and never used for ads. Always tell staff about allergies when you order.</Text>
+        </View>
+      )}
+      {note ? <View style={{ marginTop: 12 }}><Notice tone={note.tone}>{note.text}</Notice></View> : null}
+      <Sheet open={confirm} title="Delete all food details?" onClose={() => setConfirm(false)}>
+        <View style={{ gap: 12 }}>
+          <Text variant="body" color="text-2">Your allergies, diet and faith rules are deleted at once and we stop filtering places for them. You can add them again any time.</Text>
+          <Button variant="danger" full loading={busy} onPress={() => void deleteAll()} testID="food-delete-confirm">Delete all</Button>
+          <Button variant="ghost" full onPress={() => setConfirm(false)}>Keep them</Button>
+        </View>
+      </Sheet>
+    </Screen>
+  );
+}
+
+export function BlockedPage() {
+  const b17 = useB17();
+  const list = useLoad(() => b17.call("listBlocks"), "blocks");
+  const [error, setError] = useState<string | null>(null);
+  const [working, setWorking] = useState<string | null>(null);
+  const unblock = async (id: string) => {
+    if (working) return;
+    setWorking(id);
+    try {
+      await b17.call("unblockUser", { params: { userId: id } });
+      list.setData((d) => (d ? { blocked: d.blocked.filter((b) => b.id !== id) } : d));
+    } catch (e) {
+      setError(isNotServed(e) ? "Unblocking opens soon." : messageFor(e));
+    } finally {
+      setWorking(null);
+    }
+  };
+  const people = list.data?.blocked ?? [];
+  return (
+    <Screen testID="settings-blocked-page">
+      <PageHeader title="Blocked people" />
+      {list.loading ? <Loading /> : list.notServed ? <OpensSoon what="Blocking" still="You can report someone from their profile." /> : list.error ? <LoadError message={list.error} onRetry={() => void list.reload()} /> :
+        people.length === 0 ? <Text variant="body" color="text-2">You haven't blocked anyone.</Text> : (
+          <Section>
+            {people.map((p, i) => (
+              <Row key={p.id} label={nameOf(p)} detail={`Blocked ${ago(p.blockedAt)}`} last={i === people.length - 1}
+                right={<Button size="xs" variant="secondary" label={`Unblock ${nameOf(p)}`} disabled={working === p.id} onPress={() => void unblock(p.id)}>Unblock</Button>} />
+            ))}
+          </Section>
+        )}
+      {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}
+    </Screen>
+  );
+}
+
+const PLATFORM_NAME: Record<string, string> = { ios: "iPhone", android: "Android phone", web: "Web browser" };
+
+export function SessionsPage() {
+  const api = useApi();
+  const list = useLoad(() => api.call("listSessions"), "sessions");
+  const [error, setError] = useState<string | null>(null);
+  const [working, setWorking] = useState<string | null>(null);
+  const end = async (id: string) => {
+    if (working) return;
+    setWorking(id);
+    try {
+      await api.call("endSession", { params: { sessionId: id } });
+      list.setData((d) => (d ? { sessions: d.sessions.filter((s) => s.id !== id) } : d));
+    } catch (e) {
+      setError(messageFor(e));
+    } finally {
+      setWorking(null);
+    }
+  };
+  const sessions = list.data?.sessions ?? [];
+  return (
+    <Screen testID="settings-sessions-page">
+      <PageHeader title="Signed-in phones" />
+      {list.loading ? <Loading /> : list.error ? <LoadError message={list.error} onRetry={() => void list.reload()} /> : (
+        <Section footer="Don't recognise one? Sign it out, then check your phone number is still yours.">
+          {sessions.map((s, i) => (
+            <Row key={s.id} label={`${PLATFORM_NAME[s.platform ?? ""] ?? "A device"}${s.current ? " (this one)" : ""}`}
+              detail={`Signed in with ${s.method === "phone" ? "a phone code" : s.method === "google" ? "Google" : "Apple"} · used ${ago(s.lastUsedAt)}`}
+              last={i === sessions.length - 1}
+              right={s.current ? undefined : <Button size="xs" variant="secondary" label={`Sign out ${PLATFORM_NAME[s.platform ?? ""] ?? "this device"}`} disabled={working === s.id} onPress={() => void end(s.id)}>Sign out</Button>} />
+          ))}
+        </Section>
+      )}
+      {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}
+    </Screen>
+  );
+}

@@ -1,8 +1,43 @@
-// Stubs from B12 (plan/05: every flow has a stub from day one). B17 owns this folder and
-// replaces them with the real screens; the route files in app/ stay as they are.
-import { StubScreen } from "@/src/shell/StubScreen";
+/**
+ * B17 Settings and privacy. `/settings` is the list; `/settings?page=<page>` opens one page until
+ * B12 adds `/settings/<page>` (see ../me/nav.ts).
+ */
+import { useLocalSearchParams } from "expo-router";
+import { useSession } from "@/src/shell/Shell";
+import { param, type SettingsPage } from "../me/nav";
+import { AccountPage, InterestsPage, LanguagePage } from "./Account";
+import { DataPage, DeletePage } from "./Data";
+import { SettingsHome } from "./Home";
+import { NotificationsPage } from "./Notifications";
+import { BlockedPage, FoodPage, PermissionsPage, PrivacyPage, SessionsPage } from "./Privacy";
 
-export function SettingsScreen() {
-  return <StubScreen title="Settings" owner="B17" back />;
+export { useLowData, setLowData } from "./lowData";
+
+const PAGES: Record<SettingsPage, () => React.JSX.Element | null> = {
+  account: AccountPage,
+  interests: InterestsPage,
+  notifications: NotificationsPage,
+  language: LanguagePage,
+  privacy: PrivacyPage,
+  permissions: PermissionsPage,
+  food: FoodPage,
+  data: DataPage,
+  delete: DeletePage,
+  blocked: BlockedPage,
+  sessions: SessionsPage,
+};
+
+/** One settings page by name; an unknown name shows the list. */
+export function SettingsPageView({ page }: { page?: string }) {
+  // Signed out, only the list is shown (it offers Sign in); account pages need an account.
+  const session = useSession();
+  const signedIn = session.status === "signedIn";
+  // The delete page stays: right after a deletion the person is signed out and reads its last screen.
+  const Page = (signedIn || page === "delete") && page && Object.prototype.hasOwnProperty.call(PAGES, page) ? PAGES[page as SettingsPage] : SettingsHome;
+  return <Page />;
 }
 
+export function SettingsScreen() {
+  const params = useLocalSearchParams<{ page?: string | string[] }>();
+  return <SettingsPageView page={param(params.page)} />;
+}

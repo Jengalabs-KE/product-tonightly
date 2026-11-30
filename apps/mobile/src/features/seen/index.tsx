@@ -1,8 +1,33 @@
-// Stubs from B12 (plan/05: every flow has a stub from day one). B17 owns this folder and
-// replaces them with the real screens; the route files in app/ stay as they are.
-import { StubScreen } from "@/src/shell/StubScreen";
+/**
+ * B17 Seen, and the host for B17's other social pages until B12 adds their own routes
+ * (see ../me/nav.ts): `/seen?view=take|write|takes|user|crews|people`.
+ */
+import { useLocalSearchParams } from "expo-router";
+import { CrewsScreen, PeopleScreen, UserScreen } from "../me";
+import { param } from "../me/nav";
+import { NewTakeScreen, PlaceTakesScreen, TakeScreen } from "../takes";
+import { SeenFeedScreen } from "./Feed";
+
+export { SeenFeedScreen } from "./Feed";
+
+type P = Record<string, string | string[] | undefined>;
 
 export function SeenScreen() {
-  return <StubScreen title="Seen" owner="B17" back />;
+  const params = useLocalSearchParams<P>();
+  switch (param(params.view)) {
+    case "take":
+      return <TakeScreen params={params} />;
+    case "write":
+      return <NewTakeScreen params={params} />;
+    case "takes":
+      return <PlaceTakesScreen params={params} />;
+    case "user":
+      return <UserScreen params={params} />;
+    case "crews":
+      return <CrewsScreen />;
+    case "people":
+      return <PeopleScreen params={params} />;
+    default:
+      return <SeenFeedScreen />;
+  }
 }
-

@@ -1,0 +1,152 @@
+/**
+ * Name and profile (also "Correct my details", the Act's right to correction), Interests
+ * (persona, taste picks, start areas and budget from onboarding) and Language.
+ */
+import { ApiCallError } from "@tonightly/contracts";
+import { Button, Chip, Notice, Text, TextField } from "@tonightly/ui-native";
+import { useState } from "react";
+import { View } from "react-native";
+import { sayError as messageFor } from "@/src/features/me/data/say";
+import { accountKeys } from "@/src/shell/prefs";
+import { Screen } from "@/src/shell/Screen";
+import { useApi, useSession, useShell } from "@/src/shell/Shell";
+import { AREAS, BUDGET_BANDS, MAX_AREAS, PERSONAS, TASTES, toggle, type BudgetKey } from "../onboarding/model";
+import { readLocalAnswers, type LocalAnswers } from "../onboarding/save";
+import { useLoad } from "../me/data/load";
+import { LoadError, Loading, PageHeader, Row, Section } from "../me/ui";
+
+const HANDLE = /^[a-z0-9_.]{3,30}$/;
+
+export function AccountPage() {
+  const api = useApi();
+  const { session: store } = useShell();
+  const session = useSession();
+  const me = session.status === "signedIn" ? session.user : null;
+  const profile = useLoad(() => api.call("getMyProfile"), "my-profile");
+  const [form, setForm] = useState<{ firstName: string; handle: string; bio: string; food: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ tone: "error" | "success"; text: string } | null>(null);
+
+  if (!form && me && profile.data) {
+    setForm({ firstName: me.firstName ?? "", handle: me.handle ?? "", bio: profile.data.bio ?? "", food: profile.data.favouriteCuisine ?? "" });
+  }
+  if (!me) return null;
+  if (profile.loading || !form) return <Screen><PageHeader title="Name and profile" />{profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : <Loading />}</Screen>;
+
+  // A username can be changed but not removed (the API has no "none"); none yet is fine.
+  const handleOk = form.handle ? HANDLE.test(form.handle) : !me.handle;
+  // A name, once given, can be changed but not emptied (the API needs one); without one, the rest still saves.
+  const nameOk = !!form.firstName.trim() || !me.firstName;
+  const save = async () => {
+    if (!nameOk || !handleOk) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      const meBody: { firstName?: string; handle?: string } = {};
+      if (form.firstName.trim() && form.firstName.trim() !== (me.firstName ?? "")) meBody.firstName = form.firstName.trim();
+      if (form.handle && form.handle !== (me.handle ?? "")) meBody.handle = form.handle;
+      // The session keeps the name the app shows: give it the updated account.
+      if (Object.keys(meBody).length) await store.setUser(await api.call("updateMe", { body: meBody }));
+      const bio = form.bio.trim() || null;
+      const food = form.food.trim() || null;
+      if (bio !== profile.data?.bio || food !== profile.data?.favouriteCuisine) {
+        await api.call("updateMyProfile", { body: { bio, favouriteCuisine: food } });
+        await profile.reload();
+      }
+      setNote({ tone: "success", text: "Saved." });
+    } catch (e) {
+      setNote({ tone: "error", text: e instanceof ApiCallError && e.code === "conflict" ? "That username is taken. Try another." : messageFor(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Screen testID="settings-account-page" bottom={<Button full loading={busy} disabled={!nameOk || !handleOk} onPress={() => void save()} testID="account-save">Save</Button>}>
+      <PageHeader title="Name and profile" />
+      <View style={{ gap: 14 }}>
+        <TextField label="First name" value={form.firstName} onChangeText={(v) => setForm({ ...form, firstName: v })} maxLength={40} autoComplete="given-name" testID="first-name" />
+        <TextField label="Username" value={form.handle} onChangeText={(v) => setForm({ ...form, handle: v.toLowerCase() })} maxLength={30} autoCapitalize="none"
+          hint={me.handle ? "You can change your username, not remove it." : "Letters, numbers, dots and underscores."}
+          error={handleOk ? undefined : form.handle ? "3 to 30 letters, numbers, dots or underscores." : "You can change your username, not remove it."} testID="handle" />
+        <TextField label="About me" value={form.bio} onChangeText={(v) => setForm({ ...form, bio: v })} maxLength={300} multiline placeholder="Weekend brunch hunter, Westlands" testID="bio" />
+        <TextField label="Favourite food" value={form.food} onChangeText={(v) => setForm({ ...form, food: v })} maxLength={60} placeholder="Nyama choma" />
+        <Text variant="caption" color="muted">Your name, username, about and favourite food are on your profile. Your phone number never is.</Text>
+        {!nameOk ? <Notice tone="warning">Your first name can be changed, not removed: friends see it in plans.</Notice> : null}
+        {note ? <Notice tone={note.tone}>{note.text}</Notice> : null}
+      </View>
+    </Screen>
+  );
+}
+
+/**
+ * Persona on the profile (API); taste picks, start areas and budget stay on this phone under your
+ * account until the API has a place for them (B12's LocalAnswers, same storage).
+ */
+export function InterestsPage() {
+  const api = useApi();
+  const { kv } = useShell();
+  const session = useSession();
+  const userId = session.status === "signedIn" ? session.user.id : "";
+  const profile = useLoad(() => api.call("getMyProfile"), "my-profile");
+  const local = useLoad(async () => (await readLocalAnswers(kv, userId)) ?? { areas: [], tastes: [], budget: null }, `local:${userId}`, !!userId);
+  const [persona, setPersona] = useState<string | null | undefined>(undefined);
+  const [answers, setAnswers] = useState<LocalAnswers | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ tone: "error" | "success"; text: string } | null>(null);
+  if (persona === undefined && profile.data) setPersona(profile.data.persona);
+  if (!answers && local.data) setAnswers(local.data);
+
+  if (profile.loading || local.loading || !answers) return <Screen><PageHeader title="Interests" />{profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : <Loading />}</Screen>;
+
+  const save = async () => {
+    setBusy(true);
+    setNote(null);
+    try {
+      if (persona !== profile.data?.persona) await api.call("updateMyProfile", { body: { persona: (persona ?? null) as never } });
+      await kv.set(accountKeys.localAnswers(userId), JSON.stringify(answers));
+      setNote({ tone: "success", text: "Saved on this phone." });
+    } catch (e) {
+      setNote({ tone: "error", text: messageFor(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Screen testID="settings-interests-page" bottom={<Button full loading={busy} onPress={() => void save()} testID="interests-save">Save</Button>}>
+      <PageHeader title="Interests" />
+      <Text variant="label" style={{ marginBottom: 8 }}>I'm mostly</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }} role="radiogroup" aria-label="I'm mostly">
+        {PERSONAS.map((p) => <Chip key={p.key} icon={p.icon} selected={persona === p.key} onPress={() => setPersona(persona === p.key ? null : p.key)}>{p.title}</Chip>)}
+      </View>
+      <Text variant="label" style={{ marginTop: 20, marginBottom: 8 }}>What you love</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {TASTES.map((t) => <Chip key={t.key} selectedLook="soft" selected={answers.tastes.includes(t.key)} onPress={() => setAnswers({ ...answers, tastes: toggle(answers.tastes, t.key) })}>{t.label}</Chip>)}
+      </View>
+      <Text variant="label" style={{ marginTop: 20, marginBottom: 8 }}>{`Where you usually start (up to ${MAX_AREAS})`}</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {AREAS.map((a) => <Chip key={a.slug} selectedLook="soft" selected={answers.areas.includes(a.slug)} onPress={() => setAnswers({ ...answers, areas: toggle(answers.areas, a.slug, MAX_AREAS) })}>{a.name}</Chip>)}
+      </View>
+      <Text variant="label" style={{ marginTop: 20, marginBottom: 8 }}>Usual spend a head</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }} role="radiogroup" aria-label="Usual spend a head">
+        {BUDGET_BANDS.map((b) => <Chip key={b.key} selected={answers.budget === b.key} onPress={() => setAnswers({ ...answers, budget: answers.budget === b.key ? null : (b.key as BudgetKey) })}>{b.label}</Chip>)}
+      </View>
+      <Text variant="caption" color="muted" style={{ marginTop: 12 }}>Your picks, areas and budget stay on this phone for now and are wiped when you sign out.</Text>
+      {note ? <View style={{ marginTop: 12 }}><Notice tone={note.tone}>{note.text}</Notice></View> : null}
+    </Screen>
+  );
+}
+
+/** English now; Swahili comes in V1 (docs/legal/07 rule 5: each Swahili text gets its own version). */
+export function LanguagePage() {
+  return (
+    <Screen testID="settings-language-page">
+      <PageHeader title="Language" />
+      <Section>
+        <Row label="English" right={<Chip size="sm" selected>Selected</Chip>} />
+        <Row label="Kiswahili" detail="Coming soon" last />
+      </Section>
+    </Screen>
+  );
+}

@@ -791,6 +791,181 @@ B09 moves them into contracts; a website without `https://` won't open from the 
 **Done**, on the fixture Tilly. Left: B28's routes (then the app switches to live Tilly), the three
 dependencies for voice and photos on phones, and the Mac device check (iOS and Android simulators,
 Maestro F-6, keyboard on Android, VoiceOver and TalkBack).
+## 30 Nov 2026: B17 mobile Takes, Seen, profile, Activity, settings and privacy (on `oracle/tonightly-m-me`)
+
+### Status
+
+**Done on the branch, waiting for the routes and route files other workstreams own (requests below),
+the Mac device check and merge.** Three Opus review rounds (the cap): round 3 found no blocker; its
+2 majors and 8 minors are fixed with tests and not re-reviewed. Hand-over: `apps/mobile/src/features/me/README.md`. The app's
+user-facing name is now Plansy (founder, 30 Nov); code names stay `@tonightly/*`.
+
+### Done
+
+- **Takes:** composer (half-step stars, tags and your own, four details by venue type, prompts, up to
+  6 photos re-drawn on the phone so location data never leaves it, voice note by hold or tap with the
+  transcript above Tilly's tidied draft and her stars offered but never applied, "I'm here now" Visited
+  check, safety-report mark, edit); a Take with reactions (friends-only ones for mutual follows), the
+  venue's reply, comments where only the author replies, votes, report, delete, comments off; Takes on a
+  place with People you follow / Everyone.
+- **Seen** (under Me, founder decision): friends' Takes and shared visits, "people with your taste" when
+  you follow nobody.
+- **Me:** profile, numbers, Takes / Spots / Lists / About, someone's profile with Follow, Report and
+  Block, followers and following, Crews with members and "Start a plan".
+- **Activity:** notifications by day with unread dots and Mark all read; moderation notices with one
+  appeal (an upheld one says we kept the decision, founder decision 31).
+- **Settings and privacy:** name and profile (also "correct my details"), interests, notifications per
+  type and quiet hours, language, low-data mode, who sees what, permissions with one-tap withdrawal
+  (docs/legal/07 rule 7), allergies diet and faith (edit, delete all), blocked people, signed-in phones,
+  download my data, delete my account, sign out.
+- **Consents at first use** (founder decision): C-MIC at the first voice note, C-LOC at the first Visited
+  check, each its own card with equal Yes and No, our ask before the phone's pop-up.
+- **Tests:** 67 new unit and screen tests (mobile now 139), 2 integration tests against the real API on
+  own database `tonightly_b17_it` (Takes through the app's client with B30's rules; account deletion
+  through B08's nightly job: account gone, Take kept as "Former user" only when asked), contract-drift
+  checks against B30's and B24's contracts, consent words against docs/legal/07. Lint and both
+  typechecks clean.
+- **Screens checked** at 393 × 852, light and dark, 48 each, against `design/prototype` (Seen, profile,
+  take, notifs, settings): `walk-b17.mjs` signs up, seeds, visits every screen and deletes the account to
+  the end (phone signed out, API answers 401). Preview server on 127.0.0.1:5186 only, own PID, stopped at the end.
+- Shared Supabase stack never reset. Own databases: `tonightly_b17` (preview), `tonightly_b17_it` (tests).
+- **Review round 1** (two Opus reviewers, one per half): no blocker, 13 majors, 25 minors. All majors
+  fixed with tests: a first "yes" to the location ask asked again; with C-MIC already yes the phone's
+  own microphone permission was never asked (new phone, reinstall); loads kept the previous key's or
+  previous account's data (another Crew's members, another person's Activity) until the new answer;
+  lists did not refresh after an edit, post or delete on a screen above them; screen readers heard
+  only "Wanjiru's Take, 4 stars" and could not reach the author link; offline errors said Tonightly;
+  turning a notification off and on left WhatsApp off for good (B24's rule); the master switch promised
+  Activity would keep everything; low-data mode hid photos even on the Take's own page; quick taps on
+  quiet hours raced; Interests promised changed suggestions while the picks stay on the phone.
+  Minors fixed: double posts and comments, letting go while the recorder starts, voice hidden when
+  editing, edit-mode thumbnails, friends-only reactions tappable by others, name lookups repeated and
+  failures cached, more than 100 comments, reporting the venue's reply, PlaceTakes retry and paging
+  across tabs, "opens soon" grammar, the integration test's database guard, the typed DELETE surviving
+  a cancel, errors and the "if no" line inside the Turn on sheet, C-SEN withdrawal against the agreed
+  version, failed consent loads, Activity's Mark all read, closed and expired appeals, a failed appeal
+  closing its sheet, "Finding me" as a real switch, item names on repeated buttons, Correct my details
+  wording, username and first-name edge cases, low-data storage, double taps on Sessions and Blocked.
+- **Review round 2** (one Opus reviewer, whole workstream): 1 blocker, 7 majors, 7 minors. Blocker
+  fixed with a test: a second tap on a consent card while the first answer was saving recorded both,
+  and a Yes then No still showed the phone's pop-up (and could send a location check). Majors fixed:
+  B24's "How was it?" link (`/plan/<id>/take`, B12's route) showed Not Found, now it opens the composer
+  on the place the Plan chose; the C-SEN tick in Settings said Tonightly; the report screen promised an
+  answer nothing sends; offline errors used the kit's "your vote is saved" words; place names could
+  stay "A place" until an unrelated re-render; buttons inside list rows were hidden from screen readers;
+  letting go of hold-to-talk while the phone's permission was asked left recording on. Minors fixed:
+  small photos upscaled, edit thumbnails with no photo address, Activity read state on failure and
+  duplicate pages, C-SEN failure path and its [Skip] and "if no" line, the reaction label, docs drift.
+- **Review round 3** (one Opus reviewer, the cap): no blocker, 2 majors, 8 minors, all fixed with tests.
+  Majors: "Keep my Takes public" on deletion would have published Takes the person kept to friends or
+  to themselves (B08 shows "Former user" Takes to everyone), so that person now sees "Make my Takes
+  public as Former user" with a plain warning; a voice draft could leave the person's own typed words
+  labelled as Tilly's and drop her draft, so her version is now offered beside their words ("Use
+  Tilly's version" / "Keep mine"). Minors: what still works after "Not now" on location; failed
+  consent loads pause voice and Visited with Try again; removed comments say so; double taps on report,
+  appeal, export, permission answers and the food save; Close asks before dropping a written Take;
+  Download, Correct, Signed-in phones and Delete now sit under Privacy (as the privacy notice says);
+  a Plan notifications row for one-tap withdrawal of C-NOT; signed-out visitors get only the settings
+  list; longer waits in the screen tests on a busy machine.
+- **Last full run:** 150 mobile unit and screen tests (B17: 78), 5 integration tests on
+  `tonightly_b17_it` (B17: 2), lint and both typechecks clean; the walk passes in light and dark
+  (48 screens each, account deletion to the end). Final screenshots, 1×:
+  `apps/mobile/src/features/me/dev/shots/`.
+
+### Merge review (server orchestrator, privacy)
+
+30 Nov, independent Opus review of the whole branch, privacy and consent first. No blocker. **1 major,
+fixed:** voice recordings stayed in the phone's cache after they were sent or dropped, and photo
+copies after posting, although C-MIC says "the recording is deleted" and deletion should leave nothing
+on the phone; now the recording is deleted once sent, dropped or too short, and photo copies when the
+composer closes (app cache folder only; expo-file-system added to `apps/mobile/package.json`).
+**Minors fixed:** someone else's Take opened in the editor with their words (B30 refused the save);
+Delete my account showed the mild "Keep my Takes public" while the Takes setting was loading or had
+failed. Tests for each (they fail without the fixes). **Minors left open:** `package.json` and the lock
+file are outside B17's folders (merges cleanly; integrator request above); B17 types B30's contract
+by importing `apps/api` source, not `packages/contracts`, so the mobile typecheck now needs the API's
+workspace packages built; C-LOC's words name "near me" and fair travel but not the Visited check it is
+asked for (B37 wording); no warning before posting a phone number (B30 hides the Take; the author sees
+"Hidden while we check it"); the dev Seen stand-in ignores visit privacy and blocks (dev only; B25's
+real feed applies them). Consents checked: asked at first use, before the phone's pop-up, exact
+version recorded, one-tap withdrawal against the agreed version, nothing reads location or the
+microphone before a yes, contacts never read. Checks: lint and both typechecks clean, 154 of 154
+mobile tests (B17: 82), 5 of 5 integration tests on own database `tonightly_b17_rev` (dropped after).
+Merges cleanly with `main`; with `oracle/tonightly-m-plan` and `oracle/tonightly-m-ask` only
+`STATUS.md` conflicts. Verdict: ready to merge.
+
+### Requests to other workstreams (one line each)
+
+- B12: add route files `app/take/[id].tsx` (TakeScreen), `app/take/new.tsx` (NewTakeScreen), `app/takes.tsx` (PlaceTakesScreen), `app/user/[id].tsx` (UserScreen), `app/crews.tsx` (CrewsScreen), `app/people.tsx` (PeopleScreen), `app/settings/[page].tsx` (SettingsScreen), all from `@/src/features/{takes,me,settings}`; B17 then changes `me/nav.ts` only.
+- B12: founder decision (location and contacts at first use, on their own screens): take C-LOC and C-CON out of onboarding's Asks step; B17 asks C-LOC at the first Visited check, B13 at Near me, B14 C-CON at the first invite.
+- B12: add `take/<id>` to the deep-link allow-list (`links.ts`) and B17's screens to `SCREEN_PATHS` (take/new, profile, saves, crews, activity, settings, privacy).
+- B12: `src/shell/dev/walk.mjs` taps `me` › `sign-out`; Sign out is now in Settings (Me › Settings › Sign out), as in the prototype.
+- B12: `src/shell/consents.ts` words still say Tonightly; B17 shows them with Plansy (`plansy()`), the rename pass should change them at source with B37.
+- B09: mount B30's Takes (`mountTakes`) and B24's five notification routes; until then those parts say "opens soon".
+- B09 with B25: `GET /me/seen` (shape `SeenFeed` in `apps/mobile/src/features/me/data/types.ts`) over `ranking.feed(viewer, "friends")`, Takes hydrated with B30's view plus place name and category.
+- B09: `POST /me/uploads` (purposes take_photo, take_voice, profile_photo; B20's Upload shape; objects under `<user id>/` in `takes`), and a public or signed read address for Take photos (`EXPO_PUBLIC_TAKES_PHOTO_BASE`).
+- B09: blocks: `GET /me/blocks`, `PUT` and `DELETE /users/:id/block` (also removes follows both ways; blocked people never see each other's Takes, plans or profile).
+- B28: `POST /takes/drafts` (audio path and seconds → transcript, tidied text, language, suggested stars and tags; row in `take_drafts`; audio deleted on post or after 7 days).
+- B37: `GET /me/data-requests`, `POST /me/data-requests/export`, `POST /me/delete` {confirm "DELETE", keepTakes} (ends every session at once, `deleted_at` at most 13 days ahead; `me/dev/standins.ts` is the exact path the integration test proves).
+- B30: `VERIFICATION_BADGE` says "Booked with Tonightly"; the app shows its own words by level, rename at source.
+- B24: give `take_comment`, `take_comment_reply` and `take_reply` the link `tonightly://take/<take id>` (Activity opens it).
+- B13: place and event pages link to `nav.write(...)` and `nav.takes(...)` from `src/features/me/nav.ts`.
+- B16: "How was it?" after the night opens `nav.write(target, { planId })`.
+- B10: icons gear-six, trash, camera, image, chat-circle, download-simple, share-network, prohibit, flag, user-plus, sign-out, dots-three (nearest kit icons used now); `testID` on Chip; a rating input (B17 drew stars and dots from `Icon`).
+- B36 (before any native build): add the `expo-audio` config plugin to `app.json` (it is not added automatically) with the microphone purpose text from C-MIC (iOS NSMicrophoneUsageDescription, Android RECORD_AUDIO), or iOS crashes at the first voice note; also the photo library text for expo-image-picker, `EXPO_PUBLIC_TAKES_PHOTO_BASE` per build profile.
+- B33: Maestro F-7 and F-9 on the real ids (README "Checks"; composer `star-4`, `details-toggle`, `dot-Food-5`, `take-text`, `voice`, `ask-microphone-yes`, `add-photos`, `post-take`; profile `me-name`, Spots/Lists/About tabs, `open-seen`, Settings › `settings-privacy`, `settings-data`, `export-ask`, `settings-delete`, `delete-start`, `delete-word`, `delete-confirm`, `account-deleted`).
+- B37 (release blocker): docs/legal/07 v1 still says Tonightly while the app shows Plansy under the same versions (`c-loc-1`, `c-con-1`, `c-per-1`, `c-mic-1`); change v1 to Plansy before any release (it is still a draft), or issue 1.1 versions.
+- B37 with B25 and B14: C-CON's "turning it off deletes your matches" and C-PER's "deletes your taste profile within 24 hours" are shown in Settings, but nothing deletes them on withdrawal yet (only sensitive_profile and location have effects in B09).
+- B37: C-NOT has no Settings line in docs/legal/07 (B17 shows "Plan notifications" with a one-tap withdrawal) and C-MKT's words have placeholders; B17 adds the C-MKT ask once its words are final.
+- B37 with B08: a deleted account's kept Takes become public whatever their audience was; decide whether "Former user" Takes keep only the ones already public, or carry the audience over (B17 warns the person meanwhile).
+- B10: a radio-style Chip (`role="radio"`, `aria-checked`) for one-of-many choices (who sees what, quiet hours, persona, budget); B17 uses the kit's Chip, announced as selected buttons.
+- Integrator: four Expo modules in `apps/mobile/package.json` (expo-audio, expo-image-picker, expo-image-manipulator, SDK 58, free; and expo-file-system, already installed with Expo, added by the merge review to delete recordings from the phone); regenerate the lock file; drop databases `tonightly_b17` and `tonightly_b17_it` after the merge.
+
+### Choices made without asking (please check)
+
+1. B17's extra screens are pages of `/seen` and `/settings` until B12 adds routes (the router is B12's).
+2. Seen is the Friends feed only; the prototype's For you and Nearby segments are Tonight and Explore feeds (B13).
+3. Stamps and "your year in nights out" are not built: no data or rules exist yet. Me says they come later.
+4. Lists are saves in named folders (`saves.folder`); there is no collections route yet. A spot can move to a list but not back out (the API keeps the old folder).
+5. Voice notes record by holding or by tapping (start, then stop), so screen-reader users can record too.
+6. The badge words come from the verification level in the app (Visited, Booked with Plansy, Verified receipt).
+7. Marketing and WhatsApp reminders can only be turned off from Settings; they are turned on where they are asked (C-MKT's wording still has placeholders).
+8. Quiet hours are four presets on top of 23:00-09:00; language is English only (Kiswahili "coming soon").
+9. Delete my account asks the person to type DELETE; "keep my Takes public as Former user" is off by default.
+
+### What is left (status: done, with these open)
+
+- The routes above (B09, B25, B28, B37) and the route files (B12). Until each lands, its part of the
+  screen says "… opens soon" and the rest works; B17 then changes only `me/nav.ts`.
+- Maestro F-7 and F-9 (B33) and a simulator or phone run (Mac): VoiceOver and TalkBack, hold-to-talk
+  and photo picking on a real phone, `expo-audio` plugin in `app.json` first (B36).
+- "Delete account works end to end on staging" waits for B37's route and staging (B34); it is proven
+  locally instead, through the app's sign-out and B08's nightly deletion job.
+- Release blocker for the integrator: the consent words show Plansy under the v1 versions recorded for
+  the Tonightly text (B37 request above).
+- Not built (no data or rules yet): Stamps and the year in review; collections beyond save folders;
+  the back gesture does not ask before dropping a written Take (Close does).
+
+### Questions for Nilay
+
+1. When someone deletes their account and keeps their Takes as "Former user", should Takes they had
+   shared with friends only become public, or be deleted? Recommended: keep only the ones that were
+   already public, delete the rest.
+2. Stamps and "your year in nights out" are on the prototype's profile but have no rules or data yet.
+   Build them in V1 with B25's data, or drop them from the profile for the beta? Recommended: V1.
+
+### Founder said
+
+- 30 Nov (B17 session): carry out B17 fully in its own folders; location and contacts consent at first
+  use on their own screens (#31); tabs Tonight, Explore, Plan, Activity, Me with Seen under Me (#32);
+  requests for anything outside the folders in STATUS.md; UI kit for every component, contracts for every
+  call, fixtures for data; never reset the shared stack, own test database; port 5186 only, stop only own
+  PIDs; no real keys, sign up for nothing; screenshots light and dark against the prototype; Opus reviews
+  until a round finds no blocker or major (cap three); commit and push after every step, never main; no
+  mention of the AI vendor; the concierge is Tilly.
+- 30 Nov (orchestrator note): the founder renamed the app to Plansy. Anything a user sees says Plansy;
+  code names (`@tonightly/*`, `TONIGHTLY_*`, database names) stay until a separate rename pass. The
+  concierge is still Tilly.
 
 ## 30 Nov 2026: B20 venue page (done; proposed routes wait for B09; on `oracle/tonightly-venue`)
 

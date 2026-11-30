@@ -1,31 +1,36 @@
 # Status
 
-## 30 Nov 2026: B19 guest vote page and party RSVP (on `oracle/tonightly-guest`)
+## 30 Nov 2026: B19 guest vote page and party RSVP (done, on `oracle/tonightly-guest`)
 
 ### Done
 
 - `apps/web/app/(guest)/`: W1 to W4 on `/p/<code>` (invite, phone and one-time code, approval wait,
-  light plan home with time answer, Huddle vote as list or swipe, pitches, private needs, It's on with
+  light plan home with time answer, Huddle vote as list or swipe, private needs, pitches, It's on with
   the plan card, one "get the app" prompt after the lock) and the party invite on `/party/<code>`
   (details, RSVP with questions and plus-ones, 18+ confirmation, address only after acceptance).
-  WhatsApp link card image for both. Hand-over and how to run it: `apps/web/app/(guest)/README.md`.
-- Measured in a real browser against the real API on an own database (`tonightly_b19`, port 5188;
-  the shared database was not touched): first load 270 KB on the wire (budget 300 KB); link to
-  "all voted" in 12 to 15 s on a throttled 3G profile (budget 60 s); the worker locks the Plan and
-  "It's on" shows; the app prompt shows once; party address hidden until the host accepts; no console
-  errors. Screenshots at phone and desktop width, light and dark, for every screen.
-- 42 unit tests; lint and types clean.
+  WhatsApp link card image for both. Hand-over, design and how to run it:
+  `apps/web/app/(guest)/README.md`. Screenshots for the taste review: `apps/web/app/(guest)/_e2e/shots/`.
+- Done criteria, measured in a real browser against the real API on an own database
+  (`tonightly_b19`, API on 5188, web on 5189; the shared database was not touched): first load
+  272 KB on the wire (budget 300 KB); link to "all voted" in about 14 s on a throttled 3G profile
+  (budget 60 s); closed and switched-off links show one "expired" page while members still get in;
+  "approval needed" shows the wait and lets the guest in when approved; the link card is a 1200 × 630
+  PNG of about 84 KB with only public fields. Not checked on a real phone in WhatsApp: that needs
+  the production domain (founder).
+- Every screen checked with Playwright at phone and desktop width, light and dark, against the
+  prototype; off-brand items fixed (dark-mode wordmark, one gradient per screen, kit components only,
+  token colours).
+- 55 unit tests; lint and types clean for `apps/web`.
+- Reviews (repo rule 7): round 1, 7 majors; round 2, 5 majors; round 3 (the cap for a large
+  workstream), 3 majors; a verification pass on round 3's fixes, 2 majors. All fixed; no blocker in
+  any round. Minors left: hard-coded `disc` colour on the moon mark (the kit's own documented value),
+  KSh-only budget chips, 30 s preview cache staleness for member counts.
+- Servers stopped; ports 5188 and 5189 free. The database `tonightly_b19` is kept for the merge
+  check; drop it after the merge.
 
 ### Running
 
-- Opus review rounds (repo rule 7). Round 1: 7 majors, fixed. Round 2: 5 majors, fixed. Round 3 (the cap for a large workstream): 3 majors, fixed.
-
-### Not built (choices, for Nilay)
-
-- Guests pitch places only, not events (the contract's `searchPlaces` is places; events need a
-  search route). Guests vote In, Maybe or Pass; Love stays in the app (BRAND names three votes).
-- Budget is three chips (KSh 1,500 / 2,500 / 4,000 / no cap), not the slider in docs/product/04, to
-  keep the light page light. KSh only until a Plan carries its currency.
+- Nothing.
 
 ### Requests to other workstreams (one line each)
 
@@ -53,6 +58,13 @@
    sign-in can link it (it links the privacy notice now).
 8. **B33:** the guest Playwright stubs in `tests/e2e/web/specs/guest/` can call
    `apps/web/app/(guest)/_e2e/flow.mjs` and `party.mjs`, or take their steps.
+
+### What is left (status: done, with these open)
+
+1. Party routes from B31; until then the party page runs only on the local mock (request 1).
+2. Production: the preview allowance (request 4) and framing headers (request 5) before launch.
+3. Founder: the domain for link cards, store links for "Get the app", and a look at the screenshots.
+4. Merge: the integrator applies the three one-line changes and regenerates the lock file.
 
 ### Founder said
 

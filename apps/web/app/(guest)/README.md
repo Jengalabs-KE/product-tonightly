@@ -5,7 +5,9 @@ A friend taps a WhatsApp link and votes in under a minute, with nothing to insta
 ## Hand-over (30 Nov 2026, branch `oracle/tonightly-guest`)
 
 **Done:** W1 to W4 on `/p/<code>`, the party invite on `/party/<code>` (local mock until B31), the
-WhatsApp link card for both, 42 unit tests, and two browser checks with screenshots.
+WhatsApp link card for both, 55 unit tests, two browser checks, and three Opus review rounds plus a
+verification pass (all majors fixed). Screenshots for the taste review: `_e2e/shots/` (phone, light
+and dark; two desktop).
 
 **Stubbed:** the party page talks to a local mock, because `packages/contracts` has no party routes.
 Without `GUEST_PARTY_MOCK=1` it says "Party invites aren't open yet". The proposed routes are in
@@ -22,7 +24,8 @@ Without `GUEST_PARTY_MOCK=1` it says "Party invites aren't open yet". The propos
 
 **Check it:** see "Run it" below. Measured on 30 Nov 2026: first load 270 KB on the wire; link to
 "all voted" 12 to 15 s on a throttled 3G profile; the Plan locks and "It's on" shows; the app prompt
-shows once; party address hidden until the host accepts; no console errors.
+shows once; "I can't make it" stays after the lock; party address hidden until the host accepts;
+the 18+ check is enforced and its error clears; no console errors.
 
 ## What a guest sees
 

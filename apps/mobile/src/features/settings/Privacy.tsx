@@ -16,6 +16,7 @@ import { ALLERGENS, DIETS, sensitiveBody, toggle } from "../onboarding/model";
 import { AllergenTile, Checkbox } from "../onboarding/parts";
 import { isNotServed, useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
+import { useOnce } from "../me/data/once";
 import { ago, LoadError, Loading, nameOf, OpensSoon, PageHeader, Row, Section } from "../me/ui";
 import { ConsentAsk, recordAnswer } from "./ConsentAsk";
 import { ASKS, latestConsents, plansy, SETTINGS_LINES, type ConsentType } from "./consents";
@@ -55,7 +56,7 @@ export function PrivacyPage() {
   return (
     <Screen testID="settings-privacy-page">
       <PageHeader title="Who sees what" />
-      {profile.loading ? <Loading /> : profile.error || !p ? <LoadError message={profile.error ?? ""} onRetry={() => void profile.reload()} /> : (
+      {profile.loading ? <Loading /> : profile.error || !p ? <LoadError message={profile.error ?? "We couldn't load your privacy settings."} onRetry={() => void profile.reload()} /> : (
         <View>
           <Text variant="body" color="text-2">"Friends" means people you follow who follow you back.</Text>
           {FIELDS.map((f) => (
@@ -85,6 +86,7 @@ export function PermissionsPage() {
   const analytics = useAnalytics();
   const consents = useLoad(() => api.call("listConsents"), "consents");
   const [ask, setAsk] = useState<ConsentType | null>(null);
+  const once = useOnce();
   const [askNote, setAskNote] = useState<{ tone: "plain" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -106,7 +108,7 @@ export function PermissionsPage() {
       setBusy(null);
     }
   };
-  const answer = async (yes: boolean) => {
+  const answer = (yes: boolean) => once(async () => {
     const words = ask ? ASKS[ask] : undefined;
     if (!words) return;
     setBusy(words.type);
@@ -122,7 +124,7 @@ export function PermissionsPage() {
     } finally {
       setBusy(null);
     }
-  };
+  });
 
   return (
     <Screen testID="settings-permissions-page">
@@ -171,13 +173,14 @@ export function FoodPage() {
   const [edit, setEdit] = useState<{ diet: string[]; allergies: string[] } | null>(null);
   const [tick, setTick] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const once = useOnce();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: "error" | "success"; text: string } | null>(null);
   const s = sensitive.data?.sensitive ?? null;
   const current = { diet: [...(s?.diet ?? []), ...(s?.faithRules ?? [])], allergies: s?.allergies ?? [] };
   const label = (k: string) => DIETS.find((d) => d.key === k)?.label ?? ALLERGENS.find((a) => a.key === k)?.label ?? k.replace(/_/g, " ");
 
-  const save = async () => {
+  const save = () => once(async () => {
     if (!edit) return;
     setBusy(true);
     setNote(null);
@@ -196,7 +199,7 @@ export function FoodPage() {
     } finally {
       setBusy(false);
     }
-  };
+  });
   const deleteAll = async () => {
     setBusy(true);
     try {

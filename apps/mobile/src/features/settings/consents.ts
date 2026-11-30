@@ -45,6 +45,7 @@ export const SETTINGS_LINES: Array<{ type: ConsentType; label: string; line: str
   { type: "contacts", label: "Contacts", line: "Used to find friends already on Plansy.", offNote: "Turning it off deletes your matches." },
   { type: "microphone", label: "Microphone", line: "Only for voice notes." },
   { type: "personalisation", label: "Personalised picks", line: "Learns what you like from what you open, save, vote for and book.", offNote: "Off stops new learning and deletes your taste profile within 24 hours." },
+  { type: "notifications", label: "Plan notifications", line: "When friends vote, when a plan is locked, and before you head out." },
   { type: "whatsapp_reminders", label: "WhatsApp reminders", line: "Only messages about your plans and bookings." },
   { type: "marketing", label: "News and offers", line: "Occasional messages about new features and deals." },
 ];

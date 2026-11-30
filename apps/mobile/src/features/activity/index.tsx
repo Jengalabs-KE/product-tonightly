@@ -13,6 +13,7 @@ import { Screen } from "@/src/shell/Screen";
 import { useSession } from "@/src/shell/Shell";
 import { useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
+import { useOnce } from "../me/data/once";
 import type { ActivityItem, Notice as ModNotice } from "../me/data/types";
 import { isUuid, nav } from "../me/nav";
 import { ago, LoadError, Loading, OpensSoon } from "../me/ui";
@@ -68,6 +69,7 @@ export function ActivityScreen() {
   const [appealText, setAppealText] = useState("");
   const [sending, setSending] = useState(false);
   const [appealError, setAppealError] = useState<string | null>(null);
+  const once = useOnce();
 
   const open = async (item: ActivityItem) => {
     const href = hrefFor(item.url);
@@ -94,7 +96,7 @@ export function ActivityScreen() {
     }
   };
 
-  const sendAppeal = async () => {
+  const sendAppeal = () => once(async () => {
     if (!appeal || appealText.trim().length < 3) return;
     setSending(true);
     try {
@@ -109,7 +111,7 @@ export function ActivityScreen() {
     } finally {
       setSending(false);
     }
-  };
+  });
 
   if (!signedIn) {
     return (

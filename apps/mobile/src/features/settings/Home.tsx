@@ -49,14 +49,13 @@ export function SettingsHome() {
             <Row icon="eyes" label="Who sees what" detail="Your visits, Takes and plans" onPress={go("privacy")} testID="settings-privacy" />
             <Row icon="hand-palm" label="Permissions" detail="Location, contacts, microphone and more" onPress={go("permissions")} testID="settings-permissions" />
             <Row icon="fork-knife" label="Allergies, diet and faith" detail="Only used to filter places" onPress={go("food")} testID="settings-food" />
-            <Row icon="x" label="Blocked people" onPress={go("blocked")} last />
-          </Section>
-          <Section title="Your data">
+            <Row icon="x" label="Blocked people" onPress={go("blocked")} />
             <Row icon="arrow-clockwise" label="Download my data" onPress={go("data")} testID="settings-data" />
-            <Row icon="pencil-simple-line" label="Correct my details" detail="Name and profile (food details are under Privacy)" onPress={go("account")} />
+            <Row icon="pencil-simple-line" label="Correct my details" detail="Your name and profile" onPress={go("account")} />
             <Row icon="device-mobile" label="Signed-in phones" onPress={go("sessions")} />
             <Row icon="warning-circle" label="Delete my account" danger onPress={go("delete")} last testID="settings-delete" />
           </Section>
+
           <Text variant="caption" color="muted" style={{ marginTop: 12 }}>
             We follow Kenya's Data Protection Act 2019. You can say no to any permission, change your mind here, get a copy of your data or delete it at any time.
           </Text>

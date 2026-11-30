@@ -7,7 +7,7 @@
 import { ApiCallError } from "@tonightly/contracts";
 import { Button, Chip, Icon, IconButton, Illustration, Notice, Sheet, Text, TextField, TillyAvatar, Toggle, useTheme } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Image, Pressable, View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
@@ -45,6 +45,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [discardAsk, setDiscardAsk] = useState(false);
   const started = useRef(false);
   const query = target.kind === "place" ? { placeId: target.id } : { eventId: target.id };
 
@@ -129,13 +130,36 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   const [micAsk, setMicAsk] = useState(false);
   const [voiceOff, setVoiceOff] = useState<string | null>(null);
   const [drafting, setDrafting] = useState(false);
+  // The text Tilly last put in the box (null: the box holds the person's own words), and a version
+  // of hers waiting beside the box when the person had already written something.
+  const [tillyText, setTillyText] = useState<string | null>(null);
+  const [tillyOffer, setTillyOffer] = useState<string | null>(null);
+  const fromTilly = tillyText !== null;
+  // The draft arrives after an upload; read the box as it is then, not as it was when recording ended.
+  const latest = useRef(d);
+  const latestTilly = useRef(tillyText);
+  useEffect(() => {
+    latest.current = d;
+    latestTilly.current = tillyText;
+  });
   const applyDraft = (draft: TakeDraft) => {
     if (!started.current) {
       started.current = true;
       analytics.track("review_started", { mode: "voice" });
     }
-    // The tidied words go in the box only when it is empty; otherwise the person picks.
-    setD((x) => ({ ...x, voice: draft, language: draft.language, text: x.text.trim() ? x.text : draft.text }));
+    // Tilly's words go in the box only when it is empty, or still holds her earlier draft untouched.
+    // Otherwise the person's own words stay, and her version is offered beside them (never dropped,
+    // never passed off as theirs, docs/product/06 principle 3).
+    const now = latest.current;
+    const free = !now.text.trim() || (latestTilly.current !== null && now.text === latestTilly.current);
+    if (free) {
+      setTillyText(draft.text);
+      setTillyOffer(null);
+      setD((x) => ({ ...x, voice: draft, language: draft.language, text: draft.text }));
+    } else {
+      setTillyOffer(draft.text);
+      setD((x) => ({ ...x, voice: draft, language: draft.language }));
+    }
   };
   const onVoice = async (r: VoiceResult) => {
     if (!r) {
@@ -269,6 +293,8 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       await consents.reload();
       setLocAsk(false);
       if (yes) await checkHere(true);
+      // After a No, say what still works (docs/legal/07 rule 4).
+      else setVisited("You can still post; the Take just won't say Visited.");
     } catch (e) {
       setNote(messageFor(e));
     }
@@ -304,6 +330,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     }
   };
 
+  const leave = () => (router.canGoBack() ? router.back() : router.replace("/me"));
   if (!userId) {
     return (
       <Screen testID="take-composer">
@@ -333,7 +360,12 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 4 }}>
         <Text variant="title-3" heading style={{ flex: 1 }}>{editId ? "Edit your Take" : "Your Take"}</Text>
-        <IconButton icon="x" label="Close" onPress={() => (router.canGoBack() ? router.back() : router.replace("/me"))} />
+        <IconButton icon="x" label="Close" onPress={() => {
+          // Never throw away written words, photos or a voice draft without asking.
+          const untouched = editId && editing.data ? updateBody(d, editing.data.take) === null : JSON.stringify(d) === JSON.stringify(EMPTY);
+          if (untouched) leave();
+          else setDiscardAsk(true);
+        }} />
       </View>
 
       <View style={{ flexDirection: "row", gap: 12, alignItems: "center", marginTop: 12 }}>
@@ -395,6 +427,12 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
 
       {/* Voice: transcript beside the draft (G4) */}
       <View style={{ marginTop: 16, gap: 10 }}>
+        {consents.error ? (
+          <View style={{ gap: 8 }}>
+            <Notice tone="error">{`We couldn't check your permissions, so voice notes and the Visited check are paused. ${consents.error}`}</Notice>
+            <Button size="sm" variant="secondary" onPress={() => void consents.reload()} style={{ alignSelf: "flex-start" }}>Try again</Button>
+          </View>
+        ) : null}
         {micAsk ? <ConsentAsk words={C_MIC} icon="microphone" busy={answering} onAnswer={(y) => void answerMic(y)} /> : null}
         {voiceOff ? <Notice tone="plain" icon="clock">{voiceOff}</Notice> : null}
         {/* Voice drafts make a new Take; an edit is typed (UpdateTakeBody has no draftId). */}
@@ -422,15 +460,28 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
 
       {/* Words */}
       <View style={{ marginTop: 12, gap: 8 }}>
-        <TextField label={d.voice ? "Tilly's tidy-up (edit anything)" : "A few words (optional)"} placeholder={PROMPTS[0]} multiline numberOfLines={4}
+        <TextField label={fromTilly ? "Tilly's tidy-up (edit anything)" : "A few words (optional)"} placeholder={PROMPTS[0]} multiline numberOfLines={4}
           value={d.text} onChangeText={(t) => change((x) => ({ ...x, text: t }))} maxLength={MAX_TEXT + 50} testID="take-text"
           hint={d.text.length > MAX_TEXT - 200 ? `${d.text.length} of ${MAX_TEXT}` : undefined} />
-        {d.voice ? (
+        {tillyOffer ? (
+          <View style={{ gap: 8, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface }} testID="tilly-offer">
+            <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+              <TillyAvatar size={18} label={null} />
+              <Text variant="label">Tilly's version of your voice note</Text>
+            </View>
+            <Text variant="body" color="text-2">{tillyOffer}</Text>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Button size="xs" variant="secondary" onPress={() => { change((x) => ({ ...x, text: tillyOffer })); setTillyText(tillyOffer); setTillyOffer(null); }} testID="use-tilly">Use Tilly's version</Button>
+              <Button size="xs" variant="ghost" onPress={() => setTillyOffer(null)}>Keep mine</Button>
+            </View>
+          </View>
+        ) : null}
+        {fromTilly && d.voice ? (
           <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
             <TillyAvatar size={18} label={null} />
             <Text variant="caption" color="primary">Tilly tidied your voice note. The stars and the opinion are yours.</Text>
           </View>
-        ) : !d.text ? (
+        ) : !d.text && !d.voice ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {PROMPTS.map((p) => <Chip key={p} size="sm" onPress={() => change((x) => ({ ...x, text: `${p} ` }))}>{p}</Chip>)}
           </View>
@@ -483,6 +534,14 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
 
       {note ? <View style={{ marginTop: 12 }}><Notice tone="plain">{note}</Notice></View> : null}
       {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}
+
+      <Sheet open={discardAsk} title={editId ? "Drop your changes?" : "Drop this Take?"} onClose={() => setDiscardAsk(false)}>
+        <View style={{ gap: 12 }}>
+          <Text variant="body" color="text-2">{editId ? "Your Take stays as it was." : "Your stars, words, photos and voice note go. Nothing is posted."}</Text>
+          <Button variant="danger" full onPress={() => { setDiscardAsk(false); leave(); }} testID="discard-confirm">{editId ? "Drop changes" : "Drop it"}</Button>
+          <Button variant="ghost" full onPress={() => setDiscardAsk(false)}>Keep writing</Button>
+        </View>
+      </Sheet>
 
       <Sheet open={tagSheet} title="Tags" onClose={() => setTagSheet(false)}>
         <View style={{ gap: 14 }}>

@@ -165,7 +165,7 @@ export function TakeView({ takeId }: { takeId: string }) {
           <Text variant="label" style={{ flex: 1 }}>{nameOf(cm.author)}{cm.byTakeAuthor ? <Text variant="caption" color="primary"> · author</Text> : null}</Text>
           <Text variant="caption" color="muted">{ago(cm.createdAt)}</Text>
         </View>
-        <Text variant="body">{cm.status === "live" ? cm.body : "This comment is hidden while we check it."}</Text>
+        <Text variant="body">{cm.status === "live" ? cm.body : cm.status === "removed" ? "Removed by our team for breaking the community rules." : "This comment is hidden while we check it."}</Text>
         <View style={{ flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <Chip size="sm" icon="thumbs-up" selectedLook="soft" selected={cm.myVote === 1} onPress={me && !mine ? () => void vote(cm, cm.myVote === 1 ? 0 : 1) : undefined}>{String(cm.up)}</Chip>
           <Chip size="sm" icon="hand-palm" selectedLook="soft" selected={cm.myVote === -1} onPress={me && !mine ? () => void vote(cm, cm.myVote === -1 ? 0 : -1) : undefined}>{String(cm.down)}</Chip>

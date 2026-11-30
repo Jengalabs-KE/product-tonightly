@@ -58,6 +58,7 @@ export function b17World() {
   const blocks = new Set<string>();
   let deleted: Record<string, unknown> | null = null;
   const notServed = new Set<string>();
+  const profilePrivacy: { takes: "everyone" | "friends" | "only_me" } = { takes: "everyone" };
   const calls: Array<{ method: string; path: string; body: unknown }> = [];
   const saves = [{ id: uuid(), placeId: PLACE, eventId: null, collectionId: null, folder: "Date night", createdAt: iso(100) }];
 
@@ -162,7 +163,7 @@ export function b17World() {
       return json(200, { crew: { id: m[1], name: a ? "Friday crew" : "Book club", cityId: null, myRole: a ? "owner" : "member", createdAt: iso(500),
         members: [{ userId: ME, role: a ? "owner" : "member", firstName: "Asha", photoPath: null, joinedAt: iso(500) }, { userId: FRIEND, role: "member", firstName: a ? "Wanjiru" : "Zawadi", photoPath: null, joinedAt: iso(400) }] } });
     }
-    if (method === "GET" && path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: "student", privacy: { visits: "friends", takes: "everyone", plans: "friends", hideFromSearch: false } });
+    if (method === "GET" && path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: "student", privacy: { visits: "friends", plans: "friends", hideFromSearch: false, ...profilePrivacy } });
     if (method === "PATCH" && path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: "student", privacy: { visits: "friends", takes: "everyone", plans: "friends", hideFromSearch: false, ...((body!.privacy as object) ?? {}) } });
     if (method === "GET" && path === "/me/data-requests") return json(200, { requests: dataRequests });
     if (method === "POST" && path === "/me/data-requests/export") {
@@ -185,7 +186,7 @@ export function b17World() {
   }
 
   return {
-    takes, comments, notices, activity, blocks, calls, notServed, dataRequests,
+    takes, comments, notices, activity, blocks, calls, notServed, dataRequests, profilePrivacy,
     get settings() { return settings; },
     get deleted() { return deleted; },
     /** Wraps the shell's fake: B17's routes first, then everything else. */

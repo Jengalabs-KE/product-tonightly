@@ -8,6 +8,7 @@ import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { useAnalytics } from "@/src/shell/Shell";
 import { isNotServed, useB17 } from "../me/data/client";
+import { useOnce } from "../me/data/once";
 import type { ReportReason, ReportTargetType } from "../me/data/types";
 
 type Option = { reason: ReportReason; label: string; track: "spam" | "fake" | "offensive" | "personal_info" | "wrong_place" | "safety" | "other" };
@@ -50,6 +51,7 @@ export function ReportSheet({ open, onClose, targetType, targetId, onSent }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const once = useOnce();
   const options = targetType === "user" ? PERSON : CONTENT;
 
   const close = () => {
@@ -59,8 +61,8 @@ export function ReportSheet({ open, onClose, targetType, targetId, onSent }: {
     setSent(false);
     onClose();
   };
-  const send = async () => {
-    if (!pick || busy) return;
+  const send = () => once(async () => {
+    if (!pick) return;
     setBusy(true);
     setError(null);
     try {
@@ -73,7 +75,7 @@ export function ReportSheet({ open, onClose, targetType, targetId, onSent }: {
     } finally {
       setBusy(false);
     }
-  };
+  });
 
   return (
     <Sheet open={open} title={`Report this ${NOUN[targetType]}`} onClose={close}>

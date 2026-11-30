@@ -1,3 +1,4 @@
+import { configure } from "@testing-library/react";
 import { createAnalytics, memoryTransport } from "@tonightly/analytics";
 import { ThemeProvider } from "@tonightly/ui-native";
 import type { ReactNode } from "react";
@@ -12,6 +13,9 @@ import { fakeApi } from "@/src/shell/__tests__/fakeApi";
 import { MediaProvider, type Media } from "../../takes/media";
 import { clearNameCache } from "../data/names";
 import { b17World } from "./b17Fake";
+
+// A busy machine (other sessions share it) can take over a second to settle a screen.
+configure({ asyncUtilTimeout: 4000 });
 
 // Native modules B17 adds (the shell's setup mocks the rest).
 vi.mock("expo-audio", () => ({

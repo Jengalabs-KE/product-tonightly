@@ -4,7 +4,9 @@
 
 ### Status
 
-**Built and tested; review rounds below.** Hand-over: `apps/mobile/src/features/me/README.md`. The app's
+**Done on the branch, waiting for the routes and route files other workstreams own (requests below),
+the Mac device check and merge.** Three Opus review rounds (the cap): round 3 found no blocker; its
+2 majors and 8 minors are fixed with tests and not re-reviewed. Hand-over: `apps/mobile/src/features/me/README.md`. The app's
 user-facing name is now Plansy (founder, 30 Nov); code names stay `@tonightly/*`.
 
 ### Done
@@ -34,7 +36,7 @@ user-facing name is now Plansy (founder, 30 Nov); code names stay `@tonightly/*`
   typechecks clean.
 - **Screens checked** at 393 × 852, light and dark, 48 each, against `design/prototype` (Seen, profile,
   take, notifs, settings): `walk-b17.mjs` signs up, seeds, visits every screen and deletes the account to
-  the end (phone signed out, API answers 401). Preview server on 127.0.0.1:5186 only, own PID, stopped.
+  the end (phone signed out, API answers 401). Preview server on 127.0.0.1:5186 only, own PID, stopped at the end.
 - Shared Supabase stack never reset. Own databases: `tonightly_b17` (preview), `tonightly_b17_it` (tests).
 - **Review round 1** (two Opus reviewers, one per half): no blocker, 13 majors, 25 minors. All majors
   fixed with tests: a first "yes" to the location ask asked again; with C-MIC already yes the phone's
@@ -63,6 +65,21 @@ user-facing name is now Plansy (founder, 30 Nov); code names stay `@tonightly/*`
   letting go of hold-to-talk while the phone's permission was asked left recording on. Minors fixed:
   small photos upscaled, edit thumbnails with no photo address, Activity read state on failure and
   duplicate pages, C-SEN failure path and its [Skip] and "if no" line, the reaction label, docs drift.
+- **Review round 3** (one Opus reviewer, the cap): no blocker, 2 majors, 8 minors, all fixed with tests.
+  Majors: "Keep my Takes public" on deletion would have published Takes the person kept to friends or
+  to themselves (B08 shows "Former user" Takes to everyone), so that person now sees "Make my Takes
+  public as Former user" with a plain warning; a voice draft could leave the person's own typed words
+  labelled as Tilly's and drop her draft, so her version is now offered beside their words ("Use
+  Tilly's version" / "Keep mine"). Minors: what still works after "Not now" on location; failed
+  consent loads pause voice and Visited with Try again; removed comments say so; double taps on report,
+  appeal, export, permission answers and the food save; Close asks before dropping a written Take;
+  Download, Correct, Signed-in phones and Delete now sit under Privacy (as the privacy notice says);
+  a Plan notifications row for one-tap withdrawal of C-NOT; signed-out visitors get only the settings
+  list; longer waits in the screen tests on a busy machine.
+- **Last full run:** 150 mobile unit and screen tests (B17: 78), 5 integration tests on
+  `tonightly_b17_it` (B17: 2), lint and both typechecks clean; the walk passes in light and dark
+  (48 screens each, account deletion to the end). Final screenshots, 1×:
+  `apps/mobile/src/features/me/dev/shots/`.
 
 ### Requests to other workstreams (one line each)
 
@@ -86,7 +103,8 @@ user-facing name is now Plansy (founder, 30 Nov); code names stay `@tonightly/*`
 - B33: Maestro F-7 and F-9 on the real ids (README "Checks"; composer `star-4`, `details-toggle`, `dot-Food-5`, `take-text`, `voice`, `ask-microphone-yes`, `add-photos`, `post-take`; profile `me-name`, Spots/Lists/About tabs, `open-seen`, Settings › `settings-privacy`, `settings-data`, `export-ask`, `settings-delete`, `delete-start`, `delete-word`, `delete-confirm`, `account-deleted`).
 - B37 (release blocker): docs/legal/07 v1 still says Tonightly while the app shows Plansy under the same versions (`c-loc-1`, `c-con-1`, `c-per-1`, `c-mic-1`); change v1 to Plansy before any release (it is still a draft), or issue 1.1 versions.
 - B37 with B25 and B14: C-CON's "turning it off deletes your matches" and C-PER's "deletes your taste profile within 24 hours" are shown in Settings, but nothing deletes them on withdrawal yet (only sensitive_profile and location have effects in B09).
-- B37: C-NOT has no Settings line and C-MKT's words have placeholders; B17 adds both rows once the words are final.
+- B37: C-NOT has no Settings line in docs/legal/07 (B17 shows "Plan notifications" with a one-tap withdrawal) and C-MKT's words have placeholders; B17 adds the C-MKT ask once its words are final.
+- B37 with B08: a deleted account's kept Takes become public whatever their audience was; decide whether "Former user" Takes keep only the ones already public, or carry the audience over (B17 warns the person meanwhile).
 - B10: a radio-style Chip (`role="radio"`, `aria-checked`) for one-of-many choices (who sees what, quiet hours, persona, budget); B17 uses the kit's Chip, announced as selected buttons.
 - Integrator: three new Expo modules in `apps/mobile/package.json` (expo-audio, expo-image-picker, expo-image-manipulator, SDK 58, free); regenerate the lock file; drop databases `tonightly_b17` and `tonightly_b17_it` after the merge.
 
@@ -102,11 +120,26 @@ user-facing name is now Plansy (founder, 30 Nov); code names stay `@tonightly/*`
 8. Quiet hours are four presets on top of 23:00-09:00; language is English only (Kiswahili "coming soon").
 9. Delete my account asks the person to type DELETE; "keep my Takes public as Former user" is off by default.
 
-### What is left
+### What is left (status: done, with these open)
 
-- The routes above (B09, B25, B28, B37) and the route files (B12); then remove the stand-ins' notes.
-- Maestro F-7 and F-9 (B33) and a simulator or phone run (Mac); delete-account "end to end on staging"
-  waits for B37's route and staging (B34): proven locally to the nightly job instead.
+- The routes above (B09, B25, B28, B37) and the route files (B12). Until each lands, its part of the
+  screen says "… opens soon" and the rest works; B17 then changes only `me/nav.ts`.
+- Maestro F-7 and F-9 (B33) and a simulator or phone run (Mac): VoiceOver and TalkBack, hold-to-talk
+  and photo picking on a real phone, `expo-audio` plugin in `app.json` first (B36).
+- "Delete account works end to end on staging" waits for B37's route and staging (B34); it is proven
+  locally instead, through the app's sign-out and B08's nightly deletion job.
+- Release blocker for the integrator: the consent words show Plansy under the v1 versions recorded for
+  the Tonightly text (B37 request above).
+- Not built (no data or rules yet): Stamps and the year in review; collections beyond save folders;
+  the back gesture does not ask before dropping a written Take (Close does).
+
+### Questions for Nilay
+
+1. When someone deletes their account and keeps their Takes as "Former user", should Takes they had
+   shared with friends only become public, or be deleted? Recommended: keep only the ones that were
+   already public, delete the rest.
+2. Stamps and "your year in nights out" are on the prototype's profile but have no rules or data yet.
+   Build them in V1 with B25's data, or drop them from the profile for the beta? Recommended: V1.
 
 ### Founder said
 

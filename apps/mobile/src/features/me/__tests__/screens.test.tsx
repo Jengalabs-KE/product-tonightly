@@ -175,6 +175,40 @@ describe("Take composer", () => {
     void h;
   });
 
+  it("a voice draft never replaces or relabels words the person already typed; Tilly's version is offered", async () => {
+    const h = await b17Harness();
+    await h.deps.api.call("recordConsent", { body: { type: "microphone", granted: true, wordingVersion: "c-mic-1", surface: "ios.take" } });
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    fireEvent.change(tid("take-text"), { target: { value: "Great lamb." } });
+    await waitFor(() => expect(disabled(tid("voice"))).toBe(false));
+    let t = 3_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => t);
+    await act(async () => press(tid("voice")));
+    t += 3000;
+    await act(async () => press(tid("voice")));
+    expect(await screen.findByTestId("tilly-offer")).toBeTruthy();
+    expect((tid("take-text") as HTMLTextAreaElement).value).toBe("Great lamb.");
+    expect(screen.queryByText("Tilly's tidy-up (edit anything)")).toBeNull();
+    expect(screen.queryByText(/Tilly tidied your voice note/)).toBeNull();
+    press(tid("use-tilly"));
+    expect((tid("take-text") as HTMLTextAreaElement).value).toBe("The nyama choma was really tender.");
+    expect(screen.getByText("Tilly's tidy-up (edit anything)")).toBeTruthy();
+  });
+
+  it("Close asks before dropping a written Take", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    press(tid("star-3"));
+    press(screen.getAllByLabelText("Close")[0]!);
+    expect(await screen.findByText("Drop this Take?")).toBeTruthy();
+    expect(router.back).not.toHaveBeenCalled();
+    press(tid("discard-confirm"));
+    expect(router.back).toHaveBeenCalled();
+    void h;
+  });
+
   it("says photo uploads open soon when the upload route is not there, and still posts", async () => {
     const h = await b17Harness();
     h.world.notServed.add("POST /me/uploads");
@@ -424,6 +458,15 @@ describe("Settings and privacy", () => {
     expect((await screen.findByTestId("delete-word") as HTMLInputElement).value).toBe("");
     expect(disabled(tid("delete-confirm"))).toBe(true);
     expect(h.world.deleted).toBeNull();
+  });
+
+  it("someone whose Takes are for friends is told keeping them as Former user makes them public", async () => {
+    const h = await b17Harness();
+    h.world.profilePrivacy.takes = "friends";
+    render(h.wrap(<SettingsScreen page="delete" />));
+    expect(await screen.findByLabelText("Make my Takes public as “Former user”")).toBeTruthy();
+    expect(screen.getByText(/for friends only/)).toBeTruthy();
+    expect(screen.queryByLabelText("Keep my Takes public")).toBeNull();
   });
 
   it("deleting says what to do when the route is not there yet, and keeps you signed in", async () => {

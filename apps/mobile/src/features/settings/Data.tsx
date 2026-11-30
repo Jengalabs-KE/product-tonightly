@@ -11,10 +11,13 @@ import { useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
-import { useShell } from "@/src/shell/Shell";
+import { useApi, useSession, useShell } from "@/src/shell/Shell";
+import { SettingsHome } from "./Home";
 import { isNotServed, useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
+import { useOnce } from "../me/data/once";
 import type { DataRequest } from "../me/data/types";
+import { nav } from "../me/nav";
 import { ago, LoadError, Loading, OpensSoon, PageHeader, Row, Section } from "../me/ui";
 
 const STATUS: Record<DataRequest["status"], string> = { received: "Received", in_progress: "Being prepared", done: "Ready", rejected: "Couldn't be done" };
@@ -30,10 +33,11 @@ export function DataPage() {
   const list = useLoad(() => b17.call("listDataRequests"), "data-requests");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const once = useOnce();
   const exports = (list.data?.requests ?? []).filter((r) => r.type === "export");
   const pending = exports.some((r) => r.status === "received" || r.status === "in_progress");
 
-  const ask = async () => {
+  const ask = () => once(async () => {
     setBusy(true);
     setError(null);
     try {
@@ -44,7 +48,7 @@ export function DataPage() {
     } finally {
       setBusy(false);
     }
-  };
+  });
 
   return (
     <Screen testID="settings-data-page">
@@ -76,15 +80,22 @@ export function DataPage() {
 export function DeletePage() {
   const router = useRouter();
   const b17 = useB17();
+  const api = useApi();
   const { session } = useShell();
+  const signedIn = useSession().status === "signedIn";
   const [keepTakes, setKeepTakes] = useState(false);
+  // Takes kept as "Former user" are shown to everyone (B08 treats a missing owner as public), so a
+  // person who kept their Takes to friends or to themselves is told plainly what "keep" would mean.
+  const profile = useLoad(() => api.call("getMyProfile"), "my-profile");
+  const audience = profile.data?.privacy.takes ?? "everyone";
   const [word, setWord] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const once = useOnce();
 
-  const remove = async () => {
+  const remove = () => once(async () => {
     if (word.trim().toUpperCase() !== "DELETE") return;
     setBusy(true);
     setError(null);
@@ -100,14 +111,15 @@ export function DeletePage() {
     } finally {
       setBusy(false);
     }
-  };
+  });
 
+  if (!done && !signedIn) return <SettingsHome />;
   if (done) {
     return (
       <Screen testID="account-deleted">
         <View style={{ marginTop: 60, gap: 12 }}>
           <Text variant="title-1" heading>Your account is closing.</Text>
-          <Text variant="body" color="text-2">{`You're signed out and your profile is hidden. Everything is deleted by ${dayLabel(done)}${keepTakes ? ", except your Takes, which stay public as \"Former user\" with no name or photo" : ""}.`}</Text>
+          <Text variant="body" color="text-2">{`You're signed out and your profile is hidden. Everything is deleted by ${dayLabel(done)}${keepTakes ? ", except your Takes, which stay public as “Former user” with no name or photo" : ""}.`}</Text>
           <Text variant="body" color="text-2">We keep only what the law needs: booking and payment records, proof of your consents, and reports of abuse.</Text>
           <Button full onPress={() => router.replace("/tonight")} style={{ marginTop: 12 }} testID="deleted-ok">OK</Button>
         </View>
@@ -123,7 +135,13 @@ export function DeletePage() {
           You're signed out at once and your profile is hidden. Within 14 days we delete your account, profile, plans you organised (members are told), saves, private answers and contact matches.
         </Text>
         <Notice tone="plain" icon="info">Want a copy first? Download your data before you delete.</Notice>
-        <Toggle checked={keepTakes} onChange={setKeepTakes} label="Keep my Takes public" description={"They stay as “Former user”, with no name or photo. Off: they are deleted too."} />
+        <Button variant="ghost" size="sm" onPress={() => router.push(nav.settings("data") as never)} style={{ alignSelf: "flex-start" }}>Download my data</Button>
+        {audience === "everyone" ? (
+          <Toggle checked={keepTakes} onChange={setKeepTakes} label="Keep my Takes public" description={"They stay as “Former user”, with no name or photo. Off: they are deleted too."} />
+        ) : (
+          <Toggle checked={keepTakes} onChange={setKeepTakes} label="Make my Takes public as “Former user”"
+            description={`Your Takes are now ${audience === "friends" ? "for friends only" : "only for you"}. Kept as “Former user”, everyone could read them, with no name or photo. Off: they are deleted too.`} />
+        )}
         <Button variant="danger" full onPress={() => { setWord(""); setConfirm(true); }} testID="delete-start">Delete my account</Button>
         {error ? <Notice tone="error">{error}</Notice> : null}
       </View>

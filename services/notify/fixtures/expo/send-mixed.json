@@ -1,0 +1,11 @@
+{
+  "data": [
+    { "status": "ok", "id": "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXX1" },
+    {
+      "status": "error",
+      "message": "\"ExponentPushToken[fixtureToken00002]\" is not a registered push notification recipient",
+      "details": { "error": "DeviceNotRegistered" }
+    },
+    { "status": "error", "message": "Too many messages", "details": { "error": "MessageRateExceeded" } }
+  ]
+}

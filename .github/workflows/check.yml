@@ -81,7 +81,7 @@ jobs:
           else
             echo "ingest=false" >> "$GITHUB_OUTPUT"
           fi
-          if echo "$files" | grep -qE '^(apps/api/|packages/(contracts|huddle-engine|geo)/|supabase/|\.github/)'; then
+          if echo "$files" | grep -qE '^(apps/api/|services/notify/|packages/(contracts|huddle-engine|geo)/|supabase/|\.github/)'; then
             echo "api=true" >> "$GITHUB_OUTPUT"
           else
             echo "api=false" >> "$GITHUB_OUTPUT"
@@ -219,12 +219,19 @@ jobs:
       - name: Database tests (pgTAP)
         run: npx --yes supabase@3.4.0 test db
       - name: Lint and types
-        run: pnpm exec turbo run lint typecheck --filter=@tonightly/api --filter=@tonightly/contracts
+        run: pnpm exec turbo run lint typecheck --filter=@tonightly/api --filter=@tonightly/contracts --filter=@tonightly/notify
       - name: API tests (builds its own database, tonightly_api_test)
         working-directory: apps/api
         env:
           TEST_DB_FROM_TEMPLATE: "1"
         run: pnpm test
+      - name: Notify tests (B24; builds its own database, tonightly_b24, from the template)
+        working-directory: services/notify
+        env:
+          TEST_DB_FROM_TEMPLATE: "1"
+        run: pnpm test:db
+      - name: Notify SQL checks (pgTAP in tonightly_b24)
+        run: bash services/notify/scripts/run-sql-tests.sh
       - name: Show the test database log on failure
         if: failure()
         run: cat apps/api/.test-db.log || true

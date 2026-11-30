@@ -1,0 +1,44 @@
+{
+  "name": "@tonightly/notify",
+  "version": "0.1.0",
+  "description": "Notifications for Tonightly: one send() for push, WhatsApp and SMS, with consent, quiet hours, the daily and weekly limits, per-type switches, brand-voice templates, Expo push with receipts, the reminder and alert schedule, and a dry run of a person's week.",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:db": "NOTIFY_DB=1 vitest run --config vitest.db.config.ts",
+    "test:sql": "bash scripts/run-sql-tests.sh",
+    "db:create": "bash scripts/db-create.sh",
+    "db:demo": "tsx scripts/seed-demo.ts",
+    "dry-run": "tsx scripts/dry-run.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "postgres": "3.4.7",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@tonightly/contracts": "workspace:*",
+    "@tonightly/fixtures": "workspace:*",
+    "@types/node": "^22.20.7",
+    "fast-check": "^3.23.1",
+    "tsx": "4.23.15"
+  }
+}

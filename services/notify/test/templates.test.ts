@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+import { CATALOGUE } from "../src/catalogue";
+import { clean, hasTemplate, LIMITS, render, type RenderCtx, type RenderPlan } from "../src/templates";
+import { zoned } from "../src/time";
+
+const TZ = "Africa/Nairobi";
+const now = zoned("2027-02-05", "14:00", TZ);
+
+// Made-up names (the fixtures' cast and venues); no real people.
+const plan = (o: Partial<RenderPlan> = {}): RenderPlan => ({
+  id: "00000000-0000-4000-8000-000000000001",
+  kind: "plan",
+  title: "Friday dinner",
+  occasion: "dinner",
+  start: zoned("2027-02-05", "20:00", TZ),
+  deadline: zoned("2027-02-05", "18:00", TZ),
+  placeName: "Saffron Yard",
+  organiserFirstName: "Amani",
+  inCount: 5,
+  votedCount: 3,
+  partySize: 6,
+  ...o,
+});
+const ctx = (type: string, o: Partial<RenderCtx> = {}): RenderCtx => ({
+  type,
+  payload: {},
+  now,
+  tz: TZ,
+  recipientIsOrganiser: false,
+  plan: plan(),
+  place: { id: "00000000-0000-4000-8000-000000000002", name: "Hornbill Taproom", areaName: "Westlands" },
+  event: { id: "00000000-0000-4000-8000-000000000003", title: "Salsa night", start: zoned("2027-02-06", "21:00", TZ), placeName: "Hornbill Taproom" },
+  crew: { id: "00000000-0000-4000-8000-000000000004", name: "Friday crew" },
+  personFirstName: "Wanjiru",
+  ...o,
+});
+
+const VARIANTS: Record<string, Record<string, unknown>[]> = {
+  plan_nudge: [{ missing: ["vote"] }, { missing: ["answer_time", "pitch"] }, { missing: ["pitch"] }],
+  plan_locked: [{}, { needsOrganiserConfirm: true }],
+  plan_reminder: [{ when: "day_before" }, { when: "soon" }, { when: "leave_now" }],
+  party_reminder: [{ when: "day_before" }, { when: "soon" }],
+  thursday_plan: [{ ideas: [{ title: "Hornbill Taproom" }, { title: "Salsa night" }, { title: "Saffron Yard" }] }, { ideas: [{ title: "Hornbill Taproom" }] }],
+  booking_counter_offer: [{ offeredAt: zoned("2027-02-05", "20:45", TZ).toISOString() }],
+};
+
+function allRenders() {
+  const out: { type: string; title: string; body: string; url: string }[] = [];
+  for (const d of CATALOGUE) {
+    for (const payload of VARIANTS[d.type] ?? [{}]) {
+      for (const p of [plan(), plan({ placeName: null, start: null, deadline: null }), plan({ kind: "party", title: "Zawadi turns 21" })]) {
+        out.push({ type: d.type, ...render(ctx(d.type, { payload, plan: p, recipientIsOrganiser: payload.needsOrganiserConfirm === true })) });
+      }
+    }
+  }
+  return out;
+}
+
+describe("every type has words", () => {
+  it("a template for every catalogue type", () => {
+    for (const d of CATALOGUE) expect(hasTemplate(d.type), d.type).toBe(true);
+  });
+  it("short enough for a lock screen", () => {
+    for (const r of allRenders()) {
+      expect(r.title.length, r.type).toBeLessThanOrEqual(LIMITS.title);
+      expect(r.body.length, r.type).toBeLessThanOrEqual(LIMITS.body);
+      expect(r.title.length, r.type).toBeGreaterThan(0);
+      expect(r.body.length, r.type).toBeGreaterThan(0);
+    }
+  });
+  it("brand rules: sentence case titles, at most one exclamation mark, at most one emoji", () => {
+    for (const r of allRenders()) {
+      expect(r.title[0], r.type).toBe(r.title[0]!.toUpperCase());
+      expect((r.title + r.body).split("!").length - 1, r.type).toBeLessThanOrEqual(1);
+      expect([...(r.title + r.body)].filter((ch) => /\p{Extended_Pictographic}/u.test(ch)).length, r.type).toBeLessThanOrEqual(1);
+      // No Title Case: words after the first are lower case unless they are names we put in.
+      const titleWords = r.title.split(" ").slice(1).filter((w) => /^[A-Z][a-z]/.test(w));
+      for (const w of titleWords) expect(["Saffron", "Yard", "Hornbill", "Taproom", "Westlands", "Saturday"], `${r.type}: ${r.title}`).toContain(w.replace(/[^A-Za-z]/g, ""));
+    }
+  });
+  it("deep links use the app's scheme", () => {
+    for (const r of allRenders()) expect(r.url, r.type).toMatch(/^tonightly:\/\/[a-z]/);
+  });
+});
+
+describe("the brand samples", () => {
+  it("It's on", () => {
+    expect(render(ctx("plan_locked")).body).toBe("It's on: Tonight, 8pm at Saffron Yard. Table for 6.");
+  });
+  it("votes", () => {
+    expect(render(ctx("plan_nudge", { payload: { missing: ["vote"] } })).body).toBe("3 of 5 voted. Polls close at 6pm.");
+  });
+  it("leave now", () => {
+    expect(render(ctx("plan_reminder", { payload: { when: "leave_now" } })).body).toBe("Leave now to make your 8pm at Saffron Yard.");
+  });
+  it("the organiser is asked to confirm a lock without quorum", () => {
+    expect(render(ctx("plan_locked", { payload: { needsOrganiserConfirm: true }, recipientIsOrganiser: true })).title).toBe("Check the result");
+    expect(render(ctx("plan_locked", { payload: { needsOrganiserConfirm: true } })).title).toBe("It's on");
+  });
+  it("Thursday ideas", () => {
+    const r = render(ctx("thursday_plan", { payload: VARIANTS.thursday_plan![0] }));
+    expect(r.body).toBe("3 ideas for Saturday with Friday crew: Hornbill Taproom, Salsa night, Saffron Yard. Start a plan?");
+    expect(r.url).toBe("tonightly://crew/00000000-0000-4000-8000-000000000004/new-plan");
+  });
+  it("an event at a place found from visit history does not name the place on the lock screen", () => {
+    const r = render(ctx("favourite_place_event", { payload: { via: "visits" } }));
+    expect(r.title).toBe("New at a place you like");
+    expect(`${r.title} ${r.body}`).not.toContain("Hornbill");
+    expect(r.body).not.toContain("Salsa night");
+    expect(render(ctx("favourite_place_event", { payload: { via: "saves" } })).title).toBe("New at Hornbill Taproom");
+  });
+  it("new near you", () => {
+    expect(render(ctx("new_near_you"))).toMatchObject({ title: "New in Westlands", body: "Hornbill Taproom just opened. Take a look?" });
+  });
+});
+
+describe("nothing private or hostile reaches a lock screen", () => {
+  it("payload fields the template does not use never show", () => {
+    const secrets = { allergies: ["peanut"], budget: 1500, diet: "halal", vote: "pass", phone: "+254000100002", address: "House 4, Lane 9" };
+    for (const d of CATALOGUE) {
+      for (const payload of VARIANTS[d.type] ?? [{}]) {
+        const r = render(ctx(d.type, { payload: { ...payload, ...secrets } }));
+        const text = `${r.title} ${r.body} ${r.url}`.toLowerCase();
+        for (const s of ["peanut", "1500", "halal", "pass", "000100002", "lane 9"]) expect(text, `${d.type} leaked ${s}`).not.toContain(s);
+      }
+    }
+  });
+  it("links and phone numbers in names are cut out", () => {
+    expect(clean("Free drinks! Call +254 000 100 002 now")).toBe("Free drinks! Call now");
+    expect(clean("Party at https://evil.example/x tonight")).toBe("Party at tonight");
+    expect(clean("visit www.bad.example today")).toBe("visit today");
+    expect(clean("win at bad-site.com/claim")).toBe("win at");
+  });
+  it("control characters and line breaks become spaces; long names are cut", () => {
+    expect(clean("Line\nbreak and\u0007bell")).toBe("Line break and bell");
+    expect(clean("x".repeat(80)).length).toBe(LIMITS.value);
+  });
+  it("a hostile plan title cannot add a phone number to an invite", () => {
+    const r = render(ctx("party_reminder", { payload: { when: "soon" }, plan: plan({ kind: "party", title: "Party, call 0000 100 002 for tickets" }) }));
+    expect(r.body).not.toMatch(/\d{3}\s?\d{3}\s?\d{3}/);
+  });
+});

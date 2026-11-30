@@ -1,0 +1,11 @@
+{
+  "data": {
+    "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXX1": { "status": "ok" },
+    "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXX2": {
+      "status": "error",
+      "message": "The device cannot receive push notifications anymore",
+      "details": { "error": "DeviceNotRegistered" }
+    },
+    "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXX3": { "status": "error", "message": "Message too big", "details": { "error": "MessageTooBig" } }
+  }
+}

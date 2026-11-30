@@ -1,0 +1,222 @@
+import type { TypeDef } from "./catalogue";
+import { ALL_TYPES } from "./catalogue";
+import type { Tx } from "./db";
+import { type Counts, type Facts, type PlanFacts, type Pref } from "./policy";
+import type { RenderCtx, RenderPlan } from "./templates";
+import { DEFAULT_TZ, parseQuietRange, startOfLocalDay } from "./time";
+
+/** A notification row as services/notify reads it. */
+export interface Row {
+  id: string;
+  userId: string;
+  type: string;
+  payload: Record<string, unknown>;
+  state: string;
+  channel: string | null;
+  class: string | null;
+  attempts: number;
+  createdAt: Date;
+  deliverAfter: Date | null;
+  claimedAt: Date | null;
+  dedupeKey: string | null;
+}
+
+/** A phone with the app. Web push is not Expo's; web devices are left alone (V1). */
+export interface Device {
+  id: string;
+  pushToken: string;
+  platform: string;
+}
+
+export interface Loaded {
+  facts: Facts;
+  ctx: RenderCtx;
+  devices: Device[];
+}
+
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const idIn = (p: Record<string, unknown>, k: string): string | null => {
+  const v = p[k];
+  return typeof v === "string" && uuid.test(v) ? v : null;
+};
+const dateIn = (p: Record<string, unknown>, k: string): Date | null => {
+  const v = p[k];
+  if (typeof v !== "string") return null;
+  const d = new Date(v);
+  return Number.isFinite(d.getTime()) ? d : null;
+};
+
+const DAY = 86_400_000;
+/** A send in flight longer than this is taken back (the worker died). */
+export const LEASE_MS = 5 * 60_000;
+
+/**
+ * Everything the policy and the template need about one notification, read in the same
+ * transaction that will claim it. Each query passes `now` from the caller's clock.
+ */
+export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Promise<Loaded> {
+  const p = row.payload ?? {};
+  const planId = idIn(p, "planId");
+
+  const [user] = await tx<{ status: string; deletedAt: Date | null; kind: string; tz: string }[]>`
+    select u.status, u.deleted_at, u.kind, coalesce(c.time_zone, ${DEFAULT_TZ}) as tz
+      from public.users u left join public.cities c on c.id = u.city_id where u.id = ${row.userId}`;
+
+  const consents = await tx<{ type: string; granted: boolean; wordingVersion: string }[]>`
+    select distinct on (type) type, granted, wording_version from public.consents
+     where user_id = ${row.userId} and type in ('notifications', 'whatsapp_reminders', 'marketing')
+     order by type, at desc, created_at desc`;
+  const consent = (t: string) => consents.find((c) => c.type === t)?.granted ?? null;
+
+  const prefRows = await tx<{ type: string; push: boolean; whatsapp: boolean; quietHours: string | null; mutedCrews: string[] }[]>`
+    select type, push, whatsapp, quiet_hours::text as quiet_hours, muted_crews from public.notification_prefs
+     where user_id = ${row.userId} and type in (${ALL_TYPES}, ${row.type})`;
+  const toPref = (t: string): Pref | null => {
+    const r = prefRows.find((x) => x.type === t);
+    return r ? { push: r.push, whatsapp: r.whatsapp, quiet: parseQuietRange(r.quietHours), mutedCrews: r.mutedCrews ?? [] } : null;
+  };
+
+  const devices = await tx<Device[]>`
+    select id, push_token, platform from public.devices
+     where user_id = ${row.userId} and platform in ('ios', 'android') and last_seen > ${new Date(now.getTime() - 90 * DAY)}
+     order by last_seen desc limit 10`;
+
+  const [wa] = await tx<{ optedOut: boolean }[]>`
+    select opted_out from public.whatsapp_contacts where user_id = ${row.userId}
+     order by opted_out desc, last_inbound_at desc nulls last limit 1`;
+
+  let plan: PlanFacts | null = null;
+  let renderPlan: RenderPlan | null = null;
+  let tz = user?.tz ?? DEFAULT_TZ;
+  let isOrganiser = false;
+  if (planId) {
+    const [r] = await tx<{
+      id: string; kind: "plan" | "party"; title: string | null; occasion: string | null; status: string; planDate: string | null;
+      deadline: Date | null; organiserId: string; start: Date | null; tz: string; placeName: string | null; organiserFirstName: string | null;
+      memberState: string | null; memberApproved: boolean | null; rsvpGoing: boolean | null; inCount: number; votedCount: number; partySize: number | null;
+    }[]>`
+      select p.id, p.kind, p.title, p.occasion, p.status, p.plan_date::text as plan_date, p.deadline, p.organiser_id,
+             coalesce(b.confirmed_slot, lower(p.agreed_window), lower(p.proposed_window)) as start,
+             coalesce(ct.time_zone, ${DEFAULT_TZ}) as tz,
+             (select coalesce(pl.name, ev.title) from public.pitches pi
+                left join public.places pl on pl.id = pi.place_id left join public.events ev on ev.id = pi.event_id
+               where pi.id = p.decided_pitch_id) as place_name,
+             (select o.first_name from public.users o where o.id = p.organiser_id) as organiser_first_name,
+             m.state as member_state, m.join_approved as member_approved,
+             (select r.accepted and r.answer = 'going' from public.party_rsvps r where r.plan_id = p.id and r.user_id = ${row.userId}) as rsvp_going,
+             (select count(*)::int from public.plan_members x where x.plan_id = p.id and x.join_approved and x.state = 'in') as in_count,
+             (select count(distinct v.user_id)::int from public.votes v
+                join public.plan_members vm on vm.plan_id = v.plan_id and vm.user_id = v.user_id and vm.join_approved and vm.state = 'in'
+               where v.plan_id = p.id) as voted_count,
+             b.party_size
+        from public.plans p
+        left join public.cities ct on ct.id = p.city_id
+        left join public.plan_members m on m.plan_id = p.id and m.user_id = ${row.userId}
+        left join lateral (select bk.confirmed_slot, bk.party_size from public.bookings bk
+                            where bk.plan_id = p.id and bk.state in ('confirmed', 'completed') and bk.confirmed_slot is not null
+                            order by bk.updated_at desc limit 1) b on true
+       where p.id = ${planId}`;
+    if (r) {
+      tz = r.tz;
+      isOrganiser = r.organiserId === row.userId;
+      // A party guest is "in" through an accepted RSVP, without a plan_members row.
+      const member = r.memberState
+        ? { state: r.memberState, approved: r.memberApproved ?? false }
+        : r.rsvpGoing
+          ? { state: "in", approved: true }
+          : isOrganiser
+            ? { state: "in", approved: true }
+            : null;
+      const start = r.start;
+      // A reminder carries the start it was made for; if the Plan moved, it is not for this time.
+      const madeFor = dateIn(p, "start");
+      const startMoved = madeFor !== null && (start === null || Math.abs(madeFor.getTime() - start.getTime()) > 60_000);
+      plan = { status: r.status, start, date: r.planDate, member, isOrganiser, startMoved };
+      renderPlan = {
+        id: r.id, kind: r.kind, title: r.title, occasion: r.occasion, start, deadline: r.deadline, placeName: r.placeName,
+        organiserFirstName: r.organiserFirstName, inCount: r.inCount, votedCount: r.votedCount, partySize: r.partySize,
+      };
+    }
+  }
+
+  const counts = await countSent(tx, row, def, now, tz);
+
+  const personId = idIn(p, "userId");
+  const [person] = personId ? await tx<{ firstName: string | null }[]>`select first_name from public.users where id = ${personId}` : [];
+  const placeId = idIn(p, "placeId");
+  const [place] = placeId
+    ? await tx<{ id: string; name: string; areaName: string | null }[]>`
+        select pl.id, pl.name, a.name as area_name from public.places pl left join public.areas a on a.id = pl.area_id where pl.id = ${placeId}`
+    : [];
+  const eventId = idIn(p, "eventId");
+  const [event] = eventId
+    ? await tx<{ id: string; title: string; start: Date; placeName: string | null }[]>`
+        select e.id, e.title, e.starts_at as start, pl.name as place_name from public.events e
+          left join public.places pl on pl.id = e.place_id where e.id = ${eventId}`
+    : [];
+  const crewId = idIn(p, "crewId");
+  const [crew] = crewId ? await tx<{ id: string; name: string }[]>`select id, name from public.crews where id = ${crewId} and deleted_at is null` : [];
+
+  const facts: Facts = {
+    now,
+    tz,
+    def,
+    createdAt: row.createdAt,
+    expiresAt: dateIn(p, "expiresAt"),
+    crewId,
+    user: user
+      ? { status: user.status, deleted: user.deletedAt !== null, kind: user.kind === "guest" ? "guest" : "member" }
+      : { status: "deleted", deleted: true, kind: "member" },
+    consent: {
+      notifications: consent("notifications"),
+      whatsapp: consent("whatsapp_reminders"),
+      marketing: consent("marketing"),
+      notificationsWording: consents.find((c) => c.type === "notifications")?.wordingVersion ?? null,
+      whatsappWording: consents.find((c) => c.type === "whatsapp_reminders")?.wordingVersion ?? null,
+    },
+    prefs: { all: toPref(ALL_TYPES), type: toPref(row.type) },
+    devices: devices.length,
+    whatsapp: { linked: wa !== undefined, optedOut: wa?.optedOut ?? false },
+    plan,
+    counts,
+  };
+  const ctx: RenderCtx = {
+    type: row.type,
+    payload: p,
+    now,
+    tz,
+    recipientIsOrganiser: isOrganiser,
+    plan: renderPlan,
+    place: place ?? null,
+    event: event ?? null,
+    crew: crew ?? null,
+    personFirstName: person?.firstName ?? null,
+  };
+  return { facts, ctx, devices };
+}
+
+/**
+ * What the person has had: messages sent or in flight on push or WhatsApp, today (their city's
+ * day), in the last 7 days, and of the same type in that type's window. Rows from a crashed send
+ * still count while their lease runs, so two workers cannot both use the last slot.
+ */
+export async function countSent(tx: Tx, row: Row, def: TypeDef, now: Date, tz: string): Promise<Counts> {
+  const samePlan = def.perType?.samePlan ? idIn(row.payload ?? {}, "planId") : null;
+  const dayStart = startOfLocalDay(now, tz);
+  const weekStart = new Date(now.getTime() - 7 * DAY);
+  const typeStart = new Date(now.getTime() - (def.perType?.windowDays ?? 0) * DAY);
+  const from = new Date(Math.min(weekStart.getTime(), typeStart.getTime(), dayStart.getTime()));
+  const leaseFrom = new Date(now.getTime() - LEASE_MS);
+  const [c] = await tx<Counts[]>`
+    select count(*) filter (where t >= ${dayStart})::int as today,
+           count(*) filter (where t >= ${dayStart} and class in ('plan', 'alert'))::int as today_capped,
+           count(*) filter (where t >= ${weekStart})::int as week,
+           count(*) filter (where t >= ${typeStart} and type = ${row.type}
+                              and (${samePlan}::text is null or plan_id = ${samePlan}::text))::int as same_type
+      from (select coalesce(n.sent_at, n.claimed_at) as t, n.class, n.type, n.payload ->> 'planId' as plan_id from public.notifications n
+             where n.user_id = ${row.userId} and n.id <> ${row.id} and n.channel in ('push', 'whatsapp')
+               and (n.state in ('sent', 'delivered', 'opened') or (n.state = 'sending' and n.claimed_at > ${leaseFrom}))
+               -- No upper bound: a send recorded by another worker whose clock is a little ahead still counts.
+               and coalesce(n.sent_at, n.claimed_at) >= ${from}) x`;
+  return c!;
+}

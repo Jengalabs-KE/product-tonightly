@@ -146,6 +146,117 @@ security headers and CSP), `app/layout.tsx` (kit styles, fonts, theme script, de
   no "answered" count once the time is agreed, named search landmarks, no Sign in button on the sign-in
   page, shorter phone placeholder, map credit starts closed, nights run to 5am in every label, more
   precise specs (event freshness and tickets, kind and area, closed places, the deadline control).
+## 30 Nov 2026: B24 notifications (done, on `oracle/tonightly-notify`)
+
+### Done
+
+- `services/notify/` (`@tonightly/notify`): one `send()` for push, WhatsApp and SMS. Consent checks,
+  per-type switches, quiet hours 23:00–09:00 (except around tonight's Plan), 1 alert a day and 5 a
+  week, at most 3 Plan messages a day unless the person's own Plan is today, brand-voice templates for 25 types,
+  Expo push with receipts (removes phones the push service no longer knows), WhatsApp on the day for
+  people who opted in (behind an interface for B22), SMS only for sign-in codes, and every held-back
+  message logged with its reason and kept in Activity. Hand-over and how to run it:
+  `services/notify/README.md`.
+- The schedule: reminders (the day before at 18:00, 2 hours before, leave now; parties the day before
+  and 3 hours before), the morning-after review nudge, Thursday 16:00 weekend ideas (from B25's
+  "This weekend" feed), favourite-place events, opening tomorrow, new near you (from B25's "New this
+  week"). B09's 50%/85% nudges are delivered as they are.
+- Migration `20261202120000_b24_01_notify.sql` (after every migration on `main`): new columns on
+  `notifications` and `notification_prefs`, limit settings in `app_config`, six worker schedules, a
+  trigger that wakes delivery when anything is queued.
+- Contract shapes for five routes in `packages/contracts/src/notify.ts` (new file; not in `routes`
+  until B09 mounts them, see requests).
+- The dry-run tool: `pnpm --filter @tonightly/notify dry-run -- --user <id>` plays a person's week
+  through the real producers and policy and rolls everything back; the demo week shows 6 messages.
+- Tests: 123 unit (75 for the policy, with property tests), 55 on the own database `tonightly_b24`,
+  27 pgTAP checks for the migration. With the B24 migration, B08's and B09's pgTAP suites pass (1,817
+  checks, one known check, see requests) and B09's 104 API tests pass on a copy (`tonightly_b24_api`,
+  dropped after). The shared database was not touched.
+
+### Running
+
+- Nothing. No server was started; no port used. The database `tonightly_b24` is kept for the merge
+  check; drop it after the merge. Reviewers' databases were dropped.
+
+### Requests to other workstreams (one line each)
+
+- B09: in `apps/api/src/worker/handlers.ts` add `...createNotifyJobs({ db: deps.db, notifier })` (six `notify.*` kinds; schedules and the wake trigger are already in the migration).
+- B09: in `packages/contracts/src/routes.ts` spread `...notifyRoutes` and in `src/index.ts` add `export * from "./notify"`; mount the five handlers in `apps/api/src/app.ts` calling `getSettings`, `updateSetting` (`SettingError` → 400), `listActivity`, `markOpened`, `dryRunWeek` from `@tonightly/notify`.
+- B09 or integrator: `supabase/tests/015_b09_api_test.sql` line 45 counts all `job_schedules` rows (5); add `where name not like 'notify\_%'` (B24 adds six). Until then that one check fails in CI.
+- B09: build the `Notifier` with `new ExpoPush({ fetch, accessToken: process.env.EXPO_ACCESS_TOKEN })` in the worker; add `@tonightly/notify` to `apps/api` dependencies.
+- B34: a CI job for `services/notify` database tests (`db:create`, `test:db`, `test:sql`), like the ranking job; the JS job already runs its unit tests.
+- B22: implement `WhatsAppChannel` (`services/notify/src/channels/types.ts`) on `services/whatsapp`: user to number, type to utility template, the idempotency key, STOP, the 24-hour window, the web link `/p/<code>` for guests, and the budget breaker (never cut: `class` "tonight", booking answers, sign-in codes; plan/03 section 7).
+- B22 or B19: when a web guest ticks C-WAR, create or link their `whatsapp_contacts` row from the verified phone; today a guest who never writes to our number gets nothing (`no_channel`).
+- B37: C-NOT v2 that names ideas and new places ("…and ideas for the weekend and places you might like") and the booking carve-out ("…unless your plan is tonight or a venue needs your answer"), recorded as `c-not-2`; until then no alert goes out.
+- B37 and B19: C-WAR v2 for "your plans" (v1 says "this plan"), recorded as `c-war-2`; until then no WhatsApp goes out.
+- B12: accept the deep links `tonightly://plan/<id>` (and `/vote`, `/pitch`, `/members`, `/result`, `/directions`, `/booking`, `/square-up`, `/home-safe`, `/take`), `crew/<id>/new-plan`, `place/<id>`, `event/<id>`, `explore`, `tonight`; create Android channels `plans` (high) and `ideas` (default), and call `markNotificationOpened` with `data.notificationId` on tap.
+- B17: build Settings › Notifications on `getNotificationSettings` / `updateNotificationSetting` and Activity on `listActivity` (opaque `nextBefore` cursor); a switch off means off on every channel; if writing `notification_prefs` directly, always set `whatsapp`.
+- B21: a page for the staff dry run (`notifyDryRun`, asks for a reason; bodies hidden until clicked) and a count of suppression reasons.
+- B09: the `notifyDryRun` handler writes `audit_log` with the staff ID, the person's ID and the reason.
+- B12 or B17: the O19 "Notify me" button on Opening soon must create a save; the opening alert goes to people who saved the place.
+- B23, B28, B29: send `squareup_*`, `home_safe` and `booking_*` with `queueNotification(tx, …)` inside the same transaction as the change.
+- B37: the privacy notice and record of processing (P17) should say notifications keep the words sent and push ticket IDs for 90 days.
+
+### What is left (status: done, with these open)
+
+- Not mounted: nothing runs `drain()` until B09's one-line requests land.
+- Never talked to the real Expo service (no Expo project or test build; free, founder's account).
+- WhatsApp is a mock until B22.
+- Daily producers run on Nairobi time; per-city clocks when a second city launches.
+
+### Questions for Nilay
+
+1. **Limits.** I read "1 push a day, 5 a week" as the budget for alerts and ideas, counting every
+   message, while Plan updates (invites, nudges, "It's on", reminders) keep the consent wording's
+   "no more than 3 a day unless your plan is tonight". So on a busy day an "It's on" for next week's
+   Plan can wait in Activity instead of the lock screen. Recommended: keep it so; a strict 1 a day
+   would hide vote nudges and "It's on". If you want "It's on" always to buzz, B37 changes the C-NOT
+   wording first.
+2. **Alerts and WhatsApp are off until the consent names them.** C-NOT v1 asks only about plan
+   updates and C-WAR v1 about "this plan", so ideas, new-place alerts and WhatsApp wait for B37's v2
+   wordings. Recommended: approve the new wordings.
+3. **Booking answers always buzz.** A venue's reply to your own booking that needs your answer
+   (declined, another time) skips the 3-a-day cap and quiet hours, since a counter-offer lapses in
+   15 minutes. A plain confirmation follows the normal rules.
+   Recommended: yes, with the C-NOT v2 carve-out.
+4. **Thursday ideas on WhatsApp.** docs/product/18 allows it for people who opted in. Recommended:
+   push only, since Meta would likely class it as marketing and a suspended number breaks bookings (R8).
+5. **Times I picked:** the day-before reminder at 18:00, "leave now" 45 minutes before, the review
+   nudge at 10:00, alerts at 11:00. All in `app_config`, changeable without a release.
+6. **Deals** need the separate marketing consent (C-MKT); other alerts only the notification consent.
+
+### Reviews (repo rule 7)
+
+- Round 1 (two Opus reviewers: logic and concurrency; spec, privacy and consent): 1 blocker, 9
+  majors. Blocker: the wake trigger's unique-key insert made every transaction that queues a
+  notification wait for any other open one (fixed: no lock, a guarded insert). Majors fixed: a
+  50 ms clock skew let two workers use the last slot; a dry run held real sends (now its own lock
+  and only its own rows); alerts on a consent that names only plan updates; the "3 a day" promise
+  broken by "essential" types and by invites counting as tonight; turning push off moved messages
+  to WhatsApp. Majors that need others: B09's schedule count, C-WAR's "this plan" wording, guests'
+  WhatsApp link (requests above). Minors fixed: age checks as B25's, favourite places need
+  personalisation, failed messages in Activity, offers without consent not kept, sign-in codes
+  refused, "a date" on lock screens, Saturday check includes parties, vote count only of people in,
+  Square up reminders per Plan, lease give-up, thrown channel errors retried, device removal after
+  the send is recorded, a stable Activity cursor, 26-hour alert look-back, receipts newest first.
+  Minor left: party titles are free text on lock screens (host-written, seen by invitees anyway).
+- Round 2 (two fresh Opus reviewers): no blocker, 3 majors, all fixed: an already-queued event or
+  place won the daily pick again and blocked newer ones; WhatsApp went out on C-WAR v1 ("this
+  plan"); booking answers could be held by the cap or quiet hours. Minors fixed: the Activity
+  cursor lost microseconds (now exact), the dry run's dedupe keys could make real inserts wait (now
+  prefixed `dry:`), a failing decide step retried for ever (now counted), WhatsApp came back on with
+  push, visit-based place names on lock screens, `class` for B22. Left: "never asked" counts as yes
+  for personalisation (B08's default; for B37 and B08); daily producers on Nairobi time.
+- Round 3 (one fresh Opus reviewer, verifying round 2; past B24's cap of 2 in plan/06, run because
+  the brief asks for a clean round): all 8 fixes hold, **no blocker, no major**. Its 5 minors are
+  fixed too: the decide-failure update could undo another worker's claim; the dry run re-picked
+  `dry:` keys; `booking_confirmed` no longer skips the cap; visit-based alerts hide the event title
+  as well; the Activity cursor is base64url.
+
+### Founder said
+
+- Nothing new in this session.
+
 ## 30 Nov 2026: B19 guest vote page and party RSVP (done, on `oracle/tonightly-guest`)
 
 ### Done

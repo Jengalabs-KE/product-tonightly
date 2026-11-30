@@ -20,7 +20,6 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 ## Prompt for the Mac merge (paste into a new Mac session)
 
 ```
-use opus
 You are the Plansy integrator on the Mac (repo ~/Work/repos/Jengalabs-KE/product-tonightly, GitHub Jengalabs-KE/product-tonightly, PUBLIC). Goal: every finished branch from the server and the cloud merged into main, main checked and pushed, nothing left behind, today. Use Opus yourself; a Sonnet merge agent per branch is fine for mechanical merges.
 
 0. Read first: CLAUDE.md; HANDOVER-ORCHESTRATOR-2026-11-30-evening.md; the bottom of TRACKER.md; DECISIONS.md; and MERGE-QUEUE.md from the server orchestrator's branch: `git fetch && git show origin/oracle/tonightly-orch-notes:MERGE-QUEUE.md`. It has each branch's review result, the merge order notes and the list "What Nilay needs to do". Check usage first (`ssh jenga-cloud ~/Work/bin/usage-reading`); launch nothing new from 85% weekly; at 90% commit, push, update TRACKER.md and stop.

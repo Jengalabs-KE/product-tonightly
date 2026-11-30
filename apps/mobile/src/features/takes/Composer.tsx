@@ -91,6 +91,17 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     setD(f);
   };
 
+  // Files this screen made on the phone (picked and re-drawn photos): dropped when it closes, so no
+  // copy stays behind after the Take is posted or abandoned. Voice files go as soon as they are sent.
+  const made = useRef(new Set<string>());
+  useEffect(() => {
+    const files = made.current;
+    return () => {
+      for (const uri of files) void media.discard(uri);
+      files.clear();
+    };
+  }, [media]);
+
   // Photos -------------------------------------------------------------------------------------------
   const [photosOff, setPhotosOff] = useState(false);
   const photosOffRef = useRef(false);
@@ -105,11 +116,13 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       return;
     }
     for (const uri of uris) {
+      made.current.add(uri);
       change((x) => ({ ...x, photos: [...x.photos, { localUri: uri, path: null, state: "uploading" }] }));
       void (async () => {
         let next: Photo = { localUri: uri, path: null, state: "failed" };
         try {
           const clean = await media.cleanPhoto(uri);
+          made.current.add(clean.uri);
           const up = await b17.call("startUpload", { body: { purpose: "take_photo", contentType: "image/jpeg", bytes: clean.bytes } });
           await media.upload(up, clean.uri, "image/jpeg");
           next = { localUri: clean.uri, path: up.path, state: "ready" };
@@ -178,6 +191,8 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       if (isNotServed(e)) setVoiceOff("Voice notes open soon. Type your Take for now; nothing was sent.");
       else setNote(messageFor(e));
     } finally {
+      // The recording never stays on the phone: sent or not, it is deleted here (C-MIC).
+      void media.discard(r.uri);
       setDrafting(false);
     }
   };
@@ -342,6 +357,15 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   }
   if (editId && editing.loading) return <Screen><Loading /></Screen>;
   if (editId && editing.error) return <Screen><LoadError message={editing.error} onRetry={() => void editing.reload()} /></Screen>;
+  // Only the author edits a Take (B30 refuses anyone else); never show someone else's words as yours to edit.
+  if (editId && editing.data && !editing.data.take.mine) {
+    return (
+      <Screen testID="take-composer">
+        <Text variant="title-2" heading style={{ marginTop: 10 }}>You can only edit your own Takes</Text>
+        <Button variant="secondary" style={{ marginTop: 16 }} onPress={leave}>Go back</Button>
+      </Screen>
+    );
+  }
 
   const sugg = suggestionsFrom(d);
   const crit = criteria.data;

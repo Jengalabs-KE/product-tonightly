@@ -11,6 +11,7 @@ import { notifyRoutes } from "../../../../../../packages/contracts/src/notify";
 import { bucket, hrefFor, iconFor } from "../../activity";
 import { latestConsents, SETTINGS_LINES, C_MIC, ASKS, plansy } from "../../settings/consents";
 import { blocker, cleanCustomTag, createBody, EMPTY, fromTake, halfStep, overallLabel, starTap, suggestionsFrom, toggle, updateBody } from "../../takes/model";
+import { inCache } from "../../takes/files";
 import { BADGE, criteriaLine, photoUrl } from "../../takes/TakeBlock";
 import { b17Routes } from "../data/routes";
 import { isUuid, nav } from "../nav";
@@ -120,6 +121,19 @@ describe("navigation", () => {
     expect(nav.settings("delete")).toBe("/settings?page=delete");
     expect(isUuid(PLACE)).toBe(true);
     expect(isUuid("../etc")).toBe(false);
+  });
+});
+
+describe("files the app may delete from the phone", () => {
+  it("only inside the app's own cache folder", () => {
+    const ios = "file:///var/mobile/Containers/Data/Application/AB12/Library/Caches/";
+    expect(inCache(`${ios}ExpoAudio/rec-1.m4a`, ios)).toBe(true);
+    expect(inCache("file:///private/var/mobile/Containers/Data/Application/AB12/Library/Caches/ImageManipulator/x.jpg", ios)).toBe(true);
+    expect(inCache("file:///data/user/0/app/cache/ImagePicker/a%20b.jpg", "file:///data/user/0/app/cache")).toBe(true);
+    expect(inCache("file:///storage/emulated/0/DCIM/Camera/IMG_1.jpg", "file:///data/user/0/app/cache/")).toBe(false);
+    expect(inCache("content://media/external/images/1", "file:///data/user/0/app/cache/")).toBe(false);
+    expect(inCache("file:///data/user/0/app/cache/../files/keep.json", "file:///data/user/0/app/cache/")).toBe(false);
+    expect(inCache("blob:http://localhost/1", null)).toBe(false);
   });
 });
 

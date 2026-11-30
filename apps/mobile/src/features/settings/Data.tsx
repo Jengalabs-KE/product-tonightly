@@ -87,7 +87,8 @@ export function DeletePage() {
   // Takes kept as "Former user" are shown to everyone (B08 treats a missing owner as public), so a
   // person who kept their Takes to friends or to themselves is told plainly what "keep" would mean.
   const profile = useLoad(() => api.call("getMyProfile"), "my-profile");
-  const audience = profile.data?.privacy.takes ?? "everyone";
+  // Until the setting is known (still loading, or it failed), give the plain warning, never the mild one.
+  const audience = profile.data?.privacy.takes ?? null;
   const [word, setWord] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -140,7 +141,7 @@ export function DeletePage() {
           <Toggle checked={keepTakes} onChange={setKeepTakes} label="Keep my Takes public" description={"They stay as “Former user”, with no name or photo. Off: they are deleted too."} />
         ) : (
           <Toggle checked={keepTakes} onChange={setKeepTakes} label="Make my Takes public as “Former user”"
-            description={`Your Takes are now ${audience === "friends" ? "for friends only" : "only for you"}. Kept as “Former user”, everyone could read them, with no name or photo. Off: they are deleted too.`} />
+            description={`${audience === "friends" ? "Your Takes are now for friends only. " : audience === "only_me" ? "Your Takes are now only for you. " : ""}Kept as “Former user”, everyone could read them, with no name or photo. Off: they are deleted too.`} />
         )}
         <Button variant="danger" full onPress={() => { setWord(""); setConfirm(true); }} testID="delete-start">Delete my account</Button>
         {error ? <Notice tone="error">{error}</Notice> : null}

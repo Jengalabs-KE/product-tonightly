@@ -26,6 +26,7 @@ vi.mock("expo-audio", () => ({
 }));
 vi.mock("expo-image-picker", () => ({ launchImageLibraryAsync: vi.fn(async () => ({ canceled: true, assets: [] })) }));
 vi.mock("expo-image-manipulator", () => ({ ImageManipulator: {}, SaveFormat: { JPEG: "jpeg" } }));
+vi.mock("expo-file-system/legacy", () => ({ cacheDirectory: "file:///cache/", deleteAsync: vi.fn(async () => undefined) }));
 vi.mock("expo-linking", () => ({ openURL: vi.fn(async () => true) }));
 
 /** A signed-in app around one B17 screen, on the shell's fake API plus B17's routes. */
@@ -55,6 +56,7 @@ export async function b17Harness(o: { signedIn?: boolean; theme?: "light" | "dar
     micPermission: vi.fn(async () => true),
     locationPermission: vi.fn(async () => true),
     here: vi.fn(async () => ({ lat: -1.26, lng: 36.8, accuracyM: 20 })),
+    discard: vi.fn(async () => undefined),
     ...o.media,
   };
   const wrap = (ui: ReactNode) => (

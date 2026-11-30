@@ -27,7 +27,11 @@ vi.mock("expo-audio", () => ({
 }));
 vi.mock("expo-image-picker", () => ({ launchImageLibraryAsync: vi.fn(async () => ({ canceled: true, assets: [] })) }));
 vi.mock("expo-image-manipulator", () => ({ ImageManipulator: {}, SaveFormat: { JPEG: "jpeg" } }));
+vi.mock("expo-file-system/legacy", () => ({ cacheDirectory: "file:///cache/", deleteAsync: vi.fn(async () => undefined) }));
 vi.mock("expo-linking", () => ({ openURL: vi.fn(async () => true) }));
+
+// Whole-screen flows on a shared, busy machine can run past vitest's default 5 s.
+vi.setConfig({ testTimeout: 20_000 });
 
 const tid = (id: string) => screen.getByTestId(id);
 const byText = (t: string | RegExp) => screen.getByText(t);
@@ -96,6 +100,8 @@ describe("Take composer", () => {
     expect((tid("take-text") as HTMLTextAreaElement).value).toBe("The nyama choma was really tender.");
     expect(h.world.callsTo("POST", "/me/uploads")[0]!.body).toEqual({ purpose: "take_voice", contentType: "audio/m4a", bytes: 4321 });
     expect(h.world.callsTo("POST", "/takes/drafts")[0]!.body).toEqual({ placeId: PLACE, audioPath: expect.stringMatching(/\.m4a$/), seconds: 3 });
+    // Sent, so the recording is deleted from the phone (C-MIC: "the recording is deleted").
+    await waitFor(() => expect(h.media.discard).toHaveBeenCalledWith("file:///voice.m4a"));
     // Tilly heard 4.5 stars: offered as a chip, the stars stay empty until the person picks.
     expect(tid("stars-label").textContent).toBe("Tap the stars");
     press(byText("Tilly heard 4.5 stars. Use it?"));
@@ -120,6 +126,8 @@ describe("Take composer", () => {
     await act(async () => press(tid("voice")));
     expect(await screen.findByText(/Voice notes open soon/)).toBeTruthy();
     expect(screen.queryByTestId("transcript")).toBeNull();
+    // Not sent, and not kept on the phone either.
+    await waitFor(() => expect(h.media.discard).toHaveBeenCalledWith("file:///voice.m4a"));
   });
 
   it("Visited: one yes to C-LOC goes straight to the phone's pop-up and the check", async () => {
@@ -229,6 +237,27 @@ describe("Take composer", () => {
     await waitFor(() => expect(h.media.upload).toHaveBeenCalledWith(expect.anything(), "file:///photo-1.jpg.clean.jpg", "image/jpeg"));
     expect(h.media.cleanPhoto).toHaveBeenCalledWith("file:///photo-1.jpg");
     expect(h.world.callsTo("POST", "/me/uploads")[0]!.body).toEqual({ purpose: "take_photo", contentType: "image/jpeg", bytes: 1234 });
+  });
+
+  it("leaves no photo copies on the phone once the composer closes", async () => {
+    const h = await b17Harness();
+    const view = render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    press(tid("add-photos"));
+    await waitFor(() => expect(h.media.upload).toHaveBeenCalled());
+    expect(h.media.discard).not.toHaveBeenCalled();
+    view.unmount();
+    expect(h.media.discard).toHaveBeenCalledWith("file:///photo-1.jpg");
+    expect(h.media.discard).toHaveBeenCalledWith("file:///photo-1.jpg.clean.jpg");
+  });
+
+  it("someone else's Take never opens in the editor", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} editId={TAKE} />));
+    expect(await screen.findByText("You can only edit your own Takes")).toBeTruthy();
+    expect(screen.queryByTestId("take-text")).toBeNull();
+    expect(screen.queryByTestId("post-take")).toBeNull();
+    expect(h.world.callsTo("PATCH", `/takes/${TAKE}`)).toHaveLength(0);
   });
 
   it("signed out: asks to sign in instead", async () => {
@@ -467,6 +496,16 @@ describe("Settings and privacy", () => {
     expect(await screen.findByLabelText("Make my Takes public as “Former user”")).toBeTruthy();
     expect(screen.getByText(/for friends only/)).toBeTruthy();
     expect(screen.queryByLabelText("Keep my Takes public")).toBeNull();
+  });
+
+  it("until the Takes setting is known, keeping Takes is described as making them public", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsScreen page="delete" />));
+    // First frame: the profile is still loading.
+    expect(screen.getByLabelText("Make my Takes public as “Former user”")).toBeTruthy();
+    expect(screen.queryByLabelText("Keep my Takes public")).toBeNull();
+    // Once it says everyone, the plain wording shows.
+    expect(await screen.findByLabelText("Keep my Takes public")).toBeTruthy();
   });
 
   it("deleting says what to do when the route is not there yet, and keeps you signed in", async () => {

@@ -8,10 +8,12 @@
  */
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder } from "expo-audio";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
+import { cacheDirectory, deleteAsync } from "expo-file-system/legacy";
 import { launchImageLibraryAsync } from "expo-image-picker";
 import { Accuracy, getCurrentPositionAsync, requestForegroundPermissionsAsync } from "expo-location";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Upload } from "../me/data/types";
+import { inCache } from "./files";
 import { MAX_VOICE_SECONDS } from "./model";
 
 export interface Media {
@@ -29,6 +31,12 @@ export interface Media {
   locationPermission(): Promise<boolean>;
   /** Where the phone is now, once; never stored by the app. */
   here(): Promise<{ lat: number; lng: number; accuracyM: number } | null>;
+  /**
+   * Deletes a file this app made on the phone (a voice recording, a picked or re-drawn photo), so
+   * nothing stays behind after it is sent or dropped (C-MIC: "the recording is deleted"). Only files
+   * in the app's own cache folder; never fails.
+   */
+  discard(uri: string): Promise<void>;
 }
 
 async function fileBytes(uri: string): Promise<Blob> {
@@ -74,6 +82,10 @@ export const phoneMedia: Media = {
       return null;
     }
   },
+  async discard(uri) {
+    if (!inCache(uri, cacheDirectory)) return;
+    await deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+  },
 };
 
 const MediaCtx = createContext<Media>(phoneMedia);
@@ -90,6 +102,7 @@ export type VoiceResult = { uri: string; seconds: number } | null;
  */
 export function useVoice(onDone: (r: VoiceResult) => void): { state: VoiceState; start: () => Promise<boolean>; stop: () => Promise<void> } {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  const media = useMedia();
   const [state, setState] = useState<VoiceState>({ recording: false, seconds: 0 });
   const started = useRef<number | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -123,8 +136,10 @@ export function useVoice(onDone: (r: VoiceResult) => void): { state: VoiceState;
     } catch {
       uri = null;
     }
+    // Too short to use: the file is dropped from the phone at once (the caller discards a used one).
+    if (uri && seconds < 1) void media.discard(uri);
     done.current(uri && seconds >= 1 ? { uri, seconds } : null);
-  }, [recorder]);
+  }, [recorder, media]);
   const stopRef = useRef(stop);
   useEffect(() => {
     stopRef.current = stop;

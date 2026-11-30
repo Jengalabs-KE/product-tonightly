@@ -111,7 +111,7 @@ export function PartyApp({ code, preview }: { code: string; preview: PartyPrevie
 
       {phase.kind === "signin" ? (
         !preview.joinable && !member ? (
-          <section className="g-card"><Text variant="title-3" as="h2">RSVPs are closed</Text>
+          <section className="g-card"><Text variant="title-3" as="h2">{preview.rsvpOpen ? "This party is full" : "RSVPs are closed"}</Text>
             <Text as="p" color="text-2" className="g-gap-xs">Ask {host} if there&apos;s still room. Already answered? Sign in to see your RSVP and the address.</Text>
             <div className="g-gap-md"><Button variant="secondary" onClick={() => setMember(true)}>I already RSVP&apos;d</Button></div></section>
         ) : (
@@ -133,10 +133,10 @@ export function PartyApp({ code, preview }: { code: string; preview: PartyPrevie
         </section>
       ) : !phase.view.party.joinable && !phase.view.rsvp ? (
         <section className="g-card" role="status">
-          <Text variant="title-3" as="h2">RSVPs are closed</Text>
+          <Text variant="title-3" as="h2">{phase.view.party.rsvpOpen ? "This party is full" : "RSVPs are closed"}</Text>
           <Text as="p" color="text-2" className="g-gap-xs">We can&apos;t find an RSVP from you for this party. Ask {host} if there&apos;s still room.</Text>
         </section>
-      ) : (phase.editing && phase.view.party.joinable) || !phase.view.rsvp ? (
+      ) : (phase.editing && phase.view.party.rsvpOpen) || !phase.view.rsvp ? (
         <RsvpForm code={code} view={phase.view} onSaved={(view) => { writeSeq.current++; setPhase({ kind: "ready", view, editing: false }); }}
           onCancel={phase.view.rsvp ? () => setPhase({ ...phase, editing: false }) : undefined} />
       ) : (
@@ -263,7 +263,7 @@ function RsvpStatus({ view, host, onChange }: { view: PartyView; host: string; o
               ? `${host} has you on the list.`
               : `${host} lets each guest in. The address shows here as soon as they do. You can close this page and open the link again later.`}
         </Text>
-        {view.party.joinable ? (
+        {view.party.rsvpOpen ? (
           <div className="g-gap-md"><Button size="sm" variant="secondary" onClick={onChange}>Change my answer</Button></div>
         ) : null}
       </section>

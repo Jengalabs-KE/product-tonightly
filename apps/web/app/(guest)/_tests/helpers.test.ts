@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { icsFile } from "../_lib/ics";
-import { artFor, artForAt, artVariant, directionsUrl, pitchMeta, placeMeta, safeHttpUrl } from "../_lib/places";
+import { artFor, artForPlace, artVariant, directionsUrl, pitchMeta, placeMeta, safeHttpUrl } from "../_lib/places";
 import { markPromptSeen, markSeen, promptSeen, seen } from "../_lib/prompt";
 import { shown, sliderScale, totalsLine } from "../_lib/vote";
 
@@ -45,10 +45,11 @@ describe("places", () => {
     expect(artFor(null)).toBe("dinner");
     expect([0, 1]).toContain(artVariant("Saffron Yard"));
   });
-  it("varies neighbouring cards", () => {
-    expect([artForAt("food", 0), artForAt("food", 1), artForAt("food", 2)]).toEqual(["dinner", "grill", "cafe"]);
-    expect(artForAt("drinks", 1)).toBe("rooftop");
-    expect(artVariant("x", 0)).not.toBe(artVariant("x", 1));
+  it("gives each place one scene everywhere, and spreads food places over three", () => {
+    expect(artForPlace("food", "id-1")).toEqual(artForPlace("food", "id-1"));
+    const kinds = new Set(["a", "b", "c", "d", "e", "f", "g", "h"].map((k) => artForPlace("food", `place-${k}`).kind));
+    expect(kinds.size).toBeGreaterThan(1);
+    expect(artForPlace("drinks", "x").kind).toBe("rooftop");
   });
   it("writes a short meta line", () => {
     expect(placeMeta({ category: "food", pricePerHeadMinor: 240000, currency: "KES", priceBand: 2 })).toBe("Food · KSh 2,400 a head");

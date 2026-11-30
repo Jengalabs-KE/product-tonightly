@@ -30,10 +30,16 @@ export function artVariant(name: string, index?: number): number {
   return Math.abs(h) % 2;
 }
 
-/** Food has one scene; neighbouring food cards take the grill and cafe scenes too, so a list varies. */
-export function artForAt(category: string | null | undefined, index: number): ArtKind {
+/**
+ * The scene for one place, the same on every screen: food places spread over the dinner, grill and
+ * cafe scenes by a hash of their id, so a list of food places does not repeat one picture.
+ */
+export function artForPlace(category: string | null | undefined, key: string): { kind: ArtKind; variant: number } {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
+  h = Math.abs(h);
   const kind = artFor(category);
-  return kind === "dinner" ? (["dinner", "grill", "cafe"] as const)[index % 3]! : kind;
+  return { kind: kind === "dinner" ? (["dinner", "grill", "cafe"] as const)[h % 3]! : kind, variant: Math.floor(h / 3) % 2 };
 }
 
 const BANDS = ["", "KSh", "KSh KSh", "KSh KSh KSh", "KSh KSh KSh KSh"];

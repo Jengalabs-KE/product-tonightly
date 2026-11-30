@@ -39,6 +39,7 @@ function load(): Map<string, Party> {
         questions: d.questions,
         approvalNeeded: plan.settings.approval_needed === true,
         joinable: true,
+        rsvpOpen: true,
         goingCount: going,
       },
     });

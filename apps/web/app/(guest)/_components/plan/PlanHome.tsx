@@ -93,6 +93,7 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
   const outNote = useRef<HTMLDivElement>(null);
   const leaveButton = useRef<HTMLButtonElement>(null);
   const [moveFocus, setMoveFocus] = useState<"out" | "in" | null>(null);
+  const [announce, setAnnounce] = useState("");
   const userId = readSession()?.userId ?? "";
 
   const refresh = useCallback(async () => {
@@ -171,9 +172,13 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
 
   // The button pressed is gone after "I can't make it" or "I'm in again": move focus to what replaced it.
   useEffect(() => {
+    if (!moveFocus) return;
     if (moveFocus === "out") outNote.current?.focus();
     if (moveFocus === "in") leaveButton.current?.focus();
-  }, [moveFocus, data?.plan.myState]);
+    // Once only: later changes (a refresh, the time card) must not pull focus here again.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears a one-shot request after the DOM has caught up
+    setMoveFocus(null);
+  }, [moveFocus]);
 
   const update = useCallback((fn: (d: PlanData) => PlanData) => setData((d) => (d ? fn(d) : d)), []);
 
@@ -220,6 +225,7 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
       await track(call("setMyState", { params: { planId }, body: { state } }));
       update((d) => ({ ...d, plan: { ...d.plan, myState: state } }));
       setMoveFocus(state);
+      setAnnounce(state === "in" ? "You're in again." : "You said you can't make it.");
     } catch (e) {
       setStateError(errorText(e));
     } finally {
@@ -245,6 +251,7 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
         </Hero>
       </div>
 
+      <p className="tn-sr" role="status">{announce}</p>
       {loadError ? <Notice tone="warning" icon="wifi-slash">{loadError} We&apos;ll keep trying.</Notice> : null}
 
       {canLeave && out ? (

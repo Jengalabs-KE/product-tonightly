@@ -34,6 +34,8 @@ const noStore: typeof fetch = (input, init) =>
  * Outages are not kept, so the next open tries again.
  */
 const TTL_MS = 30_000;
+/** An ended or switched-off link is kept only briefly: the organiser may switch it back on. */
+const EXPIRED_TTL_MS = 5_000;
 const MAX_KEPT = 500;
 const kept = new Map<string, { at: number; result: PreviewResult }>();
 
@@ -57,7 +59,7 @@ async function fetchPreview(code: string): Promise<PreviewResult> {
 export const getPlanPreview = cache(async (code: string, now = Date.now()): Promise<PreviewResult> => {
   if (!isLinkCode(code)) return { ok: false, reason: "expired" };
   const hit = kept.get(code);
-  if (hit && now - hit.at < TTL_MS) return hit.result;
+  if (hit && now - hit.at < (hit.result.ok ? TTL_MS : EXPIRED_TTL_MS)) return hit.result;
   const result = await fetchPreview(code);
   if (result.ok || result.reason === "expired") {
     if (kept.size >= MAX_KEPT) kept.delete(kept.keys().next().value!);

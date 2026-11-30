@@ -27,8 +27,10 @@ export type PartyPreview = {
   rsvpDeadline: string | null;
   questions: string[];
   approvalNeeded: boolean;
-  /** False after the RSVP deadline, when full, or when the host has switched the link off. */
+  /** Can a new guest RSVP? False after the RSVP deadline, when full, or when the link is off. */
   joinable: boolean;
+  /** Can a guest who already answered change it? False only after the deadline or when the link is off (a full party still lets people free their spot). */
+  rsvpOpen: boolean;
   goingCount: number;
 };
 

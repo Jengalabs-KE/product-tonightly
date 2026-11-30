@@ -4,12 +4,15 @@ import { useRef, useState } from "react";
 import { Badge, EmptyState, HuddleVote, Illustration, RoundVoteButtons, SegmentedControl, SwipeCard, Text, TrustLabel, type Vote } from "@tonightly/ui-web";
 import { call } from "../../_lib/api";
 import { errorText } from "../../_lib/errors";
-import { artFor, artForAt, artVariant, pitchMeta } from "../../_lib/places";
+import { artForPlace, pitchMeta } from "../../_lib/places";
 import type { Pitch, VoteValue } from "../../_lib/types";
 import { shown, totalsLine } from "../../_lib/vote";
 import type { PlanData, Track } from "./PlanHome";
 
 /** D11 and D12: vote on every spot, as a list or one card at a time. Votes save on each tap. */
+/** The same scene for a spot here and on "It's on". */
+export const art = (p: Pitch) => artForPlace(p.target?.category, p.placeId ?? p.eventId ?? p.id);
+
 export function VoteCard({
   planId,
   data,
@@ -106,8 +109,8 @@ export function VoteCard({
             <SwipeCard
               name={top.target?.name ?? "No longer listed"}
               meta={top.target ? pitchMeta(top.target) : "This place left Tonightly"}
-              art={artFor(top.target?.category)}
-              artVariant={artVariant(top.target?.name ?? "")}
+              art={art(top).kind}
+              artVariant={art(top).variant}
               badge={top.byTilly ? <Badge tone="glow" icon="sparkle" iconWeight="fill">Tilly&apos;s pick</Badge> : undefined}
               reasons={[
                 ...(top.reason ? [{ icon: "sparkle" as const, text: top.reason, tone: "primary" as const }] : []),
@@ -126,13 +129,13 @@ export function VoteCard({
         )
       ) : (
         <ul className="g-pitches">
-          {pitches.map((p, i) => {
+          {pitches.map((p) => {
             const t = totals?.pitches.find((x) => x.pitchId === p.id);
             const line = totalsLine(t);
             const name = p.target?.name ?? "No longer listed";
             return (
               <li key={p.id} className="g-pitch" aria-busy={saving.has(p.id) || undefined}>
-                <Illustration kind={artForAt(p.target?.category, i)} variant={artVariant(name, i)} className="g-pitch-art" />
+                <Illustration {...art(p)} className="g-pitch-art" />
                 <div className="g-pitch-body">
                   <div className="g-pitch-head">
                     <Text variant="title-3" as="h3">{name}</Text>

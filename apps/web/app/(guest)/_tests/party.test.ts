@@ -5,7 +5,7 @@ import { mockPreview, mockRsvp, mockView, partyMockOn } from "../_lib/party-mock
 const base: PartyPreview = {
   planId: "p", title: "Kevin's birthday", type: "birthday", hostFirstName: "Kevin", planDate: "2027-02-13", window: null,
   areaName: "Kilimani", adultsOnly: true, plusOnesAllowed: 1, rsvpDeadline: null, questions: ["Any food we should know about?"],
-  approvalNeeded: true, joinable: true, goingCount: 4,
+  approvalNeeded: true, joinable: true, rsvpOpen: true, goingCount: 4,
 };
 
 describe("RSVP rules", () => {

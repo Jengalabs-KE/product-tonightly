@@ -226,7 +226,7 @@ function CodeStep({
           id="g-code-input"
         />
         {resendError ? <p className="g-error" role="alert">{resendError}</p> : null}
-        <p className="tn-t-caption tn-c-success" role="status">{step.sentAt !== firstSent && !resendError ? `New code sent to ${maskPhone(step.phone)}.` : ""}</p>
+        <p className="tn-t-caption tn-c-success" role="status">{step.sentAt !== firstSent && !resendError ? `New code sent to ${maskPhone(step.phone)} at ${new Date(step.sentAt).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", second: "2-digit" })}.` : ""}</p>
         <Button type="submit" full loading={busy} disabled={code.length !== 6}>Check code</Button>
         <div className="g-row-between">
           <button type="button" className="g-link" onClick={onBack}>Change number</button>

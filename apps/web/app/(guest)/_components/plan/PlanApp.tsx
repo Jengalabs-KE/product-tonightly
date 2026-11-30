@@ -99,8 +99,8 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
   }, [phase.kind, join]);
 
   async function onSignedIn(r: SignInResult) {
-    // The answer to the unticked reminders box, yes or no (docs/legal/07 rule 8). A failure here
-    // must not stop the join.
+    // The reminders box: "yes" when ticked; "no" only for a new account (see reminderAnswer).
+    // A failure here must not stop the join.
     const answer = reminderAnswer(r);
     if (answer !== null) void call("recordConsent", { body: remindersConsent(answer) }).catch(() => undefined);
     setPhase({ kind: "joining" });
@@ -117,7 +117,7 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
 
   // No preview: the link is closed to newcomers. Members signed in here were let through above.
   if (!preview && (phase.kind === "gone" || (phase.kind === "signin" && !showSignIn)))
-    return <LinkGone reason={gone ?? "expired"} onMember={() => { setPhase({ kind: "signin" }); setShowSignIn(true); }} />;
+    return <LinkGone reason={phase.kind === "gone" ? "expired" : gone ?? "expired"} onMember={() => { setPhase({ kind: "signin" }); setShowSignIn(true); }} />;
 
   const closed = !preview?.joinable;
 

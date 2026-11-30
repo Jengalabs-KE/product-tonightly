@@ -5,7 +5,8 @@ import { AvatarStack, Button, Illustration, Mark, Notice, Text, TrustLabel } fro
 import { call } from "../../_lib/api";
 import { formatRange, formatTime, formatWhen, planTitle } from "../../_lib/format";
 import { icsFile } from "../../_lib/ics";
-import { artFor, artVariant, directionsUrl, pitchMeta, safeHttpUrl } from "../../_lib/places";
+import { directionsUrl, pitchMeta, safeHttpUrl } from "../../_lib/places";
+import { art } from "./VoteCard";
 import { browserStore, markSeen, seen } from "../../_lib/prompt";
 import type { ResponseOf } from "@tonightly/contracts";
 import type { Place } from "../../_lib/types";
@@ -114,7 +115,7 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
       ) : null}
 
       <section className="g-card g-night" aria-labelledby="g-night-title">
-        <Illustration kind={artFor(winner.target?.category)} variant={artVariant(name)} className="g-night-art" label={undefined} />
+        <Illustration {...art(winner)} className="g-night-art" />
         <div className="g-night-body">
           <div className="g-row-between">
             <Text variant="title-2" as="h3" id="g-night-title">{name}</Text>

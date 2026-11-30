@@ -163,7 +163,7 @@ async function seed(c: pg.Client) {
       `insert into public.events (id, title, category, starts_at, ends_at, place_id, listing_status, label, status, city_id, organiser_name, price_from_minor, last_checked)
        values ($1, $2, $3, $4, $5, $6, 'live', 'found', 'scheduled', $7, $8, $9, now() - interval '3 days')
        on conflict (id) do nothing`,
-      [e.id, e.title, e.category === "other" ? "events" : e.category, e.starts_at, e.ends_at, e.place_id, nairobi, e.organiser_name, e.price_from_minor],
+      [e.id, e.title, e.category === "other" ? "events" : e.category, e.starts_at, e.ends_at, e.place_id, nairobi, e.organiser, e.price_from_minor],
     );
   }
 
@@ -215,11 +215,11 @@ async function seed(c: pg.Client) {
       title: e.title, category: e.category === "other" ? "events" : e.category, starts_at: at(startsH), ends_at: at(startsH + 4),
       venue_text: venue ? `${venue.name}, ${venue.area}` : (e.venue_text ?? "Venue to be announced"),
       place_id: venue && venues.some((v) => v.id === venue.id) ? venue.id : undefined,
-      organiser_name: e.organiser_name ?? undefined, price_from_minor: e.price_from_minor, ticket_url: ticket, source_url: ticket,
+      organiser_name: e.organiser ?? undefined, price_from_minor: e.price_from_minor, ticket_url: ticket, source_url: ticket,
     }, {
-      text: `${e.title}. ${venue ? `At ${venue.name}, ${venue.area}.` : ""} Tickets from KSh ${(e.price_from_minor ?? 0) / 100}. ${e.organiser_name ? `Presented by ${e.organiser_name}.` : ""}`,
+      text: `${e.title}. ${venue ? `At ${venue.name}, ${venue.area}.` : ""} Tickets from KSh ${(e.price_from_minor ?? 0) / 100}. ${e.organiser ? `Presented by ${e.organiser}.` : ""}`,
       url: ticket,
-      fields: { title: { quote: e.title }, ...(venue ? { venue_text: { quote: venue.name } } : {}), ...(e.organiser_name ? { organiser_name: { quote: e.organiser_name } } : {}) },
+      fields: { title: { quote: e.title }, ...(venue ? { venue_text: { quote: venue.name } } : {}), ...(e.organiser ? { organiser_name: { quote: e.organiser } } : {}) },
     }, {
       source: i % 3 === 0 ? src("fx-social") : src("fx-tickets"),
       reasons: i % 7 === 0 ? ["new_source"] : ["mid_confidence"],

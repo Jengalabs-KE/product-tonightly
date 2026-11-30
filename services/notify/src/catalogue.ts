@@ -35,8 +35,6 @@ export interface TypeDef {
    * yet) and for what comes after the night (review nudge, Square up).
    */
   canBeTonight: boolean;
-  /** The answer to the person's own booking request (venue confirmed, declined, offers another time): no cap, no quiet hours. */
-  answerNeeded?: boolean;
   /** The person can turn this type off on its own. Non-switchable types still obey the master switch. */
   switchable: boolean;
   /** Needs the separate marketing consent (C-MKT). */
@@ -44,9 +42,12 @@ export interface TypeDef {
   /**
    * WhatsApp is a second channel, used only when push cannot reach the person:
    * never; day_of (the Plan is today or tonight); guest (as day_of, and any day for a web guest,
-   * who has no app).
+   * who has no app); ideas_opt_in (Thursday ideas, founder decision #14, 30 Nov 2026): on WhatsApp
+   * instead of push for a person who said yes to marketing (C-MKT) and to WhatsApp, while the
+   * `notify.thursday_whatsapp` switch in app_config is on (off until Meta approves the marketing
+   * template `weekend_ideas`). Everyone else keeps push.
    */
-  whatsapp: "never" | "day_of" | "guest";
+  whatsapp: "never" | "day_of" | "guest" | "ideas_opt_in";
   /** Dropped as stale if not delivered this many minutes after it was queued (payload.expiresAt wins). */
   staleAfterMin: number;
   /** Extra limit for this type alone: at most `max` in `windowDays` days (per Plan when `samePlan`). */
@@ -87,8 +88,8 @@ export const CATALOGUE: readonly TypeDef[] = [
 
   // Bookings and money (queued by B29 and B23/B16 through send()) --------------------------------
   T({ type: "booking_confirmed", label: "Booking confirmed", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 12 * 60, switchable: false, later: true }),
-  T({ type: "booking_declined", label: "Booking not confirmed", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 6 * 60, switchable: false, later: true, answerNeeded: true }),
-  T({ type: "booking_counter_offer", label: "The venue offers another time", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 15, switchable: false, later: true, answerNeeded: true }),
+  T({ type: "booking_declined", label: "Booking not confirmed", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 6 * 60, switchable: false, later: true }),
+  T({ type: "booking_counter_offer", label: "The venue offers another time", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 15, switchable: false, later: true }),
   T({ type: "squareup_request", label: "Square up", group: "money", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "day_of", staleAfterMin: 24 * 60, later: true, canBeTonight: false }),
   T({ type: "squareup_reminder", label: "Square up reminders", group: "money", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "day_of", staleAfterMin: 24 * 60, perType: { max: 2, windowDays: 30, samePlan: true }, later: true, canBeTonight: false }),
 
@@ -99,7 +100,7 @@ export const CATALOGUE: readonly TypeDef[] = [
   // The morning after belongs to the Plan the person was in (plan/03: the plan manager's review
   // nudge), so it is a plan message: the 3-a-day cap, but not the alert budget. Push only.
   T({ type: "review_nudge", label: "How was it?", group: "reminders", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false }),
-  T({ type: "thursday_plan", label: "Thursday weekend ideas", group: "ideas", base: "alert", planBound: false, whatsapp: "never", staleAfterMin: 20 * 60, perType: { max: 1, windowDays: 6 } }),
+  T({ type: "thursday_plan", label: "Thursday weekend ideas", group: "ideas", base: "alert", planBound: false, whatsapp: "ideas_opt_in", staleAfterMin: 20 * 60, perType: { max: 1, windowDays: 6 } }),
   T({ type: "favourite_place_event", label: "New events at places you like", group: "ideas", base: "alert", planBound: false, whatsapp: "never", staleAfterMin: 24 * 60, perType: { max: 1, windowDays: 1 } }),
   T({ type: "new_near_you", label: "New places near you", group: "ideas", base: "alert", planBound: false, whatsapp: "never", staleAfterMin: 48 * 60, perType: { max: 2, windowDays: 7 } }),
   T({ type: "opening_soon", label: "A place you saved opens tomorrow", group: "ideas", base: "alert", planBound: false, whatsapp: "never", staleAfterMin: 18 * 60 }),

@@ -54,7 +54,23 @@ export const whatsappNotifyOutbox: WhatsAppOutbox = {
 };
 
 /** The notification types the gateway has a template for, and the message each becomes. */
-async function noticeFor(deps: Deps, type: string, payload: Record<string, unknown>, notificationId: string): Promise<MemberNotice | { refused: string }> {
+export async function noticeFor(deps: Deps, type: string, payload: Record<string, unknown>, notificationId: string, userId?: string): Promise<MemberNotice | { refused: string }> {
+  // Thursday ideas (founder decision #14): the marketing template; services/notify hands it over only
+  // while app_config notify.thursday_whatsapp is on and the person has the marketing consent.
+  if (type === "thursday_plan") {
+    const crewId = typeof payload.crewId === "string" ? payload.crewId : null;
+    if (!crewId) return { refused: "no Crew on thursday_plan" };
+    const ideas = (Array.isArray(payload.ideas) ? payload.ideas : [])
+      .map((i) => (i && typeof i === "object" && typeof (i as { title?: unknown }).title === "string" ? (i as { title: string }).title : ""))
+      .filter(Boolean);
+    if (ideas.length === 0) return { refused: "no ideas on thursday_plan" };
+    // The Crew must still exist and the person must still be in it (ideas can wait most of a day).
+    const [crew] = await deps.db.service(null, (tx) => tx<{ name: string }[]>`
+      select c.name from public.crews c join public.crew_members m on m.crew_id = c.id
+       where c.id = ${crewId} and c.deleted_at is null and m.user_id = ${userId ?? null}::uuid`);
+    if (!crew) return { refused: "no longer in the Crew" };
+    return { kind: "weekend_ideas", crewId, crewName: crew.name, ideas, round: `notify-${notificationId}` };
+  }
   const planId = typeof payload.planId === "string" ? payload.planId : null;
   if (!planId) return { refused: `no Plan on ${type}` };
   if (type === "plan_nudge") return { kind: "vote_reminder", planId, round: `notify-${notificationId}` };
@@ -270,7 +286,7 @@ async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand)
       const [c] = await db.service(null, (tx) => tx<{ value: Record<string, unknown> }[]>`
         select value from public.app_config where scope = 'global' and key = 'notify.limits'`);
       const maxAttempts = configFrom(c?.value as never, null).maxAttempts;
-      const notice = await noticeFor(deps, n.type, n.payload ?? {}, cmd.notificationId);
+      const notice = await noticeFor(deps, n.type, n.payload ?? {}, cmd.notificationId, n.userId);
       if ("refused" in notice) {
         const outcome = await db.service(null, (tx) =>
           recordWhatsAppOutcome(tx, cmd.notificationId, { ok: false, reason: "error", retryable: false }, { maxAttempts, detail: notice.refused }));

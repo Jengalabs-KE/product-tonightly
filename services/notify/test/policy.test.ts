@@ -99,9 +99,18 @@ describe("the daily and weekly limits", () => {
   it("a confirmation is an ordinary plan message; only a booking that needs an answer skips the cap", () => {
     expect(reason(facts("booking_confirmed", { plan: tonightPlan("booked", at("20:00", "2027-02-08")), counts: counts({ todayCapped: 3, today: 3 }) }))).toBe("limit");
   });
-  it("a venue's answer to the person's own booking is never held: not by the cap, not by quiet hours", () => {
-    const f = facts("booking_counter_offer", { now: at("23:30"), plan: tonightPlan("booking", at("20:00", "2027-02-06")), counts: counts({ todayCapped: 6, today: 6 }) });
-    expect(decide(f, cfg)).toMatchObject({ action: "send", class: "plan" });
+  // Founder decision #13 (30 Nov 2026): a venue's reply that needs an answer has no carve-out.
+  it("a venue's reply that needs an answer respects quiet hours: a 15-minute counter-offer at 23:30 is dropped, not buzzed", () => {
+    const f = facts("booking_counter_offer", { now: at("23:30"), plan: tonightPlan("booking", at("20:00", "2027-02-06")), counts: counts({ today: 0, todayCapped: 0 }) });
+    expect(decide(f, cfg)).toMatchObject({ action: "suppress", reason: "quiet_hours", class: "plan" });
+  });
+  it("a declined booking at 06:00 waits until 09:00", () => {
+    const f = facts("booking_declined", { now: at("06:00", "2027-02-06"), plan: tonightPlan("booking", at("20:00", "2027-02-07")), counts: counts({ today: 0, todayCapped: 0 }) });
+    expect(decide(f, cfg)).toMatchObject({ action: "defer", until: at("09:00", "2027-02-06") });
+  });
+  it("a venue's reply that needs an answer respects the daily cap", () => {
+    const f = facts("booking_declined", { now: at("12:00"), plan: tonightPlan("booking", at("20:00", "2027-02-07")), counts: counts({ todayCapped: 3, today: 3 }) });
+    expect(decide(f, cfg)).toMatchObject({ action: "suppress", reason: "limit", class: "plan" });
   });
   it("the morning-after nudge is not 'tonight', even within 12 hours of a late start", () => {
     const f = facts("review_nudge", { now: at("10:00", "2027-02-06"), plan: tonightPlan("booked", at("23:00")), counts: counts({ todayCapped: 3, today: 3 }) });
@@ -275,7 +284,7 @@ describe("channel: push first, WhatsApp on the day, SMS only for sign-in", () =>
     const f = facts("plan_reminder", { devices: 0, plan: tonightPlan("booked"), prefs: { all: null, type: pref({ whatsapp: false }) } });
     expect(reason(f)).toBe("no_channel");
   });
-  it("alerts and ideas never go by WhatsApp", () => {
+  it("alerts and ideas never go by WhatsApp (with the Thursday switch off)", () => {
     for (const d of CATALOGUE.filter((x) => x.base === "alert")) {
       const f = facts(d.type, { devices: 0, plan: d.planBound ? tonightPlan(d.liveStates![0]) : null, user: { status: "active", deleted: false, kind: "guest" } });
       expect(reason(f), d.type).toBe("no_channel");
@@ -389,7 +398,7 @@ describe("rules that hold whatever the facts (property tests)", () => {
       const d = decide(f, cfg);
       const quietNow = r.hour >= 23 || r.hour < 9;
       const around = f.plan !== null && isTonight(f.plan.start, f.now, cfg);
-      return !(d.action === "send" && quietNow) || around || d.class === "account" || f.def.answerNeeded === true;
+      return !(d.action === "send" && quietNow) || around || d.class === "account";
     }), { numRuns: 1000 });
   });
   it("a nudge at 03:00 for tonight's 20:00 dinner is stale by 09:00, so it is dropped", () => {
@@ -414,7 +423,47 @@ describe("rules that hold whatever the facts (property tests)", () => {
     fc.assert(fc.property(arb, (r) => {
       const f = build(r);
       const d = decide(f, cfg);
-      return !(d.action === "send" && d.class === "plan") || f.counts.todayCapped < 3 || f.def.answerNeeded === true;
+      return !(d.action === "send" && d.class === "plan") || f.counts.todayCapped < 3;
     }), { numRuns: 1000 });
+  });
+});
+
+// Founder decision #14 (30 Nov 2026): Thursday ideas also on WhatsApp for people who opted in.
+describe("Thursday ideas on WhatsApp (marketing template, switch in app_config)", () => {
+  const on = { ...cfg, thursdayWhatsApp: true };
+  it("off by default: push, even for a person who opted in", () => {
+    expect(decide(facts("thursday_plan"), cfg)).toMatchObject({ action: "send", channel: "push", fallback: null });
+  });
+  it("with the switch on, a person with the marketing and WhatsApp consents gets it on WhatsApp instead of push", () => {
+    expect(decide(facts("thursday_plan"), on)).toMatchObject({ action: "send", channel: "whatsapp", class: "alert", fallback: null });
+  });
+  it("no marketing consent (C-MKT): push only, never WhatsApp", () => {
+    const consent = { notifications: true, whatsapp: true, marketing: null, notificationsWording: "C-NOT-2", whatsappWording: "c-war-2" };
+    expect(decide(facts("thursday_plan", { consent }), on)).toMatchObject({ channel: "push", fallback: null });
+    expect(reason(facts("thursday_plan", { consent, devices: 0 }), on)).toBe("no_channel");
+  });
+  it("no notification consent that covers ideas: nothing, not even on WhatsApp", () => {
+    const consent = { notifications: false, whatsapp: true, marketing: true, whatsappWording: "c-war-2" };
+    expect(sent(facts("thursday_plan", { consent }), on)).toBe(false);
+  });
+  it("WhatsApp still needs its consent, a linked number, no STOP and the WhatsApp switch on", () => {
+    expect(decide(facts("thursday_plan", { whatsapp: { linked: true, optedOut: true } }), on)).toMatchObject({ channel: "push" });
+    expect(decide(facts("thursday_plan", { whatsapp: { linked: false, optedOut: false } }), on)).toMatchObject({ channel: "push" });
+    expect(decide(facts("thursday_plan", { prefs: { all: null, type: pref({ whatsapp: false }) } }), on)).toMatchObject({ channel: "push" });
+    const v1 = { notifications: true, whatsapp: true, marketing: true, notificationsWording: "C-NOT-2", whatsappWording: "c-war-1" };
+    expect(decide(facts("thursday_plan", { consent: v1 }), on)).toMatchObject({ channel: "push" });
+  });
+  it("on WhatsApp it keeps the alert limits and quiet hours", () => {
+    expect(reason(facts("thursday_plan", { counts: counts({ today: 1, week: 1 }) }), on)).toBe("limit");
+    expect(decide(facts("thursday_plan", { now: at("23:30") }), on)).toMatchObject({ action: "defer" });
+  });
+  it("once WhatsApp refused it (no gateway consent, template not approved, STOP), it goes by push", () => {
+    expect(decide(facts("thursday_plan", { whatsappRefused: true }), on)).toMatchObject({ action: "send", channel: "push", fallback: null });
+  });
+  it("other ideas stay off WhatsApp with the switch on", () => {
+    for (const d of CATALOGUE.filter((x) => x.base === "alert" && x.type !== "thursday_plan")) {
+      const f = facts(d.type, { devices: 0, plan: d.planBound ? tonightPlan(d.liveStates![0]) : null });
+      expect(reason(f, on), d.type).toBe("no_channel");
+    }
   });
 });

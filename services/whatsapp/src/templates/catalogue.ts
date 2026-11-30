@@ -25,7 +25,8 @@ export type TemplateName =
   | 'booking_counter_offer'
   | 'plan_reminder'
   | 'square_up_request'
-  | 'take_prompt';
+  | 'take_prompt'
+  | 'weekend_ideas';
 
 export interface TemplateButton {
   type: 'quick_reply' | 'url';
@@ -227,6 +228,23 @@ export const TEMPLATES: Record<TemplateName, TemplateDef> = {
     body: 'How was {{1}} last night? Write a quick take and help your crew pick next time: {{2}} Thanks for going out with Tonightly.',
     params: ['place name', 'take link'],
     example: ['Saffron Yard', 'https://tonightly.example/t/abc'],
+    footer: 'Reply STOP to opt out.',
+  },
+  /**
+   * Thursday weekend ideas (founder decision #14, 30 Nov 2026). Marketing: only for people with the
+   * marketing consent. services/notify sends it only while app_config `notify.thursday_whatsapp` is
+   * on, which stays off until Meta approves this template.
+   */
+  weekend_ideas: {
+    name: 'weekend_ideas',
+    category: 'marketing',
+    language: 'en',
+    audience: 'member',
+    needs: 'wa_marketing',
+    essential: false,
+    body: 'Ideas for Saturday with {{1}}: {{2}}. Start a plan with your crew here: {{3}} Have a good weekend.',
+    params: ['crew name', 'idea names', 'ideas link'],
+    example: ['Friday Crew', 'Hornbill Taproom, Salsa night, Saffron Yard', 'https://tonightly.example/app/crew/abc/new-plan'],
     footer: 'Reply STOP to opt out.',
   },
 };

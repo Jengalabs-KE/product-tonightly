@@ -34,7 +34,7 @@ was held back is logged.
   twice), inside the gateway's STOP, consent, window and budget rules, and records the outcome with
   `recordWhatsAppOutcome` (sent, back to `queued` for a retry, or failed). A row the worker never
   answers for fails after 30 minutes (`src/whatsapp-outbox.ts`). Today the worker sends "It's on"
-  (`plan_locked`), `plan_reminder` and `plan_nudge`; other types fail as "no WhatsApp template".
+  (`plan_locked`), `plan_reminder`, `plan_nudge` and `thursday_plan` (template `weekend_ideas`); other types fail as "no WhatsApp template".
   `WhatsAppChannel` and its mock stay for the dry run. No Meta account exists.
 - **Expo.** The adapter is complete but has never talked to Expo: there is no Expo project or test
   build (founder's account, plan/00 decision 6). The answers it is tested against are hand-written in
@@ -62,6 +62,10 @@ was held back is logged.
    number and no STOP; otherwise held
    (`no_consent` or `no_channel`). If every phone refuses a push on the day, WhatsApp is tried.
    SMS is only for sign-in codes, which apps/api sends itself: `queueNotification` refuses them.
+   **Thursday ideas** go on WhatsApp instead of push to a person with the marketing consent (C-MKT),
+   the WhatsApp consent and the notification consent that covers ideas, while app_config
+   `notify.thursday_whatsapp` is `true` (founder decision #14; `false` until Meta approves the
+   marketing template `weekend_ideas`). Everyone else gets the push.
 5. **Quiet hours:** 23:00–09:00 in the city's time, plus the person's own. The message waits until
    they end, or is dropped if it would be stale by then (`quiet_hours`). Exempt: from 3 hours before
    the person's own Plan until 12 hours after it starts.
@@ -73,8 +77,10 @@ was held back is logged.
      day unless your plan is tonight"). On the day of the person's own Plan there is no cap.
      Invites and join requests never count as "today" (the Plan is not theirs yet), nor do the
      review nudge and Square up, which come after the night.
-   - **A venue that needs the person's answer to their own booking** (declined, another time): never
-     held, by the cap or by quiet hours (plan/03 section 7). Founder question in STATUS.md.
+   - **A venue that needs the person's answer to their own booking** (declined, another time): the
+     same quiet hours and daily cap as any Plan message (founder decision #13, 30 Nov 2026). A
+     counter-offer lapses in 15 minutes, so one held by quiet hours is dropped as stale but stays in
+     Activity, and the booking agent's 15-minute hold moves the booking on by itself.
 
 "Today" is the city's calendar day. Counting is done under a per-person lock, and a send counts
 from the moment it is claimed, so two workers can never both use the last slot. Sending is

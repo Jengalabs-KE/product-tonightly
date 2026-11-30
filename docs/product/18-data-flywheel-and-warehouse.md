@@ -88,7 +88,7 @@ Rules:
 | Opening soon | A place the user would like announces an opening date | Push the day before | |
 | Price drop or deal | A saved place or event gets a deal or lower price | Push | Max 2 a week |
 | Tickets on sale | A followed artist or promoter's event goes on sale (V1) | Push | |
-| Thursday weekend plan | Every Thursday 4pm, for each active crew: "3 ideas for Saturday, start a plan?" | Push; WhatsApp utility message only for users who opted in | Once a week, skippable per crew |
+| Thursday weekend plan | Every Thursday 4pm, for each active crew: "3 ideas for Saturday, start a plan?" | Push; on WhatsApp instead for users who opted in (marketing consent and WhatsApp), with the marketing template `weekend_ideas`, once Meta approves it (founder decision #14, 30 Nov 2026) | Once a week, skippable per crew |
 | Crew birthday reminder | A crew member's birthday (only if that member shared it) 10 days ahead | Push to the other crew members | Once per birthday |
 | Group memory | 1 month after a great night (high group rating) | Push: "Back to [place]?" | Max 1 a month per crew |
 | Year in review | Mid December | In app, shareable | Yearly |

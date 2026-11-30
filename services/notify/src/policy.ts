@@ -13,13 +13,17 @@ import { localParts, quietEnd, type QuietSpan } from "./time";
  *   3. consent and the person's switches (alerts need a notification consent whose wording covers
  *      them; offers also the marketing consent; the master switch, the type switch, muted Crews);
  *   4. a channel: push first; WhatsApp only on the day of a Plan (or for a web guest) with the
- *      WhatsApp consent; SMS only for sign-in codes;
+ *      WhatsApp consent; Thursday ideas on WhatsApp instead of push for a person with the marketing
+ *      and WhatsApp consents, while `notify.thursday_whatsapp` is on (decision #14); SMS only for
+ *      sign-in codes;
  *   5. quiet hours, 23:00-09:00 and the person's own, except from 3 hours before tonight's Plan
  *      until it is over: wait until they end, or drop the message if it would be stale by then;
  *   6. limits: alerts only if nothing was sent today and fewer than 5 in 7 days, and within their
  *      own per-type limit; any other message at most 3 a day unless it is about the person's own
- *      Plan that is today (C-NOT: "No more than 3 a day unless your plan is tonight"), or a booking
- *      the person asked for that needs their answer (no cap, no quiet hours).
+ *      Plan that is today (C-NOT: "No more than 3 a day unless your plan is tonight"). A venue's
+ *      reply that needs the person's answer (declined, another time) follows the same rules
+ *      (founder decision #13, 30 Nov 2026): it waits for quiet hours to end or is dropped as stale,
+ *      and either way it stays in Activity; the booking agent's own timeout handles the lapse.
  */
 
 export interface Pref {
@@ -64,6 +68,8 @@ export interface Facts {
   expiresAt: Date | null;
   /** payload.crewId, for muted Crews. */
   crewId: string | null;
+  /** payload.whatsappRefused: WhatsApp already refused this message, so it goes by push (Thursday ideas). */
+  whatsappRefused?: boolean;
   user: { status: string; deleted: boolean; kind: "member" | "guest" };
   /** The latest answer for each consent; null means never asked. */
   consent: {
@@ -158,22 +164,30 @@ export function decide(f: Facts, cfg: NotifyConfig): Decision {
   const canPush = pushAllowedByPrefs && f.consent.notifications === true && f.devices > 0;
 
   const planToday = f.plan ? isDayOf(f.plan, f.now, f.tz, cfg) : false;
-  const waForType = def.whatsapp === "day_of" ? planToday : def.whatsapp === "guest" ? planToday || f.user.kind === "guest" : false;
+  // Thursday ideas on WhatsApp (decision #14): a marketing template, so only with C-MKT and the switch on.
+  const ideasOnWhatsApp = def.whatsapp === "ideas_opt_in" && cfg.thursdayWhatsApp && f.consent.marketing === true && !f.whatsappRefused;
+  const waForType =
+    def.whatsapp === "day_of" ? planToday :
+    def.whatsapp === "guest" ? planToday || f.user.kind === "guest" :
+    ideasOnWhatsApp;
   const canWhatsApp =
     waForType && whatsappOn(all) && whatsappOn(own) && f.consent.whatsapp === true &&
     cfg.whatsappWordings.includes((f.consent.whatsappWording ?? "").toLowerCase()) && f.whatsapp.linked && !f.whatsapp.optedOut;
 
   let channel: "push" | "whatsapp";
-  if (canPush) channel = "push";
-  else if (canWhatsApp) channel = "whatsapp";
+  // The person opted in to ideas on WhatsApp: it goes there instead of push (one message, not two).
+  if (ideasOnWhatsApp && canWhatsApp && f.consent.notifications === true) channel = "whatsapp";
+  else if (canPush) channel = "push";
+  // Ideas never reach WhatsApp without the notification consent that covers them (step 3).
+  else if (canWhatsApp && def.whatsapp !== "ideas_opt_in") channel = "whatsapp";
   else if (!pushAllowedByPrefs) return suppress("type_off", def.switchable && own && !own.push ? "this type is off" : "notifications are off");
   else if (f.consent.notifications !== true) return suppress("no_consent", "no notification consent");
   else return suppress("no_channel", "no device and no WhatsApp");
 
   // 5. Quiet hours (the city's and the person's own), except around tonight's Plan and account messages.
   const aroundTonight = cls === "tonight" && f.plan !== null && isTonight(f.plan.start, f.now, cfg);
-  // A venue waiting on the person's answer to their own booking (plan/03 section 7: never cut).
-  if (cls !== "account" && !aroundTonight && !def.answerNeeded) {
+  // A venue's reply that needs an answer gets no carve-out (founder decision #13, 30 Nov 2026).
+  if (cls !== "account" && !aroundTonight) {
     const spans = [cfg.quiet, ...(all?.quiet ? [all.quiet] : []), ...(own?.quiet ? [own.quiet] : [])];
     const end = quietEnd(f.now, f.tz, spans);
     if (end === null) return suppress("quiet_hours", "quiet all day");
@@ -191,11 +205,11 @@ export function decide(f: Facts, cfg: NotifyConfig): Decision {
   if (def.perType && f.counts.sameType >= def.perType.max) {
     return suppress("limit", `${def.type}: ${f.counts.sameType} in ${def.perType.windowDays} days`);
   }
-  if (cls === "plan" && !def.answerNeeded && f.counts.todayCapped >= cfg.pushPerDay) {
+  if (cls === "plan" && f.counts.todayCapped >= cfg.pushPerDay) {
     return suppress("limit", `already ${f.counts.todayCapped} plan messages today`);
   }
 
-  const fallback = channel === "push" && canWhatsApp ? "whatsapp" : null;
+  const fallback = channel === "push" && canWhatsApp && def.whatsapp !== "ideas_opt_in" ? "whatsapp" : null;
   return { action: "send", channel, class: cls, fallback, why: channel === "push" ? "push" : "WhatsApp: no push for this person" };
 }
 

@@ -11,6 +11,23 @@ Round 3's fixes are tested but not re-reviewed. **Left:** the Mac device check (
 iOS simulator and an Android emulator), B29's booking routes (the screens use a local stand-in until then),
 and the requests below.
 
+**Merge review (server orchestrator, 30 Nov):** a fresh review of the whole branch, round 3's fixes
+included, found 0 blockers, 2 majors and 12 minors (7 fixed, 5 left). Fixed with tests: (major) a release build told the
+organiser a booking made directly was "saved on this phone" and told members "You'll see it here", but
+the stand-in keeps it only until the app closes and never reaches anyone else: the words now say so
+and point to the plan chat; (major) after a quick re-vote, It's on told members "No winner yet. The
+organiser can open the plan again" while the plan was open: it now says voting is open again, with a
+button to the Huddle. Minors fixed: lock refused while my own votes still wait to send (the flush did
+not stop it); a refused vote now reloads from the server so an undone newer tap can't linger; polling
+catches up the Plan even while a vote waits on a busy server; Realtime totals are checked against the
+contract before use; the dismissible offline note is read out in full by screen readers; private needs
+no longer promise "where you start", and a failed read no longer opens an empty form that would wipe
+saved needs. Minors left: the stand-in booking is shared by accounts on one phone for this run of the
+app; `queueVote` and `dropQueued` are used only by tests; the runners-up toggle shows a left caret when
+open (no down caret in the kit yet); a very fast second tap on the swipe buttons can land on the card
+just voted on; about 6 MB of screenshots are in the folder; and the open minors
+below. Judged ready to merge once the Mac device check is done or waived.
+
 ### Done
 
 - **The core loop on the phone:** Plan tab (happening, past, Crews, join with a 6-letter code), New plan
@@ -45,9 +62,9 @@ and the requests below.
   the sheet showed, window included; "You haven't been charged" on every state; honest cancel words when
   only the organiser can reach the venue.
 - **The name people see is Plansy** in every screen, message and booking request; Tilly stays Tilly.
-- **Tests:** 43 Plan tests (logic, Realtime client, offline queue, booking stand-in, and screen flows F-4
+- **Tests:** 46 Plan tests (logic, Realtime client, offline queue, booking stand-in, and screen flows F-4
   and F-5 with three simulated members on an in-memory Plan API whose answers are checked against the
-  contract, the privacy test, offline and back, "Can't make it" everywhere). The whole mobile suite: 115
+  contract, the privacy test, offline and back, "Can't make it" everywhere). The whole mobile suite: 118
   tests; lint and typecheck clean.
 - **Browser check against the real API:** `e2e/walk.mjs` signs up the organiser in a 393 × 852 browser,
   two more members join by keycode, answer, pitch and vote through the API, then lock, It's on and booking.
@@ -66,8 +83,8 @@ and the requests below.
 4. **"Start from where I am" is left out of private needs:** it needs the location consent asked in place
    and B09's areas route; budget cap and "not tonight" items work.
 5. **Deadlines are whole quarter hours** ("5:30pm", not "4:59pm") and always sent.
-6. **Release builds offer only "book it myself"** until B29's routes exist, and say the result is saved on
-   this phone only. Dev and test builds (or `EXPO_PUBLIC_BOOKING_TEST_MODE=1`) play Tilly's route with a
+6. **Release builds offer only "book it myself"** until B29's routes exist, and say the result shows only
+   on this phone until the app closes, so the organiser tells the crew in the plan chat. Dev and test builds (or `EXPO_PUBLIC_BOOKING_TEST_MODE=1`) play Tilly's route with a
    "Test mode: nothing is sent" badge.
 7. **Stand-in booking codes start `PLS-`** (Plansy).
 8. **Within 2 hours of the time, the call script comes first**, then the venue's WhatsApp.

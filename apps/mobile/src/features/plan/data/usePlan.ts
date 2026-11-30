@@ -8,7 +8,7 @@
  *   the outbox and send when the phone is back online.
  * - Private needs are never part of this bundle: only the needs sheet reads them, for their owner.
  */
-import type { Client } from "@tonightly/contracts";
+import { PlanTotals, type Client } from "@tonightly/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { messageFor } from "@/src/shell/api";
@@ -75,8 +75,8 @@ export interface UsePlan {
   note: string | null;
   clearNote(): void;
   refresh(): Promise<void>;
-  /** Sends queued votes now (before a lock). */
-  flush(): Promise<void>;
+  /** Sends queued votes now (before a lock). Resolves with how many still wait. */
+  flush(): Promise<number>;
   vote(pitchId: string, value: AppVote | null, via?: "list" | "swipe"): Promise<VoteOutcome>;
   /** Replace parts of the bundle after a successful change (no extra round trip). */
   patch(fn: (b: PlanBundle) => PlanBundle): void;
@@ -134,13 +134,14 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
     }
   }, [api, kv, myId, planId, store, k]);
 
-  const flush = useCallback(async () => {
-    if (!myId) return;
+  const flush = useCallback(async (): Promise<number> => {
+    if (!myId) return 0;
     const r = await flushOutbox(api, kv, myId, planId);
-    if (!alive.current) return;
+    if (!alive.current) return r.left;
     setQueued(r.left);
     if (r.dropped.length) setNote(`A vote made offline couldn't be saved: ${r.dropped[0]!.message}`);
     if (r.sent || r.dropped.length) await refresh();
+    return r.left;
   }, [api, kv, myId, planId, refresh]);
 
   // First load, and again when the account changes.
@@ -164,8 +165,10 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
       planId,
       {
         onTotals: (t) => {
-          const totals = t as Totals;
-          if (!totals || totals.planId !== planId) return;
+          // Checked against the contract: a malformed broadcast never replaces good totals.
+          const parsed = PlanTotals.safeParse(t);
+          if (!parsed.success || parsed.data.planId !== planId) return;
+          const totals: Totals = parsed.data;
           const cur = k ? memory.get(k) : null;
           if (cur) store({ ...cur, totals });
         },
@@ -187,7 +190,11 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
     const every = opts.pollMs ?? (live ? 60_000 : 15_000);
     const t = setInterval(() => {
       if (AppState.currentState !== "active" || offline) return;
-      void (queued ? flush() : refresh());
+      // A vote still waiting (server busy) must not stop the Plan itself from catching up.
+      void (async () => {
+        if (queued && (await flush()) < queued) return;
+        await refresh();
+      })();
     }, every);
     return () => clearInterval(t);
   }, [myId, live, offline, queued, refresh, flush, opts.pollMs]);
@@ -226,10 +233,12 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
           else votes.delete(pitchId);
           store({ ...cur, votes });
         }
+        // A newer tap for the same place may have been undone with it: the server has the truth.
+        void refresh();
         return { ok: false, message: messageFor(e) };
       }
     },
-    [api, kv, myId, planId, k, store, live, offline, flush],
+    [api, kv, myId, planId, k, store, live, offline, flush, refresh],
   );
 
   const patch = useCallback(

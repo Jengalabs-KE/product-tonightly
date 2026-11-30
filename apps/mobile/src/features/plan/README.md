@@ -47,14 +47,14 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
 | Plan bundle | `data/usePlan.ts` | Plan, pitches, my votes, totals, time answers, result. Shared between screens in memory for this run of the app. |
 | Live totals | `data/realtime.ts` | Joins the private topic `plan:<id>` (Phoenix channels over WebSocket, no extra package) with the API's access token; swaps in fresh tokens; reconnects with back-off. Set `EXPO_PUBLIC_REALTIME_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` to switch it on. Without them, or while the socket is down, totals poll every 15 s (60 s when live). |
 | Offline votes | `data/outbox.ts` | Every vote goes through one ordered chain per plan and is written down before it is sent. No internet, a busy server or a request hanging past 15 s keeps it queued (latest tap per place wins) until it can send; a refusal for good (plan locked) is shown once. A lock sends queued votes first. `forgetPlanData()` clears an account's queue at sign-out (B12 request). |
-| Booking | `data/booking.ts`, `data/bookingPort.tsx` | The port the screens need from B29, and a local stand-in until B29's routes exist. Dev and test builds (or `EXPO_PUBLIC_BOOKING_TEST_MODE=1`) play Tilly's WhatsApp route on the phone ("Test mode: nothing is sent"). A release build offers only "book it myself" (pre-written WhatsApp message or call script) and says the result is saved on this phone only. |
+| Booking | `data/booking.ts`, `data/bookingPort.tsx` | The port the screens need from B29, and a local stand-in until B29's routes exist. Dev and test builds (or `EXPO_PUBLIC_BOOKING_TEST_MODE=1`) play Tilly's WhatsApp route on the phone ("Test mode: nothing is sent"). A release build offers only "book it myself" (pre-written WhatsApp message or call script) and says plainly that the result shows only on this phone until the app closes, so the organiser tells the crew in the plan chat. |
 | People | `data/people.ts` | Crews and recent plans for "add people"; contact hashing and the match call (route requested from B09). |
 | Rules and words | `logic/` | Time windows in the city's zone, pitch limits, deadlines, totals rule, steps, member lines, invite and booking messages (Plansy), contact numbers. |
 
 ## Checks
 
 ```bash
-pnpm --filter @tonightly/mobile test        # includes 43 Plan tests in src/features/plan/__tests__
+pnpm --filter @tonightly/mobile test        # includes 46 Plan tests in src/features/plan/__tests__
 pnpm --filter @tonightly/mobile lint
 pnpm --filter @tonightly/mobile typecheck
 ```

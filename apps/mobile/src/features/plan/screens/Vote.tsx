@@ -66,7 +66,12 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
     try {
       // My own votes made offline go in before the lock, or they would be refused after it.
       // Waits for any vote still on its way too (same chain); costs nothing when there is none.
-      await q.flush();
+      if ((await q.flush()) > 0) {
+        // Still waiting (no internet or a busy server): locking now would throw those votes away.
+        setErr("Your own votes haven't sent yet. Try again in a moment.");
+        setLockOpen(false);
+        return;
+      }
       await api.call("lockPlan", { params: { planId: plan.id } });
       setLockOpen(false);
       router.replace(`/plan/${plan.id}/result?deciding=1` as never);

@@ -184,7 +184,8 @@ export function createRanking(opts: RankingOptions) {
     };
     const text = understood.text;
     // Every decision is taken on the first page, so later pages continue the same list.
-    const first = await run(filters, text, 0, limit + 1);
+    // At least 3 rows, so the "almost nothing in this area" test means the same for a one-pick caller.
+    const first = await run(filters, text, 0, Math.max(limit + 1, 3));
     const hasFilters = ["area_ids", "max_price_minor", "categories", "tags_all", "open_now", "diets", "allergen_free"].some((k) => k in filters);
     let results: SearchResult[];
     let more: boolean;

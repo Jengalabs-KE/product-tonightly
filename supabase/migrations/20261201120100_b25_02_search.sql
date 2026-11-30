@@ -89,7 +89,8 @@ declare
 begin
   if t is null or t = '' then return null; end if;
   v := t::timestamptz;
-  if not isfinite(v) or v < now() - interval '400 days' or v > now() + interval '400 days' then
+  -- A sanity window only: ages never use a future date, so a wide window is safe.
+  if not isfinite(v) or v < now() - interval '3 years' or v > now() + interval '3 years' then
     raise exception 'time % is out of range', t using errcode = 'invalid_parameter_value';
   end if;
   return v;
@@ -528,7 +529,8 @@ declare
   ev_to timestamptz := coalesce(ranking.as_time(f ->> 'to'), c.at + interval '60 days');
   -- Filters only places have: with any of these set, events are left out.
   place_only boolean := jsonb_typeof(f -> 'tags_all') = 'array' and jsonb_array_length(f -> 'tags_all') > 0
-                        or f ? 'min_rating' or f ? 'max_price_band' or f ->> 'bookable' = 'true'
+                        or ranking.as_num(f ->> 'min_rating') > 0 or ranking.as_num(f ->> 'max_price_band') > 0
+                        or f ->> 'bookable' = 'true'
                         or (jsonb_typeof(f -> 'diets') = 'array' and jsonb_array_length(f -> 'diets') > 0)
                         or (jsonb_typeof(f -> 'allergen_free') = 'array' and jsonb_array_length(f -> 'allergen_free') > 0);
   has_filters boolean;
@@ -604,7 +606,7 @@ begin
           and (cardinality(want_diets) = 0 or d.diet_yes @> want_diets)
           and (cardinality(want_free) = 0 or d.allergen_safe @> want_free)
           and (radius_m is null or ranking.within(d.location, c.origin, radius_m))
-        limit 5000)
+        order by d.location operator(extensions.<->) c.origin limit 5000)
       union
       select d.place_id from ranking.place_docs d
        where d.city_id = c.city_id and cardinality(tags_any) > 0

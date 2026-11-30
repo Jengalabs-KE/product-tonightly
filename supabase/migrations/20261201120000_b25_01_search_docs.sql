@@ -625,6 +625,8 @@ declare
   p uuid[];
   e uuid[];
 begin
+  -- One queue drainer at a time (the worker, a purge or a source switch), so they never deadlock.
+  perform pg_advisory_xact_lock(hashtext('ranking.refresh'));
   select array_agg(id) into p from (select id from ranking.dirty where kind = 'place'
                                      order by queued_at limit greatest(max_rows, 1)
                                      for update skip locked) x;
@@ -798,16 +800,20 @@ end $$;
 -- A finished purge: refresh everything still queued, in the purge's own transaction.
 -- Refresh everything queued now, waiting for any row another session is refreshing (a real lock
 -- wait, which deadlock detection sees), at most `rounds` passes.
-create or replace function ranking.drain(rounds integer default 3) returns integer
+create or replace function ranking.drain(rounds integer default 3, only_places uuid[] default null,
+                                         only_events uuid[] default null) returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
   total integer := 0;
   p uuid[];
   e uuid[];
 begin
+  perform pg_advisory_xact_lock(hashtext('ranking.refresh'));
   for i in 1..greatest(rounds, 1) loop
-    select array_agg(id) into p from ranking.dirty where kind = 'place';
-    select array_agg(id) into e from ranking.dirty where kind = 'event';
+    -- Everything queued, or only the given rows (a source switch refreshes its own places, not a
+    -- large deferred load that happens to be waiting).
+    select array_agg(id) into p from ranking.dirty where kind = 'place' and (only_places is null or id = any (only_places));
+    select array_agg(id) into e from ranking.dirty where kind = 'event' and (only_events is null or id = any (only_events));
     exit when p is null and e is null;
     total := total + ranking.refresh_places(coalesce(p, '{}')) + ranking.refresh_events(coalesce(e, '{}'));
   end loop;
@@ -838,7 +844,11 @@ begin
     union select 'place', place_id from public.place_field_values where source_id = new.id
     union select 'event', event_id from public.event_sources where source_id = new.id
     on conflict (kind, id) do nothing;
-    perform ranking.drain(3);
+    perform ranking.drain(3,
+      array(select place_id from public.place_ratings_external where source_id = new.id
+            union select place_id from public.place_field_values where source_id = new.id),
+      array(select event_id from public.event_sources where source_id = new.id
+            union select e.id from public.events e join public.place_field_values fv on fv.place_id = e.place_id where fv.source_id = new.id));
   end if;
   return null;
 end $$;

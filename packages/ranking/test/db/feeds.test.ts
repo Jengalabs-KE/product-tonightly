@@ -302,6 +302,21 @@ describe("trending", () => {
   });
 });
 
+describe("bad stored data never breaks a feed", () => {
+  it("a team collection with broken items leaves For You and Collections working", async () => {
+    await inTx(db, async () => {
+      const r = ranking(db);
+      const city = "(select id from public.cities where slug = 'nairobi')";
+      await db.query(`insert into public.curated_collections (city_id, occasion, title, items, published) values
+        (${city}, 'x', 'Object items', '{"place_id":"x"}', true),
+        (${city}, 'x', 'Scalar items', '"oops"', true),
+        (${city}, 'x', 'Bad ids', '[{"place_id":"tbd"},{"place_id":null},42]', true)`);
+      expect((await r.feed(personId("amani"), "for_you", { at: AT })).items.length).toBeGreaterThan(0);
+      expect((await r.feed(null, "collections", { at: AT })).items.length).toBeGreaterThan(0);
+    });
+  });
+});
+
 describe("listings that change", () => {
   it("a takedown hides a place from search and feeds at once", async () => {
     await inTx(db, async () => {

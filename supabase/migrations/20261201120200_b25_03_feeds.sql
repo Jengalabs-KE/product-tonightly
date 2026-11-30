@@ -346,7 +346,8 @@ begin
     return query
     with curated as (
       select distinct ranking.as_uuid(it ->> 'place_id') as place_id
-        from public.curated_collections cc, jsonb_array_elements(cc.items) it
+        from public.curated_collections cc,
+             jsonb_array_elements(case when jsonb_typeof(cc.items) = 'array' then cc.items else '[]'::jsonb end) it
        where cc.published and cc.city_id = c.city_id and jsonb_typeof(it) = 'object' and ranking.as_uuid(it ->> 'place_id') is not null
     ),
     mine as (
@@ -440,12 +441,12 @@ begin
       from events y
     ),
     lists as (
-      select 'curated' as src, cc.id, cc.title, null::uuid as owner_id, cc.updated_at,
+      select 'curated' as src, cc.id, cc.title, null::uuid as owner_id, cc.updated_at, false as paid_partnership,
              array(select ranking.as_uuid(it ->> 'place_id') from jsonb_array_elements(cc.items) it
                    where jsonb_typeof(it) = 'object' and ranking.as_uuid(it ->> 'place_id') is not null) as items
         from public.curated_collections cc where cc.published and cc.city_id = c.city_id and jsonb_typeof(cc.items) = 'array'
       union all
-      select 'list', co.id, co.title, co.owner_id, co.updated_at,
+      select 'list', co.id, co.title, co.owner_id, co.updated_at, co.paid_partnership,
              array(select ci.place_id from public.collection_items ci where ci.collection_id = co.id and ci.place_id is not null)
         from public.collections co
        -- A list needs at least 5 places, with a note on each (docs/product/05).
@@ -491,7 +492,8 @@ begin
     (select 'list', s.id, s.total,
             jsonb_build_object('quality', round(s.avg_q::numeric, 3), 'taste', round(s.avg_t::numeric, 3)), '{}'::text[],
             jsonb_build_object('source', s.src),
-            jsonb_build_object('title', s.title, 'places', s.n, 'kind', s.src),
+            -- A paid list always says so (docs/product/05 anti-gaming).
+            jsonb_build_object('title', s.title, 'places', s.n, 'kind', s.src, 'paid_partnership', s.paid_partnership),
             jsonb_build_object('category', 'list', 'new_to_viewer', false, 'new_place', false, 'curated', s.src = 'curated',
               'outside_top3', false, 'author', s.owner_id)
      from scored_lists s order by s.total desc, s.id limit 10);
@@ -824,7 +826,7 @@ begin
     with changes as (
       select distinct on (vc.place_id) vc.place_id, vc.type, vc.created_at, vc.checked_by is not null as staff_checked,
              s.type as source_type, s.name as source_name
-      from public.venue_changes vc left join public.sources s on s.id = vc.source_id
+      from public.venue_changes vc left join public.sources s on s.id = vc.source_id and not s.paused and not s.opted_out
       -- Only changes a person has checked (B08 makes only those public).
       where vc.type in ('opening', 'pop_up', 'new_menu', 'chef_move') and vc.checked_by is not null
         and coalesce(vc.effective_date, vc.created_at::date) between (c.at - interval '7 days')::date and local_today
@@ -874,7 +876,7 @@ begin
             jsonb_build_object('taste', round(s.taste::numeric, 3), 'confidence', (s.e).confidence),
             ranking.event_flags(s.d, s.e, c, stale_h, stale_days),
             jsonb_strip_nulls(jsonb_build_object('change', 'new_event',
-              'found_via', (select so.type from public.event_sources es join public.sources so on so.id = es.source_id
+              'found_via', (select so.type from public.event_sources es join public.sources so on so.id = es.source_id and not so.paused and not so.opted_out
                              where es.event_id = (s.e).id order by es.first_seen limit 1),
               'found_days_ago', floor(extract(epoch from (c.at - (s.e).first_seen)) / 86400),
               'confirmed_by_team', (s.e).label = 'verified')),

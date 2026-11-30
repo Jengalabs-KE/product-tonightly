@@ -153,10 +153,13 @@ export const takeSocialHandlers: TakeHandlers = {
            and author_id = ${user.userId} for update`;
       if (!c) throw notFound("No such comment.");
       // Like Takes: a removed comment, or one a moderator is still checking, stays on record.
-      // Replies go with their comment, so a removed or held reply under it keeps it too.
+      // Replies go with their comment, so a removed reply under it, or one under review, keeps it too.
+      // (As with Takes: an automatic or upheld automatic hide does not stop a delete.)
       const [held] = await tx`select 1 from public.take_comments c
                                where (c.id = ${params.commentId} or c.parent_id = ${params.commentId})
-                                 and (c.status = 'removed' or private.b30_held('take_comments', c.id))`;
+                                 and (c.status = 'removed'
+                                      or exists (select 1 from public.reports r where r.target_table = 'take_comments'
+                                                  and r.target_id = c.id and r.status = 'reviewing'))`;
       if (c.status === "removed" || held) throw conflict("conflict", "Our team removed or is checking this comment. You can appeal from your notices.");
       await tx`delete from public.take_comments where id = ${params.commentId}`;
     });

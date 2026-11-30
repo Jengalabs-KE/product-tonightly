@@ -622,3 +622,33 @@ describe("verification pass after round 3", () => {
     await expectError(commenter.api.call("deleteTakeComment", { params: { takeId: take.id, commentId: c.id } }), 409);
   });
 });
+
+describe("second verification pass", () => {
+  it("a later write to an old decided report does not bring its hold back", async () => {
+    const { author, take } = await takeBy();
+    const reporterA = await env.person();
+    const a = (await reporterA.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "threat" } })).report;
+    const b = (await (await env.person()).api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "spam" } })).report;
+    // Console-style hide on A, then a restore through B.
+    await env.admin.sql`update public.reports set status = 'actioned', decided_by = ${mo.userId}, decision = 'hide' where id = ${a.id}`;
+    await env.admin.sql`update public.takes set status = 'hidden_pending' where id = ${take.id}`;
+    await env.admin.sql`insert into public.moderation_actions (target_table, target_id, action, reason, staff_id) values ('takes', ${take.id}, 'hide', 'console', ${mo.userId})`;
+    await mo2.api.call("staffDecideReport", { params: { reportId: b.id }, body: { action: "restore", reason: "Fine after all" } });
+    expect((await env.anon.call("getTake", { params: { takeId: take.id } })).take.status).toBe("live");
+    // The reporter deletes their account: the old report is written to again.
+    await env.admin.sql`select private.delete_account(${reporterA.userId}, false)`;
+    await author.api.call("updateTake", { params: { takeId: take.id }, body: { text: "Call 0712 345 678" } });
+    await author.api.call("updateTake", { params: { takeId: take.id }, body: { text: "No number." } });
+    expect((await env.anon.call("getTake", { params: { takeId: take.id } })).take.status).toBe("live");
+  });
+
+  it("a commenter can delete their comment after the automatic hide on it is upheld", async () => {
+    const { take } = await takeBy();
+    const c = await env.person();
+    const cm = (await c.api.call("createTakeComment", { params: { takeId: take.id }, body: { body: "Call me 0712 345 678" } })).comment;
+    const n = (await c.api.call("listMyNotices")).notices.find((x) => x.auto)!;
+    await c.api.call("appealNotice", { params: { noticeId: n.id }, body: { text: "Not a number" } });
+    await mo.api.call("staffDecideAppeal", { params: { noticeId: n.id }, body: { outcome: "upheld", reason: "It is" } });
+    await c.api.call("deleteTakeComment", { params: { takeId: take.id, commentId: cm.id } });
+  });
+});

@@ -83,7 +83,10 @@ alter table public.reports
   add column detail                jsonb not null default '{}'::jsonb,
   add column due_by                timestamptz,
   add column first_look_by         timestamptz,
-  add column moderation_action_id  uuid references public.moderation_actions (id) on delete set null;
+  add column moderation_action_id  uuid references public.moderation_actions (id) on delete set null,
+  -- When the decision on the report was made (set only when its status or decision changes, unlike
+  -- updated_at, which any write touches).
+  add column decided_at            timestamptz;
 create index reports_open_due_idx on public.reports (due_by) where status in ('open', 'reviewing');
 create index reports_target_idx on public.reports (target_table, target_id);
 -- One open report per person and item: reporting twice does not jump the queue.
@@ -404,8 +407,15 @@ begin
     if (new.target_table = 'takes' and exists (select 1 from public.takes where id = new.target_id and status = 'live'))
        or (new.target_table = 'take_comments' and exists (select 1 from public.take_comments where id = new.target_id and status = 'live'))
        or (new.target_table = 'users' and exists (select 1 from public.users where id = new.target_id and status = 'active')) then
-      update public.moderation_notices set appeal_state = 'closed'
-       where target_table = new.target_table and target_id = new.target_id and appeal_state in ('none', 'requested');
+      with closed as (
+        update public.moderation_notices set appeal_state = 'closed'
+         where target_table = new.target_table and target_id = new.target_id and appeal_state in ('none', 'requested')
+        returning report_id, moderation_action_id
+      )
+      update public.reports r set appeal_state = 'none'
+       where r.appeal_state = 'requested'
+         and (r.id in (select report_id from closed where report_id is not null)
+              or r.moderation_action_id in (select moderation_action_id from closed where moderation_action_id is not null));
     end if;
   end if;
   return null;
@@ -423,6 +433,17 @@ begin
 end $$;
 create trigger moderation_actions_b30_author before insert on public.moderation_actions
   for each row execute function private.b30_action_author();
+
+create or replace function private.b30_report_decided() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.status is distinct from old.status or new.decision is distinct from old.decision then
+    new.decided_at := case when new.status in ('open') then null else now() end;
+  end if;
+  return new;
+end $$;
+create trigger reports_b30_decided before update on public.reports
+  for each row execute function private.b30_report_decided();
 
 -- When an account is deleted, the decisions about it no longer name it.
 create or replace function private.b30_forget_author() returns trigger
@@ -444,7 +465,7 @@ language sql stable security definer set search_path = '' as $$
      where r.target_table = p_table and r.target_id = p_id
        and (r.status = 'reviewing'
             or (r.status = 'actioned' and r.decision in ('hide', 'remove') and coalesce(r.appeal_state, 'none') <> 'overturned'
-                and r.updated_at > coalesce((select max(ma.created_at) from public.moderation_actions ma
+                and r.decided_at >= coalesce((select max(ma.created_at) from public.moderation_actions ma
                                               where ma.target_table = p_table and ma.target_id = p_id
                                                 and ma.action in ('restore', 'appeal_overturned')), '-infinity'))))
 $$;
@@ -506,6 +527,7 @@ grant all on public.take_signals, public.take_location_checks, public.take_comme
 revoke execute on function private.b30_refresh_place_stats(uuid), private.b30_takes_changed(), private.b30_trust_share(real, real),
   private.b30_comment_votes_changed(), private.b30_notice_text(text, text, text, boolean), private.b30_author_of(text, uuid),
   private.b30_on_moderation_action(), private.b30_action_author(), private.b30_forget_author(), private.b30_held(text, uuid),
+  private.b30_report_decided(),
   private.b30_nightly() from public, anon, authenticated, service_role;
 grant execute on function private.b30_refresh_place_stats(uuid), private.b30_notice_text(text, text, text, boolean),
   private.b30_author_of(text, uuid), private.b30_held(text, uuid), private.b30_nightly() to service_role;

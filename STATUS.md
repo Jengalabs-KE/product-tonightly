@@ -17,7 +17,7 @@
   results (no position), comment votes, custom-tag uses, moderation notices, per-Take device and
   network hashes, report category and due times, `place_stats` kept by trigger from any write path,
   notices from a trigger on `moderation_actions` (so the admin console's decisions tell authors too).
-- Tests on the module's own database `tonightly_b30` (the shared one untouched): 80 API tests, 52 new
+- Tests on the module's own database `tonightly_b30` (the shared one untouched): 82 API tests, 52 new
   pgTAP checks (all 1,909 pass), B09's 104 API tests still pass with the migration. Lint and types clean.
 - Review round 1 (Opus): 1 blocker, 11 majors, 13 minors. All fixed except the minors listed under
   "What is left". Blocker: one decision closed every report on an item and a dismissal could bring a
@@ -51,12 +51,17 @@
   its reports; decisions (staff ID, internal reason) no longer reach the person's data export, and
   notices no longer store who judged; an upheld automatic hide gets no second appeal; a comment cannot
   be deleted while a removed reply hangs under it; a flaky custom-tag test fixed.
+- Second verification pass (Opus): 2 majors, fixed with tests: the hold rule read `reports.updated_at`,
+  so any later write to an old report (a reporter deleting their account) turned a hold back on; it
+  now reads `reports.decided_at`, set only when the decision changes, and a restore also clears the
+  pending appeals on its reports. Deleting a comment follows the Take rule again (blocked only when
+  removed or under review), so a commenter can delete a comment whose automatic hide was upheld.
 - Done criteria: a test for every limit and weight; owners and staff cannot review their own venue
   (and competitors within 1 km); fewer than 5 Takes show "New on Tonightly" (API and `place_stats`).
 
 ### Running
 
-- Second verification pass (Opus).
+- Final check of the last two fixes (Opus).
 
 ### Requests to other workstreams (one line each)
 

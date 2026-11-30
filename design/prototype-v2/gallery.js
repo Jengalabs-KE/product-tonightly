@@ -5,7 +5,7 @@ const GROUPS = [
   ['rest', 'Onboarding and the rest', 'Onboarding cut to welcome, phone and code. Ask, Tilly, Take, Seen, profile and settings as grouped lists. A first-run home with no plan.'],
   ['web', 'Web · 1440 and 390', 'Same structure as the app: calm home, place and the guest link. A centred column for plans and guests.'],
 ];
-const MAIN_FLOW = ['plans', 'new-plan', 'plan-options', 'plan-share', 'plan-home', 'its-on', 'booked', 'guest', 'guest-done', 'square-up'];
+const MAIN_FLOW = ['plans', 'new-plan', 'plan-share', 'plan-home', 'its-on', 'booked', 'guest', 'guest-done', 'square-up', 'take'];
 const byId = () => Object.fromEntries(SCREENS.map(s => [s.id, s]));
 const qs = new URLSearchParams(location.search);
 

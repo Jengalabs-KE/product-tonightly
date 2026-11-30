@@ -268,10 +268,9 @@
 .vb .c{width:64px;height:64px;border-radius:32px;display:grid;place-items:center;font-size:28px;background:var(--surface);box-shadow:var(--elev),inset 0 0 0 .5px var(--hair)}
 .vb.pass .c{color:var(--color-vote-pass)}
 .theme-dark .vb.pass .c{color:var(--text-2)}
-.vb.maybe .c{color:var(--accent)}
 .vb.in .c{width:76px;height:76px;border-radius:38px;font-size:34px;background:var(--success);color:var(--color-neutral-white)}
 .theme-dark .vb.in .c{color:var(--color-neutral-grey-950)}
-.vb.in{color:var(--success)} .vb.maybe{color:var(--accent-text)}
+.vb.in{color:var(--success)}
 
 /* progress dots / steps */
 .dots{display:flex;gap:6px;justify-content:center}
@@ -359,7 +358,6 @@
 .m3-vote>div{flex:1;height:56px;border-radius:28px;display:flex;align-items:center;justify-content:center;gap:8px;font:500 16px/1 'Roboto Flex',Roboto,sans-serif;background:var(--fill);color:var(--text)}
 .m3-vote .in{background:var(--success);color:var(--color-neutral-white)}
 .theme-dark .m3-vote .in{color:var(--color-neutral-grey-950)}
-.m3-vote .maybe{background:var(--accent-soft);color:var(--accent-text)}
 .droid .t2,.droid .t3,.droid .hl,.droid .bd,.droid .sb,.droid .fn,.droid .cp,.droid .lb{font-family:'Roboto Flex',Roboto,sans-serif}
 
 /* ---------- desktop web ---------- */
@@ -392,3 +390,5 @@
 .gb.av-btn::before{display:none}
 .soft-row{background:var(--color-neutral-paper)}
 .theme-dark .soft-row{background:var(--surface)}
+.main.col>*{flex:none}
+.theme-dark .li .ico:not(.plain){color:var(--color-neutral-grey-950)}

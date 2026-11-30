@@ -27,7 +27,14 @@ owner() { docker exec -i "$CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U postgres 
 # CI: `supabase start` has already applied every migration to `postgres` and nothing else uses it,
 # so copy that database as it is.
 if [[ "${TEST_DB_FROM_TEMPLATE:-}" == "1" ]]; then
-  admin -d postgres -c "set client_min_messages = warning" -c "drop database if exists $DB with (force)" -c "create database $DB owner postgres template postgres" >/dev/null
+  # A template database may have no other sessions; the stack's own background workers hold some.
+  admin -d template1 -c "set client_min_messages = warning" -c "drop database if exists $DB with (force)" >/dev/null
+  for _ in 1 2 3 4 5; do
+    admin -d template1 -c "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'postgres' and pid <> pg_backend_pid()" >/dev/null
+    admin -d template1 -c "create database $DB owner postgres template postgres" >/dev/null 2>&1 && break
+    sleep 1
+  done
+  admin -d template1 -c "select 1 from pg_database where datname = '$DB'" -tA | grep -q 1 || { echo "Could not copy postgres" >&2; exit 1; }
   echo "Built $DB as a copy of postgres."
   exit 0
 fi

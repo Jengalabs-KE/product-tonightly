@@ -1,0 +1,175 @@
+"""The switches: the whole-source kill switch and the review-text switch per market.
+
+Kill switch (plan/03 11.5): `sources.paused`. Pausing stops the source's values being served at
+once (B08 recomputes every place's winners) and refuses every new row from it (error 55000).
+Resuming is the founder's decision and must say so (`--founder-decided "<why>"`).
+
+Review-text switch (docs/product/08): `vendor_review_text` per market in app_config. Off hides
+excerpts at read time at once (row-level security and private.place_vendor_ratings); this command
+then deletes them (B08's follow-up job) and proves none is readable. On lets the next import store
+them. DECISIONS 25: on in the closed beta, off at public launch; the dated steps live in
+app_config `vendor_review_text.plan` and `--apply-plan` applies each step once, on or after its date.
+"""
+
+from __future__ import annotations
+
+import re
+import time
+from datetime import date
+
+from psycopg.types.json import Jsonb
+
+from . import db
+
+MARKET = re.compile(r"^[A-Z]{2}$")
+
+
+def _log(url: str, src: db.Source, mode: str, counts: dict, state: str = "done") -> str:
+    log = db.RunLog(url, src, mode)
+    log.finish(state, counts)
+    return log.id
+
+
+def source_counts(conn, src: db.Source) -> dict:
+    """Rows from this source in every table that records one (found from the foreign keys)."""
+    out = {}
+    tables = conn.execute(
+        """select c.conrelid::regclass::text, a.attname
+           from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey)
+           where c.contype = 'f' and c.confrelid = 'public.sources'::regclass and c.confkey = array[
+             (select attnum from pg_attribute where attrelid = 'public.sources'::regclass and attname = 'id')]::smallint[]
+           order by 1"""
+    ).fetchall()
+    for tbl, col in tables:
+        out[tbl.removeprefix("public.")] = conn.execute(
+            f'select count(*) from {tbl} where "{col}" = %s', (src.id,)
+        ).fetchone()[0]
+    out["place_sources"] = conn.execute(
+        "select count(*) from public.place_sources where source = %s", (src.key,)
+    ).fetchone()[0]
+    out["place_external_ids"] = conn.execute(
+        "select count(*) from public.place_external_ids where system = %s", (src.key,)
+    ).fetchone()[0]
+    out["places_with_source_id"] = conn.execute(
+        "select count(*) from public.places where source_ids ? %s", (src.key,)
+    ).fetchone()[0]
+    return out
+
+
+def status(url: str, key: str) -> dict:
+    with db.connect(url) as conn:
+        src = db.get_source(conn, key)
+        texts = conn.execute(
+            "select scope, value from public.app_config where key = 'vendor_review_text' order by scope"
+        ).fetchall()
+        return {
+            "source": key,
+            "paused": src.paused,
+            "opted_out": src.opted_out,
+            "vendor_sources_on": db.vendor_sources_on(conn),
+            "review_text": {s: v for s, v in texts},
+            "rows": source_counts(conn, src),
+        }
+
+
+def pause(url: str, key: str) -> dict:
+    t0 = time.monotonic()
+    with db.connect(url) as conn, conn.transaction():
+        conn.execute("set local lock_timeout = '120s'")
+        src = db.get_source(conn, key)
+        conn.execute("update public.sources set paused = true where id = %s and not paused", (src.id,))
+    with db.connect(url) as conn:
+        served = conn.execute(
+            """select count(*) from public.place_field_values v
+               where v.source_id = %s and v.is_current""",
+            (src.id,),
+        ).fetchone()[0]
+        src = db.get_source(conn, key)
+    rep = {
+        "source": key,
+        "paused": src.paused,
+        "values_still_winning": served,
+        "seconds": round(time.monotonic() - t0, 2),
+    }
+    _log(url, src, "source_switch", {"action": "pause", **rep})
+    return rep
+
+
+def resume(url: str, key: str, founder_decided: str) -> dict:
+    if not founder_decided or len(founder_decided.strip()) < 10:
+        raise SystemExit(
+            'Resuming a stopped source is the founder\'s decision: pass --founder-decided "<date and why>".'
+        )
+    with db.connect(url) as conn, conn.transaction():
+        src = db.get_source(conn, key)
+        conn.execute("update public.sources set paused = false where id = %s and paused", (src.id,))
+    rep = {"source": key, "paused": False, "founder_decided": founder_decided.strip()[:300]}
+    _log(url, src, "source_switch", {"action": "resume", **rep})
+    return rep
+
+
+def _served_excerpts(conn, market: str) -> int:
+    """Excerpts a signed-out visitor could read in this market right now (row-level security)."""
+    with conn.transaction():
+        conn.execute("set local role anon")
+        n = conn.execute("select count(*) from public.place_review_excerpts where market = %s", (market,)).fetchone()[0]
+        conn.execute("reset role")
+    return n
+
+
+def text_switch(url: str, market: str, on: bool, *, plan_step: str | None = None) -> dict:
+    market = market.upper()
+    if not MARKET.match(market):
+        raise SystemExit("A market is a two-letter country code, such as KE.")
+    t0 = time.monotonic()
+    with db.connect(url) as conn:
+        conn.autocommit = True
+        src = db.get_source(conn, "vendor.apify")
+        with conn.transaction():
+            conn.execute(
+                """insert into public.app_config (scope, key, value, is_public, note)
+                   values (%s, 'vendor_review_text', %s, true, 'Set by vendor-import text-switch')
+                   on conflict (scope, key) do update set value = excluded.value""",
+                (f"country:{market}", Jsonb(on)),
+            )
+        rep: dict = {"market": market, "review_text": "on" if on else "off"}
+        if plan_step:
+            rep["plan_step"] = plan_step
+        if on:
+            rep["next"] = "Re-run the import of the latest vendor file (or a reviews file) to load excerpts."
+        else:
+            rep["served_right_after"] = _served_excerpts(conn, market)
+            rep["deleted"] = conn.execute("select private.delete_switched_off_excerpts()").fetchone()[0]
+            rep["served_after_delete"] = _served_excerpts(conn, market)
+            rep["stored_after_delete"] = conn.execute(
+                "select count(*) from public.place_review_excerpts where market = %s", (market,)
+            ).fetchone()[0]
+        rep["seconds"] = round(time.monotonic() - t0, 2)
+    _log(url, src, "text_switch", rep)
+    return rep
+
+
+def apply_plan(url: str, today: date | None = None) -> dict:
+    """Applies each dated step of `vendor_review_text.plan` once, on or after its date. A later
+    manual change is respected: a step already applied is never applied again."""
+    today = today or date.today()
+    done: list[dict] = []
+    with db.connect(url) as conn:
+        plan = db.config(conn, "vendor_review_text.plan", {}) or {}
+        applied = {
+            r[0]
+            for r in conn.execute(
+                """select counts ->> 'plan_step' from public.vendor_import_runs
+                   where mode = 'text_switch' and state = 'done' and counts ? 'plan_step'"""
+            ).fetchall()
+        }
+    for market, steps in sorted(plan.items()):
+        due = [s for s in steps if date.fromisoformat(s["from"]) <= today]
+        if not due:
+            continue
+        step = max(due, key=lambda s: s["from"])
+        tag = f"{market}:{step['from']}:{'on' if step['on'] else 'off'}"
+        if tag in applied:
+            continue
+        done.append(text_switch(url, market, bool(step["on"]), plan_step=tag))
+    return {"today": today.isoformat(), "applied": done}

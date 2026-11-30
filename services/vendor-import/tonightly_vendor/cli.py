@@ -6,9 +6,10 @@ import argparse
 import json
 import os
 import sys
+from datetime import date
 from pathlib import Path
 
-from . import formats, importer, refresh, review
+from . import drill, formats, importer, purge, refresh, review, switches
 
 
 def _url(args) -> str:
@@ -56,6 +57,38 @@ def cmd_decisions(args) -> int:
     return 0 if rep.state == "done" else 3
 
 
+def cmd_source(args) -> int:
+    if args.action == "status":
+        _print(switches.status(_url(args), args.source))
+    elif args.action == "pause":
+        _print(switches.pause(_url(args), args.source))
+    else:
+        _print(switches.resume(_url(args), args.source, args.founder_decided or ""))
+    return 0
+
+
+def cmd_text(args) -> int:
+    if args.apply_plan:
+        _print(switches.apply_plan(_url(args), date.fromisoformat(args.today) if args.today else None))
+        return 0
+    if not args.market or args.state not in ("on", "off"):
+        raise SystemExit("Usage: text-switch KE on|off, or text-switch --apply-plan")
+    _print(switches.text_switch(_url(args), args.market, args.state == "on"))
+    return 0
+
+
+def cmd_purge(args) -> int:
+    out = purge.purge(_url(args), args.source, args.confirm or "", args.takedown)
+    _print(out)
+    return 0 if out["verify"]["passed"] else 4
+
+
+def cmd_drill(args) -> int:
+    out = drill.run(_url(args), Path(args.file), market=args.market, source_key=args.source, on_a_copy=args.on_a_copy)
+    _print(out)
+    return 0 if out["passed"] else 4
+
+
 def build() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="vendor-import", description=__doc__)
     ap.add_argument("--database-url", help="defaults to $DATABASE_URL")
@@ -88,6 +121,32 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("--source", default="vendor.apify")
     p.add_argument("--market", default="KE")
     p.set_defaults(fn=cmd_decisions)
+
+    p = sub.add_parser("source", help="the kill switch: status, pause (stops reads and writes at once), resume")
+    p.add_argument("action", choices=["status", "pause", "resume"])
+    p.add_argument("--source", default="vendor.apify")
+    p.add_argument("--founder-decided", help="resume only: the founder's decision, with its date and reason")
+    p.set_defaults(fn=cmd_source)
+
+    p = sub.add_parser("text-switch", help="vendor review text per market: KE on|off, or --apply-plan")
+    p.add_argument("market", nargs="?")
+    p.add_argument("state", nargs="?", choices=["on", "off"])
+    p.add_argument("--apply-plan", action="store_true", help="apply the dated steps in vendor_review_text.plan")
+    p.add_argument("--today", help="YYYY-MM-DD (for tests and catch-up)")
+    p.set_defaults(fn=cmd_text)
+
+    p = sub.add_parser("purge", help="remove every row from a source, then prove it (cannot be undone)")
+    p.add_argument("--source", default="vendor.apify")
+    p.add_argument("--confirm", help="repeat the source key")
+    p.add_argument("--takedown", help="the takedown request ID this purge answers, if any")
+    p.set_defaults(fn=cmd_purge)
+
+    p = sub.add_parser("drill", help="the purge drill on a copy: import, text switch off, purge, verify")
+    p.add_argument("file")
+    p.add_argument("--market", default="KE")
+    p.add_argument("--source", default="vendor.apify")
+    p.add_argument("--on-a-copy", action="store_true")
+    p.set_defaults(fn=cmd_drill)
     return ap
 
 

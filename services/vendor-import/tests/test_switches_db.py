@@ -1,0 +1,137 @@
+"""Kill switch, review-text switch, the dated plan, purge with proof, and the drill."""
+
+import json
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from tonightly_vendor import drill, importer, purge, refresh, switches
+
+from .conftest import open_place, text_on
+
+FIX = Path(__file__).parent / "fixtures" / "apify-small.json"
+LAT, LNG = -1.26502, 36.80451
+
+
+def one(db, sql, *args):
+    return db.execute(sql, args).fetchone()
+
+
+def two_places(tmp_path):
+    """One place open data also knows (shared), one only the vendor knows."""
+    rows = json.loads(FIX.read_text())[:1]
+    rows.append(
+        {
+            "title": "Sample Vendor Only Grill",
+            "placeId": "ChIJsample0000000009",
+            "categoryName": "Restaurant",
+            "location": {"lat": -1.2900, "lng": 36.8200},
+            "countryCode": "KE",
+            "totalScore": 4.0,
+            "reviewsCount": 40,
+            "reviews": [
+                {
+                    "name": "Made-up Reviewer Iota",
+                    "text": "Big portions and quick service at lunch.",
+                    "stars": 4,
+                    "publishedAtDate": "2026-11-02T10:00:00Z",
+                }
+            ],
+        }
+    )
+    f = tmp_path / "two.json"
+    f.write_text(json.dumps(rows))
+    return f
+
+
+def test_pause_stops_reads_at_once_and_resume_needs_the_founder(db, db_url, tmp_path):
+    pid = open_place(db, "Sample Rooftop Social", LAT, LNG)
+    importer.run(db_url, two_places(tmp_path), "apify-google-maps")
+    assert one(db, "select website from places where id = %s", pid)[0] == "https://rooftop-social.example"
+    rep = switches.pause(db_url, "vendor.apify")
+    assert rep["paused"] and rep["values_still_winning"] == 0
+    # The vendor's website was the only one: it is no longer shown. The open-data name stays.
+    assert one(db, "select website, name from places where id = %s", pid) == (None, "Sample Rooftop Social")
+    assert one(db, "select private.place_vendor_ratings(%s)", pid)[0] == []
+    assert importer.run(db_url, two_places(tmp_path), "apify-google-maps").state == "stopped"
+    with pytest.raises(SystemExit):
+        switches.resume(db_url, "vendor.apify", "")
+    switches.resume(db_url, "vendor.apify", "30 Nov 2026: test, founder said resume")
+    assert one(db, "select website from places where id = %s", pid)[0] == "https://rooftop-social.example"
+
+
+def test_text_switch_off_hides_and_deletes_every_excerpt(db, db_url):
+    text_on(db)
+    importer.run(db_url, FIX, "apify-google-maps")
+    assert one(db, "select count(*) from place_review_excerpts")[0] == 5
+    rep = switches.text_switch(db_url, "KE", False)
+    assert rep["served_right_after"] == 0  # hidden at read time, before any delete
+    assert rep["deleted"] == 5 and rep["stored_after_delete"] == 0 and rep["served_after_delete"] == 0
+    assert one(db, "select count(*) from place_review_excerpts")[0] == 0
+
+
+def test_the_dated_plan_applies_each_step_once(db, db_url):
+    assert switches.apply_plan(db_url, date(2027, 2, 28))["applied"] == []
+    got = switches.apply_plan(db_url, date(2027, 3, 1))["applied"]
+    assert [a["review_text"] for a in got] == ["on"]
+    assert one(db, "select value from app_config where scope = 'country:KE' and key = 'vendor_review_text'")[0] is True
+    assert switches.apply_plan(db_url, date(2027, 3, 2))["applied"] == []
+    # The founder switches it off by hand mid-beta: the plan does not switch it back on.
+    switches.text_switch(db_url, "KE", False)
+    assert switches.apply_plan(db_url, date(2027, 3, 10))["applied"] == []
+    got = switches.apply_plan(db_url, date(2027, 4, 2))["applied"]
+    assert [a["review_text"] for a in got] == ["off"]
+
+
+def test_purge_removes_every_vendor_row_and_no_page_breaks(db, db_url, tmp_path):
+    text_on(db)
+    shared = open_place(db, "Sample Rooftop Social", LAT, LNG)
+    near = open_place(db, "Sample Rooftop Terrace Lounge", LAT + 0.0001, LNG + 0.0006)
+    importer.run(db_url, two_places(tmp_path), "apify-google-maps")
+    refresh_file = tmp_path / "r.json"
+    refresh_file.write_text(
+        json.dumps(
+            [
+                {
+                    "title": "x",
+                    "placeId": "ChIJsample0000000001",
+                    "location": {"lat": LAT, "lng": LNG},
+                    "totalScore": 2.0,
+                    "reviewsCount": 5000,
+                }
+            ]
+        )
+    )
+    refresh.run(db_url, refresh_file)  # leaves a hold
+    assert one(db, "select count(*) from vendor_rating_holds")[0] == 1
+    vendor_only = one(
+        db, "select id::text from places where source_ids = jsonb_build_object('vendor.apify', 'ChIJsample0000000009')"
+    )[0]
+    with pytest.raises(SystemExit):
+        purge.purge(db_url, "vendor.apify", confirm="yes")
+    out = purge.purge(db_url, "vendor.apify", confirm="vendor.apify")
+    v = out["verify"]
+    assert v["passed"], v["problems"]
+    assert v["shared_places_kept"] >= 1 and v["vendor_only_places_hidden"] == 1
+    assert one(db, "select listing_status, website from places where id = %s", shared) == ("live", None)
+    assert one(db, "select listing_status from places where id = %s", near)[0] == "live"
+    assert one(db, "select listing_status from places where id = %s", vendor_only)[0] == "hidden"
+    assert one(db, "select count(*) from vendor_rating_holds")[0] == 0
+    assert one(db, "select count(*) from verification_queue where state <> 'decided'")[0] == 0
+    st = switches.status(db_url, "vendor.apify")
+    assert st["paused"] and all(n == 0 for t, n in st["rows"].items() if t not in purge.RECORD_TABLES)
+    assert one(db, "select state, purge_run_id is not null from vendor_import_runs where mode = 'purge'") == (
+        "done",
+        True,
+    )
+
+
+def test_the_drill_needs_a_copy_and_passes(db, db_url, tmp_path):
+    open_place(db, "Sample Rooftop Social", LAT, LNG)
+    with pytest.raises(SystemExit):
+        drill.run(db_url, two_places(tmp_path))
+    out = drill.run(db_url, two_places(tmp_path), on_a_copy=True)
+    assert out["passed"], json.dumps(out, default=str)[:2000]
+    assert out["served_before_switch"]["excerpts"] > 0
+    assert out["text_switch_off"]["excerpts_served_by_api_after"] == 0

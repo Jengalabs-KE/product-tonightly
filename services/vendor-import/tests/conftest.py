@@ -29,6 +29,7 @@ def db_url() -> str:
 
 CLEAN_SQL = """
 delete from public.vendor_rating_holds;
+delete from public.vendor_import_runs;
 delete from public.verification_queue;
 delete from public.candidates;
 delete from public.place_review_excerpts;
@@ -37,6 +38,7 @@ delete from public.place_field_values;
 delete from public.place_sources;
 delete from public.place_external_ids;
 delete from public.places;
+delete from public.places_history;
 delete from public.source_optouts;
 delete from public.sources where key like 'vendor.test%';
 update public.sources set paused = false, opted_out = false where paused or opted_out;

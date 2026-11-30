@@ -24,7 +24,8 @@ on conflict (key) do nothing;
 create table public.vendor_import_runs (
   id            uuid primary key default gen_random_uuid(),
   source_id     uuid not null references public.sources (id) on delete restrict,
-  mode          text not null check (mode in ('import', 'refresh', 'reviews', 'decisions', 'purge', 'text_switch')),
+  mode          text not null check (mode in ('import', 'refresh', 'reviews', 'decisions', 'purge', 'source_switch',
+                                    'text_switch', 'drill')),
   format        text,
   file_name     text,
   file_sha256   text check (file_sha256 ~ '^[0-9a-f]{64}$'),

@@ -106,26 +106,43 @@ export class OpenAICompatProvider implements ModelProvider {
     const ep = this.endpointFor(req);
     const epKey = `${ep.baseUrl}|${ep.model}`;
     let useJsonFormat = req.json && (ep.jsonMode ?? 'json_object') === 'json_object' && !this.promptJson.has(epKey);
+    const retries = this.cfg.retries ?? 2;
 
+    // One attempt budget for every kind of retry (network, timeout, 429, 5xx). The JSON-mode fallback does not use it.
     for (let attempt = 0; ; attempt++) {
-      const body = this.body(req, ep, useJsonFormat);
-      const res = await this.post(ep, body);
-      if (res.ok) {
-        const data = (await res.json()) as ChatResponse;
+      const out = await this.post(ep, this.body(req, ep, useJsonFormat));
+      if (out.kind === 'network') {
+        if (attempt < retries) {
+          await this.sleep(backoff(attempt));
+          continue;
+        }
+        throw new ModelError(`Model request failed: ${out.error}`, 'http');
+      }
+      const { status, text, retryAfter } = out;
+      if (status >= 200 && status < 300) {
+        let data: ChatResponse;
+        try {
+          data = JSON.parse(text) as ChatResponse;
+        } catch {
+          throw new ModelError('Model host sent a reply that was not JSON', 'bad_json');
+        }
         return this.toResponse(req, ep, data);
       }
-      const errText = await safeText(res);
+      const errText = this.scrub(ep, text);
       // Host does not take response_format: retry once in prompt mode, and remember.
-      if (res.status === 400 && useJsonFormat && /response_format|json_object|json mode/i.test(errText)) {
+      if (status === 400 && useJsonFormat && /response_format|json_object|json mode/i.test(errText)) {
         this.promptJson.add(epKey);
         useJsonFormat = false;
+        attempt--;
         continue;
       }
-      if (RETRY_STATUS.has(res.status) && attempt < (this.cfg.retries ?? 2)) {
-        await this.sleep(retryWait(res, attempt));
+      if (RETRY_STATUS.has(status) && attempt < retries) {
+        await this.sleep(retryWait(retryAfter, attempt));
         continue;
       }
-      throw new ModelError(`Model request failed with HTTP ${res.status}${errText ? `: ${errText.slice(0, 200)}` : ''}`, 'http');
+      // Some hosts echo the key on auth errors: never pass their text on for 401 or 403.
+      const detail = status === 401 || status === 403 ? '' : errText ? `: ${errText.slice(0, 200)}` : '';
+      throw new ModelError(`Model request failed with HTTP ${status}${detail}`, 'http');
     }
   }
 
@@ -149,35 +166,43 @@ export class OpenAICompatProvider implements ModelProvider {
     return body;
   }
 
-  private async post(ep: CompatEndpoint, body: Record<string, unknown>): Promise<Response> {
+  /** One HTTP attempt. The timeout covers the whole exchange, body included. */
+  private async post(
+    ep: CompatEndpoint,
+    body: Record<string, unknown>,
+  ): Promise<{ kind: 'http'; status: number; text: string; retryAfter: string | null } | { kind: 'network'; error: string }> {
     const headers: Record<string, string> = { ...ep.headers, 'content-type': 'application/json' };
     if (ep.apiKey) headers.authorization = `Bearer ${ep.apiKey}`;
-    const retries = this.cfg.retries ?? 2;
-    let lastError = 'unknown error';
-    for (let attempt = 0; attempt <= retries; attempt++) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), this.cfg.timeoutMs ?? 30_000);
-      try {
-        return await this.fetchImpl(`${ep.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(body),
-          signal: controller.signal,
-        });
-      } catch (e) {
-        lastError = controller.signal.aborted ? 'timed out' : (e as Error).message;
-      } finally {
-        clearTimeout(timer);
-      }
-      if (attempt < retries) await this.sleep(backoff(attempt));
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), this.cfg.timeoutMs ?? 30_000);
+    try {
+      const res = await this.fetchImpl(`${ep.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+      const text = await res.text();
+      return { kind: 'http', status: res.status, text, retryAfter: res.headers.get('retry-after') };
+    } catch (e) {
+      return { kind: 'network', error: controller.signal.aborted ? 'timed out' : this.scrub(ep, (e as Error).message) };
+    } finally {
+      clearTimeout(timer);
     }
-    throw new ModelError(`Model request failed: ${lastError}`, 'http');
+  }
+
+  /** Removes the key from any text that could end up in a log or report. */
+  private scrub(ep: CompatEndpoint, text: string): string {
+    const flat = text.replace(/\s+/g, ' ').trim();
+    return ep.apiKey ? flat.split(ep.apiKey).join('[key]') : flat;
   }
 
   private toResponse(req: ModelRequest, ep: CompatEndpoint, data: ChatResponse): ModelResponse {
-    const raw = data.choices?.[0]?.message?.content;
+    const choice = data.choices?.[0];
+    const raw = choice?.message?.content;
     const joined = Array.isArray(raw) ? raw.map((p) => p.text ?? '').join('') : (raw ?? '');
-    const text = stripThinking(joined);
+    // A JSON reply cut off at the token limit is not trusted, even if a JSON-looking part survives.
+    const text = req.json && choice?.finish_reason === 'length' ? '' : stripThinking(joined);
     const usage = {
       inputTokens: data.usage?.prompt_tokens ?? estimateTokens(req.system + req.prompt),
       outputTokens: data.usage?.completion_tokens ?? estimateTokens(joined),
@@ -197,6 +222,7 @@ export function stripThinking(text: string): string {
   return text
     .replace(/<think>[\s\S]*?<\/think>/gi, '')
     .replace(/^[\s\S]*?<\/think>/i, '') // opening tag sent in the prompt template, only the close in the reply
+    .replace(/<think>[\s\S]*$/i, '') // never closed (cut off mid-thought): nothing after it is an answer
     .trim();
 }
 
@@ -212,16 +238,7 @@ function backoff(attempt: number): number {
   return Math.min(MAX_RETRY_WAIT_MS, 500 * 2 ** attempt);
 }
 
-function retryWait(res: Response, attempt: number): number {
-  const ra = res.headers.get('retry-after');
+function retryWait(ra: string | null, attempt: number): number {
   const secs = ra ? Number(ra) : NaN;
   return Number.isFinite(secs) && secs >= 0 ? Math.min(MAX_RETRY_WAIT_MS, secs * 1000) : backoff(attempt);
-}
-
-async function safeText(res: Response): Promise<string> {
-  try {
-    return (await res.text()).replace(/\s+/g, ' ').trim();
-  } catch {
-    return '';
-  }
 }

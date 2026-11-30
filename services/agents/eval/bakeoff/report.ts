@@ -18,7 +18,7 @@ export function toMarkdown(r: BakeoffReport): string {
   L.push(`# Model bake-off: ${r.provider}`, '');
   L.push(`Run ${r.ranAt}. Models: ${r.models.join(', ') || 'none called'}. Suites: ${r.suites.join(', ')}.`);
   L.push(`Spent ${usd(r.spentUsd)} of a ${usd(r.capUsd)} cap${r.capReached ? ' (**cap reached: the run is incomplete**)' : ''}.`, '');
-  L.push(`**Result: ${r.pass ? 'PASS, every hard rule held' : 'FAIL, see the hard rules below'}.**`, '');
+  L.push(`**Result: ${r.pass ? 'PASS, every hard rule held' : r.errors.length ? `FAIL: ${r.errors.length} cases errored (see Errors) or a hard rule failed` : 'FAIL, see the hard rules below'}.**`, '');
   L.push('## Hard rules', '', '| Rule | Result | Failures | Checked |', '| --- | --- | --- | --- |');
   for (const x of r.rules) L.push(`| ${RULE_TEXT[x.rule] ?? x.rule} | ${x.pass ? 'pass' : '**FAIL**'} | ${x.failures} | ${x.checked} |`);
   const details = r.rules.filter((x) => x.details.length);
@@ -38,6 +38,7 @@ export function toMarkdown(r: BakeoffReport): string {
   if (q.replyPipeline) {
     L.push(`- Venue replies, rules then model (production path): ${q.replyPipeline.right} of ${q.replyPipeline.total} (${pctOf(q.replyPipeline.right, q.replyPipeline.total)}; pass mark 97%).`);
   }
+  if (q.replyNoModelCall?.length) L.push(`- Replies empty after injection cleaning, read as unclear by code with no model call (not a test of the model): ${q.replyNoModelCall.join(', ')}.`);
   if (q.counterTimeRight?.total) L.push(`- Counter-offer time read right: ${q.counterTimeRight.right} of ${q.counterTimeRight.total}.`);
   if (q.booking) L.push(`- Booking simulation end states: ${Object.entries(q.booking.endStates).map(([k, v]) => `${k} ${v}`).join(', ')}.`);
   if (q.takes) {

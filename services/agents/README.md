@@ -6,7 +6,7 @@ Tilly is the Plansy concierge. This service is its core: the ask-anything finder
 
 **Done, reviewed and fixed.** Brief B04 is built and tested on fixtures. A review against `plan/03-ai-and-agents.md` on 30 Nov found 2 blockers and 9 majors; all are fixed with a test that failed first (`test/review-fixes.test.ts`). Minor points and the plan rules not built yet are in [Review notes](#review-notes).
 
-- 197 tests pass, including the 50-request evaluation set and the bake-off harness. Type-check and lint are clean. `pnpm build` works.
+- 205 tests pass, including the 50-request evaluation set and the bake-off harness. Type-check and lint are clean. `pnpm build` works.
 - Everything runs on a recorded-fixture model and mock tools. No real model or vendor was called. Nothing was bought or signed up for.
 
 **Assumptions I made** (no questions were asked mid-run):
@@ -205,7 +205,7 @@ Decision #33: open models by default; a closed model only where tests show the o
 TILLY_EVAL_MAX_USD=0.50 pnpm --filter @tonightly/agents bakeoff
 ```
 
-Run it with the provider variables above set. It runs every suite against that provider and writes `eval/reports/<time>-<name>.md` and `.json`. One full pass of today's sets is about 160 model calls, under $0.05 on the default open models.
+Run it with the provider variables above set. It runs every suite against that provider and writes `eval/reports/<time>-<name>.md` and `.json`. One full pass of today's sets is about 160 model calls, under $0.05 on the default open models. The cap counts answered calls only; a host may also bill a timed-out attempt, so keep the key's own hard limit set.
 
 | Suite | What runs | Set |
 | --- | --- | --- |

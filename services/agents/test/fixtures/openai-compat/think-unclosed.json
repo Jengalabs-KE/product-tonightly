@@ -1,0 +1,25 @@
+{
+  "name": "think-unclosed",
+  "note": "Hand-written in the response shape the host documents for /chat/completions. Replace with a live recording once a key exists. Same, but the host reports finish_reason stop.",
+  "exchanges": [
+    {
+      "request": {
+        "url": "https://api.deepinfra.com/v1/openai/chat/completions"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "model": "qwen3",
+          "choices": [
+            {
+              "message": {
+                "content": "<think>Draft: {\"kind\":\"yes\",\"confidence\":0.95} hmm"
+              },
+              "finish_reason": "stop"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

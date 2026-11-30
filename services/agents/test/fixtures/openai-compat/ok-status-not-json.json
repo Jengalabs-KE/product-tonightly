@@ -1,0 +1,15 @@
+{
+  "name": "ok-status-not-json",
+  "note": "Hand-written in the response shape the host documents for /chat/completions. Replace with a live recording once a key exists. A proxy that answers 200 with an HTML page.",
+  "exchanges": [
+    {
+      "request": {
+        "url": "https://api.deepinfra.com/v1/openai/chat/completions"
+      },
+      "response": {
+        "status": 200,
+        "body": "<html>gateway</html>"
+      }
+    }
+  ]
+}

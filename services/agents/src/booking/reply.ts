@@ -75,7 +75,9 @@ export async function readReply(
 ): Promise<{ reply: VenueReply; response?: ModelResponse; by: 'rules' | 'model' }> {
   const byRules = readReplyByRules(text);
   if (byRules) return { reply: byRules, by: 'rules' };
-  return { ...(await readReplyByModel(model, text, requestSummary)), by: 'model' };
+  const r = await readReplyByModel(model, text, requestSummary);
+  // No response means cleaning left nothing to read: code decided, not a model.
+  return { ...r, by: r.response ? 'model' : 'rules' };
 }
 
 /** The model step alone. Production calls it only when the rules cannot read the reply; the bake-off calls it on every reply. */

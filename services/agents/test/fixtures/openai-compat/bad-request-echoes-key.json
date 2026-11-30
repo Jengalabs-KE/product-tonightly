@@ -1,0 +1,19 @@
+{
+  "name": "bad-request-echoes-key",
+  "note": "Hand-written in the response shape the host documents for /chat/completions. Replace with a live recording once a key exists. A 400 whose message echoes the key.",
+  "exchanges": [
+    {
+      "request": {
+        "url": "https://api.deepinfra.com/v1/openai/chat/completions"
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "bad model for key test-secret-123"
+          }
+        }
+      }
+    }
+  ]
+}

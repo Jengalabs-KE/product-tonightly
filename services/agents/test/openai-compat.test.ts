@@ -73,6 +73,49 @@ describe('OpenAI-compatible provider', () => {
     expect(first.usage.inputTokens).toBeGreaterThan(0); // estimated when the server sends no usage
   });
 
+  it('review fix: a reasoning model cut off mid-thought never yields a "yes" from its draft', async () => {
+    for (const name of ['think-cut-off', 'think-unclosed']) {
+      const { fetch } = replayFetch(cassette(name));
+      const p = new OpenAICompatProvider({ tiers: same({ baseUrl: DI, model: 'qwen3', apiKey: 'k' }), fetchImpl: fetch });
+      const r = await readReply(p, 'Should be fine I think, let me confirm later', 'Table for 6, Fri 8pm');
+      expect(r.reply, name).toEqual({ kind: 'unclear', confidence: 0 });
+    }
+    expect(stripThinking('<think>draft {"kind":"yes"}')).toBe('');
+  });
+
+  it('review fix: no key text from the host reaches an error message', async () => {
+    const p1 = new OpenAICompatProvider({ tiers: same({ baseUrl: DI, model: 'm', apiKey: 'test-secret-123' }), fetchImpl: replayFetch(cassette('auth-error-echoes-key')).fetch });
+    const e1 = await p1.complete(req()).catch((e: Error) => e);
+    expect(String(e1)).toMatch(/HTTP 401/);
+    expect(String(e1)).not.toContain('test-secret-123');
+    const p2 = new OpenAICompatProvider({ tiers: same({ baseUrl: DI, model: 'm', apiKey: 'test-secret-123' }), fetchImpl: replayFetch(cassette('bad-request-echoes-key')).fetch });
+    const e2 = await p2.complete(req({ json: false })).catch((e: Error) => e);
+    expect(String(e2)).toContain('[key]');
+    expect(String(e2)).not.toContain('test-secret-123');
+  });
+
+  it('review fix: a 200 that is not JSON is a bad_json ModelError, not a crash', async () => {
+    const p = new OpenAICompatProvider({ tiers: same({ baseUrl: DI, model: 'm' }), fetchImpl: replayFetch(cassette('ok-status-not-json')).fetch });
+    await expect(p.complete(req())).rejects.toMatchObject({ code: 'bad_json' });
+  });
+
+  it('review fix: the timeout covers a body that never finishes, and retries share one budget', async () => {
+    let calls = 0;
+    const stalls = (async (_u: unknown, init?: RequestInit) => {
+      calls++;
+      const signal = init?.signal;
+      const body = new ReadableStream({
+        start(controller) {
+          signal?.addEventListener('abort', () => controller.error(new Error('aborted')));
+        },
+      });
+      return new Response(body, { status: 200 });
+    }) as typeof fetch;
+    const p = new OpenAICompatProvider({ tiers: same({ baseUrl: DI, model: 'm' }), fetchImpl: stalls, sleep: noSleep, timeoutMs: 20, retries: 2 });
+    await expect(p.complete(req())).rejects.toThrow(/timed out/);
+    expect(calls).toBe(3);
+  });
+
   it('retries 429 (honouring Retry-After) and 5xx, then succeeds', async () => {
     waits.length = 0;
     const { fetch, seen } = replayFetch(cassette('rate-limited-then-ok'));
@@ -177,6 +220,15 @@ describe('config from environment', () => {
     expect(p.endpointFor({ tier: 'medium' })).toMatchObject({ baseUrl: DI, model: 'google/gemma-4-26b-a4b-it', apiKey: 'k1' });
     expect(p.endpointFor({ tier: 'large' })).toMatchObject({ model: 'deepseek-ai/DeepSeek-V4-Flash', price: { inputPerM: 0.09 } });
     expect(p.endpointFor({ tier: 'small', images: [{ url: 'x' }] })).toMatchObject({ model: 'google/gemma-4-31b-it', baseUrl: DI, apiKey: 'k1' });
+  });
+
+  it('review fix: a tier on its own host never gets the default host\'s key', () => {
+    const p = compatFromEnv({ ...base, TILLY_MODEL_LARGE_BASE_URL: 'https://api.other-host.example/v1', TILLY_MODEL_VISION: 'v', TILLY_MODEL_VISION_BASE_URL: 'https://vision.example/v1' });
+    expect(p.endpointFor({ tier: 'large' })).toMatchObject({ baseUrl: 'https://api.other-host.example/v1', apiKey: undefined });
+    expect(p.endpointFor({ tier: 'small', images: [{ url: 'x' }] }).apiKey).toBeUndefined();
+    expect(p.endpointFor({ tier: 'small' }).apiKey).toBe('k1');
+    const own = compatFromEnv({ ...base, TILLY_MODEL_LARGE_BASE_URL: 'https://api.other-host.example/v1', TILLY_MODEL_LARGE_API_KEY: 'k2' });
+    expect(own.endpointFor({ tier: 'large' }).apiKey).toBe('k2');
   });
 
   it('providerFromEnv picks it; missing settings are config errors', () => {

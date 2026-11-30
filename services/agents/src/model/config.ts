@@ -19,7 +19,8 @@ import { DEFAULT_PRICES, ModelError, type ModelProvider, type ModelTier, type Ti
  * TILLY_MODEL_BASE_URL, TILLY_MODEL_API_KEY       defaults for every tier (the key is optional)
  * TILLY_MODEL_SMALL / _MEDIUM / _LARGE             model per tier (medium falls back to small,
  *                                                  large to medium); plan/03 tier S = small, L = large
- * TILLY_MODEL_<TIER>_BASE_URL, _API_KEY           per-tier host and key (TIER = SMALL, MEDIUM, LARGE)
+ * TILLY_MODEL_<TIER>_BASE_URL, _API_KEY           per-tier host and key (TIER = SMALL, MEDIUM, LARGE);
+ *                                                  a tier with its own host never gets the default key
  * TILLY_MODEL_<TIER>_JSON_MODE                     "json_object" (default) or "prompt"
  * TILLY_MODEL_<TIER>_VISION                        "1" if that model takes images
  * TILLY_MODEL_VISION, TILLY_MODEL_VISION_BASE_URL, TILLY_MODEL_VISION_API_KEY   model for image jobs
@@ -89,12 +90,14 @@ export function compatFromEnv(env: NodeJS.ProcessEnv, prices: Record<ModelTier, 
     const T = t.toUpperCase();
     const model = modelFor[t];
     if (!model) throw new ModelError('TILLY_MODEL_SMALL is not set', 'config');
-    const baseUrl = env[`TILLY_MODEL_${T}_BASE_URL`] ?? env.TILLY_MODEL_BASE_URL;
+    const ownUrl = env[`TILLY_MODEL_${T}_BASE_URL`];
+    const baseUrl = ownUrl ?? env.TILLY_MODEL_BASE_URL;
     if (!baseUrl) throw new ModelError(`TILLY_MODEL_BASE_URL (or TILLY_MODEL_${T}_BASE_URL) is not set`, 'config');
     tiers[t] = {
       baseUrl,
       model,
-      apiKey: env[`TILLY_MODEL_${T}_API_KEY`] ?? env.TILLY_MODEL_API_KEY,
+      // A tier on its own host gets only its own key, never the default host's.
+      apiKey: ownUrl ? env[`TILLY_MODEL_${T}_API_KEY`] : (env[`TILLY_MODEL_${T}_API_KEY`] ?? env.TILLY_MODEL_API_KEY),
       price: prices[t],
       jsonMode: jsonMode(env[`TILLY_MODEL_${T}_JSON_MODE`]),
       vision: env[`TILLY_MODEL_${T}_VISION`] === '1',
@@ -107,7 +110,7 @@ export function compatFromEnv(env: NodeJS.ProcessEnv, prices: Record<ModelTier, 
     vision = {
       baseUrl: env.TILLY_MODEL_VISION_BASE_URL ?? tiers.large.baseUrl,
       model: env.TILLY_MODEL_VISION,
-      apiKey: env.TILLY_MODEL_VISION_API_KEY ?? (env.TILLY_MODEL_VISION_BASE_URL ? undefined : tiers.large.apiKey),
+      apiKey: env.TILLY_MODEL_VISION_BASE_URL ? env.TILLY_MODEL_VISION_API_KEY : (env.TILLY_MODEL_VISION_API_KEY ?? tiers.large.apiKey),
       price: visionPrice ?? prices.large,
       vision: true,
       extraBody,

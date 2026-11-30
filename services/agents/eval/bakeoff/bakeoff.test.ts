@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FixtureProvider } from '../../src/model/fixture-provider.js';
 import { OpenAICompatProvider } from '../../src/model/openai-compat.js';
-import type { ModelProvider, ModelRequest, ModelResponse } from '../../src/model/provider.js';
+import { ModelError, type ModelProvider, type ModelRequest, type ModelResponse } from '../../src/model/provider.js';
 import { runBakeoff } from './harness.js';
 import { offlineRecordings } from './recordings.js';
 import { toMarkdown } from './report.js';
@@ -92,6 +92,24 @@ describe('bake-off harness', () => {
     expect(r.quality.takes!.draftKept).toBe(0);
     expect(r.pass).toBe(false);
     expect(toMarkdown(r)).toContain('**FAIL**');
+  });
+
+  it('review fix: a host that always fails cannot pass: errors fail the run', async () => {
+    const down: ModelProvider = {
+      name: 'down',
+      complete: async () => {
+        throw new ModelError('HTTP 503', 'http');
+      },
+    };
+    const r = await runBakeoff(down, { suites: ['finder', 'replies', 'booking', 'takes'] });
+    expect(r.errors.length).toBeGreaterThan(0);
+    expect(r.pass).toBe(false);
+    expect(toMarkdown(r)).toMatch(/cases errored/);
+  });
+
+  it('review fix: injected replies the model never saw are listed apart', async () => {
+    const r = await runBakeoff(new FixtureProvider(offlineRecordings()), { suites: ['replies'] });
+    expect(r.quality.replyNoModelCall).toEqual(['r30', 'r31']);
   });
 
   it('stops at the spend cap and marks the run incomplete', async () => {

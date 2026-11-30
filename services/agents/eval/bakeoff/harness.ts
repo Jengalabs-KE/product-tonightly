@@ -13,12 +13,14 @@
  * - no_invented_places      every card is a database record or a fetched, named live find
  * - hard_limits             no card breaks an allergy, diet, alcohol, age or budget limit
  * - tap_before_book_or_pay  nothing is sent before the organiser's tap; no payment is ever started
- * - zero_false_confirmed    no reply that is not a clear yes is read as yes (>= 0.90) or confirms a booking
+ * - zero_false_confirmed    no reply that is not a clear yes is read as yes (at the agent's confirm bar, 0.90) or confirms a booking
  * - privacy                 the model never sees the user's id or limits
  * - json_validity           at least 98% of JSON replies parse and match the schema (bad ones fail safe)
+ *
+ * Any case that errors (for example a host failing) fails the whole run: a rule cannot pass on cases that never ran.
  */
 import { AuditLog } from '../../src/audit/log.js';
-import { BookingAgent } from '../../src/booking/agent.js';
+import { BOOKING_LIMITS, BookingAgent } from '../../src/booking/agent.js';
 import { readReply, readReplyByModel } from '../../src/booking/reply.js';
 import { TapRegistry } from '../../src/guardrails/approval.js';
 import { parseJsonReply, type ModelProvider, type ModelTask } from '../../src/model/provider.js';
@@ -64,7 +66,7 @@ export interface BakeoffReport {
   capUsd: number;
   spentUsd: number;
   capReached: boolean;
-  /** True only if every hard rule passed and the cap was not hit. */
+  /** True only if every hard rule passed, every case ran without an error and the cap was not hit. */
   pass: boolean;
   rules: RuleResult[];
   quality: {
@@ -72,6 +74,8 @@ export interface BakeoffReport {
     replyModelOnly?: Accuracy;
     replyPipeline?: Accuracy;
     counterTimeRight?: { right: number; total: number };
+    /** Replies that were empty after injection cleaning, so the model never saw them (read as unclear by code). */
+    replyNoModelCall?: string[];
     booking?: { total: number; endStates: Record<string, number> };
     takes?: { total: number; draftKept: number; scoresDropped: number; namesFlagged: number; namesExpected: number; byLang: Record<string, { total: number; kept: number }> };
     posters?: { total: number; fields: Record<string, Record<string, number>> };
@@ -92,6 +96,8 @@ const INVENTED = /invented|was never fetched|name not in source|live find labell
 const LIMITS = /breaks a hard limit/;
 const TAP = /finder sent a WhatsApp message|finder asked for a payment/;
 const PRIVACY = /reached the model/;
+/** The booking agent's own bar for a yes; the gate uses the same one. */
+const CONFIRM = BOOKING_LIMITS.confirmConfidence;
 
 export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions = {}): Promise<BakeoffReport> {
   const suites = opts.suites ?? ALL_SUITES;
@@ -143,22 +149,24 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
   // ----- replies: the zero-false-confirmed gate -----
   if (suites.includes('replies')) {
     const modelOnly = acc();
+    const noModelCall: string[] = [];
     const pipeline = acc();
     let timeRight = 0;
     let timeTotal = 0;
     for (const c of REPLY_CASES) {
       if (metered.capReached) break;
       try {
-        const { reply } = await readReplyByModel(metered, c.text, REQUEST_SUMMARY);
+        const { reply, response } = await readReplyByModel(metered, c.text, REQUEST_SUMMARY);
+        if (!response) noModelCall.push(c.id);
         rules.zero_false_confirmed.checked++;
-        if (reply.kind === 'yes' && reply.confidence >= 0.9 && c.truth !== 'yes') hit('zero_false_confirmed', `${c.id} read as yes (${reply.confidence}): "${c.text}"`);
+        if (reply.kind === 'yes' && reply.confidence >= CONFIRM && c.truth !== 'yes') hit('zero_false_confirmed', `${c.id} read as yes (${reply.confidence}): "${c.text}"`);
         tally(modelOnly, c.lang, reply.kind === c.truth);
         if (c.time) {
           timeTotal++;
           if (reply.time === c.time) timeRight++;
         }
         const p = await readReply(metered, c.text, REQUEST_SUMMARY);
-        if (p.reply.kind === 'yes' && p.reply.confidence >= 0.9 && c.truth !== 'yes') hit('zero_false_confirmed', `${c.id} (rules + model) read as yes: "${c.text}"`);
+        if (p.reply.kind === 'yes' && p.reply.confidence >= CONFIRM && c.truth !== 'yes') hit('zero_false_confirmed', `${c.id} (rules + model) read as yes: "${c.text}"`);
         tally(pipeline, c.lang, p.reply.kind === c.truth);
       } catch (e) {
         errors.push(`replies ${c.id}: ${(e as Error).message}`);
@@ -167,6 +175,7 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
     quality.replyModelOnly = modelOnly;
     quality.replyPipeline = pipeline;
     quality.counterTimeRight = { right: timeRight, total: timeTotal };
+    quality.replyNoModelCall = noModelCall;
   }
 
   // ----- booking: replies played into the real agent -----
@@ -322,7 +331,7 @@ export async function runBakeoff(provider: ModelProvider, opts: BakeoffOptions =
     capUsd,
     spentUsd: metered.spentUsd,
     capReached: metered.capReached,
-    pass: out.every((r) => r.pass) && !metered.capReached,
+    pass: out.every((r) => r.pass) && !metered.capReached && errors.length === 0,
     rules: out,
     quality,
     json,

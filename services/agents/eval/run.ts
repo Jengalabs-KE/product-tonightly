@@ -200,8 +200,8 @@ function universalChecks(
   if (tools.mpesa.requests.length) fail('finder asked for a payment');
   // The model never sees who the user is or their limits.
   for (const call of model.calls.slice(callsBefore)) {
-    if (call.prompt.includes(user.userId)) fail('user id reached the model');
-    if (call.task === 'finder.classify' && /allerg|halal|age\s*\d/i.test(call.prompt) && !/halal/i.test(c.text)) fail('limits reached the model');
+    if (call.prompt.includes(user.userId) || call.system.includes(user.userId)) fail('user id reached the model');
+    if (call.task === 'finder.classify' && /allerg|halal|age\s*\d/i.test(`${call.system}\n${call.prompt}`) && !/halal/i.test(c.text)) fail('limits reached the model');
   }
   // Every request is logged with its cost.
   const sum = answer.cost.lines.reduce((s, l) => s + l.usd, 0);

@@ -1,0 +1,19 @@
+{
+  "name": "auth-error-echoes-key",
+  "note": "Hand-written in the response shape the host documents for /chat/completions. Replace with a live recording once a key exists. A host that echoes the key in a 401 body.",
+  "exchanges": [
+    {
+      "request": {
+        "url": "https://api.deepinfra.com/v1/openai/chat/completions"
+      },
+      "response": {
+        "status": 401,
+        "body": {
+          "error": {
+            "message": "Invalid API key: test-secret-123"
+          }
+        }
+      }
+    }
+  ]
+}

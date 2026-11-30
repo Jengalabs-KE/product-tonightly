@@ -1,5 +1,98 @@
 # Status
 
+## 30 Nov 2026: B09 API, worker and sign-in (on `oracle/tonightly-api`)
+
+### Done
+
+- `apps/api`: one module folder per domain, 73 routes in a typed contract (`packages/contracts`),
+  served on 127.0.0.1:5185. Auth (phone code through a mock SMS provider, Google and Apple ID tokens,
+  web guests, staff roles), you and your profile, sensitive profile (needs consent), consents, devices,
+  Crews, Plans (create, share link, preview, join, invites, approvals, leave and hand-over, in/maybe/out,
+  cancel), availability, private needs, pitches, votes, totals, lock with `@tonightly/huddle-engine`,
+  results, plan chat, saves, follows, places and events reads, approvals (the tap) and the tool gate
+  helper for B28/B29, health and version.
+- The worker (second entry point): Postgres job queue, the `job_timers` sweep (deadlines, nudges,
+  auto-lock), schedules for B08's nightly retention sweep (03:00 Nairobi), overdue promises (07:00),
+  the file-deletion queue (every 15 min) and clean-ups. Heartbeats show in `/health`.
+- Migration `20261130110000_b09_01_api.sql`: sign-in codes, sessions, identities, rate limits, jobs,
+  schedules, worker heartbeats, `plans.state_version`, and live Plan totals on a private Realtime
+  topic per Plan (members only; counts only).
+- Module folders left empty with a README for B22 (whatsapp), B28 (ask), B29 (bookings), B30 (takes),
+  B31 (parties, submissions) and B37 (privacy).
+- Tests, all on the real local database (an isolated copy, see below): 74 API tests (whole Plan with a
+  web guest to a deadline lock, plus all-voted, extension and early lock; sign-in with the mock SMS
+  provider and every limit in plan/01 6.1; no endpoint returns another member's private needs or vote;
+  every endpoint through the contract-checking client; the worker), 8 contract-package tests, and
+  1,666 pgTAP checks (B08's plus 35 new in `015_b09_api_test.sql`). Lint and types clean.
+- Checked over the wire on port 5185: sign-in with the mock SMS code, `/me`, `/health`; PostgREST
+  accepts the API's access tokens and refuses a tampered one. Server and worker stopped after.
+
+### How the tests run
+
+Three other sessions (admin, ranking, warehouse) share the local stack and can reset it at any time,
+so the API tests build their own database, `tonightly_api_test`, on the same Postgres server
+(`apps/api/scripts/test-db.sh`, about 10 s): Supabase's managed schemas are copied from `postgres`,
+then every migration is applied. pgTAP runs against it with
+`supabase test db --db-url postgresql://postgres:postgres@127.0.0.1:54422/tonightly_api_test`.
+The shared `postgres` database was not touched.
+
+### Open, for other workstreams
+
+1. **Merge blocker, one line, `packages/geo` (B11's folder):** its build fails in a clean checkout
+   (`tsconfig.build.json` has no Node types: `AbortSignal`, `setTimeout`). It still writes `dist/`, so
+   the API runs, but Turborepo's `^build` for `@tonightly/api` fails. Fix: add `"types": ["node"]` to
+   `packages/geo/tsconfig.build.json` (or `"lib": ["ES2022", "DOM"]`).
+2. **Root `.env.example` (integrator):** point to `apps/api/.env.example` for the API's settings.
+3. **B08 follow-up:** a signed-in user can still write `user_sensitive` straight through PostgREST
+   without the `sensitive_profile` consent (the API checks it; the table policy does not). A trigger
+   that needs the latest consent would close it.
+4. **B12, B18, B19 (apps):** use `@tonightly/contracts` `createClient`; send `x-device-id`; refresh before
+   `expiresAt`; use the same access token for PostgREST and Realtime (`supabase-js` `accessToken`
+   option). Live totals: private channel `plan:<id>`, events `totals` and `status`.
+5. **B28/B29:** create Tilly picks and booking sends through the API; the gate is
+   `apps/api/src/modules/approvals/gate.ts`. Add booking timer kinds to `TIMER_JOBS` with handlers.
+6. **Storage buckets** do not exist yet; the file-deletion job maps tables to `avatars`, `takes`,
+   `voice-notes`, `place-photos` and `posters` and records "not_found" until they are made.
+7. **Before staging:** check which JWT signing the managed project uses. The API signs with the
+   project's JWT secret (legacy HS256); a project on asymmetric keys needs the API registered as a
+   third-party issuer.
+8. **Product, small:** after the organiser locks without quorum the result says "needs the organiser's
+   confirmation", but there is no confirm endpoint yet; B29's booking tap is the confirmation for now.
+   The 2-hour auto-confirm of the time is applied at the nudge and at the lock, not on its own timer.
+
+### Assumptions (made without asking)
+
+1. The API runs phone sign-in itself instead of Supabase Auth's SMS hook (the limits per device and IP,
+   no phone numbers in `auth.users`, and no change to the shared stack's Auth config). `auth.users`
+   holds only the account ID.
+2. New Plans start with "show who pitched" off: docs/product/04 (D13) says suggestions are anonymous
+   by default, although B08's column default is on.
+3. Flags the whole Plan can read never name a personal need (diet, faith, allergy, age, "not
+   tonight"): they say "doesn't fit everyone's needs". The pitcher's private warning keeps the detail.
+4. Open voting cannot be turned on after anyone has voted (B08 open item 12), or for groups over 12.
+5. Google and Apple accounts are not linked to an existing account by email.
+6. Sessions: access tokens 15 minutes, members 60 days from the last refresh, guests their latest
+   Plan's date plus 7 days. Refresh tokens are single-use; reuse after 10 seconds ends the session.
+7. Money goes to the engine in major units (minor / 100), the same for prices and budgets.
+8. Opening hours are read as `{"0": ["HH:MM-HH:MM"], ...}` with 0 = Monday in the city's time zone;
+   anything else counts as unknown.
+
+### Founder decisions waiting (new)
+
+- SMS provider and sender name (plan/00 accounts #12) and Google/Apple sign-in credentials (#15). Until
+  then sign-in works with the mock provider only (fake numbers +254 000 ...).
+
+### Next
+
+- Opus review rounds until one finds no blocker or major (running now).
+
+### Founder said
+
+- 30 Nov (B09 session): carry out B09 fully on `oracle/tonightly-api`; local stack on 54421-54424,
+  API on 5185 only; contract tests, a whole-Plan integration test, mock SMS sign-in with limits, and
+  tests that no endpoint leaks private needs or votes; Opus reviews until clean; commit and push after
+  every step; never push `main`; stop only my own PIDs. Nothing else from Nilay in this run.
+
 ## 30 Nov 2026: Fable review of B08 (schema v1, row-level security, audit)
 
 **Ready to merge: yes.** The review found 1 blocker and 9 major issues. All ten are fixed, each with

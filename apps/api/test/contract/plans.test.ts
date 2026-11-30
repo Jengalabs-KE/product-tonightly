@@ -92,6 +92,18 @@ describe("plans", () => {
     expect(handed.plan.myRole).toBe("organiser");
   });
 
+  it("open voting can't be turned on after a private vote", async () => {
+    const [placeId] = await seedPlaces(env, 1);
+    const a = await signIn(env);
+    const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    const p = await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: placeId! } });
+    await a.client.call("castVote", { params: { planId: plan.id, pitchId: p.pitch.id }, body: { value: "in" } });
+    await expectApiError(a.client.call("updatePlan", { params: { planId: plan.id }, body: { settings: { openVoting: true } } }), 409);
+    const fresh = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    const on = await a.client.call("updatePlan", { params: { planId: fresh.plan.id }, body: { settings: { openVoting: true } } });
+    expect(on.plan.settings.openVoting).toBe(true);
+  });
+
   it("a Plan has at most 40 people", async () => {
     const a = await signIn(env);
     const { plan } = await a.client.call("createPlan", { body: { occasion: "party", ...tomorrowEvening() } });

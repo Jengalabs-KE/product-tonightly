@@ -134,6 +134,14 @@ export const planHandlers: Handlers = {
         if (Date.parse(body.deadline) <= now) throw bad("The deadline is already over.");
       }
       let settings = row.settings;
+      if (body.settings?.openVoting === true && row.settings.open_voting !== true) {
+        // Votes cast in private stay private (B08 open item 12), and big groups vote privately (docs/product/04).
+        const [v] = await tx<{ n: number; members: number }[]>`
+          select (select count(*)::int from public.votes where plan_id = ${row.id}) as n,
+                 (select count(*)::int from public.plan_members where plan_id = ${row.id} and join_approved) as members`;
+        if (v!.n > 0) throw new ApiError(409, "conflict", "Votes already cast in private stay private. Open voting can only be turned on before anyone votes.");
+        if (v!.members > 12) throw new ApiError(409, "conflict", "Groups of more than 12 vote privately.");
+      }
       if (body.settings) settings = settingsIn(settings, body.settings);
       if (body.deadline) settings = { ...settings, custom_deadline: true };
       await tx`update public.plans set

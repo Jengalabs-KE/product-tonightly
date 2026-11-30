@@ -16,7 +16,7 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 | B01 | Code skeleton + Nairobi places import | Server `tn-skeleton` | `oracle/tonightly-skeleton` | root, `apps/`, `packages/` (tokens, core), `supabase/`, `services/ingest/` | Opus | Merged | 1951e5f |
 | B02 | Discovery pipeline | Server `tn-discovery` | `oracle/tonightly-discovery` | `services/discovery/` | Opus | Merged | 901b5a8 |
 | B03 | Huddle engine (98 tests; review fixed 6 majors) | Cloud | `claude/tonightly-huddle-engine` | `packages/huddle-engine/` | Opus | Merged | 6d03175 |
-| B04 | Tilly agents service | Cloud | `claude/tonightly-tilly-agents` | `services/agents/` | Opus | Running | |
+| B04 | Tilly agents service | Cloud | `claude/tonightly-tilly-agents` | `services/agents/` | Opus | Merged | 46453bb |
 | B05 | Landing page + waitlist | Server `tn-site` | `oracle/tonightly-site` | `apps/site/` | Opus | Merged | 4bf75e6 |
 | B06 | WhatsApp gateway | Cloud | `claude/tonightly-whatsapp` | `services/whatsapp/` | Opus | Merged | bfd262b |
 | B10 | Design system in code | Cloud | `cloud/tonightly-ui-kits` | `packages/ui-native/`, `packages/ui-web/` | Opus | Merged | d00161d |

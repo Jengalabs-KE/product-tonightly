@@ -59,7 +59,9 @@ select set_eq(
   array['places_pins', 'place_category_counts', 'actor', 'is_staff', 'is_blocked_between', 'flag_on',
         'flag_on_country', 'place_is_live', 'source_readable', 'is_venue_staff', 'review_text_on', 'event_is_live',
         'is_crew_member', 'is_plan_member', 'is_plan_host', 'plan_setting', 'has_accepted_rsvp',
-        'audience_allows', 'take_visible', 'booking_plan', 'caller_role', 'shares_group', 'is_plan_organiser'],
+        'audience_allows', 'take_visible', 'booking_plan', 'caller_role', 'shares_group', 'is_plan_organiser',
+        'plan_topic_member'  -- added by B09 (live Plan totals on Realtime); approved by Nilay 30 Nov 2026, DECISIONS.md #1
+      ],
   'B25 adds nothing the app roles can call in public or private');
 
 select * from finish();

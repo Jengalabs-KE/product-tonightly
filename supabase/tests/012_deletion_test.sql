@@ -122,6 +122,8 @@ insert into public.take_media (take_id, storage_path) values (pg_temp.id('take_l
 select is((private.delete_account(pg_temp.uid('alice'), true) -> 'storage_paths') ? 'takes/alice-kept.jpg', false,
           'photos on Takes kept as "former user" are not deleted');
 select is(pg_temp.queued('takes/alice-kept.jpg'), 0, '...and not queued');
+select is((select count(*)::int from public.plans where id = pg_temp.id('party')), 1,
+          'a party other people have answered is not removed when its host leaves');
 
 -- The 14-day clock ----------------------------------------------------------------------------------
 select throws_ok(format('update public.users set deleted_at = now() + interval ''20 days'' where id = %L', pg_temp.uid('carol')),

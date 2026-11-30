@@ -16,6 +16,8 @@ select is(pg_temp.try('carol', $$insert into public.user_profiles (user_id, priv
           '23514', 'unknown privacy keys are refused');
 select is(pg_temp.try('carol', $$insert into public.user_profiles (user_id, privacy) values (auth.uid(), '[]')$$),
           '23514', 'privacy must be an object');
+select is(pg_temp.try('carol', $$insert into public.user_profiles (user_id, privacy) values (auth.uid(), '"everyone"')$$),
+          '23514', '...not a bare value');
 select is(pg_temp.try('carol', $$insert into public.user_profiles (user_id, privacy) values (auth.uid(), '{"visits":"only_me","hide_from_search":true}')$$),
           'ok', 'a valid privacy setting is accepted');
 select is(pg_temp.try('carol', $$update public.user_profiles set privacy = '{"hide_from_search":"banana"}' where user_id = auth.uid()$$),

@@ -72,18 +72,45 @@ begin
   return new;
 end $$;
 
+-- The two tables a bulk load fills (half a million field values for Nairobi) are checked once per
+-- statement, not once per row: the per-row check made a full city load 40% slower.
+create or replace function private.sources_accept_writes() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  s record;
+begin
+  if tg_table_name = 'place_sources' then
+    for s in select key, paused, opted_out from public.sources
+              where key in (select distinct n.source from new_rows n) for share loop
+      perform private.refuse_stopped_source(s.key, s.paused, s.opted_out, tg_table_name);
+    end loop;
+  else
+    for s in select key, paused, opted_out from public.sources
+              where id in (select distinct n.source_id from new_rows n) for share loop
+      perform private.refuse_stopped_source(s.key, s.paused, s.opted_out, tg_table_name);
+    end loop;
+  end if;
+  return null;
+end $$;
+create trigger place_field_values_source_switch after insert on public.place_field_values
+  referencing new table as new_rows for each statement execute function private.sources_accept_writes();
+create trigger place_field_values_source_moved before update of source_id on public.place_field_values
+  for each row execute function private.source_accepts_writes();
+create trigger place_sources_source_switch after insert on public.place_sources
+  referencing new table as new_rows for each statement execute function private.sources_accept_writes();
+create trigger place_sources_source_moved before update of source on public.place_sources
+  for each row execute function private.source_key_accepts_writes();
+
 do $$
 declare t text;
 begin
-  foreach t in array array['place_field_values', 'place_ratings_external', 'place_review_excerpts', 'place_photos',
+  foreach t in array array['place_ratings_external', 'place_review_excerpts', 'place_photos',
                            'event_sources', 'deals', 'candidates', 'venue_changes', 'page_cache'] loop
     -- venue_changes cannot be updated at all; the others may not move a row to a stopped source.
     execute format('create trigger %I before insert %s on public.%I for each row execute function private.source_accepts_writes()',
                    t || '_source_switch', case when t = 'venue_changes' then '' else 'or update of source_id' end, t);
   end loop;
 end $$;
-create trigger place_sources_source_switch before insert or update of source on public.place_sources
-  for each row execute function private.source_key_accepts_writes();
 create trigger discovery_item_sources_source_switch before insert or update of source_id on public.discovery_item_sources
   for each row execute function private.discovery_source_accepts_writes();
 

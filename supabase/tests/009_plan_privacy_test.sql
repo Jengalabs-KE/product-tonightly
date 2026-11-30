@@ -47,5 +47,15 @@ select is(pg_temp.try('service', format($$update public.pitches set hard_limit_f
 select is(pg_temp.rows('dave', $$select 1 from public.plan_pitches where hard_limit_flags::text like '%budget%'$$), 1::bigint,
           '...and members read it');
 
+-- Plan settings that decide who sees what are real yes/no values, so they cannot be misread.
+select is(pg_temp.try('service', format($$update public.plans set settings = settings || '{"anonymous_pitches":"true"}' where id = %L$$, pg_temp.id('plan'))),
+          '23514', 'a Plan setting that is text instead of yes or no is refused');
+select is(pg_temp.try('service', format($$update public.plans set settings = '[]' where id = %L$$, pg_temp.id('plan'))),
+          '23514', 'settings must be an object');
+select is(pg_temp.try('service', format($$update public.plans set settings = settings || '{"anonymous_pitches":true}' where id = %L$$, pg_temp.id('plan'))),
+          'ok', 'a real yes is accepted');
+select is(pg_temp.rows('dave', 'select 1 from public.plan_pitches where pitched_by is not null'), 0::bigint,
+          '...and with anonymous pitches on, nobody sees who pitched');
+
 select * from finish();
 rollback;

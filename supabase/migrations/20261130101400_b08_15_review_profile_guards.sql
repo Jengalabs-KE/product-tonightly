@@ -12,12 +12,13 @@
 -- Keys: visits, takes, plans (everyone | friends | only_me) and hide_from_search (true | false).
 -- A later workstream that needs a new setting adds it here in its own migration.
 alter table public.user_profiles add constraint user_profiles_privacy_shape check (
-  jsonb_typeof(privacy) = 'object'
-  and (privacy - array['visits', 'takes', 'plans', 'hide_from_search']) = '{}'::jsonb
-  and (not privacy ? 'visits' or privacy -> 'visits' in ('"everyone"'::jsonb, '"friends"'::jsonb, '"only_me"'::jsonb))
-  and (not privacy ? 'takes'  or privacy -> 'takes'  in ('"everyone"'::jsonb, '"friends"'::jsonb, '"only_me"'::jsonb))
-  and (not privacy ? 'plans'  or privacy -> 'plans'  in ('"everyone"'::jsonb, '"friends"'::jsonb, '"only_me"'::jsonb))
-  and (not privacy ? 'hide_from_search' or jsonb_typeof(privacy -> 'hide_from_search') = 'boolean'));
+  case when jsonb_typeof(privacy) <> 'object' then false else
+    (privacy - array['visits', 'takes', 'plans', 'hide_from_search']) = '{}'::jsonb
+    and (not privacy ? 'visits' or privacy -> 'visits' in ('"everyone"'::jsonb, '"friends"'::jsonb, '"only_me"'::jsonb))
+    and (not privacy ? 'takes'  or privacy -> 'takes'  in ('"everyone"'::jsonb, '"friends"'::jsonb, '"only_me"'::jsonb))
+    and (not privacy ? 'plans'  or privacy -> 'plans'  in ('"everyone"'::jsonb, '"friends"'::jsonb, '"only_me"'::jsonb))
+    and (not privacy ? 'hide_from_search' or jsonb_typeof(privacy -> 'hide_from_search') = 'boolean')
+  end);
 
 -- The view no longer casts: anything that is not the JSON value true counts as "not hidden", so a
 -- stored bad value (an old row, a restore) can never raise an error for other people.
@@ -32,7 +33,19 @@ create or replace view public.public_profiles with (security_barrier = true) as
          or (u.kind = 'member' and not coalesce(p.privacy -> 'hide_from_search' = 'true'::jsonb, false))
          or private.shares_group(u.id));
 
--- Plan settings are written by the API, but the same cast sat in a policy helper: make it safe too.
+-- Plan settings are written by the API, but the same cast sat in a policy helper. The on/off
+-- settings must be real yes/no values, so "anonymous pitches" or "open voting" can never be read
+-- the wrong way round, and the helper no longer casts.
+alter table public.plans add constraint plans_settings_shape check (
+  case when jsonb_typeof(settings) <> 'object' then false else
+    coalesce(jsonb_typeof(settings -> 'anonymous_pitches'), 'boolean') = 'boolean'
+    and coalesce(jsonb_typeof(settings -> 'open_voting'), 'boolean') = 'boolean'
+    and coalesce(jsonb_typeof(settings -> 'show_pitched_by'), 'boolean') = 'boolean'
+    and coalesce(jsonb_typeof(settings -> 'tilly_picks'), 'boolean') = 'boolean'
+    and coalesce(jsonb_typeof(settings -> 'anyone_with_link'), 'boolean') = 'boolean'
+    and coalesce(jsonb_typeof(settings -> 'approval_needed'), 'boolean') = 'boolean'
+    and coalesce(jsonb_typeof(settings -> 'pitch_limit'), 'number') = 'number'
+  end);
 create or replace function private.plan_setting(p uuid, setting text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select coalesce((select settings -> setting = 'true'::jsonb from public.plans where id = p), false)

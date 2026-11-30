@@ -157,8 +157,10 @@ begin
   delete from auth.users where id = p_user;           -- sessions and identities go with it
 
   -- Plans and Crews with nobody left in them hold only this person's words (a title, a name).
+  -- A party that other people have answered stays for them.
   delete from public.plans p where p.id = any (plan_ids)
-     and not exists (select 1 from public.plan_members m where m.plan_id = p.id);
+     and not exists (select 1 from public.plan_members m where m.plan_id = p.id)
+     and not exists (select 1 from public.party_rsvps r where r.plan_id = p.id);
   get diagnostics n = row_count; rep := rep || jsonb_build_object('empty_plans', n);
   delete from public.crews c where c.id = any (crew_ids)
      and not exists (select 1 from public.crew_members m where m.crew_id = c.id);

@@ -478,6 +478,8 @@ importers:
         specifier: ^3.23.1
         version: 3.23.2
 
+  services/warehouse: {}
+
   services/whatsapp:
     devDependencies:
       tsx:

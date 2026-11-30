@@ -1,5 +1,77 @@
 # Status
 
+## 30 Nov 2026: B19 guest vote page and party RSVP (done, on `oracle/tonightly-guest`)
+
+### Done
+
+- `apps/web/app/(guest)/`: W1 to W4 on `/p/<code>` (invite, phone and one-time code, approval wait,
+  light plan home with time answer, Huddle vote as list or swipe, private needs, pitches, It's on with
+  the plan card, one "get the app" prompt after the lock) and the party invite on `/party/<code>`
+  (details, RSVP with questions and plus-ones, 18+ confirmation, address only after acceptance).
+  WhatsApp link card image for both. Hand-over, design and how to run it:
+  `apps/web/app/(guest)/README.md`. Screenshots for the taste review: `apps/web/app/(guest)/_e2e/shots/`.
+- Done criteria, measured in a real browser against the real API on an own database
+  (`tonightly_b19`, API on 5188, web on 5189; the shared database was not touched): first load
+  272 KB on the wire (budget 300 KB); link to "all voted" in about 14 s on a throttled 3G profile
+  (budget 60 s); closed and switched-off links show one "expired" page while members still get in;
+  "approval needed" shows the wait and lets the guest in when approved; the link card is a 1200 × 630
+  PNG of about 84 KB with only public fields. Not checked on a real phone in WhatsApp: that needs
+  the production domain (founder).
+- Every screen checked with Playwright at phone and desktop width, light and dark, against the
+  prototype; off-brand items fixed (dark-mode wordmark, one gradient per screen, kit components only,
+  token colours).
+- 55 unit tests; lint and types clean for `apps/web`.
+- Reviews (repo rule 7): round 1, 7 majors; round 2, 5 majors; round 3 (the cap for a large
+  workstream), 3 majors; a verification pass on round 3's fixes, 2 majors. All fixed; no blocker in
+  any round. Minors left: hard-coded `disc` colour on the moon mark (the kit's own documented value),
+  KSh-only budget chips, 30 s preview cache staleness for member counts.
+- Servers stopped; ports 5188 and 5189 free. The database `tonightly_b19` is kept for the merge
+  check; drop it after the merge.
+
+### Running
+
+- Nothing.
+
+### Requests to other workstreams (one line each)
+
+1. **B31 (parties API), new routes in `packages/contracts` and `apps/api/src/modules/parties`:**
+   `partyPreview` GET `/parties/link/:linkCode` (public, no address), `getMyParty` GET
+   `/parties/:planId` (user; the address only with an accepted RSVP), `rsvpParty` PUT
+   `/parties/:planId/rsvp` (user; joins by link code if new; answer, answers, plus-ones; 18+ parties
+   need `declared18Plus`). Shapes: `apps/web/app/(guest)/_lib/party.ts`. Until then the party page runs
+   only on a local mock.
+2. **B09:** a `listAreas` route (a city's areas with IDs and names), so a guest can set a start area
+   in private needs; and the area name on `PlanPreview` and pitch targets, so cards can say "Westlands".
+3. **Integrator:** the three one-line changes outside the owner folder listed in the guest README
+   (`apps/web/package.json`, `next.config.ts`, `vitest.config.ts`) and the lock file.
+4. **B09, preview allowance:** every share-link preview leaves the web server signed out, so the API
+   counts all of them against the web server's one IP (60 a minute). The page keeps each answer for
+   30 s, which helps, but production needs a server-to-server allowance: a secret header from the web
+   server, and the visitor's IP forwarded under it. Also `deadline` on `PlanPreview`, so W1 can show
+   "Votes close 6pm" as the prototype does.
+5. **Integrator or B18, one block in `apps/web/next.config.ts`:** send `Content-Security-Policy:
+   frame-ancestors 'none'` (or `X-Frame-Options: DENY`) on `/p/*` and `/party/*`, so the vote and
+   "I can't make it" buttons cannot be framed by another site. A route group cannot set headers itself.
+6. **Session owner (B09):** a refresh whose answer is lost on the network signs the guest out at the
+   next refresh, because the API never re-sends a session inside its 10 s grace. Worth a look.
+7. **B37 or B05:** a public "Terms of use" page beside `/privacy` on the landing site, so the guest
+   sign-in can link it (it links the privacy notice now).
+8. **B33:** the guest Playwright stubs in `tests/e2e/web/specs/guest/` can call
+   `apps/web/app/(guest)/_e2e/flow.mjs` and `party.mjs`, or take their steps.
+
+### What is left (status: done, with these open)
+
+1. Party routes from B31; until then the party page runs only on the local mock (request 1).
+2. Production: the preview allowance (request 4) and framing headers (request 5) before launch.
+3. Founder: the domain for link cards, store links for "Get the app", and a look at the screenshots.
+4. Merge: the integrator applies the three one-line changes and regenerates the lock file.
+
+### Founder said
+
+- 30 Nov: carry out B19 fully in its own folder; use `packages/ui-web` and `packages/contracts`; ask
+  for new API routes in STATUS.md rather than editing the API; check every screen at phone and desktop
+  width, light and dark, against the prototype; review with Opus until clean.
+
 ## 30 Nov 2026: B09 API, worker and sign-in (on `oracle/tonightly-api`)
 
 ### Done

@@ -1,0 +1,287 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Badge, Button, Chip, ChipRow, Icon, Text, TextField } from "@tonightly/ui-web";
+import { clearSession, readSession } from "../../_lib/store";
+import { errorText } from "../../_lib/errors";
+import { formatDeadline, formatWhen, people } from "../../_lib/format";
+import { icsFile } from "../../_lib/ics";
+import { partyTypeLabel, rsvpProblem, type PartyPreview, type PartyView, type RsvpAnswer } from "../../_lib/party";
+import { Hero, Shell } from "../Shell";
+import { reminderAnswer, remindersConsent, SignIn, type SignInResult } from "../SignIn";
+
+const ANSWERS: Array<{ v: RsvpAnswer; label: string; icon: "heart" | "hand-palm" | "x" }> = [
+  { v: "going", label: "Going", icon: "heart" },
+  { v: "maybe", label: "Maybe", icon: "hand-palm" },
+  { v: "cant", label: "Can't go", icon: "x" },
+];
+const POLL_MS = 10_000;
+
+/** The mock's errors carry safe messages in the API's words; everything else gets brand copy. */
+const partyErrorText = (e: unknown) => (e instanceof Error && e.name === "PartyCallError" ? e.message : errorText(e));
+
+type Phase = { kind: "signin" } | { kind: "loading" } | { kind: "ready"; view: PartyView; editing: boolean } | { kind: "error"; text: string };
+
+/** Party invite (screen 39): details, RSVP with answers, the address only after the host accepts, 18+ check. */
+export function PartyApp({ code, preview }: { code: string; preview: PartyPreview }) {
+  const [phase, setPhase] = useState<Phase>({ kind: "signin" });
+  const [member, setMember] = useState(false);
+  const busy = useRef(false);
+  /** Bumped on every RSVP save: a poll that started before it is older than the screen. */
+  const writeSeq = useRef(0);
+  const host = preview.hostFirstName ?? "The host";
+
+  const load = useCallback(async (quiet = false) => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      const { partyClient } = await import("../../_lib/party-client");
+      const seq = writeSeq.current;
+      const view = await partyClient.view(code);
+      if (seq !== writeSeq.current) return;
+      setPhase((p) => ({ kind: "ready", view, editing: p.kind === "ready" ? p.editing : !view.rsvp }));
+    } catch (e) {
+      const status = (e as { status?: number }).status;
+      if (status === 401) {
+        clearSession();
+        setPhase({ kind: "signin" });
+      } else if (!quiet) setPhase({ kind: "error", text: partyErrorText(e) });
+    } finally {
+      busy.current = false;
+    }
+  }, [code]);
+
+  useEffect(() => {
+    if (!readSession()) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the session lives in browser storage, outside React
+    setPhase({ kind: "loading" });
+    void load();
+  }, [load]);
+
+  // Waiting for the host to accept: check now and then.
+  const waiting = phase.kind === "ready" && !!phase.view.rsvp && !phase.view.rsvp.accepted && phase.view.rsvp.answer !== "cant";
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(() => document.visibilityState === "visible" && void load(true), POLL_MS);
+    return () => clearInterval(t);
+  }, [waiting, load]);
+
+  /** A shared phone should not keep showing the address. */
+  async function signOut() {
+    const { call } = await import("../../_lib/api");
+    await call("signOut").catch(() => undefined);
+    clearSession();
+    setPhase({ kind: "signin" });
+  }
+
+  async function onSignedIn(r: SignInResult) {
+    const { call } = await import("../../_lib/api");
+    const answer = reminderAnswer(r);
+    if (answer !== null) void call("recordConsent", { body: remindersConsent(answer) }).catch(() => undefined);
+    setPhase({ kind: "loading" });
+    await load();
+  }
+
+  return (
+    <Shell>
+      <Hero
+        overline={`${host} invited you to`}
+        organiser={host}
+        title={preview.title}
+        when={formatWhen(preview.planDate, preview.window)}
+        count={preview.goingCount ? `${people(preview.goingCount)} going` : undefined}
+        closes={preview.rsvpDeadline ? `RSVP by ${formatDeadline(preview.rsvpDeadline)}` : null}
+      >
+        <div className="g-row g-hero-badges">
+          <Badge tone="glass" icon="sparkle" iconWeight="fill">{partyTypeLabel(preview.type)}</Badge>
+          {preview.adultsOnly ? <Badge tone="glow">18+</Badge> : null}
+          {preview.plusOnesAllowed ? <Badge tone="glass">Plus-one welcome</Badge> : null}
+        </div>
+      </Hero>
+
+      {phase.kind === "ready" && (phase.view.address || phase.view.rsvp?.answer === "cant") ? null : (
+      <section className="g-card g-address" aria-label="Where">
+        <Icon name="map-pin" size={22} />
+        <div>
+          <Text variant="label" as="p">{preview.areaName ?? "Location"}</Text>
+          <Text variant="caption" color="muted" as="p">The street address shows here once {host} accepts you.</Text>
+        </div>
+      </section>
+      )}
+
+      {phase.kind === "signin" ? (
+        !preview.joinable && !member ? (
+          <section className="g-card"><Text variant="title-3" as="h2">{preview.rsvpOpen ? "This party is full" : "RSVPs are closed"}</Text>
+            <Text as="p" color="text-2" className="g-gap-xs">Ask {host} if there&apos;s still room. Already answered? Sign in to see your RSVP and the address.</Text>
+            <div className="g-gap-md"><Button variant="secondary" onClick={() => setMember(true)}>I already RSVP&apos;d</Button></div></section>
+        ) : (
+          <SignIn
+            title="RSVP with your number"
+            intro={`So ${host} knows who's coming, and you can see the address once you're on the list.`}
+            submitLabel="Send code"
+            onSignedIn={onSignedIn}
+            onWarm={() => void import("../../_lib/party-client").catch(() => undefined)}
+          />
+        )
+      ) : phase.kind === "loading" ? (
+        <section className="g-card g-center" aria-live="polite"><span className="tn-spinner tn-spinner-primary" aria-hidden /><Text variant="label" as="p">Opening the invite…</Text></section>
+      ) : phase.kind === "error" ? (
+        <section className="g-card" role="alert">
+          <Text variant="title-3" as="h2">We couldn&apos;t open the invite</Text>
+          <Text as="p" color="text-2" className="g-gap-xs">{phase.text}</Text>
+          <div className="g-gap-md"><Button variant="secondary" onClick={() => { setPhase({ kind: "loading" }); void load(); }}>Try again</Button></div>
+        </section>
+      ) : !phase.view.party.joinable && !phase.view.rsvp ? (
+        <section className="g-card" role="status">
+          <Text variant="title-3" as="h2">{phase.view.party.rsvpOpen ? "This party is full" : "RSVPs are closed"}</Text>
+          <Text as="p" color="text-2" className="g-gap-xs">We can&apos;t find an RSVP from you for this party. Ask {host} if there&apos;s still room.</Text>
+        </section>
+      ) : (phase.editing && phase.view.party.rsvpOpen) || !phase.view.rsvp ? (
+        <RsvpForm code={code} view={phase.view} onSaved={(view) => { writeSeq.current++; setPhase({ kind: "ready", view, editing: false }); }}
+          onCancel={phase.view.rsvp ? () => setPhase({ ...phase, editing: false }) : undefined} />
+      ) : (
+        <RsvpStatus view={phase.view} host={host} onChange={() => setPhase({ ...phase, editing: true })} />
+      )}
+      {phase.kind === "ready" ? (
+        <footer className="g-foot">
+          <Text variant="caption" color="muted" as="p">
+            Signed in as {readSession()?.firstName ?? "a guest"}.{" "}
+            <Button variant="ghost" size="xs" onClick={() => void signOut()}>Sign out</Button>
+          </Text>
+        </footer>
+      ) : null}
+    </Shell>
+  );
+}
+
+function RsvpForm({ code, view, onSaved, onCancel }: { code: string; view: PartyView; onSaved: (v: PartyView) => void; onCancel?: () => void }) {
+  const p = view.party;
+  const [answer, setAnswer] = useState<RsvpAnswer | null>(view.rsvp?.answer ?? null);
+  const [answers, setAnswers] = useState<Record<string, string>>(view.rsvp?.answers ?? {});
+  const [plusOnes, setPlusOnes] = useState(view.rsvp?.plusOnes ?? 0);
+  // An earlier going or maybe answer to this 18+ party already confirmed the age.
+  const [adult, setAdult] = useState(!!view.rsvp && view.rsvp.answer !== "cant" && p.adultsOnly);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit() {
+    if (!answer) return setError("Pick Going, Maybe or Can't go.");
+    const body = {
+      answer,
+      answers: Object.fromEntries(Object.entries(answers).map(([q, a]) => [q, a.trim()]).filter(([, a]) => a)),
+      plusOnes: answer === "cant" ? 0 : plusOnes,
+      confirmed18Plus: adult,
+    };
+    const problem = rsvpProblem(p, body);
+    if (problem) return setError(problem);
+    setBusy(true);
+    setError(null);
+    try {
+      if (p.adultsOnly && answer !== "cant") {
+        // The 18+ answer is kept on the account (docs/product/09, J10); the host checks at the door.
+        const { call } = await import("../../_lib/api");
+        await call("updateMe", { body: { declared18Plus: true } });
+      }
+      const { partyClient } = await import("../../_lib/party-client");
+      onSaved(await partyClient.rsvp(code, body));
+    } catch (e) {
+      setError(partyErrorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="g-card" aria-labelledby="g-rsvp-title">
+      <Text variant="title-3" as="h2" id="g-rsvp-title">Are you coming?</Text>
+      <ChipRow label="Your answer">
+        {ANSWERS.map((a) => (
+          <Chip key={a.v} icon={a.icon} selected={answer === a.v} onClick={() => { setAnswer(a.v); setError(null); }}>{a.label}</Chip>
+        ))}
+      </ChipRow>
+      {answer && answer !== "cant" ? (
+        <div className="g-answers">
+          {p.plusOnesAllowed > 0 ? (
+            <div>
+              <Text variant="label" as="h3">Bringing anyone?</Text>
+              <ChipRow label="Bringing anyone?">
+                {Array.from({ length: p.plusOnesAllowed + 1 }, (_, n) => (
+                  <Chip key={n} selected={plusOnes === n} onClick={() => { setPlusOnes(n); setError(null); }}>{n === 0 ? "Just me" : `Me + ${n}`}</Chip>
+                ))}
+              </ChipRow>
+            </div>
+          ) : null}
+          {p.questions.filter((q) => !(p.plusOnesAllowed > 0 && /^bringing a plus-one\??$/i.test(q.trim()))).map((q) => (
+            <TextField key={q} label={q} outline maxLength={300} value={answers[q] ?? ""} hint="Only the host sees this."
+              onChange={(e) => setAnswers((a) => ({ ...a, [q]: e.target.value }))} />
+          ))}
+          {p.adultsOnly ? (
+            <label className="g-check">
+              <input type="checkbox" checked={adult} onChange={(e) => { setAdult(e.target.checked); setError(null); }} />
+              <span>
+                <span className="tn-t-label">I&apos;m 18 or over</span>
+                <span className="tn-t-caption tn-c-muted g-block">This party is 18+. The host may ask for ID at the door.</span>
+              </span>
+            </label>
+          ) : null}
+        </div>
+      ) : null}
+      {error ? <p className="g-error" role="alert">{error}</p> : null}
+      <div className="g-row g-gap-md">
+        <Button loading={busy} disabled={!answer} onClick={() => void submit()}>Send RSVP</Button>
+        {onCancel ? <Button variant="ghost" onClick={onCancel}>Cancel</Button> : null}
+      </div>
+    </section>
+  );
+}
+
+function downloadIcs(view: PartyView) {
+  const w = view.party.window!;
+  const text = icsFile({ uid: view.party.planId, title: view.party.title, start: w.start, end: w.end, location: view.address, description: "Invite on Tonightly." });
+  const url = URL.createObjectURL(new Blob([text], { type: "text/calendar" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "tonightly-party.ics";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function RsvpStatus({ view, host, onChange }: { view: PartyView; host: string; onChange: () => void }) {
+  const r = view.rsvp!;
+  const label = ANSWERS.find((a) => a.v === r.answer)!.label;
+  return (
+    <>
+      <section className="g-card" aria-live="polite">
+        <Text variant="overline" color="primary" as="p">Your RSVP</Text>
+        <Text variant="title-2" as="h2">{r.answer === "cant" ? "You can't make it" : `${label}${r.plusOnes ? ` + ${r.plusOnes}` : ""}`}</Text>
+        <Text as="p" color="text-2" className="g-gap-xs">
+          {r.answer === "cant"
+            ? `Thanks for letting ${host} know.`
+            : r.accepted
+              ? `${host} has you on the list.`
+              : `${host} lets each guest in. The address shows here as soon as they do. You can close this page and open the link again later.`}
+        </Text>
+        {view.party.rsvpOpen ? (
+          <div className="g-gap-md"><Button size="sm" variant="secondary" onClick={onChange}>Change my answer</Button></div>
+        ) : null}
+      </section>
+      {view.address ? (
+        <section className="g-card g-address" aria-labelledby="g-addr-title">
+          <Icon name="map-pin" size={22} weight="fill" className="tn-c-primary" />
+          <div>
+            <Text variant="label" as="h2" id="g-addr-title">The address</Text>
+            <Text variant="body-lg" as="p">{view.address}</Text>
+            <Text variant="caption" color="muted" as="p" className="g-gap-xs">Only for guests {host} has accepted. Please don&apos;t share it.</Text>
+            {view.party.window ? (
+              <div className="g-gap-sm">
+                <Button size="sm" variant="secondary" onClick={() => downloadIcs(view)}>Add to calendar</Button>
+              </div>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+    </>
+  );
+}

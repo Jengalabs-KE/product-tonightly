@@ -4,7 +4,7 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 
 ## Status lines for Nilay
 
-- 30 Nov, 14:55 EAT: Took over on the server. Usage 66% weekly. Launch hold still on: no new workstreams started. Your decision "keep Maybe" recorded as #39 (In / Maybe / Pass; B14 already builds it). B14 (Plan) and B15 (Ask) are done: independent reviews starting now. Still building: B13, B17, B26, B27, B16.
+- 30 Nov, 14:55 EAT: Took over on the server. Usage 66% weekly. Launch hold still on: no new workstreams started. Your decision "keep Maybe" is in #38 on main (In / Maybe / Pass; B14 already builds it). B14 (Plan) and B15 (Ask) are done: independent reviews starting now. Still building: B13, B17, B26, B27, B16.
 
 ## Queue
 
@@ -26,5 +26,5 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 ## Notes for the Mac merge
 
 - B16 branch starts from B14's last commit: merge B14 first; any fixes pushed to B14 in review must be merged into B16 too.
-- Decision #39 is on this branch (`DECISIONS.md`); `plan/12` GD-16 and TRACKER rows still say In / Pass.
+- Keep Maybe: already folded into #38 on main (a360445); nothing extra on this branch.
 - The repo is now public on GitHub (orchestrator note to sessions): nothing secret or personal in any branch.

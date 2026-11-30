@@ -33,3 +33,8 @@ def run(job):
     return out.name
 with cf.ThreadPoolExecutor(6) as ex:
     for name in ex.map(run, jobs): print(name)
+if not want or "tabs-compare" in want:
+    subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1", "--window-size=1500,1320",
+                    "--virtual-time-budget=20000", f"--screenshot={HERE / 'shots' / 'tabs-compare.png'}", f"file://{HERE}/tabs-compare.html"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+    print("tabs-compare.png")

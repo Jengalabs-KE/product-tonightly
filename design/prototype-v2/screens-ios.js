@@ -21,10 +21,10 @@ screen('tonight', { group: 'core', name: 'Tonight (home)', audit: [1, 5, 10, 12]
     ['Achieng', 'Mercato Verde', '"Ask for the garden table."', 'Sat', 'mercato'],
   ].map(([n, p, q, t, img]) => li({ avatar: n, title: `<span class="semi">${n}</span> · ${p}`, sub: `${q} · ${t}`, go: 'seen', right: ph(img, { w: 44, h: 44, cls: 'thumb r-md', style: 'width:44px;height:44px' }) })), { cls: 'av-rows' })}`;
   const hero = (onPoster) => `
-    <div class="fn" style="color:var(--on-photo-2)">Amani's crew · Friday 7:30pm</div>
+    <div class="fn" style="color:var(--on-photo-2)">Amani's crew · Friday 8:00pm</div>
     <div class="t1" style="margin-top:2px">Friday dinner</div>
     <div class="sb" style="color:var(--on-photo-2)">${leadingLine}</div>
-    <div class="row" style="margin-top:12px;gap:10px">${avStack(CREW, 28, { out: ['Brian', 'Achieng'], ring: 'transparent' })}<span class="sb semi" style="color:var(--on-photo)">3 of 5 voted · closes 6pm</span></div>
+    <div class="row" style="margin-top:12px;gap:10px">${avStack(CREW, 28, { out: ['Brian'], ring: 'transparent' })}<span class="sb semi" style="color:var(--on-photo)">4 in · picks close 6pm</span></div>
     <button class="btn full" data-go="plan-home" style="margin-top:16px">Pick your spot</button>`;
   if (theme === 'dark') {
     // night-first: the live plan is a full-bleed poster under the status bar; the UI recedes
@@ -94,7 +94,7 @@ ${sbar()}${nav({ title: tabLabel('plan'), right: gb('plus', 'new-plan') })}
   <div style="margin-top:14px"><div class="seg"><div class="ov">Plans</div><div>Crews</div></div></div>
   <div class="grp-h big">Happening</div>
   <div class="pad col gap12">
-    <div data-go="plan-home" style="cursor:pointer">${ph('saffron', { w: 361, h: 200, cls: 'r-lg', style: 'height:190px', scrim: true, inner: `<div class="ov"><div class="fn" style="color:var(--on-photo-2)">Huddle · closes 6pm</div><div class="t2">Friday dinner</div><div class="row gap8" style="margin-top:8px">${avStack(CREW, 24, { out: ['Brian', 'Achieng'], ring: 'transparent' })}<span class="fn" style="color:var(--on-photo)">3 of 5 voted</span></div></div>` })}</div>
+    <div data-go="plan-home" style="cursor:pointer">${ph('saffron', { w: 361, h: 200, cls: 'r-lg', style: 'height:190px', scrim: true, inner: `<div class="ov"><div class="fn" style="color:var(--on-photo-2)">Picks close 6pm · Saffron Yard leading</div><div class="t2">Friday dinner</div><div class="row gap8" style="margin-top:8px">${avStack(CREW, 24, { out: ['Brian'], ring: 'transparent' })}<span class="fn" style="color:var(--on-photo)">4 in</span></div></div>` })}</div>
     <div class="grp" style="margin:0">${li({ img: 'thornhill', title: 'Sunday brunch', sub: "It's on · Thornhill Gardens · Sun 11am", chev: true })}</div>
   </div>
   <div class="grp-h big">Your crews</div>
@@ -107,10 +107,10 @@ ${sbar()}${nav({ title: tabLabel('plan'), right: gb('plus', 'new-plan') })}
 
 /* ================= Simple mode (decision #36): organiser in 4 steps, friends in 1 tap ================= */
 const sheetBehind = (p = 'crew') => `<div class="behind" style="transform:scale(.93) translateY(8px);border-radius:44px;overflow:hidden;background:var(--surface)">${ph(p, { w: 393, h: 852, cls: '', style: 'position:absolute;inset:0;opacity:.85' })}</div>${sbar(true)}`;
-const stepHead = (n, title, back) => `<div class="grab"></div><div class="sheet-h"><div class="gb" data-go="${back}">${I(n === 1 ? 'x' : 'caret-left')}</div><span class="ttl">${title}</span><span class="fn mu" style="width:36px;text-align:right;white-space:nowrap">${n} of 3</span></div>`;
+const stepHead = (n, title, back) => `<div class="grab"></div><div class="sheet-h"><div class="gb" data-go="${back}">${I(n === 1 ? 'x' : 'caret-left')}</div><span class="ttl">${title}</span><span style="width:36px"></span></div>`;
 const OPTS = [['saffron', 'Saffron Yard', 'Indian grill · KSh 2,400', 3, ['Wanjiru', 'Kamau', 'Amani']], ['lantern', 'Lantern House', 'Rooftop grill · KSh 1,800', 1, ['Zara']], ['kiko', "Kiko's Kitchen", 'Street food · KSh 900', 0, []]];
 
-screen('new-plan', { group: 'core', name: 'New plan, step 1: what and when', audit: [11], simple: true }, () => `
+screen('new-plan', { group: 'core', name: 'New plan: what, when, and Let Tilly pick', audit: [11], simple: true }, () => `
 ${sheetBehind()}
 <div class="sheet grouped" style="top:64px">${stepHead(1, 'New plan', 'plans')}
   <div style="margin-top:12px">${grp([li({ title: "Amani's crew", sub: '5 people', chev: true }).replace('<div class="grow">', `${avStack(['Wanjiru', 'Kamau', 'Brian'], 30, { ring: 'var(--surface)' })}<div class="grow">`)], { cls: 'av-rows' })}</div>
@@ -119,22 +119,19 @@ ${sheetBehind()}
   <div class="grp-h big">When</div>
   <div class="chips" style="flex-wrap:wrap">${[['Tonight 8pm'], ['Fri 8pm', 1], ['Sat 1pm'], ['Sat 8pm'], ['Other time']].map(([t, on]) => `<span class="chip ${on ? 'on' : ''}">${t}</span>`).join('')}</div>
   <div class="grp-f" style="margin-top:14px">${I('arrow-counter-clockwise')} Filled in from your last plan with this crew. Tap to change.</div>
-  ${dock(btn('Next', { go: 'plan-options' }))}
+  ${dock(btn('Let Tilly pick the place', { go: 'plan-share', icon: 'sparkle' }) + btn('Pick 2 or 3 places myself', { kind: 'plain', go: 'plan-options' }), 'Tilly picks one place that fits everyone. Friends just say "I\'m in".')}
 </div>${hbar()}`);
 
-screen('plan-options', { group: 'core', name: 'New plan, step 2: Let Tilly pick, or pick 2 or 3', audit: [7, 9], simple: true }, () => `
+screen('plan-options', { group: 'core', name: 'New plan: pick 2 or 3 places (instead of Tilly)', audit: [7, 9], simple: true }, () => `
 ${sheetBehind()}
 <div class="sheet grouped" style="top:64px">${stepHead(2, 'Where?', 'new-plan')}
-  <div class="pad" style="margin-top:12px"><div class="grp" style="margin:0;background:var(--accent-soft)">
-    <div class="li" data-go="plan-share" style="padding:14px 16px">${tillyAv(40)}<div class="grow"><div class="hl at">Let Tilly pick</div><div class="fn t-2">One place that fits everyone's limits. Friends just say "I'm in".</div></div>${I('caret-right', 'chev')}</div>
-  </div></div>
-  <div class="grp-h">Or pick 2 or 3 for a quick vote</div>
-  <div class="pad"><div class="search">${I('magnifying-glass')}Search, or paste a link</div></div>
+  <div class="pad sb t-2" style="margin-top:10px">Pick 2 or 3. Your crew taps the one they want.</div>
+  <div class="pad" style="margin-top:12px"><div class="search">${I('magnifying-glass')}Search, or paste a link</div></div>
   <div style="margin-top:12px">${grp(OPTS.map(([p, n, m], i) => `<div class="li">${ph(p, { w: 52, h: 52, cls: 'r-md', style: 'width:52px;height:52px' })}<div class="grow"><div class="ttl">${n}</div><div class="sub">${m} · ${['fits all 5', 'loved by Wanjiru', 'walk-in only'][i]}</div></div>${i < 2 ? `<span style="font-size:26px;color:var(--primary)">${IF('check-circle')}</span>` : `<span style="font-size:26px;color:var(--text-muted);opacity:.5">${I('circle')}</span>`}</div>`), { cls: 'img-rows', head: "Tilly's shortlist for your crew" })}</div>
   ${dock(btn('Next: share 2 places', { go: 'plan-share' }))}
 </div>${hbar()}`);
 
-screen('plan-share', { group: 'core', name: 'New plan, step 3: share to the group', audit: [19], simple: true }, () => `
+screen('plan-share', { group: 'core', name: 'New plan: share to the group', audit: [19], simple: true }, () => `
 ${sheetBehind()}
 <div class="sheet grouped" style="top:64px">${stepHead(3, 'Share', 'plan-options')}
   <div class="pad" style="margin-top:14px">
@@ -143,7 +140,7 @@ ${sheetBehind()}
   </div>
   <div style="margin-top:20px">${grp([
     li({ title: 'Picks close', value: 'Fri 6pm', chev: true }),
-    li({ title: 'More options', sub: 'Maybe and Pass, swipe, private needs, suggestions, time slider', chev: true, go: 'huddle' }),
+    li({ title: 'More options', sub: 'Swipe In or Pass, private needs, suggestions, time slider', chev: true, go: 'huddle' }),
   ], { foot: 'At 6pm the place with the most picks wins. You can lock it sooner.' })}</div>
   ${dock(btn('Share to WhatsApp', { go: 'plan-home', icon: 'whatsapp-logo' }) + btn('Copy link', { kind: 'plain' }))}
 </div>${hbar()}`);
@@ -153,13 +150,12 @@ ${sbar(true)}${nav({ back: 'plans', title: 'Friday dinner', onPhoto: true, right
 <div class="main no-tabs">
   ${ph('saffron', { w: 393, h: 290, cls: '', style: 'height:236px', top: true, scrim: true, inner: `<div class="ov" style="bottom:16px"><div class="fn" style="color:var(--on-photo-2)">Amani's crew · Friday 8:00pm</div><div class="t1">Friday dinner</div></div>` })}
   <div class="pad row" style="margin-top:14px;gap:10px">${avStack(CREW, 32, { out: ['Brian'], ring: 'var(--bg)' })}<span class="sb t-2 grow"><b class="semi" style="color:var(--text)">4 in.</b> Brian hasn't replied.</span><span class="sb pt semi">Nudge</span></div>
-  <div style="margin-top:4px">${grp(OPTS.map(([p, n, m, c, who], i) => `<div class="li" data-go="${i === 0 ? 'its-on' : ''}">${ph(p, { w: 52, h: 52, cls: 'r-md', style: 'width:52px;height:52px' })}<div class="grow"><div class="ttl">${n}${i === 0 ? ' <span class="fn ok semi">Leading</span>' : ''}</div><div class="sub">${m}</div></div>${who.length ? avStack(who, 22, { ring: 'var(--surface)' }) : ''}<span class="hl tnum" style="width:18px;text-align:right">${c}</span>${i === 0 ? `<span style="font-size:24px;color:var(--primary)">${IF('check-circle')}</span>` : `<span style="font-size:24px;color:var(--text-muted);opacity:.5">${I('circle')}</span>`}</div>`), { cls: 'img-rows', head: 'Pick one · your pick is ticked', foot: 'Picks close at 6pm. The leading place wins, then you book with one tap.' })}</div>
-  <div style="margin-top:20px">${grp([li({ plainIcon: 'sliders-horizontal', title: 'More options', sub: 'Full Huddle: Maybe, Pass, swipe, private needs', chev: true, go: 'huddle' })], { cls: 'ico-rows' })}</div>
+  <div style="margin-top:4px">${grp(OPTS.map(([p, n, m, c, who], i) => `<div class="li" data-go="${i === 0 ? 'its-on' : ''}">${ph(p, { w: 52, h: 52, cls: 'r-md', style: 'width:52px;height:52px' })}<div class="grow"><div class="ttl">${n}${i === 0 ? ' <span class="fn ok semi">Leading</span>' : ''}</div><div class="sub">${m}</div></div>${who.length ? avStack(who, 22, { ring: 'var(--surface)' }) : ''}<span class="hl tnum" style="width:18px;text-align:right">${c}</span>${i === 0 ? `<span style="font-size:24px;color:var(--primary)">${IF('check-circle')}</span>` : `<span style="font-size:24px;color:var(--text-muted);opacity:.5">${I('circle')}</span>`}</div>`), { cls: 'img-rows', head: 'Pick one · your pick is ticked', foot: 'Picks close at 6pm. The leading place wins, then you book with one tap. Names show in small plans. <span class="pt semi" data-go="huddle">More options</span>' })}</div>
 </div>
 ${dock(btn('Lock Saffron Yard now', { go: 'its-on' }) + btn("I can't make it", { kind: 'plain' }))}${hbar()}`);
 
 /* ================= Full Huddle (More options path) ================= */
-screen('huddle', { group: 'core', name: 'Full Huddle, from More options (swipe: In, Maybe, Pass)', audit: [7] }, () => `
+screen('huddle', { group: 'core', name: 'Full Huddle, from More options (swipe: In or Pass)', audit: [7] }, () => `
 <div class="ambient">${`<img src="${photoURL('lantern', 200, 300)}" alt="">`}</div>
 ${sbar()}${nav({ back: 'plan-home', title: 'Full Huddle', collapses: false, right: gb('list-bullets') })}
 <div class="main no-tabs layer" style="padding-bottom:0">
@@ -171,12 +167,11 @@ ${sbar()}${nav({ back: 'plan-home', title: 'Full Huddle', collapses: false, righ
     ${ph('lantern', { w: 345, h: 440, cls: 'r-xl', style: 'position:absolute;inset:0;box-shadow:var(--elev-lg)', scrim: true, inner: `<div class="tl">${tag("Tilly's pick", 'tilly')}</div><div class="ov" style="bottom:18px"><div class="t1">Lantern House</div><div class="sb" style="color:var(--on-photo-2);margin-top:2px">Rooftop grill · Westlands · KSh 1,800</div><div class="sb" style="margin-top:8px">${IF('check-circle')} Halal grill fits everyone · 9 – 22 min for all</div></div>` })}
   </div>
   <div class="dots ink" style="margin-top:30px"><span></span><span class="on"></span><span></span><span></span></div>
-  <div class="votes" style="margin-top:16px;gap:28px">
+  <div class="votes" style="margin-top:16px;gap:56px">
     <div class="vb pass"><span class="c">${IB('x')}</span>Pass</div>
-    <div class="vb maybe"><span class="c">${IB('question')}</span>Maybe</div>
     <div class="vb in" data-go="its-on"><span class="c">${IB('check')}</span>In</div>
   </div>
-  <div class="center fn mu" style="margin-top:14px">Votes save as you tap. <span class="pt semi">Can't make it?</span></div>
+  <div class="center fn mu" style="margin-top:14px">Swipe right for In, left for Pass. Votes save as you tap.<br><span class="pt semi">Can't make it?</span></div>
 </div>${hbar()}`);
 
 /* ================= It's on: the one Book tap ================= */
@@ -214,8 +209,10 @@ function bookingSheetBody() {
     li({ title: 'Name on booking', value: 'Amani', chev: true }),
   ], { foot: 'If 8:00pm is taken, Tilly asks for a time inside your 7:30 – 10pm window.' })}</div>
   <div style="margin-top:20px">${grp([
-    li({ icon: 'whatsapp-logo', iconBg: 'var(--success)', title: 'What Tilly sends', value: 'Preview', chev: true }),
-  ], { foot: 'You can cancel any time before they confirm.' })}</div>`;
+    li({ title: 'Tilly sends it', sub: "Our team confirmed Saffron Yard's number by phone", right: `<span style="font-size:24px;color:var(--primary)">${IF('check-circle')}</span>` }),
+    li({ title: 'Send it from my WhatsApp', sub: 'Tilly writes the message, you tap send', right: `<span style="font-size:24px;color:var(--text-muted);opacity:.5">${I('circle')}</span>` }),
+    li({ title: 'What the venue reads', value: 'Preview', chev: true }),
+  ], { head: 'How the ask is sent', foot: 'Tilly only messages venues whose number our team has confirmed by a call. For other places you send it yourself. Cancel any time before they confirm.' })}</div>`;
 }
 screen('booking', { group: 'core', name: 'Booking details (the change-details path)', audit: [18, 3] }, theme => `
 <div class="behind" style="transform:scale(.93) translateY(8px);border-radius:44px;overflow:hidden;background:var(--surface)">
@@ -223,7 +220,7 @@ screen('booking', { group: 'core', name: 'Booking details (the change-details pa
 </div>
 ${sbar(true)}
 <div class="sheet grouped" style="top:64px">${bookingSheetBody()}
-  ${dock(btn('Send request', { go: 'booked' }), 'Tilly sends this on WhatsApp and tells your crew "booking in progress".')}
+  ${dock(btn('Send request', { go: 'booked' }), 'Your crew sees "booking in progress".')}
 </div>${hbar()}`);
 
 /* ================= Booked ================= */
@@ -283,7 +280,7 @@ screen('activity', { group: 'core', name: 'Activity', audit: [24] }, () => {
   ${largeTitle(tabLabel('activity'))}
   ${grp([
     li({ avatar: 'Wanjiru', title: '<b class="semi">Wanjiru</b> pitched Kiko\'s Kitchen for Friday. You in?', sub: '2 min ago · Friday dinner', go: 'huddle', right: btn('Vote', { kind: 'tinted sm', full: false, go: 'huddle' }) }),
-    li({ icon: 'timer', iconBg: 'var(--warning)', title: '3 of 5 voted. The Huddle closes at 6pm.', sub: '1 hour ago', go: 'plan-home', right: dot }),
+    li({ icon: 'timer', iconBg: 'var(--warning)', title: '4 in for Friday dinner. Picks close at 6pm.', sub: '1 hour ago', go: 'plan-home', right: dot }),
     li({ icon: 'money', iconBg: 'var(--success)', title: 'You owe Wanjiru KSh 2,920 for Saffron Yard.', sub: 'Yesterday · Square up', go: 'square-up', right: dot }),
   ], { head: 'Needs you', cls: 'av-rows' })}
   ${grp([

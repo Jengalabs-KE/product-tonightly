@@ -6,7 +6,7 @@ import { call } from "../../_lib/api";
 import { errorText } from "../../_lib/errors";
 import { artForPlace, pitchMeta } from "../../_lib/places";
 import type { Pitch, VoteValue } from "../../_lib/types";
-import { shown, totalsLine } from "../../_lib/vote";
+import { shown, totalsLine, TOTALS_NOTE } from "../../_lib/vote";
 import type { PlanData, Track } from "./PlanHome";
 
 /** D11 and D12: vote on every spot, as a list or one card at a time. Votes save on each tap. */
@@ -98,6 +98,7 @@ export function VoteCard({
         ) : null}
       </div>
       {disabled ? <Text variant="caption" color="muted" as="p" className="g-gap-xs">Say you&apos;re in again to vote.</Text> : null}
+      {pitches.length > 0 ? <Text variant="caption" color="muted" as="p" className="g-gap-xs" data-testid="g-totals-note">{TOTALS_NOTE}</Text> : null}
 
       {pitches.length === 0 ? (
         <EmptyState kind="blank-huddle" onAction={disabled ? undefined : () => document.getElementById("g-pitch-search")?.focus()} />

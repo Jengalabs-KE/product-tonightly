@@ -26,7 +26,7 @@ Version 1, 29 Nov 2026. Prototype: open `design/prototype/index.html` in a brows
 
 | Component | Where | Notes |
 | --- | --- | --- |
-| Bottom tab bar | All main tabs | 5 tabs: Tonight, Explore, Plans, Seen, Me. Outline icons, filled + Dusk when active. Flare dot for unread plan activity. |
+| Bottom tab bar | All main tabs | 5 tabs: Tonight, Explore, Plan, Activity, Me (founder decision #32, 30 Nov 2026; the build plan's tabs). Seen opens from Me. Outline icons, filled + Dusk when active. Flare dot for unread plan activity. |
 | Ask bar | Tonight, Explore, web nav | 58px, sparkle icon, example query as placeholder, voice button in Dusk. Tilly chip suggestions underneath. |
 | Tilly chip | Under the Ask bar | Outlined pill with a sparkle; one tap runs the query. |
 | Tilly bubble | Ask, booking, chat, It's on | The moon-bubble mark with two dot eyes as Tilly's avatar. Bubble tail top-left. Tinted variant for "Before I book" confirmations. |

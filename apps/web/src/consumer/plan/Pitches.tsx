@@ -1,18 +1,20 @@
 "use client";
 // Suggest and vote (screens 26, 27, 28): the pitch counter, Tilly's marked picks, a search to pitch
-// a spot, and the Huddle vote by list or by a simple swipe. One Love per plan.
+// a spot, and the Huddle vote by list or by a simple swipe. Three votes: In, Maybe, Pass (founder
+// decision #17); live totals with a plain note that small plans are not anonymous (#4).
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { ResponseOf } from "@tonightly/contracts";
 import { ApiCallError } from "@tonightly/contracts";
-import { Badge, Button, Chip, EmptyState, HuddleVote, Illustration, Notice, PitchCounter, RoundVoteButtons, SegmentedControl, Sheet, SwipeCard, Text, TextField, type Vote } from "@tonightly/ui-web";
+import { Badge, Button, EmptyState, HuddleVote, Illustration, Notice, PitchCounter, RoundVoteButtons, SegmentedControl, Sheet, SwipeCard, Text, TextField, type Vote } from "@tonightly/ui-web";
+import { shownVote, tallyText, VOTE_TOTALS_NOTE, type StoredVote } from "../lib/votes";
 import { artFor, artVariant, eventHref, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
 import { Card } from "./PlanSections";
 import type { Pitch, PlanData } from "./usePlan";
 import { isOpen, type Plan } from "./words";
 
-type VoteValue = "love" | "in" | "maybe" | "pass";
+type VoteValue = StoredVote;
 
 function pitchMeta(p: Pitch): string {
   const t = p.target;
@@ -21,10 +23,7 @@ function pitchMeta(p: Pitch): string {
 }
 
 function tally(totals: PlanData["totals"], pitchId: string): string | null {
-  const t = totals?.pitches.find((x) => x.pitchId === pitchId);
-  if (!t || !t.total) return null;
-  const parts = [t.love ? `${t.love} love` : null, t.in ? `${t.in} in` : null, t.maybe ? `${t.maybe} maybe` : null, t.pass ? `${t.pass} pass` : null].filter(Boolean);
-  return parts.join(" · ");
+  return tallyText(totals?.pitches.find((x) => x.pitchId === pitchId));
 }
 
 export function Pitches({ data, onChange, patch }: { data: PlanData; onChange: () => void; patch: (fn: (d: PlanData) => PlanData) => void }) {
@@ -76,7 +75,7 @@ export function Pitches({ data, onChange, patch }: { data: PlanData; onChange: (
   const top = unvoted[0];
 
   return (
-    <Card id="pitches" title={open ? "Pitch and vote" : "The pitches"} note={open ? "Vote In, Maybe or Pass on each. One Love for your favourite." : undefined}>
+    <Card id="pitches" title={open ? "Pitch and vote" : "The pitches"} note={open ? `Vote In, Maybe or Pass on each. ${VOTE_TOTALS_NOTE}` : VOTE_TOTALS_NOTE}>
       <div className="c-stack">
         {open ? (
           <div className="c-row-between">
@@ -147,8 +146,7 @@ function PitchRow({ pitch, value, tally, open, onVote, onWithdraw }: { pitch: Pi
       </div>
       {open ? (
         <div className="c-pitch-vote c-stack" style={{ gap: 6 }}>
-          <HuddleVote placeName={name} value={value === "love" ? "in" : value} onChange={(v) => onVote(v)} />
-          <Chip size="sm" icon="heart" selected={value === "love"} aria-label={value === "love" ? `Your favourite: ${name}` : `Love it: ${name}`} onClick={() => onVote(value === "love" ? "in" : "love")}>{value === "love" ? "Your favourite" : "Love it"}</Chip>
+          <HuddleVote placeName={name} value={shownVote(value)} onChange={(v) => onVote(v)} />
         </div>
       ) : null}
     </li>

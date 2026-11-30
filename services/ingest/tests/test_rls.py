@@ -26,7 +26,7 @@ def people(db_conn):
         for uid, handle in ((ALICE, "test_alice"), (BOB, "test_bob")):
             cur.execute("INSERT INTO auth.users (id) VALUES (%s)", (uid,))
             cur.execute(
-                "INSERT INTO public.users (id, handle, display_name) VALUES (%s, %s, %s)", (uid, handle, handle)
+                "INSERT INTO public.users (id, handle, first_name) VALUES (%s, %s, %s)", (uid, handle, handle)
             )
     as_user(db_conn, ALICE)
     with db_conn.cursor() as cur:

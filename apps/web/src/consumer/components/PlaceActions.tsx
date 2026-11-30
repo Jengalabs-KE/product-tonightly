@@ -9,7 +9,7 @@ import { ButtonLink } from "./links";
 
 type Target = { kind: "place"; placeId: string } | { kind: "event"; eventId: string };
 
-export function SaveButton({ target, name }: { target: Target; name: string }) {
+export function SaveButton({ target, name, size = "sm" }: { target: Target; name: string; size?: "sm" | "xs" }) {
   const { state, api } = useSession();
   const router = useRouter();
   const [saved, setSaved] = useState<string | null>(null);
@@ -50,7 +50,7 @@ export function SaveButton({ target, name }: { target: Target; name: string }) {
   if (state.status === "signed-in" && !member) return null;
   return (
     <>
-      <Button size="sm" variant="ghost" icon="heart" iconWeight={saved ? "fill" : "regular"} onClick={toggle} loading={busy} aria-pressed={!!saved} aria-label={saved ? `Saved ${name}. Unsave` : `Save ${name}`}>
+      <Button size={size} variant="ghost" icon="heart" iconWeight={saved ? "fill" : "regular"} onClick={toggle} loading={busy} aria-pressed={!!saved} aria-label={saved ? `Saved ${name}. Unsave` : `Save ${name}`}>
         {saved ? "Saved" : "Save"}
       </Button>
       {error ? <span className="c-error" role="alert">{error}</span> : null}
@@ -139,9 +139,9 @@ export function SuggestToPlan({ target, name }: { target: Target; name: string }
   );
 }
 
-export function DirectionsLink({ lat, lng, name }: { lat: number; lng: number; name: string }) {
+export function DirectionsLink({ lat, lng, name, size = "sm" }: { lat: number; lng: number; name: string; size?: "sm" | "xs" }) {
   return (
-    <ButtonLink href={`https://www.openstreetmap.org/directions?to=${lat}%2C${lng}`} variant="ghost" size="sm" icon="navigation-arrow" external aria-label={`Directions to ${name} (opens a map in a new tab)`}>
+    <ButtonLink href={`https://www.openstreetmap.org/directions?to=${lat}%2C${lng}`} variant="ghost" size={size} icon="navigation-arrow" external aria-label={`Directions to ${name} (opens a map in a new tab)`}>
       Directions
     </ButtonLink>
   );

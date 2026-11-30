@@ -39,3 +39,11 @@ export function cityDate(at: Date, dayOffset = 0): string {
   const p = cityParts(new Date(at.getTime() + dayOffset * 86_400_000));
   return `${p.y}-${String(p.m).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`;
 }
+
+/** ISO instant for a wall-clock time on a city date; minutes past 1440 run into the next day. */
+export function wallToIso(date: string, minutes: number, tz = CITY_TZ): string {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  const noon = new Date(Date.UTC(y, m - 1, d, 12));
+  const off = offsetMinutes(noon, tz);
+  return new Date(Date.UTC(y, m - 1, d, 0, minutes) - off * 60000).toISOString();
+}

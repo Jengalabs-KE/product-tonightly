@@ -1,0 +1,21 @@
+import type { Metadata } from "next";
+import { AppIcon, Notice, Text } from "@tonightly/ui-web";
+import { ButtonLink } from "@/src/consumer/components/links";
+
+export const metadata: Metadata = { title: "Get the app", description: "Tonightly for iPhone and Android: plans, votes, takes and Tilly in your pocket." };
+
+export default function GetTheAppPage() {
+  return (
+    <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "2rem", maxWidth: 560 }}>
+      <AppIcon size={72} />
+      <Text variant="title-1" as="h1">Tonightly for your phone</Text>
+      <Text variant="body-lg" color="text-2" as="p">The app adds what the web can&apos;t do well: voice Asks, swiping through a plan, takes with photos, reminders on the night, and Tilly booking for you.</Text>
+      <Notice tone="dusk">The iPhone and Android apps open with the beta. Everything else works here on the web today, and your plans come with you when you install.</Notice>
+      <div id="takes" className="c-panel-flat">
+        <Text variant="title-3" as="h2">Writing a take</Text>
+        <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>Takes (short reviews) are written in the app, so we can mark visits we can check as verified.</Text>
+      </div>
+      <ButtonLink href="/plans/new" icon="users-three">Start a plan on the web</ButtonLink>
+    </div>
+  );
+}

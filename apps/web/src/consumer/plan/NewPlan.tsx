@@ -1,0 +1,144 @@
+"use client";
+// New plan (screen 21): occasion, day, time window, who can join. Defaults are set so one tap works.
+// Coming from a place or event page, that spot is pitched as the first suggestion.
+import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Button, Chip, ChipRow, Notice, Text, TextField, TimeRangeSlider, Toggle } from "@tonightly/ui-web";
+import { cityParts, dayLabel } from "../lib/format";
+import { cityDate, wallToIso } from "../lib/time";
+import { errorText, useSession } from "../session/SessionProvider";
+import { OCCASIONS, type Occasion } from "./words";
+
+type Day = "today" | "tomorrow" | "other";
+type Crew = { id: string; name: string; memberCount: number };
+
+export function NewPlan() {
+  const { api } = useSession();
+  const router = useRouter();
+  const sp = useSearchParams();
+  const placeId = sp.get("placeId");
+  const eventId = sp.get("eventId");
+  const now = useMemo(() => new Date(), []);
+  const lateNow = cityParts(now).hh >= 21;
+
+  const [target, setTarget] = useState<{ name: string; category: string } | null>(null);
+  const [occasion, setOccasion] = useState<Occasion>(eventId ? "event" : "dinner");
+  const [title, setTitle] = useState("");
+  const [day, setDay] = useState<Day>(lateNow ? "tomorrow" : "today");
+  const [otherDate, setOtherDate] = useState(cityDate(now, 2));
+  const [window, setWindow] = useState<[number, number]>([19 * 60, 22 * 60]);
+  const [approval, setApproval] = useState(false);
+  const [tilly, setTilly] = useState(true);
+  const [crews, setCrews] = useState<Crew[]>([]);
+  const [crewId, setCrewId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let gone = false;
+    api.call("listCrews").then((r) => !gone && setCrews(r.crews), () => undefined);
+    if (placeId)
+      api.call("getPlace", { params: { placeId } }).then((r) => {
+        if (gone) return;
+        setTarget({ name: r.place.name, category: r.place.category });
+        if (r.place.category === "drinks" || r.place.category === "nightlife") setOccasion(r.place.category === "drinks" ? "drinks" : "night_out");
+      }, () => undefined);
+    if (eventId)
+      api.call("getEvent", { params: { eventId } }).then((r) => {
+        if (gone) return;
+        setTarget({ name: r.event.title, category: r.event.category });
+        const p = cityParts(r.event.startsAt);
+        const date = `${p.y}-${String(p.m).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`;
+        if (date === cityDate(now)) setDay("today");
+        else if (date === cityDate(now, 1)) setDay("tomorrow");
+        else { setDay("other"); setOtherDate(date); }
+        const start = p.hh * 60 + p.mm;
+        setWindow([Math.max(6 * 60, start - 60), Math.min(26 * 60, start + 120)]);
+      }, () => undefined);
+    return () => { gone = true; };
+  }, [api, placeId, eventId, now]);
+
+  const planDate = day === "today" ? cityDate(now) : day === "tomorrow" ? cityDate(now, 1) : otherDate;
+  const startIso = wallToIso(planDate, window[0]);
+  const startsInPast = Date.parse(startIso) < now.getTime();
+
+  const create = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { plan } = await api.call("createPlan", {
+        body: {
+          occasion,
+          title: title.trim() || undefined,
+          planDate,
+          proposedWindow: { start: startIso, end: wallToIso(planDate, window[1]) },
+          crewId: crewId || undefined,
+          settings: { approvalNeeded: approval, tillyPicks: tilly },
+        },
+      });
+      if (placeId || eventId) {
+        try {
+          await api.call("createPitch", { params: { planId: plan.id }, body: { ...(placeId ? { placeId } : { eventId: eventId! }), source: "search" } });
+        } catch {
+          // The plan exists; the pitch can be made again from the plan page.
+        }
+      }
+      router.push(`/plans/${plan.id}?invite=1`);
+    } catch (e) {
+      setError(errorText(e));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="c-wrap c-narrow c-form" style={{ paddingTop: "1.5rem", maxWidth: 640 }} onSubmit={(e) => { e.preventDefault(); void create(); }}>
+      <div>
+        <Text variant="title-1" as="h1">New plan</Text>
+        <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>
+          {target ? <>Starting with <b>{target.name}</b> as the first pitch. Your crew can add more.</> : "Pick a time, invite your crew, then everyone pitches and votes."}
+        </Text>
+      </div>
+      <fieldset className="c-fieldset">
+        <legend className="c-label">What for?</legend>
+        <ChipRow label="Occasion">
+          {OCCASIONS.slice(0, 8).map((o) => <Chip key={o.value} size="sm" selected={occasion === o.value} onClick={() => setOccasion(o.value)}>{o.label}</Chip>)}
+        </ChipRow>
+      </fieldset>
+      <fieldset className="c-fieldset">
+        <legend className="c-label">Which day?</legend>
+        <ChipRow label="Day">
+          <Chip size="sm" selected={day === "today"} onClick={() => setDay("today")}>{lateNow ? "Today" : "Tonight"}</Chip>
+          <Chip size="sm" selected={day === "tomorrow"} onClick={() => setDay("tomorrow")}>Tomorrow</Chip>
+          <Chip size="sm" selected={day === "other"} onClick={() => setDay("other")}>Another day</Chip>
+        </ChipRow>
+        {day === "other" ? (
+          <div style={{ marginTop: "0.75rem" }}>
+            <label className="c-label" htmlFor="plan-date">Date</label>
+            <input id="plan-date" className="c-date" type="date" min={cityDate(now)} max={cityDate(now, 90)} value={otherDate} onChange={(e) => setOtherDate(e.target.value)} required />
+          </div>
+        ) : null}
+      </fieldset>
+      <div className="c-soft">
+        <TimeRangeSlider min={6 * 60} max={26 * 60} step={15} value={window} onChange={setWindow} label={`Time window, ${dayLabel(`${planDate}T12:00:00+03:00`)}`} />
+      </div>
+      {startsInPast ? <Notice tone="warning">That start time has passed. Move it later or pick another day.</Notice> : null}
+      <TextField label="Name it (optional)" placeholder="Friday dinner" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} />
+      {crews.length ? (
+        <div>
+          <label className="c-label" htmlFor="plan-crew">Crew (optional)</label>
+          <select id="plan-crew" className="c-select" value={crewId} onChange={(e) => setCrewId(e.target.value)}>
+            <option value="">No crew: I&apos;ll share a link</option>
+            {crews.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.memberCount})</option>)}
+          </select>
+        </div>
+      ) : null}
+      <div className="c-panel-flat c-stack">
+        <Toggle checked={tilly} onChange={setTilly} label="Tilly suggests too" description="Up to 3 picks that fit everyone, marked as Tilly's." />
+        <Toggle checked={approval} onChange={setApproval} label="Ask me before someone joins" description="Off: anyone with the link can join." />
+      </div>
+      <Text variant="caption" color="muted" as="p">Voting closes before the plan starts. We set the deadline for you; you can lock early once enough people have voted.</Text>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      <Button type="submit" variant="glow" full loading={busy} disabled={startsInPast}>Start the plan</Button>
+    </form>
+  );
+}

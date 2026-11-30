@@ -4,6 +4,7 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 
 ## Status lines for Nilay
 
+- 30 Nov, 20:50 EAT: The full Mac merge prompt is below ("Prompt for the Mac merge"): every branch in order, the B28 review before its merge, commit authors cleaned, database tests on the server, one CI run, tracker, clean-up, and your list. Usage 80%.
 - 30 Nov, 18:20 EAT: **Server stopped; queue ready for the Mac merge.** No session is running. 10 branches wait for the Mac: 8 reviewed, B28 with its independent review owed, and the WhatsApp design (docs only, three review rounds, last one clean). Everything that needs you is in "What Nilay needs to do". Usage 77%.
 - 30 Nov, 18:15 EAT: WhatsApp research done. Answer: Tilly cannot be added to a crew's own WhatsApp group and WhatsApp has no mini-apps; the way in is one Plansy link in the crew's group plus Tilly in a 1:1 chat with the organiser ("Tilly beside the group"), which also keeps Tilly out of the friends' chat. Readable copy: https://claude.ai/artifact/TMMo3VaaMAmGhe2DyZHqZr . 11 decisions for you (D-1 to D-11, section B).
 - 30 Nov, 18:00 EAT: B28 Tilly go-live is built (on test data; live steps wait for your keys) and has had three of its own review rounds. It still needs an independent review before it merges; per your rule I did not start one. Its four questions for you are in section B. Your WhatsApp research now also covers Tilly in the app and on web links (one Tilly, one plan, everywhere). Only that research is still running.
@@ -15,6 +16,44 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 - 30 Nov, 15:45 EAT: Started D12 at your request: pitch deck v2 and a product deck (screens and flows as phone mockups, free-licence photos, smooth animation), Opus, window tn-deck-v2, branch `oracle/tonightly-deck-v2`. Both publish as new private links; the old deck stays as it is. Six build sessions now running (the server cap).
 - 30 Nov, 15:40 EAT: B14 (Plan) and B15 (Ask) are reviewed and ready to merge. Independent Opus reviews found no blockers; B14 had 2 majors and B15 had 3, all fixed and tested. Usage 70% weekly, rising about 6 points an hour. I am saving the room left for reviewing B13, B17, B26 and B27 as they finish, so no new session this tick (B28 Tilly go-live is next when room allows). plan/13: waiting for v2 from the Mac; the draft's pause list is not acted on.
 - 30 Nov, 14:55 EAT: Took over on the server. Usage 66% weekly. Launch hold still on: no new workstreams started. Your decision "keep Maybe" is in #38 on main (In / Maybe / Pass; B14 already builds it). B14 (Plan) and B15 (Ask) are done: independent reviews starting now. Still building: B13, B17, B26, B27, B16.
+
+## Prompt for the Mac merge (paste into a new Mac session)
+
+```
+use opus
+You are the Plansy integrator on the Mac (repo ~/Work/repos/Jengalabs-KE/product-tonightly, GitHub Jengalabs-KE/product-tonightly, PUBLIC). Goal: every finished branch from the server and the cloud merged into main, main checked and pushed, nothing left behind, today. Use Opus yourself; a Sonnet merge agent per branch is fine for mechanical merges.
+
+0. Read first: CLAUDE.md; HANDOVER-ORCHESTRATOR-2026-11-30-evening.md; the bottom of TRACKER.md; DECISIONS.md; and MERGE-QUEUE.md from the server orchestrator's branch: `git fetch && git show origin/oracle/tonightly-orch-notes:MERGE-QUEUE.md`. It has each branch's review result, the merge order notes and the list "What Nilay needs to do". Check usage first (`ssh jenga-cloud ~/Work/bin/usage-reading`); launch nothing new from 85% weekly; at 90% commit, push, update TRACKER.md and stop.
+
+1. Get everything in. `git checkout main && git pull`. Run `git status`: commit nothing that is not yours; the walkthrough file docs/FOUNDER-WALKTHROUGH-2026-11-30.md and the untracked plan/11-one-week-plan.md belong to other sessions (leave them; plan/13 N-8 proposes replacing plan/11). `git fetch --all --prune`. List every origin/oracle/tonightly-*, origin/cloud/tonightly-* and origin/claude/tonightly-* branch with commits not in main (`git rev-list --count main..<branch>`). Check live sessions with ListAgents: the cloud sessions "Plansy prototype v2 redesign (D9)" and "Plansy curator tools and seed content (B38)" have pushed no branch; ask each to commit and push its work now (D9 to cloud/tonightly-prototype-v2 with its STATUS.md) and wait for a reply before you finish. On jenga-cloud, `tmux -L orch list-windows` should show only home and tn-orch; if any tn-* window is still working, do not merge its branch, note it.
+
+2. Expected branches and order (shared code and migrations first, mobile after, docs last). Each is reviewed unless marked:
+   a. oracle/tonightly-vendor-import (B27, switched off; migration 20261203122700)
+   b. oracle/tonightly-discovery-live (B26; migration 20261203121000; services/discovery/uv.lock changed)
+   c. cloud/tonightly-buzz (B46; migration 20261203120000; packages/ranking, services/warehouse, docs)
+   d. cloud/tonightly-models (B47 open-model bake-off; in-session review round 3 clean)
+   e. oracle/tonightly-tilly-live (B28; migration 20261203130000). NOT independently reviewed: before merging, run one Opus review on its branch (money rules: per-person $0.50 a month hard cap, per-service company caps; streaming POST /ask; voice; takedowns) and have the fixes pushed to the branch; Fable as well only if Nilay has said "use fable". Reconcile with B15: B28's answer carries `runId` while B15's client was changed to accept B04's `requestId`; make them agree and test the Ask screen against B28. Also B28 vs B47: both touch the model error type.
+   f. oracle/tonightly-m-plan (B14), then oracle/tonightly-m-night (B16, built on B14; already contains B14's review fix)
+   g. oracle/tonightly-m-hub (B13), oracle/tonightly-m-ask (B15), oracle/tonightly-m-me (B17; adds expo-file-system to apps/mobile/package.json)
+   h. Docs and design: oracle/tonightly-plan13-review (plan/13 v2 plus review fixes; do NOT also merge cloud/tonightly-mvp-plan, it is inside this one), oracle/tonightly-wa-agent (WhatsApp design; docs only), oracle/tonightly-deck-v2 (decks; design files only), oracle/tonightly-orch-notes (MERGE-QUEUE.md; its DECISIONS.md already equals main's)
+   i. Anything else step 1 found (for example D9 Prototype v2, B38) once pushed, reviewed to decision 144 (Opus until a round finds no blocker or major, cap three; Fable for money, security and data rules).
+
+3. Each merge: `git merge --no-ff <branch>`. Keep both sides of STATUS.md (each branch adds its own section at the top; B13, B15, B16, B17 conflict only there). Never resolve pnpm-lock.yaml by hand: take main's and run `pnpm install`. Migration timestamps must sort after main's newest (20261202180000 today) and be unique; the four above already are; never rename one that is already on main. Wire new packages into pnpm-workspace.yaml, turbo and the CI jobs where needed. API modules that are not mounted (B28's ask module and others) stay unmounted unless the branch's STATUS.md gives a one-line mount the API owner (B09) agreed; list each in TRACKER.md as open. Then run `pnpm check --filter='!@tonightly/ingest' --filter='!@tonightly/api' --filter='!@tonightly/warehouse'` and the mobile tests (`pnpm --filter @tonightly/mobile test`); fix only merge breakage (a real bug goes back to the branch). Commit the merge, push main. Never force-push. Never delete a branch without Nilay's OK.
+
+   Commit authors and messages (decision 146): no Claude, no AI credit. cloud/tonightly-buzz, cloud/tonightly-models and the first commit of oracle/tonightly-plan13-review are authored "Claude <noreply@anthropic.com>". Bring those in with `git merge --squash <branch>` and one commit under the normal author, with a plain message naming the workstream and the branch tip; never add Co-Authored-By or a session link.
+
+4. Database tests need Docker, which the Mac does not have. After the code merges, on jenga-cloud: make a fresh worktree of origin/main, build its own test database (never reset the shared Supabase stack on 127.0.0.1:54421-54424), and run the database suites of B26, B27, B28 (and the API suite): supabase migrations apply cleanly in order, pgTAP passes, B25's rights check 14 lists no new function granted to `authenticated` (if it does, bring it to Nilay; he approved only plan_topic_member). Drop that database after.
+
+5. CI runs only by hand. Once all merges are on main: `gh workflow run check --ref main -f since=` (empty: last checked commit is none, so a full run). Watch it (`gh run watch`); fix failures with a Sonnet agent, push, rerun until green. Record the new last checked commit in TRACKER.md.
+
+6. Bookkeeping: TRACKER.md rows for B13, B14, B15, B16, B17, B26, B27, B28, B46, B47 (models), D12 decks, the WhatsApp design and plan/13 v2 set to Merged with commit hashes, plus one log line per merge (tests, conflicts, open items from each branch's STATUS.md). Add rows for work in step 1 that is not merged, with why. Commit only TRACKER.md for that.
+
+7. Clean up on jenga-cloud (only after the merges are on main, and only what is merged): `git worktree remove` the merged worktrees under ~/Work/state/wt/ (tonightly-m-hub, -m-plan, -m-ask, -m-me, -m-night, -discovery-live, -vendor-import, -tilly-live, -deck-v2, -wa-agent and every tonightly-rev-*), but keep tonightly-skeleton (its node_modules holds the Supabase CLI) and tonightly-orch. Drop the test databases of merged work: tonightly_b14, tonightly_b16, tonightly_b17, tonightly_b17_it, tonightly_b26, tonightly_b27, tonightly_mobile_hub, tonightly_mobile_it, tonightly_mobile_test, and the older ones already merged (tonightly_api_test, tonightly_b19, tonightly_b20, tonightly_b22, tonightly_b24, tonightly_b25, tonightly_b25_scale, tonightly_b30, tonightly_b31, tonightly_b32, tonightly_web_test) unless a running session still uses one. Stop only processes you started; never pkill or killall.
+
+8. Report to Nilay in plain English: a table of every branch (merged with commit / not merged and why), pnpm check and mobile test counts, database tests, the CI run result, what is still running anywhere, and then the list "What Nilay needs to do" from MERGE-QUEUE.md (to finish, decisions with recommendations, accounts and money). Record his answers in DECISIONS.md as he gives them.
+
+Rules: no mention of Claude in commits, branch names, code or product; never buy, sign up or create accounts; ports 5180-5189 only; the repo is public, so nothing secret or personal.
+```
 
 ## Queue
 

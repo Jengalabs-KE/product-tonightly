@@ -126,7 +126,7 @@ def test_a_full_run_publishes_nothing_outside_the_city(city):
 # ------------------------------------------------------------------ change detection
 
 
-def test_unchanged_pages_are_not_parsed_again(city, monkeypatch):
+def test_a_304_page_is_not_fetched_or_parsed_again(city, monkeypatch):
     store = Store()
     pages = PageStates(store)
     first, _ = collect(city, "ticketing:tsasa", pages=pages)
@@ -140,7 +140,8 @@ def test_unchanged_pages_are_not_parsed_again(city, monkeypatch):
     second, _ = collect(city, "ticketing:tsasa", pages=pages2)
     c = pages2.counts["ticketing:tsasa"]
     assert c["not_modified"] == 1 and c["same_text"] == 1 and c["changed"] == 0  # ETag, then text hash
-    assert calls == ["https://tsasa.example/events"]  # only the listing page; no event page parsed again
+    # The 304 page is not fetched or parsed; a fetched body is parsed again (rules are free, the model is not asked again).
+    assert calls == ["https://tsasa.example/events", "https://tsasa.example/events/fx-coast-weekender"]
     assert sorted(i.fields["title"] for i in second.items) == sorted(i.fields["title"] for i in first.items)
     assert all(i.fetched_at == NOW for i in second.items)
 

@@ -269,6 +269,11 @@ def always_human(cluster: Cluster, ctx: ScoringContext) -> list[str]:
         out.append("aimed at children")
     if "reader_output_cleaned" in flags:
         out.append("poster reader returned unexpected fields")
+    if "model_read" in flags:
+        # Until the extraction suite has passed on a real model (plan/03 section 6), a person checks.
+        out.append("read by a model, not by rules")
+    if "location_unconfirmed" in flags:
+        out.append("the location is not confirmed to be in the city")
     if "recurrence_unsupported" in flags:
         out.append("repeat rule not understood; only the first date was read")
     if "claims_partnership" in flags:

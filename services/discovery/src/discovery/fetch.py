@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+from datetime import datetime, timedelta, timezone
 import socket
 import time
 import urllib.error
@@ -96,7 +97,9 @@ def _http_only_opener() -> urllib.request.OpenerDirector:
 _OPENER = _http_only_opener()
 
 
-KEEP_HEADERS = ("etag", "last-modified")
+KEEP_HEADERS = ("etag", "last-modified", "retry-after")
+MAX_CRAWL_DELAY = 60.0  # seconds; a host asking for longer is skipped for the run, not waited on
+HOST_REST = timedelta(hours=24)  # a host that pushed back rests at least this long (longer if it says so)
 
 
 def _kept(h) -> dict[str, str]:
@@ -112,7 +115,7 @@ def is_private_host(host: str) -> bool:
         ip = ipaddress.ip_address(h)
     except ValueError:
         return False
-    return ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified
+    return not ip.is_global or ip.is_multicast  # private, loopback, link-local, shared (100.64/10), reserved...
 
 
 def _resolves_private(host: str) -> bool:
@@ -168,6 +171,10 @@ class PoliteFetcher:
     _blocked_hosts: set[str] = field(default_factory=set)
     _pages: dict[str, Response] = field(default_factory=dict)
     log: list[str] = field(default_factory=list)
+    #: hosts resting after a pushback, from earlier runs: {host: until (aware datetime)}
+    cooldowns: dict[str, datetime] = field(default_factory=dict)
+    #: called as on_block(host, reason, until) so the rest outlives this process (store.block_host)
+    on_block: Callable[[str, str, datetime], None] | None = None
     #: keep good responses for the rest of the run, so each page is fetched once per run
     cache: bool = True
 
@@ -207,9 +214,15 @@ class PoliteFetcher:
         host = host_of(url)
         if host in self._blocked_hosts:
             raise SourceBlocked(f"{url}: {host} pushed back earlier in this run; not retrying")
+        until = self.cooldowns.get(host)
+        if until is not None and datetime.now(timezone.utc) < until:
+            raise SourceBlocked(f"{url}: {host} pushed back before; resting until {until.isoformat()}")
         robots = self._robots_for(parts.scheme, parts.netloc)
         if robots is not None and not robots.can_fetch(ROBOTS_AGENT, url):
             raise Blocked(f"{url}: disallowed by robots.txt")
+        delay = robots.crawl_delay(ROBOTS_AGENT) if robots is not None else None
+        if delay and delay > MAX_CRAWL_DELAY:
+            raise Blocked(f"{url}: robots.txt asks for {delay:.0f} s between requests; skipped this run")
         resp = self._timed(parts.netloc, robots, url, extra)
         self._check_pushback(host, resp)
         return resp
@@ -249,6 +262,17 @@ class PoliteFetcher:
             reason = "captcha or bot check"
         if reason:
             self._blocked_hosts.add(host)
+            rest = HOST_REST
+            ra = resp.headers.get("retry-after", "")
+            if ra.isdigit():
+                rest = max(rest, timedelta(seconds=int(ra)))
+            until = datetime.now(timezone.utc) + rest
+            self.cooldowns[host] = until
+            if self.on_block is not None:
+                try:
+                    self.on_block(host, reason, until)
+                except Exception:  # noqa: BLE001 (the run still stops for this host)
+                    pass
             raise SourceBlocked(f"{resp.url}: {reason}. Source stopped; we do not work around blocks.")
 
     def _robots_for(self, scheme: str, netloc: str) -> RobotFileParser | None:

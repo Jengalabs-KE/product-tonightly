@@ -69,10 +69,10 @@ class BudgetedFetcher:
         self.inner = inner
         self.budget = budget
 
-    def get(self, url: str) -> Response:
+    def get(self, url: str, headers: dict[str, str] | None = None) -> Response:
         self.budget.check()
         self.budget.fetches += 1
-        return self.inner.get(url)
+        return self.inner.get(url, headers=headers) if headers else self.inner.get(url)
 
     def __getattr__(self, name):  # robots cache, pushback state and so on
         return getattr(self.inner, name)

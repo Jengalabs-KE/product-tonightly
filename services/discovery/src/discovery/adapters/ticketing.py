@@ -34,7 +34,19 @@ ELSEWHERE = (
     "mombasa", "nyali", "kilifi", "diani", "malindi", "watamu", "lamu", "naivasha", "nakuru", "kisumu", "eldoret",
     "nanyuki", "homa bay", "homabay", "kakamega", "nyeri", "meru", "machakos", "kigali", "kampala", "entebbe",
     "dar es salaam", "zanzibar", "arusha", "cape town", "johannesburg", "durban", "lagos", "accra", "addis ababa",
+    "thika", "kiambu", "narok", "maasai mara", "masai mara", "kajiado", "nanyuki", "kericho", "kisii", "migori",
+    "kehancha", "bungoma", "embu", "kitale", "naro moru", "voi", "kitui", "garissa", "isiolo", "laikipia", "south coast",
+    "north coast", "coast", "mt kenya", "mount kenya", "rwanda", "uganda", "tanzania", "ethiopia", "south africa",
 )
+
+
+def _words(text: str) -> str:
+    return " " + re.sub(r"[^a-z0-9]+", " ", text.lower()) + " "
+
+
+def _has_word(text: str, names) -> bool:
+    w = _words(text)
+    return any(f" {n} " in w for n in names)
 
 
 def _when_ticketsasa(value: str, tz) -> datetime | None:
@@ -66,20 +78,44 @@ class TicketingAdapter(JsonLdAdapter):
             pages.extend((u, None) for u in self.event_links(listing, resp.text))
         if self.opt.get("sitemap_url"):
             pages.extend(self.from_sitemap(self.opt["sitemap_url"]))
-        seen: set[str] = set()
         limit = int(self.opt.get("max_pages", 150))
-        for url, lastmod in pages:
-            if url in seen:
+        fetched = 0
+        left = 0
+        for url, lastmod in self._in_turn(pages):
+            if fetched >= limit:
+                left += 1
                 continue
-            seen.add(url)
-            if len(seen) > limit:
-                self.errors.append(f"{self.source.id}: {len(pages) - limit} more event pages left for the next run")
-                break
+            before = self._fetch_count()
             try:
                 items.extend(self.read(url, lambda resp, url=url: self.parse_page(url, resp.text), lastmod=lastmod))
             except Exception as e:  # noqa: BLE001 (one page must not stop the site)
                 self.errors.append(f"{self.source.id}: {e}")
+            fetched += self._fetch_count() - before
+        if left:
+            self.errors.append(f"{self.source.id}: {left} event pages left for the next run (read in turn)")
         return items
+
+    def _fetch_count(self) -> int:
+        pages = self.ctx.pages
+        if pages is None:
+            return len(getattr(self.ctx.fetcher, "log", [])) or 0
+        return pages.counts.get(self.source.id, {}).get("fetched", 0)
+
+    def _in_turn(self, pages: list[tuple[str, str | None]]) -> list[tuple[str, str | None]]:
+        """Pages never read first, then the ones read longest ago, so a limit rotates through the site.
+        Pages whose sitemap date has not moved cost nothing and do not use up the limit."""
+        uniq = list(dict.fromkeys(pages))
+        if self.ctx.pages is None:
+            return uniq
+        from ..pages import url_key
+
+        seen: dict[str, str] = {}
+        for url, _ in uniq:
+            r = self.ctx.pages.db.execute("select checked_at from discovery_page_state where url_hash = ?",
+                                          (url_key(url),)).fetchone()
+            if r:
+                seen[url] = str(r[0])
+        return sorted(uniq, key=lambda p: (p[0] in seen, seen.get(p[0], "")))
 
     # -------------------------------------------------------------- finding event pages
 
@@ -130,11 +166,15 @@ class TicketingAdapter(JsonLdAdapter):
             if not set(types) & taxonomy.EVENT_TYPES:
                 continue
             page = url
-            if listing_page:  # a listing's block names its own event page
+            if listing_page:  # a listing's block names its own event page, on the same site
                 own = node.get("url")
-                if not (isinstance(own, str) and own.startswith("http")):
+                if not isinstance(own, str):
                     continue
-                page = own.split("#", 1)[0]
+                own = urljoin(url, own.split("#", 1)[0])
+                host = urlsplit(own).hostname or ""
+                if urlsplit(own).scheme not in ("http", "https") or is_private_host(host) or host != urlsplit(url).hostname:
+                    continue
+                page = own
             fixed = self._fix_node(dict(node))
             item = self._event(page, fixed, types)
             if item is None:
@@ -153,6 +193,8 @@ class TicketingAdapter(JsonLdAdapter):
                 if isinstance(v, str) and not re.match(r"\d{4}-\d{2}-\d{2}", v):
                     d = _when_ticketsasa(v, tz)
                     node[key] = d.isoformat() if d else None
+                    if key == "startDate" and d is not None and not re.search(r"\d{1,2}:\d{2}", v):
+                        node["_date_only"] = True
             node.pop("organizer", None)  # always empty
             node.pop("offers", None)     # a development-server link and a placeholder price
         elif self.site == "mookh":
@@ -162,9 +204,17 @@ class TicketingAdapter(JsonLdAdapter):
         elif self.site == "quicket":
             offers = node.get("offers")
             offers = offers if isinstance(offers, list) else [offers] if offers else []
-            if offers and all(isinstance(o, dict) and not o.get("priceCurrency") and float(o.get("price") or 0) == 0
-                              for o in offers):
-                node["offers"] = [{k: v for k, v in o.items() if k not in ("price", "priceCurrency")} for o in offers]
+
+            def placeholder(o) -> bool:
+                if not isinstance(o, dict) or o.get("priceCurrency"):
+                    return False
+                try:
+                    return float(str(o.get("price") or 0).replace(",", "")) == 0
+                except ValueError:
+                    return True  # "TBA" and the like: no price given
+            # Each offer with no currency and a price of 0 (or no number) means "price not given".
+            node["offers"] = [{k: v for k, v in o.items() if k not in ("price", "priceCurrency")} if placeholder(o) else o
+                              for o in offers if isinstance(o, dict)]
         return node
 
     def _fix_fields(self, item: RawItem, node: dict[str, Any], page: str) -> None:
@@ -175,9 +225,17 @@ class TicketingAdapter(JsonLdAdapter):
             f["ticket_url"] = page  # the public event page is the ticket link
         else:
             f["ticket_url"] = ticket.split("#", 1)[0]
-        where = " ".join(str(x) for x in (f.get("venue_name"), f.get("address")) if x).lower()
+        if node.get("_date_only"):
+            f["all_day"] = True  # no time given: "time unknown", not midnight
+        where = " ".join(str(x) for x in (f.get("venue_name"), f.get("address")) if x)
         city = self.ctx.city
-        here = [city.name.lower()] + [a.lower() for a in city.areas]
-        if where and any(w in where for w in ELSEWHERE) and not any(h in where for h in here):
+        here = [_words(city.name).strip()] + [_words(a).strip() for a in city.areas]
+        in_box = f.get("lat") is not None and f.get("lng") is not None and city.in_bbox(f.get("lat"), f.get("lng"))
+        if f.get("lat") is not None and f.get("lng") is not None and not in_box:
             item.flags.add("outside_city")
+        elif _has_word(where, ELSEWHERE) and not in_box:
+            item.flags.add("outside_city")
+        elif not in_box and not _has_word(where, here):
+            # These sites list the whole country: no Nairobi word and no map point means a person checks.
+            item.flags.add("location_unconfirmed")
         item.evidence["ticket_url"] = f"{self.site}:event page"

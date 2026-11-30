@@ -40,6 +40,8 @@ class CollectResult:
 class BaseAdapter(ABC):
     #: name used in config and on the command line (`--source luma`)
     name: str = ""
+    #: bump when the adapter reads pages differently, so remembered pages are read again
+    parser_version: str = "1"
 
     def __init__(self, source: SourceConfig, ctx: AdapterContext):
         self.source = source
@@ -77,7 +79,8 @@ class BaseAdapter(ABC):
         """Fetch and parse a page, unless it has not changed since last time (pages.py)."""
         if self.ctx.pages is None:
             return parse(self.ctx.fetcher.get(url))
-        return self.ctx.pages.read(self.ctx.fetcher, self.source.id, url, parse, self.ctx.now, lastmod=lastmod)
+        return self.ctx.pages.read(self.ctx.fetcher, self.source.id, url, parse, self.ctx.now, lastmod=lastmod,
+                                   city=self.ctx.city, parser_version=f"{self.name}:{self.parser_version}")
 
     def path(self, value: str) -> Path:
         p = Path(value)

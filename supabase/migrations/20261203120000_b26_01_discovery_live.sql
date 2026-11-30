@@ -9,6 +9,9 @@
 --      tripped, a night that did not finish, an opt-out violation). One open row per alert key.
 --   5. discovery_nights: one report per city per night (found, auto-published, queued, held,
 --      errors, cost), the 7-night report reads these.
+--   5b-5e. Change detection (discovery_page_state), the model queue (discovery_extractions), hosts that
+--      pushed back (discovery_host_blocks), and two narrow jobs: is a listing under a takedown, and trip
+--      the source breaker (human-only on, never off).
 --   6. discovery_optouts takes social handles too (B21's open item: an opt-out by handle reached
 --      source_optouts only).
 --   7. A narrow database role for the writer, tonightly_discovery (plan/01 section 6: the discovery
@@ -22,6 +25,8 @@ alter table public.discovery_items
   add column listing_hidden_by_discovery boolean not null default false,
   add column listing_sync_key text,                 -- fingerprint of the item the listing last reflected
   add column listing_role  text check (listing_role in ('created', 'attached')),  -- made by the writer, or a sighting on a listing someone else made
+  add column listing_write_hash text,                -- fingerprint of the listing columns the writer last wrote
+  add column listing_hidden_at timestamptz,          -- the listing's updated_at right after the writer hid it
   add constraint discovery_items_listing_pair check ((listing_table is null) = (listing_id is null));
 create index discovery_items_listing_idx on public.discovery_items (listing_table, listing_id) where listing_id is not null;
 comment on column public.discovery_items.listing_hidden_by_discovery is
@@ -30,7 +35,8 @@ comment on column public.discovery_items.listing_hidden_by_discovery is
 
 -- 2. Discovery queue -> candidate ------------------------------------------------------------------
 alter table public.discovery_queue
-  add column candidate_id uuid references public.candidates (id) on delete set null;
+  add column candidate_id uuid references public.candidates (id) on delete set null,
+  add column pulled_at    timestamptz;                -- when the console's decision was applied here
 create unique index discovery_queue_candidate_idx on public.discovery_queue (candidate_id) where candidate_id is not null;
 
 -- Merge records and queue rows are history: a record merged into another one, or a merge undone,
@@ -119,6 +125,8 @@ create table public.discovery_page_state (
   last_modified    text,
   sitemap_lastmod  text,
   content_hash     text,                          -- main text plus schema.org blocks
+  parser_version   text,                          -- a parser change re-reads the page
+  body             text check (char_length(body) <= 2000000),  -- feeds only (iCal, RSS): re-read on every run
   items            jsonb not null default '[]'::jsonb,
   checked_at       timestamptz not null,
   changed_at       timestamptz not null,
@@ -167,6 +175,39 @@ create policy discovery_extractions_staff_read on public.discovery_extractions f
   using (private.is_staff(array['curator', 'ops', 'founder']));
 grant select on public.discovery_extractions to authenticated;
 
+-- 5d. Hosts that pushed back (403, 429, captcha, login wall) rest before we ask again ------------------
+create table public.discovery_host_blocks (
+  host        text primary key,
+  until       timestamptz not null,
+  reason      text not null,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+alter table public.discovery_host_blocks enable row level security;
+create policy discovery_host_blocks_staff_read on public.discovery_host_blocks for select to authenticated
+  using (private.is_staff(array['curator', 'ops', 'founder']));
+grant select on public.discovery_host_blocks to authenticated;
+
+-- 5e. Two narrow jobs for the writer ---------------------------------------------------------------
+-- Is a listing under a takedown (open or removed)? The writer never revives or adds to such a listing.
+-- It reads takedown_requests through this yes/no only, never the requester's details.
+create or replace function private.discovery_listing_held(p_table text, p_id uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.takedown_requests t
+                  where t.targets @> jsonb_build_array(jsonb_build_object('table', p_table, 'id', p_id::text))
+                    and t.state in ('received', 'hidden', 'escalated', 'removed'))
+$$;
+-- The source breaker (plan/03 10.2): the writer may switch a source to human-only, never back.
+-- Staff reset it (B21, admin_source_update).
+create or replace function private.discovery_trip_breaker(p_source uuid) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.sources set human_only = true where id = p_source and not human_only;
+  return found;
+end $$;
+revoke execute on function private.discovery_listing_held(text, uuid), private.discovery_trip_breaker(uuid)
+  from public, anon, authenticated;
+
 -- 6. Opt-outs by social handle ---------------------------------------------------------------------
 alter table public.discovery_optouts drop constraint if exists discovery_optouts_kind_check;
 alter table public.discovery_optouts add constraint discovery_optouts_kind_check
@@ -192,12 +233,12 @@ grant usage on schema public, private, extensions to tonightly_discovery;
 -- The discovery store: everything except changing append-only proof.
 grant select, insert, update, delete on public.discovery_sources, public.discovery_items, public.discovery_item_sources,
   public.discovery_merges, public.discovery_merge_rules, public.discovery_queue, public.discovery_optouts,
-  public.discovery_alerts, public.discovery_nights, public.discovery_page_state, public.discovery_extractions
-  to tonightly_discovery;
+  public.discovery_alerts, public.discovery_nights, public.discovery_page_state, public.discovery_extractions,
+  public.discovery_host_blocks to tonightly_discovery;
 grant select, insert on public.discovery_history, public.discovery_takedowns, public.discovery_rechecks to tonightly_discovery;
 -- Reference data and switches it reads.
-grant select on public.cities, public.areas, public.categories, public.app_config, public.source_optouts,
-  public.takedown_requests to tonightly_discovery;
+grant select on public.cities, public.areas, public.categories, public.app_config, public.source_optouts
+  to tonightly_discovery;
 -- Its own sources (insert and keep in step; pausing, opting out and the breaker are staff's).
 grant select, insert on public.sources to tonightly_discovery;
 grant update (name, url_or_handle, reliability, schedule, updated_at) on public.sources to tonightly_discovery;
@@ -216,12 +257,12 @@ grant select, insert on public.spot_checks to tonightly_discovery;
 grant select, insert, update on public.worker_heartbeats to tonightly_discovery;
 grant select (target_table, target_id, claim, created_at) on public.field_reports to tonightly_discovery;
 -- Forwarded posters (B22) and form submissions (B31): read the row, mark it in review, link the candidate.
-grant select (id, channel, payload, poster_path, consent_reuse_poster, status, candidate_id, created_at)
-  on public.event_submissions to tonightly_discovery;
+grant select (id, channel, poster_path, status, candidate_id, created_at) on public.event_submissions to tonightly_discovery;
 grant update (status, candidate_id, updated_at) on public.event_submissions to tonightly_discovery;
 -- Jobs it may call.
 grant execute on function private.config_value(text, uuid), private.recompute_place_fields(uuid, text[], boolean),
-  private.optout_violations() to tonightly_discovery;
+  private.optout_violations(), private.discovery_listing_held(text, uuid), private.discovery_trip_breaker(uuid)
+  to tonightly_discovery;
 -- Used by the listing tables' own checks.
 grant execute on function public.is_category(text) to tonightly_discovery;
 -- B25's index on events (ranking.norm(organiser_name)) runs as the writer.
@@ -238,14 +279,13 @@ begin
   foreach t in array array['discovery_sources', 'discovery_items', 'discovery_item_sources', 'discovery_merges',
                            'discovery_merge_rules', 'discovery_queue', 'discovery_history', 'discovery_optouts',
                            'discovery_takedowns', 'discovery_rechecks', 'discovery_alerts', 'discovery_nights',
-                           'discovery_page_state', 'discovery_extractions', 'sources', 'places', 'events', 'event_sources', 'place_field_values', 'place_external_ids',
+                           'discovery_page_state', 'discovery_extractions', 'discovery_host_blocks', 'sources', 'places', 'events', 'event_sources', 'place_field_values', 'place_external_ids',
                            'venue_changes', 'candidates', 'verification_queue', 'discovery_runs', 'budget_days',
                            'spot_checks', 'event_submissions', 'worker_heartbeats'] loop
     execute format('create policy %I on public.%I for all to tonightly_discovery using (true) with check (true)',
                    t || '_discovery_writer', t);
   end loop;
-  foreach t in array array['cities', 'areas', 'categories', 'app_config', 'source_optouts', 'takedown_requests',
-                           'field_reports'] loop
+  foreach t in array array['cities', 'areas', 'categories', 'app_config', 'source_optouts', 'field_reports'] loop
     execute format('create policy %I on public.%I for select to tonightly_discovery using (true)',
                    t || '_discovery_writer', t);
   end loop;

@@ -10,6 +10,7 @@ separately.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, Iterator
 
@@ -26,7 +27,7 @@ STORE_TABLES = [
 ]
 # Rows the writer made in the shared tables (Postgres only).
 WRITTEN = [
-    ("candidates", "id", ["fields", "evidence"],
+    ("candidates", "id", ["fields", "evidence", "kind"],
      "where source_id in (select source_ref from discovery_sources where source_ref is not null)"),
     ("events", "id", ["title", "description", "organiser_name", "venue_text"],
      "where id in (select listing_id from discovery_items where listing_table = 'events' and listing_role = 'created')"),
@@ -40,6 +41,25 @@ BUSINESS_PHONE_KEYS = {"phone"}
 # Calendar UIDs look like emails ("evt-123@lu.ma") but name an event, not a person; the evidence map
 # says where each field came from ("ics:ORGANIZER"), not what it was.
 NOT_PERSONAL_KEYS = {"external_id", "uid", "member_id", "series_id"}
+PHONE_ALLOWED = ("discovery_items", "discovery_item_sources", "discovery_page_state", "candidates")
+SPACED_PHONE = re.compile(r"(?<!\d)(?:\+?254|0)[\s.-]?[17](?:[\s.-]?\d){8}(?!\d)")
+OBFUSCATED_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+\s*(?:@|\[at\]|\(at\)|\sat\s)\s*[A-Za-z0-9-]+\s*(?:\.|\[dot\]|\(dot\))\s*[A-Za-z]{2,}",
+                              re.I)
+IMAGE_NAME = re.compile(r"@\d+x\.(?:png|jpe?g|webp|gif|svg)\b", re.I)
+
+
+def _place_paths(value: Any, path: str = "") -> set[str]:
+    """Paths of the records in a value that are places (kind "place"): a business phone is allowed there only."""
+    out: set[str] = set()
+    if isinstance(value, dict):
+        if value.get("kind") == "place":
+            out.add(path)
+        for k, x in value.items():
+            out |= _place_paths(x, f"{path}.{k}" if path else str(k))
+    elif isinstance(value, list):
+        for i, x in enumerate(value):
+            out |= _place_paths(x, f"{path}[{i}]")
+    return out
 
 
 @dataclass
@@ -73,18 +93,22 @@ def _load(v: Any) -> Any:
     return v
 
 
-def scan_value(table: str, key: str, column: str, value: Any, rep: ScanReport) -> None:
-    for path, leaf, x in _walk(_load(value), column):
+def scan_value(table: str, key: str, column: str, value: Any, rep: ScanReport, kind: str | None = None) -> None:
+    loaded = _load(value)
+    places = _place_paths(loaded, column)  # the same path spelling _walk uses
+    if kind == "place":
+        places.add(column)
+    for path, leaf, x in _walk(loaded, column):
         if not isinstance(x, str) or not x or leaf in NOT_PERSONAL_KEYS:
             continue
         in_evidence = ".evidence." in f".{path}." or ".where." in f".{path}."
-        if leaf in BUSINESS_PHONE_KEYS and table in ("discovery_items", "discovery_item_sources", "discovery_page_state",
-                                                      "candidates"):
+        if leaf in BUSINESS_PHONE_KEYS and table in PHONE_ALLOWED and any(
+                path == f"{p}.{leaf}" or path.startswith(f"{p}.") and path.count(".") <= p.count(".") + 2 for p in places):
             rep.business_phones += 1  # kept only on a place the venue sent (B02 rule)
             continue
-        if privacy.has_phone(x):
+        if privacy.has_phone(x) or SPACED_PHONE.search(x):
             rep.findings.append({"table": table, "row": key, "field": path, "kind": "phone number"})
-        if privacy._EMAIL.search(x):
+        if (privacy._EMAIL.search(x) and not IMAGE_NAME.search(x)) or OBFUSCATED_EMAIL.search(x):
             rep.findings.append({"table": table, "row": key, "field": path, "kind": "email address"})
         if leaf in ORGANISER_KEYS and not in_evidence and not privacy.looks_like_organisation(x):
             rep.findings.append({"table": table, "row": key, "field": path, "kind": "organiser may be a person"})
@@ -98,6 +122,8 @@ def scan(db) -> ScanReport:
     for table, key, cols, where in tables:
         for r in db.execute(f"select {key}, {', '.join(c + '::text' if db.is_pg else c for c in cols)} from {table} {where}").fetchall():
             rep.rows += 1
+            kind = r[cols.index("kind") + 1] if "kind" in cols else None
             for i, c in enumerate(cols):
-                scan_value(table, str(r[0]), c, r[i + 1], rep)
+                if c != "kind":
+                    scan_value(table, str(r[0]), c, r[i + 1], rep, kind)
     return rep

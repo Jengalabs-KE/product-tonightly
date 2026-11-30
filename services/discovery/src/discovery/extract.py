@@ -49,6 +49,10 @@ text does not say. Never guess a date. Return {"events": []} when there is no ev
 EVENT_FIELDS = {"title", "start", "end", "venue_name", "address", "price_min", "price_max", "currency", "ticket_url",
                 "organiser", "performers", "age_limit", "category", "is_free", "status", "confidence"}
 LIMITS = {"title": 140, "venue_name": 120, "address": 200, "organiser": 120}
+# Links with or without a scheme ("evil-tickets.co/pay", "www.x.ke") never survive in free text.
+BARE_LINK = re.compile(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|co|ke|org|net|io|me|ly|app|info|biz|africa|tickets?|link|site|online|store)"
+                       r"(?:\.[a-z]{2})?(?:/\S*)?", re.I)
+ESTIMATE_MICRO_USD = {"S": 300, "L": 6_000}  # one page (3,000 tokens in, 300 out) at batch prices, rounded up
 KNOWN_TICKETING = ("ticketsasa.com", "mookh.com", "quicket.co.ke", "quicket.com", "lu.ma", "luma.com",
                    "hustlesasa.com", "eventbrite.com", "tikiti.co.ke")
 INSTRUCTION_LIKE = re.compile(r"ignore (?:all |any )?(?:previous|prior|above)|you are now|system prompt|"
@@ -67,6 +71,11 @@ class ExtractionRequest:
     text: str
     instructions: str = INSTRUCTIONS
     version: str = PROMPT_VERSION
+
+    @property
+    def data(self) -> str:
+        """The page text as marked data: the closing tag cannot be forged from inside it."""
+        return "<data>\n" + re.sub(r"</?\s*data\s*>", "[tag removed]", self.text, flags=re.I) + "\n</data>"
 
 
 @dataclass
@@ -144,7 +153,7 @@ def _clean_text(v: Any, limit: int, problems: list[str], key: str) -> str | None
     if INSTRUCTION_LIKE.search(v):
         problems.append(f"{key}: instruction-like text dropped")
         return None
-    v = URL.sub("", privacy.scrub(v) or "").strip()
+    v = BARE_LINK.sub("", URL.sub("", privacy.scrub(v) or "")).strip()
     return v[:limit] or None
 
 
@@ -181,6 +190,9 @@ def validate(output: Any, page_url: str, now: datetime, tz) -> tuple[list[dict[s
             if d is not None and d.tzinfo is None:
                 d = d.replace(tzinfo=tz)
             ev[key] = d
+        if ev["start"] and ev["end"] and ev["end"] < ev["start"]:
+            problems.append("end before start: end dropped")
+            ev["end"] = None
         if ev["start"] is None or (ev["end"] or ev["start"]) < now or ev["start"] > now + timedelta(days=548):
             problems.append("start missing, past or more than 18 months away")
             ev["start"] = None
@@ -190,7 +202,8 @@ def validate(output: Any, page_url: str, now: datetime, tz) -> tuple[list[dict[s
         cur = raw.get("currency")
         ev["currency"] = cur.upper() if isinstance(cur, str) and re.fullmatch(r"[A-Za-z]{3}", cur) else None
         t = raw.get("ticket_url")
-        host = (urlsplit(t).hostname or "").removeprefix("www.") if isinstance(t, str) and t.startswith("http") else ""
+        ok_scheme = isinstance(t, str) and urlsplit(t).scheme in ("http", "https")
+        host = (urlsplit(t).hostname or "").removeprefix("www.") if ok_scheme else ""
         if host and (host == page_host or any(host == k or host.endswith("." + k) for k in KNOWN_TICKETING)):
             ev["ticket_url"] = t.split("#", 1)[0][:500]
         else:
@@ -212,8 +225,8 @@ def validate(output: Any, page_url: str, now: datetime, tz) -> tuple[list[dict[s
 
 
 def needs_second_pass(events: list[dict[str, Any]], unexpected: bool) -> bool:
-    if unexpected:
-        return True
+    """Tier L only when tier S left a required field out or was unsure. Unexpected keys alone do not count:
+    page text must not be able to raise our cost (the item goes to a person anyway)."""
     return any(e["confidence"] < 0.8 or not (e["venue_name"] or e["address"]) for e in events)
 
 
@@ -223,8 +236,11 @@ def needs_second_pass(events: list[dict[str, Any]], unexpected: bool) -> bool:
 class Extractor:
     """Queues texts rules could not read; turns finished readings into raw items on the next read."""
 
-    def __init__(self, store, provider: ModelProvider | None, company=None, max_per_source: int = 50):
-        """`provider` None: no model key yet. Requests wait (pending) and nothing is sent."""
+    def __init__(self, store, provider: ModelProvider | None, company=None, max_per_source: int = 50,
+                 max_cost_micro_usd: int | None = None):
+        """`provider` None: no model key yet. Requests wait (pending) and nothing is sent.
+        `max_cost_micro_usd`: the per-source nightly model budget (plan/03 section 7)."""
+        self.max_cost = max_cost_micro_usd
         self.db = store.db
         self.provider = provider
         self.company = company
@@ -249,7 +265,8 @@ class Extractor:
         row = self.db.execute("select status, result from discovery_extractions where key = ?", (key,)).fetchone()
         if row is None:
             queued = self.counts.get(source.id, {}).get("queued", 0)
-            if queued >= self.max_per_source:
+            if queued >= self.max_per_source or self._over_source_budget(source.id, now):
+                self.waiting_urls.add(url)  # not read yet: the page is read again next time
                 return []
             self.db.execute(
                 """insert into discovery_extractions (key, source_id, url, tier, status, input, created_at, updated_at)
@@ -262,6 +279,7 @@ class Extractor:
             self.waiting_urls.add(url)
             return []
         if row["status"] != "done" or not row["result"]:
+            self.waiting_urls.add(url)  # failed: it expires and is asked again; until then the page is not "read"
             return []
         result = json.loads(row["result"]) if isinstance(row["result"], str) else row["result"]
         items = []
@@ -282,6 +300,17 @@ class Extractor:
         self._count(source.id, "read")
         return items
 
+    def _over_source_budget(self, source_id: str, now: datetime) -> bool:
+        """Spent in the last day plus what is waiting (estimated) reaches the source's nightly model budget."""
+        if self.max_cost is None:
+            return False
+        since = (now - timedelta(hours=24)).isoformat()
+        row = self.db.execute(
+            """select coalesce(sum(cost_micro_usd), 0),
+                      coalesce(sum(case when status in ('pending', 'submitted') then 1 else 0 end), 0)
+                 from discovery_extractions where source_id = ? and updated_at >= ?""", (source_id, since)).fetchone()
+        return int(row[0]) + int(row[1]) * ESTIMATE_MICRO_USD["S"] >= self.max_cost
+
     def flush(self, now: datetime, tz) -> dict[str, int]:
         """Send what is waiting as one batch (if today's budget allows) and collect finished batches."""
         out = {"submitted": 0, "done": 0, "second_pass": 0, "no_reading": 0, "held_by_budget": 0, "waiting_for_key": 0,
@@ -289,6 +318,10 @@ class Extractor:
         cutoff = (now - timedelta(days=14)).isoformat()
         out["expired"] = self.db.execute(
             "delete from discovery_extractions where status in ('pending', 'failed') and created_at < ?", (cutoff,)).rowcount
+        # A batch the provider never finished: give up after 3 days, keep no text.
+        self.db.execute(
+            """update discovery_extractions set status = 'failed', error = 'batch never finished', input = null, updated_at = ?
+                where status = 'submitted' and updated_at < ?""", (now.isoformat(), (now - timedelta(days=3)).isoformat()))
         if self.provider is None:
             out["waiting_for_key"] = self.db.execute(
                 "select count(*) from discovery_extractions where status = 'pending'").fetchone()[0]
@@ -301,7 +334,19 @@ class Extractor:
                 out["held_by_budget"] = len(pending)
             else:
                 reqs = [ExtractionRequest(r["key"], r["tier"], r["source_id"], r["url"], r["input"] or "") for r in pending]
-                bid = self.provider.submit_batch(reqs)
+                if self.company is not None:
+                    # Never send more than what is left of today's cap could pay for.
+                    room = max(0, self.company.cap_micro_usd - self.company.spend_micro_usd)
+                    fit, used = [], 0
+                    for q in reqs:
+                        cost = ESTIMATE_MICRO_USD.get(q.tier, 300)
+                        if used + cost > room:
+                            break
+                        fit.append(q)
+                        used += cost
+                    out["held_by_budget"] = len(reqs) - len(fit)
+                    reqs = fit
+                bid = self.provider.submit_batch(reqs) if reqs else None
                 for r in reqs:
                     self.db.execute("update discovery_extractions set status = 'submitted', batch_id = ?, updated_at = ? where key = ?",
                                     (bid, now.isoformat(), r.key))

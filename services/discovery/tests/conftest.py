@@ -38,7 +38,7 @@ def _pg_store():
     from discovery.store import Store
 
     conn = connect_postgres(PG_URL)
-    conn.commit = lambda: None  # one transaction for the whole test
+    conn.no_commit = True  # one transaction for the whole test
     return Store(conn=conn)
 
 

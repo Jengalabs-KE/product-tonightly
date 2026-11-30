@@ -74,6 +74,10 @@ CHANGE_TYPE = {
     ChangeType.MOVED: "moved",
 }
 AGE = {"18+": 18, "21+": 21, "all_ages": 0, "family": 0}
+# The listing columns the writer writes on an event it made: if they differ from what it wrote last,
+# staff edited the event and the writer only updates status and last check from then on.
+EVENT_HASH = ("md5(concat_ws('|', title, category, starts_at::text, ends_at::text, place_id::text, venue_text, ticket_url, "
+              "price_from_minor::text, organiser_name, description, age_limit::text))")
 
 # discovery adapter -> sources.type and licence class (B08: sources)
 SOURCE_KIND = {
@@ -309,23 +313,60 @@ class LiveWriter:
     # -------------------------------------------------------------- the whole reconcile
 
     def sync(self, now: datetime, optout: OptOutList | None = None) -> SyncReport:
+        """One reconcile, in one transaction (the store's own commits wait until the end)."""
         rep = SyncReport()
         if not self.controls:
             self.load_controls()
-        self.pull_decisions(now, rep)
-        self.close_pipeline_resolved(now, rep)
-        self.intake_posters(now, rep)
-        self.sync_listings(now, rep, optout or OptOutList())
-        self.sync_queue(now, rep)
+        optout = optout or OptOutList()
+        self.store.hold_commits = True
+        try:
+            self.pull_decisions(now, rep)
+            self.close_pipeline_resolved(now, rep)
+            self.close_purged_candidates(now, rep)
+            self.intake_posters(now, rep)
+            self.optout_sweep(now, rep, optout)
+            self.sync_listings(now, rep, optout)
+            self.sync_queue(now, rep)
+        finally:
+            self.store.hold_commits = False
         self.db.commit()
         return rep
+
+    def pull(self, now: datetime) -> SyncReport:
+        """Only the console's decisions, before a run, so the run cannot close a queue row a person decided."""
+        rep = SyncReport()
+        if not self.controls:
+            self.load_controls()
+        self.store.hold_commits = True
+        try:
+            self.pull_decisions(now, rep)
+        finally:
+            self.store.hold_commits = False
+        self.db.commit()
+        return rep
+
+    def optout_sweep(self, now: datetime, rep: SyncReport, optout: OptOutList) -> None:
+        """An opt-out added after publishing takes the listing down on the next tick, not the next re-read."""
+        if not any((optout.domains, optout.urls, optout.venues, optout.organisers, optout.place_ids, optout.handles)):
+            return
+        for r in self.db.execute(
+                "select id, payload from discovery_items where listing_id is not null and visibility = 'live'").fetchall():
+            if not r["payload"] or r["payload"] in ("{}", {}):
+                continue
+            why = optout.record_blocked(item_from_json(json.loads(r["payload"])))
+            if why:
+                self.db.execute(
+                    "update discovery_items set visibility = 'off', hidden_reason = ?, updated_at = ? where id = ?",
+                    (f"opt-out: {why}", _iso(now), r["id"]))
+                rep.refused.append((r["id"], why))
 
     # -------------------------------------------------------------- listings
 
     def _items_to_sync(self) -> list[Any]:
         return self.db.execute(
             """select id, kind, visibility, human_resolved, decision, spot_check, payload, confidence, updated_at,
-                      listing_table, listing_id, listing_role, listing_hidden_by_discovery
+                      listing_table, listing_id, listing_role, listing_hidden_by_discovery, listing_write_hash,
+                      listing_hidden_at
                  from discovery_items
                 where listing_sync_key is distinct from md5(visibility || ':' || human_resolved::text || ':' || coalesce(checked_status, '') || ':' || payload::text)
                   and (visibility = 'live' or listing_id is not null)
@@ -361,12 +402,12 @@ class LiveWriter:
             if r["listing_id"]:
                 self._hide(r, item, now, rep, taken_down=True)
             return
-        for link in item.sources:
-            ctl = self.controls.get(link.source)
-            if ctl and ctl.stopped:
-                raise SourceStopped(f"source {link.source} is paused or opted out")
+        stopped = [s.source for s in item.sources if s.source in self.controls and self.controls[s.source].stopped]
         if r["listing_id"]:
-            self._update(r, item, now, rep)
+            # With a paused source in the mix, only what the others confirm changes (status, last check).
+            self._update(r, item, now, rep, status_only=bool(stopped))
+        elif stopped:
+            raise SourceStopped(f"source {stopped[0]} is paused or opted out; not published until it is back or gone")
         elif r["human_resolved"] and self._decided_in_console(item.id):
             # A person published it in the console; that listing is linked by pull_decisions.
             return
@@ -379,8 +420,20 @@ class LiveWriter:
 
     def _decided_in_console(self, item_id: str) -> bool:
         return self.db.execute(
-            "select 1 from discovery_queue where item_id = ? and candidate_id is not null and reviewer = 'staff' limit 1",
+            "select 1 from discovery_queue where item_id = ? and pulled_at is not null limit 1",
             (item_id,)).fetchone() is not None
+
+    def _held(self, table: str, listing_id: str) -> bool:
+        """Under a takedown (open or removed): never revived, updated or added to."""
+        if table not in ("places", "events"):
+            return False
+        return bool(self.db.execute("select private.discovery_listing_held(?, ?)", (table, listing_id)).fetchone()[0])
+
+    def _remember_write(self, item_id: str, table: str, listing_id: str) -> None:
+        if table == "events":
+            self.db.execute(
+                f"""update discovery_items set listing_write_hash = (select {EVENT_HASH} from events where id = ?)
+                     where id = ?""", (listing_id, item_id))
 
     def _link(self, item_id: str, table: str, listing_id: str, role: str) -> None:
         self.db.execute(
@@ -410,9 +463,8 @@ class LiveWriter:
 
     def _label(self, item: Event, human: bool) -> str:
         independent = len({s.source for s in item.sources})
-        venue = self.registry().match(item.venue_name, item.lat, item.lng) if (item.venue_name or item.lat) else None
-        if human or independent >= 2 or (venue is not None and venue.verified):
-            return "verified"  # plan/03 10.3: a second source, a verified venue, or a person
+        if human or independent >= 2:
+            return "verified"  # plan/03 10.3: a second independent source, or a person
         return "found"
 
     def _place_uuid(self, item: Event) -> str | None:
@@ -454,14 +506,25 @@ class LiveWriter:
             "confidence": None,  # filled by the caller
         }
 
-    def _existing_event_by_ticket(self, url: str | None) -> Any:
+    def _event_with_ticket(self, url: str | None) -> Any:
+        """The event that holds this ticket link (the schema allows one per link), whatever its date."""
         if not url:
             return None
         return self.db.execute(
-            """select id, listing_status from events
+            """select id, listing_status, starts_at from events
                 where ticket_url_normalised = nullif(lower(regexp_replace(regexp_replace(?, '[?#].*$', ''),
                                                    '^https?://(www\\.)?|/+$', '', 'g')), '')""",
             (url,)).fetchone()
+
+    def _existing_event_by_ticket(self, url: str | None, start: datetime | None = None) -> Any:
+        """The same event: same ticket link and a start within 3 hours (a weekly series shares one link)."""
+        row = self._event_with_ticket(url)
+        if row is None:
+            return None
+        if start is not None and row["starts_at"]:
+            if abs(datetime.fromisoformat(row["starts_at"]) - start) > timedelta(hours=3):
+                return None
+        return row
 
     def _publish_event(self, r: Any, item: Event, now: datetime, rep: SyncReport) -> None:
         if item.start is None:
@@ -470,10 +533,10 @@ class LiveWriter:
         if not (cols["place_id"] or cols["venue_text"] or cols["venue_location"]):
             rep.refused.append((item.id, "no venue to show"))
             return
-        same = self._existing_event_by_ticket(item.ticket_url)
+        same = self._existing_event_by_ticket(item.ticket_url, item.start)
         if same is not None:
-            if same["listing_status"] == "removed":
-                rep.refused.append((item.id, "the listing with this ticket link was removed by staff"))
+            if same["listing_status"] == "removed" or self._held("events", str(same["id"])):
+                rep.refused.append((item.id, "the listing with this ticket link is removed or under a takedown"))
                 return
             self._link(item.id, "events", str(same["id"]), "attached")
             self._event_sources(str(same["id"]), item, float(r["confidence"]), now)
@@ -482,6 +545,8 @@ class LiveWriter:
             rep.attached += 1
             return
         cols["confidence"] = float(r["confidence"])
+        if self._event_with_ticket(item.ticket_url) is not None:
+            cols["ticket_url"] = None  # another date of the series holds the link; ours stays on the sighting
         new = self.db.execute(
             """insert into events (title, category, subcategories, description, starts_at, ends_at, place_id, venue_text,
                  venue_location, ticket_url, price_from_minor, currency, organiser_name, performers, age_limit, time_zone,
@@ -495,6 +560,7 @@ class LiveWriter:
         ).fetchone()
         eid = str(new[0])
         self._link(item.id, "events", eid, "created")
+        self._remember_write(item.id, "events", eid)
         self._event_sources(eid, item, cols["confidence"], now)
         self._spot_check("events", eid, item, bool(r["spot_check"]), rep)
         self.store.history(item.id, now, "listed", {"table": "events", "listing_id": eid, "label": cols["label"]})
@@ -504,10 +570,8 @@ class LiveWriter:
         for m in self._members(item.id):
             link = m.sources[0]
             ctl = self.controls.get(link.source)
-            if ctl is None:
-                continue
-            if ctl.stopped:
-                raise SourceStopped(f"source {link.source} is paused or opted out")
+            if ctl is None or ctl.stopped:
+                continue  # a paused source adds nothing new (B08 refuses it anyway)
             self.db.execute(
                 """insert into event_sources (event_id, source_id, url, first_seen, last_checked, evidence, confidence)
                    values (?, ?, ?, ?, ?, ?, ?)
@@ -516,22 +580,34 @@ class LiveWriter:
                 (event_id, ctl.uuid, link.url, _iso(m.first_seen or now), _iso(m.last_checked or link.fetched_at),
                  json.dumps(m.evidence), confidence))
 
-    def _update(self, r: Any, item: Item, now: datetime, rep: SyncReport) -> None:
+    def _may_touch(self, r: Any, table: str, lid: str) -> tuple[bool, Any]:
+        """(allowed, row). Never a removed listing, one under a takedown, or one staff hid. A listing the
+        writer hid comes back only if nobody has changed it since."""
+        cols = f"listing_status, updated_at{', label, ' + EVENT_HASH + ' as h' if table == 'events' else ''}"
+        row = self.db.execute(f"select {cols} from {table} where id = ?", (lid,)).fetchone()
+        if row is None or row["listing_status"] == "removed" or self._held(table, lid):
+            return False, row
+        if row["listing_status"] == "hidden":
+            if not r["listing_hidden_by_discovery"] or (r["listing_hidden_at"] and row["updated_at"] != r["listing_hidden_at"]):
+                return False, row
+        return True, row
+
+    def _update(self, r: Any, item: Item, now: datetime, rep: SyncReport, status_only: bool = False) -> None:
         table, lid, role = r["listing_table"], str(r["listing_id"]), r["listing_role"]
         if table == "events" and isinstance(item, Event):
-            row = self.db.execute("select listing_status, label from events where id = ?", (lid,)).fetchone()
-            if row is None:
-                return
-            st = row["listing_status"]
-            if st in ("removed",) or (st == "hidden" and not r["listing_hidden_by_discovery"]):
-                return  # staff hid or removed it; the writer never brings it back
+            ok, row = self._may_touch(r, "events", lid)
+            if not ok:
+                return  # staff hid or removed it, or a takedown holds it: the writer never brings it back
             self._event_sources(lid, item, float(r["confidence"]), now)
             if item.status == EventStatus.REMOVED:
                 self._hide(r, item, now, rep, taken_down=False)
                 return
             if role == "created":
-                human = bool(r["human_resolved"])
-                cols = self._event_cols(item, human)
+                # A person checked it, or staff edited what we wrote, or a paused source is in the mix:
+                # only the facts a re-check finds change.
+                edited = r["listing_write_hash"] is not None and row["h"] != r["listing_write_hash"]
+                human = bool(r["human_resolved"]) or edited or status_only
+                cols = self._event_cols(item, bool(r["human_resolved"]))
                 label = "verified" if row["label"] == "verified" else cols["label"]
                 if human:
                     # A person checked (and may have edited) it: only the facts a re-check finds change.
@@ -540,7 +616,7 @@ class LiveWriter:
                                   listing_status = 'live' where id = ?""",
                         (cols["status"], _iso(item.last_checked or now), _iso(now), label, lid))
                 else:
-                    same = self._existing_event_by_ticket(item.ticket_url)
+                    same = self._event_with_ticket(item.ticket_url)
                     ticket = item.ticket_url if same is None or str(same["id"]) == lid else None
                     self.db.execute(
                         """update events set title = ?, category = ?, subcategories = ?, description = ?, starts_at = ?,
@@ -554,20 +630,21 @@ class LiveWriter:
                          cols["price_from_minor"], cols["currency"], cols["organiser_name"], cols["performers"],
                          cols["age_limit"], cols["status"], label, float(r["confidence"]),
                          _iso(item.last_checked or now), _iso(now), lid))
-                self.db.execute("update discovery_items set listing_hidden_by_discovery = false where id = ?", (item.id,))
+                    self._remember_write(item.id, "events", lid)
+                self.db.execute("update discovery_items set listing_hidden_by_discovery = false, listing_hidden_at = null where id = ?",
+                                (item.id,))
             else:
                 self.db.execute("update events set last_seen = greatest(last_seen, ?) where id = ?", (_iso(now), lid))
             rep.updated += 1
         elif table == "places" and isinstance(item, Place):
-            row = self.db.execute("select listing_status from places where id = ?", (lid,)).fetchone()
-            if row is None or row["listing_status"] == "removed":
-                return
-            if row["listing_status"] == "hidden" and not r["listing_hidden_by_discovery"]:
+            ok, row = self._may_touch(r, "places", lid)
+            if not ok:
                 return
             self._place_values(lid, item, float(r["confidence"]), now)
-            if role == "created" and row["listing_status"] == "hidden":
+            if role == "created" and row["listing_status"] == "hidden" and not status_only:
                 self.db.execute("update places set listing_status = 'live' where id = ?", (lid,))
-                self.db.execute("update discovery_items set listing_hidden_by_discovery = false where id = ?", (item.id,))
+                self.db.execute("update discovery_items set listing_hidden_by_discovery = false, listing_hidden_at = null where id = ?",
+                                (item.id,))
             rep.updated += 1
         # venue_changes rows are append-only: written once.
 
@@ -576,9 +653,13 @@ class LiveWriter:
         if table == "venue_changes":
             return  # append-only; staff handle a wrong change through the takedown flow
         if role == "created":
-            cur = self.db.execute(f"update {table} set listing_status = 'hidden' where id = ? and listing_status = 'live'", (lid,))
-            if cur.rowcount:
-                self.db.execute("update discovery_items set listing_hidden_by_discovery = true where id = ?", (item.id,))
+            row = self.db.execute(
+                f"update {table} set listing_status = 'hidden' where id = ? and listing_status = 'live' returning updated_at",
+                (lid,)).fetchone()
+            if row is not None:
+                self.db.execute(
+                    "update discovery_items set listing_hidden_by_discovery = true, listing_hidden_at = ? where id = ?",
+                    (row[0], item.id))
                 rep.hidden += 1
         if taken_down or role == "attached":
             # Our sightings go; the listing someone else made stays as it is.
@@ -620,10 +701,8 @@ class LiveWriter:
         for m in self._members(item.id):
             link = m.sources[0]
             ctl = self.controls.get(link.source)
-            if ctl is None or not isinstance(m, Place):
+            if ctl is None or not isinstance(m, Place) or ctl.stopped:
                 continue
-            if ctl.stopped:
-                raise SourceStopped(f"source {link.source} is paused or opted out")
             licence = self.db.execute("select licence_class from sources where id = ?", (ctl.uuid,)).fetchone()[0]
             have = {row["field"]: row["value"] for row in self.db.execute(
                 """select distinct on (field) field, value::text as value from place_field_values
@@ -646,8 +725,8 @@ class LiveWriter:
         match = self.registry().match(item.name, item.lat, item.lng)
         if match and _uuid(match.id):
             row = self.db.execute("select listing_status from places where id = ?", (match.id,)).fetchone()
-            if row and row["listing_status"] == "removed":
-                rep.refused.append((item.id, "that place was removed by staff"))
+            if (row and row["listing_status"] == "removed") or self._held("places", match.id):
+                rep.refused.append((item.id, "that place is removed or under a takedown"))
                 return
             self._link(item.id, "places", match.id, "attached")
             self._place_values(match.id, item, float(r["confidence"]), now)
@@ -698,7 +777,7 @@ class LiveWriter:
 
     # -------------------------------------------------------------- the queue the console works
 
-    def _candidate_fields(self, item: Item) -> tuple[str, dict[str, Any], str | None]:
+    def _candidate_fields(self, item: Item, listing: tuple[str, str] | None = None) -> tuple[str, dict[str, Any], str | None]:
         """(kind, fields, match id) in the console's shape (FIELD_ORDER in apps/admin/src/lib/queue.ts)."""
         if isinstance(item, Event):
             f = {
@@ -711,8 +790,13 @@ class LiveWriter:
                 "status": EVENT_STATUS.get(item.status, "scheduled"),
                 "source_url": item.sources[0].url if item.sources else None,
             }
-            # The venue goes in fields.place_id; match_id is for a listing this may duplicate (none for events).
-            return "event", {k: v for k, v in f.items() if v not in (None, "", [])}, None
+            # The venue goes in fields.place_id. match_id: a listing this may duplicate, so the curator merges
+            # into it rather than publishing a second one (our own listing, or the event holding the ticket link).
+            match = listing[1] if listing and listing[0] == "events" else None
+            if match is None:
+                same = self._existing_event_by_ticket(item.ticket_url, item.start)
+                match = str(same["id"]) if same is not None else None
+            return "event", {k: v for k, v in f.items() if v not in (None, "", [])}, match
         match = self.registry().match(item.name, item.lat, item.lng)
         mid = match.id if match and _uuid(match.id) else None
         if item.kind == ItemKind.VENUE_CHANGE and item.change_type is not None:
@@ -731,7 +815,7 @@ class LiveWriter:
     def sync_queue(self, now: datetime, rep: SyncReport) -> None:
         rows = self.db.execute(
             """select q.id, q.item_id, q.reasons, q.confidence, q.candidate_id, i.payload, i.score_parts,
-                      v.id as vq_id, v.state as vq_state
+                      i.listing_table, i.listing_id, v.id as vq_id, v.state as vq_state
                  from discovery_queue q join discovery_items i on i.id = q.item_id
                  left join verification_queue v on v.candidate_id = q.candidate_id
                 where q.resolved_at is null and i.visibility = 'pending'"""
@@ -752,7 +836,8 @@ class LiveWriter:
             return
         if src.human_only and "source breaker: human only" not in reasons:
             reasons = reasons + ["source breaker: human only"]
-        kind, fields, match_id = self._candidate_fields(item)
+        listing = (r["listing_table"], str(r["listing_id"])) if r["listing_id"] else None
+        kind, fields, match_id = self._candidate_fields(item, listing)
         tz = self.city.tz
         urgent, due = due_by(getattr(item, "start", None), now, tz)
         evidence = {
@@ -765,6 +850,8 @@ class LiveWriter:
             "sources": sorted({s.source for s in item.sources}),
             "discovery_item_id": item.id,
             "suggested_match_id": match_id,
+            # Every source whose facts are in these fields, so a purge of any of them reaches the candidate.
+            "source_refs": sorted({self.controls[s.source].uuid for s in item.sources if s.source in self.controls}),
         }
         parts = json.loads(r["score_parts"]) if isinstance(r["score_parts"], str) else (r["score_parts"] or {})
         codes = reason_codes(reasons)
@@ -835,28 +922,35 @@ class LiveWriter:
                 where channel = 'whatsapp' and status = 'received' and candidate_id is null and poster_path is not null
                 order by created_at limit 200""").fetchall()
         for r in rows:
-            with self.db.savepoint("poster"):
-                evidence = {"poster_submission_id": str(r["id"]),
-                            "notes": ["A poster forwarded to the WhatsApp number. No model reader yet: open the poster "
-                                      "and fill in title, category, start and venue before publishing."]}
-                cand = self.db.execute(
-                    """insert into candidates (kind, fields, evidence, source_id, fetched_at, confidence, decision)
-                       values ('event', '{}'::jsonb, ?, ?, ?, 0.4, 'queued') returning id""",
-                    (json.dumps(evidence), ctl.uuid, _iso(_dt(r["created_at"]) or now))).fetchone()[0]
-                _, due = due_by(None, now, self.city.tz)
-                self.db.execute(
-                    "insert into verification_queue (candidate_id, reason_codes, urgent, due_by) values (?, ?, false, ?)",
-                    (cand, ["mid_confidence"], _iso(due)))
-                self.db.execute("update event_submissions set status = 'reviewing', candidate_id = ? where id = ?",
-                                (cand, r["id"]))
-                rep.posters += 1
+            try:
+                self._intake_one(r, ctl, now, rep)
+            except Exception as e:  # noqa: BLE001 (one poster must not stop the others)
+                rep.errors.append(f"poster {r['id']}: {_describe(e)}")
+
+    def _intake_one(self, r: Any, ctl: SourceControl, now: datetime, rep: SyncReport) -> None:
+        with self.db.savepoint("poster"):
+            evidence = {"poster_submission_id": str(r["id"]),
+                        "notes": ["A poster forwarded to the WhatsApp number. No model reader yet: open the poster "
+                                  "and fill in title, category, start and venue before publishing."]}
+            cand = self.db.execute(
+                """insert into candidates (kind, fields, evidence, source_id, fetched_at, confidence, decision)
+                   values ('event', '{}'::jsonb, ?, ?, ?, 0.4, 'queued') returning id""",
+                (json.dumps(evidence), ctl.uuid, _iso(_dt(r["created_at"]) or now))).fetchone()[0]
+            _, due = due_by(None, now, self.city.tz)
+            self.db.execute(
+                "insert into verification_queue (candidate_id, reason_codes, urgent, due_by) values (?, ?, false, ?)",
+                (cand, ["mid_confidence"], _iso(due)))
+            self.db.execute("update event_submissions set status = 'reviewing', candidate_id = ? where id = ?",
+                            (cand, r["id"]))
+            rep.posters += 1
 
     def close_pipeline_resolved(self, now: datetime, rep: SyncReport) -> None:
-        """Queue rows the pipeline closed (merged away, dropped, taken down) leave the console too."""
+        """Queue rows closed on the discovery side (merged away, dropped, taken down, split, or resolved from
+        the command line) leave the console too, unless a person already decided them there."""
         rows = self.db.execute(
-            """select q.candidate_id, q.resolution, v.id as vq_id from discovery_queue q
+            """select q.id as q_id, q.candidate_id, q.resolution, v.id as vq_id from discovery_queue q
                  join verification_queue v on v.candidate_id = q.candidate_id
-                where q.resolved_at is not null and q.reviewer in ('pipeline', 'takedown') and v.state <> 'decided'"""
+                where q.resolved_at is not null and q.pulled_at is null and v.state <> 'decided'"""
         ).fetchall()
         for r in rows:
             decision = "merge" if r["resolution"] == "merged" else "reject"
@@ -865,33 +959,81 @@ class LiveWriter:
                 (decision, _iso(now), r["vq_id"]))
             self.db.execute("update candidates set decision = ? where id = ?",
                             ("merged" if decision == "merge" else "rejected", r["candidate_id"]))
+            self.db.execute("update discovery_queue set pulled_at = ? where id = ?", (_iso(now), r["q_id"]))
+            rep.closed += 1
+
+    def close_purged_candidates(self, now: datetime, rep: SyncReport) -> None:
+        """A purged (opted-out) source's facts leave open candidates at once, whichever source the candidate
+        is filed under; the item comes back from its other sources' facts on the next run."""
+        stopped = [c.uuid for c in self.controls.values() if c.opted_out]
+        if not stopped:
+            return
+        rows = self.db.execute(
+            """select c.id as cand_id, v.id as vq_id, q.id as q_id from candidates c
+                 join verification_queue v on v.candidate_id = c.id
+                 left join discovery_queue q on q.candidate_id = c.id
+                where v.state <> 'decided' and jsonb_exists_any(c.evidence -> 'source_refs', ?::text[])""",
+            (stopped,)).fetchall()
+        for r in rows:
+            self.db.execute(
+                """update candidates set fields = '{}'::jsonb, evidence = '{"notes": ["a source was purged"]}'::jsonb,
+                          decision = 'rejected' where id = ?""", (r["cand_id"],))
+            self.db.execute("update verification_queue set state = 'decided', decision = 'reject', decided_at = ? where id = ?",
+                            (_iso(now), r["vq_id"]))
+            if r["q_id"] is not None:
+                self.db.execute(
+                    """update discovery_queue set resolved_at = coalesce(resolved_at, ?), resolution = coalesce(resolution, 'rejected'),
+                              reviewer = coalesce(reviewer, 'pipeline'), pulled_at = ? where id = ?""",
+                    (_iso(now), _iso(now), r["q_id"]))
             rep.closed += 1
 
     def pull_decisions(self, now: datetime, rep: SyncReport) -> None:
-        """A curator's decision in the console becomes the discovery store's resolution."""
+        """A curator's decision in the console becomes the discovery store's resolution. Decisions are
+        applied once (pulled_at), even when the pipeline closed the queue row first; a person's decision
+        then goes to the item the record was merged into."""
         rows = self.db.execute(
-            """select q.id as q_id, q.item_id, v.decision, v.decided_at, c.id as cand_id, c.kind, c.fields, c.source_id,
-                      c.match_id, c.evidence, i.listing_table, i.listing_id, i.listing_role
+            """select q.id as q_id, q.item_id, q.resolved_at, v.decision, v.decided_at, c.id as cand_id, c.kind,
+                      c.fields, c.source_id, c.match_id, c.evidence
                  from discovery_queue q
                  join verification_queue v on v.candidate_id = q.candidate_id
                  join candidates c on c.id = q.candidate_id
-                 join discovery_items i on i.id = q.item_id
-                where q.resolved_at is null and v.state = 'decided'"""
+                where q.pulled_at is null and v.state = 'decided' and v.decided_by is not null"""
         ).fetchall()
         for r in rows:
             try:
                 with self.db.savepoint("pull"):
                     self._pull_one(r, now, rep)
+                    self.db.execute("update discovery_queue set pulled_at = ? where id = ?", (_iso(now), r["q_id"]))
             except Exception as e:  # noqa: BLE001
                 rep.errors.append(f"decision {r['item_id']}: {_describe(e)}")
 
+    def _current_item(self, item_id: str) -> str | None:
+        """The item a record lives in now (following merges), or None when it is gone."""
+        seen = set()
+        while item_id and item_id not in seen:
+            seen.add(item_id)
+            if self.store.get(item_id):
+                return item_id
+            row = self.db.execute(
+                """select detail from discovery_history where item_id = ? and action = 'merged_into'
+                    order by id desc limit 1""", (item_id,)).fetchone()
+            if not row:
+                return None
+            d = json.loads(row[0]) if isinstance(row[0], str) else row[0]
+            item_id = d.get("canonical_id")
+        return None
+
     def _pull_one(self, r: Any, now: datetime, rep: SyncReport) -> None:
-        item_id, decision = r["item_id"], r["decision"]
+        decision = r["decision"]
+        item_id = self._current_item(r["item_id"])
+        if item_id is None:
+            rep.errors.append(f"decision {r['item_id']}: the item is gone (taken down or purged); nothing to apply")
+            return
         if decision == "hold":
             hold_until = (_dt(r["decided_at"]) or now) + timedelta(days=7)
             self.store.db.execute(
-                "update discovery_queue set resolved_at = ?, resolution = 'rejected', reviewer = 'staff:hold' where id = ?",
-                (_iso(now), r["q_id"]))
+                """update discovery_queue set resolved_at = ?, resolution = 'rejected', reviewer = 'staff:hold'
+                    where item_id = ? and resolved_at is null""", (_iso(now), item_id))
             self.store.db.execute(
                 """update discovery_items set visibility = 'held', hold_until = ?, hidden_reason = 'on hold in the console',
                           updated_at = ? where id = ?""", (_iso(hold_until), _iso(now), item_id))
@@ -902,19 +1044,23 @@ class LiveWriter:
         if resolution is None:
             return
         self.store.resolve(item_id, resolution, "staff", now)
+        cur = self.db.execute("select listing_table, listing_id, listing_role from discovery_items where id = ?",
+                              (item_id,)).fetchone()
         if resolution in ("approved", "edited"):
             listing = self._published_listing(r)
             if listing:
                 table, lid = listing
-                old = (r["listing_table"], str(r["listing_id"])) if r["listing_id"] else None
-                if old and old != (table, lid) and r["listing_role"] == "created" and old[0] != "venue_changes":
+                old = (cur["listing_table"], str(cur["listing_id"])) if cur and cur["listing_id"] else None
+                if old and old != (table, lid) and cur["listing_role"] == "created" and old[0] != "venue_changes":
                     # A second listing for the same thing: hide ours, keep the one the person published.
                     self.db.execute(f"update {old[0]} set listing_status = 'hidden' where id = ? and listing_status = 'live'",
                                     (old[1],))
                 role = "attached" if decision == "merge" else "created"
                 self._link(item_id, table, lid, role)
                 self.db.execute("update discovery_items set listing_sync_key = null where id = ?", (item_id,))
-            elif r["listing_id"]:
+                if table == "events" and role == "created":
+                    self._remember_write(item_id, table, lid)
+            elif cur and cur["listing_id"]:
                 self.db.execute("update discovery_items set listing_sync_key = null where id = ?", (item_id,))
             else:
                 rep.errors.append(f"decision {item_id}: published in the console, listing not found (ask B21 to set candidates.match_id)")

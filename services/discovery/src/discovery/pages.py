@@ -8,12 +8,14 @@ For each page we remember what it looked like and what we read from it:
   3. a hash of the page's main text (boilerplate, menus and footers removed by a readability reader)
      plus its schema.org blocks: the same hash means nothing a person would see has changed.
 
-When a page has not changed, the items read from it last time are replayed (with today's fetch time),
-so nothing is parsed again and nothing goes to a model. When it has changed, the adapter parses it
-and the reader remembers the new items.
+When the body was fetched (a 200), the page is always parsed again: rules cost nothing, and a model
+reading of the same text is reused from the model queue, never asked for twice. When nothing was
+fetched (a 304, or a sitemap date that did not move), feeds are parsed again from the body we kept
+(their dates and repeat rules depend on today), and other pages replay the items read last time, as
+long as the parser has not changed since.
 
-The remembered items are the same facts the run uses (no long text: the short text kept for rules has
-phone numbers and emails removed). They go when the source is purged (migration b26_01).
+What is remembered is facts after the privacy rules: no page text, no organiser that may be a person.
+It goes when the source is purged and when a takedown reaches the page (migration b26_01, store.py).
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from typing import Any, Callable
 
 from .fetch import Response
 from .models import ItemKind, RawItem, SourceType
-from .optout import norm_url
+from urllib.parse import urlsplit, urlunsplit
 
 with warnings.catch_warnings():
     warnings.simplefilter("ignore")
@@ -69,7 +71,36 @@ def content_hash(resp: Response) -> str:
 
 
 def url_key(url: str) -> str:
-    return hashlib.sha256(norm_url(url).encode()).hexdigest()
+    """The full URL (query included, fragment dropped, host in lower case): two pages, two states."""
+    p = urlsplit(url.strip())
+    return hashlib.sha256(urlunsplit((p.scheme.lower(), p.netloc.lower(), p.path or "/", p.query, "")).encode()).hexdigest()
+
+
+def _is_feed(body: str) -> bool:
+    head = body.lstrip()[:2000]
+    return head.startswith("BEGIN:VCALENDAR") or bool(re.match(r"<\?xml[^>]*>\s*<(rss|feed|rdf:RDF)\b|<(rss|feed|rdf:RDF)\b", head))
+
+
+def cache_form(raw: RawItem, city) -> RawItem:
+    """The item as remembered: what the rules derived from the page text is written into the fields, the
+    text itself is dropped, and an organiser that may be a person is withheld (the same rule the run uses)."""
+    from .normalise import normalise
+
+    f = dict(raw.fields)
+    flags = set(raw.flags)
+    if raw.kind == ItemKind.EVENT:
+        try:
+            ev = normalise(raw, city)
+        except Exception:  # noqa: BLE001 (an item the normaliser cannot read is not remembered)
+            return RawItem(raw.source, raw.source_type, raw.url, raw.licence, raw.fetched_at, raw.kind, {}, {}, set(),
+                           raw.external_id)
+        f.update({"organiser": ev.organiser, "price_min": ev.price_min, "price_max": ev.price_max,
+                  "currency": ev.currency, "is_free": ev.is_free, "age_limit": ev.age_limit, "category": ev.category})
+        flags |= ev.flags
+    f.pop("_text", None)
+    f.pop("description", None)
+    return RawItem(raw.source, raw.source_type, raw.url, raw.licence, raw.fetched_at, raw.kind, f, dict(raw.evidence),
+                   flags, raw.external_id)
 
 
 def _raw_to_json(r: RawItem) -> dict[str, Any]:
@@ -105,6 +136,8 @@ class PageState:
     sitemap_lastmod: str | None = None
     content_hash: str | None = None
     items: list[dict[str, Any]] = field(default_factory=list)
+    parser_version: str | None = None
+    body: str | None = None
 
     def replay(self, now: datetime) -> list[RawItem]:
         return [_raw_from_json(d, now) for d in self.items]
@@ -127,13 +160,14 @@ class PageStates:
 
     def get(self, url: str) -> PageState | None:
         r = self.db.execute(
-            """select url, source_id, etag, last_modified, sitemap_lastmod, content_hash, items
+            """select url, source_id, etag, last_modified, sitemap_lastmod, content_hash, items, parser_version, body
                  from discovery_page_state where url_hash = ?""", (url_key(url),)).fetchone()
         if not r:
             return None
         items = r["items"]
         return PageState(r["url"], r["source_id"], r["etag"], r["last_modified"], r["sitemap_lastmod"],
-                         r["content_hash"], json.loads(items) if isinstance(items, str) else (items or []))
+                         r["content_hash"], json.loads(items) if isinstance(items, str) else (items or []),
+                         r["parser_version"], r["body"])
 
     def save(self, st: PageState, now: datetime, changed: bool) -> None:
         if not self.write:
@@ -141,47 +175,52 @@ class PageStates:
         iso = now.isoformat()
         self.db.execute(
             """insert into discovery_page_state (url_hash, url, source_id, etag, last_modified, sitemap_lastmod,
-                 content_hash, items, checked_at, changed_at, created_at, updated_at)
-               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 content_hash, items, parser_version, body, checked_at, changed_at, created_at, updated_at)
+               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                on conflict (url_hash) do update set url = excluded.url, source_id = excluded.source_id,
                  etag = excluded.etag, last_modified = excluded.last_modified, sitemap_lastmod = excluded.sitemap_lastmod,
-                 content_hash = excluded.content_hash, items = excluded.items, checked_at = excluded.checked_at,
+                 content_hash = excluded.content_hash, items = excluded.items, parser_version = excluded.parser_version,
+                 body = excluded.body, checked_at = excluded.checked_at,
                  changed_at = case when ? then excluded.changed_at else discovery_page_state.changed_at end,
                  updated_at = excluded.updated_at""",
             (url_key(st.url), st.url, st.source_id, st.etag, st.last_modified, st.sitemap_lastmod, st.content_hash,
-             json.dumps(st.items), iso, iso, iso, iso, changed))
+             json.dumps(st.items), st.parser_version, st.body, iso, iso, iso, iso, changed))
 
     def read(self, fetcher, source_id: str, url: str, parse: Callable[[Response], list[RawItem]], now: datetime,
-             lastmod: str | None = None) -> list[RawItem]:
-        """Fetch only what may have changed; parse only what did. Fetch errors propagate to the adapter."""
+             lastmod: str | None = None, city=None, parser_version: str = "1") -> list[RawItem]:
+        """Fetch only what may have changed. Fetch errors propagate to the adapter."""
         st = self.get(url)
-        if st and st.content_hash and lastmod and st.sitemap_lastmod == lastmod:
-            self.count(source_id, "lastmod_skip")
+        usable = st is not None and st.content_hash and st.parser_version == parser_version
+
+        def from_memory() -> list[RawItem]:
+            if st.body:  # a feed: read it again, today
+                return parse(Response(url=url, status=200, text=st.body, final_url=url))
             return st.replay(now)
+
+        if usable and lastmod and st.sitemap_lastmod == lastmod:
+            self.count(source_id, "lastmod_skip")
+            return from_memory()
         headers = {}
-        if st and st.content_hash:
+        if usable:
             if st.etag:
                 headers["If-None-Match"] = st.etag
             if st.last_modified:
                 headers["If-Modified-Since"] = st.last_modified
-        resp = fetcher.get(url, headers=headers or None) if headers else fetcher.get(url)
+        resp = fetcher.get(url, headers=headers) if headers else fetcher.get(url)
         self.count(source_id, "fetched")
-        if st and resp.not_modified:
+        if usable and resp.not_modified:
             self.count(source_id, "not_modified")
             st.sitemap_lastmod = lastmod or st.sitemap_lastmod
             self.save(st, now, changed=False)
-            return st.replay(now)
+            return from_memory()
         h = content_hash(resp)
-        etag, lm = resp.headers.get("etag"), resp.headers.get("last-modified")
-        if st and st.content_hash == h:
-            self.count(source_id, "same_text")
-            st.etag, st.last_modified, st.sitemap_lastmod = etag, lm, lastmod or st.sitemap_lastmod
-            self.save(st, now, changed=False)
-            return st.replay(now)
-        items = parse(resp)
-        self.count(source_id, "changed")
+        items = parse(resp)  # rules are free; a model reading of the same text comes from the model queue
+        self.count(source_id, "same_text" if st is not None and st.content_hash == h else "changed")
         waiting = self.extractor is not None and url in self.extractor.waiting_urls
+        body = resp.text if _is_feed(resp.text or "") and len(resp.text) <= 2_000_000 else None
         # A page whose reading is still with the model is not marked as read, so the reading is used next time.
-        self.save(PageState(url, source_id, etag, lm, lastmod, None if waiting else h,
-                            [_raw_to_json(i) for i in items]), now, changed=True)
+        self.save(PageState(url, source_id, resp.headers.get("etag"), resp.headers.get("last-modified"), lastmod,
+                            None if waiting else h,
+                            [_raw_to_json(cache_form(i, city) if city is not None else i) for i in items],
+                            parser_version, body), now, changed=st is None or st.content_hash != h)
         return items

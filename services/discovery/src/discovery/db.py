@@ -72,6 +72,8 @@ class Connection:
     def __init__(self, raw: Any, dialect: str):
         self.raw = raw
         self.dialect = dialect
+        self.depth = 0          # open savepoints
+        self.no_commit = False  # tests: one transaction, rolled back at the end
 
     @property
     def is_pg(self) -> bool:
@@ -94,9 +96,11 @@ class Connection:
         class _Savepoint:
             def __enter__(self):
                 conn.execute(f"savepoint {name}")
+                conn.depth += 1
                 return conn
 
             def __exit__(self, exc_type, exc, tb):
+                conn.depth -= 1
                 if exc_type is None:
                     conn.execute(f"release savepoint {name}")
                 else:
@@ -107,9 +111,16 @@ class Connection:
         return _Savepoint()
 
     def commit(self) -> None:
+        if self.depth:
+            # On Postgres a commit ends the transaction and drops every savepoint: never inside one.
+            raise RuntimeError("commit inside a savepoint")
+        if self.no_commit:
+            return
         self.raw.commit()
 
     def rollback(self) -> None:
+        if self.no_commit:
+            return
         self.raw.rollback()
 
     def close(self) -> None:
@@ -152,8 +163,11 @@ def connect_postgres(url: str, role: str | None = WRITER_ROLE) -> Connection:
     _postgres_loaders(raw)
     if role:
         has = raw.execute("select 1 from pg_roles where rolname = %s", (role,)).fetchone()
-        if has:
-            raw.execute(f'set role "{role}"')
+        if not has:
+            raw.close()
+            # Fail closed: never run the writer with the login role's wider rights.
+            raise RuntimeError(f"database role {role} is missing: apply migration b26_01 first")
+        raw.execute(f'set role "{role}"')
     raw.execute("set time zone 'UTC'")
     raw.commit()
     return Connection(raw, "postgres")

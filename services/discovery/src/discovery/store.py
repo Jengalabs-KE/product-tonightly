@@ -74,13 +74,17 @@ create table if not exists discovery_takedowns (
 );
 create table if not exists discovery_page_state (
   url_hash text primary key, url text not null, source_id text not null, etag text, last_modified text,
-  sitemap_lastmod text, content_hash text, items text not null default '[]', checked_at text not null,
+  sitemap_lastmod text, content_hash text, items text not null default '[]', parser_version text, body text,
+  checked_at text not null,
   changed_at text not null, created_at text not null, updated_at text not null
 );
 create table if not exists discovery_extractions (
   key text primary key, source_id text not null, url text not null, tier text not null default 'S',
   status text not null default 'pending', batch_id text, input text, result text, model text, error text,
   cost_micro_usd integer not null default 0, created_at text not null, updated_at text not null
+);
+create table if not exists discovery_host_blocks (
+  host text primary key, until text not null, reason text not null, created_at text not null, updated_at text not null
 );
 create table if not exists discovery_rechecks (
   id integer primary key autoincrement, item_id text not null, checked_at text not null,
@@ -94,6 +98,10 @@ VISIBILITY = {Decision.PUBLISH: "live", Decision.QUEUE: "pending"}
 def _iso(d: datetime | None) -> str | None:
     """Timestamps are stored in UTC so text comparison orders them correctly."""
     return d.astimezone(timezone.utc).isoformat() if d else None
+
+
+def _dt(v: Any) -> datetime:
+    return v if isinstance(v, datetime) else datetime.fromisoformat(str(v))
 
 
 def _j(v: Any) -> str:
@@ -117,6 +125,7 @@ class Store:
         On Postgres the tables come from supabase/migrations (b08_12 and b26_01).
         """
         self.db = conn or connect_sqlite(path)
+        self.hold_commits = False  # the live writer holds commits while it works in savepoints
         if self.db.is_pg:
             return
         self.db.executescript(SCHEMA)
@@ -127,6 +136,23 @@ class Store:
 
     def close(self) -> None:
         self.db.close()
+
+    def host_blocks(self, now: datetime) -> dict[str, datetime]:
+        """Hosts still resting after a pushback (fetch.py): never asked again before `until`."""
+        return {r[0]: _dt(r[1]) for r in self.db.execute(
+            "select host, until from discovery_host_blocks where until > ?", (_iso(now),)).fetchall()}
+
+    def block_host(self, host: str, reason: str, until: datetime) -> None:
+        self.db.execute(
+            """insert into discovery_host_blocks (host, until, reason, created_at, updated_at) values (?, ?, ?, ?, ?)
+               on conflict (host) do update set until = excluded.until, reason = excluded.reason,
+                 updated_at = excluded.updated_at""",
+            (host, _iso(until), reason[:200], _iso(datetime.now(timezone.utc)), _iso(datetime.now(timezone.utc))))
+        self._commit()
+
+    def _commit(self) -> None:
+        if not self.hold_commits:
+            self.db.commit()
 
     # ------------------------------------------------------------ dialect helpers
 
@@ -155,7 +181,7 @@ class Store:
                      onboarded=(discovery_sources.onboarded or excluded.onboarded), updated_at=excluded.updated_at""",
                 (s.id, s.adapter, str(s.source_type), s.licence, s.risk_tier, bool(s.onboarded), _iso(now), _iso(now)),
             )
-        self.db.commit()
+        self._commit()
 
     def source_history(self) -> dict[str, SourceHistory]:
         rows = self.db.execute("select id, checks, corrections from discovery_sources").fetchall()
@@ -171,7 +197,7 @@ class Store:
                                                          then discovery_sources.checks else excluded.checks end""",
                 (sid, n, _iso(now), _iso(now)),
             )
-        self.db.commit()
+        self._commit()
 
     # ------------------------------------------------------------ items
 
@@ -228,6 +254,13 @@ class Store:
             outcome = "kept"
         if old and old["visibility"] == "off" and decision == Decision.REJECT:
             visibility = "off"  # already dropped; the same weak evidence does not bring it back
+        if (old and old["visibility"] == "held" and (old["hidden_reason"] or "").startswith("on hold in the console")
+                and old["hold_until"] and _dt(old["hold_until"]) > now and outcome != "kept"):
+            before = {s["source"] for s in json.loads(old["payload"]).get("sources", [])} if old["payload"] else set()
+            if not {s.source for s in item.sources} - before:
+                # A curator put it on hold: it stays held until a second source joins or the hold ends.
+                decision, visibility = Decision.REJECT, "held"
+                reasons.append("on hold in the console; waiting for a second source")
         if old and decision == Decision.PUBLISH and self.has_open_queue(item.id):
             # A person has not looked yet (for example a re-check said "moved"): it stays off the feeds.
             decision, visibility = Decision.QUEUE, "pending"
@@ -240,6 +273,9 @@ class Store:
             item.first_seen = min(item.first_seen or now, datetime.fromisoformat(old["first_seen"]))
         start = getattr(item, "start", None)
         end = getattr(item, "end", None)
+        if visibility == "held" and old and old["visibility"] == "held" and old["hold_until"]:
+            verdict = Verdict(verdict.decision, verdict.confidence, verdict.parts, verdict.penalties, verdict.reasons,
+                              verdict.spot_check, _dt(old["hold_until"]))
         loc_cols, loc_vals, loc_set, loc_params = self._location(item.lat, item.lng)
         self.db.execute(
             f"""insert into discovery_items (id, kind, title, category, start_at, end_at, venue_name, {loc_cols}, status,
@@ -299,7 +335,7 @@ class Store:
         self.history(item.id, now, {"new": "discovered", "updated": "updated", "kept": "seen_again"}[outcome],
                      {"decision": str(decision), "confidence": verdict.confidence, "reasons": verdict.reasons,
                       "sources": [s.source for s in item.sources]})
-        self.db.commit()
+        self._commit()
         return outcome
 
     def _absorb(self, member_id: str, canonical_id: str, now: datetime) -> None:
@@ -307,6 +343,7 @@ class Store:
         old = self.get(member_id)
         if not old:
             return
+        self._hand_over_listing(old, canonical_id)
         self.db.execute("delete from discovery_items where id = ?", (member_id,))
         self.db.execute("delete from discovery_item_sources where item_id = ?", (member_id,))
         self.db.execute(
@@ -315,6 +352,25 @@ class Store:
         )
         self.history(member_id, now, "merged_into", {"canonical_id": canonical_id, "was": old["visibility"],
                                                       "human_resolved": bool(old["human_resolved"])})
+
+    def _hand_over_listing(self, old: dict[str, Any], canonical_id: str | None) -> None:
+        """Postgres: a listing must not be orphaned when its item is merged away or split. The canonical
+        item takes it over; if it already has one, a listing the writer made for the old item is hidden."""
+        if not self.db.is_pg or not old.get("listing_id"):
+            return
+        table, lid, role = old["listing_table"], old["listing_id"], old["listing_role"]
+        canon = self.get(canonical_id) if canonical_id else None
+        if canon is not None and not canon.get("listing_id"):
+            self.db.execute(
+                """update discovery_items set listing_table = ?, listing_id = ?, listing_role = ?,
+                          listing_write_hash = ?, listing_hidden_by_discovery = ?, listing_hidden_at = ?,
+                          listing_sync_key = null where id = ?""",
+                (table, lid, role, old.get("listing_write_hash"), bool(old.get("listing_hidden_by_discovery")),
+                 old.get("listing_hidden_at"), canonical_id))
+        elif role == "created" and table in ("events", "places"):
+            self.db.execute(f"update {table} set listing_status = 'hidden' where id = ? and listing_status = 'live'", (lid,))
+        self.history(old["id"], datetime.now(timezone.utc), "listing_handed_over",
+                     {"listing_table": table, "listing_id": str(lid), "to": canonical_id})
 
     def stored_members(self) -> list[tuple[str, Item]]:
         """(item id, member record) for every visible source row: the input for re-merging on each run."""
@@ -378,13 +434,16 @@ class Store:
             "update discovery_queue set resolved_at=?, resolution='rejected', reviewer=? where item_id=? and resolved_at is null",
             (_iso(now), reviewer, canonical_id),
         )
+        old = self.get(canonical_id)
+        if old:
+            self._hand_over_listing(old, None)  # the split records each go to a person; the merged listing comes down
         self.db.execute("delete from discovery_item_sources where item_id=?", (canonical_id,))
         self.db.execute("delete from discovery_items where id=?", (canonical_id,))
         self.history(canonical_id, now, "merge_undone", {"members": [m.id for m in members], "reviewer": reviewer})
         for m in members:
             cl = Cluster(item=m, members=[m])
             self.save(cl, Verdict(Decision.QUEUE, 0.0, {}, {}, [f"merge of {canonical_id} undone; check this record"]), now, now)
-        self.db.commit()
+        self._commit()
         return [m.id for m in members]
 
     def sweep(self, now: datetime) -> dict[str, int]:
@@ -395,7 +454,7 @@ class Store:
             ("held_dropped", "update discovery_items set visibility='off', hidden_reason='held 7 days, no second source', updated_at=? where visibility='held' and hold_until is not null and hold_until < ?"),
         ):
             out[label] = self.db.execute(q, (_iso(now), _iso(now))).rowcount
-        self.db.commit()
+        self._commit()
         return out
 
     def queue(self) -> list[dict[str, Any]]:
@@ -431,6 +490,9 @@ class Store:
                 (_iso(now), reviewer, item_id),
             )
             self.history(item_id, now, "resolved", {"resolution": "merged", "into": same_as, "reviewer": reviewer})
+            gone = self.get(item_id)
+            if gone:
+                self._hand_over_listing(gone, same_as)
             self.db.execute("delete from discovery_item_sources where item_id=?", (item_id,))
             self.db.execute("delete from discovery_items where id=?", (item_id,))
             for m in merged.members:
@@ -443,7 +505,7 @@ class Store:
             self.update_item(merged.item, now, title=merged.item.display_name)
             self.history(same_as, now, "merged", {"members": merged.merge.member_ids if merged.merge else [], "by": reviewer,
                                                   "visibility": target["visibility"] if target else None})
-            self.db.commit()
+            self._commit()
             return
         self.db.execute(
             "update discovery_queue set resolved_at=?, resolution=?, reviewer=? where item_id=? and resolved_at is null",
@@ -462,7 +524,7 @@ class Store:
                 (0 if resolution == "approved" else 1, r[0]),
             )
         self.history(item_id, now, "resolved", {"resolution": resolution, "reviewer": reviewer})
-        self.db.commit()
+        self._commit()
 
     def history(self, item_id: str, now: datetime, action: str, detail: dict[str, Any]) -> None:
         self.db.execute(
@@ -481,7 +543,7 @@ class Store:
             sets.append(f"{k}=?")
             vals.append(_iso(v) if isinstance(v, datetime) else v)
         self.db.execute(f"update discovery_items set {', '.join(sets)} where id=?", (*vals, item.id))
-        self.db.commit()
+        self._commit()
 
     def record_recheck(self, item_id: str, now: datetime, url: str | None, http_status: int | None,
                        detected: str | None, changed: bool) -> None:
@@ -489,7 +551,7 @@ class Store:
             "insert into discovery_rechecks (item_id, checked_at, url, http_status, detected_status, changed) values (?, ?, ?, ?, ?, ?)",
             (item_id, _iso(now), url, http_status, detected, bool(changed)),
         )
-        self.db.commit()
+        self._commit()
 
     # ------------------------------------------------------------ takedown and purge
 
@@ -550,6 +612,7 @@ class Store:
                 (_iso(now), iid),
             )
             self.history(iid, now, "taken_down", {"target_kind": kind, "target": target, "reason": reason, "requested_by": requested_by})
+        self._forget_pages(rows, ids, kind, target)
         # Future runs: never read or show it again.
         if kind == "item":
             item = self.item(target)
@@ -567,8 +630,27 @@ class Store:
                  items_hidden, sources_hidden) values (?, ?, ?, ?, ?, ?, ?, ?)""",
             (kind, target, reason, requested_by, _iso(requested_at or now), _iso(now), len(ids), sources_hidden),
         )
-        self.db.commit()
+        self._commit()
         return TakedownResult(kind, target, len(ids), sources_hidden, requested_at or now, now)
+
+    def _forget_pages(self, rows, ids: set[str], kind: str, target: str) -> None:
+        """A takedown also drops what we remember about the pages behind it and any model reading of them."""
+        from .pages import url_key
+
+        urls: set[str] = set()
+        for r in rows:
+            if r["id"] in ids:
+                p = json.loads(r["payload"])
+                urls.update(u for u in [p.get("ticket_url"), p.get("website")] + [x["url"] for x in p.get("sources", [])] if u)
+        if kind in ("domain", "url"):
+            d = host_of(target) or target.lower()
+            for r in self.db.execute("select url from discovery_page_state").fetchall():
+                h = host_of(r[0])
+                if (kind == "domain" and (h == d or h.endswith("." + d))) or (kind == "url" and norm_url(r[0]) == norm_url(target)):
+                    urls.add(r[0])
+        for u in urls:
+            self.db.execute("delete from discovery_page_state where url_hash = ?", (url_key(u),))
+            self.db.execute("delete from discovery_extractions where url = ?", (u,))
 
     def _optout(self, optout: OptOutList, kind: str, value: str, reason: str, now: datetime) -> None:
         optout.add(kind, value)
@@ -614,7 +696,7 @@ class Store:
                  items_hidden, sources_hidden) values ('source', ?, ?, 'ops', ?, ?, ?, ?)""",
             (source_id, reason, _iso(now), _iso(now), hidden, sources_hidden),
         )
-        self.db.commit()
+        self._commit()
         return TakedownResult("source", source_id, hidden, sources_hidden, now, now)
 
     def load_optouts_into(self, optout: OptOutList) -> None:

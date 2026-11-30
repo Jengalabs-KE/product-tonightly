@@ -23,8 +23,20 @@ TICKET = re.compile(r"\b(tickets?|entry|entrance|rsvp|link in (?:my |our )?bio|g
                     r"book (?:a |your )?(?:table|spot|seat)|reservations?|line[- ]?up|dj set|live (?:band|music|set))\b", re.I)
 
 
+# Opening hours and menus ("Open Monday to Sunday 10am-10pm", "Mon-Fri 8am") are not events.
+HOURS = re.compile(r"\b(open(?:ing hours)?|hours|we(?:'re| are) open|closed on)\b[^.\n]{0,40}?"
+                   r"\b(mon(?:day)?|tue|wed|thu|fri|sat|sun|daily|every ?day|weekdays|weekends)\b", re.I)
+EVENT_WORDS = re.compile(r"\b(tickets?|rsvp|link in (?:my |our )?bio|gates? open|early bird|line[- ]?up|dj|live (?:band|music|set)|"
+                         r"concert|festival|party|show|launch|night|session|edition|tour|screening|workshop|class|"
+                         r"brunch|quiz|trivia|karaoke|comedy|exhibition|market|meetup|summit|conference)\b", re.I)
+
+
 def looks_like_event(text: str | None) -> bool:
     if not text:
         return False
     t = text[:4000]
-    return bool(DATE_WORDS.search(t)) and bool(TIME.search(t) or PRICE.search(t) or TICKET.search(t))
+    if not (DATE_WORDS.search(t) and (TIME.search(t) or PRICE.search(t) or TICKET.search(t))):
+        return False
+    if HOURS.search(t) and not EVENT_WORDS.search(t):
+        return False  # a venue's hours and menu, not something on
+    return True

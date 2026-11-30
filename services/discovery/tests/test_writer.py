@@ -31,7 +31,7 @@ ALLOWED_CODES = {"mid_confidence", "new_venue", "opening_soon", "closure", "new_
 @pytest.fixture
 def live():
     conn = connect_postgres(PG_URL)
-    conn.commit = lambda: None
+    conn.no_commit = True
     store = Store(conn=conn)
     ctx = fixture_ctx(datetime(2026, 12, 3, 9, 0, tzinfo=NAIROBI))
     writer = LiveWriter(store, ctx.city)
@@ -134,7 +134,7 @@ def test_console_publish_is_linked_and_not_listed_twice(live):
                     values (?, ?, ?, ?, 'verified', 'live', ?) returning id""",
              (f["title"], f["category"], f["starts_at"], f.get("venue_text") or "x", writer.city_uuid))[0]
     db.execute("insert into event_sources (event_id, source_id, url) values (?, ?, ?)", (ev, c["source_id"], f["source_url"]))
-    db.execute("update verification_queue set state = 'decided', decision = 'publish', decided_at = now() where candidate_id = ?", (cand,))
+    db.execute("update verification_queue set state = 'decided', decision = 'publish', decided_at = now(), decided_by = gen_random_uuid() where candidate_id = ?", (cand,))
     db.execute("update candidates set decision = 'auto_published' where id = ?", (cand,))
     _, sync = live_run(store, writer, ctx, now=ctx.now + timedelta(hours=2))
     assert sync.decisions == 1 and not sync.errors, sync.errors
@@ -153,8 +153,8 @@ def test_console_reject_and_hold(live):
     a, b = queued[0], queued[1]
     ca = one(db, "select candidate_id from discovery_queue where item_id = ? and resolved_at is null", (a.id,))[0]
     cb = one(db, "select candidate_id from discovery_queue where item_id = ? and resolved_at is null", (b.id,))[0]
-    db.execute("update verification_queue set state = 'decided', decision = 'reject', decided_at = now() where candidate_id = ?", (ca,))
-    db.execute("update verification_queue set state = 'decided', decision = 'hold', decided_at = ? where candidate_id = ?",
+    db.execute("update verification_queue set state = 'decided', decision = 'reject', decided_at = now(), decided_by = gen_random_uuid() where candidate_id = ?", (ca,))
+    db.execute("update verification_queue set state = 'decided', decision = 'hold', decided_at = ?, decided_by = gen_random_uuid() where candidate_id = ?",
                ((ctx.now + timedelta(hours=1)).isoformat(), cb))
     _, sync = live_run(store, writer, ctx, now=ctx.now + timedelta(hours=1))
     assert sync.decisions == 2
@@ -204,11 +204,11 @@ def test_takedown_hides_our_listing_and_never_revives_staff_hidden(live, tmp_pat
 
 def test_same_ticket_link_adds_a_sighting_to_the_existing_listing(live):
     store, writer, ctx = live
-    party_id, ticket = _party_ticket(ctx)
-    # A venue listed the party first, with the same ticket link.
+    party_id, ticket, start = _party_ticket(ctx)
+    # A venue listed the party first, with the same ticket link and the same start.
     eid = one(store.db, """insert into events (title, category, starts_at, venue_text, ticket_url, listing_status, label, city_id)
                            values ('Amapiano party (venue)', 'nightlife', ?, 'Mtaa Social Rooftop', ?, 'live', 'verified', ?)
-                           returning id""", ((ctx.now + timedelta(days=2)).isoformat(), ticket, writer.city_uuid))[0]
+                           returning id""", (start.isoformat(), ticket, writer.city_uuid))[0]
     _, sync = live_run(store, writer, ctx)
     row = store.get(party_id)
     assert str(row["listing_id"]) == str(eid) and row["listing_role"] == "attached"
@@ -225,7 +225,8 @@ def _party_ticket(ctx):
     r = run(ctx.city, "all", store=s, fetcher=ctx.fetcher, optout=OptOutList(), now=ctx.now, data_dir=FIXTURES,
             dry_run=False, known_venues=venues)
     party = next(x for x in r.rows if x.title == "Amapiano Rooftop Party")
-    return party.id, s.item(party.id).ticket_url
+    item = s.item(party.id)
+    return party.id, item.ticket_url, item.start
 
 
 def test_paused_source_writes_nothing_new(live):

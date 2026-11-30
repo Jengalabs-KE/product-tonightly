@@ -31,8 +31,7 @@ class Clock:
 @pytest.fixture
 def sched(tmp_path):
     conn = connect_postgres(PG_URL)
-    conn.commit = lambda: None
-    conn.rollback = lambda: None
+    conn.no_commit = True
     store = Store(conn=conn)
     _seed_places(conn)  # the fixture's known venues as open-data places
     clock = Clock(datetime(2026, 12, 3, 1, 0, tzinfo=NAIROBI))
@@ -105,7 +104,10 @@ def test_a_night_runs_each_due_source_once_and_writes_the_report(sched):
     done = s.tick()
     rep = done["night_report"]
     assert rep["night"] == "2026-12-03" and rep["found"] == sum(r["fetched"] for r in runs)
-    assert rep["auto_published"] == sum(r["published"] for r in runs) and rep["not_finished"] == []
+    # Each item counts once in the night's totals, however many sources saw it (per-source rows count it per source).
+    assert 1 <= rep["auto_published"] <= sum(r["published"] for r in runs) and rep["not_finished"] == []
+    listed = s.db.execute("select count(*) from discovery_items where decision = 'publish'").fetchone()[0]
+    assert rep["auto_published"] == listed
     assert (var / "reports" / "nairobi-2026-12-03.md").read_text().startswith("# Plansy discovery: Nairobi")
     row = s.db.execute("select finished_at, report from discovery_nights where night = '2026-12-03'").fetchone()
     assert row["finished_at"] and json.loads(row["report"])["queued"] == rep["queued"]

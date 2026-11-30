@@ -107,10 +107,10 @@ class VenueRegistry:
     def match(self, name: str | None, lat: float | None, lng: float | None) -> KnownVenue | None:
         best, best_score = None, 0.0
         for v in self._candidates(name, lat, lng):
-            sim = similarity(name, v.name, PLACE_STOPWORDS) if name else 0.0
             d = distance_m(lat, lng, v.lat, v.lng)
-            if d is not None and d > 1000:
-                continue
+            if d is not None and d > 150:
+                continue  # nothing beyond 150 m can match (rules below); skip the costly name comparison
+            sim = similarity(name, v.name, PLACE_STOPWORDS) if name else 0.0
             ok = (sim >= 0.8 and (d is None or d <= 150)) or (d is not None and d <= 50 and sim >= 0.6)
             score = sim + (0.2 if d is not None and d <= 150 else 0)
             if ok and score > best_score:

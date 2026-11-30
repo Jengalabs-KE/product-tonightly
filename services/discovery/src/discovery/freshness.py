@@ -221,11 +221,11 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
         store.history(item.id, now, "recheck", {"url": url, "http_status": status_code, "before": before, "after": after, "action": action})
         if action == "queued":
             store.enqueue(item, Verdict(Decision.QUEUE, 0.0, {}, {}, [f"re-check: {after}"]), now)
-        store.db.commit()
+        store._commit()
     if not dry_run:
         store.sweep(now)
         # Stale stamps for everything live, re-checked or not.
         for it in store.items(["live"]):
             store.db.execute("update discovery_items set stale=? where id=?", (bool(is_stale(it, now)), it.id))
-        store.db.commit()
+        store._commit()
     return results

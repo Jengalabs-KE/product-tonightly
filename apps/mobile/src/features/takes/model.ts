@@ -124,7 +124,7 @@ export function suggestionsFrom(d: TakeDraftState): { overall: number | null; ta
   const s = d.voice?.suggested;
   if (!s) return { overall: null, tags: [] };
   return {
-    overall: s.overall !== null && s.overall !== d.overall ? halfStep(s.overall) : null,
+    overall: s.overall !== null && halfStep(s.overall) !== d.overall ? halfStep(s.overall) : null,
     tags: s.tags.filter((t) => !d.tags.includes(t)).slice(0, 5),
   };
 }

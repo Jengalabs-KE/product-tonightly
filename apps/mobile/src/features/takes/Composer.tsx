@@ -139,7 +139,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   };
   const onVoice = async (r: VoiceResult) => {
     if (!r) {
-      setNote("That was too short. Hold the button while you talk.");
+      setNote("That was too short. Talk for at least a second.");
       return;
     }
     analytics.track("voice_recorded", { seconds: r.seconds });
@@ -165,13 +165,30 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     }
     if (!(await voice.start())) setNote("Your phone didn't let us record. Check microphone access in its Settings, or type instead.");
   };
+  // Two ways to record: hold to talk (a long press starts it, letting go stops it), or tap to start
+  // and tap again to stop, which also works with a screen reader.
+  const held = useRef(false);
+  const onVoiceTap = () => {
+    if (voice.state.recording) void voice.stop();
+    else void startVoice();
+  };
+  const onVoiceHold = () => {
+    if (voice.state.recording) return;
+    held.current = true;
+    void startVoice();
+  };
+  const onVoiceRelease = () => {
+    if (!held.current) return;
+    held.current = false;
+    void voice.stop();
+  };
   const answerMic = async (yes: boolean) => {
     try {
       await recordAnswer({ api, analytics }, C_MIC, yes, "take");
       await consents.reload();
       setMicAsk(false);
       if (yes && !(await media.micPermission())) setNote("Your phone said no. You can allow the microphone in its Settings, or type instead.");
-      else if (yes) setNote("Ready. Hold the microphone button while you talk.");
+      else if (yes) setNote("Ready. Hold the microphone button while you talk, or tap it to start and stop.");
     } catch (e) {
       setNote(messageFor(e));
     }
@@ -340,14 +357,14 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         {voiceOff ? <Notice tone="plain" icon="clock">{voiceOff}</Notice> : null}
         {!micAsk && !voiceOff && micAnswer !== false ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface }}>
-            <Pressable role="button" aria-label={voice.state.recording ? "Recording. Let go to finish" : "Hold to talk"}
-              onPressIn={() => void startVoice()} onPressOut={() => void voice.stop()} testID="voice"
+            <Pressable role="button" aria-label={voice.state.recording ? "Stop recording" : "Record a voice note"}
+              onPress={onVoiceTap} onLongPress={onVoiceHold} delayLongPress={300} onPressOut={onVoiceRelease} testID="voice"
               style={{ width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: voice.state.recording ? c.accent : c.primary }}>
               <Icon name="microphone" size={26} weight="fill" color={voice.state.recording ? c["on-accent"] : c["on-primary"]} />
             </Pressable>
             <View style={{ flex: 1 }}>
-              <Text variant="label">{voice.state.recording ? `Recording… 0:${String(voice.state.seconds).padStart(2, "0")}` : drafting ? "Tilly is tidying your words…" : "Hold to talk"}</Text>
-              <Text variant="caption" color="muted">Up to 60 seconds. English, Swahili or Sheng.</Text>
+              <Text variant="label">{voice.state.recording ? `Recording… 0:${String(voice.state.seconds).padStart(2, "0")}` : drafting ? "Tilly is tidying your words…" : "Hold to talk, or tap"}</Text>
+              <Text variant="caption" color="muted">{voice.state.recording ? "Let go, or tap again, to finish." : "Up to 60 seconds. English, Swahili or Sheng."}</Text>
             </View>
           </View>
         ) : null}

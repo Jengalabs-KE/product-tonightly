@@ -1,0 +1,351 @@
+/**
+ * B17's screens on a fake API (react-native-web in jsdom): what each one sends, what it never
+ * sends, and what a person sees when a route is not switched on yet.
+ */
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { router } from "@/src/shell/__tests__/setup";
+import { ActivityScreen } from "../../activity";
+import { SettingsPageView as SettingsScreen } from "../../settings";
+import { resetLowData, setLowData } from "../../settings/lowData";
+import { Composer } from "../../takes/Composer";
+import { TakeBlock } from "../../takes/TakeBlock";
+import { TakeView } from "../../takes/TakeView";
+import { SeenFeedScreen } from "../../seen/Feed";
+import { nav } from "../nav";
+import { UserProfile } from "../People";
+import { MeProfile } from "../Profile";
+import { FRIEND, MY_TAKE, NOTICE, PLACE, TAKE, take } from "./b17Fake";
+import { b17Harness } from "./harness";
+
+vi.mock("expo-audio", () => ({
+  RecordingPresets: { HIGH_QUALITY: {} },
+  requestRecordingPermissionsAsync: vi.fn(async () => ({ granted: true })),
+  setAudioModeAsync: vi.fn(async () => undefined),
+  useAudioRecorder: () => ({ prepareToRecordAsync: async () => undefined, record: () => undefined, stop: async () => undefined, uri: "file:///voice.m4a" }),
+}));
+vi.mock("expo-image-picker", () => ({ launchImageLibraryAsync: vi.fn(async () => ({ canceled: true, assets: [] })) }));
+vi.mock("expo-image-manipulator", () => ({ ImageManipulator: {}, SaveFormat: { JPEG: "jpeg" } }));
+vi.mock("expo-linking", () => ({ openURL: vi.fn(async () => true) }));
+
+const tid = (id: string) => screen.getByTestId(id);
+const byText = (t: string | RegExp) => screen.getByText(t);
+const press = (el: HTMLElement) => fireEvent.click(el);
+const disabled = (el: HTMLElement) => el.getAttribute("aria-disabled") === "true";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  resetLowData();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("Take composer", () => {
+  it("posts stars, a tag, a detail and words, then opens the new Take", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    expect(await screen.findByText("How was Saffron Yard?")).toBeTruthy();
+    expect(disabled(tid("post-take"))).toBe(true);
+    press(tid("star-4"));
+    expect(tid("stars-label").textContent).toBe("Really good");
+    press(await screen.findByText("Delicious"));
+    press(tid("details-toggle"));
+    press(await screen.findByTestId("dot-Food-5"));
+    fireEvent.change(tid("take-text"), { target: { value: "Lamb chops were unreal." } });
+    press(tid("post-take"));
+    await waitFor(() => expect(h.world.callsTo("POST", "/takes")).toHaveLength(1));
+    expect(h.world.callsTo("POST", "/takes")[0]!.body).toEqual({ placeId: PLACE, overall: 4, criteria: { food: 5 }, text: "Lamb chops were unreal.", tags: ["delicious"] });
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/seen\?view=take&id=/)));
+    expect(await h.events()).toContainEqual(["review_started", { mode: "text" }]);
+  });
+
+  it("asks C-MIC before the phone's microphone pop-up; Type instead never triggers it", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    await waitFor(() => expect(h.api.calls.some((c) => c.path === "/me/consents" && c.method === "GET")).toBe(true));
+    press(tid("voice"));
+    expect(await screen.findByTestId("ask-microphone")).toBeTruthy();
+    expect(byText("Use your microphone?")).toBeTruthy();
+    press(tid("ask-microphone-no"));
+    await waitFor(() => expect(h.api.callsTo("/me/consents").map((c) => c.body)).toEqual([{ type: "microphone", granted: false, wordingVersion: "c-mic-1", surface: "web.take" }]));
+    expect(h.media.micPermission).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByTestId("voice")).toBeNull());
+  });
+
+  it("a voice note becomes Tilly's draft beside the transcript; her stars are offered, not applied", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    press(tid("voice"));
+    press(await screen.findByTestId("ask-microphone-yes"));
+    await waitFor(() => expect(h.media.micPermission).toHaveBeenCalled());
+    // Our ask was recorded before the phone's pop-up was shown.
+    expect(h.api.callsTo("/me/consents").map((c) => c.body)).toEqual([{ type: "microphone", granted: true, wordingVersion: "c-mic-1", surface: "web.take" }]);
+    let t = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => t);
+    await act(async () => press(await screen.findByTestId("voice")));
+    expect(await screen.findByText(/Recording/)).toBeTruthy();
+    t += 3000;
+    await act(async () => press(tid("voice")));
+    await waitFor(() => expect(screen.queryByTestId("transcript"), document.body.textContent?.slice(0, 1500)).toBeTruthy());
+    expect(byText("“Eh the nyama was soft sana”")).toBeTruthy();
+    expect((tid("take-text") as HTMLTextAreaElement).value).toBe("The nyama choma was really tender.");
+    expect(h.world.callsTo("POST", "/me/uploads")[0]!.body).toEqual({ purpose: "take_voice", contentType: "audio/m4a", bytes: 4321 });
+    expect(h.world.callsTo("POST", "/takes/drafts")[0]!.body).toEqual({ placeId: PLACE, audioPath: expect.stringMatching(/\.m4a$/), seconds: 3 });
+    // Tilly heard 4.5 stars: offered as a chip, the stars stay empty until the person picks.
+    expect(tid("stars-label").textContent).toBe("Tap the stars");
+    press(byText("Tilly heard 4.5 stars. Use it?"));
+    expect(tid("stars-label").textContent).toBe("Loved it");
+    press(tid("post-take"));
+    await waitFor(() => expect(h.world.callsTo("POST", "/takes")).toHaveLength(1));
+    expect(h.world.callsTo("POST", "/takes")[0]!.body).toMatchObject({ overall: 4.5, draftId: "55555555-5555-4555-8555-555555555555", language: "en" });
+    expect(await h.events()).toEqual(expect.arrayContaining([["voice_recorded", { seconds: 3 }], ["review_started", { mode: "voice" }]]));
+  });
+
+  it("voice notes say they open soon when the draft route is not there, and nothing is kept", async () => {
+    const h = await b17Harness();
+    h.world.notServed.add("POST /takes/drafts");
+    await h.deps.api.call("recordConsent", { body: { type: "microphone", granted: true, wordingVersion: "c-mic-1", surface: "ios.take" } });
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    await waitFor(() => expect(h.api.calls.filter((c) => c.path === "/me/consents" && c.method === "GET").length).toBeGreaterThan(0));
+    let t = 2_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => t);
+    await act(async () => press(tid("voice")));
+    t += 2000;
+    await act(async () => press(tid("voice")));
+    expect(await screen.findByText(/Voice notes open soon/)).toBeTruthy();
+    expect(screen.queryByTestId("transcript")).toBeNull();
+  });
+
+  it("says photo uploads open soon when the upload route is not there, and still posts", async () => {
+    const h = await b17Harness();
+    h.world.notServed.add("POST /me/uploads");
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    press(tid("add-photos"));
+    expect(await screen.findByText(/Photo uploads opens soon/)).toBeTruthy();
+    expect(h.media.upload).not.toHaveBeenCalled();
+    press(tid("star-5"));
+    expect(disabled(tid("post-take"))).toBe(false);
+  });
+
+  it("re-draws a picked photo before it leaves the phone, then sends its path", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    press(tid("add-photos"));
+    await waitFor(() => expect(h.media.upload).toHaveBeenCalledWith(expect.anything(), "file:///photo-1.jpg.clean.jpg", "image/jpeg"));
+    expect(h.media.cleanPhoto).toHaveBeenCalledWith("file:///photo-1.jpg");
+    expect(h.world.callsTo("POST", "/me/uploads")[0]!.body).toEqual({ purpose: "take_photo", contentType: "image/jpeg", bytes: 1234 });
+  });
+
+  it("signed out: asks to sign in instead", async () => {
+    const h = await b17Harness({ signedIn: false });
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    expect(byText("Sign in to write a Take")).toBeTruthy();
+  });
+});
+
+describe("a Take and its comments", () => {
+  it("on someone else's Take: no Reply, react, report", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<TakeView takeId={TAKE} />));
+    expect(await screen.findByText("Did you book?")).toBeTruthy();
+    expect(screen.queryByText("Reply")).toBeNull();
+    press(screen.getByText(/^Yummy/));
+    await waitFor(() => expect(h.world.callsTo("PUT", `/takes/${TAKE}/reactions/yummy`)).toHaveLength(1));
+    expect(await h.events()).toContainEqual(["reaction", { kind: "yummy" }]);
+    press(screen.getByLabelText("More"));
+    press(await screen.findByTestId("take-report"));
+    press(await screen.findByText("Fake, or paid for"));
+    press(tid("report-send"));
+    expect(await screen.findByTestId("report-sent")).toBeTruthy();
+    expect(h.world.callsTo("POST", "/reports")[0]!.body).toEqual({ targetType: "take", targetId: TAKE, reason: "fake" });
+    expect(await h.events()).toContainEqual(["review_reported", { reason: "fake" }]);
+  });
+
+  it("on your own Take: only you reply to a comment, and you can delete the Take", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<TakeView takeId={MY_TAKE} />));
+    expect(await screen.findByText("Was the band on?")).toBeTruthy();
+    press(screen.getByText("Reply"));
+    expect(byText("Replying to Wanjiru")).toBeTruthy();
+    fireEvent.change(tid("comment-input"), { target: { value: "Yes, from 8." } });
+    press(tid("comment-send"));
+    await waitFor(() => expect(h.world.callsTo("POST", `/takes/${MY_TAKE}/comments`)).toHaveLength(1));
+    expect(h.world.callsTo("POST", `/takes/${MY_TAKE}/comments`)[0]!.body).toEqual({ body: "Yes, from 8.", parentId: "22222222-2222-4222-8222-000000000001" });
+    press(screen.getByLabelText("More"));
+    press(await screen.findByTestId("take-delete"));
+    press(await screen.findByTestId("take-delete-confirm"));
+    await waitFor(() => expect(h.world.callsTo("DELETE", `/takes/${MY_TAKE}`)).toHaveLength(1));
+    expect(router.back).toHaveBeenCalled();
+  });
+
+  it("says Takes open soon when the API does not serve them yet", async () => {
+    const h = await b17Harness();
+    h.world.notServed.add("GET /takes/:id");
+    render(h.wrap(<TakeView takeId={TAKE} />));
+    expect(await screen.findByText("Takes opens soon.")).toBeTruthy();
+  });
+
+  it("low-data mode shows no photos", async () => {
+    const h = await b17Harness();
+    const t = take({ id: TAKE, photos: [{ id: "44444444-4444-4444-8444-444444444444", path: "file:///p.jpg", dishTag: null }] });
+    const { rerender } = render(h.wrap(<TakeBlock take={t} />));
+    expect(screen.getAllByLabelText("Photo from the Take")).toHaveLength(1);
+    await act(async () => setLowData(true, h.kv));
+    rerender(h.wrap(<TakeBlock take={t} />));
+    expect(screen.queryAllByLabelText("Photo from the Take")).toHaveLength(0);
+  });
+});
+
+describe("Seen, Me and people", () => {
+  it("Seen shows friends' Takes with the place name and the Plansy badge", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SeenFeedScreen />));
+    expect(await screen.findByText(/Saffron Yard · /)).toBeTruthy();
+    expect(byText("Booked with Plansy")).toBeTruthy();
+    expect(screen.queryByText(/Tonightly/)).toBeNull();
+  });
+
+  it("Seen says it opens soon when the feed route is not there", async () => {
+    const h = await b17Harness();
+    h.world.notServed.add("GET /me/seen");
+    render(h.wrap(<SeenFeedScreen />));
+    expect(await screen.findByText(/Seen opens soon/)).toBeTruthy();
+  });
+
+  it("Me shows your Takes and, under Spots, saved places by name", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<MeProfile />));
+    expect(await screen.findByTestId(`my-take-${MY_TAKE}`)).toBeTruthy();
+    press(screen.getByRole("tab", { name: "Spots" }));
+    expect(await screen.findByText("Saffron Yard")).toBeTruthy();
+    press(tid("open-seen"));
+    expect(router.push).toHaveBeenCalledWith(nav.seen());
+  });
+
+  it("blocking hides the person's Takes at once", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<UserProfile userId={FRIEND} />));
+    await screen.findByTestId("follow");
+    press(screen.getByLabelText("More"));
+    press(await screen.findByTestId("user-block"));
+    press(await screen.findByTestId("block-confirm"));
+    await waitFor(() => expect(h.world.blocks.has(FRIEND)).toBe(true));
+    expect(await screen.findByText(/Blocked\. You won't see/)).toBeTruthy();
+    expect(screen.queryByTestId("follow")).toBeNull();
+  });
+});
+
+describe("Activity", () => {
+  it("shows a notice with one appeal, and opens a notification's screen", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<ActivityScreen />));
+    expect(await screen.findByText("We hid something you posted")).toBeTruthy();
+    press(tid(`appeal-${NOTICE}`));
+    fireEvent.change(await screen.findByTestId("appeal-text"), { target: { value: "It's the venue's public number." } });
+    press(tid("appeal-send"));
+    expect(await screen.findByText(/You appealed/)).toBeTruthy();
+    expect(screen.queryByTestId(`appeal-${NOTICE}`)).toBeNull();
+    press(screen.getByLabelText(/^New\. Wanjiru pitched/));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/plan/00000000-0000-4000-8000-000000000001/vote"));
+    expect(h.world.callsTo("POST", "/me/notifications/33333333-3333-4333-8333-000000000001/opened")).toHaveLength(1);
+    press(screen.getByLabelText(/Wanjiru commented/));
+    expect(router.push).toHaveBeenCalledWith(nav.take(MY_TAKE));
+  });
+
+  it("says Activity opens soon when B24's routes are not mounted", async () => {
+    const h = await b17Harness();
+    h.world.notServed.add("GET /me/activity");
+    render(h.wrap(<ActivityScreen />));
+    expect(await screen.findByText(/Activity opens soon/)).toBeTruthy();
+  });
+});
+
+describe("Settings and privacy", () => {
+  it("withdrawing a consent is one tap and records a no against the agreed words", async () => {
+    const h = await b17Harness();
+    await h.deps.api.call("recordConsent", { body: { type: "location", granted: true, wordingVersion: "c-loc-1", surface: "ios.onboarding" } });
+    h.api.calls.length = 0;
+    render(h.wrap(<SettingsScreen page="permissions" />));
+    press(await screen.findByTestId("perm-location-off"));
+    await waitFor(() => expect(h.api.callsTo("/me/consents").map((c) => c.body)).toEqual([{ type: "location", granted: false, wordingVersion: "c-loc-1", surface: "web.settings" }]));
+    expect(await screen.findByTestId("perm-location-on")).toBeTruthy();
+  });
+
+  it("turning a consent back on shows its full words first", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsScreen page="permissions" />));
+    press(await screen.findByTestId("perm-contacts-on"));
+    expect(await screen.findByText(/already use Plansy/)).toBeTruthy();
+    press(tid("ask-contacts-yes"));
+    await waitFor(() => expect(h.api.callsTo("/me/consents").map((c) => c.body)).toEqual([{ type: "contacts", granted: true, wordingVersion: "c-con-1", surface: "web.settings" }]));
+  });
+
+  it("Delete all food details withdraws C-SEN, which clears them at once", async () => {
+    const h = await b17Harness();
+    await h.deps.api.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: "c-sen-1", surface: "ios.onboarding" } });
+    await h.deps.api.call("putMySensitive", { body: { allergies: ["peanut"] } });
+    h.api.calls.length = 0;
+    render(h.wrap(<SettingsScreen page="food" />));
+    expect(await screen.findByText("Peanuts")).toBeTruthy();
+    press(tid("food-delete"));
+    press(await screen.findByTestId("food-delete-confirm"));
+    await waitFor(() => expect(h.api.callsTo("/me/consents").map((c) => (c.body as { type: string; granted: boolean }))).toEqual([expect.objectContaining({ type: "sensitive_profile", granted: false })]));
+    expect(await screen.findAllByText("None saved")).toHaveLength(2);
+  });
+
+  it("a notification type switched off is off on every channel", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsScreen page="notifications" />));
+    press(await screen.findByLabelText("Invites to a plan"));
+    await waitFor(() => expect(h.world.callsTo("PUT", "/me/notification-settings/plan_invite")[0]?.body).toEqual({ push: false, whatsapp: false }));
+  });
+
+  it("deleting the account needs the word DELETE, then signs the phone out", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsScreen page="delete" />));
+    press(await screen.findByLabelText("Keep my Takes public"));
+    press(tid("delete-start"));
+    expect(disabled(await screen.findByTestId("delete-confirm"))).toBe(true);
+    fireEvent.change(tid("delete-word"), { target: { value: "delete" } });
+    press(tid("delete-confirm"));
+    expect(await screen.findByTestId("account-deleted")).toBeTruthy();
+    expect(h.world.deleted).toEqual({ confirm: "DELETE", keepTakes: true });
+    expect(h.deps.session.getState().status).toBe("signedOut");
+    expect(await h.kv.get("tonightly.session")).toBeNull();
+    expect(byText(/except your Takes/)).toBeTruthy();
+  });
+
+  it("deleting says what to do when the route is not there yet, and keeps you signed in", async () => {
+    const h = await b17Harness();
+    h.world.notServed.add("POST /me/delete");
+    render(h.wrap(<SettingsScreen page="delete" />));
+    press(await screen.findByTestId("delete-start"));
+    fireEvent.change(await screen.findByTestId("delete-word"), { target: { value: "DELETE" } });
+    press(tid("delete-confirm"));
+    expect(await screen.findByText(/Deleting from the app opens soon/)).toBeTruthy();
+    expect(h.deps.session.getState().status).toBe("signedIn");
+  });
+
+  it("asks for a copy of your data", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsScreen page="data" />));
+    press(await screen.findByTestId("export-ask"));
+    expect(await screen.findByText(/Received · asked/)).toBeTruthy();
+    expect(disabled(tid("export-ask"))).toBe(true);
+  });
+
+  it("an unknown page falls back to the list; Sign out works from there", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsScreen page="../../etc" />));
+    press(await screen.findByTestId("sign-out"));
+    await waitFor(() => expect(h.deps.session.getState().status).toBe("signedOut"));
+    expect(router.replace).toHaveBeenCalledWith("/tonight");
+  });
+});

@@ -26,9 +26,13 @@ const PAGES: Record<SettingsPage, () => React.JSX.Element | null> = {
   sessions: SessionsPage,
 };
 
-export function SettingsScreen({ page: given }: { page?: string } = {}) {
-  const params = useLocalSearchParams<{ page?: string | string[] }>();
-  const page = (given ?? param(params.page)) as SettingsPage | undefined;
-  const Page = page && Object.prototype.hasOwnProperty.call(PAGES, page) ? PAGES[page] : SettingsHome;
+/** One settings page by name; an unknown name shows the list. */
+export function SettingsPageView({ page }: { page?: string }) {
+  const Page = page && Object.prototype.hasOwnProperty.call(PAGES, page) ? PAGES[page as SettingsPage] : SettingsHome;
   return <Page />;
+}
+
+export function SettingsScreen() {
+  const params = useLocalSearchParams<{ page?: string | string[] }>();
+  return <SettingsPageView page={param(params.page)} />;
 }

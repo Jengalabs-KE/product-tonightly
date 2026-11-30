@@ -4,6 +4,7 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 
 ## Status lines for Nilay
 
+- 30 Nov, 17:05 EAT: Everything waiting on you is now in one list, "What Nilay needs to do" below: A to finish the merge, B decisions, C accounts and money.
 - 30 Nov, 16:55 EAT: Your rule: no more launches from 85% weekly; finish these tasks, then stop for review and merge. Usage 75%. B13 (Tonight, Explore, place) and B17 (Takes, Me, privacy) are reviewed and ready. B16 (the night, Square up) and B26 (discovery) reviews are running as their own server sessions (tn-rev-m-night, tn-rev-discovery-live). Your decks are done (links below). B28 Tilly go-live is still building. After these finish I start nothing new and hand the queue to the Mac.
 - 30 Nov, 16:05 EAT: B27 (vendor import) is reviewed and ready to merge, switched off. The review found and fixed 3 serious problems: a migration number shared with B26 and B46, data purged for a takedown could be switched back on, and one review could not be taken down alone. plan/13 v2 (the beefy MVP) is reviewed: 7 fixes on branch `oracle/tonightly-plan13-review`; your 23 decisions are listed below. Started B28 Tilly go-live (Opus, window tn-tilly-live): built behind config with no keys until yours arrive. **Fable reviews need you:** the server only runs Fable after you type "use fable" alone on the first line of a message to this session. B27's data review ran on Opus instead; a Fable pass is still owed for B27 (and later B28 caps, B29 booking). Usage 71%.
 - 30 Nov, 15:45 EAT: Started D12 at your request: pitch deck v2 and a product deck (screens and flows as phone mockups, free-licence photos, smooth animation), Opus, window tn-deck-v2, branch `oracle/tonightly-deck-v2`. Both publish as new private links; the old deck stays as it is. Six build sessions now running (the server cap).
@@ -23,6 +24,53 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 | 7 | `oracle/tonightly-m-night` | B16 The night and Square up (mobile; built on B14) | Opus money review running (tn-rev-m-night) | – | Reviewing. Merge after B14 |
 | 8 | `oracle/tonightly-discovery-live` | B26 Discovery go-live | Opus data-rules review running (tn-rev-discovery-live) | – | Reviewing. Shares migration number 20261203120000 with B46 |
 | – | `oracle/tonightly-deck-v2` @ a2979c0 | D12 Pitch deck v2 and product deck | In-session Opus review rounds | design files only | Done. Product deck https://claude.ai/artifact/1WrVuDzx2Xa5Kq7nNt9U6y ; pitch deck v2 https://claude.ai/artifact/8xFr5AGWmG4wBe8uHmb8Cp (private until you share). Old deck unchanged |
+
+## What Nilay needs to do
+
+Everything waiting on you, in one place. The Mac merge brings this list to you; nothing here is decided for you.
+
+### A. To finish the merge (quick)
+
+1. **Phone check of B14 (Plan):** run Maestro flows F-4 and F-5 on a simulator on the Mac, or say "waive" and we merge without it. B13 also asks for the back gesture to be tried on a real phone.
+2. **Fable checks on money and data work:** type `use fable` alone on the first line of a message to the server orchestrator, or say "Opus is enough". Owed for B27 (vendor import), B16 (Square up), B26 (discovery), B28 (Tilly limits and spending caps).
+3. **B28 Tilly go-live** needs a review before it merges; nothing new was launched after your 85% rule, so it waits for the next session.
+
+### B. Decisions (each has a recommendation)
+
+1. **plan/13 v2, N-1 to N-23** (listed above). The big ones: N-1 beefy MVP, N-4 lift the hold for wave 1 from 7 Dec, N-5 Tilly booking in the beta, N-6 open vote with Maybe, N-12 tab names, N-17 money (low case).
+2. **B17 (Me and privacy):**
+   - When someone deletes their account but keeps their Takes as "Former user", what happens to Takes shared with friends only? Recommended: keep only the ones already public, delete the rest.
+   - Stamps and "your year in nights out" on the profile: build in V1, or drop for the beta? Recommended: V1.
+3. **B27 (vendor import):**
+   - When to buy the vendor file: plan/10 says decide on 10 Jan (vendor or Google key, never both); an older decision says buy by 18 Jan. Recommended: follow plan/10 (same as N-14).
+   - Price bands per person (KES): up to 750, up to 2,000, up to 4,000, above 4,000. Right?
+4. **Decks (D12):**
+   - Which "ask" goes on pitch slide 17: lean (to the Oct 2027 gate, recommended), leaner base, or base?
+   - Do investors need a PowerPoint or PDF copy?
+   - Taste check: closing slide and persona photos.
+5. **Tab names:** decision 32 (Tonight, Explore, Plan, Activity, Me) or Prototype v2 (Today, Explore, Plans, Activity, Me). Same as N-12. Prototype v2 is waiting for you before any code changes.
+6. **Choices the build sessions made without asking:** please skim the "Choices made without asking" lists in STATUS.md for B13, B14, B15 and B17 (8, 8, 5 and 9 items). Examples: votes shown as "3 of 5 voted", not faces; release builds offer only "book it myself" until the booking agent exists; voice shows what Tilly heard with no confirm step.
+7. **From the hand-over review pack** (folded into plan/13 where noted):
+   - Free place data report, 13 decisions and the proposed rule 1 wording (in N-20).
+   - Integration workarounds D-1 to D-12 (N-15).
+   - Money: how much to plan for, promoted placements, the month-10 gate, a free venue dashboard later (N-17 covers the first).
+   - Tilly costs (plan/03, B47): who reads venue booking replies (open model only with zero false "confirmed" on 300 replies, else rules plus the desk), a per-user cap of $0.50 or $0.25 a month, one or two open-model host keys.
+   - WhatsApp legal drafts (WG3): keep or drop the hand-run test consent C-WAG-T and advocate question 23.
+   - Plan group test with 6 to 10 crews: March beta weekends (N-23).
+   - plan/11 one-week plan: replace with plan/13 (N-8).
+
+### C. Accounts and money (only you can do these; nothing is bought for you)
+
+1. **This week:** Meta business portfolio and verification under Jenga Labs; request the D-U-N-S number.
+2. **By 14 Dec:** the discovery Meta app and App Review; an open-model host key capped at about $30 for December.
+3. **3 Jan:** Brave Search key (N-18).
+4. Apple and Google developer accounts under Jenga Labs.
+5. A Kenyan advocate for the legal pack, booked by mid-January.
+6. Trademark search and domain for "Plansy" before any public page.
+7. Branch protection on `main` on GitHub.
+8. TikTok developer app; partnership emails to Ticketsasa, Mookh, Quicket, Hustlesasa.
+9. Curator: part-time from 18 Jan (N-16) or full from 1 Feb.
+10. A licensed or our own Nairobi photo set before the decks or app go public (today's photos are free-licence stand-ins).
 
 ## plan/13 v2: your decisions (N-1 to N-23 replace M-1 to M-17)
 
@@ -63,6 +111,8 @@ Nothing in its section 5 is acted on until you say yes.
 Closed (finished): tn-m-hub, tn-m-me, tn-m-night, tn-discovery-live, tn-vendor-import, tn-deck-v2.
 
 ## Notes for the Mac merge
+
+- After the merge, bring the section "What Nilay needs to do" (above) to Nilay as the review pack, and copy section B's answers into DECISIONS.md as he gives them.
 
 - B16 branch starts from B14's last commit: merge B14 first; any fixes pushed to B14 in review must be merged into B16 too.
 - Keep Maybe: already folded into #38 on main (a360445); nothing extra on this branch.

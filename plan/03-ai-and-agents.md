@@ -1,6 +1,6 @@
 # 03. AI and agents
 
-Version 1, 29 Nov 2026. The product's AI is **Tilly**. This file says which model does which job, what Tilly may and may not do, how we test it, what it may cost, and the four hardest rules in exact terms: the booking agent, M-Pesa deposits and refunds, verification thresholds and takedowns.
+Version 1, 29 Nov 2026; sections 1, 1a and 7 updated 30 Nov 2026 for open models (decision #33). The product's AI is **Tilly**. This file says which model does which job, what Tilly may and may not do, how we test it, what it may cost, and the four hardest rules in exact terms: the booking agent, M-Pesa deposits and refunds, verification thresholds and takedowns.
 
 Sections 8 to 11 are rules, not suggestions. A build that differs from them needs the founder's yes and an edit to this file.
 
@@ -202,27 +202,57 @@ Rules:
 
 ### Budget per monthly user
 
-Targets from the product docs: AI under $0.15 a user a month; AI plus data under $0.30 (`docs/product/14`, H12). The plan below fits inside them.
+Targets from the product docs: AI under $0.15 a user a month; AI plus data under $0.30 (`docs/product/14`, H12). Since decision #33 the budget is on the **open-model basis** (section 1): S at $0.08 / $0.35 and L at $0.20 / $0.60 per million tokens, STT at $0.0007 a minute.
+
+Per-call costs [C]:
+
+| Call | Tokens in / out [A] | Cost |
+| --- | --- | --- |
+| Chat or Ask turn, tier S | 3,000 / 400 | $0.00038 |
+| Chat turn, tier L | 3,000 / 400 | $0.00084 |
+| Live web Ask: parse (S) + 3 pages read by S + compose (S) | 1,000 / 150 + 3 × (3,000 / 300) + 4,000 / 400 | $0.0016 of model |
+| Live web Ask: one web search (Brave, $5 per 1,000 after 1,000 free a month, `plan/10`) | — | $0.005 |
+| Venue reply read by L | 4,000 / 500 | $0.0011 |
 
 | Line | Use per user per month [A, from `docs/business/02`] | Unit cost | Per user per month |
 | --- | --- | --- | --- |
-| Ask and chat turns answered from our data (tier S) | 15 turns | $0.0005 | $0.008 |
-| Live web Asks (search + 2–4 pages + extraction + compose) | 3 at launch, falling as the hub fills | $0.02 | $0.060 |
-| Tilly picks and reasons | 0.6 Plans | $0.001 | $0.001 |
-| Booking agent (reply reading, mostly rules) | 0.1 bookings × about 2 model calls | $0.013 | $0.003 |
-| Take helper (speech-to-text + draft) | 0.3 Takes | $0.008 | $0.002 |
-| Moderation flags, embeddings | — | — | $0.003 |
-| **Tilly total** | | | **about $0.08** |
-| Planning figure with buffer | | | **$0.10** |
+| Ask and chat turns answered from our data | 15 turns: 12 on S, 3 on L | $0.00038 / $0.00084 | $0.007 |
+| Live web Asks (search + 3 pages + extraction + compose) | 3 at launch, falling as the hub fills | $0.0066 (no cache) | $0.020 |
+| Tilly picks and reasons | 0.6 Plans | $0.0003 | $0.0002 |
+| Booking agent (reply reading, mostly rules) | 0.1 bookings × about 2 model calls | $0.0011 | $0.0002 |
+| Take helper (1 minute of speech-to-text + draft) | 0.3 Takes | $0.001 | $0.0003 |
+| Moderation flags, embeddings (embeddings on our server) | — | — | $0.001 |
+| **Tilly total, no cache credit** | | | **about $0.029** |
+| **Planning figure with buffer** (longer prompts, retries, more L turns, Swahili using more tokens) | | | **$0.04** (was $0.10) |
 
-The fixed cost of the hub (discovery extraction for one city) is separate: about $150–300 a month at the full schedule (`docs/business/02`, section 4). It does not grow with users.
+The web search is now three quarters of the live-Ask cost. It is not a model; it is cut by the answer cache and by the hub filling up.
+
+**Cost per monthly user at three sizes** [C] (live Asks per user per month 3, 2 and 1 as the hub fills, as in `plan/10` 10b; half of live Asks answered from cache; Brave's 1,000 free searches a month):
+
+| | 1,000 users | 10,000 users | 100,000 users |
+| --- | --- | --- | --- |
+| Chat and Ask turns | $0.007 | $0.007 | $0.007 |
+| Live Asks: model | $0.002 | $0.002 | $0.001 |
+| Live Asks: search | $0.003 | $0.005 | $0.002 |
+| Picks, booking, Takes, moderation, embeddings | $0.002 | $0.002 | $0.002 |
+| **Tilly per user** | **about $0.014** | **about $0.015** | **about $0.012** |
+| **Tilly a month** | **about $14** | **about $150** | **about $1,200** |
+| Same usage on the old closed basis (S $0.10 / $0.50, L $2 / $10) | about $0.021 | about $0.022 | about $0.019 |
+
+We still plan at **$0.04 per user** at every size, so the real figure has room to be two to three times our estimate.
+
+Where the saving comes from: most of the fall from the old $0.08 is reading pages ourselves and the cheaper search (`plan/10`), not the model. Open models cut the remaining model cost by about a third, and tier L by 10 to 16 times. That second part matters most if more chat moves to L or the booking reader needs L often.
+
+**Free live Asks at 5 a day (decision #18) fit.** The average user makes about 3 a month: $0.02. A user who uses all 5 every day (150 a month, none cached) would cost about $1.00, so the per-user hard cap below stops them after about 75 uncached live Asks in a month (about 15 days of full use); after that they get answers from our data and the cache. At 1,000 beta users, if one in ten uses all 5 every day, that is about 500 live Asks a day, about $3.30, under the $15 beta breaker.
+
+The fixed cost of the hub (discovery extraction for one city) is separate and does not grow with users. On the open basis the model part is about **$4–8 a month** on the cheap discovery path (`plan/10`) and about **$185 a month** for the full schedule in `docs/business/02`, section 4 (was $300).
 
 ### Caps and breakers
 
 | Scope | Limit | What happens at the limit |
 | --- | --- | --- |
 | Per user per day | 20 Asks; 5 live web Asks; 30 large-model turns; 4 pages per Ask; 15 s per level-2 Ask | "Come back tomorrow, or browse the feeds"; live search off for that user; chat drops to tier S |
-| Per user per month | **$0.50 of Tilly spend** (hard). Free-plan live Asks per month is a founder decision (`07`, decision 10) | Answers from our data and cache only, said honestly |
+| Per user per month | **$0.50 of Tilly spend** (hard; about 12 times the planning figure). Free live Asks: 5 a day at beta (decision #18) | Answers from our data and cache only, said honestly |
 | Per Plan | 1 pick run and 2 "more ideas" runs; 3 booking attempts; 6 WhatsApp messages per booking | Human desk, or do-it-yourself options |
 | Per source per night (discovery) | A crawl and extraction budget per source | The source's run stops; it is flagged in the admin console |
 | Company per day, per service (model tiers, search, page reading, WhatsApp, SMS) | Set in `app_config`. Start: $5 a day in the build, $15 in the beta, $40 at launch [A] | 70%: alert to the founder and ops. 100%: breaker trips. Finder answers from data and cache; extraction pauses except for events in the next 48 hours; **booking messages, sign-in codes and plan-of-tonight reminders are never cut** |

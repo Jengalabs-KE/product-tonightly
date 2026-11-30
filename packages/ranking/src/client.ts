@@ -43,6 +43,7 @@ interface Settings {
 }
 
 const MIXED: Partial<Record<FeedName, true>> = { for_you: true, friends: true, nearby: true, this_weekend: true };
+const ORDERED_IN_DB: Partial<Record<FeedName, true>> = { opening_soon: true, deals: true };
 
 function iso(d: Date | string | undefined): string | undefined {
   if (d === undefined) return undefined;
@@ -208,8 +209,8 @@ export function createRanking(opts: RankingOptions) {
     const rows = (await db.query<FeedItem>(
       "select kind, id, score, parts, flags, reason, display, mix from ranking.feed($1, $2, $3::jsonb)",
       [viewerId, name, JSON.stringify(body)])).rows;
-    let items = rows.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
-    if (name === "opening_soon") items = rows; // ordered by date in the database
+    // Opening soon (by date) and Deals (soonest expiry) come ordered from the database; the rest by score.
+    let items = ORDERED_IN_DB[name] ? rows : [...rows].sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
     const mix = s.mix ?? {};
     const rules = mixRules(name, pageSize, mix);
     if (name === "events_tonight") items = soldOutLast(items);

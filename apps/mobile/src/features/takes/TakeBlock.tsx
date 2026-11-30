@@ -7,6 +7,7 @@ import { Avatar, Badge, Card, Chip, Icon, Illustration, Stars, Text, useTheme, t
 import { Image, Pressable, View } from "react-native";
 import type { ReactionKind, Take } from "../me/data/types";
 import { ago, nameOf, variantFor } from "../me/ui";
+import { useLowData } from "../settings/lowData";
 
 export const REACTIONS: Array<{ kind: ReactionKind; label: string; icon: IconName; mutual: boolean }> = [
   { kind: "yummy", label: "Yummy", icon: "fork-knife", mutual: false },
@@ -46,7 +47,9 @@ export function TakeBlock({ take, where, art, onOpen, onAuthor, onReact, showRea
   const who = take.formerUser ? "Former user" : nameOf(take.author);
   const context = [where, ago(take.createdAt), take.editedAt ? "edited" : null].filter(Boolean).join(" · ");
   const crit = criteriaLine(take);
-  const photos = take.photos.map((p) => ({ id: p.id, url: photoUrl(p.path) })).filter((p) => p.url);
+  const lowData = useLowData();
+  // Low-data mode: no photos load; the illustration stands in.
+  const photos = lowData ? [] : take.photos.map((p) => ({ id: p.id, url: photoUrl(p.path) })).filter((p) => p.url);
   const reactions = REACTIONS.filter((r) => !r.mutual || mutual || (take.reactions.counts[r.kind] ?? 0) > 0);
   return (
     <View testID={testID}>

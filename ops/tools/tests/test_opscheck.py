@@ -100,13 +100,21 @@ class Validate(unittest.TestCase):
         self.assertTrue(any("duplicate" in e for e in errs))
         self.assertTrue(any("phone" in e for e in errs))
 
-    def test_personal_accounts_never_active(self):
+    def test_personal_accounts_never_written(self):
+        for status, reachable in (("active", "unknown"), ("removed", "no"), ("opted_out", "no")):
+            r = {c: "" for c in oc.ACCOUNTS.columns}
+            r.update(handle="@made.up.person", business_name="x", kind="promoter",
+                     handle_source_url="https://example.org", account_type="personal", reachable=reachable,
+                     priority="2", added_on="2027-01-10", status=status)
+            errs = oc.check_rows("a.csv", oc.ACCOUNTS, oc.ACCOUNTS.columns, [r])
+            self.assertEqual(len([e for e in errs if "personal" in e]), 1, status)
+
+    def test_business_account_passes(self):
         r = {c: "" for c in oc.ACCOUNTS.columns}
-        r.update(handle="@made.up.person", business_name="x", kind="promoter",
-                 handle_source_url="https://example.org", account_type="personal", reachable="unknown",
-                 priority="2", added_on="2027-01-10", status="active")
-        errs = oc.check_rows("a.csv", oc.ACCOUNTS, oc.ACCOUNTS.columns, [r])
-        self.assertEqual(len([e for e in errs if "personal" in e]), 2)
+        r.update(handle="@made.up.bar", business_name="Made-up Bar", kind="venue",
+                 handle_source_url="https://example.org", account_type="business", reachable="unknown",
+                 priority="1", added_on="2027-01-10", status="active")
+        self.assertEqual(oc.check_rows("a.csv", oc.ACCOUNTS, oc.ACCOUNTS.columns, [r]), [])
 
     def test_founders_risk_stays_off(self):
         r = {c: "" for c in oc.SOURCES.columns}
@@ -136,6 +144,11 @@ class Due(unittest.TestCase):
         self.assertEqual(f["usual_month"], 9)
         self.assertEqual(f["next_window_end"], "2027-10-04")
         self.assertEqual(f["recurrence_rule"], "FREQ=YEARLY")
+
+    def test_series_fields_year_only_has_no_month(self):
+        f = oc.series_fields({"name": "Made-up festival", "date_2027": "2027", "organiser": "", "category": "festival-food"})
+        self.assertNotIn("usual_month", f)
+        self.assertEqual((f["next_window_start"], f["next_window_end"]), ("2027-01-01", "2027-12-31"))
 
 
 class Offers(unittest.TestCase):

@@ -22,7 +22,7 @@
 
 ```bash
 python3 ops/tools/opscheck.py validate            # every ops file: columns, values, dates, links, no personal data
-python3 -m unittest discover -s ops/tools/tests   # 16 tests
+python3 -m unittest discover -s ops/tools/tests   # 18 tests
 ```
 
 Other commands: `checklist`, `progress`, `collections`, `due`, `series`, `offers` (see the handbook, section 6). Nothing writes to the database or calls the web.

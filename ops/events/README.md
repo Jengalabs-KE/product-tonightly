@@ -16,7 +16,7 @@
 | `source_url` | Where the date was read. Official site first, otherwise reputable news |
 | `confidence` | `confirmed-2027`, `fixed-by-law` (public holidays), `pattern-from-2026`, `pattern-from-2025`, `uncertain` |
 
-**How it was checked:** by web search on 30 Nov 2026. Every link appeared in the search results. The pages themselves were not opened, so treat dates as read from search summaries. Only 3 non-holiday rows have an announced 2027 date. Everything marked `pattern-from-…` or `uncertain` must be confirmed on the organiser's own page before the app shows a date. Until then the app says "Expected in <month>".
+**How it was checked:** by web search on 30 Nov 2026. Every link appeared in the search results. The pages themselves were not opened, so treat dates as read from search summaries. Only 3 non-holiday rows have an announced 2027 date; in the review on 30 Nov those three source pages were opened and the dates match (Safari Rally 18–21 Mar, Magical Kenya Open 18–21 Feb, AFCON 19 Jun–17 Jul; the Open's 2027 course is not named). Everything marked `pattern-from-…` or `uncertain` must be confirmed on the organiser's own page before the app shows a date. Until then the app says "Expected in <month>".
 
 **What to show in the app:**
 

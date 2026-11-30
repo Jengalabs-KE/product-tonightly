@@ -126,6 +126,7 @@ ACCOUNTS = Spec(
     required={"handle", "business_name", "kind", "handle_source_url", "account_type", "reachable", "priority",
               "added_on", "status"},
     enums={"kind": {"venue", "promoter", "organiser", "hotel", "mall", "ticketing", "media", "brand"},
+           # "personal" is listed only so validate can name the problem: such rows are refused.
            "account_type": {"business", "creator", "personal", "unknown"},
            "reachable": {"yes", "no", "unknown"},
            "priority": {"1", "2", "3"},
@@ -282,10 +283,9 @@ def _check_accounts(name: str, rows: list[dict[str, str]]) -> list[str]:
     for i, r in enumerate(rows, start=2):
         if not HANDLE.match(r["handle"]):
             errs.append(f"{name}:{i}: handle must look like @name")
-        if r["account_type"] == "personal" and r["status"] == "active":
-            errs.append(f"{name}:{i}: personal accounts are never on the active list (business handles only)")
-        if r["account_type"] == "personal" and r["reachable"] != "no":
-            errs.append(f"{name}:{i}: personal accounts are not reachable by Business Discovery; set reachable=no")
+        if r["account_type"] == "personal":
+            errs.append(f"{name}:{i}: personal accounts are never written here, in any status (public repo, rule 2); "
+                        "delete the row and use the console's opt-out list")
     return errs
 
 
@@ -549,8 +549,9 @@ def cmd_due(path: Path, today: dt.date, weeks: int) -> int:
 
 def series_fields(r: dict[str, str]) -> dict:
     start, end = parse_window(r["date_2027"])
-    f = {"title": r["name"], "usual_month": start.month,
-         "next_window_start": start.isoformat(), "next_window_end": end.isoformat()}
+    f = {"title": r["name"], "next_window_start": start.isoformat(), "next_window_end": end.isoformat()}
+    if len(r["date_2027"]) > 4:          # a bare year says nothing about the usual month
+        f["usual_month"] = start.month
     if r.get("organiser"):
         f["organiser_name"] = r["organiser"]
     if r["category"] != "holiday":

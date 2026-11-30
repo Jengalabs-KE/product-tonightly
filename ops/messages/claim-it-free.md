@@ -16,19 +16,19 @@ Drafts for the curator, desk and venue lead. Voice follows `brand/v2/BRAND-V2.md
 
 > Hi <venue name>, this is the Plansy team in Nairobi.
 >
-> You're on Plansy: groups of friends use it to pick a place, agree, and book. Your page is here: <claim link>
+> You're on Plansy, a new Nairobi app where groups of friends pick a place, agree, and book. Your page is here: <claim link>
 >
 > Claiming it is free. You can fix your hours, menu and photos, and choose how groups book you.
 >
 > Reply **YES** from this number to claim it, or **STOP** and we won't message again.
 
-Why it works: says who we are, what it is and what it costs in four lines. "Reply YES from this number" is the claim check (decision #30).
+Why it works: says who we are, what it is and what it costs in four lines. Before 1 March nobody uses the app yet, so never say groups "use it" or "are planning" there; say what it is for. "Reply YES from this number" is the claim check (decision #30).
 
 ## 2. WhatsApp, one follow-up (after 5 days, only if no reply)
 
 > Hi <venue name>, a quick nudge from Plansy. Your free page is still waiting: <claim link>
 >
-> Groups are already planning nights out for March. Reply **YES** to claim it, or **STOP** and we'll leave you be.
+> We open to our first groups on 1 March. Reply **YES** to claim it, or **STOP** and we'll leave you be.
 
 ## 3. After they reply YES
 
@@ -36,11 +36,11 @@ Why it works: says who we are, what it is and what it costs in four lines. "Repl
 >
 > Two quick things:
 > 1. Check your hours and add your menu here: <venue page link>
-> 2. May Plansy send group booking requests to this WhatsApp number? You reply yes, no or another time, as you do today. Reply **BOOKINGS YES** or **BOOKINGS NO**.
+> 2. May Plansy send group booking requests to this WhatsApp number? They come from Plansy's booking assistant, which is an AI, asking for a table for a named guest. You reply yes, no or another time, as you do today. Reply **BOOKINGS YES** or **BOOKINGS NO**. Reply **STOP** at any time and the requests end.
 >
 > No fees, no app to install.
 
-Only a "BOOKINGS YES" sets `whatsapp_booking` to `yes`. The opt-in is recorded in the console, not here.
+Only a "BOOKINGS YES" sets `whatsapp_booking` to `yes`. The opt-in is recorded in the console, not here. The booking agent always says it is an AI in every message to a venue (`docs/product/07`, rule 3); this message tells the venue before it opts in.
 
 ## 4. Email (to the venue's published business email)
 
@@ -55,7 +55,7 @@ Only a "BOOKINGS YES" sets `whatsapp_booking` to `yes`. The opt-in is recorded i
 > Once it's yours you can:
 > - fix your hours, phone and booking method;
 > - add your menu and confirm allergens, so groups with dietary needs can choose you;
-> - say whether we may send group booking requests to your WhatsApp.
+> - say whether we may send group booking requests to your WhatsApp (they come from Plansy's booking assistant, which is an AI, for a named guest).
 >
 > We open a beta for 300 people on 1 March. Venues pay nothing, now or for bookings.
 >
@@ -66,7 +66,7 @@ Only a "BOOKINGS YES" sets `whatsapp_booking` to `yes`. The opt-in is recorded i
 
 ## 5. Instagram message (from the Plansy account, by a person, to a business account only)
 
-> Hi from Plansy. <venue name> is on our app, where groups in Nairobi pick a place and book together. Your page is free to claim: <claim link>. Fix your hours, menu and photos, and choose how groups book you. Not interested? Just say so and we won't message again.
+> Hi from Plansy. <venue name> is on our new app, where groups in Nairobi will pick a place and book together. Your page is free to claim: <claim link>. Fix your hours, menu and photos, and choose how groups book you. Not interested? Just say so and we won't message again.
 
 ## 6. Check call script (top-500 check, from the desk phone)
 
@@ -88,7 +88,7 @@ Never ask for a person's name, personal number or email. If they offer one, do n
 ## 7. In person or on a printed card (for venue visits)
 
 > **You're on Plansy.**
-> Groups in Nairobi use Plansy to pick a place and book together.
+> Plansy helps groups in Nairobi pick a place and book together.
 > Claim your page free: <short link or QR>
 > Fix your hours and menu. Choose how groups book you. No fees.
 
@@ -107,5 +107,5 @@ Offer the free page once, never as a condition. If they want removal, remove it 
 ## 10. When a venue asks for something we don't do
 
 - **"How much does it cost?"** "Nothing. Venues pay Plansy nothing for the page or for bookings."
-- **"Can you make our rating higher?"** "No. Reviews and order never depend on anything a venue does or pays. Claiming lets you reply to reviews and keep facts right."
+- **"Can you make our rating higher?"** "No. Reviews and ratings never depend on anything a venue does or pays. Claiming lets you reply to reviews and keep facts right."
 - **"Will you post on our behalf?"** "Not yet. Send us your posters and we'll list your events."

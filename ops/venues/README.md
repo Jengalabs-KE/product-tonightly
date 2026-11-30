@@ -8,7 +8,7 @@
 
 | File | What it is |
 | --- | --- |
-| `select-candidates.sql` | Read-only query. Ranks every live Nairobi place in our database by how complete its open data is. Only Overture, OpenStreetMap, claims and our own checks; no vendor or Google data |
+| `select-candidates.sql` | Read-only query (runs in a read-only transaction). Ranks every live Nairobi place in our database by how complete its open data is. Website, phone and hours count only from Overture, OpenStreetMap, claims and our own checks (per-field provenance), never from vendor, Google, partner or public-page values |
 | `quotas.toml` | How the 500 split by area and category, and the weekly targets |
 | `top500-checklist.csv` | The checklist. One row per venue. Empty until the first run against the database |
 

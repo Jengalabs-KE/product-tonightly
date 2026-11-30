@@ -14,15 +14,15 @@
 | `place_id` | UUID or empty | Our place ID when the account belongs to a venue |
 | `area` | Launch-area slug or empty | |
 | `handle_source_url` | https link | **Where we learned the handle**: the venue's own website, its claimed page, a ticketing page naming the organiser. Never a guess |
-| `account_type` | `business`, `creator`, `personal`, `unknown` | As the profile shows. `personal` rows are kept only as `removed`, so nobody re-adds them |
-| `reachable` | `yes`, `no`, `unknown` | Can Business Discovery read it? `personal` → `no`; age-gated → `no`; confirm others in the first API week |
+| `account_type` | `business`, `creator`, `unknown` | As the profile shows. A personal account is **never written here**, not even as `removed`: this repository is public, so a personal handle in it would be personal data in git. If an account turns out to be personal, delete its row and put the handle on the console's opt-out list (X6/X11), which is private and stops anyone re-adding it |
+| `reachable` | `yes`, `no`, `unknown` | Can Business Discovery read it? Age-gated → `no`; confirm others in the first API week |
 | `priority` | `1`, `2`, `3` | 1: top venues and big promoters (read most often). 3: occasional |
 | `check_days` | e.g. `thu;fri;sat` | Days to read it by hand while there is no API |
 | `added_on` | YYYY-MM-DD | |
 | `status` | `active`, `paused`, `opted_out`, `removed` | `opted_out`: the business asked us to stop. Also add the handle to the console's opt-out list (X6/X11) |
 | `notes` | Short text | No personal data |
 
-`opscheck.py validate` refuses a `personal` account that is `active` or `reachable`, handles that are not `@name`, rows with no source link, and anything that looks like a phone number or email.
+`opscheck.py validate` refuses any `personal` row, handles that are not `@name`, rows with no source link, and anything that looks like a phone number or email.
 
 ## Example (made up)
 

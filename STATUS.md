@@ -1,12 +1,13 @@
 # Status
 
-## 30 Nov 2026: B38 seed content and ops set-up, tool and data-file parts (done; on `cloud/tonightly-ops`; review: NOT yet reviewed, no Opus review round run)
+## 30 Nov 2026: B38 seed content and ops set-up, tool and data-file parts (done; on `cloud/tonightly-ops`; independent review 30 Nov: clean after fixes, ready to merge)
 
 ### Done
 
 - `ops/` created (B38 owns it). Index: `ops/README.md`.
 - **Top-500 venue checklist:** column format and check steps (`ops/venues/README.md`); a read-only
-  candidate query over our own places (Overture, OSM, claims, our checks; no vendor or Google data);
+  candidate query over our own places (website, phone and hours counted only from Overture, OSM, claims
+  and our checks through per-field provenance; no vendor or Google data; read-only transaction);
   quotas by area and category with weekly targets (25 by 17 Jan up to 500 by 28 Feb). The checklist CSV
   is empty until the query runs against the database. `opscheck.py checklist` fills it by quota and
   keeps progress; `progress` reports against the targets and exits 1 when behind.
@@ -29,13 +30,13 @@
   decision #37; claim by replying from the listed number, decision #30).
 - **Curator handbook:** rules, daily and weekly routine, the console screen by screen (queue keys and
   reject presets from `apps/admin`), what to check, takedowns within 24 hours, weekly note.
-- `ops/tools/opscheck.py` (standard library only) with 16 tests; `validate` passes (8 data files, no
+- `ops/tools/opscheck.py` (standard library only) with 18 tests; `validate` passes (8 data files, no
   personal data).
 
 ### Open
 
-- Review: one review round on `ops/` (rule 7) before merge. Not done: the checklist itself is empty until
-  the candidate query runs on the database; event dates were read from search summaries, pages not opened.
+- The checklist itself is empty until the candidate query runs on the database. Pattern and uncertain
+  event dates were read from search summaries (only the 3 confirmed rows' pages were opened, in review).
 - Not done (curator's or founder's part of B38): the 500 checks, the collections' venue picks, entering
   series in the console, hotel outreach, the 20 WhatsApp opt-ins.
 - Asks: B21 bulk import for series and collections, and a places export with check fields; B26 to read
@@ -44,6 +45,25 @@
   substitutes and Eid dates need the gazette notice.
 - Curator, from 1 Feb: run the candidate query, then the checks. Load is about 17 hours a week in
   February (risk in `ops/README.md`).
+
+### Independent review (Mac integrator, 30 Nov)
+
+One round (decision 144). Found 0 blockers, 4 majors, 8 minors. Fixed all 4 majors on this branch:
+(1) the candidate query read the places row's website, phone and hours, which can be a vendor's winning
+value, and let vendor-only places in; it now counts those fields only from open, venue and our own
+values in `place_field_values`, leaves vendor-only places out and runs in a read-only transaction
+(checked on a throw-away Postgres with vendor rows); (2) the Instagram list kept personal handles as
+`removed` rows in this public repo; personal rows are now never written and `validate` refuses them;
+(3) the booking opt-in message did not say requests come from an AI booking assistant; it does now
+(doc 07 rule 3); (4) claim messages said groups "use" Plansy and "are already planning" before launch;
+reworded. Also fixed one minor: `series` no longer gives a usual month of January for year-only rows.
+Confirmed-2027 dates checked on their source pages and match. Seven minors open: the repo is public while
+`CLAUDE.md` says private, so outreach status and the checklist will be public once filled; `skip` counts
+as done in `progress`; `offers` crashes on a malformed date if `validate` was not run first; the phone
+guard catches Kenyan mobiles only, not 020 landlines; `aggregators` (10times) is on without a recorded
+robots.txt or terms check; Jamhuri Day's Monday substitute is marked `fixed-by-law` while Boxing Day's
+is `uncertain`; nothing checks "Google key or vendor, never both" in `sources.csv`. Tests: 18 pass;
+`validate` OK.
 
 ## 30 Nov 2026: B20 venue page (done; proposed routes wait for B09; on `oracle/tonightly-venue`)
 

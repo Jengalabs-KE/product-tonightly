@@ -30,9 +30,9 @@
   **fixture Tilly** that runs B04's finder rules on the phone over a slim copy of `packages/fixtures`
   (297 places, 150 events, 8 posters). It switches to the live routes once `packages/contracts` has
   `askStream`; a release build never shows made-up places unless `EXPO_PUBLIC_TILLY=fixture` is set.
-- **Tests:** 48 Ask tests (parser, finder rules and guardrails G1/G3/G4/G8, caps and midnight reset,
+- **Tests:** 55 Ask tests (parser, finder rules and guardrails G1/G3/G4/G8, caps and midnight reset,
   stream reader, reducer, posters live and fixture, consent words against `docs/legal/07`, screens);
-  the app's 121 tests, lint and types pass.
+  the app's 127 tests, lint and types pass.
 - **Screenshots and browser walk:** 19 screens each in light and dark at 393 × 852 against the
   prototype, `apps/mobile/src/features/ask/dev/shots/`; `dev/walk.mjs` runs flow F-6's steps on Expo web
   (11 of 11 checks, no console errors, both themes) on the preview server on port 5183 with its own
@@ -45,6 +45,19 @@
   space in the wrong place, an edited question jumping to the bottom. Round 3: no blocker, 1 major
   fixed with a test (allergy "not confirmed" and "not checked" lines hidden in chat rows); its fix is
   tested but not re-reviewed.
+- **Merge review (server orchestrator, 30 Nov):** no blocker, 3 majors, 7 minors. Fixed in `b423978`
+  with tests: (1) the fixture showed unchecked web finds for a diet Ask ("Halal" with a tick on an
+  Unconfirmed place; B04 drops them), now dropped and web finds' why lines carry no tick; (2) an answer
+  built the B04 way (`requestId`, no `notes` or `followUps`) was dropped, so every turn would end "Tilly
+  stopped before answering" once B28 is live; now accepted; (3) round 3's LOW_QUALITY recording is
+  AMR-NB `.3gp` on Android but was sent as `audio/mp4`; now mono AAC `.m4a`, typed from the file.
+  Minors fixed: closing the voice sheet while a note finishes no longer sends it; a broken quota is
+  ignored; the close-while-starting test now closes while starting (debug logs gone); the release-build
+  Tilly choice is tested. Left (minor): signed in, if saving C-MIC to the API fails the microphone is
+  still used that visit and C-MIC is asked again next visit; `world.json` still ships in the bundle
+  (B36 request); the live client hard-codes its paths while switching on the name `askStream`; a 429
+  from `POST /ask` reads "That didn't work on our side"; web poster object URLs are not revoked. 55 Ask
+  tests, the app's 127 tests, lint and types pass. Ready to merge.
 
 ### Choices made without asking (please check)
 

@@ -170,17 +170,24 @@ export function fixtureTilly(o: FixtureOptions): TillyPort {
   let heardCount = 0;
 
   function checked(p: { verified?: number | null; seen: number | null }): string {
-    const t = at(p.verified ?? null) ?? at(p.seen) ?? now() - 3 * DAY;
+    // The latest check of any kind: a visit by our team, or the source seen again.
+    const t = Math.max(at(p.verified ?? null) ?? 0, at(p.seen) ?? 0) || now() - 3 * DAY;
     return new Date(Math.min(t, now() - 60 * 60_000)).toISOString();
   }
 
   function placeOption(p: WorldPlace, q: Query, live: boolean): AskOption {
     const why: string[] = [];
-    const matchedTags = p.tags.filter((t) => q.vibes.includes(t) || (q.diet.includes("halal") && t === "halal") || (q.diet.includes("vegan") && t === "vegan-options"));
-    for (const t of matchedTags.slice(0, 2)) why.push(TAG_WORDS[t] ?? t);
+    // Facts from the record that answer the Ask, never the subtitle again or the price (both on the card).
+    for (const d of q.diet) {
+      if (d === "halal" && (p.diet.includes("halal") || p.tags.includes("halal"))) why.push("Halal");
+      if (d === "vegan" && (p.diet.includes("vegan") || p.tags.includes("vegan-options"))) why.push(p.diet.includes("vegan") ? "Vegan menu" : "Vegan options");
+      if (d === "vegetarian") why.push("Vegetarian options");
+    }
+    const sub = subWord(p.sub).toLowerCase();
+    for (const t of p.tags.filter((t) => q.vibes.includes(t)).slice(0, 2)) if ((TAG_WORDS[t] ?? t).toLowerCase() !== sub) why.push(TAG_WORDS[t] ?? t);
     if (q.party && p.group >= q.party) why.push(`room for ${q.party}`);
-    if (p.price !== null) why.push(`about ${kes(p.price)} a head`);
-    if (!why.length && p.tags[0]) why.push(TAG_WORDS[p.tags[0]] ?? p.tags[0]);
+    if (q.budgetKes && p.price !== null && p.price <= q.budgetKes) why.push(`under ${kes(q.budgetKes)}`);
+    if (!why.length) for (const t of p.tags.slice(0, 2)) why.push(TAG_WORDS[t] ?? t.replace(/-/g, " "));
     const trust: TrustLabel = live ? (p.conf >= 0.5 ? "found" : "unconfirmed") : p.verified !== null ? "verified" : "found";
     const checkedAt = checked(p);
     const src = p.ig ? { url: `https://instagram.example.test/${p.ig}`, label: "Their Instagram", seenAt: checkedAt } : p.web ? { url: p.web, label: "Venue site", seenAt: checkedAt } : null;
@@ -192,7 +199,7 @@ export function fixtureTilly(o: FixtureOptions): TillyPort {
     actions.push({ kind: "directions", url: maps(p.loc[0], p.loc[1]) });
     if (!live) actions.push({ kind: "save" });
     const cautions: string[] = [];
-    if (live) cautions.push(`Found on ${src ? src.label.replace("Their", "their").replace("Venue", "the venue") : "the web"}. Check the link before you go.`);
+    if (live) cautions.push("Not checked by our team yet. Check the link before you go.");
     if (p.age) cautions.push(`${p.age}+`);
     if (q.diet.length && p.allergens !== "confirmed") cautions.push("Allergy info not confirmed by the venue");
     if (p.price === null) cautions.push("Price not listed");
@@ -216,7 +223,7 @@ export function fixtureTilly(o: FixtureOptions): TillyPort {
     };
   }
 
-  function eventOption(e: WorldEvent, live: boolean): AskOption {
+  function eventOption(e: WorldEvent, q: Query, live: boolean): AskOption {
     const start = at(e.start)!;
     const checkedAt = checked({ seen: e.seen });
     const actions: OptionAction[] = [];
@@ -227,8 +234,13 @@ export function fixtureTilly(o: FixtureOptions): TillyPort {
     const cautions: string[] = [];
     if (e.status === "sold_out") cautions.push("Sold out");
     if (e.age) cautions.push(`${e.age}+`);
-    if (live || e.label === "unconfirmed") cautions.push("Not confirmed yet. Check the link before you go.");
-    const why = [e.venue, e.price === 0 ? "Free entry" : e.price ? `From ${kes(e.price)}` : null].filter(Boolean).join(" · ");
+    if (live || e.label === "unconfirmed") cautions.push("Not checked by our team yet. Check the link before you go.");
+    // What makes it fit, not the venue and price again (both on the card).
+    const why = [
+      e.subs[0] ? subWord(e.subs[0]) : null,
+      q.budgetKes && e.price !== null && e.price <= q.budgetKes ? `under ${kes(q.budgetKes)}` : null,
+      q.area && e.area === q.area ? `in ${q.area}` : null,
+    ].filter(Boolean).join(" · ");
     return {
       refId: live ? `live:${e.id}` : e.id,
       origin: live ? "live" : "database",
@@ -299,7 +311,7 @@ export function fixtureTilly(o: FixtureOptions): TillyPort {
           continue;
         }
         const good = !live && e.conf >= GOOD && e.status === "scheduled";
-        scored.push({ o: eventOption(e, live), s: m * 2 + e.conf + (e.label === "verified" ? 0.5 : 0) - (start - now()) / (14 * DAY), good });
+        scored.push({ o: eventOption(e, q, live), s: m * 2 + e.conf + (e.label === "verified" ? 0.5 : 0) - (start - now()) / (14 * DAY), good });
       }
     }
     scored.sort((a, b) => b.s - a.s || a.o.title.localeCompare(b.o.title));
@@ -431,10 +443,13 @@ export function fixtureTilly(o: FixtureOptions): TillyPort {
       }
 
       const pick = options[0]!;
-      const pickWhy = pick.kind === "event" && pick.startsAt ? `${pick.venueName ?? ""}` : pick.why;
+      // Facts only, from the pick's record (G1): where, and the price or the time.
+      const pickFacts = pick.kind === "event"
+        ? `${pick.venueName ? ` at ${pick.venueName}` : ""}${pick.priceFromKes === 0 ? ", free entry" : pick.priceFromKes ? `, from ${kes(pick.priceFromKes)}` : ""}`
+        : `${pick.area && pick.area !== q.area ? ` in ${pick.area}` : ""}${pick.priceFromKes !== undefined ? `, about ${kes(pick.priceFromKes)} a head` : ""}`;
       const intro = q.venueName
-        ? `Here's ${pick.title}${pick.area ? ` in ${pick.area}` : ""}. ${pick.why}.`
-        : `I found ${options.length} ${noun(q, options.length, options)}${q.party ? ` for ${q.party}` : ""}${when}${q.area ? ` in ${q.area}` : ""}. My pick: ${pick.title}${pickWhy ? `. ${pickWhy}` : ""}.`;
+        ? `Here's ${pick.title}${pickFacts}.`
+        : `I found ${options.length} ${noun(q, options.length, options)}${q.party ? ` for ${q.party}` : ""}${when}${q.area ? ` in ${q.area}` : ""}. My pick: ${pick.title}${pickFacts}.`;
       return done({
         ...base, kind: "options", levelReached: level, intro: intro.replace(/\.\./g, "."), options, notes,
         feedback: COPY.feedback, searched, leftOut, followUps: followUpsFor(q),

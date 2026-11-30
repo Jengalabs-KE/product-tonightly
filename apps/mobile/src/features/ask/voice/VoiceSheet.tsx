@@ -156,7 +156,7 @@ function VoiceBody({ onClose, recorder, consent, onConsent, onNote }: Props) {
             </Pressable>
           </Animated.View>
           <Text variant="label" color="muted" aria-live="off">{`${mm(secs)} / ${mm(MAX_SECONDS)}`}</Text>
-          {step === "recording" ? <Button variant="ghost" size="sm" onPress={() => void close()}>Cancel</Button> : null}
+          {step === "recording" ? <View style={{ alignSelf: "center" }}><Button variant="ghost" size="sm" onPress={() => void close()}>Cancel</Button></View> : null}
         </View>
       ) : null}
     </Sheet>

@@ -82,6 +82,8 @@ export const EMPTY_QUERY: Query = { topic: "going_out", intent: "any", kinds: []
 export function parseAsk(text: string, placeNames: string[] = [], prev?: Query): Query {
   const t = norm(text);
   if (UNSAFE.test(t)) return { ...EMPTY_QUERY, topic: "unsafe" };
+  // "What's the weather tomorrow" names a day but is not about going out.
+  if (OFF_TOPIC.test(t) && !KIND_WORDS.some((k) => k.re.test(t))) return { ...EMPTY_QUERY, topic: "off_topic" };
 
   // A follow-up that names its own kind of night or a place starts afresh; "cheaper", "in Westlands"
   // or "tomorrow instead" refine the last query.

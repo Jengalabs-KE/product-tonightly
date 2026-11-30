@@ -107,18 +107,18 @@ function PosterBody({ onClose, port, signedIn, onSignIn }: Props) {
         {!signedIn && step.s !== "sent" ? (
           <>
             <Text variant="body" color="text-2">Got a poster, a ticket link or a forwarded invite? Sign in and Tilly reads it, then our team checks it before it's listed.</Text>
-            <Button onPress={onSignIn} testID="poster-sign-in">Sign in to send it</Button>
+            <Button full onPress={onSignIn} testID="poster-sign-in">Sign in to send it</Button>
           </>
         ) : step.s === "choose" ? (
           <>
             <Text variant="body" color="text-2">Got a poster, a ticket link or a forwarded invite? Tilly reads it and fills in the details for you to check. A person on our team checks every event before anyone sees it.</Text>
-            {canPick ? <Button icon="cards" onPress={() => void choose()} testID="poster-choose">Choose a poster photo</Button> : null}
-            <Button variant="secondary" icon="link" onPress={() => setStep({ s: "paste" })} testID="poster-paste-open">Paste a link or message</Button>
+            {canPick ? <Button full icon="cards" onPress={() => void choose()} testID="poster-choose">Choose a poster photo</Button> : null}
+            <Button full variant="secondary" icon="link" onPress={() => setStep({ s: "paste" })} testID="poster-paste-open">Paste a link or message</Button>
           </>
         ) : step.s === "paste" ? (
           <>
             <TextField label="Link or message" placeholder="Paste a ticket link, or the invite you were sent" value={paste} onChangeText={setPaste} multiline maxLength={2000} testID="poster-paste" autoFocus />
-            <Button disabled={paste.trim().length < 3} onPress={() => {
+            <Button full disabled={paste.trim().length < 3} onPress={() => {
               const t = paste.trim();
               const link = /^https?:\/\/\S+$/.test(t) ? t : undefined;
               void run(() => port.readText(link ? { link } : { text: t }));
@@ -153,7 +153,7 @@ function PosterBody({ onClose, port, signedIn, onSignIn }: Props) {
               <ChipRow scroll label="Day">
                 {dayList.map((d) => <Chip key={d.date} size="sm" selected={date === d.date} onPress={() => setDate(d.date)}>{d.label}</Chip>)}
               </ChipRow>
-              {date && !dayList.some((d) => d.date === date) ? <Text variant="caption" color="muted">{`Read as ${date}.`}</Text> : null}
+              {date ? <Text variant="caption" color="muted">{`Picked: ${fields.startsAt ? whenLabel(fields.startsAt, now).split(" · ")[0] : dayList.find((d) => d.date === date)?.label ?? date}`}</Text> : null}
               {!date ? <Text variant="caption" color="error" weight={600}>Pick the day</Text> : null}
             </View>
             <TextField label="Starts at (24-hour, like 21:00)" value={time} onChangeText={setTime} maxLength={5} keyboardType="numbers-and-punctuation" testID="poster-time" error={time && !timeOk ? "Use 24-hour time, like 21:00" : !time ? "Add the start time" : undefined} />
@@ -178,14 +178,14 @@ function PosterBody({ onClose, port, signedIn, onSignIn }: Props) {
                 ) : null}
               </View>
             ) : null}
-            <Button disabled={!canSend} loading={busy} onPress={() => void send(step.sub)} testID="poster-send">Send to our team</Button>
+            <Button full disabled={!canSend} loading={busy} onPress={() => void send(step.sub)} testID="poster-send">Send to our team</Button>
             {missing.length ? <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{`Still needed: ${missing.map((k) => ({ title: "name", startsAt: "day and time", venueName: "venue", category: "kind of event" } as Record<string, string>)[k]).join(", ")}.`}</Text> : null}
           </>
         ) : (
           <>
             <TillyBubble>{step.organiser ? "Thanks! A person on our team checks it, and we'll tell you when it's live." : C_POS.forwarderThanks}</TillyBubble>
             <Text variant="caption" color="muted">A person on our team checks every event before anyone sees it. You'll get a notification when they decide.</Text>
-            <Button variant="secondary" onPress={onClose} testID="poster-done">Done</Button>
+            <Button full variant="secondary" onPress={onClose} testID="poster-done">Done</Button>
           </>
         )}
       </View>

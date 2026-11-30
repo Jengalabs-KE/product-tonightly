@@ -1,0 +1,102 @@
+[
+  {
+    "scheme": "light",
+    "errors": [],
+    "checks": [
+      {
+        "name": "empty screen shows 5 of 5 live searches",
+        "ok": true
+      },
+      {
+        "name": "level 1 cards show before the web search ends",
+        "ok": true
+      },
+      {
+        "name": "pick card says My pick",
+        "ok": true
+      },
+      {
+        "name": "a live find is labelled, never Verified",
+        "ok": true
+      },
+      {
+        "name": "4 of 5 live searches left after one web search",
+        "ok": true
+      },
+      {
+        "name": "chat header shows Tilly",
+        "ok": true
+      },
+      {
+        "name": "C-MIC words shown",
+        "ok": true
+      },
+      {
+        "name": "C-MIC is asked only once",
+        "ok": true
+      },
+      {
+        "name": "live limit note shown",
+        "ok": true
+      },
+      {
+        "name": "no web search row after the cap",
+        "ok": true
+      },
+      {
+        "name": "poster read: title filled",
+        "ok": true
+      }
+    ]
+  },
+  {
+    "scheme": "dark",
+    "errors": [],
+    "checks": [
+      {
+        "name": "empty screen shows 5 of 5 live searches",
+        "ok": true
+      },
+      {
+        "name": "level 1 cards show before the web search ends",
+        "ok": true
+      },
+      {
+        "name": "pick card says My pick",
+        "ok": true
+      },
+      {
+        "name": "a live find is labelled, never Verified",
+        "ok": true
+      },
+      {
+        "name": "4 of 5 live searches left after one web search",
+        "ok": true
+      },
+      {
+        "name": "chat header shows Tilly",
+        "ok": true
+      },
+      {
+        "name": "C-MIC words shown",
+        "ok": true
+      },
+      {
+        "name": "C-MIC is asked only once",
+        "ok": true
+      },
+      {
+        "name": "live limit note shown",
+        "ok": true
+      },
+      {
+        "name": "no web search row after the cap",
+        "ok": true
+      },
+      {
+        "name": "poster read: title filled",
+        "ok": true
+      }
+    ]
+  }
+]

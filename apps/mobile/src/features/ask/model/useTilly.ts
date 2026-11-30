@@ -27,7 +27,9 @@ const FIXTURE_BREAKER = process.env.EXPO_PUBLIC_TILLY_BREAKER === "1";
 
 export function makeTilly(o: { mode: TillyMode; kv: Kv; who: () => string; getToken: () => Promise<string | null>; deviceId: string }): TillyPort {
   if (o.mode === "live") return liveTilly({ baseUrl: API_URL, getToken: o.getToken, deviceId: o.deviceId, fetch: streamingFetch as unknown as typeof fetch });
-  return fixtureTilly({ world: world as unknown as World, kv: o.kv, who: o.who, breaker: FIXTURE_BREAKER });
+  // EXPO_PUBLIC_TILLY_FAST=1 drops the pauses that make the stream visible (unit tests).
+  const fast = process.env.EXPO_PUBLIC_TILLY_FAST === "1";
+  return fixtureTilly({ world: world as unknown as World, kv: o.kv, who: o.who, breaker: FIXTURE_BREAKER, delays: fast ? { ours: 0, web: 0 } : undefined });
 }
 
 /** The account the caps count for; "device" when signed out. */

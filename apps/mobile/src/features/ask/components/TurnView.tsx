@@ -72,6 +72,8 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
         </View>
       ) : null}
 
+      {turn.searching ? <Searching step={turn.searching.step} detail={turn.searching.detail} /> : null}
+
       {a?.kind === "options" ? <TillyBubble showName={!results}>{a.intro}</TillyBubble> : null}
       {a && a.kind !== "options" ? (
         <TillyBubble showName={!results}>{a.kind === "clarify" ? a.question : a.message}</TillyBubble>
@@ -90,8 +92,6 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
       {!results && !all && turn.options.length > 3 ? (
         <View style={{ marginLeft: 42 }}><Link onPress={() => setAll(true)}>{`Show ${turn.options.length - 3} more`}</Link></View>
       ) : null}
-
-      {turn.searching ? <Searching step={turn.searching.step} detail={turn.searching.detail} /> : null}
 
       {turn.status === "done" && planWith.length >= 2 && (a?.kind === "options") ? (
         <View style={{ marginLeft: results ? 0 : 42 }}>

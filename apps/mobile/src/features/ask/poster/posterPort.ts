@@ -51,7 +51,8 @@ export function fixturePosters(o: { posters: WorldPoster[]; anchor: string; now?
   const newId = o.newId ?? (() => "00000000-0000-4000-8000-" + Math.random().toString(16).slice(2, 14).padEnd(12, "0"));
   const sent = new Map<string, Submission>();
   // Move the fixture dates to today, as the fixture Tilly does.
-  const shiftDays = () => Math.round((localMidnight(now()) - localMidnight(Date.parse(o.anchor))) / 86_400_000);
+  // Whole weeks, so "Amapiano Friday" still falls on a Friday.
+  const shiftDays = () => Math.ceil(Math.round((localMidnight(now()) - localMidnight(Date.parse(o.anchor))) / 86_400_000) / 7) * 7;
   const moveDate = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + shiftDays() * 86_400_000).toISOString().slice(0, 10);
   const stamp = () => new Date(now()).toISOString();
   const missing = (f: EventFields) => NEEDED.filter((k) => f[k] === undefined || f[k] === "");

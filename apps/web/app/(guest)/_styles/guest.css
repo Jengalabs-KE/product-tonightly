@@ -74,7 +74,7 @@
 }
 .g-hero-facts li { display: inline-flex; align-items: center; gap: 0.375rem; }
 .g-hero-people { --surface: #2a2140; position: relative; z-index: 1; }
-.g-hero-badge { position: relative; z-index: 1; }
+.g-hero-badges { position: relative; z-index: 1; }
 
 /* ---------- cards ---------- */
 .g-card {

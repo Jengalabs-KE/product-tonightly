@@ -4,28 +4,11 @@ import { useState } from "react";
 import { Button, Chip, ChipRow, Text, TimeRangeSlider } from "@tonightly/ui-web";
 import { call } from "../../_lib/api";
 import { errorText } from "../../_lib/errors";
-import { formatDay, formatRange, formatTime, minutesOfDay } from "../../_lib/format";
+import { formatDay, formatRange } from "../../_lib/format";
+import { sliderScale } from "../../_lib/vote";
 import type { Availability, Plan } from "../../_lib/types";
 
 type Answer = Availability["answer"];
-
-/** Builds the slider scale: two hours either side of the proposed window, in 15-minute steps. */
-export function sliderScale(win: { start: string; end: string }) {
-  const start = Date.parse(win.start);
-  const end = Date.parse(win.end);
-  const dayStart = start - minutesOfDay(win.start) * 60_000;
-  const toMin = (t: number) => Math.round((t - dayStart) / 60_000);
-  const min = Math.max(0, toMin(start) - 120);
-  const max = toMin(end) + 120;
-  return {
-    min,
-    max,
-    value: [toMin(start), toMin(end)] as [number, number],
-    toIso: (m: number) => new Date(dayStart + m * 60_000).toISOString(),
-    fromIso: (iso: string) => Math.min(max, Math.max(min, toMin(Date.parse(iso)))),
-    label: (m: number) => formatTime(new Date(dayStart + m * 60_000)),
-  };
-}
 
 /** "Does Friday 7:30 – 10pm work for you?": works, a different time, or can't make it (docs/product/04 step 3). */
 export function AvailabilityCard({

@@ -4,12 +4,17 @@ import { Button, Illustration, Text } from "@tonightly/ui-web";
 import { Shell } from "./Shell";
 
 /** A link that has ended, been switched off, or never existed: all look the same (no hints). */
-export function LinkGone({ reason, what = "plan" }: { reason: "expired" | "unavailable"; what?: "plan" | "party" }) {
+export function LinkGone({ reason, what = "plan" }: { reason: "expired" | "unavailable" | "not-open"; what?: "plan" | "party" }) {
   return (
     <Shell>
       <section className="g-card g-gone" role={reason === "unavailable" ? "alert" : "status"}>
         <Illustration kind="dinner" variant={1} className="g-gone-art" />
-        {reason === "expired" ? (
+        {reason === "not-open" ? (
+          <>
+            <Text variant="title-2" as="h1">Party invites aren&apos;t open yet</Text>
+            <Text as="p" color="text-2" className="g-gap-xs">We&apos;re still building this part. Ask the host to message you the details for now.</Text>
+          </>
+        ) : reason === "expired" ? (
           <>
             <Text variant="title-2" as="h1">This link has expired</Text>
             <Text as="p" color="text-2" className="g-gap-xs">

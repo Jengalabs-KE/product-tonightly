@@ -5,17 +5,9 @@ import { Badge, HuddleVote, Illustration, RoundVoteButtons, SegmentedControl, Sw
 import { call } from "../../_lib/api";
 import { errorText } from "../../_lib/errors";
 import { artFor, artVariant, placeMeta } from "../../_lib/places";
-import type { Pitch, PitchTotals, VoteValue } from "../../_lib/types";
+import type { Pitch, VoteValue } from "../../_lib/types";
+import { shown, totalsLine } from "../../_lib/vote";
 import type { PlanData } from "./PlanHome";
-
-/** The kit shows In, Maybe, Pass. A Love cast in the app shows here as In. */
-export const shown = (v: VoteValue | undefined): Vote | null => (v === "love" ? "in" : v ?? null);
-
-export function totalsLine(t: PitchTotals | undefined): string | null {
-  if (!t || t.total === 0) return null;
-  const ins = t.in + t.love;
-  return `${ins} in · ${t.maybe} maybe · ${t.pass} pass`;
-}
 
 /** D11 and D12: vote on every spot, as a list or one card at a time. Votes save on each tap. */
 export function VoteCard({

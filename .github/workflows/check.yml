@@ -81,7 +81,7 @@ jobs:
           else
             echo "ingest=false" >> "$GITHUB_OUTPUT"
           fi
-          if echo "$files" | grep -qE '^(apps/api/|services/(notify|whatsapp|trust)/|packages/(contracts|huddle-engine|geo)/|supabase/|\.github/)'; then
+          if echo "$files" | grep -qE '^(apps/(api|admin)/|services/(notify|whatsapp|trust)/|packages/(contracts|huddle-engine|geo|fixtures)/|supabase/|\.github/)'; then
             echo "api=true" >> "$GITHUB_OUTPUT"
           else
             echo "api=false" >> "$GITHUB_OUTPUT"
@@ -242,6 +242,11 @@ jobs:
         env:
           TEST_DB_FROM_TEMPLATE: "1"
         run: pnpm exec vitest run --config src/modules/takes/vitest.config.ts
+      - name: Admin console database tests (B21; each file in one rolled-back transaction on postgres)
+        working-directory: apps/admin
+        env:
+          ADMIN_TEST_DB_URL: postgresql://postgres:postgres@127.0.0.1:54422/postgres
+        run: pnpm test:db
       - name: Show the test database log on failure
         if: failure()
         run: cat apps/api/.test-db.log || true

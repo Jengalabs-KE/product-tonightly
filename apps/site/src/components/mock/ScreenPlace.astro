@@ -1,0 +1,24 @@
+---
+import Icon from '../Icon.astro';
+---
+<div class="m-map">
+  <svg viewBox="0 0 280 170" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+    <g fill="none" stroke="var(--surface)" stroke-width="10" stroke-linecap="round">
+      <path d="M-10 130 C60 110 90 60 150 70 S250 30 300 20" />
+      <path d="M40 -10 C50 50 110 90 120 180" />
+      <path d="M180 -10 C170 60 200 110 290 130" />
+    </g>
+    <g fill="none" stroke="var(--surface)" stroke-width="5" opacity="0.8" stroke-linecap="round">
+      <path d="M-10 60 L300 100" /><path d="M220 -10 L240 180" />
+    </g>
+    <circle cx="140" cy="84" r="26" fill="var(--c-cobalt-500)" opacity="0.18" />
+  </svg>
+  <span class="m-pin"><Icon name="map-pin" weight="fill" /></span>
+</div>
+<div class="m-place">
+  <div class="m-tags"><span class="m-pill green">Checked this week</span></div>
+  <h3 class="m-title" style="font-size:1.4em">Lantern House</h3>
+  <div class="m-stars"><Icon name="star" weight="fill" /><Icon name="star" weight="fill" /><Icon name="star" weight="fill" /><Icon name="star" weight="fill" /><Icon name="star" weight="fill" /></div>
+  <p class="m-sub">Good for groups</p>
+</div>
+<div class="m-cta">Pitch it</div>

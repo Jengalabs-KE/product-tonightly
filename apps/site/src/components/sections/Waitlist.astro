@@ -7,18 +7,32 @@ import Check from '../forms/Check.astro';
 import Icon from '../Icon.astro';
 import { AREAS, PERSONAS } from '../../lib/forms/schema.ts';
 ---
-<section id="join" class="section on-night join" aria-labelledby="join-title">
-  <div class="container grid">
-    <div class="pitch">
-      <p class="overline">The waitlist</p>
-      <h2 id="join-title" class="display">Get in early.</h2>
-      <p class="lead">We'll let people in area by area, starting in Nairobi. Bring your crew: every friend who joins with your code moves you up the list.</p>
-      <ul class="check-list">
-        <li><Icon name="check-circle" /><span>Free, and it stays free for people going out.</span></li>
-        <li><Icon name="check-circle" /><span>One message when your area opens. No spam, no ads.</span></li>
-        <li><Icon name="check-circle" /><span>Delete your details any time.</span></li>
-      </ul>
-    </div>
+<section id="join" class="join" aria-labelledby="join-title">
+  <div class="container">
+    <div class="panel">
+      <div class="pitch">
+        <p class="sticker" style="--tilt:-3deg">The waitlist</p>
+        <h2 id="join-title" class="display">Get in early.</h2>
+        <p class="lead">We open area by area, starting in Nairobi.</p>
+        <div class="illus-crew" role="img" aria-label="Illustration: five friends around a table under string lights">
+          <svg viewBox="0 0 360 210" aria-hidden="true" focusable="false">
+            <path d="M12 38 Q180 84 348 38" fill="none" stroke="#17181C" stroke-width="3" stroke-linecap="round" />
+            <g>
+              <circle cx="52" cy="54" r="7" fill="#FFD66B" /><circle cx="116" cy="68" r="7" fill="#FFFFFF" /><circle cx="180" cy="72" r="7" fill="#FFD66B" /><circle cx="244" cy="68" r="7" fill="#FFFFFF" /><circle cx="308" cy="54" r="7" fill="#FFD66B" />
+            </g>
+            <rect x="40" y="150" width="280" height="14" rx="7" fill="#17181C" />
+            <rect x="170" y="164" width="20" height="40" rx="6" fill="#17181C" />
+            <g>
+              <circle cx="70" cy="112" r="17" fill="#FFFFFF" /><rect x="52" y="130" width="36" height="42" rx="18" fill="#FFFFFF" />
+              <circle cx="125" cy="104" r="18" fill="#17181C" /><rect x="106" y="123" width="38" height="46" rx="19" fill="#17181C" />
+              <circle cx="180" cy="98" r="20" fill="var(--c-jacaranda)" stroke="#17181C" stroke-width="3" /><rect x="159" y="119" width="42" height="50" rx="21" fill="var(--c-jacaranda)" stroke="#17181C" stroke-width="3" />
+              <circle cx="235" cy="104" r="18" fill="#93B2FF" /><rect x="216" y="123" width="38" height="46" rx="19" fill="#93B2FF" />
+              <circle cx="290" cy="112" r="17" fill="#FFFFFF" /><rect x="272" y="130" width="36" height="42" rx="18" fill="#FFFFFF" />
+            </g>
+          </svg>
+        </div>
+        <p class="cap">Illustration, sample people</p>
+      </div>
 
     <FormShell kind="waitlist" submit="Join the waitlist">
       <Field form="wl" name="name" label="Your name" autocomplete="given-name" maxlength={60} />
@@ -51,15 +65,23 @@ import { AREAS, PERSONAS } from '../../lib/forms/schema.ts';
           <button class="btn btn-outline" type="button" data-copy><Icon name="copy" /><span class="label">Copy your link</span></button>
         </div>
       </Fragment>
-    </FormShell>
+      </FormShell>
+    </div>
   </div>
 </section>
 
 <style>
-  .join { position: relative; overflow: hidden; }
-  .grid { display: grid; gap: 48px; align-items: start; }
-  @media (min-width: 960px) { .grid { grid-template-columns: 1fr 1fr; gap: 72px; } }
-  .pitch { display: grid; gap: 22px; align-content: start; }
-  .pitch .overline, .pitch h2, .pitch .lead { margin: 0; }
-  .pitch .check-list { margin-top: 6px; }
+  .join { padding-block: 0 clamp(64px, 9vw, 112px); }
+  .panel {
+    display: grid; gap: 40px; align-items: start; padding: clamp(24px, 5vw, 64px); border-radius: clamp(32px, 5vw, 56px);
+    background: var(--blob); color: #FFFFFF;
+    --sticker-bg: #FFFFFF; --sticker-ink: #17181C; --sticker-shadow: #17181C;
+  }
+  @media (min-width: 960px) { .panel { grid-template-columns: 1fr 1fr; gap: 72px; } }
+  .pitch { display: grid; gap: 20px; justify-items: start; align-content: start; }
+  .pitch h2, .pitch .lead { margin: 0; }
+  .pitch .lead { color: #FFFFFF; max-width: 22ch; }
+  .illus-crew { width: min(100%, 420px); margin-top: 8px; }
+  .illus-crew svg { width: 100%; height: auto; }
+  .pitch .cap { margin: 0; font-size: 0.8125rem; color: #FFFFFF; }
 </style>

@@ -1,0 +1,11 @@
+---
+// A phone frame. Everything inside is made-up sample data, so it carries a short caption below.
+import '../../styles/mock.css';
+interface Props { label: string; scale?: number; class?: string; caption?: boolean; blue?: boolean }
+const { label, scale = 1, class: className = '', blue = false } = Astro.props;
+---
+<div class:list={['device', 'phone', className]} role="img" aria-label={label} style={`--s:${scale}`}>
+  <span class="island" aria-hidden="true"></span>
+  <div class:list={['screen', { 'm-lock': blue }]} aria-hidden="true"><slot /></div>
+  <span class="home" aria-hidden="true"></span>
+</div>

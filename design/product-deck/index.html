@@ -1,0 +1,649 @@
+<title>Plansy product deck</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="A walk through the Plansy app: who it is for, the venues and organisers behind the night, the main screens and every key flow, step by step.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="deck.css">
+<style>
+/* product deck: slide-specific layout. Engine and tokens live in deck.css. */
+.split { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 96px; align-items: center; flex: 1; }
+.split.pl { grid-template-columns: auto minmax(0, 1fr); }
+.flowgrid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 80px; align-items: center; flex: 1; }
+.flowgrid.pl { grid-template-columns: auto minmax(0, 1fr); }
+.flowtext .steps { margin-top: 28px; }
+.note { margin-top: 26px; padding: 20px 24px; border-radius: 16px; background: var(--white); font-size: 19px; line-height: 1.45; color: var(--ink-2); }
+.white .note { background: var(--paper); }
+.dark .note { background: var(--g900); color: var(--g200); }
+.note b { color: var(--ink); } .dark .note b { color: #fff; }
+.stats { display: flex; gap: 40px; margin-top: 26px; }
+.stats div { display: flex; flex-direction: column; gap: 6px; }
+.stats .num.s { color: var(--cobalt); }
+.stats span { font-size: 18px; color: var(--muted); max-width: 190px; line-height: 1.35; }
+
+/* cover */
+.cover .canvas { justify-content: center; }
+.cover .logo { position: absolute; left: 112px; top: 84px; height: 54px; }
+.cover .lead { color: #E9EAEE; margin-top: 26px; max-width: 760px; }
+.cover .xl { font-size: 120px; }
+.toc { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 40px; max-width: 760px; }
+.toc span { height: 40px; padding: 0 16px; border-radius: 20px; background: rgba(255,255,255,.14); color: #fff; display: inline-flex; align-items: center; font: 600 17px/1 var(--ui); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); white-space: nowrap; }
+
+/* people */
+.people { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-top: 36px; flex: 1; }
+.per { position: relative; border-radius: 24px; overflow: hidden; background: #222; min-height: 520px; }
+.per img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: saturate(1.06) contrast(1.03) sepia(.06); }
+.per .ps { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(23,24,28,0) 22%, rgba(23,24,28,.62) 52%, rgba(23,24,28,.92) 100%); }
+.per div { position: absolute; left: 24px; right: 24px; bottom: 24px; color: #fff; }
+.per h3 { font-size: 26px; }
+.per p { font-size: 17px; line-height: 1.45; color: rgba(255,255,255,.86); margin-top: 8px; }
+.per p b { color: #fff; font-weight: 650; }
+
+/* producers */
+.prods { display: grid; gap: 14px; }
+.prod { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 22px; align-items: center; border-radius: 22px; background: var(--white); padding: 14px; }
+.prod img { width: 150px; height: 130px; border-radius: 14px; object-fit: cover; filter: saturate(1.06) contrast(1.03) sepia(.06); }
+.prod h3 { font-size: 24px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.prod p { font-size: 18px; line-height: 1.42; color: var(--ink-2); margin-top: 6px; }
+
+/* live screens (chat, venue phone), drawn at 393 x 852 and scaled into the phone */
+.live { position: absolute; left: 0; top: 0; width: 393px; height: 852px; transform-origin: 0 0; transform: scale(var(--ps, .86)); font-family: var(--ui); color: var(--ink); background: var(--paper); overflow: hidden; }
+.sbar { height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 14px 34px 0 40px; font-size: 16px; }
+.sbar i { display: inline-block; width: 26px; height: 12px; border-radius: 4px; border: 1.5px solid currentColor; position: relative; }
+.sbar i::after { content: ""; position: absolute; inset: 2px 6px 2px 2px; background: currentColor; border-radius: 1px; }
+.chathead { display: flex; align-items: center; gap: 12px; padding: 8px 16px 12px; border-bottom: 1px solid var(--line); background: var(--white); }
+.chathead .bk { font-size: 30px; color: var(--cobalt); line-height: 1; width: 18px; }
+.chathead .gav { width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; font-weight: 700; font-size: 16px; }
+.chathead b { display: block; font-size: 17px; } .chathead span { display: block; font-size: 13px; color: var(--muted); margin-top: 1px; }
+.cbody { padding: 14px 14px; display: flex; flex-direction: column; gap: 8px; background: #ECEDF1; height: 100%; }
+.bub { max-width: 290px; padding: 9px 13px; border-radius: 16px; font-size: 15.5px; line-height: 1.38; background: var(--white); align-self: flex-start; border-top-left-radius: 5px; box-shadow: 0 1px 1px rgba(23,24,28,.06); }
+.bub.out { align-self: flex-end; background: #DCE6FF; border-top-left-radius: 16px; border-top-right-radius: 5px; }
+.bub small { display: block; font-size: 12.5px; font-weight: 700; color: var(--jac-7); margin-bottom: 2px; }
+.bub small.b2 { color: var(--ok); } .bub small.b3 { color: var(--warn); }
+.bub .t { display: block; text-align: right; font-size: 11px; color: var(--muted); margin-top: 3px; }
+.bub a { color: var(--cobalt-7); text-decoration: none; font-weight: 600; }
+.lpv { margin: 6px -5px 4px; border-radius: 10px; overflow: hidden; background: var(--white); border: 1px solid var(--line); position: relative; }
+.lpv img { width: 100%; height: 120px; object-fit: cover; }
+.lpv div { padding: 8px 10px; } .lpv b { font-size: 14px; display: block; } .lpv span { font-size: 12px; color: var(--muted); }
+.lpv .tap2 { position: absolute; left: 50%; top: 50%; width: 70px; height: 70px; margin: -35px 0 0 -35px; border-radius: 50%; background: rgba(36,87,245,.22); border: 2px solid rgba(36,87,245,.7); }
+.dayp { align-self: center; font-size: 12px; color: var(--muted); background: rgba(255,255,255,.7); padding: 4px 10px; border-radius: 8px; }
+.cinput { position: absolute; left: 0; right: 0; bottom: 0; height: 84px; background: var(--white); border-top: 1px solid var(--line); padding: 12px 16px; }
+.cinput span { display: block; height: 38px; border-radius: 19px; background: var(--paper); border: 1px solid var(--line); font-size: 15px; color: var(--muted); padding: 9px 16px; }
+/* bubbles in a flow screen play when that screen arrives */
+@media (prefers-reduced-motion: no-preference) {
+  .js .flow .shot .bub.seq, .js .flow .shot .tap2 { opacity: 0; }
+  .js .flow .shot.cur .bub.seq { animation: rise .5s var(--enter) both; animation-delay: calc(var(--b, 0) * 1ms + 400ms); }
+  .js .flow .shot.cur .tap2 { animation: tap .8s var(--enter) both; animation-delay: 2.2s; }
+  .js .flow .shot.prev .bub.seq { opacity: 1; }
+}
+/* live huddle screen, drawn at 393 x 852 and scaled into the phone */
+.live { position: absolute; left: 0; top: 0; width: 393px; height: 852px; transform-origin: 0 0; transform: scale(var(--ps, .86)); font-family: var(--ui); color: var(--ink); background: var(--paper); overflow: hidden; }
+.sbar { height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 14px 34px 0 40px; font-size: 16px; }
+.sbar i { display: inline-block; width: 26px; height: 12px; border-radius: 4px; border: 1.5px solid currentColor; position: relative; }
+.sbar i::after { content: ""; position: absolute; inset: 2px 6px 2px 2px; background: currentColor; border-radius: 1px; }
+.hnav { display: flex; align-items: center; justify-content: space-between; padding: 8px 18px; font-size: 17px; }
+.hnav .bk { width: 36px; height: 36px; border-radius: 18px; background: var(--cloud); display: grid; place-items: center; color: var(--ink-2); font-size: 22px; }
+.hsub { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 14px; color: var(--muted); margin-top: 4px; }
+.hsub .av { width: 24px; height: 24px; box-shadow: 0 0 0 2px var(--paper); }
+.hsub .avs .av + .av { margin-left: -7px; }
+.tally { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
+.tally .t { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 15px; font-size: 14px; font-weight: 600; background: var(--white); }
+.tally .t.in { color: var(--ok); } .tally .t.maybe { color: var(--jac-7); } .tally .t.pass { color: var(--ink-2); }
+.nums { position: relative; display: inline-block; width: 12px; height: 18px; font-style: normal; font-variant-numeric: tabular-nums; }
+.nums i { position: absolute; inset: 0; font-style: normal; background: var(--white); line-height: 18px; text-align: center; }
+.hcard { position: relative; margin: 14px 24px 0; height: 430px; border-radius: 24px; overflow: hidden; box-shadow: 0 12px 40px -8px rgba(23,24,28,.28); }
+.hcard img { width: 100%; height: 100%; object-fit: cover; filter: saturate(1.06) contrast(1.03) sepia(.06); }
+.hcard .hs { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(23,24,28,.35) 0%, rgba(23,24,28,0) 26%, rgba(23,24,28,0) 46%, rgba(23,24,28,.78) 100%); }
+.hcard .tag { position: absolute; left: 16px; top: 16px; height: 26px; font-size: 13px; padding: 0 9px; }
+.hov { position: absolute; left: 20px; right: 20px; bottom: 18px; color: #fff; }
+.hov b { font-size: 26px; display: block; letter-spacing: -0.01em; }
+.hov span { display: block; font-size: 14px; color: rgba(255,255,255,.84); margin-top: 3px; }
+.vfeed { position: absolute; right: 12px; top: 54px; display: flex; flex-direction: column; gap: 7px; align-items: flex-end; }
+.vchip { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px 0 4px; border-radius: 17px; background: rgba(255,255,255,.94); font-size: 14px; font-weight: 600; box-shadow: 0 4px 14px -4px rgba(0,0,0,.35); }
+.vchip .av { width: 26px; height: 26px; box-shadow: none; }
+.vchip em { font-style: normal; } .vchip .in { color: var(--ok); } .vchip .maybe { color: var(--jac-7); } .vchip .pass { color: var(--muted); }
+.vbtns { display: flex; justify-content: center; gap: 34px; margin-top: 26px; }
+.vb { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.vb .c { position: relative; width: 64px; height: 64px; border-radius: 32px; display: grid; place-items: center; background: var(--white); box-shadow: 0 4px 16px -4px rgba(23,24,28,.18); }
+.vb .c svg { width: 28px; height: 28px; }
+.vb.in .c { background: var(--ok); color: #fff; } .vb.maybe .c { background: var(--jac); color: #fff; } .vb.pass .c { color: var(--ink-2); }
+.vb .ring { position: absolute; inset: -7px; border-radius: 50%; border: 2.5px solid currentColor; }
+.vb.in .ring { color: var(--ok); } .vb.maybe .ring { color: var(--jac); } .vb.pass .ring { color: var(--g300); }
+.hhint { text-align: center; font-size: 13px; color: var(--muted); margin-top: 16px; }
+.itson { position: absolute; left: 0; right: 0; bottom: 0; height: 330px; background: var(--white); border-radius: 28px 28px 0 0; box-shadow: 0 -12px 40px -10px rgba(23,24,28,.3); display: flex; flex-direction: column; align-items: center; padding-top: 18px; text-align: center; }
+.itson::before { content: ""; width: 38px; height: 5px; border-radius: 3px; background: var(--g200); margin-bottom: 22px; }
+.itson .tick { width: 60px; height: 60px; border-radius: 30px; background: var(--ok); color: #fff; display: grid; place-items: center; }
+.itson .tick svg { width: 32px; height: 32px; }
+.itson b { font: 800 44px/1 var(--disp); letter-spacing: -0.03em; margin-top: 14px; }
+.itson span { font-size: 16px; color: var(--ink-2); margin-top: 8px; }
+.itson .btn { margin-top: 22px; width: 330px; height: 52px; border-radius: 26px; background: var(--cobalt); color: #fff; display: grid; place-items: center; font-size: 17px; font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .js .vb .ring.go { animation: ringp .7s var(--enter) both; }
+  .js .itson.go { animation: sheet .7s var(--gentle) both; }
+  .js .itson.go .tick { animation: pop .6s var(--pop) .45s both; }
+  .js .vchip.go { animation: chip .5s var(--pop) both; }
+}
+.js .vb .ring:not(.go) { opacity: 0; }
+@keyframes ringp { 0% { opacity: 1; transform: scale(.85); } 100% { opacity: 0; transform: scale(1.35); } }
+@keyframes sheet { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes chip { from { opacity: 0; transform: translateX(40px) scale(.9); } to { opacity: 1; transform: none; } }
+.legend3 { display: flex; gap: 12px; margin-top: 30px; flex-wrap: wrap; }
+.legend3 span { display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 18px; border-radius: 23px; background: var(--g900); font-size: 20px; font-weight: 600; }
+.legend3 i { width: 14px; height: 14px; border-radius: 7px; }
+
+
+/* tabs */
+.tabsrow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 28px; margin-top: 30px; justify-items: center; }
+.tabsrow .phone { width: 206px; border-radius: 40px; padding: 7px; }
+.tabsrow .scr { border-radius: 33px; }
+.tabsrow figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.tabsrow figcaption { text-align: center; } .tabsrow figcaption b { font-size: 21px; display: block; } .tabsrow figcaption span { font-size: 16px; color: var(--muted); display: block; margin-top: 4px; max-width: 220px; line-height: 1.35; }
+
+/* home callouts */
+.pin { position: absolute; z-index: 6; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 17px; background: var(--cobalt); color: #fff; display: grid; place-items: center; font: 700 16px/1 var(--ui); box-shadow: 0 0 0 4px rgba(255,255,255,.9); }
+.calls { list-style: none; padding: 0; margin: 30px 0 0; display: grid; gap: 18px; }
+.calls li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 16px; font-size: 21px; line-height: 1.4; color: var(--ink-2); }
+.calls li i { width: 34px; height: 34px; border-radius: 17px; background: var(--cobalt); color: #fff; display: grid; place-items: center; font: 700 16px/1 var(--ui); font-style: normal; }
+.calls li b { color: var(--ink); display: block; font-size: 22px; }
+.dark .calls li { color: var(--g200); } .dark .calls li b { color: #fff; } .dark .calls li i { background: var(--cobalt-3); color: var(--ink); }
+.modechip { position: absolute; left: 50%; bottom: -50px; transform: translateX(-50%); display: flex; gap: 4px; padding: 4px; border-radius: 20px; background: var(--cloud); font: 600 15px/1 var(--ui); }
+.modechip span { padding: 8px 14px; border-radius: 16px; }
+.modechip .l { background: var(--white); }
+.modechip .d.go { background: var(--ink); color: #fff; }
+@media (prefers-reduced-motion: no-preference) { .js .xf.go { animation: fade 1s var(--gentle) both; } .js .modechip .d.go { animation: none; } }
+.js .modechip .d[data-at]:not(.go) { opacity: 1; }
+
+/* everywhere */
+.split.ev { gap: 56px; }
+.split.ev h2 { font-size: 54px; }
+.devices { position: relative; width: 860px; height: 560px; flex: none; }
+.browser { position: absolute; left: 0; top: 70px; width: 640px; border-radius: 16px; overflow: hidden; background: var(--white); box-shadow: 0 30px 70px -30px rgba(23,24,28,.5); }
+.browser .bar { height: 40px; background: var(--cloud); display: flex; align-items: center; gap: 8px; padding: 0 16px; }
+.browser .bar i { width: 12px; height: 12px; border-radius: 6px; background: var(--g200); }
+.browser .bar span { margin-left: 16px; height: 24px; flex: 1; max-width: 360px; border-radius: 8px; background: var(--white); font-size: 13px; color: var(--muted); display: flex; align-items: center; padding: 0 12px; }
+.browser img { width: 100%; height: auto; }
+.devices .phone { position: absolute; width: 230px; border-radius: 44px; padding: 8px; }
+.devices .phone .scr { border-radius: 38px; }
+.devices .phone.ios { right: 0; top: 30px; }
+.devices .phone.droid { right: 200px; top: 80px; width: 210px; border-radius: 36px; }
+.devices .phone.droid .scr { border-radius: 28px; }
+
+/* rules */
+.rulesgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 40px; }
+.rule { border-radius: 22px; background: var(--white); padding: 28px 30px; display: flex; flex-direction: column; gap: 10px; }
+.rule .ic { width: 48px; height: 48px; border-radius: 14px; background: var(--cobalt-05); color: var(--cobalt); display: grid; place-items: center; }
+.rule .ic svg { width: 26px; height: 26px; }
+.rule h3 { font-size: 23px; } .rule p { font-size: 18px; line-height: 1.45; color: var(--muted); }
+
+/* next */
+.road2 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-top: 40px; }
+.r2 { border-radius: 22px; padding: 26px 28px; background: var(--g900); }
+.r2 .when { font-size: 16px; font-weight: 700; color: var(--cobalt-3); }
+.r2 h3 { font-size: 24px; margin-top: 6px; } .r2 p { font-size: 18px; line-height: 1.45; color: var(--g200); margin-top: 8px; }
+.r2.now { background: var(--cobalt); } .r2.now .when, .r2.now p { color: #E6ECFF; }
+.asks { margin-top: 30px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.asks div { border-top: 2px solid var(--g700); padding-top: 14px; font-size: 19px; line-height: 1.45; color: var(--g200); }
+.asks b { color: #fff; display: block; font-size: 21px; margin-bottom: 4px; }
+
+/* narrow screens */
+@media (max-width: 959px), (max-height: 539px) {
+  .split, .split.pl, .flowgrid, .flowgrid.pl { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .flowgrid .phone, .split .phone { margin: 0 auto; order: -1; }
+  .cover .canvas { justify-content: flex-end; }
+  .cover .logo { left: max(5vw, 18px); top: 56px; }
+  .cover .xl { font-size: clamp(48px, 13vw, 80px); }
+  .toc span { height: 32px; font-size: 13px; padding: 0 12px; }
+  .note { font-size: 15px; padding: 16px; }
+  .stats { gap: 20px; flex-wrap: wrap; } .stats span { font-size: 14px; }
+  .people { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 22px; }
+  .per { min-height: 280px; border-radius: 18px; } .per div { left: 14px; right: 14px; bottom: 14px; }
+  .per h3 { font-size: 16px; } .per p { font-size: 12.5px; }
+  .prod { grid-template-columns: 90px minmax(0, 1fr); gap: 14px; padding: 10px; }
+  .prod img { width: 90px; height: 90px; } .prod h3 { font-size: 17px; } .prod p { font-size: 14px; }
+  .tabsrow { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 12px; margin-top: 24px; }
+  .tabsrow .phone { width: min(150px, 40vw); border-radius: 28px; padding: 5px; } .tabsrow .scr { border-radius: 23px; }
+  .tabsrow figcaption b { font-size: 16px; } .tabsrow figcaption span { font-size: 13px; }
+  .pin { width: 26px; height: 26px; margin: -13px 0 0 -13px; font-size: 13px; }
+  .calls li { font-size: 15px; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; } .calls li b { font-size: 16px; } .calls li i { width: 28px; height: 28px; font-size: 13px; }
+  .modechip { bottom: -46px; font-size: 13px; }
+  .split.ev h2 { font-size: clamp(32px, 8.6vw, 46px); }
+  .devices { width: 100%; height: auto; display: flex; flex-direction: column; gap: 20px; align-items: center; }
+  .browser, .devices .phone { position: relative; left: auto; right: auto; top: auto; }
+  .browser { width: 100%; }
+  .devices .phone { width: min(220px, 60vw); }
+  .devices .phone.droid, .devices .phone.ios { right: auto; top: auto; }
+  .cover .phone { display: none; }
+  .rulesgrid, .road2, .asks { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 22px; }
+  .rule, .r2 { padding: 20px; } .rule h3, .r2 h3 { font-size: 18px; } .rule p, .r2 p, .asks div { font-size: 15px; }
+  .asks b { font-size: 16px; }
+}
+</style>
+
+<main class="deck" aria-label="Plansy product deck">
+
+<!-- 1 cover -->
+<section class="slide photo cover">
+  <img class="bgimg kb" src="assets/photos/lantern.jpg" alt="A rooftop table at night above a lit city">
+  <div class="scrim side"></div>
+  <div class="canvas">
+    <img class="logo fd" src="assets/logo/plansy-wordmark-mono-white.svg" alt="Plansy">
+    <div class="split">
+      <div>
+        <h1 class="xl rv" style="--d:150">The product.</h1>
+        <p class="lead rv" style="--d:320">Who Plansy is for, the people who make the night, the main screens, and every key flow, step by step.</p>
+        <div class="toc rv" style="--d:480"><span>People</span><span>Venues and organisers</span><span>Five tabs</span><span>Start a plan</span><span>Pick and vote</span><span>Book</span><span>On the night</span><span>After</span></div>
+      </div>
+      <div class="phone in" style="--d:300"><div class="scr"><img class="shot first" src="assets/screens/welcome-light.jpg" alt="Welcome screen: Everyone's in. Make plans with your people."></div></div>
+    </div>
+    <p class="src" style="color:#D3D6DC">Screens: design/prototype-v2, 30 Nov 2026 (iOS 26, light and dark). Venues, people and photos on screen are stand-ins.</p>
+  </div>
+  <aside class="notes">This deck walks through the Plansy app itself: who it is for, the venues and organisers who make the night, the main screens, and each key flow step by step. Every screen comes from the redesigned prototype of 30 November, built on the Cobalt brand. Venue names and people are made up, and the photos are licensed stand-ins.</aside>
+</section>
+
+<!-- 2 people -->
+<section class="slide white">
+  <div class="canvas">
+    <div class="kicker rv">Who it is for</div>
+    <h2 class="rv" style="--d:100">Built for the friend who always ends up organising.</h2>
+    <div class="people">
+      <div class="per pp" style="--d:250"><img src="assets/photos/crew.jpg" alt="Friends at dinner"><div class="ps"></div><div><h3>The Friday crew</h3><p>4–8 friends who plan in a WhatsApp group. <b>Wants:</b> a fast, fair choice, someone to book, an easy M-Pesa split.</p></div></div>
+      <div class="per pp" style="--d:350"><img src="assets/photos/cocktail.jpg" alt="A cocktail being poured"><div class="ps"></div><div><h3>The couple</h3><p>“Where do you want to go?” “I don't mind.” <b>Wants:</b> new ideas that fit both, a booked table.</p></div></div>
+      <div class="per pp" style="--d:450"><img src="assets/photos/cheers.jpg" alt="Friends raising glasses"><div class="ps"></div><div><h3>The birthday organiser</h3><p>8–20 guests, often a surprise. <b>Wants:</b> RSVP without an app, chip-in by M-Pesa, one big table.</p></div></div>
+      <div class="per pp" style="--d:550"><img src="assets/photos/sundowner.jpg" alt="A rooftop bar at sunset"><div class="ps"></div><div><h3>The team organiser</h3><p>Lunches, drinks, year-end for 10–40. <b>Wants:</b> a venue that takes a group, diets collected, an invoice.</p></div></div>
+    </div>
+    <p class="src">docs/product/02 (personas). Composites from the Respia 2020 work and 2026 research, not real people; to be checked in interviews before launch.</p>
+  </div>
+  <aside class="notes">Plansy is built for the friend who always ends up organising. The Friday crew plans in a WhatsApp group and the same two people always choose. The couple keeps going to the same three places. The birthday organiser chases RSVPs and chip-in money. The team organiser needs a venue that takes a group and an invoice. These are composites, not real people, and we check them in interviews before launch. Visitors, young professionals and families come next.</aside>
+</section>
+
+<!-- 3 producers -->
+<section class="slide paper">
+  <div class="canvas">
+    <div class="split">
+      <div>
+        <div class="kicker rv">The supply side</div>
+        <h2 class="rv" style="--d:100">And for the people who make the night.</h2>
+        <div class="prods" style="margin-top:30px">
+          <div class="prod rv" style="--d:250"><img src="assets/photos/copper.jpg" alt="A warm bar counter"><div><h3>Venues <span class="tag ok">Free</span></h3><p>Claim the page, fix hours, menu and photos. Take group bookings by WhatsApp. No app, no fees.</p></div></div>
+          <div class="prod rv" style="--d:400"><img src="assets/photos/openmic.jpg" alt="A singer on a small stage"><div><h3>Organisers and promoters <span class="tag ok">Free listing</span></h3><p>Send a poster or a link; AI fills the form, you check it. Featured events from December 2027.</p></div></div>
+          <div class="prod rv" style="--d:550"><img src="assets/photos/bean.jpg" alt="A brunch table"><div><h3>Hotels and experiences <span class="tag grey">Via partners</span></h3><p>Brunches, day passes and staycations, booked through partner links.</p></div></div>
+        </div>
+      </div>
+      <div class="phone in" style="--d:200"><div class="scr"><div class="live" aria-label="The venue's WhatsApp: a booking request from Plansy and the venue's reply">
+        <div class="sbar"><b>4:08</b><i></i></div>
+        <div class="chathead"><span class="bk">&#8249;</span><span class="gav" style="background:var(--cobalt);color:#fff">P</span><div><b>Plansy bookings</b><span>Business account</span></div></div>
+        <div class="cbody">
+          <span class="dayp">Today</span>
+          <div class="bub" data-at="700"><small>Plansy booking assistant (AI)</small>Hello, this is Plansy's booking assistant (AI) for a guest. Table for 5, Friday 8:00pm (7:30–9:00 works). Name: Amani. Reply YES, NO, or another time.<span class="t">4:06pm</span></div>
+          <div class="bub out" data-at="2200">YES, table for 5 at 8pm. See you Friday.<span class="t">4:12pm</span></div>
+          <div class="bub" data-at="3400"><small>Plansy booking assistant (AI)</small>Thank you. Confirmed: Amani, 5 people, Friday 8:00pm. Code PLN-48K2. We'll tell you if anything changes.<span class="t">4:12pm</span></div>
+        </div>
+        <div class="cinput"><span>Message</span></div>
+      </div></div></div>
+    </div>
+    <p class="src">docs/product/10 (venue side) and 09 (events); decision #37 (venues pay nothing); booking message from docs/product/07 (approved WhatsApp template). Venue and guest are made up.</p>
+  </div>
+  <aside class="notes">Plansy also serves the people who make the night. Venues claim their page for free, fix hours, menus and photos, and take group bookings on the WhatsApp they already use. No venue app and no fees. Organisers and promoters send a poster or a link, AI fills in the listing, and they check it; featured events come in December 2027. Hotels and experiences come in through partner links. On the right is what a venue sees: a clear request from our booking assistant, which says it is an AI, and a one-word reply.</aside>
+</section>
+
+<!-- 4 five tabs -->
+<section class="slide white">
+  <div class="canvas">
+    <div class="kicker rv">The app</div>
+    <h2 class="rv" style="--d:100">Five tabs. One job each.</h2>
+    <div class="tabsrow">
+      <figure class="rv" style="--d:250"><div class="phone"><div class="scr"><img class="shot" src="assets/screens/tonight-light.jpg" alt="Tonight tab"></div></div><figcaption><b>Tonight</b><span>Your live plan and what's near</span></figcaption></figure>
+      <figure class="rv" style="--d:380"><div class="phone"><div class="scr"><img class="shot" src="assets/screens/explore-light.jpg" alt="Explore tab"></div></div><figcaption><b>Explore</b><span>Map, filters, everything open</span></figcaption></figure>
+      <figure class="rv" style="--d:510"><div class="phone"><div class="scr"><img class="shot" src="assets/screens/plan-home-light.jpg" alt="Plan tab"></div></div><figcaption><b>Plan</b><span>Your plans and crews</span></figcaption></figure>
+      <figure class="rv" style="--d:640"><div class="phone"><div class="scr"><img class="shot" src="assets/screens/activity-light.jpg" alt="Activity tab"></div></div><figcaption><b>Activity</b><span>What needs you, first</span></figcaption></figure>
+      <figure class="rv" style="--d:770"><div class="phone"><div class="scr"><img class="shot" src="assets/screens/me-light.jpg" alt="Me tab"></div></div><figcaption><b>Me</b><span>Seen, saved places, Takes, Stamps</span></figcaption></figure>
+    </div>
+    <p class="src">Tabs from decision #32. Open: brand v2 suggests “Today” for the first tab; the prototype recommends Today · Explore · Plans · Activity · Me (design/prototype-v2/README.md).</p>
+  </div>
+  <aside class="notes">The app has five tabs, each with one job. Tonight shows your live plan and what's near. Explore is a full map with filters. Plan holds your plans and crews. Activity puts what needs you first: picks to make, plans closing, money owed. Me holds Seen, saved places, your Takes and Stamps, and settings. The labels follow decision 32; renaming the first tab to Today is still open.</aside>
+</section>
+
+<!-- 5 tonight home -->
+<section class="slide paper">
+  <div class="canvas">
+    <div class="split pl">
+      <div style="position:relative">
+        <div class="phone in" style="--d:100;width:290px"><div class="scr">
+          <img class="shot first" src="assets/screens/tonight-light.jpg" alt="Tonight home in light mode">
+          <img class="shot xf" data-at="4200" src="assets/screens/tonight-dark.jpg" alt="Tonight home in dark mode: the plan photo runs full bleed">
+          <span class="pin pp" style="left:50%;top:28%;--d:1300">1</span>
+          <span class="pin pp" style="left:50%;top:60%;--d:1700">2</span>
+          <span class="pin pp" style="left:50%;top:81%;--d:2100">3</span>
+        </div></div>
+        <div class="modechip"><span class="l">Light</span><span class="d" data-at="4200">Dark</span></div>
+      </div>
+      <div>
+        <div class="kicker rv">Tonight</div>
+        <h2 class="rv" style="--d:100">One plan. One action. Nothing else shouting.</h2>
+        <ol class="calls">
+          <li class="rv" style="--d:1300"><i>1</i><div><b>Ask Plansy</b>Type or speak: “rooftop for 6, halal, under 2,000”.</div></li>
+          <li class="rv" style="--d:1700"><i>2</i><div><b>Your live plan</b>On the leading place's photo: who's in, when picks close, one button.</div></li>
+          <li class="rv" style="--d:2100"><i>3</i><div><b>Shelves that follow the hour</b>Lunch near you at noon, tonight near you at 5pm.</div></li>
+        </ol>
+        <div class="note rv" style="--d:2500"><b>Theme follows the phone.</b> In dark mode the photo carries the colour and the interface steps back.</div>
+      </div>
+    </div>
+    <p class="src">design/prototype-v2 screens <i>tonight</i> (light and dark); design/audit/UI-AUDIT-2026-11-30.md, issue 1 (home too busy, now one hero and two shelves).</p>
+  </div>
+  <aside class="notes">The home screen used to stack seven sections. Now it has one job. At the top, Ask Plansy: type or speak what you want. Then your live plan, shown on the leading place's photo, with who's in, when picks close and one button. Below, two shelves that follow the hour: lunch at noon, tonight in the evening. The theme follows the phone; in dark mode the photo runs full bleed and the interface steps back.</aside>
+</section>
+
+<!-- 6 find a place -->
+<section class="slide white">
+  <div class="canvas">
+    <div class="flowgrid flow" data-flow data-dwell="3600">
+      <div class="flowtext">
+        <div class="kicker">Find</div>
+        <h2>Every place in the city, facts first.</h2>
+        <ol class="steps">
+          <li data-tap="52,77"><b>Explore</b>A full map with filter chips; the list slides up over it.</li>
+          <li><b>The place</b>A big photo, open hours, price, minutes away, friends who went, and one action: pitch it to your plan.</li>
+        </ol>
+        <div class="note">Every card says when it was last checked. Allergy facts sit on one row. Ratings show by source.</div>
+        <button class="replay" type="button">Play again</button>
+      </div>
+      <div class="phone"><div class="scr">
+        <img class="shot cur" src="assets/screens/explore-light.jpg" alt="Explore: map with photo pins and a list of open places">
+        <img class="shot" src="assets/screens/place-light.jpg" alt="Saffron Yard place page with photo, facts, friends and Pitch to Friday dinner">
+        <span class="tap"></span>
+      </div></div>
+    </div>
+    <p class="src">design/prototype-v2 screens <i>explore</i> and <i>place</i>; docs/product/06 (reviews and trust) and 08 (places data plan).</p>
+  </div>
+  <aside class="notes">Finding a place. Explore is a full-screen map with filter chips, and the list slides up over it. Tap a place: a big photo, then the facts people actually need: open till when, price per head, minutes away, which friends went and what they said, ratings by source, and allergy facts on one row. One action: pitch it to your plan. Booking just for yourself is there too, but quieter.</aside>
+</section>
+
+<!-- 7 ask and tilly -->
+<section class="slide paper">
+  <div class="canvas">
+    <div class="flowgrid pl flow" data-flow data-dwell="3600">
+      <div class="phone"><div class="scr">
+        <img class="shot cur" src="assets/screens/ask-light.jpg" alt="Ask: Tilly's answer in one bold sentence with Lantern House as the top card">
+        <img class="shot" src="assets/screens/tilly-light.jpg" alt="Chat with Tilly: a request for Saturday plans and two place cards">
+        <span class="tap"></span>
+      </div></div>
+      <div class="flowtext">
+        <div class="kicker">Ask anything</div>
+        <h2>Say what you want. Get one clear answer.</h2>
+        <ol class="steps">
+          <li data-tap="50,6"><b>Ask</b>“Rooftop for 6 on Friday, halal, under 2,000.” Tilly answers in one sentence, with the best card first.</li>
+          <li><b>Chat with Tilly</b>Like a message thread. Places appear as cards you can pitch, save or book.</li>
+        </ol>
+        <div class="note">Tilly searches our own database first, then the live web. Every new find joins the hub. It runs on open-source models, so it stays free.</div>
+        <button class="replay" type="button">Play again</button>
+      </div>
+    </div>
+    <p class="src">design/prototype-v2 screens <i>ask</i> and <i>tilly</i>; docs/product/17 (ask anything finder); decision #33 (open-source models); decision #18 (5 free live searches a day at beta).</p>
+  </div>
+  <aside class="notes">Ask anything, in your own words, by text or voice. Tilly answers in one bold sentence with the best card first, and shows how it searched behind a link. Or chat with Tilly like a message thread, where places come back as cards you can pitch, save or book. Tilly looks in our own database first and the live web second, and anything new it finds joins the hub. It runs on open-source models, which keeps it cheap enough to be free.</aside>
+</section>
+
+<!-- 8 organiser flow -->
+<section class="slide white">
+  <div class="canvas">
+    <div class="flowgrid flow" data-flow data-dwell="3200">
+      <div class="flowtext">
+        <div class="kicker">Flow 1 · The organiser</div>
+        <h2>Start a plan in six taps.</h2>
+        <ol class="steps">
+          <li data-tap="50,84"><b>New plan</b>Crew, what and when fill in from last time. Tap “Let Tilly pick the place”.</li>
+          <li data-tap="50,90"><b>Share</b>See exactly what the group will read, then share to WhatsApp.</li>
+          <li><b>One message in the group</b>A link that opens without the app.</li>
+          <li><b>Watch picks land</b>Who's in, who hasn't replied, and a Nudge.</li>
+        </ol>
+        <div class="stats"><div><span class="num s">6</span><span>taps with “Let Tilly pick”</span></div><div><span class="num s">9</span><span>taps if you pick 2 or 3 places yourself</span></div></div>
+        <button class="replay" type="button">Play again</button>
+      </div>
+      <div class="phone"><div class="scr">
+        <img class="shot cur" src="assets/screens/new-plan-light.jpg" alt="New plan sheet">
+        <img class="shot" src="assets/screens/plan-share-light.jpg" alt="Share: the message preview and Share to WhatsApp">
+        <div class="shot"><div class="live" aria-label="The group chat with the plan link">
+          <div class="sbar"><b>4:31</b><i></i></div>
+          <div class="chathead"><span class="bk">&#8249;</span><span class="gav" style="background:var(--cobalt-1);color:var(--cobalt-7)">FC</span><div><b>Friday crew</b><span>Amani, Wanjiru, Brian, Kamau, Achieng</span></div></div>
+          <div class="cbody">
+            <span class="dayp">Today</span>
+            <div class="bub"><small>Wanjiru</small>So what's the plan for Friday?<span class="t">4:12pm</span></div>
+            <div class="bub out seq" style="--b:200">Dinner Fri 8pm. Pick one: A) Saffron Yard B) Lantern House. One tap, no app needed: <a>plansy.app/p/fri-dinner</a><div class="lpv"><img src="assets/photos/saffron.jpg" alt=""><div><b>Dinner, Friday 8pm</b><span>Amani's plan · Plansy</span></div></div><span class="t">4:31pm</span></div>
+            <div class="bub seq" style="--b:1200"><small class="b2">Wanjiru</small>Done, picked Saffron<span class="t">4:32pm</span></div>
+            <div class="bub seq" style="--b:1900"><small class="b3">Kamau</small>Same<span class="t">4:33pm</span></div>
+          </div>
+        </div></div>
+        <img class="shot" src="assets/screens/plan-home-light.jpg" alt="Plan home: who's in, Saffron Yard leading with 3 picks">
+        <span class="tap"></span>
+      </div></div>
+    </div>
+    <p class="src">Taps counted on the prototype (design/prototype-v2/README.md); Simple mode, decision #36. The domain in the link is a placeholder, not registered (decision #25).</p>
+  </div>
+  <aside class="notes">Flow one, the organiser. A new plan opens with the crew, what and when filled in from last time. Tap "Let Tilly pick the place". The share screen shows exactly what the group will read, then one tap shares it to WhatsApp. In the group it is one message with a link that opens without the app, and picks start landing. Back in Plansy, the plan shows who's in, who hasn't replied, with a Nudge, and the leading place. Six taps with Let Tilly pick, nine if you choose the places yourself.</aside>
+</section>
+
+<!-- 9 friend flow -->
+<section class="slide paper">
+  <div class="canvas">
+    <div class="flowgrid pl flow" data-flow data-dwell="3000">
+      <div class="phone"><div class="scr">
+        <div class="shot cur"><div class="live" aria-label="A friend's group chat with the plan link">
+          <div class="sbar"><b>4:33</b><i></i></div>
+          <div class="chathead"><span class="bk">&#8249;</span><span class="gav" style="background:var(--cobalt-1);color:var(--cobalt-7)">FC</span><div><b>Friday crew</b><span>Amani, Wanjiru, You, Kamau, Achieng</span></div></div>
+          <div class="cbody">
+            <span class="dayp">Today</span>
+            <div class="bub" style="position:relative"><small>Amani</small>Dinner Fri 8pm. Pick one: A) Saffron Yard B) Lantern House. One tap, no app needed: <a>plansy.app/p/fri-dinner</a><div class="lpv"><img src="assets/photos/saffron.jpg" alt=""><div><b>Dinner, Friday 8pm</b><span>Amani's plan · Plansy</span></div><span class="tap2"></span></div><span class="t">4:31pm</span></div>
+          </div>
+        </div></div>
+        <img class="shot" src="assets/screens/guest-light.jpg" alt="The link in a phone browser: which works for you, I'm in on each place">
+        <img class="shot" src="assets/screens/guest-done-light.jpg" alt="You're in. Your pick: Saffron Yard. Add your name, optional">
+        <span class="tap"></span>
+      </div></div>
+      <div class="flowtext">
+        <div class="kicker">Flow 2 · A friend</div>
+        <h2>Two taps. No app. No sign-up.</h2>
+        <ol class="steps">
+          <li><b>Tap the link</b>In the group chat, where the plan already lives.</li>
+          <li data-tap="85,50"><b>Tap “I'm in” on a place</b>That one tap is both “I'm coming” and your pick.</li>
+          <li><b>You're in</b>Adding a name is optional. No phone number, no code, no account.</li>
+        </ol>
+        <div class="note">Can't come? “I can't make it” is the only other button. A friend who stays silent can be counted in by the organiser.</div>
+        <button class="replay" type="button">Play again</button>
+      </div>
+    </div>
+    <p class="src">design/prototype-v2 screens <i>guest</i> and <i>guest-done</i>; decision #36 (Simple mode); audit issue 19 (guest page now one tap).</p>
+  </div>
+  <aside class="notes">Flow two, a friend. They see the link in the group chat, where the plan already lives, and tap it. It opens in the phone's browser: which works for you? One tap on "I'm in" is both "I'm coming" and their pick. Done. Adding a name is optional; no phone number, no code, no account. If they can't come, there is one other button. This is what makes plans spread: friends join without installing anything, and some install later to start their own.</aside>
+</section>
+
+<!-- 10 full huddle -->
+<section class="slide dark">
+  <div class="canvas">
+    <div class="split pl">
+      <div class="phone in" style="--d:100"><div class="scr"><div class="live" aria-label="Full Huddle: votes land on Lantern House, then It's on">
+        <div class="sbar"><b>6:42</b><i></i></div>
+        <div class="hnav"><span class="bk">&#8249;</span><b>Full Huddle</b><span style="width:36px"></span></div>
+        <div class="hsub"><div class="avs"><img class="av" src="assets/people/amani.jpg" alt=""><img class="av" src="assets/people/wanjiru.jpg" alt=""><img class="av" src="assets/people/kamau.jpg" alt=""><img class="av" src="assets/people/brian.jpg" alt=""><img class="av" src="assets/people/achieng.jpg" alt=""></div><span>Friday dinner · closes 6pm</span></div>
+        <div class="tally">
+          <span class="t in">In <i class="nums"><i>0</i><i data-at="1000">1</i><i data-at="2600">2</i><i data-at="4200">3</i></i></span>
+          <span class="t maybe">Maybe <i class="nums"><i>0</i><i data-at="1800">1</i></i></span>
+          <span class="t pass">Pass <i class="nums"><i>0</i><i data-at="3400">1</i></i></span>
+        </div>
+        <div class="hcard"><img src="assets/photos/lantern.jpg" alt=""><div class="hs"></div><span class="tag tilly">Tilly's pick</span>
+          <div class="vfeed">
+            <div class="vchip" data-at="1000"><img class="av" src="assets/people/wanjiru.jpg" alt="">Wanjiru <em class="in">In</em></div>
+            <div class="vchip" data-at="1800"><img class="av" src="assets/people/brian.jpg" alt="">Brian <em class="maybe">Maybe</em></div>
+            <div class="vchip" data-at="2600"><img class="av" src="assets/people/kamau.jpg" alt="">Kamau <em class="in">In</em></div>
+            <div class="vchip" data-at="3400"><img class="av" src="assets/people/achieng.jpg" alt="">Achieng <em class="pass">Pass</em></div>
+            <div class="vchip" data-at="4200"><img class="av" src="assets/people/amani.jpg" alt="">Amani <em class="in">In</em></div>
+          </div>
+          <div class="hov"><b>Lantern House</b><span>Rooftop grill · Westlands · KSh 1,800</span><span>Halal grill fits everyone</span></div>
+        </div>
+        <div class="vbtns">
+          <div class="vb pass"><span class="c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg><i class="ring" data-at="3400"></i></span>Pass</div>
+          <div class="vb maybe"><span class="c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-.9.5-1.5 1.2-1.5 2.3"/><circle cx="12" cy="18" r=".6" fill="currentColor"/></svg><i class="ring" data-at="1800"></i></span>Maybe</div>
+          <div class="vb in"><span class="c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17.5 19.5 7"/></svg><i class="ring" data-at="1000"></i><i class="ring" data-at="2600"></i><i class="ring" data-at="4200"></i></span>In</div>
+        </div>
+        <p class="hhint">Votes save as you tap. Names show in small plans.</p>
+        <div class="itson" data-at="5300"><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17.5 19.5 7"/></svg></span><b>It's on.</b><span>Lantern House won. 3 are in.</span><span class="btn">Book a table for 5</span></div>
+      </div></div></div>
+      <div>
+        <div class="kicker rv">More options · the full Huddle</div>
+        <h2 class="rv" style="--d:100">When it needs a real vote: In, Maybe or Pass.</h2>
+        <p class="lead rv" style="--d:250">One big photo card per option. Votes save as you tap; there is no “submit”. When picks close, the leading place wins and “It's on” rises.</p>
+        <div class="note rv" style="--d:400">Simple mode is the default. The full Huddle is one tap away under <b>More options</b>, with private needs (budget, diet) that shape Tilly's picks without naming anyone.</div>
+        <p class="small rv" style="--d:550;margin-top:22px">Small plans show names. The app says so plainly.</p>
+      </div>
+    </div>
+    <p class="src">Decision #17 and #38 (In / Maybe / Pass stays; dropping Maybe kept as a provision), #36 (More options), #4 (names show in small plans). Drawn live here; the prototype's Huddle screen still shows In / Pass and needs the Maybe button back.</p>
+  </div>
+  <aside class="notes">When a group needs a real vote, the full Huddle is one tap away under More options. Each option is one big photo card, and each friend votes In, Maybe or Pass. Votes save as you tap; there is no submit button. Private needs like budget and diet shape Tilly's picks without naming anyone. When picks close, the leading place wins and the It's on sheet rises with one button to book. Small plans show names, and the app says so.</aside>
+</section>
+
+<!-- 11 booking flow -->
+<section class="slide white">
+  <div class="canvas">
+    <div class="flowgrid flow" data-flow data-dwell="3400">
+      <div class="flowtext">
+        <div class="kicker">Flow 3 · Booking</div>
+        <h2>It's on. One tap, and Tilly asks the venue.</h2>
+        <ol class="steps">
+          <li data-tap="50,90"><b>It's on</b>The winner as a pass: table, time, deposit. “Book a table for 5.”</li>
+          <li data-tap="50,90"><b>Check the details</b>Party, time, name and what Tilly will send. Nothing is charged.</li>
+          <li><b>The venue answers on WhatsApp</b>Usually in about 20 minutes.</li>
+          <li><b>You're booked</b>A pass with the code and free cancellation. Your crew is told.</li>
+        </ol>
+        <button class="replay" type="button">Play again</button>
+      </div>
+      <div class="phone"><div class="scr">
+        <img class="shot cur" src="assets/screens/its-on-light.jpg" alt="It's on: Saffron Yard won, Book a table for 5">
+        <img class="shot" src="assets/screens/booking-light.jpg" alt="Booking details sheet: party, time, deposit, name, how the ask is sent">
+        <div class="shot"><div class="live" aria-label="The venue's WhatsApp reply">
+          <div class="sbar"><b>4:08</b><i></i></div>
+          <div class="chathead"><span class="bk">&#8249;</span><span class="gav" style="background:var(--cobalt);color:#fff">P</span><div><b>Plansy bookings</b><span>Saffron Yard's phone</span></div></div>
+          <div class="cbody">
+            <span class="dayp">Today</span>
+            <div class="bub seq" style="--b:100"><small>Plansy booking assistant (AI)</small>Hello, this is Plansy's booking assistant (AI) for a guest. Table for 5, Friday 8:00pm (7:30–9:00 works). Name: Amani. Reply YES, NO, or another time.<span class="t">4:06pm</span></div>
+            <div class="bub out seq" style="--b:1200">YES, table for 5 at 8pm.<span class="t">4:12pm</span></div>
+          </div>
+        </div></div>
+        <img class="shot" src="assets/screens/booked-light.jpg" alt="You're booked: Saffron Yard pass with code and free cancellation">
+        <span class="tap"></span>
+      </div></div>
+    </div>
+    <p class="src">design/prototype-v2 screens <i>its-on</i>, <i>booking</i>, <i>booked</i>; docs/product/07 (booking agent: WhatsApp template, follow-up after 20 minutes); GD-0a (the agent acts for the customer).</p>
+  </div>
+  <aside class="notes">Flow three, booking. The It's on screen shows the winner as a pass with table, time and deposit, and one button: book a table for five. The details sheet shows party, time and name, and exactly what Tilly will send; nothing is charged. Tilly sends the venue a clear WhatsApp request that says it is an AI, and the venue replies yes, no or another time, usually within about twenty minutes. Then the booked moment and a pass with the code and free cancellation, and the crew is told.</aside>
+</section>
+
+<!-- 12 on the night -->
+<section class="slide paper">
+  <div class="canvas">
+    <div class="flowgrid pl flow" data-flow data-dwell="3600">
+      <div class="phone"><div class="scr">
+        <img class="shot cur" src="assets/screens/activity-light.jpg" alt="Activity: needs you first, including money owed">
+        <img class="shot" src="assets/screens/square-up-light.jpg" alt="Square up: KSh 2,920 each, who paid what, pay with M-Pesa">
+        <span class="tap"></span>
+      </div></div>
+      <div class="flowtext">
+        <div class="kicker">Flow 4 · On the night</div>
+        <h2>Reminders on time. The bill squared up in one go.</h2>
+        <ol class="steps">
+          <li data-tap="50,30"><b>Activity puts what needs you first</b>The day-before note at 6pm, “leave now” 45 minutes before, money owed.</li>
+          <li><b>Square up</b>One big number: your share. Split evenly, by item or custom. Pay with M-Pesa; M-Pesa asks for your PIN.</li>
+        </ol>
+        <div class="note">Plansy never sees your PIN and never pays without your tap. Push stays within quiet hours and daily caps.</div>
+        <button class="replay" type="button">Play again</button>
+      </div>
+    </div>
+    <p class="src">design/prototype-v2 screens <i>activity</i> and <i>square-up</i>; decisions #11 and #15 (push limits and times), #3 (split calculator at launch); M-Pesa prompts from V1.</p>
+  </div>
+  <aside class="notes">On the night. Activity puts what needs you first: the day-before note at 6pm, a leave-now nudge 45 minutes before, and any money owed. Afterwards, Square up shows one big number, your share, with even, by item or custom splits and who has paid. Pay with M-Pesa; M-Pesa asks for your PIN on your own phone, and Plansy never sees it. The calculator ships at launch; the M-Pesa prompt comes in V1. Push stays within quiet hours and daily caps.</aside>
+</section>
+
+<!-- 13 after -->
+<section class="slide white">
+  <div class="canvas">
+    <div class="flowgrid flow" data-flow data-dwell="3600">
+      <div class="flowtext">
+        <div class="kicker">Flow 5 · The morning after</div>
+        <h2>A Take in a voice note. Friends see where you went.</h2>
+        <ol class="steps">
+          <li data-tap="50,94"><b>Write a Take</b>Stars, four quick criteria, or just talk. Tilly tidies the voice note; you can edit anything.</li>
+          <li><b>Seen</b>What friends went to and what they thought. Reactions are plain words, not counters.</li>
+        </ol>
+        <div class="note">One Take per place per 30 days. Takes from verified visits carry a small seal. Nobody is paid for reviews.</div>
+        <button class="replay" type="button">Play again</button>
+      </div>
+      <div class="phone"><div class="scr">
+        <img class="shot cur" src="assets/screens/take-light.jpg" alt="Your take: stars, criteria, a voice note tidied by Tilly">
+        <img class="shot" src="assets/screens/seen-light.jpg" alt="Seen: a friend's photo post from Lantern House with stars">
+        <span class="tap"></span>
+      </div></div>
+    </div>
+    <p class="src">design/prototype-v2 screens <i>take</i> and <i>seen</i>; docs/product/06 (reviews and trust); decision #28 (one Take per place per 30 days).</p>
+  </div>
+  <aside class="notes">The morning after, a nudge to leave a Take: stars, four quick criteria, or just a voice note that Tilly tidies into text, and you can edit anything. Takes from verified visits carry a small seal, and nobody is ever paid for a review. Seen, under Me, shows what friends went to and what they thought. That is the review loop: friends trust friends, and the next plan starts there.</aside>
+</section>
+
+<!-- 14 everywhere -->
+<section class="slide paper">
+  <div class="canvas">
+    <div class="split ev">
+      <div>
+        <div class="kicker rv">Everywhere</div>
+        <h2 class="rv" style="--d:100">iPhone, Android and the web. Same plan, native on each.</h2>
+        <p class="lead rv" style="--d:250">The phone's own font and patterns on each platform: SF and sheets on iPhone, Material 3 on Android. Friends without the app use the web link.</p>
+      </div>
+      <div class="devices">
+        <div class="browser sx" style="--d:300"><div class="bar"><i></i><i></i><i></i><span>plansy.app</span></div><img src="assets/screens/web-home-light.jpg" alt="Plansy on the web at desktop width"></div>
+        <div class="phone droid rv" style="--d:650"><div class="scr"><img class="shot" src="assets/screens/tonight-android-light.jpg" alt="Plansy on Android, Material 3"></div></div>
+        <div class="phone ios rv" style="--d:850"><div class="scr"><img class="shot" src="assets/screens/tonight-light.jpg" alt="Plansy on iPhone"></div></div>
+      </div>
+    </div>
+    <p class="src">design/prototype-v2 screens <i>web-home</i>, <i>tonight-android</i>, <i>tonight</i>; brand/v2 (type: SF Pro on iOS, Roboto Flex on Android, Figtree for big moments).</p>
+  </div>
+  <aside class="notes">Plansy runs on iPhone, Android and the web, with the same structure everywhere but native on each: the phone's own font and patterns, sheets and large titles on iPhone, Material 3 on Android. The web matches the app, and friends without the app use the web link to pick.</aside>
+</section>
+
+<!-- 15 trust -->
+<section class="slide paper">
+  <div class="canvas">
+    <div class="kicker rv">Trust, built in</div>
+    <h2 class="rv" style="--d:100">Rules the app never bends.</h2>
+    <div class="rulesgrid">
+      <div class="rule rv" style="--d:200"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V6a3 3 0 0 1 6 0v5"/><rect x="5" y="11" width="14" height="10" rx="2.5"/></svg></span><h3>Your tap before money or bookings</h3><p>Tilly never books, cancels, pays or posts on its own.</p></div>
+      <div class="rule rv" style="--d:300"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h10M4 17h7"/></svg></span><h3>Promoted is always marked</h3><p>Money never changes ratings, review order, the organic list or Tilly's group pick.</p></div>
+      <div class="rule rv" style="--d:400"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span><h3>Tilly says it is an AI</h3><p>In every message to a venue, and on every call in later versions.</p></div>
+      <div class="rule rv" style="--d:500"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg></span><h3>Location and contacts, asked when needed</h3><p>The first time you need them, each on its own screen. Kenya Data Protection Act 2019.</p></div>
+      <div class="rule rv" style="--d:600"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="3"/><circle cx="16" cy="10" r="2.5"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0M14 19a4.5 4.5 0 0 1 7 0"/></svg></span><h3>Small plans are not anonymous</h3><p>Live totals and names show in small plans, and the app says so.</p></div>
+      <div class="rule rv" style="--d:700"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6Z"/></svg></span><h3>Facts we can stand behind</h3><p>Sources credited, “last checked” on every card, takedowns honoured within 24 hours.</p></div>
+    </div>
+    <p class="src">docs/product/07 and 12 (privacy, safety, compliance); decisions #4, #31; places data plan rules (docs/product/08).</p>
+  </div>
+  <aside class="notes">A few rules the app never bends. Your tap comes before any money or booking. Promoted is always marked and never changes ratings or the organic list. Tilly says it is an AI to every venue. Location and contacts are asked the first time they are needed, each on its own screen, under Kenya's Data Protection Act. Small plans are not anonymous, and the app says so. And we stand behind our facts: sources credited, last checked on every card, takedowns within 24 hours.</aside>
+</section>
+
+<!-- 16 next -->
+<section class="slide dark">
+  <div class="canvas">
+    <div class="kicker rv">What happens next</div>
+    <h2 class="rv" style="--d:100">From prototype to phones in Nairobi.</h2>
+    <div class="road2">
+      <div class="r2 now rv" style="--d:200"><span class="when">Now · 30 Nov 2026</span><h3>Prototype v2</h3><p>Every screen in light and dark, iOS, Android and web, on the Cobalt brand.</p></div>
+      <div class="r2 rv" style="--d:350"><span class="when">Dec 2026 – Feb 2027</span><h3>Kits and apps</h3><p>Native tab bar, sheets and springs in code. The hub goes live in February.</p></div>
+      <div class="r2 rv" style="--d:500"><span class="when">1 March 2027</span><h3>Closed beta</h3><p>300 users in friend groups. Watch where groups get stuck.</p></div>
+      <div class="r2 rv" style="--d:650"><span class="when">2 April 2027</span><h3>Public launch</h3><p>Nairobi. Then the 12-week playbook, city by city.</p></div>
+    </div>
+    <div class="asks">
+      <div class="rv" style="--d:800"><b>Tab names</b>Keep decision #32, or Today · Explore · Plans · Activity · Me.</div>
+      <div class="rv" style="--d:900"><b>A real photo set</b>Licensed or our own Nairobi shoot before anything public. Today's photos are stand-ins.</div>
+      <div class="rv" style="--d:1000"><b>Persona question</b>Drop it, or ask once when the first plan starts.</div>
+    </div>
+    <p class="src">Dates: decision #3. Open questions from design/prototype-v2/README.md (“Still open, or for the founder”).</p>
+  </div>
+  <aside class="notes">Where we are: prototype v2 is done, every screen in light and dark, on iPhone, Android and web, in the new Cobalt brand. Next, the kits and the apps get the native tab bar, sheets and springs in code, and the hub goes live in February. Closed beta on 1 March 2027, public launch in Nairobi on 2 April. Three product calls are open: the tab names, a real photo set before anything public, and whether to ask the persona question at all.</aside>
+</section>
+
+</main>
+<script src="deck.js"></script>

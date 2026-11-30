@@ -10,7 +10,7 @@ type Req<N extends B17RouteName> = Omit<B17RouteTypes[N], "res">;
 type Res<N extends B17RouteName> = B17RouteTypes[N]["res"];
 
 export interface B17Client {
-  call<N extends B17RouteName>(name: N, ...req: {} extends Req<N> ? [Req<N>?] : [Req<N>]): Promise<Res<N>>;
+  call<N extends B17RouteName>(name: N, ...req: Record<string, never> extends Req<N> ? [Req<N>?] : [Req<N>]): Promise<Res<N>>;
 }
 
 /** The API's answer for a route it does not have (B09's `notFound`). */

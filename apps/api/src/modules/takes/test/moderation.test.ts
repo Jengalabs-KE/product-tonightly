@@ -652,3 +652,25 @@ describe("second verification pass", () => {
     await c.api.call("deleteTakeComment", { params: { takeId: take.id, commentId: cm.id } });
   });
 });
+
+describe("final check", () => {
+  it("a restore blocked by a phone number still ends the old hide and its appeal", async () => {
+    const { author, take } = await takeBy();
+    const a = (await (await env.person()).api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "spam" } })).report;
+    const b = (await (await env.person()).api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "off_topic" } })).report;
+    await env.admin.sql`update public.reports set status = 'actioned', decided_by = ${mo.userId}, decision = 'hide' where id = ${a.id}`;
+    await env.admin.sql`update public.takes set status = 'hidden_pending' where id = ${take.id}`;
+    await env.admin.sql`insert into public.moderation_actions (target_table, target_id, action, reason, staff_id) values ('takes', ${take.id}, 'hide', 'console', ${mo.userId})`;
+    const hide = (await author.api.call("listMyNotices")).notices.find((n) => !n.auto)!;
+    await author.api.call("appealNotice", { params: { noticeId: hide.id }, body: { text: "Not spam" } });
+    await env.admin.sql`update public.takes set body = 'Call 0712 345 678' where id = ${take.id}`;
+    await mo2.api.call("staffDecideReport", { params: { reportId: b.id }, body: { action: "restore", reason: "Fine" } });
+    await expectError(env.anon.call("getTake", { params: { takeId: take.id } }), 404);
+    const notes = (await author.api.call("listMyNotices")).notices;
+    expect(notes.find((n) => n.id === hide.id)?.appeal.state).toBe("closed");
+    expect(notes.find((n) => n.auto)?.appeal.state).toBe("none");
+    await expectError(founder.api.call("staffDecideAppeal", { params: { noticeId: hide.id }, body: { outcome: "upheld", reason: "x x x" } }), 409);
+    await author.api.call("updateTake", { params: { takeId: take.id }, body: { text: "No number." } });
+    expect((await env.anon.call("getTake", { params: { takeId: take.id } })).take.status).toBe("live");
+  });
+});

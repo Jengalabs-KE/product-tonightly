@@ -17,7 +17,7 @@
   results (no position), comment votes, custom-tag uses, moderation notices, per-Take device and
   network hashes, report category and due times, `place_stats` kept by trigger from any write path,
   notices from a trigger on `moderation_actions` (so the admin console's decisions tell authors too).
-- Tests on the module's own database `tonightly_b30` (the shared one untouched): 82 API tests, 52 new
+- Tests on the module's own database `tonightly_b30` (the shared one untouched): 83 API tests, 52 new
   pgTAP checks (all 1,909 pass), B09's 104 API tests still pass with the migration. Lint and types clean.
 - Review round 1 (Opus): 1 blocker, 11 majors, 13 minors. All fixed except the minors listed under
   "What is left". Blocker: one decision closed every report on an item and a dismissal could bring a
@@ -56,12 +56,17 @@
   now reads `reports.decided_at`, set only when the decision changes, and a restore also clears the
   pending appeals on its reports. Deleting a comment follows the Take rule again (blocked only when
   removed or under review), so a commenter can delete a comment whose automatic hide was upheld.
+- Final check (Opus): no blocker, no major; one minor (a restore blocked by a phone number left the old
+  hide's appeal open), fixed with a test. The review loop ends clean.
+- Last full run: 59 rule tests, 83 module tests, B09's 104 API tests and 1,909 pgTAP checks pass;
+  lint and types clean. No server was started. The database `tonightly_b30` is kept for the merge
+  check; drop it after the merge. Review databases were dropped by the reviewers.
 - Done criteria: a test for every limit and weight; owners and staff cannot review their own venue
   (and competitors within 1 km); fewer than 5 Takes show "New on Tonightly" (API and `place_stats`).
 
 ### Running
 
-- Final check of the last two fixes (Opus).
+- Nothing.
 
 ### Requests to other workstreams (one line each)
 
@@ -96,6 +101,23 @@
    `takes/<user id>/<file>` and strip location data before upload; send `x-device-id`.
 8. **B24 (notifications):** this module queues `notifications` rows of type `moderation_notice`,
    `moderation_appeal`, `take_comment`, `take_comment_reply` and `take_reply` (channel `in_app`, IDs only).
+
+### What is left (status: done, with these open)
+
+1. Merge: B09's one-line mount (request 1), the `@tonightly/trust` dependency (2), the nightly
+   schedule (3) and the test include (4); the integrator regenerates the lock file (5). Until request 1
+   lands, the Takes routes are mounted only in this module's tests.
+2. Founder: is "1 Take per venue per 30 days" per place and per event separately (as built), or should
+   a Take on an event at a venue count against that venue? (`docs/product/06` says venue; `plan/02`
+   says target.)
+3. Founder: once an appeal on an automatic phone-number hide is upheld, editing the number out does
+   not bring the Take back (a person ruled it hidden). Keep, or let a clean edit release it?
+4. Other owners: suspended people's sessions (B09, request 11); column grants on `takes` and the
+   reporter's view of `reports.decided_by` (B08, requests 9 and 12); B25 trust share (10); B21 using the
+   same rules for hides, restores and appeals (13).
+5. Known limits, by design for v0: no check for "no location history near the venue" (we keep none);
+   V3 receipt verification and badges are V1 scope; the Take helper (voice drafts) is B28's; photos are
+   not re-encoded server-side (the app strips location data before upload, request 7).
 
 ### Founder said
 

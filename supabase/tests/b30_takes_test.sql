@@ -81,8 +81,8 @@ insert into public.moderation_actions (target_table, target_id, action, reason, 
 values ('takes', pg_temp.id('take_live'), 'warn', 'test', pg_temp.uid('mo'));
 insert into public.moderation_actions (target_table, target_id, action, reason, staff_id)
 values ('takes', pg_temp.id('take_live'), 'restore', 'test', pg_temp.uid('mo'));
-select is((select appeal_state from public.moderation_notices where action = 'warn' and user_id = pg_temp.uid('alice')), 'none',
-          'a restore that did not bring the item back closes nothing');
+select is((select appeal_state from public.moderation_notices where action = 'warn' and user_id = pg_temp.uid('alice')), 'closed',
+          'a restore ends the moderators'' decisions even when the item stays hidden');
 -- As the console does it: the item goes back, then the action is recorded.
 update public.takes set status = 'live' where id = pg_temp.id('take_live');
 insert into public.moderation_actions (target_table, target_id, action, reason, staff_id)

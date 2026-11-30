@@ -403,20 +403,25 @@ begin
       values (who, 'moderation_appeal', jsonb_build_object('notice_id', nid, 'outcome', substr(new.action, 8)), 'in_app');
     end loop;
   elsif new.action = 'restore' then
-    -- Only when the item really is back (a phone number still in the text keeps it hidden).
-    if (new.target_table = 'takes' and exists (select 1 from public.takes where id = new.target_id and status = 'live'))
-       or (new.target_table = 'take_comments' and exists (select 1 from public.take_comments where id = new.target_id and status = 'live'))
-       or (new.target_table = 'users' and exists (select 1 from public.users where id = new.target_id and status = 'active')) then
+    -- The restore ends every moderator's decision on the item, so their appeals close. The automatic
+    -- phone-number notice closes only when the item really is back (a number left in the text keeps
+    -- it hidden, and that notice still applies).
+    declare back boolean :=
+      (new.target_table = 'takes' and exists (select 1 from public.takes where id = new.target_id and status = 'live'))
+      or (new.target_table = 'take_comments' and exists (select 1 from public.take_comments where id = new.target_id and status = 'live'))
+      or (new.target_table = 'users' and exists (select 1 from public.users where id = new.target_id and status = 'active'));
+    begin
       with closed as (
         update public.moderation_notices set appeal_state = 'closed'
          where target_table = new.target_table and target_id = new.target_id and appeal_state in ('none', 'requested')
+           and (back or not auto)
         returning report_id, moderation_action_id
       )
       update public.reports r set appeal_state = 'none'
        where r.appeal_state = 'requested'
          and (r.id in (select report_id from closed where report_id is not null)
               or r.moderation_action_id in (select moderation_action_id from closed where moderation_action_id is not null));
-    end if;
+    end;
   end if;
   return null;
 end $$;

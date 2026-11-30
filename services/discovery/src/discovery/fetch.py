@@ -41,6 +41,16 @@ CAPTCHA_MARKERS = (
     "unusual traffic",
 )
 LOGIN_MARKERS = ("/login", "/signin", "/sign-in", "/accounts/login", "/auth/")
+# Social platforms come in through their official APIs only (plan/10 section 4), never by fetching their
+# pages, whatever link leads there (a seed, a ticket or website link the link check follows, a redirect).
+SOCIAL_HOSTS = ("instagram.com", "facebook.com", "fb.com", "fb.me", "tiktok.com", "x.com", "twitter.com",
+                "threads.net", "threads.com", "linkedin.com", "snapchat.com", "whatsapp.com", "wa.me")
+SERVER_ERRORS_TO_REST = 3  # this many 5xx answers in a row from one host stop it for the rest of the run
+
+
+def is_social_host(host: str) -> bool:
+    h = (host or "").strip("[]").lower().rstrip(".")
+    return any(h == s or h.endswith("." + s) for s in SOCIAL_HOSTS)
 
 
 class FetchError(Exception):
@@ -185,6 +195,7 @@ class PoliteFetcher:
     _last: dict[str, float] = field(default_factory=dict)
     _blocked_hosts: set[str] = field(default_factory=set)
     _pages: dict[str, Response] = field(default_factory=dict)
+    _server_errors: dict[str, int] = field(default_factory=dict)
     log: list[str] = field(default_factory=list)
     #: hosts resting after a pushback, from earlier runs: {host: until (aware datetime)}
     cooldowns: dict[str, datetime] = field(default_factory=dict)
@@ -224,6 +235,8 @@ class PoliteFetcher:
             raise Blocked(f"{url}: only http and https are fetched")
         if is_private_host(parts.hostname or ""):
             raise Blocked(f"{url}: points at a private address; never fetched")
+        if is_social_host(parts.hostname or ""):
+            raise Blocked(f"{url}: a social platform; read through its official API only, never fetched")
         if self.optout.url_blocked(url):
             raise Blocked(f"{url}: opted out")
         host = host_of(url)
@@ -240,7 +253,17 @@ class PoliteFetcher:
             raise Blocked(f"{url}: robots.txt asks for {delay:.0f} s between requests; skipped this run")
         resp = self._timed(parts.netloc, robots, url, extra)
         self._check_pushback(host, resp)
+        self._note_server_error(host, resp)
         return resp
+
+    def _note_server_error(self, host: str, resp: Response) -> None:
+        """Back off from a struggling host: after a few 5xx answers in a row, nothing more this run."""
+        if resp.status >= 500:
+            self._server_errors[host] = self._server_errors.get(host, 0) + 1
+            if self._server_errors[host] >= SERVER_ERRORS_TO_REST:
+                self._blocked_hosts.add(host)
+        else:
+            self._server_errors.pop(host, None)
 
     def _timed(self, netloc: str, robots: RobotFileParser | None, url: str, extra: dict[str, str] | None = None) -> Response:
         interval = self.min_interval
@@ -302,12 +325,20 @@ class PoliteFetcher:
             while resp.status in (301, 302, 303, 307, 308) and resp.location and hops < 5:
                 nxt = urljoin(robots_url, resp.location)
                 np = urlsplit(nxt)
-                if np.scheme not in ("http", "https") or self.optout.url_blocked(nxt) or host_of(nxt) in self._blocked_hosts:
+                if (np.scheme not in ("http", "https") or self.optout.url_blocked(nxt) or host_of(nxt) in self._blocked_hosts
+                        or is_private_host(np.hostname or "") or is_social_host(np.hostname or "")):
                     raise Blocked(f"{robots_url}: redirects somewhere we do not fetch")
+                if _login_path(np.path):
+                    raise Blocked(f"{robots_url}: redirects to a login page; robots.txt cannot be read")
                 resp = self._timed(np.netloc, None, nxt)
                 hops += 1
             if 300 <= resp.status < 400:
                 resp.status = 503  # could not reach a robots.txt: treat as "fetch nothing"
+            final = urlsplit(resp.final_url or "").path
+            low = (resp.text or "")[:20_000].lower()
+            if resp.status == 200 and (_login_path(final) or _looks_like_challenge(low) or (hops and "<html" in low[:2000])):
+                # A login wall, a bot check, or a redirect to a web page: robots.txt cannot be read.
+                raise Blocked(f"{robots_url}: not a robots.txt (login wall, bot check or a redirect to a web page)")
         except (FetchError, Blocked):
             # Cannot read robots.txt: be careful and fetch nothing from this host.
             rp.parse(["User-agent: *", "Disallow: /"])

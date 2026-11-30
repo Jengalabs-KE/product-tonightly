@@ -1,6 +1,6 @@
 # Plansy: unit economics and running costs
 
-Version 1, 29 Nov 2026. Marks: **[S]** sourced, **[A]** assumed, **[C]** calculated. KES 129 = $1 [A]. MAU = monthly active user.
+Version 1, 29 Nov 2026; AI lines redone on open models on 30 Nov 2026 (founder decision #33, `plan/03`, sections 1 and 7). Marks: **[S]** sourced, **[A]** assumed, **[C]** calculated. KES 129 = $1 [A]. MAU = monthly active user.
 
 The questions this file answers: what does it cost to serve 1,000 monthly users, what does the always-fresh hub cost per city, what stops costs running away, and how many paying venues cover the bills?
 
@@ -37,9 +37,10 @@ All [A]. These drive both cost (this file) and fees (file 03). Replace them with
 | Google Place Details Enterprise + Atmosphere (ratings, reviews) | $25 per 1,000; 1,000 free a month | [S] Google Maps Platform pricing, https://developers.google.com/maps/billing-and-pricing/pricing |
 | Google Place Details Essentials | $5 per 1,000; 10,000 free a month | [S] same |
 | Map tiles: MapLibre with open (OpenStreetMap-based) tiles | about $0 at our scale | [A] |
-| AI, small fast model (concierge, extraction) | $0.10 per million input tokens, $0.50 per million output | [S] provider's official pricing page as quoted in the always-fresh hub research, section 5 |
-| AI, stronger model (booking agent, hard extraction cases) | $2 per million input, $10 per million output | [S] same |
-| "Find me" live request, blended (70% from our database, 25% one web search, 5% deep search) | about $0.02 per request ($15–25 per 1,000) | [S/A] ask-anything finder research, section 6 (the researcher's own cost model) |
+| AI, small fast open model, tier S (concierge, extraction) | $0.08 per million input tokens, $0.35 per million output (planning price; cheapest default host $0.07 / $0.34) | [S] host price pages seen 30 Nov 2026, `plan/03` section 1a. Was $0.10 / $0.50 on a closed model |
+| AI, stronger open model, tier L (booking replies, hard extraction cases) | $0.20 per million input, $0.60 per million output (planning price) | [S] same. Was $2 / $10 on a closed model |
+| Speech-to-text, open Whisper large-v3-turbo, hosted | $0.04 an hour (about $0.0007 a minute) | [S] host price page, 30 Nov 2026 |
+| "Find me" live request: one web search ($0.005) + 3 pages we read ourselves + open-model parse, extraction and compose ($0.0016) | about $0.0066 per request, no cache credit | [C] `plan/03` section 7; search price from `plan/10`. Was about $0.02 |
 | AI extraction of events | $1–4 per 1,000 events including a second-opinion pass; about $0.60 per 1,000 for the first pass alone | [S/A] always-fresh hub research, section 5 |
 | Instagram and Facebook public-post collection (logged out) via a third-party data vendor | about $1.50–2.30 per 1,000 results | [S] ask-anything finder research, section 3 (Apify listings) |
 | WhatsApp utility template, Kenya | about KES 0.6 per message (reported about KES 0.52 from 1 Oct 2026) | [S] Nation report, unverified, research 3; rounded up [A] |
@@ -58,22 +59,22 @@ All [A]. These drive both cost (this file) and fees (file 03). Replace them with
 | --- | --- | --- | --- | --- |
 | Hosting (marginal) | $5 per 1,000 MAU | 5.00 | 645 | [A] |
 | Maps and places API | 400 calls × $25 / 1,000 (above the free 1,000 a month) | 10.00 | 1,290 | [C] |
-| AI concierge (own database) | 15,000 turns × (3,000 input × $0.10/M + 400 output × $0.50/M = $0.0005) | 7.50 | 968 | [C] |
-| "Find me" live search | 3,000 requests × $0.02 | 60.00 | 7,740 | [C] |
-| AI booking agent | 98 agent bookings (WhatsApp + voice) × 6 turns × (4,000 × $2/M + 500 × $10/M = $0.013) | 7.64 | 986 | [C] |
+| AI concierge (own database) | 12,000 turns on S × (3,000 input × $0.08/M + 400 output × $0.35/M = $0.00038) + 3,000 turns on L × $0.00084 | 7.08 | 913 | [C] |
+| "Find me" live search | 3,000 requests × $0.0066 | 19.80 | 2,554 | [C] |
+| AI booking agent | 98 agent bookings (WhatsApp + voice) × 6 turns × (4,000 × $0.20/M + 500 × $0.60/M = $0.0011) | 0.65 | 84 | [C] |
 | WhatsApp messages | 2,650 × KES 0.6 | 12.33 | 1,590 | [C] |
 | SMS | 700 × KES 0.8 | 4.34 | 560 | [C] |
 | Voice minutes | 15 calls × 3 min × $0.20 | 9.00 | 1,161 | [C] |
 | M-Pesa fees | Deposits and splits go straight to the venue's till; the venue pays its own tariff | 0.00 | 0 | [A] design choice |
 | (M-Pesa if Plansy collected the money instead) | 50 × KES 2,500 × 0.55% | (5.33) | (688) | [C] not in total |
 | Push notifications | free | 0.00 | 0 | [A] |
-| **Total** | | **115.81** | **14,940** | [C] |
-| **Per MAU per month** | | **$0.116** | **KES 14.9** | [C] |
-| **Planning figure (total + 25% buffer for support tools, monitoring, retries, overruns)** | | **$0.14** | **KES 18** | [A] used in file 03 for 2027; KES 15 in 2028 and KES 13 in 2029 as caching and the database answer more requests |
+| **Total** | | **68.20** | **8,797** | [C] |
+| **Per MAU per month** | | **$0.068** | **KES 8.8** | [C] |
+| **Planning figure (total + 25% buffer for support tools, monitoring, retries, overruns)** | | **$0.085** | **KES 11** | [A] for 2027; KES 9 in 2028 and KES 8 in 2029 as caching and the database answer more requests. Was KES 18 / 15 / 13 before decision #33. File 03 has not been re-run with these yet |
 
-Live web search is half of the user cost. Every answer the hub already holds (because agents found it earlier) is about 40 times cheaper than a live search [C: $0.0005 vs $0.02]. So the hub lowers user cost as it grows.
+AI is now about 40% of the user cost; WhatsApp, voice and the Google API are the rest. Live web search is the biggest AI line, and three quarters of it is the search itself, not the model. Every answer the hub already holds is about 17 times cheaper than a live search [C: $0.00038 vs $0.0066]. So the hub lowers user cost as it grows. With the answer cache and the search engine's free allowance, Tilly alone comes to about $0.012–0.015 a user at 1,000 to 100,000 users (`plan/03`, section 7).
 
-At small scale much of this is free (the first 1,000 Google Enterprise calls a month, the vendor's $5 monthly credit, cloud free tiers). A 1,000-user beta costs about $100 a month in user-linked costs [C].
+At small scale much of this is free (the first 1,000 Google Enterprise calls a month, the vendor's $5 monthly credit, cloud free tiers). A 1,000-user beta costs about $55–70 a month in user-linked costs [C] (was about $100).
 
 **Cost per venue served** [A]: KES 600 a month for a paying venue (WhatsApp inbox messages, AI reply helper, insights). **Cost to sign a paying venue** [A]: KES 3,000 (ambassador or sales commission, visit, printed QR card).
 
@@ -81,18 +82,20 @@ At small scale much of this is free (the first 1,000 Google Enterprise calls a m
 
 The hub is a fixed cost per city, not per user: the same venues, events, openings, hotel offers and business events must be checked whether 100 or 100,000 people look.
 
-**AI extraction and crawling, one city** [A drivers, C totals]:
+**AI extraction and crawling, one city** [A drivers, C totals]. Model lines on open models (tier S $0.08 / $0.35, tier L $0.20 / $0.60 per million tokens, decision #33); the "before" column is the closed-model basis of 29 Nov:
 
-| Line | Formula | USD a month | KES |
-| --- | --- | --- | --- |
-| Venue re-checks | 10,000 venues × weekly (4.3) = 43,000 checks × (5,000 input × $0.10/M + 300 output × $0.50/M = $0.00065) | 28 | 3,600 |
-| Event extraction | 20,000 source items a month (posts, event pages, ticket listings) × $2.50 per 1,000 (middle of the $1–4 range) | 50 | 6,450 |
-| Instagram and event-page collection | 20,000 results × $2 per 1,000 | 40 | 5,160 |
-| Hospitality offers, new openings, business events (weekly diff checks of hotel offer pages, expo and conference sites, opening news) | assumed | 40 | 5,160 |
-| Hourly "tonight and tomorrow" re-checks for sold-out and cancelled signals | assumed | 40 | 5,160 |
-| Crawling platform, headless browsers, storage | assumed | 50 | 6,450 |
-| Buffer | | 52 | 6,710 |
-| **AI extraction per city** | | **about 300** | **about 39,000** |
+| Line | Formula | USD a month | KES | Before |
+| --- | --- | --- | --- | --- |
+| Venue re-checks | 10,000 venues × weekly (4.3) = 43,000 checks × (5,000 input × $0.08/M + 300 output × $0.35/M = $0.0005) | 22 | 2,840 | 28 |
+| Event extraction | 20,000 source items a month × (3,000 / 300 tokens on S = $0.00035, plus a second opinion on L for 3%) = about $0.37 per 1,000 | 7 | 900 | 50 |
+| Instagram and event-page collection | 20,000 results × $2 per 1,000 (vendor; not a model) | 40 | 5,160 | 40 |
+| Hospitality offers, new openings, business events (weekly diff checks) | assumed; the model share falls | 25 | 3,230 | 40 |
+| Hourly "tonight and tomorrow" re-checks for sold-out and cancelled signals | assumed; the model share falls | 25 | 3,230 | 40 |
+| Crawling platform, headless browsers, storage | assumed (not a model) | 50 | 6,450 | 50 |
+| Buffer | about 10% | 16 | 2,060 | 52 |
+| **AI extraction per city** | | **about 185** | **about 24,000** | **about 300 (KES 39,000)** |
+
+This is the full-schedule case. The cheap discovery path in `plan/10` (change checks first, our own server for fetching, official social APIs, no vendor collection) needs only about **$4–8 a month of model calls** on open models (was $10–20), plus a few dollars of search. Either way the model is now a small part of the hub; people and collection are the big parts.
 
 **Places and reviews data vendor** [S]: about $75 (KES 9,700) one-off for 10,000 Nairobi venues with 20 reviews each, then about $15 (KES 1,900) a month per city.
 
@@ -106,15 +109,15 @@ The hub is a fixed cost per city, not per user: the same venues, events, opening
 | Pay per full-time verifier | KES 60,000 a month ($465) in 2027; KES 70,000 in 2028; KES 75,000 in 2029 | [A] |
 | Fun-project verifier | KES 45,000 a month | [A] |
 
-**Hub cost per city a month** [C]: steady case 2027: AI extraction KES 39,000 + vendor refresh KES 1,900 + 2 verifiers KES 120,000 = **about KES 161,000 ($1,250)**. Fun-project case: about KES 86,000 ($670).
+**Hub cost per city a month** [C]: steady case 2027: AI extraction KES 24,000 + vendor refresh KES 1,900 + 2 verifiers KES 120,000 = **about KES 146,000 ($1,130)** (was KES 161,000). Fun-project case: about KES 71,000 ($550) (was KES 86,000).
 
 ## 5. Cost guardrails
 
 | Guardrail | Rule | Why |
 | --- | --- | --- |
 | Google Places | Call only when a user taps for Google reviews; narrow field masks; default to our data and a free "Open in Google Maps" link; hard monthly budget cap (start $50), after which only the free link shows | Showing Google reviews on every open would cost about $500 per 1,000 MAU (20,000 × $25 / 1,000) [C] |
-| Live search | Answer from the hub first; live search only when fewer than 3 good results; deep search for at most 5% of requests; cache answers for the night; free users capped at 10 live "find me" requests a month (Plus higher) | Live search is the biggest user cost line |
-| AI model choice | Small model by default; stronger model only for booking confirmation and low-confidence extraction; prompt caching for place context | |
+| Live search | Answer from the hub first; live search only when fewer than 3 good results; deep search for at most 5% of requests; cache answers for the night; free users get 5 live "find me" requests a day at beta (founder decision #18, review after 4 weeks) inside a hard $0.50 a month of Tilly spend per user | Live search is the biggest AI line |
+| AI model choice | Open-weight models for every tier (decision #33); small model by default; stronger model only for booking replies and low-confidence extraction; a closed model only where tests show open ones fail a hard rule, and only with the founder's yes; prompt caching for place context; batch mode for nightly extraction | Keeps AI near KES 3–4 per user a month |
 | AI extraction | Re-check stable venues weekly, events daily in the 7 days before they happen, hourly only for tonight and tomorrow; strip pages before sending them to a model; monthly crawl budget cap per city | Crawl cost grows with how often, not how many users |
 | Verification | People check only what the AI flags as new, unclear or popular; auto-publish only above about 0.9 confidence with a working ticket link (hub research section 5) | Keeps the team at 2 per city |
 | WhatsApp | Utility templates only, to people who opted in; no marketing broadcasts; free push first, WhatsApp only for day-of reminders; friends share links through their own WhatsApp (free) | Per-message pricing adds up across group members |
@@ -144,7 +147,7 @@ The hub is a fixed cost per city, not per user: the same venues, events, opening
 
 In 2028 the same lines give about KES 39,850 per 1,000 MAU (more bookings per user, promotion KES 4, Plus 1% × KES 299) [A/C, file 03]. Event organiser listings and corporate outings are counted per item, not per user (file 03).
 
-Against KES 18,000 per 1,000 MAU of user cost (planning figure), fees cover the user cost from month 7 with about KES 11,500 per 1,000 MAU to spare. Hotels and experiences are the richest link-outs per transaction [S, hospitality research]. **Until there is scale, venue plans, organiser listings and the founder's own time pay for the hub and the team.**
+Against KES 11,000 per 1,000 MAU of user cost (planning figure on open models; was KES 18,000), fees cover the user cost from month 7 with about KES 18,500 per 1,000 MAU to spare. Hotels and experiences are the richest link-outs per transaction [S, hospitality research]. **Until there is scale, venue plans, organiser listings and the founder's own time pay for the hub and the team.**
 
 ## 7. Contribution per paying venue
 
@@ -166,10 +169,10 @@ Against KES 18,000 per 1,000 MAU of user cost (planning figure), fees cover the 
 
 | Case and stage | Fixed cost a month | MAU | User contribution | Organiser listings + corporate | Contribution per venue | **Venues to break even** |
 | --- | --- | --- | --- | --- | --- | --- |
-| Fun project, Dec 2027 | KES 151,000 [A] (tools 40k, marketing 20k, hub 86k, legal 5k) | 5,000 | 5,000 × (29.6 − 18) = KES 58,000 | 5 × 7,000 = KES 35,000 | KES 1,400 | **41** [C] |
-| Fun project, 2028 at 10,000 MAU | KES 181,000 [A] | 10,000 | 10,000 × (39.9 − 15) = KES 249,000 | KES 66,000 | KES 3,200 | **0**: fees alone cover it [C] |
-| Steady, Dec 2027 (engineer, venue lead, community lead, 2 verifiers) | KES 841,000 [A] | 30,000 | 30,000 × 11.6 = KES 348,000 | 20 × 7,000 + 8 × 9,600 = KES 217,000 | KES 1,400 | **197** [C] |
-| Steady, Dec 2027, at full venue prices | KES 841,000 | 30,000 | KES 348,000 | KES 217,000 | KES 3,150 | **88** [C] |
-| Steady, 2028 team (about 11 people, 2 cities) | KES 2,667,000 [A] | 120,000 | 120,000 × (39.9 − 15) = KES 2,988,000 | KES 708,000 | KES 3,200 | **0** [C] |
+| Fun project, Dec 2027 | KES 136,000 [A] (tools 40k, marketing 20k, hub 71k, legal 5k) | 5,000 | 5,000 × (29.6 − 11) = KES 93,000 | 5 × 7,000 = KES 35,000 | KES 1,400 | **6** [C] (was 41) |
+| Fun project, 2028 at 10,000 MAU | KES 166,000 [A] | 10,000 | 10,000 × (39.9 − 9) = KES 309,000 | KES 66,000 | KES 3,200 | **0**: fees alone cover it [C] |
+| Steady, Dec 2027 (engineer, venue lead, community lead, 2 verifiers) | KES 826,000 [A] | 30,000 | 30,000 × 18.6 = KES 558,000 | 20 × 7,000 + 8 × 9,600 = KES 217,000 | KES 1,400 | **37** [C] (was 197) |
+| Steady, Dec 2027, at full venue prices | KES 826,000 | 30,000 | KES 558,000 | KES 217,000 | KES 3,150 | **17** [C] (was 88) |
+| Steady, 2028 team (about 11 people, 2 cities) | KES 2,637,000 [A] | 120,000 | 120,000 × (39.9 − 9) = KES 3,708,000 | KES 708,000 | KES 3,200 | **0** [C] |
 
-**Reading:** a paid team cannot break even in Nairobi in 2027; the hub plus team costs about KES 840,000 a month and venues are still on founding prices. Break-even comes from scale in 2028, when link-out and booking fees from about 50,000+ users cover the fixed costs. The steady case turns its first profitable month in May 2028 (month 17); the fun-project case in January 2028. Every input here is [A] until the pilot; fees per user (do people actually click out and buy?) is the number to measure first.
+**Reading (updated 30 Nov 2026 for open models):** cheaper AI moves break-even a long way. The steady case now needs about 37 paying venues in Dec 2027 (was 197), because user cost falls from KES 18 to KES 11 a user and the hub's AI from KES 39,000 to KES 24,000 a month. This leans hard on the fee-per-user figures, which are all [A]: if fees per user come in at half, the steady case needs about 350 venues. The profitable-month dates in this paragraph come from file 03 and have **not** been re-run with the new costs (that re-run is still open with decision #20). The earlier reading: a paid team cannot break even in Nairobi in 2027; the hub plus team costs about KES 840,000 a month and venues are still on founding prices. Break-even comes from scale in 2028, when link-out and booking fees from about 50,000+ users cover the fixed costs. The steady case turns its first profitable month in May 2028 (month 17); the fun-project case in January 2028. Every input here is [A] until the pilot; fees per user (do people actually click out and buy?) is the number to measure first.

@@ -25,6 +25,8 @@ Every number in the tables is [C]: computed from the [A] drivers below by one si
 
 **Phasing note (founder decision #20, 30 Nov 2026; was open decision OD-1).** Promoted placements, and featured organiser listings (which are promoted placement), start in V2 (Dec 2027), as the product docs (`docs/product/10`, `14`) say. **The model below has not been re-run yet:** its figures still start them in May 2027. Re-running it lowers 2027 revenue in the steady case by about KES 0.2M (promoted) plus the featured part of organiser listings; 2028 onward is almost unchanged.
 
+**Cost note (founder decision #33, 30 Nov 2026).** Tilly and hub extraction now run on open-weight models (`plan/03`, sections 1 and 7; file 02). That lowers user cost from KES 18 to KES 11 a user a month in 2027 (15 to 9 in 2028, 13 to 8 in 2029) and AI extraction from KES 39,000 to KES 24,000 a month per city. **The tables below still use the old figures.** The full model re-run is still open, together with decision #20. Rough effect [C]: the steady case saves about KES 7 a user a month (about KES 210,000 a month at 30,000 users in Dec 2027) plus KES 15,000 a month per city; the fun-project case about KES 35,000 a month at 5,000 users plus KES 15,000. Both cases' cash low points get shallower and the first profitable months come earlier; the re-run will give the dates.
+
 ### 1.2 Fees per monthly user (KES a month)
 
 From file 02. Later years rise because active users book more often [A].
@@ -43,7 +45,7 @@ From file 02. Later years rise because active users book more often [A].
 | Deals | 1.00 | 1.00 | 1.00 | |
 | Plus | 0 | 2.99 | 4.49 | 1% / 1.5% of users × KES 299 (Crew not modelled) |
 | **Total** | **29.56** | **39.85** | **48.63** | |
-| User cost (file 02 planning figure) | 18 | 15 | 13 | |
+| User cost (file 02 planning figure) | 18 | 15 | 13 | **Model still uses these.** On open models (decision #33, 30 Nov 2026) file 02 now gives **11 / 9 / 8**; not yet re-run |
 
 ### 1.3 Venues, organisers and corporate
 
@@ -68,7 +70,7 @@ From file 02. Later years rise because active users book more often [A].
 | Team a month, 2027 | KES 0 | KES 200,000 engineer from Jan; + 120,000 venue lead from Mar; + 150,000 community lead and night desk from Apr | KES 600,000 from Jan; 1.0M from Mar; 1.4M from Jun |
 | Team a month, 2028 / 2029 | 0 / 0 | KES 1.5M (about 11 people incl. paid founder) / KES 4.5M (about 25) | KES 4.5M / KES 18.0M |
 | Verification team a month (2027 / 2028 / 2029) | KES 45,000 from Mar / 45,000 / 60,000 | KES 120,000 (2 people, from Feb) / 280,000 (4) / 600,000 (8) | KES 240,000 / 900,000 / 2.4M |
-| AI extraction | KES 39,000 a month per city (file 02), from Feb 2027 | same | same |
+| AI extraction | KES 39,000 a month per city (file 02), from Feb 2027. **On open models file 02 now gives KES 24,000; not yet re-run** | same | same |
 | Data vendor | KES 9,700 once (Feb 2027) + KES 1,900 a month per city [S, vendor research] | same | same |
 | Marketing a month (2027 / 2028 / 2029) | KES 20,000 from Mar / 40,000 / 60,000 | 75,000 in Mar, then 150,000 / 500,000 / 1.2M | 150,000 in Mar, then 800,000 / 2.5M / 10.0M |
 | Tech fixed (hosting base, tools, stores) a month | KES 40,000 / 50,000 / 70,000 | 40,000 / 80,000 / 250,000 | 80,000 / 400,000 / 1.5M |
@@ -249,6 +251,6 @@ Biggest assumptions to test first:
 2. Real affiliate rates: none signed; Kenyan ticket sites need direct deals; hotel and experience rates are [A]: Booking.com about 4% via CJ and GetYourGuide about 8% are reported but unverified (`knowledge/research/2026-11-29-venues-hospitality-business-discovery.md`).
 3. Venue willingness to pay KES 2,500–7,500 a month.
 4. Hub cost per city: can the verification team keep the tonight feed under 2% errors?
-5. User cost per MAU near KES 18 (AI live search, WhatsApp prices).
+5. User cost per MAU near KES 11 on open models (was KES 18): AI live search, WhatsApp prices.
 
 The model is simple enough to rebuild in a spreadsheet from sections 1.2–1.4.

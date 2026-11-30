@@ -6,7 +6,7 @@
 
 - `services/trust` (new package `@tonightly/trust`, pure TypeScript): criteria by venue type, limits,
   weights, trust score v0, fake-review patterns v0, phone-number and offer checks, moderation
-  categories and due times, custom-tag cleaning, the location check. 53 tests (4 run over the
+  categories and due times, custom-tag cleaning, the location check. 59 tests (4 run over the
   `packages/fixtures` world's Takes).
 - `apps/api/src/modules/takes`: 29 routes in a contract written in B09's shape (`contract.ts`), mounted
   by a binder with B09's rules (`binder.ts`). Takes (create, edit, delete, read, lists, ratings,

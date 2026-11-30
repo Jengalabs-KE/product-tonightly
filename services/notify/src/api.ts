@@ -118,8 +118,10 @@ export interface ActivityItem {
  * The page cursor is "<created_at as Postgres prints it>_<id>": the exact microseconds (a JS Date
  * keeps only milliseconds) plus the ID, so rows made in the same instant are never skipped.
  */
-export function parseCursor(c: string | undefined): { at: string; id: string } | null {
-  if (!c) return null;
+export function parseCursor(raw: string | undefined): { at: string; id: string } | null {
+  if (!raw) return null;
+  // base64url on the wire, so "+" and spaces survive a query string.
+  const c = /^[A-Za-z0-9_-]+$/.test(raw) ? Buffer.from(raw, "base64url").toString("utf8") : "";
   const m = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{1,6})?[+-]\d{2}(?::\d{2})?)_([0-9a-f-]{36})$/i.exec(c);
   if (!m) throw new SettingError("That page link is not valid.");
   return { at: m[1]!, id: m[2]! };
@@ -146,7 +148,7 @@ export async function listActivity(db: NotifyDb, userId: string, opts: { before?
     opened: r.openedAt !== null,
   }));
   const last = rows[limit - 1];
-  return { items, nextBefore: rows.length > limit && last ? `${last.createdKey}_${last.id}` : null };
+  return { items, nextBefore: rows.length > limit && last ? Buffer.from(`${last.createdKey}_${last.id}`, "utf8").toString("base64url") : null };
 }
 
 /** The person tapped it. Only their own, and only once it reached them. */

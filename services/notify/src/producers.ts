@@ -244,7 +244,7 @@ export async function produceFavouritePlaceEvents(tx: Tx, env: ProducerEnv): Pro
         and ($3::uuid is null or s.user_id = $3::uuid)
         -- One already queued must not win the pick again (its key would drop the newer one).
         and not exists (select 1 from public.notifications n where n.user_id = s.user_id
-                         and n.dedupe_key = 'favourite_place_event:' || e.id::text)
+                         and n.dedupe_key in ('favourite_place_event:' || e.id::text, 'dry:favourite_place_event:' || e.id::text))
       order by s.user_id, e.starts_at, s.via`,
     [today, env.now.toISOString(), env.onlyUserId ?? null],
   );
@@ -318,7 +318,7 @@ export async function produceNewNearYou(tx: Tx, env: ProducerEnv): Promise<numbe
           join public.places pl on pl.id = f.id
          where f.kind = 'place' and pl.area_id = any(${p.areaIds}::uuid[]) and pl.first_seen > ${since}
            and not exists (select 1 from public.notifications n where n.user_id = ${p.userId}::uuid
-                            and n.dedupe_key = 'new_near_you:' || f.id::text)
+                            and n.dedupe_key in ('new_near_you:' || f.id::text, 'dry:new_near_you:' || f.id::text))
          order by f.score desc limit 10`);
     } catch {
       items = [];

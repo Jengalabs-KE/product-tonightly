@@ -106,6 +106,7 @@ describe("the brand samples", () => {
     const r = render(ctx("favourite_place_event", { payload: { via: "visits" } }));
     expect(r.title).toBe("New at a place you like");
     expect(`${r.title} ${r.body}`).not.toContain("Hornbill");
+    expect(r.body).not.toContain("Salsa night");
     expect(render(ctx("favourite_place_event", { payload: { via: "saves" } })).title).toBe("New at Hornbill Taproom");
   });
   it("new near you", () => {

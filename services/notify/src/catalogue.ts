@@ -86,7 +86,7 @@ export const CATALOGUE: readonly TypeDef[] = [
   T({ type: "party_reminder", label: "Party reminders", group: "reminders", base: "plan", planBound: true, liveStates: ["gathering", "voting", ...DECIDED], whatsapp: "day_of", staleAfterMin: 3 * 60 }),
 
   // Bookings and money (queued by B29 and B23/B16 through send()) --------------------------------
-  T({ type: "booking_confirmed", label: "Booking confirmed", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 12 * 60, switchable: false, later: true, answerNeeded: true }),
+  T({ type: "booking_confirmed", label: "Booking confirmed", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 12 * 60, switchable: false, later: true }),
   T({ type: "booking_declined", label: "Booking not confirmed", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 6 * 60, switchable: false, later: true, answerNeeded: true }),
   T({ type: "booking_counter_offer", label: "The venue offers another time", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 15, switchable: false, later: true, answerNeeded: true }),
   T({ type: "squareup_request", label: "Square up", group: "money", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "day_of", staleAfterMin: 24 * 60, later: true, canBeTonight: false }),

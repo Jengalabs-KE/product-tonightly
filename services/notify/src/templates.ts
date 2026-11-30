@@ -178,7 +178,11 @@ const RENDER: Record<string, Renderer> = {
     const e = c.event;
     if (!e) return fit("Something new", "There's something new at a place you like.", "tonightly://tonight");
     // From visit history: no place name on the lock screen (it can say where someone goes).
-    const at = c.payload.via === "visits" ? "" : clean(e.placeName);
+    if (c.payload.via === "visits") {
+      // Nor the event's title, which often carries the venue's name.
+      return fit("New at a place you like", `Something on ${dayLabel(e.start, c.now, c.tz)} at ${clockLabel(e.start, c.tz)}. Take a look?`, `tonightly://event/${e.id}`);
+    }
+    const at = clean(e.placeName);
     return fit(at ? `New at ${at}` : "New at a place you like", `${clean(e.title)}, ${dayLabel(e.start, c.now, c.tz)} at ${clockLabel(e.start, c.tz)}.`, `tonightly://event/${e.id}`);
   },
   new_near_you: (c) => {

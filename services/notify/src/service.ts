@@ -163,7 +163,8 @@ export class Notifier {
            set attempts = least(attempts + 1, 20), last_error = ${msg}, claimed_at = null, updated_at = ${now},
                state = case when attempts + 1 >= ${cfg.maxAttempts} then 'failed' else 'queued' end,
                deliver_after = ${new Date(now.getTime() + 60_000)}
-         where id = ${id} and state in ('queued', 'sending')`);
+         where id = ${id}
+           and (state = 'queued' or (state = 'sending' and claimed_at <= ${new Date(now.getTime() - LEASE_MS)}))`);
       throw e;
     }
     if ("result" in step) return step;

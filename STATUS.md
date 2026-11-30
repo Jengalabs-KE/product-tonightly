@@ -22,14 +22,15 @@
   until B09 mounts them, see requests).
 - The dry-run tool: `pnpm --filter @tonightly/notify dry-run -- --user <id>` plays a person's week
   through the real producers and policy and rolls everything back; the demo week shows 6 messages.
-- Tests: 122 unit (74 for the policy, with property tests), 55 on the own database `tonightly_b24`,
+- Tests: 123 unit (75 for the policy, with property tests), 55 on the own database `tonightly_b24`,
   27 pgTAP checks for the migration. With the B24 migration, B08's and B09's pgTAP suites pass (1,817
   checks, one known check, see requests) and B09's 104 API tests pass on a copy (`tonightly_b24_api`,
   dropped after). The shared database was not touched.
 
 ### Running
 
-- Nothing. No server was started; no port used.
+- Nothing. No server was started; no port used. The database `tonightly_b24` is kept for the merge
+  check; drop it after the merge. Reviewers' databases were dropped.
 
 ### Requests to other workstreams (one line each)
 
@@ -68,8 +69,9 @@
 2. **Alerts and WhatsApp are off until the consent names them.** C-NOT v1 asks only about plan
    updates and C-WAR v1 about "this plan", so ideas, new-place alerts and WhatsApp wait for B37's v2
    wordings. Recommended: approve the new wordings.
-3. **Booking answers always buzz.** A venue's reply to your own booking (confirmed, declined, another
-   time) skips the 3-a-day cap and quiet hours, since a counter-offer lapses in 15 minutes.
+3. **Booking answers always buzz.** A venue's reply to your own booking that needs your answer
+   (declined, another time) skips the 3-a-day cap and quiet hours, since a counter-offer lapses in
+   15 minutes. A plain confirmation follows the normal rules.
    Recommended: yes, with the C-NOT v2 carve-out.
 4. **Thursday ideas on WhatsApp.** docs/product/18 allows it for people who opted in. Recommended:
    push only, since Meta would likely class it as marketing and a suspended number breaks bookings (R8).
@@ -99,6 +101,11 @@
   prefixed `dry:`), a failing decide step retried for ever (now counted), WhatsApp came back on with
   push, visit-based place names on lock screens, `class` for B22. Left: "never asked" counts as yes
   for personalisation (B08's default; for B37 and B08); daily producers on Nairobi time.
+- Round 3 (one fresh Opus reviewer, verifying round 2; past B24's cap of 2 in plan/06, run because
+  the brief asks for a clean round): all 8 fixes hold, **no blocker, no major**. Its 5 minors are
+  fixed too: the decide-failure update could undo another worker's claim; the dry run re-picked
+  `dry:` keys; `booking_confirmed` no longer skips the cap; visit-based alerts hide the event title
+  as well; the Activity cursor is base64url.
 
 ### Founder said
 

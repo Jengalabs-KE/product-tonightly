@@ -96,6 +96,9 @@ describe("the daily and weekly limits", () => {
     const inv = facts("plan_invite", { plan: tonightPlan("voting"), counts: counts({ todayCapped: 3, today: 3 }) });
     expect(reason(inv)).toBe("limit");
   });
+  it("a confirmation is an ordinary plan message; only a booking that needs an answer skips the cap", () => {
+    expect(reason(facts("booking_confirmed", { plan: tonightPlan("booked", at("20:00", "2027-02-08")), counts: counts({ todayCapped: 3, today: 3 }) }))).toBe("limit");
+  });
   it("a venue's answer to the person's own booking is never held: not by the cap, not by quiet hours", () => {
     const f = facts("booking_counter_offer", { now: at("23:30"), plan: tonightPlan("booking", at("20:00", "2027-02-06")), counts: counts({ todayCapped: 6, today: 6 }) });
     expect(decide(f, cfg)).toMatchObject({ action: "send", class: "plan" });

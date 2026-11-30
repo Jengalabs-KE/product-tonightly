@@ -1,0 +1,47 @@
+# F-3: Explore → search → place page → tabs → Report a problem. B33: replace
+# tests/e2e/mobile/flows/f03-place-page.yaml with this file. Fake-range phone numbers only.
+appId: ke.tonightly.app.dev
+name: "F-3 place page"
+tags:
+  - F-3
+env:
+  PHONE: "+254000100002"
+---
+- launchApp
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      PHONE: ${PHONE}
+- tapOn: "Explore"
+- assertVisible:
+    id: "explore"
+- tapOn:
+    id: "explore-search"
+- inputText: "kitchen"
+- assertVisible:
+    id: "result-0"
+- tapOn:
+    id: "result-0"
+- assertVisible:
+    id: "place"
+# Top: name, open state, claimed or not, freshness pill, sources, ratings by source.
+- assertVisible: "Details checked .*|Last seen in a source .*|Not checked yet"
+- assertVisible: "Sources: .*|Source not recorded"
+- assertVisible: "Friends"
+- assertVisible: "Plansy"
+# Actions.
+- assertVisible: "Directions"
+- assertVisible:
+    id: "book"
+# Tabs.
+- tapOn: "Menu"
+- tapOn: "My allergies"
+- tapOn: "Takes"
+- tapOn: "Events"
+- tapOn: "Overview"
+- scrollUntilVisible:
+    element:
+      id: "report-problem"
+- tapOn:
+    id: "report-problem"
+- assertVisible: "Report a problem"

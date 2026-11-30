@@ -1,5 +1,89 @@
 # Status
 
+## 30 Nov 2026: B13 mobile hub: Tonight, Explore, map, place and event pages (on `oracle/tonightly-m-hub`)
+
+### Status
+
+**In review.** Built, tested and checked on screenshots; Opus review rounds running (see below).
+
+### Done
+
+- **Screens 8 and 10 to 19** (`docs/product/11`) in `apps/mobile/src/features/{tonight,explore,place,event}/`,
+  on the UI kit, from the prototype's "tonight" and "detail" flows: Tonight (area, Ask bar and Tilly chips
+  into B15's Ask, your live plan first, Events tonight, Right now, New this week, For you and Seen tabs);
+  Explore (search as you type, category chips, filters sheet, list or map, a row per feed); feed screens
+  for all twelve B25 feeds and Right Now; the place page (ratings by source, freshness and sources, open
+  now, allergy notice, Directions, Save, Book, Pitch to a plan, Overview, Menu with "my allergies", Takes
+  with network and public views, Events, Report a problem); the event page (date, trust label, source
+  and checked time, tickets from the organiser, Plan this or Pitch, Takes, Report a problem).
+- **Every card shows its source and when it was checked**, and every B25 flag in words. Right Now says
+  "No live space info yet" on each card. Details and rules: `apps/mobile/src/features/explore/README.md`.
+- **API**: every call through `packages/contracts`, except the routes contracts don't have yet (B25 feeds
+  and search, B30 ratings and Takes, a proposed menu route), called with the same session rules; when the
+  API hasn't mounted one, the screens fall back to the contract routes or say plainly what is coming.
+- **Location asked in context** with B12's `ConsentCard` (C-LOC v1 words), recorded before the phone's
+  pop-up; "Not now" offers areas and never shows the pop-up (B12's request done).
+- **Opening soon "Notify me" creates a save** (B24's request, via B12).
+- **Low-data mode** reads `tonightly.settings.low-data` (B17 writes it): icon tiles, no hero art.
+- **Tests**: 46 B13 tests (pure helpers, data layer and fallbacks, contract drift against B30's routes and
+  B25's feed names, menu safety, screens on a fake API built from `packages/fixtures`); the mobile app's
+  tests, lint and types pass.
+- **Screenshots**, phone size, light and dark: `apps/mobile/src/features/explore/dev/shots/`.
+- **Smoothness** (web build, 360 x 640, CPU slowed 4x and 6x, a stand-in for a low-end Android phone):
+  Tonight and feed lists 60 fps (p95 frame 17 ms), carousels 49-54 fps.
+- **Maestro F-2 and F-3** with the real screen ids: `apps/mobile/src/features/explore/e2e/` (B33 to move).
+- Own database `tonightly_mobile_hub` (built with `apps/api/scripts/test-db.sh` plus the fixtures); the
+  shared stack was never reset. Preview on 127.0.0.1:5181 only; stopped at the end.
+
+### Requests to other workstreams (one line each)
+
+- B09: add B25's `GET /feeds/:feed` and `GET /search` to packages/contracts and mount them, with the query names in `apps/mobile/src/features/explore/hub/routes.ts` (B25 asked for the routes).
+- B09: add `GET /places/:placeId/menu` (shape `MenuResponse` in hub/routes.ts), with an optional `planId` that returns "safe for the group" per dish without saying whose limit.
+- B09: mount B30's Takes routes (B30 request 1); the place page's ratings and Takes tab use them.
+- B09: add the place's top tags (slug and label) to `getPlace`, for the tag chips on the place page.
+- B09: add `lastChecked` and `source` to place cards from `GET /places` (B18 asked too), so basic lists stop saying "Not checked yet".
+- B09: a place's outside ratings by source (`place_ratings_external`, attributed, switch per market) for the third ratings tile.
+- B30: add `place` and `event` to `ReportTargetType` with listing reasons (wrong details, closed for good, listed twice, unsafe, offensive or fake); the app already sends them and says "reports open soon" until then.
+- B25: add `lat` and `lng` to event cards (events can't go on the map today); the source label still says "Tonightly checks" (the app shows Plansy).
+- B12: add `app/feed/[feed].tsx` as a re-export of a `FeedRoute` from features/explore, so feeds stack over any tab (today `/explore?feed=`), and map it in `screenFor` to "feed" / "right_now".
+- B12: move `@tonightly/geo` from devDependencies to dependencies (the map and the area picker use it at run time).
+- B12: `app.json` still names the app Tonightly (rename pass).
+- B14: "Plan this" opens `/plans?placeId=<id>` or `/plans?eventId=<id>`: start a new plan with it pitched.
+- B15: `/ask?q=<text>` runs the question (Tilly chips); `/ask?voice=1` opens with the microphone.
+- B17: Settings writes `tonightly.settings.low-data` ("1" or "0"); a Take composer route that takes `?placeId=` or `?eventId=` so "Review" on a place page can open it.
+- B33: replace `tests/e2e/mobile/flows/f02-home-and-ask.yaml` and `f03-place-page.yaml` with the files in `apps/mobile/src/features/explore/e2e/`.
+- B10: add icons lightning, confetti, tag, phone, globe, flag, arrow-up-right, calendar-check, hand-pointing; a footer slot on `EventCard` (for the source line); the web focus outline in `TextField` (B12 asked).
+- B37 and B12: the consent words say "Tonightly"; Plansy needs new wording versions (c-loc-2 and the rest), never an edit under the old version.
+- B36: set `EXPO_PUBLIC_WEB_URL` per build profile, so shared place and event links point at the web pages.
+- B11 (founder's cost call): host the Kenya tile file so the map can swap to MapLibre with B11's style.
+
+### Choices made without asking (please check)
+
+1. **Feed screens open inside the Explore tab** (`/explore?feed=...`) until B12 adds a feed route.
+2. **Basic fallbacks** when B25's routes aren't mounted, labelled "Sorted by distance and time for now";
+   feeds with no honest basic version (New this week, Opening soon, Deals, Trending, Collections, Seen)
+   say they are coming instead of showing a look-alike.
+3. **The map is drawn**, not tiled: B11's launch areas (CC BY ward shapes, credited) and pins; labels that
+   would overlap become dots. No tile server exists and none was bought.
+4. **Freshness turns amber** after 30 days for places, 2 days for events (B25's re-check rule) and 7 for deals.
+5. **Booking from a place page** shows the venue's own WhatsApp, phone or website (Plansy takes no fee);
+   "Plan this with friends" leads to Tilly booking inside a plan (B29).
+6. **Signed out, only areas** are offered for location (a consent can't be recorded without an account).
+7. **Area chips are sent as words** in the search (B25 reads area names) until there is a `listAreas` route.
+8. **Founder decisions applied**: #6 signed-out visitors see 18+ places with an "18+" flag (as B25 returns
+   them); #8 Right Now shows places with unknown hours after known-open ones, flagged "Hours not checked
+   yet"; #10 the menu never calls a dish safe unless the venue confirmed its allergens.
+
+### Founder said
+
+- 30 Nov (B13 session, work order as written): carry out B13 fully on `oracle/tonightly-m-hub`; own folders
+  only, requests in STATUS.md; UI kit, packages/contracts and packages/fixtures; own test database, never
+  reset the shared stack; port 5181 only; screenshots at phone size, light and dark, against the
+  prototype; Opus reviews until clean (cap three); commit and push after every step; no mention of the AI
+  vendor anywhere (the concierge is Tilly).
+- 30 Nov (relayed by the orchestrator): the app is renamed **Plansy**. Write Plansy in everything a user
+  sees; keep code names (`@tonightly/*`, database names, env vars) until the rename pass. Tilly stays.
+
 ## 30 Nov 2026: B20 venue page (done; proposed routes wait for B09; on `oracle/tonightly-venue`)
 
 ### Done

@@ -12,7 +12,7 @@
  */
 import { createServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
-import { extname, join, normalize, resolve } from "node:path";
+import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildApp } from "../../../../api/src/app.ts";
 import { loadConfig } from "../../../../api/src/config.ts";
@@ -74,7 +74,7 @@ const server = createServer(async (req, res) => {
     }
     // Static files from the web build; anything else is the single-page app.
     let file = normalize(join(DIST, decodeURIComponent(url.pathname)));
-    if (!file.startsWith(DIST)) return json(res, 400, { error: "bad path" });
+    if (file !== DIST && !file.startsWith(DIST + sep)) return json(res, 400, { error: "bad path" });
     const s = await stat(file).catch(() => null);
     if (!s || s.isDirectory()) file = join(DIST, "index.html");
     const data = await readFile(file);

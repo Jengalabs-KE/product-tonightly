@@ -22,6 +22,7 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
   let failNext: { status: number; code: string; message: string } | null = null;
   /** Refresh tokens already swapped: using one again ends every session (B09's reuse rule). */
   const used = new Set<string>();
+  const consents = new Map<string, unknown>();
   let refreshGate: Promise<void> | null = null;
   const userId = "7d4e79da-7d92-406c-b496-ccbc7378f047";
 
@@ -83,7 +84,12 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       refresh.clear();
       return json(200, { ok: true });
     }
-    if (path === "/me/consents") return json(201, { consent: { ...body, at: new Date(now()).toISOString() } });
+    if (path === "/me/consents" && method === "GET") return json(200, { consents: [...consents.values()] });
+    if (path === "/me/consents") {
+      const c = { ...body, at: new Date(now()).toISOString() };
+      consents.set(body.type, c);
+      return json(201, { consent: c });
+    }
     if (path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: body.persona ?? null, privacy: { visits: "friends", takes: "everyone", plans: "friends", hideFromSearch: false } });
     if (path === "/me/sensitive") return json(200, { sensitive: { allergies: [], intolerances: [], diet: [], faithRules: [], dateOfBirth: null, usualStartAreas: [], usualSpendMinor: null, currency: null, ...body } });
     if (path === "/me") return json(200, session(false).user);
@@ -115,6 +121,8 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     failNext(status: number, code: string, message: string) {
       failNext = { status, code, message };
     },
-    callsTo: (path: string) => calls.filter((c) => c.path === path),
+    /** Calls to a path; consents are counted as writes only (screens also read them). */
+    callsTo: (path: string) => calls.filter((c) => c.path === path && !(path === "/me/consents" && c.method === "GET")),
+    writes: () => calls.filter((c) => c.method !== "GET"),
   };
 }

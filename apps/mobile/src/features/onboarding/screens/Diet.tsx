@@ -1,5 +1,7 @@
 import { Button, Chip, ChipRow, Notice, Text, useTheme } from "@tonightly/ui-native";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
+import { useShell } from "@/src/shell/Shell";
 import { C_SEN } from "@/src/shell/consents";
 import { ALLERGENS, DIETS, toggle } from "../model";
 import { useOnboarding } from "../Onboarding";
@@ -14,8 +16,24 @@ import { useStep } from "./useStep";
  */
 export function DietScreen() {
   const c = useTheme().colors;
+  const { api } = useShell();
   const { draft, update } = useOnboarding();
   const { busy, error, setError, go, skipAll, back } = useStep("diet", "/night");
+  // Already said yes and saved (e.g. before a restart): Skip must not withdraw it and delete the profile.
+  const [alreadySaved, setAlreadySaved] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void api
+      .call("listConsents")
+      .then((r) => {
+        const sen = r.consents.find((c) => c.type === "sensitive_profile");
+        if (live && sen?.granted) setAlreadySaved(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [api]);
   const agreed = draft.sensitiveConsent === true;
   const picked = draft.diet.length + draft.allergies.length;
 
@@ -29,7 +47,7 @@ export function DietScreen() {
   };
   // Skip keeps nothing: the picks are dropped from this phone too.
   const skip = () =>
-    go((d) => saveDiet(d, { ...draft, sensitiveConsent: false }), { skipped: true }).then((ok) => {
+    go((d) => (alreadySaved ? Promise.resolve() : saveDiet(d, { ...draft, sensitiveConsent: false })), { skipped: !alreadySaved }).then((ok) => {
       if (ok) update({ diet: [], allergies: [], sensitiveConsent: null });
     });
 
@@ -54,6 +72,11 @@ export function DietScreen() {
         </View>
       }
     >
+      {alreadySaved ? (
+        <View style={{ marginBottom: 6 }}>
+          <Notice tone="success" icon="check-circle">Your allergies, diet and faith are already saved. Skip keeps them as they are; you can change them in Settings.</Notice>
+        </View>
+      ) : null}
       <SectionLabel>Diet and faith</SectionLabel>
       <ChipRow label="Diet and faith">
         {DIETS.map((d) => (

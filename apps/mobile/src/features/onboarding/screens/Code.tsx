@@ -37,8 +37,12 @@ export function CodeScreen() {
       // The shell marks a new account's onboarding as pending before this returns.
       const s = await session.verifyPhone(phone, value);
       // Sign-in screens leave the history, so Back on step 1 never returns to them.
-      if (router.canDismiss()) router.dismissAll();
-      router.replace(s.isNewAccount ? "/persona" : "/tonight");
+      if (s.isNewAccount) {
+        if (router.canDismiss()) router.dismissAll();
+        router.replace("/persona");
+      } else {
+        router.dismissTo("/tonight");
+      }
     } catch (e) {
       setError(messageFor(e));
       setCode("");

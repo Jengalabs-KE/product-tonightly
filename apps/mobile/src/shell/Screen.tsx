@@ -1,6 +1,6 @@
 import { useTheme } from "@tonightly/ui-native";
 import type { ReactNode } from "react";
-import { ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 /**
@@ -18,8 +18,9 @@ export function Screen({ children, bottom, scroll = true, padded = true, style, 
   const c = useTheme().colors;
   const insets = useSafeAreaInsets();
   const body = [{ paddingHorizontal: padded ? 20 : 0, paddingTop: insets.top + 6, paddingBottom: bottom ? 24 : insets.bottom + 24 }, style];
+  // iOS does not resize for the keyboard: lift the page so the sticky action stays above it.
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg }} testID={testID}>
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: c.bg }} testID={testID}>
       {scroll ? (
         <ScrollView contentContainerStyle={body} keyboardShouldPersistTaps="handled">{children}</ScrollView>
       ) : (
@@ -30,6 +31,6 @@ export function Screen({ children, bottom, scroll = true, padded = true, style, 
           {bottom}
         </View>
       ) : null}
-    </View>
+    </KeyboardAvoidingView>
   );
 }

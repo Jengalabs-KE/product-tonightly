@@ -14,12 +14,8 @@ export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? (PLATFORM === "web" ? 
 
 export const APP_VERSION: string = Constants.expoConfig?.version ?? "0.0.0";
 
-/**
- * Google and Apple sign-in need the founder's developer accounts (plan/00, accounts #15). Until a
- * client ID is set, the buttons say the option is not ready instead of failing.
- */
-export const GOOGLE_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID ?? "";
-export const APPLE_SIGN_IN = process.env.EXPO_PUBLIC_APPLE_SIGN_IN === "1";
-
 /** Analytics can be switched off for a build (store review, tests). */
 export const ANALYTICS_ON = process.env.EXPO_PUBLIC_ANALYTICS !== "off";
+
+/** The privacy notice (docs/legal/01), on the landing site (B05). Set per build. */
+export const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL ?? "http://127.0.0.1:5184/privacy";

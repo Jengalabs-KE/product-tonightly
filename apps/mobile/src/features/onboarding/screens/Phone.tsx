@@ -1,8 +1,9 @@
 import { Button, IconButton, Notice, Text, TextField } from "@tonightly/ui-native";
 import { Redirect, useRouter } from "expo-router";
 import { useRef, useState } from "react";
-import { View } from "react-native";
+import { Linking, Pressable, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
+import { PRIVACY_URL } from "@/src/shell/config";
 import { normalisePhone } from "@/src/shell/phone";
 import { Screen } from "@/src/shell/Screen";
 import { useSession, useShell } from "@/src/shell/Shell";
@@ -75,6 +76,14 @@ export function PhoneScreen() {
           testID="phone-input"
         />
         <Notice tone="plain" icon="info">We use your number to sign you in and so friends can add you. We never show it on your profile.</Notice>
+        {/* Told at the moment we collect the number (Kenya Data Protection Act s.29). Not a consent. */}
+        <View style={{ gap: 2 }} testID="privacy-line">
+          <Text variant="caption" color="text-2">Tonightly is for people 18 and over.</Text>
+          <Pressable role="link" hitSlop={8} style={{ minHeight: 32, justifyContent: "center", alignSelf: "flex-start" }}
+            onPress={() => void Linking.openURL(PRIVACY_URL).catch(() => undefined)}>
+            <Text variant="caption" color="primary" weight={700}>How we use your number and data (Privacy notice)</Text>
+          </Pressable>
+        </View>
       </View>
     </Screen>
   );

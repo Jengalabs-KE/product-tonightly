@@ -91,6 +91,8 @@ export interface Draft {
   areas: string[];
   tastes: string[];
   skipped: Step[];
+  /** Steps saved and left: a restart resumes at the first one not in here. */
+  done: Step[];
 }
 
 export const STEPS = ["persona", "diet", "night", "asks"] as const;
@@ -105,7 +107,15 @@ export const EMPTY_DRAFT: Draft = {
   areas: [],
   tastes: [],
   skipped: [],
+  done: [],
 };
+
+export const STEP_PATHS: Record<Step, "/persona" | "/diet" | "/night" | "/asks"> = { persona: "/persona", diet: "/diet", night: "/night", asks: "/asks" };
+
+/** Where a person who left half-way picks up again. */
+export function resumeStep(done: Step[]): Step {
+  return STEPS.find((s) => !done.includes(s)) ?? "asks";
+}
 
 export function toggle(list: string[], key: string, max = Infinity): string[] {
   if (list.includes(key)) return list.filter((k) => k !== key);

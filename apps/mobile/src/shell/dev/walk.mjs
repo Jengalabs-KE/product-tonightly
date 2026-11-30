@@ -42,6 +42,8 @@ async function run(scheme, idx) {
     await loc.click();
   };
 
+  let returning = null;
+  let afterBack = null;
   const t0 = Date.now();
   await page.goto(BASE + "/");
   await tid("first-open").waitFor();
@@ -55,6 +57,7 @@ async function run(scheme, idx) {
   await tid("phone-input").pressSequentially(local, { delay: TYPE_DELAY });
   await shot("phone");
   await tap(tid("send-code"));
+  const firstCodeAt = Date.now();
   await tid("code-input").waitFor();
   await shot("code");
   const e164 = `+254${local}`;
@@ -101,6 +104,26 @@ async function run(scheme, idx) {
       await page.waitForTimeout(300);
       await shot(`tab-${t.toLowerCase()}`);
     }
+    // Sign out and back in from Me as a returning account: lands on Tonight, nothing of sign-in behind it.
+    await tid("me").getByTestId("sign-out").click();
+    await tid("me").getByTestId("sign-in").waitFor();
+    await shot("me-signed-out");
+    await tid("me").getByTestId("sign-in").click();
+    await tid("continue-phone").click();
+    await tid("phone-input").pressSequentially(local);
+    // The API allows one code per number every 30 seconds.
+    await page.waitForTimeout(Math.max(0, 31_000 - (Date.now() - firstCodeAt)));
+    await tid("phone").getByTestId("send-code").click();
+    await tid("code-input").waitFor();
+    await page.waitForTimeout(500);
+    const again = (await (await fetch(`${BASE}/__dev/last-code?phone=${encodeURIComponent(e164)}`)).json()).code;
+    await tid("code-input").pressSequentially(again);
+    await page.getByRole("tab", { name: "Tonight" }).waitFor();
+    await page.waitForTimeout(400);
+    returning = await page.evaluate(() => location.pathname);
+    await page.goBack();
+    await page.waitForTimeout(600);
+    afterBack = await page.evaluate(() => location.pathname);
     await page.goto(BASE + "/plan/00000000-0000-4000-8000-000000000001/vote");
     await tid("stub-B14").waitFor({ timeout: 15000 });
     await shot("deep-link-stub");
@@ -109,10 +132,13 @@ async function run(scheme, idx) {
     await shot("not-found");
   }
   await browser.close();
-  return { scheme, seconds, errors };
+  return { scheme, seconds, errors, returning, afterBack };
 }
 
 const results = [];
 const schemes = human ? ["light"] : ["light", "dark"];
 for (const [i, s] of schemes.entries()) results.push(await run(s, i));
-for (const r of results) console.log(`${r.scheme}: first open to Tonight in ${r.seconds.toFixed(1)} s (${MODE})${r.errors.length ? `; page errors: ${r.errors.join(" | ")}` : ""}`);
+for (const r of results) {
+  console.log(`${r.scheme}: first open to Tonight in ${r.seconds.toFixed(1)} s (${MODE})${r.errors.length ? `; page errors: ${r.errors.join(" | ")}` : ""}`);
+  if (r.returning) console.log(`  signed back in from Me: landed on ${r.returning}; browser Back then showed ${r.afterBack}`);
+}

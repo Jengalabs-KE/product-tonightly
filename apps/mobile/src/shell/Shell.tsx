@@ -38,6 +38,8 @@ export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?:
       if (isNew) await prefs.setOnboardingPending(s.user.id);
       analytics?.newSession();
     },
+    // Events of this account leave under its own session, before it ends.
+    beforeSignOut: async () => analytics?.flush(),
     onSignedOut: async (userId) => {
       await forgetAccount(kv, userId);
       analytics?.newSession();

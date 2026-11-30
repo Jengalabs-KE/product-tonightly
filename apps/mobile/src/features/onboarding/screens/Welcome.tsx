@@ -3,7 +3,6 @@ import { Redirect, useRouter } from "expo-router";
 import { useState } from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { APPLE_SIGN_IN, GOOGLE_CLIENT_ID } from "@/src/shell/config";
 import { useSession, useShell } from "@/src/shell/Shell";
 
 /**
@@ -14,19 +13,17 @@ export function WelcomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const c = useTheme().colors;
-  const { prefs, analytics } = useShell();
+  const { prefs } = useShell();
   const [notReady, setNotReady] = useState<string | null>(null);
   // Checked once, when the screen opens (it stays under the sign-in screens afterwards).
   const status = useSession().status;
   const [signedInAtOpen] = useState(() => status === "signedIn");
 
-  const provider = (name: "Apple" | "Google", ready: boolean) => {
-    // The buttons need the founder's Apple and Google developer accounts (plan/00 accounts #15).
-    if (!ready) {
-      setNotReady(`${name} sign-in isn't switched on yet. Use your phone number for now.`);
-      return;
-    }
-    analytics.track("signup_started", { method: name === "Apple" ? "apple" : "google" });
+  // Apple and Google need the founder's developer accounts (plan/00 accounts #15) and their sign-in
+  // screens (expo-apple-authentication, Google's flow), which come with those accounts. Until then
+  // the buttons say so; SessionStore.signInWithIdToken is ready for the token they will return.
+  const provider = (name: "Apple" | "Google") => {
+    setNotReady(`${name} sign-in isn't switched on yet. Use your phone number for now.`);
   };
 
   if (signedInAtOpen) return <Redirect href="/tonight" />;
@@ -48,11 +45,11 @@ export function WelcomeScreen() {
             <View style={{ flexDirection: "row", gap: 10 }}>
               {Platform.OS !== "android" ? (
                 <View style={{ flex: 1 }}>
-                  <Button variant="ghost" full onPress={() => provider("Apple", APPLE_SIGN_IN)} label="Continue with Apple">Apple</Button>
+                  <Button variant="ghost" full onPress={() => provider("Apple")} label="Continue with Apple">Apple</Button>
                 </View>
               ) : null}
               <View style={{ flex: 1 }}>
-                <Button variant="ghost" full onPress={() => provider("Google", GOOGLE_CLIENT_ID !== "")} label="Continue with Google">Google</Button>
+                <Button variant="ghost" full onPress={() => provider("Google")} label="Continue with Google">Google</Button>
               </View>
             </View>
             {notReady ? <Notice tone="plain">{notReady}</Notice> : null}

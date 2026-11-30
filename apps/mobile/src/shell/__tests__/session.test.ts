@@ -173,6 +173,24 @@ describe("phone sign-in and the session", () => {
     api.failNext(409, "conflict", "Use the newest token.");
     expect(await store.refresh()).toBe(false);
     expect(store.getState().status).toBe("signedIn");
+    // Nothing newer was stored, so the same token works on the next try.
+    expect(await store.refresh()).toBe(true);
+  });
+
+  it("after a 409 it picks up a newer token another tab stored, and carries on", async () => {
+    const a = setup();
+    await a.store.restore();
+    await a.store.startPhone(a.api.phone);
+    await a.store.verifyPhone(a.api.phone, "123456");
+    // Tab B shares the storage and refreshes first.
+    const b = setup({ api: a.api, kv: a.kv });
+    await b.store.restore();
+    expect(await b.store.refresh()).toBe(true);
+    // Tab A's token is now used: the API answers 409 inside its grace window.
+    a.api.failNext(409, "conflict", "Use the newest token.");
+    expect(await a.store.refresh()).toBe(true);
+    expect(a.store.getState().status).toBe("signedIn");
+    expect(a.api.liveTokens()).toBeGreaterThan(0);
   });
 
   it("marks a new account's onboarding before the app sees it, and wipes the account's data at sign-out", async () => {

@@ -1,4 +1,5 @@
 import { ErrorState } from "@tonightly/ui-native";
+import { router } from "expo-router";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { View } from "react-native";
 
@@ -27,7 +28,14 @@ export class ErrorBoundary extends Component<Props, { failed: boolean }> {
     if (this.props.fallback) return this.props.fallback(this.reset);
     return (
       <View style={{ flex: 1, justifyContent: "center" }} testID="error-boundary">
-        <ErrorState kind="broke" onAction={this.reset} />
+        <ErrorState
+          kind="broke"
+          actions={["Try again", "Go to Tonight"]}
+          onAction={(i) => {
+            if (i === 1) router.replace("/tonight");
+            this.reset();
+          }}
+        />
       </View>
     );
   }

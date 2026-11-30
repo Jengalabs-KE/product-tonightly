@@ -1,5 +1,5 @@
 import { Button, Notice } from "@tonightly/ui-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { answerConsent } from "@/src/shell/consent";
@@ -8,6 +8,7 @@ import { C_CON, C_LOC, C_PER, DPA_RIGHTS, type ConsentWords } from "@/src/shell/
 import { useFinish } from "../finish";
 import { useOnboarding } from "../Onboarding";
 import { StepPage } from "../parts";
+import { useSignedInGuard } from "./useStep";
 
 type AskType = "location" | "contacts" | "personalisation";
 
@@ -25,9 +26,12 @@ export function AsksScreen() {
   const [busy, setBusy] = useState<AskType | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
+  const inFlight = useRef(false);
+  useSignedInGuard();
 
   const answer = async (words: ConsentWords & { type: AskType }, yes: boolean) => {
-    if (!saveDeps || busy) return;
+    if (!saveDeps || inFlight.current) return;
+    inFlight.current = true;
     setBusy(words.type);
     setError(null);
     try {
@@ -42,8 +46,16 @@ export function AsksScreen() {
     } catch (e) {
       setError(messageFor(e));
     } finally {
+      inFlight.current = false;
       setBusy(null);
     }
+  };
+
+  const done = async (skip: boolean) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setFinishing(true);
+    await finish(skip ? "asks" : undefined);
   };
 
   return (
@@ -52,13 +64,10 @@ export function AsksScreen() {
       testID="asks"
       title="Three quick asks"
       lead="All optional. Say no and the app still works."
-      onSkip={() => finish("asks")}
+      onSkip={() => void done(true)}
       bottom={
         <Button full loading={finishing} disabled={finishing || busy !== null} testID="finish"
-          onPress={async () => {
-            setFinishing(true);
-            await finish();
-          }}>
+          onPress={() => void done(false)}>
           Show me tonight
         </Button>
       }

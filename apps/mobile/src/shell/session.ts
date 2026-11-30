@@ -29,6 +29,8 @@ export interface SessionStoreOptions {
   onSignedIn?: (s: Session, isNewAccount: boolean) => Promise<void>;
   /** Runs when the session ends on this phone, for any reason, with the account that ended. */
   onSignedOut?: (userId: string) => Promise<void>;
+  /** Runs first when the person signs out, while the session still works (e.g. send queued events). */
+  beforeSignOut?: () => Promise<unknown>;
 }
 
 /**
@@ -147,7 +149,7 @@ export class SessionStore {
     return this.refreshing;
   }
 
-  private async doRefresh(): Promise<boolean> {
+  private async doRefresh(retried = false): Promise<boolean> {
     const stored = this.stored;
     if (!stored) return false;
     const gen = this.generation;
@@ -160,7 +162,15 @@ export class SessionStore {
       return true;
     } catch (e) {
       if (gen !== this.generation) return false;
-      // 409: the API's 10-second grace for a token another refresh just used. Not the end.
+      // 409: the API's 10-second grace for a token another refresh just used (another web tab, or an
+      // answer lost on the way). If storage holds a newer token, use it once; otherwise keep the session.
+      if (e instanceof ApiCallError && e.status === 409 && !retried) {
+        const latest = parseStored(await this.opts.kv.get(KEY).catch(() => null));
+        if (latest && latest.user.id === stored.user.id && latest.refreshToken !== stored.refreshToken) {
+          this.stored = latest;
+          return this.doRefresh(true);
+        }
+      }
       // Other 4xx (used, ended, expired): the session is over on this phone.
       if (e instanceof ApiCallError && e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 409) {
         await this.clear();
@@ -188,6 +198,7 @@ export class SessionStore {
    */
   async signOut(): Promise<void> {
     if (this.refreshing) await this.refreshing.catch(() => false);
+    await this.opts.beforeSignOut?.().catch(() => undefined);
     const token = await this.getAccessToken().catch(() => null);
     if (token) {
       await this.opts

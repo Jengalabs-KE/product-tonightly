@@ -35,6 +35,7 @@ describe("shell parts", () => {
     render(wrap(<Host />));
     expect(screen.getByText("Something went wrong")).toBeTruthy();
     expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Go to Tonight" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(screen.getByText("fine")).toBeTruthy();
     spy.mockRestore();

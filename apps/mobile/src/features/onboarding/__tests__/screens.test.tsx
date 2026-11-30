@@ -59,7 +59,7 @@ describe("sign-in", () => {
     fireEvent.change(byTestId("code-input"), { target: { value: "999999" } });
     expect(await screen.findByText("That code didn't work. Check it, or ask for a new one.")).toBeTruthy();
     fireEvent.change(byTestId("code-input"), { target: { value: "123456" } });
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/tonight"));
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/tonight"));
   });
 
   it("Google and Apple say they are not switched on yet instead of failing", async () => {
@@ -97,12 +97,12 @@ describe("onboarding steps", () => {
     expect(look(byTestId("sen-save"))).toEqual(look(byTestId("sen-skip")));
     fireEvent.click(byTestId("sen-save"));
     expect(await screen.findByText("Tick the box first to save these, or tap Skip.")).toBeTruthy();
-    expect(h.api.calls).toHaveLength(0);
+    expect(h.api.writes()).toHaveLength(0);
     fireEvent.click(byTestId("sen-consent"));
     expect(screen.queryByText("Tick the box first to save these, or tap Skip.")).toBeNull();
     fireEvent.click(byTestId("sen-save"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/night"));
-    expect(h.api.calls.map((c) => c.path)).toEqual(["/me/consents", "/me/sensitive"]);
+    expect(h.api.writes().map((c) => c.path)).toEqual(["/me/consents", "/me/sensitive"]);
     expect(h.api.callsTo("/me/sensitive")[0]!.body).toEqual({ allergies: ["peanut"], diet: ["vegetarian"], faithRules: [] });
   });
 
@@ -141,7 +141,7 @@ describe("onboarding steps", () => {
     fireEvent.click(screen.getByRole("button", { name: "Live music" }));
     fireEvent.click(byTestId("next"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/asks"));
-    expect(h.api.calls).toHaveLength(0);
+    expect(h.api.writes()).toHaveLength(0);
   });
 
   it("asks: our ask first, the phone's pop-up only after a yes; No never triggers it", async () => {
@@ -179,7 +179,7 @@ describe("onboarding steps", () => {
     await act(async () => {
       fireEvent.click(byTestId("finish"));
     });
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/tonight"));
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/tonight"));
     expect(await h.deps.prefs.onboardingPendingFor()).toBeNull();
     await h.analytics.flush();
     expect(h.transport.sent.find((e) => e.name === "onboarding_completed")?.properties).toEqual({ steps_skipped: 0 });
@@ -189,7 +189,7 @@ describe("onboarding steps", () => {
     const h = await harness();
     render(h.wrap(<PersonaScreen />));
     fireEvent.click(byTestId("onboarding-skip"));
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/tonight"));
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/tonight"));
     await h.analytics.flush();
     expect(h.transport.sent.find((e) => e.name === "onboarding_completed")?.properties).toEqual({ steps_skipped: 4 });
   });
@@ -202,5 +202,63 @@ describe("onboarding steps", () => {
     fireEvent.click(byTestId("next"));
     expect(await screen.findByText("That didn't work on our side. Try again in a moment.")).toBeTruthy();
     expect(router.push).not.toHaveBeenCalled();
+  });
+});
+
+describe("after the round-2 review", () => {
+  it("a restart resumes at the first step not done", async () => {
+    const h = await harness();
+    const userId = (h.deps.session.getState() as { user: { id: string } }).user.id;
+    await h.kv.set(`tonightly.onboarding.draft.${userId}`, JSON.stringify({ persona: "student", done: ["persona", "diet"] }));
+    render(h.wrap(<PersonaScreen />));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/night"));
+  });
+
+  it("Skip on step 2 never withdraws a C-SEN yes already given (that would delete the allergies)", async () => {
+    const h = await harness();
+    await h.deps.api.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: "c-sen-1", surface: "web.onboarding" } });
+    h.api.calls.length = 0;
+    render(h.wrap(<DietScreen />));
+    expect(await screen.findByText(/already saved/)).toBeTruthy();
+    fireEvent.click(byTestId("sen-skip"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/night"));
+    expect(h.api.writes()).toHaveLength(0);
+  });
+
+  it("location No records the no and never asks the phone", async () => {
+    const h = await harness();
+    render(h.wrap(<AsksScreen />));
+    fireEvent.click(byTestId("consent-location-no"));
+    await waitFor(() => expect(h.api.callsTo("/me/consents")).toHaveLength(1));
+    expect(h.api.callsTo("/me/consents")[0]!.body).toMatchObject({ type: "location", granted: false });
+    expect(h.permissions.location).not.toHaveBeenCalled();
+    expect(await screen.findByText(/You can type an area instead/)).toBeTruthy();
+  });
+
+  it("a fast double tap saves and moves once", async () => {
+    const h = await harness();
+    render(h.wrap(<PersonaScreen />));
+    fireEvent.click(byTestId("persona-student"));
+    fireEvent.click(byTestId("next"));
+    fireEvent.click(byTestId("next"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/diet"));
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(h.api.callsTo("/me/profile")).toHaveLength(1);
+  });
+
+  it("a step sends a signed-out person back to Welcome", async () => {
+    const h = await harness();
+    render(h.wrap(<AsksScreen />));
+    await act(async () => {
+      await h.deps.session.signOut();
+    });
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/welcome"));
+  });
+
+  it("the sign-up screen links the privacy notice and says 18 and over", async () => {
+    const h = await harness({ signedIn: false });
+    render(h.wrap(<PhoneScreen />));
+    expect(byTestId("privacy-line").textContent).toContain("Tonightly is for people 18 and over.");
+    expect(screen.getByRole("link", { name: /Privacy notice/ })).toBeTruthy();
   });
 });

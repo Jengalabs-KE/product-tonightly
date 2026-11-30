@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PLATFORM } from "@/src/shell/config";
 import { accountKeys } from "@/src/shell/prefs";
 import { useSession, useShell } from "@/src/shell/Shell";
@@ -11,7 +11,7 @@ import type { SaveDeps } from "./save";
  * Diet, faith, allergies and the C-SEN tick live in memory only, so a restart never brings back a
  * ticked box (docs/legal/07: no pre-ticked boxes) and nothing sensitive waits in storage.
  */
-const KEPT: Array<keyof Draft> = ["persona", "budget", "areas", "tastes", "skipped"];
+const KEPT: Array<keyof Draft> = ["persona", "budget", "areas", "tastes", "skipped", "done"];
 
 interface OnboardingCtx {
   draft: Draft;
@@ -27,6 +27,8 @@ interface OnboardingCtx {
   permissions: Permissions;
   /** Time the person started, for the 60-second goal (dev log only). */
   startedAt: number;
+  /** True once the saved draft (if any) has been read for this account. */
+  loaded: boolean;
   reset(): Promise<void>;
 }
 
@@ -42,23 +44,30 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
   const [startedAt] = useState(() => Date.now());
   // A different account (or none): start from an empty draft (React's "adjust state on change" pattern).
   const [draftFor, setDraftFor] = useState(userId);
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
   if (draftFor !== userId) {
     setDraftFor(userId);
     setDraft(EMPTY_DRAFT);
   }
+  // Answers changed before the saved draft arrived win over it.
+  const touched = useRef(new Set<keyof Draft>());
 
   useEffect(() => {
     if (!userId) return;
     let live = true;
+    touched.current = new Set();
     void kv
       .get(accountKeys.onboardingDraft(userId))
       .then((raw) => {
         if (!live || !raw) return;
         const saved = JSON.parse(raw) as Partial<Draft>;
-        const kept = Object.fromEntries(KEPT.filter((k) => k in saved).map((k) => [k, saved[k]]));
+        const kept = Object.fromEntries(KEPT.filter((k) => k in saved && !touched.current.has(k)).map((k) => [k, saved[k]]));
         setDraft((cur) => ({ ...cur, ...kept }));
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (live) setLoadedFor(userId);
+      });
     return () => {
       live = false;
     };
@@ -67,7 +76,9 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
   const update = useCallback(
     (patch: Partial<Draft> | ((d: Draft) => Partial<Draft>)) => {
       setDraft((cur) => {
-        const next = { ...cur, ...(typeof patch === "function" ? patch(cur) : patch) };
+        const p = typeof patch === "function" ? patch(cur) : patch;
+        for (const k of Object.keys(p) as Array<keyof Draft>) touched.current.add(k);
+        const next = { ...cur, ...p };
         if (userId) {
           const kept = Object.fromEntries(KEPT.map((k) => [k, next[k]]));
           void kv.set(accountKeys.onboardingDraft(userId), JSON.stringify(kept)).catch(() => undefined);
@@ -94,9 +105,10 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
       saveDeps: userId ? { api, analytics, kv, surface: `${PLATFORM}.onboarding`, userId } : null,
       permissions,
       startedAt,
+      loaded: userId !== null && loadedFor === userId,
       reset,
     }),
-    [draft, update, phone, resendAt, api, analytics, kv, permissions, startedAt, reset, userId],
+    [draft, update, phone, resendAt, api, analytics, kv, permissions, startedAt, reset, userId, loadedFor],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

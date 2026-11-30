@@ -1,0 +1,3 @@
+# Bought vendor files never go in git (docs/product/08: purchase records live in the company files).
+inbox/
+out/

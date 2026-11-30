@@ -1,5 +1,145 @@
 # Status
 
+## 30 Nov 2026: B27 vendor import and kill switch (done, off by default; on `oracle/tonightly-vendor-import`)
+
+### Status
+
+**Done, within the review cap.** Built, tested and reviewed three times by Opus; every finding of
+the three rounds is fixed and tested. Round 3 found no blocker and 3 majors; those fixes are
+tested (80 Python tests, every pgTAP file, B21's 99 admin database tests on this branch, the
+drill) but were not reviewed again (the cap). Plan/00 asks for a Fable review of B27's provenance
+and purge before merge: still owed. Nothing is bought; vendor data is **off by default**.
+
+### Merge review (server orchestrator, data rules), 30 Nov 2026
+
+Independent review of provenance, switches, purge, review text, fixtures, secrets and grants.
+Verdict: **ready to merge switched off.** No blocker. Three majors, fixed and tested:
+(1) the migration's timestamp `20261203120000` was also used by B26 and B46, which breaks
+`supabase db reset` on merge: now `20261203122700` (d5c0ab5); (2) a plain `source on` reopened a
+purged source, so data purged for a takedown could write back: it now refuses unless
+`--reopen-purged` (c4ba974); (3) one reviewer's notice could only be met by removing the whole
+listing or the market's text, and a hand-deleted excerpt came back with the next file: new
+`excerpt-takedown` removes one excerpt and blocks its text hash for that place (c4ba974). Minor,
+fixed: new places' vendor values now carry the vendor's collection time, not the import time; the
+samples test reads every sample and reviewer field. Minor, open: a city or country switch still
+serves vendor facts that fill gaps on shared places (request 12 to B08; the global switch is
+complete); B27 cites "DECISIONS 25", which is #24 (changed by #35) on main; B21's console should
+refuse to unpause a purged source and offer `excerpt-takedown`. Checks: ruff clean, 82 Python
+tests, every pgTAP file (20 files, 0 failures) on `tonightly_b27_rev`.
+
+### Founder said
+
+- 30 Nov (B27 session): carry out B27 fully in `services/vendor-import/` (plus own migration and
+  pgTAP file); follow DECISIONS.md exactly; the founder buys the vendor file later, so build
+  against made-up sample files in Apify's documented output shape; the kill switch and purge by
+  source must work; never build a scraper; requests for other folders in STATUS.md; UI kit,
+  contracts and fixtures for anything shared; never reset the shared stack, use an own test
+  database; port 5188 only, stop only own PIDs; no real keys, sign up for and buy nothing; check
+  screens at phone size, light and dark; Opus reviews until clean (cap three); commit and push
+  each step, never main; no mention of the AI vendor (the concierge is Tilly).
+- 30 Nov (orchestrator note): the app is renamed **Plansy**; anything a user or reader sees says
+  Plansy; code names (`tonightly_*`, `@tonightly/*`, database names) stay until a separate pass.
+- 30 Nov (orchestrator note, plan/10): keep the vendor import as built but **off by default**, and
+  add a start-up check that refuses to run with both the vendor source on and a Google Places key.
+- Note: the request named "DECISIONS #24" for the vendor purchase; in DECISIONS.md that is #25
+  (#24 is hosting). Built to #25: review text on in the closed beta (1 Mar 2027), off at public
+  launch (2 Apr 2027), no Google key alongside.
+
+### Done
+
+- `services/vendor-import/` (Python 3.12, Docker, like `services/ingest`); how it works and every
+  command: `services/vendor-import/README.md`.
+  - One import interface, a plug-in per vendor format: Apify Google Maps (places) and Apify Google
+    Maps Reviews. Plug-ins read only named keys: reviewer names, IDs, links and photos, place
+    photos and owner replies are never read. Excerpts: contact details removed, cut to 300
+    characters, newest 5 per place, shown as "A Google Maps reviewer", stored only where the
+    market's review-text switch is on.
+  - Mapping with licence class `vendor` (field values, rating, excerpts, credit, the vendor's
+    place ID); a vendor value never beats a venue's, ours or open data.
+  - Matching per the data plan (0.9 merges, 0.6 to 0.9 to a person, below new), with guards found
+    on the 500-venue run: no automatic merge of a venue inside another (a hotel and its lounge),
+    of names alike only once generic words go, or of chain branches across town.
+  - Opt-outs (domain, URL, handle, venue name or ID; checked on our matched place too), takedowns
+    and removed listings are honoured on import, refresh and reviews; what the vendor held about
+    a place that opts out is removed.
+  - Monthly refresh of ratings and counts; jumps held for a person (`holds`), superseded by a later
+    value. A vendor "closed" never changes a place: it goes to the admin console as a venue-change
+    item. Queue decisions are B21's; `apply-decisions` adds the vendor's ID, credit and rating.
+  - Switches: `source off|on` (the same global switch as the admin console); off pauses every vendor
+    source and hides every place no running source names; a guard and a commit-time check keep
+    any other door from showing such a place; city and country switches hide vendor data there.
+    Start-up check: never with `GOOGLE_PLACES_API_KEY` (or `GOOGLE_MAPS_API_KEY`) configured.
+    `text-switch KE on|off` and `--apply-plan` (DECISIONS 25 dates, enforced at read time too).
+  - `purge` (B08's purge_source plus proof) and `drill` (copies only).
+- Migration `supabase/migrations/20261203122700_b27_01_vendor_import.sql` (sorts after main's last,
+  20261202180000): vendor source row; run log; rating holds; switch tables and triggers; purge
+  hooks; `private.place_vendor_ratings()` for the API (the data plan's label, every switch
+  applied); `private.vendor_source_on()` for start-up checks; DECISIONS 25 plan and jump
+  thresholds in app_config; `vendor_sources` off by default. It replaces B08's
+  `private.review_text_on` (same signature, B08's body plus the plan) and adds restrictive read
+  policies on `place_ratings_external` and `place_review_excerpts` for city or country switches.
+- pgTAP `supabase/tests/b27_vendor_import_test.sql` (48 checks). Python: 80 tests (lint clean).
+- Made-up samples in `services/vendor-import/samples/`, built on the fixture Nairobi: the
+  500-venue import, a month-later refresh, a reviews file, the fixture venues as open data.
+
+### Results (own database `tonightly_b27`)
+
+- **Import of the made-up 500-venue file:** about 6 s. 176 matched automatically, 279 new, 30 to a
+  person, 25 closure signals, 5 outside Nairobi, 5 broken and 5 repeated records counted.
+- **Text switch off:** 1,426 excerpts served before; 0 straight after (read time), all deleted,
+  none readable signed out, none from the API.
+- **Purge:** about 7 s; every vendor row gone; 176 shared places live with their other values;
+  279 vendor-only places hidden and emptied; new rows refused; proof kept with the run.
+- **Screens** (web place page, real API, phone size, light and dark, before and after the purge):
+  `services/vendor-import/screens/`. A shared place keeps its page (only the vendor's price band
+  and hours go); a vendor-only place shows the app's 404 page.
+
+### Reviews (repo rule 7, cap 3)
+
+- Round 1: 1 blocker (off left vendor-only places live), 8 majors, 9 minors. All fixed.
+- Round 2: 1 blocker (a place with one non-vendor value stayed live), 6 majors, minors. All fixed.
+- Round 3: no blocker, 3 majors (a place published live where vendor data was off; overlapping
+  switches stranding places; a purge missing listings B21 removed), 7 minors. Majors and 2
+  minors fixed and tested; not re-reviewed (cap).
+
+### Requests (one line each)
+
+1. **B34 (CI):** add a `vendor-import` job: Python 3.12, `pip install -r services/vendor-import/requirements-dev.txt`, `ruff check`, `pytest` with `VENDOR_TEST_DB_URL` on a copy named `tonightly_b27*` (change filter `services/vendor-import/`, `supabase/`).
+2. **B09:** serve the place page's Google tile from `private.place_vendor_ratings(placeId)` (never read the rating or excerpt tables with the service key), and refuse to start when `GOOGLE_PLACES_API_KEY` is set and `private.vendor_source_on()` is true.
+3. **B18 and B14:** show the tile as in the prototype's "Ratings by source", with the API's `line` ("Google rating 4.4 (1,210), via third-party data, checked 12 Nov"), excerpts as "A Google Maps reviewer" and "Read more on Google Maps".
+4. **B18:** the place page caches for up to 10 minutes (`revalidate = 600` plus a 5-minute fetch cache), so a purged or taken-down listing can still show for 10 minutes: revalidate on demand after a purge or takedown, or shorten it.
+5. **B18:** the 404 page logs a dev warning ("Encountered a script tag while rendering React component").
+6. **B21:** switching `vendor_sources` on in the console must refuse when the environment holds a Google Places key (the same check as `vendor-import`).
+7. **B21:** show `vendor_rating_holds` (accept or reject through the importer's rules) and `vendor_import_runs`.
+8. **B21:** after a takedown rejection or the listing switch, re-read `listing_status`: B27's guard may keep a vendor place hidden while vendor data is off, and the console now reports it as shown.
+9. **B21:** a city-scale vendor switch runs B08's recompute per place (minutes in one request): run it as a queued job, or warn.
+10. **B21 and B08:** `sources.market_switches` is honoured by nothing; wire it up or drop it from the console.
+11. **B25:** the vendor-rating prior should skip places where vendor data is off for the city or country (`private.b27_market_vendor_off`), and mark them dirty when a market switch flips.
+12. **B08 (integrator):** a city or country vendor switch does not yet remove vendor values that fill gaps on shared places (a phone, hours); recompute would need to skip vendor values where `private.b27_market_vendor_off` is true. Note: B27 replaced `private.review_text_on` (same signature) to add the DECISIONS 25 plan.
+13. **Worker or B34 scheduler:** run `vendor-import text-switch --apply-plan` daily (reading already follows the plan; the job deletes the excerpts) and, once bought, `refresh` monthly.
+14. **Integrator:** drop database `tonightly_b27` on the server after merge.
+
+### Questions for Nilay
+
+1. plan/10 says hold the vendor purchase until the coverage test on 10 Jan, then choose the vendor
+   path or a Google Places key. DECISIONS #25 says buy by 18 Jan with no Google key. Recommended:
+   follow plan/10 (decide on 10 Jan); B27 is ready either way and stays off until you switch it on.
+2. Price bands for Kenyan shillings per person are an assumption: 1 up to 750, 2 up to 2,000,
+   3 up to 4,000, 4 above. Keep?
+
+### Open (small, not fixed)
+
+- Staff who pause a vendor source that the global switch had already paused: the next global "on"
+  unpauses it (no record of the second reason).
+- A manual city-scope "on" after the launch date does not override the plan's "off" (only
+  country scope does). Safe direction.
+- Fixes after review round 3 are tested, not re-reviewed; the Fable review is still owed.
+
+### Left
+
+The founder's decision on 10 Jan (vendor or Google key), the purchase, the requests above, and
+the Fable review. The real import is `source on --founder-decided "…"` then `import inbox/<file>`.
+
 ## 30 Nov 2026: B20 venue page (done; proposed routes wait for B09; on `oracle/tonightly-venue`)
 
 ### Done

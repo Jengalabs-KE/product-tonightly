@@ -39,7 +39,8 @@ export interface DailyReport {
  * - At 70% of the budget an alert fires once a day.
  * - At 100% only essential messages go out (booking messages, "It's on", booking results,
  *   reminders on the day). Everything else falls back to app push.
- * - At 150% (hard stop) only free messages go out (replies inside the free tier and STOP confirmations).
+ * - At 150% (hard stop) the same: essential messages still go out (plan 03, section 7: booking
+ *   messages and plan-of-tonight reminders are never cut); the alert repeats at this level.
  * Spend is estimated at send time and settled from Meta's status webhooks: a failed message is
  * refunded and a message Meta marks as not billable is free.
  */
@@ -84,7 +85,9 @@ export class CostMeter {
     const estimateUsd = this.estimate(category, opts.windowOpen, now);
     const level = this.level(now);
     if (estimateUsd === 0) return { allowed: true, level, estimateUsd };
-    if (level === 'hard_stop') return { allowed: false, level, estimateUsd, reason: 'daily WhatsApp budget hard stop reached' };
+    // Plan 03, section 7: booking messages and plan-of-tonight messages are never cut. At the hard
+    // stop only they go out; the provider-side monthly limit is the last line.
+    if (level === 'hard_stop' && !opts.essential) return { allowed: false, level, estimateUsd, reason: 'daily WhatsApp budget hard stop reached' };
     if (level === 'over' && !opts.essential) return { allowed: false, level, estimateUsd, reason: 'daily WhatsApp budget used up; only essential messages go out' };
     // Hold the spend now (the level above counts held spend), so sends running at the same time
     // see each other and cannot all pass a budget that only fits some of them.

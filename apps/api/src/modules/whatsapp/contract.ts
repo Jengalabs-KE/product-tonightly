@@ -29,7 +29,7 @@ export const StartClaimBody = z
     whatsappBookings: z.boolean().default(false),
     /** For site_link: a page on the venue's own site that links to its Tonightly page. */
     siteLink: z.url({ protocol: /^https?$/ }).max(500).optional(),
-    /** For documents: Storage paths the venue page uploaded (bucket venue-claims). */
+    /** For documents: Storage paths the venue page uploaded (bucket venue-claims, under <your user id>/). */
     documentPaths: z.array(z.string().regex(/^[A-Za-z0-9/_.-]{3,200}$/)).min(1).max(5).optional(),
   })
   .refine((b) => b.method !== "site_link" || !!b.siteLink, { message: "site_link needs siteLink" })
@@ -158,10 +158,10 @@ export const whatsappRoutes = {
   withdrawVenueClaim: r({ method: "DELETE", path: "/venue-claims/:claimId", access: "member", limit: "write", params: ClaimParams,
     response: Ok, status: 200, summary: "Withdraw a pending claim." }),
   staffListVenueClaims: r({ method: "GET", path: "/staff/venue-claims", access: "staff", staffRoles: STAFF_CLAIMS, limit: "staff",
-    query: StaffClaimQuery, response: StaffClaimList, status: 200, summary: "Claims by site link or documents, for a person to check." }),
+    query: StaffClaimQuery, response: StaffClaimList, status: 200, summary: "Claims for a person to check: site links, documents, and code claims for a venue someone else already claimed." }),
   staffDecideVenueClaim: r({ method: "POST", path: "/staff/venue-claims/:claimId/decision", access: "staff", staffRoles: STAFF_CLAIMS,
     limit: "staff", params: ClaimParams, body: StaffClaimDecisionBody, response: ClaimResponse, status: 200,
-    summary: "Verify or reject a claim by site link or documents." }),
+    summary: "Verify or reject a waiting claim. Verifying ends the earlier owner's claim and their staff rights." }),
 
   // Venue opt-in
   getVenueWhatsapp: r({ method: "GET", path: "/venues/:placeId/whatsapp", access: "member", limit: "read", params: PlaceParams,

@@ -104,12 +104,15 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
     startVenueClaim: async ({ deps, user, body }) => {
       await deps.limiter.hit([{ name: "venue_claim.day", windowSeconds: 86400, max: 5 }], `user:${user.userId}`);
       return deps.db.service(user.userId, async (tx) => {
+        // Only the WhatsApp number on the listing takes a code (a landline cannot send one).
         const [p] = await tx<{ id: string; listed: string | null; status: string }[]>`
-          select id, coalesce(whatsapp, phone) as listed, listing_status as status from public.places where id = ${body.placeId}`;
+          select id, whatsapp as listed, listing_status as status from public.places where id = ${body.placeId}`;
         if (!p || p.status !== "live") throw notFound("We couldn't find that venue.");
         const [mine] = await tx<{ id: string }[]>`
           select id from public.venue_claims where place_id = ${p.id} and user_id = ${user.userId} and status in ('pending', 'verified') and channel = 'app'`;
         if (mine) throw conflict("conflict", "You already have a claim for this venue.");
+        // Documents are uploaded under the claimant's own folder in the venue-claims bucket.
+        if (body.documentPaths?.some((d) => !d.startsWith(`${user.userId}/`) || d.includes(".."))) throw forbidden("Upload the documents from the venue page first.");
         let listedDigits: string | null = null;
         if (body.method === "code") {
           try {
@@ -145,7 +148,7 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
         const c = await loadClaim(tx, params.claimId);
         if (!c || c.userId !== user.userId) throw notFound("No such claim.");
         if (c.status !== "pending" || c.method !== "code") throw conflict("conflict", "This claim doesn't take a WhatsApp code.");
-        const [p] = await tx<{ listed: string | null }[]>`select coalesce(whatsapp, phone) as listed from public.places where id = ${c.placeId}`;
+        const [p] = await tx<{ listed: string | null }[]>`select whatsapp as listed from public.places where id = ${c.placeId}`;
         const listed = p?.listed ? digitsOf(p.listed) : null;
         if (!listed) throw conflict("conflict", "This venue has no WhatsApp number on its listing.");
         const [t] = await tx<{ termsVersion: string }[]>`select terms_version from public.venue_claims where id = ${c.id}`;

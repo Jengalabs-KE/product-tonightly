@@ -253,7 +253,8 @@ export class Gateway {
       }
       body = r.purpose === 'optin' ? copy.optInConfirmed(r.venueName) : copy.claimVerified(r.venueName, optedIn);
     } else {
-      body = r.reason === 'wrong_number' ? copy.claimWrongNumber(r.venueName ?? 'that venue') : copy.claimUnknown;
+      body =
+        r.reason === 'wrong_number' ? copy.claimWrongNumber(r.venueName ?? 'that venue') : r.reason === 'needs_review' ? copy.claimNeedsReview(r.venueName ?? 'that venue') : copy.claimUnknown;
     }
     c.logger.info('claim.whatsapp', { ok: r.ok, ...(r.ok ? {} : { reason: r.reason }) });
     await c.sender.send(who, { type: 'text', body }, { purpose: 'claim_reply', replyTo: ev.messageId, idempotencyKey: `reply:${ev.messageId}:claim`, line, allowOptedOut: r.ok, essential: true });

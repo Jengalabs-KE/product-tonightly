@@ -5,7 +5,8 @@ import { enqueue, type Job } from "../../worker/queue";
 import { useApproval } from "../approvals/gate";
 import { classify, type Gateway, type InboundEvent, RefusedError } from "./lib";
 import { open } from "./seal";
-import type { WhatsappRuntime } from "./runtime";
+import { LostLease } from "./lease";
+import { NotLeader, type WhatsappRuntime } from "./runtime";
 
 /**
  * What other modules ask the WhatsApp worker to do. Queue one with `enqueueWhatsapp` inside your
@@ -30,7 +31,9 @@ export type WhatsappCommand =
   | { name: "booking_request"; bookingId: string; approvalId: string }
   | { name: "counter_decision"; bookingId: string; userId: string; answer: "accept" | "decline"; offered: string }
   /** Account deletion: everything the gateway holds about this person goes (the opt-out hash stays). */
-  | { name: "forget"; userId: string };
+  | { name: "forget"; userId: string }
+  /** A WhatsApp contact row was deleted outside the gateway (account deletion, B08 retention): forget it in memory too. */
+  | { name: "forget_hash"; phoneHash: string };
 
 export async function enqueueWhatsapp(tx: Tx, command: WhatsappCommand, opts: { dedupeKey?: string } = {}): Promise<void> {
   await enqueue(tx, "whatsapp.command", command as unknown as Record<string, unknown>, { priority: 4, maxAttempts: 6, ...(opts.dedupeKey ? { dedupeKey: opts.dedupeKey } : {}) });
@@ -79,8 +82,8 @@ async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand)
   const db = deps.db;
   switch (cmd.name) {
     case "venue_optin": {
-      const [o] = await db.service(null, (tx) => tx<{ number: string; how: keyof typeof HOW_TO_GATEWAY; recordedBy: string | null; evidenceRef: string; optedOutAt: Date | null; paused: boolean; name: string }[]>`
-        select o.whatsapp_number as number, o.how, o.recorded_by, o.evidence_ref, o.opted_out_at, o.paused, p.name
+      const [o] = await db.service(null, (tx) => tx<{ number: string; how: keyof typeof HOW_TO_GATEWAY; recordedBy: string | null; evidenceRef: string; optedOutAt: Date | null; paused: boolean; name: string; phoneHash: string | null }[]>`
+        select o.whatsapp_number as number, o.how, o.recorded_by, o.evidence_ref, o.opted_out_at, o.paused, p.name, o.phone_hash
           from public.venue_messaging_optins o join public.places p on p.id = o.place_id
          where o.place_id = ${cmd.placeId} and o.channel = 'whatsapp'`);
       if (!o) return { skipped: "no opt-in row" };
@@ -90,11 +93,21 @@ async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand)
           if (known) await gw.setVenueStatus({ venueId: cmd.placeId, optedOut: true });
           return { venue: "opted_out" };
         }
-        try {
-          gw.registerVenueOptIn({ venueId: cmd.placeId, name: o.name, phone: o.number, method: HOW_TO_GATEWAY[o.how], recordedBy: o.recordedBy ?? "venue", ...(o.evidenceRef !== "none" ? { evidenceRef: o.evidenceRef } : {}) });
-        } catch (e) {
-          if (e instanceof RefusedError) return { refused: e.message };
-          throw e;
+        const hash = gw.ctx.hasher.hash(o.number);
+        // A number that sent STOP is never switched back on from a table row: only the venue's own
+        // START or a code from that number does that (both in the gateway).
+        if (gw.ctx.optOut.has(hash)) {
+          if (known) await gw.setVenueStatus({ venueId: cmd.placeId, paused: o.paused });
+          return { refused: "the venue sent STOP" };
+        }
+        const same = known && known.optedIn && !known.revokedAt && known.phoneHash === hash && known.evidenceRef === (o.evidenceRef === "none" ? undefined : o.evidenceRef);
+        if (!same) {
+          try {
+            gw.registerVenueOptIn({ venueId: cmd.placeId, name: o.name, phone: o.number, method: HOW_TO_GATEWAY[o.how], recordedBy: o.recordedBy ?? "venue", ...(o.evidenceRef !== "none" ? { evidenceRef: o.evidenceRef } : {}) });
+          } catch (e) {
+            if (e instanceof RefusedError) return { refused: e.message };
+            throw e;
+          }
         }
         await gw.setVenueStatus({ venueId: cmd.placeId, paused: o.paused });
         return { venue: o.paused ? "paused" : "opted_in" };
@@ -106,7 +119,8 @@ async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand)
       return rt.run(async (gw) => {
         const { waRef } = gw.registerContact({ memberRef: cmd.userId, phone: r.phone!, consent: cmd.marketing ? ["wa_plan_updates", "wa_marketing"] : ["wa_plan_updates"], noticeVersion: cmd.noticeVersion });
         await db.service(null, (tx) => tx`
-          insert into public.whatsapp_contacts (phone_hash, user_id) values (${waRef.slice(3)}, ${cmd.userId})
+          insert into public.whatsapp_contacts (phone_hash, user_id, opted_out)
+          values (${waRef.slice(3)}, ${cmd.userId}, exists (select 1 from public.whatsapp_optouts where phone_hash = ${waRef.slice(3)}))
           on conflict (phone_hash) do update set user_id = excluded.user_id, updated_at = now()`);
         return { linked: true };
       });
@@ -119,8 +133,13 @@ async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand)
       if (!p) return { skipped: "no such plan" };
       return rt.run(async (gw) => ({ added: gw.addToPlan(cmd.planId, cmd.userId, p.end ?? new Date(Date.now() + 86_400_000)) }));
     }
-    case "plan_invite":
+    case "plan_invite": {
+      // Plan 03, section 5: templates only for a Plan the person created or joined.
+      const [m] = await db.service(null, (tx) => tx`
+        select 1 from public.plan_members where plan_id = ${cmd.planId} and user_id = ${cmd.userId} and join_approved and state <> 'out'`);
+      if (!m) return { skipped: "not in this plan" };
       return rt.run(async (gw) => ({ result: summarise([await gw.sendPlanInvite(cmd.planId, cmd.userId)]) }));
+    }
     case "vote_reminders":
       return rt.run(async (gw) => ({ result: summarise(await gw.sendVoteReminders(cmd.planId, cmd.requestId)) }));
     case "its_on": {
@@ -134,18 +153,29 @@ async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand)
       return rt.run(async (gw) => ({ result: summarise(await gw.sendPlanReminder(cmd.planId, slot.placeName, slot.at, slot.directions)) }));
     }
     case "booking_request": {
-      const gate = await db.service(null, async (tx) => {
-        const d = await bookingDetails(tx, cmd.bookingId);
-        if (!d || !d.organiserId || !d.planId || !d.windowStart || !d.windowEnd || !d.tableName) return { ok: false as const, reason: "incomplete booking" };
-        const details: BookingDetails = { placeId: d.placeId, requestedSlot: d.requestedSlot, windowStart: d.windowStart, windowEnd: d.windowEnd, partySize: d.partySize, tableName: d.tableName, notes: d.notes };
-        const g = await useApproval(tx, { approvalId: cmd.approvalId, userId: d.organiserId, action: "booking_send", targetTable: "bookings", targetId: cmd.bookingId, details });
-        return g.ok ? { ok: true as const, d } : { ok: false as const, reason: g.reason };
-      });
-      // A refusal is final: nothing is sent, and it is logged (the gate wrote the audit row).
-      if (!gate.ok) return { refused: gate.reason };
-      const d = gate.d;
-      const result = await rt.run((gw) =>
-        gw.requestBooking({
+      // The approval is spent inside the unit of work, after the lease is held, so a hand-over
+      // cannot spend it without the send. A retry of the same job finds it spent for this same
+      // booking and goes on: the gateway sends a booking request at most once (its send key).
+      return rt.run(async (gw) => {
+        const gate = await db.service(null, async (tx) => {
+          const d = await bookingDetails(tx, cmd.bookingId);
+          if (!d || !d.organiserId || !d.planId || !d.windowStart || !d.windowEnd || !d.tableName) return { ok: false as const, reason: "incomplete booking" };
+          const details: BookingDetails = { placeId: d.placeId, requestedSlot: d.requestedSlot, windowStart: d.windowStart, windowEnd: d.windowEnd, partySize: d.partySize, tableName: d.tableName, notes: d.notes };
+          const g = await useApproval(tx, { approvalId: cmd.approvalId, userId: d.organiserId, action: "booking_send", targetTable: "bookings", targetId: cmd.bookingId, details });
+          const [a] = await tx<{ createdAt: Date; usedAt: Date | null; sameHash: boolean; open: boolean }[]>`
+            select a.created_at, a.used_at, a.details_hash = private.approval_hash(${tx.json(details as never)}) as same_hash,
+                   exists (select 1 from public.whatsapp_booking_threads t where t.booking_ref = ${cmd.bookingId}) as open
+              from public.user_approvals a
+             where a.id = ${cmd.approvalId}::uuid and a.user_id = ${d.organiserId} and a.action = 'booking_send'
+               and a.target_table = 'bookings' and a.target_id = ${cmd.bookingId}::uuid`;
+          if (g.ok) return { ok: true as const, d, tappedAt: a?.createdAt ?? null };
+          // Spent earlier by this same request (a retried unit) with the same details, and not yet acted on.
+          if (a?.usedAt && a.sameHash && !a.open && Date.now() - new Date(a.usedAt).getTime() < 30 * 60_000) return { ok: true as const, d, tappedAt: a.createdAt };
+          return { ok: false as const, reason: g.reason };
+        });
+        if (!gate.ok) return { refused: gate.reason };
+        const d = gate.d;
+        const result = await gw.requestBooking({
           bookingId: cmd.bookingId,
           planId: d.planId!,
           venueId: d.placeId,
@@ -157,13 +187,19 @@ async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand)
           windowEnd: new Date(d.windowEnd!),
           guestFirstName: d.tableName!,
           organiserRef: d.organiserId!,
-          approvedAt: gw.ctx.clock.now(),
-        }),
-      );
-      return { route: result.route, ...("reason" in result ? { reason: result.reason } : {}) };
+          // When the organiser tapped, on the gateway's clock (the gateway refuses a tap older than 15 minutes).
+          approvedAt: new Date(gw.ctx.clock.now().getTime() - Math.max(0, Date.now() - new Date(gate.tappedAt ?? Date.now()).getTime())),
+        });
+        return { route: result.route, ...("reason" in result ? { reason: result.reason } : {}), approvalId: cmd.approvalId };
+      }, async (tx, r) => {
+        // Every send to a venue is in the audit log with the approval it used (plan/01 6.4).
+        if ("route" in r) await tx`select private.log('whatsapp.booking_request', 'bookings', ${cmd.bookingId}, ${tx.json({ route: r.route, approvalId: cmd.approvalId } as never)})`;
+      });
     }
     case "counter_decision":
       return rt.run(async (gw) => ({ result: await gw.counterDecision({ bookingId: cmd.bookingId, memberRef: cmd.userId, answer: cmd.answer, offered: new Date(cmd.offered) }) }));
+    case "forget_hash":
+      return rt.run(async (gw) => ({ forgotten: await gw.forgetPerson(`wa:${cmd.phoneHash}`) }));
     case "forget": {
       const hashes = await db.service(null, (tx) => tx<{ phoneHash: string }[]>`
         select phone_hash from public.whatsapp_contacts where user_id = ${cmd.userId}
@@ -220,9 +256,67 @@ function intentClass(ev: InboundEvent): string | null {
   return "other";
 }
 
+/**
+ * The lease moved while this job waited or ran (another worker holds the gateway now): put the
+ * same job back at once, without spending one of its tries, so a STOP or a vote is never lost to
+ * a hand-over. Nothing of the unit was saved (the save checks the lease).
+ */
+function handBack(handler: JobHandler): JobHandler {
+  return async (deps, job) => {
+    try {
+      return await handler(deps, job);
+    } catch (e) {
+      if (!(e instanceof NotLeader) && !(e instanceof LostLease)) throw e;
+      await deps.db.service(null, (tx) => enqueue(tx, job.kind, job.payload, { priority: 3, maxAttempts: job.maxAttempts }));
+      return { handedBack: true };
+    }
+  };
+}
+
 /** The WhatsApp worker's jobs. Register these on a Worker of their own (see worker-main.ts). */
 export function whatsappJobHandlers(rt: WhatsappRuntime): Record<string, JobHandler> {
-  // A NotLeader error (another worker holds the gateway) fails the job, which retries with backoff.
+  const h = rawHandlers(rt);
+  return Object.fromEntries(Object.entries(h).map(([k, fn]) => [k, handBack(fn)]));
+}
+
+/**
+ * Runs the WhatsApp worker: jobs only while this process holds the lease, the lease renewed during
+ * long work, and the minute tick and hourly sweep queued. Returns a stop function.
+ */
+export function startWhatsappWorker(deps: Deps, rt: WhatsappRuntime, worker: { tick(max?: number): Promise<{ jobs: unknown[] }> }): () => Promise<void> {
+  let running = true;
+  let timer: NodeJS.Timeout | null = null;
+  let lastSweep = 0;
+  let lastTimers = 0;
+  const loop = async () => {
+    if (!running) return;
+    let busy = false;
+    try {
+      if (await rt.hold()) {
+        if (Date.now() - lastTimers >= 60_000) {
+          const sweep = Date.now() - lastSweep >= 3600_000;
+          await queueTimers(deps, { sweep });
+          lastTimers = Date.now();
+          if (sweep) lastSweep = Date.now();
+        }
+        busy = (await worker.tick(20)).jobs.length > 0;
+      }
+    } catch (e) {
+      deps.log.error("whatsapp worker pass failed", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
+    }
+    if (running) timer = setTimeout(loop, busy ? 0 : deps.config.workerPollMs);
+  };
+  const renew = setInterval(() => void rt.renew().catch(() => {}), Math.max(3000, (rt.cfg.leaseSeconds * 1000) / 3));
+  void loop();
+  return async () => {
+    running = false;
+    if (timer) clearTimeout(timer);
+    clearInterval(renew);
+    await rt.stop();
+  };
+}
+
+function rawHandlers(rt: WhatsappRuntime): Record<string, JobHandler> {
   return {
     "whatsapp.inbound": async (deps: Deps, job: Job) => {
       const id = Number(job.payload.inboundId);

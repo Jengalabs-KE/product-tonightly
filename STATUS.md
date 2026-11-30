@@ -28,19 +28,58 @@
 - **Template pack for Meta:** `services/whatsapp/meta/TEMPLATES.md` and `templates.json` (12: 11 utility,
   1 marketing; wording, samples, category and why). Drafts are synced into `message_templates`;
   the founder marks each approved in the staff tools after Meta approves it.
-- **Scope suite** (plan/03 section 6): 100 messages in English, Swahili and Sheng; 100% routed, every
-  off-topic message refused, no STOP missed. No model is called on WhatsApp.
+- **Scope suite** (plan/03 section 6): 115 messages in English, Swahili and Sheng; all routed as
+  expected, no off-topic message reaches a flow that acts, no STOP missed. No model is called on WhatsApp.
 - **Go-live checklist for Nilay:** `services/whatsapp/GO-LIVE.md` (business verification, test number
   set-up notes, the live test run, the two numbers, template approval, the written use-case
   confirmation with a draft request and a checklist, costs).
-- **Tests:** gateway 344; API module 26 on its own database `tonightly_b22` (a whole Plan through the
-  API, webhook security, routes, lease and persistence); pgTAP 2,010 (B08, B09, B32 and the new
-  `b22_whatsapp_test.sql`). Lint and types clean for both folders. The shared `postgres` database
+- **Tests:** gateway 344; API module 34 on its own database `tonightly_b22` (a whole Plan through the
+  API, webhook security, routes, lease and persistence, the round-1 fixes); pgTAP 2,014 on a fresh
+  build (B08, B09, B32 and the new `b22_whatsapp_test.sql`; pgTAP expects an empty database, so run
+  it before the module tests or on a rebuilt one). Lint and types clean for both folders. The shared `postgres` database
   was not touched; no server was started.
+
+### Review round 1 (three Opus reviewers: security and Meta rules; runtime and persistence; scope, tests and docs)
+
+2 blockers and 16 majors, all fixed, each with a test that fails without the fix:
+
+- Blockers: a failed load could leave a half-loaded gateway in use and its next save delete every
+  opt-out and consent row (now only a gateway that loaded completely is used or saved); a booking
+  approval was spent before the send, so a hand-over lost the organiser's booking (now spent inside
+  the unit, and a retry of the same request goes on and still sends once).
+- Majors: an ops pause or resume could undo a venue's STOP; the venue's START lifted an ops pause;
+  WhatsApp keycode guesses had no limit; a former owner kept venue-staff rights; a code claim could
+  take over an already-claimed venue (now staff check it); a standby worker burned job tries and
+  could drop a STOP (now only the lease holder takes jobs, and a job that finds the lease gone goes
+  back without spending a try; the lease is renewed during long work); the fence did not lock the
+  lease row; a retried unit turned an already-sent message into a failure (now treated as sent);
+  account deletion could bring a number back (now triggers queue a forget); STOPs like "I said stop"
+  were missed; off-topic messages ("I'm out of ideas for my essay") reached flows that act; the
+  letter to Meta said "people always message us first" (untrue for app opt-ins); the live test was
+  listed before the template step it needs; the lease test did not prove "cannot send"; booking
+  messages were cut at the hard stop (plan/03 says never).
+- Minors fixed too: approval time passed to the gateway's 15-minute tap rule, audit row for every
+  booking request, claim code from the listed WhatsApp only (not a landline), document paths only
+  under the claimant's folder, sealed text of never-handled events cleared after 2 days, unique lease
+  holder ids, consent order kept on reload, idempotency keys on poster and counter replies, the
+  `plan_invite` template only to plan members, softer "It's on" wording, budget and template tests
+  that can fail, README counts.
+- Minors left open: inbound events from one person can be handled out of order when a job is retried;
+  agent events can be written twice when a unit fails after writing them (consumers should de-duplicate
+  by booking and type); the daily cap comes from an environment variable, not `app_config`; the
+  status and cost rows of messages sent in a unit whose save failed are lost (spend under-counted).
 
 ### Running
 
-- Opus review rounds (cap 3 for B22).
+- Review round 2.
+
+### Founder questions (new)
+
+1. **First claim by the listed WhatsApp is automatic.** A venue nobody has claimed is verified when
+   `CLAIM <code>` comes from the WhatsApp number on its listing. That number can come from open map
+   data. OK, or should every first claim also get a person's check (slower for venues)?
+2. **"Can't make it" on WhatsApp acts at once** for a short message (with an "I'm back in" button), as
+   B06 built it. OK, or ask for a tap first?
 
 ### Requests to other workstreams (one line each)
 

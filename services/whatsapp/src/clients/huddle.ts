@@ -42,7 +42,8 @@ export type JoinResult = { ok: true; alreadyIn: boolean } | { ok: false; reason:
 export type VoteResult = { ok: true; tally: Tally } | { ok: false; reason: 'not_member' | 'locked' | 'unknown_pitch' | 'out' };
 
 export interface HuddleClient {
-  findPlanByCode(code: string): Promise<PlanSummary | null>;
+  /** `byRef`: who asked (WhatsApp ref), so guesses of the 6-letter keycode can be limited per person. */
+  findPlanByCode(code: string, byRef?: string): Promise<PlanSummary | null>;
   getPlan(planId: string): Promise<PlanSummary | null>;
   join(planId: string, memberRef: string, firstName?: string): Promise<JoinResult>;
   isMember(planId: string, memberRef: string): Promise<boolean>;

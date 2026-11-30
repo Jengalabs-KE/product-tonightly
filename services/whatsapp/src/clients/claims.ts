@@ -20,7 +20,8 @@ export type ClaimCheck =
       bookingOptIn: boolean;
       termsVersion: string;
     }
-  | { ok: false; reason: 'unknown_code' | 'wrong_number'; venueName?: string };
+  /** `needs_review`: the venue is already claimed by someone else, so a person checks before it changes hands. */
+  | { ok: false; reason: 'unknown_code' | 'wrong_number' | 'needs_review'; venueName?: string };
 
 export interface ClaimClient {
   verifyByWhatsapp(input: { code: string; phoneHash: PhoneHash; at: Date }): Promise<ClaimCheck>;

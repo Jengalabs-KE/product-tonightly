@@ -92,7 +92,7 @@ export const TEMPLATES: Record<TemplateName, TemplateDef> = {
     audience: 'member',
     needs: 'wa_plan_updates',
     essential: true,
-    body: "It's on: {{1}} won the vote. See you {{2}} at {{3}}. Tilly is sorting the booking and will message you here.",
+    body: "It's on: {{1}} won the vote. See you {{2}} at {{3}}. Updates for this plan will come here.",
     params: ['place name', 'day', 'time'],
     example: ['Saffron Yard', 'Fri 4 Dec', '8pm'],
     buttons: [{ type: 'quick_reply', text: "Can't make it" }],

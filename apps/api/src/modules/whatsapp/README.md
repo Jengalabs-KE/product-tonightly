@@ -41,7 +41,7 @@ WhatsApp worker (one at a time: the lease) ─▶ gateway in memory ─▶ flows
 | `POST /venue-claims` | member | Claim a venue: `code` (send `CLAIM <code>` from the listed WhatsApp), `site_link` or `documents` (staff check). Optional `whatsappBookings` with `code`. |
 | `GET /me/venue-claims`, `POST /venue-claims/:id/code`, `DELETE /venue-claims/:id` | member | Your claims, a new code, withdraw. |
 | `GET /staff/venue-claims`, `POST /staff/venue-claims/:id/decision` | curator, ops, founder | Check site-link and document claims. |
-| `GET/PUT/DELETE /venues/:placeId/whatsapp` | venue owner or manager | Booking requests on WhatsApp: a number already proven by the venue switches on at once; a new number is pending until the venue sends the code from it. Off closes open requests. |
+| `GET/PUT/DELETE /venues/:placeId/whatsapp` | venue owner or manager | Booking requests on WhatsApp: a number already proven by the venue switches on at once; a new number is pending until the venue sends the code from it. Off closes open requests. The confirm code is shown only in the PUT answer; after a reload, PUT again for a new one (the old one stops working). |
 | `POST /staff/venues/:placeId/whatsapp`, `.../pause` | ops, founder | Record a yes given by phone or email (refused after the venue's STOP); pause and resume. |
 | `GET/PUT/DELETE /me/whatsapp` | user (PUT: member) | Plan updates on WhatsApp to the account's number. |
 | `GET /staff/whatsapp/templates`, `PUT /staff/whatsapp/templates/:name` | ops; PUT founder | Templates, Meta status, submission body; mark approved. |
@@ -59,7 +59,7 @@ row, so the app must show and approve exactly those), `counter_decision`, `forge
 
 ```bash
 cd apps/api
-pnpm exec vitest run --config src/modules/whatsapp/vitest.config.ts   # builds tonightly_b22 first (about 15 s), 33 tests
+pnpm exec vitest run --config src/modules/whatsapp/vitest.config.ts   # builds tonightly_b22 first (about 15 s), 34 tests
 TEST_DB_REUSE=1 pnpm exec vitest run --config src/modules/whatsapp/vitest.config.ts   # reuse it
 pnpm exec supabase test db --db-url postgresql://postgres:postgres@127.0.0.1:54422/tonightly_b22   # pgTAP incl. b22_whatsapp_test.sql
 pnpm exec tsx src/modules/whatsapp/server-main.ts      # API + these routes on API_PORT (5180-5189 locally)
@@ -74,7 +74,8 @@ database is never used by these tests.
 | `test/plan-flow.test.ts` | A whole Plan: friends join and vote on WhatsApp, B09 locks it, It's on, the venue claims and opts in from its WhatsApp, a booking only after the organiser's tap with matching details (refused without, with other details, or a second time), a worker restart mid-booking, the venue's Yes, delivery status, STOP (and the account's consents), a poster into `event_submissions`, `budget_days`. |
 | `test/webhook.test.ts` | Verify token, signature on the raw body, 429 after bad signatures, each event once (also after a restart), old events ignored, sealed inbox, scope class logged without text. |
 | `test/routes.test.ts` | Claims, the venue opt-in, STOP only undone by the venue, staff pause and record, WhatsApp on and off, templates refused until approved, every route refuses anonymous callers. |
-| `test/runtime.test.ts` | One lease holder; a stale holder cannot write or send; exact round trip of the state; a failed unit leaves nothing; a crashed send key blocks for good; the sweep. |
+| `test/runtime.test.ts` | One lease holder; a stale holder cannot write or send; a job taken while another worker holds the gateway goes back without losing a try; exact round trip of the state; a failed unit leaves nothing; a crashed send key blocks for good; the sweep. |
+| `test/review-fixes.test.ts` | Round 1 fixes: a venue's STOP is not undone by an ops pause; START keeps a pause; a claim on an already-claimed venue waits for staff and verifying it removes the old owner; keycode guesses limited; account deletion clears the gateway; a retried booking request is sent once and still confirms. |
 
 ## Decisions made here (for review)
 
@@ -90,6 +91,20 @@ database is never used by these tests.
 4. **Claims and booking numbers are proven by a message from the number**, never by a message to it
    (`CLAIM <code>` from the venue's WhatsApp): no template to a business that did not opt in, and a
    claimant who only knows the listed number cannot pass. Five wrong-number tries kill a code.
-5. **A venue's STOP is undone only by the venue** (START, or a code from that number); staff cannot.
+5. **A venue's STOP is undone only by the venue** (START, or a code from that number); staff cannot,
+   and replaying the opt-in row (a pause change) never does. An ops pause stays until ops lift it.
 6. **Routes live here in the contract's form** until B09 moves them into `packages/contracts`; the
    binder in `mount.ts` copies B09's rules.
+7. **A claimed venue never changes hands on a code alone.** The listed number can come from open map
+   data anyone can edit, so a code claim on a venue someone else already claimed waits for staff.
+   The first claim of an unclaimed venue by its listed WhatsApp is automatic (founder question below).
+8. **Only the WhatsApp worker that holds the lease takes WhatsApp jobs**; a job that finds the lease
+   gone goes back to the queue without spending a try. The lease is renewed during long work.
+9. **The booking approval is spent inside the unit of work.** A retry of the same request after a
+   failed save finds its own spent tap and goes on; the request still goes out once (its send key).
+10. **The daily cap comes from `WA_DAILY_BUDGET_USD`**, not yet from `app_config` (plan/03 section 7);
+    the breaker state is written to `budget_days` either way. Booking and plan-of-tonight messages
+    are never cut, also at the hard stop (plan/03 section 7).
+11. **Account deletion:** B08's deletion and retention remove `whatsapp_contacts` rows; triggers in
+    `b22_01` queue a `forget` for the worker so its memory never writes a number back.
+

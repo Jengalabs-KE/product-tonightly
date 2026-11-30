@@ -25,8 +25,8 @@ template that is not marked approved.
 
 ## `plan_invite`
 
-- **Category:** utility. goes only to someone who turned on WhatsApp updates and was added to this plan by a friend. It is about that one plan. First invites go from the organiser's own WhatsApp, not this template.
-- **When:** A crew member with WhatsApp updates on, when the organiser adds them to a plan.
+- **Category:** utility. goes only to an app member who turned on WhatsApp updates and is already in this plan (joined, or added by a crew friend and accepted in the app). It is about that one plan. First invites to people not on Tonightly go from the organiser's own WhatsApp, not this template.
+- **When:** A plan member with WhatsApp updates on, once, so they can vote from WhatsApp.
 - **Consent needed:** `wa_plan_updates`.
 - **Variables:** {{1}} organiser first name; {{2}} occasion; {{3}} day and time window; {{4}} plan link.
 - **Buttons:** I'm in · Can't make it.
@@ -76,13 +76,13 @@ So far 3 of 5 have voted on the Dinner plan. Polls close at 6pm, so add your vot
 Wording as submitted:
 
 ```text
-It's on: {{1}} won the vote. See you {{2}} at {{3}}. Tilly is sorting the booking and will message you here.
+It's on: {{1}} won the vote. See you {{2}} at {{3}}. Updates for this plan will come here.
 ```
 
 Sample (made-up values, also in the submission as the example):
 
 ```text
-It's on: Saffron Yard won the vote. See you Fri 4 Dec at 8pm. Tilly is sorting the booking and will message you here.
+It's on: Saffron Yard won the vote. See you Fri 4 Dec at 8pm. Updates for this plan will come here.
 ```
 
 ## `venue_booking_request`

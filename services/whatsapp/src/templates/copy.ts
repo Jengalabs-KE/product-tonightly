@@ -91,6 +91,8 @@ export const copy = {
     (optedIn ? ` ${AI} will send booking requests to this number. Reply STOP any time to stop them.` : ''),
   claimWrongNumber: (venue: string) =>
     `That code is for ${venue}, but this isn't the WhatsApp number on its listing. Send it from the venue's own WhatsApp, or verify another way on the venue page.`,
+  claimNeedsReview: (venue: string) =>
+    `Thanks. ${venue} is already claimed on Tonightly, so our team will check your claim and reply on the venue page within a day.`,
   optInConfirmed: (venue: string) =>
     `Thanks. ${AI} will now send booking requests for ${venue} to this number, 9am to 9pm. Reply STOP any time to stop them.`,
   claimUnknown: "That claim code didn't work or has expired. Start again on the venue page to get a new one.",

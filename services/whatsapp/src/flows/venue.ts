@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { memberRefFor, type PhoneHash } from '../privacy/hash.js';
 import { normalisePhone } from '../privacy/redact.js';
 import type { OutboundMessage } from '../send/messages.js';
-import type { SendResult } from '../send/sender.js';
+import { type SendResult, sentMessageId } from '../send/sender.js';
 import { checkParam } from '../templates/catalogue.js';
 import { copy, NOTICE_VERSIONS } from '../templates/copy.js';
 import { formatDay, formatTime, HOUR, localDay, localParts, MINUTE } from '../util/clock.js';
@@ -91,6 +91,8 @@ export function registerVenueOptIn(ctx: FlowContext, input: VenueOptInInput): Ve
     throw new RefusedError('this venue sent STOP; only the venue can turn booking requests back on (reply START or the claim flow)');
   }
   ctx.vault.put(phoneHash, normalisePhone(input.phone), now);
+  // An ops pause stays: only ops lift it (the venue's START or claim does not).
+  const paused = ctx.venues.get(input.venueId)?.paused;
   const rec: VenueRecord = {
     venueId: input.venueId,
     name: input.name,
@@ -100,6 +102,7 @@ export function registerVenueOptIn(ctx: FlowContext, input: VenueOptInInput): Ve
     recordedAt: now,
     recordedBy: input.recordedBy,
     ...(input.evidenceRef ? { evidenceRef: input.evidenceRef } : {}),
+    ...(paused ? { paused: true } : {}),
   };
   ctx.venues.upsert(rec);
   ctx.optOut.remove(phoneHash);
@@ -210,16 +213,18 @@ async function requestBookingOnce(ctx: FlowContext, input: BookingRequestInput):
 
   const b = newBooking(input, venue.phoneHash, now);
   const r = await sendRequestTemplate(ctx, b);
-  if (!r.ok) {
-    ctx.logger.warn('booking.request_failed', { bookingId: input.bookingId, reason: r.reason });
+  // A retried unit of work finds the request already sent under its key: that counts as sent.
+  const sentId = sentMessageId(r);
+  if (!sentId) {
+    ctx.logger.warn('booking.request_failed', { bookingId: input.bookingId, reason: r.ok ? 'unknown' : r.reason });
     const link = fallback();
     return link ? { route: 'deeplink', ...link, reason: 'send_failed' } : { route: 'refused', reason: 'no_route' };
   }
-  b.messageIds.push(r.messageId);
-  b.asked[r.messageId] = input.slot.getTime();
+  b.messageIds.push(sentId);
+  b.asked[sentId] = input.slot.getTime();
   ctx.bookings.put(b);
   await ctx.tilly.bookingEvent({ type: 'request_sent', bookingId: b.bookingId, at: now });
-  return { route: 'whatsapp', bookingId: b.bookingId, messageId: r.messageId };
+  return { route: 'whatsapp', bookingId: b.bookingId, messageId: sentId };
 }
 
 function newBooking(input: BookingRequestInput, venueHash: PhoneHash, now: Date): BookingRequest {
@@ -276,16 +281,17 @@ async function sendQueued(ctx: FlowContext, b: BookingRequest, now: Date): Promi
   }
   b.state = 'sent'; // claimed before the await, so a second tick cannot send it again
   const r = await sendRequestTemplate(ctx, b);
-  if (!r.ok) {
+  const sentId = sentMessageId(r);
+  if (!sentId) {
     b.state = 'closed';
     b.lastActivityAt = now;
-    await ctx.tilly.bookingEvent({ type: 'delivery_failed', bookingId: b.bookingId, at: now, errorCodes: r.errorCode !== undefined ? [r.errorCode] : [] });
+    await ctx.tilly.bookingEvent({ type: 'delivery_failed', bookingId: b.bookingId, at: now, errorCodes: !r.ok && r.errorCode !== undefined ? [r.errorCode] : [] });
     return;
   }
   b.sentAt = now;
   b.lastActivityAt = now;
-  b.messageIds.push(r.messageId);
-  b.asked[r.messageId] = b.slot.getTime();
+  b.messageIds.push(sentId);
+  b.asked[sentId] = b.slot.getTime();
   await ctx.tilly.bookingEvent({ type: 'request_sent', bookingId: b.bookingId, at: now });
 }
 
@@ -324,10 +330,13 @@ async function sendToVenue(ctx: FlowContext, b: BookingRequest, msg: OutboundMes
     return null;
   }
   const r = await ctx.sender.send(b.venueHash, msg, { purpose, bookingId: b.bookingId, planId: b.planId, essential: true, idempotencyKey: `bk:${b.bookingId}:${purpose}:${b.messagesToVenue}`, line: 'venue' });
-  if (r.ok) {
+  const sentId = sentMessageId(r);
+  if (sentId) {
     b.messagesToVenue++;
-    b.messageIds.push(r.messageId);
-    if (asks) b.asked[r.messageId] = asks.getTime();
+    b.messageIds.push(sentId);
+    if (asks) b.asked[sentId] = asks.getTime();
+    // A message already sent by a unit of work that was retried counts as sent.
+    if (!r.ok) return { ok: true, messageId: sentId, costUsd: 0, attempts: 0 };
   }
   return r;
 }
@@ -382,8 +391,9 @@ async function counterOffer(ctx: FlowContext, b: BookingRequest, offered: Date, 
   if (b.state !== 'counter_offered') return; // the cap handed it to a human
   await ctx.tilly.bookingEvent({ type: 'venue_counter_offer', bookingId: b.bookingId, at: now, offered, confidence });
   const r = await notifyCounterOffer(ctx, b.organiserRef, b.placeName, b.slot, offered, b.bookingId, b.planId);
-  if (r.result.ok) b.offeredToOrganiser[r.result.messageId] = offered.getTime();
-  if (!r.result.ok) ctx.logger.info('booking.counter_offer_not_on_whatsapp', { bookingId: b.bookingId });
+  const offerId = 'messageId' in r.result ? sentMessageId(r.result as SendResult) : undefined;
+  if (offerId) b.offeredToOrganiser[offerId] = offered.getTime();
+  else ctx.logger.info('booking.counter_offer_not_on_whatsapp', { bookingId: b.bookingId });
 }
 
 /** A message from a number in the venue directory. */
@@ -607,7 +617,7 @@ export async function decideCounter(ctx: FlowContext, byMemberRef: string, booki
 
 /** WhatsApp tap on "Take it" / "Find another". */
 export async function handleCounterDecision(ctx: FlowContext, who: PhoneHash, bookingId: string, answer: 'accept' | 'decline', replyTo: string, tapMessageId: string): Promise<void> {
-  const say = (body: string) => ctx.sender.send(who, { type: 'text', body }, { purpose: 'counter_reply', replyTo: tapMessageId, essential: true });
+  const say = (body: string) => ctx.sender.send(who, { type: 'text', body }, { purpose: 'counter_reply', replyTo: tapMessageId, essential: true, idempotencyKey: `reply:${tapMessageId}:counter_reply` });
   const b = ctx.bookings.get(bookingId);
   const ref = b && ctx.contacts.resolve(b.organiserRef) === who ? b.organiserRef : memberRefFor(who);
   const offeredMs = b && replyTo ? b.offeredToOrganiser[replyTo] : undefined;

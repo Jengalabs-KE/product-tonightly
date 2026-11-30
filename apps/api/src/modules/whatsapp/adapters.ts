@@ -82,7 +82,23 @@ export class DbHuddleClient implements HuddleClient {
     });
   }
 
-  async findPlanByCode(code: string): Promise<PlanSummary | null> {
+  async findPlanByCode(code: string, byRef?: string): Promise<PlanSummary | null> {
+    if (/^[A-Z]{6}$/.test(code)) {
+      // A keycode has 6 letters: guesses are limited per WhatsApp number (as the app limits them per
+      // account), and a limited guess looks exactly like a wrong code.
+      try {
+        await this.deps.limiter.hit(
+          [
+            { name: "wa_join.keycode.hour", windowSeconds: 3600, max: 10 },
+            { name: "wa_join.keycode.day", windowSeconds: 86400, max: 30 },
+          ],
+          `wa:${byRef ?? "unknown"}`,
+        );
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 429) return null;
+        throw e;
+      }
+    }
     const [p] = await this.deps.db.service(null, (tx) =>
       /^[A-Z]{6}$/.test(code)
         ? tx<{ id: string }[]>`select id from public.plans where keycode = ${code} and kind = 'plan'
@@ -445,16 +461,24 @@ export class DbClaimClient implements ClaimClient {
   async verifyByWhatsapp(input: { code: string; phoneHash: PhoneHash; at: Date }): Promise<ClaimCheck> {
     return this.deps.db.service(null, async (tx) => {
       const [c] = await tx<{ id: string; claimId: string; placeId: string; purpose: "claim" | "optin"; expectedHash: string; termsVersion: string;
-        bookingOptin: boolean; venueName: string; userId: string | null; role: string | null; status: string }[]>`
+        bookingOptin: boolean; venueName: string; userId: string | null; role: string | null; status: string; usedAt: Date | null }[]>`
         select k.id, k.claim_id, k.place_id, k.purpose, k.expected_hash, k.terms_version, k.booking_optin, p.name as venue_name,
-               vc.user_id, vc.role, vc.status
+               vc.user_id, vc.role, vc.status, k.used_at
           from public.whatsapp_claim_codes k
           join public.venue_claims vc on vc.id = k.claim_id
           join public.places p on p.id = k.place_id
          where k.code_hash = ${claimCodeHash(this.deps.config.hashKey, input.code)}
-           and k.used_at is null and k.expires_at > now() and k.wrong_tries < ${CLAIM_CODE_MAX_WRONG}
+           and k.expires_at > now() and k.wrong_tries < ${CLAIM_CODE_MAX_WRONG}
+           and (k.used_at is null or k.used_at > now() - interval '1 hour')
          for update of k`;
       if (!c) return { ok: false, reason: "unknown_code" };
+      // The same code from the same number again within the hour (a retried unit of work, or the
+      // venue sending it twice): the same answer, nothing changes twice.
+      if (c.usedAt) {
+        if (c.expectedHash !== input.phoneHash) return { ok: false, reason: "unknown_code" };
+        if (c.purpose === "claim" && c.status !== "verified") return { ok: false, reason: "needs_review", venueName: c.venueName };
+        return { ok: true, purpose: c.purpose, claimId: c.claimId, placeId: c.placeId, venueName: c.venueName, bookingOptIn: c.purpose === "optin" || c.bookingOptin, termsVersion: c.termsVersion };
+      }
       if (c.expectedHash !== input.phoneHash) {
         await tx`update public.whatsapp_claim_codes set wrong_tries = wrong_tries + 1, updated_at = now() where id = ${c.id}`;
         return { ok: false, reason: "wrong_number", venueName: c.venueName };
@@ -462,6 +486,14 @@ export class DbClaimClient implements ClaimClient {
       await tx`update public.whatsapp_claim_codes set used_at = now(), updated_at = now() where id = ${c.id}`;
       if (c.purpose === "claim") {
         if (c.status !== "pending") return { ok: false, reason: "unknown_code" };
+        // A venue already claimed by someone else never changes hands on a code alone: the listed
+        // number can come from open map data anyone can edit. A person checks it (the claim stays
+        // pending in /staff/venue-claims, the code marked used).
+        const [other] = await tx`select 1 from public.venue_claims where place_id = ${c.placeId} and status = 'verified' and id <> ${c.claimId}`;
+        if (other) {
+          await tx`select private.log('venue_claim.needs_review', 'venue_claims', ${c.claimId}, '{"why":"already claimed"}'::jsonb)`;
+          return { ok: false, reason: "needs_review", venueName: c.venueName };
+        }
         await verifyClaim(tx, c.claimId, c.placeId, c.userId, c.role);
       } else if (c.status !== "verified") {
         return { ok: false, reason: "unknown_code" };
@@ -471,10 +503,19 @@ export class DbClaimClient implements ClaimClient {
   }
 }
 
-/** A verified claim: the claimant becomes venue staff, the place shows Claimed. One verified claim per place. */
+/**
+ * A verified claim: the claimant becomes venue staff, the place shows Claimed. One verified claim per
+ * place: an earlier one ends, and its claimant loses their staff rights there (they no longer see
+ * the venue's bookings or change its booking number).
+ */
 export async function verifyClaim(tx: Tx, claimId: string, placeId: string, userId: string | null, role: string | null): Promise<void> {
-  await tx`update public.venue_claims set status = 'ended', ended_at = now(), updated_at = now()
-            where place_id = ${placeId} and status = 'verified' and id <> ${claimId}`;
+  const ended = await tx<{ userId: string | null }[]>`
+    update public.venue_claims set status = 'ended', ended_at = now(), updated_at = now()
+     where place_id = ${placeId} and status = 'verified' and id <> ${claimId}
+    returning user_id`;
+  for (const e of ended) {
+    if (e.userId && e.userId !== userId) await tx`delete from public.venue_staff where place_id = ${placeId} and user_id = ${e.userId}`;
+  }
   await tx`update public.venue_claims set status = 'verified', verified_at = now(), updated_at = now() where id = ${claimId}`;
   await tx`update public.places set claimed_by = ${userId}, updated_at = now() where id = ${placeId}`;
   if (userId) {

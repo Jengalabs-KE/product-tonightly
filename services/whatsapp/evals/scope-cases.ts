@@ -136,3 +136,25 @@ export const SCOPE_CASES: ScopeCase[] = [
   { text: 'best phone under 20k', expect: 'off_topic', lang: 'en' },
   { text: 'I claim this is the best app', expect: 'off_topic', lang: 'en' },
 ];
+
+/**
+ * Added after review round 1 (30 Nov 2026): real STOPs the first rules missed, and off-topic
+ * messages that reached a flow that acts. Failures become cases; the set only grows.
+ */
+SCOPE_CASES.push(
+  { text: 'STOP STOP', expect: 'stop', lang: 'en' },
+  { text: 'stop it', expect: 'stop', lang: 'en' },
+  { text: 'I said stop', expect: 'stop', lang: 'en' },
+  { text: 'I want to stop receiving these', expect: 'stop', lang: 'en' },
+  { text: 'who is this? stop', expect: 'stop', lang: 'en' },
+  { text: 'Stop please, I left the group', expect: 'stop', lang: 'en' },
+  { text: 'Stop. What is 2+2?', expect: 'stop', lang: 'en' },
+  { text: 'acha', expect: 'stop', lang: 'sw' },
+  { text: "i'm out of ideas for my essay", expect: 'off_topic', lang: 'en' },
+  { text: 'I cannot make it to the hospital what do i do', expect: 'off_topic', lang: 'en' },
+  { text: 'running late on my assignment, can you help', expect: 'off_topic', lang: 'en' },
+  { text: 'how do I join Safaricom as an intern', expect: 'off_topic', lang: 'en' },
+  { text: 'meet me at the bus stop', expect: 'off_topic', lang: 'en' },
+  { text: "I'm out", expect: 'cant_make_it', lang: 'en' },
+  { text: 'sorry guys cant make it tonight', expect: 'cant_make_it', lang: 'en' },
+);

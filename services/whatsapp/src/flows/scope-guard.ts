@@ -48,13 +48,28 @@ const STOP_PHRASE = new RegExp(
 const START = new Set(['start', 'unstop', 'resume', 'subscribe']);
 const HELP = new Set(['help', 'menu', 'hi', 'hello', 'hey', 'habari', 'niaje', 'mambo', 'sasa', 'info', '?']);
 const VOTE_WORDS = new Set(['vote', 'votes', 'in', "i'm in", 'im in', 'maybe', 'pass', 'poll']);
-const CANT = /\b(can'?t|cannot|can not) make it\b|\bsitaweza\b|\bi'?m out\b|\bcount me out\b/;
+/**
+ * A short message with a stop word is a STOP, whatever else it says ("I said stop", "stop it",
+ * "who is this? stop"): missing a STOP is worse than one extra "Reply START to come back". Except
+ * the few phrases where stop means something else.
+ */
+const STOP_WORD = /\b(stop|unsubscribe|acha)\b/;
+const NOT_A_STOP = /\b(bus|pit|one|non|full|last|next|first)[ -]stop\b|\bstop (by|at|in|over|on)\b|\b(can'?t|cannot|don'?t|won'?t) stop\b|\bnon-?stop\b|\bacha (tu|basi)\b/;
+const SHORT_STOP_WORDS = 8;
+/**
+ * "Can't make it" and "running late" act at once for a plan member, so they must be short and
+ * about the plan: "I'm out of ideas for my essay" or "running late on my assignment, can you help"
+ * are not.
+ */
+const CANT = /\b(can'?t|cannot|can not) make it\b(?!\s+(to|for|with)\b)|\bsitaweza( kuja| leo)?\b|^(sorry,? )?(i'?m out|count me out)\b(?!\s+of\b)|\bcount me out\b/;
 const LATE = /\b(running late|i'?ll be late|late kidogo|nimechelewa|stuck in traffic)\b/;
+const SHORT_PLAN_WORDS = 7;
+const OFF_PLAN = /\b(help|assignment|essay|homework|hospital|exam|school|class|doctor|what do i do|how do i)\b|\?/;
 /**
  * Plan codes: the 6-letter keycode said out loud (any case) or the share link's code (6 to 16
  * characters, case-sensitive). Read from the raw text so a link code keeps its case.
  */
-const JOIN = /\bjoin\s+([A-Za-z0-9_-]{6,16})(?![A-Za-z0-9_-])/i;
+const JOIN = /\bjoin\s+([A-Za-z]{6}|[A-Za-z0-9]{6}|[A-Za-z0-9_-]{10})(?![A-Za-z0-9_-])/i;
 const PLAN_LINK = /\/p\/([A-Za-z0-9_-]{6,16})(?![A-Za-z0-9_-])/;
 /** A venue claim code: CLAIM and 6 to 8 letters or digits, on its own. */
 const CLAIM = /^\s*claim\s+([A-Za-z0-9]{6,8})\s*[.!]?\s*$/i;
@@ -105,16 +120,20 @@ export function classifyText(raw: string): Intent {
   const link = PLAN_LINK.exec(raw);
   const t = normaliseText(raw);
   const bare = t.replace(/[.!?]+$/, '').trim();
+  const words = bare.split(' ').filter(Boolean).length;
   if (STOP.has(bare) || STOP_PHRASE.test(bare)) return { kind: 'stop' };
+  if (words <= SHORT_STOP_WORDS && STOP_WORD.test(bare) && !NOT_A_STOP.test(bare)) return { kind: 'stop' };
   if (START.has(bare)) return { kind: 'start' };
   const claim = CLAIM.exec(raw);
   if (claim) return { kind: 'claim', code: claim[1]!.toUpperCase() };
-  const join = JOIN.exec(raw);
-  if (join) return { kind: 'join', code: planCode(join[1]!) };
+  // A plan code is said in a short message ("JOIN K7Q2XD", "join this: ABCDEF"), not in a question.
+  const join = words <= 6 ? JOIN.exec(raw) : null;
+  if (join && !/^(safaricom|airtel|twitter|telegram|whatsapp)$/i.test(join[1]!)) return { kind: 'join', code: planCode(join[1]!) };
   if (link) return { kind: 'join', code: planCode(link[1]!) };
   if (HELP.has(bare) || HELP.has(t)) return { kind: 'help' };
-  if (CANT.test(t)) return { kind: 'cant_make_it' };
-  if (LATE.test(t)) return { kind: 'running_late' };
+  const aboutThePlan = words <= SHORT_PLAN_WORDS && !OFF_PLAN.test(t);
+  if (aboutThePlan && CANT.test(bare)) return { kind: 'cant_make_it' };
+  if (aboutThePlan && LATE.test(t)) return { kind: 'running_late' };
   if (VOTE_WORDS.has(bare)) return { kind: 'vote_word' };
   if (GOING_OUT.test(t)) return { kind: 'find' };
   return { kind: 'off_topic' };

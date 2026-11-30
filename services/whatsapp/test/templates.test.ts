@@ -59,7 +59,7 @@ describe('template catalogue', () => {
 describe('rendering and API components', () => {
   it('renders an example', () => {
     expect(renderTemplate('its_on', ['Saffron Yard', 'Fri 4 Dec', '8pm'])).toBe(
-      "It's on: Saffron Yard won the vote. See you Fri 4 Dec at 8pm. Tilly is sorting the booking and will message you here.",
+      "It's on: Saffron Yard won the vote. See you Fri 4 Dec at 8pm. Updates for this plan will come here.",
     );
   });
   it('refuses wrong counts, empty values and new lines', () => {

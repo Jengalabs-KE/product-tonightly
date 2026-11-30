@@ -56,6 +56,7 @@ create table public.whatsapp_optouts (
 -- Rows are never changed; they are deleted 24 months after the number is.
 create table public.whatsapp_consent_log (
   id              uuid primary key,
+  seq             bigint generated always as identity,          -- the order rows were recorded in
   phone_hash      text not null check (phone_hash ~ '^ph_[0-9a-f]{32}$'),
   kind            text not null check (kind in ('wa_plan_updates', 'wa_marketing', 'poster_use', 'venue_booking_requests')),
   granted         boolean not null,
@@ -251,6 +252,9 @@ begin
   -- Handled events lose their sealed body at once (the worker does it); this catches any left over.
   update public.whatsapp_inbound set sealed = null, updated_at = now()
    where sealed is not null and handled_at is not null;
+  -- An event whose job never succeeded loses its sealed body (it holds a message) after 2 days.
+  update public.whatsapp_inbound set sealed = null, outcome = 'failed', updated_at = now()
+   where sealed is not null and handled_at is null and received_at < now() - interval '2 days';
   delete from public.whatsapp_inbound where received_at < now() - interval '7 days' and (handled_at is not null or received_at < now() - interval '30 days');
   get diagnostics inbox = row_count;
   delete from public.whatsapp_send_keys where state = 'sent' and sent_at < now() - interval '7 days';
@@ -266,6 +270,38 @@ end $$;
 
 revoke execute on function private.wa_user_phone(uuid), private.wa_retention_sweep() from public, anon, authenticated, service_role;
 grant execute on function private.wa_user_phone(uuid), private.wa_retention_sweep() to service_role;
+
+-- When a WhatsApp contact is deleted or unlinked outside the gateway (B08's account deletion and
+-- retention sweep), or an account goes, the WhatsApp worker must forget it in memory too, or its
+-- next save would write the number back. The gateway's own saves set tonightly.wa_writer and skip this.
+create or replace function private.wa_forget_contact() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if coalesce(current_setting('tonightly.wa_writer', true), '') = 'on' then
+    return case when tg_op = 'DELETE' then old else new end;
+  end if;
+  if tg_op = 'DELETE' or (old.user_id is not null and new.user_id is null) then
+    insert into public.jobs (kind, payload, priority, max_attempts)
+    values ('whatsapp.command', jsonb_build_object('name', 'forget_hash', 'phoneHash', old.phone_hash), 4, 6);
+  end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end $$;
+create trigger whatsapp_contacts_forget before delete or update of user_id on public.whatsapp_contacts
+  for each row execute function private.wa_forget_contact();
+
+create or replace function private.wa_forget_user() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if exists (select 1 from public.whatsapp_member_links where member_ref = old.id::text) then
+    insert into public.jobs (kind, payload, priority, max_attempts)
+    values ('whatsapp.command', jsonb_build_object('name', 'forget', 'userId', old.id), 4, 6);
+    delete from public.whatsapp_member_links where member_ref = old.id::text;
+  end if;
+  return old;
+end $$;
+create trigger users_whatsapp_forget before delete on public.users
+  for each row execute function private.wa_forget_user();
+revoke execute on function private.wa_forget_contact(), private.wa_forget_user() from public, anon, authenticated;
 
 -- 5. Timers. The WhatsApp worker queues its own tick (every minute: booking timers and the
 -- gateway's retention) and sweep (hourly: private.wa_retention_sweep), so no job_schedules rows.

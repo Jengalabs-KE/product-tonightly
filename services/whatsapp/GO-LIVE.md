@@ -40,19 +40,6 @@ Done when: the portfolio shows "Verified".
 6. Webhook: App > WhatsApp > Configuration. Callback URL `https://<staging host>/webhooks/whatsapp`, verify token as above. Subscribe to the `messages` field.
 7. Tell the build team the values are in the staging secret store. They start the API with `TONIGHTLY_ENV=staging` and the WhatsApp worker (`apps/api/src/modules/whatsapp/worker-main.ts`). Both refuse to start with any made-up value.
 
-### The live test the build still owes (B22 done criterion)
-
-With the test number set up, the team plays a whole Plan on real phones, as the automated test does
-on made-up data (`apps/api/src/modules/whatsapp/test/plan-flow.test.ts`):
-
-- [ ] Your phone sends `JOIN <code>` from a Plan's share link; you are in the Plan in the app.
-- [ ] You vote with the buttons; the vote shows in the app's totals.
-- [ ] The Plan locks; "It's on" arrives (a template: needs step 4 first, or send inside 24 hours of your last message).
-- [ ] A team phone plays the venue: claims the venue page with `CLAIM <code>`, gets a booking request after the organiser taps Send request, taps Yes; everyone gets "You're booked".
-- [ ] `STOP` from one phone: nothing more reaches it; the app shows WhatsApp updates off.
-- [ ] A forwarded poster: after "Yes, use it" it is in the curator's queue.
-- [ ] Meta's delivery ticks show in `/staff/whatsapp/status` and the day's spend in `budget_days`.
-
 ## 3. The two real numbers (after verification)
 
 1. WhatsApp Manager > Phone numbers > Add. Use the **people** SIM first. Verify by SMS or call.
@@ -73,10 +60,29 @@ The bodies for Meta's API: `services/whatsapp/meta/templates.json`.
 
 1. WhatsApp Manager > Message templates > Create, once per template, in English, or send each body to `POST /{WABA_ID}/message_templates`.
 2. 12 templates: 11 utility, 1 marketing (`take_prompt`, not used in the closed beta; you may skip it).
+   Before you submit, replace `tonightly.example` in the sample links with the real domain: Meta's
+   reviewers may open them.
 3. When Meta approves one, mark it in the staff tools: `PUT /staff/whatsapp/templates/<name>` with `{"status": "approved"}` (founder only). Staging and production send **only** templates marked approved.
 4. If Meta rejects or re-classifies one (utility judged marketing), mark it `rejected`, send the reason to the team; they change the wording and it comes back as a new version in draft.
 
-## 5. Written confirmation of the use case (before public launch; plan/03 section 5, decision 3)
+## 5. The live test the build still owes (B22 done criterion)
+
+After step 2 (the test number) and step 4 (templates approved and marked approved in the staff
+tools), the team plays a whole Plan on real phones, as the automated test does on made-up data
+(`apps/api/src/modules/whatsapp/test/plan-flow.test.ts`). Staging sends **only** templates marked
+approved, so these must be approved first: `its_on`, `venue_booking_request`, `booking_confirmed`,
+`plan_reminder` (and `venue_booking_followup`, `venue_booking_closed`, `booking_declined`,
+`booking_counter_offer` to try the other booking answers).
+
+- [ ] Your phone sends `JOIN <code>` from a Plan's share link; you are in the Plan in the app.
+- [ ] You vote with the buttons; the vote shows in the app's totals.
+- [ ] The Plan locks; "It's on" arrives.
+- [ ] A team phone plays the venue: claims the venue page with `CLAIM <code>`, gets a booking request after the organiser taps Send request, taps Yes; everyone gets "You're booked".
+- [ ] `STOP` from one phone: nothing more reaches it; the app shows WhatsApp updates off.
+- [ ] A forwarded poster: after "Yes, use it" it is in the curator's queue.
+- [ ] Meta's delivery ticks show in `/staff/whatsapp/status` and the day's spend in `budget_days`.
+
+## 6. Written confirmation of the use case (before public launch; plan/03 section 5, decision 3)
 
 Since 15 Jan 2026 Meta's WhatsApp Business terms bar general-purpose AI assistants. Ours is a narrow
 business service. Get it in writing, from Meta (Business support) or from a Business Solution
@@ -84,15 +90,17 @@ Provider if we use one.
 
 Send them this, in your words:
 
-> Tonightly is a group-planning app in Kenya. Our WhatsApp numbers do six things only: (1) join a
+> Tonightly is a group-planning app in Kenya. Our WhatsApp numbers do seven things only: (1) join a
 > plan from a friend's invite link, (2) vote on the places in that plan with buttons, (3) reminders
-> and results for plans the person joined, (4) booking requests to restaurants and bars that opted in,
+> and results for plans the person is in, (4) booking requests to restaurants and bars that opted in,
 > with their Yes / No / Another time answers, (5) posters people forward to us to list events, after
-> they agree, (6) STOP and START. Every reply is fixed text or an approved template. Free-text
-> questions outside these get one line pointing to our app. No model writes free answers on WhatsApp.
-> People always message us first; we never message anyone who has not opted in. Messages to venues
-> say they come from an AI booking assistant. Is this use case allowed under the WhatsApp Business
-> Solution Terms and the Business Messaging Policy?
+> they agree, (6) a code a venue sends from its own WhatsApp to prove it owns its listing, (7) STOP
+> and START. Every reply is fixed text or an approved template. Free-text questions outside these
+> get one line pointing to our app. No model writes free answers on WhatsApp. We message only people
+> who opted in: by writing to us first, or by turning on WhatsApp updates in our app for plans they
+> are in. Venues opt in on their venue page, from their own WhatsApp, or by a recorded phone call or
+> email. Messages to venues say they come from an AI booking assistant. Is this use case allowed
+> under the WhatsApp Business Solution Terms and the Business Messaging Policy?
 
 Checklist for the reply:
 
@@ -106,14 +114,14 @@ How the code keeps to the rule (for your answer if they ask):
 
 | Rule | Where it is enforced |
 | --- | --- |
-| No general answers | `services/whatsapp/src/flows/scope-guard.ts`: fixed rules, no model; the 100-message scope suite (`evals/scope-cases.ts`, 100% routed, every off-topic one refused) |
-| People write first; templates only to opted-in people, for plans they joined | `src/send/sender.ts`: the 24-hour window and consent check before every send |
+| No general answers | `services/whatsapp/src/flows/scope-guard.ts`: fixed rules, no model. The scope suite (`evals/scope-cases.ts`, 115 messages after review round 1): every one routed as expected, no off-topic message reaches a flow that acts, no STOP missed. Messages that slip past the rules get the app pointer, never an answer. |
+| Opt-in first; templates only to opted-in people, for plans they are in | `src/send/sender.ts`: the 24-hour window and consent check before every send; the API sends plan invites only to plan members |
 | Venues opt in first, with proof | `venue_messaging_optins`, filled only by the venue's own WhatsApp code, the venue page, or a recorded call or email with evidence |
 | STOP at once | Gateway STOP rules in English, Swahili and Sheng; the database opt-out list; checked again just before each send |
 | Only approved templates | Staging and production refuse a template not marked approved |
 | A tap before any booking request | The approval gate (`apps/api/src/modules/approvals/gate.ts`) with the exact details the organiser saw |
 
-## 6. Launch day and after
+## 7. Launch day and after
 
 - [ ] Venue opt-ins: aim for 20 before the beta (plan/00). Each venue claims its page and sends `CLAIM <code>` from its WhatsApp.
 - [ ] Set the daily cap for the beta: `WA_DAILY_BUDGET_USD=15` (plan/03 section 7).

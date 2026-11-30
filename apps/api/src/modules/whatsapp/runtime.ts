@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Deps } from "../../deps";
 import type { Tx } from "../../lib/db";
 import { DbClaimClient, DbDiscoveryQueue, DbHuddleClient, DbMediaStore, DbTillyClient, MemoryBlobStore, SupabaseBlobStore, type BlobStore } from "./adapters";
@@ -60,7 +61,8 @@ export class WhatsappRuntime {
     readonly cfg: WhatsappConfig,
     opts: RuntimeOptions = {},
   ) {
-    this.lease = new Lease(deps.db, opts.holder ?? deps.config.workerId, cfg.leaseSeconds);
+    // A holder id unique to this process: two containers with the same WORKER_ID (or pid 1) must not both hold it.
+    this.lease = new Lease(deps.db, opts.holder ?? `${deps.config.workerId}-${randomUUID().slice(0, 8)}`, cfg.leaseSeconds);
     const g = cfg.gateway;
     this.transport =
       opts.transport ??
@@ -82,10 +84,13 @@ export class WhatsappRuntime {
    */
   async run<T>(fn: (gw: Gateway) => Promise<T>, after?: (tx: Tx, result: T) => Promise<void>): Promise<T> {
     const got = await this.lease.acquire();
-    if (!got) throw new NotLeader();
-    if (got === "new" || !this.gw) await this.load();
-    await this.refreshTemplates();
+    if (!got) {
+      this.drop();
+      throw new NotLeader();
+    }
     try {
+      if (got === "new" || !this.gw) await this.load();
+      await this.refreshTemplates();
       const result = await fn(this.gw!);
       await this.save(result, after);
       return result;
@@ -119,26 +124,38 @@ export class WhatsappRuntime {
     });
   }
 
+  /** Loads the gateway from the database. Only a gateway that loaded completely is ever used. */
   private async load(): Promise<void> {
+    this.drop();
     const snap = await this.deps.db.service(null, async (tx) => {
       await syncTemplates(tx);
       return loadSnapshot(tx);
     });
     const gw = this.build();
+    // The adapters read the vault through this.gw while loading; point it at the new one first,
+    // but keep `saved` empty until the import is whole, so a failed load can never be saved.
     this.gw = gw;
-    gw.importState(snap);
-    this.saved = gw.exportState();
+    try {
+      gw.importState(snap);
+      this.saved = gw.exportState();
+    } catch (e) {
+      this.drop();
+      throw e;
+    }
     this.approvedAt = 0;
   }
 
   private async save<T>(result: T, after?: (tx: Tx, result: T) => Promise<void>): Promise<void> {
     const gw = this.gw!;
+    if (!this.saved) throw new Error("the gateway did not load completely");
     const next = gw.exportState();
     const changes = diffSnapshots(this.saved!, next);
     const skipped: string[] = [];
     const report = gw.costReport();
     await this.deps.db.service(null, async (tx) => {
       await this.lease.fence(tx);
+      // Rows this transaction deletes are the gateway's own: the deletion triggers need not queue a forget.
+      await tx`select set_config('tonightly.wa_writer', 'on', true)`;
       await writeChanges(tx, changes, { phoneOf: (h) => gw.ctx.vault.get(h as never), skipped });
       await writeBudget(tx, report);
       if (after) await after(tx, result);
@@ -163,6 +180,19 @@ export class WhatsappRuntime {
   /** Marks the cached approvals stale (a staff change). */
   templatesChanged(): void {
     this.approvedAt = 0;
+  }
+
+  /** Holds the lease (takes it if free). The worker claims WhatsApp jobs only while this is true. */
+  async hold(): Promise<boolean> {
+    const got = await this.lease.acquire();
+    if (got === "new") this.drop();
+    if (!got) this.drop();
+    return Boolean(got);
+  }
+
+  /** Extends the lease during long work, at the same epoch only. */
+  renew(): Promise<boolean> {
+    return this.lease.renew();
   }
 
   async stop(): Promise<void> {

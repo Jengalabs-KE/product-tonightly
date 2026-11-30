@@ -45,7 +45,20 @@ export type SendFailure =
 
 export type SendResult =
   | { ok: true; messageId: string; costUsd: number; attempts: number }
-  | { ok: false; reason: SendFailure; detail: string; attempts: number; errorCode?: number };
+  | {
+      ok: false;
+      reason: SendFailure;
+      detail: string;
+      attempts: number;
+      errorCode?: number;
+      /** For `duplicate`: the message that already went out under this key, if it did. */
+      messageId?: string;
+    };
+
+/** The id of a message that went out, now or under the same key earlier (a retried unit of work). */
+export function sentMessageId(r: SendResult): string | undefined {
+  return r.ok ? r.messageId : r.reason === 'duplicate' ? r.messageId : undefined;
+}
 
 /** Graph API error codes worth another try (rate limits, temporary server trouble). */
 const RETRYABLE_CODES = new Set([4, 80007, 130429, 131000, 131016, 131056, 133004]);
@@ -57,8 +70,11 @@ const MARKETING_OPTED_OUT = 131050;
  * second worker cannot send the same message twice. The in-memory store is for tests and the simulator.
  */
 export interface SendKeyStore {
-  /** True the first time: the key is now claimed. False if it was claimed or sent before. */
-  claim(key: string, now: Date): Promise<boolean>;
+  /**
+   * `claimed: true` the first time: the key is now claimed. Otherwise it was claimed before; if that
+   * send went out, `messageId` says which message.
+   */
+  claim(key: string, now: Date): Promise<{ claimed: true } | { claimed: false; messageId?: string }>;
   /** The message went out. */
   sent(key: string, messageId: string, now: Date): Promise<void>;
   /** Not sent: a later retry may try again. */
@@ -73,14 +89,19 @@ export const IDEMPOTENCY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export class MemorySendKeys implements SendKeyStore {
   /** In flight (0) or sent (time sent, ms). */
   private readonly keys = new Map<string, number>();
+  private readonly ids = new Map<string, string>();
   // Each method finishes before its first await, so a send running at the same time sees the claim.
-  async claim(key: string): Promise<boolean> {
-    if (this.keys.has(key)) return false;
+  async claim(key: string): Promise<{ claimed: true } | { claimed: false; messageId?: string }> {
+    if (this.keys.has(key)) {
+      const id = this.ids.get(key);
+      return id ? { claimed: false, messageId: id } : { claimed: false };
+    }
     this.keys.set(key, 0);
-    return true;
+    return { claimed: true };
   }
-  async sent(key: string, _messageId: string, now: Date): Promise<void> {
+  async sent(key: string, messageId: string, now: Date): Promise<void> {
     this.keys.set(key, now.getTime());
+    this.ids.set(key, messageId);
   }
   async release(key: string): Promise<void> {
     this.keys.delete(key);
@@ -90,6 +111,7 @@ export class MemorySendKeys implements SendKeyStore {
     for (const [k, at] of this.keys) {
       if (at > 0 && now.getTime() - at >= IDEMPOTENCY_TTL_MS) {
         this.keys.delete(k);
+        this.ids.delete(k);
         removed++;
       }
     }
@@ -146,9 +168,12 @@ export class Sender {
 
   async send(to: PhoneHash, message: OutboundMessage, opts: SendOptions): Promise<SendResult> {
     const key = opts.idempotencyKey;
-    if (key !== undefined && !(await this.keys.claim(key, this.d.clock.now()))) {
-      this.d.logger.info('send.blocked', { to, purpose: opts.purpose, reason: 'duplicate' });
-      return { ok: false, reason: 'duplicate', detail: 'this message was already sent', attempts: 0 };
+    if (key !== undefined) {
+      const c = await this.keys.claim(key, this.d.clock.now());
+      if (!c.claimed) {
+        this.d.logger.info('send.blocked', { to, purpose: opts.purpose, reason: 'duplicate' });
+        return { ok: false, reason: 'duplicate', detail: 'this message was already sent', attempts: 0, ...(c.messageId ? { messageId: c.messageId } : {}) };
+      }
     }
     let r: SendResult | undefined;
     try {

@@ -78,7 +78,7 @@
     "components": [
       {
         "type": "BODY",
-        "text": "It's on: {{1}} won the vote. See you {{2}} at {{3}}. Tilly is sorting the booking and will message you here.",
+        "text": "It's on: {{1}} won the vote. See you {{2}} at {{3}}. Updates for this plan will come here.",
         "example": {
           "body_text": [
             [

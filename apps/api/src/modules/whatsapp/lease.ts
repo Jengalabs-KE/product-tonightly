@@ -47,12 +47,32 @@ export class Lease {
     return this.epoch > 0 && now < this.until - 2000;
   }
 
-  /** Inside a transaction: throws unless we still hold the lease at this epoch. Locks the lease row. */
+  /**
+   * Inside a transaction: throws unless we still hold the lease at this epoch. Takes a share lock on
+   * the lease row, so a worker taking over (its upsert needs the row) waits until this save commits
+   * and then loads the rows it wrote.
+   */
   async fence(tx: Tx): Promise<void> {
-    const [r] = await tx<{ ok: boolean }[]>`
-      select exists (select 1 from public.whatsapp_lease where name = 'gateway' and holder = ${this.holder}
-                      and epoch = ${this.epoch} and lease_until > now()) as ok`;
-    if (!r?.ok) throw new LostLease();
+    const rows = await tx`
+      select 1 from public.whatsapp_lease where name = 'gateway' and holder = ${this.holder}
+         and epoch = ${this.epoch} and lease_until > now()
+         for share`;
+    if (!rows.length) throw new LostLease();
+  }
+
+  /** Extends the lease at the same epoch. False (and the epoch is forgotten) if it is no longer ours. */
+  async renew(): Promise<boolean> {
+    if (!this.epoch) return false;
+    const [r] = await this.db.service(null, (tx) => tx<{ until: Date }[]>`
+      update public.whatsapp_lease set lease_until = now() + make_interval(secs => ${this.seconds}), updated_at = now()
+       where name = 'gateway' and holder = ${this.holder} and epoch = ${this.epoch} and lease_until > now()
+      returning lease_until as until`);
+    if (!r) {
+      this.epoch = 0;
+      return false;
+    }
+    this.until = new Date(r.until).getTime();
+    return true;
   }
 
   async release(): Promise<void> {
@@ -79,12 +99,14 @@ export class PgSendKeys implements SendKeyStore {
     private readonly lease: Lease,
   ) {}
 
-  async claim(key: string): Promise<boolean> {
+  async claim(key: string): Promise<{ claimed: true } | { claimed: false; messageId?: string }> {
     return this.db.service(null, async (tx) => {
       await this.lease.fence(tx);
       const rows = await tx`insert into public.whatsapp_send_keys (key, state, holder) values (${key}, 'claimed', ${this.lease.holder})
                             on conflict (key) do nothing returning key`;
-      return rows.length === 1;
+      if (rows.length === 1) return { claimed: true as const };
+      const [old] = await tx<{ messageId: string | null }[]>`select message_id from public.whatsapp_send_keys where key = ${key} and state = 'sent'`;
+      return old?.messageId ? { claimed: false as const, messageId: old.messageId } : { claimed: false as const };
     });
   }
 

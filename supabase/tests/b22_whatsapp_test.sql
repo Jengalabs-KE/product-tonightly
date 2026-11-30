@@ -90,5 +90,24 @@ delete from public.users where id = pg_temp.uid('dave');
 select is((select user_id from public.whatsapp_contacts where phone_hash = 'ph_00000000000000000000000000000d01'), null,
           'deleting the account unlinks its WhatsApp contact');
 
+-- 7. Deletions outside the gateway reach the WhatsApp worker --------------------------------------------
+insert into public.whatsapp_contacts (phone_hash) values ('ph_00000000000000000000000000000e01');
+delete from public.jobs where kind = 'whatsapp.command';
+delete from public.whatsapp_contacts where phone_hash = 'ph_00000000000000000000000000000e01';
+select is((select count(*)::int from public.jobs where kind = 'whatsapp.command' and payload ->> 'name' = 'forget_hash'
+           and payload ->> 'phoneHash' = 'ph_00000000000000000000000000000e01'), 1,
+          'a contact deleted outside the gateway queues a forget for the worker');
+insert into public.whatsapp_contacts (phone_hash) values ('ph_00000000000000000000000000000e02');
+select set_config('tonightly.wa_writer', 'on', true);
+delete from public.whatsapp_contacts where phone_hash = 'ph_00000000000000000000000000000e02';
+select set_config('tonightly.wa_writer', '', true);
+select is((select count(*)::int from public.jobs where kind = 'whatsapp.command' and payload ->> 'phoneHash' = 'ph_00000000000000000000000000000e02'), 0,
+          '...but not when the gateway deletes it itself');
+insert into public.whatsapp_member_links (member_ref, phone_hash) values (pg_temp.uid('carol')::text, 'ph_00000000000000000000000000000e03');
+delete from public.users where id = pg_temp.uid('carol');
+select is((select count(*)::int from public.jobs where kind = 'whatsapp.command' and payload ->> 'name' = 'forget'
+           and payload ->> 'userId' = pg_temp.uid('carol')::text), 1, 'a deleted account with WhatsApp updates on queues a forget');
+select ok(not exists (select 1 from public.whatsapp_member_links where member_ref = pg_temp.uid('carol')::text), '...and its link goes');
+
 select * from finish();
 rollback;

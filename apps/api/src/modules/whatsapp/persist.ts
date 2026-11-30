@@ -44,7 +44,7 @@ export async function loadSnapshot(tx: Tx): Promise<Snapshot> {
     s.optout.set(r.phoneHash, { since: isoOf(r.since) });
   }
   for (const r of await tx<{ id: string; phoneHash: string; kind: string; granted: boolean; source: string; noticeVersion: string; at: Date; recordedBy: string | null; evidenceRef: string | null }[]>`
-    select id, phone_hash, kind, granted, source, notice_version, at, recorded_by, evidence_ref from public.whatsapp_consent_log order by at, id`) {
+    select id, phone_hash, kind, granted, source, notice_version, at, recorded_by, evidence_ref from public.whatsapp_consent_log order by at, seq`) {
     s.consent.set(
       r.id,
       compactRow({ subject: r.phoneHash, kind: r.kind, granted: r.granted, source: r.source, noticeVersion: r.noticeVersion, at: isoOf(r.at), recordedBy: r.recordedBy ?? undefined, evidenceRef: r.evidenceRef ?? undefined }),
@@ -215,12 +215,14 @@ async function writeOne(tx: Tx, c: Change, w: WriteContext): Promise<void> {
         w.skipped.push(`venue ${c.key}: number not in the vault`);
         return;
       }
-      await tx`
+      const ins = await tx`
         insert into public.venue_messaging_optins (place_id, channel, whatsapp_number, opted_in_at, how, evidence_ref, opted_out_at, paused,
                                                    phone_hash, recorded_by)
         select ${c.key}, 'whatsapp', ${`+${number}`}, ${String(v.recordedAt)}, ${how}, ${(v.evidenceRef as string | undefined) ?? "none"},
                ${optedOutAt}, ${Boolean(v.paused)}, ${String(v.phoneHash)}, ${String(v.recordedBy).slice(0, 80)}
-         where exists (select 1 from public.places where id = ${c.key})`;
+         where exists (select 1 from public.places where id = ${c.key})
+        returning id`;
+      if (!ins.length) w.skipped.push(`venue ${c.key}: no such place`);
       return;
     }
     case "booking": {
@@ -249,7 +251,9 @@ async function writeOne(tx: Tx, c: Change, w: WriteContext): Promise<void> {
                 ${(v.line as string | undefined) ?? null}, ${(v.planId as string | undefined) ?? null}, ${(v.bookingId as string | undefined) ?? null},
                 ${status}, ${tx.json(v as never)})
         on conflict (wa_message_id) do update set status = coalesce(excluded.status, public.whatsapp_messages.status),
-          delivery = excluded.delivery, updated_at = now()`;
+          delivery = excluded.delivery, template_name = excluded.template_name, to_hash = excluded.to_hash,
+          contact_id = coalesce(excluded.contact_id, public.whatsapp_messages.contact_id), purpose = excluded.purpose,
+          line = excluded.line, plan_ref = excluded.plan_ref, booking_ref = excluded.booking_ref, updated_at = now()`;
       return;
     }
     case "charge": {

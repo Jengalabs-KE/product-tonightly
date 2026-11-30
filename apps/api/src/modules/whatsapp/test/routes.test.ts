@@ -69,11 +69,11 @@ describe("venue claims", () => {
   it("by site link or documents: staff verify or reject; others cannot", async () => {
     const v = await venueWithNumber(e);
     const m = await signIn(e);
-    const c = await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "documents", role: "manager", termsVersion: "v1", documentPaths: ["claims/abc/licence.pdf"] });
+    const c = await api(m, "POST", "/venue-claims", { placeId: v.placeId, method: "documents", role: "manager", termsVersion: "v1", documentPaths: [`${(await Promise.resolve(m)).userId}/licence.pdf`] });
     expect((await api(m, "POST", `/staff/venue-claims/${c.json.claim.id}/decision`, { decision: "verify" })).status).toBe(403);
     const curator = await staff("curator");
     const list = await api(curator, "GET", "/staff/venue-claims?status=pending");
-    expect(list.json.claims.find((x: { id: string }) => x.id === c.json.claim.id)).toMatchObject({ documentPaths: ["claims/abc/licence.pdf"] });
+    expect(list.json.claims.find((x: { id: string }) => x.id === c.json.claim.id)).toMatchObject({ documentPaths: [`${(await Promise.resolve(m)).userId}/licence.pdf`] });
     const d = await api(curator, "POST", `/staff/venue-claims/${c.json.claim.id}/decision`, { decision: "verify" });
     expect(d.json.claim.status).toBe("verified");
     const [s] = await e.admin.sql<{ role: string }[]>`select role from public.venue_staff where place_id = ${v.placeId} and user_id = ${m.userId}`;
@@ -183,10 +183,13 @@ describe("a person's WhatsApp updates", () => {
 
 describe("templates and status (staff)", () => {
   it("every template is listed as a draft with its Meta body; only the founder marks them; only approved ones go out", async () => {
+    await e.admin.sql`update public.message_templates set meta_status = 'draft'`;
+    e.rt.templatesChanged();
     const ops = await staff("ops");
     const founder = await staff("founder");
     const list = await api(ops, "GET", "/staff/whatsapp/templates");
     expect(list.json.templates.length).toBe(12);
+    expect(list.json.templates.every((t: { status: string }) => t.status === "draft")).toBe(true);
     expect(list.json.templates.find((t: { name: string }) => t.name === "its_on")).toMatchObject({ category: "utility", submission: { name: "its_on", category: "UTILITY" } });
     expect((await api(ops, "PUT", "/staff/whatsapp/templates/its_on", { status: "approved" })).status).toBe(403);
     expect((await api(founder, "PUT", "/staff/whatsapp/templates/no_such_template", { status: "approved" })).status).toBe(404);
@@ -216,6 +219,12 @@ describe("templates and status (staff)", () => {
     const jobs = await e.admin.sql<{ result: { result: Array<{ ok: boolean; reason?: string }> } }[]>`
       select result from public.jobs where kind = 'whatsapp.command' and payload ->> 'name' = 'plan_invite' and payload ->> 'planId' = ${plan.id} order by id`;
     expect(jobs.at(-1)!.result.result[0]).toEqual({ ok: true });
+    // That invite was a paid template (the person never wrote to us): its cost is in budget_days.
+    const [cost] = await e.admin.sql<{ cost: number }[]>`
+      select coalesce(sum(cost_micro_usd), 0)::bigint as cost from public.whatsapp_messages where template_name = 'plan_invite' and charge_day is not null`;
+    const [day] = await e.admin.sql<{ spend: number }[]>`select spend_micro_usd as spend from public.budget_days where service = 'whatsapp' order by day desc limit 1`;
+    expect(cost!.cost).toBeGreaterThan(0);
+    expect(day!.spend).toBeGreaterThanOrEqual(cost!.cost);
 
     const status = await api(ops, "GET", "/staff/whatsapp/status");
     expect(status.json).toMatchObject({ enabled: true, templatesApproved: 1, templatesTotal: 12, inboxFailed: 0, numbers: { venue: "…0099" } });

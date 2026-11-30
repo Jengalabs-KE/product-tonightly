@@ -151,6 +151,10 @@ def test_a_long_transaction_open_during_the_export(cfg, lake, names):
     long = psycopg.connect(cfg.database_url)
     long.execute("""insert into public.events_raw (id, name, occurred_at, platform, properties)
                     values ('00000000-0000-4000-8000-00000000b32c', 'map_opened', now(), 'web', '{}')""")
+    # Another row commits after the long one began, so the batch's newest row is later than its start.
+    with owner(cfg.database_url) as c:
+        c.execute("""insert into public.events_raw (id, name, occurred_at, platform, properties)
+                     values ('00000000-0000-4000-8000-00000000b32d', 'map_opened', now(), 'web', '{}')""")
     real = ex.mark_gone
 
     def commit_meanwhile(*a, **k):
@@ -169,6 +173,24 @@ def test_a_long_transaction_open_during_the_export(cfg, lake, names):
     assert r["export"]["oldest_open_transaction"] is not None
     r = run_nightly(cfg, lake, names)  # the held-back watermark brings it in
     assert model_rows(lake, "fact_interaction", "event_row_id = '00000000-0000-4000-8000-00000000b32c'") == 1
+    assert all(c["ok"] for c in r["checks"])
+
+
+def test_turning_personalisation_off_takes_the_profile_out_of_the_lake(cfg, lake, names):
+    with owner(cfg.database_url) as c:
+        user, pid = c.execute("""select t.user_id, k.pseudo_id from public.taste_profiles t
+                                 join pseudo.pseudonym_keys k on k.user_id = t.user_id where t.personalisation
+                                 order by t.user_id limit 1""").fetchone()
+        c.execute("update public.taste_profiles set personalisation = false where user_id = %s", (user,))
+    assert lake_contains(lake, str(pid))
+    r = run_nightly(cfg, lake, names)
+    assert r["export"]["gone"].get("taste_profiles") == 1
+    con = duckdb.connect()
+    left = con.execute(f"select count(*), count(taste_vector) + count(category_weights) + count(top_tags) "
+                       f"from read_parquet('{lake.landing_glob('taste_profiles')}', union_by_name = true) "
+                       f"where user_pid = '{pid}'").fetchone()
+    assert left == (1, 0), left  # only the gone marker, with no profile in it
+    assert model_rows(lake, "snap_taste_daily", f"user_pid = '{pid}'") == 0
     assert all(c["ok"] for c in r["checks"])
 
 

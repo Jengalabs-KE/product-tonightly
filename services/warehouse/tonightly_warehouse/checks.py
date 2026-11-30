@@ -13,7 +13,7 @@ import duckdb
 from .build import all_models
 from .db import sql_str
 from .specs import TABLES
-from .tombstones import Ledger
+from .tombstones import Ledger, _only
 
 # fact, expected row count (SQL over the staged landing views), plain-words name
 FACT_COUNTS = [
@@ -62,10 +62,13 @@ def run(con: duckdb.DuckDBPyConnection, now_literal: str, with_database: bool, c
         for t in TABLES:
             if t.name not in (cutoffs or {}):
                 continue
-            cols = list(dict.fromkeys([*t.key, "_changed_at", *t.owners,
+            cols = list(dict.fromkeys([*t.key, "_changed_at", t.time_col, *t.owners,
                                        *[c for c in (t.place, t.event, t.source, t.listing_history_of) if c]]))
             sql = (f"select {', '.join(cols)} from wh_export.{t.name} "
                    f"where _changed_at <= {sql_str(cutoffs[t.name])}::timestamptz")
+            if t.prune_all and t.keep_days:
+                # The lake keeps these for a set time; older ones the database still has are not expected.
+                sql += f" and {t.time_col} >= now() - interval '{int(t.keep_days)} days'"
             con.execute(f"create or replace temp table pg_rows as select * from postgres_query('pg', {sql_str(sql)})")
             match = " and ".join(f"c.{k} = r.{k}" for k in [*t.key, "_changed_at"])
             missing = con.execute(f"""select count(*) from pg_rows r
@@ -76,6 +79,9 @@ def run(con: duckdb.DuckDBPyConnection, now_literal: str, with_database: bool, c
                         "ok": missing == 0, "detail": f"database {n}, missing from lake {missing}"})
             seen = f"seen_{t.name}"
             has_seen = con.execute("select count(*) from duckdb_tables() where table_name = ?", [seen]).fetchone()[0]
+            if t.undo and not has_seen:
+                out.append({"check": f"{t.name}: undo checks", "ok": True,
+                            "detail": "not run (no keys from this export)"})
             if t.undo and has_seen:
                 # Against the keys the export saw (a delete after that cannot fail the run).
                 parent = ""
@@ -87,9 +93,11 @@ def run(con: duckdb.DuckDBPyConnection, now_literal: str, with_database: bool, c
                       and not exists (select 1 from {seen} p where {match})""").fetchone()[0]
                 out.append({"check": f"{t.name}: rows deleted in the app are gone from the current table",
                             "ok": extra == 0, "detail": f"{extra} still current"})
-                hidden = con.execute(f"""select count(*) from {seen} p
-                    where p._changed_at <= {sql_str(cutoffs[t.name])}::timestamptz
-                      and not exists (select 1 from cur_{t.name} c where {match})""").fetchone()[0]
+                seen_cols = {c[0] for c in con.execute(f"describe {seen}").fetchall()}
+                dropped = ledger.drop_predicate(_only(t, seen_cols))  # an account deleted meanwhile is not expected
+                hidden = con.execute(f"""select count(*) from {seen} r
+                    where r._changed_at <= {sql_str(cutoffs[t.name])}::timestamptz and not ({dropped})
+                      and not exists (select 1 from cur_{t.name} c where {match.replace('p.', 'r.')})""").fetchone()[0]
                 out.append({"check": f"{t.name}: every row the database has is current in the lake",
                             "ok": hidden == 0, "detail": f"{hidden} hidden by a gone marker or missing"})
         con.execute("drop table if exists pg_rows")

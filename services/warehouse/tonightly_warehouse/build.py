@@ -125,6 +125,10 @@ def prune(lake: Lake, con: duckdb.DuckDBPyConnection, now: datetime) -> dict[str
     """
     removed: dict[str, int] = {}
     for t in TABLES:
+        if t.forget_on_undo and lake.landing_files(t.name):
+            n = forget_undone(lake, con, t)
+            if n:
+                removed[f"{t.name} (undone)"] = n
         if t.keep_days is None or not lake.landing_files(t.name):
             continue
         n = age_events(lake, con, now) if t.name == "events_raw" else _prune_table(lake, con, t,
@@ -132,6 +136,32 @@ def prune(lake: Lake, con: duckdb.DuckDBPyConnection, now: datetime) -> dict[str
         if n:
             removed[t.name] = n
     return removed
+
+
+def forget_undone(lake: Lake, con: duckdb.DuckDBPyConnection, t: Table) -> int:
+    """Rows whose newest version is a gone marker lose every earlier version; the marker stays (key only)."""
+    glob = sql_str(lake.landing_glob(t.name))
+    if "_deleted" not in _columns(con, lake.landing_glob(t.name)):
+        return 0
+    key = ", ".join(t.key)
+    con.execute(f"""create or replace temp table undone as
+      select {key}, _changed_at as _gone_at from (
+        select {key}, _changed_at, coalesce(_deleted, false) as d
+        from read_parquet({glob}, union_by_name = true, filename = true)
+        qualify row_number() over (partition by {key} order by _changed_at desc, filename desc) = 1) where d""")
+    join = " and ".join(f"u.{k} = r.{k}" for k in t.key)
+    drop = f"exists (select 1 from undone u where {join} and r._changed_at < u._gone_at)"
+    total = 0
+    for f in lake.landing_files(t.name):
+        src = f"read_parquet({sql_str(str(f))})"
+        n = con.execute(f"select count(*) from {src} r where {drop}").fetchone()[0]
+        if n:
+            tmp = f.with_suffix(".tmp")
+            con.execute(f"copy (select * from {src} r where not ({drop})) to {sql_str(str(tmp))} "
+                        "(format parquet, compression zstd)")
+            tmp.replace(f)
+            total += n
+    return total
 
 
 def _prune_table(lake: Lake, con: duckdb.DuckDBPyConnection, t: Table, cutoff: datetime) -> int:

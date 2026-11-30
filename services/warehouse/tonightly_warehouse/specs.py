@@ -37,6 +37,8 @@ class Table:
     # months, its votes stay in the warehouse as history). (parent column, parent table) or None.
     undo: bool = False
     undo_parent: tuple[str, str] | None = None
+    # When a row is gone, its earlier versions go too (a withdrawn consent: the profile is not kept as history).
+    forget_on_undo: bool = False
     time_col: str = "_changed_at"
     reference: bool = False
     notes: str = field(default="", compare=False)
@@ -48,7 +50,7 @@ TABLES: tuple[Table, ...] = (
     Table("consents", ("id",), owners=("user_pid",)),
     Table("staff_roles", ("user_pid", "role"), owners=("user_pid",), undo=True),
     # Undo: turning personalisation off takes the profile out of the export, so it leaves the current table.
-    Table("taste_profiles", ("user_pid",), owners=("user_pid",), keep_days=366, undo=True),
+    Table("taste_profiles", ("user_pid",), owners=("user_pid",), keep_days=366, undo=True, forget_on_undo=True),
     Table("follows", ("follower_pid", "followed_pid"), owners=("follower_pid", "followed_pid"), undo=True),
     # Crews and Plans
     Table("crews", ("id",)),

@@ -15,7 +15,7 @@ the build uses that order to break a tie between two versions with the same `_ch
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import duckdb
 
@@ -73,7 +73,9 @@ def export(cfg: Config, lake: Lake, con: duckdb.DuckDBPyConnection) -> dict:
             if newest is not None:
                 # Nothing stamped later than this can be expected in the lake yet: not rows newer than the batch,
                 # not rows of a transaction still open (stamped with its start), not rows from after the read.
-                limit = min(x for x in (newest, oldest, db_now) if x is not None)
+                # A transaction still open stamps its rows with exactly its start, so the cut-off sits just before it.
+                limit = min(x for x in (newest, oldest - timedelta(microseconds=1) if oldest else None, db_now)
+                            if x is not None)
                 cutoff[t.name] = limit.isoformat()
                 wm[t.name] = min(newest, oldest).isoformat() if oldest else newest.isoformat()
             if n == 0 and lake.landing_files(t.name):
@@ -102,8 +104,10 @@ def mark_gone(lake: Lake, con: duckdb.DuckDBPyConnection, conn) -> dict[str, int
             continue
         key = ", ".join(t.key)
         at, _ = _db_clock(conn)
+        rule_cols = list(dict.fromkeys([*t.key, "_changed_at", *t.owners,
+                                        *[c for c in (t.place, t.event, t.source) if c]]))
         con.execute(f"create or replace temp table seen_{t.name} as select * from postgres_query('pg', "
-                    f"{sql_str(f'select {key}, _changed_at from wh_export.{t.name}')})")
+                    f"{sql_str(f'select {', '.join(rule_cols)} from wh_export.{t.name}')})")
         cols = [c[0] for c in con.execute(f"describe select * from read_parquet({sql_str(lake.landing_glob(t.name))}, "
                                           "union_by_name = true)").fetchall()]
         deleted = "coalesce(l._deleted, false)" if "_deleted" in cols else "false"
@@ -113,13 +117,17 @@ def mark_gone(lake: Lake, con: duckdb.DuckDBPyConnection, conn) -> dict[str, int
             con.execute(f"create or replace temp table seen_parent_{t.name} as select * from postgres_query('pg', "
                         f"{sql_str(f'select id from wh_export.{ptable}')})")
             parent = f"and l.{col} in (select id from seen_parent_{t.name})"
-        drop = "exclude (filename, _deleted)" if "_deleted" in cols else "exclude (filename)"
         match = " and ".join(f"p.{k} = l.{k}" for k in t.key)
-        # The marker is the row's last version, flagged gone, so every deletion rule can still find it.
+        # The marker holds only the key and what the deletion rules need (the person, place, event, source,
+        # parent): never the rest of the row, so a withdrawn taste profile does not live on inside it.
+        keep = [c for c in dict.fromkeys([*t.key, *t.owners, *t.mentions, *[c for c in (t.place, t.event, t.source,
+                                          t.undo_parent[0] if t.undo_parent else None) if c]]) if c in cols]
+        if t.time_col != "_changed_at" and t.time_col in cols:
+            keep.append(t.time_col)
         con.execute(f"""
           create or replace temp table gone as
-          select l.* {drop} replace (greatest(?::timestamptz, l._changed_at + interval 1 microsecond) as _changed_at),
-                 true as _deleted
+          select {', '.join(f'l.{c}' for c in keep)},
+                 greatest(?::timestamptz, l._changed_at + interval 1 microsecond) as _changed_at, true as _deleted
           from (select * from read_parquet({sql_str(lake.landing_glob(t.name))}, union_by_name = true, filename = true)
                 qualify row_number() over (partition by {key} order by _changed_at desc, filename desc) = 1) l
           where not {deleted} {parent}

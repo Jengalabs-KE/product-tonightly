@@ -777,9 +777,10 @@ language sql stable security definer set search_path = '' as $$
   select min(a.xact_start) from pg_catalog.pg_stat_activity a
   where a.datname = current_database() and a.pid <> pg_catalog.pg_backend_pid() and a.xact_start is not null
     and a.backend_type = 'client backend'
-    -- A session left idle inside a transaction for over an hour (a forgotten SQL tab) is writing nothing new
-    -- under its start time worth waiting for; it must not hold every watermark back.
-    and not (a.state like 'idle in transaction%' and a.state_change < now() - interval '1 hour')
+    -- A session left idle inside a transaction for over an hour that has written nothing (no transaction ID)
+    -- must not hold every watermark back. One that holds writes still counts: they are stamped with its start.
+    and not (a.state like 'idle in transaction%' and a.state_change < now() - interval '1 hour'
+             and a.backend_xid is null)
 $$;
 
 -- Tombstones and audit heads -----------------------------------------------------------------------------

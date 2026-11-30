@@ -1,6 +1,6 @@
 # 01. Privacy notice
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 30 Nov 2026. Placeholders in [square brackets]. Kenya Data Protection Act 2019 ("the Act").
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.3, 30 Nov 2026 (WhatsApp chats with Tilly and Plansy Plan groups added for decision 36; new text marked **DRAFT for the advocate**). Placeholders in [square brackets]. Kenya Data Protection Act 2019 ("the Act").
 
 ---
 
@@ -17,6 +17,7 @@ Plansy helps you and your friends decide what to do tonight. To do that we need 
 - Your contacts never leave your phone in readable form. We only learn which of your contacts already use Plansy.
 - Your allergies, diet and faith are used only to filter places. They are never shown to friends or venues.
 - Tilly, our AI helper, never books or pays without your tap.
+- **DRAFT for the advocate:** We never read your WhatsApp groups. The only exception is a **Plansy Plan group** you choose to join. There, Tilly reads only messages meant for it, drops the rest without keeping them, and the group is deleted 48 hours after the night (section 2a).
 - You can download, correct or delete your data at any time in **Settings → Privacy**, or ask for deletion on the web at [domain]/delete-account.
 
 ### 1. Who we are
@@ -42,18 +43,54 @@ Our data protection officer: **[name or firm]**, privacy@[domain], [phone].
 | **Taste and use of the app** | What you open, save, vote for, book | To personalise your feed and suggestions | **Your consent** (personalisation switch) | Yes; you get city-wide popular picks |
 | **Bookings** | Venue, time, party size, name for the booking, the venue's reply | To request a table on your behalf, after your tap | Contract | Yes; call or walk in |
 | **Payments and bill splits** | Amounts, who owes whom, payment status, a scrambled copy of the M-Pesa receipt code | To split the bill and show receipts. We never see your PIN or card number. | Contract; legal duty to keep financial records | Yes; settle outside the app |
-| **WhatsApp messages with Plansy** | Your number, messages you send to our number, posters you forward | To run plans, reminders and bookings by WhatsApp | Contract; your choice to message us | Yes |
+| **WhatsApp messages with Plansy** | Your number, messages you send to our number, posters you forward; in a chat with Tilly, your RSVP, vote, ideas and anything private you tell it for the plan | To run plans, reminders and bookings by WhatsApp | Contract; your choice to message us; **your consent** to plan with Tilly in the chat (C-WAC) and to WhatsApp reminders (C-WAR) [DRAFT for the advocate] | Yes; use the app or the plan link instead |
+| **Plansy Plan groups** [DRAFT for the advocate] | In a WhatsApp group Plansy made for your plan: your number and WhatsApp name, and only the messages meant for Tilly (section 2a) | To run that one plan in the group | **Your consent**, given by you before you join (C-WAG) | Yes; vote in a 1:1 chat or on the plan link instead |
 | **Notifications** | Push token, which plan updates you get | To tell you about votes, locked plans and reminders | **Your consent** (phone's notification prompt) | Yes; turn off in Settings |
 | **Device and security data** | Device type, app version, push token, IP address, crash logs | To keep the app working and secure, stop fraud and abuse | Our legitimate interest in a safe, working service | No, while you use the app |
 | **Marketing** | News and offers from Plansy | To tell you about new features and deals | **Your consent, separate from everything else** | Yes; off by default |
 
-**We do not collect:** your M-Pesa PIN, your card number, your private WhatsApp groups, or your exact location history.
+**We do not collect:** your M-Pesa PIN, your card number, your private WhatsApp groups, or your exact location history. [DRAFT for the advocate:] We never read WhatsApp groups we were not invited into. The only exception is a Plansy Plan group (section 2a).
+
+### 2a. WhatsApp: chats with Tilly and Plansy Plan groups
+
+> **DRAFT for the advocate (decision 21).** Added 30 Nov 2026 (decision 36). Plan groups start only in V1, if the advocate agrees; until then this section covers 1:1 chats only, and the Plan group parts are left out of the published notice.
+
+**Planning in a 1:1 chat with Tilly.** You can plan a night by writing to Plansy on WhatsApp, for example "JOIN K7Q2" from a friend's link, or "start our planning session". You write to us first; we never message you first. Before Tilly does anything with your messages, it tells you it is an AI, says what we keep, and asks if you want to go ahead. If you say no, we send nothing more.
+
+**What a Plansy Plan group is.** A WhatsApp group that Plansy creates for one plan, with at most 8 people. Plansy cannot add you to any group, and we never ask to be added to yours. You join a Plan group only by your own choice: you read how it works, say yes in your own chat with us (or tick the box on the plan link page), and then get the invite link. Someone else's yes never counts for you. If you say no, you stay in the plan and vote in your chat or on the link.
+
+**What Tilly reads in a Plan group.** WhatsApp sends Plansy every message posted in the group. A simple rule, with no AI, checks each one as it arrives. Tilly keeps a message only if:
+
+- it starts with "Tilly" or "Plansy";
+- it is a reply to a message from Tilly; or
+- it is a short answer (like 1, 2, IN, OUT or a time) sent within 30 minutes of a question from Tilly.
+
+**Everything else is dropped at once.** We do not store it, we do not log what it said (we only count how many were dropped), and we never send it to an AI model. Only the messages Tilly keeps go to the AI model, without phone numbers.
+
+**What others in the group see.** Everyone in a WhatsApp group can see each other's phone numbers and WhatsApp names. Plansy cannot hide them. If you do not want the group to see your number, vote in your own chat or on the plan link instead. Tell Tilly private things, like a budget or allergies, in your own chat, never in the group.
+
+**How long we keep it.**
+
+| What | Kept for |
+| --- | --- |
+| Group messages Tilly did not keep | Not stored at all |
+| Messages Tilly kept, and your 1:1 chat messages | 30 days |
+| The plan record (who's in, the vote, the booking) | 12 months after the plan date |
+| The Plan group itself | Deleted by Plansy 48 hours after the night. We warn the group a day before. |
+| Proof of your yes, or your no | 7 years |
+
+**How to leave.** Leave the group in WhatsApp at any time, or send STOP to Plansy. On STOP we remove you from the group and stop reading your messages. Leaving the group does not take you out of the plan. To stop all planning chats, send STOP in your chat with Tilly, or switch it off in **Settings → Privacy → Permissions**.
+
+**WhatsApp's own role.** WhatsApp (Meta Platforms) carries every message and handles it under its own terms and privacy policy, partly outside Kenya (section 7). Meta also processes messages for us as our provider of the WhatsApp Business Platform (section 5).
+
+**Age.** Plan groups and planning chats are for people aged 18 and over, like the rest of Plansy.
 
 ### 3. Data about people who are not users
 
 - **Your contacts.** When you allow it, your phone turns each number into a one-way code (a "hash") before anything leaves your phone. We compare the codes with codes of existing users and keep only the matches. Codes that do not match are thrown away at once. We never message your contacts unless you pick them and tap Send. If you do not want friends to find you this way, turn off **Let people find me by phone number** in Settings.
 - **People in public listings.** Plansy lists places and events from public sources and data we buy (see section 6). We keep business facts only: names of venues and promoters' business names, dates, prices, links. We do not keep reviewers' names or photos, people's faces, or personal phone numbers. If you find your personal data in a listing, tell us at takedown@[domain] and we will remove it within 24 hours.
 - **Guests you add to a booking or party.** Only the names or numbers you choose to share, used only for that booking or party.
+- **People mentioned in a plan chat or Plan group** [DRAFT for the advocate]. If someone writes "Brian is coming", we keep it only as a head count for that plan. We do not build a profile of Brian, and we never message him unless he writes to us himself.
 
 ### 4. Tilly and other AI features
 
@@ -61,6 +98,7 @@ Our data protection officer: **[name or firm]**, privacy@[domain], [phone].
 - **Tilly never sends a booking, changes one, or starts a payment without your tap.**
 - When you Ask something we cannot answer from our own database, Tilly searches the public web. We send the search words only, not your name or number.
 - Your Asks, reviews and voice notes are processed by an AI model provider ([provider]) under a contract that forbids using them to train its models.
+- [DRAFT for the advocate] In WhatsApp, Tilly always says it is an AI. In a Plan group, only the messages Tilly keeps go to the AI model, without phone numbers (section 2a).
 - You can switch off personalisation in Settings. You can ask a person to review any automated decision that affects you (privacy@[domain]).
 
 ### 5. Who we share data with
@@ -69,6 +107,7 @@ We share only what each party needs:
 
 | Who | What | Why |
 | --- | --- | --- |
+| **Others in a Plansy Plan group** [DRAFT for the advocate] | Your phone number and WhatsApp name (shown by WhatsApp itself), and what you post in the group | WhatsApp shows every member's number to the group. Plansy cannot hide it (section 2a). |
 | **Your friends in a plan** | Your name, photo, votes and pitches, plan chat | To plan together. Everyone in the plan sees live vote totals for each place. Totals do not show names, but **a small plan is not anonymous**: in a plan of two or three, the totals can show how each person voted. Your budget, "not tonight" items and allergies are **not** shown. |
 | **Venues you book with** | The name on the booking, party size, time, any note you add | To hold your table. Venues must delete this after 90 days unless you join their list yourself. |
 | **People who see your Takes** | Your review, your display name, photos you posted | You choose public, friends only or private |
@@ -96,7 +135,7 @@ Our servers are in [region, country]. Some providers are in other countries, inc
 | **Correct** it | Edit your profile, or Settings → Privacy → Correct | Within 14 days for requests by email |
 | **Delete** your account | Settings → Privacy → Delete my account; or on the web at [domain]/delete-account (no app needed); or privacy@[domain] | Within 14 days (see below) |
 | **Restrict** our use while a complaint or correction is checked | privacy@[domain] | We pause that use while we check |
-| **Withdraw consent** | Settings → Privacy → Permissions. Each switch turns one use off. | At once |
+| **Withdraw consent** | Settings → Privacy → Permissions. Each switch turns one use off. On WhatsApp: send STOP, or leave a Plan group [DRAFT for the advocate] | At once |
 | **Object** to personalisation or marketing | Settings → Privacy → Personalisation; "STOP" in any marketing message | At once |
 | **Not be subject to purely automated decisions** with legal or similar effects | privacy@[domain] | We have a person review it |
 | **Complain** | To us first at privacy@[domain]; or to the ODPC at any time ([odpc.go.ke](https://www.odpc.go.ke), [ODPC phone and address]) | — |
@@ -121,6 +160,9 @@ We may ask you to confirm who you are before we act on a request. We do not char
 | Booking message text with venues | 90 days |
 | Payment records and approvals ("you tapped OK") | 7 years (financial and audit records) |
 | WhatsApp message bodies | 30 days; the record that a message was sent, 12 months |
+| Plan group messages not meant for Tilly [DRAFT for the advocate] | Not stored (only a count) |
+| Plan group messages Tilly kept [DRAFT for the advocate] | 30 days; the plan record 12 months after the plan date |
+| Plansy Plan groups on WhatsApp [DRAFT for the advocate] | Deleted 48 hours after the night |
 | Notifications | 90 days |
 | Raw app use events | 30 days in our main database, 24 months in our warehouse, then only totals |
 | Device records | 90 days after the device was last seen |
@@ -160,3 +202,4 @@ privacy@[domain] · WhatsApp [number] · [postal address]
 - Section 8 restriction (Act s.34) and portability (reg. 11, 30 days) were added on 30 Nov 2026.
 - Section 10 assumes 18+ only (README A3).
 - Swahili version to follow (V1).
+- **Section 2a and the WhatsApp lines (DRAFT for the advocate, 30 Nov 2026, decision 36):** the advocate questions are in `README.md` (questions 14 to 23). The Plan group parts publish only when Plan groups ship (V1, after the hand-run test, Meta's badge and the advocate's yes). The rule filter, the 30-minute window and the 48-hour deletion must match the build (WG5); the consent words are C-WAC, C-WAG and C-WAG-T in `07`. This also fixes README minor 6 (WhatsApp basis now names consent as well as contract).

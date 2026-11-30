@@ -83,13 +83,25 @@ export function startHomeSafeRetries(api: Client, kv: Kv, userId: string, isCurr
   if (started?.userId === userId) return;
   started?.stop();
   let timer: ReturnType<typeof setInterval> | null = null;
+  // Set once this run of retries is stopped: a retry still on its way then never starts a new timer,
+  // and never stops the retries that replaced it (another account's).
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    sub.remove();
+    if (timer) clearInterval(timer);
+    timer = null;
+  };
   const run = async () => {
+    if (stopped) return;
     // Signed out (or someone else signed in): stop for good.
     if (!isCurrent()) {
-      stopHomeSafeRetries();
+      if (started?.stop === stop) stopHomeSafeRetries();
+      else stop();
       return;
     }
     const clear = await retryHomeSafe(api, kv, userId, isCurrent).catch(() => false);
+    if (stopped) return;
     if (clear && timer) {
       clearInterval(timer);
       timer = null;
@@ -100,14 +112,7 @@ export function startHomeSafeRetries(api: Client, kv: Kv, userId: string, isCurr
   const sub = AppState.addEventListener("change", (st) => {
     if (st === "active") void run();
   });
-  started = {
-    userId,
-    isCurrent,
-    stop: () => {
-      sub.remove();
-      if (timer) clearInterval(timer);
-    },
-  };
+  started = { userId, isCurrent, stop };
   void run();
 }
 

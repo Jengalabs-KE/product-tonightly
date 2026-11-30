@@ -22,8 +22,10 @@ export const STK_FLAG = process.env.EXPO_PUBLIC_STK_PUSH === "1";
 export const CHECK_PHONE_SECONDS = 90;
 
 export interface PaySheet {
-  /** Which share this pays: the plan and the payer. Part of what the tap approves. */
+  /** Which share this pays: the plan, the split and the payer. Part of what the tap approves. */
   planId: string;
+  /** The Square up this share belongs to. After "Start over" a payment for the old split never settles the new one. */
+  squareUpId: string;
   memberId: string;
   amount: number;
   payeeName: string;
@@ -43,6 +45,9 @@ export type StkState = "prompt_sent" | "checking" | "succeeded" | "failed" | "un
 export interface StkStatus {
   intentId: string;
   planId: string;
+  /** The split and the amount the payer approved: a success settles only that share, at that amount. */
+  squareUpId: string;
+  amount: number;
   memberId: string;
   state: StkState;
   /** Plain reason on failure (D7). */
@@ -61,8 +66,10 @@ export interface StkPort {
   start(sheet: PaySheet, approvalId: string): Promise<StkStatus>;
   status(intentId: string): Promise<StkStatus>;
   /**
-   * The latest payment for this share, whatever its state, so a screen that opens later still sees a
-   * payment in progress (no second "Pay") or a success that arrived while it was closed.
+   * The latest payment by this payer in this plan, whatever its state, so a screen that opens later
+   * still sees a payment in progress (no second "Pay") or a success that arrived while it was closed.
+   * It may belong to an earlier split (before "Start over"): the screen settles a share only when the
+   * payment's `squareUpId` and `amount` match it.
    */
   latest(planId: string, memberId: string): Promise<StkStatus | null>;
 }
@@ -77,7 +84,7 @@ const REASONS: Record<Exclude<SandboxOutcome, "succeeded" | "unknown">, string> 
 };
 
 function sheetKey(s: PaySheet): string {
-  return JSON.stringify([s.planId, s.memberId, s.amount, s.payeeName, s.till, s.forWhat, s.refundRule, s.fee, s.phone]);
+  return JSON.stringify([s.planId, s.squareUpId, s.memberId, s.amount, s.payeeName, s.till, s.forWhat, s.refundRule, s.fee, s.phone]);
 }
 
 /**
@@ -107,7 +114,7 @@ export function sandboxStk(opts: { outcome?: SandboxOutcome; answerAfterMs?: num
       a.used = true;
       port.prompts += 1;
       const intentId = `pi-${++n}`;
-      const st = { intentId, planId: sheet.planId, memberId: sheet.memberId, state: "prompt_sent" as StkState, reason: null, receipt: null, startedAt: now(), decideAt: now() + (opts.answerAfterMs ?? 1500), outcome: port.outcome };
+      const st = { intentId, planId: sheet.planId, squareUpId: sheet.squareUpId, amount: sheet.amount, memberId: sheet.memberId, state: "prompt_sent" as StkState, reason: null, receipt: null, startedAt: now(), decideAt: now() + (opts.answerAfterMs ?? 1500), outcome: port.outcome };
       intents.set(intentId, st);
       return strip(st);
     },
@@ -131,7 +138,7 @@ export function sandboxStk(opts: { outcome?: SandboxOutcome; answerAfterMs?: num
 }
 
 function strip(i: StkStatus): StkStatus {
-  return { intentId: i.intentId, planId: i.planId, memberId: i.memberId, state: i.state, reason: i.reason, receipt: i.receipt, startedAt: i.startedAt };
+  return { intentId: i.intentId, planId: i.planId, squareUpId: i.squareUpId, amount: i.amount, memberId: i.memberId, state: i.state, reason: i.reason, receipt: i.receipt, startedAt: i.startedAt };
 }
 
 /** What the waiting screen says (D6). */

@@ -78,7 +78,9 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
   The tap creates a single-use approval for exactly that sheet (D3). Then: "Check your phone"; after
   90 seconds "We're checking with M-Pesa. Please don't pay again yet." (D6); a failure gives the
   reason and "Try again" (D7). Closing the sheet keeps checking, and "Pay" doesn't come back until
-  the result is final. Each payment belongs to one plan and one payer's share; a success that
+  the result is final. Each payment belongs to one plan, one split and one payer's share, at the amount
+  approved: a payment made before the collector started over never settles the new split (the payer
+  sees a warning to talk to the collector first). A success that
   arrives while the screen is closed settles that share when it opens again, and "Pay" never comes
   back after a success. In till mode the M-Pesa result settles the share, so nobody confirms by
   hand, and the chat message says each person pays the venue's till.
@@ -99,7 +101,7 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
 ## Checks
 
 ```bash
-pnpm --filter @tonightly/mobile test        # includes 66 night tests in src/features/night/__tests__
+pnpm --filter @tonightly/mobile test        # includes 70 night tests in src/features/night/__tests__
 pnpm --filter @tonightly/mobile lint
 pnpm --filter @tonightly/mobile typecheck
 ```

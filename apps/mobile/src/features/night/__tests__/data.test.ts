@@ -135,7 +135,7 @@ describe("Square up rules (every port keeps them)", () => {
 });
 
 describe("STK sandbox (V1 screens)", () => {
-  const sheet: PaySheet = { planId: PLAN, memberId: B, amount: 2920, payeeName: "SAFFRON YARD LTD", till: "123456", forWhat: "Your share", refundRule: "Ask the venue", fee: 0, phone: "+254000345678", phoneMasked: "+254 0•• ••• 678" };
+  const sheet: PaySheet = { planId: PLAN, squareUpId: "su-1", memberId: B, amount: 2920, payeeName: "SAFFRON YARD LTD", till: "123456", forWhat: "Your share", refundRule: "Ask the venue", fee: 0, phone: "+254000345678", phoneMasked: "+254 0•• ••• 678" };
   it("never sends a prompt without the payer's tap on that exact sheet, and one at a time", async () => {
     let t = 0;
     const stk = sandboxStk({ now: () => t, answerAfterMs: 1000 });
@@ -153,6 +153,9 @@ describe("STK sandbox (V1 screens)", () => {
     t = 2000;
     expect((await stk.status(st.intentId)).state).toBe("succeeded");
     expect((await stk.latest(PLAN, B))?.state).toBe("succeeded"); // still there for a screen opened later
+    // The success names the split and the amount approved, so it can only settle that share.
+    expect(await stk.latest(PLAN, B)).toMatchObject({ squareUpId: "su-1", amount: 2920 });
+    await expect(stk.start({ ...sheet, squareUpId: "su-2" }, (await stk.approve(sheet)).approvalId)).rejects.toThrow("needs your tap"); // another split: not the approved sheet
   });
   it("says why a payment failed, and asks people not to pay twice while unknown", async () => {
     let t = 0;
@@ -165,6 +168,14 @@ describe("STK sandbox (V1 screens)", () => {
     expect(waitingWords({ ...st, state: "unknown" }, 0).body).toContain("don't pay again");
   });
 });
+
+async function waitForCondition(ok: () => boolean, ms = 1000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!ok()) {
+    if (Date.now() > end) throw new Error("timed out");
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
 
 describe("telling the crew I'm home", () => {
   it("posts once however many retries run at the same time, then never again", async () => {
@@ -204,6 +215,28 @@ describe("telling the crew I'm home", () => {
     signedIn = A;
     await new Promise((r) => setTimeout(r, 30));
     expect(posts).toBe(0); // stopped for good once it saw someone else signed in
+    stopHomeSafeRetries();
+  });
+  it("a retry still on its way when its account is replaced never stops the next account's retries", async () => {
+    const kv = memoryKv();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    let online = false;
+    const posted: string[] = [];
+    const api = { call: async (_n: string, o: { params: { planId: string } }) => { await gate; if (!online) throw new Error("offline"); posted.push(o.params.planId); return { message: {} }; } } as never;
+    const PLAN_B = "bbbbbbbb-0000-4000-8000-000000000002";
+    await saveHomeSafe(kv, A, PLAN, { on: true, at: 1, homeAt: 2, snoozedAt: null, told: false });
+    await saveHomeSafe(kv, B, PLAN_B, { on: true, at: 1, homeAt: 2, snoozedAt: null, told: false });
+    let signedIn = A;
+    startHomeSafeRetries(api, kv, A, () => signedIn === A, 5);
+    await new Promise((r) => setTimeout(r, 10)); // A's post is on its way
+    signedIn = B; // A signs out, B signs in
+    startHomeSafeRetries(api, kv, B, () => signedIn === B, 5);
+    release(); // A's old post fails now; it must not start a timer that later stops B's retries
+    await new Promise((r) => setTimeout(r, 40));
+    online = true;
+    await waitForCondition(() => posted.includes(PLAN_B));
+    expect(posted).not.toContain(PLAN);
     stopHomeSafeRetries();
   });
 });

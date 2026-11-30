@@ -102,6 +102,7 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
   const [till, setTill] = useState<{ registeredName: string; till: string } | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+  const sharing = useRef(false);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
@@ -116,7 +117,10 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
   const iPaid = paidBy === card.myId;
   // The person who paid comes first (B23: rounding ties go to the earliest).
   const members = [paidBy, ...chosen.filter((m) => m !== paidBy)].filter((m) => chosen.includes(m) || m === paidBy);
-  const draft: SplitDraft = { mode, total, tip, members, fixed, items };
+  // The person who paid has no fixed-amount field (they share what is left), so an amount typed for
+  // them while someone else was picked as the payer never counts unseen.
+  const fixedShown = useMemo(() => Object.fromEntries(Object.entries(fixed).filter(([m]) => m !== paidBy)), [fixed, paidBy]);
+  const draft: SplitDraft = { mode, total, tip, members, fixed: fixedShown, items };
   const answer = computeSplit(draft);
   const myLine = answer.ok ? answer.result.lines.find((l) => l.memberId === card.myId) : undefined;
   const payTo: PayTo | null = payKind === "till" && till ? { kind: "till", ...till } : (() => {
@@ -141,7 +145,9 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
   };
 
   const share = async () => {
-    if (!answer.ok || !payTo) return;
+    // One Square up and one chat post per tap, even on a double tap before the button greys out.
+    if (!answer.ok || !payTo || sharing.current) return;
+    sharing.current = true;
     setBusy(true);
     setErr(null);
     try {
@@ -161,6 +167,7 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
     } catch (e) {
       setErr(e instanceof SquareUpRefused ? e.message : messageFor(e));
     } finally {
+      sharing.current = false;
       setBusy(false);
     }
   };
@@ -327,7 +334,11 @@ function useAct(card: NightCard, su: SquareUp) {
   const { squareUps } = useNightPorts();
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // One action at a time: a double tap must not send a third reminder or apply a change twice.
+  const running = useRef(false);
   const act = async (memberId: string, action: ShareAction): Promise<boolean> => {
+    if (running.current) return false;
+    running.current = true;
     setBusy(`${memberId}:${action}`);
     setErr(null);
     try {
@@ -337,6 +348,7 @@ function useAct(card: NightCard, su: SquareUp) {
       setErr(e instanceof SquareUpRefused ? e.message : messageFor(e));
       return false;
     } finally {
+      running.current = false;
       setBusy(null);
     }
   };
@@ -531,7 +543,7 @@ function PayBox({ card, su }: { card: NightCard; su: SquareUp }) {
   const [paying, setPaying] = useState(false);
   const mine = su.shares.find((s) => s.memberId === card.myId);
   const onPaid = useCallback(() => act(card.myId, "mark_paid"), [act, card.myId]);
-  const pay = useStkPayment(su.planId, card.myId, !mine || mine.state !== "owed", onPaid);
+  const pay = useStkPayment(su.planId, su.id, card.myId, mine?.amount ?? 0, !mine || mine.state !== "owed", onPaid);
   if (!mine) return null;
   const amount = formatKsh(mine.amount);
   const toWho = su.payTo.kind === "mpesa" ? su.collectorName : su.payTo.registeredName;
@@ -579,7 +591,14 @@ function PayBox({ card, su }: { card: NightCard; su: SquareUp }) {
           ) : pay.waiting ? (
             <Button full variant="secondary" onPress={() => setPaying(true)} testID="stk-in-progress">Payment in progress: see M-Pesa</Button>
           ) : (
-            <Button full onPress={() => setPaying(true)} testID="stk-pay">{`Pay ${amount}`}</Button>
+            <View style={{ gap: 8 }}>
+              {pay.earlier ? (
+                <View testID="stk-earlier-split">
+                  <Notice tone="warning">{`M-Pesa says you paid ${formatKsh(pay.earlier.amount)} for an earlier split. That payment doesn't count for this one. Talk to ${su.collectorName} before you pay again.`}</Notice>
+                </View>
+              ) : null}
+              <Button full onPress={() => setPaying(true)} testID="stk-pay">{`Pay ${amount}`}</Button>
+            </View>
           )
         ) : (
           <Notice tone="plain">{`Pay ${su.payTo.registeredName} at the venue (till ${su.payTo.till}).`}</Notice>
@@ -610,7 +629,7 @@ const FINAL: readonly StkStatus["state"][] = ["succeeded", "failed"];
  * The payment in progress lives in PayBox, not in the sheet: closing the sheet while M-Pesa is still
  * answering keeps checking, and the screen never offers "Pay" again until the result is final (D5, D6).
  */
-function useStkPayment(planId: string, memberId: string, settled: boolean, onPaid: () => Promise<boolean>) {
+function useStkPayment(planId: string, squareUpId: string, memberId: string, amount: number, settled: boolean, onPaid: () => Promise<boolean>) {
   const { stk } = useNightPorts();
   const [st, setSt] = useState<StkStatus | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -628,22 +647,27 @@ function useStkPayment(planId: string, memberId: string, settled: boolean, onPai
     const id = setInterval(() => void stk.status(st.intentId).then(setSt).catch(() => undefined), 2000);
     return () => clearInterval(id);
   }, [stk, st]);
+  // Only a payment for this split, at this share's amount, can settle it. One made before the
+  // collector started over (another split, maybe another amount) never does.
+  const forThis = !!st && st.squareUpId === squareUpId && st.amount === amount;
   // A success settles this share once (also one that arrived while the screen was closed).
   const settle = useCallback(async () => {
     setSaveFailed(!(await onPaid()));
   }, [onPaid]);
   useEffect(() => {
-    if (st?.state === "succeeded" && !settled && tried.current !== st.intentId) {
+    if (st?.state === "succeeded" && forThis && !settled && tried.current !== st.intentId) {
       tried.current = st.intentId;
       void settle();
     }
-  }, [st, settled, settle]);
+  }, [st, forThis, settled, settle]);
   return {
-    st,
+    st: forThis || (st && !FINAL.includes(st.state)) ? st : null,
     setSt,
     waiting: !!st && !FINAL.includes(st.state),
     /** Paid with M-Pesa, but the share isn't settled yet: never offer "Pay" again. */
-    paidUnsettled: st?.state === "succeeded" && !settled,
+    paidUnsettled: st?.state === "succeeded" && forThis && !settled,
+    /** A success for an earlier split: shown, never counted. */
+    earlier: st?.state === "succeeded" && !forThis ? st : null,
     saveFailed,
     retrySave: settle,
   };
@@ -667,7 +691,7 @@ function StkPay({ card, su, amount, st, setSt, onClose }: { card: NightCard; su:
   const e164 = normalisePhone(phone);
   const forWhat = forWhatText(card);
   const refundRule = "Bill shares go straight to the venue. Ask the venue about any refund.";
-  const sheet: PaySheet | null = payTo && e164 ? { planId: su.planId, memberId: card.myId, amount, payeeName: payTo.registeredName, till: payTo.till, forWhat, refundRule, fee: 0, phone: e164, phoneMasked: maskPhone(e164) } : null;
+  const sheet: PaySheet | null = payTo && e164 ? { planId: su.planId, squareUpId: su.id, memberId: card.myId, amount, payeeName: payTo.registeredName, till: payTo.till, forWhat, refundRule, fee: 0, phone: e164, phoneMasked: maskPhone(e164) } : null;
 
   if (!stk || !payTo) return null;
   const pay = async () => {

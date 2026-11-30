@@ -220,6 +220,25 @@ describe("Square up", () => {
     expect(id(`share-${WANJIRU}`).textContent).toContain("Paid");
   });
 
+  it("custom: an amount typed for someone who is then picked as the payer never counts unseen", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const squareUps = localSquareUps({ kv: h.kv });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
+    fireEvent.change(await find("bill-total"), { target: { value: "9000" } });
+    fireEvent.click(screen.getByText("Custom"));
+    // Wanjiru paid, so my line has a fixed-amount field: I type 1,000 for me.
+    fireEvent.click((await screen.findAllByText(h.api.plans.get(planId)!.members.find((m) => m.userId === WANJIRU)!.firstName!))[0]!);
+    fireEvent.change(await find(`fixed-${me}`), { target: { value: "1000" } });
+    await waitFor(() => expect(id(`line-${me}`).textContent).toBe("KSh 1,000"));
+    // Then it turns out I paid: my field is gone, so the 1,000 must go too. Everyone pays 3,000.
+    fireEvent.click(screen.getByText("I did"));
+    await waitFor(() => expect(screen.queryByTestId(`fixed-${me}`)).toBeNull());
+    expect(id(`line-${me}`).textContent).toBe("KSh 3,000");
+    expect(id(`line-${WANJIRU}`).textContent).toBe("KSh 3,000");
+    expect(id(`line-${OTIENO}`).textContent).toBe("KSh 3,000");
+  });
+
   it("someone else paid: work out my share, nothing saved", async () => {
     const { h, planId, start } = await decidedPlan();
     const squareUps = localSquareUps({ kv: h.kv });
@@ -352,6 +371,59 @@ describe("Square up: what can go wrong", () => {
     expect(await find("pay-over")).toBeTruthy();
     expect(screen.queryByTestId("stk-pay")).toBeNull();
     expect(stk.prompts).toBe(1);
+  });
+
+  it("a double tap on Send a reminder sends one reminder, not two", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const squareUps = localSquareUps({ kv: h.kv });
+    await squareUps.create(planId, me, [me, WANJIRU], {
+      collectorName: "Amani", names: { [WANJIRU]: "Wanjiru", [me]: "Amani" }, venue: null,
+      payTo: { kind: "mpesa", number: "+254000345678" }, draft: { mode: "even", total: "6,000", tip: 0, members: [me, WANJIRU], fixed: {}, items: [] },
+    });
+    const device = fakeDevice();
+    env.params = { planId };
+    render(withPorts(h, { device, squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
+    fireEvent.click(await find(`share-${WANJIRU}`));
+    const remind = await find("remind");
+    fireEvent.click(remind);
+    fireEvent.click(remind);
+    await waitFor(() => expect(device.opened.filter((u) => u.includes("wa.me") || u.includes("whatsapp"))).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 100));
+    expect((await squareUps.get(planId, me))!.shares.find((s) => s.memberId === WANJIRU)!.remindersSent).toBe(1);
+    expect(device.opened).toHaveLength(1);
+  });
+
+  it("a payment made before the collector started over never settles the new split", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const squareUps = localSquareUps({ kv: h.kv, shared: true });
+    const till = { kind: "till", registeredName: "SAFFRON YARD LTD", till: "123456" } as const;
+    await squareUps.create(planId, WANJIRU, [me, WANJIRU], {
+      collectorName: "Wanjiru", names: {}, venue: null, payTo: till,
+      draft: { mode: "even", total: "6,000", tip: 0, members: [WANJIRU, me], fixed: {}, items: [] },
+    });
+    let t = start + 4 * H;
+    const stk = sandboxStk({ answerAfterMs: 60_000, now: () => t });
+    env.params = { planId };
+    const wrap = withPorts(h, { device: fakeDevice(), squareUps, stk, now: () => t });
+    render(wrap(<SquareUpScreen />));
+    fireEvent.click(await find("stk-pay"));
+    fireEvent.change(await find("stk-phone"), { target: { value: "0000345678" } });
+    fireEvent.click(id("stk-confirm"));
+    await find("stk-waiting");
+    cleanup();
+    // While M-Pesa is still answering, Wanjiru starts over with a bigger bill: I now owe 4,000.
+    await squareUps.discard(planId, WANJIRU);
+    await squareUps.create(planId, WANJIRU, [me, WANJIRU], {
+      collectorName: "Wanjiru", names: {}, venue: null, payTo: till,
+      draft: { mode: "even", total: "8,000", tip: 0, members: [WANJIRU, me], fixed: {}, items: [] },
+    });
+    t += 120_000; // the old 3,000 payment succeeds
+    render(wrap(<SquareUpScreen />));
+    expect((await find("stk-earlier-split")).textContent).toContain("KSh 3,000 for an earlier split");
+    await new Promise((r) => setTimeout(r, 300));
+    expect((await squareUps.get(planId, me))!.shares.find((s) => s.memberId === me)!.state).toBe("owed");
+    expect(id("pay-amount").textContent).toBe("KSh 4,000");
+    expect(screen.queryByTestId("stk-paid-unsettled")).toBeNull();
   });
 
   it("closing the M-Pesa sheet while it waits never offers Pay again", async () => {

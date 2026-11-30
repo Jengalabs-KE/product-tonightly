@@ -29,10 +29,10 @@ import { connect } from "../../../../../api/src/lib/db.ts";
 import { JoseIdTokenVerifier, MemoryStorage, MockSmsProvider, jsonLogger } from "../../../../../api/src/lib/providers.ts";
 import { makeDeps } from "../../../../../api/src/deps.ts";
 import { verifyAccessToken } from "../../../../../api/src/modules/auth/tokens.ts";
-import { endSessions } from "../../../../../api/src/modules/auth/sessions.ts";
 import { mountTakes } from "../../../../../api/src/modules/takes/index.ts";
 import { connect as notifyConnect, getSettings, listActivity, markOpened, updateSetting } from "../../../../../../services/notify/src/index.ts";
 import { seedDemo } from "./seed.ts";
+import { requestDeletion } from "./standins.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const PORT = Number(process.env.PREVIEW_PORT ?? 5186);
@@ -192,13 +192,7 @@ async function extra(req, res, path, search) {
     if (!need()) return true;
     const b = JSON.parse((await body(req)).toString() || "{}");
     if (b.confirm !== "DELETE") return err(res, 400, "bad_request", "Type DELETE to confirm.");
-    const out = await db.service(user.sub, async (tx) => {
-      const [r] = await tx`insert into public.data_requests (user_id, type, detail, due_date) values (${user.sub}, 'delete', ${tx.json({ keep_takes: !!b.keepTakes })}, current_date + 13)
-                           returning id, type, status, created_at, due_date`;
-      await tx`update public.users set deleted_at = now() + interval '13 days' where id = ${user.sub}`;
-      await endSessions(tx, { userId: user.sub }, "account");
-      return r;
-    });
+    const out = await requestDeletion(db, user.sub, !!b.keepTakes);
     return json(res, 200, { request: request(out), deletesBy: dateOnly(out.dueDate) });
   }
 

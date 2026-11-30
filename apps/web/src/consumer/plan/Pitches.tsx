@@ -128,7 +128,7 @@ function PitchRow({ pitch, value, tally, open, onVote, onWithdraw }: { pitch: Pi
           {pitch.mine ? <Badge tone="dusk">Your pitch</Badge> : null}
           {pitch.target?.label ? <Badge tone={pitch.target.label === "verified" ? "success" : pitch.target.label === "unconfirmed" ? "warning" : "dusk"}>{pitch.target.label === "verified" ? "Verified" : pitch.target.label === "found" ? "Found" : "Unconfirmed"}</Badge> : null}
         </div>
-        <Text variant="title-3" as="h3" style={{ marginTop: 4 }}>{href ? <Link href={href}>{name}</Link> : name}</Text>
+        <Text variant="title-3" as="h3" style={{ marginTop: 4 }}>{href ? <Link href={href} className="c-title-link">{name}</Link> : name}</Text>
         <Text variant="caption" color="muted" as="p">{pitchMeta(pitch)}</Text>
         {pitch.note ? <Text variant="caption" as="p" style={{ marginTop: 2 }}>“{pitch.note}”</Text> : null}
         {pitch.flags.map((f) => <Text key={f} variant="caption" color="warning" as="p">{f}</Text>)}

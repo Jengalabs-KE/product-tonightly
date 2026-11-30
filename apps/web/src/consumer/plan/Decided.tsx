@@ -115,14 +115,10 @@ export function Decided({ data, onChange }: { data: PlanData; onChange: () => vo
     <div className="c-stack">
       <section className="c-winner" aria-labelledby="itson-h">
         <div className="c-plan-head" style={{ borderRadius: 0 }}>
-          <div className="c-row-between">
-            <div>
-              <Text variant="overline" color="inherit" as="p" style={{ color: "var(--color-brand-glow-300)" }}>It&apos;s on</Text>
-              <Text variant="display" color="inherit" as="h2" id="itson-h" style={{ marginTop: 4 }}>{href ? <Link href={href} style={{ color: "inherit" }}>{name}</Link> : name}</Text>
-              <Text variant="body" color="inherit" as="p" style={{ marginTop: 4 }}>{when} · {coming.length} coming</Text>
-            </div>
-            <span className="c-moon-rise" aria-hidden><Mark size={88} disc="#C7B4FF" discOpacity={0.24} label={null} /></span>
-          </div>
+          <Text variant="overline" color="inherit" as="p" style={{ color: "var(--color-brand-glow-300)" }}>It&apos;s on</Text>
+          <Text variant="display" color="inherit" as="h2" id="itson-h" style={{ marginTop: 4 }}>{href ? <Link href={href} className="c-title-link">{name}</Link> : name}</Text>
+          <Text variant="body" color="inherit" as="p" style={{ marginTop: 4 }}>{when} · {coming.length} coming</Text>
+          <span className="c-moon-rise c-winner-moon" aria-hidden><Mark size={72} disc="#C7B4FF" discOpacity={0.24} label={null} /></span>
         </div>
         <div className="c-stack" style={{ padding: "1.25rem" }}>
           {result.summary ? <TillyBubble>{result.summary}</TillyBubble> : null}

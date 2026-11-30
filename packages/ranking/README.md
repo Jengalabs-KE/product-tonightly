@@ -3,16 +3,16 @@
 ## Status
 
 30 Nov 2026, branch `oracle/tonightly-ranking` (workstream B25). **Built and tested; review rounds in
-`STATUS.md`.** Not merged.
+`STATUS.md` (the root file, B25 section).** Not merged.
 
 | Done criterion (plan/04 B25) | Result |
 | --- | --- |
-| p95 under 300 ms on 10,000 places and 5,000 events, on the server | **170 ms** one call at a time, 351 ms with 4 at once on a loaded server ([bench/RESULTS.md](bench/RESULTS.md)) |
-| Tests that hard limits always filter | Every fixture person (30) and every Plan (12), search with 8 queries and all 12 feeds, checked by an oracle that reads the raw menus and ages, with 30 places made unsafe for every allergen on purpose: no break in over 5,000 results |
-| Relevance checks on 50 Nairobi queries | **50 of 50** pass, with and without the embedder |
+| p95 under 300 ms on 10,000 places and 5,000 events, on the server | **214 ms** one call at a time, **280 ms** with 4 at once, on a server shared with other sessions (load 6 on 4 cores), including searches that wait for a 150 ms stand-in provider, deep pages, chips and Plans ([bench/RESULTS.md](bench/RESULTS.md)) |
+| Tests that hard limits always filter | Every fixture person (30) and every Plan (12), search with 8 queries and all 12 feeds, checked by an oracle that reads the raw menus, tags, ages (an event's and its venue's), prices and Plan needs, never the search documents. Every card is checked: places, events, and the place or event behind a deal, a Take or a visit. 30 places are made unsafe for every allergen on purpose |
+| Relevance checks on 50 Nairobi queries | **60 of 60** pass, with and without the embedder: the 50, plus 10 traps (category words, numbers that are not prices, short words that look like areas, a signed-in person) |
 | Cold-start behaviour as specified | Tested: new person, person who follows nobody, new place, personalisation off |
 
-Tests: 37 unit, 31 database, 59 SQL checks; B08's own 1,575 checks still pass with these migrations.
+Tests: 45 unit, 36 database, 59 SQL checks; B08's own 1,575 checks still pass with these migrations.
 
 ## What it does
 
@@ -23,10 +23,14 @@ Search and every MVP feed, in Postgres, for the API to call:
   ("cinamon cafe", "hornbil taproom") and takes the filters behind every chip.
 - **Twelve feeds** (docs/product/05): For You, Friends (Seen), Nearby, Trending, Occasion collections,
   Right Now, Events tonight, New this week, Opening soon, This weekend, Business this month, Deals.
-- **Hard limits always apply**: allergies, diet and faith rules, age, and a budget cap or group size
-  when given. They come from the person's own profile, or from every member of a Plan who is in. A
-  request can add limits but never remove them. Anything that breaks one is never returned;
-  anything we cannot confirm is shown with a flag and loses a little score.
+- **Hard limits always apply**, in search and in every feed (Friends too: a friend's Take on an 18+ bar
+  is not shown to someone under 18): allergies, diet and faith rules, age (an event's own and its
+  venue's), "not tonight", and a budget cap or group size when given. They come from the person's own
+  profile, or from every approved member of a Plan who is in. A request can add limits but never
+  remove them, and ages are always worked out on today's date. Anything that breaks one is never
+  returned; anything we cannot confirm is shown with a flag and loses a little score. A diet word we
+  do not know is kept and flagged, never dropped; intolerances are flagged, not filtered. Lists are
+  the exception: a list card is shown, and its places are filtered when it is opened.
 - **Taste from onboarding**: the 3-tap persona start and the taste tiles become category weights and
   top tags; the embeddings job adds the taste vector.
 - **Embeddings** behind one provider interface. The free local hashing embedder works now; the real
@@ -48,8 +52,11 @@ const page = await ranking.feed(userId, "for_you", { lat, lng, page: 0 });
 const forThePlan = await ranking.feed(userId, "events_tonight", { planId }); // limits of every member who is in
 ```
 
-`db` is anything with `query(text, values)` (a `pg` Pool fits). It must connect as the **service
-key**: schema `ranking` is not granted to the app roles. Location goes in only with the person's
+`db` is anything with `query(text, values)` (a `pg` Pool fits). It must connect as a database role
+that is `service_role` or a member of it (for example `set role service_role` on a pooled
+connection): schema `ranking` is granted to nothing else. The API must check Plan membership too (the
+database does, and refuses), and should rate-limit Plan searches: comparing results with and without a
+Plan can hint at the group's private needs. Location goes in only with the person's
 location consent (the app sends it; the API passes it on). Without it, distance is measured from the
 Plan's area, the person's home area, or the city centre, and cards say which (`display.from`).
 
@@ -57,11 +64,11 @@ Plan's area, the person's home area, or the city centre, and cards say which (`d
 
 | Job | Call | When |
 | --- | --- | --- |
-| Refresh queued documents | `select ranking.refresh_dirty()` | Every minute. Small writes refresh at once; a bulk write over 1,000 rows queues. A finished purge refreshes in its own transaction. |
+| Refresh queued documents | `select ranking.refresh_dirty()` | Every minute. Small writes refresh at once; a bulk write over 1,000 rows, a write while B08 recomputes winning values, or a job that sets `ranking.defer`, queues. A finished purge and a source switch drain the queue in their own transaction. |
 | Trending | `select ranking.refresh_momentum()` | Every hour |
 | Embeddings | `runEmbeddingJob(db, provider)` | Every few minutes; a first full run at night (plan/05). It also refreshes each person's taste neighbours. |
 | Onboarding | `saveOnboardingTaste(db, userId, answers)` | When the person finishes onboarding |
-| A held Trending item | `select ranking.release_momentum_hold('place', id)` | When ops have looked at an item that jumped tenfold in a day |
+| A held Trending item | `select ranking.release_momentum_hold('place', id)` | When ops have looked at an item that jumped tenfold in a day (the release holds for a day of runs) |
 
 ## Search
 
@@ -77,7 +84,13 @@ Plan's area, the person's home area, or the city centre, and cards say which (`d
    now goes down unless its name was typed.
 4. An area read from the words is relaxed when it leaves fewer than 3 results (the extra cards are
    flagged `outside_area`); words that match nothing, with filters that say enough, show what fits
-   the filters (`words_not_matched`).
+   the filters (`words_not_matched`). Both are decided on the first page, so later pages continue the
+   same list; `hasMore` says whether there is another page.
+5. The query vector is asked for only when the first page is not full, and only from the model the
+   stored vectors were made with.
+6. Browsing with chips and no words looks across the whole city (an area chip far from you, a rare
+   type), not just near you. Chips only places have (tags, rating, diet, allergen, bookable, price
+   band) leave events out.
 
 Explicit chips are stricter than profile limits: a "Vegetarian" chip needs a confirmed yes; a
 vegetarian profile only needs "not a known no".
@@ -90,13 +103,13 @@ Weights are in `app_config` (`ranking.weights.<feed>`, `ranking.feeds`, `ranking
 | Feed | What is in it | Order | Rules |
 | --- | --- | --- | --- |
 | For You | Places, events (next 7 days), lists | 0.30 taste, 0.20 friends' relay, 0.15 context, 0.15 quality, 0.10 novelty, 0.10 momentum | Per 10 cards: at least 2 new to you, at most 2 events, at most 1 list, at least 1 new place, at least 1 outside your top 3 categories; categories in proportion to your interest weights |
-| Friends (Seen) | Takes, shared visits and public lists from people you follow | 0.40 closeness, 0.20 freshness, 0.15 taste, 0.15 quality, 0.10 friends' reactions | Only what each author allows (same rule as B08's row-level security); blocked people never; 14 days unless friends keep reacting; at most 3 per author per 10 |
+| Friends (Seen) | Takes, shared visits and public lists from people you follow | 0.40 closeness, 0.20 freshness, 0.15 taste, 0.15 quality, 0.10 friends' reactions | Only what each author allows (same rule as B08's row-level security); blocked people never; the viewer's hard limits; 14 days unless friends keep reacting; at most 3 per author per 10 |
 | Nearby | Places within 3 km (or the radius asked) | 0.35 distance, 0.25 taste, 0.20 quality, 0.10 open now, 0.10 fresh data | 1 new place in every 10 |
 | Trending | Places and events rising this week | (this week − expected) / √(expected + 10) | Plan win 5, booking 4, verified Take 3, save 2, page view 0.2; trusted people only; at least 15 people; capped per day; a tenfold jump in a day is held for a person |
 | Collections | The team's collections, or the places in one or for an occasion tag | 0.4 tag strength, 0.3 quality, 0.2 taste, 0.1 momentum | One short quote that uses the tag, from a Take the viewer may see |
 | Right Now | Open for the next 90 minutes, walk-in or bookable within the hour, within 30 minutes' travel | 0.35 space (unknown: 0.5), 0.25 travel, 0.25 taste, 0.15 quality | Hours not known come after known-open places, flagged; every card says there is no live space info yet |
 | Events tonight | Every live event until 05:00 (or this weekend too) | 0.30 taste, 0.25 in your plans, 0.20 travel, 0.15 momentum, 0.10 price fit | Coverage first: nothing is dropped for its score; cancelled out; sold out last; not re-checked in 48 hours for an event in the next 3 days goes down, flagged |
-| New this week | Places first seen, opened or with a new menu or chef, and events added, in 7 days | 0.35 taste, 0.25 confidence, 0.20 momentum, 0.20 travel | Confidence 0.80 or more; card says how we found it and whether the team confirmed it |
+| New this week | Places first seen, opened or with a new menu or chef, and events added, in 7 days | 0.35 taste, 0.25 confidence, 0.20 momentum, 0.20 travel | Confidence 0.80 or more; only venue changes a person checked; a place known only from bulk open or vendor data is never "new" on its first sighting alone; card says how we found it and whether the team confirmed that change |
 | Opening soon | Dated openings | By date, then taste | Only human-checked; "date may change" |
 | This weekend | Friday 17:00 to Sunday events, and offers on those days | As Events tonight | Categories in proportion to interest weights |
 | Business this month | Business events in 30 days | 0.35 interest, 0.25 organiser reliability, 0.20 date, 0.20 travel | Paid events from an organiser we do not know only once verified |
@@ -108,8 +121,8 @@ Weights are in `app_config` (`ranking.weights.<feed>`, `ranking.feeds`, `ranking
 | --- | --- |
 | New person (fewer than 3 saves, Takes, visits or votes) | For You uses `ranking.weights.for_you_cold`: city-wide quality and the team's collections first, onboarding taste lightly. `coldStart: "new_user"` |
 | Follows nobody | Friends shows public Takes by trusted local reviewers ("people with your taste") and `prompt: "start_plan"` |
-| New place (first seen in 30 days) | Quality from the city average; a New tag; an exploration slot in For You and Nearby |
-| Personalisation off | Not personal at all: the cold weights, no taste |
+| New place (first seen in 30 days, and not only from a bulk load) | Quality from the city average; a New tag; an exploration slot in For You and Nearby |
+| Personalisation off | Not personal at all: the cold weights, no taste (`parts.cold_start_reason: "not_personal"`, no new-user prompt) |
 | A Plan | The members' tastes averaged, every in-member's limits |
 
 ## Data
@@ -160,7 +173,15 @@ the shared stack; the scripts refuse any other database. The shared `postgres` d
 7. **The hashing embedder is a placeholder.** It catches shared words and typos, not meaning. Meaning
    search runs only when the words find fewer than 20 candidates.
 8. **One page view counts once per pseudonymous viewer per day**, and views do not count towards the
-   15 different people for Trending (they cannot be checked for trust).
+   15 different people for Trending (they cannot be checked for trust), but they do count in the
+   score (0.2 each, within the daily cap).
+9. **Friends leaves out public plans** (spec H1): Plans have no public setting yet.
+10. **Paging:** every page of a feed comes from the same 300 best candidates, so a feed ends after 300
+    cards (Events tonight included; more than 300 events tonight in one city is beyond launch).
+11. **Mix rules are per 10 cards** and scale with a bigger page. Categories follow interest weights by a
+    small lift (at most 0.15), not a fixed share.
+12. **Not built yet** (no data for them): novelty from impressions, hides and mutes, friends' ratings
+    counting double in quality, Trending keywords (V1), live space signals.
 
 ## For other workstreams
 
@@ -170,10 +191,16 @@ the shared stack; the scripts refuse any other database. The shared `postgres` d
   checked user ID; pass location only with location consent. Schedule the worker jobs above.
 - **B13, B15, B17, B18 (apps):** cards must show `display.source`, `display.checked_at` and every
   flag; `coldStart` and `prompt` drive the empty states.
-- **B26, B27 (loaders):** call `select ranking.refresh_dirty()` after a bulk load, or wait for the
-  worker. A purge refreshes by itself.
+- **B26, B27 (loaders):** set `select set_config('ranking.defer', 'on', true)` in a bulk load and call
+  `select ranking.refresh_dirty()` at the end (or wait for the worker). A purge and a source switch
+  refresh by themselves. Set `first_seen` to when a place was first seen anywhere (not the load time)
+  when the source knows it.
 - **B28 (Tilly):** level 1 of the finder is `ranking.search` with the person's ID (and the Plan when
   there is one); its limits are applied in the query before any model sees a candidate (plan/03 G3).
+  Search does not return deals, and gives `relevance` and `score`, not a confidence; the finder's
+  "3 results at 0.80" rule needs its own mapping (or ask for a confidence field).
+- **B08/B11 (areas):** the parser only knows the aliases in `areas.aliases`. Worth adding: Upper Hill,
+  "Westy", "Eastleigh" as one name. Area words of 5 letters or fewer are never matched fuzzily.
 - **B30 (trust):** quality reads `takes.weight` and the author's trust score; authors under 0.2
   do not count.
 - **B33 (fixtures):** events carry their venue's type in `subcategories` ("Rooftop house sessions"

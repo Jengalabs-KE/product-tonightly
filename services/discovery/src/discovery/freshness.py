@@ -157,7 +157,10 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
         if it.id not in due and weekend_prewarm_due(it, now):
             due[it.id] = it
     results: list[RecheckResult] = []
-    for item in due.values():
+    # Soonest first: when the night's page budget runs out, tonight's events have been checked.
+    far = now + timedelta(days=3650)
+    order = sorted(due.values(), key=lambda i: (getattr(i, "start", None) or far) if isinstance(i, Event) else far)
+    for item in order:
         url = recheck_url(item)
         before = str(item.status)
         if url is None:

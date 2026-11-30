@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .adapters import REGISTRY, AdapterContext
-from .config import CityConfig
+from .config import CityConfig, SourceConfig
 from .dedupe import Cluster, KnownVenue, VenueRegistry, dedupe
 from .fetch import Blocked, Fetcher, FetchError
 from .freshness import next_check_at
@@ -56,6 +56,7 @@ class RunReport:
     dropped: list[tuple[str, str]] = field(default_factory=list)
     new_venues: list[str] = field(default_factory=list)
     raw_count: int = 0
+    per_source: dict[str, dict[str, Any]] = field(default_factory=dict)  # found, dropped, errors, skipped
 
     def counts(self) -> dict[str, int]:
         out = {"publish": 0, "queue": 0, "reject": 0}
@@ -138,12 +139,16 @@ def run(
     known_venues: list[KnownVenue] | None = None,
     stopped: set[str] | None = None,
     human_only: set[str] | None = None,
+    only: set[str] | None = None,
+    fetcher_for: Callable[[SourceConfig], Fetcher] | None = None,
+    before_source: Callable[[SourceConfig], bool] | None = None,
 ) -> RunReport:
     """One run. `stopped`: sources staff paused or opted out (never read). `human_only`: sources the
     source breaker sent to people (plan/03 10.2): everything they find is queued."""
     purged = store.purged_sources()
     stopped = set(stopped or ())
-    sources = [s for s in city.select(source_name) if s.id not in purged and s.id not in stopped]
+    sources = [s for s in city.select(source_name)
+               if s.id not in purged and s.id not in stopped and (only is None or s.id in only)]
     report = RunReport(city=city.id, sources=[s.id for s in sources], now=now, dry_run=dry_run)
     report.errors.extend(f"{sid}: purged by the kill switch; not read" for sid in sorted(purged) if city.source(sid))
     report.errors.extend(f"{sid}: paused or opted out by staff; not read" for sid in sorted(stopped - purged)
@@ -156,14 +161,20 @@ def run(
     store.load_optouts_into(optout)
     ctx = AdapterContext(city=city, fetcher=fetcher, optout=optout, now=now, data_dir=data_dir)
 
-    # 1. Collect
+    # 1. Collect (each source with its own fetcher when the schedule gives it a budget)
     raws = []
     for src in sources:
-        adapter = REGISTRY[src.adapter](src, ctx)
+        if before_source is not None and not before_source(src):
+            report.per_source[src.id] = {"found": 0, "dropped": 0, "errors": [], "skipped": True}
+            continue
+        src_ctx = ctx if fetcher_for is None else replace(ctx, fetcher=fetcher_for(src))
+        adapter = REGISTRY[src.adapter](src, src_ctx)
         res = adapter.collect()
         raws.extend(res.items)
         report.errors.extend(res.errors)
         report.dropped.extend(res.dropped)
+        report.per_source[src.id] = {"found": len(res.items), "dropped": len(res.dropped), "errors": list(res.errors),
+                                     "skipped": False}
     report.raw_count = len(raws)
 
     # 2. Normalise, skipping anything taken down before

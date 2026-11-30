@@ -8,6 +8,16 @@
     discovery queue
     discovery resolve --item evt_... --resolution approved --reviewer ops-1
     discovery sources --city nairobi
+
+With a Postgres database (DISCOVERY_DATABASE_URL or --database-url) the same commands work on the
+real discovery store, and the live writer updates listings and the console's queue after each one.
+The schedule (cron, every 15 minutes) calls:
+
+    discovery tick --city nairobi        # the night window's crawl, re-checks, writer, alerts, report
+    discovery night --city nairobi       # run every source that is due now, whatever the time
+    discovery report --nights 7          # the last 7 night reports and their totals
+    discovery health                     # exit 1 when the schedule stopped or a critical alert is open
+    discovery alerts                     # open alerts
 """
 
 from __future__ import annotations
@@ -24,6 +34,7 @@ from .fetch import PoliteFetcher, fixture_transport, urllib_transport
 from .freshness import run_rechecks
 from .optout import OptOutList
 from .pipeline import RunReport, load_state, run, seed_history
+from .db import connect_postgres, database_url
 from .store import Store
 
 DEFAULT_DB = PACKAGE_ROOT / "var" / "discovery.db"
@@ -60,7 +71,8 @@ def _setup(args):
         venues, checks = load_state(Path(args.state) if getattr(args, "state", None) else None)
     if getattr(args, "dry_run", False) and db_path != ":memory:" and not Path(db_path).exists():
         db_path = ":memory:"  # a dry run never creates a database
-    store = Store(db_path)
+    url = None if fixtures else database_url(getattr(args, "database_url", None))
+    store = Store(conn=connect_postgres(url)) if url else Store(db_path)
     if fixtures:
         seed_history(store, checks, now)
     fetcher = PoliteFetcher(transport=transport, optout=optout, min_interval=min_interval,
@@ -68,12 +80,32 @@ def _setup(args):
     return city, store, fetcher, optout, now, data_dir, venues
 
 
+def _writer(store, city):
+    """The live writer, when the store is the real database."""
+    if not store.db.is_pg:
+        return None
+    from .writer import LiveWriter
+
+    return LiveWriter(store, city)
+
+
 def cmd_run(args) -> int:
     city, store, fetcher, optout, now, data_dir, venues = _setup(args)
+    writer = _writer(store, city)
+    extra = {}
+    if writer is not None:
+        writer.ensure_sources(now) if not args.dry_run else writer.load_controls()
+        writer.load_optouts(optout)
+        extra = {"stopped": writer.stopped(), "human_only": writer.human_only()}
+        venues = venues + writer.known_venues()
     report = run(
         city, args.source, store=store, fetcher=fetcher, optout=optout, now=now, data_dir=data_dir,
-        dry_run=args.dry_run, link_check=not args.no_link_check, known_venues=venues,
+        dry_run=args.dry_run, link_check=not args.no_link_check, known_venues=venues, **extra,
     )
+    if writer is not None and not args.dry_run:
+        sync = writer.sync(now, optout)
+        store.db.commit()
+        print(f"Live writer: {json.dumps({k: v for k, v in sync.as_dict().items() if v})}", file=sys.stderr)
     print(report.to_json() if args.json else render(report, verbose=args.verbose))
     if args.verbose:
         for line in fetcher.log:
@@ -130,6 +162,11 @@ def render(report: RunReport, verbose: bool = False) -> str:
 def cmd_recheck(args) -> int:
     city, store, fetcher, optout, now, _, _ = _setup(args)
     results = run_rechecks(store, fetcher, optout, now, dry_run=args.dry_run)
+    writer = _writer(store, city)
+    if writer is not None and not args.dry_run:
+        writer.load_controls()
+        writer.sync(now, optout)
+        store.db.commit()
     if args.json:
         print(json.dumps([r.__dict__ for r in results], indent=2, default=str))
         return 0
@@ -139,15 +176,29 @@ def cmd_recheck(args) -> int:
     return 0
 
 
+def _store(args) -> Store:
+    url = database_url(getattr(args, "database_url", None))
+    return Store(conn=connect_postgres(url)) if url else Store(args.db or str(DEFAULT_DB))
+
+
+def _after(store, city, now, optout=None) -> None:
+    writer = _writer(store, city)
+    if writer is not None:
+        writer.load_controls()
+        writer.sync(now, optout)
+        store.db.commit()
+
+
 def cmd_takedown(args) -> int:
     city = load_city(args.city)
     now = _now(args, city.tz)
-    store = Store(args.db or str(DEFAULT_DB))
+    store = _store(args)
     optout = OptOutList.load(args.optout or DEFAULT_OPTOUT)
     res = store.takedown(
         optout, now, reason=args.reason, requested_by=args.requested_by, item_id=args.item, domain=args.domain,
         url=args.url, venue=args.venue, organiser=args.organiser,
     )
+    _after(store, city, now, optout)
     print(f"Taken down {res.target_kind} {res.target}: {res.items_hidden} items and {res.sources_hidden} source links hidden "
           f"at {res.completed_at:%H:%M:%S}. Added to the opt-out list.")
     return 0
@@ -155,14 +206,15 @@ def cmd_takedown(args) -> int:
 
 def cmd_purge(args) -> int:
     city = load_city(args.city)
-    store = Store(args.db or str(DEFAULT_DB))
+    store = _store(args)
     res = store.purge_source(args.source, _now(args, city.tz), args.reason)
+    _after(store, city, _now(args, city.tz))
     print(f"Purged {res.target}: {res.sources_hidden} source links removed, {res.items_hidden} items had no other source and are hidden.")
     return 0
 
 
 def cmd_queue(args) -> int:
-    store = Store(args.db or str(DEFAULT_DB))
+    store = _store(args)
     rows = store.queue()
     print(f"{len(rows)} items waiting for a person")
     for r in rows:
@@ -174,16 +226,18 @@ def cmd_queue(args) -> int:
 
 def cmd_resolve(args) -> int:
     city = load_city(args.city)
-    store = Store(args.db or str(DEFAULT_DB))
+    store = _store(args)
     store.resolve(args.item, args.resolution, args.reviewer, _now(args, city.tz), same_as=args.same_as)
+    _after(store, city, _now(args, city.tz))
     print(f"{args.item}: {args.resolution} by {args.reviewer}")
     return 0
 
 
 def cmd_undo_merge(args) -> int:
     city = load_city(args.city)
-    store = Store(args.db or str(DEFAULT_DB))
+    store = _store(args)
     ids = store.undo_merge(args.item, _now(args, city.tz), args.reviewer)
+    _after(store, city, _now(args, city.tz))
     print(f"Split {args.item} into {len(ids)} records, each sent to a person: {', '.join(ids)}")
     return 0
 
@@ -198,14 +252,106 @@ def cmd_sources(args) -> int:
     return 0
 
 
+# ------------------------------------------------------------------ the schedule (Postgres only)
+
+
+def _scheduler(args, clock=None):
+    from .schedule import Scheduler
+
+    url = database_url(args.database_url)
+    if not url:
+        raise SystemExit("this command needs the database: set DISCOVERY_DATABASE_URL or pass --database-url")
+    city = load_city(args.city, Path(args.config_dir) if args.config_dir else None)
+    optout = OptOutList.load(args.optout or DEFAULT_OPTOUT)
+    store = Store(conn=connect_postgres(url))
+    fetcher = PoliteFetcher(transport=urllib_transport, optout=optout, min_interval=args.min_interval)
+    var = Path(args.var_dir) if args.var_dir else PACKAGE_ROOT / "var"
+    return Scheduler(city, store, fetcher, optout, PACKAGE_ROOT, var, clock=clock), var
+
+
+def cmd_tick(args) -> int:
+    from .schedule import tick_lock
+
+    sched, var = _scheduler(args)
+    with tick_lock(var / f"tick-{args.city}.lock") as got:
+        if not got:
+            print("The previous tick is still running; this one does nothing.")
+            return 0
+        out = sched.tick()
+    print(json.dumps(out, indent=2, default=str))
+    return 0
+
+
+def cmd_night(args) -> int:
+    from .schedule import tick_lock
+
+    sched, var = _scheduler(args)
+    night = datetime.fromisoformat(args.date).date() if args.date else sched.cfg.local(sched.clock()).date()
+    with tick_lock(var / f"tick-{args.city}.lock") as got:
+        if not got:
+            print("A tick is running; try again when it ends.")
+            return 1
+        out = sched.tick(force_night=night)
+        if args.finish:
+            out["night_report"] = sched.finish_night(night)
+            sched.db.commit()
+    print(json.dumps(out, indent=2, default=str))
+    return 0
+
+
+def cmd_report(args) -> int:
+    from .schedule import nights_report
+
+    sched, _ = _scheduler(args)
+    rep = nights_report(sched.db, args.city, args.nights)
+    if args.json:
+        print(json.dumps(rep, indent=2, default=str))
+        return 0
+    t = rep["totals"]
+    print(f"{args.city}: last {len(rep['nights'])} nights")
+    print(f"  found {t['found']:.0f}, auto-published {t['auto_published']:.0f}, queued {t['queued']:.0f}, held {t['held']:.0f}, "
+          f"rejected {t['rejected']:.0f}, errors {t['errors']:.0f}, pages {t['pages_fetched']:.0f}, cost ${t['cost_usd']:.2f}")
+    for n in rep["per_night"]:
+        print(f"  {n['night']}: found {n['found']}, published {n['auto_published']}, queued {n['queued']}, held {n['held']}, "
+              f"errors {n['errors']}, cost ${float(n['cost_usd'] or 0):.2f}")
+    return 0
+
+
+def cmd_alerts(args) -> int:
+    sched, _ = _scheduler(args)
+    rows = sched.alerts.open_alerts()
+    print(f"{len(rows)} open alerts")
+    for a in rows:
+        print(f"  {a['severity']:<8} {a['key']}: {a['message']} (since {str(a['first_at'])[:16]}, seen {a['times']}x)")
+    return 0
+
+
+def cmd_health(args) -> int:
+    from datetime import timedelta
+
+    sched, _ = _scheduler(args)
+    row = sched.db.execute("select seen_at from worker_heartbeats where worker_id = ?", (f"discovery:{args.city}",)).fetchone()
+    problems = []
+    if not row:
+        problems.append("the schedule has never run")
+    else:
+        gap = sched.clock() - datetime.fromisoformat(row[0])
+        if gap > timedelta(minutes=sched.cfg.tick_gap_minutes):
+            problems.append(f"no tick for {gap.total_seconds() / 60:.0f} minutes")
+    problems += [f"critical alert: {a['message']}" for a in sched.alerts.open_alerts() if a["severity"] == "critical"]
+    print("ok" if not problems else "\n".join(problems))
+    return 0 if not problems else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="discovery", description="Tonightly discovery pipeline")
+    p = argparse.ArgumentParser(prog="discovery", description="Plansy discovery pipeline")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def common(sp, fixtures=True):
         sp.add_argument("--city", default="nairobi")
         sp.add_argument("--db", help=f"SQLite store (default {DEFAULT_DB})")
         sp.add_argument("--now", help="pretend it is this time (ISO 8601), for tests and replays")
+        sp.add_argument("--database-url", help="the real database (default: DISCOVERY_DATABASE_URL; unset: the SQLite file)")
         if fixtures:
             sp.add_argument("--fixtures", help="run offline against saved fixtures in this folder")
             sp.add_argument("--config-dir", help="use cities/<city>.toml from this folder instead of config/")
@@ -264,6 +410,34 @@ def build_parser() -> argparse.ArgumentParser:
     um.add_argument("--reviewer", required=True)
     common(um, fixtures=False)
     um.set_defaults(func=cmd_undo_merge)
+
+    def sched_args(sp):
+        sp.add_argument("--city", default="nairobi")
+        sp.add_argument("--database-url", help="default: DISCOVERY_DATABASE_URL")
+        sp.add_argument("--config-dir", help="use cities/<city>.toml from this folder instead of config/")
+        sp.add_argument("--optout", help=f"opt-out list (default {DEFAULT_OPTOUT})")
+        sp.add_argument("--var-dir", help="where locks, logs and reports go (default var/)")
+        sp.add_argument("--min-interval", type=float, default=5.0, help="seconds between requests to one host")
+
+    tk = sub.add_parser("tick", help="one scheduled tick (cron, every 15 minutes)")
+    sched_args(tk)
+    tk.set_defaults(func=cmd_tick)
+    nt = sub.add_parser("night", help="run every source that is due for a night now, whatever the time")
+    nt.add_argument("--date", help="the night (YYYY-MM-DD, server time); default today")
+    nt.add_argument("--finish", action="store_true", help="write the night report straight after")
+    sched_args(nt)
+    nt.set_defaults(func=cmd_night)
+    rp = sub.add_parser("report", help="the last nights' reports and totals")
+    rp.add_argument("--nights", type=int, default=7)
+    rp.add_argument("--json", action="store_true")
+    sched_args(rp)
+    rp.set_defaults(func=cmd_report)
+    al = sub.add_parser("alerts", help="open alerts")
+    sched_args(al)
+    al.set_defaults(func=cmd_alerts)
+    hl = sub.add_parser("health", help="exit 1 when the schedule stopped or a critical alert is open")
+    sched_args(hl)
+    hl.set_defaults(func=cmd_health)
 
     s = sub.add_parser("sources", help="list configured sources")
     s.add_argument("--city", default="nairobi")

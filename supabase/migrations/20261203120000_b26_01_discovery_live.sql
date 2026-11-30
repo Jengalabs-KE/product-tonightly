@@ -150,6 +150,8 @@ grant select (id, place_id, system, external_id) on public.place_external_ids to
 grant select, insert, update on public.candidates, public.verification_queue, public.discovery_runs, public.budget_days
   to tonightly_discovery;
 grant select, insert on public.spot_checks to tonightly_discovery;
+-- The scheduler's heartbeat (worker_id 'discovery:<city>'), so a stopped schedule is noticed.
+grant select, insert, update on public.worker_heartbeats to tonightly_discovery;
 grant select (target_table, target_id, claim, created_at) on public.field_reports to tonightly_discovery;
 -- Forwarded posters (B22) and form submissions (B31): read the row, mark it in review, link the candidate.
 grant select (id, channel, payload, poster_path, consent_reuse_poster, status, candidate_id, created_at)
@@ -176,7 +178,7 @@ begin
                            'discovery_takedowns', 'discovery_rechecks', 'discovery_alerts', 'discovery_nights',
                            'sources', 'places', 'events', 'event_sources', 'place_field_values', 'place_external_ids',
                            'venue_changes', 'candidates', 'verification_queue', 'discovery_runs', 'budget_days',
-                           'spot_checks', 'event_submissions'] loop
+                           'spot_checks', 'event_submissions', 'worker_heartbeats'] loop
     execute format('create policy %I on public.%I for all to tonightly_discovery using (true) with check (true)',
                    t || '_discovery_writer', t);
   end loop;

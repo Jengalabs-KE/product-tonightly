@@ -1,0 +1,210 @@
+"""The nightly schedule, budgets, run logs, monitoring and alerts (Postgres; rolled back after each test)."""
+
+from __future__ import annotations
+
+import json
+from datetime import date, datetime, time, timedelta
+
+import pytest
+
+from discovery.budget import BudgetedFetcher, BudgetSpent, SourceBudget, load_company_budget, record_spend
+from discovery.db import connect_postgres
+from discovery.monitor import Notifier
+from discovery.schedule import ScheduleConfig, Scheduler, nights_report, tick_lock
+from discovery.store import Store
+
+from conftest import NAIROBI, PG_URL
+from helpers import FIXTURES, fixture_ctx
+from test_writer import _seed_places
+
+pg = pytest.mark.skipif(not PG_URL, reason="needs DISCOVERY_TEST_DATABASE_URL")
+
+
+class Clock:
+    def __init__(self, t: datetime):
+        self.t = t
+
+    def __call__(self) -> datetime:
+        return self.t
+
+
+@pytest.fixture
+def sched(tmp_path):
+    conn = connect_postgres(PG_URL)
+    conn.commit = lambda: None
+    conn.rollback = lambda: None
+    store = Store(conn=conn)
+    _seed_places(conn)  # the fixture's known venues as open-data places
+    clock = Clock(datetime(2026, 12, 3, 1, 0, tzinfo=NAIROBI))
+    ctx = fixture_ctx(clock.t)
+    _, checks = __import__("discovery.pipeline", fromlist=["load_state"]).load_state(FIXTURES / "state.json")
+    store.seed_source_checks(checks, clock.t)
+    notifier = Notifier(tmp_path / "alerts.log", webhook="")
+    s = Scheduler(ctx.city, store, ctx.fetcher, ctx.optout, FIXTURES, tmp_path, notifier=notifier, clock=clock,
+                  cfg=ScheduleConfig(tz=NAIROBI))
+    yield s, clock, tmp_path
+    conn.raw.rollback()
+    conn.close()
+
+
+# ------------------------------------------------------------------ without a database
+
+
+def test_night_window_is_server_time_midnight_to_six():
+    cfg = ScheduleConfig(tz=NAIROBI)
+    d = date(2026, 12, 3)
+    assert cfg.night_of(datetime(2026, 12, 2, 23, 59, tzinfo=NAIROBI)) is None
+    assert cfg.night_of(datetime(2026, 12, 3, 0, 0, tzinfo=NAIROBI)) == d
+    assert cfg.night_of(datetime(2026, 12, 3, 5, 59, tzinfo=NAIROBI)) == d
+    assert cfg.night_of(datetime(2026, 12, 3, 6, 0, tzinfo=NAIROBI)) is None
+    assert cfg.last_night(datetime(2026, 12, 3, 6, 5, tzinfo=NAIROBI)) == d
+    assert cfg.last_night(datetime(2026, 12, 3, 3, 0, tzinfo=NAIROBI)) == date(2026, 12, 2)
+    late = ScheduleConfig(window_start=time(22), window_end=time(4), tz=NAIROBI)
+    assert late.night_of(datetime(2026, 12, 3, 2, 0, tzinfo=NAIROBI)) == date(2026, 12, 2)
+    assert late.night_of(datetime(2026, 12, 3, 23, 0, tzinfo=NAIROBI)) == d
+
+
+def test_source_budget_stops_the_source_not_the_night():
+    budget = SourceBudget(max_fetches=2)
+
+    class Inner:
+        def get(self, url):
+            return url
+
+    f = BudgetedFetcher(Inner(), budget)
+    f.get("a"), f.get("b")
+    with pytest.raises(BudgetSpent):
+        f.get("c")
+    assert budget.spent_reason == "fetch budget of 2 pages used"
+
+
+def test_tick_lock_lets_one_tick_in(tmp_path):
+    with tick_lock(tmp_path / "t.lock") as a:
+        with tick_lock(tmp_path / "t.lock") as b:
+            assert a is True and b is False
+
+
+# ------------------------------------------------------------------ the schedule on the real schema
+
+
+@pg
+def test_a_night_runs_each_due_source_once_and_writes_the_report(sched):
+    s, clock, var = sched
+    out = s.tick()
+    ran = {x["source"] for x in out["sources"] if "source" in x and "skipped" not in x}
+    assert ran == {"luma:nairobi", "ical:venues", "rss:organisers", "jsonld:seeds", "poster:inbox"}  # not vendor, not forms
+    runs = s.db.execute("select source_key, fetched, published, queued, finished_at, trigger from discovery_runs").fetchall()
+    assert len(runs) == 5 and all(r["finished_at"] and r["trigger"] == "nightly" for r in runs)
+    assert sum(r["fetched"] for r in runs) > 0 and sum(r["published"] for r in runs) >= 1
+    # A quarter of an hour later nothing is due.
+    clock.t += timedelta(minutes=15)
+    again = s.tick()
+    assert [x for x in again["sources"] if "source" in x] == []
+    # After 06:00 the night closes with its report.
+    clock.t = datetime(2026, 12, 3, 6, 5, tzinfo=NAIROBI)
+    done = s.tick()
+    rep = done["night_report"]
+    assert rep["night"] == "2026-12-03" and rep["found"] == sum(r["fetched"] for r in runs)
+    assert rep["auto_published"] == sum(r["published"] for r in runs) and rep["not_finished"] == []
+    assert (var / "reports" / "nairobi-2026-12-03.md").read_text().startswith("# Plansy discovery: Nairobi")
+    row = s.db.execute("select finished_at, report from discovery_nights where night = '2026-12-03'").fetchone()
+    assert row["finished_at"] and json.loads(row["report"])["queued"] == rep["queued"]
+    assert nights_report(s.db, "nairobi", 7)["totals"]["found"] == rep["found"]
+    # The next night everything is due again.
+    clock.t = datetime(2026, 12, 4, 0, 30, tzinfo=NAIROBI)
+    nxt = s.tick()
+    assert {x["source"] for x in nxt["sources"] if "source" in x and "skipped" not in x} == ran
+
+
+@pg
+def test_daytime_ticks_only_recheck_and_sync(sched):
+    s, clock, _ = sched
+    clock.t = datetime(2026, 12, 3, 14, 0, tzinfo=NAIROBI)
+    out = s.tick()
+    assert out["sources"] == [] and "rechecks" in out
+    assert s.db.execute("select count(*) from discovery_runs").fetchone()[0] == 0
+
+
+@pg
+def test_weekly_source_waits_a_week(sched):
+    s, clock, _ = sched
+    s.city.source("jsonld:seeds").options["cadence"] = "weekly"
+    s.tick()
+    clock.t = datetime(2026, 12, 4, 1, 0, tzinfo=NAIROBI)
+    assert "jsonld:seeds" not in {x.id for x in s.due_sources(date(2026, 12, 4), clock.t)}
+    assert "jsonld:seeds" in {x.id for x in s.due_sources(date(2026, 12, 10), datetime(2026, 12, 10, 1, tzinfo=NAIROBI))}
+
+
+@pg
+def test_no_source_starts_too_close_to_six(sched):
+    s, clock, _ = sched
+    clock.t = datetime(2026, 12, 3, 5, 55, tzinfo=NAIROBI)
+    out = s.tick()
+    assert out["sources"] and all("skipped" in x for x in out["sources"] if "source" in x)
+    clock.t = datetime(2026, 12, 3, 6, 5, tzinfo=NAIROBI)
+    rep = s.tick()["night_report"]
+    assert set(rep["not_finished"]) >= {"luma:nairobi"}
+    assert s.db.execute("select severity from discovery_alerts where key like 'night_unfinished:%'").fetchone()[0] == "critical"
+
+
+@pg
+def test_budget_and_blocked_sources_raise_alerts_and_clear(sched):
+    s, clock, var = sched
+    s.city.source("luma:nairobi").options["budget"] = {"max_fetches": 0}
+    out = s.tick()
+    luma = next(x for x in out["sources"] if x.get("source") == "luma:nairobi")
+    assert luma["stopped_reason"] and luma["fetches"] == 0
+    keys = {r[0] for r in s.db.execute("select key from discovery_alerts where resolved_at is null").fetchall()}
+    assert "source_budget:luma:nairobi" in keys
+    assert "source_blocked:jsonld:seeds" in keys  # the fixture's guarded site shows a bot check
+    assert "source_budget:luma:nairobi" in (var / "alerts.log").read_text()
+    stopped = s.db.execute("select stopped_reason from discovery_runs where source_key = 'luma:nairobi'").fetchone()[0]
+    assert stopped == "fetch budget of 0 pages used"
+    # Next night with the budget back: the alert resolves.
+    del s.city.source("luma:nairobi").options["budget"]
+    clock.t = datetime(2026, 12, 4, 1, 0, tzinfo=NAIROBI)
+    s.tick()
+    assert s.db.execute("select resolved_at from discovery_alerts where key = 'source_budget:luma:nairobi'").fetchone()[0]
+
+
+@pg
+def test_a_stopped_schedule_is_noticed(sched):
+    s, clock, _ = sched
+    clock.t = datetime(2026, 12, 3, 12, 0, tzinfo=NAIROBI)
+    s.tick()
+    clock.t += timedelta(hours=3)
+    out = s.tick()
+    assert "tick_gap:nairobi" in out["alerts"]
+    clock.t += timedelta(minutes=15)
+    s.tick()
+    assert s.db.execute("select resolved_at from discovery_alerts where key = 'tick_gap:nairobi'").fetchone()[0]
+
+
+@pg
+def test_company_budget_warns_at_70_percent(sched):
+    s, clock, _ = sched
+    b = load_company_budget(s.db, clock.t.date())
+    record_spend(s.db, b, int(b.cap_micro_usd * 0.75))
+    out = s.tick()
+    assert any(k.startswith("company_budget:") for k in out["alerts"])
+    assert load_company_budget(s.db, clock.t.date()).allows(urgent=False)
+    record_spend(s.db, b, b.cap_micro_usd)
+    b2 = load_company_budget(s.db, clock.t.date())
+    assert b2.state == "tripped" and not b2.allows(urgent=False) and b2.allows(urgent=True)
+
+
+@pg
+def test_source_breaker_sends_everything_from_the_source_to_a_person(sched):
+    s, clock, _ = sched
+    s.tick()  # first night publishes some items
+    db = s.db
+    ref = s.writer.controls["luma:nairobi"].uuid
+    for i in range(20):
+        db.execute("insert into spot_checks (item_table, item_id, source_id, sampled_at, correct) values ('events', gen_random_uuid(), ?, ?, ?)",
+                   (ref, (clock.t - timedelta(days=1)).isoformat(), i > 0))  # 1 wrong of 20 = 5%
+    clock.t = datetime(2026, 12, 4, 1, 0, tzinfo=NAIROBI)
+    out = s.tick()
+    assert out["breakers"]["sources"]["luma:nairobi"]["tripped"]
+    assert "source_breaker:luma:nairobi" in out["alerts"]
+    luma = next(x for x in out["sources"] if x.get("source") == "luma:nairobi")
+    assert luma["published"] == 0

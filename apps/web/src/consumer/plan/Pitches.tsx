@@ -148,7 +148,7 @@ function PitchRow({ pitch, value, tally, open, onVote, onWithdraw }: { pitch: Pi
       {open ? (
         <div className="c-pitch-vote c-stack" style={{ gap: 6 }}>
           <HuddleVote placeName={name} value={value === "love" ? "in" : value} onChange={(v) => onVote(v)} />
-          <Chip size="sm" icon="heart" selected={value === "love"} aria-label={value === "love" ? `${name} is your favourite. Make it In` : `Love ${name}`} onClick={() => onVote(value === "love" ? "in" : "love")}>{value === "love" ? "Your favourite" : "Love it"}</Chip>
+          <Chip size="sm" icon="heart" selected={value === "love"} aria-label={value === "love" ? `Your favourite: ${name}` : `Love it: ${name}`} onClick={() => onVote(value === "love" ? "in" : "love")}>{value === "love" ? "Your favourite" : "Love it"}</Chip>
         </div>
       ) : null}
     </li>
@@ -197,7 +197,7 @@ function PitchSearch({ plan, pitched, open, onClose, onPitched }: { plan: Plan; 
   return (
     <Sheet open={open} title="Pitch a spot" onClose={onClose}>
       <form className="c-searchrow" role="search" onSubmit={(e) => { e.preventDefault(); void search(); }}>
-        <TextField label="Search places" hideLabel icon="magnifying-glass" placeholder="Search places by name" value={q} onChange={(e) => setQ(e.target.value)} maxLength={80} autoFocus />
+        <TextField label="Search places" hideLabel icon="magnifying-glass" placeholder="Search places by name" value={q} onChange={(e) => setQ(e.target.value)} maxLength={80} />
         <Button type="submit" size="sm" style={{ minHeight: 52 }} loading={busy === "search"}>Search</Button>
       </form>
       <div style={{ marginTop: "0.75rem" }}>

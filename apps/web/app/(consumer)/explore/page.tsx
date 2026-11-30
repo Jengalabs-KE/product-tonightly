@@ -88,6 +88,7 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
         </div>
       </div>
       <div style={{ marginTop: "1rem" }}>
+        <h2 className="tn-sr">Results</h2>
         {failed ? (
           <Notice tone="warning">We can&apos;t reach our listings right now. Try again in a moment.</Notice>
         ) : !places.length ? (

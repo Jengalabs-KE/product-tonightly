@@ -43,6 +43,12 @@ test.describe("F-4 Group plan", () => {
     await expect(organiser.getByText(/Or say the code out loud/)).toBeVisible();
   });
 
+  test("the organiser can change when voting closes", async () => {
+    await organiser.getByLabel("New deadline").selectOption("In 3 hours");
+    await organiser.getByRole("button", { name: "Change", exact: true }).click();
+    await expect(organiser.getByText("Voting deadline changed. The crew sees the new time.")).toBeVisible();
+  });
+
   test("a friend joins with the code, answers the time, and sets private needs only they can see", async ({ browser }) => {
     const code = (await organiser.locator(".c-keycode").first().innerText()).trim();
     expect(code).toMatch(/^[A-Z]{6}$/);
@@ -89,12 +95,12 @@ test.describe("F-4 Group plan", () => {
     await friend.getByRole("tab", { name: "List" }).click();
     const fr = friend.locator("li.c-pitch");
     await fr.nth(0).getByRole("button", { name: /^Love / }).click();
-    await expect(fr.nth(0).getByRole("button", { name: /is your favourite/ })).toBeVisible();
+    await expect(fr.nth(0).getByRole("button", { name: /^Your favourite/ })).toBeVisible();
     await fr.nth(1).getByRole("button", { name: /^Love / }).click();
-    await expect(fr.nth(1).getByRole("button", { name: /is your favourite/ })).toBeVisible();
+    await expect(fr.nth(1).getByRole("button", { name: /^Your favourite/ })).toBeVisible();
     await friend.waitForLoadState("networkidle");
     await friend.reload();
-    await expect(fr.nth(1).getByRole("button", { name: /is your favourite/ })).toBeVisible();
+    await expect(fr.nth(1).getByRole("button", { name: /^Your favourite/ })).toBeVisible();
     await expect(fr.nth(0).getByRole("button", { name: /^Love / })).toBeVisible();
 
     // A third person joins but doesn't vote, so the plan can't lock itself (everyone voted) and
@@ -110,7 +116,7 @@ test.describe("F-4 Group plan", () => {
     const rows = organiser.locator("li.c-pitch");
     await expect(rows).toHaveCount(2);
     await rows.nth(0).getByRole("button", { name: /^Love / }).click();
-    await expect(rows.nth(0).getByRole("button", { name: /is your favourite/ })).toBeVisible();
+    await expect(rows.nth(0).getByRole("button", { name: /^Your favourite/ })).toBeVisible();
     await rows.nth(1).getByRole("radio", { name: "In" }).click();
     await expect(rows.nth(1).getByRole("radio", { name: "In" })).toHaveAttribute("aria-checked", "true");
     await expect(organiser.getByRole("button", { name: /Can't make it/ })).toBeVisible();

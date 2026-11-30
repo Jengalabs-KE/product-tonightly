@@ -57,7 +57,7 @@ export function PlanHeader({ plan, pitchCount, onChange }: { plan: Plan; pitchCo
           <span style={{ ["--surface" as string]: "#2A2140" }}>
             <AvatarStack people={members.map((m) => ({ name: m.firstName ?? "Guest", away: m.state === "out" }))} size={30} label={`${coming.length} coming: ${coming.map((m) => m.firstName ?? "Guest").join(", ")}`} />
           </span>
-          <Text variant="caption" color="inherit">{coming.length} coming · {answered} of {members.length} answered the time</Text>
+          <Text variant="caption" color="inherit">{coming.length} coming{open && !plan.agreedWindow ? ` · ${answered} of ${members.length} answered the time` : ""}</Text>
         </span>
       </div>
       <ol className="c-steps" aria-label="Plan progress">

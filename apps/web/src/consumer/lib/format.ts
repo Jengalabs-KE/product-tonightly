@@ -132,14 +132,14 @@ export function dayLabel(at: Date | string | number, tz = CITY_TZ): string {
 
 /** "Tonight · 9pm", "Tomorrow · 7pm", "Sat 6 Dec · 4pm". Evening today counts as tonight. */
 export function whenLabel(startsAt: string, now: Date = new Date(), tz = CITY_TZ): string {
-  const diff = dayDiff(now, startsAt, tz);
   const t = clock(startsAt, tz);
   const hh = cityParts(startsAt, tz).hh;
   const nowHh = cityParts(now, tz).hh;
-  if (diff === 0 && nowHh < 5 && hh < 5) return `Tonight · ${t}`;
-  if (diff === 0) return `${hh >= 17 ? "Tonight" : "Today"} · ${t}`;
-  if (diff === 1 && hh < 5 && nowHh >= 5) return `Tonight · ${t}`;
-  if (diff === 1) return `Tomorrow · ${t}`;
+  // Nights run to 5am: compare on the night's clock, so 12:30am belongs to the evening before.
+  const night = dayDiff(new Date(now.getTime() - 5 * 3600_000), new Date(Date.parse(startsAt) - 5 * 3600_000), tz);
+  if (night === 0) return `${hh >= 17 || hh < 5 ? "Tonight" : "Today"} · ${t}`;
+  // After midnight "tomorrow" is unclear, so the day is named.
+  if (night === 1 && nowHh >= 5) return `Tomorrow · ${t}`;
   return `${dayLabel(startsAt, tz)} · ${t}`;
 }
 

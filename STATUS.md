@@ -4,7 +4,9 @@
 
 ### Status
 
-Built and tested; review rounds below. Not yet seen by the founder on a staging link.
+**Done on the branch, pending merge.** Three review rounds (the cap for this size): round 3 found no
+blocker; its majors (all small) are fixed and checked. Not yet seen by the founder on a staging link,
+so not "ready" in the plan/06 sense. Remaining minors are listed below.
 
 ### Done
 
@@ -20,7 +22,7 @@ Built and tested; review rounds below. Not yet seen by the founder on a staging 
     Deciding, It's on, re-plan, the plan card, chat, leave, call off); Square up calculator (the
     payments package's maths, on the server; no money moves); Me (name, handle, 18+, theme, devices,
     sign out); privacy settings (audiences, consents, rights); a public "Privacy at a glance" page.
-- **Tests**: 22 unit tests; 25 Playwright tests (`pnpm --filter @tonightly/web e2e`): F-2, F-3 and
+- **Tests**: 24 unit tests; 26 Playwright tests (`pnpm --filter @tonightly/web e2e`): F-2, F-3 and
   F-4 on desktop, F-2 and F-3 on a low-end Android profile (Galaxy S5 size, 4x slower CPU, 1.6 Mbit/s),
   no sideways scroll on a 360px phone on any public page, and page weight on a production build.
   F-4 plays three made-up people through a whole plan to It's on and Square up.
@@ -69,7 +71,10 @@ security headers and CSP), `app/layout.tsx` (kit styles, fonts, theme script, de
     says a closed venue keeps its page. Decide which; the web shows a "Closed for good" notice if served.
 15. **B09 route:** a paged list of every live place id and name for the sitemap; today it is built
     from one search per kind and area (50 each), so busy areas are cut short.
-16. **B28:** Ask level 2 (live web search, "Searching the web..." row) and Tilly's picks in plans; the
+16. **B09:** when the organiser sets a deadline, reset `extended` (today a change during the 30-minute
+    extension adds 30 minutes; the web hides the control then); and when the time is confirmed, move a
+    custom deadline that falls after the agreed start.
+17. **B28:** Ask level 2 (live web search, "Searching the web..." row) and Tilly's picks in plans; the
     web hides the Tilly picks switch until then.
 
 ### Assumptions (made without asking)
@@ -81,6 +86,20 @@ security headers and CSP), `app/layout.tsx` (kit styles, fonts, theme script, de
 5. The CSP allows inline scripts (Next streams page data inline; nonces would make every page dynamic).
 6. Booking: the web shows the venue's own WhatsApp or phone; nothing says Tilly books until B29.
 7. Plan windows run 6am to 2am, at most 18 hours; an event before 6am belongs to the night before.
+
+### Open minors (left after the last round, none blocks use)
+
+- Prices can wrap between "KSh" and the amount on narrow cards (needs a non-breaking space in the
+  shared money format).
+- `?invite=1` and `?pitch=failed` stay in the plan URL after the notice has shown.
+- Pitching from inside a plan searches places only; events are pitched from their own pages.
+- A 15-second refresh that started before a vote can show the old vote for a moment, until the queued
+  reload lands.
+- Explore lists the nearest 48 places per filter with no "more" (the sitemap covers crawling).
+- Plan page title says "Plan" on a not-found plan; share-card headlines use a system font, not
+  Bricolage Grotesque; the map view loads about 550 KB of script when opened (MapLibre).
+- Playwright does not yet cover: asking to join and being approved, keeping an unsaved time answer,
+  re-opening a plan after a lock with no winner.
 
 ### Founder decisions waiting (new)
 
@@ -114,6 +133,15 @@ security headers and CSP), `app/layout.tsx` (kit styles, fonts, theme script, de
   answered counts without pending joiners, chat closed on ended plans, a notice when the first pitch
   fails, the removed member sees "can't find that plan", events after midnight say Tonight, sign-out
   reloads so the device id renews, CSP follows the map style env.
+- **Round 3** (two new Opus reviewers, the last round under the cap): flows and security found no
+  blocker or major. Design found 3 majors, fixed and checked by hand: focus lost when the pitch sheet
+  closed (now returns to "Pitch a spot"), "Suggest to plan" on closed places (one "takes plans" rule
+  for every action), the hero moon touching the text at 1100-1140px (now from 1240px, measured clear).
+  Minors fixed: Love buttons keep their visible words in their names, deadline choices name the day
+  and are kept by label, the control hides during the extension, "Usual hours" for closed places,
+  no "answered" count once the time is agreed, named search landmarks, no Sign in button on the sign-in
+  page, shorter phone placeholder, map credit starts closed, nights run to 5am in every label, more
+  precise specs (event freshness and tickets, kind and area, closed places, the deadline control).
 
 ## 30 Nov 2026: B09 API, worker and sign-in (on `oracle/tonightly-api`)
 

@@ -1,4 +1,5 @@
-// Every public page fits a small Android phone: nothing scrolls sideways, and tap targets are big enough.
+// Every public page fits a small Android phone: nothing scrolls sideways. (Tap-target sizes are the
+// kit's; its tests check them.)
 import { expect, test } from "@playwright/test";
 import { fixtures } from "../support";
 

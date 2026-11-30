@@ -73,7 +73,7 @@ export function PlanHome({ planId }: { planId: string }) {
       {plan.status === "cancelled" ? <Notice tone="warning">This plan was called off.</Notice> : null}
       {plan.status === "expired" ? <Notice tone="plain">This plan ended without a decision.</Notice> : null}
       {justMade && open && organiser ? <Notice tone="success">Your plan is ready. Share the link so the crew can pitch and vote.</Notice> : null}
-      {pitchFailed && open && organiser ? <Notice tone="warning">The spot you started from isn&apos;t listed any more, so it wasn&apos;t pitched. Pitch another below.</Notice> : null}
+      {pitchFailed && open && organiser ? <Notice tone="warning">The spot you started from didn&apos;t go in as a pitch. Pitch it again, or another, below.</Notice> : null}
 
       {decided ? <Decided data={data} onChange={() => void reload()} /> : null}
       {open && organiser ? <Invite plan={plan} /> : null}

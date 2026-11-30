@@ -73,6 +73,9 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
   const waDigits = place.whatsapp?.replace(/[^0-9]/g, "");
   const telHref = place.phone ? `tel:${place.phone.replace(/[^0-9+]/g, "")}` : null;
   const website = safeHttpUrl(place.website);
+  // Open (or not yet checked) and opening soon take plans; closed places don't.
+  const takesPlans = place.status === "open" || place.status === "unverified" || place.status === "opening_soon";
+  const bookable = place.status === "open" || place.status === "unverified";
 
   const overview = (
     <div className="c-stack">
@@ -86,7 +89,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
         {place.address ? <div><dt>Address</dt><dd>{place.address}</dd></div> : null}
       </dl>
       <section aria-labelledby="hours-h">
-        <Text variant="title-3" as="h2" id="hours-h">Opening hours</Text>
+        <Text variant="title-3" as="h2" id="hours-h">{place.status === "closed_temporarily" ? "Usual hours" : "Opening hours"}</Text>
         {week ? (
           <table className="c-hours" style={{ marginTop: "0.5rem" }}>
             <tbody>
@@ -160,8 +163,8 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
           </div>
 
           <div className="c-mini-actions">
-            {place.status === "open" || place.status === "unverified" ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" size="sm" icon="users-three" className="c-phone-only">Start a plan</ButtonLink> : null}
-            <SuggestToPlan target={target} name={place.name} />
+            {takesPlans ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" size="sm" icon="users-three" className="c-phone-only">Start a plan</ButtonLink> : null}
+            {takesPlans ? <SuggestToPlan target={target} name={place.name} /> : null}
             <DirectionsLink lat={place.location.lat} lng={place.location.lng} name={place.name} />
             <ButtonLink href="/get-the-app#takes" variant="ghost" size="sm" icon="pencil-simple-line">Write a take</ButtonLink>
           </div>
@@ -206,11 +209,11 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
             <Text variant="title-3" as="h2" id="book-h">Go with friends</Text>
             <Text variant="caption" color="muted" as="p" style={{ marginTop: 2 }}>{place.bookingMethod ? BOOKING[place.bookingMethod] : "Booking method not known yet"}</Text>
             <div className="c-stack" style={{ marginTop: "1rem", gap: "0.5rem" }}>
-              {place.status === "open" || place.status === "unverified" ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" icon="users-three" full>Start a plan with friends</ButtonLink> : <Text variant="body" color="muted" as="p">Not taking plans while it&apos;s closed.</Text>}
-              {(place.status === "open" || place.status === "unverified") && place.bookingMethod === "whatsapp" && waDigits ? (
+              {takesPlans ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" icon="users-three" full>Start a plan with friends</ButtonLink> : <Text variant="body" color="muted" as="p">Not taking plans while it&apos;s closed.</Text>}
+              {bookable && place.bookingMethod === "whatsapp" && waDigits ? (
                 <ButtonLink href={`https://wa.me/${waDigits}?text=${encodeURIComponent(`Hi ${place.name}, I found you on Tonightly. Do you have a table for `)}`} variant="whatsapp" icon="whatsapp-logo" full external>Message them on WhatsApp</ButtonLink>
               ) : null}
-              {(place.status === "open" || place.status === "unverified") && (place.bookingMethod === "call" || (place.bookingMethod === "whatsapp" && !waDigits)) && telHref ? (
+              {bookable && (place.bookingMethod === "call" || (place.bookingMethod === "whatsapp" && !waDigits)) && telHref ? (
                 <ButtonLink href={telHref} variant="secondary" icon="device-mobile" full>Call to book</ButtonLink>
               ) : null}
               {place.bookingMethod === "partner" && website ? (

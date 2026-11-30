@@ -49,7 +49,11 @@ export function ExploreMap({ pins, centre }: { pins: Pin[]; centre: { lat: numbe
         if (pins.length > 1) map.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 0 });
         // Only a style that never loads counts as failed; a single missing tile is normal.
         const t = setTimeout(() => map && !map.isStyleLoaded() && setFailed(true), 15_000);
-        map.once("load", () => clearTimeout(t));
+        map.once("load", () => {
+          clearTimeout(t);
+          // Start the credit box closed on small screens (the footer credits OpenStreetMap too).
+          el.current?.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
+        });
       })
       .catch(() => setFailed(true));
     return () => {

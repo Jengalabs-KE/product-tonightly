@@ -157,7 +157,7 @@ export function Decided({ data, onChange }: { data: PlanData; onChange: () => vo
           {place ? <DirectionsLink lat={place.location.lat} lng={place.location.lng} name={place.name} /> : null}
           <ButtonLink href={`/plans/${plan.id}/square-up`} variant="secondary" size="sm" icon="cards">Square up</ButtonLink>
         </div>
-        {organiser && place && place.status !== "closed_permanently" ? (
+        {organiser && place && (place.status === "open" || place.status === "unverified") ? (
           <div className="c-stack" style={{ marginTop: "1rem", gap: "0.5rem" }}>
             <Text variant="label" as="p">Book the table</Text>
             <Text variant="caption" color="muted" as="p">Message or call the venue yourself: a table for {coming.length}, {when}.</Text>

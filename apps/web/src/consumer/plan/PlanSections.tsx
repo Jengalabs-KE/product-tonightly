@@ -290,7 +290,7 @@ export function PendingJoins({ plan, onChange }: { plan: Plan; onChange: () => v
 // ---------- deadline (organiser) ----------
 
 /** Choices for when voting closes, relative to the start or to now; only ones still ahead are offered. */
-export function deadlineChoices(startIso: string, now = Date.now()): Array<{ label: string; iso: string }> {
+export function deadlineChoices(startIso: string, now = Date.now()): Array<{ label: string; iso: string; text: string }> {
   const start = Date.parse(startIso);
   const opts: Array<[string, number]> = [
     ["In 1 hour", now + 3600_000],
@@ -299,7 +299,14 @@ export function deadlineChoices(startIso: string, now = Date.now()): Array<{ lab
     ["2 hours before it starts", start - 2 * 3600_000],
     ["30 minutes before it starts", start - 30 * 60_000],
   ];
-  return opts.filter(([, t]) => t > now + 15 * 60_000 && t < start).sort((a, b) => a[1] - b[1]).map(([label, t]) => ({ label, iso: new Date(Math.floor(t / 60_000) * 60_000).toISOString() }));
+  return opts
+    .filter(([, t]) => t > now + 15 * 60_000 && t < start)
+    .sort((a, b) => a[1] - b[1])
+    .map(([label, t]) => {
+      const iso = new Date(Math.floor(t / 60_000) * 60_000).toISOString();
+      const sameDay = dayLabel(iso) === dayLabel(new Date(now));
+      return { label, iso, text: `${label} (${sameDay ? "" : `${dayLabel(iso).split(" ")[0]} `}${clock(iso)})` };
+    });
 }
 
 export function DeadlineControl({ plan, onChange }: { plan: Plan; onChange: () => void }) {
@@ -308,15 +315,18 @@ export function DeadlineControl({ plan, onChange }: { plan: Plan; onChange: () =
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
   const start = plan.agreedWindow?.start ?? plan.proposedWindow?.start;
-  if (plan.myRole !== "organiser" || !start) return null;
+  // During the 30-minute extension the API adds it to any new deadline; leave it alone then.
+  if (plan.myRole !== "organiser" || !start || plan.extended) return null;
   const choices = deadlineChoices(start);
   if (!choices.length) return null;
   const save = async () => {
-    if (!choice) return;
+    // The choice is kept by its label; its time is worked out now, as "in 1 hour" moves.
+    const picked = deadlineChoices(start).find((c) => c.label === choice);
+    if (!picked) return setChoice("");
     setBusy(true);
     setMsg(null);
     try {
-      await api.call("updatePlan", { params: { planId: plan.id }, body: { deadline: choice } });
+      await api.call("updatePlan", { params: { planId: plan.id }, body: { deadline: picked.iso } });
       setMsg({ tone: "success", text: "Voting deadline changed. The crew sees the new time." });
       setChoice("");
       onChange();
@@ -327,13 +337,13 @@ export function DeadlineControl({ plan, onChange }: { plan: Plan; onChange: () =
     }
   };
   return (
-    <Card id="deadline" title="When voting closes" note={plan.deadline ? `Now: ${dayLabel(plan.deadline)}, ${clock(plan.deadline)}` : undefined}>
+    <Card id="deadline" title="When voting closes" note={plan.deadline ? `Closes ${dayLabel(plan.deadline)}, ${clock(plan.deadline)}` : undefined}>
       <form className="c-searchrow" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <div>
           <label className="tn-sr" htmlFor="deadline-choice">New deadline</label>
           <select id="deadline-choice" className="c-select" value={choice} onChange={(e) => setChoice(e.target.value)}>
             <option value="">Change it to…</option>
-            {choices.map((c) => <option key={c.iso} value={c.iso}>{c.label} ({clock(c.iso)})</option>)}
+            {choices.map((c) => <option key={c.label} value={c.label}>{c.text}</option>)}
           </select>
         </div>
         <Button type="submit" size="sm" style={{ minHeight: 52 }} loading={busy} disabled={!choice}>Change</Button>

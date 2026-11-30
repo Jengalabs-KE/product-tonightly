@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Chip, ChipRow, Notice, Text, TextField, TimeRangeSlider, Toggle } from "@tonightly/ui-web";
-import { cityParts, clock, dayLabel } from "../lib/format";
+import { cityParts, dayLabel } from "../lib/format";
 import { cityDate, wallToIso } from "../lib/time";
 import { errorText, useSession } from "../session/SessionProvider";
 import { deadlineChoices } from "./PlanSections";
@@ -68,7 +68,8 @@ export function NewPlan() {
   const startIso = wallToIso(planDate, window[0]);
   const startsInPast = Date.parse(startIso) < now.getTime();
   const choices = deadlineChoices(startIso, now.getTime());
-  const deadlineOk = !deadline || choices.some((c) => c.iso === deadline);
+  const picked = choices.find((c) => c.label === deadline);
+  const deadlineOk = !deadline || !!picked;
 
   const create = async () => {
     setBusy(true);
@@ -81,7 +82,7 @@ export function NewPlan() {
           planDate,
           proposedWindow: { start: startIso, end: wallToIso(planDate, window[1]) },
           crewId: crewId || undefined,
-          deadline: deadline && deadlineOk ? deadline : undefined,
+          deadline: picked ? deadlineChoices(startIso).find((c) => c.label === picked.label)?.iso : undefined,
           // Tilly's picks arrive with the finder (B28); until then plans start without them.
           settings: { approvalNeeded: approval, tillyPicks: false },
         },
@@ -151,7 +152,7 @@ export function NewPlan() {
         <label className="c-label" htmlFor="plan-deadline">When voting closes</label>
         <select id="plan-deadline" className="c-select" value={deadlineOk ? deadline : ""} onChange={(e) => setDeadline(e.target.value)}>
           <option value="">We&apos;ll pick a fair time (recommended)</option>
-          {choices.map((c) => <option key={c.label} value={c.iso}>{c.label} ({clock(c.iso)})</option>)}
+          {choices.map((c) => <option key={c.label} value={c.label}>{c.text}</option>)}
         </select>
         <Text variant="caption" color="muted" as="p" style={{ marginTop: 4 }}>You can change it later, or lock early once enough people have voted.</Text>
       </div>

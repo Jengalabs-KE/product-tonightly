@@ -5,6 +5,7 @@ import { openState, parseHours, rangesText } from "../lib/hours";
 import { safeHttpUrl } from "../lib/safe-url";
 import { safeJson } from "../lib/structured";
 import { cityDate, tonightRange, wallToIso, weekendRange } from "../lib/time";
+import { deadlineChoices } from "../plan/PlanSections";
 import { safeNext } from "../session/SignIn";
 
 describe("money and labels", () => {
@@ -45,6 +46,10 @@ describe("times in Nairobi", () => {
     expect(whenLabel("2026-12-05T17:00:00Z", friday)).toBe("Tomorrow · 8pm");
     expect(whenLabel("2026-12-07T17:00:00Z", friday)).toBe("Mon 7 Dec · 8pm");
     expect(whenLabel("2026-12-04T21:30:00Z", friday)).toBe("Tonight · 12:30am");
+    // At 2am Saturday: the night is still Friday's; Saturday evening is named, not "tomorrow".
+    const twoAm = new Date("2026-12-04T23:00:00Z");
+    expect(whenLabel("2026-12-04T23:30:00Z", twoAm)).toBe("Tonight · 2:30am");
+    expect(whenLabel("2026-12-05T19:00:00Z", twoAm)).toBe("Sat 5 Dec · 10pm");
   });
   it("builds wall-clock instants, past midnight too", () => {
     expect(wallToIso("2026-12-04", 19 * 60)).toBe("2026-12-04T16:00:00.000Z");
@@ -66,6 +71,18 @@ describe("times in Nairobi", () => {
     expect(freshness("2026-11-20T09:00:00Z", "event", now).stale).toBe(true);
     expect(freshness("2026-11-20T09:00:00Z", "place", now).stale).toBe(false);
     expect(freshness(null, "place", now)).toEqual({ text: "Not checked yet", stale: true });
+  });
+});
+
+describe("voting deadline choices", () => {
+  it("offers only times ahead of now and before the start, with the day when it isn't today", () => {
+    const now = Date.parse("2026-11-30T07:00:00Z"); // Mon 10am Nairobi
+    const c = deadlineChoices("2026-12-01T16:00:00Z", now); // Tue 7pm
+    expect(c.map((x) => x.label)).toEqual(["In 1 hour", "In 3 hours", "6 hours before it starts", "2 hours before it starts", "30 minutes before it starts"]);
+    expect(c[0]!.text).toBe("In 1 hour (11am)");
+    expect(c[2]!.text).toBe("6 hours before it starts (Tue 1pm)");
+    const soon = deadlineChoices("2026-11-30T08:00:00Z", now); // starts in an hour
+    expect(soon.map((x) => x.label)).toEqual(["30 minutes before it starts"]);
   });
 });
 

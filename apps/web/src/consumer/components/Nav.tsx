@@ -51,7 +51,7 @@ export function TopBar() {
             <Link href="/me" className="c-avatar-link" aria-label={`Your profile, ${state.me.firstName ?? "you"}`}>
               <Avatar name={state.me.firstName ?? "You"} size={36} decorative />
             </Link>
-          ) : state.status === "signed-out" ? (
+          ) : state.status === "signed-out" && !path.startsWith("/sign-in") ? (
             <ButtonLink href={`/sign-in?next=${next}`} size="sm">Sign in</ButtonLink>
           ) : (
             <span style={{ width: 36, height: 36 }} aria-hidden />

@@ -11,7 +11,9 @@ test.describe("F-3 Place page", () => {
     const name = (await card.locator("h3").innerText()).trim();
     await card.locator("h3 a").click();
     await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
-    await expect(page.getByText(/KSh [\d,]+ a head|\$+/).first()).toBeVisible();
+    // Kind, area and price in one line under the name ("Nyama choma · Westlands · KSh 1,900 a head").
+    const meta = page.getByRole("heading", { level: 1, name }).locator("xpath=following-sibling::p[1]");
+    await expect(meta).toHaveText(/^.+ · .+ · (KSh [\d,]+ a head|\$+)$/);
     await expect(page.getByText(/^(Verified|Found|Unconfirmed)$/).first()).toBeVisible();
     await expect(page.getByText(/Checked .+ ago|Not checked yet|Checked just now/).first()).toBeVisible();
     await expect(page.getByRole("heading", { name: "Ratings by source" })).toBeVisible();
@@ -55,7 +57,11 @@ test.describe("F-3 Place page", () => {
     const closed = fixtures().places.find((p) => p.listing_status === "live" && p.status === "closed_temporarily")!;
     await page.goto(`/places/${closed.id}`);
     await expect(page.getByText("Closed for now.")).toBeVisible();
-    await expect(page.getByText("Closed for now").first()).toBeVisible();
+    // A closed place takes no plans and shows no booking buttons.
+    await expect(page.getByText("Not taking plans while it's closed.")).toBeVisible();
+    await expect(page.getByRole("link", { name: /Start a plan/ })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Message them on WhatsApp|Call to book/ })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Usual hours" })).toBeVisible();
   });
 
   test("an event page shows its label, checked time, tickets and Plan this, with Event structured data", async ({ page }) => {
@@ -65,7 +71,10 @@ test.describe("F-3 Place page", () => {
     await card.locator("h3 a").click();
     await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
     await expect(page.getByText(/^(Verified|Found|Unconfirmed)$/).first()).toBeVisible();
+    await expect(page.getByText(/^(Checked .+|Not checked yet)$/).first()).toBeVisible();
     await expect(page.getByRole("link", { name: /Plan this/ }).first()).toBeVisible();
+    // Fixture events all have a ticket page unless cancelled or past.
+    await expect(page.getByRole("link", { name: /Get tickets/ }).or(page.getByText(/finished|Cancelled/))).toBeVisible();
     const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').first().textContent())!);
     expect(ld["@type"]).toBe("Event");
   });

@@ -52,6 +52,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
         </nav>
       </div>
       <div style={{ marginTop: "1rem" }}>
+        <h2 className="tn-sr">Events</h2>
         {failed ? (
           <Notice tone="warning">We can&apos;t reach our listings right now. Try again in a moment.</Notice>
         ) : events.length ? (

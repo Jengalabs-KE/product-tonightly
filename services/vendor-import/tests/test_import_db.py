@@ -33,6 +33,8 @@ def test_new_vendor_places_carry_vendor_provenance(db, db_url):
         "select distinct v.licence_class, s.key from place_field_values v join sources s on s.id = v.source_id"
     ).fetchall()
     assert lic == [("vendor", "vendor.apify")]
+    # Every vendor value carries when the vendor collected it, not when we loaded it.
+    assert one(db, "select array_agg(distinct fetched_at::text) from place_field_values")[0] == ["2026-11-28 10:00:00+00"]
     assert one(db, "select system, external_id from place_external_ids") == ("vendor.apify", ROOFTOP)
     facts = one(db, "select raw_facts from place_sources where source = 'vendor.apify'")[0]
     assert facts["name"] == "Sample Rooftop Social" and "reviews" not in json.dumps(facts)

@@ -193,6 +193,47 @@ def test_purge_removes_every_vendor_row_and_no_page_breaks(db, db_url, tmp_path)
     )
 
 
+def test_a_purged_source_never_writes_back_on_a_plain_on(db, db_url, tmp_path):
+    importer.run(db_url, two_places(tmp_path), "apify-google-maps")
+    takedown = one(
+        db, "insert into takedown_requests (channel, scope) values ('legal', 'source') returning id::text"
+    )[0]
+    assert purge.purge(db_url, "vendor.apify", confirm="vendor.apify", takedown=takedown)["verify"]["passed"]
+    # The everyday "on" (default source) refuses and changes nothing: the purged data stays out.
+    with pytest.raises(SystemExit, match="purged"):
+        switches.on(db_url, "vendor.apify", "1 Feb 2027: switching vendor data back on")
+    assert one(db, "select paused from sources where key = 'vendor.apify'")[0] is True
+    assert importer.run(db_url, two_places(tmp_path), "apify-google-maps").state == "stopped"
+    assert one(db, "select count(*) from place_field_values v join sources s on s.id = v.source_id "
+                   "where s.key = 'vendor.apify'")[0] == 0
+    # Only the founder's explicit reopen brings the source back; after that a plain "on" works again.
+    assert switches.on(db_url, "vendor.apify", "1 Feb 2027: founder reopens", reopen_purged=True)["vendor_source_on"]
+    switches.off(db_url, "vendor.apify")
+    assert switches.on(db_url, "vendor.apify", "2 Feb 2027: back on after a pause")["vendor_source_on"]
+
+
+def test_one_taken_down_excerpt_is_gone_and_never_comes_back(db, db_url):
+    text_on(db)
+    importer.run(db_url, FIX, "apify-google-maps")
+    pid = one(db, "select place_id::text from place_review_excerpts limit 1")[0]
+    listed = purge.list_excerpts(db_url, pid)
+    assert len(listed) == 5
+    victim = listed[0]
+    out = purge.takedown_excerpt(db_url, victim["id"])
+    assert out["removed"] == 1 and out["stored_after"] == 0
+    assert one(db, "select count(*) from place_review_excerpts where body = %s", victim["text"])[0] == 0
+    # The same file again (or any later one) cannot bring that review back; the others return.
+    importer.run(db_url, FIX, "apify-google-maps")
+    assert one(db, "select count(*) from place_review_excerpts where body = %s", victim["text"])[0] == 0
+    assert one(db, "select count(*) from place_review_excerpts where place_id = %s", pid)[0] == 4
+    served = one(db, "select private.place_vendor_ratings(%s)", pid)[0][0]["excerpts"]
+    assert victim["text"] not in [e["text"] for e in served]
+    # The block keeps no text, and outlives a purge.
+    assert one(db, "select count(*) from vendor_excerpt_blocks where place_id = %s", pid)[0] == 1
+    assert "body" not in one(db, "select to_jsonb(b) from vendor_excerpt_blocks b")[0]
+    assert one(db, "select state from vendor_import_runs where mode = 'takedown'")[0] == "done"
+
+
 def test_the_drill_needs_a_copy_and_passes(db, db_url, tmp_path):
     open_place(db, "Sample Rooftop Social", LAT, LNG)
     with pytest.raises(SystemExit):

@@ -123,15 +123,39 @@ def off(url: str, key: str) -> dict:
     return rep
 
 
-def on(url: str, key: str, founder_decided: str) -> dict:
+def last_purge(conn, key: str) -> tuple[str, str, str | None] | None:
+    """The source's latest purge that no later `source on --reopen-purged` answered, or None."""
+    return conn.execute(
+        """select r.id::text, r.started_at::date::text, r.takedown_request_id::text
+           from public.purge_runs r join public.sources s on s.id = r.source_id
+           where s.key = %s
+             and r.started_at > coalesce((select max(v.started_at) from public.vendor_import_runs v
+                                          where v.source_id = s.id and v.mode = 'source_switch'
+                                            and v.counts ->> 'reopened_purged' = 'true'), '-infinity')
+           order by r.started_at desc limit 1""",
+        (key,),
+    ).fetchone()
+
+
+def on(url: str, key: str, founder_decided: str, *, reopen_purged: bool = False) -> dict:
     """Vendor data on: the founder's decision, never with a Google Places key in this environment.
-    Brings back the places the switch hid (unless a takedown holds them)."""
+    Brings back the places the switch hid (unless a takedown holds them). A purged source stays
+    stopped unless the founder reopens it by name (`--reopen-purged`): a purge often answers a
+    takedown, and a plain "on" must never let that data write back."""
     if not founder_decided or len(founder_decided.strip()) < 10:
         raise SystemExit(
             'Switching vendor data on is the founder\'s decision: pass --founder-decided "<date and why>".'
         )
     with db.connect(url) as conn:
         db.guard_google_key(conn, turning_on=True)
+        purged = last_purge(conn, key)
+        if purged and not reopen_purged:
+            why = f" to answer takedown {purged[2]}" if purged[2] else ""
+            raise SystemExit(
+                f"Source {key} was purged on {purged[1]}{why} and stays stopped; nothing was switched on. "
+                "To switch on another vendor, name it with --source. Reopening this one is the founder's "
+                "decision: add --reopen-purged."
+            )
         with conn.transaction():
             src = db.get_source(conn, key)
             conn.execute(
@@ -143,6 +167,8 @@ def on(url: str, key: str, founder_decided: str) -> dict:
             conn.execute("update public.sources set paused = false where id = %s and paused", (src.id,))
         on_now = db.vendor_source_on(conn)
     rep = {"source": key, "vendor_source_on": on_now, "founder_decided": founder_decided.strip()[:300]}
+    if purged:
+        rep["reopened_purged"] = "true"
     _log(url, src, "source_switch", {"action": "on", **rep})
     return rep
 

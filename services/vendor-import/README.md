@@ -45,6 +45,8 @@ bash bin/run.sh apply-decisions                                   # after the ad
 bash bin/run.sh text-switch KE on|off   ;  bash bin/run.sh text-switch --apply-plan
 bash bin/run.sh source off                                        # vendor data off at once
 bash bin/run.sh purge --confirm vendor.apify [--takedown <id>]    # cannot be undone
+bash bin/run.sh excerpt-takedown list --place <place id>          # one review's notice: find it
+bash bin/run.sh excerpt-takedown remove <excerpt id> [--takedown <id>]  # gone now, blocked for good
 bash bin/run.sh drill samples/apify-nairobi-500.json --on-a-copy  # the drill, on a copy only
 ```
 
@@ -78,7 +80,7 @@ One run per source at a time (a database lock); a run that stops or fails is log
 
 | Switch | Where | Effect |
 | --- | --- | --- |
-| Vendor data on or off | Global `app_config vendor_sources` (also the admin console's switch) | Off pauses every vendor source: their values stop being served, new rows are refused (55000), and every place no running source names is hidden. On brings back what the switch paused (not a purged source) and shows again every place the rule now allows (not one a takedown holds or staff merged away). `source on` needs the founder's decision in words. A new vendor key starts paused |
+| Vendor data on or off | Global `app_config vendor_sources` (also the admin console's switch) | Off pauses every vendor source: their values stop being served, new rows are refused (55000), and every place no running source names is hidden. On brings back what the switch paused (not a purged source: `source on` refuses one unless the founder adds `--reopen-purged`) and shows again every place the rule now allows (not one a takedown holds or staff merged away). `source on` needs the founder's decision in words. A new vendor key starts paused |
 | Vendor data off in one city or country | `vendor_sources` with scope `city:…` or `country:…` (the console) | Hides there the places no allowed source names, and hides vendor ratings and excerpts there from readers and the API; the importer adds nothing there. A city row wins over its country's. Vendor values that only fill gaps on shared places (a phone, hours) still show there: request to B08 in STATUS.md |
 | The one rule | `private.b27_needs_hiding` | A place may be live only if a running source allowed in its market names it. Checked on every switch, by a guard on any change to live, and at commit for new places, so no door (a rejected takedown, the listing switch, a merge undo, a publish) shows a vendor place while vendor data is off |
 | Never with a Google key | Start-up check in every command that brings vendor data in | Refuses while `GOOGLE_PLACES_API_KEY` (or `GOOGLE_MAPS_API_KEY`) is set in the shell or the repo's `.env` and vendor data is on. `private.vendor_source_on()` lets other services check too |
@@ -100,6 +102,11 @@ One run per source at a time (a database lock); a run that stops or fails is log
   Links and Plans that point at them still work;
 * signed-out visitors read no vendor rating or excerpt; the map still loads; the API serves nothing;
 * the source refuses new rows.
+
+**One review** (a notice from a reviewer or Google, answered within 24 hours): `excerpt-takedown
+remove` deletes that excerpt for the place and keeps a hash of its text (never the text) in
+`vendor_excerpt_blocks`. A trigger drops any later copy at the door, so no vendor file brings it
+back, even after a purge and a new purchase.
 
 The proof goes into `vendor_import_runs`, linked to the purge run (and to the takedown request,
 if any). B27's migration also clears held ratings and closes the vendor's open queue items on
@@ -139,6 +146,6 @@ end in `.example`.
 * Vendor reliability 0.75; a place's new vendor values carry that confidence.
 * Queue items from the vendor are due in 72 hours.
 * After a purge, places only the vendor knew stay hidden and scrubbed; a new import would add them
-  again as new places only if the founder switches the purged source on again by name.
+  again as new places only if the founder reopens the purged source (`source on --reopen-purged`).
 * A held rating jump is superseded by any later value the refresh writes; an older hold cannot be
   accepted over a newer rating.

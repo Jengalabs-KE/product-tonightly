@@ -101,9 +101,17 @@ def test_items_wrapper_and_unknown_format(tmp_path):
 
 
 def test_the_committed_samples_hold_no_real_looking_reviewer_data():
-    for f in SAMPLES.glob("*.json"):
+    names = 0
+    for f in sorted(SAMPLES.glob("*.json*")):
         text = f.read_text()
-        assert "Made-up" in text or "reviewerId" not in text, f.name
+        rows = [json.loads(x) for x in text.splitlines() if x.strip()] if f.suffix == ".jsonl" else json.loads(text)
+        reviews = [r for row in rows for r in (row.get("reviews") or [])] + [r for r in rows if "reviewId" in r]
+        for r in reviews:
+            names += 1
+            assert str(r.get("name", "Made-up")).startswith("Made-up"), f.name
+            for k in ("reviewerUrl", "reviewerPhotoUrl", "reviewUrl"):
+                assert not r.get(k) or ".example.invalid/" in r[k], (f.name, k)
+    assert names > 0
 
 
 def test_a_json_lines_file_with_one_record(tmp_path):

@@ -195,3 +195,41 @@ def purge(url: str, key: str, confirm: str, takedown: str | None = None) -> dict
     )
     out["run"] = log.id
     return out
+
+
+def list_excerpts(url: str, place_id: str) -> list[dict]:
+    """A place's stored review excerpts, so staff can pick the one a notice names."""
+    with db.connect(url) as conn:
+        rows = conn.execute(
+            """select e.id::text, s.key, e.review_date::text, e.rating::float, e.market, e.body
+               from public.place_review_excerpts e join public.sources s on s.id = e.source_id
+               where e.place_id = %s order by e.review_date desc nulls last, e.id""",
+            (place_id,),
+        ).fetchall()
+    keys = ("id", "source", "date", "rating", "market", "text")
+    return [dict(zip(keys, r, strict=True)) for r in rows]
+
+
+def takedown_excerpt(url: str, excerpt_id: str, takedown: str | None = None) -> dict:
+    """A notice about one review (docs/product/08, within 24 hours): the excerpt goes at once and is
+    blocked for that place, so no later vendor file or import can store or show it again."""
+    with db.connect(url) as conn:
+        conn.autocommit = True
+        row = conn.execute(
+            "select s.key from public.place_review_excerpts e join public.sources s on s.id = e.source_id where e.id = %s",
+            (excerpt_id,),
+        ).fetchone()
+        if not row:
+            raise SystemExit(f"No review excerpt {excerpt_id} (already removed?).")
+        src = db.get_source(conn, row[0])
+        with conn.transaction():
+            out = conn.execute("select private.vendor_excerpt_takedown(%s, %s)", (excerpt_id, takedown)).fetchone()[0]
+        out["stored_after"] = conn.execute(
+            """select count(*) from public.place_review_excerpts e join public.vendor_excerpt_blocks b
+                 on b.place_id = e.place_id and b.body_sha256 = private.b27_excerpt_hash(e.body)
+               where e.place_id = %s""",
+            (out["place"],),
+        ).fetchone()[0]
+    log = db.RunLog(url, src, "takedown")
+    log.finish("done", {"excerpts_removed": out["removed"], "blocked": True, "takedown": takedown})
+    return out

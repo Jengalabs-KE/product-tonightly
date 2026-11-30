@@ -725,6 +725,15 @@ def _import_places(
     n["opted_out_cleared"] = forget(cur, src, sorted(to_forget))
     created = _write_new(cur, src, new_ids)
     n["new_places"] = len(created)
+    if created:
+        # The capture trigger stamps the import time; provenance is when the vendor collected it.
+        cur.execute(
+            """update public.place_field_values v set fetched_at = s.fetched_at
+               from b27_stage s, unnest(%s::text[], %s::uuid[]) as x(vendor_id, place_id)
+               where s.vendor_id = x.vendor_id and v.place_id = x.place_id and v.source_id = %s
+                 and s.fetched_at is not null and v.fetched_at is distinct from s.fetched_at""",
+            (list(created), list(created.values()), src.id),
+        )
     n.update(_write_matched(cur, src, pairs))
     placed = {**pairs, **created}
     _write_place_sources(cur, src, placed, res.sha256[:12] + ":" + res.file_name[:80])

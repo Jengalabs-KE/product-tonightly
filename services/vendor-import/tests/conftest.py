@@ -31,6 +31,8 @@ CLEAN_SQL = """
 delete from public.app_config where key = 'vendor_sources' and scope <> 'global';
 delete from public.vendor_rating_holds;
 delete from public.vendor_import_runs;
+delete from public.purge_runs;
+delete from public.vendor_excerpt_blocks;
 delete from public.verification_queue;
 delete from public.candidates;
 do $$ declare r record; begin

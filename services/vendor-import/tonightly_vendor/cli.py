@@ -63,7 +63,7 @@ def cmd_source(args) -> int:
     elif args.action == "off":
         _print(switches.off(_url(args), args.source))
     else:
-        _print(switches.on(_url(args), args.source, args.founder_decided or ""))
+        _print(switches.on(_url(args), args.source, args.founder_decided or "", reopen_purged=args.reopen_purged))
     return 0
 
 
@@ -81,6 +81,18 @@ def cmd_purge(args) -> int:
     out = purge.purge(_url(args), args.source, args.confirm or "", args.takedown)
     _print(out)
     return 0 if out["verify"]["passed"] else 4
+
+
+def cmd_excerpt(args) -> int:
+    if args.action == "list":
+        if not args.place:
+            raise SystemExit("Name the place: excerpt-takedown list --place <place id>.")
+        _print({"excerpts": purge.list_excerpts(_url(args), args.place)})
+        return 0
+    if not args.id:
+        raise SystemExit("Name the excerpt: excerpt-takedown remove <excerpt id> [--takedown <request id>].")
+    _print(purge.takedown_excerpt(_url(args), args.id, args.takedown))
+    return 0
 
 
 def cmd_drill(args) -> int:
@@ -136,6 +148,7 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("action", choices=["status", "off", "on"])
     p.add_argument("--source", default="vendor.apify")
     p.add_argument("--founder-decided", help="on only: the founder's decision, with its date and reason")
+    p.add_argument("--reopen-purged", action="store_true", help="on only: switch a purged source back on (founder only)")
     p.set_defaults(fn=cmd_source)
 
     p = sub.add_parser("text-switch", help="vendor review text per market: KE on|off, or --apply-plan")
@@ -150,6 +163,13 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("--confirm", help="repeat the source key")
     p.add_argument("--takedown", help="the takedown request ID this purge answers, if any")
     p.set_defaults(fn=cmd_purge)
+
+    p = sub.add_parser("excerpt-takedown", help="one review excerpt: list a place's, or remove one for good (24-hour notices)")
+    p.add_argument("action", choices=["list", "remove"])
+    p.add_argument("id", nargs="?", help="remove: the excerpt's ID (from list)")
+    p.add_argument("--place", help="list: the place ID")
+    p.add_argument("--takedown", help="remove: the takedown request ID this answers, if any")
+    p.set_defaults(fn=cmd_excerpt)
 
     p = sub.add_parser("drill", help="the purge drill on a copy: import, text switch off, purge, verify")
     p.add_argument("file")

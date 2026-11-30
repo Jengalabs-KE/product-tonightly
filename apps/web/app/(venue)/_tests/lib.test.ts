@@ -92,7 +92,7 @@ describe("format and labels", () => {
     expect(parseShillings("1,800")).toBe(180000);
     expect(parseShillings("")).toBeNull();
     expect(parseShillings("12.5")).toBeNaN();
-    expect(maskPhone("+254 712 345 214")).toBe("+254 7•• ••• 214");
+    expect(maskPhone("+254 712 345 214")).toBe("+254 7•• •• 5214");
     const now = Date.parse("2026-12-01T12:00:00Z");
     expect(ago("2026-11-29T12:00:00Z", now)).toBe("2 days ago");
     expect(dueIn("2026-12-02T11:00:00Z", now)).toBe("in 23 hours");

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { Badge, Button, TabBar, Text, Wordmark, type TabItem } from "@tonightly/ui-web";
+import { mayLeave } from "../_lib/leave";
 import { useVenueSession } from "../_lib/session";
 import type { StaffRole } from "../_lib/types";
 
@@ -49,7 +50,7 @@ export function VenueShell({ placeId, name, role, children }: { placeId: string;
       <aside className="v-side">
         <div className="v-side-brand"><Brand /></div>
         <div className="v-nav">
-          <TabBar items={VENUE_TABS} active={active} label={`${name}: venue page`} onChange={(k) => router.push(k === "listing" ? base : `${base}/${k}`)} />
+          <TabBar items={VENUE_TABS} active={active} label={`${name}: venue page`} onChange={(k) => { if (k !== active && mayLeave()) router.push(k === "listing" ? base : `${base}/${k}`); }} />
         </div>
         <div className="v-side-plan v-soft">
           <Text variant="label" as="p">Free plan</Text>

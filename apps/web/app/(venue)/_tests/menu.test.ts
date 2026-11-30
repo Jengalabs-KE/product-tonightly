@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkDishes, fromDraftItem, fromMenuItem, menuCounts, toPublish, toggleAllergen, toggleDiet, toggleMayContain } from "../_lib/menu";
+import { checkDishes, fromDraftItem, fromMenuItem, menuCounts, mergeReading, toPublish, toggleAllergen, toggleDiet, toggleMayContain } from "../_lib/menu";
 
 const draft = { key: "d1", name: "Satay skewers", section: "Small plates", priceMinor: 75000, confidence: 0.6, dietLabels: ["halal" as const], mayContain: ["peanut" as const, "soy" as const], note: "Price was hard to read." };
 
@@ -22,7 +22,26 @@ describe("G4: allergens are never guessed safe", () => {
     d = toggleAllergen(d, "peanut");
     expect(d.allergens).toEqual(["peanut"]);
   });
-  it("publishing always sends the menu's risks back, and allergens only for checked dishes", () => {
+  it("marks on an unchecked dish block the save instead of being dropped", () => {
+    const d = { ...fromDraftItem(draft), name: "Satay", allergens: ["peanut" as const] };
+    expect(checkDishes([d]).map((p) => p.text)).toEqual(['Satay: tick "Checked" to confirm what you marked, or clear it.']);
+    expect(checkDishes([{ ...d, allergens: [], dietLabels: ["halal" as const] }])).toHaveLength(1);
+    expect(checkDishes([{ ...d, confirmed: true }])).toEqual([]);
+  });
+  it("a new reading keeps the old dish's id, checked marks and every locked risk (it can only add)", () => {
+    const old = fromMenuItem({ id: "i1", name: "Satay skewers", section: null, priceMinor: 70000, dietLabels: ["halal"], allergens: ["peanut"], mayContain: ["sesame", "egg"], mayContainFromMenu: ["sesame"], allergensConfirmed: true });
+    const [m] = mergeReading([old], [{ ...draft, mayContain: ["soy"] }]);
+    expect(m!.id).toBe("i1");
+    expect(m!.lockedMayContain.sort()).toEqual(["sesame", "soy"]);
+    expect(m!.mayContain.sort()).toEqual(["egg", "sesame", "soy"]);
+    expect(m!.allergens).toEqual(["peanut"]);
+    // The reading found soy, which the venue had not marked: check again.
+    expect(m!.confirmed).toBe(false);
+    expect(toggleMayContain(m!, "sesame").mayContain).toContain("sesame");
+    const [same] = mergeReading([old], [{ ...draft, mayContain: ["peanut"] }]);
+    expect(same!.confirmed).toBe(true);
+  });
+  it("publishing always sends the menu's risks back, and marks only for checked dishes", () => {
     const d = { ...fromDraftItem(draft), mayContain: [], allergens: ["peanut" as const] };
     const [unchecked] = toPublish([d]);
     expect(unchecked!.mayContain.sort()).toEqual(["peanut", "soy"]);

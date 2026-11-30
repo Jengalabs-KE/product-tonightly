@@ -52,7 +52,7 @@ export function HelpPage() {
       setKind(null);
       setDetail("");
       setLink("");
-      setState({ kind: "saved", text: "Sent. We act on it within 24 hours and tell you what we did." });
+      setState({ kind: "saved", text: "Sent. We act on it within 24 hours. You'll see the answer here." });
     } catch (e) {
       setState({ kind: "error", text: errorText(e) });
     } finally {
@@ -60,7 +60,14 @@ export function HelpPage() {
     }
   }
 
-  if (closed) return <OpensSoon what="Remove-or-correct requests" />;
+  if (closed) {
+    return (
+      <div className="v-stack">
+        <OpensSoon what="Remove-or-correct requests" />
+        <Text variant="body" as="p">Need something removed or corrected now? Use the <a href={landingUrl("/takedown/")} target="_blank" rel="noopener noreferrer">public form</a> on our site. A person on our team acts on it within 24 hours.</Text>
+      </div>
+    );
+  }
   return (
     <div className="v-stack">
       <Section title="Remove or correct" intro="For things you can't change yourself. A person on our team acts on each request within 24 hours.">
@@ -109,8 +116,8 @@ export function HelpPage() {
                   <span className="v-request-side">
                     <Badge tone={s.tone}>{s.text}</Badge>
                     {open ? (
-                      <span role="timer" aria-label={`Our answer is due ${dueIn(r.dueAt, now)}`}>
-                        <Badge tone={Date.parse(r.dueAt) - now < 2 * 3600_000 ? "warning" : "glow"} icon="timer">Due {dueIn(r.dueAt, now)}</Badge>
+                      <span role="timer" aria-label={Date.parse(r.dueAt) <= now ? "Overdue: we're on it" : `Our answer is due ${dueIn(r.dueAt, now)}`}>
+                        <Badge tone={Date.parse(r.dueAt) - now < 2 * 3600_000 ? "warning" : "glow"} icon="timer">{Date.parse(r.dueAt) <= now ? "Overdue: we're on it" : `Due ${dueIn(r.dueAt, now)}`}</Badge>
                       </span>
                     ) : null}
                   </span>

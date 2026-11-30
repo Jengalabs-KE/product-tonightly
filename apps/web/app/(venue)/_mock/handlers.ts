@@ -183,7 +183,7 @@ export async function handle(name: VenueRouteName, params: Record<string, string
 
     case "confirmVenueListing": {
       const fields = Array.isArray(b.fields) ? (b.fields as T.ListingFieldName[]) : [];
-      if (!fields.length || fields.some((f) => !(f in rec.fields))) return err(400, "bad_request", "Say which details are still right.");
+      if (!fields.length || fields.some((f) => typeof f !== "string" || !Object.hasOwn(rec.fields, f))) return err(400, "bad_request", "Say which details are still right.");
       for (const f of fields) {
         const v = rec.fields[f];
         if (v === null || (Array.isArray(v) && !v.length)) return err(400, "bad_request", "Add the detail first, then confirm it.");
@@ -201,10 +201,12 @@ export async function handle(name: VenueRouteName, params: Record<string, string
       const paths = Array.isArray(b.paths) ? (b.paths as string[]) : [];
       if (!paths.length || paths.length > 10) return err(400, "bad_request", "Add 1 to 10 photos at a time.");
       if (rec.photos.length + paths.length > 30) return err(409, "conflict", "A venue can have 30 photos. Remove some first.");
+      // All or nothing: check every path before attaching any.
       for (const p of paths) {
-        const file = s.files.get(p);
-        const up = [...s.uploads.values()].find((u) => u.path === p);
-        if (!file || !up || up.userId !== who.userId || up.placeId !== placeId || up.purpose !== "photo") return err(400, "bad_request", "That photo didn't finish uploading. Try again.");
+        const up = typeof p === "string" ? [...s.uploads.values()].find((u) => u.path === p) : undefined;
+        if (!up || !s.files.has(p) || up.userId !== who.userId || up.placeId !== placeId || up.purpose !== "photo") return err(400, "bad_request", "That photo didn't finish uploading. Try again.");
+      }
+      for (const p of new Set(paths)) {
         if (rec.photos.some((x) => x.url.endsWith(p))) continue;
         rec.photos.push({ id: randomUUID(), url: `${deps.publicBase}/files/${p}`, origin: "venue", credit: null, createdAt: nowIso });
       }
@@ -272,28 +274,32 @@ export async function handle(name: VenueRouteName, params: Record<string, string
     case "publishVenueMenu": {
       const items = Array.isArray(b.items) ? (b.items as T.PublishItem[]) : null;
       if (!items) return err(400, "bad_request", "Send the dishes.");
+      const bad = items.findIndex((i) => !itemShapeOk(i));
+      if (bad >= 0) return err(400, "bad_request", `Dish ${bad + 1}: check its name, section, price and labels.`);
       const fromDraft = typeof b.fromDraftId === "string" ? rec.drafts.get(b.fromDraftId) : undefined;
       if (b.fromDraftId && !fromDraft) return err(409, "conflict", "That reading has gone. Start again.");
-      // G4: risks from the menu text cannot be dropped. Collect what the menu said, per dish name.
-      const locked = new Map<string, T.Allergen[]>();
-      for (const i of rec.menu?.items ?? []) locked.set(i.name.trim().toLowerCase(), i.mayContainFromMenu);
-      for (const i of fromDraft?.items ?? []) locked.set(i.name.trim().toLowerCase(), i.mayContain);
-      const asEdit = items.map((i, n) => ({ key: String(n), name: i.name ?? "", section: i.section ?? "", price: i.priceMinor === null ? "" : String((i.priceMinor ?? 0) / 100), dietLabels: i.dietLabels ?? [], allergens: i.allergens ?? [], mayContain: i.mayContain ?? [], lockedMayContain: [], confirmed: !!i.allergensConfirmed, confidence: null, note: null }));
+      // G4: a risk from the menu text is never dropped. A dish's locked risks are the union of what
+      // the saved menu held for it (by id, then by name) and what the reading found (by name).
+      const byId = new Map((rec.menu?.items ?? []).map((i) => [i.id, i]));
+      const byName = new Map<string, T.Allergen[]>();
+      const addName = (n: string, a: T.Allergen[]) => byName.set(n.trim().toLowerCase(), [...new Set([...(byName.get(n.trim().toLowerCase()) ?? []), ...a])]);
+      for (const i of rec.menu?.items ?? []) addName(i.name, i.mayContainFromMenu);
+      for (const i of fromDraft?.items ?? []) addName(i.name, i.mayContain);
+      const asEdit = items.map((i, n) => ({ key: String(n), name: i.name, section: i.section ?? "", price: i.priceMinor === null ? "" : String(i.priceMinor / 100), dietLabels: i.dietLabels, allergens: i.allergens, mayContain: i.mayContain, lockedMayContain: [], confirmed: i.allergensConfirmed, confidence: null, note: null }));
       const problem = checkDishes(asEdit)[0];
       if (problem) return err(400, "bad_request", problem.text);
       const out: T.MenuItem[] = [];
       for (const i of items) {
-        const must = locked.get(i.name.trim().toLowerCase()) ?? [];
-        const missing = must.filter((a) => !(i.mayContain ?? []).includes(a) && !(i.allergens ?? []).includes(a));
+        const old = i.id ? byId.get(i.id) : undefined;
+        const must = [...new Set([...(old?.mayContainFromMenu ?? []), ...(byName.get(i.name.trim().toLowerCase()) ?? [])])];
+        const missing = must.filter((a) => !i.mayContain.includes(a) && !i.allergens.includes(a));
         if (missing.length) return err(400, "bad_request", `${i.name}: your menu says it may contain ${missing.join(", ")}. That can't be removed here.`);
-        if (!i.allergensConfirmed && (i.allergens ?? []).length) return err(400, "bad_request", `${i.name}: tick "Checked" to confirm its allergens.`);
-        if (i.priceMinor !== null && (!Number.isInteger(i.priceMinor) || i.priceMinor < 0)) return err(400, "bad_request", `${i.name}: check the price.`);
         out.push({
-          id: i.id && rec.menu?.items.some((x) => x.id === i.id) ? i.id : randomUUID(),
+          id: old ? old.id : randomUUID(),
           name: i.name.trim(),
-          section: i.section,
+          section: i.section?.trim() || null,
           priceMinor: i.priceMinor,
-          dietLabels: i.dietLabels,
+          dietLabels: i.allergensConfirmed ? i.dietLabels : [],
           allergens: i.allergensConfirmed ? i.allergens : [],
           mayContain: [...new Set(i.mayContain)],
           mayContainFromMenu: must,
@@ -310,8 +316,9 @@ export async function handle(name: VenueRouteName, params: Record<string, string
     case "listVenueBookings": {
       const when = query.get("when") === "past" ? "past" : "upcoming";
       const cut = now - 3 * 3600_000; // a booking stays "upcoming" until 3 hours after its time
+      // Past bookings go back 90 days: the venue terms ask venues to delete guests' details then.
       const list = rec.bookings
-        .filter((x) => (when === "upcoming" ? Date.parse(x.slot) >= cut : Date.parse(x.slot) < cut))
+        .filter((x) => (when === "upcoming" ? Date.parse(x.slot) >= cut : Date.parse(x.slot) < cut && Date.parse(x.slot) >= now - 90 * DAY))
         .sort((x, y) => (when === "upcoming" ? x.slot.localeCompare(y.slot) : y.slot.localeCompare(x.slot)));
       return ok({ bookings: list, nextBefore: null });
     }
@@ -336,6 +343,17 @@ export async function handle(name: VenueRouteName, params: Record<string, string
     default:
       return err(404, "not_found", "Not found.");
   }
+}
+
+const ALLERGEN_KEYS = ["peanut", "tree_nut", "gluten", "dairy", "egg", "fish", "shellfish", "soy", "sesame"];
+const DIET_KEYS = ["vegetarian", "vegan", "halal", "jain"];
+const listOf = (v: unknown, allowed: string[]) => Array.isArray(v) && v.length <= allowed.length && v.every((x) => typeof x === "string" && allowed.includes(x));
+function itemShapeOk(i: unknown): i is T.PublishItem {
+  const o = i as Record<string, unknown>;
+  return !!o && typeof o === "object" && typeof o.name === "string" && (o.section === null || (typeof o.section === "string" && o.section.length <= 60))
+    && (o.priceMinor === null || (Number.isInteger(o.priceMinor) && (o.priceMinor as number) >= 0 && (o.priceMinor as number) <= 100_000_00))
+    && listOf(o.dietLabels, DIET_KEYS) && listOf(o.allergens, ALLERGEN_KEYS) && listOf(o.mayContain, ALLERGEN_KEYS) && typeof o.allergensConfirmed === "boolean"
+    && (o.id === undefined || typeof o.id === "string");
 }
 
 function draftOut(d: T.MenuDraft & { readyAt: number }, now: number): T.MenuDraft {

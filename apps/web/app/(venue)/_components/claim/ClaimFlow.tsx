@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, Chip, CredentialMark, Freshness, Icon, Illustration, Notice, Text, TextField, TrackerSteps, TrustLabel, type TrackerStep } from "@tonightly/ui-web";
-import { OPTIN_WORDING_VERSION, VENUE_TERMS_VERSION, landingUrl } from "../../_lib/config";
+import { VENUE_TERMS_VERSION, landingUrl } from "../../_lib/config";
 import { errorText, isNotOpen } from "../../_lib/errors";
 import { CATEGORY_LABEL, ago, maskPhone, phoneText, words } from "../../_lib/format";
 import { useVenueSession } from "../../_lib/session";
@@ -98,7 +98,7 @@ function NotYours() {
 }
 
 function Steps({ place }: { place: ClaimPlace }) {
-  const { venue, api, state } = useVenueSession();
+  const { venue, api, state, mockOn } = useVenueSession();
   const me = state.status === "signed-in" ? state.me : null;
   const [phase, setPhase] = useState<Phase>("start");
   const [loaded, setLoaded] = useState(false);
@@ -112,6 +112,8 @@ function Steps({ place }: { place: ClaimPlace }) {
   const [terms, setTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rejected, setRejected] = useState<VenueClaim | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   // Where this person already is with this venue.
   const refresh = useCallback(async () => {
@@ -123,6 +125,10 @@ function Steps({ place }: { place: ClaimPlace }) {
     } else if (mine?.status === "pending") {
       setClaim(mine);
       setPhase("waiting");
+    } else if (mine?.status === "rejected") {
+      setRejected(mine);
+      setClaim(null);
+      setPhase((p) => (p === "waiting" ? "start" : p));
     }
     return mine;
   }, [venue, place.id]);
@@ -140,16 +146,26 @@ function Steps({ place }: { place: ClaimPlace }) {
   }, [refresh]);
 
   // Waiting for the WhatsApp message: ask every few seconds while the page is open.
-  const pollStart = useRef(0);
+  const [pollSince, setPollSince] = useState(() => Date.now());
   useEffect(() => {
     if (phase !== "waiting" || claim?.method !== "code") return;
-    pollStart.current = Date.now();
+    const since = Date.now();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPollSince(since);
     const t = setInterval(() => {
-      if (document.visibilityState !== "visible" || Date.now() - pollStart.current > 20 * 60_000) return;
+      setNow(Date.now());
+      if (document.visibilityState !== "visible" || Date.now() - since > 20 * 60_000) return;
       void refresh().catch(() => undefined);
     }, POLL_MS);
     return () => clearInterval(t);
-  }, [phase, claim?.method, refresh]);
+    // A new code starts the 20 minutes of asking again.
+  }, [phase, claim?.method, code?.code, refresh]);
+
+  // The success card takes focus, so screen readers hear that the claim went through.
+  const doneRef = useRef<HTMLHeadingElement | null>(null);
+  useEffect(() => {
+    if (phase === "done") doneRef.current?.focus();
+  }, [phase]);
 
   if (!loaded) return <Loading label="Checking your claims" />;
 
@@ -182,6 +198,7 @@ function Steps({ place }: { place: ClaimPlace }) {
       });
       setClaim(r.claim);
       setCode(r.whatsappCode);
+      setRejected(null);
       setPhase(r.claim.status === "verified" ? "done" : "waiting");
     } catch (e) {
       setError(isNotOpen(e) ? "Document upload opens soon. Use the WhatsApp code or a link from your website for now." : errorText(e));
@@ -198,6 +215,7 @@ function Steps({ place }: { place: ClaimPlace }) {
       const r = await venue("newVenueClaimCode", { params: { claimId: claim.id } });
       setClaim(r.claim);
       setCode(r.whatsappCode);
+      setNow(Date.now());
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -225,7 +243,7 @@ function Steps({ place }: { place: ClaimPlace }) {
   const steps: TrackerStep[] = [
     { label: "How you'll prove it", detail: "WhatsApp code, website link or documents" },
     { label: "Venue terms", detail: "Three promises, in plain words" },
-    { label: "Booking requests", detail: "On WhatsApp, if you want them" },
+    method === "code" ? { label: "Booking requests", detail: "On WhatsApp, if you want them" } : { label: "Booking requests", detail: "Later, on your venue page" },
     { label: phase === "done" ? "Claimed" : "Prove it", detail: method === "code" ? "Send one message" : "Our team checks" },
   ].map((s, i) => ({ ...s, state: phase === "done" || i < at ? "done" : i === at ? "now" : "next" }));
 
@@ -239,6 +257,7 @@ function Steps({ place }: { place: ClaimPlace }) {
           <Text variant="overline" color="accent" as="p">Claim your listing</Text>
           <Text variant="title-1" as="h1" id="v-start">Is this your place?</Text>
           <Text variant="body" color="text-2" as="p">Claim it free to fix your hours, menu, photos and allergy info, and to see bookings from Tonightly. It takes about 10 minutes.</Text>
+          {rejected ? <Notice tone="plain">Your last claim for {place.name} was not approved. If you run it, try again: documents work best.</Notice> : null}
           {place.isClaimed ? (
             <Notice tone="warning">Someone has already claimed {place.name}. If you run it now, go on: our team checks your claim, and the earlier one ends if yours is right.</Notice>
           ) : null}
@@ -257,8 +276,8 @@ function Steps({ place }: { place: ClaimPlace }) {
               body={place.whatsapp ? `Send one message from the venue's WhatsApp, ${maskPhone(place.whatsapp)}. Done in a minute.` : "There is no WhatsApp number on this listing. Use a link or documents."} />
             <Option on={method === "site_link"} onPick={() => setMethod("site_link")} icon="link" title="A link from your website or Instagram"
               body="A page on your own site or your Instagram bio that links to your Tonightly page. Our team checks it, usually within 1 working day." />
-            <Option on={method === "documents"} onPick={() => setMethod("documents")} icon="storefront" title="Documents"
-              body="A business permit or liquor licence with the venue's name. Our team checks it, usually within 1 working day." />
+            <Option on={method === "documents"} disabled={!mockOn} onPick={() => setMethod("documents")} icon="storefront" title="Documents"
+              body={mockOn ? "A business permit or liquor licence with the venue's name. Our team checks it, usually within 1 working day." : "Document upload opens soon. Use the WhatsApp code or a link for now."} />
           </div>
           {method === "site_link" ? (
             <TextField label="Link to the page" type="url" inputMode="url" placeholder="https://saffronyard.co.ke/about" value={siteLink} outline
@@ -308,6 +327,7 @@ function Steps({ place }: { place: ClaimPlace }) {
             ))}
             <Text variant="caption" color="muted" as="p">Version {VENUE_TERMS_VERSION}. Kenyan law applies.</Text>
           </details>
+          <Text variant="caption" as="p"><a href="/venues/terms" target="_blank" rel="noopener noreferrer">Read the full venue terms</a> (opens in a new tab).</Text>
           <Check checked={terms} onChange={setTerms}>I run {place.name} or I&apos;m authorised by the person who does, and I accept the venue terms.</Check>
           <div className="v-actions">
             <Button variant="ghost" onClick={() => setPhase("method")}>Back</Button>
@@ -323,7 +343,7 @@ function Steps({ place }: { place: ClaimPlace }) {
           <Badge tone="dusk" icon="whatsapp-logo" iconWeight="fill">Booking requests</Badge>
           <Text variant="title-2" as="h1" id="v-optin">{OPTIN.question(phoneText(place.whatsapp))}</Text>
           <Text variant="body" color="text-2" as="p">{OPTIN.body}</Text>
-          <Text variant="caption" color="muted" as="p">You can change this any time on your venue page. Wording {OPTIN_WORDING_VERSION}.</Text>
+          <Text variant="caption" color="muted" as="p">You can change this any time on your venue page.</Text>
           <div className="v-actions v-actions-stack">
             <Button variant="whatsapp" icon="whatsapp-logo" loading={busy} onClick={() => void submit(true)}>{OPTIN.yes}</Button>
             <Button variant="secondary" disabled={busy} onClick={() => void submit(false)}>{OPTIN.no}</Button>
@@ -346,10 +366,17 @@ function Steps({ place }: { place: ClaimPlace }) {
             ) : (
               <Text variant="body" color="text-2" as="p">Get a code, then send it from the venue&apos;s WhatsApp. Codes from before stop working when you get a new one.</Text>
             )}
-            <div className="v-waiting" role="status" aria-live="polite">
-              <span className="tn-spinner tn-spinner-primary" aria-hidden />
-              <Text variant="label">Waiting for your message…</Text>
-            </div>
+            {code && Date.parse(code.expiresAt) > now && now - pollSince < 20 * 60_000 ? (
+              <div className="v-waiting" role="status" aria-live="polite">
+                <span className="tn-spinner tn-spinner-primary" aria-hidden />
+                <Text variant="label">Waiting for your message…</Text>
+              </div>
+            ) : code ? (
+              <Notice tone="warning">This code has run out. Get a new one and send it within the time shown.</Notice>
+            ) : null}
+            <Text variant="caption" color="muted" as="p">
+              Sent it, but nothing happens? If someone else had already claimed {place.name}, our team checks your claim after your message, usually within 1 working day. Come back to Your venues to see the answer.
+            </Text>
             <div className="v-actions">
               <Button variant={code ? "ghost" : "primary"} size={code ? "sm" : "lg"} loading={busy} onClick={() => void newCode()}>{code ? "Get a new code" : "Get a code"}</Button>
               <Button variant="ghost" size="sm" disabled={busy} onClick={() => void withdraw()}>Withdraw claim</Button>
@@ -360,7 +387,7 @@ function Steps({ place }: { place: ClaimPlace }) {
             <Icon name="clock" size={32} />
             <Text variant="title-2" as="h1" id="v-check">We&apos;re checking your claim</Text>
             <Text variant="body" color="text-2" as="p">
-              A person on our team looks at your {claim.method === "site_link" ? "link" : "documents"}, usually within 1 working day. We&apos;ll text you when it&apos;s done. You can close this page.
+              A person on our team looks at your {claim.method === "site_link" ? "link" : "documents"}, usually within 1 working day. Come back to Your venues (or this page) to see the answer. You can close this page now.
             </Text>
             <Button variant="ghost" size="sm" disabled={busy} onClick={() => void withdraw()}>Withdraw claim</Button>
           </section>
@@ -370,7 +397,7 @@ function Steps({ place }: { place: ClaimPlace }) {
       {phase === "done" && claim ? (
         <section className="v-card v-done" aria-labelledby="v-done">
           <CredentialMark pill>Claimed and verified</CredentialMark>
-          <Text variant="title-1" as="h1" id="v-done">{place.name} is yours</Text>
+          <Text variant="title-1" as="h1" id="v-done"><span ref={doneRef} tabIndex={-1} className="v-focus-target">{place.name} is yours</span></Text>
           <Text variant="body" color="text-2" as="p">
             Next: check your hours, how guests book, photos and your menu. About 10 minutes.
             {claim.whatsappBookings ? " Booking requests on WhatsApp are on." : ""}

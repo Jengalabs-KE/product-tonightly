@@ -153,6 +153,8 @@ await page.getByText(/of 5 done/).waitFor();
 await shot("v4-listing-light");
 const fresh0 = await page.locator(".v-pagehead .tn-fresh").textContent();
 const hours = page.locator("#hours");
+const mondayClosed = hours.locator(".v-hours-row").first().getByRole("checkbox", { name: "Closed" });
+if (await mondayClosed.isChecked()) await mondayClosed.uncheck();
 await hours.getByLabel("Monday closes").fill("23:30");
 await hours.getByRole("button", { name: "Save hours" }).click();
 await hours.getByText("Saved. It's live on your page now.").waitFor();
@@ -182,19 +184,30 @@ await shot("v5-menu-review-light");
 const dishes = page.locator(".v-dish");
 const n = await dishes.count();
 if (n < 3) fail("too few dishes read");
-// A risk from the menu text cannot be removed.
-const locked = page.locator(".v-dish .tn-chip", { hasText: "(from menu)" }).first();
-if (await locked.count()) {
-  await locked.click({ force: true });
-  if ((await locked.getAttribute("aria-pressed")) !== "true") fail("a risk from the menu was removed");
+const lockedCount = await page.locator(".v-dish .tn-chip", { hasText: "(from menu)" }).count();
+if (!lockedCount) fail("the reading found no risk to lock (fixture menu changed?)");
+const boxes = page.locator(".v-dish .v-dish-foot input[type=checkbox]");
+let ticked = 0;
+for (let i = 0; i < n; i++) if (await boxes.nth(i).isChecked()) ticked++;
+for (let i = 0, added = 0; i < n && added < 3; i++) {
+  if (await boxes.nth(i).isChecked()) continue;
+  await boxes.nth(i).check();
+  added++;
+  ticked++;
 }
-// The list shows "To check" after a reading, so each ticked dish leaves it and the next comes first.
-for (let i = 0; i < Math.min(3, n); i++) await page.locator(".v-dish").first().getByText(/^Checked:/).click();
 await page.getByRole("button", { name: "Save menu" }).click();
 await page.getByText("Menu saved. It's live on your page now.").waitFor();
-await page.getByText(new RegExp(`3 of ${n} confirmed`)).first().waitFor();
+await page.getByText(new RegExp(`${ticked} of ${n} confirmed`)).first().waitFor();
+// G4 where it counts, on the server: a save that drops a risk read from the menu is refused.
+const ownerToken = await page.evaluate(() => JSON.parse(localStorage.getItem("tn.venue.session.v1") ?? "{}").accessToken);
+const menuNow = await (await fetch(`${WEB}/venues/mock-api/venues/${placeId}/menu`, { headers: { authorization: `Bearer ${ownerToken}` } })).json();
+const lockedDish = menuNow.menu.items.find((i) => i.mayContainFromMenu.length);
+if (!lockedDish) fail("saved menu kept no locked risk");
+const dropped = menuNow.menu.items.map((i) => ({ id: i.id, name: i.name, section: i.section, priceMinor: i.priceMinor, dietLabels: i.allergensConfirmed ? i.dietLabels : [], allergens: i.allergens, mayContain: i === lockedDish ? [] : i.mayContain, allergensConfirmed: i.allergensConfirmed }));
+const g4 = await fetch(`${WEB}/venues/mock-api/venues/${placeId}/menu`, { method: "PUT", headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" }, body: JSON.stringify({ items: dropped }) });
+if (g4.status !== 400) fail(`a save dropping a menu risk got ${g4.status}`);
 await shot("v5-menu-saved-light");
-step(`Menu: upload, review ${n} dishes read (low-confidence rows outlined), allergens confirmed on 3; a risk read from the menu cannot be removed`);
+step(`Menu: upload, review ${n} dishes read (low-confidence rows outlined), ${ticked} confirmed; a save dropping a risk read from the menu is refused`);
 
 // V6: bookings ---------------------------------------------------------------------------------------
 await page.getByRole("tab", { name: "Bookings" }).click();

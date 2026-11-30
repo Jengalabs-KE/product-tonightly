@@ -83,7 +83,11 @@ function TakeItem({ take, onChange }: { take: Take; onChange: (t: Take) => void 
   const [state, setState] = useState<{ kind: "idle" } | { kind: "saved"; text: string } | { kind: "error"; text: string }>({ kind: "idle" });
   const [reporting, setReporting] = useState(false);
   const [now] = useState(() => Date.now());
+  const [confirmDown, setConfirmDown] = useState(false);
+  /** A reply taken down here after its 48 hours: B30 refuses a new one, so no form is shown. */
+  const [shutAfterDown, setShutAfterDown] = useState(false);
   const r = take.reply;
+  const windowShut = !r && shutAfterDown;
   const editable = !!r && !!r.editableUntil && Date.parse(r.editableUntil) > now;
   const author = take.formerUser ? "Former member" : take.author?.firstName ?? take.author?.handle ?? "A guest";
   const criteria = Object.entries(take.criteria).map(([k, v]) => `${CRITERIA[k] ?? k} ${v}`).join(" · ");
@@ -108,8 +112,10 @@ function TakeItem({ take, onChange }: { take: Take; onChange: (t: Take) => void 
 
   async function remove() {
     setBusy(true);
+    setConfirmDown(false);
     try {
       await venue("deleteVenueReply", { params: { takeId: take.id } });
+      setShutAfterDown(!r?.editableUntil || Date.parse(r.editableUntil) <= Date.now());
       onChange({ ...take, reply: null });
       setText("");
       setState({ kind: "saved", text: "Reply taken down." });
@@ -133,11 +139,23 @@ function TakeItem({ take, onChange }: { take: Take; onChange: (t: Take) => void 
             <Text variant="caption" color="muted" as="p">{ago(r.createdAt)}{editable ? ` · you can edit it ${dueIn(r.editableUntil!)}` : ""}</Text>
             {canEdit ? (
               <div className="v-actions">
-                {editable ? <Button variant="secondary" size="xs" onClick={() => { setText(r.body); setEditing(true); }}>Edit</Button> : null}
-                <Button variant="ghost" size="xs" loading={busy} onClick={() => void remove()}>Take it down</Button>
+                {confirmDown ? (
+                  <>
+                    <Text variant="caption" as="span">{editable ? "Take your reply down? You can post a new one until the 48 hours are up." : "Take your reply down? The 48 hours are up, so you can't post a new one."}</Text>
+                    <Button variant="danger" size="xs" loading={busy} onClick={() => void remove()}>Yes, take it down</Button>
+                    <Button variant="ghost" size="xs" onClick={() => setConfirmDown(false)}>Keep it</Button>
+                  </>
+                ) : (
+                  <>
+                    {editable ? <Button variant="secondary" size="xs" onClick={() => { setText(r.body); setEditing(true); }}>Edit</Button> : null}
+                    <Button variant="ghost" size="xs" onClick={() => setConfirmDown(true)}>Take it down</Button>
+                  </>
+                )}
               </div>
             ) : null}
           </div>
+        ) : canEdit && windowShut ? (
+          <Text variant="caption" color="muted" as="p">You took your reply down after the 48 hours, so you can&apos;t reply to this Take again.</Text>
         ) : canEdit ? (
           <div className="v-reply-form">
             <TextArea label={r ? "Edit your reply" : "Reply in public"} rows={3} max={LIMIT} value={text} onChange={(e) => setText(e.target.value)}

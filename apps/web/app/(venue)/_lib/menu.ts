@@ -63,6 +63,31 @@ export function fromMenuItem(i: MenuItem): EditDish {
   };
 }
 
+/**
+ * A new reading over the dishes on screen. A dish of the same name keeps its id, its checked
+ * allergens and diet, and every risk it had; its locked risks are the old ones plus the reading's
+ * (a reading can add a risk, never take one away). It stays checked only if the reading found no
+ * risk the venue had not already marked.
+ */
+export function mergeReading(current: EditDish[], items: DraftItem[]): EditDish[] {
+  const known = new Map(current.map((d) => [d.name.trim().toLowerCase(), d]));
+  return items.map((i) => {
+    const d = fromDraftItem(i);
+    const was = known.get(d.name.trim().toLowerCase());
+    if (!was) return d;
+    const covered = i.mayContain.every((a) => was.allergens.includes(a) || was.mayContain.includes(a) || was.lockedMayContain.includes(a));
+    return {
+      ...d,
+      ...(was.id ? { id: was.id } : {}),
+      allergens: was.allergens,
+      dietLabels: was.dietLabels,
+      mayContain: [...new Set([...d.mayContain, ...was.mayContain])],
+      lockedMayContain: [...new Set([...d.lockedMayContain, ...was.lockedMayContain])],
+      confirmed: was.confirmed && covered,
+    };
+  });
+}
+
 export function fromDraftItem(d: DraftItem): EditDish {
   return {
     key: d.key,
@@ -113,6 +138,9 @@ export function checkDishes(ds: EditDish[]): DishProblem[] {
       out.push({ key: d.key, text: `${d.name}: marked vegan but contains ${d.allergens.filter((a) => ["dairy", "egg", "fish", "shellfish"].includes(a)).map(allergenLabel).join(", ").toLowerCase()}.` });
     if (d.dietLabels.includes("vegetarian") && d.allergens.some((a) => a === "fish" || a === "shellfish"))
       out.push({ key: d.key, text: `${d.name}: marked vegetarian but contains fish or shellfish.` });
+    // Nothing the venue marks is dropped quietly: marked but not checked blocks the save.
+    if (!d.confirmed && (d.allergens.length || d.dietLabels.length))
+      out.push({ key: d.key, text: `${d.name || "A dish"}: tick "Checked" to confirm what you marked, or clear it.` });
   }
   return out;
 }
@@ -123,7 +151,7 @@ export function toPublish(ds: EditDish[]): PublishItem[] {
     name: d.name.trim(),
     section: d.section.trim() || null,
     priceMinor: d.price.trim() ? Number(d.price.replace(/[,\s]/g, "")) * 100 : null,
-    dietLabels: d.dietLabels,
+    dietLabels: d.confirmed ? d.dietLabels : [],
     allergens: d.confirmed ? d.allergens : [],
     // Every locked risk is always sent back: the reading's risks cannot be dropped.
     mayContain: [...new Set([...d.lockedMayContain, ...d.mayContain])],

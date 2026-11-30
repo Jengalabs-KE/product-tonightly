@@ -88,16 +88,24 @@ export function VenueSessionProvider({ children, mockOn }: { children: ReactNode
     setState(s ? { status: "signed-in", me: s.user } : { status: "signed-out", me: null });
   }, []);
 
-  const headers = useCallback((): Record<string, string> => (typeof window === "undefined" ? {} : { "x-device-id": deviceId() }), []);
-  const bare = useMemo(() => createClient({ baseUrl: apiBase(), headers: headers() }), [headers]);
+  // The device id is read on every call, so a new one after sign-out applies at once.
+  const withDevice = useCallback<typeof fetch>(
+    (input, init) => fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...(typeof window === "undefined" ? {} : { "x-device-id": deviceId() }) } }),
+    [],
+  );
+  const bare = useMemo(() => createClient({ baseUrl: apiBase(), fetch: withDevice }), [withDevice]);
 
-  const refresh = useCallback(async (): Promise<Stored | null> => {
+  /**
+   * Swaps the refresh token for a new session. `refused`: the access token the API just refused;
+   * then the local clock is not trusted, and only a newer token from another tab is taken as is.
+   */
+  const refresh = useCallback(async (refused?: string): Promise<Stored | null> => {
     if (inflight.current) return inflight.current;
     const run = withLock(async () => {
       const latest = readStored();
       if (!latest) return null;
       // Another tab refreshed while this one waited for the lock.
-      if (Date.parse(latest.expiresAt) - Date.now() > 60_000) return latest;
+      if (refused ? latest.accessToken !== refused : Date.parse(latest.expiresAt) - Date.now() > 60_000) return latest;
       try {
         const next = toStored(await bare.call("refresh", { body: { refreshToken: latest.refreshToken } }));
         writeStored(next);
@@ -135,8 +143,10 @@ export function VenueSessionProvider({ children, mockOn }: { children: ReactNode
     <T,>(run: () => Promise<T>): Promise<T> =>
       run().catch(async (e: unknown) => {
         if (!(e instanceof ApiCallError) || e.status !== 401 || !current.current) throw e;
-        const s = await refresh();
-        if (!s) throw e;
+        const refused = current.current.accessToken;
+        const s = await refresh(refused);
+        // No new token (offline, or the API is down): keep the session and show the error.
+        if (!s || s.accessToken === refused) throw e;
         try {
           return await run();
         } catch (e2) {
@@ -153,15 +163,15 @@ export function VenueSessionProvider({ children, mockOn }: { children: ReactNode
   // getToken reads refs when a call is made, never during render (same as the consumer provider).
   const api = useMemo<Client>(() => {
     // eslint-disable-next-line react-hooks/refs
-    const c = createClient({ baseUrl: apiBase(), getToken, headers: headers(), validate: process.env.NODE_ENV !== "production" });
+    const c = createClient({ baseUrl: apiBase(), getToken, fetch: withDevice, validate: process.env.NODE_ENV !== "production" });
     return { call: (name, req) => retrying(() => c.call(name, req)) };
-  }, [getToken, headers, retrying]);
+  }, [getToken, withDevice, retrying]);
 
   const venue = useMemo<VenueCaller>(() => {
     // eslint-disable-next-line react-hooks/refs
-    const c = createVenueCaller({ baseUrl: apiBase(), mockBase: MOCK_BASE, mockOn, getToken, headers: headers() });
+    const c = createVenueCaller({ baseUrl: apiBase(), mockBase: MOCK_BASE, mockOn, getToken, fetch: (input, init) => withDevice(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(20_000) }) });
     return (name, req) => retrying(() => c(name, req));
-  }, [getToken, headers, mockOn, retrying]);
+  }, [getToken, withDevice, mockOn, retrying]);
 
   useEffect(() => {
     const s = readStored();

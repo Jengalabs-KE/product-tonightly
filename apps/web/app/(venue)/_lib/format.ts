@@ -81,11 +81,11 @@ export function phoneText(s: string): string {
 /** "Street food" from a slug like "street-food". */
 export const words = (slug: string) => slug.replace(/[-_]+/g, " ").replace(/^./, (c) => c.toUpperCase());
 
-/** "+254 7•• ••• 214": enough to recognise a number without showing it. */
+/** "+254 7•• •• 3214": enough to recognise a number without showing it. */
 export function maskPhone(s: string): string {
   const d = s.replace(/\D/g, "");
   if (d.length < 6) return "•••";
-  return `+${d.slice(0, 3)} ${d[3]}•• ••• ${d.slice(-3)}`;
+  return `+${d.slice(0, 3)} ${d[3]}•• •• ${d.slice(-4)}`;
 }
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-KE")} ${n === 1 ? one : many}`;

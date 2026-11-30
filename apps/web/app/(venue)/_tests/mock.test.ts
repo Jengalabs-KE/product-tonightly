@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { editLog, handle, receiveUpload, servedFile, type Caller, type Deps, type PlaceInfo } from "../_mock/handlers";
 import { resetStore } from "../_mock/state";
+import { venueRoutes, type VenueRouteName } from "../_lib/routes";
 import type { Listing, MenuResponse, RequestResponse, Upload } from "../_lib/types";
 
 const PLACE = "11111111-1111-4111-8111-111111111111";
@@ -24,10 +25,10 @@ beforeEach(() => {
 });
 
 describe("venue mock: who may do what", () => {
-  it("refuses a member who is not on the team, for every venue route", async () => {
-    for (const n of ["getVenueListing", "updateVenueListing", "getVenueMenu", "listVenueBookings", "listVenueRequests", "createVenueRequest"] as const) {
-      expect((await call(n, member, {})).status, n).toBe(403);
-    }
+  it("refuses a member who is not on the team, for every pending venue route", async () => {
+    const perVenue = (Object.entries(venueRoutes) as [VenueRouteName, { backend: string; path: string }][]).filter(([, d]) => d.backend === "pending" && d.path.includes(":placeId"));
+    expect(perVenue.length).toBe(14);
+    for (const [n] of perVenue) expect((await call(n, member, {}, { placeId: PLACE, photoId: "x", draftId: "x" })).status, n).toBe(403);
   });
   it("lets a host read but not change", async () => {
     expect((await call("getVenueListing", host)).status).toBe(200);
@@ -67,12 +68,23 @@ describe("venue mock: an edit publishes at once and resets the freshness date", 
     expect((await call("updateVenueListing", owner, { name: "Better Name" })).status).toBe(400);
     expect((await call("updateVenueListing", owner, {})).status).toBe(400);
   });
-  it("drops special days that have passed and opening-again dates on reopening", async () => {
-    await call("updateVenueListing", owner, { status: "closed_temporarily", reopensOn: "2026-12-20", specialDays: [{ date: "2026-12-25", ranges: [], note: "Christmas" }] });
-    const r = await call("updateVenueListing", owner, { status: "open" });
+  it("drops special days that have passed, and the opening-again date on reopening", async () => {
+    await call("updateVenueListing", owner, { status: "closed_temporarily", reopensOn: "2026-12-20", specialDays: [{ date: "2026-12-03", ranges: [], note: "Staff party" }, { date: "2026-12-25", ranges: [], note: "Christmas" }] });
+    now = Date.parse("2026-12-10T09:00:00Z");
+    const kept = ((await call("getVenueListing", owner)).body as { listing: Listing }).listing.fields.specialDays;
+    expect(kept.map((d) => d.date)).toEqual(["2026-12-03", "2026-12-25"]);
+    // The next save of the days drops the one that has passed.
+    const r = await call("updateVenueListing", owner, { status: "open", specialDays: kept.filter((d) => d.date >= "2026-12-10") });
     const l = (r.body as { listing: Listing }).listing;
     expect(l.fields.reopensOn).toBeNull();
-    expect(l.fields.specialDays).toHaveLength(1);
+    expect(l.fields.specialDays.map((d) => d.date)).toEqual(["2026-12-25"]);
+    expect((await call("updateVenueListing", owner, { specialDays: kept })).status).toBe(400);
+  });
+  it("answers a wrong type with 400, never a crash", async () => {
+    for (const body of [{ tags: "x" }, { phone: 1 }, { description: 123 }, { hours: [] }, { specialDays: [{ date: 5 }] }]) {
+      expect((await call("updateVenueListing", owner, body)).status, JSON.stringify(body)).toBe(400);
+    }
+    expect((await call("confirmVenueListing", owner, { fields: ["toString"] })).status).toBe(400);
   });
 });
 
@@ -93,9 +105,15 @@ describe("venue mock: uploads", () => {
     expect(servedFile(ph.path)?.contentType).toBe("image/png");
     const added = await call("addVenuePhotos", owner, { paths: [ph.path] });
     expect(added.status).toBe(201);
-    // Another person's upload cannot be attached.
+    // Another person's finished photo upload, for the same venue, cannot be attached.
+    const ph2 = (await call("startVenueUpload", owner, { purpose: "photo", contentType: "image/png", bytes: 3 })).body as Upload;
+    receiveUpload(ph2.uploadUrl.split("/").pop()!, "image/png", Buffer.from("xyz"));
     const other: Caller = { userId: "u-other", staffOf: new Map([[PLACE, "manager"]]) };
-    expect((await call("addVenuePhotos", other, { paths: [doc.path] })).status).toBe(400);
+    expect((await call("addVenuePhotos", other, { paths: [ph2.path] })).status).toBe(400);
+    // All or nothing: one bad path attaches none.
+    const before = ((await call("getVenueListing", owner)).body as { listing: Listing }).listing.photos.length;
+    expect((await call("addVenuePhotos", owner, { paths: [ph2.path, "nope/x.png"] })).status).toBe(400);
+    expect(((await call("getVenueListing", owner)).body as { listing: Listing }).listing.photos.length).toBe(before);
   });
 });
 
@@ -120,6 +138,27 @@ describe("venue mock: menu (G4)", () => {
     expect((ok.body as MenuResponse).menu!.items).toHaveLength(ready.items.length);
     expect((ok.body as MenuResponse).menu!.confirmedAt).toBeNull();
   });
+  it("keeps a menu risk through a rename and through a new reading", async () => {
+    const first = await call("publishVenueMenu", owner, { items: [{ name: "Satay", section: null, priceMinor: 70000, dietLabels: [], allergens: [], mayContain: ["peanut"], allergensConfirmed: false }] });
+    expect(first.status).toBe(200);
+    // Simulate a menu whose risk came from its text: the next save must keep it.
+    const menu = (first.body as MenuResponse).menu!;
+    menu.items[0]!.mayContainFromMenu = ["peanut"];
+    const id = menu.items[0]!.id;
+    const renamed = await call("publishVenueMenu", owner, { items: [{ id, name: "Satay skewers.", section: null, priceMinor: 70000, dietLabels: [], allergens: [], mayContain: [], allergensConfirmed: false }] });
+    expect(renamed.status).toBe(400);
+    const ok = await call("publishVenueMenu", owner, { items: [{ id, name: "Satay skewers.", section: null, priceMinor: 70000, dietLabels: [], allergens: [], mayContain: ["peanut"], allergensConfirmed: false }] });
+    expect((ok.body as MenuResponse).menu!.items[0]!.mayContainFromMenu).toEqual(["peanut"]);
+    // A reading that no longer sees the peanut cannot take it away either.
+    const r = await call("startMenuExtraction", owner, { link: "https://saffron.example.co.ke/menu" });
+    const draftId = (r.body as { draft: { id: string } }).draft.id;
+    const dropped = await call("publishVenueMenu", owner, { fromDraftId: draftId, items: [{ id, name: "Satay skewers.", section: null, priceMinor: 70000, dietLabels: [], allergens: [], mayContain: [], allergensConfirmed: false }] });
+    expect(dropped.status).toBe(400);
+  });
+  it("refuses bad dish shapes with 400", async () => {
+    expect((await call("publishVenueMenu", owner, { items: [{ name: "X", section: null, priceMinor: null, dietLabels: ["keto"], allergens: [], mayContain: [], allergensConfirmed: false }] })).status).toBe(400);
+    expect((await call("publishVenueMenu", owner, { items: [{ name: "X", section: null, priceMinor: null, dietLabels: [], allergens: "peanut", mayContain: [], allergensConfirmed: true }] })).status).toBe(400);
+  });
   it("refuses allergens on a dish that is not ticked as checked", async () => {
     const r = await call("publishVenueMenu", owner, { items: [{ name: "Kulfi", section: null, priceMinor: 45000, dietLabels: [], allergens: ["dairy"], mayContain: [], allergensConfirmed: false }] });
     expect(r.status).toBe(400);
@@ -133,6 +172,10 @@ describe("venue mock: bookings and requests", () => {
     expect(up.bookings.length).toBe(5);
     expect(past.bookings.length).toBe(5);
     expect(up.bookings.every((b) => Date.parse(b.slot) >= now - 3 * 3600_000)).toBe(true);
+    // 90 days on, the past list is empty: venues keep guests' first names no longer than that.
+    now += 100 * 24 * 3600_000;
+    const old = (await call("listVenueBookings", owner, undefined, { placeId: PLACE }, new URLSearchParams("when=past"))).body as { bookings: unknown[] };
+    expect(old.bookings).toEqual([]);
   });
   it("a remove-or-correct request is due 24 hours after it arrives", async () => {
     const r = await call("createVenueRequest", owner, { kind: "remove_event", detail: "The Saturday quiz isn't ours." });

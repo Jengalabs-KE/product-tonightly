@@ -30,8 +30,33 @@ function weekOk(h: WeekHours): boolean {
 }
 
 /** Problems with an edit. `today` is YYYY-MM-DD in Nairobi; `tagSlugs` the tags a venue may set. */
+const TYPES: Record<ListingFieldName, (v: unknown) => boolean> = {
+  hours: (v) => v === null || (typeof v === "object" && !Array.isArray(v)),
+  specialDays: (v) => Array.isArray(v) && v.every((d) => d && typeof d === "object" && typeof d.date === "string" && Array.isArray(d.ranges) && d.ranges.every((r: unknown) => typeof r === "string") && (d.note === null || typeof d.note === "string")),
+  status: (v) => typeof v === "string",
+  reopensOn: (v) => v === null || typeof v === "string",
+  phone: (v) => v === null || typeof v === "string",
+  whatsapp: (v) => v === null || typeof v === "string",
+  website: (v) => v === null || typeof v === "string",
+  instagram: (v) => v === null || typeof v === "string",
+  bookingMethod: (v) => v === null || typeof v === "string",
+  priceBand: (v) => v === null || typeof v === "number",
+  pricePerHeadMinor: (v) => v === null || typeof v === "number",
+  groupCapacity: (v) => v === null || typeof v === "number",
+  ageLimit: (v) => v === null || typeof v === "number",
+  description: (v) => v === null || typeof v === "string",
+  tags: (v) => Array.isArray(v) && v.every((t) => typeof t === "string"),
+  parkingNote: (v) => v === null || typeof v === "string",
+  securityNote: (v) => v === null || typeof v === "string",
+};
+
 export function checkListing(b: UpdateListingBody, today: string, tagSlugs: readonly string[]): FieldErrors {
   const e: FieldErrors = {};
+  // Shapes first, so a wrong type is a plain 400, never a crash.
+  for (const [k, v] of Object.entries(b) as [ListingFieldName, unknown][]) {
+    if (Object.hasOwn(TYPES, k) && v !== undefined && !TYPES[k](v)) e[k] = "That value isn't the right kind.";
+  }
+  if (Object.keys(e).length) return e;
   if (b.hours !== undefined && b.hours !== null && !weekOk(b.hours)) e.hours = "Use times like 12:00 and 22:30, at most 3 a day.";
   if (b.specialDays !== undefined) {
     const p = checkSpecialDays(b.specialDays, today);

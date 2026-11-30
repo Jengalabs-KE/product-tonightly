@@ -115,6 +115,7 @@ export function summarise(hours: WeekHours | null): string[] {
 export const hasHours = (h: WeekHours | null) => !!h && KEYS.some((k) => (h[k]?.length ?? 0) > 0);
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const STRICT = /^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Problems in the holiday and one-off days. `today` is YYYY-MM-DD in Nairobi. */
 export function checkSpecialDays(days: SpecialDay[], today: string): string[] {
@@ -129,7 +130,8 @@ export function checkSpecialDays(days: SpecialDay[], today: string): string[] {
     if (d.date < today) out.push(`${d.date} has passed. Remove it.`);
     if (seen.has(d.date)) out.push(`${d.date} is there twice.`);
     seen.add(d.date);
-    for (const r of d.ranges) if (!RANGE.test(r)) out.push(`${d.date}: use times like 12:00 and 22:30.`);
+    if (d.ranges.length > 3) out.push(`${d.date}: at most 3 opening times.`);
+    for (const r of d.ranges) if (!STRICT.test(r) || r.slice(0, 5) === r.slice(6)) out.push(`${d.date}: use times like 12:00 and 22:30.`);
     if ((d.note ?? "").length > 80) out.push(`${d.date}: keep the note under 80 characters.`);
   }
   return out;

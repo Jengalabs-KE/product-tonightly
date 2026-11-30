@@ -1,6 +1,6 @@
 "use client";
 /** V6: bookings Tonightly sent you, read-only. At MVP staff answer on WhatsApp as they do today. */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, Notice, SegmentedControl, Text } from "@tonightly/ui-web";
 import { errorText, isNotOpen } from "../../_lib/errors";
 import { ago, slotText } from "../../_lib/format";
@@ -18,6 +18,9 @@ export function BookingsPage() {
   const [when, setWhen] = useState<BookingWhen>("upcoming");
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [more, setMore] = useState(false);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  const paged = useRef(false);
+  const whenRef = useRef<BookingWhen>("upcoming");
 
   const fetchPage = useCallback(async (w: BookingWhen, before?: string) => {
     const r = await venue("listVenueBookings", { params: { placeId }, query: { when: w, ...(before ? { before } : {}) } });
@@ -28,13 +31,16 @@ export function BookingsPage() {
     let live = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoad({ kind: "loading" });
+    paged.current = false;
+    whenRef.current = when;
     fetchPage(when)
       .then((r) => live && setLoad({ kind: "ok", list: r.bookings, next: r.nextBefore }))
       .catch((e) => live && setLoad(isNotOpen(e) ? { kind: "closed" } : { kind: "error", text: errorText(e) }));
     // New requests arrive while the host stand has this open: look again every minute.
     const t = setInterval(() => {
       if (document.visibilityState !== "visible") return;
-      fetchPage(when).then((r) => live && setLoad((s) => (s.kind === "ok" ? { ...s, list: r.bookings, next: r.nextBefore } : s))).catch(() => undefined);
+      // Only the first page is refreshed; once more pages are open, the list stays as it is.
+      fetchPage(when).then((r) => live && setLoad((s) => (s.kind === "ok" && !paged.current ? { ...s, list: r.bookings, next: r.nextBefore } : s))).catch(() => undefined);
     }, 60_000);
     return () => {
       live = false;
@@ -45,11 +51,16 @@ export function BookingsPage() {
   async function loadMore() {
     if (load.kind !== "ok" || !load.next) return;
     setMore(true);
+    setMoreError(null);
+    const asked = when;
     try {
-      const r = await fetchPage(when, load.next);
-      setLoad({ kind: "ok", list: [...load.list, ...r.bookings], next: r.nextBefore });
+      const r = await fetchPage(asked, load.next);
+      // The person may have switched between upcoming and past meanwhile.
+      if (whenRef.current !== asked) return;
+      paged.current = true;
+      setLoad((s) => (s.kind === "ok" ? { ...s, list: [...s.list, ...r.bookings], next: r.nextBefore } : s));
     } catch (e) {
-      setLoad({ kind: "error", text: errorText(e) });
+      setMoreError(errorText(e));
     } finally {
       setMore(false);
     }
@@ -65,7 +76,7 @@ export function BookingsPage() {
         {load.kind === "error" ? <Notice tone="error">{load.text}</Notice> : null}
         {load.kind === "ok" ? (
           load.list.length === 0 ? (
-            <Text variant="body" color="text-2" as="p">{when === "upcoming" ? "Nothing booked through Tonightly yet. Turn on booking requests on your Listing tab so groups can book you." : "No past bookings yet."}</Text>
+            <Text variant="body" color="text-2" as="p">{when === "upcoming" ? "No upcoming bookings from Tonightly. When groups book you, they show here." : "No bookings in the last 90 days."}</Text>
           ) : (
             <>
               {when === "upcoming" && waiting ? <Notice tone="warning">{waiting === 1 ? "1 request is" : `${waiting} requests are`} waiting for your reply on WhatsApp.</Notice> : null}
@@ -86,8 +97,9 @@ export function BookingsPage() {
                   );
                 })}
               </div>
-              {load.next ? <Button variant="ghost" size="sm" loading={more} onClick={() => void loadMore()}>Show older</Button> : null}
-              <Text variant="caption" color="muted" as="p">You see the first name, party size and time only. Use guests&apos; details only for that booking, and delete them after 90 days (venue terms).</Text>
+              {moreError ? <Notice tone="error">{moreError}</Notice> : null}
+              {load.next ? <Button variant="ghost" size="sm" loading={more} onClick={() => void loadMore()}>{when === "upcoming" ? "Show later" : "Show older"}</Button> : null}
+              <Text variant="caption" color="muted" as="p">You see the first name, party size and time only, for the last 90 days. Use guests&apos; details only for that booking, and delete them after 90 days (venue terms).</Text>
             </>
           )
         ) : null}

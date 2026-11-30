@@ -75,8 +75,8 @@ export function HoursCard({ listing, canEdit }: { listing: Listing; canEdit: boo
                 <Check checked={s.ranges.length === 0} onChange={(closed) => setSpecial((xs) => xs.map((x, j) => (j === i ? { ...x, ranges: closed ? [] : ["12:00-22:00"] } : x)))}>Closed all day</Check>
                 {s.ranges.length ? (
                   <div className="v-hours-range">
-                    <TextField label="Opens" type="time" value={s.ranges[0]!.slice(0, 5)} outline onChange={(e) => setSpecial((xs) => xs.map((x, j) => (j === i ? { ...x, ranges: [`${normTime(e.target.value) ?? e.target.value}-${x.ranges[0]!.slice(6)}`] } : x)))} />
-                    <TextField label="Closes" type="time" value={s.ranges[0]!.slice(6)} outline onChange={(e) => setSpecial((xs) => xs.map((x, j) => (j === i ? { ...x, ranges: [`${x.ranges[0]!.slice(0, 5)}-${normTime(e.target.value) ?? e.target.value}`] } : x)))} />
+                    <TextField label="Opens" type="time" value={s.ranges[0]!.slice(0, 5)} outline onChange={(e) => { const t = normTime(e.target.value); if (t) setSpecial((xs) => xs.map((x, j) => (j === i ? { ...x, ranges: [`${t}-${x.ranges[0]!.slice(6)}`] } : x))); }} />
+                    <TextField label="Closes" type="time" value={s.ranges[0]!.slice(6)} outline onChange={(e) => { const t = normTime(e.target.value); if (t) setSpecial((xs) => xs.map((x, j) => (j === i ? { ...x, ranges: [`${x.ranges[0]!.slice(0, 5)}-${t}`] } : x))); }} />
                   </div>
                 ) : null}
                 <TextField label="Note (optional)" maxLength={80} placeholder="Christmas Day" value={s.note ?? ""} outline onChange={(e) => setSpecial((xs) => xs.map((x, j) => (j === i ? { ...x, note: e.target.value || null } : x)))} />

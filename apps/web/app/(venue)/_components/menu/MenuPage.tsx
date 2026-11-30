@@ -9,8 +9,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, Chip, CredentialMark, Icon, Notice, SegmentedControl, Text, TextField } from "@tonightly/ui-web";
 import { ago, dayText } from "../../_lib/format";
-import { errorText, isNotOpen } from "../../_lib/errors";
-import { ALLERGENS, DIETS, allergenLabel, checkDishes, fromDraftItem, fromMenuItem, menuCounts, toPublish, toggleAllergen, toggleDiet, toggleMayContain, type EditDish } from "../../_lib/menu";
+import { errorStatus, errorText, isNotOpen } from "../../_lib/errors";
+import { setLeaveWarning } from "../../_lib/leave";
+import { ALLERGENS, DIETS, allergenLabel, checkDishes, fromMenuItem, mergeReading, menuCounts, toPublish, toggleAllergen, toggleDiet, toggleMayContain, type EditDish } from "../../_lib/menu";
 import { useVenueSession } from "../../_lib/session";
 import type { Menu, MenuDraft } from "../../_lib/types";
 import { MENU_TYPES, fileProblem, putFile } from "../../_lib/upload";
@@ -31,6 +32,7 @@ export function MenuPage() {
   const [filter, setFilter] = useState<Filter>("all");
   const [state, setState] = useState<{ kind: "idle" } | { kind: "saved"; text: string } | { kind: "error"; text: string }>({ kind: "idle" });
   const [busy, setBusy] = useState(false);
+  const watching = useRef<string | null>(null);
 
   const adoptMenu = useCallback((m: Menu | null) => {
     setMenu(m);
@@ -57,18 +59,35 @@ export function MenuPage() {
   // A reading in progress: ask again every 2 seconds.
   useEffect(() => {
     if (draft?.status !== "reading") return;
+    const id = draft.id;
+    watching.current = id;
+    let inFlight = false;
     const t = setInterval(async () => {
+      if (inFlight) return;
+      inFlight = true;
       try {
-        const r = await venue("getMenuExtraction", { params: { placeId, draftId: draft.id } });
-        setDraft(r.draft);
+        const r = await venue("getMenuExtraction", { params: { placeId, draftId: id } });
+        // A late answer for a reading that was cancelled or replaced is ignored.
+        if (watching.current === id) setDraft(r.draft);
       } catch (e) {
-        setState({ kind: "error", text: errorText(e) });
+        if (watching.current !== id) return;
+        if (errorStatus(e) === 404) {
+          watching.current = null;
+          setDraft(null);
+          setState({ kind: "error", text: "That reading has gone (cancelled here or in another tab). Start again." });
+        } else setState({ kind: "error", text: errorText(e) });
+      } finally {
+        inFlight = false;
       }
     }, 2000);
     return () => clearInterval(t);
   }, [draft?.status, draft?.id, venue, placeId]);
 
-  // Leaving with unsaved allergen work loses it: ask first.
+  // Leaving with unsaved allergen work loses it: ask first (tabs and closing the page).
+  useEffect(() => {
+    setLeaveWarning(dirty ? "Your menu changes aren't saved. Leave without saving?" : null);
+    return () => setLeaveWarning(null);
+  }, [dirty]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -80,14 +99,9 @@ export function MenuPage() {
   /** The reading's dishes, keeping what the venue already confirmed for a dish of the same name. */
   const applyReading = useCallback(() => {
     if (!draft) return;
-    const known = new Map(dishes.map((d) => [d.name.trim().toLowerCase(), d]));
-    setDishes(draft.items.map((i) => {
-      const d = fromDraftItem(i);
-      const was = known.get(d.name.trim().toLowerCase());
-      return was ? { ...d, allergens: was.allergens, dietLabels: was.dietLabels, confirmed: was.confirmed && i.mayContain.every((a) => was.allergens.includes(a) || was.mayContain.includes(a)), mayContain: [...new Set([...d.mayContain, ...was.mayContain])] } : d;
-    }));
+    setDishes(mergeReading(dishes, draft.items));
     setDirty(true);
-    setFilter("todo");
+    setFilter("all");
   }, [draft, dishes]);
 
   const usedDraft = useRef<string | null>(null);
@@ -123,9 +137,13 @@ export function MenuPage() {
     if (!draft) return;
     setBusy(true);
     try {
+      const applied = draft.status === "ready";
+      watching.current = null;
       await venue("discardMenuExtraction", { params: { placeId, draftId: draft.id } });
       setDraft(null);
-      adoptMenu(menu);
+      // Discarding a reading that was laid over the dishes goes back to the saved menu; cancelling
+      // one still being read keeps whatever was being edited meanwhile.
+      if (applied) adoptMenu(menu);
     } catch (e) {
       setState({ kind: "error", text: errorText(e) });
     } finally {
@@ -146,7 +164,7 @@ export function MenuPage() {
     <div className="v-stack v-menu">
       <Section title="Menu and allergens"
         aside={counts.total ? <Text variant="label" color="primary">{counts.confirmed} of {counts.total} confirmed</Text> : null}
-        intro={menu ? `Last saved ${ago(menu.updatedAt)}${menu.confirmedAt ? `; all allergens confirmed ${dayText(menu.confirmedAt)}` : ""}.` : "No menu yet. Upload one and we'll read the dishes for you to check."}>
+        intro={draft?.status === "reading" || draft?.status === "ready" ? "Checking a new reading. Your page keeps the saved menu until you save." : menu ? `Last saved ${ago(menu.updatedAt)}${menu.confirmedAt ? `; all allergens confirmed ${dayText(menu.confirmedAt)}` : ""}.` : "No menu yet. Upload one and we'll read the dishes for you to check."}>
         {counts.allDone && !dirty ? <CredentialMark pill>Info verified: every dish checked</CredentialMark> : counts.total ? (
           <Notice tone="dusk" icon="seal-check">Confirm all {counts.total} dishes to earn the <b>Info verified</b> mark on your page.</Notice>
         ) : null}
@@ -292,7 +310,7 @@ function Dish({ d, canEdit, update, remove }: { d: EditDish; canEdit: boolean; u
           <TextField label="KSh" inputMode="numeric" value={d.price} outline className="v-dish-price" onChange={(e) => update(d.key, (x) => ({ ...x, price: e.target.value }))} />
         </div>
         <TextField label="Section" value={d.section} outline placeholder="Mains" maxLength={60} className="v-dish-section" onChange={(e) => update(d.key, (x) => ({ ...x, section: e.target.value }))} />
-        {unsure && d.note ? <Text variant="caption" color="warning" as="p"><Icon name="warning" size={14} /> {d.note}</Text> : null}
+        {unsure ? <Text variant="caption" color="warning" as="p"><Icon name="warning" size={14} /> {d.note ?? "We weren't sure we read this one right. Check it."}</Text> : null}
 
         <div className="v-chipset">
           <Text variant="overline" color="muted" as="p" id={`c-${d.key}`}>Contains</Text>

@@ -21,7 +21,8 @@ type AreaCtx = {
   /** Null while the listing route is not open (B09) or still loading. */
   listing: Listing | null;
   listingOpen: boolean;
-  setListing: (l: Listing) => void;
+  /** A new listing, or an update of the latest one (never a copy captured earlier). */
+  setListing: (l: Listing | ((latest: Listing) => Listing)) => void;
   reload: () => Promise<void>;
 };
 const Ctx = createContext<AreaCtx | null>(null);
@@ -88,7 +89,11 @@ function Staff({ placeId, children }: { placeId: string; children: ReactNode }) 
     void load();
   }, [load]);
 
-  const setListing = useCallback((l: Listing) => setLoaded((s) => (s.kind === "ok" ? { ...s, listing: l, name: l.name } : s)), []);
+  const setListing = useCallback((l: Listing | ((latest: Listing) => Listing)) => setLoaded((s) => {
+    if (s.kind !== "ok") return s;
+    const next = typeof l === "function" ? (s.listing ? l(s.listing) : null) : l;
+    return next ? { ...s, listing: next, name: next.name } : s;
+  }), []);
 
   if (loaded.kind === "loading") return <Frame><Loading label="Opening your venue" /></Frame>;
   if (loaded.kind === "error") {
@@ -129,7 +134,7 @@ function NotStaff({ placeId, claim }: { placeId: string; claim: VenueClaim | nul
         <Text variant="body" color="text-2" as="p">You&apos;re signed in, but not as part of this venue&apos;s team. If you run it, claim it first. It&apos;s free.</Text>
       )}
       <div className="v-actions">
-        <ButtonLink href={`/venues/claim/${placeId}`}>{claim?.status === "pending" ? "Finish my claim" : "Claim this venue"}</ButtonLink>
+        <ButtonLink href={`/venues/claim/${placeId}`}>{claim?.status === "pending" ? (claim.method === "code" ? "Finish my claim" : "See my claim") : "Claim this venue"}</ButtonLink>
         <ButtonLink href="/venues" variant="ghost">Your venues</ButtonLink>
       </div>
     </section>

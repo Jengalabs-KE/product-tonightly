@@ -31,7 +31,7 @@ export function PhotosCard({ listing, canEdit }: { listing: Listing; canEdit: bo
         paths.push(await putFile(up, f));
       }
       const r = await venue("addVenuePhotos", { params: { placeId }, body: { paths } });
-      setListing({ ...listing, photos: r.photos, lastVerified: new Date().toISOString() });
+      setListing((l) => ({ ...l, photos: r.photos, lastVerified: new Date().toISOString() }));
       setState({ kind: "saved", text: `${files.length === 1 ? "Photo" : `${files.length} photos`} added. Live on your page now.` });
     } catch (e) {
       setState({ kind: "error", text: errorText(e) });
@@ -44,7 +44,7 @@ export function PhotosCard({ listing, canEdit }: { listing: Listing; canEdit: bo
     setBusy(true);
     try {
       const r = await venue("deleteVenuePhoto", { params: { placeId, photoId } });
-      setListing({ ...listing, photos: r.photos });
+      setListing((l) => ({ ...l, photos: r.photos }));
       setState({ kind: "saved", text: "Photo removed." });
     } catch (e) {
       setState({ kind: "error", text: errorText(e) });

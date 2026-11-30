@@ -19,7 +19,7 @@ export const PROMISES: Array<{ title: string; body: string }> = [
   },
 ];
 
-/** The rest of the terms, shortened for the screen. The full text: TERMS_URL. */
+/** The rest of the terms, shortened for the screen. The full text: /venues/terms (terms-full.ts). */
 export const TERMS_SUMMARY: Array<{ title: string; points: string[] }> = [
   {
     title: "Claiming your listing",
@@ -54,8 +54,23 @@ export const TERMS_SUMMARY: Array<{ title: string; points: string[] }> = [
     ],
   },
   {
-    title: "Ending",
-    points: ["You can unclaim your listing at any time. The listing stays, with facts from other sources."],
+    title: "Booking requests and fees",
+    points: [
+      "If you say yes to booking requests, please reply within 15 minutes during opening hours. A booking is confirmed only when you confirm it.",
+      "From V1 (July 2027), Tonightly charges KES 100 per seated booking from Tonightly; free until then. Guests' deposits go to your own till; Tonightly does not hold guests' money.",
+    ],
+  },
+  {
+    title: "What you must not do",
+    points: ["Pretend to be another venue, post false information or fake offers, message guests for marketing without their consent, or copy Tonightly data, reviews or user lists."],
+  },
+  {
+    title: "Ending and general",
+    points: [
+      "You can unclaim your listing at any time. The listing stays, with facts from other sources.",
+      "We may suspend your claim if you break these terms, with notice and a chance to fix it unless the breach is serious.",
+      "Our responsibility to you is limited to the fees you paid us in the last 12 months, where the law allows. Kenyan law applies.",
+    ],
   },
 ];
 

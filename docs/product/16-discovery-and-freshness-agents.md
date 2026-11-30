@@ -192,7 +192,7 @@ On cancel: hide from feeds, keep the page with "Cancelled" for 7 days, tell peop
 
 ## Popularity signals for the buzz label (B46)
 
-The same fetchers that find events also bring the outside signals behind the buzz label (H15, spec in `19`). No new collection is built for buzz: each adapter writes what it already sees, as counts, to `public.buzz_observations`.
+The same fetchers that find events also bring the outside signals behind the buzz label (H15, spec in `19`). No new collection is built for buzz: each adapter writes what it already sees, as counts, through `ranking.record_buzz()` (service key only).
 
 | Adapter | What it writes | Source family |
 | --- | --- | --- |

@@ -38,8 +38,8 @@ A warehouse we own, separate from the app database, loaded continuously. Main ru
 | searches | Finder request | Parsed intent, level used, results shown, clicked, answered or not, cost | Append-only, raw text kept 90 days then dropped |
 | interactions | Event in the app | See tracking plan | Append-only, 24 months then aggregated |
 | demand_signals | Area × category × week | Unanswered searches, saves without supply, booking failures | Aggregated, anonymous |
-| buzz_observations | Item × source × channel × day × outside account | Mentions, voices, engagement, self, paid and suspect flags (`19`). No link, handle or phone number reaches the warehouse | Append-only; purged with its source |
-| fact_buzz_daily | Item × source family × channel × day | Mentions, voices, points, self, paid and suspect counts. Lets us check which sources make buzz labels and tune the weights | Rebuilt nightly from the lake |
+| buzz_observations | Item × source × channel × day × outside account | Mentions, voices, engagement, ticket signal, self, paid and suspect flags (`19`). No link, account fingerprint, handle or phone number reaches the warehouse | Every version kept; purged with its source |
+| fact_buzz_daily | Item × source × channel × day | Observations, voices, mentions, engagement, self, paid and suspect rows, ticket signals. Lets us check which sources make buzz labels and tune the weights | Rebuilt nightly from the lake |
 | costs | Day × service | Spend on maps, vendors, messaging, models, search | Append-only |
 
 Sensitive fields (allergies, diet, faith, exact location, contact hashes) sit in a restricted area with stricter access and are never used in demand data sold or shown to venues.

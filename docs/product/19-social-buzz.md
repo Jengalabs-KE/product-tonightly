@@ -13,7 +13,7 @@ The walkthrough notes (`docs/FOUNDER-WALKTHROUGH-2026-11-30.md`) were not in the
 
 ## What buzz is, and what it is not
 
-**Buzz answers one question: "are people out there talking about this, right now?"** It counts how many different accounts and people posted about, forwarded, saved, reviewed, shared or searched for a place or event in the last 7 days, across lawful sources.
+**Buzz answers one question: "are people out there talking about this, right now?"** It counts how often accounts and people posted about, forwarded, saved, reviewed, shared or searched for a place or event in the last 7 days, across lawful sources (one mention per account or person per day).
 
 | | Buzz (this spec) | Trending (`05`, H4) |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Only lawful sources. Each one is a row in `sources`, so it can be paused, purged
 | WhatsApp | A poster for the event forwarded to the Plansy number | B26 poster queue | Now | Yes, one per person who forwarded it | 1.0 |
 | Plansy | Save, Take, share to WhatsApp | Our own app | Now | Yes, one per person per day | save 1, Take 2, share 1.5 |
 | Plansy | Search or Ask that led to the item's page | Our own app (`place_viewed` or `event_viewed` from search or Ask) | Now | Yes, one per person per day | 0.5 |
-| Reviews | New reviews counted since last week | **Our own Takes**, plus another platform's count only if its terms let us keep history (TripAdvisor is [U]) | Takes now; others only when listed in `ranking.buzz.review_count_sources` | Yes, one per new review | 1.0 |
+| Reviews | New reviews this week | **Our own Takes** (any Take, one per person per day). Another platform's review count only once we keep its count history and its terms allow it: today `place_ratings_external` keeps one row per place and source, with no history, and TripAdvisor's terms are [U] | Takes now; others later | Yes | Take 2 |
 
 **Never used:** Google review counts or ratings (we may not store them, so we cannot trend them, `plan/10` section 7); anything read logged in; personal Instagram accounts; Stories; private WhatsApp groups, Status or Channels; X (no Nairobi value); TikTok Research API (not for commercial use); any vendor scrape of social platforms. If the founder later widens the sources, each new one is a new family with its own cap and weight, and the rules below still apply.
 
@@ -60,16 +60,16 @@ Only lawful sources. Each one is a row in `sources`, so it can be paused, purged
 
 One job, `ranking.refresh_buzz()`, every hour. It reads the last 5 weeks of observations and Plansy actions and writes one row per item to `ranking.buzz`. Hourly is cheap (it is one SQL pass); the observations themselves arrive at each source's own cadence (`plan/10` section 5b).
 
-1. **Collect.** Outside sources write observations to `public.buzz_observations`: one row per item, source, channel, day and outside account. Plansy's own actions are read from `saves`, `takes` and tracked events.
+1. **Collect.** Outside sources write observations through `ranking.record_buzz()` to `ranking.buzz_observations`: one row per item, source, channel, day and outside account. Plansy's own actions are read from `saves`, `takes` and tracked events (`share_to_whatsapp`, and `place_viewed` or `event_viewed` from search or Ask, signed-in people only).
 2. **Keep only clean signals.** Drop rows whose source is paused or opted out, rows marked suspect by the adapter (bot patterns), items that are not live, events that have ended, and Plansy actions from people below the trust floor (0.3, as Trending).
 3. **One voice each.** One account or person counts once per item, channel and day, however many times they post.
 4. **Weigh.** Apply the weights in the table above. The venue's or promoter's own posts and paid partnerships count at 0.2 and are **not** in the shown count.
 5. **Decay.** Each day's points halve every 3 days (`half_life_days`). A burst last Monday counts for less by Friday; a steady stream keeps its score.
-6. **Cap.** Each family can add at most 30 points a day and 100 a week. No single source, however loud, can carry the label.
+6. **Cap.** Each family can add at most 30 points a day and 100 a week. One account counts at most 3 posts a day. No single source, however loud, can carry the label.
 7. **Compare with normal.** The item's average week over the 4 weeks before is its baseline. "Rising" means this week is at least twice the baseline.
 8. **Decide the label** (next section).
 
-What the label counts is **mentions**: different accounts and people who posted about, forwarded, saved, reviewed, shared or searched for the item in the last 7 days. Likes, hashtags, ticket signals and self-posts help the score but are never counted as mentions.
+What the label counts is **mentions**: one per outside account, outlet or Plansy person per day that posted about, forwarded, saved, reviewed, shared or searched for the item, over the last 7 days. **Voices** are the different accounts and people behind them. Likes, hashtags, ticket signals, self-posts and paid posts help the score (or not at all, for suspect rows) but are never counted as mentions.
 
 ## When a label shows (and when it does not)
 
@@ -77,12 +77,12 @@ One label per card, the first that applies:
 
 | Label | Shown when | Text (examples) |
 | --- | --- | --- |
-| **Selling fast** | An event, not sold out or cancelled, with "few left", a tier sold out or an extra date seen in the last 48 hours on a ticket source | "Selling fast · Mookh" |
+| **Selling fast** | An event, not sold out, cancelled or postponed, with "few left", a tier sold out or an extra date seen in the last 48 hours on a ticket source. One source is enough here: the ticket seller is the authority on its own stock, and the card says who and when | "Selling fast · Mookh" |
 | **Talked about** | At least **20 mentions** this week, from at least **2 families** with at least **3 voices each**, a score of at least 10, and a newest signal under 72 hours old | "120+ mentions this week · Instagram, Plansy" ; with rising: "120+ mentions this week, up from last week" |
 | **Saved on Plansy** | Not enough outside talk, but at least **15 trusted people** on Plansy saved, reviewed or shared it this week | "Saved by 40+ people on Plansy this week" |
 | None | Anything else | Nothing. No placeholder, no "0", no "quiet" |
 
-Counts are **rounded down to two figures** so we never overstate: 127 shows "120+", 1,340 shows "1,300+", 47 shows "40+".
+Counts are **rounded down** so we never overstate: below 100 to the ten (47 shows "40+"), from 100 to two figures (127 shows "120+", 1,340 shows "1,300+").
 
 **When data is thin:**
 - Below the thresholds: no label.
@@ -99,7 +99,7 @@ Every threshold is in `app_config` (`ranking.buzz`) and changes without a releas
 | --- | --- |
 | A venue posts about itself all day | Self-posts weigh 0.2 and are never counted as mentions |
 | Paid influencer posts | Posts marked as paid partnerships (where the API shows it) weigh 0.2 and are not counted |
-| Bought likes, bot followers | The adapter compares likes to the account's normal for its follower count, and follower jumps overnight; anything far off is marked suspect and dropped. If more than 30% of an item's signals this week are suspect, the item is **held** |
+| Bought likes, bot followers | The adapter compares likes to the account's normal for its follower count, and follower jumps overnight; anything far off is marked suspect and dropped. If more than 30% of an item's points this week come from suspect rows (and there are at least 10 points), the item is **held** |
 | One loud source | Per-family caps (30 a day, 100 a week) and the two-family rule |
 | A sudden spike | A day at least 10 times the item's normal daily level (and at least 20 points) holds the label until a person in ops looks (`ranking.release_buzz_hold`, as Trending) |
 | Fake Plansy accounts saving a place | Only people with a normal trust score count; one per person per day; Saved on Plansy needs 15 different people |
@@ -109,7 +109,7 @@ Every threshold is in `app_config` (`ranking.buzz`) and changes without a releas
 ## Takedown, credit and privacy
 
 - **Credit:** the label names its sources; the detail sheet links to each outside post or page we counted (links only, never copies of posts, captions or images).
-- **Takedown:** a purge of a source deletes its buzz observations in the same transaction (a trigger on `purge_runs`), and the warehouse drops them from the lake (`specs.py`, purged with source). A listing taken down is not live, so its label goes at the next run.
+- **Takedown:** a purge of a source deletes its buzz observations in the same transaction (a trigger on `purge_runs`), and the warehouse drops them from the lake (`specs.py`, purged with source). A paused or opted-out source stops counting at the next run. A listing taken down is not live, so `ranking.buzz_labels()` stops returning its label at once.
 - **Personal data:** outside accounts are stored as a keyed fingerprint, never a handle or name. Forwarded posters are stored as a count of people per day, never a phone number. Plansy actions stay in their own tables; the buzz row holds counts only. The warehouse gets counts only: no link, no fingerprint.
 
 ## Card spec (for the redesign; not built yet)
@@ -121,7 +121,7 @@ The UI is being redesigned (D8 to D10), so the label is specified here and built
 - Icon plus short text: a flame for Talked about, a ticket for Selling fast, a bookmark for Saved on Plansy. Neutral colour (not the brand accent), so it never looks like an ad or a "Promoted" tag.
 - Text, at most 32 characters: "120+ this week", "Selling fast", "Saved by 40+". The source names go on the detail line, not the pill.
 - Screen readers read the full sentence: "120 plus mentions this week on Instagram and Plansy, up from last week."
-- Never on a card that is already marked "Sold out", "Cancelled" or "Not re-checked yet". Those warnings win.
+- Never on a card that is already marked "Sold out", "Cancelled" or "Not re-checked yet". Those warnings win (`buzzAllowedWith(flags)` in `packages/ranking`).
 - Never inside the Huddle vote cards (`04`): buzz must not sway a vote. It may show on the pitch card before the vote opens.
 
 **On the detail page:**
@@ -133,8 +133,8 @@ The UI is being redesigned (D8 to D10), so the label is specified here and built
 
 ## What the code delivers in step 2
 
-- Migration `20261203120000_b46_01_buzz.sql`: `public.buzz_observations` (outside signals), `ranking.buzz` (one row per item), `ranking.buzz_releases`, `ranking.buzz_optouts`, `ranking.refresh_buzz()`, `ranking.release_buzz_hold()`, `ranking.buzz_labels()`, the `ranking.buzz` settings, the hourly job, purge on source purge, and the warehouse export view `wh_export.buzz_observations`.
-- `packages/ranking`: `ranking.buzz(items)` on the client, and `buzzText()` and `roundDownTwoFigures()` for the wording above, with unit and database tests.
-- `services/warehouse`: the `buzz_observations` table spec and `fact_buzz_daily` (one row per item, family, channel and day: mentions, voices, points, self, paid, suspect).
+- Migration `20261203120000_b46_01_buzz.sql`, all in schema `ranking` (service key only): `buzz_observations` (outside signals, written only through `record_buzz()`), `buzz` (one row per item), `buzz_releases`, `buzz_optouts`, `refresh_buzz()` (the worker calls it every hour, like `refresh_momentum()`), `release_buzz_hold()`, `buzz_labels()`, `buzz_sources()`, `buzz01()` for a later ranking test, the `ranking.buzz` settings in `app_config`, the purge trigger, and the warehouse export view `wh_export.buzz_observations` (no link, no fingerprint).
+- `packages/ranking`: `ranking.buzz(items)` and `ranking.buzzSources(kind, id)` on the client; `buzzText()`, `countText()`, `roundDownTwoFigures()` and `buzzAllowedWith()` for the wording and rules above. pgTAP checks in `sql-tests/b46_001_buzz_test.sql`, unit tests in `test/buzz.test.ts`.
+- `services/warehouse`: the `buzz_observations` table spec (purged with its source) and `fact_buzz_daily` (one row per item, source, channel and local day: observations, voices, mentions, engagement, self, paid and suspect rows, ticket signals), with `tests/test_buzz.py`.
 
 Step 3 (the label on cards) waits for the redesigned kit. The Instagram adapters that write observations come with the social connectors (plan/10, "B40 social connectors", to be renumbered) once Meta approves the app.

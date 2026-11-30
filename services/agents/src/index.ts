@@ -139,7 +139,7 @@ export { PlanManager, type Plan, type PlanEvent, type PlanMember } from './plan/
 export { ReviewHelper, lightClean, type TakeDraft, type PostedTake } from './review/helper.js';
 export { TapRegistry, type TapVerifier, type Approval, type TapAction } from './guardrails/approval.js';
 export { AuditLog, type AuditEntry } from './audit/log.js';
-export { FixtureProvider, RecordingProvider } from './model/fixture-provider.js';
+export { FixtureProvider, RecordingProvider, type Recording, type RecordingSet } from './model/fixture-provider.js';
 export { HttpChatProvider } from './model/http-provider.js';
 export { providerFromEnv } from './model/config.js';
 export type { ModelProvider, ModelRequest, ModelResponse, ModelTier } from './model/provider.js';

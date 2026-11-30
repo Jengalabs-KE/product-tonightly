@@ -7,7 +7,7 @@
  */
 import { createClient, type Client, type RequestOf, type ResponseOf, type RouteName } from "@tonightly/contracts";
 import { isApiError } from "./errors";
-import { clearSession, readSession, saveSession, setAccessSink } from "./store";
+import { clearSession, deviceId, readSession, saveSession, setAccessSink } from "./store";
 
 /** The API's address, set at build time. Locally the API runs on 5185. */
 export function apiBase(): string {
@@ -20,7 +20,9 @@ setAccessSink((token, expiresAt) => {
   access = token ? { token, expiresAt } : null;
 });
 
-const bare = (): Client => createClient({ baseUrl: apiBase(), validate: process.env.NODE_ENV !== "production" });
+/** Every call names this browser's device ID, so the API's per-device limits apply (B09). */
+const headers = () => ({ "x-device-id": deviceId() });
+const bare = (): Client => createClient({ baseUrl: apiBase(), headers: headers(), validate: process.env.NODE_ENV !== "production" });
 
 function isSignedOutError(e: unknown): boolean {
   return isApiError(e) && (e.status === 401 || e.code === "session_ended" || e.code === "unauthorised");
@@ -65,7 +67,7 @@ export async function getToken(now = Date.now()): Promise<string | null> {
  * fails too, the session is cleared and the error is thrown (the page goes back to sign-in).
  */
 export async function call<N extends RouteName>(name: N, req?: RequestOf<N>): Promise<ResponseOf<N>> {
-  const client = createClient({ baseUrl: apiBase(), getToken: () => getToken(), validate: process.env.NODE_ENV !== "production" });
+  const client = createClient({ baseUrl: apiBase(), headers: headers(), getToken: () => getToken(), validate: process.env.NODE_ENV !== "production" });
   try {
     return await client.call(name, req);
   } catch (e) {

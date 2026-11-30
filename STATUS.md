@@ -1,5 +1,46 @@
 # Status
 
+## 30 Nov 2026: B19 guest vote page and party RSVP (on `oracle/tonightly-guest`)
+
+### Done
+
+- `apps/web/app/(guest)/`: W1 to W4 on `/p/<code>` (invite, phone and one-time code, approval wait,
+  light plan home with time answer, Huddle vote as list or swipe, pitches, private needs, It's on with
+  the plan card, one "get the app" prompt after the lock) and the party invite on `/party/<code>`
+  (details, RSVP with questions and plus-ones, 18+ confirmation, address only after acceptance).
+  WhatsApp link card image for both. Hand-over and how to run it: `apps/web/app/(guest)/README.md`.
+- Measured in a real browser against the real API on an own database (`tonightly_b19`, port 5188;
+  the shared database was not touched): first load 270 KB on the wire (budget 300 KB); link to
+  "all voted" in 12 to 15 s on a throttled 3G profile (budget 60 s); the worker locks the Plan and
+  "It's on" shows; the app prompt shows once; party address hidden until the host accepts; no console
+  errors. Screenshots at phone and desktop width, light and dark, for every screen.
+- 42 unit tests; lint and types clean.
+
+### Running
+
+- Opus review rounds (repo rule 7).
+
+### Requests to other workstreams (one line each)
+
+1. **B31 (parties API), new routes in `packages/contracts` and `apps/api/src/modules/parties`:**
+   `partyPreview` GET `/parties/link/:linkCode` (public, no address), `getMyParty` GET
+   `/parties/:planId` (user; the address only with an accepted RSVP), `rsvpParty` PUT
+   `/parties/:planId/rsvp` (user; joins by link code if new; answer, answers, plus-ones; 18+ parties
+   need `declared18Plus`). Shapes: `apps/web/app/(guest)/_lib/party.ts`. Until then the party page runs
+   only on a local mock.
+2. **B09:** a `listAreas` route (a city's areas with IDs and names), so a guest can set a start area
+   in private needs; and the area name on `PlanPreview` and pitch targets, so cards can say "Westlands".
+3. **Integrator:** the three one-line changes outside the owner folder listed in the guest README
+   (`apps/web/package.json`, `next.config.ts`, `vitest.config.ts`) and the lock file.
+4. **B33:** the guest Playwright stubs in `tests/e2e/web/specs/guest/` can call
+   `apps/web/app/(guest)/_e2e/flow.mjs` and `party.mjs`, or take their steps.
+
+### Founder said
+
+- 30 Nov: carry out B19 fully in its own folder; use `packages/ui-web` and `packages/contracts`; ask
+  for new API routes in STATUS.md rather than editing the API; check every screen at phone and desktop
+  width, light and dark, against the prototype; review with Opus until clean.
+
 ## 30 Nov 2026: B09 API, worker and sign-in (on `oracle/tonightly-api`)
 
 ### Done

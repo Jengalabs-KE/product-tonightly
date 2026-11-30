@@ -1,37 +1,20 @@
 name: check
 
-# CI runs only where it is needed (GitHub minutes are limited):
-# - pushes to main and pull requests into main, never on every work-branch push
-#   (server and cloud sessions run `pnpm check` and their database tests themselves);
-# - not at all when only documents change;
-# - by hand (Actions tab, "Run workflow") to check a branch before a merge.
+# CI never starts on its own: agent and session pushes do not run it (GitHub minutes
+# are limited). The orchestrator runs it by hand once per batch of merges:
+#   gh workflow run check --ref main -f since=<last checked commit>
+# "since" limits the run to jobs and packages changed after that commit; leave it
+# empty for a full run. Sessions check their own work locally (pnpm check, database tests).
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - "**/*.md"
-      - "docs/**"
-      - "plan/**"
-      - "briefs/**"
-      - "knowledge/**"
-      - "design/**"
-      - "brand/**"
-      - "**/shots/**"
-  pull_request:
-    branches: [main]
-    paths-ignore:
-      - "**/*.md"
-      - "docs/**"
-      - "plan/**"
-      - "briefs/**"
-      - "knowledge/**"
-      - "design/**"
-      - "brand/**"
-      - "**/shots/**"
   workflow_dispatch:
+    inputs:
+      since:
+        description: "Only check what changed after this commit (empty = full run)"
+        required: false
+        default: ""
 
 concurrency:
-  group: check-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: check-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -54,19 +37,14 @@ jobs:
         run: bash scripts/ci/secret-scan.sh
       - name: Check commit messages
         env:
-          EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          SINCE: ${{ inputs.since }}
           HEAD_SHA: ${{ github.sha }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          if [ "$EVENT" = "pull_request" ]; then
-            range="$PR_BASE..$PR_HEAD"
-          elif [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ] \
-               && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            range="$BEFORE..$HEAD_SHA"
+          # The commits since the last checked one; the last 50 on a full run.
+          if [ -n "$SINCE" ] && git cat-file -e "$SINCE^{commit}" 2>/dev/null; then
+            range="$SINCE..$HEAD_SHA"
           else
-            range="origin/main..$HEAD_SHA"
+            range="$(git rev-list --max-count=50 "$HEAD_SHA" | tail -1)..$HEAD_SHA"
           fi
           bash scripts/ci/commit-message-check.sh "$range"
 
@@ -88,29 +66,19 @@ jobs:
           fetch-depth: 0
       - id: diff
         env:
-          EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-          BEFORE: ${{ github.event.before }}
+          SINCE: ${{ inputs.since }}
         run: |
-          # Only run the jobs whose code changed. On main: what this push changed.
-          # Elsewhere (pull request, run by hand): what differs from origin/main.
-          # Full run when the base is unknown (first push, force push) or run by hand on main.
+          # Only run the jobs whose code changed since SINCE; full run when SINCE is empty or unknown.
           all() {
             for k in ingest discovery api warehouse ranking js; do echo "$k=true" >> "$GITHUB_OUTPUT"; done
             echo "base=" >> "$GITHUB_OUTPUT"
             exit 0
           }
-          if [ "$REF" = "refs/heads/main" ]; then
-            if [ "$EVENT" != "push" ] || [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
-               || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-              all
-            fi
-            base="$BEFORE"
-            files=$(git diff --name-only "$BEFORE" HEAD)
-          else
-            base="origin/main"
-            files=$(git diff --name-only origin/main...HEAD)
+          if [ -z "$SINCE" ] || ! git cat-file -e "$SINCE^{commit}" 2>/dev/null; then
+            all
           fi
+          base="$SINCE"
+          files=$(git diff --name-only "$SINCE" HEAD)
           echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "$files"
           if echo "$files" | grep -qE '^(apps|packages|services|tests|scripts|supabase|\.github)/|^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|tsconfig[^/]*\.json|eslint[^/]*)$'; then

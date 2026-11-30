@@ -64,7 +64,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
     <View style={{ flexDirection: "row", gap: 8 }}>
       <Button variant="secondary" style={{ flex: 1 }} icon="plus" iconWeight="bold" onPress={() => router.push(`/plan/${plan.id}/pitch` as never)} testID="go-pitch">Pitch</Button>
       <Button style={{ flex: 1.4 }} icon="hand-fist" disabled={pitchCount === 0} onPress={() => router.push(`/plan/${plan.id}/vote` as never)} testID="go-huddle">
-        {pitchCount === 0 ? "Huddle after a pitch" : "Go to the Huddle"}
+        Huddle
       </Button>
     </View>
   ) : decided ? (
@@ -80,10 +80,12 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
       {joined ? <NotifyAsk surface="plan_join" /> : null}
       <View style={{ marginTop: 14 }}><QueueNotice q={q} /></View>
 
-      <View style={{ marginTop: 16 }}>
-        <TillyBubble showName={false}>{openingMessage(plan.occasion, day, window)}</TillyBubble>
-      </View>
-      {open && day && plan.proposedWindow ? <TimeAnswer q={q} d={d} /> : null}
+      {open && day && plan.proposedWindow ? (
+        <>
+          <Text variant="title-3" heading style={{ marginTop: 18 }} testID="time-question">{plan.agreedWindow ? "The time is set" : openingMessage(plan.occasion, day, window)}</Text>
+          <TimeAnswer q={q} d={d} />
+        </>
+      ) : null}
 
       <SectionLabel>Who's coming</SectionLabel>
       <Pressable role="button" aria-label={`Who's coming: ${inCount} in, ${invited} invited. Invite more`} onPress={() => router.push(`/plan/${plan.id}/members` as never)} testID="who">
@@ -176,8 +178,8 @@ function TimeAnswer({ q, d }: { q: UsePlan; d: PlanBundle }) {
         <View role="radiogroup" aria-label="Does this time work for you?" style={{ gap: 8 }}>
           <Button variant={chosen === "works" ? "primary" : "secondary"} full icon="check" loading={busy === "works"} onPress={() => void answer("works")} testID="time-works">Works for me</Button>
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button variant={chosen === "other_time" ? "primary" : "secondary"} style={{ flex: 1 }} icon="clock" onPress={() => setOtherOpen(true)} testID="time-other">Another time</Button>
-            <Button variant="secondary" style={{ flex: 1 }} icon="calendar-x" loading={busy === "cant"} onPress={() => void answer("cant")} testID="time-cant">Can't make it</Button>
+            <Button variant={chosen === "other_time" ? "primary" : "secondary"} size="sm" style={{ flex: 1 }} icon="clock" onPress={() => setOtherOpen(true)} testID="time-other">Another time</Button>
+            <Button variant="secondary" size="sm" style={{ flex: 1 }} icon="calendar-x" loading={busy === "cant"} onPress={() => void answer("cant")} testID="time-cant">Can't make it</Button>
           </View>
         </View>
       ) : (
@@ -331,8 +333,10 @@ function Chat({ q, d }: { q: UsePlan; d: PlanBundle }) {
             <Text variant="caption" color="muted">{names.get(m.authorId ?? "") ?? "Someone who left"}</Text>
             <Card flat style={{ padding: 12, alignSelf: "flex-start", maxWidth: "85%" }}><Text variant="body">{m.body ?? ""}</Text></Card>
           </View>
+        ) : m.authorKind === "tilly" ? (
+          <TillyBubble key={m.id}>{m.body ?? ""}</TillyBubble>
         ) : (
-          <TillyBubble key={m.id} showName={m.authorKind === "tilly"}>{m.body ?? ""}</TillyBubble>
+          <Text key={m.id} variant="caption" color="muted" style={{ textAlign: "center", paddingHorizontal: 12 }}>{m.body ?? ""}</Text>
         ),
       )}
       {isOpen(d.plan.status) || isDecided(d.plan.status) ? (

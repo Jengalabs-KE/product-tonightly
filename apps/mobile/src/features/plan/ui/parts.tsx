@@ -232,6 +232,17 @@ export function QueueNotice({ q }: { q: UsePlan }) {
   );
 }
 
+/** A number with − and + (pitches each, party size). */
+export function Stepper({ value, min, max, onChange, noun, testID }: { value: number; min: number; max: number; onChange: (n: number) => void; noun: string; testID?: string }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+      <Button variant="secondary" size="sm" disabled={value <= min} label={`One fewer ${noun}`} onPress={() => onChange(Math.max(min, value - 1))}>−</Button>
+      <Text variant="title-3" testID={testID} style={{ minWidth: 22, textAlign: "center" }}>{String(value)}</Text>
+      <Button variant="secondary" size="sm" disabled={value >= max} label={`One more ${noun}`} onPress={() => onChange(Math.min(max, value + 1))}>+</Button>
+    </View>
+  );
+}
+
 export function StatusBadge({ text, tone }: { text: string; tone: "live" | "success" | "glow" | "dusk" | "warning" }) {
   return <Badge tone={tone} icon={tone === "success" ? "check" : undefined}>{text}</Badge>;
 }

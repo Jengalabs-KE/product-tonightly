@@ -1,5 +1,5 @@
 /** New plan (screen 21): who, occasion, day, time window, pitches each, when the Huddle closes, Tilly's picks. */
-import { AvatarStack, Button, Card, Chip, ChipRow, Icon, IconButton, Notice, Sheet, Text, TimeRangeSlider, Toggle, useTheme } from "@tonightly/ui-native";
+import { AvatarStack, Button, Card, Chip, ChipRow, Icon, Notice, Sheet, Text, TimeRangeSlider, Toggle, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -7,9 +7,9 @@ import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useApi, useSession } from "@/src/shell/Shell";
 import { defaultDeadline, OCCASIONS, pitchLimitFor, sliderFor, type Occasion } from "../logic/rules";
-import { dayChoices, dayOf, deadlineText, isoAt, minutesOf, rangeText } from "../logic/time";
+import { dayChoices, dayOf, deadlineText, isoAt, minutesOf } from "../logic/time";
 import type { Crew, CrewSummary } from "../logic/types";
-import { PlanHeader, Row, SectionLabel, useBack, IconTile } from "../ui/parts";
+import { PlanHeader, Row, SectionLabel, Stepper, useBack, IconTile } from "../ui/parts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -69,9 +69,11 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   const deadline = useMemo(() => {
     const start = new Date(startIso).getTime();
     const def = defaultDeadline(startIso, now);
-    if (deadlineChoice === "1h") return new Date(Math.min(now.getTime() + 3600_000, start - 15 * 60_000));
-    if (deadlineChoice === "before1h") return new Date(start - 3600_000);
-    return def;
+    // Whole quarter hours read better ("6pm", not "4:59pm"); always earlier, never later.
+    const q = (ms: number) => new Date(Math.floor(ms / 900_000) * 900_000);
+    if (deadlineChoice === "1h") return q(Math.min(now.getTime() + 3600_000, start - 15 * 60_000));
+    if (deadlineChoice === "before1h") return q(start - 3600_000);
+    return q(def.getTime());
   }, [deadlineChoice, startIso, now]);
   const startsTooSoon = new Date(startIso).getTime() < now.getTime() + 30 * 60_000;
   const deadlineBad = deadline.getTime() <= now.getTime() + 10 * 60_000;
@@ -96,7 +98,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
           ...(crew?.cityId ? { cityId: crew.cityId } : {}),
           planDate: day,
           proposedWindow: { start: startIso, end: endIso },
-          ...(deadlineChoice === "default" ? {} : { deadline: deadline.toISOString() }),
+          deadline: deadline.toISOString(),
           settings: { tillyPicks: tilly, ...(limit !== null ? { pitchLimit: limit } : {}) },
           ...(others.length ? { memberIds: others.map((m) => m.userId) } : {}),
         },
@@ -148,11 +150,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
         ))}
       </ChipRow>
       <Card flat style={{ padding: 16, marginTop: 12 }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <Text variant="label">Time that works</Text>
-          <Text variant="title-3" color="primary" testID="window-text">{rangeText(win[0], win[1])}</Text>
-        </View>
-        <View style={{ marginTop: 10 }}>
+        <View>
           <TimeRangeSlider min={slider.min} max={slider.max} step={15} value={win} onChange={setWin} label="Time that works" />
         </View>
         <Text variant="caption" color="muted" style={{ marginTop: 6 }}>Everyone slides their own times next. We'll show where you overlap.</Text>
@@ -165,11 +163,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
             <Text variant="label">Pitches each</Text>
             <Text variant="caption" color="muted">{limit === null ? `Set by group size (${people} ${people === 1 ? "person" : "people"})` : "You set this"}</Text>
           </View>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <IconButton icon="x" label="One fewer pitch" size={36} onPress={() => setLimit(Math.max(1, shownLimit - 1))} />
-            <Text variant="title-3" testID="pitch-limit" aria-live="polite">{shownLimit}</Text>
-            <IconButton icon="plus" label="One more pitch" size={36} onPress={() => setLimit(Math.min(5, shownLimit + 1))} />
-          </View>
+          <Stepper value={shownLimit} min={1} max={5} onChange={setLimit} noun="pitch" testID="pitch-limit" />
         </View>
         <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 10 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between" }}>

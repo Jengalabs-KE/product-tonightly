@@ -96,7 +96,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
     }
   };
 
-  const by = (p: Pitch) => (p.byTilly ? "Tilly" : p.mine ? "You" : p.pitchedBy ? names.get(p.pitchedBy) ?? "Someone" : "the crew");
+  const by = (p: Pitch) => (p.byTilly ? "Tilly" : p.mine ? "you" : p.pitchedBy ? names.get(p.pitchedBy) ?? "someone" : "the crew");
   const left = allowance.left;
 
   return (

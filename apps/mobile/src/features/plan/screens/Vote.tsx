@@ -75,7 +75,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
     }
   };
 
-  const by = (p: Pitch) => (p.byTilly ? null : p.mine ? "You" : p.pitchedBy ? names.get(p.pitchedBy) ?? null : null);
+  const by = (p: Pitch) => (p.byTilly ? null : p.pitchedBy ? names.get(p.pitchedBy) ?? null : null);
   const voted = pool.filter((p) => d.votes.has(p.id)).length;
   const bottom = !open ? (
     <Button full onPress={() => router.replace(`/plan/${plan.id}/result` as never)}>See what won</Button>

@@ -60,7 +60,6 @@ describe("F-4: group plan with three members", () => {
     await waitFor(() => expect(id("pick-crew").textContent).toContain("Friday crew"));
     expect(id("pitch-limit").textContent).toBe("3");
     fireEvent.click(id("occasion-drinks"));
-    expect(id("window-text").textContent).toBe("6:30 – 9pm");
     fireEvent.click(id("new-plan-next"));
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
     const body = h.api.writes("/plans")[0]!.body as Record<string, unknown>;

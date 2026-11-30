@@ -5,7 +5,7 @@
  * Routes (plan/03 8.1): Tilly asks a venue that opted in on WhatsApp; otherwise the organiser
  * messages them from their own WhatsApp (pre-written) or calls with a script, then taps how it went.
  */
-import { Badge, Button, Card, Chip, ChipRow, IconButton, Illustration, Mark, Notice, Sheet, Text, TextField, TillyBubble, TrackerSteps, formatClock, useTheme, type TrackerStep } from "@tonightly/ui-native";
+import { Badge, Button, Card, Chip, ChipRow, Illustration, Mark, Notice, Sheet, Text, TextField, TillyBubble, TrackerSteps, formatClock, useTheme, type TrackerStep } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Linking, Share, View } from "react-native";
@@ -19,7 +19,8 @@ import type { Pitch, Place } from "../logic/types";
 import { REPLAN, WAITING, type Booking, type BookingRoute, type PreviewOutcome, type LocalBookings } from "../data/booking";
 import { useBooking, useBookings } from "../data/bookingPort";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
-import { CantMakeIt, PlanFrame, PlanHeader, Row, SectionLabel, useBack } from "../ui/parts";
+import { CantMakeIt, PlanFrame, PlanHeader, Row, SectionLabel, Stepper, useBack } from "../ui/parts";
+import { planTitle } from "./Plans";
 
 export function PlanBookingScreen() {
   const { planId, self, pitch } = useLocalSearchParams<{ planId: string; self?: string; pitch?: string }>();
@@ -53,7 +54,7 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
   }, [api, pitch?.placeId]);
   const place: Place | null | undefined = !pitch?.placeId ? null : loaded?.id === pitch.placeId ? loaded.place : undefined;
 
-  const sub = `${plan.title ?? "Your plan"} · ${pitch?.target?.name ?? "Booking"}`;
+  const sub = `${planTitle(plan)} · ${pitch?.target?.name ?? "Booking"}`;
   if (booking === undefined || place === undefined) {
     return (
       <Screen testID="plan-booking">
@@ -239,9 +240,7 @@ function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d:
       {window ? <Text variant="caption" color="muted" style={{ marginTop: 4 }}>{`Inside your window, ${windowText(window, day)}.`}</Text> : null}
       <View style={{ flexDirection: "row", alignItems: "center", marginTop: 14, minHeight: 48 }}>
         <Text variant="label" style={{ flex: 1 }}>Party size</Text>
-        <IconButton icon="x" label="One fewer person" size={36} onPress={() => setSize((n) => Math.max(1, n - 1))} />
-        <Text variant="title-3" style={{ marginHorizontal: 12 }} testID="party-size">{size}</Text>
-        <IconButton icon="plus" label="One more person" size={36} onPress={() => setSize((n) => Math.min(40, n + 1))} />
+        <Stepper value={size} min={1} max={40} onChange={setSize} noun="person" testID="party-size" />
       </View>
       <View style={{ marginTop: 8, gap: 10 }}>
         <TextField label="Name on the booking" value={name} onChangeText={setName} maxLength={40} testID="booking-name" error={name.trim() ? undefined : "Add a name for the table."} />
@@ -361,7 +360,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
     return (
       <Screen testID="plan-booking" bottom={iOrganise ? (
         <View style={{ flexDirection: "row", gap: 8 }}>
-          {place?.phone ? <Button variant="ghost" style={{ flex: 1 }} icon="device-mobile" onPress={() => void Linking.openURL(`tel:${place.phone!.replace(/[^+0-9]/g, "")}`)}>Call them myself</Button> : null}
+          {place?.phone ? <Button variant="ghost" style={{ flex: 1 }} icon="device-mobile" onPress={() => void Linking.openURL(`tel:${place.phone!.replace(/[^+0-9]/g, "")}`)}>Call them</Button> : null}
           <Button variant="danger" style={{ flex: 1 }} loading={busy === "cancel"} onPress={() => void doit("cancel")} testID="cancel-request">Cancel request</Button>
         </View>
       ) : undefined}>

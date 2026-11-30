@@ -134,7 +134,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
             <IconButton icon="x" label="Close" variant="glass" onPress={back} />
           </View>
           <Animated.View style={{ marginTop: 4, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, 120] }) }] }}>
-            <Mark size={150} label={null} />
+            <Mark size={150} disc="#C7B4FF" discOpacity={0.24} label={null} />
           </Animated.View>
           <Text variant="overline" color="inherit" style={{ color: tokens.color.brand["glow-300"], marginTop: 8 }}>{h.over}</Text>
           <Text variant="display-xl" heading color="inherit" style={[white, { marginTop: 4 }]} testID="headline">{h.title}</Text>
@@ -154,7 +154,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
                     {result.reasons.slice(0, 2).map((r) => (
                       <View key={r} style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
                         <Icon name="check-circle" size={16} weight="fill" color={c.success} />
-                        <Text variant="caption" style={{ flex: 1 }}>{r}</Text>
+                        <Text variant="caption" style={{ flex: 1 }}>{r.charAt(0).toUpperCase() + r.slice(1)}</Text>
                       </View>
                     ))}
                   </View>

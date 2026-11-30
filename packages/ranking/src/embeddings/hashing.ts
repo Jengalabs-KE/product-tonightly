@@ -5,7 +5,8 @@ import { EMBEDDING_DIMS, type EmbeddingProvider } from "./provider.js";
  * A free, local, deterministic embedder: words, word pairs and letter trigrams hashed into 1024
  * numbers (feature hashing), then scaled to length 1. It catches shared words, plurals and small
  * typos, not meaning ("cosy" will not find "intimate"). It is the default for local work, tests and
- * staging until the bake-off picks a model, and the fallback when the provider is down.
+ * staging until the bake-off picks a model. It is not a fallback for a real model: its vectors live in
+ * another space, so search ignores query vectors whose model is not the stored one.
  */
 export class HashingEmbedder implements EmbeddingProvider {
   readonly model = "hash-v1";

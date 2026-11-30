@@ -42,8 +42,9 @@ describe("cold start (docs/product/05)", () => {
   it("with personalisation off, For You is not personal", async () => {
     const r = ranking(db);
     const res = await r.feed(personId("esther"), "for_you", { at: AT });
-    expect(res.coldStart).toBe("new_user");
+    // Not a new user (no new-user prompt), just not personal.
     expect(res.items.every((i) => i.parts.taste === undefined)).toBe(true);
+    expect(res.items.some((i) => i.parts.cold_start_reason === "not_personal" || i.parts.cold_start_reason === "new_user")).toBe(true);
   });
 
   it("someone who follows nobody sees people with their taste and a prompt to start a plan", async () => {
@@ -179,15 +180,77 @@ describe("feed rules", () => {
   });
 
   it("Right Now: open for 90 minutes (or hours not known, after), close by, flagged with no live info", async () => {
+    await inTx(db, async () => {
     const r = ranking(db);
-    const res = await r.feed(personId("amani"), "right_now", { at: AT, ...westlands, pageSize: 50 });
-    expect(res.items.length).toBeGreaterThan(0);
+    // A place right here with no hours at all, and a high taste score: it must still come after every known-open place.
+    await db.query(`insert into public.places (name, category, subcategory, location, listing_status, status, booking_method, confidence)
+                    values ('No Hours Test Bar', 'drinks', 'bar', extensions.st_setsrid(extensions.st_makepoint($1, $2), 4326)::extensions.geography,
+                            'live', 'open', 'walk_in', 0.9)`, [westlands.lng, westlands.lat]);
+    const items = [];
+    for (let page = 0; page < 20; page++) {
+      const res = await r.feed(personId("amani"), "right_now", { at: AT, ...westlands, pageSize: 50, page });
+      items.push(...res.items);
+      if (!res.hasMore) break;
+    }
+    expect(items.length).toBeGreaterThan(0);
     let seenUnknown = false;
-    for (const i of res.items) {
+    for (const i of items) {
       expect(Number(i.parts.travel_min)).toBeLessThanOrEqual(30);
       expect(i.flags).toContain("no_live_info");
       if (i.reason.hours === "not_confirmed") seenUnknown = true;
       else expect(seenUnknown, "known-open places come before unknown hours").toBe(false);
+    }
+    expect(seenUnknown).toBe(true);
+    });
+  });
+
+  it("This weekend keeps Saturday and Sunday daytime once the weekend has started", async () => {
+    const r = ranking(db);
+    const sundayMorning = "2027-02-07T06:00:00Z"; // Sunday 09:00 in Nairobi
+    const res = await r.feed(null, "this_weekend", { at: sundayMorning, pageSize: 50 });
+    const starts = res.items.filter((i) => i.kind === "event").map((i) => new Date(String(i.display.starts_at)).getTime());
+    const daytime = (await db.query<{ n: number }>(
+      `select count(*)::int as n from public.events where listing_status = 'live' and status <> 'cancelled'
+        and starts_at between $1::timestamptz and '2027-02-07T14:00:00Z' and age_limit is null`, [sundayMorning])).rows[0]!.n;
+    if (daytime > 0) expect(starts.some((s) => s < Date.parse("2027-02-07T14:00:00Z"))).toBe(true);
+    const w = (await db.query<{ starts: string }>("select starts from ranking.weekend($1, 'Africa/Nairobi')", [sundayMorning])).rows[0]!;
+    expect(new Date(w.starts).toISOString()).toBe(new Date(sundayMorning).toISOString());
+    const sat = (await db.query<{ starts: string }>("select starts from ranking.weekend('2027-02-06T07:00:00Z', 'Africa/Nairobi')")).rows[0]!;
+    expect(new Date(sat.starts).toISOString()).toBe("2027-02-06T07:00:00.000Z");
+    const wed = (await db.query<{ starts: string }>("select starts from ranking.weekend('2027-02-03T07:00:00Z', 'Africa/Nairobi')")).rows[0]!;
+    expect(new Date(wed.starts).toISOString()).toBe("2027-02-05T14:00:00.000Z");
+  });
+
+  it("paging never repeats or skips a card, and stops at the end", async () => {
+    const r = ranking(db);
+    for (const key of ["amani", "kevin", "baraka"]) {
+      for (const f of ["for_you", "nearby", "events_tonight", "friends"] as const) {
+        const seen = new Set<string>();
+        let page = 0;
+        for (; page < 40; page++) {
+          const res = await r.feed(personId(key), f, { at: AT, page, ...westlands });
+          for (const i of res.items) {
+            expect(seen.has(i.kind + i.id), `${key} ${f} page ${page} repeats ${i.id}`).toBe(false);
+            seen.add(i.kind + i.id);
+          }
+          if (!res.hasMore) break;
+        }
+        const past = await r.feed(personId(key), f, { at: AT, page: page + 1, ...westlands });
+        expect(past.items).toEqual([]);
+        expect(past.hasMore).toBe(false);
+      }
+    }
+    // Search pages too, including a relaxed area and a words-not-matched fallback.
+    for (const q of ["restaurant", "rooftop gigiri", "cinema westlands", ""]) {
+      const seen = new Set<string>();
+      for (let off = 0; off < 200; off += 10) {
+        const res = await r.search(null, { q, at: AT, offset: off, limit: 10, kinds: ["place"] });
+        for (const x of res.results) {
+          expect(seen.has(x.id), `"${q}" offset ${off} repeats ${x.id}`).toBe(false);
+          seen.add(x.id);
+        }
+        if (!res.hasMore) break;
+      }
     }
   });
 });
@@ -231,6 +294,9 @@ describe("trending", () => {
       expect(held.held).toBe(true);
       expect((await r.feed(null, "trending", { at: AT })).items.some((i) => i.id === place)).toBe(false);
       await db.query("select ranking.release_momentum_hold('place', $1)", [place]);
+      expect((await r.feed(null, "trending", { at: AT })).items.some((i) => i.id === place)).toBe(true);
+      // The release holds through the next run of the job.
+      await db.query("select ranking.refresh_momentum($1)", [AT]);
       expect((await r.feed(null, "trending", { at: AT })).items.some((i) => i.id === place)).toBe(true);
     });
   });

@@ -18,10 +18,12 @@ describe("embeddings job", () => {
   it("embeds every document and taste profile, and stops when nothing is left", async () => {
     await inTx(db, async () => {
       const res = await runEmbeddingJob(db, new HashingEmbedder(), { batch: 100 });
-      expect(res.embedded.place).toBeGreaterThan(300);
+      expect(res.embedded.place).toBeGreaterThan(250);
       expect(res.embedded.event).toBeGreaterThan(100);
       expect(res.embedded.taste).toBeGreaterThan(20);
-      expect(await count("select count(*) as n from ranking.place_docs where embedding is null")).toBe(0);
+      // Live listings only: a hidden or removed listing's text is never sent to the provider.
+      expect(await count("select count(*) as n from ranking.place_docs d join public.places p on p.id = d.place_id where p.listing_status = 'live' and d.embedding is null")).toBe(0);
+      expect(await count("select count(*) as n from ranking.place_docs d join public.places p on p.id = d.place_id where p.listing_status <> 'live' and d.embedding is not null")).toBe(0);
       const again = await runEmbeddingJob(db, new HashingEmbedder());
       expect(again.embedded).toEqual({ place: 0, event: 0, taste: 0 });
     });

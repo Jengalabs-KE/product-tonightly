@@ -33,6 +33,7 @@ export interface RankingOptions {
 }
 
 export interface RankingSettings {
+  embedding?: { model?: string; dims?: number } | null;
   mix: {
     page?: number;
     for_you?: Record<string, number>;
@@ -43,7 +44,8 @@ export interface RankingSettings {
 }
 
 const MIXED: Partial<Record<FeedName, true>> = { for_you: true, friends: true, nearby: true, this_weekend: true };
-const ORDERED_IN_DB: Partial<Record<FeedName, true>> = { opening_soon: true, deals: true };
+// Ordered in the database: Opening soon (by date), Deals (soonest expiry), Right Now (known-open first).
+const ORDERED_IN_DB: Partial<Record<FeedName, true>> = { opening_soon: true, deals: true, right_now: true };
 
 function iso(d: Date | string | undefined): string | undefined {
   if (d === undefined) return undefined;
@@ -109,14 +111,23 @@ export function createRanking(opts: RankingOptions) {
     return s;
   }
 
-  async function embedQuery(text: string): Promise<number[] | undefined> {
+  async function embedQuery(text: string, city?: string): Promise<number[] | undefined> {
     if (!opts.embedder || text.trim().length < 2) return undefined;
-    const timeout = new Promise<undefined>((r) => setTimeout(() => r(undefined), opts.embedTimeoutMs ?? 250));
+    // Vectors from another model than the stored ones would be meaningless: skip them.
+    const model = (await settings(city)).embedding?.model;
+    if (model !== opts.embedder.model) return undefined;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), opts.embedTimeoutMs ?? 250);
     try {
-      const v = await Promise.race([opts.embedder.embed([text], "query").then((x) => x[0]), timeout]);
+      const v = await Promise.race([
+        opts.embedder.embed([text], "query").then((x) => x[0]),
+        new Promise<undefined>((r) => ctl.signal.addEventListener("abort", () => r(undefined))),
+      ]);
       return v && v.length === opts.embedder.dims ? v : undefined;
     } catch {
       return undefined; // search still works on text
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -128,8 +139,8 @@ export function createRanking(opts: RankingOptions) {
     if (req.q && req.parse !== false) understood = parseQuery(req.q, await vocabulary(req.city));
     const at = req.at ? new Date(iso(req.at)!) : clock;
     const kinds = req.kinds ?? understood.kinds ?? ["place", "event"];
-    const limit = Math.min(Math.max(req.limit ?? 20, 1), 50);
-    const offset = Math.min(Math.max(req.offset ?? 0, 0), 500);
+    const limit = Math.min(Math.max(Math.floor(req.limit ?? 20), 1), 49);
+    const offset = Math.min(Math.max(Math.floor(req.offset ?? 0), 0), 500);
     const filters = strip({
       categories: f.categories ?? understood.categories,
       subcategories: f.subcategories,
@@ -150,42 +161,68 @@ export function createRanking(opts: RankingOptions) {
       from: iso(f.from),
       to: iso(f.to) ?? (understood.tonight ? tonightEnd(at).toISOString() : undefined),
     });
-    const qEmbedding = await embedQuery(understood.text);
     const boost = strip({ subcategories: understood.subcategories, categories: understood.boostCategories });
-    const run = async (flt: Record<string, unknown>, text = understood.text) => {
+    // One database call for rows [off, off + lim) of the merged list.
+    const run = async (flt: Record<string, unknown>, text: string, off: number, lim: number, vec?: number[], exclude?: string[]) => {
       const body = strip({
+        exclude_ids: exclude,
         ...whereJson({ ...req, at }, clock),
         q: text,
-        q_embedding: text ? qEmbedding : undefined,
+        q_embedding: text ? vec : undefined,
         boost: Object.keys(boost).length ? boost : undefined,
         kinds,
         filters: flt,
         limits: limitsJson(req.limits),
-        limit,
-        offset,
+        limit: lim,
+        offset: off,
       });
       const rows = (await db.query<SearchResult>(
         "select kind, id, score, relevance, parts, flags, display from ranking.search($1, $2::jsonb)",
         [viewerId, JSON.stringify(body)])).rows;
-      return rows.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
+      rows.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
+      return kinds.length > 1 ? rows.slice(off, off + lim) : rows;
     };
-    let rows = await run(filters);
-    // An area the parser read from the words (not a chip the person picked) is relaxed when it
-    // leaves almost nothing; the cards say they are outside it.
-    if (rows.length < 3 && !f.areaIds && understood.areaIds.length > 0) {
+    const text = understood.text;
+    // Every decision is taken on the first page, so later pages continue the same list.
+    const first = await run(filters, text, 0, limit + 1);
+    const hasFilters = ["area_ids", "max_price_minor", "categories", "tags_all", "open_now", "diets", "allergen_free"].some((k) => k in filters);
+    let results: SearchResult[];
+    let more: boolean;
+    const fallback = async () => {
+      // Words that matched nothing, with filters that say enough ("dinner under 2k westlands"):
+      // show what fits the filters, and say the words were not matched.
+      const rows = (await run(filters, "", offset, limit + 1)).map((r) => ({ ...r, flags: [...r.flags, "words_not_matched"] }));
+      return { rows: rows.slice(0, limit), more: rows.length > limit };
+    };
+    if (first.length < 3 && !f.areaIds && understood.areaIds.length > 0) {
+      // An area read from the words (not a chip) is relaxed when it leaves almost nothing; the extra
+      // cards say they are outside it. The list is the area's own results, then everything else (the
+      // database leaves those out).
       const rest: Record<string, unknown> = { ...filters };
       delete rest.area_ids;
-      const wider = (await run(rest)).filter((r) => !rows.some((x) => x.id === r.id));
-      rows = [...rows, ...wider.map((r) => ({ ...r, flags: [...r.flags, "outside_area"] }))];
+      const wOff = Math.max(0, offset - first.length);
+      const wider = (await run(rest, text, wOff, limit + 1, undefined, first.map((r) => r.id)))
+        .map((r) => ({ ...r, flags: [...r.flags, "outside_area"] }));
+      // Same decision on every page: do the words match anything at all, anywhere?
+      const anyWider = wOff === 0 ? wider.length > 0 : (await run(rest, text, 0, 1)).length > 0;
+      if (first.length === 0 && !anyWider && text && hasFilters) {
+        ({ rows: results, more } = await fallback());
+      } else {
+        const stream = offset < first.length ? [...first.slice(offset), ...wider] : wider;
+        results = stream.slice(0, limit);
+        more = stream.length > limit;
+      }
+    } else if (first.length === 0 && text && hasFilters) {
+      ({ rows: results, more } = await fallback());
+    } else {
+      // Meaning search only when the words found little, so most searches never wait for a vector.
+      const thin = first.length < limit;
+      const vec = thin ? await embedQuery(text, req.city) : undefined;
+      const rows = vec ? await run(filters, text, offset, limit + 1, vec) : offset === 0 ? first : await run(filters, text, offset, limit + 1);
+      results = rows.slice(0, limit);
+      more = rows.length > limit;
     }
-    // Words that matched nothing, with filters that say enough ("dinner under 2k westlands"):
-    // show what fits the filters, and say the words were not matched.
-    const hasFilters = ["area_ids", "max_price_minor", "categories", "tags_all", "open_now", "diets", "allergen_free"].some((k) => k in filters);
-    if (rows.length === 0 && understood.text && hasFilters) {
-      rows = (await run(filters, "")).map((r) => ({ ...r, flags: [...r.flags, "words_not_matched"] }));
-    }
-    const merged = kinds.length > 1 ? rows.slice(offset, offset + limit) : rows.slice(0, limit);
-    return { results: merged, understood, tookMs: Date.now() - started };
+    return { results, understood, hasMore: more, tookMs: Date.now() - started };
   }
 
   async function feed(viewerId: string | null, name: FeedName, req: FeedRequest = {}): Promise<FeedResponse> {
@@ -194,8 +231,9 @@ export function createRanking(opts: RankingOptions) {
     const clock = now();
     const s = await settings(req.city);
     const pageSize = Math.min(Math.max(req.pageSize ?? (MIXED[name] ? (s.mix?.page ?? 10) : 20), 1), 50);
-    const page = Math.min(Math.max(req.page ?? 0, 0), 30);
-    const fetch = Math.min(300, Math.max(100, (page + 2) * pageSize * 3));
+    const page = Math.max(Math.floor(req.page ?? 0), 0);
+    // The same pool for every page, so pages never repeat or skip cards.
+    const fetch = 300;
     const body = strip({
       ...whereJson(req, clock),
       limits: limitsJson(req.limits),
@@ -209,7 +247,6 @@ export function createRanking(opts: RankingOptions) {
     const rows = (await db.query<FeedItem>(
       "select kind, id, score, parts, flags, reason, display, mix from ranking.feed($1, $2, $3::jsonb)",
       [viewerId, name, JSON.stringify(body)])).rows;
-    // Opening soon (by date) and Deals (soonest expiry) come ordered from the database; the rest by score.
     let items = ORDERED_IN_DB[name] ? rows : [...rows].sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
     const mix = s.mix ?? {};
     const rules = mixRules(name, pageSize, mix);
@@ -217,15 +254,15 @@ export function createRanking(opts: RankingOptions) {
     // Pages come from the mix rules when the feed has them, so every page keeps the rules.
     let pages: FeedItem[][];
     if (rules) {
-      pages = applyMixPages(items, rules, page + 2);
+      pages = applyMixPages(items, rules, Math.min(page + 2, 1000));
       if (name === "this_weekend") pages = pages.map(soldOutLast);
     } else {
       pages = [];
       for (let i = 0; i < items.length && pages.length < page + 2; i += pageSize) pages.push(items.slice(i, i + pageSize));
     }
-    const slice = pages[page] ?? [];
+    const slice = page < 1000 ? (pages[page] ?? []) : [];
     const out: FeedResponse = { feed: name, items: slice, page, hasMore: (pages[page + 1]?.length ?? 0) > 0, tookMs: 0 };
-    if (name === "for_you" && rows.some((r) => r.parts?.cold_start === true)) out.coldStart = "new_user";
+    if (name === "for_you" && rows.some((r) => r.parts?.cold_start_reason === "new_user")) out.coldStart = "new_user";
     if (name === "friends" && rows.some((r) => r.reason?.cold_start === "no_follows")) {
       out.coldStart = "no_follows";
       out.prompt = "start_plan";
@@ -240,20 +277,25 @@ export function createRanking(opts: RankingOptions) {
 export type Ranking = ReturnType<typeof createRanking>;
 
 export function mixRules(name: FeedName, page: number, mix: NonNullable<RankingSettings["mix"]>): MixRules | null {
-  const m = (k: keyof NonNullable<RankingSettings["mix"]>) => (mix[k] ?? {}) as Record<string, number>;
+  // The rules are written per 10 cards; a bigger page scales them.
+  const per10 = page / 10;
+  const m = (k: keyof NonNullable<RankingSettings["mix"]>) => {
+    const raw = (mix[k] ?? {}) as Record<string, number>;
+    return Object.fromEntries(Object.entries(raw).map(([key, v]) => [key, Math.max(key.startsWith("min") ? 0 : 1, Math.round(v * per10))]));
+  };
   switch (name) {
     case "for_you":
       return {
         page,
-        minNewToYou: m("for_you").min_new_to_you ?? 2,
-        maxEvents: m("for_you").max_events ?? 2,
-        maxLists: m("for_you").max_lists ?? 1,
+        minNewToYou: m("for_you").min_new_to_you ?? Math.round(2 * per10),
+        maxEvents: m("for_you").max_events ?? Math.max(1, Math.round(2 * per10)),
+        maxLists: m("for_you").max_lists ?? Math.max(1, Math.round(per10)),
         minNewPlaces: m("for_you").min_new_places ?? 1,
         minOutsideTop3: m("for_you").min_outside_top3 ?? 1,
         proportional: true,
       };
     case "friends":
-      return { page, maxPerAuthor: m("friends").max_per_author ?? 3 };
+      return { page, maxPerAuthor: m("friends").max_per_author ?? Math.max(1, Math.round(3 * per10)) };
     case "nearby":
       return { page, minNewPlaces: m("nearby").min_new_places ?? 1 };
     case "this_weekend":

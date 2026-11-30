@@ -259,6 +259,7 @@ create table ranking.place_docs (
   take_count       integer not null default 0,
   quality          real not null,                    -- 0-1, shrunk towards the city average
   source_label     text,
+  is_bulk          boolean not null default false,   -- known only from open data or a vendor
   embed_text       text not null,
   text_hash        text not null,
   embedding        extensions.vector(1024),
@@ -308,6 +309,10 @@ create index event_docs_embedding_idx on ranking.event_docs
   using hnsw (embedding extensions.vector_cosine_ops) where embedding is not null;
 create index event_docs_backlog_idx on ranking.event_docs (refreshed_at)
   where embedded_hash is null or embedded_hash <> text_hash;
+
+create index place_docs_area_idx on ranking.place_docs (area_id);
+create index events_organiser_norm_b25_idx on public.events (ranking.norm(organiser_name))
+  where listing_status = 'live' and organiser_name is not null;
 
 -- New this week reads places by first sighting.
 create index if not exists places_city_first_seen_b25_idx on public.places (city_id, first_seen);
@@ -435,9 +440,18 @@ begin
   ),
   src as (
     select distinct on (fv.place_id) fv.place_id, s.name
-    from public.place_field_values fv join public.sources s on s.id = fv.source_id
+    from public.place_field_values fv join public.sources s on s.id = fv.source_id and not s.paused and not s.opted_out
     where fv.place_id = any (ids) and fv.field = 'name' and fv.is_current
     order by fv.place_id
+  ),
+  -- Known only from bulk data (open data or a vendor): its first sighting is when we loaded it, not
+  -- when it opened, so it is never "new" on that alone.
+  bulk as (
+    select pl.id,
+           not exists (select 1 from public.place_field_values fv where fv.place_id = pl.id
+                        and fv.licence_class not in ('open', 'vendor'))
+           and (pl.source_ids ?| array['overture', 'osm'] or exists (select 1 from public.place_field_values fv where fv.place_id = pl.id)) as is_bulk
+    from public.places pl where pl.id = any (ids)
   ),
   built as (
     select p.id, p.city_id, p.area_id, p.category, p.subcategory, p.location,
@@ -471,6 +485,7 @@ begin
                                then prior_w * greatest(0, 1 - coalesce(tk.n, 0) / zero_at) * (v.rating - city_avg) else 0 end) * virt
               + coalesce(tk.rsum, 0)) / (virt + coalesce(tk.wsum, 0)) / 5))::real as quality,
            src.name as source_label,
+           coalesce(bulk.is_bulk, false) as is_bulk,
            left(concat_ws(' | ', p.name, p.category_label, p.subcategory, tg.labels, p.area_name, p.description), 2000) as embed_text
     from p
     left join tg on tg.place_id = p.id
@@ -480,6 +495,7 @@ begin
     left join tag_use tu on tu.place_id = p.id
     left join vendor v on v.place_id = p.id
     left join src on src.place_id = p.id
+    left join bulk on bulk.id = p.id
     cross join lateral ranking.diet_closure(
       coalesce(tg.diets, '{}') || coalesce(mi.labels, '{}'),
       -- A venue-confirmed menu with food on it and no vegetarian dish means no vegetarian options.
@@ -490,10 +506,10 @@ begin
   )
   insert into ranking.place_docs as d (place_id, city_id, area_id, category, subcategory, location, name_norm, doc,
     features, feat_sv, tag_slugs, tag_strength, diet_yes, diet_no, allergen_safe, allergen_unsafe, week_open, specials,
-    own_rating, own_weight, take_count, quality, source_label, embed_text, text_hash, refreshed_at)
+    own_rating, own_weight, take_count, quality, source_label, is_bulk, embed_text, text_hash, refreshed_at)
   select id, city_id, area_id, category, subcategory, location, name_norm, doc, features, ranking.features_sv(features), tag_slugs, tag_strength,
          diet_yes, diet_no, allergen_safe, allergen_unsafe, week_open, specials, own_rating, own_weight, take_count,
-         quality, source_label, embed_text, md5(embed_text), now()
+         quality, source_label, is_bulk, embed_text, md5(embed_text), now()
   from built
   on conflict (place_id) do update set
     city_id = excluded.city_id, area_id = excluded.area_id, category = excluded.category,
@@ -503,7 +519,7 @@ begin
     allergen_safe = excluded.allergen_safe, allergen_unsafe = excluded.allergen_unsafe,
     week_open = excluded.week_open, specials = excluded.specials, own_rating = excluded.own_rating,
     own_weight = excluded.own_weight, take_count = excluded.take_count, quality = excluded.quality,
-    source_label = excluded.source_label, embed_text = excluded.embed_text, text_hash = excluded.text_hash,
+    source_label = excluded.source_label, is_bulk = excluded.is_bulk, embed_text = excluded.embed_text, text_hash = excluded.text_hash,
     -- New text: the old vector no longer describes the place (and may carry purged text).
     embedding = case when d.text_hash = excluded.text_hash then d.embedding end,
     embedding_model = case when d.text_hash = excluded.text_hash then d.embedding_model end,
@@ -657,9 +673,13 @@ begin
   if todo is null then
     return;
   end if;
-  -- Inline for a small write at the top level. A write made inside another trigger (B08's winning
-  -- values putting a column back) is queued: the outer statement's own refresh, or the worker, takes it.
-  if cardinality(todo) <= lim and pg_trigger_depth() <= 1 then
+  -- Inline for a small write at the top level. Queued instead: a write made inside another trigger
+  -- (B08's winning values putting a column back), a write while B08's jobs recompute or purge
+  -- (one place at a time; inline refreshes would double a purge), or a bulk job that says so with
+  -- set_config('ranking.defer', 'on', true). The worker, a finished purge or a source switch drains it.
+  if cardinality(todo) <= lim and pg_trigger_depth() <= 1
+     and coalesce(current_setting('tonightly.recompute', true), '') <> 'on'
+     and coalesce(current_setting('ranking.defer', true), '') <> 'on' then
     if doc_kind = 'place' then perform ranking.refresh_places(todo); else perform ranking.refresh_events(todo); end if;
   else
     insert into ranking.dirty (kind, id) select doc_kind, x from unnest(todo) x
@@ -674,6 +694,8 @@ begin
     return null;  -- the document goes with the place (foreign key)
   end if;
   perform ranking.touch('place', array(select id from new_rows));
+  -- Events carry their venue's name, area and location in their own documents.
+  perform ranking.touch('event', array(select e.id from public.events e where e.place_id in (select id from new_rows)));
   return null;
 end $$;
 create trigger b25_places_ins after insert on public.places
@@ -760,13 +782,29 @@ end $$;
 -- Takes on events do not change an event document; on_place_child ignores null place IDs.
 
 -- A finished purge: refresh everything still queued, in the purge's own transaction.
+-- Refresh everything queued now, waiting for any row another session is refreshing (a real lock
+-- wait, which deadlock detection sees), at most `rounds` passes.
+create or replace function ranking.drain(rounds integer default 3) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  total integer := 0;
+  p uuid[];
+  e uuid[];
+begin
+  for i in 1..greatest(rounds, 1) loop
+    select array_agg(id) into p from ranking.dirty where kind = 'place';
+    select array_agg(id) into e from ranking.dirty where kind = 'event';
+    exit when p is null and e is null;
+    total := total + ranking.refresh_places(coalesce(p, '{}')) + ranking.refresh_events(coalesce(e, '{}'));
+  end loop;
+  return total;
+end $$;
+
 create or replace function ranking.on_purge_finished() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if new.finished_at is not null and old.finished_at is null then
-    while exists (select 1 from ranking.dirty) loop
-      perform ranking.refresh_dirty(5000);
-    end loop;
+    perform ranking.drain(3);
   end if;
   return null;
 end $$;
@@ -774,16 +812,23 @@ create trigger b25_purge_finished after update of finished_at on public.purge_ru
   for each row execute function ranking.on_purge_finished();
 
 -- A source switched off (paused or opted out) changes what its ratings may do to quality.
+-- It fires after B08's sources_pause_changed (triggers run in name order), which puts the winning
+-- values back on every place; those writes were queued, so the switch drains the queue at once:
+-- "stops being served at once" holds for search text and hours too.
 create or replace function ranking.on_source_switch() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if (new.paused, new.opted_out) is distinct from (old.paused, old.opted_out) then
-    perform ranking.touch('place', array(select place_id from public.place_ratings_external where source_id = new.id));
-    perform ranking.touch('event', array(select event_id from public.event_sources where source_id = new.id));
+    insert into ranking.dirty (kind, id)
+    select 'place', place_id from public.place_ratings_external where source_id = new.id
+    union select 'place', place_id from public.place_field_values where source_id = new.id
+    union select 'event', event_id from public.event_sources where source_id = new.id
+    on conflict (kind, id) do nothing;
+    perform ranking.drain(3);
   end if;
   return null;
 end $$;
-create trigger b25_source_switch after update of paused, opted_out on public.sources
+create trigger zz_b25_source_switch after update of paused, opted_out on public.sources
   for each row execute function ranking.on_source_switch();
 
 -- Documents for what exists already.

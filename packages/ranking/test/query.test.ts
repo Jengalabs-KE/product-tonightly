@@ -48,6 +48,16 @@ describe("parsePrice", () => {
   });
 });
 
+describe("parsePrice: numbers that are not prices", () => {
+  it.each(["venue for up to 100 guests", "deals up to 50% off", "bar under 60 minutes away", "table for 12", "under 5 km"])("%s", (q) =>
+    expect(parsePrice(q)).toBeNull(),
+  );
+  it("still reads a plain large number and currency words", () => {
+    expect(parsePrice("dinner under 1500")?.maxPriceMinor).toBe(150_000);
+    expect(parsePrice("under ksh 800")?.maxPriceMinor).toBe(80_000);
+  });
+});
+
 describe("parseQuery", () => {
   it("reads area, tag and price, and keeps the rest as text", () => {
     const p = parseQuery("rooftop in Westlands under 2k", vocab);
@@ -87,6 +97,19 @@ describe("parseQuery", () => {
   });
   it("hints events for event words", () => {
     expect(parseQuery("comedy show", vocab).kinds).toEqual(["event", "place"]);
+  });
+  it("leans on category words inside a longer query, filters when alone", () => {
+    const v = { ...vocab, categories: [{ slug: "business", name: "Business" }] };
+    const p = parseQuery("business lunch westlands", v);
+    expect(p.categories).toEqual([]);
+    expect(p.boostCategories).toContain("business");
+    expect(parseQuery("nightlife", v).categories).toEqual(["nightlife"]);
+    expect(parseQuery("comedy events tonight", v).categories).toEqual([]);
+  });
+  it("does not turn short ordinary words into areas", () => {
+    expect(parseQuery("sit down dinner", vocab).areaIds).toEqual([]);
+    expect(parseQuery("gown shop", vocab).areaIds).toEqual([]);
+    expect(parseQuery("sasa hivi", vocab).corrections).toEqual([]);
   });
   it("handles empty and long input", () => {
     expect(parseQuery("", vocab).text).toBe("");

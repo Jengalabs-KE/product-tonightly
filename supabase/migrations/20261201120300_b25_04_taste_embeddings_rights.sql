@@ -66,12 +66,15 @@ declare
   model text := private.config_value('search.embedding') ->> 'model';
 begin
   if doc_kind = 'place' then
+    -- Live listings only: text from a hidden or removed listing is never sent to the provider.
     return query select d.place_id, d.embed_text, d.text_hash from ranking.place_docs d
-      where d.embedded_hash is null or d.embedded_hash <> d.text_hash or d.embedding_model is distinct from model
+      join public.places p on p.id = d.place_id and p.listing_status = 'live'
+      where (d.embedded_hash is null or d.embedded_hash <> d.text_hash or d.embedding_model is distinct from model)
       order by d.refreshed_at, d.place_id limit least(greatest(max_rows, 1), 2000);
   elsif doc_kind = 'event' then
     return query select d.event_id, d.embed_text, d.text_hash from ranking.event_docs d
-      where d.embedded_hash is null or d.embedded_hash <> d.text_hash or d.embedding_model is distinct from model
+      join public.events e on e.id = d.event_id and e.listing_status = 'live'
+      where (d.embedded_hash is null or d.embedded_hash <> d.text_hash or d.embedding_model is distinct from model)
       order by d.refreshed_at, d.event_id limit least(greatest(max_rows, 1), 2000);
   elsif doc_kind = 'taste' then
     -- Onboarding text for profiles without a vector: the person's top categories and tags as words.

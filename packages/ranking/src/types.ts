@@ -146,6 +146,8 @@ export interface SearchResponse {
   results: SearchResult[];
   /** What the parser understood, so the app can show the chips it applied. */
   understood: ParsedQuery;
+  /** More results after this page (ask again with offset + limit). */
+  hasMore: boolean;
   tookMs: number;
 }
 

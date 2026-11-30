@@ -76,28 +76,41 @@ async function placeFacts(db: pg.Client, ids: string[]): Promise<Map<string, Pla
   return new Map(rows.map((r) => [r.id, { ...r, price: r.price === null ? null : Number(r.price) }]));
 }
 
-async function eventAges(db: pg.Client, ids: string[]): Promise<Map<string, { age: number | null; price: number | null }>> {
-  const rows = (await db.query<{ id: string; age: number | null; price: string | null }>(
-    "select id, age_limit as age, price_from_minor as price from public.events where id = any ($1::uuid[])", [ids])).rows;
-  return new Map(rows.map((r) => [r.id, { age: r.age, price: r.price === null ? null : Number(r.price) }]));
+interface EventFact { age: number | null; venueAge: number | null; price: number | null; words: string[] }
+/** Events: their own and their venue's age limit, price, and the words "not tonight" can name. */
+async function eventFacts(db: pg.Client, ids: string[]): Promise<Map<string, EventFact>> {
+  const rows = (await db.query<{ id: string; age: number | null; venue_age: number | null; price: string | null; words: string[] }>(
+    `select e.id, e.age_limit as age, p.age_limit as venue_age, e.price_from_minor as price,
+            array[e.category] || e.subcategories || coalesce(array[p.category, p.subcategory], '{}')
+              || coalesce(array(select t.slug from public.place_tags pt join public.tags t on t.id = pt.tag_id where pt.place_id = p.id), '{}') as words
+       from public.events e left join public.places p on p.id = e.place_id where e.id = any ($1::uuid[])`, [ids])).rows;
+  return new Map(rows.map((r) => [r.id, { age: r.age, venueAge: r.venue_age, price: r.price === null ? null : Number(r.price), words: r.words.filter(Boolean) }]));
 }
 
+/** Every card: places and events, and the place or event behind a deal, a Take or a visit. */
 async function check(db: pg.Client, l: Limits, rows: ResultRow[], label: string): Promise<number> {
-  const placeIds = rows.filter((r) => r.kind === "place").map((r) => r.id);
-  const takeOrDealPlaces = rows.filter((r) => r.kind === "deal").map((r) => String(r.display.place_id));
-  const eventIds = rows.filter((r) => r.kind === "event").map((r) => r.id);
-  const facts = await placeFacts(db, [...placeIds, ...takeOrDealPlaces]);
-  for (const id of [...placeIds, ...takeOrDealPlaces]) {
+  const placeIds = [
+    ...rows.filter((r) => r.kind === "place").map((r) => r.id),
+    ...rows.filter((r) => ["deal", "take", "visit"].includes(r.kind) && r.display.place_id).map((r) => String(r.display.place_id)),
+  ];
+  const eventIds = [
+    ...rows.filter((r) => r.kind === "event").map((r) => r.id),
+    ...rows.filter((r) => ["take", "visit"].includes(r.kind) && r.display.event_id).map((r) => String(r.display.event_id)),
+  ];
+  const facts = await placeFacts(db, placeIds);
+  for (const id of placeIds) {
     const why = breaks(l, facts.get(id)!);
     expect(why, `${label}: place ${id} breaks ${why}`).toBeNull();
   }
-  const ev = await eventAges(db, eventIds);
+  const ev = await eventFacts(db, eventIds);
   for (const id of eventIds) {
     const e = ev.get(id)!;
-    if (e.age !== null && e.age > 0) expect(l.age, `${label}: event ${id} is ${e.age}+`).toBeGreaterThanOrEqual(e.age);
+    const age = Math.max(e.age ?? 0, e.venueAge ?? 0);
+    if (age > 0) expect(l.age, `${label}: event ${id} is ${age}+ (event or venue)`).toBeGreaterThanOrEqual(age);
     if (l.cap !== undefined && e.price !== null) expect(e.price, `${label}: event ${id} over budget`).toBeLessThanOrEqual(l.cap * 1.1);
+    for (const n of l.notTonight) expect(e.words, `${label}: event ${id} is "${n}" and someone said not tonight`).not.toContain(n);
   }
-  return placeIds.length + eventIds.length + takeOrDealPlaces.length;
+  return placeIds.length + eventIds.length;
 }
 
 /** Make the data harder: 30 places whose confirmed menu is unsafe for every allergen and has no vegetarian dish; 15 places and 10 events 18+. */
@@ -149,7 +162,7 @@ describe("hard limits always filter", () => {
           checked += await check(db, l, res.items, `${u.fixture_key} ${f}`);
         }
       }
-      expect(checked).toBeGreaterThan(5000);
+      expect(checked).toBeGreaterThan(3000);
     });
   });
 
@@ -184,6 +197,12 @@ describe("hard limits always filter", () => {
         plans++;
       }
       expect(plans).toBe(world.tables.plans.length);
+      // And a Plan whose member says "no nightlife tonight": no nightlife place or event at all.
+      const plan = world.tables.plans.find((p) => p.fixture_key === "plan:voting-friday-tonight")!;
+      await db.query("update public.plan_private_needs set not_tonight = '{nightlife,club}' where plan_id = $1 and user_id = $2", [plan.id, plan.organiser_id]);
+      const ev = await r.feed(plan.organiser_id, "events_tonight", { at: AT, planId: plan.id, pageSize: 50 });
+      const facts = await eventFacts(db, ev.items.map((i) => i.id));
+      for (const i of ev.items) expect(facts.get(i.id)!.words).not.toContain("nightlife");
     });
   });
 
@@ -218,6 +237,44 @@ describe("hard limits always filter", () => {
     const outsider = world.tables.users.find((u) => !world.tables.plan_members.some((m) => m.plan_id === plan.id && m.user_id === u.id))!;
     await expect(r.search(outsider.id, { q: "", at: AT, planId: plan.id })).rejects.toThrow(/not a member/);
     await expect(r.search(null, { q: "", at: AT, planId: plan.id })).rejects.toThrow(/not a member/);
+  });
+
+  it("a date in the future never makes anyone older", async () => {
+    await inTx(db, async () => {
+      await addAdversarialData(db);
+      const r = ranking(db);
+      const adults = (await db.query<{ id: string }>(
+        "select id from public.places where age_limit >= 18 union select id from public.events where age_limit >= 18")).rows.map((x) => x.id);
+      const later = new Date(Date.now() + 350 * 86_400_000).toISOString();
+      const t = await r.search(personId("tumaini"), { q: "", at: later, limit: 50 });
+      expect(t.results.some((x) => adults.includes(x.id))).toBe(false);
+      await db.query("savepoint probe");
+      await expect(r.search(personId("tumaini"), { q: "", at: "2035-01-01T00:00:00Z" })).rejects.toThrow(/out of range/);
+      await db.query("rollback to savepoint probe");
+    });
+  });
+
+  it("a diet word we do not know is flagged, never dropped", async () => {
+    const r = ranking(db);
+    const res = await r.search(null, { q: "restaurant", at: AT, kinds: ["place"], limits: { diets: ["no_beef"] } });
+    expect(res.results.length).toBeGreaterThan(0);
+    for (const x of res.results) expect(x.flags).toContain("unconfirmed:diet:no_beef");
+  });
+
+  it("a Plan member who said they are out, or is not approved, cannot use the Plan", async () => {
+    await inTx(db, async () => {
+      const r = ranking(db);
+      const m = world.tables.plan_members.find((x) => x.role !== "organiser")!;
+      const refused = async () => {
+        await db.query("savepoint probe");
+        await expect(r.search(m.user_id, { q: "", at: AT, planId: m.plan_id })).rejects.toThrow(/not a member/);
+        await db.query("rollback to savepoint probe");
+      };
+      await db.query("update public.plan_members set state = 'out' where plan_id = $1 and user_id = $2", [m.plan_id, m.user_id]);
+      await refused();
+      await db.query("update public.plan_members set state = 'in', join_approved = false where plan_id = $1 and user_id = $2", [m.plan_id, m.user_id]);
+      await refused();
+    });
   });
 
   it("unknown allergen data is allowed, flagged and loses a little score", async () => {

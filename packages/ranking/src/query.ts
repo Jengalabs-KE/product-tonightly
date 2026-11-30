@@ -46,7 +46,6 @@ const CATEGORY_WORDS: Record<string, string> = {
   food: "food",
   drinks: "drinks",
   nightlife: "nightlife",
-  events: "events",
   business: "business",
   family: "family",
   culture: "culture",
@@ -105,19 +104,32 @@ function allowedEdits(word: string): number {
   return word.length >= 8 ? 2 : word.length >= 4 ? 1 : 0;
 }
 
-/** Price caps: "under 2k", "below KES 1,500", "less than 3000", "< 2500", "2k max". Returns minor units. */
+/**
+ * Price caps: "under 2k", "below KES 1,500", "less than 3000", "< 2500", "2k max". Returns minor units.
+ * A number counts only with a currency word or "k", or when it is 100 or more and not followed by a
+ * unit ("up to 100 guests", "50% off" and "under 60 minutes" are not prices).
+ */
 export function parsePrice(text: string): { maxPriceMinor: number; matched: string } | null {
   const t = text.toLowerCase().replace(/,(?=\d{3}\b)/g, "");
-  const m =
-    /(?:under|below|less than|max(?:imum)?|up to|<)\s*(?:kes|ksh|ksh\.|sh)?\s*(\d+(?:\.\d+)?)\s*(k|000)?\b/.exec(t) ??
-    /\b(\d+(?:\.\d+)?)\s*(k)?\s*(?:kes|ksh|bob)?\s*(?:max|or less)\b/.exec(t);
-  if (!m) return null;
-  let n = Number(m[1]);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  if (m[2] === "k") n *= 1000;
-  else if (m[2] === "000") n *= 1000;
-  if (n < 50 || n > 1_000_000) return null;
-  return { maxPriceMinor: Math.round(n * 100), matched: m[0] };
+  const unit = /^\s*(%|percent|people|persons|pax|guests|ppl|min|mins|minutes|hrs?|hours|km|kms|m\b|metres|meters|years|yrs|seats|tables|pm|am)/;
+  const pats = [
+    /(?:under|below|less than|max(?:imum)?|up to|<)\s*(kes|ksh|ksh\.|sh|bob)?\s*(\d+(?:\.\d+)?)\s*(k(?![a-z])|000)?/g,
+    /\b(kes|ksh|bob)?\s*(\d+(?:\.\d+)?)\s*(k(?![a-z]))?\s*(?:kes|ksh|bob)?\s*(?:max|or less)\b/g,
+  ];
+  for (const re of pats) {
+    for (const m of t.matchAll(re)) {
+      const currency = Boolean(m[1]) || /kes|ksh|bob/.test(m[0].slice(m[0].indexOf(m[2]!)));
+      let n = Number(m[2]);
+      if (!Number.isFinite(n) || n <= 0) continue;
+      const k = m[3] === "k" || m[3] === "000";
+      if (k) n *= 1000;
+      const after = t.slice((m.index ?? 0) + m[0].length);
+      if (!currency && !k && (n < 100 || unit.test(after))) continue;
+      if (n < 50 || n > 1_000_000) continue;
+      return { maxPriceMinor: Math.round(n * 100), matched: m[0] };
+    }
+  }
+  return null;
 }
 
 interface Phrase {
@@ -189,8 +201,8 @@ export function parseQuery(input: string, vocab: Vocabulary): ParsedQuery {
       for (const ph of phrases) {
         const slice = words.slice(i, i + ph.words.length);
         if (slice.some((_, k) => used[i + k])) continue;
-        // Areas, categories and diets need an exact or near-exact word; short tags must be exact.
-        const fz = fuzzy && (ph.kind !== "tag" || ph.words.join(" ").length >= 6);
+        // Near-misses only for longer words: "town" must not catch "down", nor "ngara" catch "ngala".
+        const fz = fuzzy && ph.words.every((w) => w.length >= 6) && ph.kind !== "category";
         if (!wordsMatch(slice, ph.words, fz)) continue;
         if (ph.kind === "area") {
           if (!out.areaIds.includes(ph.value)) {
@@ -199,8 +211,12 @@ export function parseQuery(input: string, vocab: Vocabulary): ParsedQuery {
           }
           slice.forEach((_, k) => (used[i + k] = true));
         } else if (ph.kind === "category") {
-          if (!out.categories.includes(ph.value)) out.categories.push(ph.value);
-          slice.forEach((_, k) => (used[i + k] = true));
+          // A category word alone ("nightlife") is a filter; inside a longer query ("business lunch",
+          // "comedy events tonight") it only leans the results.
+          const alone = words.filter((w) => !FILLER.has(w)).length === 1;
+          const list = alone ? out.categories : out.boostCategories;
+          if (!list.includes(ph.value)) list.push(ph.value);
+          if (alone) slice.forEach((_, k) => (used[i + k] = true));
         } else if (ph.kind === "diet") {
           if (!out.diets.includes(ph.value)) out.diets.push(ph.value);
           // Diet words stay in the text too: they are in tag labels and descriptions.
@@ -231,7 +247,7 @@ export function parseQuery(input: string, vocab: Vocabulary): ParsedQuery {
     const w = words[i]!;
     if (FILLER.has(w)) continue;
     keep.push(w);
-    if (known.has(w) || allowedEdits(w) === 0 || /\d/.test(w)) continue;
+    if (known.has(w) || w.length < 5 || /\d/.test(w)) continue;
     let best: string | undefined;
     let bestD = Infinity;
     for (const k of known) {

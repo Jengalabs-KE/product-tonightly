@@ -8,7 +8,7 @@ How to read it: section 1.0 says what a person actually does, in steps and taps.
 
 ## 0. Founder decisions
 
-Status on 30 Nov 2026: GD-0 and GD-0a decided. GD-1 to GD-4 and GD-7 to GD-15 accepted ("we can move forward with the suggestions"). GD-5 decided as reworded. GD-6 overtaken by decision 37 (no venue payments for now). Decision 36 (Simple mode as the default) is taken in. **GD-16, GD-17 and GD-18 still need the founder's answer;** the text below treats them as recommendations.
+Status on 30 Nov 2026: GD-0 and GD-0a decided. GD-1 to GD-4 and GD-7 to GD-15 accepted ("we can move forward with the suggestions"). GD-5 decided as reworded. GD-6 overtaken by decision 37 (no venue payments for now). Decision 36 (Simple mode as the default) is taken in. GD-16, GD-17 and GD-18 accepted as recommended on 30 Nov 2026 ("Accept all three").
 
 | # | Decision | Status and recommendation |
 | --- | --- | --- |
@@ -29,10 +29,10 @@ Status on 30 Nov 2026: GD-0 and GD-0a decided. GD-1 to GD-4 and GD-7 to GD-15 ac
 | GD-13 | In a re-pick a confirmed table is kept until the new place confirms. | Accepted. |
 | GD-14 | An organiser pick against the vote is always shown with the vote. | Accepted. |
 | GD-15 | Concierge picks: 2 at most, no fixed first place, give way to people's picks. | Accepted. |
-| GD-16 | The timings and message limits in section 1.6 and 1.7, which came from the real-life check and the audit. Four of them touch earlier decisions: the re-pick deadline (GD-12); totals after your vote (decision 4); one push that ignores quiet hours when a venue cancels a confirmed table (decision 13); and the open vote showing In and Pass only, with no Maybe button, to keep it short (decision 17 said three). | **Needs the founder's answer.** Recommendation: yes. |
-| GD-17 | The pilot's stages, size, legal cover and go / no-go marks (section 10). | **Needs the founder's answer.** Recommendation: yes; agree them before the first pilot weekend. |
+| GD-16 | The timings and message limits in section 1.6 and 1.7, which came from the real-life check and the audit. Four of them touch earlier decisions: the re-pick deadline (GD-12); totals after your vote (decision 4); one push that ignores quiet hours when a venue cancels a confirmed table (decision 13); and the open vote showing In and Pass only, with no Maybe button, to keep it short (decision 17 said three). | **Accepted by the founder, 30 Nov 2026.** Yes, including no Maybe button in the open vote (changes decision 17). |
+| GD-17 | The pilot's stages, size, legal cover and go / no-go marks (section 10). | **Accepted by the founder, 30 Nov 2026.** Yes. |
 | Decision 36 | B48's recommendations, all accepted: Simple mode is the default; "Let Tilly pick"; free concierge in one-to-one WhatsApp chats; paid Plan groups only after a hand-run test, the badge and the advocate's yes; section 8 lifted only for consented Plansy-made groups. | **Decided** (`DECISIONS.md` 36). Built into sections 1.0, 7 and 8. |
-| GD-18 | How the agent first reaches a venue that has never heard from Plansy. WhatsApp's business rules ask for the recipient's yes before a business sends a first message; the research warns of bans (`knowledge/research/2026-11-29-market-data-booking-research.md`, section 3). Options: (a) the desk **calls first** and asks; the yes, with the name and role of the person, is noted in the log (the call is not recorded); (b) send the first template anyway, at the founder's risk; (c) the agent drafts and the organiser sends from their own WhatsApp. | **Needs the founder's answer.** Recommendation: (a) for the top venues during the place-facts calls, (c) for the rest. Until answered, the spec assumes (a): **the agent messages only numbers the desk has confirmed by a call.** That also catches wrong numbers. Ask the WhatsApp provider now whether a booking request to a business that is not our customer is accepted as a utility template; if not, (c) is the route. |
+| GD-18 | How the agent first reaches a venue that has never heard from Plansy. WhatsApp's business rules ask for the recipient's yes before a business sends a first message; the research warns of bans (`knowledge/research/2026-11-29-market-data-booking-research.md`, section 3). Options: (a) the desk **calls first** and asks; the yes, with the name and role of the person, is noted in the log (the call is not recorded); (b) send the first template anyway, at the founder's risk; (c) the agent drafts and the organiser sends from their own WhatsApp. | **Accepted by the founder, 30 Nov 2026:** (a) for the top venues during the place-facts calls, (c) for the rest. So: **the agent messages only numbers the desk has confirmed by a call.** That also catches wrong numbers. Ask the WhatsApp provider now whether a booking request to a business that is not our customer is accepted as a utility template; if not, (c) is the route. |
 
 ### 0.1 Where this plan sits
 
@@ -433,7 +433,7 @@ The single exception to "one venue at a time": a replacement request beside a ta
 | Booking agent end to end (B29) | Due Sat 5 Dec in `plan/11` | Stage A: a person on the desk, from a checklist and a sheet (section 10) |
 | The hold, standing approvals and the rest of section 2 in code (G4, G8) | Not started | The desk |
 | WhatsApp templates approved by Meta | Verification is on the founder's list (decision 22). Approval is not certain: Meta may class a first request to a business that is not our customer as marketing, or refuse it. Ask the provider now. | The desk's ordinary business WhatsApp line and phone. If templates are refused: rung 5 is the route, and the agent's value is the call. |
-| First-contact permission (GD-18) | Open | The desk calls first and notes the yes, with the name and role of the person. Many venue numbers are a manager's own mobile: that is personal data, kept in the contact note with its source. |
+| First-contact permission (GD-18) | Decided 30 Nov 2026 | The desk calls first and notes the yes, with the name and role of the person. Many venue numbers are a manager's own mobile: that is personal data, kept in the contact note with its source. |
 | A phone line and the desk people (K24) | Not bought, not named | Rung 5 |
 
 ## 3. The hand-off capture

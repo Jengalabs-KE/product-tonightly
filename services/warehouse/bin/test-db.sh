@@ -42,7 +42,19 @@ alter default privileges for role postgres in schema public grant all on functio
 alter default privileges for role postgres revoke execute on functions from public;
 SQL
     psql_as supabase_admin "$DB" -c "alter database $DB set search_path = \"\$user\", public, extensions"
-    docker exec "$DB_CONTAINER" pg_dump -U supabase_admin -d postgres -s -n auth -n realtime | psql_as supabase_admin "$DB" >/dev/null
+    docker exec "$DB_CONTAINER" pg_dump -U supabase_admin -d postgres -s -n auth | psql_as supabase_admin "$DB" >/dev/null
+    # A stand-in for the realtime schema (the real one is dumped with B09's own policies, which need `private`).
+    psql_as supabase_admin "$DB" >/dev/null <<'SQL'
+create schema if not exists realtime;
+create table if not exists realtime.messages (id bigserial primary key, topic text, extension text, payload jsonb, event text, private boolean default false);
+alter table realtime.messages enable row level security;
+create or replace function realtime.topic() returns text language sql stable as $$ select current_setting('realtime.topic', true) $$;
+create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true) returns void language sql as $$ select 1 $$;
+grant usage on schema realtime to postgres, anon, authenticated, service_role;
+grant select on realtime.messages to authenticated;
+grant all on schema realtime to postgres;
+grant all on realtime.messages to postgres;
+SQL
     for f in "$repo"/supabase/migrations/*.sql; do
       psql_as postgres "$DB" < "$f" >/dev/null || { echo "migration failed: $(basename "$f")" >&2; exit 1; }
     done

@@ -75,7 +75,20 @@ export async function readReply(
 ): Promise<{ reply: VenueReply; response?: ModelResponse; by: 'rules' | 'model' }> {
   const byRules = readReplyByRules(text);
   if (byRules) return { reply: byRules, by: 'rules' };
+  const r = await readReplyByModel(model, text, requestSummary);
+  // No response means cleaning left nothing to read: code decided, not a model.
+  return { ...r, by: r.response ? 'model' : 'rules' };
+}
+
+/** The model step alone. Production calls it only when the rules cannot read the reply; the bake-off calls it on every reply. */
+export async function readReplyByModel(
+  model: ModelProvider,
+  text: string,
+  requestSummary: string,
+): Promise<{ reply: VenueReply; response?: ModelResponse }> {
   const clean = sanitiseUntrusted(redactPII(text), 1000);
+  // Nothing left after removing instruction-like lines: nothing to read, so no model call.
+  if (!clean.text) return { reply: { kind: 'unclear', confidence: 0 } };
   const response = await model.complete({
     task: 'booking.read_reply',
     tier: 'small',
@@ -85,6 +98,12 @@ export async function readReply(
     maxOutputTokens: 120,
     recordKey: `booking.read_reply:${normalise(text)}`,
   });
-  const parsed = ReplySchema.safeParse(parseJsonReply(response.text));
-  return { reply: parsed.success ? parsed.data : { kind: 'unclear', confidence: 0 }, response, by: 'model' };
+  let raw: unknown;
+  try {
+    raw = parseJsonReply(response.text);
+  } catch {
+    raw = undefined;
+  }
+  const parsed = ReplySchema.safeParse(raw);
+  return { reply: parsed.success ? parsed.data : { kind: 'unclear', confidence: 0 }, response };
 }

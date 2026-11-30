@@ -439,13 +439,23 @@ export class BookingAgent {
         this.log(b, 'venue', 'booking.reply_duplicate', { messageId });
         return b;
       }
-      this.seenInbound.add(k);
     }
+    const seenKey = messageId ? `${b.id}|${messageId}` : undefined;
+    // Marked at once, so a copy delivered while this one is being read is dropped as a duplicate.
+    if (seenKey) this.seenInbound.add(seenKey);
     if (!OPEN_REQUEST.includes(b.state) && b.state !== 'confirmed') {
       this.log(b, 'venue', 'booking.reply_ignored', { state: b.state, text });
       return b;
     }
-    const { reply, response, by } = await readReply(this.d.model, text, this.requestText(b));
+    let read: Awaited<ReturnType<typeof readReply>>;
+    try {
+      read = await readReply(this.d.model, text, this.requestText(b));
+    } catch (e) {
+      // The read failed (for example the model host was down): un-mark it, so the gateway's retry is read.
+      if (seenKey) this.seenInbound.delete(seenKey);
+      throw e;
+    }
+    const { reply, response, by } = read;
     if (response) b.cost.add('model:booking.read_reply', response.costUsd);
     this.log(b, 'venue', 'booking.reply', { text, kind: reply.kind, confidence: reply.confidence, by });
     await this.applyReply(b, reply);

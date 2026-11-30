@@ -1,0 +1,55 @@
+{
+  "name": "local-no-json-mode",
+  "note": "Hand-written in the response shape the host documents for /chat/completions (no key existed on 30 Nov 2026). Replace with a live recording (recordingFetch) once the founder has a key. A local server that refuses response_format (seen on older server builds); the adapter retries once in prompt mode.",
+  "exchanges": [
+    {
+      "request": {
+        "url": "http://127.0.0.1:8080/v1/chat/completions"
+      },
+      "response": {
+        "status": 400,
+        "body": {
+          "error": {
+            "message": "response_format is not supported by this server"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "http://127.0.0.1:8080/v1/chat/completions"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "choices": [
+            {
+              "message": {
+                "content": "```json\n{\"kind\":\"no\",\"confidence\":0.91}\n```"
+              }
+            }
+          ],
+          "model": "gemma-4-e4b-it-Q4_K_M.gguf"
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "http://127.0.0.1:8080/v1/chat/completions"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "choices": [
+            {
+              "message": {
+                "content": "{\"kind\":\"yes\",\"confidence\":0.95}"
+              }
+            }
+          ],
+          "model": "gemma-4-e4b-it-Q4_K_M.gguf"
+        }
+      }
+    }
+  ]
+}

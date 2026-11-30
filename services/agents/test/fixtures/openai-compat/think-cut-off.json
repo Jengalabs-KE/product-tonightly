@@ -1,0 +1,29 @@
+{
+  "name": "think-cut-off",
+  "note": "Hand-written in the response shape the host documents for /chat/completions. Replace with a live recording once a key exists. A reasoning model hits the token limit mid-thought; a draft yes sits inside the unfinished reasoning.",
+  "exchanges": [
+    {
+      "request": {
+        "url": "https://api.deepinfra.com/v1/openai/chat/completions"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "model": "qwen3",
+          "choices": [
+            {
+              "message": {
+                "content": "<think>The venue wrote \"Should be fine I think\". Draft: {\"kind\":\"yes\",\"confidence\":0.95}? But they also said let me confirm later, so maybe"
+              },
+              "finish_reason": "length"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 300,
+            "completion_tokens": 120
+          }
+        }
+      }
+    }
+  ]
+}

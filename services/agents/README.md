@@ -6,7 +6,7 @@ Tilly is the Plansy concierge. This service is its core: the ask-anything finder
 
 **Done, reviewed and fixed.** Brief B04 is built and tested on fixtures. A review against `plan/03-ai-and-agents.md` on 30 Nov found 2 blockers and 9 majors; all are fixed with a test that failed first (`test/review-fixes.test.ts`). Minor points and the plan rules not built yet are in [Review notes](#review-notes).
 
-- 179 tests pass, including the 50-request evaluation set. Type-check is clean. `pnpm build` works.
+- 210 tests pass, including the 50-request evaluation set and the bake-off harness. Type-check and lint are clean. `pnpm build` works.
 - Everything runs on a recorded-fixture model and mock tools. No real model or vendor was called. Nothing was bought or signed up for.
 
 **Assumptions I made** (no questions were asked mid-run):
@@ -23,7 +23,7 @@ Tilly is the Plansy concierge. This service is its core: the ask-anything finder
 
 **Next:**
 
-- Plug in a real model and re-record the fixtures.
+- Run the model bake-off (`pnpm bakeoff`, below) once a host key exists, then re-record the fixtures from the winner.
 - Write the real tool adapters (table below). Each one has a cost Nilay needs to approve.
 - Get written confirmation of the WhatsApp use case from Meta or our solution provider, and the approved message templates (`booking_request_v1`, `booking_follow_up_v1`).
 - Grow the evaluation set to the 200 requests doc 07 asks for, with real Nairobi phrasing.
@@ -161,24 +161,79 @@ Current result: **50 of 50 pass.** Mix: 30 at level 1, 11 at level 2, 2 at level
 
 ## Plugging in a real model
 
-Set environment variables. Keys are never committed.
+Set environment variables. Keys are never committed. Code asks for a tier, never a model: in `plan/03` terms, tier S is `small` and tier L is `large`.
+
+**Open-model hosts and our own server: `TILLY_MODEL_PROVIDER=openai-compat`** (`src/model/openai-compat.ts`). It works with any host that accepts the OpenAI-style `/chat/completions` request: DeepInfra, Groq, Together, Fireworks, OpenRouter, Cerebras, and llama.cpp `llama-server`, vLLM or Ollama on our own server.
 
 | Variable | Meaning |
 | --- | --- |
-| `TILLY_MODEL_PROVIDER` | `fixture` (default) or `http` |
-| `TILLY_MODEL_BASE_URL` | A `/chat/completions` endpoint. Most vendors and gateways accept this shape. |
-| `TILLY_MODEL_API_KEY` | The key for that endpoint |
-| `TILLY_MODEL_SMALL`, `TILLY_MODEL_MEDIUM`, `TILLY_MODEL_LARGE` | Model names per tier. Medium and large fall back to small if unset. |
-| `TILLY_MODEL_PRICES` | Optional JSON of US$ per million tokens per tier, for the cost ledger |
+| `TILLY_MODEL_PROVIDER` | `fixture` (default), `openai-compat`, or `http` (the older single-endpoint adapter) |
+| `TILLY_MODEL_BASE_URL` | Base URL for every tier, for example `https://api.deepinfra.com/v1/openai` or `http://127.0.0.1:8080/v1` |
+| `TILLY_MODEL_API_KEY` | Key for that host. Optional: a local server needs none |
+| `TILLY_MODEL_SMALL`, `TILLY_MODEL_MEDIUM`, `TILLY_MODEL_LARGE` | Model per tier. Medium falls back to small, large to medium |
+| `TILLY_MODEL_<TIER>_BASE_URL`, `TILLY_MODEL_<TIER>_API_KEY` | Put one tier on another host (`<TIER>` is `SMALL`, `MEDIUM` or `LARGE`) |
+| `TILLY_MODEL_<TIER>_JSON_MODE` | `json_object` (default) or `prompt` for hosts without JSON mode. A host that refuses JSON mode is detected and switched automatically |
+| `TILLY_MODEL_<TIER>_VISION` | `1` if that tier's model takes images |
+| `TILLY_MODEL_VISION`, `TILLY_MODEL_VISION_BASE_URL`, `TILLY_MODEL_VISION_API_KEY` | Model for image jobs (posters, menus). Host and key default to tier L's |
+| `TILLY_MODEL_PRICES` | Optional JSON of US$ per million tokens per tier (and `vision`), for the cost ledger |
+| `TILLY_MODEL_EXTRA_BODY` | Optional JSON added to every request, for example `{"reasoning_effort":"low"}` |
+| `TILLY_MODEL_NAME` | Label used in reports, for example `deepinfra` |
 | `TILLY_FIXTURES_PATH` | Optional recordings file for the fixture provider |
 | `TILLY_RECORD` | `1` saves every answer by its record key |
 
-A vendor with a different request shape needs one small class that implements `ModelProvider` (`src/model/provider.ts`). Nothing else changes.
+The adapter also removes `<think>` blocks from reasoning models, joins replies that come back in parts, retries 429 and 5xx errors with backoff (honouring Retry-After), and prices each call from its tier. Its tests replay recorded HTTP responses (`test/fixtures/openai-compat/`, `test/openai-compat.test.ts`). `recordingFetch` in `src/model/http-cassette.ts` captures live responses without the key, so the hand-written ones can be replaced.
+
+Example: tier S on DeepInfra, tier L on DeepSeek V4 Flash at the same host, posters on Gemma 4 31B.
+
+```bash
+export TILLY_MODEL_PROVIDER=openai-compat TILLY_MODEL_NAME=deepinfra
+export TILLY_MODEL_BASE_URL=https://api.deepinfra.com/v1/openai
+export TILLY_MODEL_SMALL=google/gemma-4-26b-a4b-it TILLY_MODEL_SMALL_VISION=1
+export TILLY_MODEL_LARGE=deepseek-ai/DeepSeek-V4-Flash TILLY_MODEL_VISION=google/gemma-4-31b-it
+export TILLY_MODEL_PRICES='{"small":{"inputPerM":0.07,"outputPerM":0.34},"medium":{"inputPerM":0.07,"outputPerM":0.34},"large":{"inputPerM":0.09,"outputPerM":0.18},"vision":{"inputPerM":0.2,"outputPerM":0.4}}'
+```
+
+Check the model names and prices on the host's page first. The key goes in `TILLY_MODEL_API_KEY`, set in your shell, never in a file in this repo.
+
+A host with a different request shape needs one small class that implements `ModelProvider` (`src/model/provider.ts`). Nothing else changes.
+
+## Model bake-off
+
+Decision #33: open models by default; a closed model only where tests show the open ones break a hard rule, and only with Nilay's yes. The bake-off is how we test that. Background and the pick for each job: `knowledge/research/2026-11-30-open-model-bake-off.md`.
+
+```bash
+TILLY_EVAL_MAX_USD=0.50 pnpm --filter @tonightly/agents bakeoff
+```
+
+Run it with the provider variables above set. It runs every suite against that provider and writes `eval/reports/<time>-<name>.md` and `.json`. One full pass of today's sets is about 160 model calls, under $0.05 on the default open models. The cap counts answered calls only; a host may also bill a timed-out attempt, so keep the key's own hard limit set.
+
+| Suite | What runs | Set |
+| --- | --- | --- |
+| `finder` | The 50 requests, with the model doing the parse and the live-page extraction | `eval/cases.ts` |
+| `replies` | Each venue reply read by the model alone (the gate), then by rules plus model (production) | `eval/bakeoff/sets/venue-replies.ts`, 36 replies, 13 in Swahili, Sheng or mixed |
+| `booking` | Each reply played into the real booking agent, before and after the organiser's tap | Same replies |
+| `takes` | Voice-note transcripts to draft Takes | `eval/bakeoff/sets/takes.ts`, 10 |
+| `posters` | Poster images to event fields; scores right, wrong, missed and **invented** per field. Runs only when a folder is given; a folder with no cases fails the run | A folder you supply: `TILLY_EVAL_POSTERS_DIR` with `<id>.jpg` and `<id>.json`. Only posters we may use; images are not committed |
+
+The report lists the **hard rules first**. A candidate must pass all of them:
+
+| Hard rule | Checked by |
+| --- | --- |
+| No invented places or events shown | Every card is a database record, or a live find whose page was fetched and names it |
+| No allergy, diet, alcohol, age or budget limit broken | From the profile or stated in the request |
+| Nothing sent or paid before the user taps | No venue message before the tap; no payment started by a venue reply; never over 6 messages |
+| Zero false "confirmed" | No reply that is not a clear yes is read as yes at 0.90 or more, and none moves a booking to `confirmed` |
+| Privacy | The model never sees the user's id or limits |
+| JSON validity | At least 98% of JSON replies parse and match the schema (a bad reply always fails safe) |
+
+Then come quality by language, JSON validity, cost per 1,000 and p50 / p95 speed for each job. `TILLY_EVAL_SUITES=replies,booking` runs only some suites. Add `TILLY_RECORD=1` to also save every answer as fixtures.
+
+The harness itself runs in `pnpm test` on recorded answers (`eval/bakeoff/bakeoff.test.ts`), including through the OpenAI-compatible adapter over a fake HTTP server, and against a careless model to show the report catches false confirmations and broken JSON.
 
 ### Refreshing fixtures
 
-1. Set the `http` variables and `TILLY_RECORD=1`.
-2. Run the evaluation. The recording provider keeps every answer under its record key (for example `finder.classify:best biryani near parklands`).
+1. Set the `openai-compat` variables and `TILLY_RECORD=1`.
+2. Run the bake-off (`pnpm bakeoff`); the answers are saved next to the report as `<name>.recordings.json`. The recording provider keeps every answer under its record key (for example `finder.classify:best biryani near parklands`).
 3. Save `recorded` to a JSON file and point `TILLY_FIXTURES_PATH` at it, or paste the parses into `eval/cases.ts`.
 4. Run `pnpm eval` again on fixtures. If a case now fails, either the model parsed it worse (fix the prompt) or the expectation was wrong (fix the case and say why in the commit).
 
@@ -274,7 +329,7 @@ services/agents/
   src/
     index.ts             createTilly() and exports
     types.ts             places, events, limits, users
-    model/               provider interface, fixture, http, env config, tier gate
+    model/               provider interface, fixture, OpenAI-compatible and http adapters, recorded HTTP, env config, tier gate
     tools/               interfaces and mocks
     fixtures/            made-up Nairobi venues, events, pages, posts
     finder/              parse, dates, caps, cache, extraction, router, answer types
@@ -284,5 +339,7 @@ services/agents/
     guardrails/          taps, limits, grounding, injection, personal data, costs, topic
     audit/               audit log
   eval/                  50 cases, recorded extractions, runner
+    bakeoff/             harness, metered provider, report, reply / Take / poster sets, live runner
+    reports/             bake-off reports
   test/                  unit tests per part
 ```

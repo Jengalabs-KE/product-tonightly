@@ -36,6 +36,7 @@ Nilay walked through these on 30 Nov 2026. Where he answered, his answer is reco
 | 30 | Venue claims its page by replying from its listed number; "can't make it" on WhatsApp acts at once | Both yes | Recommended, accepted |
 | 31 | Location and contacts consent: asked in onboarding or at first use | At first use, each on its own screen (as `docs/legal/07` says) | Recommended, accepted |
 | 32 | Mobile tabs | Build plan's tabs: Tonight, Explore, Plan, Activity, Me (Seen under Me) | Recommended, accepted |
+| 33 | Models for Tilly and every AI job | **Open-source (open-weight) models by default for every tier, cheaply hosted or self-hosted**; a paid closed model only where tests show open ones fail a hard rule (for example reading venue booking replies), and only with Nilay's yes. The app stays free for users at launch. Nilay, 30 Nov: "the ai agent , should be cheape and open source not an expensive model, we need to make the app free firs tos i t has to be cheap for us" | Nilay |
 
 ## Founder to-do (accounts and money; nothing is bought for him)
 

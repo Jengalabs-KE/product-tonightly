@@ -278,6 +278,9 @@ describe('review round 2', () => {
     d.gw.registerVenueOptIn({ venueId: VENUES.saffron.venueId, name: VENUES.saffron.name, phone: newNumber, method: 'venue_claim_flow', recordedBy: 'claim_2', evidenceRef: 'claim_2' });
     expect(d.gw.ctx.venues.byPhone(d.hash(V))).toBeUndefined();
     expect(d.gw.ctx.venues.byPhone(d.hash(newNumber))?.venueId).toBe(VENUES.saffron.venueId);
+    // A Yes from the old number no longer answers the booking.
+    await d.tapTemplate(V, 'v1:bk:bk_1:yes', 'Yes');
+    expect(d.gw.ctx.bookings.get('bk_1')!.state).not.toBe('confirmed');
   });
 
   it("START undoes the venue's STOP, not booking requests switched off on the venue page", async () => {

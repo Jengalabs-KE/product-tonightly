@@ -518,14 +518,14 @@ export async function verifyClaim(tx: Tx, claimId: string, placeId: string, user
     update public.venue_claims set status = 'ended', ended_at = now(), updated_at = now()
      where place_id = ${placeId} and status = 'verified' and id <> ${claimId}
     returning user_id`;
-  for (const e of ended) {
-    if (e.userId && e.userId !== userId) await tx`delete from public.venue_staff where place_id = ${placeId} and user_id = ${e.userId}`;
-  }
   if (ended.length) {
-    // The venue changed hands: booking requests (guest names, party sizes) stop going to the number
-    // the former owner set up, until the new owner switches them on. The worker follows the row.
-    const off = await tx`update public.venue_messaging_optins set opted_out_at = now(), updated_at = now()
-                          where place_id = ${placeId} and opted_out_at is null returning id`;
+    // The venue changed hands: everyone else's staff rights there end, and booking requests (guest
+    // names, party sizes) stop going to the number the former owner set up, until the new owner
+    // switches them on on the venue page. Also when they were already off by a STOP: a START from
+    // the old number must not switch them back on. The worker follows the row.
+    await tx`delete from public.venue_staff where place_id = ${placeId} and user_id is distinct from ${userId}`;
+    const off = await tx`update public.venue_messaging_optins set opted_out_at = coalesce(opted_out_at, now()), off_reason = 'handover', updated_at = now()
+                          where place_id = ${placeId} returning id`;
     if (off.length) {
       await tx`insert into public.jobs (kind, payload, priority, max_attempts)
                values ('whatsapp.command', ${tx.json({ name: "venue_optin", placeId })}, 4, 6)`;

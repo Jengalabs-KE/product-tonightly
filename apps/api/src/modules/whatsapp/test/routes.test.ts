@@ -206,7 +206,7 @@ describe("templates and status (staff)", () => {
     expect(JSON.stringify(r1)).toContain("done");
     const [job1] = await e.admin.sql<{ result: { result: Array<{ ok: boolean; reason?: string }> } }[]>`
       select result from public.jobs where kind = 'whatsapp.command' and payload ->> 'name' = 'plan_invite' and payload ->> 'planId' = ${plan.id}`;
-    expect(job1!.result.result[0]).toEqual({ ok: false, reason: "not_approved" });
+    expect(job1!.result.result[0]).toEqual({ memberRef: m.userId, ok: false, reason: "not_approved" });
 
     const set = await api(founder, "PUT", "/staff/whatsapp/templates/plan_invite", { status: "approved" });
     expect(set.json.status).toBe("approved");
@@ -218,7 +218,7 @@ describe("templates and status (staff)", () => {
     await e.drain();
     const jobs = await e.admin.sql<{ result: { result: Array<{ ok: boolean; reason?: string }> } }[]>`
       select result from public.jobs where kind = 'whatsapp.command' and payload ->> 'name' = 'plan_invite' and payload ->> 'planId' = ${plan.id} order by id`;
-    expect(jobs.at(-1)!.result.result[0]).toEqual({ ok: true });
+    expect(jobs.at(-1)!.result.result[0]).toEqual({ memberRef: m.userId, ok: true });
     // That invite was a paid template (the person never wrote to us): its cost is in budget_days.
     const [cost] = await e.admin.sql<{ cost: number; day: string }[]>`
       select cost_micro_usd as cost, to_char(charge_day, 'YYYY-MM-DD') as day from public.whatsapp_messages

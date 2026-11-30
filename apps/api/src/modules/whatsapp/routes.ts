@@ -220,7 +220,7 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
             insert into public.venue_messaging_optins (place_id, channel, whatsapp_number, opted_in_at, how, evidence_ref, phone_hash, recorded_by)
             values (${params.placeId}, 'whatsapp', ${`+${digits}`}, now(), 'claim_flow', ${evidence}, ${hash}, ${`user:${user.userId}`})
             on conflict (place_id, channel) do update set whatsapp_number = excluded.whatsapp_number, opted_in_at = now(), how = 'claim_flow',
-              evidence_ref = excluded.evidence_ref, phone_hash = excluded.phone_hash, recorded_by = excluded.recorded_by, opted_out_at = null,
+              evidence_ref = excluded.evidence_ref, phone_hash = excluded.phone_hash, recorded_by = excluded.recorded_by, opted_out_at = null, off_reason = null,
               updated_at = now()`;
           await enqueueWhatsapp(tx, { name: "venue_optin", placeId: params.placeId });
           await audit(tx, "venue_whatsapp.on", "venue_messaging_optins", params.placeId, { how: "claim_flow" });
@@ -236,8 +236,8 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
     deleteVenueWhatsapp: async ({ deps, user, params }) =>
       deps.db.service(user.userId, async (tx) => {
         await requireVenueStaff(tx, params.placeId, user.userId);
-        await tx`update public.venue_messaging_optins set opted_out_at = now(), updated_at = now()
-                  where place_id = ${params.placeId} and channel = 'whatsapp' and opted_out_at is null`;
+        await tx`update public.venue_messaging_optins set opted_out_at = coalesce(opted_out_at, now()), off_reason = 'page', updated_at = now()
+                  where place_id = ${params.placeId} and channel = 'whatsapp'`;
         await tx`delete from public.whatsapp_claim_codes where place_id = ${params.placeId} and purpose = 'optin' and used_at is null`;
         await enqueueWhatsapp(tx, { name: "venue_optin", placeId: params.placeId });
         await audit(tx, "venue_whatsapp.off", "venue_messaging_optins", params.placeId, {});
@@ -260,7 +260,7 @@ export function whatsappHandlers(cfg: WhatsappConfig): ExtraHandlers<Routes> {
           insert into public.venue_messaging_optins (place_id, channel, whatsapp_number, opted_in_at, how, evidence_ref, phone_hash, recorded_by)
           values (${params.placeId}, 'whatsapp', ${`+${digits}`}, now(), ${body.how}, ${body.evidenceRef}, ${hash}, ${`staff:${user.userId}`})
           on conflict (place_id, channel) do update set whatsapp_number = excluded.whatsapp_number, opted_in_at = now(), how = excluded.how,
-            evidence_ref = excluded.evidence_ref, phone_hash = excluded.phone_hash, recorded_by = excluded.recorded_by, opted_out_at = null,
+            evidence_ref = excluded.evidence_ref, phone_hash = excluded.phone_hash, recorded_by = excluded.recorded_by, opted_out_at = null, off_reason = null,
             updated_at = now()`;
         await enqueueWhatsapp(tx, { name: "venue_optin", placeId: params.placeId });
         await audit(tx, "venue_whatsapp.recorded", "venue_messaging_optins", params.placeId, { how: body.how });

@@ -37,9 +37,10 @@ Done when: the portfolio shows "Verified".
    - App secret (App settings > Basic) → `WA_APP_SECRET`
    - The test number itself, digits only (for example `15551234567`) → `WA_DISPLAY_NUMBER`
    - `WA_ENABLED=1` (WhatsApp is off in staging until this is set)
+   - `PLAN_LINK_BASE` and `APP_LINK_BASE`: the real https addresses of the plan page and the app (for example `https://<domain>/p` and `https://<domain>/app`). Every join reply and template carries these links; staging and production refuse the example ones.
 4. Make a permanent token: Business settings > System users > add one (admin), assign the app and the WhatsApp account, generate a token with `whatsapp_business_messaging` and `whatsapp_business_management`. → `WA_ACCESS_TOKEN`.
 5. Generate our own keys on the server: `openssl rand -hex 32` twice → `WA_PHONE_HASH_PEPPER`, `WA_CONTACT_VAULT_KEY`. A long random string → `WA_VERIFY_TOKEN`. Keep a sealed copy of the vault key: losing it loses every stored number.
-6. Tell the build team the values are in the staging secret store. They start the API with `TONIGHTLY_ENV=staging` and the WhatsApp worker (`apps/api/src/modules/whatsapp/worker-main.ts`). Both refuse to start with any made-up value. Wait until they say the API is up on its public address.
+6. Tell the build team the values are in the staging secret store. They start the API with `TONIGHTLY_ENV=staging` (with the WhatsApp routes: `apps/api/src/modules/whatsapp/server-main.ts` until `app.ts` mounts them) and the WhatsApp worker (`apps/api/src/modules/whatsapp/worker-main.ts`). Both refuse to start with any made-up value. Wait until they say the API is up on its public address.
 7. Then the webhook (Meta checks the address when you save it, so the API must already run): App > WhatsApp > Configuration. Callback URL `https://<staging host>/webhooks/whatsapp`, verify token as above. Subscribe to the `messages` field.
 
 ## 3. The two real numbers (after verification)
@@ -49,7 +50,7 @@ Done when: the portfolio shows "Verified".
 3. Repeat for the **venue** SIM. Display name "Tonightly Bookings" or similar (check the display name rules).
 4. Keep the spare SIM unused and topped up.
 5. Business profile for both: short description ("Plans, votes and bookings for nights out" / "Booking requests from Tonightly"), website, privacy notice link (`docs/legal/`).
-6. Put the production values in the production secret store: `WA_PHONE_NUMBER_ID`, `WA_DISPLAY_NUMBER` (people), `WA_VENUE_PHONE_NUMBER_ID`, `WA_VENUE_DISPLAY_NUMBER` (venue), and new keys from step 2.5. Production refuses to start without the venue number.
+6. Put the production values in the production secret store: `WA_PHONE_NUMBER_ID`, `WA_DISPLAY_NUMBER` (people), `WA_VENUE_PHONE_NUMBER_ID`, `WA_VENUE_DISPLAY_NUMBER` (venue), new keys from step 2.5, and the real `PLAN_LINK_BASE` and `APP_LINK_BASE`. Production refuses to start without the venue number or with example links.
 7. Add the payment method in WhatsApp Manager.
 
 Meta starts new numbers on a low daily limit of business-started conversations and raises it while
@@ -79,10 +80,10 @@ approved, so these must be approved first: `its_on`, `venue_booking_request`, `b
 - [ ] Your phone sends `JOIN <code>` from a Plan's share link; you are in the Plan in the app.
 - [ ] You vote with the buttons; the vote shows in the app's totals.
 - [ ] The Plan locks; "It's on" arrives.
-- [ ] A team phone plays the venue: claims the venue page with `CLAIM <code>`, gets a booking request after the organiser taps Send request, taps Yes; everyone gets "You're booked".
+- [ ] A team phone plays the venue. It must be one of the five test recipients, and its number must be the WhatsApp number on a test place's listing (the team sets that place up). It claims the venue page with `CLAIM <code>`, gets a booking request after the organiser taps Send request, taps Yes; everyone gets "You're booked".
 - [ ] `STOP` from one phone: nothing more reaches it; the app shows WhatsApp updates off.
 - [ ] A forwarded poster: after "Yes, use it" it is in the curator's queue.
-- [ ] Meta's delivery ticks show in `/staff/whatsapp/status` and the day's spend in `budget_days`.
+- [ ] Meta's delivery ticks reach the database (`whatsapp_messages`, status `delivered` and `read`); `/staff/whatsapp/status` shows the day's spend against the cap.
 
 ## 6. Written confirmation of the use case (before public launch; plan/03 section 5, decision 3)
 
@@ -117,7 +118,7 @@ How the code keeps to the rule (for your answer if they ask):
 
 | Rule | Where it is enforced |
 | --- | --- |
-| No general answers | `services/whatsapp/src/flows/scope-guard.ts`: fixed rules, no model. The scope suite (`evals/scope-cases.ts`, 158 messages after two review rounds): every one routed as expected, no off-topic message in it reaches a flow that acts, every STOP in it is caught. Rules will still miss some real messages: anything unclear gets the app pointer, which also says "Reply STOP to stop messages", never an answer. |
+| No general answers | `services/whatsapp/src/flows/scope-guard.ts`: fixed rules, no model. The scope suite (`evals/scope-cases.ts`, 188 messages and 18 venue replies after three review rounds): every one routed as expected, no off-topic message in it reaches a flow that acts, every STOP in it is caught. Rules will still miss some real messages: anything unclear gets the app pointer, which also says "Reply STOP to stop messages", never an answer. |
 | Opt-in first; templates only to opted-in people, for plans they are in | `src/send/sender.ts`: the 24-hour window and consent check before every send; the API sends plan invites only to plan members |
 | Venues opt in first, with proof | `venue_messaging_optins`, filled only by the venue's own WhatsApp code, the venue page, or a recorded call or email with evidence |
 | STOP at once | Gateway STOP rules in English, Swahili and Sheng; the database opt-out list; checked again just before each send |

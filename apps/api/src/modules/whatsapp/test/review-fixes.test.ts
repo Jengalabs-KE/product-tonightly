@@ -186,21 +186,26 @@ describe("review round 2", () => {
 
   it("B08's 12-month sweep does not remove an active person or an opted-in venue", async () => {
     const who = waNumber();
-    await e.say(who, "help");
+    // Stamped on the gateway's clock, so the 24-hour window really closes after the clock moves.
+    await e.say(who, "help", { at: e.clock.now() });
     const v = await claimed(true);
     const h = e.rt.gateway!.ctx.hasher.hash(who);
     const hv = e.rt.gateway!.ctx.hasher.hash(v.digits);
-    // A day later the 24-hour windows are gone from memory; the row keeps the last time they wrote.
     e.clock.advance(25 * 3600_000);
-    await e.rt.run((gw) => gw.tick());
-    const [row] = await e.admin.sql<{ lastInboundAt: Date | null }[]>`select last_inbound_at from public.whatsapp_contacts where phone_hash = ${h}`;
-    expect(row!.lastInboundAt).not.toBeNull();
+    try {
+      await e.rt.run((gw) => gw.tick());
+      const [row] = await e.admin.sql<{ lastInboundAt: Date | null; windows: Record<string, string> }[]>`
+        select last_inbound_at, windows from public.whatsapp_contacts where phone_hash = ${h}`;
+      expect(row!.windows).toEqual({});
+      expect(row!.lastInboundAt).not.toBeNull();
+    } finally {
+      e.clock.advance(-25 * 3600_000);
+    }
     // A venue's row from long ago: kept while it takes booking requests.
     await e.admin.sql`update public.whatsapp_contacts set created_at = now() - interval '13 months', last_inbound_at = now() - interval '13 months' where phone_hash = ${hv}`;
     await e.admin.sql`delete from public.whatsapp_contacts where coalesce(last_inbound_at, created_at) < now() - interval '12 months' and phone_hash = ${hv}`;
     const [kept] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.whatsapp_contacts where phone_hash = ${hv}`;
     expect(kept!.n).toBe(1);
-    e.clock.advance(-25 * 3600_000);
   });
 
   it("a forget queued before the person wrote again does not wipe them", async () => {
@@ -232,5 +237,53 @@ describe("review round 2", () => {
     const h = e.rt.gateway!.ctx.hasher.hash(who);
     const [row] = await e.admin.sql<{ value: unknown }[]>`select value from public.whatsapp_state where kind = 'pendingPoster' and key = ${h}`;
     expect(JSON.stringify(row!.value)).not.toContain("0700 000 111");
+  });
+
+  // Round 3
+  it("a confirmed new booking number replaces the old one in the row, and a later pause keeps it", async () => {
+    const v = await claimed(true);
+    const ops = await staff("ops");
+    const newNumber = waNumber();
+    const p = await api(v.owner, "PUT", `/venues/${v.placeId}/whatsapp`, { whatsappNumber: `+${newNumber}`, termsVersion: "v1", agree: true });
+    await e.say(newNumber, `CLAIM ${p.json.whatsapp.confirm.code}`, { venueLine: true });
+    const [row] = await e.admin.sql<{ whatsappNumber: string }[]>`select whatsapp_number from public.venue_messaging_optins where place_id = ${v.placeId}`;
+    expect(row!.whatsappNumber).toBe(`+${newNumber}`);
+    await api(ops, "POST", `/staff/venues/${v.placeId}/whatsapp/pause`, { paused: true });
+    await api(ops, "POST", `/staff/venues/${v.placeId}/whatsapp/pause`, { paused: false });
+    await e.drain();
+    expect(e.rt.gateway!.ctx.venues.get(v.placeId)!.phoneHash).toBe(e.rt.gateway!.ctx.hasher.hash(newNumber));
+    expect(e.rt.gateway!.ctx.venues.byPhone(e.rt.gateway!.ctx.hasher.hash(v.digits))).toBeUndefined();
+  });
+
+  it("STOP, then the page switches requests off: the venue's START lifts the STOP but requests stay off", async () => {
+    const v = await claimed(true);
+    await e.say(v.digits, "STOP", { venueLine: true });
+    await api(v.owner, "DELETE", `/venues/${v.placeId}/whatsapp`);
+    await e.drain();
+    await e.say(v.digits, "START", { venueLine: true });
+    expect(e.lastTo(v.digits)?.text).toContain("switched off on your Tonightly venue page");
+    expect(e.rt.gateway!.ctx.venues.isOptedIn(v.placeId)).toBe(false);
+    await e.restart();
+    await e.say(v.digits, "START", { venueLine: true });
+    expect(e.rt.gateway!.ctx.venues.isOptedIn(v.placeId)).toBe(false);
+  });
+
+  it("STOP, then the venue changes hands: START from the old number does not switch requests back on", async () => {
+    const v = await claimed(true);
+    await e.say(v.digits, "STOP", { venueLine: true });
+    const newcomer = await signIn(e);
+    const c = await api(newcomer, "POST", "/venue-claims", { placeId: v.placeId, method: "site_link", role: "owner", termsVersion: "v1", siteLink: "https://example.com/ours" });
+    const curator = await staff("curator");
+    await api(curator, "POST", `/staff/venue-claims/${c.json.claim.id}/decision`, { decision: "verify" });
+    await e.drain();
+    await e.say(v.digits, "START", { venueLine: true });
+    expect(e.rt.gateway!.ctx.venues.isOptedIn(v.placeId)).toBe(false);
+  });
+
+  it("a venue's everyday 'Stop, we only have space at 9' does not close its booking", async () => {
+    const v = await claimed(true);
+    await e.say(v.digits, "Stop, we only have space at 9", { venueLine: true });
+    expect(e.rt.gateway!.ctx.optOut.has(e.rt.gateway!.ctx.hasher.hash(v.digits))).toBe(false);
+    expect(e.rt.gateway!.ctx.venues.isOptedIn(v.placeId)).toBe(true);
   });
 });

@@ -35,7 +35,10 @@ alter table public.venue_messaging_optins drop constraint venue_messaging_optins
 alter table public.venue_messaging_optins
   add constraint venue_messaging_optins_how_check check (how in ('claim_flow', 'inbound_message', 'recorded_call', 'recorded_email')),
   add column phone_hash   text check (phone_hash ~ '^ph_[0-9a-f]{32}$'),
-  add column recorded_by  text check (char_length(recorded_by) <= 80);
+  add column recorded_by  text check (char_length(recorded_by) <= 80),
+  -- Why requests are off: the venue's own STOP (its START undoes it), the venue page, or a change of
+  -- owner (only the venue page turns them back on).
+  add column off_reason   text check (off_reason in ('stop', 'page', 'handover'));
 create index venue_messaging_optins_hash_idx on public.venue_messaging_optins (phone_hash);
 
 -- A claim by documents keeps the Storage paths of what the venue uploaded (bucket venue-claims).

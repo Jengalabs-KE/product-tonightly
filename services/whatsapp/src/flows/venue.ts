@@ -415,12 +415,14 @@ export async function handleVenueMessage(ctx: FlowContext, ev: Extract<InboundEv
   const reply = (body: string) => ctx.sender.send(venue.phoneHash, { type: 'text', body }, { purpose: 'venue_reply', replyTo: ev.messageId, essential: true, allowOptedOut: true, idempotencyKey: `reply:${ev.messageId}`, line: 'venue' });
 
   if (ev.content.type === 'text') {
-    const intent = classifyText(ev.content.text);
+    const intent = classifyText(ev.content.text, { venue: true });
     if (intent.kind === 'stop') return venueStop(ctx, venue, reply);
     if (intent.kind === 'start') {
       // START undoes the venue's own STOP. Booking requests switched off on the venue page stay off
       // until they are switched on there (the page is where the venue's owner decides).
-      if (!ctx.optOut.has(venue.phoneHash) && !venue.optedIn) {
+      if (!venue.optedIn && (venue.revokedBy === 'page' || !ctx.optOut.has(venue.phoneHash))) {
+        // The number's own STOP is lifted, but booking requests stay off until the page turns them on.
+        ctx.optOut.remove(venue.phoneHash);
         await reply(copy.venueOffOnPage);
         return;
       }
@@ -565,7 +567,11 @@ async function askOnce(ctx: FlowContext, b: BookingRequest): Promise<void> {
 async function venueStop(ctx: FlowContext, venue: VenueRecord, reply: (body: string) => Promise<SendResult>): Promise<void> {
   const now = ctx.clock.now();
   venue.optedIn = false;
-  venue.revokedAt = now;
+  // A STOP after the page switched requests off leaves the page's word in charge.
+  if (!venue.revokedAt || venue.revokedBy !== 'page') {
+    venue.revokedAt = now;
+    venue.revokedBy = 'stop';
+  }
   ctx.venues.upsert(venue);
   ctx.optOut.add(venue.phoneHash, now);
   ctx.consent.record({ subject: venue.phoneHash, kind: 'venue_booking_requests', granted: false, source: 'whatsapp_reply', noticeVersion: NOTICE_VERSIONS.stop, at: now });
@@ -585,8 +591,13 @@ async function venueStop(ctx: FlowContext, venue: VenueRecord, reply: (body: str
  */
 export async function venueOptOut(ctx: FlowContext, venue: VenueRecord, how: 'venue_page' | 'whatsapp_stop' = 'venue_page'): Promise<void> {
   const now = ctx.clock.now();
-  if (!venue.optedIn && venue.revokedAt) return;
-  ctx.venues.upsert({ ...venue, optedIn: false, revokedAt: now });
+  const by = how === 'venue_page' ? 'page' : 'stop';
+  if (!venue.optedIn && venue.revokedAt) {
+    // Already off: the page's word still replaces a STOP's, so the venue's START cannot undo it.
+    if (by === 'page' && venue.revokedBy !== 'page') ctx.venues.upsert({ ...venue, revokedBy: 'page' });
+    return;
+  }
+  ctx.venues.upsert({ ...venue, optedIn: false, revokedAt: now, revokedBy: by });
   if (how === 'venue_page' || ctx.consent.has(venue.phoneHash, 'venue_booking_requests')) {
     ctx.consent.record({ subject: venue.phoneHash, kind: 'venue_booking_requests', granted: false, source: how === 'venue_page' ? 'venue_claim_flow' : 'whatsapp_reply', noticeVersion: how === 'venue_page' ? NOTICE_VERSIONS.venueOptIn : NOTICE_VERSIONS.stop, at: now });
   }

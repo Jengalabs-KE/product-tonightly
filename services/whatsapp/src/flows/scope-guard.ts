@@ -25,7 +25,7 @@ export type Intent =
   | { kind: 'unsupported' }
   | { kind: 'stale_tap' };
 
-const STOP = new Set(['stop', 'unsubscribe', 'opt out', 'optout', 'opt me out', 'stop all', 'acha', 'quit', 'end', 'not interested', 'leave me alone']);
+const STOP = new Set(['stop', 'stopp', 'stp', 'unsubscribe', 'opt out', 'optout', 'opt me out', 'stop all', 'acha', 'quit', 'end', 'not interested', 'leave me alone', 'block me', 'sitaki tena', 'hatutaki tena']);
 /**
  * Longer ways of saying stop, in English, Swahili and Sheng (plan 03, 8.5: "Stop", "don't
  * message", "remove us"). Each needs a stop word next to a messaging word, so "the bus stop" or
@@ -39,15 +39,24 @@ const STOP_PHRASE = new RegExp(
     "\\b(don'?t|do not|dont|never) (message|text|contact|write to|whatsapp|send messages to) (me|us|again|any ?more)\\b",
     "\\b(don'?t|do not|dont) want (these|your|any|this|the) (messages|texts|whatsapps?|updates|spam)\\b",
     "\\b(no more) (messages|texts|whatsapps?)\\b",
-    "\\bremove (me|us|my number|our number)\\b(?! from (the|this|that|our|my) (plan|booking|group|table))",
-    "\\b(take|delete) (me|us|my number|our number) (off|from)\\b",
+    "\\bremove (me|us|my number|our number)\\b(?! from (the |this |that |our |my |tonight'?s )?(plan|booking|group|table|dinner|night|list|tonight))",
+    "\\b(take|delete) (me|us|my number|our number) (off|from)\\b(?! (the |this |tonight'?s |our )?(plan|dinner|night|list|booking))",
     "\\b(unsubscribe|opt) (me|us)( out)?\\b",
     "\\bleave (me|us) alone\\b",
     "\\b(acha|wacha|ache) (kunitumia|kututumia|kutuma|kuniandikia|kutuandikia|messages|meseji|jumbe)\\b",
     "\\b(msinitumie|usinitumie|msitutumie|usitutumie|msiniandikie|msituandikie)\\b",
     "\\b(niondoe|mtuondoe|tuondoe|niondoeni)\\b",
-    "\\b(sitaki|hatutaki|sitaki tena) (messages|meseji|jumbe|hizi|hii|ujumbe)\\b|^(sitaki|hatutaki)$",
-    "\\bondoa (namba|nambari) (yangu|yetu)\\b",
+    "\\b(sitaki|hatutaki)( tena)? (messages|meseji|jumbe|ujumbe)\\b|\\b(sitaki|hatutaki) (hizi|hii) (messages|meseji|jumbe)\\b|^(sitaki|hatutaki)$",
+    "\\b(ondoa|toa|futa|delete|remove) (namba|nambari|my number|our number)( yangu| yetu)?\\b",
+    "\\bopt ?out\\b",
+    "\\bstop (these|your|the|all|this) (messages|texts|whatsapps?|updates|notifications|spam)\\b",
+    "\\b(don'?t|do not|dont) want to (receive|get) (any |these |your )?(messages|texts|whatsapps?|updates)\\b",
+    "\\bno more (promos|promotions|ads)\\b",
+    "\\b(acheni|wacheni|achana na) (kunitumia|kututumia|kutuma|kuniandikia|kutuandikia|messages|meseji|jumbe|mimi|sisi)\\b",
+    "\\b(acha|acheni|wacheni) (kunisumbua|kutusumbua)\\b",
+    "\\b(usiniandikie|msiniandikie|msiniletee|usiniletee)\\b",
+    "\\b(mniondoe|naomba mniondoe)\\b",
+    "^((i'?m good|we'?re good|no),? )?(thanks,? |thank you,? )?(i'?m |we'?re |we are |i am )?not interested( thanks| thank you| asante)?$",
   ].join('|'),
 );
 const START = new Set(['start', 'unstop', 'resume', 'subscribe']);
@@ -62,14 +71,14 @@ const VOTE_WORDS = new Set(['vote', 'votes', 'in', "i'm in", 'im in', 'maybe', '
  */
 const STOP_EDGE = /^(please |pls |kindly |ok |okay |no |just )?(stop|unsubscribe|opt out|optout)\b|\b(stop|unsubscribe|opt out|optout)( it| now| please| pls| asap| already| this)?$/;
 const NOT_A_STOP =
-  /\b(bus|pit|one|non|full|last|next|first|matatu|nearest|which|that|this|the|a|my|our|your) stop$|\bstop (by|over|there|here|for|playing|serving|taking|food|orders|the kitchen|kitchen|cooking|at the|at my|at your|in at)\b|\b(can'?t|cannot|don'?t|won'?t|never) stop\b|\bnon-?stop\b/;
+  /\b(bus|pit|one|non|full|last|next|first|matatu|nearest|which|that|this|the|a|my|our|your|we|we'?ll|then|will|kitchen|music|it'?ll|doesn'?t|didn'?t|never) stop$|\bstop sign\b|\bstop (the plan|the vote|voting|the booking|the request)\b|\bstop (by|over|there|here|for|playing|serving|taking|food|orders|the kitchen|kitchen|cooking|at the|at my|at your|in at)\b|\b(can'?t|cannot|don'?t|won'?t|never) stop\b|\bnon-?stop\b/;
 /**
  * "Can't make it" and "running late" act at once for a plan member, so they must be short and
  * about the plan: "I'm out of ideas for my essay" or "running late on my assignment, can you help"
  * are not.
  */
 const CANT =
-  /\b(can'?t|cannot|can not|won'?t|will not|wont) (make it|come|be there|join)\b|^sitaweza( kuja| leo| kuja leo)?$|\bsitaweza kuja\b|\bsiwezi kuja\b|\bsitakuja\b|^(sorry,? |guys,? )?(i'?m out|im out|count me out)\b(?!\s+(of|at|shopping|for|with|in|on|to)\b)/;
+  /\b(take|remove) me (off|from) (the |this |tonight'?s |our )?(plan|dinner|night|list)\b|\b(can'?t|cannot|can not|won'?t|will not|wont) (make it|come|be there|join)\b(?! (work|at \d))|^sitaweza( kuja| leo| kuja leo)?$|\bsitaweza kuja\b|\bsiwezi kuja\b|\bsitakuja\b|^(sorry,? |guys,? )?(i'?m out|im out|count me out)\b(?!\s+(of|at|shopping|for|with|in|on|to)\b)/;
 const LATE = /\b(running late|i'?ll be late|late kidogo|nimechelewa|nitachelewa|stuck in traffic|running \d+ ?(mins?|minutes) late|be \d+ ?(mins?|minutes) late|\d+ ?(mins?|minutes) late)\b/;
 const SHORT_PLAN_WORDS = 8;
 const OFF_PLAN = /\b(help|assignment|essay|homework|hospital|exam|school|class|doctor|rent|chama|what do i do|how do i|for work|to work|for class)\b|\?/;
@@ -133,13 +142,18 @@ export function classify(content: InboundContent): Intent {
   }
 }
 
-export function classifyText(raw: string): Intent {
+/**
+ * `venue: true` for messages from a venue in the middle of a booking: only a clear STOP word or
+ * opt-out phrase counts there ("Stop, we only have space at 9" or "the kitchen will stop" are
+ * booking talk, and a STOP from a venue closes every open booking).
+ */
+export function classifyText(raw: string, opts: { venue?: boolean } = {}): Intent {
   const link = PLAN_LINK.exec(raw);
   const t = normaliseText(raw);
   const bare = t.replace(/[.!?]+$/, '').trim();
   const words = bare.split(' ').filter(Boolean).length;
   if (STOP.has(bare) || STOP_PHRASE.test(bare)) return { kind: 'stop' };
-  if (STOP_EDGE.test(bare) && !NOT_A_STOP.test(bare)) return { kind: 'stop' };
+  if (!opts.venue && STOP_EDGE.test(bare) && !NOT_A_STOP.test(bare)) return { kind: 'stop' };
   if (START.has(bare)) return { kind: 'start' };
   const claim = CLAIM.exec(raw);
   if (claim) return { kind: 'claim', code: claim[1]!.toUpperCase() };

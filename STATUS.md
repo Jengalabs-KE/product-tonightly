@@ -28,13 +28,13 @@
 - **Template pack for Meta:** `services/whatsapp/meta/TEMPLATES.md` and `templates.json` (12: 11 utility,
   1 marketing; wording, samples, category and why). Drafts are synced into `message_templates`;
   the founder marks each approved in the staff tools after Meta approves it.
-- **Scope suite** (plan/03 section 6): 158 messages in English, Swahili and Sheng; all routed as
-  expected (pass mark 98%), no off-topic message in it reaches a flow that acts, every STOP in it is
-  caught. No model is called on WhatsApp; unclear messages get the app pointer, which says how to STOP.
+- **Scope suite** (plan/03 section 6): 188 messages in English, Swahili and Sheng plus 18 venue
+  replies; all routed as expected (pass mark 98%), no off-topic message in it reaches a flow that
+  acts, every STOP in it is caught, and no everyday venue reply in it is taken as STOP. No model is called on WhatsApp; unclear messages get the app pointer, which says how to STOP.
 - **Go-live checklist for Nilay:** `services/whatsapp/GO-LIVE.md` (business verification, test number
   set-up notes, the live test run, the two numbers, template approval, the written use-case
   confirmation with a draft request and a checklist, costs).
-- **Tests:** gateway 348; API module 43 on its own database `tonightly_b22` (a whole Plan through the
+- **Tests:** gateway 349; API module 47 on its own database `tonightly_b22` (a whole Plan through the
   API, webhook security, routes, lease and persistence, the review fixes; they pass on a fresh build
   and on a re-run); pgTAP 2,016 on a fresh build (B08, B09, B32 and the new `b22_whatsapp_test.sql`; pgTAP expects an empty database, so run
   it before the module tests or on a rebuilt one). Lint and types clean for both folders. The shared `postgres` database
@@ -89,16 +89,44 @@
 - Minors fixed: the off-topic reply says how to STOP; JOIN takes only things that look like codes
   ("join dinner" no longer spends a guess) and "join: ABCDEF"; hand-back keeps the job's place; the
   table owns the ops pause and page opt-outs; renew never wipes a newer epoch; a late forget does not
-  wipe a person who wrote again; approval reuse is recorded per job and re-checks the organiser, ages
+  wipe a person who wrote again; approval reuse is recorded per approval (with its booking) and re-checks the organiser, ages
   on the database clock, no false refusal log; a send claimed but never confirmed goes to a person
   instead of failing; budget alerts swept; captions redacted before they wait; a profile name with a
   link is not used; tests no longer depend on earlier runs; the B06 set-up steps replaced by a link.
 - Minor left open: each unit exports and diffs the whole state (fine at MVP size; mark changed stores
   later); staff can still verify a code claim with no review flag (the claims list shows all pending).
 
-### Running
+### Review round 3 (three fresh Opus reviewers; the last round allowed for B22)
 
-- Review round 3 (the last allowed for B22).
+No blocker; 7 majors, all fixed, with tests:
+
+- A confirmed new booking number left the old number in the row, so a later pause switched requests
+  back to the old (maybe the former owner's) number. The number now follows the confirmed hash.
+- After a venue's STOP, a page "off" or a change of owner did not stick: START switched requests
+  back on. Why requests are off is now kept (`off_reason`); START undoes only the venue's own STOP.
+- STOP wordings still missed ("I want to opt out of these messages", "Sitaki tena", "Mniondoe",
+  "Delete my number", "Not interested thanks", "stopp"); everyday messages still taken as STOP, worst
+  from venues ("Stop, we only have space at 9", "the kitchen will stop"). From a venue in a booking
+  only a clear STOP word or opt-out phrase counts now; people's "Sitaki hii" (a vote) and "Take me off
+  the plan" (can't make it) are read right. 30 new cases and 18 venue cases.
+- The 12-month sweep test passed with the old code after 10:00 UTC (it now uses the gateway's clock).
+- Staging and production could send links to the example domain; they now refuse to start.
+- B24 (merged on main meanwhile) expects a different WhatsApp interface: request 7 below.
+- Minors fixed: command results keep who was not reached; a change of owner removes every other
+  staff row; GO-LIVE says which server to start, that the venue test phone must be a test recipient
+  and the listed number, and where delivery ticks show; weak sweep and moved-number tests made strict;
+  README counts.
+- Minors left open: a worker that dies mid-job leaves that job "running" for 10 minutes (B09's stale
+  lock) before another takes it; hand-back copies a job in one transaction and finishes the original
+  in another (a crash between runs it twice; sends stay at most once); a gateway save in the short
+  gap between a number change on the page and its command can write the old number's hash back; a
+  venue's claim code also lifts that number's own STOP of plan messages; each unit diffs the whole
+  state; the daily cap is an environment variable, not `app_config`; a recycled SIM inherits the
+  old owner's account (as with SMS sign-in).
+
+**The review cap is reached (3 rounds).** Round 3's fixes are proven by tests (two clean runs, fresh
+and re-used database) but were not reviewed again. A fourth round would be the integrator's or
+Nilay's call.
 
 ### Founder questions (new)
 
@@ -116,13 +144,16 @@
 4. **B09, `apps/api/package.json` scripts:** `dev:whatsapp` (`tsx watch src/modules/whatsapp/worker-main.ts`) and `test:whatsapp` (`vitest run --config src/modules/whatsapp/vitest.config.ts`); point `.env.example` to the module's one.
 5. **B34 (CI):** run `test:whatsapp` in the API database job (it builds `tonightly_b22`; `TEST_DB_FROM_TEMPLATE` works too).
 6. **B29:** read `whatsapp_agent_events` (stream `booking`) to move `bookings`; queue `booking_request` with the approval ID (details: placeId, requestedSlot, windowStart, windowEnd, partySize, tableName, notes); write `agent_actions` for venue sends.
-7. **B24:** queue `its_on`, `vote_reminders`, `plan_reminder` with `enqueueWhatsapp`; the job result says per person who WhatsApp did not reach, for the push fallback.
+7. **Integrator and B24 (now on main):** B24's `WhatsAppChannel.send(message)` expects a reply per person at once, but the gateway runs only in the WhatsApp worker. Proposal: B24 queues `enqueueWhatsapp(tx, { name: "its_on" | "vote_reminders" | "plan_reminder", planId })` and reads the job result (`memberRef`, `ok`, `reason` per person) for its push fallback; or B22 adds a `notify` command that maps B24's types to templates. Needs one decision before merge, or "It's on" goes out twice or not at all on WhatsApp.
 8. **B28:** read `whatsapp_agent_events` stream `member` (running late, can't make it, back in).
 9. **B37 (account deletion):** nothing needed now: triggers in `b22_01` queue the WhatsApp worker's forget when B08 deletes an account or a contact.
 10. **Storage set-up (B09 open item 6):** buckets `posters` (WhatsApp posters, 30 days) and `venue-claims` (claim documents).
 11. **B20:** the claim and opt-in routes are in `contract.ts`; show the `wa.me` link from `whatsappCode.link`.
 12. **B21:** staff pages for `/staff/venue-claims` and `/staff/whatsapp/*`.
 13. **Storage set-up (B09) for B20:** an insert policy on bucket `venue-claims` that lets a signed-in user upload only under `<their user id>/` (claim documents); `POST /venue-claims` accepts only such paths.
+14. **Integrator (merge order):** main now has `20261202120000_b24_01_notify.sql` and B31's `20261202130000/130100`, later than B22's `20261201130000_b22_01_whatsapp.sql`. B22 builds on none of them; rename its timestamp at merge if the order matters (plan/05 rule 3).
+15. **B09 or B08 (retention):** `jobs` rows are never deleted beyond B09's 7/30-day queue clean-up of finished jobs; check it covers `whatsapp.*` (about 1,440 tick jobs a day).
+16. **B37 (privacy notice):** a WhatsApp number that writes to us is linked to the account that holds that number (as SMS sign-in is); a recycled SIM inherits it. Worth one line in `docs/product/12`.
 
 ### Founder said
 
@@ -136,7 +167,16 @@
 
 ### Status
 
-- Reviewing.
+**Done, except the live step.** Everything B22 can build without a Meta account is built, tested and
+reviewed (three rounds, the cap; round 3's fixes tested, not re-reviewed). Left:
+
+1. The live step, the founder's: Meta business verification, the test number, templates approved,
+   the two numbers, the written use-case check, then the live test run on the test number
+   (`services/whatsapp/GO-LIVE.md`, sections 1 to 6).
+2. Merge: requests 1 to 5 and 14 (one-line changes in B09's files and CI, migration order), and the
+   decision in request 7 (B24's interface).
+3. Founder questions 1 and 2 above.
+4. Drop the database `tonightly_b22` on the server after the merge.
 
 ## 30 Nov 2026: B19 guest vote page and party RSVP (done, on `oracle/tonightly-guest`)
 

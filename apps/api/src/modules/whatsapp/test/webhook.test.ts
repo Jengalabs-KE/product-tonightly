@@ -24,10 +24,11 @@ describe("Meta webhook: signature and replay protection", () => {
   it("refuses a wrong signature, and after a few from one address answers 429", async () => {
     const m = e.inbound.text(waNumber(), "hi", new Date());
     const statuses: number[] = [];
+    const ip = `10.9.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250) + 1}`;
     for (let i = 0; i < 5; i++) {
       const r = await e.app.request("http://api.test/webhooks/whatsapp", {
         method: "POST",
-        headers: { "content-type": "application/json", "x-hub-signature-256": "sha256=" + "0".repeat(64), "x-forwarded-for": "10.9.9.9" },
+        headers: { "content-type": "application/json", "x-hub-signature-256": "sha256=" + "0".repeat(64), "x-forwarded-for": ip },
         body: m.raw,
       });
       statuses.push(r.status);

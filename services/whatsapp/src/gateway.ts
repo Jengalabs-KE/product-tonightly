@@ -19,7 +19,7 @@ import { Sender, type SendKeyStore } from './send/sender.js';
 import { StatusTracker } from './send/status.js';
 import { FetchTransport, type GraphTransport } from './send/transport.js';
 import { type Line, ServiceWindows } from './send/windows.js';
-import { classify } from './flows/scope-guard.js';
+import { classify, classifyText } from './flows/scope-guard.js';
 import { copy, NOTICE_VERSIONS } from './templates/copy.js';
 import type { TemplateName } from './templates/catalogue.js';
 import { cloneSnapshot, emptySnapshot, type Snapshot } from './store/snapshot.js';
@@ -231,7 +231,9 @@ export class Gateway {
       await handleUserMessage(c, ev, who);
       // A venue's number that sends STOP to the people number has said stop to us: its booking
       // requests stop too, its open requests close and Tilly is told.
-      if (venue && intent.kind === 'stop') await venueOptOut(c, venue, 'whatsapp_stop');
+      if (venue && intent.kind === 'stop' && ev.content.type === 'text' && classifyText(ev.content.text, { venue: true }).kind === 'stop') {
+        await venueOptOut(c, venue, 'whatsapp_stop');
+      }
     }
     return true;
   }

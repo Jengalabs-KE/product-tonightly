@@ -114,6 +114,8 @@ export interface VenueRecord {
   revokedAt?: Date;
   /** Paused by ops (venue_messaging_optins.paused): no requests go out while set. */
   paused?: boolean;
+  /** Why requests are off: the venue's own STOP (its START undoes it), or the venue page or a change of owner (only the page undoes it). */
+  revokedBy?: 'stop' | 'page';
 }
 
 /** Venues that have agreed to receive booking requests. Only these get API messages. */
@@ -159,6 +161,7 @@ export class VenueDirectory {
           evidenceRef: v.evidenceRef,
           revokedAt: iso(v.revokedAt),
           paused: v.paused || undefined,
+          revokedBy: v.revokedBy,
         }),
       );
     }
@@ -178,6 +181,7 @@ export class VenueDirectory {
         ...(r.evidenceRef ? { evidenceRef: String(r.evidenceRef) } : {}),
         ...(r.revokedAt ? { revokedAt: new Date(String(r.revokedAt)) } : {}),
         ...(r.paused ? { paused: true } : {}),
+        ...(r.revokedBy === 'stop' || r.revokedBy === 'page' ? { revokedBy: r.revokedBy } : {}),
       };
       this.upsert(rec);
     }

@@ -87,6 +87,10 @@ export function checkWhatsappConfig(cfg: WhatsappConfig, api: Config): void {
   if (cfg.liveTransport) {
     const demo = (["appSecret", "verifyToken", "accessToken", "phoneHashPepper", "contactVaultKey", "phoneNumberId"] as const).filter((k) => g[k] === TEST_DEFAULTS[k]);
     if (demo.length) throw new Error(`refusing to start WhatsApp: demo value for ${demo.join(", ")}`);
+    // Links in every join reply, reminder and template must open: never the example domain.
+    for (const [k, v] of [["PLAN_LINK_BASE", g.planLinkBase], ["APP_LINK_BASE", g.appLinkBase]] as const) {
+      if (/\.example(\/|$)/.test(new URL(v).hostname + "/") || !v.startsWith("https://")) throw new Error(`refusing to start WhatsApp: set ${k} to the real https site`);
+    }
   }
   if (api.env === "production" && !g.venuePhoneNumberId) throw new Error("refusing to start WhatsApp in production: set WA_VENUE_PHONE_NUMBER_ID (two numbers, plan/03 section 5)");
 }

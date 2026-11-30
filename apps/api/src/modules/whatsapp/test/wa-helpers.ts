@@ -20,7 +20,7 @@ export interface WaEnv extends TestEnv {
   /** Delivers a signed webhook body to the API, as Meta would. */
   deliver(b: { raw: string; signature: string }): Promise<Response>;
   /** A person or venue writes to us (people number by default), then the WhatsApp worker runs. */
-  say(fromDigits: string, text: string, opts?: { name?: string; venueLine?: boolean; replyTo?: string }): Promise<void>;
+  say(fromDigits: string, text: string, opts?: { name?: string; venueLine?: boolean; replyTo?: string; at?: Date }): Promise<void>;
   /** A tap on a template's quick-reply button. */
   tapTemplate(fromDigits: string, payload: string, replyTo: string | undefined, opts?: { venueLine?: boolean }): Promise<void>;
   /** A tap on an interactive button or list row. */
@@ -61,7 +61,7 @@ export async function waEnv(env: Record<string, string> = {}): Promise<WaEnv> {
   };
   e.say = async (from, text, o = {}) => {
     line(o.venueLine);
-    const res = await e.deliver(e.inbound.text(from, text, new Date(), o.name, o.replyTo));
+    const res = await e.deliver(e.inbound.text(from, text, o.at ?? new Date(), o.name, o.replyTo));
     if (res.status !== 200) throw new Error(`webhook answered ${res.status}`);
     await e.drain();
   };

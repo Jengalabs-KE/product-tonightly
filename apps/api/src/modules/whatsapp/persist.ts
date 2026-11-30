@@ -56,8 +56,8 @@ export async function loadSnapshot(tx: Tx): Promise<Snapshot> {
   for (const r of await tx<{ planRef: string; phoneHash: string; addedAt: Date }[]>`select plan_ref, phone_hash, added_at from public.whatsapp_plan_threads`) {
     s.thread.set(`${r.planRef}|${r.phoneHash}`, { at: isoOf(r.addedAt) });
   }
-  for (const r of await tx<{ placeId: string; name: string | null; phoneHash: string | null; how: string; optedInAt: Date; recordedBy: string | null; evidenceRef: string; optedOutAt: Date | null; paused: boolean }[]>`
-    select o.place_id, p.name, o.phone_hash, o.how, o.opted_in_at, o.recorded_by, o.evidence_ref, o.opted_out_at, o.paused
+  for (const r of await tx<{ placeId: string; name: string | null; phoneHash: string | null; how: string; optedInAt: Date; recordedBy: string | null; evidenceRef: string; optedOutAt: Date | null; paused: boolean; offReason: string | null }[]>`
+    select o.place_id, p.name, o.phone_hash, o.how, o.opted_in_at, o.recorded_by, o.evidence_ref, o.opted_out_at, o.paused, o.off_reason
       from public.venue_messaging_optins o left join public.places p on p.id = o.place_id
      where o.channel = 'whatsapp' and o.phone_hash is not null`) {
     s.venue.set(
@@ -73,6 +73,7 @@ export async function loadSnapshot(tx: Tx): Promise<Snapshot> {
         evidenceRef: r.evidenceRef === "none" ? undefined : r.evidenceRef,
         revokedAt: isoOf(r.optedOutAt),
         paused: r.paused || undefined,
+        revokedBy: r.optedOutAt ? (r.offReason === "stop" ? "stop" : r.offReason ? "page" : undefined) : undefined,
       }),
     );
   }
@@ -207,8 +208,14 @@ async function writeOne(tx: Tx, c: Change, w: WriteContext): Promise<void> {
       }
       const how = HOW_TO_DB[String(v.method)] ?? "claim_flow";
       const optedOutAt = v.optedIn ? null : ((v.revokedAt as string | undefined) ?? new Date().toISOString());
+      const offReason = v.optedIn ? null : v.revokedBy === "stop" ? "stop" : "page";
+      // The number follows the hash: a confirmed new booking number replaces the old one in the row.
+      const digits = w.phoneOf(String(v.phoneHash));
       const updated = await tx`
         update public.venue_messaging_optins set phone_hash = ${String(v.phoneHash)}, opted_in_at = ${String(v.recordedAt)}, how = ${how},
+               whatsapp_number = coalesce(${digits ? `+${digits}` : null}, whatsapp_number),
+               off_reason = case when ${optedOutAt}::timestamptz is null and opted_out_at is not null and opted_out_at > ${String(v.recordedAt)}::timestamptz
+                                 then off_reason when ${offReason}::text = 'page' and off_reason = 'handover' then off_reason else ${offReason}::text end,
                evidence_ref = ${(v.evidenceRef as string | undefined) ?? "none"}, recorded_by = ${String(v.recordedBy).slice(0, 80)},
                -- The pause belongs to ops (the table); the gateway never writes it. An opt-out made on
                -- the venue page after this record was made is never cleared from memory.
@@ -217,16 +224,16 @@ async function writeOne(tx: Tx, c: Change, w: WriteContext): Promise<void> {
                updated_at = now()
          where place_id = ${c.key} and channel = 'whatsapp' returning id`;
       if (updated.length) return;
-      const number = w.phoneOf(String(v.phoneHash));
+      const number = digits;
       if (!number) {
         w.skipped.push(`venue ${c.key}: number not in the vault`);
         return;
       }
       const ins = await tx`
         insert into public.venue_messaging_optins (place_id, channel, whatsapp_number, opted_in_at, how, evidence_ref, opted_out_at, paused,
-                                                   phone_hash, recorded_by)
+                                                   phone_hash, recorded_by, off_reason)
         select ${c.key}, 'whatsapp', ${`+${number}`}, ${String(v.recordedAt)}, ${how}, ${(v.evidenceRef as string | undefined) ?? "none"},
-               ${optedOutAt}, ${Boolean(v.paused)}, ${String(v.phoneHash)}, ${String(v.recordedBy).slice(0, 80)}
+               ${optedOutAt}, ${Boolean(v.paused)}, ${String(v.phoneHash)}, ${String(v.recordedBy).slice(0, 80)}, ${offReason}
          where exists (select 1 from public.places where id = ${c.key})
         returning id`;
       if (!ins.length) w.skipped.push(`venue ${c.key}: no such place`);

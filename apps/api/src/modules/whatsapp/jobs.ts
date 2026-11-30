@@ -3,7 +3,7 @@ import type { Tx } from "../../lib/db";
 import type { JobHandler } from "../../worker/handlers";
 import { enqueue, type Job } from "../../worker/queue";
 import { mayApprove, useApproval } from "../approvals/gate";
-import { classify, type Gateway, type InboundEvent, RefusedError } from "./lib";
+import { classify, type Gateway, type InboundEvent, RefusedError, type SendResult, sentMessageId } from "./lib";
 import { open } from "./seal";
 import { LostLease } from "./lease";
 import { NotLeader, type WhatsappRuntime } from "./runtime";
@@ -82,18 +82,21 @@ async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand)
   const db = deps.db;
   switch (cmd.name) {
     case "venue_optin": {
-      const [o] = await db.service(null, (tx) => tx<{ number: string; how: keyof typeof HOW_TO_GATEWAY; recordedBy: string | null; evidenceRef: string; optedOutAt: Date | null; paused: boolean; name: string; phoneHash: string | null }[]>`
-        select o.whatsapp_number as number, o.how, o.recorded_by, o.evidence_ref, o.opted_out_at, o.paused, p.name, o.phone_hash
+      const [o] = await db.service(null, (tx) => tx<{ number: string; how: keyof typeof HOW_TO_GATEWAY; recordedBy: string | null; evidenceRef: string; optedOutAt: Date | null; paused: boolean; name: string; phoneHash: string | null; offReason: string | null }[]>`
+        select o.whatsapp_number as number, o.how, o.recorded_by, o.evidence_ref, o.opted_out_at, o.paused, p.name, o.phone_hash, o.off_reason
           from public.venue_messaging_optins o join public.places p on p.id = o.place_id
          where o.place_id = ${cmd.placeId} and o.channel = 'whatsapp'`);
       if (!o) return { skipped: "no opt-in row" };
       return rt.run(async (gw) => {
         const known = gw.venueState(cmd.placeId);
         if (o.optedOutAt) {
-          if (known) await gw.setVenueStatus({ venueId: cmd.placeId, optedOut: true });
+          // Off by the venue page or a change of owner (the venue's own STOP the gateway already knows).
+          if (known && o.offReason !== "stop") await gw.setVenueStatus({ venueId: cmd.placeId, optedOut: true });
           return { venue: "opted_out" };
         }
-        const hash = gw.ctx.hasher.hash(o.number);
+        // The row's hash is the number the venue confirmed; the number column must agree with it.
+        const hash = o.phoneHash ?? gw.ctx.hasher.hash(o.number);
+        if (gw.ctx.hasher.hash(o.number) !== hash) return { refused: "the row's number does not match its confirmed number" };
         // A number that sent STOP is never switched back on from a table row: only the venue's own
         // START or a code from that number does that (both in the gateway).
         if (gw.ctx.optOut.has(hash)) {
@@ -249,8 +252,16 @@ async function winnerSlot(deps: Deps, planId: string): Promise<{ at: Date; place
   return { at: new Date(at), placeName: r.placeName, directions };
 }
 
-function summarise(results: Array<{ memberRef: string; result: { ok: boolean; reason?: string } }>) {
-  return results.map((r) => ({ ok: r.result.ok, ...(r.result.ok ? {} : { reason: r.result.reason }) }));
+/**
+ * One line per person, for the caller's push fallback: `memberRef` (an account ID, or "wa:..." for a
+ * WhatsApp-only guest) and whether WhatsApp reached them. A message already sent under the same key
+ * (a retried job) counts as reached.
+ */
+function summarise(results: Array<{ memberRef: string; result: SendResult | { ok: false; reason: string } }>) {
+  return results.map((r) => {
+    const reached = "attempts" in r.result ? Boolean(sentMessageId(r.result)) : r.result.ok;
+    return { memberRef: r.memberRef, ok: reached, ...(reached || r.result.ok ? {} : { reason: (r.result as { reason: string }).reason }) };
+  });
 }
 
 /** Webhook event bodies are stored with dates as strings. */

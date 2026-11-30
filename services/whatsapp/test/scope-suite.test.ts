@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SCOPE_CASES } from '../evals/scope-cases.js';
+import { SCOPE_CASES, VENUE_STOP_CASES } from '../evals/scope-cases.js';
 import { classifyText } from '../src/flows/scope-guard.js';
 
 /** Plan 03, section 6: the WhatsApp scope suite. */
@@ -25,5 +25,10 @@ describe('WhatsApp scope suite', () => {
 
   it('never misses a STOP', () => {
     expect(results.filter((r) => r.expect === 'stop' && r.got !== 'stop')).toEqual([]);
+  });
+
+  it('a venue mid-booking: everyday replies are never STOP, clear STOPs always are', () => {
+    const wrong = VENUE_STOP_CASES.filter((c) => (classifyText(c.text, { venue: true }).kind === 'stop') !== c.stop);
+    expect(wrong).toEqual([]);
   });
 });

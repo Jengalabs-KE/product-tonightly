@@ -182,6 +182,7 @@ describe("the database holds the gateway's state", () => {
     await e.admin.sql`insert into public.whatsapp_send_keys (key, state, holder) values (${`${CRASHED}:sweep`}, 'claimed', 'wa-dead')`;
     await e.admin.sql`insert into public.whatsapp_send_keys (key, state, holder, sent_at) values (${`${FRESH}:sweep`}, 'sent', 'wa-x', now() - interval '8 days')`;
     await e.admin.sql`update public.whatsapp_send_keys set claimed_at = now() - interval '1 hour' where key = ${`${CRASHED}:sweep`}`;
+    await e.admin.sql`insert into public.whatsapp_inbound (event_key, kind, event_at, sealed, handled_at) values (${`m:sweep:${run}`}, 'message', now(), '\\x01'::bytea, now())`;
     const [r] = await e.admin.sql<{ report: { sendKeys: number; staleClaims: number } }[]>`select private.wa_retention_sweep() as report`;
     expect(r!.report.sendKeys).toBeGreaterThanOrEqual(1);
     const [gone] = await e.admin.sql<{ n: number }[]>`select count(*)::int as n from public.whatsapp_send_keys where key = ${`${FRESH}:sweep`}`;

@@ -6,7 +6,7 @@
 
 **Founder's addition (same day):** "For WhatsApp, on the free plan, if feasible, you can have it as a chat, but on paid it can be in a group. Research if it will be useful, and it should handle the whole suggestion and group flow." Folded in below: free = Tilly in 1:1 WhatsApp chats running the whole flow (section 3.3, Free mode); paid = Tilly in a WhatsApp group (section 3.3, Group mode); where a link is still needed (3.4); usefulness research and a verdict (section 5.3).
 
-**Builds on, does not repeat:** the Reaper review (`docs/REAPER-2026-11-30-group-loop-and-personas.md`: the organiser decides, the vote is an extra) and the group loop build-out (`plan/10-group-loop-build-out.md`: GD-1 to GD-15, the state machine, the ten Nairobi nights, the pilot pass marks). Both are drafts in the checkout and are referenced here, not edited. This audit changes one thing they said: `plan/10` section 8 rules out messages from the Plansy number into a crew's WhatsApp group. Section 3 proposes a narrow, consent-based exception.
+**Builds on, does not repeat:** the Reaper review (`docs/REAPER-2026-11-30-group-loop-and-personas.md`: the organiser decides, the vote is an extra) and the group loop build-out (`plan/12-group-loop-build-out.md`: GD-1 to GD-15, the state machine, the ten Nairobi nights, the pilot pass marks). Both are drafts in the checkout and are referenced here, not edited. This audit changes one thing they said: `plan/10` section 8 rules out messages from the Plansy number into a crew's WhatsApp group. Section 3 proposes a narrow, consent-based exception.
 
 ---
 

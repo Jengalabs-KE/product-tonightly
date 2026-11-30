@@ -109,7 +109,8 @@ function place(row: { id: string; flags: string[]; display: Record<string, unkno
     meta: [categoryWord(category, sub), area, price].filter(Boolean).join(" · "),
     area,
     travel: travelText(d),
-    openNow: typeof d.open_now === "boolean" ? d.open_now : null,
+    // Only a place that is open for business can be "open now" (not opening soon or closed for now).
+    openNow: typeof d.open_now === "boolean" && (d.status === undefined || d.status === "open") ? d.open_now : null,
     rating: rating !== null ? ratingText(rating) : null,
     isNew: d.is_new === true,
     claimed: d.is_claimed === true,
@@ -202,7 +203,7 @@ function list(row: { id: string; flags: string[]; display: Record<string, unknow
     flags: row.flags,
     source: curated ? "Picked by the Plansy team" : "A member's public list",
     // A list is not "checked": each place in it carries its own check. Say when it changed, neutrally.
-    checked: str(d.updated_at) ? { text: agoText(str(d.updated_at)!, now, "Updated"), stale: false } : { text: "Each place shows its own check", stale: false },
+    checked: str(d.updated_at) ? { text: agoText(str(d.updated_at)!, now, "Updated"), stale: false } : { text: "Places checked one by one", stale: false },
   };
 }
 

@@ -11,7 +11,32 @@ import { join } from "node:path";
 const BASE = process.env.PREVIEW_URL ?? "http://127.0.0.1:5181";
 const OUT = process.argv[2] ?? "src/features/explore/dev/shots";
 const PHONE = "+254000000001";
+// Never answered the location ask (build-db.mts), for the in-context ask shot.
+const PHONE_2 = "+254000000002";
 const ONLY = process.env.SHOTS_ONLY ? new Set(process.env.SHOTS_ONLY.split(",")) : null;
+
+async function signIn(page, phone) {
+  await page.goto(BASE + "/welcome");
+  await page.getByTestId("continue-phone").first().click();
+  await page.getByTestId("phone-input").first().fill(phone.slice(4));
+  await page.getByTestId("send-code").first().click();
+  await page.waitForTimeout(800);
+  const { code } = await (await page.request.get(`${BASE}/__dev/last-code?phone=${encodeURIComponent(phone)}`)).json();
+  await page.getByTestId("code-input").first().fill(code);
+}
+
+/** The in-context location ask, as someone who never answered it sees it. */
+async function askShot(browser, scheme) {
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, colorScheme: scheme, isMobile: true, hasTouch: true });
+  const page = await ctx.newPage();
+  await signIn(page, PHONE_2);
+  await page.waitForTimeout(2500);
+  await page.goto(BASE + "/explore?feed=right_now");
+  await page.getByTestId("location-ask").first().waitFor({ timeout: 15000 });
+  await page.waitForTimeout(1200);
+  if (!ONLY || ONLY.has("05-right-now-ask")) await page.screenshot({ path: join(OUT, scheme, "05-right-now-ask.png") });
+  await ctx.close();
+}
 
 async function run(scheme) {
   const browser = await chromium.launch();
@@ -56,16 +81,16 @@ async function run(scheme) {
   await page.waitForTimeout(1500);
   await shot("04-tonight-seen");
 
-  // Right Now with the in-context location ask, then after "Allow".
+  // Right Now (the demo person said yes to location in an earlier run, or says it now).
   await page.goto(BASE + "/explore?feed=right_now");
   await tid("feed-right_now").waitFor();
   await page.waitForTimeout(1500);
-  await shot("05-right-now-ask");
   if (await tid("consent-location-yes").isVisible().catch(() => false)) {
     await tid("consent-location-yes").click();
     await page.waitForTimeout(2500);
   }
   await shot("06-right-now");
+  await askShot(browser, scheme);
 
   // Explore: browse, map, search, filters.
   await page.goto(BASE + "/explore");

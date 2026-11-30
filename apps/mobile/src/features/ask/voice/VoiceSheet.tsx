@@ -42,12 +42,28 @@ function VoiceBody({ onClose, recorder, consent, onConsent, onNote }: Props) {
   const starting = useRef<Promise<boolean> | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const pulse = useRef(new Animated.Value(1)).current;
+  /** Set once the sheet closes: anything that finishes later releases the microphone instead. */
+  const closed = useRef(false);
+
+  // Leaving the screen or closing the sheet always lets go of the microphone.
+  const rec = useRef(recorder);
+  useEffect(() => {
+    rec.current = recorder;
+  }, [recorder]);
+  useEffect(() => () => {
+    closed.current = true;
+    phase.current = "idle";
+    void (starting.current ?? Promise.resolve()).finally(() => rec.current.cancel());
+  }, []);
 
   // Already said yes before: straight to the phone's own permission (it answers at once when granted).
   useEffect(() => {
     if (step !== "asking-phone" || consent !== "yes") return;
     let live = true;
-    void recorder.requestPermission().then((ok) => live && setStep(ok ? "ready" : "blocked"));
+    void recorder.requestPermission().then((ok) => {
+      if (closed.current) return void recorder.cancel();
+      if (live) setStep(ok ? "ready" : "blocked");
+    });
     return () => {
       live = false;
     };
@@ -79,11 +95,15 @@ function VoiceBody({ onClose, recorder, consent, onConsent, onNote }: Props) {
     setFailed(false);
     starting.current = recorder.start().then(
       () => {
-        if (phase.current !== "starting") return true; // stopped while starting: finish() takes it from here
+        if (closed.current) {
+          // Closed while the microphone was getting ready: stop it now, nothing is kept.
+          void recorder.cancel();
+          return false;
+        }
+        if (phase.current !== "starting") return true; // released while starting: finish() takes it from here
         phase.current = "recording";
         setSecs(0);
         setStep("recording");
-        AccessibilityInfo.announceForAccessibility(tap.current ? "Listening. Tap again to send." : "Listening. Let go to send.");
         const t0 = Date.now();
         clearTimer();
         timer.current = setInterval(() => {
@@ -123,7 +143,9 @@ function VoiceBody({ onClose, recorder, consent, onConsent, onNote }: Props) {
 
   async function close() {
     clearTimer();
+    closed.current = true;
     phase.current = "idle";
+    await (starting.current ?? Promise.resolve()).catch(() => undefined);
     await recorder.cancel();
     onClose();
   }
@@ -139,6 +161,7 @@ function VoiceBody({ onClose, recorder, consent, onConsent, onNote }: Props) {
     if (!yes) return onClose();
     setStep("asking-phone");
     const ok = await recorder.requestPermission();
+    if (closed.current) return void recorder.cancel();
     setStep(ok ? "ready" : "blocked");
   }
 
@@ -176,6 +199,8 @@ function VoiceBody({ onClose, recorder, consent, onConsent, onNote }: Props) {
             <Pressable
               role="button"
               testID="voice-hold"
+              // A finger that drifts while talking keeps recording; only letting go sends.
+              pressRetentionOffset={{ top: 120, bottom: 120, left: 120, right: 120 }}
               aria-label={step === "recording" ? "Stop and send" : "Hold to talk, or tap to start and tap again to send"}
               // Screen readers (TalkBack, VoiceOver) send "activate", not presses: it starts, then sends.
               accessibilityActions={[{ name: "activate" }]}

@@ -144,7 +144,7 @@ describe("the fixture Tilly (B04's finder rules)", () => {
     const { t, kv } = tilly();
     await kv.set("tonightly.ask.caps.u1", JSON.stringify({ day: localDayKey(NOW), asks: 20, live: 0 }));
     const { answer } = await run(t, "brunch on Sunday");
-    expect(answer).toMatchObject({ kind: "rate_limited", message: "You've used today's 20 Asks. Come back tomorrow, or browse what's on tonight." });
+    expect(answer).toMatchObject({ kind: "rate_limited", message: "You have reached today’s limit of finder requests. Come back tomorrow, or browse the feeds." });
   });
 
   it("the company budget breaker keeps it to our own data, honestly", async () => {
@@ -208,6 +208,25 @@ describe("the conversation reducer", () => {
     expect(s.quota!.liveLeft).toBe(4);
     // A late failure does not undo a finished answer.
     expect(threadReducer(s, { type: "fail", id: "t1", message: "x" }).turns[0]!.status).toBe("done");
+  });
+
+  it("out of time: keeps the cards already shown; a thin card or a late answer is ignored", () => {
+    const quota = { asksLeft: 19, asksPerDay: 20, liveLeft: 5, livePerDay: 5 };
+    const good: AskOption = { refId: "a", origin: "database", kind: "place", title: "A", why: "", trust: "verified", confidence: 0.9, freshness: { checkedAt: "x", label: "checked 2h ago" }, sources: [], cautions: [], actions: [{ kind: "plan_this" }], level: 1 };
+    let s = threadReducer(EMPTY_THREAD, { type: "start", id: "t1", text: "x", mode: "text" });
+    s = threadReducer(s, { type: "event", id: "t1", event: { type: "run", runId: "r1", quota } });
+    s = threadReducer(s, { type: "event", id: "t1", event: { type: "run", runId: "r1" } as never });
+    expect(s.quota).toEqual(quota);
+    s = threadReducer(s, { type: "event", id: "t1", event: { type: "options", level: 1, options: [good, { refId: "thin", title: "no fields" } as never] } });
+    expect(s.turns[0]!.options.map((o) => o.refId)).toEqual(["a"]);
+    s = threadReducer(s, { type: "slow", id: "t1", message: "too long" });
+    expect(s.turns[0]!.status).toBe("done");
+    expect(s.turns[0]!.answer).toMatchObject({ kind: "options", notes: ["Some sources were slow; showing what we have."] });
+    let e = threadReducer(EMPTY_THREAD, { type: "start", id: "t2", text: "x", mode: "text" });
+    e = threadReducer(e, { type: "slow", id: "t2", message: "too long" });
+    expect(e.turns[0]).toMatchObject({ status: "failed", error: "too long" });
+    e = threadReducer(e, { type: "event", id: "t2", event: { type: "answer", answer: { kind: "off_topic", runId: "r", levelReached: 0, cached: false, message: "m" }, quota } });
+    expect(e.turns[0]!.status).toBe("failed");
   });
 
   it("a replaced Ask stops; a live find is never shown as Verified", () => {

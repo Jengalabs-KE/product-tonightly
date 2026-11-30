@@ -17,8 +17,10 @@ export interface LiveDeps {
   baseUrl: string;
   getToken: () => Promise<string | null>;
   deviceId: string;
-  /** A fetch whose response body can be read as it arrives (expo/fetch on phones). */
+  /** A fetch whose response body can be read as it arrives (expo/fetch on phones): the Ask stream. */
   fetch: typeof fetch;
+  /** The plain fetch, for reading the local voice file and the upload PUT (Android). Defaults to `fetch`. */
+  plainFetch?: typeof fetch;
 }
 
 const EVENT_TYPES = new Set(["run", "heard", "understood", "searching", "options", "answer", "error"]);
@@ -100,13 +102,14 @@ export function liveTilly(d: LiveDeps): TillyPort {
     async ask(req: AskRequest, onEvent, signal) {
       let voicePath: string | undefined;
       if (req.voice) {
-        const blob = await (await d.fetch(req.voice.uri)).blob();
+        const plain = d.plainFetch ?? d.fetch;
+        const blob = await (await plain(req.voice.uri)).blob();
         const up = await ok(await d.fetch(url("/ask/voice-uploads"), {
           method: "POST", headers: await headers(), signal,
           body: JSON.stringify({ contentType: req.voice.mimeType, bytes: blob.size, seconds: Math.round(req.voice.seconds) }),
         }));
         const { voicePath: path, uploadUrl } = (await up.json()) as { voicePath: string; uploadUrl: string };
-        await ok(await d.fetch(uploadUrl, { method: "PUT", headers: { "content-type": req.voice.mimeType }, body: blob, signal }));
+        await ok(await plain(uploadUrl, { method: "PUT", headers: { "content-type": req.voice.mimeType }, body: blob, signal }));
         voicePath = path;
       }
       const body = { text: req.text, voicePath, mode: req.mode, conversationId: req.conversationId, followUpOf: req.followUpOf, channel: req.channel };
@@ -120,12 +123,20 @@ export function liveTilly(d: LiveDeps): TillyPort {
         return;
       }
       const dec = new TextDecoder();
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        lines.push(dec.decode(value, { stream: true }));
+      // Stopping the turn stops the download too, so the server can stop working on it.
+      const stop = () => void reader.cancel?.().catch(() => undefined);
+      signal?.addEventListener("abort", stop, { once: true });
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done || signal?.aborted) break;
+          lines.push(dec.decode(value, { stream: true }));
+        }
+        lines.push(dec.decode());
+        lines.end();
+      } finally {
+        signal?.removeEventListener("abort", stop);
       }
-      lines.end();
     },
   };
 }

@@ -18,10 +18,12 @@ export function webRecorder(): Recorder {
   };
   return {
     available,
+    // Asks the browser, then lets go at once: the microphone is open only while someone holds to talk.
     async requestPermission() {
       if (!available) return false;
       try {
-        stream = await g.navigator!.mediaDevices!.getUserMedia!({ audio: true });
+        const probe = await g.navigator!.mediaDevices!.getUserMedia!({ audio: true });
+        probe.getTracks().forEach((t) => t.stop());
         return true;
       } catch {
         return false;

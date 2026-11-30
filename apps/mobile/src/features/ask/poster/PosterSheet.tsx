@@ -75,7 +75,7 @@ function PosterBody({ onClose, port, signedIn, onSignIn }: Props) {
   async function choose() {
     const r = await pickPoster();
     if (r.kind === "picked") return run(() => port.readPoster(r.image));
-    if (r.kind === "wrong_type") setError("That file isn't a photo. Choose a JPEG, PNG or WebP image.");
+    if (r.kind === "wrong_type") setError("We can't read that kind of photo yet. Choose a JPEG or PNG, or take a screenshot of the poster.");
     else if (r.kind === "too_big") setError("That photo is over 5 MB. Choose a smaller one.");
     else if (r.kind === "unavailable") setError("Choosing photos isn't switched on in this version yet. Paste a link or the message instead.");
   }
@@ -119,12 +119,12 @@ function PosterBody({ onClose, port, signedIn, onSignIn }: Props) {
         ) : step.s === "paste" ? (
           <>
             <TextField label="Link or message" placeholder="Paste a ticket link, or the invite you were sent" value={paste} onChangeText={setPaste} multiline maxLength={2000} testID="poster-paste" autoFocus />
-            <KeyboardSpace />
             <Button full disabled={paste.trim().length < 3} onPress={() => {
               const t = paste.trim();
               const link = /^https?:\/\/\S+$/.test(t) ? t : undefined;
               void run(() => port.readText(link ? { link } : { text: t }));
             }} testID="poster-read">Read it</Button>
+            <KeyboardSpace />
           </>
         ) : step.s === "reading" ? (
           <View style={{ flexDirection: "row", gap: 10, alignItems: "center", paddingVertical: 12 }} role="status" aria-live="polite">
@@ -181,9 +181,9 @@ function PosterBody({ onClose, port, signedIn, onSignIn }: Props) {
                 ) : null}
               </View>
             ) : null}
-            <KeyboardSpace />
             <Button full disabled={!canSend} loading={busy} onPress={() => void send(step.sub)} testID="poster-send">Send to our team</Button>
             {missing.length ? <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{`Still needed: ${missing.map((k) => ({ title: "name", startsAt: "day and time", venueName: "venue", category: "kind of event" } as Record<string, string>)[k]).join(", ")}.`}</Text> : null}
+            <KeyboardSpace />
           </>
         ) : (
           <>

@@ -71,8 +71,8 @@ function FeedbackBody({ onClose, runId, options, send }: Props) {
           />
           <Text variant="caption" color="muted">Don't include anyone's phone number or other personal details.</Text>
           {state === "failed" ? <Notice tone="warning" icon="warning-circle">That didn't send. Try again in a moment.</Notice> : null}
-          <KeyboardSpace />
           <Button full disabled={!ok} loading={state === "sending"} onPress={() => void submit()} testID="feedback-send">Send</Button>
+          <KeyboardSpace />
         </View>
       )}
     </Sheet>

@@ -1,9 +1,10 @@
 import { Chip, IconButton, Icon, Notice, Text, TillyAvatar, TillyBubble, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef } from "react";
-import { Platform, Pressable, ScrollView, View } from "react-native";
+import { AccessibilityInfo, Platform, Pressable, ScrollView, View } from "react-native";
 import { hasRoute } from "@/src/shell/api";
 import { PLATFORM } from "@/src/shell/config";
+import { useOffline } from "@/src/shell/OfflineBanner";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 import world from "./fixture/world.json";
@@ -66,6 +67,11 @@ export function AskScreen() {
   }, []);
 
   const signedIn = session.status === "signedIn";
+  const offline = useOffline();
+  const offlineRef = useRef(offline);
+  useEffect(() => {
+    offlineRef.current = offline;
+  }, [offline]);
   const busy = thread.turns.some((t) => t.status === "streaming");
   const chat = params.chat === "1" || thread.turns.length > 1;
   const last = thread.turns[thread.turns.length - 1];
@@ -93,17 +99,31 @@ export function AskScreen() {
     const mode = input.voice ? "voice" : "text";
     const prevRun = opts.followUp ? [...thread.turns].reverse().find((t) => t.runId)?.runId : undefined;
     dispatch({ type: "start", id, text: input.text ?? "", mode });
-    follow.current = thread.turns.length > 0;
+    // Only a chat follows the newest turn; a results page (first Ask, or an edited question) stays at the top.
+    follow.current = Boolean(opts.followUp);
     setNotice(null);
     let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      ctrl.abort();
-      dispatch({ type: "fail", id, message: "Tilly took too long. Try again, or search our places instead." });
-    }, TIME_LIMIT_MS);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // The limit counts from the last thing Tilly sent, so a slow but moving answer is not cut off.
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        timedOut = true;
+        ctrl.abort();
+        // Cards already shown stay usable: the turn ends with what it has.
+        dispatch({ type: "slow", id, message: "Tilly took too long. Try again, or search our places instead." });
+      }, TIME_LIMIT_MS);
+    };
+    arm();
     const onEvent = (e: AskStreamEvent) => {
       if (ctrl.signal.aborted) return;
+      arm();
       dispatch({ type: "event", id, event: e });
+      // VoiceOver has no live regions: say the answer's first line.
+      if (e.type === "answer") {
+        const a = e.answer;
+        AccessibilityInfo.announceForAccessibility(a.kind === "options" ? a.intro : a.kind === "clarify" ? a.question : a.message);
+      }
       if (e.type === "run" && UUID.test(e.runId)) analytics.track("ask_submitted", { mode, run_id: e.runId });
       if (e.type === "answer" && UUID.test(e.answer.runId) && (e.answer.kind === "options" || e.answer.kind === "no_results")) {
         const count = e.answer.kind === "options" ? e.answer.options.length : e.answer.closest.length;
@@ -116,7 +136,7 @@ export function AskScreen() {
       if (!ctrl.signal.aborted) dispatch({ type: "fail", id, message: "Tilly stopped before answering. Try again in a moment." });
     } catch (e) {
       if (ctrl.signal.aborted && !timedOut) return;
-      if (!timedOut) dispatch({ type: "fail", id, message: e instanceof Error && /network|fetch/i.test(e.message) ? "We can't reach Tilly right now. Check your connection and try again." : "That didn't work on our side. Try again in a moment." });
+      if (!timedOut) dispatch({ type: "fail", id, message: offlineRef.current || (e instanceof Error && /network|fetch|offline|internet|resolve host|connect/i.test(e.message)) ? "We can't reach Tilly right now. Check your connection and try again." : "That didn't work on our side. Try again in a moment." });
     } finally {
       clearTimeout(timer);
       if (input.voice) recorder.discard(input.voice);
@@ -210,7 +230,7 @@ export function AskScreen() {
           onPoster={() => setPosterOpen(true)} />
       }>
       {header}
-      <ScrollView ref={scroller} keyboardDismissMode="interactive"
+      <ScrollView ref={scroller} keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
         onContentSizeChange={() => {
           if (follow.current) scroller.current?.scrollToEnd({ animated: true });
         }}

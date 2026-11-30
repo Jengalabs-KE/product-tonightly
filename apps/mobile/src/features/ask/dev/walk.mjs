@@ -121,7 +121,7 @@ async function run(scheme, idx) {
   await shot("caps-live-used");
   await page.evaluate((day) => localStorage.setItem("tonightly.ask.caps.device", JSON.stringify({ day, asks: 20, live: 5 })), today());
   await page.goto(BASE + "/ask?q=" + encodeURIComponent("brunch on Sunday"));
-  await page.getByText("You've used today's 20 Asks").waitFor({ timeout: 10000 });
+  await page.getByText("today’s limit of finder requests").waitFor({ timeout: 10000 });
   await shot("caps-asks-used");
   await page.evaluate(() => localStorage.removeItem("tonightly.ask.caps.device"));
 

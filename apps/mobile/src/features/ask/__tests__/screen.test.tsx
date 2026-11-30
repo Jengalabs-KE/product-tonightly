@@ -21,7 +21,7 @@ vi.mock("expo-router", async () => {
   return { router: s.router, useRouter: () => s.router, useLocalSearchParams: () => params, usePathname: () => "/ask", Redirect: () => null };
 });
 
-const fake = { available: true, permission: true, asked: 0, started: 0 };
+const fake = { available: true, permission: true, asked: 0, started: 0, cancelled: 0, startDelay: 0, startedAtLastCancel: 0 };
 vi.mock("../voice/recorder", () => ({
   useRecorder: () => ({
     available: fake.available,
@@ -30,10 +30,14 @@ vi.mock("../voice/recorder", () => ({
       return fake.permission;
     },
     start: async () => {
+      if (fake.startDelay) await new Promise((r) => setTimeout(r, fake.startDelay));
       fake.started++;
     },
     stop: async () => ({ uri: "blob:note", mimeType: "audio/webm", seconds: 2 }),
-    cancel: async () => undefined,
+    cancel: async () => {
+      fake.cancelled++;
+      fake.startedAtLastCancel = fake.started;
+    },
     discard: () => undefined,
   }),
 }));
@@ -66,7 +70,7 @@ async function setup(o: { signedIn?: boolean } = {}) {
 
 beforeEach(() => {
   for (const k of Object.keys(params)) delete params[k];
-  Object.assign(fake, { available: true, permission: true, asked: 0, started: 0 });
+  Object.assign(fake, { available: true, permission: true, asked: 0, started: 0, cancelled: 0, startDelay: 0, startedAtLastCancel: 0 });
   vi.clearAllMocks();
 });
 afterEach(() => vi.useRealTimers());
@@ -196,6 +200,26 @@ describe("voice Ask and the microphone consent (C-MIC)", () => {
     } finally {
       process.env.EXPO_PUBLIC_TILLY_FAST = "1";
     }
+  });
+
+  it("closing the sheet while the microphone starts lets go of it", async () => {
+    params.voice = "1";
+    fake.startDelay = 300;
+    const { wrap, kv } = await setup();
+    await kv.set("tonightly.ask.mic.device", "yes");
+    render(wrap(<AskScreen />));
+    const hold = await screen.findByTestId("voice-hold");
+    fireEvent.mouseDown(hold);
+    fireEvent.pointerDown(hold);
+    await new Promise((r) => setTimeout(r, 50)); // pressed; the microphone is still getting ready
+    console.log("DBG", fake.started, fake.asked, fake.cancelled);
+    await new Promise((r) => setTimeout(r, 400));
+    console.log("DBG2", fake.started, fake.asked, fake.cancelled);
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1)!);
+    await waitFor(() => expect(fake.started).toBe(1));
+    // Released after it started, so it is not left recording with the sheet gone.
+    await waitFor(() => expect(fake.startedAtLastCancel).toBe(1));
+    await waitFor(() => expect(screen.queryByTestId("voice-hold")).toBeNull());
   });
 
   it("Type instead never triggers the phone's pop-up", async () => {

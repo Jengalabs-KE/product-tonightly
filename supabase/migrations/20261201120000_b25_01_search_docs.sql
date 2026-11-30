@@ -663,28 +663,36 @@ end $$;
 -- Triggers --------------------------------------------------------------------------------------------
 -- Statement-level, with transition tables, so a bulk load pays one call per statement.
 
+-- Queue instead of refreshing now: a write made inside another trigger (B08's winning values putting
+-- a column back), a write while B08's jobs recompute or purge (one place at a time: inline refreshes
+-- would double a purge), or a bulk job that says so with set_config('ranking.defer', 'on', true).
+-- The worker, a finished purge or a source switch drains the queue.
+create or replace function ranking.defer_now() returns boolean
+language sql stable set search_path = '' as $$
+  select pg_trigger_depth() > 1
+      or coalesce(current_setting('tonightly.recompute', true), '') = 'on'
+      or coalesce(current_setting('ranking.defer', true), '') = 'on'
+$$;
+
 create or replace function ranking.touch(doc_kind text, ids uuid[]) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
-  lim integer := coalesce((ranking.cfg('ranking.refresh') ->> 'inline_max_rows')::int, 1000);
+  lim integer;
   todo uuid[];
 begin
   select array_agg(distinct x) into todo from unnest(ids) x where x is not null;
   if todo is null then
     return;
   end if;
-  -- Inline for a small write at the top level. Queued instead: a write made inside another trigger
-  -- (B08's winning values putting a column back), a write while B08's jobs recompute or purge
-  -- (one place at a time; inline refreshes would double a purge), or a bulk job that says so with
-  -- set_config('ranking.defer', 'on', true). The worker, a finished purge or a source switch drains it.
-  if cardinality(todo) <= lim and pg_trigger_depth() <= 1
-     and coalesce(current_setting('tonightly.recompute', true), '') <> 'on'
-     and coalesce(current_setting('ranking.defer', true), '') <> 'on' then
-    if doc_kind = 'place' then perform ranking.refresh_places(todo); else perform ranking.refresh_events(todo); end if;
-  else
-    insert into ranking.dirty (kind, id) select doc_kind, x from unnest(todo) x
-    on conflict (kind, id) do update set queued_at = least(ranking.dirty.queued_at, excluded.queued_at);
+  if not ranking.defer_now() then
+    lim := coalesce((ranking.cfg('ranking.refresh') ->> 'inline_max_rows')::int, 1000);
+    if cardinality(todo) <= lim then
+      if doc_kind = 'place' then perform ranking.refresh_places(todo); else perform ranking.refresh_events(todo); end if;
+      return;
+    end if;
   end if;
+  insert into ranking.dirty (kind, id) select doc_kind, x from unnest(todo) x
+  on conflict (kind, id) do nothing;
 end $$;
 
 create or replace function ranking.on_places() returns trigger
@@ -692,6 +700,12 @@ language plpgsql security definer set search_path = '' as $$
 begin
   if tg_op = 'DELETE' then
     return null;  -- the document goes with the place (foreign key)
+  end if;
+  if ranking.defer_now() then
+    insert into ranking.dirty (kind, id) select 'place', id from new_rows on conflict (kind, id) do nothing;
+    insert into ranking.dirty (kind, id) select 'event', e.id from public.events e
+     where e.place_id in (select id from new_rows) on conflict (kind, id) do nothing;
+    return null;
   end if;
   perform ranking.touch('place', array(select id from new_rows));
   -- Events carry their venue's name, area and location in their own documents.

@@ -102,7 +102,7 @@ describe("parseQuery", () => {
     const v = { ...vocab, categories: [{ slug: "business", name: "Business" }] };
     const p = parseQuery("business lunch westlands", v);
     expect(p.categories).toEqual([]);
-    expect(p.boostCategories).toContain("business");
+    expect(p.text).toContain("business");
     expect(parseQuery("nightlife", v).categories).toEqual(["nightlife"]);
     expect(parseQuery("comedy events tonight", v).categories).toEqual([]);
   });

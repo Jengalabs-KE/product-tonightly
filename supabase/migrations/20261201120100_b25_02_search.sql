@@ -610,6 +610,11 @@ begin
        where d.city_id = c.city_id and cardinality(tags_any) > 0
          and d.tag_slugs && tags_any
       union
+      -- A word that leans to a category ("dinner", "sundowners"): the nearest places of that category.
+      (select d.place_id from ranking.place_docs d
+        where cardinality(boost_cats) > 0 and d.city_id = c.city_id and d.category = any (boost_cats)
+        order by d.location operator(extensions.<->) c.origin limit 300)
+      union
       select d.place_id from ranking.place_docs d
        where d.city_id = c.city_id and cardinality(boost_subs) > 0
          and d.features && array(select 't:' || s from unnest(boost_subs) s)

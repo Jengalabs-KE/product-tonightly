@@ -14,9 +14,10 @@ afterAll(async () => {
   await db.end();
 });
 
-it("has 50 queries across six groups", () => {
-  expect(CASES).toHaveLength(50);
-  expect(new Set(CASES.map((c) => c.group)).size).toBe(6);
+it("has 60 queries: the 50 of the brief across six groups, and 10 traps", () => {
+  expect(CASES).toHaveLength(60);
+  expect(CASES.filter((c) => c.group !== "trap")).toHaveLength(50);
+  expect(new Set(CASES.map((c) => c.group)).size).toBe(7);
 });
 
 it("every relevance query passes on text search", async () => {

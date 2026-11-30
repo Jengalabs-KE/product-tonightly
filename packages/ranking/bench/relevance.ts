@@ -6,6 +6,7 @@
 import { createRanking } from "../src/client.js";
 import { HashingEmbedder } from "../src/embeddings/hashing.js";
 import { connect } from "../scripts/db.js";
+import { buildWorld } from "@tonightly/fixtures";
 import { CASES, judge, loadFacts } from "./queries.js";
 
 export const RELEVANCE_AT = "2027-02-05T16:00:00Z"; // Friday 19:00 in Nairobi, fixture launch week
@@ -13,12 +14,15 @@ export const RELEVANCE_AT = "2027-02-05T16:00:00Z"; // Friday 19:00 in Nairobi, 
 export async function runRelevance(db: Awaited<ReturnType<typeof connect>>, embed = false) {
   const ranking = createRanking({ db, ...(embed ? { embedder: new HashingEmbedder(), embedTimeoutMs: 2000 } : {}) });
   const facts = await loadFacts(db);
-  const out: { q: string; group: string; pass: boolean; want: string; got: string[] }[] = [];
+  const people = buildWorld().tables.users;
+  const idOf = (key?: string) => (key ? people.find((u) => u.fixture_key === `person:${key}`)!.id : null);
+  const out: { q: string; group: string; viewer?: string; pass: boolean; want: string; got: string[] }[] = [];
   for (const c of CASES) {
-    const res = await ranking.search(null, { q: c.q, at: RELEVANCE_AT, limit: 10 });
+    const res = await ranking.search(idOf(c.viewer), { q: c.q, at: RELEVANCE_AT, limit: 10 });
     out.push({
       q: c.q,
       group: c.group,
+      viewer: c.viewer,
       pass: judge(c, res.results, facts),
       want: c.want,
       got: res.results.slice(0, 5).map((r) => String(r.display.name ?? r.display.title)),

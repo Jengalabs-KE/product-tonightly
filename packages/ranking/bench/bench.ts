@@ -32,7 +32,11 @@ async function main() {
   const world = buildWorld();
   const viewers: (string | null)[] = [null, ...world.tables.users.filter((u) => u.kind === "member").map((u) => u.id)];
   const plain = createRanking({ db: pool });
-  const withVec = createRanking({ db: pool, embedder: new HashingEmbedder(), embedTimeoutMs: 1000 });
+  // A stand-in for a paid provider: the hashing embedder behind a 150 ms network delay.
+  const slow = new HashingEmbedder();
+  const slowEmbedder = { model: slow.model, dims: slow.dims, embed: async (t: string[]) => { await new Promise((r) => setTimeout(r, 150)); return slow.embed(t); } };
+  const withVec = createRanking({ db: pool, embedder: slowEmbedder, embedTimeoutMs: 250 });
+  const plans = world.tables.plans.filter((p) => ["voting", "gathering", "locked"].includes(p.status));
   const queries = [...CASES.map((c) => c.q), ...EXTRA];
   type Job = { op: string; run: () => Promise<unknown> };
   const jobs: Job[] = [];
@@ -42,7 +46,15 @@ async function main() {
       const v = viewers[k++ % viewers.length]!;
       const spot = SPOTS[k % SPOTS.length]!;
       jobs.push({ op: "search", run: () => plain.search(v, { q, at: AT, ...spot }) });
-      jobs.push({ op: "search+vector", run: () => withVec.search(v, { q, at: AT, ...spot }) });
+      jobs.push({ op: "search+vector (150 ms provider)", run: () => withVec.search(v, { q, at: AT, ...spot }) });
+      if (k % 4 === 0) jobs.push({ op: "search page 3", run: () => plain.search(v, { q, at: AT, ...spot, offset: 40, limit: 20 }) });
+    }
+    // Chips with no words (area far away, type, diet), and a Plan's limits.
+    jobs.push({ op: "search chips", run: () => plain.search(null, { at: AT, filters: { areaIds: [], subcategories: ["restaurant"], openNow: true, maxPriceMinor: 300000 } }) });
+    for (const pl of plans) jobs.push({ op: "search in a Plan", run: () => plain.search(pl.organiser_id, { q: "dinner", at: AT, planId: pl.id }) });
+    for (const pl of plans) jobs.push({ op: "feed in a Plan", run: () => plain.feed(pl.organiser_id, "events_tonight", { at: AT, planId: pl.id }) });
+    for (const f of ["for_you", "nearby", "events_tonight"] as const) {
+      jobs.push({ op: `feed:${f} page 4`, run: () => plain.feed(viewers[(k++) % viewers.length]!, f, { at: AT, page: 4, ...SPOTS[k % SPOTS.length]! }) });
     }
     for (const f of FEEDS) {
       for (let i = 0; i < 6; i++) {

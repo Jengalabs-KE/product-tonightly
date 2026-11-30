@@ -15,13 +15,14 @@ export interface Fact {
   category: string;
   area: string | null;
   tags: string[];
-  diet_yes: string[];
   price: number | null;
 }
 
 export interface Case {
   q: string;
-  group: "name" | "type" | "type_area" | "occasion" | "price_diet" | "event";
+  /** Fixture person key to search as (signed out when missing). */
+  viewer?: string;
+  group: "name" | "type" | "type_area" | "occasion" | "price_diet" | "event" | "trap";
   /** True when the results are good. `all` is every live fact, for "as many as exist" checks. */
   judge: (top: Fact[], all: Fact[]) => boolean;
   want: string;
@@ -93,12 +94,12 @@ export const CASES: Case[] = [
   { q: "garden", group: "occasion", judge: topAll(5, or(tag("garden"), (f) => /garden/i.test(f.name))), want: "gardens first" },
   { q: "late night", group: "occasion", judge: topAll(5, or(tag("late-night"), title(/till late|night/i))), want: "late-night places first" },
   { q: "sports screens", group: "occasion", judge: topAll(5, tag("sports-screens")), want: "places with screens first" },
-  { q: "halal", group: "occasion", judge: topAll(5, or(tag("halal"), (f) => f.diet_yes.includes("halal"))), want: "halal places first" },
+  { q: "halal", group: "occasion", judge: topAll(5, tag("halal")), want: "halal places first" },
   // Price and diet (4)
-  { q: "vegetarian kilimani", group: "price_diet", judge: topAll(3, and(inArea("kilimani"), or(tag("vegetarian-options", "vegan-options"), (f) => f.diet_yes.includes("vegetarian")))), want: "Kilimani places with vegetarian options first" },
-  { q: "vegan", group: "price_diet", judge: topAll(5, or(tag("vegan-options"), (f) => f.diet_yes.includes("vegan"), title(/vegan/i))), want: "vegan options first" },
-  { q: "cheap eats under 1000", group: "price_diet", judge: every((f) => f.kind === "event" || (f.price !== null && f.price <= 100_000)), want: "nothing over KES 1,000 a head" },
-  { q: "dinner under 2k westlands", group: "price_diet", judge: every((f) => f.kind === "event" || (f.price !== null && f.price <= 200_000 && f.area === "westlands")), want: "Westlands, KES 2,000 or less" },
+  { q: "vegetarian kilimani", group: "price_diet", judge: topAll(3, and(inArea("kilimani"), tag("vegetarian-options", "vegan-options"))), want: "Kilimani places with vegetarian options first" },
+  { q: "vegan", group: "price_diet", judge: topAll(5, or(tag("vegan-options"), title(/vegan/i))), want: "vegan options first" },
+  { q: "cheap eats under 1000", group: "price_diet", judge: every((f) => f.price !== null && f.price <= 100_000), want: "nothing over KES 1,000 (a head, or the cheapest ticket)" },
+  { q: "dinner under 2k westlands", group: "price_diet", judge: every((f) => f.price !== null && f.price <= 200_000 && f.area === "westlands"), want: "Westlands, KES 2,000 or less" },
   // Events (6)
   { q: "amapiano", group: "event", judge: topAll(2, title(/amapiano/i)), want: "Amapiano nights first" },
   { q: "stand up comedy", group: "event", judge: topSome(3, title(/stand-up/i)), want: "a stand-up night in the first three" },
@@ -106,6 +107,17 @@ export const CASES: Case[] = [
   { q: "fintech", group: "event", judge: top1(title(/fintech/i)), want: "the fintech meetup first" },
   { q: "quiz night", group: "event", judge: top1(title(/quiz night/i)), want: "a quiz night first" },
   { q: "savanna sounds festival", group: "event", judge: top1(title(/savanna sounds/i)), want: "the festival first" },
+  // Traps (10): words that must not become filters, numbers that are not prices, and one person
+  { q: "business lunch westlands", group: "trap", judge: topAll(3, and(inArea("westlands"), (f) => ["food", "drinks", "hospitality"].includes(f.category))), want: "Westlands lunch places, not only expo halls" },
+  { q: "family brunch in karen", group: "trap", judge: topAll(3, and(inArea("karen"), or(sub("brunch", "family-restaurant"), tag("weekend-brunch", "kids-welcome")))), want: "Karen brunch for families" },
+  { q: "comedy events tonight", group: "trap", judge: topSome(3, or(sub("comedy"), title(/stand-up|comedy|laugh/i))), want: "comedy in the first three, not stadiums" },
+  { q: "venue for up to 100 guests", group: "trap", judge: (top) => top.length >= 5, want: "plenty of results (100 is a group size, not a price)" },
+  { q: "bar under 60 minutes away", group: "trap", judge: (top) => top.length >= 5 && top.some((f) => (f.price ?? 0) > 6_000), want: "60 minutes is not KES 60" },
+  { q: "sit down dinner", group: "trap", judge: (top) => new Set(top.map((f) => f.area)).size >= 2, want: "no area filter ('down' is not 'town')" },
+  { q: "nyama choma kilimani", group: "trap", judge: topAll(2, and(sub("nyama-choma"), inArea("kilimani"))), want: "Kilimani choma first" },
+  { q: "quiet cafe gigiri", group: "trap", judge: every(inArea("gigiri")), want: "only Gigiri" },
+  { q: "date night kileleshwa", group: "trap", judge: topAll(3, and(tag("date-night"), inArea("kileleshwa"))), want: "Kileleshwa date places first" },
+  { q: "", viewer: "kevin", group: "trap", judge: (top) => top.slice(0, 5).filter((f) => ["nightlife", "drinks"].includes(f.category)).length >= 2, want: "browsing as a nightlife lover leans to nightlife" },
 ];
 
 /** Facts for judging, read straight from the tables (not from the search function). */
@@ -113,11 +125,11 @@ export async function loadFacts(db: Queryable): Promise<Map<string, Fact>> {
   const rows = (await db.query<Fact>(`
     select p.id, 'place' as kind, p.name, array_remove(array[p.subcategory], null) as subcategories, p.category, a.slug as area,
            coalesce(array(select t.slug from public.place_tags pt join public.tags t on t.id = pt.tag_id where pt.place_id = p.id), '{}') as tags,
-           coalesce(d.diet_yes, '{}') as diet_yes, p.price_per_head_minor as price
-      from public.places p left join public.areas a on a.id = p.area_id left join ranking.place_docs d on d.place_id = p.id
+           p.price_per_head_minor as price
+      from public.places p left join public.areas a on a.id = p.area_id
      where p.listing_status = 'live'
     union all
-    select e.id, 'event', e.title, e.subcategories, e.category, a.slug, '{}', '{}', e.price_from_minor
+    select e.id, 'event', e.title, e.subcategories, e.category, a.slug, '{}', e.price_from_minor
       from public.events e left join ranking.event_docs d on d.event_id = e.id left join public.areas a on a.id = d.area_id
      where e.listing_status = 'live'`)).rows;
   return new Map(rows.map((r) => [r.id, { ...r, price: r.price === null ? null : Number(r.price) }]));

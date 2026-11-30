@@ -213,9 +213,9 @@ export function parseQuery(input: string, vocab: Vocabulary): ParsedQuery {
         } else if (ph.kind === "category") {
           // A category word alone ("nightlife") is a filter; inside a longer query ("business lunch",
           // "comedy events tonight") it only leans the results.
+          // (Its word stays in the text, where it matches the category's own name.)
           const alone = words.filter((w) => !FILLER.has(w)).length === 1;
-          const list = alone ? out.categories : out.boostCategories;
-          if (!list.includes(ph.value)) list.push(ph.value);
+          if (alone && !out.categories.includes(ph.value)) out.categories.push(ph.value);
           if (alone) slice.forEach((_, k) => (used[i + k] = true));
         } else if (ph.kind === "diet") {
           if (!out.diets.includes(ph.value)) out.diets.push(ph.value);

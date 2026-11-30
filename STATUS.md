@@ -1,5 +1,22 @@
 # Status
 
+## 30 Nov 2026: B47 open models, code part (done; on `cloud/tonightly-models`)
+
+### Done
+
+- **Research note** `knowledge/research/2026-11-30-open-model-bake-off.md`: the pick per job (extraction, posters, finder parse and answers, venue replies, Take drafts), the 2026 open-weight models (Gemma 4, Qwen3.5, Mistral, DeepSeek V4, gpt-oss, Llama 4), three ways to run them (hosted per-token APIs, serverless GPUs, our ARM64 server on CPU) and the cost per 1,000 tasks. Every job is under $1 per 1,000 on open models; the hub's full extraction run is about $6 a month. Prices are from plan/03 section 1a and search snippets (host pages were blocked from the cloud session): check them before relying on them.
+- **OpenAI-compatible adapter** (`services/agents/src/model/openai-compat.ts`, `TILLY_MODEL_PROVIDER=openai-compat`): one adapter for DeepInfra, Groq, Together, Fireworks, OpenRouter, Cerebras and llama.cpp, vLLM or Ollama on our server. Host, model, key and price per tier; a vision model for posters; automatic fallback when a host refuses JSON mode; `<think>` blocks removed; retries on 429 and 5xx. No key is committed; recordings never hold one. 13 tests on recorded responses.
+- **Bake-off harness** (`services/agents/eval/bakeoff/`, `pnpm --filter @tonightly/agents bakeoff`): runs the 50 finder requests, 36 venue replies (13 Swahili, Sheng or mixed; 5 injection attempts), the same replies through the real booking agent, 10 Take transcripts, and a poster folder against any provider. The report shows the hard rules first (no invented places, hard limits, tap before booking or paying, zero false confirmed, privacy, JSON validity), then quality by language, cost per 1,000 and speed per job. A spend cap is required. It runs in `pnpm test` on recorded answers, over a fake HTTP host, and against a careless model, which it fails.
+- One behaviour change in the booking reply reader: a reply that is empty after injection cleaning is read as unclear with no model call, and a reply that is not valid JSON is read as unclear instead of throwing. Both are safe: unclear asks the venue for YES or NO.
+- services/agents: 197 tests pass (was 179); type-check, lint and build clean. A smoke run of `pnpm bakeoff` against a local mock host on port 5189 wrote a report (deleted after).
+
+### Next
+
+- **Founder:** one DeepInfra key (covers every default) and optionally a Groq key (Whisper, gpt-oss), with a hard limit ($30 for December, as in plan/08). Then run the bake-off per candidate with `TILLY_EVAL_MAX_USD=0.50` (about $0.05 a pass) and pick per job by plan/03 section 1a's rules.
+- Grow the sets toward the beta sizes (finder 200, venue replies 300, Takes 60, posters 150), with real anonymised Nairobi phrasing.
+- Finding from the harness: limits typed into a request ("vegan", "nut allergy", "under 1,500") reach the finder only through the model's parse. Suggest a code keyword backstop for allergy, diet and budget words (small follow-up in services/agents; needs a B number).
+- Run `llama-bench` on jenga-cloud with Gemma 4 E4B and Qwen3.5 4B before relying on the CPU fallback figures.
+
 ## 30 Nov 2026: B20 venue page (done; proposed routes wait for B09; on `oracle/tonightly-venue`)
 
 ### Done

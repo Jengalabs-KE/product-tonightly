@@ -1,0 +1,100 @@
+# F-6: Ask and Tilly chat, against the fixture Tilly (B15).
+# Build the app with EXPO_PUBLIC_TILLY=fixture (made-up Nairobi from packages/fixtures, no network for
+# Tilly). Run on the Mac: maestro test apps/mobile/src/features/ask/maestro/f06-ask-and-chat.yaml
+# Checks: Ask bar → results with a pick card; "Searching the web" row; live finds labelled;
+# follow-up chip → chat; off-topic refused; chat starters; a booking ask points at the tap;
+# microphone consent (C-MIC) asked at the first voice Ask only, before the phone's pop-up.
+# B33: tests/e2e/mobile/flows/f06-concierge-chat.yaml can run this file (request in STATUS.md).
+# Needs first (requests in STATUS.md): B12 lets the links "tonightly://ask" and "tonightly://ask?chat=1"
+# through src/shell/links.ts; the integrator adds expo-audio (until then the voice step shows
+# "Voice Asks aren't switched on in this version" and the last three steps fail).
+appId: app.tonightly.dev
+name: "F-6 Ask and Tilly chat (fixture Tilly)"
+tags:
+  - F-6
+---
+- launchApp:
+    clearState: true
+    permissions:
+      microphone: unset
+- openLink: "tonightly://ask"
+- assertVisible:
+    id: "ask-empty"
+- assertVisible: "5 of 5 live web searches left today."
+
+# Ask from the Ask bar.
+- tapOn: "Rooftop for 6 on Friday, halal, under 2k"
+- assertVisible:
+    id: "searching-web"
+- extendedWaitUntil:
+    visible:
+      id: "turn-done"
+    timeout: 15000
+- assertVisible: "My pick"
+- assertVisible: "Start a plan with these 3"
+- scrollUntilVisible:
+    element:
+      id: "wrong-or-missing"
+- assertVisible: "Unconfirmed"
+- assertVisible: "4 of 5 live web searches left today."
+
+# A follow-up chip turns it into a chat.
+- tapOn: "Tomorrow instead"
+- extendedWaitUntil:
+    visible: "Your going-out concierge"
+    timeout: 15000
+
+# Off-topic.
+- tapOn:
+    id: "ask-input"
+- inputText: "What's the weather tomorrow?"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "I help with going out: food, drinks, events, nights out and getaways. Try 'brunch this Sunday'."
+    timeout: 15000
+
+# A booking ask never books: it points at the tap.
+- tapOn:
+    id: "ask-input"
+- inputText: "Book us a table for 4 at a rooftop tonight"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "To book, tap Plan this or open the place. You'll see the exact details before anything is sent."
+    timeout: 15000
+
+# Tilly chat on its own opens with starters.
+- openLink: "tonightly://ask?chat=1"
+- assertVisible: "Plan Friday with my crew"
+- tapOn: "Plan Friday with my crew"
+- extendedWaitUntil:
+    visible:
+      id: "turn-done"
+    timeout: 15000
+- assertVisible: "Plan this"
+
+# Voice: our ask first, only once.
+- tapOn: "Ask by voice"
+- assertVisible:
+    id: "mic-consent"
+- assertVisible: "Use your microphone?"
+- tapOn:
+    id: "consent-microphone-no"
+- assertNotVisible:
+    id: "mic-consent"
+- tapOn: "Ask by voice"
+- assertVisible:
+    id: "mic-consent"
+- tapOn:
+    id: "consent-microphone-yes"
+# The phone's own pop-up comes after our yes.
+- tapOn:
+    text: "Allow"
+    optional: true
+- assertVisible:
+    id: "voice-hold"
+- longPressOn:
+    id: "voice-hold"
+- extendedWaitUntil:
+    visible:
+      id: "turn-done"
+    timeout: 15000

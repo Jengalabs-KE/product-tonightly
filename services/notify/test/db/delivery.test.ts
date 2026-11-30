@@ -169,11 +169,11 @@ describe("limits, counted from what was really sent", () => {
     const { n } = notifier(at("12:00"));
     await queue({ userId: a.id, type: "plan_nudge", payload: { planId: p.id, missing: ["vote"] } }, at("12:00"));
     await n.drain();
-    expect((await rows(a.id)).at(-1)).toMatchObject({ type: "plan_nudge", suppressionReason: "limit" });
+    expect((await rows(a.id)).find((r) => r.type === "plan_nudge")).toMatchObject({ suppressionReason: "limit" });
     await owner()`update public.plans set status = 'locked' where id = ${p.id}`;
     await queue({ userId: a.id, type: "plan_locked", payload: { planId: p.id } }, at("12:00"));
     await n.drain();
-    expect((await rows(a.id)).at(-1)).toMatchObject({ type: "plan_locked", state: "sent" });
+    expect((await rows(a.id)).find((r) => r.type === "plan_locked")).toMatchObject({ state: "sent" });
   });
   it("two workers at once cannot both use the last alert slot", async () => {
     const a = await person("Halima");

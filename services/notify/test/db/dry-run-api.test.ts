@@ -1,0 +1,153 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, describe, expect, it } from "vitest";
+import { getSettings, listActivity, markOpened, SettingError, updateSetting } from "../../src/api";
+import { MockPush } from "../../src/channels/mock";
+import { DEFAULT_CONFIG } from "../../src/config";
+import { dryRunWeek, formatReport } from "../../src/dry-run";
+import { createNotifyJobs } from "../../src/jobs";
+import type { IdeasSource } from "../../src/producers";
+import { Notifier, queueNotification } from "../../src/service";
+import { zoned } from "../../src/time";
+import { closeAll, crew, owner, person, place, plan, rows, service } from "./world";
+
+const TZ = "Africa/Nairobi";
+const at = (hhmm: string, date: string) => zoned(date, hhmm, TZ);
+const cfg = DEFAULT_CONFIG;
+const ideas: IdeasSource = { async forUser() { return [{ kind: "place", id: randomUUID(), title: "Hornbill Taproom" }]; } };
+
+afterAll(closeAll);
+
+describe("dry run: what a person would get this week", () => {
+  it("plays the week through the real producers and policy, then leaves the database as it was", async () => {
+    const amani = await person("Amani");
+    const otieno = await person("Otieno");
+    await crew("Friday crew", [amani, otieno], at("10:00", "2027-01-28"));
+    // Saturday dinner at 8pm, booked; a saved place opens on Wednesday.
+    await plan(amani, { start: at("20:00", "2027-02-06"), status: "booked", members: [{ person: otieno }], placeName: "Saffron Yard" });
+    const venue = await place("Mercato Verde", { opensOn: "2027-02-03", status: "opening_soon" });
+    await owner()`insert into public.saves (user_id, place_id) values (${otieno.id}, ${venue})`;
+
+    const before = await owner()`select (select count(*) from public.notifications)::int as n, (select count(*) from public.jobs)::int as j`;
+    const report = await dryRunWeek(service(), otieno.id, { from: at("00:00", "2027-02-01"), config: cfg, ideas });
+    const after = await owner()`select (select count(*) from public.notifications)::int as n, (select count(*) from public.jobs)::int as j`;
+    expect(after).toEqual(before);
+    expect(await rows(otieno.id)).toEqual([]);
+
+    const sent = report.items.filter((i) => i.result === "sent").map((i) => `${i.at.slice(0, 16)} ${i.type} ${i.title}`);
+    expect(sent).toEqual([
+      `${at("11:00", "2027-02-02").toISOString().slice(0, 16)} opening_soon Opens tomorrow`,
+      `${at("18:00", "2027-02-05").toISOString().slice(0, 16)} plan_reminder Tomorrow`,
+      `${at("18:00", "2027-02-06").toISOString().slice(0, 16)} plan_reminder See you soon`,
+      `${at("19:15", "2027-02-06").toISOString().slice(0, 16)} plan_reminder Time to go`,
+      `${at("10:00", "2027-02-07").toISOString().slice(0, 16)} review_nudge How was it?`,
+    ]);
+    // Thursday ideas are skipped: Otieno already has a Saturday plan.
+    expect(report.items.some((i) => i.type === "thursday_plan")).toBe(false);
+    expect(report.totals).toMatchObject({ sent: 5, byChannel: { push: 5 } });
+    const text = formatReport(report);
+    expect(text).toContain("Friday 5 Feb");
+    expect(text).toContain("18:00  push     plan_reminder: Tomorrow | Saffron Yard, tomorrow at 8pm.");
+  });
+
+  it("shows what is held back, and why", async () => {
+    const wanjiru = await person("Wanjiru");
+    const kevin = await person("Kevin");
+    await crew("Friday crew", [wanjiru, kevin], at("10:00", "2027-01-28"));
+    // Three plan messages already today, Thursday: the Thursday idea is held by the daily limit.
+    for (const h of ["09:30", "10:30", "11:30"]) {
+      await owner()`insert into public.notifications (user_id, type, state, channel, class, sent_at, created_at, updated_at)
+                    values (${wanjiru.id}, 'plan_invite', 'sent', 'push', 'plan', ${at(h, "2027-02-04")}, ${at(h, "2027-02-04")}, ${at(h, "2027-02-04")})`;
+    }
+    const report = await dryRunWeek(service(), wanjiru.id, { from: at("00:00", "2027-02-04"), days: 1, config: cfg, ideas });
+    expect(report.items).toEqual([expect.objectContaining({ type: "thursday_plan", result: "suppressed", reason: "limit: already 3 today", title: "This weekend?" })]);
+    expect(formatReport(report)).toContain("suppressed thursday_plan (limit: already 3 today)");
+  });
+});
+
+describe("the API's notification functions", () => {
+  it("settings: defaults on; switch a type off; quiet hours on all; refusals", async () => {
+    const a = await person("Achieng");
+    const s0 = await getSettings(service(), a.id);
+    expect(s0.all).toEqual({ push: true, whatsapp: true, quietHours: null });
+    expect(s0.types.find((t) => t.type === "thursday_plan")).toMatchObject({ push: true, label: "Thursday weekend ideas" });
+    expect(s0.types.some((t) => t.type === "booking_confirmed")).toBe(false);
+
+    await updateSetting(service(), a.id, "thursday_plan", { push: false });
+    await updateSetting(service(), a.id, "all", { quietHours: { from: 22 * 60, to: 7 * 60 } });
+    const s1 = await getSettings(service(), a.id);
+    expect(s1.types.find((t) => t.type === "thursday_plan")!.push).toBe(false);
+    expect(s1.all.quietHours).toEqual({ from: 1320, to: 420 });
+    const [stored] = await owner()`select quiet_hours::text as q from public.notification_prefs where user_id = ${a.id} and type = 'all'`;
+    expect(stored!.q).toBe("[1320,1860)");
+    // Turning push back on keeps the other values.
+    await updateSetting(service(), a.id, "thursday_plan", { push: true });
+    expect((await getSettings(service(), a.id)).all.quietHours).toEqual({ from: 1320, to: 420 });
+
+    await expect(updateSetting(service(), a.id, "booking_confirmed", { push: false })).rejects.toBeInstanceOf(SettingError);
+    await expect(updateSetting(service(), a.id, "nonsense", { push: false })).rejects.toBeInstanceOf(SettingError);
+    await expect(updateSetting(service(), a.id, "plan_invite", { quietHours: { from: 0, to: 60 } })).rejects.toBeInstanceOf(SettingError);
+    await expect(updateSetting(service(), a.id, "all", { quietHours: { from: 60, to: 60 } })).rejects.toBeInstanceOf(SettingError);
+  });
+
+  it("mute a Crew for Thursday ideas, only one you are in", async () => {
+    const a = await person("Farah");
+    const b = await person("Priya");
+    const mine = await crew("Parklands table", [a, b]);
+    const other = await crew("Board dinner", [b, await person("Kamau")]);
+    await updateSetting(service(), a.id, "thursday_plan", { muteCrew: { crewId: mine, muted: true } });
+    expect((await getSettings(service(), a.id)).mutedCrews).toEqual([mine]);
+    await updateSetting(service(), a.id, "thursday_plan", { muteCrew: { crewId: mine, muted: true } });
+    expect((await getSettings(service(), a.id)).mutedCrews).toEqual([mine]);
+    await expect(updateSetting(service(), a.id, "thursday_plan", { muteCrew: { crewId: other, muted: true } })).rejects.toThrow(/not in that crew/);
+    await updateSetting(service(), a.id, "thursday_plan", { muteCrew: { crewId: mine, muted: false } });
+    expect((await getSettings(service(), a.id)).mutedCrews).toEqual([]);
+  });
+
+  it("Activity lists what reached the person and what was held from the lock screen, not what they switched off", async () => {
+    const a = await person("Halima", { notifications: null });
+    const b = await person("Sanjay");
+    const p = await plan(a, { start: zoned("2027-02-06", "20:00", TZ), status: "locked" });
+    const now = zoned("2027-02-05", "14:00", TZ);
+    const n = new Notifier({ db: service(), push: new MockPush(), clock: () => now, config: cfg });
+    await service().service(null, (tx) => queueNotification(tx, { userId: a.id, type: "plan_locked", payload: { planId: p.id } }, now));
+    await owner()`insert into public.notification_prefs (user_id, type, push, whatsapp) values (${a.id}, 'plan_reminder', false, false)`;
+    await service().service(null, (tx) => queueNotification(tx, { userId: a.id, type: "plan_reminder", payload: { planId: p.id, when: "day_before" } }, now));
+    await n.drain(100, { userId: a.id });
+    const act = await listActivity(service(), a.id);
+    expect(act.items.map((i) => [i.type, i.title, i.opened])).toEqual([["plan_locked", "It's on", false]]);
+
+    const id = act.items[0]!.id;
+    expect(await markOpened(service(), b.id, id)).toBe(false); // someone else's
+    expect(await markOpened(service(), a.id, id)).toBe(true);
+    expect((await listActivity(service(), a.id)).items[0]!.opened).toBe(true);
+    const [r] = await owner()`select state, opened_at from public.notifications where id = ${id}`;
+    expect(r).toMatchObject({ state: "suppressed" }); // held back stays held back, with the time it was opened
+    expect(r!.openedAt).toBeInstanceOf(Date);
+  });
+
+  it("a push that reached the phone becomes opened", async () => {
+    const a = await person("Esther");
+    const p = await plan(a, { start: zoned("2027-02-06", "20:00", TZ), status: "locked" });
+    const now = zoned("2027-02-05", "14:00", TZ);
+    const n = new Notifier({ db: service(), push: new MockPush(), clock: () => now, config: cfg });
+    const out = await n.send({ userId: a.id, type: "plan_locked", payload: { planId: p.id } });
+    expect(out.result).toBe("sent");
+    expect(await markOpened(service(), a.id, out.id!)).toBe(true);
+    expect((await rows(a.id))[0]).toMatchObject({ state: "opened" });
+  });
+});
+
+describe("worker jobs", () => {
+  it("every job kind runs and reports", async () => {
+    const now = zoned("2027-02-04", "16:00", TZ);
+    const n = new Notifier({ db: service(), push: new MockPush(), clock: () => now, config: cfg });
+    const jobs = createNotifyJobs({ db: service(), notifier: n, clock: () => now, ideas });
+    expect(Object.keys(jobs).sort()).toEqual(["notify.alerts", "notify.drain", "notify.receipts", "notify.reminders", "notify.review_nudges", "notify.thursday_ideas"]);
+    for (const [kind, fn] of Object.entries(jobs)) {
+      const r = await fn(null);
+      expect(typeof r, kind).toBe("object");
+    }
+    const drained = await jobs["notify.drain"]!(null);
+    expect(drained).toHaveProperty("processed");
+  });
+});

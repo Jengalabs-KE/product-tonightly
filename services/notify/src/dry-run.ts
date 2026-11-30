@@ -122,7 +122,9 @@ async function simulate(tx: Tx, userId: string, from: Date, to: Date, step: numb
 
 /** The report as plain text, one line per decision, grouped by day. */
 export function formatReport(r: DryRunReport): string {
-  const lines: string[] = [`What ${r.userId} would get, ${r.from.slice(0, 10)} to ${r.to.slice(0, 10)} (${r.timeZone})`, ""];
+  const day0 = localParts(new Date(r.from), r.timeZone).date;
+  const day1 = localParts(new Date(new Date(r.to).getTime() - 1), r.timeZone).date;
+  const lines: string[] = [`What ${r.userId} would get, ${day0} to ${day1} (${r.timeZone})`, ""];
   let day = "";
   for (const i of r.items) {
     const p = localParts(new Date(i.at), r.timeZone);

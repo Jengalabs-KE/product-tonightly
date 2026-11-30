@@ -89,7 +89,9 @@ export const CATALOGUE: readonly TypeDef[] = [
   T({ type: "home_safe", label: "Home safe check", group: "safety", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "day_of", staleAfterMin: 90, essential: true, switchable: false, later: true }),
 
   // Alerts and ideas (made here, docs/product/18) ------------------------------------------------
-  T({ type: "review_nudge", label: "How was it?", group: "ideas", base: "alert", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "never", staleAfterMin: 12 * 60 }),
+  // The morning after belongs to the Plan the person was in (plan/03: the plan manager's review
+  // nudge), so it is a plan message: the 3-a-day cap, but not the alert budget. Push only.
+  T({ type: "review_nudge", label: "How was it?", group: "reminders", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "never", staleAfterMin: 12 * 60 }),
   T({ type: "thursday_plan", label: "Thursday weekend ideas", group: "ideas", base: "alert", planBound: false, whatsapp: "never", staleAfterMin: 20 * 60, perType: { max: 1, windowDays: 6 } }),
   T({ type: "favourite_place_event", label: "New events at places you like", group: "ideas", base: "alert", planBound: false, whatsapp: "never", staleAfterMin: 24 * 60, perType: { max: 1, windowDays: 1 } }),
   T({ type: "new_near_you", label: "New places near you", group: "ideas", base: "alert", planBound: false, whatsapp: "never", staleAfterMin: 48 * 60, perType: { max: 2, windowDays: 7 } }),

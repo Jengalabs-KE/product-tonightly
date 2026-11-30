@@ -1,0 +1,843 @@
+<title>Plansy pitch deck</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Plansy pitch deck, version 2 (30 Nov 2026): Cobalt brand, photography, phone mock-ups and animated flows.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@600;700;800&display=swap">
+<link rel="stylesheet" href="deck.css">
+<style>
+/* pitch deck: slide-specific layout. Engine and tokens live in deck.css. */
+.split { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 96px; align-items: center; flex: 1; }
+.split.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.split.pl { grid-template-columns: auto minmax(0, 1fr); }
+.split.tl { margin-top: 30px; grid-template-columns: 600px minmax(0, 1fr); align-items: start; }
+.split.fw { grid-template-columns: minmax(0, 1fr) 600px; gap: 72px; }
+.stack { display: flex; flex-direction: column; gap: 28px; }
+
+/* cover */
+.cover .canvas { justify-content: flex-end; padding-bottom: 120px; }
+.cover .logo { position: absolute; left: 112px; top: 84px; height: 54px; }
+.cover .lead { color: #E9EAEE; max-width: 900px; margin-top: 28px; }
+.cover .meta { margin-top: 40px; display: flex; gap: 12px; flex-wrap: wrap; }
+.pill { display: inline-flex; align-items: center; height: 44px; padding: 0 20px; border-radius: 22px; background: rgba(255,255,255,.14); color: #fff; font: 600 19px/1 var(--ui); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); white-space: nowrap; }
+.pill.solid { background: var(--cobalt); }
+
+/* problem: the group chat */
+.chat { width: 560px; background: var(--white); border-radius: 28px; padding: 22px 22px 26px; box-shadow: 0 30px 70px -30px rgba(23,24,28,.35); }
+.chat-h { display: flex; align-items: center; gap: 12px; padding: 4px 6px 16px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
+.chat-h b { font-size: 20px; } .chat-h span { font-size: 16px; color: var(--muted); display: block; }
+.msg { display: flex; gap: 10px; align-items: flex-end; margin-top: 10px; }
+.msg .av { width: 30px; height: 30px; box-shadow: none; }
+.msg p { background: var(--cloud); border-radius: 18px 18px 18px 6px; padding: 10px 15px; font-size: 19px; line-height: 1.35; max-width: 400px; }
+.msg p small { display: block; font-size: 14px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
+.msg.me { justify-content: flex-end; }
+.msg.me p { background: var(--cobalt); color: #fff; border-radius: 18px 18px 6px 18px; }
+.typing { display: inline-flex; gap: 5px; padding: 14px 16px !important; }
+.typing i { width: 8px; height: 8px; border-radius: 4px; background: var(--g300); }
+.verdict { margin-top: 18px; text-align: center; font: 700 20px/1.3 var(--ui); color: var(--ink); }
+.apps { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px 22px; margin-top: 40px; align-items: baseline; }
+.apps b { font-size: 22px; white-space: nowrap; } .apps span { font-size: 21px; color: var(--muted); }
+
+/* why now */
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-top: 56px; }
+.two .card { padding: 40px 44px; display: flex; flex-direction: column; gap: 18px; }
+.two .num { color: var(--cobalt-3); }
+.bigword { font: 800 56px/1 var(--disp); letter-spacing: -0.03em; color: var(--cobalt-3); }
+.so { margin-top: 44px; font: 700 30px/1.3 var(--ui); max-width: 1200px; }
+
+/* product */
+.verbs { display: grid; gap: 22px; margin-top: 44px; }
+.verb { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 20px; align-items: start; }
+.verb .ic { width: 56px; height: 56px; border-radius: 16px; background: var(--cobalt-05); color: var(--cobalt); display: grid; place-items: center; }
+.verb .ic svg { width: 28px; height: 28px; }
+.verb b { font-size: 26px; display: block; } .verb span { font-size: 21px; color: var(--muted); line-height: 1.4; }
+
+/* flow slides */
+.flowgrid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 80px; align-items: center; flex: 1; }
+.flowgrid .phone { width: 320px; }
+.flowtext .steps { margin-top: 24px; }
+.compact .steps li { padding-top: 8px; padding-bottom: 8px; }
+.compact .replay { margin-top: 4px; }
+.stats { display: flex; gap: 40px; margin-top: 28px; }
+.stats div { display: flex; flex-direction: column; gap: 6px; }
+.stats .num.s { color: var(--cobalt); }
+.dark .stats .num.s { color: var(--cobalt-3); }
+.stats span { font-size: 18px; color: var(--muted); max-width: 180px; line-height: 1.35; }
+
+/* live huddle screen, drawn at 393 x 852 and scaled into the phone */
+.live { position: absolute; left: 0; top: 0; width: 393px; height: 852px; transform-origin: 0 0; transform: scale(var(--ps, .86)); font-family: var(--ui); color: var(--ink); background: var(--paper); overflow: hidden; }
+.sbar { height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 14px 34px 0 40px; font-size: 16px; }
+.sbar i { display: inline-block; width: 26px; height: 12px; border-radius: 4px; border: 1.5px solid currentColor; position: relative; }
+.sbar i::after { content: ""; position: absolute; inset: 2px 6px 2px 2px; background: currentColor; border-radius: 1px; }
+.hnav { display: flex; align-items: center; justify-content: space-between; padding: 8px 18px; font-size: 17px; }
+.hnav .bk { width: 36px; height: 36px; border-radius: 18px; background: var(--cloud); display: grid; place-items: center; color: var(--ink-2); font-size: 22px; }
+.hsub { display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 14px; color: var(--muted); margin-top: 4px; }
+.hsub .av { width: 24px; height: 24px; box-shadow: 0 0 0 2px var(--paper); }
+.hsub .avs .av + .av { margin-left: -7px; }
+.tally { display: flex; justify-content: center; gap: 8px; margin-top: 12px; }
+.tally .t { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 15px; font-size: 14px; font-weight: 600; background: var(--white); }
+.tally .t.in { color: var(--ok); } .tally .t.maybe { color: var(--jac-7); } .tally .t.pass { color: var(--ink-2); }
+.nums { position: relative; display: inline-block; width: 12px; height: 18px; font-style: normal; font-variant-numeric: tabular-nums; }
+.nums i { position: absolute; inset: 0; font-style: normal; background: var(--white); line-height: 18px; text-align: center; }
+.hcard { position: relative; margin: 14px 24px 0; height: 430px; border-radius: 24px; overflow: hidden; box-shadow: 0 12px 40px -8px rgba(23,24,28,.28); }
+.hcard img { width: 100%; height: 100%; object-fit: cover; filter: saturate(1.06) contrast(1.03) sepia(.06); }
+.hcard .hs { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(23,24,28,.35) 0%, rgba(23,24,28,0) 26%, rgba(23,24,28,0) 46%, rgba(23,24,28,.78) 100%); }
+.hcard .tag { position: absolute; left: 16px; top: 16px; height: 26px; font-size: 13px; padding: 0 9px; }
+.hov { position: absolute; left: 20px; right: 20px; bottom: 18px; color: #fff; }
+.hov b { font-size: 26px; display: block; letter-spacing: -0.01em; }
+.hov span { display: block; font-size: 14px; color: rgba(255,255,255,.84); margin-top: 3px; }
+.vfeed { position: absolute; right: 12px; top: 54px; display: flex; flex-direction: column; gap: 7px; align-items: flex-end; }
+.vchip { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px 0 4px; border-radius: 17px; background: rgba(255,255,255,.94); font-size: 14px; font-weight: 600; box-shadow: 0 4px 14px -4px rgba(0,0,0,.35); }
+.vchip .av { width: 26px; height: 26px; box-shadow: none; }
+.vchip em { font-style: normal; } .vchip .in { color: var(--ok); } .vchip .maybe { color: var(--jac-7); } .vchip .pass { color: var(--muted); }
+.vbtns { display: flex; justify-content: center; gap: 34px; margin-top: 26px; }
+.vb { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.vb .c { position: relative; width: 64px; height: 64px; border-radius: 32px; display: grid; place-items: center; background: var(--white); box-shadow: 0 4px 16px -4px rgba(23,24,28,.18); }
+.vb .c svg { width: 28px; height: 28px; }
+.vb.in .c { background: var(--ok); color: #fff; } .vb.maybe .c { background: var(--jac); color: #fff; } .vb.pass .c { color: var(--ink-2); }
+.vb .ring { position: absolute; inset: -7px; border-radius: 50%; border: 2.5px solid currentColor; }
+.vb.in .ring { color: var(--ok); } .vb.maybe .ring { color: var(--jac); } .vb.pass .ring { color: var(--g300); }
+.hhint { text-align: center; font-size: 13px; color: var(--muted); margin-top: 16px; }
+.itson { position: absolute; left: 0; right: 0; bottom: 0; height: 330px; background: var(--white); border-radius: 28px 28px 0 0; box-shadow: 0 -12px 40px -10px rgba(23,24,28,.3); display: flex; flex-direction: column; align-items: center; padding-top: 18px; text-align: center; }
+.itson::before { content: ""; width: 38px; height: 5px; border-radius: 3px; background: var(--g200); margin-bottom: 22px; }
+.itson .tick { width: 60px; height: 60px; border-radius: 30px; background: var(--ok); color: #fff; display: grid; place-items: center; }
+.itson .tick svg { width: 32px; height: 32px; }
+.itson b { font: 800 44px/1 var(--disp); letter-spacing: -0.03em; margin-top: 14px; }
+.itson span { font-size: 16px; color: var(--ink-2); margin-top: 8px; }
+.itson .btn { margin-top: 22px; width: 330px; height: 52px; border-radius: 26px; background: var(--cobalt); color: #fff; display: grid; place-items: center; font-size: 17px; font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .js .vb .ring.go { animation: ringp .7s var(--enter) both; }
+  .js .itson.go { animation: sheet .7s var(--gentle) both; }
+  .js .itson.go .tick { animation: pop .6s var(--pop) .45s both; }
+  .js .vchip.go { animation: chip .5s var(--pop) both; }
+}
+.js .vb .ring:not(.go) { opacity: 0; }
+@keyframes ringp { 0% { opacity: 1; transform: scale(.85); } 100% { opacity: 0; transform: scale(1.35); } }
+@keyframes sheet { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes chip { from { opacity: 0; transform: translateX(40px) scale(.9); } to { opacity: 1; transform: none; } }
+.legend3 { display: flex; gap: 12px; margin-top: 30px; flex-wrap: wrap; }
+.legend3 span { display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 18px; border-radius: 23px; background: var(--g900); font-size: 20px; font-weight: 600; }
+.legend3 i { width: 14px; height: 14px; border-radius: 7px; }
+
+/* tilly chat */
+.tchat { width: 600px; display: flex; flex-direction: column; gap: 12px; }
+.tb { max-width: 470px; padding: 14px 18px; border-radius: 22px; font-size: 20px; line-height: 1.4; }
+.tb.me { align-self: flex-end; background: var(--cobalt); color: #fff; border-bottom-right-radius: 6px; }
+.tb.ti { align-self: flex-start; background: var(--white); border-bottom-left-radius: 6px; box-shadow: 0 2px 10px -4px rgba(23,24,28,.12); }
+.tb.ti small { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: var(--jac-7); margin-bottom: 6px; }
+.tb.ti small i { width: 20px; height: 20px; border-radius: 10px; background: var(--jac); display: inline-grid; place-items: center; color: #fff; font-style: normal; font-size: 12px; }
+.tb .acts { display: flex; gap: 10px; margin-top: 12px; }
+.tb .acts span { height: 42px; padding: 0 20px; border-radius: 21px; display: inline-grid; place-items: center; font-size: 17px; font-weight: 600; background: var(--cloud); color: var(--ink); position: relative; }
+.tb .acts span.go1 { background: var(--cobalt); color: #fff; }
+.tb .acts .tapr { position: absolute; inset: -6px; border-radius: 27px; border: 2.5px solid var(--cobalt); }
+@media (prefers-reduced-motion: no-preference) { .js .tb .tapr.go { animation: ringp .8s var(--enter) both; } }
+.js .tb .tapr:not(.go) { opacity: 0; }
+.rules { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.rules ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
+.rules li { font-size: 20px; line-height: 1.35; color: var(--ink-2); padding-left: 30px; position: relative; }
+.rules li::before { content: ""; position: absolute; left: 0; top: 7px; width: 14px; height: 14px; border-radius: 7px; background: var(--jac); }
+.rules .you li::before { background: var(--cobalt); }
+
+/* hub diagram */
+.hub { position: relative; width: 1376px; height: 370px; margin-top: 20px; }
+.hub svg.lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.hub .lines path { fill: none; stroke: var(--cobalt-3); stroke-width: 2.5; stroke-linecap: round; }
+.hub .lines path.main { stroke: var(--cobalt); stroke-width: 3; }
+.srcs { position: absolute; left: 0; top: 0; width: 330px; display: flex; flex-direction: column; gap: 18px; }
+.srcs span { height: 46px; border-radius: 14px; background: var(--paper); display: flex; align-items: center; padding: 0 18px; font-size: 18px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.node { position: absolute; z-index: 2; top: 120px; width: 260px; height: 140px; border-radius: 22px; background: var(--ink); color: #fff; padding: 22px 24px; }
+.node b { font-size: 23px; display: block; } .node span { font-size: 16px; color: var(--g200); line-height: 1.4; display: block; margin-top: 6px; }
+.node.n1 { left: 470px; } .node.n2 { left: 830px; background: var(--cobalt); } .node.n2 span { color: #E6ECFF; }
+.hubcard { position: absolute; z-index: 2; left: 1166px; top: 40px; width: 210px; border-radius: 22px; overflow: hidden; background: var(--white); box-shadow: 0 20px 50px -18px rgba(23,24,28,.35); }
+.hubcard img { width: 100%; height: 170px; object-fit: cover; }
+.hubcard div { padding: 14px 16px 18px; } .hubcard b { font-size: 19px; display: block; } .hubcard span { font-size: 14px; color: var(--muted); display: block; margin-top: 4px; }
+.hubcard .tag { margin-top: 10px; height: 26px; font-size: 13px; }
+.dot { position: absolute; left: 0; top: 0; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 7px; background: var(--cobalt); offset-path: path("M 330 151 C 400 151 400 190 470 190 L 1166 190"); offset-rotate: 0deg; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) { .on .dot { animation: travel 3.2s var(--gentle) 2.6s 2 both; } .on .dot.d2 { animation-delay: 3.6s; } }
+@keyframes travel { 0% { offset-distance: 0%; opacity: 0; } 8% { opacity: 1; } 92% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+.hubstats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin-top: 30px; }
+.hubstats b { font: 800 44px/1 var(--disp); letter-spacing: -0.03em; color: var(--cobalt); display: block; }
+.hubstats div > span { font-size: 19px; color: var(--muted); line-height: 1.4; display: block; margin-top: 8px; }
+
+/* flywheel */
+.wheel { position: relative; width: 600px; height: 600px; flex: none; }
+.wheel svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.wheel circle.track { fill: none; stroke: var(--g800); stroke-width: 2; }
+.wheel path.spin { fill: none; stroke: var(--cobalt-3); stroke-width: 4; stroke-linecap: round; }
+.wn { position: absolute; width: 210px; margin-left: -105px; margin-top: -22px; text-align: center; font-size: 19px; line-height: 1.32; color: var(--g200); }
+.wn span { display: inline-block; background: var(--ink); padding: 2px 6px; border-radius: 6px; }
+.wn b { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 22px; margin: 0 auto 8px; background: var(--cobalt-3); color: var(--ink); font-size: 18px; }
+.wlist { display: none; }
+
+/* categories */
+.cats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: 300px 150px; gap: 16px; margin-top: 40px; }
+.cat { position: relative; border-radius: 20px; overflow: hidden; background: var(--cloud); }
+.cat img { width: 100%; height: 100%; object-fit: cover; filter: saturate(1.06) contrast(1.03) sepia(.06); }
+.cat .cs { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(23,24,28,0) 45%, rgba(23,24,28,.8) 100%); }
+.cat div { position: absolute; left: 20px; right: 20px; bottom: 18px; color: #fff; }
+.cat b { font-size: 24px; display: block; } .cat span { font-size: 16px; color: rgba(255,255,255,.86); display: block; margin-top: 4px; line-height: 1.35; }
+.cat.plain div { color: var(--ink); } .cat.plain span { color: var(--muted); }
+.cat.plain { background: var(--paper); border: 1px solid var(--line); }
+.cat.v1 { background: var(--paper); }
+.cat .tag { position: absolute; right: 14px; top: 14px; height: 26px; font-size: 13px; }
+
+/* market */
+.mk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 80px; margin-top: 40px; flex: 1; }
+.mk .num { color: #fff; }
+.mk .formula { font-size: 19px; color: var(--g300); margin-top: 14px; line-height: 1.45; }
+.mk .earn { margin-top: 44px; padding-top: 32px; border-top: 1px solid var(--g700); }
+.mk .earn .num.m { color: var(--cobalt-3); }
+.bars { display: grid; gap: 26px; align-content: start; }
+.bars .row { display: grid; grid-template-columns: 220px minmax(0, 1fr) 90px; gap: 18px; align-items: center; }
+.bars .row b { font-size: 21px; } .bars .row b span { display: block; font-size: 15px; color: var(--g300); font-weight: 500; margin-top: 2px; }
+.bars .track { height: 18px; border-radius: 4px; background: var(--g900); }
+.bars .fill { height: 100%; border-radius: 4px; background: var(--cobalt-3); min-width: 6px; }
+.bars .v { font: 700 24px/1 var(--ui); font-variant-numeric: tabular-nums; text-align: right; }
+.proof { margin-top: 40px; padding: 26px 28px; border-radius: 20px; background: var(--g900); font-size: 19px; line-height: 1.45; color: var(--g200); }
+.proof b { color: #fff; }
+
+/* model */
+.lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; margin-top: 40px; }
+.lane { border-radius: 22px; padding: 28px 30px; background: var(--paper); display: flex; flex-direction: column; gap: 12px; }
+.lane .when { font-size: 17px; font-weight: 700; color: var(--cobalt); }
+.lane h3 { font-size: 27px; }
+.lane .ln { display: flex; justify-content: space-between; gap: 12px; font-size: 19px; color: var(--ink-2); border-top: 1px solid var(--line); padding-top: 11px; }
+.lane .ln span { flex: 1; min-width: 0; }
+.lane .ln b { color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.venue0 { margin-top: 22px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 32px; align-items: center; border-radius: 22px; padding: 26px 32px; background: var(--ink); color: #fff; }
+.venue0 .num.s { color: var(--cobalt-3); }
+.venue0 p { font-size: 20px; line-height: 1.45; color: var(--g200); }
+.venue0 p b { color: #fff; }
+
+/* moats */
+.moats { margin-top: 32px; display: grid; gap: 0; }
+.mrow { display: grid; grid-template-columns: minmax(0, 1fr) 150px 40px 230px 220px; gap: 16px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); font-size: 20px; }
+.mrow.head { border-top: 0; font-size: 16px; color: var(--muted); font-weight: 600; padding-bottom: 6px; }
+.mrow .meter { display: flex; align-items: center; gap: 10px; font-size: 17px; color: var(--ink-2); white-space: nowrap; }
+.meter i { display: flex; gap: 4px; } .meter i u { width: 12px; height: 12px; border-radius: 3px; background: var(--line); text-decoration: none; }
+.meter i u.f { background: var(--cobalt); }
+.mrow .arr { color: var(--g300); text-align: center; }
+.mrow .tm { color: var(--muted); font-size: 18px; }
+
+/* go-to-market and roadmap */
+.weeks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-top: 44px; }
+.wk { border-radius: 22px; padding: 26px 26px 28px; background: var(--paper); display: flex; flex-direction: column; gap: 10px; }
+.wk .when { font-size: 16px; font-weight: 700; color: var(--cobalt); }
+.wk h3 { font-size: 25px; }
+.wk .num.s { color: var(--ink); margin-top: 10px; }
+.wk .num.s small { font: 600 18px/1.3 var(--ui); letter-spacing: 0; color: var(--muted); display: block; margin-top: 6px; white-space: normal; }
+.wk p { font-size: 18px; color: var(--muted); line-height: 1.45; }
+.wk.hot { background: var(--cobalt); color: #fff; } .wk.hot .when, .wk.hot p, .wk.hot .num.s small { color: #E6ECFF; } .wk.hot .num.s { color: #fff; }
+.road { position: relative; margin-top: 56px; }
+.road svg { position: absolute; left: 0; top: 0; width: 100%; height: 40px; overflow: visible; }
+.road svg path { stroke: var(--g700); stroke-width: 3; fill: none; }
+.road svg path.drawn { stroke: var(--cobalt-3); }
+.stops { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px; }
+.stop { padding-top: 54px; position: relative; }
+.stop::before { content: ""; position: absolute; left: 0; top: 10px; width: 20px; height: 20px; border-radius: 10px; background: var(--ink); border: 3px solid var(--cobalt-3); }
+.stop .when { font-size: 17px; font-weight: 700; color: var(--cobalt-3); }
+.stop h3 { font-size: 27px; margin-top: 6px; }
+.stop p { font-size: 18px; color: var(--g200); line-height: 1.45; margin-top: 10px; }
+.stop .u { margin-top: 14px; font: 700 20px/1.2 var(--ui); color: #fff; }
+.gate { margin-top: auto; padding: 22px 28px; border-radius: 18px; background: var(--g900); font-size: 20px; color: var(--g200); line-height: 1.45; }
+.gate b { color: #fff; }
+
+/* financials */
+.fin { display: grid; grid-template-columns: 620px minmax(0, 1fr); gap: 80px; margin-top: 24px; }
+.chart { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; align-items: end; height: 400px; padding-top: 40px; border-bottom: 2px solid var(--ink); }
+.bcol { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+.bcol .val { font: 800 34px/1 var(--disp); letter-spacing: -0.02em; margin-bottom: 12px; font-variant-numeric: tabular-nums; }
+.bcol .bar { width: 120px; border-radius: 4px 4px 0 0; background: var(--cobalt); }
+.xlab { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; margin-top: 14px; text-align: center; }
+.xlab b { font-size: 22px; display: block; } .xlab span { font-size: 16px; color: var(--muted); display: block; margin-top: 4px; }
+.xlab .net { font-weight: 700; color: var(--ink-2); margin-top: 8px; font-size: 17px; }
+.fstats { display: grid; gap: 16px; align-content: start; }
+.fstats .card { padding: 20px 26px; }
+.fstats .num.s { color: var(--ink); }
+.fstats p { font-size: 18px; color: var(--muted); line-height: 1.45; margin-top: 8px; }
+.fstats .warn { border-left: 4px solid var(--warn); }
+
+/* ask */
+.opts { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 20px; margin-top: 40px; }
+.opt { border-radius: 22px; padding: 28px 30px; background: var(--white); display: flex; flex-direction: column; gap: 10px; }
+.opt.rec { background: var(--cobalt); color: #fff; }
+.opt .when { font-size: 16px; font-weight: 700; color: var(--cobalt); }
+.opt.rec .when { color: #E6ECFF; }
+.opt h3 { font-size: 24px; }
+.opt .num.s { margin-top: 6px; }
+.opt p { font-size: 18px; color: var(--muted); line-height: 1.45; }
+.opt.rec p { color: #E6ECFF; }
+.use { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; margin-top: 34px; }
+.urow { display: grid; grid-template-columns: 330px minmax(0, 1fr) 64px; gap: 16px; align-items: center; font-size: 19px; margin-top: 10px; }
+.urow .track { height: 14px; border-radius: 4px; background: var(--cloud); }
+.urow .fill { height: 100%; border-radius: 4px; background: var(--cobalt); }
+.urow b { text-align: right; font-variant-numeric: tabular-nums; }
+.next { display: flex; flex-direction: column; gap: 12px; }
+.next div { display: grid; grid-template-columns: 180px minmax(0, 1fr); font-size: 20px; padding: 10px 0; border-top: 1px solid var(--line); }
+.next div b { color: var(--cobalt); }
+
+/* closing */
+.closing .canvas { justify-content: flex-end; padding-bottom: 120px; }
+.closing .bgimg.half { left: auto; right: 0; width: 52%; }
+.closing .scrim.fadeleft { left: auto; right: 0; width: 52%; background: linear-gradient(90deg, var(--ink) 0%, rgba(23,24,28,.35) 22%, rgba(23,24,28,0) 45%); }
+.closing h1, .closing .lead { max-width: 700px; }
+.closing .xl { font-size: 112px; }
+.closing .end { gap: 44px; }
+.closing .end .num.m { font-size: 60px; }
+.closing .logo { position: absolute; left: 112px; top: 84px; height: 54px; }
+.closing .lead { color: #E9EAEE; margin-top: 22px; }
+.closing .end { display: flex; gap: 60px; margin-top: 48px; align-items: flex-end; }
+.closing .end .num.m { color: #fff; }
+.closing .end span { font-size: 19px; color: #D3D6DC; display: block; margin-top: 8px; }
+
+/* narrow screens */
+@media (max-width: 959px), (max-height: 539px) {
+  .split, .split.even, .split.pl, .split.tl, .split.fw, .flowgrid, .mk, .fin, .use { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .cover .canvas, .closing .canvas { justify-content: flex-end; padding-bottom: 80px; }
+  .cover .logo, .closing .logo { position: absolute; left: max(5vw, 18px); top: 56px; }
+  .pill { height: 34px; font-size: 14px; padding: 0 14px; }
+  .chat { width: 100%; padding: 14px; border-radius: 22px; }
+  .msg p { font-size: 15px; } .msg p small { font-size: 13px; }
+  .apps { gap: 8px 14px; margin-top: 24px; } .apps b { font-size: 16px; } .apps span { font-size: 15px; }
+  .two { grid-template-columns: minmax(0, 1fr); margin-top: 28px; }
+  .two .card { padding: 22px; }
+  .bigword { font-size: 38px; }
+  .so { font-size: 19px; margin-top: 28px; }
+  .verbs { margin-top: 24px; gap: 16px; }
+  .verb { grid-template-columns: 44px minmax(0, 1fr); gap: 14px; }
+  .verb .ic { width: 44px; height: 44px; border-radius: 12px; }
+  .verb b { font-size: 18px; } .verb span { font-size: 15px; }
+  .split .phone, .flowgrid .phone { margin: 0 auto; width: min(330px, 84vw); }
+  .flowgrid .phone { order: -1; }
+  .stats { gap: 20px; flex-wrap: wrap; } .stats span { font-size: 14px; }
+  .legend3 span { height: 36px; font-size: 15px; }
+  .tchat { width: 100%; } .tb { font-size: 15px; max-width: 88%; } .tb .acts span { height: 36px; font-size: 14px; }
+  .rules { grid-template-columns: minmax(0, 1fr); } .rules li { font-size: 15px; }
+  .hub { width: auto; height: auto; margin-top: 24px; display: flex; flex-direction: column; gap: 14px; }
+  .hub svg.lines, .dot { display: none; }
+  .srcs { position: static; width: auto; flex-direction: row; flex-wrap: wrap; gap: 8px; }
+  .srcs span { height: 36px; font-size: 13px; padding: 0 12px; }
+  .node, .hubcard { position: static; width: auto; height: auto; }
+  .node { padding: 16px 18px; } .node b { font-size: 18px; } .node span { font-size: 14px; }
+  .hubcard { display: grid; grid-template-columns: 120px minmax(0, 1fr); } .hubcard img { height: 100%; min-height: 110px; }
+  .hubstats { grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 28px; }
+  .hubstats b { font-size: 32px; } .hubstats div > span { font-size: 15px; }
+  .wheel { display: none; }
+  .wlist { display: grid; gap: 10px; list-style: none; padding: 0; margin: 0; counter-reset: w; }
+  .wlist li { counter-increment: w; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; align-items: center; font-size: 16px; color: var(--g200); }
+  .wlist li::before { content: counter(w); width: 30px; height: 30px; border-radius: 15px; display: grid; place-items: center; background: var(--cobalt-3); color: var(--ink); font: 700 14px/1 var(--ui); }
+  .wheel svg { display: block; }
+  .wn { width: 120px; margin-left: -60px; margin-top: -24px; font-size: 11px; }
+  .wn b { width: 28px; height: 28px; font-size: 13px; margin-bottom: 4px; }
+  .cats { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: 150px; margin-top: 24px; gap: 10px; }
+  .cat b { font-size: 17px; } .cat span { font-size: 13px; } .cat div { left: 14px; right: 14px; bottom: 12px; }
+  .bars .row { grid-template-columns: 110px minmax(0, 1fr) 54px; gap: 10px; }
+  .bars .row b { font-size: 15px; } .bars .row b span { font-size: 13px; } .bars .v { font-size: 17px; }
+  .proof { font-size: 15px; padding: 18px; margin-top: 24px; }
+  .mk .formula { font-size: 14px; } .mk .earn { margin-top: 24px; padding-top: 22px; }
+  .lanes, .weeks, .opts, .stops { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 24px; }
+  .lane, .wk, .opt { padding: 20px; } .lane h3, .wk h3, .opt h3 { font-size: 19px; }
+  .lane .ln, .wk p, .opt p { font-size: 15px; } .lane .when, .wk .when, .opt .when { font-size: 13px; }
+  .wk .num.s small { font-size: 14px; }
+  .venue0 { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 20px; } .venue0 p { font-size: 15px; }
+  .mrow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); font-size: 15px; gap: 6px 12px; }
+  .mrow b, .mrow .tm { grid-column: 1 / -1; }
+  .mrow .arr, .mrow.head { display: none; }
+  .mrow .tm { font-size: 13px; }
+  .mrow .meter { font-size: 13px; white-space: normal; }
+  .mrow .meter.now::before { content: "Today:"; color: var(--muted); }
+  .mrow .meter:not(.now)::before { content: "In 2 years:"; color: var(--muted); }
+  .road svg { display: none; }
+  .stop { padding: 0 0 0 34px; } .stop::before { top: 4px; } .stop h3 { font-size: 19px; } .stop p { font-size: 15px; } .stop .u { font-size: 15px; }
+  .gate { font-size: 15px; margin-top: 24px; padding: 18px; }
+  .chart { height: 300px; gap: 16px; } .bcol .bar { width: 64px; } .bcol .val { font-size: 22px; }
+  .xlab { gap: 16px; } .xlab b { font-size: 16px; } .xlab span, .xlab .net { font-size: 13px; }
+  .fstats p { font-size: 15px; }
+  .urow { grid-template-columns: 130px minmax(0, 1fr) 40px; font-size: 14px; gap: 10px; }
+  .next div { grid-template-columns: 90px minmax(0, 1fr); font-size: 15px; }
+  .closing .end { flex-direction: column; align-items: flex-start; gap: 20px; margin-top: 28px; }
+  .closing .end span { font-size: 15px; }
+  .closing .xl { font-size: clamp(52px, 15vw, 88px); }
+  .closing .logo { filter: brightness(0) invert(1); }
+  .closing .end .num.m { font-size: 46px; }
+  .scrim.side { background: linear-gradient(180deg, rgba(23,24,28,.25) 0%, rgba(23,24,28,.1) 30%, rgba(23,24,28,.72) 60%, rgba(23,24,28,.9) 100%); }
+  .closing .bgimg.half, .closing .scrim.fadeleft { width: 100%; }
+  .closing .scrim.fadeleft { background: linear-gradient(180deg, rgba(23,24,28,.2) 0%, rgba(23,24,28,.1) 30%, rgba(23,24,28,.8) 58%, var(--ink) 100%); }
+  .next div { grid-template-columns: 110px minmax(0, 1fr); }
+}
+</style>
+
+<main class="deck" aria-label="Plansy pitch deck">
+
+<!-- 1 cover -->
+<section class="slide photo cover">
+  <img class="bgimg kb" src="assets/photos/nairobi.jpg" alt="Nairobi skyline at dusk, city lights coming on">
+  <div class="scrim"></div>
+  <div class="canvas">
+    <img class="logo fd" src="assets/logo/plansy-wordmark-mono-white.svg" alt="Plansy">
+    <h1 class="xl rv" style="--d:200">Everyone's in.</h1>
+    <p class="lead rv" style="--d:380">Plansy turns “we should do something” into a plan your friends are in on: found, agreed and booked.</p>
+    <div class="meta rv" style="--d:560"><span class="pill solid">Nairobi first</span><span class="pill">Closed beta 1 March 2027</span><span class="pill">Public launch 2 April 2027</span></div>
+    <p class="src" style="color:#D3D6DC">Every figure carries a mark: [S] sourced, [A] assumed, [C] calculated from assumptions. Dates: founder decision #3.</p>
+  </div>
+  <aside class="notes">Plansy is where friends turn "we should do something" into a plan everyone's in on: found, agreed and booked. Restaurants, bars, events, nights out and parties. We start in Nairobi: closed beta on 1 March 2027 and public launch on 2 April 2027. Every number in this deck has a mark: S is sourced from research, A is an assumption, C is calculated from those assumptions. We have no traction yet, and I will be plain about what is proven and what is not.</aside>
+</section>
+
+<!-- 2 problem -->
+<section class="slide paper">
+  <div class="canvas">
+    <div class="split">
+      <div>
+        <div class="kicker rv">The problem</div>
+        <h2 class="rv" style="--d:100">Friday, 5pm. “What are we doing tonight?”</h2>
+        <p class="lead rv" style="--d:220" >Twenty messages later, nobody has decided. Whoever picks gets the blame. And the facts live in five different apps.</p>
+        <div class="apps">
+          <b class="rv" style="--d:400">Instagram</b><span class="rv" style="--d:400">Flyers and stories, half out of date</span>
+          <b class="rv" style="--d:480">WhatsApp</b><span class="rv" style="--d:480">A group chat that never decides</span>
+          <b class="rv" style="--d:560">Maps</b><span class="rv" style="--d:560">Stale hours and strangers' stars</span>
+          <b class="rv" style="--d:640">Ticket sites</b><span class="rv" style="--d:640">One seller's events each</span>
+          <b class="rv" style="--d:720">M-Pesa</b><span class="rv" style="--d:720">A string of messages to split the bill</span>
+        </div>
+      </div>
+      <div class="chat" aria-label="An example group chat that never decides">
+        <div class="chat-h"><div class="avs"><img class="av" src="assets/people/amani.jpg" alt=""><img class="av" src="assets/people/wanjiru.jpg" alt=""><img class="av" src="assets/people/brian.jpg" alt=""></div><div><b>Friday crew</b><span>6 people</span></div></div>
+        <div class="msg me" data-at="500"><p>What are we doing tonight?</p></div>
+        <div class="msg" data-at="1300"><img class="av" src="assets/people/wanjiru.jpg" alt=""><p><small>Wanjiru</small>Anything! Somewhere in Westlands?</p></div>
+        <div class="msg" data-at="2100"><img class="av" src="assets/people/brian.jpg" alt=""><p><small>Brian</small>Not too pricey please</p></div>
+        <div class="msg" data-at="2900"><img class="av" src="assets/people/kamau.jpg" alt=""><p><small>Kamau</small>I'm off meat this month btw</p></div>
+        <div class="msg" data-at="3700"><img class="av" src="assets/people/achieng.jpg" alt=""><p><small>Achieng</small>Where did we go last time? Who's booking?</p></div>
+        <div class="msg" data-at="4500"><img class="av" src="assets/people/brian.jpg" alt=""><p class="typing"><i></i><i></i><i></i></p></div>
+        <p class="verdict" data-at="5400">6:14pm. Still no plan.</p>
+      </div>
+    </div>
+    <p class="src">“Five apps” is our own count [A], not a survey. People in the chat are made up.</p>
+  </div>
+  <aside class="notes">Friday, 5pm. Someone asks the group: what are we doing tonight? Twenty messages later, nobody has decided. Nobody wants to pick, because whoever picks gets the blame if the night is bad. And the facts are scattered: what's on lives in Instagram flyers, the place is on a map with stale hours, tickets are on one seller's site, booking is a phone call or a WhatsApp message, and splitting the bill is a string of M-Pesa messages. Five apps for one night out. That five is our own count, so it is marked assumed.</aside>
+</section>
+
+<!-- 3 why now -->
+<section class="slide dark">
+  <div class="canvas">
+    <div class="kicker rv">Why now</div>
+    <h2 class="rv" style="--d:100">Two things changed.</h2>
+    <div class="two">
+      <div class="card rv" style="--d:300">
+        <div class="num">$1–4<span class="mark">[S/A]</span></div>
+        <h3>to read 1,000 events with AI (estimate)</h3>
+        <p class="body">Agents turn a flyer, an event page or a ticket listing into a clean, dated listing. One small team can now keep a whole city fresh.</p>
+      </div>
+      <div class="card rv" style="--d:450">
+        <div class="bigword">WhatsApp and M&#8209;Pesa<span class="mark">[S]</span></div>
+        <h3>are how Nairobi books and pays</h3>
+        <p class="body">Global booking AIs need booking systems that barely exist here. Most venues answer WhatsApp, and everyone pays by M-Pesa.</p>
+      </div>
+    </div>
+    <p class="so rv" style="--d:700">So the winner is not the smartest AI. It is the freshest local hub, built for groups, on WhatsApp and M-Pesa.</p>
+    <p class="src">$1–4 [S/A]: always-fresh hub research, 29 Nov 2026 (knowledge/research), section 5, and docs/business/02, section 2. WhatsApp and M-Pesa [S]: the same research, sections 1.5 and 3.</p>
+  </div>
+  <aside class="notes">Two things changed. First, AI agents can read a flyer, an event page or a ticket listing and turn it into a clean, dated listing for about one to four dollars per thousand events. One small team can keep a whole city fresh. Second, the big AI assistants that book tables depend on booking systems that barely exist in Nairobi. Here, venues answer WhatsApp and everyone pays by M-Pesa. So the winner is the freshest local hub, built for groups, on WhatsApp and M-Pesa. That is the bet.</aside>
+</section>
+
+<!-- 4 the product -->
+<section class="slide white">
+  <div class="canvas">
+    <div class="split">
+      <div>
+        <div class="kicker rv">The product</div>
+        <h2 class="rv" style="--d:100">One app, from “we should” to “it's on”.</h2>
+        <div class="verbs">
+          <div class="verb rv" style="--d:300"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span><div><b>Find</b><span>Every place and event in the city, checked fresh. Or just ask.</span></div></div>
+          <div class="verb rv" style="--d:400"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 9 17.5 20 6.5"/></svg></span><div><b>Agree</b><span>Friends pick with one tap, with or without the app.</span></div></div>
+          <div class="verb rv" style="--d:500"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg></span><div><b>Book</b><span>Tilly asks the venue on WhatsApp, after your one tap.</span></div></div>
+          <div class="verb rv" style="--d:600"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"/><circle cx="12" cy="10" r="2.3"/></svg></span><div><b>Go</b><span>Reminders, directions and a bill-split calculator on the night. M-Pesa prompts from July 2027.</span></div></div>
+          <div class="verb rv" style="--d:700"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5 14.3 9l5 .7-3.6 3.5.9 5-4.6-2.4-4.6 2.4.9-5L4.7 9.7l5-.7Z"/></svg></span><div><b>Remember</b><span>A voice-note Take next morning. Friends see where you went.</span></div></div>
+        </div>
+      </div>
+      <div class="phone in" style="--d:250"><div class="scr"><img class="shot first" src="assets/screens/tonight-light.jpg" alt="Plansy home screen: tonight's live plan, Friday dinner, Saffron Yard leading, 4 in, picks close 6pm"></div></div>
+    </div>
+    <p class="src">Screens: design/prototype-v2 (30 Nov 2026). Venues and people on screen are made up.</p>
+  </div>
+  <aside class="notes">Plansy is one app from "we should" to "it's on". Find: every place and event in the city, checked fresh, or just ask in your own words. Agree: friends pick with one tap, with or without the app. Book: Tilly, our concierge, asks the venue on WhatsApp, but only after your tap. Go: reminders, directions and Square up by M-Pesa on the night. Remember: a voice-note review the next morning, and friends see where you went. The screen is from our new prototype: calm, native, photo-led.</aside>
+</section>
+
+<!-- 5 a plan in six taps -->
+<section class="slide paper">
+  <div class="canvas">
+    <div class="flowgrid compact flow" data-flow data-dwell="2600">
+      <div class="flowtext">
+        <div class="kicker">How a plan works</div>
+        <h2>Six taps for the organiser. Two for a friend.</h2>
+        <ol class="steps">
+          <li data-tap="50,84"><b>Start a plan</b>What and when fill in from last time. “Let Tilly pick the place.”</li>
+          <li data-tap="50,87"><b>Share one message</b>To the group's own WhatsApp.</li>
+          <li data-tap="85,50"><b>Friends tap “I'm in”</b>On the link. No app, no sign-up.</li>
+          <li data-tap="50,90"><b>The leading place wins</b>Picks close at 6pm.</li>
+          <li data-tap="50,90"><b>It's on. One tap to book</b>Tilly asks the venue on WhatsApp.</li>
+          <li><b>Booked</b>Time, table and code in one pass.</li>
+        </ol>
+        <button class="replay" type="button">Play again</button>
+      </div>
+      <div class="phone"><div class="scr">
+        <img class="shot cur" src="assets/screens/new-plan-light.jpg" alt="New plan sheet with crew, what and when filled in">
+        <img class="shot" src="assets/screens/plan-share-light.jpg" alt="Share screen showing the WhatsApp message the group will read">
+        <img class="shot" src="assets/screens/guest-light.jpg" alt="A friend's phone browser: which works for you, two places with I'm in buttons">
+        <img class="shot" src="assets/screens/plan-home-light.jpg" alt="Plan home: Saffron Yard leading with 3 picks">
+        <img class="shot" src="assets/screens/its-on-light.jpg" alt="It's on: Saffron Yard won, book a table for 5">
+        <img class="shot" src="assets/screens/booked-light.jpg" alt="You're booked: pass with date, time, table and booking code">
+        <span class="tap"></span>
+      </div></div>
+    </div>
+    <p class="src">Taps counted on the prototype (design/prototype-v2/README.md), down from about 30 and 18 in the first design (audit B48). Simple mode is the default (decision #36).</p>
+  </div>
+  <aside class="notes">Here is a whole plan. The organiser opens a new plan: the crew, what and when are filled in from last time, and they tap "Let Tilly pick the place". They share one message to the group's own WhatsApp. Friends open the link and tap "I'm in" on a place: no app, no sign-up. Picks close at 6pm and the leading place wins. It's on: one tap to book, and Tilly asks the venue on WhatsApp. Then the booked pass. Six taps for the organiser, two for a friend, counted on the prototype. The first design took about 30 and 18.</aside>
+</section>
+
+<!-- 6 the vote -->
+<section class="slide dark">
+  <div class="canvas">
+    <div class="split pl">
+      <div class="phone in" style="--d:100"><div class="scr"><div class="live" aria-label="Full Huddle: votes land on Lantern House, then It's on">
+        <div class="sbar"><b>6:00</b><i></i></div>
+        <div class="hnav"><span class="bk">&#8249;</span><b>Full Huddle</b><span style="width:36px"></span></div>
+        <div class="hsub"><div class="avs"><img class="av" src="assets/people/amani.jpg" alt=""><img class="av" src="assets/people/wanjiru.jpg" alt=""><img class="av" src="assets/people/kamau.jpg" alt=""><img class="av" src="assets/people/brian.jpg" alt=""><img class="av" src="assets/people/achieng.jpg" alt=""></div><span>Friday dinner · closes 6pm</span></div>
+        <div class="tally">
+          <span class="t in">In <i class="nums"><i>0</i><i data-at="1000">1</i><i data-at="2600">2</i><i data-at="4200">3</i></i></span>
+          <span class="t maybe">Maybe <i class="nums"><i>0</i><i data-at="1800">1</i></i></span>
+          <span class="t pass">Pass <i class="nums"><i>0</i><i data-at="3400">1</i></i></span>
+        </div>
+        <div class="hcard"><img src="assets/photos/lantern.jpg" alt=""><div class="hs"></div><span class="tag tilly">Tilly's pick</span>
+          <div class="vfeed">
+            <div class="vchip" data-at="1000"><img class="av" src="assets/people/wanjiru.jpg" alt="">Wanjiru <em class="in">In</em></div>
+            <div class="vchip" data-at="1800"><img class="av" src="assets/people/brian.jpg" alt="">Brian <em class="maybe">Maybe</em></div>
+            <div class="vchip" data-at="2600"><img class="av" src="assets/people/kamau.jpg" alt="">Kamau <em class="in">In</em></div>
+            <div class="vchip" data-at="3400"><img class="av" src="assets/people/achieng.jpg" alt="">Achieng <em class="pass">Pass</em></div>
+            <div class="vchip" data-at="4200"><img class="av" src="assets/people/amani.jpg" alt="">Amani <em class="in">In</em></div>
+          </div>
+          <div class="hov"><b>Lantern House</b><span>Rooftop grill · Westlands · KSh 1,800</span><span>Halal grill fits everyone</span></div>
+        </div>
+        <div class="vbtns">
+          <div class="vb pass"><span class="c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg><i class="ring" data-at="3400"></i></span>Pass</div>
+          <div class="vb maybe"><span class="c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-.9.5-1.5 1.2-1.5 2.3"/><circle cx="12" cy="18" r=".6" fill="currentColor"/></svg><i class="ring" data-at="1800"></i></span>Maybe</div>
+          <div class="vb in"><span class="c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17.5 19.5 7"/></svg><i class="ring" data-at="1000"></i><i class="ring" data-at="2600"></i><i class="ring" data-at="4200"></i></span>In</div>
+        </div>
+        <p class="hhint">Votes save as you tap. Names show in small plans.</p>
+        <div class="itson" data-at="5300"><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17.5 19.5 7"/></svg></span><b>It's on.</b><span>Lantern House won. 3 are in, 1 maybe.</span><span class="btn">Book a table for 4</span></div>
+      </div></div></div>
+      <div>
+        <div class="kicker rv">Deciding together</div>
+        <h2 class="rv" style="--d:100">Everyone gets a say. Nobody gets the blame.</h2>
+        <p class="lead rv" style="--d:250">By default, one tap is your pick. Want more? The full Huddle lets each friend vote on every option.</p>
+        <div class="legend3 rv" style="--d:400"><span><i style="background:var(--ok-3)"></i>In</span><span><i style="background:var(--jac-3)"></i>Maybe</span><span><i style="background:var(--g300)"></i>Pass</span></div>
+        <p class="body rv" style="--d:550;margin-top:28px">Small plans are not anonymous, and the app says so plainly.</p>
+      </div>
+    </div>
+    <p class="src">Decisions #17 (In / Maybe / Pass), #36 (Simple mode default, full Huddle under More options) and #4 (live totals; names show in small plans). People and venue are made up.</p>
+  </div>
+  <aside class="notes">Deciding is the heart of it. Everyone gets a say and nobody gets the blame. By default it is one tap: your pick is your vote. For bigger decisions there is the full Huddle, where each friend votes In, Maybe or Pass on every option, and votes save as you tap. When picks close, the leading place wins and the It's on sheet rises: one tap to book. Small plans are not anonymous, and the app says so plainly.</aside>
+</section>
+
+<!-- 7 tilly -->
+<section class="slide paper">
+  <div class="canvas">
+    <div class="kicker rv">Tilly, the concierge</div>
+    <h2 class="rv" style="--d:100">Tilly does the legwork. You keep the last tap.</h2>
+    <div class="split tl">
+      <div class="tchat" aria-label="A chat with Tilly that ends in a booking">
+        <div class="tb me" data-at="300">Friday dinner for 6 in Westlands. Halal, under KSh 2,000 a head.</div>
+        <div class="tb ti" data-at="1200"><small><i>T</i>Tilly</small>Three fit everyone. Lantern House leads: halal grill, KSh 1,800 a head, room for 6.</div>
+        <div class="tb ti" data-at="2300"><small><i>T</i>Tilly</small>Before I book: 6 people, Friday 8:00pm, Lantern House, no deposit. Book it?<div class="acts"><span class="go1">Book it<i class="tapr" data-at="3300"></i></span><span>Change</span></div></div>
+        <div class="tb ti" data-at="4200"><small><i>T</i>Tilly</small>It's on. Lantern House confirmed on WhatsApp at 4:12pm.</div>
+      </div>
+      <div class="rules">
+        <div class="card rv" style="--d:400"><h3>Tilly does alone</h3><ul><li>Searches, compares and shortlists</li><li>Finds picks that fit the whole group's budget, area and diet</li><li>Posts summaries and sends reminders</li><li>Says it is an AI in every message to a venue</li></ul></div>
+        <div class="card you rv" style="--d:550"><h3>Always your tap first</h3><ul><li>Sending a booking request</li><li>Changing or cancelling it</li><li>Paying a deposit or a share (M-Pesa asks for your PIN)</li><li>Buying tickets or posting a Take</li></ul></div>
+        <p class="body rv" style="--d:700;grid-column:1/-1">Tilly runs on open-source models, cheaply hosted. That keeps Plansy free for everyone at launch.</p>
+      </div>
+    </div>
+    <p class="src">docs/product/07 (agents and trust rules); decision #33 (open-source models by default). Chat is an example; the venue is made up.</p>
+  </div>
+  <aside class="notes">Tilly is the face of several narrow agents: the finder, the group concierge, the booking agent, the plan manager and the Take helper. The rule that matters most for trust: Tilly does the legwork, but booking or paying always needs your tap. On its own Tilly searches, compares and shortlists, finds picks that fit the whole group, sends reminders, and always says it is an AI when it messages a venue. Sending a booking request, changing it, paying, buying tickets and posting a review always need a person. Tilly runs on open-source models, cheaply hosted, so Plansy stays free at launch.</aside>
+</section>
+
+<!-- 8 always fresh -->
+<section class="slide white">
+  <div class="canvas">
+    <div class="kicker rv">The hub</div>
+    <h2 class="rv" style="--d:100">Everything on, kept fresh every day.</h2>
+    <div class="hub">
+      <svg class="lines" viewBox="0 0 1376 380" aria-hidden="true">
+        <path class="draw" pathLength="1" style="--d:500" d="M330 23 C 400 23 400 190 470 190"/>
+        <path class="draw" pathLength="1" style="--d:560" d="M330 87 C 400 87 400 190 470 190"/>
+        <path class="draw" pathLength="1" style="--d:620" d="M330 151 C 400 151 400 190 470 190"/>
+        <path class="draw" pathLength="1" style="--d:680" d="M330 215 C 400 215 400 190 470 190"/>
+        <path class="draw" pathLength="1" style="--d:740" d="M330 279 C 400 279 400 190 470 190"/>
+        <path class="draw" pathLength="1" style="--d:800" d="M330 343 C 400 343 400 190 470 190"/>
+        <path class="draw main" pathLength="1" style="--d:1500" d="M730 190 L 830 190"/>
+        <path class="draw main" pathLength="1" style="--d:2000" d="M1090 190 L 1166 190"/>
+      </svg>
+      <div class="srcs">
+        <span class="rv" style="--d:200">Open maps: Overture, OpenStreetMap</span>
+        <span class="rv" style="--d:250">Venue websites and menus</span>
+        <span class="rv" style="--d:300">Ticket sites and public calendars</span>
+        <span class="rv" style="--d:350">Official social APIs</span>
+        <span class="rv" style="--d:400">Venues that claim their page</span>
+        <span class="rv" style="--d:450">Takes from our own users</span>
+      </div>
+      <div class="node n1 pp" style="--d:1200"><b>Discovery agents</b><span>Read, date and match every place and event</span></div>
+      <div class="node n2 pp" style="--d:1800"><b>Checks</b><span>AI checks dates, prices and links; people check what's new or unclear</span></div>
+      <div class="hubcard sx" style="--d:2300"><img src="assets/photos/saffron.jpg" alt="A warm dining room at night"><div><b>Saffron Yard</b><span>Indian grill · Westlands</span><span class="tag ok">Checked today</span></div></div>
+      <span class="dot"></span><span class="dot d2"></span>
+    </div>
+    <div class="hubstats">
+      <div class="rv" style="--d:2600"><b>about $50<span class="mark">[A]</span></b><span>a month per city for AI discovery in 2027, on the cheap path</span></div>
+      <div class="rv" style="--d:2750"><b>45–60 hours<span class="mark">[S/A]</span></b><span>a week of human checking in Nairobi, launch to month 6</span></div>
+      <div class="rv" style="--d:2900"><b>Free first</b><span>Free, lawful sources by default. Nothing that gets round bot protection.</span></div>
+    </div>
+    <p class="src">docs/business/03, section 1.4 (KES 6,500 a city a month in 2027); docs/business/07 (hours, from two research estimates); decision #35 and the places data plan (docs/product/08).</p>
+  </div>
+  <aside class="notes">Everything rests on a hub that stays fresh. Discovery agents read free, lawful sources: open maps like Overture and OpenStreetMap, venue websites and menus, ticket sites and public calendars, official social APIs, venues that claim their page, and our own users' Takes. AI checks dates, prices and links, and people check anything new, unclear or popular. Every card says when it was last checked. On the cheap path the AI discovery costs about 50 dollars a month per city in 2027. Human checking is about 45 hours a week at launch in Nairobi, rising to about 60 by month 6. Nothing we build gets round bot protection or logs in to scrape.</aside>
+</section>
+
+<!-- 9 flywheel -->
+<section class="slide dark">
+  <div class="canvas">
+    <div class="split fw">
+      <div>
+        <div class="kicker rv">The data flywheel</div>
+        <h2 class="rv" style="--d:100">Every night out makes the next one better.</h2>
+        <p class="lead rv" style="--d:250">Every search, vote, booking and Take becomes a signal. Signals sharpen the picks, and unanswered searches tell the agents what to find next.</p>
+        <div class="proof rv" style="--d:450"><b>A warehouse we own, with history.</b> Every version of every place and event, with dates. A copier can scrape today's listings. Not last year's.</div>
+      </div>
+      <ol class="wlist"><li>Agents and Ask find what's on</li><li>Feeds fill: tonight, new, this weekend</li><li>People plan, vote, book and review</li><li>Every action becomes a signal</li><li>Signals sharpen taste and group picks</li><li>Unanswered searches steer the agents, and the loop starts again</li></ol>
+      <div class="wheel" aria-label="A loop of six steps">
+        <svg viewBox="0 0 640 640" aria-hidden="true">
+          <circle class="track" cx="320" cy="320" r="230"/>
+          <path class="spin draw" pathLength="1" style="--d:400" d="M320 90 A230 230 0 1 1 319.9 90"/>
+        </svg>
+        <div class="wn pp" style="left:50%;top:14.1%;--d:500"><b>1</b><span>Agents and Ask find what's on</span></div>
+        <div class="wn pp" style="left:81.1%;top:32%;--d:730"><b>2</b><span>Feeds fill: tonight, new, this weekend</span></div>
+        <div class="wn pp" style="left:81.1%;top:68%;--d:960"><b>3</b><span>People plan, vote, book and review</span></div>
+        <div class="wn pp" style="left:50%;top:85.9%;--d:1190"><b>4</b><span>Every action becomes a signal</span></div>
+        <div class="wn pp" style="left:18.9%;top:68%;--d:1420"><b>5</b><span>Signals sharpen taste and group picks</span></div>
+        <div class="wn pp" style="left:18.9%;top:32%;--d:1650"><b>6</b><span>Unanswered searches steer the agents</span></div>
+      </div>
+    </div>
+    <p class="src">docs/product/18 (data flywheel and warehouse); docs/business/07 (defensibility).</p>
+  </div>
+  <aside class="notes">This is why Plansy gets better every day. Agents and the Ask finder bring in places and events. They fill the feeds: tonight, new this week, this weekend. People plan, vote, book and review. Every action becomes a signal, and signals sharpen taste profiles and group picks. Unanswered searches, like "kids' birthday venues in Westlands", tell the agents what to look for next. All of it lands in a warehouse we own, with history. A copier can scrape today's listings. They cannot scrape last year's.</aside>
+</section>
+
+<!-- 10 categories -->
+<section class="slide white">
+  <div class="canvas">
+    <div class="kicker rv">What we cover</div>
+    <h2 class="rv" style="--d:100">The whole of going out, in 10 categories.</h2>
+    <div class="cats">
+      <div class="cat pp" style="--d:250"><img src="assets/photos/food.jpg" alt="Grilled skewers on a plate"><div class="cs"></div><div><b>Food</b><span>Restaurants, cafés, street food, openings</span></div></div>
+      <div class="cat pp" style="--d:330"><img src="assets/photos/cocktail.jpg" alt="A cocktail being poured"><div class="cs"></div><div><b>Drinks</b><span>Bars, rooftops, cocktails, happy hours</span></div></div>
+      <div class="cat pp" style="--d:410"><img src="assets/photos/salsa.jpg" alt="People dancing at a night out"><div class="cs"></div><div><b>Nightlife</b><span>Clubs, parties, DJ nights</span></div></div>
+      <div class="cat pp" style="--d:490"><img src="assets/photos/openmic.jpg" alt="A singer with a guitar on a small stage"><div class="cs"></div><div><b>Events</b><span>Gigs, shows, screenings, festivals</span></div></div>
+      <div class="cat pp" style="--d:570"><img src="assets/photos/brunch.jpg" alt="A brunch table from above"><div class="cs"></div><div><b>Hospitality</b><span>Brunches, day passes, partner hotels</span></div></div>
+      <div class="cat plain pp" style="--d:650"><div><b>Business</b><span>Expos, conferences, networking</span></div><span class="tag">Launch</span></div>
+      <div class="cat v1 pp" style="--d:720"><div style="color:var(--ink)"><b>Family</b><span style="color:var(--muted)">Kid-friendly places, markets</span></div><span class="tag grey">V1</span></div>
+      <div class="cat v1 pp" style="--d:790"><div style="color:var(--ink)"><b>Culture</b><span style="color:var(--muted)">Galleries, theatre, cinema</span></div><span class="tag grey">V1</span></div>
+      <div class="cat v1 pp" style="--d:860"><div style="color:var(--ink)"><b>Wellness</b><span style="color:var(--muted)">Spas, yoga, run clubs</span></div><span class="tag grey">V1</span></div>
+      <div class="cat v1 pp" style="--d:930"><div style="color:var(--ink)"><b>Getaways</b><span style="color:var(--muted)">Naivasha, Nanyuki, Diani</span></div><span class="tag grey">V1</span></div>
+    </div>
+    <p class="src">Six categories at launch (April 2027), four in V1 (July 2027). docs/product/03 and the roadmap. Photos are stand-ins (CREDITS.md).</p>
+  </div>
+  <aside class="notes">Plansy covers the whole of going out, not only nightlife. At launch in Nairobi: food, drinks, nightlife, events, hospitality with brunches, day passes and partner hotels, and a curated feed of business events. Business events are the easiest items to verify, and organisers have budgets. Family, culture, wellness and getaways like Naivasha, Nanyuki and Diani follow in V1.</aside>
+</section>
+
+<!-- 11 market -->
+<section class="slide dark">
+  <div class="canvas">
+    <div class="kicker rv">Market</div>
+    <h2 class="rv" style="--d:100">Nairobi first, then city by city.</h2>
+    <div class="mk">
+      <div>
+        <div class="num rv" style="--d:250">KES 40B<span class="mark">[C]</span></div>
+        <h3 class="rv" style="--d:300;margin-top:12px">About $310M a year spent going out by Nairobi's core users</h3>
+        <p class="formula rv" style="--d:350">560,000 core users × 3 outings a month × KES 2,000 a head × 12 [A]</p>
+        <div class="earn rv" style="--d:500">
+          <div class="num m">KES 43M<span class="mark">[C]</span></div>
+          <h3 style="margin-top:10px">About $332,000 a year Plansy can earn in Nairobi at maturity</h3>
+          <p class="formula">Link-outs, promoted and featured listings, Plus tiers. A good small business. Scale needs more cities.</p>
+        </div>
+      </div>
+      <div>
+        <h3 class="rv" style="--d:300">Core going-out users<span class="mark">[A]</span></h3>
+        <p class="small rv" style="--d:320;margin-bottom:26px">Aged 18–39, go out to paid venues monthly, with a smartphone</p>
+        <div class="bars">
+          <div class="row rv" style="--d:400"><b>Nairobi<span>launch city</span></b><div class="track" title="Nairobi: about 560,000"><div class="fill gx" style="width:5.1%;--d:600"></div></div><span class="v">560K</span></div>
+          <div class="row rv" style="--d:480"><b>Kenya<span>Nairobi × 1.6</span></b><div class="track" title="Kenya: about 900,000"><div class="fill gx" style="width:8.2%;--d:700"></div></div><span class="v">900K</span></div>
+          <div class="row rv" style="--d:560"><b>10 African cities<span>Lagos to Cairo</span></b><div class="track" title="10 African cities: about 11 million"><div class="fill gx" style="width:100%;--d:800"></div></div><span class="v">11M</span></div>
+        </div>
+        <div class="proof rv" style="--d:900"><b>Proof it can be big.</b> Zomato's District launched in India with about $500M a year of dining order value [S]. We do not use a top-down world number.</div>
+      </div>
+    </div>
+    <p class="src">docs/business/01, sections 5.1 and 5.2 (re-run 30 Nov 2026: venue tools and corporate fees removed, decision #37). KES 129 = $1 [A].</p>
+  </div>
+  <aside class="notes">No clean market figure exists for Nairobi, so we built one bottom-up, and every input is an assumption to test. About 560,000 young adults in Nairobi go out to paid venues at least monthly, about three times a month, at about 2,000 shillings a head. That is about 40 billion shillings, 310 million dollars, a year. What Plansy itself can earn in Nairobi at maturity is far smaller: about 43 million shillings, 332,000 dollars a year, from link-outs, promoted and featured listings and the Plus tiers. Honestly, Nairobi alone is a good small business. Scale comes from repeating the city playbook: Kenya at about 900,000 core users, then ten African cities with about 11 million. Zomato's District shows going-out apps can be big in emerging markets.</aside>
+</section>
+
+<!-- 12 model -->
+<section class="slide white">
+  <div class="canvas">
+    <div class="kicker rv">Business model</div>
+    <h2 class="rv" style="--d:100">Free for people and venues. Partners and paying crews pay.</h2>
+    <div class="lanes">
+      <div class="lane rv" style="--d:250"><span class="when">From launch, April 2027</span><h3>Link-outs<span class="mark">[A]</span></h3>
+        <div class="ln"><span>Hotels and staycations</span> <b>~4%</b></div><div class="ln"><span>Experiences, spas, getaways</span> <b>~8%</b></div><div class="ln"><span>Tickets, by direct deals</span> <b>~2.5%</b></div><div class="ln"><span>Table bookings, paid by booking systems</span> <b>KES 40</b></div></div>
+      <div class="lane rv" style="--d:400"><span class="when">From December 2027 (V2)</span><h3>Promoted, always marked</h3>
+        <div class="ln"><span>Promoted placement, per tap</span> <b>KES 15</b></div><div class="ln"><span>Or per day, per area slot</span> <b>KES 1,500</b></div><div class="ln"><span>Featured event or expo</span> <b>KES 3,000–15,000</b></div><div class="ln"><span>At most 1 card in 10</span> <b>“Promoted”</b></div></div>
+      <div class="lane rv" style="--d:550"><span class="when">From 2028</span><h3>Plus tiers</h3>
+        <div class="ln"><span>Plus, people who go out weekly</span> <b>KES 299 / mo</b></div><div class="ln"><span>Plus Group, the friend who organises</span> <b>KES 799 / mo</b></div><div class="ln"><span>Plan pass, one birthday or outing</span> <b>KES 99</b></div><div class="ln"><span>Everyone else</span> <b>Free</b></div></div>
+    </div>
+    <div class="venue0 rv" style="--d:750"><div class="num s">Venues: KES 0</div><p><b>Venues pay no fees.</b> They claim and fix their page free and take bookings by WhatsApp. Promoted cards are optional, prepaid and always marked.</p></div>
+    <p class="src">docs/business/01, section 7, and 06 (tiers); decisions #20 (promoted from Dec 2027), #19 (Plus Group), #37 (no venue fees). All prices and rates [A]; rates reported, unverified.</p>
+  </div>
+  <aside class="notes">People never pay to use the core app, and venues pay nothing: they claim and fix their page free and take bookings by WhatsApp. From launch we earn from link-outs: hotels and staycations at about 4 percent, experiences at about 8, tickets at about 2.5 by direct deals, and table bookings paid by partner booking systems. From December 2027, promoted placements and featured events, always marked Promoted and never more than one card in ten. From 2028, Plus at 299 shillings a month, Plus Group at 799 for the friend who always organises, and a 99-shilling Plan pass. Money never buys a rating or a place in the organic list.</aside>
+</section>
+
+<!-- 13 moats -->
+<section class="slide paper">
+  <div class="canvas">
+    <div class="kicker rv">Defensibility, honestly</div>
+    <h2 class="rv" style="--d:100">The app can be copied in weeks. These cannot.</h2>
+    <div class="moats">
+      <div class="mrow head rv" style="--d:200"><span>Moat</span><span>Today</span><span></span><span>At 24 months, if we execute</span><span>Time to build [A]</span></div>
+      <div class="mrow rv" style="--d:260"><b>Fresh, verified data with history</b><span class="meter now"><i><u class="f"></u><u></u><u></u></i>Weak</span><span class="arr">&#8594;</span><span class="meter"><i><u class="f"></u><u class="f"></u><u class="f"></u></i>Strong</span><span class="tm">6–18 months a city</span></div>
+      <div class="mrow rv" style="--d:320"><b>Our Takes and the friend graph</b><span class="meter now"><i><u></u><u></u><u></u></i>None</span><span class="arr">&#8594;</span><span class="meter"><i><u class="f"></u><u class="f"></u><u class="f"></u></i>Strong, where dense</span><span class="tm">12–24 months</span></div>
+      <div class="mrow rv" style="--d:380"><b>Groups move together</b><span class="meter now"><i><u></u><u></u><u></u></i>None</span><span class="arr">&#8594;</span><span class="meter"><i><u class="f"></u><u class="f"></u><u></u></i>Medium to strong</span><span class="tm">6–12 months a cluster</span></div>
+      <div class="mrow rv" style="--d:440"><b>Venues that take our WhatsApp bookings</b><span class="meter now"><i><u></u><u></u><u></u></i>None</span><span class="arr">&#8594;</span><span class="meter"><i><u class="f"></u><u class="f"></u><u></u></i>Medium</span><span class="tm">6–12 months</span></div>
+      <div class="mrow rv" style="--d:500"><b>Local team and the city playbook</b><span class="meter now"><i><u></u><u></u><u></u></i>None</span><span class="arr">&#8594;</span><span class="meter"><i><u class="f"></u><u class="f"></u><u></u></i>Medium</span><span class="tm">3–6 months a city</span></div>
+      <div class="mrow rv" style="--d:560"><b>Ranking and taste profiles</b><span class="meter now"><i><u></u><u></u><u></u></i>None</span><span class="arr">&#8594;</span><span class="meter"><i><u class="f"></u><u class="f"></u><u></u></i>Medium</span><span class="tm">12+ months</span></div>
+      <div class="mrow rv" style="--d:620"><b>Brand and community</b><span class="meter now"><i><u></u><u></u><u></u></i>None</span><span class="arr">&#8594;</span><span class="meter"><i><u class="f"></u><u class="f"></u><u></u></i>Medium</span><span class="tm">12+ months</span></div>
+      <div class="mrow rv" style="--d:680"><b>Group memory (switching cost)</b><span class="meter now"><i><u></u><u></u><u></u></i>None</span><span class="arr">&#8594;</span><span class="meter"><i><u class="f"></u><u></u><u></u></i>Weak to medium</span><span class="tm">6–12 months of use</span></div>
+      <div class="mrow rv" style="--d:740"><b>The app itself, or AI booking alone</b><span class="meter now"><i><u></u><u></u><u></u></i>None</span><span class="arr">&#8594;</span><span class="meter"><i><u></u><u></u><u></u></i>No moat</span><span class="tm">Copied in weeks</span></div>
+    </div>
+    <p class="src">docs/business/07 (defensibility). Google, Meta or a funded local rival could still win if we are slow; we go deep in one city first.</p>
+  </div>
+  <aside class="notes">The first question any investor asks: if anyone can tell an AI to build this app in weeks, why would Plansy last? The honest answer: the app itself is not defensible, and AI booking alone is no moat. What is hard to copy is what the app collects and does every day in one city. The strongest is fresh, verified data with history. Then our own Takes and the friend graph, which work once dense, and groups, because groups move together. Venue relationships, local operations, ranking and brand are medium. Today every one of these is weak or none, and each takes three to twenty-four months. So we go deep in one city first.</aside>
+</section>
+
+<!-- 14 go-to-market -->
+<section class="slide white">
+  <div class="canvas">
+    <div class="kicker rv">Go-to-market</div>
+    <h2 class="rv" style="--d:100">A 12-week launch playbook, written to repeat in every city.</h2>
+    <div class="weeks">
+      <div class="wk rv" style="--d:250"><span class="when">Weeks 1–4 · February</span><h3>Fill the hub</h3><div class="num s">300<small>venues checked by hand in 9 areas (500 by week 12)</small></div><p>Nairobi venues loaded from open maps. 60 on WhatsApp booking, 100 claimed pages. The offer: free listing, clean group bookings by WhatsApp, no app, no fee.</p></div>
+      <div class="wk rv" style="--d:400"><span class="when">Weeks 5–8 · March</span><h3>Closed beta</h3><div class="num s">300<small>beta users, in friend groups</small></div><p>10 campus ambassadors and 10 office champions bring their friends. 20 creators publish lists.</p></div>
+      <div class="wk hot rv" style="--d:550"><span class="when">Week 9 · 2 April 2027</span><h3>Public launch</h3><div class="num s">1,500<small>monthly users; 300 plans, 150 bookings</small></div><p>Launch party, creators post the same weekend, “plan your Friday” stalls on campus.</p></div>
+      <div class="wk rv" style="--d:700"><span class="when">Weeks 10–12 · April</span><h3>Grow and decide</h3><div class="num s">2,500<small>monthly users; 150 WhatsApp-booking venues</small></div><p>5 companies planning team outings. Decide what to double and what to stop.</p></div>
+    </div>
+    <p class="body rv" style="--d:900;margin-top:30px">Budget for the 12 weeks: <b>KES 480,000 ($3,720)</b> [A].</p>
+    <p class="src">docs/business/04 (launch playbook). All targets [A], steady case; halve them for the lean case. A 10,000-venue load needs the data vendor pull, bought only if the 10 Jan coverage test needs it (decision #35).</p>
+  </div>
+  <aside class="notes">We launch with a 12-week playbook, written to repeat in every city. Weeks 1 to 4 in February we fill the hub before anyone sees it: Nairobi venues loaded from open maps, 300 checked by hand in nine areas by the end of February and 500 by week 12, 60 venues on WhatsApp booking and 100 claimed pages. The offer to venues is simple: free listing, clean group bookings by WhatsApp, no app, no fee. Weeks 5 to 8, a closed beta with 300 users in friend groups. Week 9, public launch on 2 April 2027: 1,500 monthly users, 300 plans, 150 bookings. Weeks 10 to 12 we grow to 2,500 users and decide what to double. The 12 weeks cost about 480,000 shillings.</aside>
+</section>
+
+<!-- 15 roadmap -->
+<section class="slide dark">
+  <div class="canvas">
+    <div class="kicker rv">Roadmap</div>
+    <h2 class="rv" style="--d:100">Launch in April 2027. Promoted placements by December.</h2>
+    <div class="road">
+      <svg viewBox="0 0 1376 40" preserveAspectRatio="none" aria-hidden="true"><path d="M10 20 H1366"/><path class="drawn draw" pathLength="1" style="--d:300" d="M10 20 H1366"/></svg>
+      <div class="stops">
+        <div class="stop rv" style="--d:400"><span class="when">April 2027</span><h3>MVP, Nairobi</h3><p>The fresh hub, Ask, plans by WhatsApp link, WhatsApp booking, bill-split calculator, voice-note Takes, free venue page.</p></div>
+        <div class="stop rv" style="--d:600"><span class="when">July 2027</span><h3>V1</h3><p>M-Pesa deposits and bill split to the venue's own till, no Plansy fee. Direct ticket deals. Plan groups if the test passes. Four new categories.</p><div class="u">Month 10 gate: Oct 2027</div></div>
+        <div class="stop rv" style="--d:800"><span class="when">December 2027</span><h3>V2</h3><p>Promoted placements and featured events, always marked. Plan for Mombasa.</p><div class="u">30,000 users [A]</div></div>
+        <div class="stop rv" style="--d:1000"><span class="when">2028</span><h3>Grow</h3><p>Plus, Plus Group and Plan passes. Teams accounts. Two cities.</p><div class="u">120,000 users [A]</div></div>
+        <div class="stop rv" style="--d:1200"><span class="when">2029</span><h3>Repeat</h3><p>The 12-week city playbook across Kenya and Africa. Four cities.</p><div class="u">400,000 users [A]</div></div>
+      </div>
+    </div>
+    <div class="gate rv" style="--d:1400"><b>The October 2027 gate decides the pace:</b> stay lean, grow steadily, or raise. We judge it on weekly use, plans made, link-out income per user and booking confirm rates.</div>
+    <p class="src">docs/business/03, section 7 (roadmap wording after decision #37); user targets are the base case [A].</p>
+  </div>
+  <aside class="notes">The MVP launches publicly in Nairobi in April 2027: the fresh hub, Ask, plans shared by WhatsApp link, WhatsApp booking, a bill-split calculator, voice-note Takes and a free venue page. V1 in July: M-Pesa deposits and bill split straight to the venue's own till, with no Plansy fee, direct ticket deals, Plan groups if the hand-run test passes, and four new categories. V2 in December: promoted placements and featured events, always marked, and the plan for Mombasa. 2028 brings the paid tiers and a second city; 2029 repeats the playbook to four cities. Users: 30,000, 120,000 and 400,000 in the base case. October 2027 is a gate: we decide the pace on weekly use, plans, link-out income per user and booking confirm rates.</aside>
+</section>
+
+<!-- 16 financials -->
+<section class="slide white">
+  <div class="canvas">
+    <div class="kicker rv">Financials, base case</div>
+    <h2 class="rv" style="--d:100">Profitable every month from August 2029.</h2>
+    <div class="fin">
+      <div>
+        <p class="small rv" style="--d:200">Revenue, KES millions [C]</p>
+        <div class="chart" role="img" aria-label="Revenue: KES 1.8 million in 2027, 26.8 million in 2028, 122.9 million in 2029">
+          <div class="bcol"><span class="val rv" style="--d:900">1.8</span><div class="bar gy" style="height:1.3%;min-height:6px;--d:400" title="2027: KES 1.8M"></div></div>
+          <div class="bcol"><span class="val rv" style="--d:1050">26.8</span><div class="bar gy" style="height:20%;--d:500" title="2028: KES 26.8M"></div></div>
+          <div class="bcol"><span class="val rv" style="--d:1200">122.9</span><div class="bar gy" style="height:90%;--d:600" title="2029: KES 122.9M ($0.95M)"></div></div>
+        </div>
+        <div class="xlab">
+          <div><b>2027</b><span>30K users</span><span class="net">Net −8.4M</span></div>
+          <div><b>2028</b><span>120K users</span><span class="net">Net −15.6M</span></div>
+          <div><b>2029</b><span>400K users</span><span class="net">Net −5.7M</span></div>
+        </div>
+      </div>
+      <div class="fstats">
+        <div class="card rv" style="--d:500"><div class="num s">KES 39.6M <span style="font-size:.6em;color:var(--muted)">($307,000)</span></div><p>Deepest cash point, July 2029, before a 50% buffer [C]. 2029 revenue is about $0.95M.</p></div>
+        <div class="card rv" style="--d:650"><div class="num s">KES 1.5M <span style="font-size:.6em;color:var(--muted)">($11,600)</span></div><p>The lean case instead (file 03's low case): founder plus one checker, Nairobi only. Profitable from June 2028 [C].</p></div>
+        <div class="card warn rv" style="--d:800"><h3>One driver carries it</h3><p>If link-out income comes in at half, the base case makes no profit by end 2029. A leaner 2028–29 team needs KES 24.5M and is profitable from June 2029 [C].</p></div>
+      </div>
+    </div>
+    <p class="src">docs/business/03, version 2 (re-run 30 Nov 2026 on consumer income only, decision #37), sections 3, 5 and 6. Calculated from [A] drivers; a plan of what has to be true, not a forecast. KES 129 = $1 [A].</p>
+  </div>
+  <aside class="notes">The numbers, base case, re-run on 30 November on consumer income only, because venues pay nothing. Revenue grows from about 1.8 million shillings in 2027 to 26.8 million in 2028 and about 123 million, 950,000 dollars, in 2029. Users go from 30,000 to 120,000 to 400,000. We lose money each year, but we are profitable every month from August 2029. The deepest cash point is about 39.6 million shillings, 307,000 dollars, before a buffer. The lean case, the founder plus one checker in Nairobi only, needs about 1.5 million shillings and is profitable from June 2028. The honest risk: one driver carries the plan, link-out income per user. At half, the base case is not profitable by the end of 2029. A leaner 2028 to 2029 team needs 24.5 million and is profitable from June 2029.</aside>
+</section>
+
+<!-- 17 ask -->
+<section class="slide paper">
+  <div class="canvas">
+    <div class="kicker rv">The ask</div>
+    <h2 class="rv" style="--d:100">Prove it lean, then raise on real numbers.</h2>
+    <div class="opts">
+      <div class="opt rec rv" style="--d:250"><span class="when">Recommended · now to October 2027</span><h3>Lean to the month-10 gate</h3><div class="num s">KES 2.2M</div><p>($17,400) with a 50% buffer; KES 1.5M before it. Proves link-out income per user before any big spend.</p></div>
+      <div class="opt rv" style="--d:400"><span class="when">If the gate is beaten</span><h3>Base case, leaner team</h3><div class="num s">KES 37M</div><p>With buffer; KES 24.5M ($190,000) before it. Profitable every month from June 2029.</p></div>
+      <div class="opt rv" style="--d:550"><span class="when">Or</span><h3>Base case as planned</h3><div class="num s">KES 59M</div><p>($461,000) with buffer; KES 39.6M before it. A seed round, not angels.</p></div>
+    </div>
+    <div class="use">
+      <div class="rv" style="--d:700">
+        <h3>Where the money goes in 2027, base case [C]</h3>
+        <div class="urow"><span>Team</span><div class="track"><div class="fill gx" style="width:48%;--d:900"></div></div><b>48%</b></div>
+        <div class="urow"><span>Checking, AI pipeline and tech</span><div class="track"><div class="fill gx" style="width:19%;--d:980"></div></div><b>19%</b></div>
+        <div class="urow"><span>Running costs for users</span><div class="track"><div class="fill gx" style="width:14%;--d:1060"></div></div><b>14%</b></div>
+        <div class="urow"><span>Marketing and launch</span><div class="track"><div class="fill gx" style="width:14%;--d:1140"></div></div><b>14%</b></div>
+        <div class="urow"><span>Legal and data protection</span><div class="track"><div class="fill gx" style="width:5%;--d:1220"></div></div><b>5%</b></div>
+      </div>
+      <div class="next rv" style="--d:800">
+        <h3>Next</h3>
+        <div><b>Jan–Feb 2027</b><span>Build; the hub goes live in February</span></div>
+        <div><b>1 Mar 2027</b><span>Closed beta</span></div>
+        <div><b>2 Apr 2027</b><span>Public launch in Nairobi</span></div>
+        <div><b>Oct 2027</b><span>Month-10 gate: lean, steady or raise</span></div>
+      </div>
+    </div>
+    <p class="src">docs/business/03, sections 5–7. Which path to take is the founder's decision (section 6); the recommendation is the lean path to the gate.</p>
+  </div>
+  <aside class="notes">The ask depends on one choice, and we recommend the lean one. Stay lean until the month-10 gate in October 2027: about 1.5 million shillings, or 2.2 million with a 50 percent buffer, to prove that people click out and buy. If the gate is beaten, the base case with a leaner team needs about 24.5 million before buffer and is profitable every month from June 2029. The base case as planned needs about 40 million before buffer, 59 million with it: a seed round, not angels. In the base case, 2027 money goes roughly 48 percent to the team, 19 to checking, the AI pipeline and tech, 14 to user running costs, 14 to marketing and launch and 5 to legal. Next: build in January and February, closed beta on 1 March, launch on 2 April, gate in October.</aside>
+</section>
+
+<!-- 18 closing -->
+<section class="slide dark closing">
+  <img class="bgimg half" style="object-position:50% 30%" src="assets/photos/crew2.jpg" alt="Friends laughing together on a night out">
+  <div class="scrim fadeleft"></div>
+  <div class="canvas">
+    <img class="logo fd" src="assets/logo/plansy-wordmark-dark.svg" alt="Plansy">
+    <h1 class="xl rv" style="--d:200">Everyone's in.</h1>
+    <p class="lead rv" style="--d:350">From maybe to it's on. No more twenty-message threads that end with nobody going out.</p>
+    <div class="end rv" style="--d:500">
+      <div><div class="num m">KES 123M</div><span>($950,000) revenue in 2029, base case [C]</span></div>
+      <div><div class="num m">2 Apr 2027</div><span>Public launch in Nairobi</span></div>
+    </div>
+    <p class="src" style="color:#D3D6DC">Thank you. Photos: Unsplash and Pexels licences, listed in CREDITS.md.</p>
+  </div>
+  <aside class="notes">Every city's plans, always fresh, decided by friends together. We start in Nairobi with restaurants, bars, parties, gigs, openings, brunches and business events, then repeat the playbook across Kenya and Africa. In the base case revenue grows from about 1.8 million shillings in 2027 to about 123 million, 950,000 dollars, in 2029. That is a calculation, not a promise. The real goal is simpler: no more twenty-message threads that end with nobody going out. Everyone's in. Thank you.</aside>
+</section>
+
+</main>
+<script src="deck.js"></script>

@@ -63,7 +63,9 @@ export async function produceReminders(tx: Tx, env: ProducerEnv): Promise<number
       left join lateral (select bk.confirmed_slot from public.bookings bk
                           where bk.plan_id = p.id and bk.state in ('confirmed', 'completed') and bk.confirmed_slot is not null
                           order by bk.updated_at desc limit 1) b on true
-     where p.status in ('locked', 'booking', 'booked')
+     -- Plans remind once decided; parties do not vote, so they remind while they are on.
+     where ((p.kind = 'plan' and p.status in ('locked', 'booking', 'booked'))
+            or (p.kind = 'party' and p.status in ('gathering', 'voting', 'locked', 'booking', 'booked')))
        and coalesce(b.confirmed_slot, lower(p.agreed_window), lower(p.proposed_window)) between ${now} and ${new Date(now.getTime() + 40 * H)}
        and (${env.onlyUserId ?? null}::uuid is null
             or exists (select 1 from public.plan_members m where m.plan_id = p.id and m.user_id = ${env.onlyUserId ?? null}::uuid)

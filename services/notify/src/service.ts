@@ -198,7 +198,8 @@ export class Notifier {
     });
     const dead = c.devices.filter((_, i) => {
       const t = tickets[i];
-      return t?.status === "error" && (t.error === "DeviceNotRegistered" || t.error === "InvalidToken");
+      // Only the push service saying the app is gone removes a device; a token we cannot read is left for its owner (B09) to replace.
+      return t?.status === "error" && t.error === "DeviceNotRegistered";
     });
     if (dead.length) await this.removeDevices(row.userId, dead.map((x) => x.id));
     if (tickets.some((t) => t.status === "ok")) return this.markSent(c, "push", deliveries, 0);

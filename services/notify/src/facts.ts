@@ -21,6 +21,7 @@ export interface Row {
   dedupeKey: string | null;
 }
 
+/** A phone with the app. Web push is not Expo's; web devices are left alone (V1). */
 export interface Device {
   id: string;
   pushToken: string;
@@ -77,7 +78,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
 
   const devices = await tx<Device[]>`
     select id, push_token, platform from public.devices
-     where user_id = ${row.userId} and last_seen > ${new Date(now.getTime() - 90 * DAY)}
+     where user_id = ${row.userId} and platform in ('ios', 'android') and last_seen > ${new Date(now.getTime() - 90 * DAY)}
      order by last_seen desc limit 10`;
 
   const [wa] = await tx<{ optedOut: boolean }[]>`

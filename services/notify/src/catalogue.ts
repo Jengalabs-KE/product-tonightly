@@ -76,7 +76,8 @@ export const CATALOGUE: readonly TypeDef[] = [
 
   // Reminders (made here, docs/product/03 E2 and 09) --------------------------------------------
   T({ type: "plan_reminder", label: "Plan reminders", group: "reminders", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 3 * 60, essential: true }),
-  T({ type: "party_reminder", label: "Party reminders", group: "reminders", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 3 * 60, essential: true }),
+  // Parties do not vote or lock: they stay "gathering" until they happen.
+  T({ type: "party_reminder", label: "Party reminders", group: "reminders", base: "plan", planBound: true, liveStates: ["gathering", "voting", ...DECIDED], whatsapp: "day_of", staleAfterMin: 3 * 60, essential: true }),
 
   // Bookings and money (queued by B29 and B23/B16 through send()) --------------------------------
   T({ type: "booking_confirmed", label: "Booking confirmed", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 12 * 60, essential: true, switchable: false, later: true }),

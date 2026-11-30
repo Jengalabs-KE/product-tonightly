@@ -95,7 +95,7 @@ describe("reminders: the day before, 2 hours before, leave now", () => {
     const host = await person("Kevin");
     const zawadi = await person("Zawadi");
     const juma = await person("Juma");
-    const p = await plan(host, { kind: "party", start: at("20:00", "2027-02-06"), status: "locked" });
+    const p = await plan(host, { kind: "party", start: at("20:00", "2027-02-06"), status: "gathering" });
     await owner()`insert into public.party_rsvps (plan_id, user_id, answer, accepted) values (${p.id}, ${zawadi.id}, 'going', true), (${p.id}, ${juma.id}, 'going', false)`;
     await reminders(at("18:00"));
     await reminders(at("17:00", "2027-02-06"));

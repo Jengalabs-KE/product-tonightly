@@ -214,6 +214,17 @@ describe("channels: devices, WhatsApp fallback, retries, receipts", () => {
     const left = await owner()`select id from public.devices where user_id = ${a.id}`;
     expect(left.map((d) => d.id)).toEqual([a.devices[1]!.id]);
   });
+  it("a web device and an unreadable token are skipped or kept, never deleted", async () => {
+    const a = await person("Lucas");
+    await owner()`insert into public.devices (user_id, push_token, platform) values (${a.id}, 'web-push-subscription-endpoint-x', 'web')`;
+    await owner()`update public.devices set push_token = 'not-an-expo-token-1' where id = ${a.devices[0]!.id}`;
+    const p = await plan(a, { start: at("20:00", "2027-02-06") });
+    const { n, push } = notifier(at("14:00"));
+    await queue({ userId: a.id, type: "plan_locked", payload: { planId: p.id } }, at("14:00"));
+    await n.drain(100, { userId: a.id });
+    expect(push.sent.map((m) => m.to)).toEqual(["not-an-expo-token-1"]); // the web one is not sent to Expo
+    expect(await owner()`select 1 from public.devices where user_id = ${a.id}`).toHaveLength(2);
+  });
   it("on the day, if no phone takes the push, WhatsApp carries it", async () => {
     const a = await person("Otieno", { whatsapp: true, whatsappContact: true });
     const push = new MockPush();

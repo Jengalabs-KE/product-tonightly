@@ -16,11 +16,20 @@ const PRIVATE_PARTY = /\b(birthday|house ?party|my (place|house|crib)|rsvp|surpr
 const CHILDREN = /\b(kids?|children|child|family fun( day)?|toddlers?)\b/i;
 const PERSONAL_PAYMENT = /\b(send|pay|lipa|m-?pesa|till)\b[^\n]{0,40}(\+?254|0)7\d{2}[ -]?\d{3}[ -]?\d{3}/i;
 /**
- * Phone numbers, removed from evidence: a private person's number is never kept. Kenyan mobile and
- * landline shapes (07.., 01.., +254 7.., 254 1..) and other numbers written with a "+" country code.
- * Dates ("2026-12-12") and prices ("1 000 - 2 500") are left alone.
+ * Phone numbers, removed from evidence: a private person's number is never kept. Kenyan mobiles
+ * (07.., 01.., +254 7.., 254 (0) 1..), Nairobi landlines (020 ...), and any number written with a "+"
+ * country code, with spaces, dashes or brackets between the digits. Dates ("2026-12-12") and prices
+ * ("1 000 - 2 500") are left alone.
  */
-const PHONE = /(?:(?:\+|\b)254[\s-]?|\b0)[17]\d{2}[\s-]?\d{3}[\s-]?\d{3}\b|\+\d{1,3}(?:[\s-]?\d){7,12}\b/g;
+const SEP = "[\\s().-]*";
+const PHONE = new RegExp(
+  [
+    `(?:\\+?254${SEP}(?:\\(0\\)${SEP})?|\\(?0)[17](?:${SEP}\\d){8}(?!\\d)`,
+    `\\(?020\\)?${SEP}\\d(?:${SEP}\\d){6}(?!\\d)`,
+    `\\+\\d{1,3}${SEP}(?:\\(0\\)${SEP})?\\d(?:${SEP}\\d){6,11}(?!\\d)`,
+  ].join("|"),
+  "g",
+);
 const EVIDENCE_TEXT_MAX = 600;
 const BRAND_CLAIM = /\b(ministry of|county government|government of kenya|official partner|in partnership with|sponsored by|powered by)\b/i;
 

@@ -154,12 +154,13 @@ export function preview(p: PartyRow): PartyPreview {
 
 export async function counts(tx: Tx, planId: string) {
   const [c] = await tx<{ going: number; maybe: number; cant: number; waiting: number; plusOnes: number }[]>`
-    select count(*) filter (where answer = 'going' and accepted)::int as going,
-           count(*) filter (where answer = 'maybe' and accepted)::int as maybe,
-           count(*) filter (where answer = 'cant')::int as cant,
-           count(*) filter (where answer <> 'cant' and not accepted)::int as waiting,
-           coalesce(sum(plus_ones) filter (where answer = 'going' and accepted), 0)::int as plus_ones
-      from public.party_rsvps where plan_id = ${planId} and not declined`;
+    select count(*) filter (where r.answer = 'going' and r.accepted)::int as going,
+           count(*) filter (where r.answer = 'maybe' and r.accepted)::int as maybe,
+           count(*) filter (where r.answer = 'cant')::int as cant,
+           count(*) filter (where r.answer <> 'cant' and not r.accepted)::int as waiting,
+           coalesce(sum(r.plus_ones) filter (where r.answer = 'going' and r.accepted), 0)::int as plus_ones
+      from public.party_rsvps r join public.plans p on p.id = r.plan_id
+     where r.plan_id = ${planId} and not r.declined and not private.is_blocked_between(p.organiser_id, r.user_id)`;
   return c!;
 }
 

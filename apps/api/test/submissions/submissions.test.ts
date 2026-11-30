@@ -350,6 +350,8 @@ describe("review round 2", () => {
     expect(evidenceText("Sat 2026-12-12 from 9pm, entry 1 000 - 2 500, 12-12-2026")).toBe("Sat 2026-12-12 from 9pm, entry 1 000 - 2 500, 12-12-2026");
     expect(evidenceText("Tables: 0712 345 678, 0112-345-678, +254 712 345 678, 254712345678, +44 20 7946 0958")).toBe(
       "Tables: [number removed], [number removed], [number removed], [number removed], [number removed]");
+    for (const n of ["(0712) 345 678", "0712 34 56 78", "0712 - 345 - 678", "+254 (0) 712 345 678", "call0712345678", "+1 (415) 555-2671", "+44 (0)20 7946 0958", "020 2345678"])
+      expect(evidenceText(`Ring ${n} now`)).toMatch(/^Ring (call)?\[number removed\] now$/);
     setSubmissionReader({ name: "quotes", read: async () => ({ readFrom: "text", fields: { title: "Rooftop jazz" }, confidence: 0.6, evidence: { title: "Rooftop jazz, call 0722 000 111" } }) });
     const u = await signIn(env);
     const s = await u.client.call("createSubmission", { body: { kind: "event", channel: "app", text: "Rooftop jazz" } });

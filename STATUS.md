@@ -112,20 +112,39 @@
   prices kept; ticket-link matching only for submissions in review; a confirm racing a withdraw; the
   person's city on the candidate; a rejected poster loses its reuse consent; staff poster link for
   curators, ops and the founder only.
-- Open minors: published places are not linked back to their submission (merges are); decided
-  submissions keep the pasted text with no end date (a sweep rule is needed, B08's function); B08's
-  non-unique `event_submissions_poster_path_idx` now sits beside B31's unique one.
+- Verification pass on the round 2 fixes (the cap of 2 rounds was reached): 0 blockers, 0 majors,
+  5 minors; every fix confirmed. Fixed: the host's counts leave blocked guests out; one change notice
+  per guest per edit; the phone pattern also catches bracketed, spaced and landline numbers; a
+  rejected submission is linked to no event.
+- Open minors (none blocks the merge):
+  1. A published place is not linked back to its submission (a merged one is).
+  2. Decided submissions keep the pasted text with no end date: a sweep rule is needed (B08's
+     function).
+  3. Two submissions of the same event with the same ticket link can both link to whichever is
+     published first; a rejected one is unlinked.
+  4. When a host deletes their account, a guest they had blocked can still get "called off": the
+     block rows are deleted before the trigger runs.
+  5. B08's non-unique `event_submissions_poster_path_idx` sits beside B31's unique one (drop it later).
+  6. The party reason code `mid_confidence` is the default label for user submissions; a dedicated
+     "user submission" code needs B08's queue check widened.
 
 ### Running
 
-- A verification pass on the round 2 fixes (the cap of 2 rounds is reached).
+- Nothing. No server is running; port 5187 is free.
 
-### What is left (status: in review)
+### What is left (status: done, with these open)
 
-1. Review rounds (cap 2 for B31), then fixes.
-2. B19's swap from its mock (request 1); notifications sent by B24 (request 4); the real reader from
-   B28 (request 5).
-3. Drop the database `tonightly_b31` after the merge.
+B31 is built, tested and reviewed: two Opus rounds plus a verification pass, no blocker or major left
+in B31's own folders. Pushed on `oracle/tonightly-parties`, ready for the integrator.
+
+1. **B09 (requests 2 and 3), before the app ships party screens and before launch:** Plan routes
+   refuse party Plans; party answers count in a web guest's session length.
+2. **B19 (request 1):** swap the party page from its mock to these routes. Flow F-8 passes through
+   the API and against B19's own types; the browser run of B19's page waits for that swap.
+3. Notifications sent by B24 (request 4); the real submission reader from B28 (request 5); the
+   console's poster link and lat/lng editing from B21 (request 6).
+4. Integrator: the one-line changes listed above; regenerate the lock file if needed.
+5. Drop the database `tonightly_b31` after the merge.
 
 ### Founder said
 

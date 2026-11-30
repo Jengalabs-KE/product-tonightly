@@ -229,12 +229,12 @@ export const partyHandlers: Handlers = {
                where plan_id = ${p.id}`;
       if (body.address !== undefined) await tx`select private.seal_party_address(${p.id}::uuid, ${body.address})`;
       // Fewer plus-ones allowed: answers above the new limit are trimmed (they count toward the limit).
+      const trimmedIds = new Set<string>();
       if (body.plusOnesAllowed !== undefined && body.plusOnesAllowed < p.plusOnesAllowed) {
         const trimmed = await tx<{ userId: string }[]>`
           update public.party_rsvps set plus_ones = ${body.plusOnesAllowed}, updated_at = now()
            where plan_id = ${p.id} and plus_ones > ${body.plusOnesAllowed} returning user_id`;
-        const told = new Set(await partyAudience(tx, p.id, { hosts: false, waiting: true }));
-        await notifyAll(tx, trimmed.map((t) => t.userId).filter((u) => told.has(u)), "party_updated", { planId: p.id, what: ["plus_ones"] });
+        for (const t of trimmed) trimmedIds.add(t.userId);
       }
       // Approval switched off: everyone waiting is let in, oldest first, while the guest limit allows.
       if (body.approvalNeeded === false && approvalNeeded(p)) {
@@ -261,8 +261,13 @@ export const partyHandlers: Handlers = {
         await tx`update public.plans set state_version = state_version + 1, updated_at = now() where id = ${p.id}`;
         await scheduleReminders(tx, p.id);
       }
-      // Everyone coming hears, also those still waiting for the host.
-      if (what.length) await notifyAll(tx, await partyAudience(tx, p.id, { hosts: false, waiting: true }), "party_updated", { planId: p.id, what });
+      // Everyone coming hears, also those still waiting for the host; one notice each, and guests whose
+      // plus-ones were trimmed hear that too.
+      const audience = await partyAudience(tx, p.id, { hosts: false, waiting: true });
+      const everyone = what.length ? audience : [];
+      const trimmedOnly = audience.filter((u) => trimmedIds.has(u));
+      await notifyAll(tx, everyone.filter((u) => !trimmedIds.has(u)), "party_updated", { planId: p.id, what });
+      await notifyAll(tx, trimmedOnly, "party_updated", { planId: p.id, what: [...what, "plus_ones"] });
     });
     return deps.db.service(user.userId, (tx) => partyView(tx, params.planId, user.userId));
   }),

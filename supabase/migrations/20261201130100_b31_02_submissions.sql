@@ -59,7 +59,9 @@ declare
 begin
   for r in
     update public.event_submissions set status = outcome, decided_at = now(), updated_at = now(),
-                                        event_id = coalesce(p_listing, event_id),
+                                        -- A rejected one is linked to nothing (a ticket-link match may
+                                        -- have tied it to another submission's event).
+                                        event_id = case when outcome = 'rejected' then null else coalesce(p_listing, event_id) end,
                                         -- A rejected poster is never shown, so its reuse consent ends and
                                         -- the 30-day deletion applies.
                                         consent_reuse_poster = consent_reuse_poster and outcome = 'accepted'

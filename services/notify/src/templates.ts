@@ -57,7 +57,7 @@ const OCCASIONS: Record<string, string> = {
   night_out: "a night out",
   party: "a party",
   birthday: "a birthday",
-  date: "a date",
+  date: "a plan", // never "a date" on someone's lock screen
   event: "an event",
   work: "a work outing",
   family: "a family outing",

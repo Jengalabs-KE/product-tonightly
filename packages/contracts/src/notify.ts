@@ -46,7 +46,8 @@ export const UpdateNotificationSettingBody = z.strictObject({
 });
 
 export const ActivityQuery = z.strictObject({
-  before: IsoTime.optional(),
+  /** The `nextBefore` of the previous page. */
+  before: z.string().max(80).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),
 });
 
@@ -63,15 +64,17 @@ export const ActivityItem = z.object({
 
 export const ActivityList = z.object({
   items: z.array(ActivityItem),
-  /** Pass as `before` for the next page; null on the last page. */
-  nextBefore: IsoTime.nullable(),
+  /** Pass as `before` for the next page; null on the last page. Opaque. */
+  nextBefore: z.string().nullable(),
 });
 
 export const DryRunQuery = z.strictObject({
   userId: Uuid,
   /** Start of the week (the day is taken in the city's time); default today. */
   from: IsoTime.optional(),
-  days: z.coerce.number().int().min(1).max(14).optional(),
+  days: z.coerce.number().int().min(1).max(7).optional(),
+  /** Why staff are looking (kept in audit_log with the staff ID and the person's ID). */
+  reason: z.string().trim().min(5).max(200),
 });
 
 export const DryRunItem = z.object({
@@ -120,6 +123,6 @@ export const notifyRoutes = {
   notifyDryRun: {
     method: "GET", path: "/staff/notify/dry-run", access: "staff", staffRoles: ["ops", "founder"], limit: "staff",
     query: DryRunQuery, response: DryRunReport, status: 200,
-    summary: "What one person would get over a week. Nothing is sent and nothing changes.",
+    summary: "What one person would get over a week. Nothing is sent and nothing changes. Logged with the reason.",
   },
 } as const satisfies Record<string, RouteDef>;

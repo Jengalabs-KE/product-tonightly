@@ -177,8 +177,11 @@ export async function produceThursdayIdeas(tx: Tx, env: ProducerEnv): Promise<nu
        and not exists (select 1 from public.notification_prefs np where np.user_id = cm.user_id
                         and np.type in (${ALL_TYPES}, 'thursday_plan') and c.id = any(np.muted_crews))
        and not exists (select 1 from public.plan_members pm join public.plans p2 on p2.id = pm.plan_id
-                        where pm.user_id = cm.user_id and pm.state <> 'out' and p2.plan_date = ${saturday}::date
-                          and p2.status not in ('cancelled', 'expired'))
+                        where pm.user_id = cm.user_id and pm.join_approved and pm.state in ('in', 'maybe')
+                          and p2.plan_date = ${saturday}::date and p2.status not in ('cancelled', 'expired'))
+       and not exists (select 1 from public.party_rsvps rv join public.plans p3 on p3.id = rv.plan_id
+                        where rv.user_id = cm.user_id and rv.accepted and rv.answer = 'going'
+                          and p3.plan_date = ${saturday}::date and p3.status not in ('cancelled', 'expired'))
        and (${env.onlyUserId ?? null}::uuid is null or cm.user_id = ${env.onlyUserId ?? null}::uuid)
      order by cm.user_id, lp.last_plan desc nulls last, c.created_at desc`;
   const noon = at(saturday, "12:00", tz);
@@ -206,11 +209,14 @@ export async function produceThursdayIdeas(tx: Tx, env: ProducerEnv): Promise<nu
 
 // Alerts: favourite places, new near you, opening tomorrow (docs/product/18) ------------------------
 
-/** People old enough for an age limit: a stated date of birth decides; otherwise 18+ needs the 18+ answer. */
+/**
+ * Old enough for an age limit, as B25 decides it: a stated date of birth decides; without one, the
+ * 18+ answer covers limits up to 18 and nothing above; unknown age gets nothing with a limit.
+ */
 const ageOk = (limitExpr: string, todayParam: string) => `(
   ${limitExpr} = 0
-  or ((${limitExpr} < 18 or u.declared_18_plus)
-      and (us.date_of_birth is null or us.date_of_birth + make_interval(years => ${limitExpr}) <= ${todayParam}::date)))`;
+  or (us.date_of_birth is not null and us.date_of_birth + make_interval(years => ${limitExpr}) <= ${todayParam}::date)
+  or (us.date_of_birth is null and u.declared_18_plus and ${limitExpr} <= 18))`;
 
 export async function produceFavouritePlaceEvents(tx: Tx, env: ProducerEnv): Promise<number> {
   const tz = tzOf(env);
@@ -219,15 +225,20 @@ export async function produceFavouritePlaceEvents(tx: Tx, env: ProducerEnv): Pro
     `select distinct on (s.user_id) s.user_id, e.id as event_id, e.place_id, e.starts_at
        from (select user_id, place_id from public.saves where place_id is not null
              union
-             select user_id, place_id from public.visits
-              where place_id is not null and visit_date >= ($1::date - 90)
-              group by user_id, place_id having count(*) >= 2) s
+             -- "Often visited" is learned from behaviour, so only with personalisation on (C-PER).
+             select v.user_id, v.place_id from public.visits v
+              where v.place_id is not null and v.visit_date >= ($1::date - 90)
+                and coalesce((select c.granted from public.consents c where c.user_id = v.user_id and c.type = 'personalisation'
+                               order by c.at desc, c.created_at desc limit 1), true)
+                and coalesce((select tp.personalisation from public.taste_profiles tp where tp.user_id = v.user_id), true)
+              group by v.user_id, v.place_id having count(*) >= 2) s
        join public.events e on e.place_id = s.place_id
        join public.users u on u.id = s.user_id and u.status = 'active' and u.deleted_at is null
        left join public.places pl on pl.id = e.place_id
        left join public.user_sensitive us on us.user_id = u.id
       where e.listing_status = 'live' and e.label = 'verified' and e.status = 'scheduled'
-        and e.first_seen > $2::timestamptz - interval '24 hours' and e.first_seen <= $2::timestamptz
+        -- 26 hours, so a late run misses nothing; the dedupe key stops repeats.
+        and e.first_seen > $2::timestamptz - interval '26 hours' and e.first_seen <= $2::timestamptz
         and e.starts_at > $2::timestamptz
         and ${ageOk("greatest(coalesce(e.age_limit, 0), coalesce(pl.age_limit, 0))", "$1")}
         and ($3::uuid is null or s.user_id = $3::uuid)

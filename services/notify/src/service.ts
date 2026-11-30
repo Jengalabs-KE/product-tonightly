@@ -28,6 +28,7 @@ export type Outcome =
   | { id: string; result: "suppressed"; reason: string; why: string }
   | { id: string; result: "retry"; until: Date; why: string }
   | { id: string; result: "failed"; why: string }
+  | { id: string; result: "queued" }
   | { id: string | null; result: "duplicate" | "skipped" };
 
 const MAX_PAYLOAD = 2048;
@@ -39,6 +40,8 @@ const MAX_PAYLOAD = 2048;
  */
 export async function queueNotification(tx: Tx, input: SendInput, now?: Date): Promise<string | null> {
   if (!isKnownType(input.type)) throw new RangeError(`unknown notification type ${input.type}`);
+  // Sign-in codes are sent by apps/api's own SMS hook, with the code; never through here.
+  if (typeDef(input.type)?.sms) throw new RangeError("sign-in codes are sent by apps/api, not services/notify");
   const payload = input.payload ?? {};
   if (typeof payload !== "object" || Array.isArray(payload)) throw new TypeError("payload must be an object");
   if (JSON.stringify(payload).length > MAX_PAYLOAD) throw new RangeError("payload too large: send IDs, not content");
@@ -61,6 +64,11 @@ export interface NotifierOptions {
   /** Fixed config (tests, dry run). Without it the service reads app_config every minute. */
   config?: NotifyConfig;
   log?: Logger;
+  /**
+   * The dry run: decide only rows made in this same transaction, and take a person-lock of its own,
+   * so a simulation never holds up or claims a real message.
+   */
+  simulation?: boolean;
 }
 
 type Claimed = { row: Row; decision: Extract<Decision, { action: "send" }>; content: Content; devices: Device[]; claimedAt: Date };
@@ -73,6 +81,10 @@ export class Notifier {
   private readonly clock: () => Date;
   private readonly log: Logger;
   private cfg: { value: NotifyConfig; at: number } | null = null;
+
+  private get sim(): boolean {
+    return this.opts.simulation === true;
+  }
 
   constructor(private readonly opts: NotifierOptions) {
     this.clock = opts.clock ?? (() => new Date());
@@ -95,7 +107,9 @@ export class Notifier {
     const now = this.clock();
     const id = await this.opts.db.service(null, (tx) => queueNotification(tx, input, now));
     if (!id) return { id: null, result: "duplicate" };
-    return this.deliver(id);
+    const out = await this.deliver(id);
+    // The worker's drain may have taken it first; it is on its way either way.
+    return out.result === "skipped" ? { id, result: "queued" } : out;
   }
 
   /** Everything due: queued rows past their "not before" time, and sends whose worker died. */
@@ -106,6 +120,7 @@ export class Notifier {
        where ((state = 'queued' and (deliver_after is null or deliver_after <= ${now}))
               or (state = 'sending' and claimed_at <= ${new Date(now.getTime() - LEASE_MS)}))
          and (${only.userId ?? null}::uuid is null or user_id = ${only.userId ?? null}::uuid)
+         and (${this.sim}::boolean is false or xmin::text::bigint = (pg_current_xact_id()::text::bigint % 4294967296))
        order by deliver_after nulls first, created_at limit ${limit}`);
     const outcomes: Outcome[] = [];
     for (const { id } of ids) {
@@ -124,16 +139,24 @@ export class Notifier {
     const now = this.clock();
     const cfg = await this.config();
     const step = await this.opts.db.service(null, async (tx): Promise<Outcome | Claimed> => {
+      // A person-lock held elsewhere (a long transaction) must not stall the whole drain.
+      if (!this.sim) await tx`set local lock_timeout = '5s'`;
       const [row] = await tx<Row[]>`
         select id, user_id, type, payload, state, channel, class, attempts, created_at, deliver_after, claimed_at, dedupe_key
           from public.notifications
          where id = ${id}
            and ((state = 'queued' and (deliver_after is null or deliver_after <= ${now}))
                 or (state = 'sending' and claimed_at <= ${new Date(now.getTime() - LEASE_MS)}))
+           and (${this.sim}::boolean is false or xmin::text::bigint = (pg_current_xact_id()::text::bigint % 4294967296))
          for update skip locked`;
       if (!row) return { id, result: "skipped" };
       // One decision at a time per person, so two workers can never both use the last slot.
-      await tx`select pg_advisory_xact_lock(hashtextextended(${"notify:" + row.userId}, 0))`;
+      await tx`select pg_advisory_xact_lock(hashtextextended(${(this.sim ? "notify-dry:" : "notify:") + row.userId}, 0))`;
+      // A send whose worker kept dying: stop after the last try.
+      if (row.state === "sending" && row.attempts >= cfg.maxAttempts) {
+        await tx`update public.notifications set state = 'failed', claimed_at = null, last_error = 'gave up after the last try', updated_at = ${now} where id = ${id}`;
+        return { id, result: "failed", why: "gave up after the last try" };
+      }
       const def = typeDef(row.type);
       if (!def) {
         await tx`update public.notifications set state = 'failed', last_error = 'unknown type', claimed_at = null, updated_at = ${now} where id = ${id}`;
@@ -144,7 +167,8 @@ export class Notifier {
       if (d.action === "suppress") {
         // Held back, but still worth a line in Activity (in the app, not on the lock screen),
         // unless it no longer applies or the person turned it off.
-        const keep = !["stale", "account_inactive", "type_off"].includes(d.reason);
+        // Offers without the marketing consent are not kept either.
+        const keep = !["stale", "account_inactive", "type_off"].includes(d.reason) && !(def.marketing && d.reason === "no_consent");
         const content = keep ? render(loaded.ctx) : null;
         await tx`update public.notifications set state = 'suppressed', suppression_reason = ${d.reason}, class = ${d.class},
                    channel = ${keep ? "in_app" : null}, content = ${content ? tx.json(content as never) : null}, claimed_at = null,
@@ -162,14 +186,19 @@ export class Notifier {
       return { row: { ...row, attempts: row.attempts + 1 }, decision: d, content, devices: loaded.devices, claimedAt: now };
     });
     if ("result" in step) return step;
-    return this.transmit(step, cfg);
+    try {
+      return await this.transmit(step, cfg);
+    } catch (e) {
+      // A channel that throws, or a failed write after a send: try again later, up to the last try.
+      return this.retryOrFail(step, cfg, e instanceof Error ? e.message : "send error", true);
+    }
   }
 
   private async transmit(c: Claimed, cfg: NotifyConfig): Promise<Outcome> {
     const { row, decision: d, content } = c;
     if (d.channel === "sms") {
-      const ok = this.opts.sms ? (await this.opts.sms.send(row.userId, content.body)).ok : false;
-      return ok ? this.markSent(c, "sms", [], 0) : this.retryOrFail(c, cfg, "no SMS channel", false);
+      // Only sign-in codes may use SMS, and apps/api sends those itself (queueNotification refuses them).
+      return this.retryOrFail(c, cfg, "sign-in codes are sent by apps/api", false);
     }
     if (d.channel === "whatsapp") return this.viaWhatsApp(c, cfg);
 
@@ -201,8 +230,22 @@ export class Notifier {
       // Only the push service saying the app is gone removes a device; a token we cannot read is left for its owner (B09) to replace.
       return t?.status === "error" && t.error === "DeviceNotRegistered";
     });
-    if (dead.length) await this.removeDevices(row.userId, dead.map((x) => x.id));
-    if (tickets.some((t) => t.status === "ok")) return this.markSent(c, "push", deliveries, 0);
+    const removeDead = async () => {
+      if (!dead.length) return;
+      try {
+        await this.removeDevices(row.userId, dead.map((x) => x.id));
+      } catch (e) {
+        this.log.warn("notify: could not remove devices", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
+      }
+    };
+    if (tickets.some((t) => t.status === "ok")) {
+      // Record the send first: a crash after Expo took it but before this line sends it again
+      // after the lease (Expo has no idempotency key; the service is at-least-once).
+      const out = await this.markSent(c, "push", deliveries, 0);
+      await removeDead();
+      return out;
+    }
+    await removeDead();
 
     // No device took it. WhatsApp if the person can get it there today, else try again later.
     if (d.fallback === "whatsapp" && this.opts.whatsapp) return this.viaWhatsApp(c, cfg, deliveries);
@@ -272,7 +315,7 @@ export class Notifier {
       select id, user_id, deliveries from public.notifications
        where state = 'sent' and channel = 'push'
          and sent_at <= ${new Date(now.getTime() - 15 * 60_000)} and sent_at >= ${new Date(now.getTime() - 24 * 3_600_000)}
-       order by sent_at limit ${limit}`);
+       order by sent_at desc limit ${limit}`);
     const ids = rows.flatMap((r) => r.deliveries.filter((d) => d.ticket_id && !d.receipt).map((d) => d.ticket_id!));
     if (ids.length === 0) return { checked: 0, delivered: 0, failed: 0, devicesRemoved: 0 };
     let answers: Awaited<ReturnType<PushProvider["receipts"]>>;

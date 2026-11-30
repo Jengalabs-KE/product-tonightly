@@ -28,7 +28,7 @@ function facts(type: string, o: Partial<Facts> & { now?: Date } = {}): Facts {
     expiresAt: null,
     crewId: null,
     user: { status: "active", deleted: false, kind: "member" },
-    consent: { notifications: true, whatsapp: true, marketing: true },
+    consent: { notifications: true, whatsapp: true, marketing: true, notificationsWording: "C-NOT-2" },
     prefs: { all: null, type: null },
     devices: 1,
     whatsapp: { linked: true, optedOut: false },
@@ -76,14 +76,29 @@ describe("the daily and weekly limits", () => {
     const f = facts("squareup_reminder", { plan: tonightPlan("booked", at("13:00")), counts: counts({ sameType: 2 }) });
     expect(reason(f)).toBe("limit");
   });
-  it("plan messages: at most 3 a day unless essential or tonight", () => {
+  it("plan messages: at most 3 a day unless the Plan is today", () => {
     expect(sent(facts("plan_nudge", { plan: { ...facts("plan_nudge").plan!, status: "voting" }, counts: counts({ todayCapped: 2 }) }))).toBe(true);
     expect(reason(facts("plan_nudge", { counts: counts({ todayCapped: 3, today: 3 }) }))).toBe("limit");
   });
-  it("essential plan messages (It's on, called off, reminders) go past the 3-a-day cap", () => {
+  it("the 3-a-day promise (C-NOT) holds for It's on and reminders too, when the Plan is not today", () => {
     for (const t of ["plan_locked", "plan_cancelled", "plan_reminder"]) {
-      expect(sent(facts(t, { counts: counts({ todayCapped: 9, today: 9, week: 20 }) })), t).toBe(true);
+      expect(reason(facts(t, { counts: counts({ todayCapped: 3, today: 3 }) })), t).toBe("limit");
     }
+  });
+  it("on the day of the Plan, It's on and reminders go past the cap", () => {
+    for (const t of ["plan_locked", "plan_reminder"]) {
+      expect(sent(facts(t, { plan: tonightPlan(t === "plan_locked" ? "locked" : "booked"), counts: counts({ todayCapped: 9, today: 9, week: 20 }) })), t).toBe(true);
+    }
+  });
+  it("invites and join requests are never 'tonight': capped, and they wait for quiet hours", () => {
+    const req = facts("plan_join_request", { now: at("01:30", "2027-02-06"), plan: { ...tonightPlan("voting", at("03:00", "2027-02-06")), member: null, isOrganiser: true } });
+    expect(decide(req, cfg)).toMatchObject({ action: "defer", class: "plan" });
+    const inv = facts("plan_invite", { plan: tonightPlan("voting"), counts: counts({ todayCapped: 3, today: 3 }) });
+    expect(reason(inv)).toBe("limit");
+  });
+  it("the morning-after nudge is not 'tonight', even within 12 hours of a late start", () => {
+    const f = facts("review_nudge", { now: at("10:00", "2027-02-06"), plan: tonightPlan("booked", at("23:00")), counts: counts({ todayCapped: 3, today: 3 }) });
+    expect(decide(f, cfg)).toMatchObject({ action: "suppress", reason: "limit", class: "plan" });
   });
   it("tonight's Plan has no limit", () => {
     const f = facts("plan_nudge", { plan: tonightPlan("voting"), counts: counts({ today: 12, todayCapped: 12, week: 40 }) });
@@ -194,8 +209,22 @@ describe("consent and switches", () => {
   it("types that cannot be switched off ignore their own row", () => {
     expect(sent(facts("booking_confirmed", { prefs: { all: null, type: pref({ push: false }) } }))).toBe(true);
   });
+  it("alerts need a notification consent whose wording covers them (C-NOT v1 says plan updates only)", () => {
+    const v1 = { notifications: true, whatsapp: null, marketing: null, notificationsWording: "C-NOT-1" };
+    for (const t of ["thursday_plan", "new_near_you", "favourite_place_event", "opening_soon"]) {
+      expect(reason(facts(t, { consent: v1 })), t).toBe("no_consent");
+    }
+    expect(sent(facts("plan_locked", { consent: v1 }))).toBe(true);
+    expect(sent(facts("new_near_you", { consent: v1 }), { ...cfg, alertWordings: ["C-NOT-1"] })).toBe(true);
+  });
+  it("a type switched off is off on every channel, WhatsApp included", () => {
+    const f = facts("plan_nudge", { devices: 0, plan: tonightPlan("voting"), prefs: { all: null, type: pref({ push: false, whatsapp: false }) } });
+    expect(reason(f)).toBe("type_off");
+    const master = facts("plan_reminder", { plan: tonightPlan("booked"), prefs: { all: pref({ push: false, whatsapp: false }), type: null } });
+    expect(reason(master)).toBe("type_off");
+  });
   it("offers need the separate marketing consent", () => {
-    expect(reason(facts("deal_alert", { consent: { notifications: true, whatsapp: true, marketing: null } }))).toBe("no_consent");
+    expect(reason(facts("deal_alert", { consent: { notifications: true, whatsapp: true, marketing: null, notificationsWording: "C-NOT-2" } }))).toBe("no_consent");
     expect(sent(facts("deal_alert"))).toBe(true);
   });
   it("a muted Crew gets no Thursday ideas", () => {
@@ -250,7 +279,7 @@ describe("channel: push first, WhatsApp on the day, SMS only for sign-in", () =>
           const f = facts(type, {
             now: at(`${String(r.hour).padStart(2, "0")}:15`),
             devices: r.devices,
-            consent: { notifications: r.n, whatsapp: r.w, marketing: true },
+            consent: { notifications: r.n, whatsapp: r.w, marketing: true, notificationsWording: "C-NOT-2" },
             user: { status: "active", deleted: false, kind: r.guest ? "guest" : "member" },
             whatsapp: { linked: r.linked, optedOut: false },
           });
@@ -323,7 +352,7 @@ describe("rules that hold whatever the facts (property tests)", () => {
     return facts(r.type, {
       now,
       createdAt: now,
-      consent: { notifications: r.consent, whatsapp: false, marketing: true },
+      consent: { notifications: r.consent, whatsapp: false, marketing: true, notificationsWording: "C-NOT-2" },
       devices: r.devices,
       plan: d.planBound ? { status: d.liveStates?.[0] ?? "voting", start, date: null, member: { state: "in", approved: true }, isOrganiser: false, startMoved: false } : null,
       counts: { today: Math.max(r.today, r.capped), todayCapped: r.capped, week: Math.max(r.week, r.today, r.capped), sameType: r.same },
@@ -355,8 +384,8 @@ describe("rules that hold whatever the facts (property tests)", () => {
     const f = facts("plan_nudge", { now: at("03:00"), plan: tonightPlan("voting", at("20:00")) });
     expect(decide(f, cfg)).toMatchObject({ action: "suppress", reason: "quiet_hours" });
   });
-  it("an invite at 03:00 for tonight's 20:00 dinner waits until 09:00, then skips the limits", () => {
-    const f = facts("plan_invite", { now: at("03:00"), plan: tonightPlan("voting", at("20:00")), counts: counts({ todayCapped: 5, today: 5 }) });
+  it("It's on at 03:00 for tonight's 20:00 dinner waits until 09:00, then skips the limits", () => {
+    const f = facts("plan_locked", { now: at("03:00"), plan: tonightPlan("locked", at("20:00")), counts: counts({ todayCapped: 5, today: 5 }) });
     expect(decide(f, cfg)).toMatchObject({ action: "defer", class: "tonight", until: at("09:00") });
     expect(decide({ ...f, now: at("09:00") }, cfg)).toMatchObject({ action: "send", class: "tonight" });
   });
@@ -369,11 +398,11 @@ describe("rules that hold whatever the facts (property tests)", () => {
       return d.until.getTime() > f.now.getTime() && h >= 9 && h < 23;
     }), { numRuns: 1000 });
   });
-  it("a non-essential plan message never goes past 3 a day unless it is tonight", () => {
+  it("a plan message never goes past 3 a day unless it is about today's Plan", () => {
     fc.assert(fc.property(arb, (r) => {
       const f = build(r);
       const d = decide(f, cfg);
-      return !(d.action === "send" && d.class === "plan" && !f.def.essential) || f.counts.todayCapped < 3;
+      return !(d.action === "send" && d.class === "plan") || f.counts.todayCapped < 3;
     }), { numRuns: 1000 });
   });
 });

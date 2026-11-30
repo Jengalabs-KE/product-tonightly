@@ -29,8 +29,12 @@ export interface TypeDef {
   planBound: boolean;
   /** Plan statuses in which the message still makes sense (planBound types only). */
   liveStates?: readonly string[];
-  /** Goes out even when the person already had 3 pushes today (still waits for quiet hours unless tonight). */
-  essential: boolean;
+  /**
+   * About a Plan the person is in, so it counts as "tonight" on the day of the Plan (no daily cap,
+   * quiet hours only around the Plan). False for invites and join requests (the Plan is not theirs
+   * yet) and for what comes after the night (review nudge, Square up).
+   */
+  canBeTonight: boolean;
   /** The person can turn this type off on its own. Non-switchable types still obey the master switch. */
   switchable: boolean;
   /** Needs the separate marketing consent (C-MKT). */
@@ -43,8 +47,8 @@ export interface TypeDef {
   whatsapp: "never" | "day_of" | "guest";
   /** Dropped as stale if not delivered this many minutes after it was queued (payload.expiresAt wins). */
   staleAfterMin: number;
-  /** Extra limit for this type alone: at most `max` in `windowDays` days. */
-  perType?: { max: number; windowDays: number };
+  /** Extra limit for this type alone: at most `max` in `windowDays` days (per Plan when `samePlan`). */
+  perType?: { max: number; windowDays: number; samePlan?: boolean };
   /** Out members still get it (only "called off"). */
   reachesOut?: boolean;
   /** Not produced yet: the catalogue knows it so settings and B28/B29 can use it later. */
@@ -56,8 +60,8 @@ export interface TypeDef {
 const OPEN = ["draft", "gathering", "voting"] as const;
 const DECIDED = ["locked", "booking", "booked"] as const;
 
-const T = (d: Omit<TypeDef, "essential" | "switchable" | "marketing"> & Partial<TypeDef>): TypeDef => ({
-  essential: false,
+const T = (d: Omit<TypeDef, "canBeTonight" | "switchable" | "marketing"> & Partial<TypeDef>): TypeDef => ({
+  canBeTonight: d.base === "plan",
   switchable: true,
   marketing: false,
   ...d,
@@ -65,34 +69,34 @@ const T = (d: Omit<TypeDef, "essential" | "switchable" | "marketing"> & Partial<
 
 export const CATALOGUE: readonly TypeDef[] = [
   // Plans (queued by B09 in apps/api) ------------------------------------------------------------
-  T({ type: "plan_invite", label: "Invites to a plan", group: "plans", base: "plan", planBound: true, liveStates: OPEN, whatsapp: "never", staleAfterMin: 24 * 60 }),
-  T({ type: "plan_join_request", label: "Someone asks to join your plan", group: "plans", base: "plan", planBound: true, liveStates: OPEN, whatsapp: "never", staleAfterMin: 12 * 60 }),
-  T({ type: "plan_join_approved", label: "You're let in to a plan", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "guest", staleAfterMin: 12 * 60 }),
+  T({ type: "plan_invite", label: "Invites to a plan", group: "plans", base: "plan", planBound: true, liveStates: OPEN, whatsapp: "never", staleAfterMin: 24 * 60, canBeTonight: false }),
+  T({ type: "plan_join_request", label: "Someone asks to join your plan", group: "plans", base: "plan", planBound: true, liveStates: OPEN, whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false }),
+  T({ type: "plan_join_approved", label: "You're let in to a plan", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "guest", staleAfterMin: 12 * 60, canBeTonight: false }),
   T({ type: "plan_nudge", label: "Nudges to answer, pitch or vote", group: "plans", base: "plan", planBound: true, liveStates: ["gathering", "voting"], whatsapp: "guest", staleAfterMin: 3 * 60 }),
   T({ type: "plan_extended", label: "More time to vote", group: "plans", base: "plan", planBound: true, liveStates: ["voting"], whatsapp: "guest", staleAfterMin: 30 }),
-  T({ type: "plan_locked", label: "It's on", group: "plans", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "guest", staleAfterMin: 12 * 60, essential: true }),
+  T({ type: "plan_locked", label: "It's on", group: "plans", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "guest", staleAfterMin: 12 * 60 }),
   T({ type: "plan_reopened", label: "A plan opens again", group: "plans", base: "plan", planBound: true, liveStates: ["voting"], whatsapp: "guest", staleAfterMin: 6 * 60 }),
-  T({ type: "plan_cancelled", label: "A plan is called off", group: "plans", base: "plan", planBound: true, liveStates: ["cancelled"], whatsapp: "guest", staleAfterMin: 12 * 60, essential: true, reachesOut: true }),
+  T({ type: "plan_cancelled", label: "A plan is called off", group: "plans", base: "plan", planBound: true, liveStates: ["cancelled"], whatsapp: "guest", staleAfterMin: 12 * 60, reachesOut: true }),
 
   // Reminders (made here, docs/product/03 E2 and 09) --------------------------------------------
-  T({ type: "plan_reminder", label: "Plan reminders", group: "reminders", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 3 * 60, essential: true }),
+  T({ type: "plan_reminder", label: "Plan reminders", group: "reminders", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 3 * 60 }),
   // Parties do not vote or lock: they stay "gathering" until they happen.
-  T({ type: "party_reminder", label: "Party reminders", group: "reminders", base: "plan", planBound: true, liveStates: ["gathering", "voting", ...DECIDED], whatsapp: "day_of", staleAfterMin: 3 * 60, essential: true }),
+  T({ type: "party_reminder", label: "Party reminders", group: "reminders", base: "plan", planBound: true, liveStates: ["gathering", "voting", ...DECIDED], whatsapp: "day_of", staleAfterMin: 3 * 60 }),
 
   // Bookings and money (queued by B29 and B23/B16 through send()) --------------------------------
-  T({ type: "booking_confirmed", label: "Booking confirmed", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 12 * 60, essential: true, switchable: false, later: true }),
-  T({ type: "booking_declined", label: "Booking not confirmed", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 6 * 60, essential: true, switchable: false, later: true }),
-  T({ type: "booking_counter_offer", label: "The venue offers another time", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 15, essential: true, switchable: false, later: true }),
-  T({ type: "squareup_request", label: "Square up", group: "money", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "day_of", staleAfterMin: 24 * 60, later: true }),
-  T({ type: "squareup_reminder", label: "Square up reminders", group: "money", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "day_of", staleAfterMin: 24 * 60, perType: { max: 2, windowDays: 30 }, later: true }),
+  T({ type: "booking_confirmed", label: "Booking confirmed", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 12 * 60, switchable: false, later: true }),
+  T({ type: "booking_declined", label: "Booking not confirmed", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 6 * 60, switchable: false, later: true }),
+  T({ type: "booking_counter_offer", label: "The venue offers another time", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "day_of", staleAfterMin: 15, switchable: false, later: true }),
+  T({ type: "squareup_request", label: "Square up", group: "money", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "day_of", staleAfterMin: 24 * 60, later: true, canBeTonight: false }),
+  T({ type: "squareup_reminder", label: "Square up reminders", group: "money", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "day_of", staleAfterMin: 24 * 60, perType: { max: 2, windowDays: 30, samePlan: true }, later: true, canBeTonight: false }),
 
   // Safety (B28's plan manager) -----------------------------------------------------------------
-  T({ type: "home_safe", label: "Home safe check", group: "safety", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "day_of", staleAfterMin: 90, essential: true, switchable: false, later: true }),
+  T({ type: "home_safe", label: "Home safe check", group: "safety", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "day_of", staleAfterMin: 90, switchable: false, later: true }),
 
   // Alerts and ideas (made here, docs/product/18) ------------------------------------------------
   // The morning after belongs to the Plan the person was in (plan/03: the plan manager's review
   // nudge), so it is a plan message: the 3-a-day cap, but not the alert budget. Push only.
-  T({ type: "review_nudge", label: "How was it?", group: "reminders", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "never", staleAfterMin: 12 * 60 }),
+  T({ type: "review_nudge", label: "How was it?", group: "reminders", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false }),
   T({ type: "thursday_plan", label: "Thursday weekend ideas", group: "ideas", base: "alert", planBound: false, whatsapp: "never", staleAfterMin: 20 * 60, perType: { max: 1, windowDays: 6 } }),
   T({ type: "favourite_place_event", label: "New events at places you like", group: "ideas", base: "alert", planBound: false, whatsapp: "never", staleAfterMin: 24 * 60, perType: { max: 1, windowDays: 1 } }),
   T({ type: "new_near_you", label: "New places near you", group: "ideas", base: "alert", planBound: false, whatsapp: "never", staleAfterMin: 48 * 60, perType: { max: 2, windowDays: 7 } }),
@@ -102,7 +106,7 @@ export const CATALOGUE: readonly TypeDef[] = [
   T({ type: "win_back", label: "One idea when you've been away", group: "ideas", base: "alert", planBound: false, whatsapp: "never", staleAfterMin: 24 * 60, perType: { max: 1, windowDays: 21 }, later: true }),
 
   // Account ---------------------------------------------------------------------------------------
-  T({ type: "sign_in_code", label: "Sign-in codes", group: "safety", base: "account", planBound: false, whatsapp: "never", staleAfterMin: 5, essential: true, switchable: false, sms: true }),
+  T({ type: "sign_in_code", label: "Sign-in codes", group: "safety", base: "account", planBound: false, whatsapp: "never", staleAfterMin: 5, switchable: false, sms: true }),
 ];
 
 const BY_TYPE = new Map(CATALOGUE.map((d) => [d.type, d]));

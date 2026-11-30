@@ -119,7 +119,7 @@ describe("nothing private or hostile reaches a lock screen", () => {
     }
   });
   it("links and phone numbers in names are cut out", () => {
-    expect(clean("Free drinks! Call +254 712 345 678 now")).toBe("Free drinks! Call now");
+    expect(clean("Free drinks! Call +254 000 100 002 now")).toBe("Free drinks! Call now");
     expect(clean("Party at https://evil.example/x tonight")).toBe("Party at tonight");
     expect(clean("visit www.bad.example today")).toBe("visit today");
     expect(clean("win at bad-site.com/claim")).toBe("win at");
@@ -129,7 +129,7 @@ describe("nothing private or hostile reaches a lock screen", () => {
     expect(clean("x".repeat(80)).length).toBe(LIMITS.value);
   });
   it("a hostile plan title cannot add a phone number to an invite", () => {
-    const r = render(ctx("party_reminder", { payload: { when: "soon" }, plan: plan({ kind: "party", title: "Party, call 0712 345 678 for tickets" }) }));
+    const r = render(ctx("party_reminder", { payload: { when: "soon" }, plan: plan({ kind: "party", title: "Party, call 0000 100 002 for tickets" }) }));
     expect(r.body).not.toMatch(/\d{3}\s?\d{3}\s?\d{3}/);
   });
 });

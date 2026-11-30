@@ -15,11 +15,11 @@
 -- 1. notifications -----------------------------------------------------------------------------
 
 alter table public.notifications
-  -- tonight: about a Plan happening now or in the next few hours (no quiet hours, no limits);
-  -- plan: about a Plan the person is in; alert: everything we start ourselves (feeds, ideas, nudges
-  -- to come back); account: sign-in and safety. Set when the message is decided.
+  -- tonight: about a Plan the person is in that is today (no daily cap; quiet hours only from 3
+  -- hours before it starts); plan: about a Plan the person is in or is invited to; alert: what we
+  -- start ourselves (ideas, new places); account: sign-in. Set when the message is decided.
   add column class          text check (class in ('tonight', 'plan', 'alert', 'account')),
-  -- One message per key per person: "review_nudge:<plan>", "thursday_plan:<crew>:<week>".
+  -- One message per key per person: "review_nudge:<plan>", "thursday_plan:<week>".
   add column dedupe_key     text check (char_length(dedupe_key) <= 200),
   -- Held for quiet hours (or a retry) until this time.
   add column deliver_after  timestamptz,
@@ -72,9 +72,10 @@ insert into public.app_config (scope, key, value, is_public, note) values
    '{"alert_push_per_day": 1, "alert_push_per_week": 5, "push_per_day": 3,
      "quiet": {"from": "23:00", "to": "09:00"},
      "tonight": {"before_h": 3, "after_h": 12},
-     "max_attempts": 4}'::jsonb,
+     "max_attempts": 4,
+     "alert_wordings": ["C-NOT-2"]}'::jsonb,
    true,
-   'B24. Alerts: at most 1 a day and 5 in any 7 days (docs/product/18). Any push: at most 3 a day unless the Plan is tonight (consent wording C-NOT). Quiet hours in the city''s time, except tonight''s Plan.'),
+   'B24. Alerts: at most 1 a day and 5 in any 7 days (docs/product/18). Any push: at most 3 a day unless the Plan is tonight (consent wording C-NOT). Quiet hours in the city''s time, except tonight''s Plan. Alerts only for people whose notification consent was given on a wording listed in alert_wordings (C-NOT v1 covers plan updates only).'),
   ('global', 'notify.schedule',
    '{"day_before_at": "18:00", "before_h": 2, "party_before_h": 3, "leave_now_min": 45,
      "review_nudge_at": "10:00", "thursday_at": "16:00", "alerts_at": "11:00",
@@ -94,16 +95,21 @@ insert into public.job_schedules (name, kind, every, daily_at, next_run_at) valu
 on conflict (name) do nothing;
 
 -- 5. Wake delivery when something is queued ------------------------------------------------------
--- Once per statement, and at most one waiting job (the dedupe key), so a burst of inserts costs
--- one job. The worker only claims kinds it has a handler for, so this is harmless until B09 mounts
--- services/notify's handlers.
+-- Once per statement. It takes no unique-key lock (a conflicting insert would make every
+-- transaction that queues a notification wait for every other open one until it commits): it adds
+-- a drain job only if none is waiting, so an occasional second job is possible and harmless. The
+-- worker only claims kinds it has a handler for, so this does nothing until B09 mounts
+-- services/notify's handlers. The dry run sets tonightly.notify_dry_run so it wakes nothing.
 create or replace function private.notify_wake() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if exists (select 1 from new_rows n where n.state = 'queued' and n.deliver_after is null) then
-    insert into public.jobs (kind, payload, priority, max_attempts, dedupe_key)
-    values ('notify.drain', '{}'::jsonb, 3, 3, 'notify.drain')
-    on conflict (dedupe_key) where state = 'queued' do nothing;
+  if coalesce(current_setting('tonightly.notify_dry_run', true), '') = 'on' then
+    return null;
+  end if;
+  if exists (select 1 from new_rows n where n.state = 'queued' and n.deliver_after is null)
+     and not exists (select 1 from public.jobs j where j.kind = 'notify.drain' and j.state = 'queued') then
+    insert into public.jobs (kind, payload, priority, max_attempts)
+    values ('notify.drain', '{}'::jsonb, 3, 3);
   end if;
   return null;
 end $$;

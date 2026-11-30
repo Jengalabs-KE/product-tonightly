@@ -37,7 +37,7 @@ describe("B09's queued rows are delivered", () => {
     const p = await plan(amani, { start: at("20:00", "2027-02-06"), members: [{ person: otieno }], placeName: "Saffron Yard" });
     const { n, push } = notifier(at("14:00"));
     await owner()`insert into public.notifications (user_id, type, payload, created_at) values (${otieno.id}, 'plan_locked', ${owner().json({ planId: p.id })}, ${at("13:59")})`;
-    const r = await n.drain();
+    const r = await n.drain(100, { userId: otieno.id });
     expect(r.outcomes.filter((o) => o.result === "sent")).toHaveLength(1);
     const [row] = await rows(otieno.id);
     expect(row).toMatchObject({ state: "sent", channel: "push", class: "plan", attempts: 1 });
@@ -62,7 +62,7 @@ describe("consent and switches, from the real tables", () => {
     const p = await plan(a, { start: at("20:00", "2027-02-06") });
     const { n, push } = notifier(at("14:00"));
     await queue({ userId: a.id, type: "plan_locked", payload: { planId: p.id } }, at("14:00"));
-    await n.drain();
+    await n.drain(100, { userId: a.id });
     expect((await rows(a.id))[0]).toMatchObject({ state: "suppressed", suppressionReason: "no_consent", channel: "in_app" });
     expect((await rows(a.id))[0]!.content?.title).toBe("It's on");
     expect(push.sent).toHaveLength(0);
@@ -73,7 +73,7 @@ describe("consent and switches, from the real tables", () => {
     const p = await plan(a, { start: at("20:00", "2027-02-06") });
     const { n } = notifier(at("14:00"));
     await queue({ userId: a.id, type: "plan_locked", payload: { planId: p.id } }, at("14:00"));
-    await n.drain();
+    await n.drain(100, { userId: a.id });
     expect((await rows(a.id))[0]).toMatchObject({ suppressionReason: "no_consent" });
   });
   it("a type switched off in notification_prefs", async () => {
@@ -82,7 +82,7 @@ describe("consent and switches, from the real tables", () => {
     const p = await plan(a, { status: "voting" });
     const { n } = notifier(at("14:00"));
     await queue({ userId: a.id, type: "plan_invite", payload: { planId: p.id } }, at("14:00"));
-    await n.drain();
+    await n.drain(100, { userId: a.id });
     expect((await rows(a.id))[0]).toMatchObject({ state: "suppressed", suppressionReason: "type_off", channel: null, content: null });
   });
   it("a suspended account gets nothing", async () => {
@@ -90,7 +90,7 @@ describe("consent and switches, from the real tables", () => {
     const p = await plan(a, { status: "voting" });
     const { n } = notifier(at("14:00"));
     await queue({ userId: a.id, type: "plan_invite", payload: { planId: p.id } }, at("14:00"));
-    await n.drain();
+    await n.drain(100, { userId: a.id });
     expect((await rows(a.id))[0]).toMatchObject({ suppressionReason: "account_inactive" });
   });
   it("a Plan called off before It's on went out: stale", async () => {
@@ -99,7 +99,7 @@ describe("consent and switches, from the real tables", () => {
     await queue({ userId: a.id, type: "plan_locked", payload: { planId: p.id } }, at("14:00"));
     await owner()`update public.plans set status = 'cancelled' where id = ${p.id}`;
     const { n } = notifier(at("14:01"));
-    await n.drain();
+    await n.drain(100, { userId: a.id });
     expect((await rows(a.id))[0]).toMatchObject({ suppressionReason: "stale" });
   });
 });
@@ -110,13 +110,13 @@ describe("quiet hours, end to end", () => {
     const p = await plan(a, { start: at("20:00", "2027-02-06") });
     const { n, c, push } = notifier(at("23:30"));
     await queue({ userId: a.id, type: "plan_locked", payload: { planId: p.id } }, at("23:30"));
-    await n.drain();
+    await n.drain(100, { userId: a.id });
     expect((await rows(a.id))[0]).toMatchObject({ state: "queued", deliverAfter: at("09:00", "2027-02-06") });
     c.set(at("08:59", "2027-02-06"));
-    await n.drain();
+    await n.drain(100, { userId: a.id });
     expect(push.sent).toHaveLength(0);
     c.set(at("09:00", "2027-02-06"));
-    await n.drain();
+    await n.drain(100, { userId: a.id });
     expect((await rows(a.id))[0]).toMatchObject({ state: "sent" });
     expect(push.sent).toHaveLength(1);
   });
@@ -125,7 +125,7 @@ describe("quiet hours, end to end", () => {
     const p = await plan(a, { start: at("21:00"), status: "booked" });
     const { n } = notifier(at("23:30"));
     await queue({ userId: a.id, type: "home_safe", payload: { planId: p.id } }, at("23:30"));
-    await n.drain();
+    await n.drain(100, { userId: a.id });
     expect((await rows(a.id))[0]).toMatchObject({ state: "sent", class: "tonight" });
   });
 });
@@ -137,11 +137,11 @@ describe("limits, counted from what was really sent", () => {
     const { n, c } = notifier(at("11:00"));
     const placeId = (await plan(a)).placeId;
     await queue({ userId: a.id, type: "opening_soon", payload: { placeId }, dedupeKey: "x1" }, at("11:00"));
-    await n.drain();
+    await n.drain(100, { userId: a.id });
     expect((await rows(a.id)).at(-1)).toMatchObject({ suppressionReason: "limit", channel: "in_app" });
     c.set(at("11:00", "2027-02-06"));
     await queue({ userId: a.id, type: "opening_soon", payload: { placeId }, dedupeKey: "x2" }, at("11:00", "2027-02-06"));
-    await n.drain();
+    await n.drain(100, { userId: a.id });
     expect((await rows(a.id)).at(-1)).toMatchObject({ state: "sent", class: "alert" });
   });
   it("yesterday's push does not count today (the city's day, not 24 hours)", async () => {
@@ -150,7 +150,7 @@ describe("limits, counted from what was really sent", () => {
     const { n } = notifier(at("09:30"));
     const placeId = (await plan(a)).placeId;
     await queue({ userId: a.id, type: "opening_soon", payload: { placeId } }, at("09:30"));
-    await n.drain();
+    await n.drain(100, { userId: a.id });
     expect((await rows(a.id)).at(-1)).toMatchObject({ state: "sent" });
   });
   it("5 in the last 7 days holds alerts", async () => {
@@ -159,21 +159,44 @@ describe("limits, counted from what was really sent", () => {
     const { n } = notifier(at("12:00"));
     const placeId = (await plan(a)).placeId;
     await queue({ userId: a.id, type: "opening_soon", payload: { placeId } }, at("12:00"));
-    await n.drain();
+    await n.drain(100, { userId: a.id });
     expect((await rows(a.id)).at(-1)).toMatchObject({ suppressionReason: "limit" });
   });
-  it("the 3-a-day cap holds a 4th nudge but not It's on", async () => {
+  it("the 3-a-day cap holds a 4th nudge, and It's on for a later day, but not It's on for today", async () => {
     const a = await person("Zawadi");
-    const p = await plan(a, { status: "voting", start: at("20:00", "2027-02-07") });
+    const later = await plan(a, { status: "voting", start: at("20:00", "2027-02-07") });
     for (const h of ["09:00", "10:00", "11:00"]) await pastSend(a.id, "plan_invite", "plan", at(h));
     const { n } = notifier(at("12:00"));
-    await queue({ userId: a.id, type: "plan_nudge", payload: { planId: p.id, missing: ["vote"] } }, at("12:00"));
-    await n.drain();
+    await queue({ userId: a.id, type: "plan_nudge", payload: { planId: later.id, missing: ["vote"] } }, at("12:00"));
+    await n.drain(100, { userId: a.id });
     expect((await rows(a.id)).find((r) => r.type === "plan_nudge")).toMatchObject({ suppressionReason: "limit" });
-    await owner()`update public.plans set status = 'locked' where id = ${p.id}`;
-    await queue({ userId: a.id, type: "plan_locked", payload: { planId: p.id } }, at("12:00"));
-    await n.drain();
-    expect((await rows(a.id)).find((r) => r.type === "plan_locked")).toMatchObject({ state: "sent" });
+    await owner()`update public.plans set status = 'locked' where id = ${later.id}`;
+    await queue({ userId: a.id, type: "plan_locked", payload: { planId: later.id } }, at("12:00"));
+    await n.drain(100, { userId: a.id });
+    expect((await rows(a.id)).find((r) => r.type === "plan_locked")).toMatchObject({ suppressionReason: "limit", channel: "in_app" });
+    const today = await plan(a, { status: "locked", start: at("20:00") });
+    await queue({ userId: a.id, type: "plan_locked", payload: { planId: today.id } }, at("12:00"));
+    await n.drain(100, { userId: a.id });
+    expect((await rows(a.id)).filter((r) => r.type === "plan_locked" && r.state === "sent")).toHaveLength(1);
+  });
+  it("alerts wait for a consent wording that covers them", async () => {
+    const a = await person("Juma", { notificationsWording: "C-NOT-1" });
+    const placeId = (await plan(a)).placeId;
+    const { n } = notifier(at("12:00"));
+    await queue({ userId: a.id, type: "opening_soon", payload: { placeId } }, at("12:00"));
+    await n.drain(100, { userId: a.id });
+    expect((await rows(a.id))[0]).toMatchObject({ suppressionReason: "no_consent" });
+  });
+  it("a worker whose clock is a little behind still counts the other worker's send", async () => {
+    const a = await person("Halima");
+    const placeA = (await plan(a)).placeId;
+    const placeB = (await plan(a)).placeId;
+    const ahead = notifier(new Date(at("12:00").getTime() + 50));
+    const behind = notifier(at("12:00"));
+    const id1 = await queue({ userId: a.id, type: "opening_soon", payload: { placeId: placeA }, dedupeKey: "skew-a" }, at("12:00"));
+    const id2 = await queue({ userId: a.id, type: "opening_soon", payload: { placeId: placeB }, dedupeKey: "skew-b" }, at("12:00"));
+    expect((await ahead.n.deliver(id1!)).result).toBe("sent");
+    expect((await behind.n.deliver(id2!)).result).toBe("suppressed");
   });
   it("two workers at once cannot both use the last alert slot", async () => {
     const a = await person("Halima");
@@ -194,14 +217,71 @@ describe("limits, counted from what was really sent", () => {
     expect(id1).toBeTruthy();
     expect(id2).toBeNull();
   });
-  it("queueing refuses unknown types and big payloads", async () => {
+  it("queueing refuses unknown types, sign-in codes and big payloads", async () => {
     const a = await person("Lucas");
+    await expect(queue({ userId: a.id, type: "sign_in_code", payload: {} }, at("10:00"))).rejects.toThrow(/apps\/api/);
     await expect(queue({ userId: a.id, type: "spam", payload: {} }, at("10:00"))).rejects.toThrow(/unknown/);
     await expect(queue({ userId: a.id, type: "plan_invite", payload: { blob: "x".repeat(3000) } }, at("10:00"))).rejects.toThrow(/too large/);
   });
 });
 
+describe("locks: queueing never waits on another transaction, a dry run never holds a live send", () => {
+  it("two open transactions can both queue notifications", async () => {
+    const a = await person("Amani");
+    const b = await person("Kevin");
+    const sql = owner();
+    await sql`delete from public.jobs where kind = 'notify.drain'`;
+    let release!: () => void;
+    const hold = new Promise<void>((r) => (release = r));
+    const first = sql.begin(async (tx) => {
+      await tx`insert into public.notifications (user_id, type) values (${a.id}, 'plan_invite')`;
+      await hold;
+    });
+    await new Promise((r) => setTimeout(r, 200));
+    const started = Date.now();
+    await sql.begin(async (tx) => {
+      await tx`set local lock_timeout = '2s'`;
+      await tx`insert into public.notifications (user_id, type) values (${b.id}, 'plan_invite')`;
+    });
+    expect(Date.now() - started).toBeLessThan(1500);
+    release();
+    await first;
+  });
+  it("a live send for the same person goes through while a dry run is open, and the dry run leaves the real row alone", async () => {
+    const { dryRunWeek } = await import("../../src/dry-run");
+    const a = await person("Otieno");
+    const p = await plan(a, { start: at("20:00", "2027-02-06") });
+    const id = await queue({ userId: a.id, type: "plan_locked", payload: { planId: p.id } }, at("14:00"));
+    const dry = dryRunWeek(service(), a.id, { from: at("00:00", "2027-02-05"), days: 3, config: DEFAULT_CONFIG });
+    await new Promise((r) => setTimeout(r, 300));
+    const { n } = notifier(at("14:00"));
+    const started = Date.now();
+    const out = await n.deliver(id!);
+    expect(out.result).toBe("sent");
+    expect(Date.now() - started).toBeLessThan(2000);
+    const report = await dry;
+    expect(report.items.some((i) => i.type === "plan_locked")).toBe(false);
+  });
+});
+
 describe("channels: devices, WhatsApp fallback, retries, receipts", () => {
+  it("a send that kept dying is given up after the last try", async () => {
+    const a = await person("Mwangi");
+    const p = await plan(a, { start: at("20:00", "2027-02-06") });
+    const id = await queue({ userId: a.id, type: "plan_locked", payload: { planId: p.id } }, at("14:00"));
+    await owner()`update public.notifications set state = 'sending', claimed_at = ${at("14:00")}, channel = 'push', attempts = 4 where id = ${id}`;
+    const { n } = notifier(at("14:10"));
+    expect((await n.deliver(id!)).result).toBe("failed");
+  });
+  it("a channel that throws is retried, not left in flight", async () => {
+    const a = await person("Esther", { devices: 0, whatsapp: true, whatsappContact: true });
+    const p = await plan(a, { start: at("20:00"), status: "booked" });
+    const throwing = { send: async () => { throw new Error("gateway down"); } };
+    const n = new Notifier({ db: service(), push: new MockPush(), whatsapp: throwing, clock: () => at("17:00"), config: DEFAULT_CONFIG });
+    await queue({ userId: a.id, type: "plan_reminder", payload: { planId: p.id, when: "soon" } }, at("17:00"));
+    await n.drain(100, { userId: a.id });
+    expect((await rows(a.id))[0]).toMatchObject({ state: "queued", lastError: "gateway down", attempts: 1 });
+  });
   it("a device the push service no longer knows is removed; the other phone gets it", async () => {
     const a = await person("Mwangi", { devices: 2 });
     const push = new MockPush();
@@ -209,7 +289,7 @@ describe("channels: devices, WhatsApp fallback, retries, receipts", () => {
     const p = await plan(a, { start: at("20:00", "2027-02-06") });
     const { n } = notifier(at("14:00"), { push });
     await queue({ userId: a.id, type: "plan_locked", payload: { planId: p.id } }, at("14:00"));
-    await n.drain();
+    await n.drain(100, { userId: a.id });
     expect((await rows(a.id))[0]).toMatchObject({ state: "sent" });
     const left = await owner()`select id from public.devices where user_id = ${a.id}`;
     expect(left.map((d) => d.id)).toEqual([a.devices[1]!.id]);
@@ -232,7 +312,7 @@ describe("channels: devices, WhatsApp fallback, retries, receipts", () => {
     const p = await plan(a, { start: at("20:00"), status: "booked" });
     const { n, whatsapp } = notifier(at("17:00"), { push });
     await queue({ userId: a.id, type: "plan_reminder", payload: { planId: p.id, when: "soon" } }, at("17:00"));
-    await n.drain();
+    await n.drain(100, { userId: a.id });
     const [row] = await rows(a.id);
     expect(row).toMatchObject({ state: "sent", channel: "whatsapp", costMinor: 52 });
     expect(whatsapp!.sent[0]).toMatchObject({ userId: a.id, type: "plan_reminder", planId: p.id, idempotencyKey: `notify:${row!.id}` });
@@ -243,7 +323,7 @@ describe("channels: devices, WhatsApp fallback, retries, receipts", () => {
     const p = await plan(amani, { status: "voting", start: at("20:00", "2027-02-08"), members: [{ person: dennis }] });
     const { n } = notifier(at("12:00"));
     await queue({ userId: dennis.id, type: "plan_nudge", payload: { planId: p.id, missing: ["vote"] } }, at("12:00"));
-    await n.drain();
+    await n.drain(100, { userId: dennis.id });
     expect((await rows(dennis.id))[0]).toMatchObject({ state: "sent", channel: "whatsapp" });
   });
   it("an outage is retried with backoff, then marked failed", async () => {
@@ -255,7 +335,7 @@ describe("channels: devices, WhatsApp fallback, retries, receipts", () => {
     await queue({ userId: a.id, type: "plan_locked", payload: { planId: p.id } }, at("14:00"));
     const seen: string[] = [];
     for (let i = 0; i < 6; i++) {
-      const r = await n.drain();
+      const r = await n.drain(100, { userId: a.id });
       seen.push(...r.outcomes.map((o) => o.result));
       c.add(40);
     }
@@ -268,9 +348,9 @@ describe("channels: devices, WhatsApp fallback, retries, receipts", () => {
     const id = await queue({ userId: a.id, type: "plan_locked", payload: { planId: p.id } }, at("14:00"));
     await owner()`update public.notifications set state = 'sending', claimed_at = ${at("14:00")}, channel = 'push' where id = ${id}`;
     const early = notifier(at("14:03"));
-    expect((await early.n.drain()).processed).toBe(0);
+    expect((await early.n.drain(100, { userId: a.id })).processed).toBe(0);
     const late = notifier(at("14:06"));
-    await late.n.drain();
+    await late.n.drain(100, { userId: a.id });
     expect((await rows(a.id))[0]).toMatchObject({ state: "sent" });
   });
   it("receipts: ok marks delivered; DeviceNotRegistered removes the device", async () => {

@@ -89,6 +89,36 @@ describe("the API's notification functions", () => {
     await expect(updateSetting(service(), a.id, "all", { quietHours: { from: 60, to: 60 } })).rejects.toBeInstanceOf(SettingError);
   });
 
+  it("switching a type off switches WhatsApp off with it", async () => {
+    const a = await person("Wanjiru");
+    await updateSetting(service(), a.id, "plan_nudge", { push: false });
+    const [r] = await owner()`select push, whatsapp from public.notification_prefs where user_id = ${a.id} and type = 'plan_nudge'`;
+    expect(r).toEqual({ push: false, whatsapp: false });
+    await updateSetting(service(), a.id, "all", { push: false });
+    expect((await getSettings(service(), a.id)).all).toMatchObject({ push: false, whatsapp: false });
+    await updateSetting(service(), a.id, "plan_nudge", { push: false, whatsapp: true });
+    expect((await getSettings(service(), a.id)).types.find((t) => t.type === "plan_nudge")).toMatchObject({ push: false, whatsapp: true });
+  });
+
+  it("Activity pages by time and ID, so rows made in the same instant are never skipped", async () => {
+    const a = await person("Priya");
+    const t = zoned("2027-02-05", "11:00", TZ);
+    for (let i = 0; i < 5; i++) {
+      await owner()`insert into public.notifications (user_id, type, state, channel, class, sent_at, created_at, updated_at, content)
+                    values (${a.id}, 'opening_soon', 'sent', 'push', 'alert', ${t}, ${t}, ${t}, ${owner().json({ title: `T${i}`, body: "b", url: "tonightly://explore" })})`;
+    }
+    const seen: string[] = [];
+    let before: string | undefined;
+    for (let i = 0; i < 5; i++) {
+      const page = await listActivity(service(), a.id, { before, limit: 2 });
+      seen.push(...page.items.map((x) => x.id));
+      if (!page.nextBefore) break;
+      before = page.nextBefore;
+    }
+    expect(new Set(seen).size).toBe(5);
+    await expect(listActivity(service(), a.id, { before: "nonsense" })).rejects.toBeInstanceOf(SettingError);
+  });
+
   it("mute a Crew for Thursday ideas, only one you are in", async () => {
     const a = await person("Farah");
     const b = await person("Priya");

@@ -22,7 +22,7 @@ was held back is logged.
 | Expo push with receipts | `src/channels/expo.ts`; `Notifier.receipts()` | `test/expo.test.ts` (fake fetch, Expo's documented shapes); receipts end to end |
 | Schedule: reminders, nudges, Thursday ideas, favourite-place and new-near-you alerts | `src/producers.ts`, `src/jobs.ts`, `job_schedules` rows in the migration | `test/db/producers.test.ts` |
 | Suppression reasons logged | `notifications.state = 'suppressed'` with `suppression_reason` and the plain reason in `last_error` | every held-back test checks the reason |
-| **Done:** tests for every limit and quiet-hour case | see above | 160 tests, 27 SQL checks |
+| **Done:** tests for every limit and quiet-hour case | see above | 173 tests, 27 SQL checks |
 | **Done:** a dry-run tool that shows what a user would get this week | `src/dry-run.ts`, `scripts/dry-run.ts`, staff route `notifyDryRun` | `test/db/dry-run-api.test.ts`; the database is unchanged afterwards |
 
 **Stubbed, and why:**
@@ -43,26 +43,33 @@ was held back is logged.
 1. **Account:** suspended, being deleted or gone: nothing (`account_inactive`).
 2. **Still true:** past its expiry, the Plan moved to a stage the message does not fit, the Plan's
    time changed since a reminder was made, or the person left the Plan: dropped (`stale`).
-3. **Consent and switches:** offers need the marketing consent; the master switch (`all` row), the
-   type's own switch and muted Crews (`type_off`).
+3. **Consent and switches** (`no_consent`, `type_off`):
+   - Alerts need the notification consent given on a wording that names them. C-NOT v1 promises
+     only plan updates, so alerts wait for C-NOT v2 (`notify.limits.alert_wordings`, B37 request).
+   - Offers (deals) also need the marketing consent.
+   - The master switch (`all` row), the type's own switch and muted Crews. A switch turned off is
+     off on every channel; WhatsApp stays on for a type only if the person said so.
 4. **Channel:** push if the person gave the notification consent and has a phone with the app;
    otherwise WhatsApp, only for Plan messages on the day of the Plan (or any day for a web guest,
    who has no app), with the WhatsApp consent, a linked number and no STOP; otherwise held
-   (`no_consent` or `no_channel`). SMS only for sign-in codes. If every phone refuses a push on the
-   day, WhatsApp is tried as a fallback.
+   (`no_consent` or `no_channel`). If every phone refuses a push on the day, WhatsApp is tried.
+   SMS is only for sign-in codes, which apps/api sends itself: `queueNotification` refuses them.
 5. **Quiet hours:** 23:00–09:00 in the city's time, plus the person's own. The message waits until
    they end, or is dropped if it would be stale by then (`quiet_hours`). Exempt: from 3 hours before
-   tonight's Plan until 12 hours after it starts, and sign-in codes.
+   the person's own Plan until 12 hours after it starts.
 6. **Limits** (`limit`):
    - **Alerts** (Thursday ideas, favourite places, new near you, opening tomorrow, deals): none if
      anything was sent to the person today, or 5 in the last 7 days, counting every message; plus
      each type's own limit (new near you 2 a week, favourite place 1 a day, deals 2 a week).
-   - **Plan messages:** at most 3 a day (the consent wording C-NOT), except essential ones (It's on,
-     called off, reminders, bookings, home safe) and anything about a Plan that is today.
-   - **Today's Plan:** no limit.
+   - **Plan messages:** at most 3 a day, as the consent wording C-NOT promises ("No more than 3 a
+     day unless your plan is tonight"). On the day of the person's own Plan there is no cap.
+     Invites and join requests never count as "today" (the Plan is not theirs yet), nor do the
+     review nudge and Square up, which come after the night.
 
-"Today" is the city's calendar day. Counting is done under a per-person lock, so two workers can
-never both use the last slot.
+"Today" is the city's calendar day. Counting is done under a per-person lock, and a send counts
+from the moment it is claimed, so two workers can never both use the last slot. Sending is
+at least once: if a worker dies after Expo took a push but before it was recorded, it is sent again
+after the 5-minute lease (Expo has no idempotency key). A send that keeps failing stops after 4 tries.
 
 ## The types
 
@@ -91,12 +98,20 @@ const notifyJobs = createNotifyJobs({ db: deps.db, notifier });
 API's column transform. Payloads carry IDs and small values only (`planId`, `placeId`, `eventId`,
 `crewId`, `when`, `expiresAt`); the words are made at send time from the live rows.
 
+## The dry run
+
+It runs the real producers and policy on a simulated clock, for at most 7 days, in one transaction
+that is always rolled back. It decides only rows made inside that transaction and takes a lock of
+its own, so it never holds up or claims a real message, and it wakes no worker. Messages already
+waiting for the person in the live queue are not shown. The staff route asks for a reason, which
+apps/api writes to `audit_log`.
+
 ## Run it
 
 ```bash
 pnpm install                                            # from the repo root
-pnpm --filter @tonightly/notify test                    # 114 unit tests, no database
-pnpm --filter @tonightly/notify test:db                 # builds tonightly_b24 (about 7 s), then 46 database tests
+pnpm --filter @tonightly/notify test                    # 119 unit tests, no database
+pnpm --filter @tonightly/notify test:db                 # builds tonightly_b24 (about 7 s), then 54 database tests
 pnpm --filter @tonightly/notify test:sql                # 27 pgTAP checks of the B24 migration
 bash services/notify/scripts/run-sql-tests.sh supabase/tests   # B08's and B09's suites on tonightly_b24
 pnpm --filter @tonightly/notify db:demo                 # a made-up week in tonightly_b24
@@ -139,23 +154,28 @@ Sunday 7 Feb
 ## Decisions made here (for review)
 
 1. **"1 a day, 5 a week" limits alerts, not Plan messages.** docs/product/18 says "all types", but a
-   cap of one push a day would hide the vote nudges and "It's on" that the core loop needs. So every
-   message counts toward the budget, and an alert goes only if the budget is free; Plan messages have
-   their own cap of 3 a day (C-NOT) and essential ones pass it. Founder question in STATUS.md.
-2. **"Tonight" has two widths.** For limits, the whole day of the Plan; for quiet hours, only from 3
-   hours before it starts (a 03:00 nudge for a 20:00 dinner still waits).
+   cap of one push a day would hide the vote nudges and "It's on" that the core loop needs. Every
+   message counts toward the budget, and an alert goes only if the budget is free; Plan messages
+   keep the consent wording's 3 a day, without exceptions except the day of the person's own Plan.
+   Founder question in STATUS.md.
+2. **"Tonight" has two widths.** For the cap, the whole day of the person's own Plan; for quiet
+   hours, only from 3 hours before it starts (a 03:00 nudge for a 20:00 dinner still waits).
 3. **The review nudge is a Plan message**, so a busy Plan week does not block the morning-after
-   "How was it?" (plan/03 lists it under the plan manager).
+   "How was it?" (plan/03 lists it under the plan manager). It is never "tonight".
 4. **Thursday ideas are push only**, although docs/product/18 allows WhatsApp for people who opted
-   in: Meta would likely class "3 ideas for Saturday" as marketing, and the risk register's R8 is a
-   suspended number. One per person a week, for their most active Crew they have not muted, and not
-   if they already have a Saturday Plan.
-5. **Held-back messages stay in Activity** (channel `in_app`) unless they no longer apply or the
-   person switched them off.
-6. **Offers (deals) need the marketing consent**; other alerts need only the notification consent
-   and their switch.
+   in: C-WAR's own words are "only messages about your plans and bookings", and Meta would likely
+   class "3 ideas for Saturday" as marketing (R8). One per person a week, for their most active
+   Crew they have not muted, and not if they already have a Saturday Plan or party.
+5. **Alerts wait for a consent that names them** (C-NOT v2). Until B37's wording is in the app, no
+   alert goes out; Plan messages are not affected.
+6. **Held-back messages stay in Activity** (channel `in_app`), and so do messages no phone took,
+   unless they no longer apply, the person switched them off, or they are offers without the
+   marketing consent.
 7. **Ideas and new-near-you come from B25's feeds** (`ranking.feed`, `this_weekend` and
    `new_this_week`), so the person's hard limits always apply. Favourite-place events check age
-   limits here (an 18+ event is never offered to someone under 18).
+   limits here the way B25 does: a stated date of birth decides; without one, "18+" covers limits
+   up to 18; unknown age gets nothing with a limit. "Often visited" needs personalisation on.
 8. **Only "device not registered" deletes a device.** A token we cannot read, or a web device, is
    left alone.
+9. **The wake trigger takes no lock.** It adds a drain job only if none is waiting; two at once is
+   possible and harmless.

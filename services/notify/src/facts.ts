@@ -62,8 +62,8 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
     select u.status, u.deleted_at, u.kind, coalesce(c.time_zone, ${DEFAULT_TZ}) as tz
       from public.users u left join public.cities c on c.id = u.city_id where u.id = ${row.userId}`;
 
-  const consents = await tx<{ type: string; granted: boolean }[]>`
-    select distinct on (type) type, granted from public.consents
+  const consents = await tx<{ type: string; granted: boolean; wordingVersion: string }[]>`
+    select distinct on (type) type, granted, wording_version from public.consents
      where user_id = ${row.userId} and type in ('notifications', 'whatsapp_reminders', 'marketing')
      order by type, at desc, created_at desc`;
   const consent = (t: string) => consents.find((c) => c.type === t)?.granted ?? null;
@@ -105,7 +105,9 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
              m.state as member_state, m.join_approved as member_approved,
              (select r.accepted and r.answer = 'going' from public.party_rsvps r where r.plan_id = p.id and r.user_id = ${row.userId}) as rsvp_going,
              (select count(*)::int from public.plan_members x where x.plan_id = p.id and x.join_approved and x.state = 'in') as in_count,
-             (select count(distinct v.user_id)::int from public.votes v where v.plan_id = p.id) as voted_count,
+             (select count(distinct v.user_id)::int from public.votes v
+                join public.plan_members vm on vm.plan_id = v.plan_id and vm.user_id = v.user_id and vm.join_approved and vm.state = 'in'
+               where v.plan_id = p.id) as voted_count,
              b.party_size
         from public.plans p
         left join public.cities ct on ct.id = p.city_id
@@ -165,7 +167,12 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
     user: user
       ? { status: user.status, deleted: user.deletedAt !== null, kind: user.kind === "guest" ? "guest" : "member" }
       : { status: "deleted", deleted: true, kind: "member" },
-    consent: { notifications: consent("notifications"), whatsapp: consent("whatsapp_reminders"), marketing: consent("marketing") },
+    consent: {
+      notifications: consent("notifications"),
+      whatsapp: consent("whatsapp_reminders"),
+      marketing: consent("marketing"),
+      notificationsWording: consents.find((c) => c.type === "notifications")?.wordingVersion ?? null,
+    },
     prefs: { all: toPref(ALL_TYPES), type: toPref(row.type) },
     devices: devices.length,
     whatsapp: { linked: wa !== undefined, optedOut: wa?.optedOut ?? false },
@@ -193,6 +200,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
  * still count while their lease runs, so two workers cannot both use the last slot.
  */
 export async function countSent(tx: Tx, row: Row, def: TypeDef, now: Date, tz: string): Promise<Counts> {
+  const samePlan = def.perType?.samePlan ? idIn(row.payload ?? {}, "planId") : null;
   const dayStart = startOfLocalDay(now, tz);
   const weekStart = new Date(now.getTime() - 7 * DAY);
   const typeStart = new Date(now.getTime() - (def.perType?.windowDays ?? 0) * DAY);
@@ -202,11 +210,12 @@ export async function countSent(tx: Tx, row: Row, def: TypeDef, now: Date, tz: s
     select count(*) filter (where t >= ${dayStart})::int as today,
            count(*) filter (where t >= ${dayStart} and class in ('plan', 'alert'))::int as today_capped,
            count(*) filter (where t >= ${weekStart})::int as week,
-           count(*) filter (where t >= ${typeStart} and type = ${row.type})::int as same_type
-      from (select coalesce(n.sent_at, n.claimed_at) as t, n.class, n.type from public.notifications n
+           count(*) filter (where t >= ${typeStart} and type = ${row.type}
+                              and (${samePlan}::text is null or plan_id = ${samePlan}::text))::int as same_type
+      from (select coalesce(n.sent_at, n.claimed_at) as t, n.class, n.type, n.payload ->> 'planId' as plan_id from public.notifications n
              where n.user_id = ${row.userId} and n.id <> ${row.id} and n.channel in ('push', 'whatsapp')
                and (n.state in ('sent', 'delivered', 'opened') or (n.state = 'sending' and n.claimed_at > ${leaseFrom}))
-               and coalesce(n.sent_at, n.claimed_at) >= ${from}
-               and coalesce(n.sent_at, n.claimed_at) <= ${now}) x`;
+               -- No upper bound: a send recorded by another worker whose clock is a little ahead still counts.
+               and coalesce(n.sent_at, n.claimed_at) >= ${from}) x`;
   return c!;
 }

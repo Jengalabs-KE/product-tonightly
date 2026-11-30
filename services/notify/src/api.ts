@@ -41,7 +41,9 @@ export async function getSettings(db: NotifyDb, userId: string): Promise<Setting
 }
 
 export interface SettingUpdate {
+  /** The switch for this type (or for everything, on "all"). Off means off on every channel. */
   push?: boolean;
+  /** Only to allow or stop WhatsApp on its own; without it, WhatsApp follows `push`. */
   whatsapp?: boolean;
   /** Only on "all": extra quiet hours on top of 23:00-09:00, or null to clear. */
   quietHours?: { from: number; to: number } | null;
@@ -73,6 +75,8 @@ export async function updateSetting(db: NotifyDb, userId: string, type: string, 
   }
   // Stored as B08's int4range of minutes after midnight; an end before the start wraps past midnight.
   const range = q ? `[${q.from},${q.to > q.from ? q.to : q.to + 1440})` : null;
+  // Turning a type off must not quietly move it to WhatsApp (and on brings both back).
+  const whatsapp = u.whatsapp ?? u.push;
   await db.service(userId, async (tx) => {
     if (u.muteCrew) {
       const [m] = await tx`select 1 from public.crew_members where crew_id = ${u.muteCrew.crewId} and user_id = ${userId}`;
@@ -80,11 +84,11 @@ export async function updateSetting(db: NotifyDb, userId: string, type: string, 
     }
     await tx`
       insert into public.notification_prefs (user_id, type, push, whatsapp, quiet_hours, muted_crews)
-      values (${userId}, ${type}, ${u.push ?? true}, ${u.whatsapp ?? true}, ${range}::int4range,
+      values (${userId}, ${type}, ${u.push ?? true}, ${whatsapp ?? true}, ${range}::int4range,
               ${u.muteCrew?.muted ? [u.muteCrew.crewId] : []}::uuid[])
       on conflict (user_id, type) do update set
         push = coalesce(${u.push ?? null}::boolean, notification_prefs.push),
-        whatsapp = coalesce(${u.whatsapp ?? null}::boolean, notification_prefs.whatsapp),
+        whatsapp = coalesce(${whatsapp ?? null}::boolean, notification_prefs.whatsapp),
         quiet_hours = case when ${u.quietHours !== undefined} then ${range}::int4range else notification_prefs.quiet_hours end,
         muted_crews = case when ${u.muteCrew ? u.muteCrew.crewId : null}::uuid is null then notification_prefs.muted_crews
                            when ${u.muteCrew?.muted ?? false} then array(select distinct unnest(notification_prefs.muted_crews || ${u.muteCrew?.crewId ?? null}::uuid))
@@ -106,16 +110,26 @@ export interface ActivityItem {
 
 /**
  * The Activity tab: everything we have for the person, newest first, including messages that were
- * held back from the lock screen (limits, quiet hours, no device), but not ones that no longer apply
- * or that the person turned off.
+ * held back from the lock screen (limits, quiet hours, no device) or that no phone took, but not
+ * ones that no longer apply or that the person turned off.
  */
-export async function listActivity(db: NotifyDb, userId: string, opts: { before?: Date; limit?: number } = {}): Promise<{ items: ActivityItem[]; nextBefore: string | null }> {
+/** The page cursor is "<created_at ISO>_<id>", so rows made in the same instant are never skipped. */
+export function parseCursor(c: string | undefined): { at: Date; id: string } | null {
+  if (!c) return null;
+  const m = /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z)_([0-9a-f-]{36})$/i.exec(c);
+  if (!m) throw new SettingError("That page link is not valid.");
+  return { at: new Date(m[1]!), id: m[2]! };
+}
+
+export async function listActivity(db: NotifyDb, userId: string, opts: { before?: string; limit?: number } = {}): Promise<{ items: ActivityItem[]; nextBefore: string | null }> {
   const limit = Math.min(Math.max(opts.limit ?? 30, 1), 100);
+  const cur = parseCursor(opts.before);
   const rows = await db.service(userId, (tx) => tx<{ id: string; type: string; content: Content | null; createdAt: Date; openedAt: Date | null }[]>`
     select id, type, content, created_at, opened_at from public.notifications
      where user_id = ${userId} and content is not null
-       and (state in ('sent', 'delivered', 'opened') or (state = 'suppressed' and channel = 'in_app'))
-       and (${opts.before ?? null}::timestamptz is null or created_at < ${opts.before ?? null}::timestamptz)
+       and (state in ('sent', 'delivered', 'opened', 'failed') or (state = 'suppressed' and channel = 'in_app'))
+       and (${cur ? cur.at : null}::timestamptz is null
+            or (created_at, id) < (${cur ? cur.at : null}::timestamptz, ${cur ? cur.id : null}::uuid))
      order by created_at desc, id desc limit ${limit + 1}`);
   const items = rows.slice(0, limit).map((r) => ({
     id: r.id,
@@ -126,7 +140,8 @@ export async function listActivity(db: NotifyDb, userId: string, opts: { before?
     at: r.createdAt.toISOString(),
     opened: r.openedAt !== null,
   }));
-  return { items, nextBefore: rows.length > limit ? rows[limit - 1]!.createdAt.toISOString() : null };
+  const last = rows[limit - 1];
+  return { items, nextBefore: rows.length > limit && last ? `${last.createdAt.toISOString()}_${last.id}` : null };
 }
 
 /** The person tapped it. Only their own, and only once it reached them. */

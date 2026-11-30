@@ -53,12 +53,15 @@ class Rollback extends Error {
 export async function dryRunWeek(db: NotifyDb, userId: string, o: DryRunOptions): Promise<DryRunReport> {
   const tz = o.tz ?? DEFAULT_TZ;
   const from = startOfLocalDay(o.from ?? new Date(), tz);
-  const to = new Date(from.getTime() + (o.days ?? 7) * 86_400_000);
+  // At most a week: a longer simulation is a longer transaction.
+  const to = new Date(from.getTime() + Math.min(Math.max(o.days ?? 7, 1), 7) * 86_400_000);
   const step = (o.stepMin ?? 5) * 60_000;
   try {
     await db.service(null, async (tx) => {
       await tx`set local lock_timeout = '2s'`;
       await tx`set local statement_timeout = '20s'`;
+      // Wakes no worker; rows written here are the simulation's own (Notifier `simulation`).
+      await tx`select set_config('tonightly.notify_dry_run', 'on', true)`;
       const report = await simulate(tx, userId, from, to, step, tz, o);
       throw new Rollback(report);
     });
@@ -72,7 +75,7 @@ export async function dryRunWeek(db: NotifyDb, userId: string, o: DryRunOptions)
 async function simulate(tx: Tx, userId: string, from: Date, to: Date, step: number, tz: string, o: DryRunOptions): Promise<DryRunReport> {
   let now = from;
   const inTx: NotifyDb = { service: (_a, fn) => fn(tx) };
-  const notifier = new Notifier({ db: inTx, push: new MockPush(), whatsapp: new MockWhatsApp(), clock: () => now, config: o.config });
+  const notifier = new Notifier({ db: inTx, push: new MockPush(), whatsapp: new MockWhatsApp(), clock: () => now, config: o.config, simulation: true });
   const at = dailyAt(o.config);
   const items: DryRunItem[] = [];
   const env = () => ({ now, cfg: o.config, tz, onlyUserId: userId, ideas: o.ideas });

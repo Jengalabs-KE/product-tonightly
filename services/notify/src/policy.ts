@@ -10,15 +10,15 @@ import { localParts, quietEnd, type QuietSpan } from "./time";
  *   1. the account can be messaged (not suspended or being deleted);
  *   2. the message still makes sense (not expired; the Plan is still at a stage it fits; the person
  *      is still in it);
- *   3. consent and the person's switches (marketing consent for offers; the master switch, the
- *      type switch, muted Crews);
+ *   3. consent and the person's switches (alerts need a notification consent whose wording covers
+ *      them; offers also the marketing consent; the master switch, the type switch, muted Crews);
  *   4. a channel: push first; WhatsApp only on the day of a Plan (or for a web guest) with the
  *      WhatsApp consent; SMS only for sign-in codes;
  *   5. quiet hours, 23:00-09:00 and the person's own, except from 3 hours before tonight's Plan
  *      until it is over: wait until they end, or drop the message if it would be stale by then;
  *   6. limits: alerts only if nothing was sent today and fewer than 5 in 7 days, and within their
- *      own per-type limit; any other push at most 3 a day unless essential or about a Plan that
- *      is today.
+ *      own per-type limit; any other message at most 3 a day unless it is about the person's own
+ *      Plan that is today (C-NOT: "No more than 3 a day unless your plan is tonight").
  */
 
 export interface Pref {
@@ -45,7 +45,7 @@ export interface PlanFacts {
 export interface Counts {
   /** Messages (push or WhatsApp) sent or in flight today, local day, any class. */
   today: number;
-  /** As `today`, but only plan and alert messages (not tonight's Plan, not account). Essential types count but may go past it. */
+  /** As `today`, but only plan and alert messages (not tonight's Plan, not account). */
   todayCapped: number;
   /** Messages in the last 7 days, any class. */
   week: number;
@@ -65,7 +65,7 @@ export interface Facts {
   crewId: string | null;
   user: { status: string; deleted: boolean; kind: "member" | "guest" };
   /** The latest answer for each consent; null means never asked. */
-  consent: { notifications: boolean | null; whatsapp: boolean | null; marketing: boolean | null };
+  consent: { notifications: boolean | null; whatsapp: boolean | null; marketing: boolean | null; notificationsWording?: string | null };
   prefs: { all: Pref | null; type: Pref | null };
   devices: number;
   whatsapp: { linked: boolean; optedOut: boolean };
@@ -104,7 +104,7 @@ export function isDayOf(plan: PlanFacts, now: Date, tz: string, cfg: NotifyConfi
 export function classOf(f: Facts, cfg: NotifyConfig): NotifyClass {
   if (f.def.base === "account") return "account";
   if (f.def.base === "alert") return "alert";
-  return f.plan && isDayOf(f.plan, f.now, f.tz, cfg) ? "tonight" : "plan";
+  return f.def.canBeTonight && f.plan && isDayOf(f.plan, f.now, f.tz, cfg) ? "tonight" : "plan";
 }
 
 const pushOn = (p: Pref | null) => p?.push ?? true;
@@ -134,6 +134,9 @@ export function decide(f: Facts, cfg: NotifyConfig): Decision {
   }
 
   // 3. Consent and switches.
+  if (cls === "alert" && f.consent.notifications === true && !cfg.alertWordings.includes(f.consent.notificationsWording ?? "")) {
+    return suppress("no_consent", "the notification consent covers plan updates, not ideas");
+  }
   if (def.marketing && f.consent.marketing !== true) return suppress("no_consent", "no marketing consent");
   const all = f.prefs.all;
   const own = def.switchable ? f.prefs.type : null;
@@ -179,7 +182,7 @@ export function decide(f: Facts, cfg: NotifyConfig): Decision {
   if (def.perType && f.counts.sameType >= def.perType.max) {
     return suppress("limit", `${def.type}: ${f.counts.sameType} in ${def.perType.windowDays} days`);
   }
-  if (cls === "plan" && !def.essential && f.counts.todayCapped >= cfg.pushPerDay) {
+  if (cls === "plan" && f.counts.todayCapped >= cfg.pushPerDay) {
     return suppress("limit", `already ${f.counts.todayCapped} plan messages today`);
   }
 

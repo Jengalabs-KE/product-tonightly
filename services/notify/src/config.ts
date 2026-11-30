@@ -17,6 +17,11 @@ export interface NotifyConfig {
   tonight: { beforeH: number; afterH: number };
   /** Send tries before a message is marked failed. */
   maxAttempts: number;
+  /**
+   * Notification-consent wordings that cover alerts and ideas. C-NOT v1 promises plan updates only,
+   * so alerts wait until B37's C-NOT v2 names them and the app records it (docs/legal/07).
+   */
+  alertWordings: readonly string[];
   schedule: {
     dayBeforeAt: string;
     beforeH: number;
@@ -38,6 +43,7 @@ export const DEFAULT_CONFIG: NotifyConfig = {
   quiet: { from: parseHhmm("23:00"), to: parseHhmm("09:00") },
   tonight: { beforeH: 3, afterH: 12 },
   maxAttempts: 4,
+  alertWordings: ["C-NOT-2"],
   schedule: {
     dayBeforeAt: "18:00",
     beforeH: 2,
@@ -82,6 +88,7 @@ export function configFrom(limits: Json | null | undefined, schedule: Json | nul
     quiet: { from: parseHhmm(hhmm(q.from, "23:00")), to: parseHhmm(hhmm(q.to, "09:00")) },
     tonight: { beforeH: num(t.before_h, d.tonight.beforeH, 0, 12), afterH: num(t.after_h, d.tonight.afterH, 0, 24) },
     maxAttempts: num(l.max_attempts, d.maxAttempts, 1, 20),
+    alertWordings: Array.isArray(l.alert_wordings) ? l.alert_wordings.filter((x): x is string => typeof x === "string" && x.length <= 40) : d.alertWordings,
     schedule: {
       dayBeforeAt: hhmm(s.day_before_at, d.schedule.dayBeforeAt),
       beforeH: num(s.before_h, d.schedule.beforeH, 0.5, 12),

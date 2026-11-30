@@ -39,7 +39,11 @@ select is((select count(*)::int from public.jobs where kind = 'notify.drain'), 0
 insert into public.notifications (user_id, type) values (pg_temp.uid('bob'), 'plan_invite'), (pg_temp.uid('dave'), 'plan_invite');
 insert into public.notifications (user_id, type) values (pg_temp.uid('bob'), 'plan_invite');
 select is((select count(*)::int from public.jobs where kind = 'notify.drain' and state = 'queued'), 1, 'any number of queued rows wake one drain job');
-select is((select dedupe_key from public.jobs where kind = 'notify.drain'), 'notify.drain', 'the drain job carries its dedupe key');
+set local tonightly.notify_dry_run = 'on';
+delete from public.jobs where kind = 'notify.drain';
+insert into public.notifications (user_id, type) values (pg_temp.uid('bob'), 'plan_invite');
+select is((select count(*)::int from public.jobs where kind = 'notify.drain'), 0, 'a dry run wakes nothing');
+set local tonightly.notify_dry_run = '';
 select ok(not has_function_privilege('authenticated', 'private.notify_wake()', 'EXECUTE')
           and not has_function_privilege('anon', 'private.notify_wake()', 'EXECUTE')
           and not has_function_privilege('service_role', 'private.notify_wake()', 'EXECUTE'),

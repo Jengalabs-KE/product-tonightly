@@ -30,6 +30,8 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 | B21 | Admin console + verification queue | Server `tn-admin` | `oracle/tonightly-admin` | `apps/admin/` | Opus | Running | |
 | B25 | Search, feeds, ranking v1 | Server `tn-ranking` | `oracle/tonightly-ranking` | `packages/ranking/`, `b25` migrations | Opus | Running | |
 | B32 | Warehouse and analytics | Server `tn-warehouse` | `oracle/tonightly-warehouse` | `services/warehouse/`, `packages/analytics/` | Opus | Running | |
+| B18 | Consumer web app | Server `tn-web` | `oracle/tonightly-web` | `apps/web/app/(consumer)/`, `apps/web/src/consumer/` | Opus | Running | |
+| B19 | Guest vote page + party RSVP | Server `tn-guest` | `oracle/tonightly-guest` | `apps/web/app/(guest)/` | Opus | Running | |
 | B12 | Mobile shell, sign-in, onboarding | Cloud | `cloud/tonightly-mobile-shell` | `apps/mobile/app/`, `apps/mobile/src/shell/`, `apps/mobile/src/features/onboarding/` | Opus | Waits founder go | |
 | B24 | Notifications | Cloud | `cloud/tonightly-notify` | `services/notify/` | Opus | Waits founder go | |
 | B07 | Merge train 1 | Mac | main | root files | Opus review | Merged (train 1: B01 + huddle-engine wired) | 96ab3a6 |

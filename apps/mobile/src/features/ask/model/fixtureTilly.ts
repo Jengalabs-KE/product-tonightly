@@ -457,7 +457,10 @@ export function fixtureTilly(o: FixtureOptions): TillyPort {
       const pickFacts = pick.kind === "event"
         ? `${pick.venueName ? ` at ${pick.venueName}` : ""}${pick.priceFromKes === 0 ? ", free entry" : pick.priceFromKes ? `, from ${kes(pick.priceFromKes)}` : ""}`
         : `${pick.area && pick.area !== q.area ? ` in ${pick.area}` : ""}${pick.priceFromKes !== undefined ? `, about ${kes(pick.priceFromKes)} a head` : ""}`;
-      const intro = q.venueName
+      // Only live finds: say so plainly, and name no "pick" (docs/product/17, failure answers).
+      const intro = options.every((x) => x.origin === "live")
+        ? COPY.onlyUnconfirmed
+        : q.venueName
         ? `Here's ${pick.title}${pickFacts}.`
         : `I found ${options.length} ${noun(q, options.length, options)}${q.party ? ` for ${q.party}` : ""}${when}${q.area ? ` in ${q.area}` : ""}. My pick: ${pick.title}${pickFacts}.`;
       return done({

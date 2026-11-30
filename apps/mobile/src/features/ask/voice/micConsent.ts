@@ -30,11 +30,15 @@ export async function micAnswer(kv: Kv, who: string): Promise<MicAnswer> {
 }
 
 /**
- * Records the answer: on the phone (so we ask once), with the API when signed in (ID and version,
- * docs/legal/07 rule 8), and as an analytics event that carries only the type.
+ * Records the answer: with the API when signed in (ID and version, docs/legal/07 rule 8), and on the
+ * phone so we ask once. Signed in, the phone keeps it only once the API has it: if that call fails we
+ * ask again next time rather than lose the record. Analytics carries only the type.
  */
 export async function answerMic(d: { kv: Kv; who: string; api: Client | null; analytics: Analytics; surface: string }, yes: boolean): Promise<void> {
-  await d.kv.set(askKeys.mic(d.who), yes ? "yes" : "no").catch(() => undefined);
   d.analytics.track(yes ? "consent_given" : "consent_declined", { type: "microphone" });
-  if (d.api) await d.api.call("recordConsent", { body: { type: "microphone", granted: yes, wordingVersion: C_MIC.version, surface: d.surface } }).catch(() => undefined);
+  if (d.api) {
+    const saved = await d.api.call("recordConsent", { body: { type: "microphone", granted: yes, wordingVersion: C_MIC.version, surface: d.surface } }).then(() => true, () => false);
+    if (!saved) return;
+  }
+  await d.kv.set(askKeys.mic(d.who), yes ? "yes" : "no").catch(() => undefined);
 }

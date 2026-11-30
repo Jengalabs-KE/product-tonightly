@@ -11,6 +11,8 @@ export const CHAT_STARTERS = ["Plan Friday with my crew", "Something new this we
 
 export interface TurnHandlers extends Omit<CardHandlers, "saved"> {
   saved: Set<string>;
+  /** Opens a card and records which Ask and which position it came from. */
+  onOpenIn: (o: AskOption, turn: Turn) => void;
   onFollowUp: (text: string, opts?: { clarify?: boolean }) => void;
   onFeedback: (t: Turn) => void;
   onPlanAll: (options: AskOption[]) => void;
@@ -57,7 +59,7 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
   const a = turn.answer;
   const results = first && !chat;
   const card = (o: AskOption, i: number) => {
-    const handlers: CardHandlers = { ...h, saved: h.saved.has(o.refId) };
+    const handlers: CardHandlers = { ...h, onOpen: (x) => h.onOpenIn(x, turn), saved: h.saved.has(o.refId) };
     if (results && i === 0 && o.level === 1) return <PickCard key={o.refId} o={o} now={now} h={handlers} />;
     return <OptionRow key={o.refId} o={o} now={now} h={handlers} compact={!results} />;
   };
@@ -106,7 +108,7 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
       {a && (a.kind === "options" || a.kind === "no_results") ? (
         <View style={{ alignItems: "center", gap: 4 }}>
           {a.kind === "options" && a.leftOut ? <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{a.leftOut}</Text> : null}
-          <Link onPress={() => h.onFeedback(turn)} testID="wrong-or-missing">{a.feedback}</Link>
+          {turn.runId ? <Link onPress={() => h.onFeedback(turn)} testID="wrong-or-missing">{a.feedback}</Link> : null}
         </View>
       ) : null}
 
@@ -121,16 +123,18 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
         </View>
       ) : null}
       {a?.kind === "rate_limited" ? (
-        <View style={{ flexDirection: "row", gap: 8, marginLeft: 42 }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginLeft: 42 }}>
           <Button size="sm" variant="secondary" onPress={() => h.onNav("/tonight")}>Browse tonight</Button>
           <Button size="sm" variant="secondary" onPress={() => h.onNav("/explore")}>Explore</Button>
         </View>
       ) : null}
 
+      {turn.status === "stopped" ? <Text variant="caption" color="muted" style={{ marginLeft: 42 }}>Stopped. Tilly is on your newer question.</Text> : null}
+
       {turn.status === "failed" ? (
         <View style={{ gap: 10 }}>
-          <Notice tone="warning" icon="wifi-slash">{turn.error ?? "That didn't work on our side. Try again in a moment."}</Notice>
-          <View style={{ flexDirection: "row", gap: 8 }}>
+          <Notice tone="warning" icon={/connection/.test(turn.error ?? "") ? "wifi-slash" : "warning-circle"}>{turn.error ?? "That didn't work on our side. Try again in a moment."}</Notice>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             <Button variant="secondary" size="sm" icon="arrow-clockwise" onPress={() => h.onRetry(turn)}>Try again</Button>
             <Button variant="secondary" size="sm" icon="magnifying-glass" onPress={() => h.onNav("/explore")} testID="search-instead">Search instead</Button>
           </View>

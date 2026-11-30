@@ -2,6 +2,7 @@ import { Chip, IconButton, Icon, Notice, Text, TillyAvatar, TillyBubble, useThem
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef } from "react";
 import { Platform, Pressable, ScrollView, View } from "react-native";
+import { hasRoute } from "@/src/shell/api";
 import { PLATFORM } from "@/src/shell/config";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
@@ -14,13 +15,15 @@ import type { AskOption, AskStreamEvent, VoiceNote } from "./model/contract";
 import type { World } from "./model/fixtureTilly";
 import { uuid } from "./model/ids";
 import { EMPTY_THREAD, threadReducer, type Turn } from "./model/thread";
-import { tillyMode, useTilly, useWho } from "./model/useTilly";
+import { useTilly, useWho } from "./model/useTilly";
 import { fixturePosters, livePosters } from "./poster/posterPort";
 import { PosterSheet } from "./poster/PosterSheet";
 import { answerMic, micAnswer, type MicAnswer } from "./voice/micConsent";
 import { useRecorder } from "./voice/recorder";
 import { VoiceSheet } from "./voice/VoiceSheet";
 
+/** Level 2 may take 15 s (plan/03); past this the phone gives up and says so. */
+const TIME_LIMIT_MS = 25_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
@@ -39,17 +42,20 @@ export function AskScreen() {
   const who = useWho();
   const tilly = useTilly();
   const recorder = useRecorder();
-  const posters = useMemo(() => (tillyMode() === "fixture" ? fixturePosters({ posters: (world as unknown as World).posters, anchor: (world as unknown as World).anchor }) : livePosters(api)), [api]);
+  // B31's routes are real: posters go there unless the fixture is chosen on purpose (tests, flow F-6).
+  const posters = useMemo(() => (process.env.EXPO_PUBLIC_TILLY === "fixture" || !hasRoute("createSubmission") ? fixturePosters({ posters: (world as unknown as World).posters, anchor: (world as unknown as World).anchor }) : livePosters(api)), [api]);
 
   const [thread, dispatch] = useReducer(threadReducer, EMPTY_THREAD);
   const conversationId = useRef(uuid());
-  const inflight = useRef<AbortController | null>(null);
+  const inflight = useRef<{ ctrl: AbortController; id: string } | null>(null);
+  /** While a chat turn streams, keep the newest content in view. */
+  const follow = useRef(false);
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const composer = useRef<ComposerHandle>(null);
   const [voiceOpen, setVoiceOpen] = useState(params.voice === "1");
   const [posterOpen, setPosterOpen] = useState(params.poster === "1");
   const [feedbackFor, setFeedbackFor] = useState<Turn | null>(null);
-  const [mic, setMic] = useState<MicAnswer>(null);
+  const [mic, setMic] = useState<MicAnswer | "loading">("loading");
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   // "Tonight · 8pm" and "checked 2h ago" are worked out against this clock, refreshed each minute.
@@ -73,17 +79,28 @@ export function AskScreen() {
     };
   }, [tilly, kv, who]);
 
-  useEffect(() => () => inflight.current?.abort(), []);
+  useEffect(() => () => inflight.current?.ctrl.abort(), []);
 
   const ask = useCallback(async (input: { text?: string; voice?: VoiceNote }, opts: { followUp?: boolean } = {}) => {
-    inflight.current?.abort();
+    // A newer Ask replaces one still running: that turn says it stopped, so nothing spins for ever.
+    if (inflight.current) {
+      inflight.current.ctrl.abort();
+      dispatch({ type: "stop", id: inflight.current.id });
+    }
     const ctrl = new AbortController();
-    inflight.current = ctrl;
     const id = uuid();
+    inflight.current = { ctrl, id };
     const mode = input.voice ? "voice" : "text";
-    const prevRun = opts.followUp ? thread.turns[thread.turns.length - 1]?.runId : undefined;
+    const prevRun = opts.followUp ? [...thread.turns].reverse().find((t) => t.runId)?.runId : undefined;
     dispatch({ type: "start", id, text: input.text ?? "", mode });
+    follow.current = thread.turns.length > 0;
     setNotice(null);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      ctrl.abort();
+      dispatch({ type: "fail", id, message: "Tilly took too long. Try again, or search our places instead." });
+    }, TIME_LIMIT_MS);
     const onEvent = (e: AskStreamEvent) => {
       if (ctrl.signal.aborted) return;
       dispatch({ type: "event", id, event: e });
@@ -95,12 +112,15 @@ export function AskScreen() {
     };
     try {
       await tilly.ask({ text: input.text, voice: input.voice, mode, conversationId: conversationId.current, followUpOf: prevRun, channel: "app" }, onEvent, ctrl.signal);
+      // The stream ended. If no answer came (a cut connection), say so; a finished turn ignores this.
+      if (!ctrl.signal.aborted) dispatch({ type: "fail", id, message: "Tilly stopped before answering. Try again in a moment." });
     } catch (e) {
-      if (ctrl.signal.aborted) return;
-      dispatch({ type: "fail", id, message: e instanceof Error && /network|fetch/i.test(e.message) ? "We can't reach Tilly right now. Check your connection and try again." : "That didn't work on our side. Try again in a moment." });
+      if (ctrl.signal.aborted && !timedOut) return;
+      if (!timedOut) dispatch({ type: "fail", id, message: e instanceof Error && /network|fetch/i.test(e.message) ? "We can't reach Tilly right now. Check your connection and try again." : "That didn't work on our side. Try again in a moment." });
     } finally {
+      clearTimeout(timer);
       if (input.voice) recorder.discard(input.voice);
-      if (inflight.current === ctrl) inflight.current = null;
+      if (inflight.current?.ctrl === ctrl) inflight.current = null;
     }
   }, [tilly, analytics, recorder, thread.turns]);
 
@@ -114,19 +134,13 @@ export function AskScreen() {
     if (q.length >= 2) void Promise.resolve().then(() => ask({ text: q }));
   }, [params.q, ask]);
 
-  // Keep the newest turn in view in a chat; a first results page stays at the top.
-  useEffect(() => {
-    if (thread.turns.length > 1) setTimeout(() => scroller.current?.scrollToEnd({ animated: true }), 50);
-  }, [thread.turns.length, last?.options.length, last?.status]);
 
   const back = () => (router.canGoBack() ? router.back() : router.replace("/tonight"));
 
   const handlers = {
     saved,
-    onOpen: (o: AskOption) => {
-      const turn = thread.turns.find((t) => t.options.some((x) => x.refId === o.refId));
-      openOption({ nav: router, analytics }, o, turn ? turn.options.findIndex((x) => x.refId === o.refId) + 1 : 0, turn?.runId);
-    },
+    onOpen: (o: AskOption) => openOption({ nav: router, analytics }, o, 0, undefined),
+    onOpenIn: (o: AskOption, turn: Turn) => openOption({ nav: router, analytics }, o, turn.options.findIndex((x) => x.refId === o.refId) + 1, turn.runId),
     onPlan: (o: AskOption) => router.push(planHref([o])),
     onPlanAll: (options: AskOption[]) => router.push(planHref(options)),
     onSave: async (o: AskOption) => {
@@ -141,23 +155,24 @@ export function AskScreen() {
       void ask({ text }, { followUp: true });
     },
     onFeedback: (t: Turn) => setFeedbackFor(t),
-    onRetry: (t: Turn) => void ask({ text: t.text }, { followUp: thread.turns.length > 1 }),
+    // A voice note that failed before it was heard is gone from the phone: record it again.
+    onRetry: (t: Turn) => (t.mode === "voice" && !t.text ? setVoiceOpen(true) : void ask({ text: t.text }, { followUp: thread.turns.length > 1 })),
     onNav: (href: string) => router.push(href),
   };
 
-  const chips = last?.status === "done" && last.answer
-    ? last.answer.kind === "options" || last.answer.kind === "no_results" ? last.answer.followUps : last.answer.kind === "clarify" ? last.answer.buttons : []
-    : [];
+  // Clarify buttons sit in the answer itself, so only follow-ups go in the bar.
+  const chips = last?.status === "done" && (last.answer?.kind === "options" || last.answer?.kind === "no_results") ? (last.answer.followUps ?? []) : [];
+  const outOfAsks = thread.quota?.asksLeft === 0;
 
   async function onConsent(yes: boolean) {
-    setMic(yes ? "yes" : "no");
     await answerMic({ kv, who, api: signedIn ? api : null, analytics, surface: `${PLATFORM}.ask` }, yes);
+    setMic(yes ? "yes" : "no");
   }
 
   const header = !chat && thread.turns.length === 1 ? (
     <View style={{ flexDirection: "row", gap: 10, alignItems: "center", paddingHorizontal: 16, paddingBottom: 8 }}>
       <IconButton icon="caret-left" label="Back" onPress={back} />
-      <Pressable role="button" aria-label={`Your question: ${thread.turns[0]!.text}. Edit`} onPress={() => composer.current?.edit(thread.turns[0]!.text)}
+      <Pressable role="button" aria-label={`Your question: ${thread.turns[0]!.text}. Edit`} onPress={() => composer.current?.edit(thread.turns[0]!.text, { fresh: true })}
         style={{ flex: 1, minHeight: 44, borderRadius: 14, borderWidth: 1.5, borderColor: c.line, backgroundColor: c.surface, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12 }} testID="ask-question">
         <Icon name="sparkle" weight="fill" size={18} color={c["primary-text"]} />
         <Text variant="body" weight={500} truncate style={{ flex: 1, fontSize: 14 }}>{thread.turns[0]!.text || "Voice note"}</Text>
@@ -178,15 +193,31 @@ export function AskScreen() {
     <Screen scroll={false} padded={false} testID="ask"
       bottom={
         <Composer ref={composer} chips={busy ? [] : chips} busy={busy}
-          placeholder={thread.turns.length ? "Ask Tilly a follow-up" : "Ask for anything"}
+          placeholder={outOfAsks ? "No Asks left today" : thread.turns.length ? "Ask Tilly a follow-up" : "Ask for anything"}
           autoFocus={!params.q && params.voice !== "1" && params.poster !== "1" && Platform.OS !== "web"}
-          onSend={(t) => void ask({ text: t }, { followUp: thread.turns.length > 0 })}
-          onChip={(t) => handlers.onFollowUp(t, { clarify: last?.answer?.kind === "clarify" })}
+          onSend={(t, o) => {
+            // Editing the question starts the results page again; anything else continues the chat.
+            if (o.fresh) {
+              conversationId.current = uuid();
+              inflight.current?.ctrl.abort();
+              inflight.current = null;
+              dispatch({ type: "reset" });
+              void ask({ text: t });
+            } else void ask({ text: t }, { followUp: thread.turns.length > 0 });
+          }}
+          onChip={(t) => handlers.onFollowUp(t)}
           onVoice={() => setVoiceOpen(true)}
           onPoster={() => setPosterOpen(true)} />
       }>
       {header}
-      <ScrollView ref={scroller} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 24, gap: 18 }} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroller} keyboardDismissMode="interactive"
+        onContentSizeChange={() => {
+          if (follow.current) scroller.current?.scrollToEnd({ animated: true });
+        }}
+        onScrollBeginDrag={() => {
+          follow.current = false;
+        }}
+        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 24, gap: 18 }} keyboardShouldPersistTaps="handled">
         {thread.turns.length === 0 ? (
           <View style={{ gap: 16 }} testID="ask-empty">
             <TillyBubble>Ask me for anything: food, drinks, events, nights out or getaways. I look in our places first, then the web, and tell you how sure I am.</TillyBubble>
@@ -206,7 +237,7 @@ export function AskScreen() {
         ))}
       </ScrollView>
 
-      <VoiceSheet open={voiceOpen} onClose={() => setVoiceOpen(false)} recorder={recorder} consent={mic} onConsent={onConsent}
+      <VoiceSheet open={voiceOpen && mic !== "loading"} onClose={() => setVoiceOpen(false)} recorder={recorder} consent={mic === "loading" ? null : mic} onConsent={onConsent}
         onNote={(note) => {
           setVoiceOpen(false);
           void ask({ voice: note }, { followUp: thread.turns.length > 0 });

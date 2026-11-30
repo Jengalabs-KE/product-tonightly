@@ -9,7 +9,8 @@ export interface Turn {
   /** What the person asked (for voice: what Tilly heard, once known). */
   text: string;
   mode: "text" | "voice";
-  status: "streaming" | "done" | "failed";
+  /** "stopped": a newer Ask replaced it before it finished. */
+  status: "streaming" | "done" | "failed" | "stopped";
   runId?: string;
   understood: string[];
   /** The step running now, if any. */
@@ -30,6 +31,7 @@ export type ThreadAction =
   | { type: "start"; id: string; text: string; mode: "text" | "voice" }
   | { type: "event"; id: string; event: AskStreamEvent }
   | { type: "fail"; id: string; message: string }
+  | { type: "stop"; id: string }
   | { type: "quota"; quota: AskQuota }
   | { type: "reset" };
 
@@ -39,10 +41,15 @@ function patch(t: Thread, id: string, f: (turn: Turn) => Turn): Thread {
   return { ...t, turns: t.turns.map((x) => (x.id === id ? f(x) : x)) };
 }
 
+/** A live find is never shown as Verified, whatever a server sends (plan/03 G8). */
+function honest(o: AskOption): AskOption {
+  return o.origin === "live" && o.trust === "verified" ? { ...o, trust: "found" } : o;
+}
+
 /** Options keep their order and appear once, even if a level repeats one. */
 function merge(a: AskOption[], b: AskOption[]): AskOption[] {
   const seen = new Set(a.map((o) => o.refId));
-  return [...a, ...b.filter((o) => !seen.has(o.refId))];
+  return [...a, ...b.filter((o) => !seen.has(o.refId)).map(honest)];
 }
 
 export function threadReducer(t: Thread, a: ThreadAction): Thread {
@@ -55,6 +62,8 @@ export function threadReducer(t: Thread, a: ThreadAction): Thread {
       return { ...t, turns: [...t.turns, { id: a.id, text: a.text, mode: a.mode, status: "streaming", understood: [], searching: null, usedWeb: false, options: [] }] };
     case "fail":
       return patch(t, a.id, (x) => (x.status === "streaming" ? { ...x, status: "failed", searching: null, error: a.message } : x));
+    case "stop":
+      return patch(t, a.id, (x) => (x.status === "streaming" ? { ...x, status: "stopped", searching: null } : x));
     case "event": {
       const e = a.event;
       if (e.type === "run") return { ...patch(t, a.id, (x) => ({ ...x, runId: e.runId })), quota: e.quota };

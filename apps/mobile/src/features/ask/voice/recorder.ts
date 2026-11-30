@@ -64,6 +64,8 @@ function expoRecorder(a: ExpoAudio, rec: ExpoRec): Recorder {
       async cancel() {
         if (on) await rec.stop().catch(() => undefined);
         on = false;
+        // Back to playback, so sound is not quieter after a cancelled note (iOS).
+        await a.setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
       },
       // The file sits in the app's cache, which the phone clears; B15 asks for expo-file-system to delete it at once.
       discard: () => undefined,

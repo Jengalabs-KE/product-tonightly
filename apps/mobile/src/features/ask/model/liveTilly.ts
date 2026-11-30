@@ -23,6 +23,23 @@ export interface LiveDeps {
 
 const EVENT_TYPES = new Set(["run", "heard", "understood", "searching", "options", "answer", "error"]);
 
+/** The fields the screens read without checking; a line missing them is dropped, not shown half-made. */
+function wellFormed(e: AskStreamEvent): boolean {
+  switch (e.type) {
+    case "options": return Array.isArray(e.options);
+    case "answer": {
+      const a = e.answer as { kind?: unknown; runId?: unknown; options?: unknown; closest?: unknown; buttons?: unknown } | undefined;
+      if (!a || typeof a.kind !== "string" || typeof a.runId !== "string") return false;
+      if (a.kind === "options") return Array.isArray(a.options);
+      if (a.kind === "no_results") return Array.isArray(a.closest);
+      if (a.kind === "clarify") return Array.isArray(a.buttons);
+      return true;
+    }
+    case "understood": return Array.isArray(e.summary);
+    default: return true;
+  }
+}
+
 /** Splits a byte stream into lines and hands each parsed event on. Unknown lines are skipped. */
 export function lineReader(onEvent: (e: AskStreamEvent) => void) {
   let buf = "";
@@ -31,7 +48,7 @@ export function lineReader(onEvent: (e: AskStreamEvent) => void) {
     if (!s) return;
     try {
       const e = JSON.parse(s) as AskStreamEvent;
-      if (e && typeof e === "object" && EVENT_TYPES.has((e as { type?: string }).type ?? "")) onEvent(e);
+      if (e && typeof e === "object" && EVENT_TYPES.has((e as { type?: string }).type ?? "") && wellFormed(e)) onEvent(e);
     } catch {
       // A half line or a proxy's noise: not an event.
     }

@@ -1,6 +1,6 @@
 import { Button, Icon, Notice, Sheet, Text, useTheme } from "@tonightly/ui-native";
 import { useEffect, useRef, useState } from "react";
-import { Animated, Pressable, View } from "react-native";
+import { AccessibilityInfo, Animated, Pressable, View } from "react-native";
 import { ConsentCard } from "@/src/shell/ConsentCard";
 import type { ConsentWords } from "@/src/shell/consents";
 import type { VoiceNote } from "../model/contract";
@@ -32,8 +32,14 @@ function VoiceBody({ onClose, recorder, consent, onConsent, onNote }: Props) {
   const c = theme.colors;
   const [step, setStep] = useState<Step>(() => (!recorder.available ? "unavailable" : consent === "yes" ? "asking-phone" : "consent"));
   const [secs, setSecs] = useState(0);
+  const [tapMode, setTapMode] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const pressAt = useRef(0);
-  const toggled = useRef(false);
+  // idle → starting → recording → stopping. Refs, because presses arrive faster than renders.
+  const phase = useRef<"idle" | "starting" | "recording" | "stopping">("idle");
+  const tap = useRef(false);
+  const starting = useRef<Promise<boolean> | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const pulse = useRef(new Animated.Value(1)).current;
 
@@ -65,39 +71,71 @@ function VoiceBody({ onClose, recorder, consent, onConsent, onNote }: Props) {
   };
   useEffect(() => clearTimer, []);
 
-  async function begin() {
-    await recorder.start();
-    setSecs(0);
-    setStep("recording");
-    const t0 = Date.now();
-    clearTimer();
-    timer.current = setInterval(() => {
-      const s = (Date.now() - t0) / 1000;
-      setSecs(s);
-      if (s >= MAX_SECONDS) void finish();
-    }, 250);
+  function begin(byTap: boolean) {
+    if (phase.current !== "idle") return;
+    phase.current = "starting";
+    tap.current = byTap;
+    setTapMode(byTap);
+    setFailed(false);
+    starting.current = recorder.start().then(
+      () => {
+        if (phase.current !== "starting") return true; // stopped while starting: finish() takes it from here
+        phase.current = "recording";
+        setSecs(0);
+        setStep("recording");
+        AccessibilityInfo.announceForAccessibility(tap.current ? "Listening. Tap again to send." : "Listening. Let go to send.");
+        const t0 = Date.now();
+        clearTimer();
+        timer.current = setInterval(() => {
+          const sec = (Date.now() - t0) / 1000;
+          setSecs(sec);
+          if (sec >= MAX_SECONDS) void finish();
+        }, 250);
+        return true;
+      },
+      () => {
+        phase.current = "idle";
+        setFailed(true);
+        return false;
+      },
+    );
   }
 
   async function finish() {
+    if (phase.current !== "starting" && phase.current !== "recording") return;
+    phase.current = "stopping";
     clearTimer();
-    toggled.current = false;
-    const note = await recorder.stop();
+    // A release before the microphone was ready waits for it, so it never records on with no finger down.
+    const ok = await (starting.current ?? Promise.resolve(true));
+    const note = ok ? await recorder.stop().catch(() => null) : null;
+    phase.current = "idle";
+    tap.current = false;
+    setTapMode(false);
+    if (!ok) return;
     if (!note || note.seconds < 0.8) {
       if (note) recorder.discard(note);
       setStep("too-short");
       return;
     }
+    AccessibilityInfo.announceForAccessibility("Sent to Tilly.");
     onNote(note);
   }
 
   async function close() {
     clearTimer();
+    phase.current = "idle";
     await recorder.cancel();
     onClose();
   }
 
   async function answer(yes: boolean) {
-    await onConsent(yes);
+    if (busy) return;
+    setBusy(true);
+    try {
+      await onConsent(yes);
+    } finally {
+      setBusy(false);
+    }
     if (!yes) return onClose();
     setStep("asking-phone");
     const ok = await recorder.requestPermission();
@@ -112,7 +150,7 @@ function VoiceBody({ onClose, recorder, consent, onConsent, onNote }: Props) {
       {step === "consent" ? (
         <View style={{ gap: 12 }} testID="mic-consent">
           {/* The shared card: same look and equal buttons as every other consent (docs/legal/07 rule 3). */}
-          <ConsentCard words={C_MIC as unknown as ConsentWords} icon="microphone" answer={null} onAnswer={(yes) => void answer(yes)} />
+          <ConsentCard words={C_MIC as unknown as ConsentWords} icon="microphone" answer={null} busy={busy} onAnswer={(yes) => void answer(yes)} />
         </View>
       ) : null}
       {step === "asking-phone" ? <Text variant="body" color="text-2">Waiting for your phone to allow the microphone…</Text> : null}
@@ -130,23 +168,32 @@ function VoiceBody({ onClose, recorder, consent, onConsent, onNote }: Props) {
       ) : null}
       {canTalk ? (
         <View style={{ alignItems: "center", gap: 14, paddingVertical: 8 }}>
-          <Text variant="body" color="text-2" style={{ textAlign: "center" }} aria-live="polite">
-            {step === "recording" ? "Listening… let go to send." : step === "too-short" ? "That was too short. Hold the button while you talk." : "Hold to talk. Say what you want, like \"live music tonight under 1,500\"."}
+          {failed ? <Notice tone="warning" icon="warning-circle">The microphone didn't start. Another app may be using it. Try again, or type instead.</Notice> : null}
+          <Text variant="body" color="text-2" style={{ textAlign: "center" }}>
+            {step === "recording" ? (tapMode ? "Listening… tap again to send." : "Listening… let go to send.") : step === "too-short" ? "That was too short. Hold the button while you talk." : "Hold to talk. Say what you want, like \"live music tonight under 1,500\"."}
           </Text>
           <Animated.View style={{ transform: [{ scale: pulse }] }}>
             <Pressable
               role="button"
               testID="voice-hold"
               aria-label={step === "recording" ? "Stop and send" : "Hold to talk, or tap to start and tap again to send"}
+              // Screen readers (TalkBack, VoiceOver) send "activate", not presses: it starts, then sends.
+              accessibilityActions={[{ name: "activate" }]}
+              onAccessibilityAction={(e) => {
+                if (e.nativeEvent.actionName !== "activate") return;
+                if (phase.current === "idle") begin(true);
+                else void finish();
+              }}
               onPressIn={() => {
                 pressAt.current = Date.now();
-                if (step !== "recording") void begin();
+                if (phase.current === "idle") begin(false);
               }}
               onPressOut={() => {
                 const held = Date.now() - pressAt.current;
-                // A quick tap leaves it recording until the next tap; a hold sends on release.
-                if (held < 350 && !toggled.current) {
-                  toggled.current = true;
+                // A quick first tap leaves it recording until the next tap; a hold sends on release.
+                if (!tap.current && held < 350 && phase.current !== "idle") {
+                  tap.current = true;
+                  setTapMode(true);
                   return;
                 }
                 void finish();

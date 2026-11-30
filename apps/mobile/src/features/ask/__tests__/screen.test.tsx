@@ -13,6 +13,7 @@ import { fakeApi } from "@/src/shell/__tests__/fakeApi";
 import { router } from "@/src/shell/__tests__/setup";
 
 process.env.EXPO_PUBLIC_TILLY_FAST = "1";
+process.env.EXPO_PUBLIC_TILLY = "fixture";
 
 const params: Record<string, string | undefined> = {};
 vi.mock("expo-router", async () => {
@@ -171,6 +172,32 @@ describe("voice Ask and the microphone consent (C-MIC)", () => {
     expect(screen.queryByTestId("mic-consent")).toBeNull();
   });
 
+  it("opened with voice=1 after an earlier yes, it goes straight to talking", async () => {
+    params.voice = "1";
+    const { wrap, kv } = await setup();
+    await kv.set("tonightly.ask.mic.device", "yes");
+    render(wrap(<AskScreen />));
+    expect(await screen.findByTestId("voice-hold")).toBeTruthy();
+    expect(screen.queryByTestId("mic-consent")).toBeNull();
+  });
+
+  it("a newer Ask stops the one still running, and the composer keeps working", async () => {
+    process.env.EXPO_PUBLIC_TILLY_FAST = "0";
+    try {
+      params.q = "Rooftop for 6 on Friday, halal, under 2k";
+      const { wrap } = await setup();
+      render(wrap(<AskScreen />));
+      await screen.findByTestId("turn-streaming");
+      fireEvent.change(screen.getByTestId("ask-input"), { target: { value: "comedy tomorrow" } });
+      fireEvent.click(screen.getByRole("button", { name: "Ask Tilly" }));
+      expect(await screen.findByText("Stopped. Tilly is on your newer question.")).toBeTruthy();
+      await waitFor(() => expect(screen.getAllByTestId("turn-done")).toHaveLength(1), { timeout: 5000 });
+      expect(screen.queryByTestId("turn-streaming")).toBeNull();
+    } finally {
+      process.env.EXPO_PUBLIC_TILLY_FAST = "1";
+    }
+  });
+
   it("Type instead never triggers the phone's pop-up", async () => {
     const { wrap } = await setup();
     render(wrap(<AskScreen />));
@@ -228,6 +255,7 @@ describe("posters", () => {
     await act(async () => {
       fireEvent.click(screen.getByTestId("poster-send"));
     });
-    expect(await screen.findByText("Thanks! We'll use the details to list the event. We won't show the poster unless the organiser agrees.")).toBeTruthy();
+    // No poster in a pasted invite, so no poster promise.
+    expect(await screen.findByText("Thanks! A person on our team checks it, and we'll tell you when it's live.")).toBeTruthy();
   });
 });

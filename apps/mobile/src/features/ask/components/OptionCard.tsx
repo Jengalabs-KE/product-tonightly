@@ -67,9 +67,9 @@ export function PickCard({ o, now, h }: { o: AskOption; now: number; h: CardHand
         <Cautions o={o} />
         <CautionLines o={o} />
         <Proof o={o} now={now} />
-        <View style={{ flexDirection: "row", gap: 8, marginTop: 6, alignItems: "center" }}>
-          {canPlan ? <View style={{ flex: 1 }}><Button size="sm" variant="primary" icon="users-three" full onPress={() => h.onPlan!(o)} testID="plan-this">Plan this</Button></View> : null}
-          {tickets ? <View style={{ flex: 1 }}><Button size="sm" variant="secondary" icon="ticket" full onPress={() => h.onLink(tickets.url)}>Get tickets</Button></View> : null}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 6, alignItems: "center" }}>
+          {canPlan ? <View style={{ flexGrow: 1, minWidth: 130 }}><Button size="sm" variant="primary" icon="users-three" full onPress={() => h.onPlan!(o)} testID="plan-this">Plan this</Button></View> : null}
+          {tickets ? <View style={{ flexGrow: 1, minWidth: 130 }}><Button size="sm" variant="secondary" icon="ticket" full onPress={() => h.onLink(tickets.url)}>Get tickets</Button></View> : null}
           <Button size="sm" variant="ghost" onPress={() => h.onOpen(o)} label={o.origin === "live" ? `Open the source for ${o.title}` : `Details for ${o.title}`}>{o.origin === "live" ? "Source" : "Details"}</Button>
           {h.onSave && o.origin === "database" ? <IconButton icon="bookmark-simple" iconWeight={h.saved ? "fill" : "regular"} selected={h.saved} label={h.saved ? `Saved ${o.title}` : `Save ${o.title}`} onPress={() => h.onSave!(o)} /> : null}
         </View>

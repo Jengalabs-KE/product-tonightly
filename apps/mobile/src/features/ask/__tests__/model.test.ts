@@ -61,9 +61,12 @@ describe("understanding an Ask (fixture rules)", () => {
     expect(cheaper.diet).toEqual(["halal"]);
     expect(cheaper.party).toBe(6);
     const fresh = parseAsk("comedy tomorrow", [], first);
-    expect(fresh.diet).toEqual([]);
-    expect(fresh.party).toBeUndefined();
+    expect(fresh.vibes).toEqual([]);
     expect(fresh.when).toEqual({ kind: "tomorrow" });
+    // The limits the person stated carry on (G3).
+    expect(fresh.diet).toEqual(["halal"]);
+    expect(fresh.party).toBe(6);
+    expect(fresh.budgetKes).toBe(2000);
   });
 });
 
@@ -141,7 +144,7 @@ describe("the fixture Tilly (B04's finder rules)", () => {
     const { t, kv } = tilly();
     await kv.set("tonightly.ask.caps.u1", JSON.stringify({ day: localDayKey(NOW), asks: 20, live: 0 }));
     const { answer } = await run(t, "brunch on Sunday");
-    expect(answer).toMatchObject({ kind: "rate_limited", message: "You have reached today’s limit of finder requests. Come back tomorrow, or browse the feeds." });
+    expect(answer).toMatchObject({ kind: "rate_limited", message: "You've used today's 20 Asks. Come back tomorrow, or browse what's on tonight." });
   });
 
   it("the company budget breaker keeps it to our own data, honestly", async () => {
@@ -205,6 +208,16 @@ describe("the conversation reducer", () => {
     expect(s.quota!.liveLeft).toBe(4);
     // A late failure does not undo a finished answer.
     expect(threadReducer(s, { type: "fail", id: "t1", message: "x" }).turns[0]!.status).toBe("done");
+  });
+
+  it("a replaced Ask stops; a live find is never shown as Verified", () => {
+    let s = threadReducer(EMPTY_THREAD, { type: "start", id: "t1", text: "x", mode: "text" });
+    s = threadReducer(s, { type: "stop", id: "t1" });
+    expect(s.turns[0]!.status).toBe("stopped");
+    s = threadReducer(s, { type: "start", id: "t2", text: "y", mode: "text" });
+    const liar: AskOption = { refId: "live:x", origin: "live", kind: "place", title: "x", why: "", trust: "verified", confidence: 0.9, freshness: { checkedAt: "", label: "" }, sources: [], cautions: [], actions: [], level: 2 };
+    s = threadReducer(s, { type: "event", id: "t2", event: { type: "options", level: 2, options: [liar] } });
+    expect(s.turns[1]!.options[0]!.trust).toBe("found");
   });
 });
 

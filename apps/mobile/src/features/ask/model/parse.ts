@@ -88,7 +88,10 @@ export function parseAsk(text: string, placeNames: string[] = [], prev?: Query):
 
   // A follow-up that names its own kind of night or a place starts afresh; "cheaper", "in Westlands"
   // or "tomorrow instead" refine the last query.
-  if (prev && (KIND_WORDS.some((k) => k.re.test(t)) || placeNames.some((n) => n.length > 3 && t.includes(n.toLowerCase())))) prev = undefined;
+  // Limits the person stated (diet, no alcohol, budget, party size) carry on either way (plan/03 G3).
+  if (prev && (KIND_WORDS.some((k) => k.re.test(t)) || placeNames.some((n) => n.length > 3 && t.includes(n.toLowerCase())))) {
+    prev = { ...EMPTY_QUERY, kinds: [], vibes: [], exclude: [], diet: [...prev.diet], noAlcohol: prev.noAlcohol, budgetKes: prev.budgetKes, party: prev.party };
+  }
   const q: Query = prev ? { ...prev, kinds: [...prev.kinds], vibes: [...prev.vibes], diet: [...prev.diet], exclude: [...prev.exclude], topic: "going_out", venueName: undefined } : { ...EMPTY_QUERY, kinds: [], vibes: [], diet: [], exclude: [] };
   let signals = 0;
 

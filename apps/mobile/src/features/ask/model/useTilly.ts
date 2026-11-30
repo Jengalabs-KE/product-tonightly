@@ -17,9 +17,10 @@ import type { TillyPort } from "./port";
 
 export type TillyMode = "fixture" | "live";
 
-export function tillyMode(env: string | undefined = process.env.EXPO_PUBLIC_TILLY): TillyMode {
+export function tillyMode(env: string | undefined = process.env.EXPO_PUBLIC_TILLY, dev: boolean = typeof __DEV__ !== "undefined" && __DEV__): TillyMode {
   if (env === "fixture" || env === "live") return env;
-  return hasRoute("askStream") ? "live" : "fixture";
+  // A release build never shows made-up places unless asked to: without the route it says Tilly is down.
+  return hasRoute("askStream") || !dev ? "live" : "fixture";
 }
 
 /** The company budget breaker, for checking its message in the fixture (EXPO_PUBLIC_TILLY_BREAKER=1). */

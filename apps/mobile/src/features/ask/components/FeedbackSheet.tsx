@@ -2,6 +2,7 @@ import { Button, Chip, ChipRow, Notice, SegmentedControl, Sheet, Text, TextField
 import { useState } from "react";
 import { View } from "react-native";
 import type { AskFeedback, AskOption } from "../model/contract";
+import { KeyboardSpace } from "./keyboard";
 
 /**
  * "Wrong or missing? Tell us" (docs/product/17, step 8). Missing places and events feed discovery;
@@ -70,7 +71,8 @@ function FeedbackBody({ onClose, runId, options, send }: Props) {
           />
           <Text variant="caption" color="muted">Don't include anyone's phone number or other personal details.</Text>
           {state === "failed" ? <Notice tone="warning" icon="warning-circle">That didn't send. Try again in a moment.</Notice> : null}
-          <Button disabled={!ok} loading={state === "sending"} onPress={() => void submit()} testID="feedback-send">Send</Button>
+          <KeyboardSpace />
+          <Button full disabled={!ok} loading={state === "sending"} onPress={() => void submit()} testID="feedback-send">Send</Button>
         </View>
       )}
     </Sheet>

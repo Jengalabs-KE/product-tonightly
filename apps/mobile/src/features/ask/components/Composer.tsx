@@ -3,8 +3,8 @@ import { forwardRef, useImperativeHandle, useState } from "react";
 import { View } from "react-native";
 
 export interface ComposerHandle {
-  /** Puts text in the field (for "edit my question") and focuses it. */
-  edit(text: string): void;
+  /** Puts text in the field and focuses it. `fresh`: sending it starts a new Ask, not a follow-up. */
+  edit(text: string, o?: { fresh?: boolean }): void;
 }
 
 /** The bottom bar: Tilly's follow-up chips, then poster, the field and the microphone (prototype "Tilly chat"). */
@@ -12,7 +12,7 @@ export const Composer = forwardRef<ComposerHandle, {
   chips: string[];
   busy: boolean;
   placeholder: string;
-  onSend: (text: string) => void;
+  onSend: (text: string, o: { fresh: boolean }) => void;
   onChip: (text: string) => void;
   onVoice: () => void;
   onPoster: () => void;
@@ -21,17 +21,21 @@ export const Composer = forwardRef<ComposerHandle, {
   const [text, setText] = useState("");
   // The kit's field takes no ref: a new key mounts it again with the keyboard up.
   const [focusKey, setFocusKey] = useState(0);
+  const [fresh, setFresh] = useState(false);
   useImperativeHandle(ref, () => ({
-    edit(t: string) {
+    edit(t: string, o?: { fresh?: boolean }) {
       setText(t);
+      setFresh(Boolean(o?.fresh));
       setFocusKey((k) => k + 1);
     },
   }));
+  // A new Ask while one is running replaces it (the old one says it stopped).
   const send = () => {
     const t = text.trim();
-    if (t.length < 2 || busy) return;
-    onSend(t);
+    if (t.length < 2) return;
+    onSend(t, { fresh });
     setText("");
+    setFresh(false);
   };
   return (
     <View style={{ gap: 10 }}>
@@ -49,7 +53,10 @@ export const Composer = forwardRef<ComposerHandle, {
             hideLabel
             placeholder={placeholder}
             value={text}
-            onChangeText={setText}
+            onChangeText={(v) => {
+              setText(v);
+              if (!v) setFresh(false);
+            }}
             onSubmitEditing={send}
             returnKeyType="send"
             enterKeyHint="send"

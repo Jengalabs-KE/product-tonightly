@@ -5,6 +5,7 @@ import { ActivityIndicator, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { EAT_MS, localMidnight, whenLabel } from "../model/time";
 import { canPick, pickPoster } from "./pick";
+import { KeyboardSpace } from "../components/keyboard";
 import { NEEDED, splitStart, type PosterPort } from "./posterPort";
 
 /** C-POS v1 (docs/legal/07), with the app's new name. */
@@ -118,6 +119,7 @@ function PosterBody({ onClose, port, signedIn, onSignIn }: Props) {
         ) : step.s === "paste" ? (
           <>
             <TextField label="Link or message" placeholder="Paste a ticket link, or the invite you were sent" value={paste} onChangeText={setPaste} multiline maxLength={2000} testID="poster-paste" autoFocus />
+            <KeyboardSpace />
             <Button full disabled={paste.trim().length < 3} onPress={() => {
               const t = paste.trim();
               const link = /^https?:\/\/\S+$/.test(t) ? t : undefined;
@@ -170,20 +172,22 @@ function PosterBody({ onClose, port, signedIn, onSignIn }: Props) {
                 {organiser ? (
                   <View style={{ padding: 14, borderRadius: 16, backgroundColor: c["surface-2"], gap: 10 }} testID="consent-poster_reuse">
                     <Text variant="body" color="text-2">{C_POS.organiserBody}</Text>
-                    <View style={{ flexDirection: "row", gap: 8 }}>
-                      <View style={{ flex: 1 }}><Button variant="secondary" size="sm" full onPress={() => setReuse(true)} label={C_POS.yes}>{reuse === true ? `✓ ${C_POS.yes}` : C_POS.yes}</Button></View>
-                      <View style={{ flex: 1 }}><Button variant="secondary" size="sm" full onPress={() => setReuse(false)} label={C_POS.no}>{reuse === false ? `✓ ${C_POS.no}` : C_POS.no}</Button></View>
-                    </View>
+                    {/* Equal choices; the picked one is announced as selected. */}
+                    <ChipRow label="Show the poster?">
+                      <Chip selected={reuse === true} onPress={() => setReuse(true)}>{C_POS.yes}</Chip>
+                      <Chip selected={reuse === false} onPress={() => setReuse(false)}>{C_POS.no}</Chip>
+                    </ChipRow>
                   </View>
                 ) : null}
               </View>
             ) : null}
+            <KeyboardSpace />
             <Button full disabled={!canSend} loading={busy} onPress={() => void send(step.sub)} testID="poster-send">Send to our team</Button>
             {missing.length ? <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{`Still needed: ${missing.map((k) => ({ title: "name", startsAt: "day and time", venueName: "venue", category: "kind of event" } as Record<string, string>)[k]).join(", ")}.`}</Text> : null}
           </>
         ) : (
           <>
-            <TillyBubble>{step.organiser ? "Thanks! A person on our team checks it, and we'll tell you when it's live." : C_POS.forwarderThanks}</TillyBubble>
+            <TillyBubble>{step.organiser || !step.sub.hasPoster ? "Thanks! A person on our team checks it, and we'll tell you when it's live." : C_POS.forwarderThanks}</TillyBubble>
             <Text variant="caption" color="muted">A person on our team checks every event before anyone sees it. You'll get a notification when they decide.</Text>
             <Button full variant="secondary" onPress={onClose} testID="poster-done">Done</Button>
           </>

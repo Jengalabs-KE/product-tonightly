@@ -55,6 +55,7 @@ jobs:
       discovery: ${{ steps.diff.outputs.discovery }}
       api: ${{ steps.diff.outputs.api }}
       warehouse: ${{ steps.diff.outputs.warehouse }}
+      ranking: ${{ steps.diff.outputs.ranking }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -70,6 +71,7 @@ jobs:
             echo "discovery=true" >> "$GITHUB_OUTPUT"
             echo "api=true" >> "$GITHUB_OUTPUT"
             echo "warehouse=true" >> "$GITHUB_OUTPUT"
+            echo "ranking=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files=$(git diff --name-only origin/main...HEAD)
@@ -88,6 +90,11 @@ jobs:
             echo "warehouse=true" >> "$GITHUB_OUTPUT"
           else
             echo "warehouse=false" >> "$GITHUB_OUTPUT"
+          fi
+          if echo "$files" | grep -qE '^(packages/(ranking|fixtures|geo)/|supabase/|\.github/)'; then
+            echo "ranking=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ranking=false" >> "$GITHUB_OUTPUT"
           fi
           if echo "$files" | grep -qE '^(services/discovery/|\.github/)'; then
             echo "discovery=true" >> "$GITHUB_OUTPUT"
@@ -249,3 +256,34 @@ jobs:
         run: bash services/warehouse/bin/run.sh --lint
       - name: Tests (Python, then pgTAP in tonightly_b32)
         run: bash services/warehouse/bin/test.sh
+
+  ranking:
+    name: ranking (database tests)
+    needs: changes
+    if: needs.changes.outputs.ranking == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Enable pnpm through corepack
+        run: corepack enable
+      - name: Install
+        env:
+          npm_config_strict_dep_builds: "false"
+        run: pnpm install --frozen-lockfile --config.strict-dep-builds=false
+      - name: Start the database with the repo's migrations
+        run: |
+          npx --yes supabase@3.4.0 start \
+            -x gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+      - name: Build tonightly_b25 from the migrations (with the realtime stand-in)
+        run: bash packages/ranking/scripts/db-create.sh --fresh
+      - name: Lint and types
+        run: pnpm exec turbo run lint typecheck --filter=@tonightly/ranking
+      - name: Database tests (vitest, loads the fixtures)
+        working-directory: packages/ranking
+        run: pnpm test:db
+      - name: SQL checks (rights, privacy, docs, purge lock)
+        run: bash packages/ranking/scripts/run-sql-tests.sh

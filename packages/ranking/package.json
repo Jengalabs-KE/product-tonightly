@@ -1,0 +1,46 @@
+{
+  "name": "@tonightly/ranking",
+  "version": "0.1.0",
+  "description": "Search, feeds and ranking v1 for Tonightly: query parsing, the typed client over the ranking SQL, feed mix rules, taste profiles from onboarding picks and the embeddings job.",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:db": "RANKING_DB=1 vitest run --config vitest.db.config.ts",
+    "db:create": "bash scripts/db-create.sh",
+    "db:fixtures": "tsx scripts/load-fixtures.ts",
+    "db:scale": "tsx scripts/load-scale.ts",
+    "test:sql": "bash scripts/run-sql-tests.sh",
+    "embed": "tsx scripts/embed.ts",
+    "bench": "tsx bench/bench.ts",
+    "relevance": "tsx bench/relevance.ts"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@tonightly/geo": "workspace:*"
+  },
+  "devDependencies": {
+    "@tonightly/fixtures": "workspace:*",
+    "@types/pg": "^8.11.10",
+    "fast-check": "^3.23.1",
+    "pg": "^8.13.1",
+    "tsx": "^4.19.2"
+  }
+}

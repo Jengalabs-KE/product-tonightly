@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { PERSONA_WEIGHTS, TASTE_TILES, tasteFromOnboarding } from "../src/taste.js";
+
+describe("tasteFromOnboarding", () => {
+  it("starts from the persona and lifts each tapped tile's category", () => {
+    const t = tasteFromOnboarding({ persona: "student", tiles: ["rooftops", "nyama-choma"] });
+    expect(t.categoryWeights.drinks).toBe(0.8);
+    expect(t.categoryWeights.food).toBe(0.8);
+    expect(t.categoryWeights.nightlife).toBe(PERSONA_WEIGHTS.student.nightlife);
+    expect(t.topTags.slice(0, 3)).toEqual(["rooftop", "nyama-choma", "grill"]);
+  });
+  it("ignores unknown tiles and categories, and keeps weights in range", () => {
+    const t = tasteFromOnboarding({ tiles: ["nope"], follows: ["business", "casinos"] });
+    expect(t.categoryWeights).toEqual({ business: 0.9 });
+    expect(t.topTags).toEqual([]);
+  });
+  it("every tile names a real category and slug-like words", () => {
+    for (const tile of TASTE_TILES) {
+      expect(["food", "drinks", "nightlife", "events", "hospitality", "business", "family", "culture", "wellness", "getaways"]).toContain(tile.category);
+      for (const w of tile.words) expect(w).toMatch(/^[a-z0-9-]{2,40}$/);
+    }
+  });
+});

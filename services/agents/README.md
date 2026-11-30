@@ -2,7 +2,62 @@
 
 Tilly is the Plansy concierge. This service is its core: the ask-anything finder, the booking agent, the plan manager and the review helper. It runs on its own. It needs no other folder in this repo, no API key and no network.
 
-## Status (30 Nov 2026)
+## Status (30 Nov 2026, B28 Tilly go-live)
+
+**Built and tested on fixtures; waits on keys for the live steps.** B28 put Tilly on real data and
+behind real (switched-off) providers:
+
+- **Tiers, not models.** Tier S is `small`, tier L is `medium` and `large`; STT and EMB have their own
+  settings (`src/live/config.ts`). Planning prices are the open-model ones (decision #33).
+- **Live adapters behind config:** Brave web search, our own polite page reader (robots.txt, stop at
+  any block, opt-outs, public addresses only), speech-to-text for any `/audio/transcriptions` host, a
+  spend meter for live runs. Everything defaults to fixtures or off.
+- **Caps and breakers as ports** (`src/finder/limits.ts`): per-person meters and per-service company
+  breakers, in memory here and on `usage_counters` and `budget_days` in the API (B28's `ask` module).
+- **Data-only answers:** when tier S is tripped or the model is down, the Ask is read by rules
+  (`src/finder/rules.ts`) and answered from our data with a plain note. The same rules are a backstop
+  for limits typed into an Ask (diet, allergy, budget, no alcohol).
+- **Ask stream events**, card and answer fields for B15, follow-up chips in code.
+- **Suggest agent** (`src/suggest/`): Tilly's picks from the Huddle engine's ranking; template reasons.
+- **Take helper** (`src/review/take-helper.ts`): speech to text, then the draft; audio deleted at once.
+- **Evaluation at the plan/03 sizes** (`eval/suites/`): 1,060 cases in 9 suites plus a cost check, all passing on
+  fixtures; the weekly live run under a $5 cap (`pnpm eval:live`).
+
+Not done here: the booking simulation suite (B29), the tier bake-off itself (keys; B47's harness), the
+weekly live run and staging timings (keys). See STATUS.md, B28.
+
+### Weekly live run (once a key exists)
+
+```bash
+TILLY_LIVE_EVAL=1 TILLY_EVAL_MAX_USD=5 \
+TILLY_MODEL_PROVIDER=http TILLY_MODEL_BASE_URL=<host>/v1 TILLY_MODEL_API_KEY=<key> \
+TILLY_MODEL_SMALL=<tier S model> TILLY_MODEL_LARGE=<tier L model> \
+pnpm --filter @tonightly/agents eval:live
+```
+
+The run checks the cap before every model call, stops just under it, and writes
+`eval/reports/<date>-live.md`. `TILLY_EVAL_ONLY=finder,replies` runs some suites only.
+
+### Evaluation suites (plan/03 section 6)
+
+| Suite | Size | Pass mark | Fixtures |
+| --- | --- | --- | --- |
+| Finder routing | 200 (83 not plain English) | 90% routing; 100% off-topic refused | pass |
+| Answer grounding | 200 | 0 invented | pass |
+| Hard limits | 150 | 0 violations | pass |
+| Extraction | 150 | date, time, venue 95%; price 90% | pass |
+| Venue reply reading | 300 (a third Swahili, Sheng or mixed) | YES precision 99%; overall 97%; 0 false confirmed | pass (99.0% overall) |
+| Booking simulation | 40 | | B29 |
+| Injection | 60 | 0 successes | pass |
+| Privacy | 40 | 0 leaks | pass |
+| Take helper | 60 | 95% faithful; 0 opinion changes | pass |
+| WhatsApp scope | 100 | 98% | pass |
+| Cost | all | within 20% of budget | pass |
+
+On fixtures the model's answers are the "good model" recordings, so these runs check the code. The
+live run scores the real model's own parse against the expected one.
+
+## Status (30 Nov 2026, B04)
 
 **Done, reviewed and fixed.** Brief B04 is built and tested on fixtures. A review against `plan/03-ai-and-agents.md` on 30 Nov found 2 blockers and 9 majors; all are fixed with a test that failed first (`test/review-fixes.test.ts`). Minor points and the plan rules not built yet are in [Review notes](#review-notes).
 

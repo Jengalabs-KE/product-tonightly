@@ -43,7 +43,7 @@ All [A]. These drive both cost (this file) and fees (file 03). Replace them with
 | "Find me" live request: one web search ($0.005) + 3 pages we read ourselves + open-model parse, extraction and compose ($0.0016) | about $0.0066 per request, no cache credit | [C] `plan/03` section 7; search price from `plan/10`. Was about $0.02 |
 | AI extraction of events | $1–4 per 1,000 events including a second-opinion pass; about $0.60 per 1,000 for the first pass alone | [S/A] always-fresh hub research, section 5 |
 | Instagram and Facebook public-post collection (logged out) via a third-party data vendor | about $1.50–2.30 per 1,000 results | [S] ask-anything finder research, section 3 (Apify listings) |
-| WhatsApp utility template, Kenya | about KES 0.6 per message (reported about KES 0.52 from 1 Oct 2026) | [S] Nation report, unverified, research 3; rounded up [A] |
+| WhatsApp utility and reply message, Kenya | about KES 0.52 per message after the first 1,000 replies a month per number (Meta, from 1 Oct 2026) | [S] Tech-ish and Nation reports, Aug–Oct 2026, unverified; check Meta's rate card |
 | WhatsApp marketing template, Kenya | about KES 3 ($0.0225) | [S] Kenyans.co.ke. **We send none without opt-in.** |
 | SMS, Kenya bulk | about KES 0.8 | [A] check provider quotes |
 | AI voice call incl. phone line | $0.15–0.30 a minute; we use $0.20 | [S] Voiceflow blog (vendor), research 3 |
@@ -62,15 +62,15 @@ All [A]. These drive both cost (this file) and fees (file 03). Replace them with
 | AI concierge (own database) | 12,000 turns on S × (3,000 input × $0.08/M + 400 output × $0.35/M = $0.00038) + 3,000 turns on L × $0.00084 | 7.08 | 913 | [C] |
 | "Find me" live search | 3,000 requests × $0.0066 | 19.80 | 2,554 | [C] |
 | AI booking agent | 98 agent bookings (WhatsApp + voice) × 6 turns × (4,000 × $0.20/M + 500 × $0.60/M = $0.0011) | 0.65 | 84 | [C] |
-| WhatsApp messages | 2,650 × KES 0.6 | 12.33 | 1,590 | [C] |
+| WhatsApp messages | 2,650 × KES 0.52 | 10.68 | 1,378 | [C] |
 | SMS | 700 × KES 0.8 | 4.34 | 560 | [C] |
 | Voice minutes | 15 calls × 3 min × $0.20 | 9.00 | 1,161 | [C] |
 | M-Pesa fees | Deposits and splits go straight to the venue's till; the venue pays its own tariff | 0.00 | 0 | [A] design choice |
 | (M-Pesa if Plansy collected the money instead) | 50 × KES 2,500 × 0.55% | (5.33) | (688) | [C] not in total |
 | Push notifications | free | 0.00 | 0 | [A] |
-| **Total** | | **68.20** | **8,797** | [C] |
-| **Per MAU per month** | | **$0.068** | **KES 8.8** | [C] |
-| **Planning figure (total + 25% buffer for support tools, monitoring, retries, overruns)** | | **$0.085** | **KES 11** | [A] for 2027; KES 9 in 2028 and KES 8 in 2029 as caching and the database answer more requests. Was KES 18 / 15 / 13 before decision #33. File 03 has not been re-run with these yet |
+| **Total** | | **66.55** | **8,585** | [C] |
+| **Per MAU per month** | | **$0.067** | **KES 8.6** | [C] |
+| **Planning figure (total + 25% buffer for support tools, monitoring, retries, overruns)** | | **$0.083** | **KES 11** | [A] for 2027; KES 9 in 2028 and KES 8 in 2029 as caching and the database answer more requests. Was KES 18 / 15 / 13 before decision #33. WhatsApp re-priced to KES 0.52 a message (was 0.6) on 30 Nov 2026. File 03 has not been re-run with these yet |
 
 AI is now about 40% of the user cost; WhatsApp, voice and the Google API are the rest. Live web search is the biggest AI line, and three quarters of it is the search itself, not the model. Every answer the hub already holds is about 17 times cheaper than a live search [C: $0.00038 vs $0.0066]. So the hub lowers user cost as it grows. With the answer cache and the search engine's free allowance, Tilly alone comes to about $0.012–0.015 a user at 1,000 to 100,000 users (`plan/03`, section 7).
 

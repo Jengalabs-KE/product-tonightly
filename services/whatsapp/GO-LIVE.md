@@ -15,8 +15,8 @@ numbers and templates by 4 Jan 2027, the first template approved by M4 (1 Feb 20
 | The legal entity that owns Plansy's accounts (plan/00, account 1) | Meta verifies a business, not a person | — |
 | The company's domain with a live page and an email on it (`brand/NAME.md`: not chosen yet) | Meta checks the website during verification | About $15–40 a year (check) |
 | Certificate of incorporation, KRA PIN certificate, a document with the business address | Business verification | — |
-| Three new SIM cards never used on WhatsApp: people number, venue number, spare | Two lines, one spare (plan/03 section 5) | About KSh 100 each [A] |
-| A card or account for WhatsApp billing | Business-initiated messages are billed | About KES 0.52 per utility message outside the free cases; marketing about KES 3.2 (check) |
+| Three new SIM cards never used on WhatsApp: people number, venue number, Plan-group number | One each for people, venues and Plan groups (audit 30 Nov, B-8) | About KSh 100 each [A] |
+| A card or account for WhatsApp billing | Business-initiated messages are billed | About KES 0.52 per utility or reply message after the free 1,000 a month per number; marketing about KES 3 (check) |
 
 **Decided 30 Nov 2026 (founder decision #2):** Jenga Labs is the legal entity. It owns the Meta,
 Apple, Google Play and M-Pesa accounts, so every document, domain email and portfolio name below is
@@ -168,7 +168,10 @@ How the code keeps to the rule (for your answer if they ask):
 | --- | --- | --- |
 | Meta portfolio, verification, test number | Free | Now |
 | SIM cards | About KSh 100 each [A] | By 4 Jan |
-| Utility templates outside a 24-hour window | About KES 0.52 each (check Meta's Kenya rate card) | From the beta |
-| Replies inside the 24-hour window | Free (service messages; check the monthly free tier) | — |
-| Marketing templates | About KES 3.2 each (check) | Not planned at MVP |
+| Utility templates (reminders, booking messages), business-initiated | About KES 0.52 each (check Meta's Kenya rate card) | From the beta |
+| Replies inside the 24-hour window | Free for the first 1,000 a month per number (Meta, from 1 Oct 2026); about KES 0.52 each after that (check) | — |
+| Plan group messages (paid mode) | Billed once per member who receives each message, so a group of 6 costs up to 6 charges per post (check) | V1, only if the pilot passes |
+| Free 1:1 Tilly plans | About KES 8–25 a plan; KES 25–75 a crew a month. Caps: 4 plans a month per organiser, at most 4 messages per friend per plan | From the beta |
+| Paid Plan group | About KES 40 a plan; KES 120 a crew a month | V1, only if the pilot passes |
+| Marketing templates | About KES 3 each (check) | Not planned at MVP |
 | A Business Solution Provider, if you choose one instead of the direct Cloud API | Monthly fee varies | Your call (plan/07, decision 3) |

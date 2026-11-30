@@ -40,7 +40,7 @@ Agent usage for the build (section 5) is covered by the existing subscription al
 | Data vendor: one-off Nairobi pull | — | — | 75 | — | — | — | 10,000 venues with 20 reviews each [S]. Only if decision 4 is yes |
 | Data vendor: monthly refresh | — | — | 15 | 15 | 15 | 15 | Ratings and counts [S] |
 | Curated social collection (vendor) | — | — | 15–30 | 15–30 | 15–30 | 15–30 | About 300 business accounts daily [S]. Founder's risk decision |
-| WhatsApp messages | 0 | 0 | 1–5 | 5–10 | 15–40 | 25–60 | Utility templates about KSh 0.52 each (reported; Kenya is billed at the "Rest of Africa" rate) [S] check Meta's rate card. About 2.65 messages per monthly user [S] |
+| WhatsApp messages | 0 | 0 | 1–4 | 4–9 | 13–35 | 22–52 | About KSh 0.52 each for utility and reply messages after the first 1,000 replies a month per number (Meta, from 1 Oct 2026); group messages are billed per member. Scaled from KSh 0.60 to 0.52 (about 0.87 times), same volumes [S] check Meta's rate card. About 2.65 messages per monthly user [S] |
 | SMS sign-in codes | 1 | 2 | 3 | 5 | 15–30 | 15–30 | About KSh 0.4–1.0 each [W] check. About 1.5 codes per new user [A] |
 | Phone numbers (3 SIM cards) | 3 | — | — | — | — | — | [A] |
 | Mobile build service | 0 | 0 | 0–19 | 19 | 19 | 0–19 | Free plan first; one paid tier is $19 a month plus usage [W] check. Worth it around the beta and launch for faster queues |
@@ -49,7 +49,7 @@ Agent usage for the build (section 5) is covered by the existing subscription al
 | M-Pesa Daraja | 0 | 0 | 0 | 0 | 0 | 0 | Sandbox is free. No live payments at MVP |
 | Push notifications | 0 | 0 | 0 | 0 | 0 | 0 | Free |
 | Maps | 0 | 0 | 0 | 0 | 0 | 0 | Open tiles; no paid routes API at MVP |
-| **Total** [C] | **170–230** | **35–80** | **200–375** | **145–370** | **220–530** | **250–615** | Rounded |
+| **Total** [C] | **170–230** | **35–80** | **199–374** | **144–369** | **218–525** | **247–607** | Rounded; WhatsApp at KSh 0.52 |
 
 ### What moves these numbers
 

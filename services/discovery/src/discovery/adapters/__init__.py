@@ -7,6 +7,7 @@ from .feeds import FeedAdapter, LumaAdapter
 from .jsonld import JsonLdAdapter
 from .poster import PosterAdapter, PosterReader, PosterReading, StubPosterReader
 from .submissions import SubmissionsAdapter
+from .ticketing import TicketingAdapter
 from .vendor import VendorAdapter
 
 REGISTRY: dict[str, type[BaseAdapter]] = {
@@ -17,10 +18,11 @@ REGISTRY: dict[str, type[BaseAdapter]] = {
     "vendor": VendorAdapter,
     "poster": PosterAdapter,
     "submissions": SubmissionsAdapter,
+    "ticketing": TicketingAdapter,  # per-site rules for Ticketsasa, Mookh, Quicket
 }
 
 __all__ = [
     "AdapterContext", "BaseAdapter", "CollectResult", "FeedAdapter", "LumaAdapter", "JsonLdAdapter",
     "PosterAdapter", "PosterReader", "PosterReading", "StubPosterReader", "SubmissionsAdapter",
-    "VendorAdapter", "REGISTRY",
+    "TicketingAdapter", "VendorAdapter", "REGISTRY",
 ]

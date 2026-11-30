@@ -1,0 +1,34 @@
+{
+ "https://tsasa.example/robots.txt": {
+  "text": "User-agent: *\nDisallow: \n",
+  "content_type": "text/plain"
+ },
+ "https://tsasa.example/events": "pages/tsasa-listing.html",
+ "https://tsasa.example/events/fx-sunset-sessions": {
+  "file": "pages/tsasa-sunset.html",
+  "etag": "\"v1\""
+ },
+ "https://tsasa.example/events/fx-coast-weekender": "pages/tsasa-coast.html",
+ "https://mookh.example/robots.txt": {
+  "text": "User-Agent: *\nAllow: /\nDisallow: /api/\nDisallow: /ticket/\n",
+  "content_type": "text/plain"
+ },
+ "https://mookh.example/sitemap.xml": {
+  "file": "pages/mookh-sitemap.xml",
+  "content_type": "application/xml"
+ },
+ "https://mookh.example/fx-afrobeats-night/": "pages/mookh-afrobeats.html",
+ "https://mookh.example/": {
+  "text": "<html><body>home</body></html>",
+  "content_type": "text/html"
+ },
+ "https://mookh.example/legal/terms/": {
+  "text": "<html><body>terms</body></html>",
+  "content_type": "text/html"
+ },
+ "https://quicket.example/robots.txt": {
+  "text": "User-agent: WebZip\nDisallow: /\n",
+  "content_type": "text/plain"
+ },
+ "https://quicket.example/events/kenya/": "pages/quicket-kenya.html"
+}

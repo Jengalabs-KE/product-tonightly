@@ -162,7 +162,7 @@ def run(
     store.load_optouts_into(optout)
     from .pages import PageStates
 
-    pages = None if dry_run else PageStates(store)
+    pages = None if dry_run else PageStates(store, extractor=extractor)
     ctx = AdapterContext(city=city, fetcher=fetcher, optout=optout, now=now, data_dir=data_dir, pages=pages,
                          extractor=extractor)
 

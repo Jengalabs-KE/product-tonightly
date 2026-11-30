@@ -143,7 +143,7 @@ def run_counts(report: RunReport) -> dict[str, Any]:
 class Scheduler:
     def __init__(self, city: CityConfig, store: Store, fetcher: Fetcher, optout: OptOutList, data_dir: Path,
                  var_dir: Path, notifier: Notifier | None = None, clock: Callable[[], datetime] | None = None,
-                 cfg: ScheduleConfig | None = None, link_check: bool = True):
+                 cfg: ScheduleConfig | None = None, link_check: bool = True, provider=None):
         self.city = city
         self.store = store
         self.db = store.db
@@ -156,7 +156,9 @@ class Scheduler:
         self.writer = LiveWriter(store, city)
         self.alerts = AlertBook(self.db, notifier or Notifier(var_dir / "log" / f"alerts-{city.id}.log"))
         self.link_check = link_check
+        self.provider = provider  # None until there is a model key: texts rules cannot read wait
         self._venues = None
+        self.extractor = None
 
     # -------------------------------------------------------------- one tick
 
@@ -170,6 +172,9 @@ class Scheduler:
         src_breakers, city_breaker = breaker_states(self.db, self.writer.city_uuid, now)
         company = load_company_budget(self.db, now.date())
         out["breakers"] = {"sources": src_breakers, "city": city_breaker}
+        from .extract import Extractor
+
+        self.extractor = Extractor(self.store, self.provider, company)
 
         night = force_night or self.cfg.night_of(now)
         if night is not None:
@@ -180,6 +185,7 @@ class Scheduler:
                                                   None if force_night is not None else night)
             if not self.due_sources(night, self.clock()):
                 out["sweep"] = self.store.sweep(self.clock())
+        out["model"] = self.extractor.flush(self.clock(), self.city.tz)
         out["rechecks"] = self.recheck(self.clock())
         sync = self.writer.sync(self.clock(), self.optout)
         out["writer"] = sync.as_dict()
@@ -285,7 +291,7 @@ class Scheduler:
                          data_dir=self.data_dir, dry_run=False, link_check=self.link_check,
                          known_venues=self._known_venues(), stopped=self.writer.stopped(), human_only=human_only,
                          only={s.id for s in due}, fetcher_for=lambda src: BudgetedFetcher(self.fetcher, budgets[src.id]),
-                         before_source=before)
+                         before_source=before, extractor=self.extractor)
             sync = self.writer.sync(self.clock(), self.optout)
         except Exception as e:  # noqa: BLE001 (a database failure is logged against every source of the run)
             self.db.rollback()
@@ -309,6 +315,8 @@ class Scheduler:
                 "rejected": sum(1 for r in rows if r.decision == "reject") - held,
                 "fetches": budget.fetches, "cost_usd": round(budget.cost_micro_usd / 1e6, 4),
                 "stopped_reason": budget.spent_reason, "seconds": round(_time.monotonic() - started[src.id], 1),
+                "pages": per.get("pages") or {},
+                "model": (self.extractor.counts.get(src.id) if self.extractor else None) or {},
             }
             if budget.cost_micro_usd:
                 record_spend(self.db, company, budget.cost_micro_usd)

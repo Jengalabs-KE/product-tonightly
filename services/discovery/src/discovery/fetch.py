@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Protocol
 from urllib.parse import urljoin, urlsplit
-from urllib.robotparser import RobotFileParser
+from .robots import Robots as RobotFileParser  # RFC 9309 longest match, not first match
 
 from .optout import OptOutList, host_of
 
@@ -311,6 +311,9 @@ def fixture_transport(fixtures_dir: Path | str) -> Transport:
         if isinstance(entry, str):
             entry = {"file": entry}
         text = (root / "web" / entry["file"]).read_text() if entry.get("file") else entry.get("text", "")
+        etag = entry.get("etag")
+        if etag and headers.get("If-None-Match") == etag:
+            return Response(url=url, status=304, text="", final_url=url, headers={"etag": etag})
         return Response(
             url=url,
             status=int(entry.get("status", 200)),
@@ -318,6 +321,7 @@ def fixture_transport(fixtures_dir: Path | str) -> Transport:
             content_type=entry.get("content_type", _guess_type(entry.get("file", ""))),
             final_url=entry.get("final_url", url),
             location=entry.get("location", ""),
+            headers={"etag": etag} if etag else {},
         )
 
     return transport

@@ -77,6 +77,11 @@ create table if not exists discovery_page_state (
   sitemap_lastmod text, content_hash text, items text not null default '[]', checked_at text not null,
   changed_at text not null, created_at text not null, updated_at text not null
 );
+create table if not exists discovery_extractions (
+  key text primary key, source_id text not null, url text not null, tier text not null default 'S',
+  status text not null default 'pending', batch_id text, input text, result text, model text, error text,
+  cost_micro_usd integer not null default 0, created_at text not null, updated_at text not null
+);
 create table if not exists discovery_rechecks (
   id integer primary key autoincrement, item_id text not null, checked_at text not null,
   url text, http_status integer, detected_status text, changed integer not null default 0
@@ -603,6 +608,7 @@ class Store:
         self.db.execute("update discovery_sources set opted_out=true, updated_at=? where id=?", (_iso(now), source_id))
         if not self.db.is_pg:  # Postgres does this in a trigger (b26_01)
             self.db.execute("delete from discovery_page_state where source_id=?", (source_id,))
+            self.db.execute("delete from discovery_extractions where source_id=?", (source_id,))
         self.db.execute(
             """insert into discovery_takedowns (target_kind, target, reason, requested_by, requested_at, completed_at,
                  items_hidden, sources_hidden) values ('source', ?, ?, 'ops', ?, ?, ?, ?)""",

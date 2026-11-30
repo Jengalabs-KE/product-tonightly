@@ -136,11 +136,36 @@ language plpgsql security definer set search_path = '' as $$
 begin
   if new.opted_out and not old.opted_out then
     delete from public.discovery_page_state where source_id = new.id;
+    delete from public.discovery_extractions where source_id = new.id;
   end if;
   return null;
 end $$;
 create trigger discovery_sources_forget_pages after update of opted_out on public.discovery_sources
   for each row execute function private.discovery_forget_pages();
+
+-- 5c. Model extraction queue (plan/10 step 4) ---------------------------------------------------------
+-- Texts rules could not read wait here for the next batch. `input` is the page's main text with phone
+-- numbers and emails removed; it is cleared once read, and unread requests go after 14 days.
+create table public.discovery_extractions (
+  key             text primary key,               -- sha256 of prompt version and text
+  source_id       text not null references public.discovery_sources (id) on delete cascade,
+  url             text not null,
+  tier            text not null default 'S' check (tier in ('S', 'L')),
+  status          text not null default 'pending' check (status in ('pending', 'submitted', 'done', 'failed')),
+  batch_id        text,
+  input           text check (char_length(input) <= 12000),
+  result          jsonb,
+  model           text,
+  error           text,
+  cost_micro_usd  bigint not null default 0,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+create index discovery_extractions_status_idx on public.discovery_extractions (status, created_at);
+alter table public.discovery_extractions enable row level security;
+create policy discovery_extractions_staff_read on public.discovery_extractions for select to authenticated
+  using (private.is_staff(array['curator', 'ops', 'founder']));
+grant select on public.discovery_extractions to authenticated;
 
 -- 6. Opt-outs by social handle ---------------------------------------------------------------------
 alter table public.discovery_optouts drop constraint if exists discovery_optouts_kind_check;
@@ -167,7 +192,8 @@ grant usage on schema public, private, extensions to tonightly_discovery;
 -- The discovery store: everything except changing append-only proof.
 grant select, insert, update, delete on public.discovery_sources, public.discovery_items, public.discovery_item_sources,
   public.discovery_merges, public.discovery_merge_rules, public.discovery_queue, public.discovery_optouts,
-  public.discovery_alerts, public.discovery_nights, public.discovery_page_state to tonightly_discovery;
+  public.discovery_alerts, public.discovery_nights, public.discovery_page_state, public.discovery_extractions
+  to tonightly_discovery;
 grant select, insert on public.discovery_history, public.discovery_takedowns, public.discovery_rechecks to tonightly_discovery;
 -- Reference data and switches it reads.
 grant select on public.cities, public.areas, public.categories, public.app_config, public.source_optouts,
@@ -212,7 +238,7 @@ begin
   foreach t in array array['discovery_sources', 'discovery_items', 'discovery_item_sources', 'discovery_merges',
                            'discovery_merge_rules', 'discovery_queue', 'discovery_history', 'discovery_optouts',
                            'discovery_takedowns', 'discovery_rechecks', 'discovery_alerts', 'discovery_nights',
-                           'discovery_page_state', 'sources', 'places', 'events', 'event_sources', 'place_field_values', 'place_external_ids',
+                           'discovery_page_state', 'discovery_extractions', 'sources', 'places', 'events', 'event_sources', 'place_field_values', 'place_external_ids',
                            'venue_changes', 'candidates', 'verification_queue', 'discovery_runs', 'budget_days',
                            'spot_checks', 'event_submissions', 'worker_heartbeats'] loop
     execute format('create policy %I on public.%I for all to tonightly_discovery using (true) with check (true)',

@@ -115,9 +115,10 @@ class PageStates:
 
     COUNTERS = ("fetched", "not_modified", "same_text", "lastmod_skip", "changed")
 
-    def __init__(self, store, write: bool = True):
+    def __init__(self, store, write: bool = True, extractor=None):
         self.db = store.db
         self.write = write
+        self.extractor = extractor  # pages waiting for a model reading are read again next time
         self.counts: dict[str, dict[str, int]] = {}
 
     def count(self, source_id: str, what: str) -> None:
@@ -179,5 +180,8 @@ class PageStates:
             return st.replay(now)
         items = parse(resp)
         self.count(source_id, "changed")
-        self.save(PageState(url, source_id, etag, lm, lastmod, h, [_raw_to_json(i) for i in items]), now, changed=True)
+        waiting = self.extractor is not None and url in self.extractor.waiting_urls
+        # A page whose reading is still with the model is not marked as read, so the reading is used next time.
+        self.save(PageState(url, source_id, etag, lm, lastmod, None if waiting else h,
+                            [_raw_to_json(i) for i in items]), now, changed=True)
         return items

@@ -52,8 +52,15 @@ def settle_hold(url: str, hold_id: str, accept: bool, by: str | None = None) -> 
         if state != "open":
             raise SystemExit(f"Hold {hold_id} is already {state}.")
         if accept:
-            # Writing a vendor rating: the same checks as an import.
-            db.check_can_write(conn, db.get_source(conn, key))
+            # Writing a vendor rating: the same checks as an import (switches, Google key, opt-outs,
+            # takedowns, the market switch), one run per source at a time.
+            src = db.get_source(conn, key)
+            db.check_can_write(conn, src)
+            with conn.cursor() as cur:
+                db.lock_source(cur, src)
+                n: Counter = Counter()
+                if not importer.screen_known(cur, src, {"hold": str(place_id)}, {}, n):
+                    raise SystemExit(f"Hold {hold_id} cannot be accepted: {', '.join(sorted(n))}. Reject it.")
             if current_as_of and as_of < current_as_of:
                 raise SystemExit(
                     f"Hold {hold_id} is older ({as_of}) than the rating shown ({current_as_of}); reject it."

@@ -23,7 +23,8 @@ from psycopg import errors
 from . import db, switches
 
 # Records of what happened. They hold counts, dates and IDs, not the vendor's content.
-RECORD_TABLES = {"vendor_import_runs", "purge_runs", "spot_checks", "discovery_runs", "discovery_sources"}
+RECORD_TABLES = {"vendor_import_runs", "purge_runs", "spot_checks", "discovery_runs", "discovery_sources",
+                 "vendor_scrubbed_places"}
 
 
 def _snapshot(conn, src: db.Source) -> dict[str, dict]:
@@ -36,8 +37,9 @@ def _snapshot(conn, src: db.Source) -> dict[str, dict]:
              union select place_id from public.place_external_ids where system = %(key)s
              union select id from public.places where source_ids ? %(key)s)
            select p.id::text, p.listing_status,
-                  exists (select 1 from public.place_field_values v where v.place_id = p.id and v.source_id <> %(id)s)
-                  or exists (select 1 from public.place_sources s where s.place_id = p.id and s.source <> %(key)s)
+                  -- Another source names the place, so its page must stand after the purge.
+                  exists (select 1 from public.place_field_values v
+                          where v.place_id = p.id and v.source_id <> %(id)s and v.field = 'name')
            from touched t join public.places p on p.id = t.place_id""",
         {"id": src.id, "key": src.key},
     ).fetchall()
@@ -83,25 +85,25 @@ def verify(conn, src: db.Source, before: dict[str, dict]) -> dict:
             hidden += 1
     if gone:
         problems.append(f"{gone} places were deleted (a purge must hide, never delete)")
-    # Places only the vendor knew: hidden, and their own row no longer holds the vendor's content.
-    only = [pid for pid, b in before.items() if not b["other_source"]]
-    if only:
-        kept_content = conn.execute(
-            """select count(*) from public.places
-               where id = any(%s::uuid[]) and listing_status = 'hidden'
-                 and (name <> 'Listing removed' or address is not null or phone is not null or website is not null
-                      or hours is not null)""",
-            (only,),
-        ).fetchone()[0]
-        if kept_content:
-            problems.append(f"{kept_content} hidden vendor-only places still hold the vendor's name or details")
-        old = conn.execute(
-            "select count(*) from public.places_history where row_id = any(%s::uuid[])", (only,)
-        ).fetchone()[0]
-        if old:
-            problems.append(f"{old} old versions of vendor-only places are left")
-    if broken:
-        problems.append(f"{broken} places lost a name, category or location")
+    # A place whose name (or location) no longer comes from any source must not keep the vendor's in
+    # its own row, whatever its listing (hidden, removed), and must not be live.
+    kept_content = conn.execute(
+        """select count(*) from public.places p
+           where p.id = any(%s::uuid[])
+             and not exists (select 1 from public.place_field_values v where v.place_id = p.id and v.field = 'name')
+             and (p.name <> 'Listing removed' or p.listing_status = 'live' or p.address is not null or p.phone is not null
+                  or p.website is not null or p.hours is not null)""",
+        (ids,),
+    ).fetchone()[0]
+    if kept_content:
+        problems.append(f"{kept_content} places with no name left still hold the vendor's name or details, or are live")
+    old = conn.execute(
+        """select count(*) from public.places_history h where h.row_id = any(%s::uuid[])
+             and not exists (select 1 from public.place_field_values v where v.place_id = h.row_id and v.field = 'name')""",
+        (ids,),
+    ).fetchone()[0]
+    if old:
+        problems.append(f"{old} old versions of emptied places are left")
 
     # What a signed-out visitor can read, and that the map still answers.
     with conn.transaction():
@@ -133,11 +135,8 @@ def verify(conn, src: db.Source, before: dict[str, dict]) -> dict:
     refused = False
     try:
         with conn.transaction():
-            conn.execute(
-                """insert into public.place_ratings_external (place_id, source_id, rating, rating_count, as_of)
-                   select id, %s, 4.0, 1, current_date from public.places limit 1""",
-                (src.id,),
-            )
+            # Any table that records a source will do; candidates need no place.
+            conn.execute("insert into public.candidates (kind, fields, source_id) values ('place', '{}', %s)", (src.id,))
             raise psycopg.Rollback()
     except errors.ObjectNotInPrerequisiteState:
         refused = True

@@ -31,7 +31,7 @@ default the test database `tonightly_b27` (never the shared `postgres` one).
 ```bash
 cd services/vendor-import
 bash bin/test-db.sh                    # build tonightly_b27 from every migration (about 20 s)
-bash bin/test.sh                       # lint, 52 tests, on a fresh tonightly_b27
+bash bin/test.sh                       # lint and every test, on a fresh tonightly_b27
 bash bin/test-db.sh pgtap              # every supabase/tests file on tonightly_b27
 
 bash bin/run.sh source status          # switches and rows per table

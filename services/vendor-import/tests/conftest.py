@@ -49,6 +49,8 @@ delete from public.places;
 delete from public.places_history;
 delete from public.source_optouts;
 delete from public.vendor_flag_paused;
+delete from public.vendor_scrubbed_places;
+delete from public.merges;
 delete from public.takedown_requests;
 delete from public.sources where key like 'vendor.test%';
 update public.sources set paused = false, opted_out = false where paused or opted_out;

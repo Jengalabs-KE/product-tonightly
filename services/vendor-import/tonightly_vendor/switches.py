@@ -221,6 +221,8 @@ def apply_plan(url: str, today: date | None = None) -> dict:
             continue
         try:
             done.append(text_switch(url, market, bool(step["on"]), plan_step=tag))
-        except SystemExit as e:  # one market's refusal (a Google key) must not stop the others
-            failed.append({"market": market, "step": tag, "refused": str(e)})
+        except (SystemExit, Exception) as e:  # one market's refusal or error must not stop the others
+            failed.append(
+                {"market": market, "step": tag, "refused": str(e).splitlines()[0] if str(e) else type(e).__name__}
+            )
     return {"today": today.isoformat(), "applied": done, "refused": failed}

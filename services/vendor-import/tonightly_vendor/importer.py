@@ -16,6 +16,8 @@ All in one transaction: a failed or stopped run leaves nothing behind. In order:
 from __future__ import annotations
 
 import math
+import re
+import unicodedata
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -242,20 +244,31 @@ def _optouts(cur: psycopg.Cursor) -> list[tuple[str, str]]:
     return [(p, s) for p, s in cur.fetchall()]
 
 
+def venue_key(name: str | None) -> str:
+    """A venue name as the opt-out list keeps it (the same as services/discovery's norm_name)."""
+    if not name:
+        return ""
+    s = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", s.lower()).split())
+
+
 def _opted_out(p: VendorPlace | None, place: dict | None, optouts: list[tuple[str, str]]) -> bool:
-    """An opt-out names a domain, URL, handle or venue. Checked against the vendor's record and
-    against our own place it matched (its website, Instagram, ID and outside IDs)."""
+    """An opt-out names a domain, URL, handle or venue (by name or ID). Checked against the vendor's
+    record and against our own place it matched (its website, Instagram, name, ID and outside IDs)."""
     texts = [(p.website or "").lower() if p else ""]
     ids = {p.vendor_id.lower()} if p else set()
+    names = {venue_key(p.name)} if p else set()
     if place:
         texts += [(place.get("website") or "").lower(), (place.get("instagram") or "").lower()]
         ids |= {place["id"].lower(), *[x.lower() for x in place.get("external_ids") or []]}
+        names.add(venue_key(place.get("name")))
+    names.discard("")
     for pattern, scope in optouts:
         if not pattern:
             continue
         if scope in ("domain", "url", "handle") and any(pattern in t for t in texts if t):
             return True
-        if scope == "venue" and pattern in ids:
+        if scope == "venue" and (pattern in ids or venue_key(pattern) in names):
             return True
     return False
 
@@ -266,14 +279,14 @@ def places_info(cur: psycopg.Cursor, place_ids: list[str]) -> dict[str, dict]:
     if not place_ids:
         return {}
     cur.execute(
-        """select p.id::text, p.listing_status, p.status, p.website, p.instagram,
+        """select p.id::text, p.listing_status, p.status, p.website, p.instagram, p.name,
                   coalesce((select array_agg(e.external_id) from public.place_external_ids e where e.place_id = p.id), '{}'),
                   private.admin_takedown_hold('places', p.id) is not null,
-                  private.flag_on('vendor_sources', p.city_id)
+                  private.flag_on('vendor_sources', p.city_id) and not private.b27_market_vendor_off(p.city_id, p.country)
            from public.places p where p.id = any(%s::uuid[])""",
         (place_ids,),
     )
-    keys = ("id", "listing", "status", "website", "instagram", "external_ids", "takedown_hold", "vendor_on")
+    keys = ("id", "listing", "status", "website", "instagram", "name", "external_ids", "takedown_hold", "vendor_on")
     return {r[0]: dict(zip(keys, r, strict=True)) for r in cur.fetchall()}
 
 
@@ -654,8 +667,9 @@ def _import_places(
     # Where a city or country has vendor data switched off, nothing of the vendor's goes in there.
     cur.execute(
         """select s.vendor_id from b27_stage s
-           where not private.flag_on('vendor_sources',
-                   (select c.id from public.cities c where c.bbox is not null and extensions.st_covers(c.bbox, s.g) limit 1))"""
+           cross join lateral (select (select c.id from public.cities c
+                                       where c.bbox is not null and extensions.st_covers(c.bbox, s.g) limit 1) as city) x
+           where not private.flag_on('vendor_sources', x.city) or private.b27_market_vendor_off(x.city, s.country)"""
     )
     off_here = {r[0] for r in cur.fetchall()}
     if off_here:

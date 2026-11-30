@@ -205,9 +205,10 @@ const lockedDish = menuNow.menu.items.find((i) => i.mayContainFromMenu.length);
 if (!lockedDish) fail("saved menu kept no locked risk");
 const dropped = menuNow.menu.items.map((i) => ({ id: i.id, name: i.name, section: i.section, priceMinor: i.priceMinor, dietLabels: i.allergensConfirmed ? i.dietLabels : [], allergens: i.allergens, mayContain: i === lockedDish ? [] : i.mayContain, allergensConfirmed: i.allergensConfirmed }));
 const g4 = await fetch(`${WEB}/venues/mock-api/venues/${placeId}/menu`, { method: "PUT", headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" }, body: JSON.stringify({ items: dropped }) });
-if (g4.status !== 400) fail(`a save dropping a menu risk got ${g4.status}`);
+const g4body = await g4.text();
+if (g4.status !== 400 || !/can't be removed/.test(g4body)) fail(`a save dropping a menu risk got ${g4.status} ${g4body}`);
 await shot("v5-menu-saved-light");
-step(`Menu: upload, review ${n} dishes read (low-confidence rows outlined), ${ticked} confirmed; a save dropping a risk read from the menu is refused`);
+step(`Menu: upload, review ${n} dishes after the reading (unsure rows outlined, dishes it missed kept), ${ticked} confirmed; a save dropping a risk read from the menu is refused`);
 
 // V6: bookings ---------------------------------------------------------------------------------------
 await page.getByRole("tab", { name: "Bookings" }).click();

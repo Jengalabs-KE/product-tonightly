@@ -65,7 +65,7 @@ function SignedInHome() {
   }, [load]);
 
   const waiting = (claims ?? []).filter((c) => c.status === "pending");
-  const ended = (claims ?? []).filter((c) => c.status === "rejected");
+  const ended = (claims ?? []).filter((c) => c.status === "rejected" && !(claims ?? []).some((x) => x.placeId === c.placeId && x.status !== "rejected" && x.createdAt > c.createdAt));
   return (
     <div className="v-stack">
       {state.status === "signed-in" ? <Text variant="caption" color="muted" as="p">Signed in{state.me.firstName ? ` as ${state.me.firstName}` : ""}.</Text> : null}
@@ -112,7 +112,7 @@ function SignedInHome() {
       ) : null}
       {ended.length > 0 ? (
         <Notice tone="plain">
-          {ended.length === 1 ? `Your claim for ${ended[0]!.placeName} was not approved.` : `${ended.length} claims were not approved.`} If that's a mistake, start again with documents.
+          {ended.length === 1 ? `Your claim for ${ended[0]!.placeName} was not approved.` : `${ended.length} claims were not approved.`} If that's a mistake, claim again with a link from your website or Instagram, or with documents.
         </Notice>
       ) : null}
       <FindVenue />

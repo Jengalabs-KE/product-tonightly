@@ -5,6 +5,7 @@ import { Button, Freshness, TextField, Toggle, Text } from "@tonightly/ui-web";
 import { ago, cityDate, dayText } from "../../_lib/format";
 import { DAYS, checkHours, checkSpecialDays, fromEdit, normTime, toEdit, type DayEdit } from "../../_lib/hours";
 import type { Listing, SpecialDay } from "../../_lib/types";
+import { useUnsaved } from "../../_lib/leave";
 import { Check, Section, SourceNote, Status } from "../ui";
 import { useSave } from "./useSave";
 
@@ -16,6 +17,7 @@ export function HoursCard({ listing, canEdit }: { listing: Listing; canEdit: boo
   const src = listing.sources.hours;
   const stale = listing.stale.includes("hours");
   const today = cityDate();
+  useUnsaved("hours", JSON.stringify([fromEdit(days), [...special].sort((a, b) => a.date.localeCompare(b.date))]) !== JSON.stringify([fromEdit(toEdit(listing.fields.hours)), [...listing.fields.specialDays].sort((a, b) => a.date.localeCompare(b.date))]));
 
   const set = (i: number, f: (d: DayEdit) => DayEdit) => setDays((ds) => ds.map((d, j) => (j === i ? f(d) : d)));
 
@@ -109,6 +111,7 @@ export function OpenStatusCard({ listing, canEdit }: { listing: Listing; canEdit
   const { save, state, busy } = useSave();
   const today = cityDate();
   const changed = closed !== (listing.fields.status === "closed_temporarily") || (closed && until !== (listing.fields.reopensOn ?? ""));
+  useUnsaved("status", changed);
   return (
     <Section title="Open or closed for now" intro="Closed for a while? Guests see it at once, and Tilly stops suggesting you until you open again.">
       <fieldset className="v-fieldset" disabled={!canEdit}>

@@ -85,6 +85,7 @@ export const words = (slug: string) => slug.replace(/[-_]+/g, " ").replace(/^./,
 export function maskPhone(s: string): string {
   const d = s.replace(/\D/g, "");
   if (d.length < 6) return "•••";
+  if (d.startsWith("0") && d.length === 10) return `0${d[1]}•• ••• ${d.slice(-3)}`;
   return `+${d.slice(0, 3)} ${d[3]}•• •• ${d.slice(-4)}`;
 }
 

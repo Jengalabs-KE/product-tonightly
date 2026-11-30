@@ -58,12 +58,12 @@ export function PhotosCard({ listing, canEdit }: { listing: Listing; canEdit: bo
       intro="Your own photos of the space, the food and the drinks. JPG, PNG or WebP, up to 8 MB each.">
       {photos.length ? (
         <ul className="v-photos">
-          {photos.map((p) => (
+          {photos.map((p, n) => (
             <li key={p.id} className="v-photo">
-              <img src={p.url} alt="" loading="lazy" />
+              <img src={p.url} alt={`Photo ${n + 1} of ${photos.length}`} loading="lazy" />
               <div className="v-photo-foot">
                 {p.origin === "venue" ? <Badge tone="dusk" icon="seal-check" iconWeight="fill">Yours</Badge> : <Badge tone="promo">{p.credit ?? "From a guest"}</Badge>}
-                {p.origin === "venue" && canEdit ? <Button variant="ghost" size="xs" disabled={busy} onClick={() => void remove(p.id)} aria-label="Remove this photo">Remove</Button> : null}
+                {p.origin === "venue" && canEdit ? <Button variant="ghost" size="xs" disabled={busy} onClick={() => void remove(p.id)} aria-label={`Remove photo ${n + 1}`}>Remove</Button> : null}
               </div>
             </li>
           ))}

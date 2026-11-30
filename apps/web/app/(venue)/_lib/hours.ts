@@ -123,7 +123,7 @@ export function checkSpecialDays(days: SpecialDay[], today: string): string[] {
   const seen = new Set<string>();
   if (days.length > 30) out.push("Add at most 30 special days. Remove ones that have passed.");
   for (const d of days) {
-    if (!DATE.test(d.date) || Number.isNaN(Date.parse(`${d.date}T00:00:00Z`))) {
+    if (!DATE.test(d.date) || Number.isNaN(Date.parse(`${d.date}T00:00:00Z`)) || new Date(`${d.date}T00:00:00Z`).toISOString().slice(0, 10) !== d.date) {
       out.push("Pick a date for each special day.");
       continue;
     }

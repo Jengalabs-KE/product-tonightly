@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, Chip, CredentialMark, Icon, Notice, SegmentedControl, Text, TextField } from "@tonightly/ui-web";
 import { ago, dayText } from "../../_lib/format";
 import { errorStatus, errorText, isNotOpen } from "../../_lib/errors";
-import { setLeaveWarning } from "../../_lib/leave";
+import { useUnsaved } from "../../_lib/leave";
 import { ALLERGENS, DIETS, allergenLabel, checkDishes, fromMenuItem, mergeReading, menuCounts, toPublish, toggleAllergen, toggleDiet, toggleMayContain, type EditDish } from "../../_lib/menu";
 import { useVenueSession } from "../../_lib/session";
 import type { Menu, MenuDraft } from "../../_lib/types";
@@ -83,17 +83,8 @@ export function MenuPage() {
     return () => clearInterval(t);
   }, [draft?.status, draft?.id, venue, placeId]);
 
-  // Leaving with unsaved allergen work loses it: ask first (tabs and closing the page).
-  useEffect(() => {
-    setLeaveWarning(dirty ? "Your menu changes aren't saved. Leave without saving?" : null);
-    return () => setLeaveWarning(null);
-  }, [dirty]);
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  // Leaving with unsaved allergen work loses it: ask first (tabs, reload and closing the page).
+  useUnsaved("menu", dirty);
 
   const reviewing = draft?.status === "ready";
   /** The reading's dishes, keeping what the venue already confirmed for a dish of the same name. */
@@ -138,8 +129,8 @@ export function MenuPage() {
     setBusy(true);
     try {
       const applied = draft.status === "ready";
-      watching.current = null;
       await venue("discardMenuExtraction", { params: { placeId, draftId: draft.id } });
+      watching.current = null;
       setDraft(null);
       // Discarding a reading that was laid over the dishes goes back to the saved menu; cancelling
       // one still being read keeps whatever was being edited meanwhile.
@@ -175,7 +166,8 @@ export function MenuPage() {
 
       {reviewing ? (
         <Notice tone="dusk" icon="sparkle">
-          We read {draft!.items.length} dishes{draft!.readFrom.kind === "link" ? " from your link" : ""}. Check names and prices (outlined ones we weren&apos;t sure of), then each dish&apos;s allergens. Nothing changes on your page until you save.
+          We read {draft!.items.length} dishes{draft!.readFrom.kind === "link" ? " from your link" : ""}. Check names and prices (outlined ones we weren&apos;t sure of), then each dish&apos;s allergens.
+          {dishes.some((d) => d.notInReading) ? ` ${dishes.filter((d) => d.notInReading).length} saved dishes weren't in this reading: they stay unless you remove them.` : ""} Nothing changes on your page until you save.
         </Notice>
       ) : null}
 
@@ -203,7 +195,7 @@ export function MenuPage() {
           {dirty || reviewing ? (
             <div className="v-sticky">
               <div className="v-sticky-in">
-                <Text variant="caption" color="text-2" as="span" className="tn-grow">{problems.length ? problems[0]!.text : `${counts.confirmed} of ${counts.total} checked. Unchecked dishes show "not confirmed".`}</Text>
+                <Text variant="caption" color={problems.length || state.kind === "error" ? "error" : "text-2"} as="span" className="tn-grow" >{problems.length ? problems[0]!.text : state.kind === "error" ? state.text : `${counts.confirmed} of ${counts.total} checked. Unchecked dishes show "not confirmed".`}</Text>
                 <Button loading={busy} disabled={problems.length > 0} onClick={() => void publish()}>Save menu</Button>
               </div>
             </div>
@@ -310,6 +302,7 @@ function Dish({ d, canEdit, update, remove }: { d: EditDish; canEdit: boolean; u
           <TextField label="KSh" inputMode="numeric" value={d.price} outline className="v-dish-price" onChange={(e) => update(d.key, (x) => ({ ...x, price: e.target.value }))} />
         </div>
         <TextField label="Section" value={d.section} outline placeholder="Mains" maxLength={60} className="v-dish-section" onChange={(e) => update(d.key, (x) => ({ ...x, section: e.target.value }))} />
+        {d.notInReading ? <Notice tone="warning">Not in the new reading. Keep it if it&apos;s still on your menu, or remove it.</Notice> : null}
         {unsure ? <Text variant="caption" color="warning" as="p"><Icon name="warning" size={14} /> {d.note ?? "We weren't sure we read this one right. Check it."}</Text> : null}
 
         <div className="v-chipset">
@@ -328,14 +321,14 @@ function Dish({ d, canEdit, update, remove }: { d: EditDish; canEdit: boolean; u
               const on = d.mayContain.includes(a.key) || locked;
               return (
                 <Chip key={a.key} size="sm" variant={locked ? "soft" : "default"} selected={on} aria-pressed={on} aria-disabled={locked || undefined}
-                  title={locked ? "Your menu says this. Change the menu to remove it." : undefined}
+                  title={locked ? "Read from your menu. Only our team can remove it: ask on Help." : undefined}
                   onClick={() => update(d.key, (x) => toggleMayContain(x, a.key))}>
                   {a.label}{locked ? " (from menu)" : ""}
                 </Chip>
               );
             })}
           </div>
-          {d.lockedMayContain.length ? <Text variant="caption" color="muted" as="p">From your menu text: {d.lockedMayContain.map(allergenLabel).join(", ").toLowerCase()}. It stays unless your menu changes.</Text> : null}
+          {d.lockedMayContain.length ? <Text variant="caption" color="muted" as="p">Read from your menu: {d.lockedMayContain.map(allergenLabel).join(", ").toLowerCase()}. If we read it wrong, ask us on Help (a dish&apos;s allergen info is wrong); only our team can remove it.</Text> : null}
         </div>
         <div className="v-chipset">
           <Text variant="overline" color="muted" as="p" id={`d-${d.key}`}>Diet</Text>

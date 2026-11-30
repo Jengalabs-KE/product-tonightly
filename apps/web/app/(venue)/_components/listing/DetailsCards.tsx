@@ -7,6 +7,7 @@ import { PRICE_BANDS } from "../../_lib/labels";
 import { LIMITS, blankToNull, checkListing, normHandle, type FieldErrors } from "../../_lib/rules";
 import { cityDate } from "../../_lib/format";
 import type { Listing, UpdateListingBody } from "../../_lib/types";
+import { useUnsaved } from "../../_lib/leave";
 import { Section, SourceNote, Status, TextArea } from "../ui";
 import { useSave } from "./useSave";
 
@@ -24,6 +25,7 @@ export function ContactCard({ listing, canEdit }: { listing: Listing; canEdit: b
   const [errors, setErrors] = useState<FieldErrors>({});
   const { save, state, busy } = useSave();
   const check = useChecked(listing);
+  useUnsaved("contact", phone !== (f.phone ?? "") || whatsapp !== (f.whatsapp ?? "") || website !== (f.website ?? "") || instagram !== (f.instagram ? `@${f.instagram}` : ""));
 
   async function onSave() {
     const body: UpdateListingBody = {
@@ -64,6 +66,7 @@ export function AboutCard({ listing, canEdit }: { listing: Listing; canEdit: boo
   const [errors, setErrors] = useState<FieldErrors>({});
   const { save, state, busy } = useSave();
   const check = useChecked(listing);
+  useUnsaved("about", description !== (f.description ?? "") || band !== f.priceBand || perHead !== minorToShillings(f.pricePerHeadMinor) || capacity !== (f.groupCapacity ? String(f.groupCapacity) : "") || age !== (f.ageLimit ? String(f.ageLimit) : ""));
 
   async function onSave() {
     const ph = parseShillings(perHead);
@@ -110,6 +113,7 @@ export function TagsCard({ listing, canEdit }: { listing: Listing; canEdit: bool
   const [tags, setTags] = useState<string[]>(listing.fields.tags);
   const [error, setError] = useState<string | null>(null);
   const { save, state, busy } = useSave();
+  useUnsaved("tags", [...tags].sort().join() !== [...listing.fields.tags].sort().join());
   const groups = useMemo(() => {
     const m = new Map<string, typeof listing.tagOptions>();
     for (const t of listing.tagOptions) m.set(t.group, [...(m.get(t.group) ?? []), t]);
@@ -145,6 +149,7 @@ export function NotesCard({ listing, canEdit }: { listing: Listing; canEdit: boo
   const [parking, setParking] = useState(listing.fields.parkingNote ?? "");
   const [security, setSecurity] = useState(listing.fields.securityNote ?? "");
   const { save, state, busy } = useSave();
+  useUnsaved("notes", parking !== (listing.fields.parkingNote ?? "") || security !== (listing.fields.securityNote ?? ""));
   return (
     <Section title="Parking and security" intro="Groups ask about these before a night out.">
       <fieldset className="v-fieldset" disabled={!canEdit}>

@@ -44,6 +44,8 @@ export type EditDish = {
   confirmed: boolean;
   confidence: number | null;
   note: string | null;
+  /** On the saved menu (or added here) but not found by the latest reading: keep or remove. */
+  notInReading?: boolean;
 };
 
 export function fromMenuItem(i: MenuItem): EditDish {
@@ -53,7 +55,8 @@ export function fromMenuItem(i: MenuItem): EditDish {
     name: i.name,
     section: i.section ?? "",
     price: i.priceMinor === null ? "" : String(Math.round(i.priceMinor / 100)),
-    dietLabels: [...i.dietLabels],
+    // Only checked dishes carry diet labels (the same rule as allergens).
+    dietLabels: i.allergensConfirmed ? [...i.dietLabels] : [],
     allergens: [...i.allergens],
     mayContain: [...i.mayContain],
     lockedMayContain: [...i.mayContainFromMenu],
@@ -64,16 +67,28 @@ export function fromMenuItem(i: MenuItem): EditDish {
 }
 
 /**
- * A new reading over the dishes on screen. A dish of the same name keeps its id, its checked
- * allergens and diet, and every risk it had; its locked risks are the old ones plus the reading's
- * (a reading can add a risk, never take one away). It stays checked only if the reading found no
- * risk the venue had not already marked.
+ * A new reading over the dishes on screen. Each dish on screen is matched at most once (same name,
+ * same section first), so two read dishes never share one saved dish's id. A matched dish keeps its
+ * id, checked marks and every risk; its locked risks are the old ones plus the reading's (a reading
+ * can add a risk, never take one away). It stays checked only if the reading found nothing new.
+ * Dishes the reading did not find stay, flagged, with their locks: removing a dish is the venue's tap.
  */
 export function mergeReading(current: EditDish[], items: DraftItem[]): EditDish[] {
-  const known = new Map(current.map((d) => [d.name.trim().toLowerCase(), d]));
-  return items.map((i) => {
+  const free = [...current];
+  const norm = (s: string) => s.trim().toLowerCase();
+  // Exact name and section first for every read dish, then name only for the rest.
+  const match = new Map<number, EditDish>();
+  const pass = (same: (d: EditDish, i: DraftItem) => boolean) =>
+    items.forEach((i, n) => {
+      if (match.has(n)) return;
+      const k = free.findIndex((d) => same(d, i));
+      if (k >= 0) match.set(n, free.splice(k, 1)[0]!);
+    });
+  pass((d, i) => norm(d.name) === norm(i.name) && norm(d.section) === norm(i.section ?? ""));
+  pass((d, i) => norm(d.name) === norm(i.name));
+  const read = items.map((i, n) => {
     const d = fromDraftItem(i);
-    const was = known.get(d.name.trim().toLowerCase());
+    const was = match.get(n);
     if (!was) return d;
     const covered = i.mayContain.every((a) => was.allergens.includes(a) || was.mayContain.includes(a) || was.lockedMayContain.includes(a));
     return {
@@ -86,6 +101,8 @@ export function mergeReading(current: EditDish[], items: DraftItem[]): EditDish[
       confirmed: was.confirmed && covered,
     };
   });
+  const kept = free.map((d) => ({ ...d, notInReading: true }));
+  return [...read, ...kept];
 }
 
 export function fromDraftItem(d: DraftItem): EditDish {
@@ -133,7 +150,7 @@ export function checkDishes(ds: EditDish[]): DishProblem[] {
   for (const d of ds) {
     if (!d.name.trim()) out.push({ key: d.key, text: "Give every dish a name." });
     else if (d.name.trim().length > 120) out.push({ key: d.key, text: `"${d.name.slice(0, 30)}…": keep names under 120 characters.` });
-    if (d.price.trim() && !/^\d{1,7}$/.test(d.price.replace(/[,\s]/g, ""))) out.push({ key: d.key, text: `${d.name || "A dish"}: use whole shillings for the price, like 950.` });
+    if (d.price.trim() && !/^\d{1,6}$/.test(d.price.replace(/[,\s]/g, ""))) out.push({ key: d.key, text: `${d.name || "A dish"}: use whole shillings for the price, like 950 (under 1,000,000).` });
     if (d.dietLabels.includes("vegan") && d.allergens.some((a) => a === "dairy" || a === "egg" || a === "fish" || a === "shellfish"))
       out.push({ key: d.key, text: `${d.name}: marked vegan but contains ${d.allergens.filter((a) => ["dairy", "egg", "fish", "shellfish"].includes(a)).map(allergenLabel).join(", ").toLowerCase()}.` });
     if (d.dietLabels.includes("vegetarian") && d.allergens.some((a) => a === "fish" || a === "shellfish"))

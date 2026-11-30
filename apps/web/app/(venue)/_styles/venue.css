@@ -215,14 +215,12 @@
 
 /* ---------- wider screens ---------- */
 @media (min-width: 640px) {
-  .v-grid2 { grid-template-columns: 1fr 1fr; }
-  .v-grid3 { grid-template-columns: repeat(3, 1fr); }
+  .v-grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .v-grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .v-photos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .v-card { padding: var(--space-6); }
   .v-actions-stack { flex-direction: row; align-items: center; }
   .v-special-row { flex-direction: row; flex-wrap: wrap; align-items: flex-end; }
-  .v-hours-row { grid-template-columns: 7rem auto 1fr; }
-  .v-hours-ranges { grid-column: auto; padding-top: 0; }
 }
 
 @media (min-width: 768px) {

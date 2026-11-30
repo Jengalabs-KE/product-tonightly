@@ -33,7 +33,7 @@ const PORT = 5184;
 const HOST = "127.0.0.1";
 const VENUE_NUMBER_ID = "100000000000009";
 
-process.env.TONIGHTLY_ENV ??= "local";
+if (!process.env.TONIGHTLY_ENV) throw new Error("Set TONIGHTLY_ENV=local (or test) explicitly.");
 process.env.API_PORT = String(PORT);
 process.env.WA_VENUE_PHONE_NUMBER_ID ??= VENUE_NUMBER_ID;
 process.env.WA_VENUE_DISPLAY_NUMBER ??= "15550100099";
@@ -55,6 +55,7 @@ call(mountTakes!, api, deps);
 const waDeps = call(runtimeDeps!, config, "whatsapp-worker");
 const rt = make(WhatsappRuntime, waDeps, wa);
 const stopWa: () => Promise<void> = call(startWhatsappWorker!, waDeps, rt, make(Worker, waDeps, call(whatsappJobHandlers!, rt), {}));
+if (wa.liveTransport || process.env.WA_APP_SECRET) throw new Error("The harness signs made-up WhatsApp messages with the local test secret only: unset WA_APP_SECRET and live transport.");
 const inbound = make(InboundBuilder, { appSecret: wa.gateway.appSecret, phoneNumberId: wa.gateway.phoneNumberId, displayNumber: wa.gateway.displayNumber, businessAccountId: wa.gateway.businessAccountId, idPrefix: `H${randomUUID().slice(0, 8)}` });
 /* eslint-enable @typescript-eslint/no-explicit-any */
 

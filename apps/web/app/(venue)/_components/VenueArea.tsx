@@ -80,12 +80,12 @@ function Staff({ placeId, children }: { placeId: string; children: ReactNode }) 
         } else throw e;
       }
     } catch (e) {
-      setLoaded({ kind: "error", text: errorText(e) });
+      // A reload in the background (after a save) keeps what is on screen if it fails.
+      setLoaded((s) => (s.kind === "ok" ? s : { kind: "error", text: errorText(e) }));
     }
   }, [venue, placeId]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
 
@@ -129,7 +129,7 @@ function NotStaff({ placeId, claim }: { placeId: string; claim: VenueClaim | nul
       {claim?.status === "pending" ? (
         <Text variant="body" color="text-2" as="p">Your claim for {claim.placeName} is still waiting. Finish it, and this page opens.</Text>
       ) : claim?.status === "rejected" ? (
-        <Text variant="body" color="text-2" as="p">Your claim for {claim.placeName} was not approved. If you run it, claim it again with documents.</Text>
+        <Text variant="body" color="text-2" as="p">Your claim for {claim.placeName} was not approved. If you run it, claim it again with a link from your website or Instagram, or with documents.</Text>
       ) : (
         <Text variant="body" color="text-2" as="p">You&apos;re signed in, but not as part of this venue&apos;s team. If you run it, claim it first. It&apos;s free.</Text>
       )}

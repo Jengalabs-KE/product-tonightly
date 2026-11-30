@@ -226,6 +226,7 @@ function Steps({ place }: { place: ClaimPlace }) {
   async function withdraw() {
     if (!claim) return;
     setBusy(true);
+    setError(null);
     try {
       await venue("withdrawVenueClaim", { params: { claimId: claim.id } });
       setClaim(null);
@@ -257,7 +258,7 @@ function Steps({ place }: { place: ClaimPlace }) {
           <Text variant="overline" color="accent" as="p">Claim your listing</Text>
           <Text variant="title-1" as="h1" id="v-start">Is this your place?</Text>
           <Text variant="body" color="text-2" as="p">Claim it free to fix your hours, menu, photos and allergy info, and to see bookings from Tonightly. It takes about 10 minutes.</Text>
-          {rejected ? <Notice tone="plain">Your last claim for {place.name} was not approved. If you run it, try again: documents work best.</Notice> : null}
+          {rejected ? <Notice tone="plain">Your last claim for {place.name} was not approved. If you run it, try again{mockOn ? ": documents work best" : " with a link from your website or Instagram"}.</Notice> : null}
           {place.isClaimed ? (
             <Notice tone="warning">Someone has already claimed {place.name}. If you run it now, go on: our team checks your claim, and the earlier one ends if yours is right.</Notice>
           ) : null}
@@ -372,14 +373,20 @@ function Steps({ place }: { place: ClaimPlace }) {
                 <Text variant="label">Waiting for your message…</Text>
               </div>
             ) : code ? (
-              <Notice tone="warning">This code has run out. Get a new one and send it within the time shown.</Notice>
+              <Notice tone={place.isClaimed ? "plain" : "warning"}>
+                {place.isClaimed
+                  ? "Sent it in time? Then our team is checking your claim, usually within 1 working day: come back to Your venues to see the answer. Not sent yet? The code has run out: get a new one."
+                  : "This code has run out. Get a new one and send it within the time shown."}
+              </Notice>
             ) : null}
-            <Text variant="caption" color="muted" as="p">
-              Sent it, but nothing happens? If someone else had already claimed {place.name}, our team checks your claim after your message, usually within 1 working day. Come back to Your venues to see the answer.
-            </Text>
+            {place.isClaimed ? (
+              <Text variant="caption" color="muted" as="p">
+                {place.name} already has an owner on Tonightly, so after your message our team checks your claim, usually within 1 working day. This page won&apos;t change by itself until then.
+              </Text>
+            ) : null}
             <div className="v-actions">
               <Button variant={code ? "ghost" : "primary"} size={code ? "sm" : "lg"} loading={busy} onClick={() => void newCode()}>{code ? "Get a new code" : "Get a code"}</Button>
-              <Button variant="ghost" size="sm" disabled={busy} onClick={() => void withdraw()}>Withdraw claim</Button>
+              <WithdrawButton busy={busy} onWithdraw={() => void withdraw()} />
             </div>
           </section>
         ) : (
@@ -389,7 +396,7 @@ function Steps({ place }: { place: ClaimPlace }) {
             <Text variant="body" color="text-2" as="p">
               A person on our team looks at your {claim.method === "site_link" ? "link" : "documents"}, usually within 1 working day. Come back to Your venues (or this page) to see the answer. You can close this page now.
             </Text>
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => void withdraw()}>Withdraw claim</Button>
+            <WithdrawButton busy={busy} onWithdraw={() => void withdraw()} />
           </section>
         )
       ) : null}
@@ -399,13 +406,25 @@ function Steps({ place }: { place: ClaimPlace }) {
           <CredentialMark pill>Claimed and verified</CredentialMark>
           <Text variant="title-1" as="h1" id="v-done"><span ref={doneRef} tabIndex={-1} className="v-focus-target">{place.name} is yours</span></Text>
           <Text variant="body" color="text-2" as="p">
-            Next: check your hours, how guests book, photos and your menu. About 10 minutes.
+            {mockOn ? "Next: check your hours, how guests book, photos and your menu. About 10 minutes." : "Next: your Takes and booking requests are ready now; editing your hours, photos and menu opens soon."}
             {claim.whatsappBookings ? " Booking requests on WhatsApp are on." : ""}
           </Text>
           <ButtonLink href={`/venues/${place.id}`} full>Go to your venue page</ButtonLink>
         </section>
       ) : null}
     </div>
+  );
+}
+
+function WithdrawButton({ busy, onWithdraw }: { busy: boolean; onWithdraw: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <Button variant="ghost" size="sm" disabled={busy} onClick={() => setAsking(true)}>Withdraw claim</Button>;
+  return (
+    <span className="v-actions" role="group" aria-label="Withdraw this claim?">
+      <Text variant="caption" as="span">Withdraw this claim?</Text>
+      <Button variant="danger" size="sm" loading={busy} onClick={onWithdraw}>Yes, withdraw</Button>
+      <Button variant="ghost" size="sm" onClick={() => setAsking(false)}>Keep it</Button>
+    </span>
   );
 }
 

@@ -262,6 +262,8 @@ export type BookingList = { bookings: VenueBooking[]; nextBefore: Uuid | null };
 
 export type RequestKind =
   | "correct_details"
+  | "correct_menu"
+  | "end_claim"
   | "remove_event"
   | "remove_photo"
   | "not_this_venue"

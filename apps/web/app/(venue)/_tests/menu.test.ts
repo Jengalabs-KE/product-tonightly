@@ -41,6 +41,17 @@ describe("G4: allergens are never guessed safe", () => {
     const [same] = mergeReading([old], [{ ...draft, mayContain: ["peanut"] }]);
     expect(same!.confirmed).toBe(true);
   });
+  it("a reading never drops a dish: ones it did not find stay, flagged, with their locks", () => {
+    const saved = fromMenuItem({ id: "i9", name: "Chicken Tikka", section: "Mains", priceMinor: 120000, dietLabels: [], allergens: [], mayContain: ["dairy"], mayContainFromMenu: ["dairy"], allergensConfirmed: true });
+    const out = mergeReading([saved], [{ ...draft, name: "Chicken Tika", mayContain: [] }]);
+    expect(out.map((d) => [d.name, d.notInReading ?? false])).toEqual([["Chicken Tika", false], ["Chicken Tikka", true]]);
+    expect(out[1]!.lockedMayContain).toEqual(["dairy"]);
+  });
+  it("two read dishes of one name never share a saved dish's id", () => {
+    const chips = fromMenuItem({ id: "i1", name: "Chips", section: "Sides", priceMinor: 30000, dietLabels: [], allergens: [], mayContain: [], mayContainFromMenu: [], allergensConfirmed: false });
+    const out = mergeReading([chips], [{ ...draft, key: "a", name: "Chips", section: "Kids", mayContain: [] }, { ...draft, key: "b", name: "chips", section: "Sides", mayContain: [] }]);
+    expect(out.map((d) => d.id ?? null)).toEqual([null, "i1"]);
+  });
   it("publishing always sends the menu's risks back, and marks only for checked dishes", () => {
     const d = { ...fromDraftItem(draft), mayContain: [], allergens: ["peanut" as const] };
     const [unchecked] = toPublish([d]);

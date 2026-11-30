@@ -30,7 +30,7 @@ export function ListingPage() {
       {listing ? (
         <div className="v-cols">
           <div className="v-col">
-            <OpenStatusCard listing={listing} canEdit={canEdit} key={`s-${listing.fields.status}`} />
+            <OpenStatusCard listing={listing} canEdit={canEdit} />
             <HoursCard listing={listing} canEdit={canEdit} />
             <ContactCard listing={listing} canEdit={canEdit} />
             <NotesCard listing={listing} canEdit={canEdit} />

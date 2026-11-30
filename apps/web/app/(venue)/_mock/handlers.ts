@@ -81,6 +81,7 @@ async function placeRecord(placeId: string, deps: Deps): Promise<PlaceRecord | n
     menu: items.length ? { id: randomUUID(), source: "venue_site", updatedAt: at, confirmedAt: null, items } : null,
     drafts: new Map(),
     bookings: demoBookings(placeId, deps.now?.()),
+    lockedByName: new Map(),
     requests: [],
     log: [],
   };
@@ -278,13 +279,19 @@ export async function handle(name: VenueRouteName, params: Record<string, string
       if (bad >= 0) return err(400, "bad_request", `Dish ${bad + 1}: check its name, section, price and labels.`);
       const fromDraft = typeof b.fromDraftId === "string" ? rec.drafts.get(b.fromDraftId) : undefined;
       if (b.fromDraftId && !fromDraft) return err(409, "conflict", "That reading has gone. Start again.");
+      if (fromDraft && now < fromDraft.readyAt) return err(409, "conflict", "We're still reading that menu. Save once it's ready.");
+      const ids = items.map((i) => i.id).filter(Boolean);
+      if (new Set(ids).size !== ids.length) return err(400, "bad_request", "Two dishes have the same id. Reload and try again.");
+      // The reading's risks come from the reading stored here, whether or not the page names it.
+      const reading = [...rec.drafts.values()].filter((d) => now >= d.readyAt);
       // G4: a risk from the menu text is never dropped. A dish's locked risks are the union of what
       // the saved menu held for it (by id, then by name) and what the reading found (by name).
       const byId = new Map((rec.menu?.items ?? []).map((i) => [i.id, i]));
       const byName = new Map<string, T.Allergen[]>();
       const addName = (n: string, a: T.Allergen[]) => byName.set(n.trim().toLowerCase(), [...new Set([...(byName.get(n.trim().toLowerCase()) ?? []), ...a])]);
+      for (const [n, a] of rec.lockedByName) addName(n, a);
       for (const i of rec.menu?.items ?? []) addName(i.name, i.mayContainFromMenu);
-      for (const i of fromDraft?.items ?? []) addName(i.name, i.mayContain);
+      for (const d of reading) for (const i of d.items) addName(i.name, i.mayContain);
       const asEdit = items.map((i, n) => ({ key: String(n), name: i.name, section: i.section ?? "", price: i.priceMinor === null ? "" : String(i.priceMinor / 100), dietLabels: i.dietLabels, allergens: i.allergens, mayContain: i.mayContain, lockedMayContain: [], confirmed: i.allergensConfirmed, confidence: null, note: null }));
       const problem = checkDishes(asEdit)[0];
       if (problem) return err(400, "bad_request", problem.text);
@@ -307,7 +314,10 @@ export async function handle(name: VenueRouteName, params: Record<string, string
         });
       }
       rec.menu = { id: rec.menu?.id ?? randomUUID(), source: "venue_upload", updatedAt: nowIso, confirmedAt: out.length && out.every((i) => i.allergensConfirmed) ? nowIso : null, items: out };
-      if (fromDraft) rec.drafts.delete(fromDraft.id);
+      // Locks outlive the dish: a dish removed and added again under the same name keeps them.
+      for (const i of out) addName(i.name, i.mayContainFromMenu);
+      rec.lockedByName = byName;
+      for (const d of reading) rec.drafts.delete(d.id);
       rec.lastVerified = nowIso;
       rec.log.push({ at: nowIso, by: who.userId, fields: ["menu"] });
       return ok({ menu: rec.menu, draft: null });
@@ -324,7 +334,7 @@ export async function handle(name: VenueRouteName, params: Record<string, string
     }
 
     case "createVenueRequest": {
-      const kinds: T.RequestKind[] = ["correct_details", "remove_event", "remove_photo", "not_this_venue", "stop_reading", "closed_for_good", "remove_listing"];
+      const kinds: T.RequestKind[] = ["correct_details", "correct_menu", "end_claim", "remove_event", "remove_photo", "not_this_venue", "stop_reading", "closed_for_good", "remove_listing"];
       const kind = b.kind as T.RequestKind;
       const detail = typeof b.detail === "string" ? b.detail.trim() : "";
       if (!kinds.includes(kind)) return err(400, "bad_request", "Pick what you want us to do.");
@@ -351,7 +361,7 @@ const listOf = (v: unknown, allowed: string[]) => Array.isArray(v) && v.length <
 function itemShapeOk(i: unknown): i is T.PublishItem {
   const o = i as Record<string, unknown>;
   return !!o && typeof o === "object" && typeof o.name === "string" && (o.section === null || (typeof o.section === "string" && o.section.length <= 60))
-    && (o.priceMinor === null || (Number.isInteger(o.priceMinor) && (o.priceMinor as number) >= 0 && (o.priceMinor as number) <= 100_000_00))
+    && (o.priceMinor === null || (Number.isInteger(o.priceMinor) && (o.priceMinor as number) >= 0 && (o.priceMinor as number) <= 999_999_00))
     && listOf(o.dietLabels, DIET_KEYS) && listOf(o.allergens, ALLERGEN_KEYS) && listOf(o.mayContain, ALLERGEN_KEYS) && typeof o.allergensConfirmed === "boolean"
     && (o.id === undefined || typeof o.id === "string");
 }

@@ -69,6 +69,8 @@ export const OPTIN_LABEL: Record<OptInState, { text: string; tone: BadgeTone }> 
 
 export const REQUEST_KINDS: Array<{ kind: RequestKind; label: string; hint: string }> = [
   { kind: "correct_details", label: "Something you can't edit is wrong", hint: "The name, the pin on the map, the category or the address." },
+  { kind: "correct_menu", label: "A dish's allergen info we read is wrong", hint: "We read \"may contain\" from your menu wrongly. Tell us which dish; only our team can change it." },
+  { kind: "end_claim", label: "Stop managing this venue", hint: "You leave the venue's team. The listing stays, with facts from other sources." },
   { kind: "remove_event", label: "Remove an event", hint: "An event listed at your venue that isn't happening, or isn't yours." },
   { kind: "remove_photo", label: "Remove a photo", hint: "A photo that isn't your venue, or that you don't want shown." },
   { kind: "not_this_venue", label: "This page mixes you up with another place", hint: "Two venues on one page, or someone else's details on yours." },

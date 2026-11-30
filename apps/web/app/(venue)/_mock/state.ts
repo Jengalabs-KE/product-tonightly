@@ -24,6 +24,8 @@ export type PlaceRecord = {
   drafts: Map<string, MenuDraft & { readyAt: number }>;
   bookings: VenueBooking[];
   requests: VenueRequest[];
+  /** G4: every risk ever read from the menu, by dish name (B08 request 7 keeps this per place). */
+  lockedByName: Map<string, Allergen[]>;
   /** Every edit, as the API's audit log would keep it. */
   log: Array<{ at: string; by: string; fields: string[] }>;
 };
@@ -73,7 +75,7 @@ export function fixtureMenu(placeId: string): MenuItem[] {
       name: i.name,
       section: i.section ?? null,
       priceMinor: i.price_minor ?? null,
-      dietLabels: (i.diet_labels ?? []).filter((d): d is DietLabel => ["vegetarian", "vegan", "halal", "jain"].includes(d)),
+      dietLabels: i.allergens_confirmed ? (i.diet_labels ?? []).filter((d): d is DietLabel => ["vegetarian", "vegan", "halal", "jain"].includes(d)) : [],
       allergens: i.allergens_confirmed ? (i.allergens as Allergen[]) : [],
       // Unconfirmed fixture allergens are what a reading found: risks to check, never facts.
       mayContain: i.allergens_confirmed ? [] : (i.allergens as Allergen[]),

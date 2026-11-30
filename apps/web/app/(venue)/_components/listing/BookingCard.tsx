@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Icon, Notice, Text, TextField } from "@tonightly/ui-web";
-import { OPTIN_WORDING_VERSION, VENUE_TERMS_VERSION } from "../../_lib/config";
+import { VENUE_TERMS_VERSION } from "../../_lib/config";
 import { errorStatus, errorText } from "../../_lib/errors";
 import { ago, looksLikePhone, phoneText } from "../../_lib/format";
 import { BOOKING_METHOD_LABEL, OPTIN_LABEL } from "../../_lib/labels";
@@ -14,6 +14,7 @@ import { BOOKING_METHODS } from "../../_lib/rules";
 import { useVenueSession } from "../../_lib/session";
 import { OPTIN } from "../../_lib/terms";
 import type { BookingMethod, Listing, VenueWhatsapp, WhatsappCode } from "../../_lib/types";
+import { useUnsaved } from "../../_lib/leave";
 import { useVenueArea } from "../VenueArea";
 import { ButtonLink, Section, SourceNote, Status } from "../ui";
 import { useSave } from "./useSave";
@@ -22,6 +23,7 @@ export function BookingMethodCard({ listing, canEdit }: { listing: Listing; canE
   const [method, setMethod] = useState<BookingMethod | null>(listing.fields.bookingMethod);
   const { save, confirm, state, busy } = useSave();
   const src = listing.sources.bookingMethod;
+  useUnsaved("booking", method !== listing.fields.bookingMethod);
   return (
     <Section id="booking" title="How guests book" intro="Tilly uses this to plan nights out. Pick what you really do.">
       <fieldset className="v-fieldset" disabled={!canEdit}>
@@ -70,13 +72,13 @@ export function WhatsappCard({ suggestedNumber }: { suggestedNumber: string | nu
       setWa({ kind: "ok", wa: r.whatsapp });
       return r.whatsapp;
     } catch (e) {
-      setWa(errorStatus(e) === 403 ? { kind: "denied" } : { kind: "error", text: errorText(e) });
+      // A failed check while waiting keeps the last good answer (and the code on screen).
+      setWa((w) => (w.kind === "ok" && errorStatus(e) !== 403 ? w : errorStatus(e) === 403 ? { kind: "denied" } : { kind: "error", text: errorText(e) }));
       return null;
     }
   }, [venue, placeId]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
 
@@ -161,7 +163,7 @@ export function WhatsappCard({ suggestedNumber }: { suggestedNumber: string | nu
                   <Button variant="whatsapp" icon="whatsapp-logo" loading={busy} onClick={() => void turnOn()}>{OPTIN.yes}</Button>
                   <Button variant="secondary" disabled={busy} onClick={() => setAsking(false)}>{OPTIN.no}</Button>
                 </div>
-                <Text variant="caption" color="muted" as="p">Wording {OPTIN_WORDING_VERSION}. We record when and how you agreed.</Text>
+                <Text variant="caption" color="muted" as="p">We record when and how you agreed.</Text>
               </div>
             ) : (
               <div className="v-actions">

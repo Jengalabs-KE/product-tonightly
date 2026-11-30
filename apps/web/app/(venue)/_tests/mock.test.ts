@@ -138,22 +138,29 @@ describe("venue mock: menu (G4)", () => {
     expect((ok.body as MenuResponse).menu!.items).toHaveLength(ready.items.length);
     expect((ok.body as MenuResponse).menu!.confirmedAt).toBeNull();
   });
-  it("keeps a menu risk through a rename and through a new reading", async () => {
-    const first = await call("publishVenueMenu", owner, { items: [{ name: "Satay", section: null, priceMinor: 70000, dietLabels: [], allergens: [], mayContain: ["peanut"], allergensConfirmed: false }] });
-    expect(first.status).toBe(200);
-    // Simulate a menu whose risk came from its text: the next save must keep it.
-    const menu = (first.body as MenuResponse).menu!;
-    menu.items[0]!.mayContainFromMenu = ["peanut"];
-    const id = menu.items[0]!.id;
-    const renamed = await call("publishVenueMenu", owner, { items: [{ id, name: "Satay skewers.", section: null, priceMinor: 70000, dietLabels: [], allergens: [], mayContain: [], allergensConfirmed: false }] });
-    expect(renamed.status).toBe(400);
-    const ok = await call("publishVenueMenu", owner, { items: [{ id, name: "Satay skewers.", section: null, priceMinor: 70000, dietLabels: [], allergens: [], mayContain: ["peanut"], allergensConfirmed: false }] });
-    expect((ok.body as MenuResponse).menu!.items[0]!.mayContainFromMenu).toEqual(["peanut"]);
-    // A reading that no longer sees the peanut cannot take it away either.
-    const r = await call("startMenuExtraction", owner, { link: "https://saffron.example.co.ke/menu" });
-    const draftId = (r.body as { draft: { id: string } }).draft.id;
-    const dropped = await call("publishVenueMenu", owner, { fromDraftId: draftId, items: [{ id, name: "Satay skewers.", section: null, priceMinor: 70000, dietLabels: [], allergens: [], mayContain: [], allergensConfirmed: false }] });
-    expect(dropped.status).toBe(400);
+  it("keeps a risk the reading found: through a rename, a later reading, a missing draft id and a remove-then-add", async () => {
+    const dish = (over: Record<string, unknown> = {}) => ({ name: "Satay", section: null, priceMinor: 70000, dietLabels: [], allergens: [], mayContain: [], allergensConfirmed: false, ...over });
+    // A reading that finds a risk on one dish.
+    const start = await call("startMenuExtraction", owner, { link: "https://saffron.example.co.ke/menu" });
+    const draftId = (start.body as { draft: { id: string } }).draft.id;
+    expect((await call("publishVenueMenu", owner, { items: [dish()], fromDraftId: draftId })).status).toBe(409); // still reading
+    now += 3000;
+    const read = ((await call("getMenuExtraction", owner, undefined, { placeId: PLACE, draftId })).body as { draft: { items: Array<{ name: string; mayContain: string[] }> } }).draft;
+    const risky = read.items.find((i) => i.mayContain.length)!;
+    // Leaving out fromDraftId does not get round the reading's risks.
+    expect((await call("publishVenueMenu", owner, { items: [dish({ name: risky.name })] })).status).toBe(400);
+    const saved = await call("publishVenueMenu", owner, { items: [dish({ name: risky.name, mayContain: risky.mayContain })], fromDraftId: draftId });
+    expect(saved.status).toBe(200);
+    const id = (saved.body as MenuResponse).menu!.items[0]!.id;
+    // Renamed (same id): the lock follows the dish.
+    expect((await call("publishVenueMenu", owner, { items: [dish({ id, name: `${risky.name}.` })] })).status).toBe(400);
+    // Removed, then added again under the same name: the lock is still there.
+    expect((await call("publishVenueMenu", owner, { items: [dish({ name: "Something else" })] })).status).toBe(200);
+    expect((await call("publishVenueMenu", owner, { items: [dish({ name: risky.name })] })).status).toBe(400);
+  });
+  it("refuses two dishes with one id", async () => {
+    const r = await call("publishVenueMenu", owner, { items: [{ id: "x1", name: "A", section: null, priceMinor: null, dietLabels: [], allergens: [], mayContain: [], allergensConfirmed: false }, { id: "x1", name: "B", section: null, priceMinor: null, dietLabels: [], allergens: [], mayContain: [], allergensConfirmed: false }] });
+    expect(r.status).toBe(400);
   });
   it("refuses bad dish shapes with 400", async () => {
     expect((await call("publishVenueMenu", owner, { items: [{ name: "X", section: null, priceMinor: null, dietLabels: ["keto"], allergens: [], mayContain: [], allergensConfirmed: false }] })).status).toBe(400);

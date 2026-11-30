@@ -32,6 +32,8 @@ so not "ready" in the plan/06 sense. Remaining minors are listed below.
   `apps/api/scripts/test-db.sh` and maps the fixture places and events onto the real tables. The
   shared `postgres` database was not touched. API on 5187 and its worker against it; preview on 5180.
 - Lint, types, unit tests and the production build are clean.
+- The preview (5180), the API (5187) and its worker that this session started are stopped. The
+  `tonightly_web_test` database stays on the shared server; `e2e:db` rebuilds it.
 
 ### Changed outside the two B18 folders (B18 owns the apps/web skeleton, plan/05 section 3)
 

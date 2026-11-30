@@ -62,6 +62,8 @@ method, path and access against B30's and B24's real contracts.
   Delete all food details withdraws C-SEN, which clears them at once (B09).
 - Photos are re-drawn as a new JPEG on the phone before upload, so location and camera data never leave it.
 - The phone keeps no Takes, comments or location; low-data mode is the only new thing it stores.
+  A voice recording is deleted from the phone as soon as it is sent or dropped (C-MIC), and picked
+  or re-drawn photo copies when the composer closes (`takes/media.ts` `discard`, cache folder only).
 - Deleting the account signs out at once and wipes what the phone kept; the Takes stay as
   "Former user" only if the person chose that.
 
@@ -85,6 +87,6 @@ signs up, seeds, visits every screen and ends by deleting the account (signed ou
 
 ```bash
 pnpm --filter @tonightly/mobile lint && pnpm --filter @tonightly/mobile typecheck
-pnpm --filter @tonightly/mobile test                                    # B17: 78 of 150
+pnpm --filter @tonightly/mobile test                                    # B17: 82 of 154
 MOBILE_IT_DB=tonightly_b17_it pnpm --filter @tonightly/mobile test:api  # B17: 2 of 5, real API
 ```

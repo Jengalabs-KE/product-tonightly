@@ -81,6 +81,28 @@ user-facing name is now Plansy (founder, 30 Nov); code names stay `@tonightly/*`
   (48 screens each, account deletion to the end). Final screenshots, 1×:
   `apps/mobile/src/features/me/dev/shots/`.
 
+### Merge review (server orchestrator, privacy)
+
+30 Nov, independent Opus review of the whole branch, privacy and consent first. No blocker. **1 major,
+fixed:** voice recordings stayed in the phone's cache after they were sent or dropped, and photo
+copies after posting, although C-MIC says "the recording is deleted" and deletion should leave nothing
+on the phone; now the recording is deleted once sent, dropped or too short, and photo copies when the
+composer closes (app cache folder only; expo-file-system added to `apps/mobile/package.json`).
+**Minors fixed:** someone else's Take opened in the editor with their words (B30 refused the save);
+Delete my account showed the mild "Keep my Takes public" while the Takes setting was loading or had
+failed. Tests for each (they fail without the fixes). **Minors left open:** `package.json` and the lock
+file are outside B17's folders (merges cleanly; integrator request above); B17 types B30's contract
+by importing `apps/api` source, not `packages/contracts`, so the mobile typecheck now needs the API's
+workspace packages built; C-LOC's words name "near me" and fair travel but not the Visited check it is
+asked for (B37 wording); no warning before posting a phone number (B30 hides the Take; the author sees
+"Hidden while we check it"); the dev Seen stand-in ignores visit privacy and blocks (dev only; B25's
+real feed applies them). Consents checked: asked at first use, before the phone's pop-up, exact
+version recorded, one-tap withdrawal against the agreed version, nothing reads location or the
+microphone before a yes, contacts never read. Checks: lint and both typechecks clean, 154 of 154
+mobile tests (B17: 82), 5 of 5 integration tests on own database `tonightly_b17_rev` (dropped after).
+Merges cleanly with `main`; with `oracle/tonightly-m-plan` and `oracle/tonightly-m-ask` only
+`STATUS.md` conflicts. Verdict: ready to merge.
+
 ### Requests to other workstreams (one line each)
 
 - B12: add route files `app/take/[id].tsx` (TakeScreen), `app/take/new.tsx` (NewTakeScreen), `app/takes.tsx` (PlaceTakesScreen), `app/user/[id].tsx` (UserScreen), `app/crews.tsx` (CrewsScreen), `app/people.tsx` (PeopleScreen), `app/settings/[page].tsx` (SettingsScreen), all from `@/src/features/{takes,me,settings}`; B17 then changes `me/nav.ts` only.
@@ -106,7 +128,7 @@ user-facing name is now Plansy (founder, 30 Nov); code names stay `@tonightly/*`
 - B37: C-NOT has no Settings line in docs/legal/07 (B17 shows "Plan notifications" with a one-tap withdrawal) and C-MKT's words have placeholders; B17 adds the C-MKT ask once its words are final.
 - B37 with B08: a deleted account's kept Takes become public whatever their audience was; decide whether "Former user" Takes keep only the ones already public, or carry the audience over (B17 warns the person meanwhile).
 - B10: a radio-style Chip (`role="radio"`, `aria-checked`) for one-of-many choices (who sees what, quiet hours, persona, budget); B17 uses the kit's Chip, announced as selected buttons.
-- Integrator: three new Expo modules in `apps/mobile/package.json` (expo-audio, expo-image-picker, expo-image-manipulator, SDK 58, free); regenerate the lock file; drop databases `tonightly_b17` and `tonightly_b17_it` after the merge.
+- Integrator: four Expo modules in `apps/mobile/package.json` (expo-audio, expo-image-picker, expo-image-manipulator, SDK 58, free; and expo-file-system, already installed with Expo, added by the merge review to delete recordings from the phone); regenerate the lock file; drop databases `tonightly_b17` and `tonightly_b17_it` after the merge.
 
 ### Choices made without asking (please check)
 

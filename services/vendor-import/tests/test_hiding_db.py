@@ -147,3 +147,97 @@ def test_a_venue_opt_out_by_name(db, db_url):
     db.execute("insert into source_optouts (pattern, scope) values ('Sample Rooftop Social', 'venue')")
     rep = importer.run(db_url, FIX, "apify-google-maps")
     assert rep.counts["skipped_opted_out"] == 1 and rep.counts["new_places"] == 0
+
+
+# Round 3 ------------------------------------------------------------------------------------------
+
+
+def test_a_vendor_place_published_where_vendor_data_is_off_is_not_left_live(db, db_url):
+    from .conftest import decide
+
+    open_place(db, "Sample Rooftop Terrace Lounge", -1.26502, 36.80451 + 0.0006)
+    importer.run(db_url, FIX, "apify-google-maps")  # a maybe-match waits in the queue
+    db.execute("insert into app_config (scope, key, value) values ('city:nairobi', 'vendor_sources', 'false')")
+    out = decide(db, "publish")  # B21 inserts the place live, then its vendor values
+    pid = out["record"]["id"]
+    assert one(db, "select listing_status from places where id = %s", pid)[0] == "hidden"
+    db.execute("delete from app_config where scope = 'city:nairobi' and key = 'vendor_sources'")
+    assert one(db, "select listing_status from places where id = %s", pid)[0] == "live"
+
+
+def test_overlapping_switches_never_strand_a_place(db, db_url):
+    pid = vendor_place(db, db_url)
+    for first, second in (("global", "city"), ("city", "global")):
+        flips = {
+            "global": ("update app_config set value = %s where scope = 'global' and key = 'vendor_sources'",),
+            "city": (
+                "insert into app_config (scope, key, value) values ('city:nairobi', 'vendor_sources', %s) "
+                "on conflict (scope, key) do update set value = excluded.value",
+            ),
+        }
+        db.execute(flips[first][0], ("false",))
+        db.execute(flips[second][0], ("false",))
+        assert one(db, "select listing_status from places where id = %s", pid)[0] == "hidden"
+        db.execute(flips[first][0], ("true",))
+        assert one(db, "select listing_status from places where id = %s", pid)[0] == "hidden"
+        db.execute(flips[second][0], ("true",))
+        assert one(db, "select listing_status from places where id = %s", pid)[0] == "live", (first, second)
+
+
+def test_a_city_override_on_brings_back_what_the_country_switch_hid(db, db_url):
+    pid = vendor_place(db, db_url)
+    db.execute("insert into app_config (scope, key, value) values ('country:KE', 'vendor_sources', 'false')")
+    assert one(db, "select listing_status from places where id = %s", pid)[0] == "hidden"
+    db.execute("insert into app_config (scope, key, value) values ('city:nairobi', 'vendor_sources', 'true')")
+    assert one(db, "select listing_status from places where id = %s", pid)[0] == "live"
+    db.execute("delete from app_config where key = 'vendor_sources' and scope <> 'global'")
+
+
+def test_a_place_the_guard_kept_hidden_comes_back_when_allowed(db, db_url):
+    pid = vendor_place(db, db_url)
+    db.execute("update places set listing_status = 'hidden' where id = %s", (pid,))
+    db.execute("insert into app_config (scope, key, value) values ('city:nairobi', 'vendor_sources', 'false')")
+    db.execute("update places set listing_status = 'live' where id = %s", (pid,))  # a takedown rejected meanwhile
+    assert one(db, "select listing_status from places where id = %s", pid)[0] == "hidden"
+    db.execute("delete from app_config where scope = 'city:nairobi' and key = 'vendor_sources'")
+    assert one(db, "select listing_status from places where id = %s", pid)[0] == "live"
+
+
+def test_purge_empties_a_listing_b21_removed_earlier(db, db_url):
+    pid = vendor_place(db, db_url)
+    db.execute("select private.admin_remove_listing('places', %s, 'takedown')", (pid,))
+    assert one(db, "select listing_status, name from places where id = %s", pid) == ("removed", "Sample Rooftop Social")
+    out = purge.purge(db_url, "vendor.apify", confirm="vendor.apify")
+    assert out["verify"]["passed"], out["verify"]["problems"]
+    name, geo = one(
+        db, "select name, extensions.st_astext(location::extensions.geometry) from places where id = %s", pid
+    )
+    assert name == "Listing removed" and "36.80451" not in geo
+    assert one(db, "select count(*) from places_history where row_id = %s", pid)[0] == 0
+
+
+def test_purging_one_vendor_while_another_is_paused_leaves_neither_name_behind(db, db_url, tmp_path):
+    pid = vendor_place(db, db_url)
+    db.execute(
+        "insert into sources (key, type, name, url_or_handle, licence_class) values "
+        "('vendor.testb', 'vendor', 'Test vendor B', 'vendor.testb.example', 'vendor')"
+    )
+    db.execute(
+        """insert into place_field_values (place_id, field, value, source_id, licence_class)
+           values (%s, 'name', '"Name From B"', (select id from sources where key = 'vendor.testb'), 'vendor')""",
+        (pid,),
+    )
+    db.execute("update sources set paused = true where key = 'vendor.testb'")
+    purge.purge(db_url, "vendor.apify", confirm="vendor.apify")
+    assert one(db, "select name from places where id = %s", pid)[0] == "Listing removed"
+    # B comes back: its own name is shown again by B08's recompute.
+    db.execute("update sources set paused = false where key = 'vendor.testb'")
+    assert one(db, "select name from places where id = %s", pid)[0] == "Name From B"
+
+
+def test_a_vendor_switch_row_is_always_readable_by_the_policies(db):
+    db.execute(
+        "insert into app_config (scope, key, value, is_public) values ('country:KE', 'vendor_sources', 'false', false)"
+    )
+    assert one(db, "select is_public from app_config where scope = 'country:KE' and key = 'vendor_sources'")[0] is True
+    db.execute("delete from app_config where scope = 'country:KE' and key = 'vendor_sources'")

@@ -23,8 +23,14 @@ from psycopg import errors
 from . import db, switches
 
 # Records of what happened. They hold counts, dates and IDs, not the vendor's content.
-RECORD_TABLES = {"vendor_import_runs", "purge_runs", "spot_checks", "discovery_runs", "discovery_sources",
-                 "vendor_scrubbed_places"}
+RECORD_TABLES = {
+    "vendor_import_runs",
+    "purge_runs",
+    "spot_checks",
+    "discovery_runs",
+    "discovery_sources",
+    "vendor_scrubbed_places",
+}
 
 
 def _snapshot(conn, src: db.Source) -> dict[str, dict]:
@@ -136,7 +142,9 @@ def verify(conn, src: db.Source, before: dict[str, dict]) -> dict:
     try:
         with conn.transaction():
             # Any table that records a source will do; candidates need no place.
-            conn.execute("insert into public.candidates (kind, fields, source_id) values ('place', '{}', %s)", (src.id,))
+            conn.execute(
+                "insert into public.candidates (kind, fields, source_id) values ('place', '{}', %s)", (src.id,)
+            )
             raise psycopg.Rollback()
     except errors.ObjectNotInPrerequisiteState:
         refused = True

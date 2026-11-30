@@ -28,6 +28,7 @@ def db_url() -> str:
 
 
 CLEAN_SQL = """
+delete from public.app_config where key = 'vendor_sources' and scope <> 'global';
 delete from public.vendor_rating_holds;
 delete from public.vendor_import_runs;
 delete from public.verification_queue;

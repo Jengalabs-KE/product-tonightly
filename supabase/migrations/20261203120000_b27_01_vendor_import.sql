@@ -124,20 +124,22 @@ language sql stable security definer set search_path = '' as $$
          and (s.licence_class <> 'vendor' or not private.b27_market_vendor_off(pl.city_id, pl.country)))
 $$;
 
--- Places hidden by a vendor switch, so switching back on shows exactly these. `source_id` set: the
--- source was paused; null: the city or country switch (`scope`) was turned off.
+-- Places kept hidden by a vendor switch (or by the guard below), so switching anything back on
+-- can show them again. `source_id` or `scope` says which switch hid them, for the record only:
+-- every "on" tries every row, because switches overlap (global off, then a city off, then global
+-- on must not lose the place).
 create table public.vendor_switched_off_places (
   place_id    uuid primary key references public.places (id) on delete cascade,
-  source_id   uuid references public.sources (id) on delete cascade,
+  source_id   uuid references public.sources (id) on delete set null,
   scope       text,
-  hidden_at   timestamptz not null default now(),
-  check ((source_id is null) <> (scope is null))
+  hidden_at   timestamptz not null default now()
 );
 create index vendor_switched_off_places_source_idx on public.vendor_switched_off_places (source_id);
 
--- Shows again the places a switch hid, when the rule allows it, unless a takedown holds them (they
--- stay listed here) or staff merged them away meanwhile.
-create or replace function private.b27_show_again(p_source uuid, p_scope text) returns integer
+-- Shows again every place a switch hid that the rule now allows, unless a takedown holds it or
+-- staff merged it away. Rows stay for places still kept hidden (or held by a takedown); rows for
+-- places no longer hidden, removed or merged away go.
+create or replace function private.b27_show_again() returns integer
 language plpgsql security definer set search_path = '' as $$
 declare n integer;
 begin
@@ -145,15 +147,16 @@ begin
     update public.places p set listing_status = 'live'
       from public.vendor_switched_off_places h
      where h.place_id = p.id and p.listing_status = 'hidden'
-       and (h.source_id = p_source or h.scope = p_scope)
        and private.admin_takedown_hold('places', p.id) is null
        and not exists (select 1 from public.merges m where m.merged_id = p.id and m.undone_at is null)
        and not private.b27_needs_hiding(p.id)
     returning p.id)
   select count(*) into n from back;
   delete from public.vendor_switched_off_places h
-   where (h.source_id = p_source or h.scope = p_scope)
-     and private.admin_takedown_hold('places', h.place_id) is null;
+   using public.places p
+   where p.id = h.place_id
+     and (p.listing_status <> 'hidden'
+          or exists (select 1 from public.merges m where m.merged_id = p.id and m.undone_at is null));
   return n;
 end $$;
 
@@ -172,7 +175,7 @@ begin
     insert into public.vendor_switched_off_places (place_id, source_id) select id, new.id from hid
     on conflict (place_id) do nothing;
   elsif not (new.paused or new.opted_out) and (old.paused or old.opted_out) then
-    perform private.b27_show_again(new.id, null);
+    perform private.b27_show_again();
   end if;
   return null;
 end $$;
@@ -191,16 +194,32 @@ begin
     new.listing_status := old.listing_status;
     select s.id into paused_vendor from public.place_field_values v join public.sources s on s.id = v.source_id
      where v.place_id = new.id and v.field = 'name' and s.licence_class = 'vendor' and (s.paused or s.opted_out) limit 1;
-    if paused_vendor is not null then
-      insert into public.vendor_switched_off_places (place_id, source_id) values (new.id, paused_vendor)
-      on conflict (place_id) do nothing;
-    end if;
+    insert into public.vendor_switched_off_places (place_id, source_id, scope)
+    values (new.id, paused_vendor, case when paused_vendor is null then 'guard' end)
+    on conflict (place_id) do nothing;
   end if;
   return new;
 end $$;
 create trigger places_b27_keep_vendor_off before update of listing_status on public.places
   for each row when (new.listing_status = 'live' and old.listing_status <> 'live')
   execute function private.b27_keep_vendor_off();
+
+-- The same rule for places created live (B21's publish of a vendor candidate inserts the row first
+-- and its vendor values after): checked at commit, when the values are there.
+create or replace function private.b27_check_new_place() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if exists (select 1 from public.places p where p.id = new.id and p.listing_status = 'live')
+     and private.b27_needs_hiding(new.id) then
+    update public.places set listing_status = 'hidden' where id = new.id;
+    insert into public.vendor_switched_off_places (place_id, scope) values (new.id, 'new place')
+    on conflict (place_id) do nothing;
+  end if;
+  return null;
+end $$;
+create constraint trigger places_b27_check_new after insert on public.places
+  deferrable initially deferred for each row when (new.listing_status = 'live')
+  execute function private.b27_check_new_place();
 
 create or replace function private.b27_vendor_flag_changed() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -221,7 +240,7 @@ begin
       insert into public.vendor_switched_off_places (place_id, scope) select distinct id, new.scope from hid
       on conflict (place_id) do nothing;
     else
-      perform private.b27_show_again(null, new.scope);
+      perform private.b27_show_again();
     end if;
     return null;
   end if;
@@ -235,6 +254,17 @@ begin
   end if;
   return null;
 end $$;
+-- The read policies below run as the reader, who sees only public settings: a vendor switch row is
+-- always public (B21's console writes it so; a row written another way must not leak).
+create or replace function private.b27_vendor_flag_public() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  new.is_public := true;
+  return new;
+end $$;
+create trigger app_config_b27_vendor_flag_public before insert or update on public.app_config
+  for each row when (new.key = 'vendor_sources') execute function private.b27_vendor_flag_public();
+
 create trigger app_config_b27_vendor_flag after insert or update of value on public.app_config
   for each row when (new.key = 'vendor_sources')
   execute function private.b27_vendor_flag_changed();
@@ -243,7 +273,7 @@ create or replace function private.b27_vendor_flag_removed() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if old.scope <> 'global' then
-    perform private.b27_show_again(null, old.scope);
+    perform private.b27_show_again();
   end if;
   return null;
 end $$;
@@ -309,10 +339,21 @@ begin
   if src.licence_class = 'vendor' then
     delete from public.vendor_flag_paused where source_id = src.id;
     delete from public.vendor_switched_off_places where source_id = src.id;
-    create temp table if not exists b27_purge_touched (place_id uuid primary key, source_id uuid not null) on commit drop;
-    insert into pg_temp.b27_purge_touched (place_id, source_id)
-    select distinct v.place_id, src.id from public.place_field_values v
-     where v.source_id = src.id and v.field in ('name', 'location')
+    create temp table if not exists b27_purge_touched (
+      place_id uuid primary key, source_id uuid not null, had_name boolean not null, had_location boolean not null
+    ) on commit drop;
+    -- Every place the vendor named or placed, and every removed listing still linked to it (B21's
+    -- removal deletes the vendor's field values but keeps the row's name and the outside IDs).
+    insert into pg_temp.b27_purge_touched (place_id, source_id, had_name, had_location)
+    select x.place_id, src.id, bool_or(x.had_name), bool_or(x.had_location) from (
+      select v.place_id, v.field = 'name' as had_name, v.field = 'location' as had_location
+        from public.place_field_values v where v.source_id = src.id and v.field in ('name', 'location')
+      union all
+      select p.id, true, true from public.places p
+       where p.listing_status = 'removed'
+         and (p.source_ids ? src.key or exists (select 1 from public.place_external_ids e
+                                                where e.place_id = p.id and e.system = src.key))) x
+    group by x.place_id
     on conflict (place_id) do nothing;
   end if;
   return null;
@@ -334,10 +375,14 @@ begin
   end if;
   perform set_config('tonightly.recompute', 'on', true);    -- no field capture: nothing here is a source's value
   perform set_config('tonightly.admin_listing', 'on', true); -- B21's removed-row guard: this is the purge itself
+  -- A column is the vendor's if no remaining source gives that value (a paused other source's
+  -- value does not count: B08 would not show it either; it returns when that source is on).
   with no_name as (
-    select t.place_id from pg_temp.b27_purge_touched t
-    where t.source_id = new.source_id
-      and not exists (select 1 from public.place_field_values v where v.place_id = t.place_id and v.field = 'name')),
+    select t.place_id from pg_temp.b27_purge_touched t join public.places p on p.id = t.place_id
+    where t.source_id = new.source_id and t.had_name and p.name <> 'Listing removed'
+      and not exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
+                      where v.place_id = t.place_id and v.field = 'name' and v.value = to_jsonb(p.name)
+                        and not s.paused and not s.opted_out)),
   scrubbed as (
     update public.places p
        set name = 'Listing removed', subcategory = null, address = null, locality = null, phone = null, whatsapp = null,
@@ -354,12 +399,14 @@ begin
                              extensions.st_setsrid(extensions.st_makepoint(0, 0), 4326)::extensions.geography),
          listing_status = case when p.listing_status = 'live' then 'hidden' else p.listing_status end
     from pg_temp.b27_purge_touched t
-   where t.place_id = p.id and t.source_id = new.source_id
-     and not exists (select 1 from public.place_field_values v where v.place_id = p.id and v.field = 'location');
+   where t.place_id = p.id and t.source_id = new.source_id and t.had_location
+     and not exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
+                     where v.place_id = p.id and v.field = 'location' and v.value = to_jsonb(p.location)
+                       and not s.paused and not s.opted_out);
+  -- B08's purge already dropped these places' old versions; the scrub above wrote new ones holding
+  -- the vendor's values as "before". They go too.
   delete from public.places_history h using pg_temp.b27_purge_touched t
-   where h.row_id = t.place_id and t.source_id = new.source_id
-     and (not exists (select 1 from public.place_field_values v where v.place_id = t.place_id and v.field = 'name')
-          or not exists (select 1 from public.place_field_values v where v.place_id = t.place_id and v.field = 'location'));
+   where h.row_id = t.place_id and t.source_id = new.source_id;
   delete from pg_temp.b27_purge_touched where source_id = new.source_id;
   perform set_config('tonightly.admin_listing', coalesce(was_admin, ''), true);
   perform set_config('tonightly.recompute', coalesce(was, 'off'), true);
@@ -503,6 +550,7 @@ grant all on public.vendor_import_runs, public.vendor_rating_holds, public.vendo
 revoke execute on function private.b27_on_purge_started(), private.b27_on_purge_finished(),
   private.b27_source_switched(), private.b27_vendor_flag_changed(), private.b27_vendor_flag_removed(),
   private.b27_plan_text_off(char), private.b27_market_vendor_off(uuid, text), private.b27_needs_hiding(uuid),
-  private.b27_show_again(uuid, text), private.b27_keep_vendor_off(),
+  private.b27_show_again(), private.b27_keep_vendor_off(), private.b27_check_new_place(),
+  private.b27_vendor_flag_public(),
   private.place_vendor_ratings(uuid, char), private.vendor_source_on() from public, anon, authenticated, service_role;
 grant execute on function private.place_vendor_ratings(uuid, char), private.vendor_source_on() to service_role;

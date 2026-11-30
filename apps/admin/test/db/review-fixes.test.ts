@@ -153,20 +153,21 @@ describe("M5: the bookings desk and the Plan", () => {
       [planId, db.world.place, db.world.users.member, state, `TNL-${randomUUID().slice(0, 4).toUpperCase().replace(/[^A-Z0-9]/g, "X")}`, hardStopH]);
     return { id: b.id, v: b.state_version };
   }
-  const slot = () => new Date(Date.now() + 6 * 3_600_000).toISOString();
+  const slotOf = async (id: string) =>
+    new Date((await db.one<{ requested_slot: Date }>(`select requested_slot from public.bookings where id = $1`, [id])).requested_slot).toISOString();
 
   it("never confirms two tables for one Plan", async () => {
     const p = await plan();
     const a = await booking(p, "human_review");
     const b = await booking(p, "no_reply");
-    expectOk(await db.act("ops", "booking.resolve", { bookingId: a.id, outcome: "confirm", expectedVersion: a.v, slot: slot(), note: "Clear yes" }));
-    expect(codeOf(await db.act("ops", "booking.resolve", { bookingId: b.id, outcome: "confirm", expectedVersion: b.v, slot: slot(), note: "Also yes" }))).toBe("conflict");
+    expectOk(await db.act("ops", "booking.resolve", { bookingId: a.id, outcome: "confirm", expectedVersion: a.v, slot: await slotOf(a.id), note: "Clear yes" }));
+    expect(codeOf(await db.act("ops", "booking.resolve", { bookingId: b.id, outcome: "confirm", expectedVersion: b.v, slot: await slotOf(b.id), note: "Also yes" }))).toBe("conflict");
     expectOk(await db.act("ops", "booking.resolve", { bookingId: b.id, outcome: "decline", expectedVersion: b.v, note: "Not needed now" }));
   });
 
   it("refuses a confirmation past the hard stop", async () => {
     const b = await booking(await plan(), "human_review", -1);
-    expect(codeOf(await db.act("ops", "booking.resolve", { bookingId: b.id, outcome: "confirm", expectedVersion: b.v, slot: slot(), note: "Late yes" }))).toBe("conflict");
+    expect(codeOf(await db.act("ops", "booking.resolve", { bookingId: b.id, outcome: "confirm", expectedVersion: b.v, slot: await slotOf(b.id), note: "Late yes" }))).toBe("conflict");
   });
 
   it("the organiser's question is on the booking event they can read; desk notes are not", async () => {
@@ -226,5 +227,72 @@ describe("M7, M8 and minors", () => {
     expect(codeOf(await db.act("founder", "switch.set", { scope: "city:atlantis", key: "vendor_sources", on: false, reason: R }))).toBe("not_found");
     expectOk(await db.act("founder", "switch.set", { scope: "city:nairobi", key: "vendor_sources", on: false, reason: R }));
     expect((await db.one<{ is_public: boolean }>(`select is_public from public.app_config where scope = 'city:nairobi' and key = 'vendor_sources'`)).is_public).toBe(true);
+  });
+});
+
+describe("review round 2", () => {
+  it("M1: an escalated legal notice keeps what it hid; only the founder closes it", async () => {
+    const t = await takedown({ legal: true });
+    expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets: [{ table: "places", id: db.world.place }] }));
+    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "hide" }));
+    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "escalate", reason: "Founder today" }));
+    expect(codeOf(await db.act("curator", "takedown.targets", { requestId: t, targets: [] }))).toBe("conflict");
+    expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets: [{ table: "places", id: db.world.place }, { table: "places", id: db.world.place2 }] }));
+    expect(await status("places", db.world.place2)).toBe("hidden");
+    expect(codeOf(await db.act("curator", "listing.status", { table: "places", id: db.world.place, status: "live", reason: R }))).toBe("conflict");
+    const plain = await takedown();
+    expectOk(await db.act("curator", "takedown.act", { requestId: plain, action: "escalate", reason: "Not sure" }));
+    expect(codeOf(await db.act("curator", "takedown.act", { requestId: plain, action: "reject", reason: R }))).toBe("forbidden");
+  });
+
+  it("M2: merges and splits respect takedowns", async () => {
+    const m = expectOk(await db.act("curator", "merge.create", { kind: "place", keptId: db.world.place, mergedId: db.world.place2, reason: R }));
+    const t = await takedown();
+    expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets: [{ table: "places", id: db.world.place2 }] }));
+    expectOk(await db.act("curator", "merge.undo", { mergeId: m.merge_id, reason: R }));
+    expect(await status("places", db.world.place2)).toBe("hidden");
+    const t2 = await takedown();
+    expectOk(await db.act("curator", "takedown.targets", { requestId: t2, targets: [{ table: "events", id: db.world.event }] }));
+    const ev2 = (await db.one<{ id: string }>(`insert into public.events (title, category, starts_at, venue_text, listing_status, label, status)
+      values ('Other', 'nightlife', now() + interval '2 days', 'Somewhere', 'live', 'found', 'scheduled') returning id`)).id;
+    expect(codeOf(await db.act("curator", "merge.create", { kind: "event", keptId: ev2, mergedId: db.world.event, reason: R }))).toBe("conflict");
+  });
+
+  it("M3: removal leaves no history, outside IDs or outside event text, and nothing is merged back in", async () => {
+    await db.q(`update public.events set description = 'Vendor words', organiser_name = 'Vendor org' where id = $1`, [db.world.event]);
+    await db.q(`insert into public.place_external_ids (place_id, system, external_id) values ($1, 'osm', 'node/rm-1')`, [db.world.place]);
+    const t = await takedown();
+    expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets: [{ table: "places", id: db.world.place }, { table: "events", id: db.world.event }] }));
+    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "remove" }));
+    expect(await db.q(`select 1 from public.places_history where row_id = $1`, [db.world.place])).toHaveLength(0);
+    expect(await db.q(`select 1 from public.events_history where row_id = $1`, [db.world.event])).toHaveLength(0);
+    expect(await db.q(`select 1 from public.place_external_ids where place_id = $1`, [db.world.place])).toHaveLength(0);
+    expect(await db.one(`select description, organiser_name from public.events where id = $1`, [db.world.event])).toEqual({ description: null, organiser_name: null });
+    const { item } = await db.queueItem({ kind: "place", source: db.world.vendor, fields: { name: "x", category: "food", phone: "+254700000777" }, matchId: db.world.place });
+    expect(codeOf(await db.act("curator", "queue.decide", { itemId: item, decision: "merge", mergeInto: db.world.place }))).toBe("conflict");
+  });
+
+  it("M4: no confirmation while another attempt of the Plan is still open", async () => {
+    const p = (await db.one<{ id: string }>(`insert into public.plans (organiser_id, city_id, link_code, status) values ($1, $2, $3, 'booking') returning id`,
+      [db.world.users.member, db.world.nairobi, `fx${randomUUID().slice(0, 8)}`])).id;
+    const mk = async (state: string) => db.one<{ id: string; state_version: number; requested_slot: Date }>(
+      `insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code, hard_stop_at)
+       values ($1, $2, $3, 1, 'whatsapp', $4, now() + interval '6 hours', 4, $5, now() + interval '4 hours') returning id, state_version, requested_slot`,
+      [p, db.world.place, db.world.users.member, state, `TNL-${randomUUID().slice(0, 4).toUpperCase().replace(/[^A-Z0-9]/g, "X")}`]);
+    const a = await mk("no_reply");
+    await mk("human_review");
+    expect(codeOf(await db.act("ops", "booking.resolve", { bookingId: a.id, outcome: "confirm", expectedVersion: a.state_version, slot: new Date(a.requested_slot).toISOString(), note: "Rang back, yes" }))).toBe("conflict");
+  });
+
+  it("M5: a suspended staff token, or one without the second factor, reads no staff table at all", async () => {
+    await db.queueItem({ kind: "event", fields: { title: "x", category: "nightlife", starts_at: new Date().toISOString(), venue_text: "y" } });
+    for (const t of ["verification_queue", "candidates", "takedown_requests", "audit_log"]) {
+      expect(await db.asUser("suspended", `select 1 from public.${t} limit 1`), t).toEqual([]);
+    }
+    await db.q(`delete from public.app_config where scope = 'global' and key = 'admin.require_aal2'`);
+    for (const t of ["verification_queue", "candidates", "takedown_requests"]) {
+      expect(await db.asUser("curator", `select 1 from public.${t} limit 1`, [], "aal1"), t).toEqual([]);
+      expect((await db.asUser("curator", `select 1 from public.${t} limit 1`, [], "aal2")).length, t).toBe(1);
+    }
   });
 });

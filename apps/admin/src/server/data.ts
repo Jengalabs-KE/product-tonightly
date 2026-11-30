@@ -116,13 +116,14 @@ export interface QueueListRow {
   state: string;
   assigned_to: string | null;
   starts_at: string | null;
+  taken_at: string;
   confidence: number | null;
   source_name: string | null;
   source_human_only: boolean | null;
 }
 
 const QUEUE_COLS =
-  "id, candidate_id, kind, category, fields, reason_codes, urgent, due_by, created_at, state, assigned_to, starts_at, confidence, source_name, source_human_only";
+  "id, candidate_id, kind, category, fields, reason_codes, urgent, due_by, created_at, taken_at, state, assigned_to, starts_at, confidence, source_name, source_human_only";
 
 export async function queueList(staff: Staff, f: { kind?: string; category?: string; reason?: string; mine?: boolean } = {}): Promise<QueueListRow[]> {
   let q = db(staff).from("admin_queue").select(QUEUE_COLS).neq("state", "decided").limit(1000);
@@ -181,15 +182,17 @@ export async function queueItem(staff: Staff, id: string): Promise<{
       ? c.from("admin_source_stats").select(SOURCE_STATS_COLS).eq("source_id", item.source_id).maybeSingle().then((r) => one(r, "source stats"))
       : Promise.resolve(null),
   ]);
-  // Next and previous skip items another staff member has taken (two curators never collide).
-  const free = (r: QueueListRow) => r.id === id || !r.assigned_to || r.assigned_to === staff.userId;
+  // Next and previous skip items another staff member took in the last 30 minutes (the database
+  // keeps those theirs); older ones are fair to take over.
+  const free = (r: QueueListRow) =>
+    r.id === id || !r.assigned_to || r.assigned_to === staff.userId || Date.now() - new Date(r.taken_at).getTime() > 30 * 60_000;
   const workable = list.filter(free);
   const at = workable.findIndex((r) => r.id === id);
   // At the end of the list, start again from the top: the order moves as events cross the 48-hour
   // line, so open items can sit above this one.
   const nextId = (at >= 0 ? workable[at + 1]?.id : undefined) ?? workable.find((r) => r.id !== id)?.id ?? null;
   const prevId = at > 0 ? (workable[at - 1]?.id ?? null) : null;
-  return { item, match, stats, nextId, prevId, position: at + 1, total: list.length };
+  return { item, match, stats, nextId, prevId, position: at + 1, total: workable.length };
 }
 
 export async function spotChecksOpen(staff: Staff): Promise<Row[]> {

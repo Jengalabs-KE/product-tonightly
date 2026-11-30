@@ -202,9 +202,12 @@ describe("bookings desk (X8)", () => {
     return { id: b.id, version: b.state_version };
   }
 
-  it("confirms a human-review booking inside the approved window, version-checked, with a staff booking event", async () => {
+  it("confirms a human-review booking at the time the organiser asked for, version-checked, with a staff booking event", async () => {
     const b = await booking("human_review", "tstzrange(now() + interval '5 hours', now() + interval '7 hours')");
-    const slot = new Date(Date.now() + 6.5 * 3_600_000).toISOString();
+    const slot = new Date((await db.one<{ requested_slot: Date }>(`select requested_slot from public.bookings where id = $1`, [b.id])).requested_slot).toISOString();
+    // Another time, even inside the window, is the organiser's choice (plan/03 8.5).
+    const other = new Date(new Date(slot).getTime() + 30 * 60_000).toISOString();
+    expect(codeOf(await db.act("ops", "booking.resolve", { bookingId: b.id, outcome: "confirm", expectedVersion: b.version, slot: other, note: "Called them" }))).toBe("invalid");
     expect(codeOf(await db.act("ops", "booking.resolve", { bookingId: b.id, outcome: "confirm", expectedVersion: b.version + 1, slot, note: "Called them" }))).toBe("conflict");
     const late = new Date(Date.now() + 9 * 3_600_000).toISOString();
     expect(codeOf(await db.act("ops", "booking.resolve", { bookingId: b.id, outcome: "confirm", expectedVersion: b.version, slot: late, note: "Called them" }))).toBe("invalid");

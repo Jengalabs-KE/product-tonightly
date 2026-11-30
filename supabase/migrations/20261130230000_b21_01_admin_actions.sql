@@ -105,11 +105,22 @@ begin
     -- Columns whose values came only from those sources are emptied (name, category and location
     -- stay so the row stays valid; the listing is removed and shown nowhere).
     perform private.recompute_place_fields(p_id, private.place_field_columns(), false);
+    perform set_config('tonightly.recompute', 'on', true);
+    update public.places set source_ids = '{}'::jsonb where id = p_id and source_ids <> '{}'::jsonb;
+    perform set_config('tonightly.recompute', 'off', true);
+    delete from public.place_external_ids where place_id = p_id;
+    -- Old versions hold the outside values too (the removal's own updates included).
+    delete from public.places_history where row_id = p_id;
     insert into public.warehouse_tombstones (kind, target_id, reason) values ('place', p_id, p_why);
   elsif p_table = 'events' then
-    update public.events set listing_status = 'removed', embedding = null where id = p_id;
     delete from public.event_sources where event_id = p_id;
+    -- What is left is the bare row that keeps links working, like a purge leaves it.
+    update public.events set listing_status = 'removed', embedding = null, description = null, ticket_url = null,
+           affiliate_tag = null, organiser_name = null, performers = '{}', dress_code = null, price_tiers = '[]'::jsonb,
+           price_from_minor = null
+     where id = p_id;
     update public.event_submissions set poster_path = null where event_id = p_id and poster_path is not null;
+    delete from public.events_history where row_id = p_id;
     insert into public.warehouse_tombstones (kind, target_id, reason) values ('event', p_id, p_why);
   else
     raise exception 'only places and events can be removed' using errcode = '22023';
@@ -372,6 +383,10 @@ begin
     if not exists (select 1 from public.places where id = p_into) then
       raise exception 'the place to merge into was not found' using errcode = 'P0002';
     end if;
+    if (select listing_status from public.places where id = p_into) = 'removed'
+       or private.admin_takedown_hold('places', p_into) is not null then
+      raise exception 'that place is removed or under a takedown; nothing is added to it' using errcode = '55000';
+    end if;
     for k in select jsonb_object_keys(f) loop
       continue when k <> all (private.place_field_columns()) or jsonb_typeof(f -> k) = 'null';
       insert into public.place_field_values (place_id, field, value, source_id, licence_class, fetched_at, confidence, is_current)
@@ -388,6 +403,10 @@ begin
   elsif p_cand.kind = 'event' then
     if not exists (select 1 from public.events where id = p_into) then
       raise exception 'the event to merge into was not found' using errcode = 'P0002';
+    end if;
+    if (select listing_status from public.events where id = p_into) = 'removed'
+       or private.admin_takedown_hold('events', p_into) is not null then
+      raise exception 'that event is removed or under a takedown; nothing is added to it' using errcode = '55000';
     end if;
     insert into public.event_sources (event_id, source_id, url, first_seen, last_checked, evidence, confidence)
     values (p_into, src.id, coalesce(f ->> 'source_url', f ->> 'ticket_url', 'candidate:' || p_cand.id),
@@ -597,6 +616,9 @@ begin
   if p_kept is null or p_merged is null or p_kept = p_merged then
     raise exception 'pick two different records' using errcode = '22023';
   end if;
+  if private.admin_takedown_hold(p_kind || 's', p_kept) is not null or private.admin_takedown_hold(p_kind || 's', p_merged) is not null then
+    raise exception 'a takedown covers one of these records; decide it first' using errcode = '55000';
+  end if;
   if p_kind = 'place' then
     -- Lock both in a fixed order, so two merges of the same pair cannot deadlock.
     perform 1 from public.places where id in (p_kept, p_merged) order by id for update;
@@ -686,18 +708,24 @@ begin
      where place_id = mg.kept_id
        and id in (select x::uuid from jsonb_array_elements_text(coalesce(d -> 'copied_value_ids', '[]')) x);
     perform private.recompute_place_fields(mg.kept_id, '{}', false);
-    update public.places set listing_status = back where id = mg.merged_id and listing_status = 'hidden';
+    if private.admin_takedown_hold('places', mg.merged_id) is null then
+      update public.places set listing_status = back where id = mg.merged_id and listing_status = 'hidden';
+    end if;
   else
     update public.event_sources set event_id = mg.merged_id
      where event_id = mg.kept_id
        and id in (select x::uuid from jsonb_array_elements_text(coalesce(d -> 'moved_ids', '[]')) x);
-    update public.events set listing_status = back where id = mg.merged_id and listing_status = 'hidden';
+    if private.admin_takedown_hold('events', mg.merged_id) is null then
+      update public.events set listing_status = back where id = mg.merged_id and listing_status = 'hidden';
+    end if;
   end if;
   update public.merges set undone_at = now() where id = p_merge;
   -- B02's rule: a split pair is never merged again automatically.
   perform private.admin_log('merge.undo', 'merges', p_merge::text, v_role,
     jsonb_build_object('kind', mg.kind, 'kept_id', mg.kept_id, 'merged_id', mg.merged_id, 'reason', reason,
-                       'restored_status', back, 'automatic_merge', mg.by_staff is null));
+                       'restored_status', case when private.admin_takedown_hold(mg.kind || 's', mg.merged_id) is null then back
+                                                else 'kept hidden: a takedown covers it' end,
+                       'automatic_merge', mg.by_staff is null));
   return jsonb_build_object('merge_id', p_merge, 'undone', true);
 end $$;
 
@@ -994,8 +1022,9 @@ begin
     end if;
     clean := clean || jsonb_build_array(jsonb_build_object('table', item ->> 'table', 'id', lower(item ->> 'id')));
   end loop;
-  if t.state = 'hidden' then
-    -- Once hidden, a listing leaves the request only by rejecting or correcting it (which shows it again).
+  if t.hidden_at is not null then
+    -- Once hidden (whether the request is now hidden or escalated), a listing leaves the request only
+    -- by rejecting or correcting it, which shows it again.
     if exists (select 1 from jsonb_array_elements(t.targets) o where jsonb_typeof(o) = 'object' and not clean @> jsonb_build_array(o)) then
       raise exception 'a hidden listing cannot be dropped from the request; reject or correct the request to show it again'
         using errcode = '55000';
@@ -1045,14 +1074,14 @@ begin
   if t.state in ('removed', 'corrected', 'rejected') then
     raise exception 'this request is closed (%)', t.state using errcode = '55000';
   end if;
-  if p_action = 'hide' and t.state not in ('received', 'escalated') then
+  if p_action = 'hide' and (t.state not in ('received', 'escalated') or t.hidden_at is not null) then
     raise exception 'this request is already %', t.state using errcode = '55000';
   end if;
   -- Legal notices, platform requests and whole-source requests are the founder's the same day
   -- (plan/03 section 11.2). Others may hide them first and escalate; only the founder closes them.
-  founders_call := t.legal_notice or t.channel = 'legal' or t.scope in ('source', 'all_from_domain');
+  founders_call := t.legal_notice or t.channel = 'legal' or t.scope in ('source', 'all_from_domain') or t.state = 'escalated';
   if founders_call and v_role <> 'founder' and p_action not in ('hide', 'escalate') then
-    raise exception 'only the founder can close a legal notice, a platform request or a whole-source request'
+    raise exception 'only the founder can close a legal notice, a platform or whole-source request, or an escalated request'
       using errcode = '42501';
   end if;
   if p_action in ('reject', 'escalate') then
@@ -1109,6 +1138,7 @@ begin
     loop
       continue when item ->> 'table' not in ('places', 'events');
       continue when private.admin_takedown_hold(item ->> 'table', (item ->> 'id')::uuid) = 'open';
+      continue when exists (select 1 from public.merges mg where mg.merged_id = (item ->> 'id')::uuid and mg.undone_at is null);
       execute format('update public.%I set listing_status = ''live'' where id = $1 and listing_status = ''hidden'' returning id',
                      item ->> 'table') into hit using (item ->> 'id')::uuid;
       if hit is not null then
@@ -1230,7 +1260,12 @@ begin
     raise exception 'unknown outcome' using errcode = '22023';
   end if;
   note := private.admin_need_reason(p_note);
-  select * into b from public.bookings where id = p_booking for update;
+  -- Lock every attempt of the Plan in id order (this one included), so two desks working two
+  -- attempts of one Plan queue up instead of deadlocking.
+  perform 1 from public.bookings
+   where plan_id = (select plan_id from public.bookings where id = p_booking) or id = p_booking
+   order by id for update;
+  select * into b from public.bookings where id = p_booking;
   if not found then
     raise exception 'booking not found' using errcode = 'P0002';
   end if;
@@ -1241,10 +1276,6 @@ begin
                      'sent', 'delivered', 'read') then
     raise exception 'the desk cannot resolve a booking that is %', b.state using errcode = '55000';
   end if;
-  -- The Plan's other attempts, locked in a fixed order, so two desks cannot confirm two tables.
-  if b.plan_id is not null then
-    perform 1 from public.bookings where plan_id = b.plan_id and id <> b.id order by id for update;
-  end if;
   if p_outcome <> 'decline' and b.hard_stop_at is not null and now() >= b.hard_stop_at then
     raise exception 'past the hard stop (2 hours before the time): the booking has expired; offer the organiser other options'
       using errcode = '55000';
@@ -1253,21 +1284,21 @@ begin
     if p_slot is null then
       raise exception 'give the confirmed time' using errcode = '22023';
     end if;
-    if b.acceptable_window is not null and not (b.acceptable_window @> p_slot) then
-      raise exception 'that time is outside the window the organiser approved; offer it to them instead'
+    -- plan/03 8.5: any yes that names another time, even inside the window, is a counter-offer and
+    -- always the organiser's tap. The desk confirms only the time the organiser asked for.
+    if date_trunc('minute', p_slot) <> date_trunc('minute', b.requested_slot) then
+      raise exception 'the venue offered another time: that is the organiser''s choice; use "Ask the organiser"'
         using errcode = '22023';
-    end if;
-    if b.acceptable_window is null and p_slot <> b.requested_slot then
-      raise exception 'that time is not the one the organiser approved' using errcode = '22023';
     end if;
     if p_slot <= now() then
       raise exception 'the confirmed time has already passed' using errcode = '22023';
     end if;
     if b.plan_id is not null and exists (
          select 1 from public.bookings o where o.plan_id = b.plan_id and o.id <> b.id
-            and o.state in ('confirmed', 'approved', 'sending', 'sent', 'delivered', 'read', 'waiting', 'followed_up',
-                            'clarifying', 'counter_offered', 'deposit_info')) then
-      raise exception 'another booking for this Plan is confirmed or still with a venue; decline this one or sort that one first'
+            -- Any attempt that is not finished: it may still win a table at another venue.
+            and o.state not in ('declined', 'expired', 'withdrawn', 'cancelled_by_user', 'cancelled_by_venue',
+                                'venue_opted_out', 'completed', 'no_show', 'no_reply', 'send_failed')) then
+      raise exception 'another attempt for this Plan is confirmed or still open; close that one first'
         using errcode = '55000';
     end if;
     to_state := 'confirmed';
@@ -1487,11 +1518,27 @@ begin
   return jsonb_build_object('user_id', p_user, 'role', p_role, 'granted', p_grant);
 end $$;
 
+-- Staff reads everywhere (B21 review round 2) -------------------------------------------------------
+-- B08's staff policies all ask private.is_staff. Until now it checked only the role, so a suspended
+-- staff member's token, or a token signed in without the second factor (the phone app's code, an
+-- email code), read every staff table straight from the REST API, around the console. Now it also
+-- needs an active account and, for a token that carries an `aal` claim (every real sign-in does),
+-- `aal2`, unless app_config `admin.require_aal2` is false (set on local stacks only, where TOTP is
+-- off; scripts/db-apply.sh). Same name, arguments and rights, so B08's policies and grants are kept.
+create or replace function private.is_staff(roles text[] default null) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.staff_roles s join public.users u on u.id = s.user_id
+                 where s.user_id = auth.uid() and u.status = 'active'
+                   and (roles is null or s.role = any (roles)))
+     and (not (coalesce(auth.jwt(), '{}'::jsonb) ? 'aal')
+          or auth.jwt() ->> 'aal' = 'aal2'
+          or exists (select 1 from public.app_config g
+                      where g.scope = 'global' and g.key = 'admin.require_aal2' and g.value = 'false'::jsonb))
+$$;
+
 -- Read views for the console ----------------------------------------------------------------------
--- Run as their owner, so each checks the caller itself (like B08's views): a staff role, an active
--- account, and a second factor (the token's `aal` is `aal2`) unless app_config `admin.require_aal2`
--- is false. That row is set only on local stacks (apps/admin/scripts/db-apply.sh); staging and
--- production leave it out, so the second factor is required there. They hold counts and IDs only.
+-- Run as their owner, so each checks the caller itself with private.is_staff (like B08's views): a
+-- staff role, an active account and the second factor, as above. They hold counts and IDs only.
 -- The views are recreated because a column changed type (starts_at is text now).
 drop view if exists public.admin_queue;
 
@@ -1521,9 +1568,7 @@ create or replace view public.admin_quality_by_area with (security_barrier = tru
              and e.last_checked < now() - interval '48 hours')                                       as events_not_rechecked
     from public.areas a
     left join p on p.area_id = a.id
-   where private.is_staff(array['curator', 'ops', 'founder']) and (exists (select 1 from public.users me where me.id = auth.uid() and me.status = 'active')
-          and (coalesce((select g.value from public.app_config g where g.scope = 'global' and g.key = 'admin.require_aal2'), 'true'::jsonb) = 'false'::jsonb
-               or auth.jwt() ->> 'aal' = 'aal2'))
+   where private.is_staff(array['curator', 'ops', 'founder']) and true /* active account and second factor: checked inside private.is_staff */
    group by a.id, a.name, a.city_id;
 
 -- X10: spend per day and service, from the agent and discovery run logs.
@@ -1532,17 +1577,13 @@ create or replace view public.admin_spend_daily with (security_barrier = true) a
          count(*) as runs, sum(r.cost_micro_usd)::bigint as cost_micro_usd,
          count(*) filter (where r.outcome in ('failed', 'error', 'refused')) as failed
     from public.agent_runs r
-   where private.is_staff(array['ops', 'founder']) and (exists (select 1 from public.users me where me.id = auth.uid() and me.status = 'active')
-          and (coalesce((select g.value from public.app_config g where g.scope = 'global' and g.key = 'admin.require_aal2'), 'true'::jsonb) = 'false'::jsonb
-               or auth.jwt() ->> 'aal' = 'aal2')) and r.started_at > now() - interval '35 days'
+   where private.is_staff(array['ops', 'founder']) and true /* active account and second factor: checked inside private.is_staff */ and r.started_at > now() - interval '35 days'
    group by 1, 2
   union all
   select (d.started_at at time zone 'Africa/Nairobi')::date, 'discovery:' || s.key, count(*), sum(d.cost_micro_usd)::bigint,
          count(*) filter (where d.errors > 0)
     from public.discovery_runs d join public.sources s on s.id = d.source_id
-   where private.is_staff(array['ops', 'founder']) and (exists (select 1 from public.users me where me.id = auth.uid() and me.status = 'active')
-          and (coalesce((select g.value from public.app_config g where g.scope = 'global' and g.key = 'admin.require_aal2'), 'true'::jsonb) = 'false'::jsonb
-               or auth.jwt() ->> 'aal' = 'aal2')) and d.started_at > now() - interval '35 days'
+   where private.is_staff(array['ops', 'founder']) and true /* active account and second factor: checked inside private.is_staff */ and d.started_at > now() - interval '35 days'
    group by 1, 2;
 
 -- X11 and X1: what people found when they checked each source (the last 30 days), which trains its
@@ -1561,16 +1602,14 @@ create or replace view public.admin_source_stats with (security_barrier = true) 
     from public.sources s
     left join public.candidates c on c.source_id = s.id
     left join public.verification_queue q on q.candidate_id = c.id
-   where private.is_staff(array['curator', 'ops', 'founder']) and (exists (select 1 from public.users me where me.id = auth.uid() and me.status = 'active')
-          and (coalesce((select g.value from public.app_config g where g.scope = 'global' and g.key = 'admin.require_aal2'), 'true'::jsonb) = 'false'::jsonb
-               or auth.jwt() ->> 'aal' = 'aal2'))
+   where private.is_staff(array['curator', 'ops', 'founder']) and true /* active account and second factor: checked inside private.is_staff */
    group by s.id;
 
 -- X1: the queue with everything a curator needs on one row, sorted by urgency in the console.
 -- Events starting within 48 hours are urgent; `starts_at` is read from the candidate's fields.
 create or replace view public.admin_queue with (security_barrier = true) as
   select q.id, q.candidate_id, q.reason_codes, q.urgent, q.due_by, q.assigned_to, q.state, q.decision, q.decided_by,
-         q.decided_at, q.edit_diff, q.created_at,
+         q.decided_at, q.edit_diff, q.created_at, q.updated_at as taken_at,
          c.kind, c.fields, c.evidence, c.confidence, c.confidence_parts, c.match_id, c.match_score, c.fetched_at,
          -- As text: a writer's malformed date must not break the whole queue. The console parses it.
          c.fields ->> 'starts_at' as starts_at,
@@ -1581,9 +1620,7 @@ create or replace view public.admin_queue with (security_barrier = true) as
     from public.verification_queue q
     left join public.candidates c on c.id = q.candidate_id
     left join public.sources s on s.id = c.source_id
-   where private.is_staff(array['curator', 'ops', 'founder']) and (exists (select 1 from public.users me where me.id = auth.uid() and me.status = 'active')
-          and (coalesce((select g.value from public.app_config g where g.scope = 'global' and g.key = 'admin.require_aal2'), 'true'::jsonb) = 'false'::jsonb
-               or auth.jwt() ->> 'aal' = 'aal2'));
+   where private.is_staff(array['curator', 'ops', 'founder']) and true /* active account and second factor: checked inside private.is_staff */;
 
 grant select on public.admin_quality_by_area, public.admin_spend_daily, public.admin_source_stats, public.admin_queue
   to authenticated;

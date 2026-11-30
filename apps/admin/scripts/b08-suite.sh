@@ -26,6 +26,12 @@ do $$ declare f regprocedure; begin
   end loop;
 end $$;
 delete from public.app_config where scope = 'global' and key = 'admin.require_aal2';
+-- B08's own is_staff, as b21 found it (b21 adds the active-account and second-factor checks).
+create or replace function private.is_staff(roles text[] default null) returns boolean
+language sql stable security definer set search_path = '' as $f$
+  select exists (select 1 from public.staff_roles s
+                 where s.user_id = auth.uid() and (roles is null or s.role = any (roles)))
+$f$;
 SQL
 
 run() {

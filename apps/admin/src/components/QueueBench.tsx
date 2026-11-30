@@ -107,11 +107,13 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
       const typing = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
       if (e.key === "Escape") {
         setMode("view");
+        setEdits({});
         (document.activeElement as HTMLElement | null)?.blur();
         return;
       }
       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
         e.preventDefault();
+        if (pending || decided) return;
         if (mode === "edit") decide("edit_publish");
         else if (mode === "reject") decide("reject");
         else if (mode === "merge") decide("merge");
@@ -129,10 +131,11 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
         return;
       }
       if (typing) return;
+      // Every other key works only from the plain view, so a stray key never drops typed edits.
+      if (mode !== "view") return;
       if (e.key === "j") go(props.nextId);
       else if (e.key === "k" && props.prevId) go(props.prevId);
-      // Decision keys work only from the plain view, so a stray key never drops typed edits.
-      if (decided || mode !== "view") return;
+      if (decided) return;
       if (e.key === "a") decide("publish");
       else if (e.key === "e") setMode("edit");
       else if (e.key === "m") setMode("merge");
@@ -349,7 +352,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
               <button className="primary" onClick={() => decide("edit_publish")} disabled={pending} data-testid="save-publish">
                 Save and publish <kbd>Ctrl</kbd>+<kbd>Enter</kbd>
               </button>
-              <button onClick={() => setMode("view")}>Cancel <kbd>Esc</kbd></button>
+              <button onClick={() => { setMode("view"); setEdits({}); }}>Cancel <kbd>Esc</kbd></button>
             </>
           ) : null}
           {mode === "merge" ? (

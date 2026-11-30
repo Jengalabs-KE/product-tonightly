@@ -17,11 +17,14 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
 - Every write is a staff action in `supabase/migrations/20261130230000_b21_01_admin_actions.sql`: the
   database checks the role again, locks the row, checks its state and writes one `audit_log` row
   (`admin.<area>.<verb>`) in the same transaction. The console has no service key and writes no table.
-- Tests: 21 unit, 87 database (each file rolled back), 13 browser (F-11 and the 60-items check).
+- Tests: 21 unit, 92 database (each file rolled back), 13 browser (F-11 and the 60-items check).
   B08's own suite shows no new failures with this migration (`scripts/b08-suite.sh`: 1,024 coverage
   checks with it, 1,008 without; every other file identical).
-- Review round 1 (Opus): 1 blocker and 8 majors, all fixed, each with a test in
-  `test/db/review-fixes.test.ts`; 9 of 12 minors fixed (see "Open").
+- Review round 1 (Opus): 1 blocker and 8 majors. Round 2: 0 blockers, 6 majors (gaps in the round 1
+  fixes). All fixed, each with a test in `test/db/review-fixes.test.ts`; most minors fixed (see "Open").
+- **Changes B08's `private.is_staff`** (same name, arguments and grants): every staff policy now also
+  needs an active account and, for a real sign-in token, the second factor (`aal2`), unless app_config
+  `admin.require_aal2` is false (local stacks only). For the integrator to review at merge.
 
 **Measured.** A curator cleared 60 fixture items from the keyboard in 41 s of console time (median
 0.6 s, worst 2.6 s an item), so an hour for 60 leaves almost the whole minute per item for reading.
@@ -51,11 +54,9 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
    locally because TOTP is off there).
 4. B09: `POST /admin/actions/{name}` per the contract, refusing tokens without `aal2` (outside local
    runs) and of suspended accounts.
-5. B08 follow-up (integrator): `private.is_staff` ignores a suspended account and the second factor, so
-   B08's own staff policies still let any staff token read staff tables straight from the REST API (the
-   four console views and every action check both). Suggest `is_staff` also require
-   `users.status = 'active'` and `aal2` outside local runs. Also `users.email` is readable by signed-in
-   users under the staff policy (the console never reads it).
+5. Integrator: this branch redefines B08's `private.is_staff` (see Done). Staging and production must
+   turn TOTP on before staff can read anything (every real token then needs `aal2`). `users.email` is
+   readable under B08's staff policy on `users` (the console never reads it).
 6. B26/B28 and the integrator: one queue. The console works `verification_queue` + `candidates`
    (plan/02). B02's `discovery_queue` is not shown; B26 should write each item it queues into
    `candidates` and `verification_queue` with the shapes in `src/lib/queue.ts`.
@@ -66,6 +67,10 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
   audit detail to move IDs back, and "never merge this pair again" is not recorded anywhere B02 reads.
 - The local email template sends a link to the auth server, not a code (ask 1).
 - Two-factor enrolment is not built (founder step with the auth provider's tools).
+- An opt-out by social handle reaches `source_optouts` only: B02's `discovery_optouts` has no handle
+  kind (ask for B02/B26).
+- "Platform requests" (Google, Meta, a ticketer) have no marker in `takedown_requests`; staff escalate
+  them, which makes them the founder's.
 
 ## Run it
 
@@ -140,10 +145,11 @@ reaches them) and the curator's edits as our own checks.
   shows again what the request hid. Legal notices, platform and whole-source requests: others may hide
   and escalate, only the founder closes them. Opt-outs go on `source_optouts` and B02's
   `discovery_optouts`.
-- The desk confirms one table per Plan: not while another attempt is confirmed or with a venue, and
-  never past the hard stop. A question for the organiser is stored on the booking event they can read.
-- An item another staff member took in the last 30 minutes is theirs; "next" skips it.
-- The bookings desk can confirm only inside the window the organiser approved; any other time goes back
-  to the organiser. It sends nothing; the worker tells the Plan on the state change (B29 to review).
+- The desk confirms one table per Plan, only at the time the organiser asked for (another time, even
+  inside the window, is the organiser's tap, plan/03 8.5), never while another attempt of the Plan is
+  open, and never past the hard stop. A question for the organiser is stored on the booking event they can read.
+- An item another staff member took in the last 30 minutes is theirs; "next" skips it. An escalated
+  takedown is the founder's to close.
+- The bookings desk sends nothing; the worker tells the Plan on the state change (B29 to review).
 - The source breaker trips automatically when a spot check pushes a source past 3% wrong in 7 days
   (at least 20 samples); any curator, ops or the founder may reset it.

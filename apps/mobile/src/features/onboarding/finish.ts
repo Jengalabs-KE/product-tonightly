@@ -18,6 +18,8 @@ export function useFinish() {
       await prefs.setOnboardingPending(null);
       await prefs.markFirstOpenSeen();
       await reset();
+      // Leave nothing of sign-in or onboarding behind the Tonight tab.
+      if (router.canDismiss()) router.dismissAll();
       router.replace("/tonight");
     },
     [analytics, draft.skipped, prefs, reset, router, startedAt],

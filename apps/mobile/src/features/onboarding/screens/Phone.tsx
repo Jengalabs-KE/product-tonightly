@@ -1,11 +1,11 @@
 import { Button, IconButton, Notice, Text, TextField } from "@tonightly/ui-native";
-import { useRouter } from "expo-router";
-import { useState } from "react";
+import { Redirect, useRouter } from "expo-router";
+import { useRef, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { normalisePhone } from "@/src/shell/phone";
 import { Screen } from "@/src/shell/Screen";
-import { useShell } from "@/src/shell/Shell";
+import { useSession, useShell } from "@/src/shell/Shell";
 import { useOnboarding } from "../Onboarding";
 
 /** Phone number, then a 6-digit code by SMS (B09: POST /auth/otp/start). */
@@ -16,16 +16,22 @@ export function PhoneScreen() {
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const tracked = useRef(false);
+  // Checked once, when the screen opens: after a sign-in this screen still sits under the code screen.
+  const status = useSession().status;
+  const [signedInAtOpen] = useState(() => status === "signedIn");
 
   const send = async () => {
+    if (busy) return;
     const phone = normalisePhone(value);
     if (!phone) {
-      setError("Enter your mobile number, like 0712 345 678.");
+      setError("Enter your mobile number, like 07XX XXX XXX.");
       return;
     }
     setError(null);
     setBusy(true);
-    analytics.track("signup_started", { method: "phone" });
+    if (!tracked.current) analytics.track("signup_started", { method: "phone" });
+    tracked.current = true;
     try {
       const r = await session.startPhone(phone);
       setPhone(phone);
@@ -38,6 +44,9 @@ export function PhoneScreen() {
     }
   };
 
+  // Already signed in (for example a sign-in link opened twice): nothing to do here.
+  if (signedInAtOpen) return <Redirect href="/tonight" />;
+
   return (
     <Screen testID="phone" bottom={<Button full loading={busy} disabled={busy || value.trim().length < 9} onPress={send} testID="send-code">Send code</Button>}>
       <View style={{ minHeight: 44, justifyContent: "center", alignItems: "flex-start" }}>
@@ -49,7 +58,7 @@ export function PhoneScreen() {
         <TextField
           label="Mobile number"
           icon="device-mobile"
-          placeholder="0712 345 678"
+          placeholder="07XX XXX XXX"
           keyboardType="phone-pad"
           textContentType="telephoneNumber"
           autoComplete="tel"

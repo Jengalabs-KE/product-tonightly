@@ -42,7 +42,20 @@ export function pathFromLink(link: unknown): string | null {
 
 /** For expo-router's +native-intent: every incoming system path goes through the allow-list. */
 export function safeSystemPath(path: string): string {
-  // The first launch with no link arrives as "/" or the scheme alone: let the app decide.
-  if (path === "/" || path === "" || path === `${SCHEME}://`) return "/";
+  // A launch with no link arrives as "/", "", the scheme alone or "tonightly:///": let the app decide.
+  const bare = path.startsWith(`${SCHEME}://`) ? path.slice(SCHEME.length + 3) : path;
+  if (bare.replace(/[/?#].*$|\/+/g, "") === "") return "/";
   return pathFromLink(path) ?? HOME_PATH;
+}
+
+export interface NotificationTap {
+  path: string | null;
+  notificationId: string | null;
+}
+
+/** Reads the deep link and our notification ID from a tapped notification's data. */
+export function readTap(data: unknown): NotificationTap {
+  const d = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+  const id = typeof d.notificationId === "string" && /^[0-9a-f-]{36}$/i.test(d.notificationId) ? d.notificationId : null;
+  return { path: pathFromLink(d.url), notificationId: id };
 }

@@ -3,6 +3,12 @@ import type { Kv } from "./kv";
 const FIRST_OPEN = "tonightly.first-open-seen";
 const PENDING = "tonightly.onboarding-pending";
 
+/** Keys for answers kept on the phone, one set per account, so a second person never sees them. */
+export const accountKeys = {
+  onboardingDraft: (userId: string) => `tonightly.onboarding.draft.${userId}`,
+  localAnswers: (userId: string) => `tonightly.onboarding.local.${userId}`,
+};
+
 /** Small flags kept on the phone. */
 export interface Prefs {
   firstOpenSeen(): Promise<boolean>;
@@ -28,4 +34,13 @@ export function makePrefs(store: Kv): Prefs {
       else await store.remove(PENDING).catch(() => undefined);
     },
   };
+}
+
+/** Everything the phone kept for an account, removed when its session ends here. */
+export async function forgetAccount(store: Kv, userId: string): Promise<void> {
+  await Promise.all([
+    store.remove(accountKeys.onboardingDraft(userId)).catch(() => undefined),
+    store.remove(accountKeys.localAnswers(userId)).catch(() => undefined),
+  ]);
+  if ((await store.get(PENDING).catch(() => null)) === userId) await store.remove(PENDING).catch(() => undefined);
 }

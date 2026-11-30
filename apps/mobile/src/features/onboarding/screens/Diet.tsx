@@ -1,6 +1,6 @@
 import { Button, Chip, ChipRow, Notice, Text, useTheme } from "@tonightly/ui-native";
 import { View } from "react-native";
-import { C_SEN } from "../consents";
+import { C_SEN } from "@/src/shell/consents";
 import { ALLERGENS, DIETS, toggle } from "../model";
 import { useOnboarding } from "../Onboarding";
 import { AllergenTile, Checkbox, SectionLabel, StepPage } from "../parts";
@@ -14,16 +14,24 @@ import { useStep } from "./useStep";
  */
 export function DietScreen() {
   const c = useTheme().colors;
-  const { draft, update, saveDeps } = useOnboarding();
-  const { busy, error, go, skipAll, back } = useStep("diet", "/night");
+  const { draft, update } = useOnboarding();
+  const { busy, error, setError, go, skipAll, back } = useStep("diet", "/night");
   const agreed = draft.sensitiveConsent === true;
   const picked = draft.diet.length + draft.allergies.length;
 
-  const save = () => go(() => saveDiet(saveDeps, { ...draft, sensitiveConsent: true }));
-  const skip = () => {
-    update({ sensitiveConsent: false });
-    return go(() => saveDiet(saveDeps, { ...draft, sensitiveConsent: false }), { skipped: true });
+  // Save stays as visible as Skip (docs/legal/07 rule 3); without the tick it explains instead of saving.
+  const save = () => {
+    if (!agreed) {
+      setError("Tick the box first to save these, or tap Skip.");
+      return;
+    }
+    return go((d) => saveDiet(d, { ...draft, sensitiveConsent: true }));
   };
+  // Skip keeps nothing: the picks are dropped from this phone too.
+  const skip = () =>
+    go((d) => saveDiet(d, { ...draft, sensitiveConsent: false }), { skipped: true }).then((ok) => {
+      if (ok) update({ diet: [], allergies: [], sensitiveConsent: null });
+    });
 
   return (
     <StepPage
@@ -36,8 +44,7 @@ export function DietScreen() {
       bottom={
         <View style={{ flexDirection: "row", gap: 10 }}>
           <View style={{ flex: 1 }}>
-            <Button full variant="secondary" disabled={busy || !agreed} loading={busy && agreed} onPress={save} testID="sen-save"
-              label={agreed ? C_SEN.yes : `${C_SEN.yes}. Tick the box first.`}>
+            <Button full variant="secondary" disabled={busy} loading={busy && agreed} onPress={save} testID="sen-save">
               {C_SEN.yes}
             </Button>
           </View>
@@ -68,7 +75,10 @@ export function DietScreen() {
         <Text variant="caption" color="text-2" style={{ fontSize: 13, lineHeight: 18 }}>{C_SEN.body}</Text>
         <Text variant="caption" color="muted" style={{ fontSize: 13, lineHeight: 18 }}>{`If you skip: ${C_SEN.ifNo}`}</Text>
         <View style={{ marginTop: 6 }}>
-          <Checkbox checked={agreed} onChange={(v) => update({ sensitiveConsent: v ? true : null })} label={C_SEN.checkbox!} testID="sen-consent" />
+          <Checkbox checked={agreed} onChange={(v) => {
+            update({ sensitiveConsent: v ? true : null });
+            if (v) setError(null);
+          }} label={C_SEN.checkbox!} testID="sen-consent" />
         </View>
       </View>
       {picked > 0 && !agreed ? (

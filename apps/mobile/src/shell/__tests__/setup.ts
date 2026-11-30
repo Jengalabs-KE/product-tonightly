@@ -2,7 +2,7 @@
 // about one (the router, permissions) override it with vi.mocked(...).
 import { vi } from "vitest";
 
-export const router = { push: vi.fn(), replace: vi.fn(), back: vi.fn(), canGoBack: vi.fn(() => true) };
+export const router = { push: vi.fn(), replace: vi.fn(), back: vi.fn(), canGoBack: vi.fn(() => true), canDismiss: vi.fn(() => true), dismissAll: vi.fn() };
 
 vi.mock("expo-router", () => ({
   useRouter: () => router,

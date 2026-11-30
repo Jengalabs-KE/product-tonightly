@@ -20,6 +20,9 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
   const live = new Set<string>();
   const refresh = new Set<string>();
   let failNext: { status: number; code: string; message: string } | null = null;
+  /** Refresh tokens already swapped: using one again ends every session (B09's reuse rule). */
+  const used = new Set<string>();
+  let refreshGate: Promise<void> | null = null;
   const userId = "7d4e79da-7d92-406c-b496-ccbc7378f047";
 
   const session = (isNew: boolean) => {
@@ -63,12 +66,21 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       return json(200, session(opts.newAccount ?? true));
     }
     if (path === "/auth/refresh") {
+      if (refreshGate) await refreshGate;
+      if (used.has(body.refreshToken)) {
+        live.clear();
+        refresh.clear();
+        return err(401, "unauthorised", "Session ended. Sign in again.");
+      }
       if (!refresh.delete(body.refreshToken)) return err(401, "unauthorised", "Session ended. Sign in again.");
+      used.add(body.refreshToken);
       return json(200, session(false));
     }
     if (!auth || !live.has(auth)) return err(401, "unauthorised", "Sign in first.");
     if (path === "/auth/sign-out") {
-      live.delete(auth);
+      // Ends the whole session: the API checks the session on every call (apps/api README).
+      live.clear();
+      refresh.clear();
       return json(200, { ok: true });
     }
     if (path === "/me/consents") return json(201, { consent: { ...body, at: new Date(now()).toISOString() } });
@@ -85,6 +97,16 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     expire(token: string) {
       live.delete(token);
     },
+    /** Holds every refresh until the returned function is called. */
+    holdRefresh(): () => void {
+      let open!: () => void;
+      refreshGate = new Promise<void>((r) => (open = r));
+      return () => {
+        refreshGate = null;
+        open();
+      };
+    },
+    liveTokens: () => live.size,
     /** Ends every session on the server (signed out elsewhere). */
     endAll() {
       live.clear();

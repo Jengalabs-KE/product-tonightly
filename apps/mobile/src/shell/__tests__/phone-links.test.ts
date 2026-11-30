@@ -1,19 +1,19 @@
 import { fakePhone } from "@tonightly/fixtures";
 import { describe, expect, it } from "vitest";
 import { screenFor } from "../analytics";
-import { pathFromLink, safeSystemPath, PLAN_SECTIONS } from "../links";
-import { readTap } from "../notifications.web";
+import { pathFromLink, PLAN_SECTIONS, readTap, safeSystemPath } from "../links";
 import { formatPhone, normalisePhone } from "../phone";
 
 const ID = "3f2b8c1e-5d4a-4e6b-9c7d-1a2b3c4d5e6f";
 
 describe("phone numbers", () => {
+  // Only the fixtures' fake range (+254 000 ...), never a number that could be someone's.
   it("reads the ways Kenyans type a number", () => {
-    expect(normalisePhone("0712 345 678")).toBe("+254712345678");
-    expect(normalisePhone("712345678")).toBe("+254712345678");
-    expect(normalisePhone("254712345678")).toBe("+254712345678");
-    expect(normalisePhone("+254 712-345-678")).toBe("+254712345678");
-    expect(normalisePhone("(0712) 345 678")).toBe("+254712345678");
+    expect(normalisePhone("0000 100 002")).toBe("+254000100002");
+    expect(normalisePhone("000100002")).toBe("+254000100002");
+    expect(normalisePhone("254000100002")).toBe("+254000100002");
+    expect(normalisePhone("+254 000-100-002")).toBe("+254000100002");
+    expect(normalisePhone("(0000) 100 002")).toBe("+254000100002");
   });
 
   it("keeps the fake fixture range intact", () => {
@@ -23,12 +23,12 @@ describe("phone numbers", () => {
   });
 
   it("refuses what is not a number", () => {
-    for (const bad of ["", "07123", "hello", "0712 345 678 9", "+12", "0712;345678", "+2547123456789012"]) expect(normalisePhone(bad)).toBeNull();
+    for (const bad of ["", "00001", "hello", "0000 100 002 9", "+12", "0000;100002", "+2540001000029999"]) expect(normalisePhone(bad)).toBeNull();
   });
 
   it("shows a number back in groups", () => {
-    expect(formatPhone("+254712345678")).toBe("+254 712 345 678");
-    expect(formatPhone("+447700900000")).toBe("+447700900000");
+    expect(formatPhone("+254000100002")).toBe("+254 000 100 002");
+    expect(formatPhone("+4400000000")).toBe("+4400000000");
   });
 });
 
@@ -67,6 +67,8 @@ describe("deep links (B24's list)", () => {
   it("sends an unknown system path to Tonight and leaves a plain launch alone", () => {
     expect(safeSystemPath("/")).toBe("/");
     expect(safeSystemPath("tonightly://")).toBe("/");
+    expect(safeSystemPath("tonightly:///")).toBe("/");
+    expect(safeSystemPath("")).toBe("/");
     expect(safeSystemPath("tonightly://somewhere-else")).toBe("/tonight");
     expect(safeSystemPath(`tonightly://plan/${ID}/vote`)).toBe(`/plan/${ID}/vote`);
   });

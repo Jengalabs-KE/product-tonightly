@@ -5,7 +5,7 @@ import { loadConfig } from "../../../../api/src/config";
 import { makeDeps } from "../../../../api/src/deps";
 import { connect, type Db } from "../../../../api/src/lib/db";
 import { JoseIdTokenVerifier, MemoryStorage, MockSmsProvider, silentLogger } from "../../../../api/src/lib/providers";
-import { C_CON, C_LOC } from "../../features/onboarding/consents";
+import { C_CON, C_LOC } from "../consents";
 import { EMPTY_DRAFT } from "../../features/onboarding/model";
 import { answerConsent, saveDiet, saveNight, savePersona } from "../../features/onboarding/save";
 import { makeClient, sessionClient } from "../api";
@@ -56,7 +56,7 @@ describe("the app against the real API", () => {
 
     const transport = memoryTransport();
     const analytics = createAnalytics({ platform: "android", transport, strict: true });
-    const d = { api, analytics, kv, surface: "android.onboarding" };
+    const d = { api, analytics, kv, surface: "android.onboarding", userId };
     const draft = { ...EMPTY_DRAFT, persona: "student" as const, diet: ["vegetarian", "halal"], allergies: ["peanut"], sensitiveConsent: true, budget: "1000_2500" as const, areas: ["kilimani"], tastes: ["brunch"] };
     await savePersona(d, draft);
     await saveDiet(d, draft);
@@ -67,7 +67,8 @@ describe("the app against the real API", () => {
     const [profile] = await db.service(null, (tx) => tx`select persona from public.user_profiles where user_id = ${userId}`);
     expect(profile).toEqual({ persona: "student" });
     const [sens] = await db.service(null, (tx) => tx`select allergies, diet, faith_rules, usual_spend_minor::int as spend, currency from public.user_sensitive where user_id = ${userId}`);
-    expect(sens).toEqual({ allergies: ["peanut"], diet: ["vegetarian"], faithRules: ["halal"], spend: 250000, currency: "KES" });
+    // The budget stays on the phone: no consent wording covers it yet.
+    expect(sens).toEqual({ allergies: ["peanut"], diet: ["vegetarian"], faithRules: ["halal"], spend: null, currency: null });
     const consents = await db.service(null, (tx) => tx`select type, granted, wording_version, surface from public.consents where user_id = ${userId} order by at, type`);
     expect(consents).toEqual([
       { type: "sensitive_profile", granted: true, wordingVersion: "c-sen-1", surface: "android.onboarding" },
@@ -84,7 +85,7 @@ describe("the app against the real API", () => {
     const p = phone();
     await session.startPhone(p);
     const s = await session.verifyPhone(p, sms.lastCode(p)!);
-    const d = { api, analytics: createAnalytics({ platform: "android", transport: memoryTransport(), strict: true }), kv, surface: "android.onboarding" };
+    const d = { api, analytics: createAnalytics({ platform: "android", transport: memoryTransport(), strict: true }), kv, surface: "android.onboarding", userId: s.user.id };
     await saveDiet(d, { ...EMPTY_DRAFT, allergies: ["gluten"], sensitiveConsent: false });
     await saveNight(d, { ...EMPTY_DRAFT, budget: "under_1000", sensitiveConsent: false });
     const rows = await db.service(null, (tx) => tx`select 1 from public.user_sensitive where user_id = ${s.user.id}`);

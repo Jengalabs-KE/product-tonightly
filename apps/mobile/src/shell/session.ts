@@ -25,6 +25,10 @@ export interface SessionStoreOptions {
   now?: () => number;
   /** Refresh this long before the access token runs out. */
   refreshMarginMs?: number;
+  /** Runs before a sign-in is visible to the app (e.g. mark a new account's onboarding as pending). */
+  onSignedIn?: (s: Session, isNewAccount: boolean) => Promise<void>;
+  /** Runs when the session ends on this phone, for any reason, with the account that ended. */
+  onSignedOut?: (userId: string) => Promise<void>;
 }
 
 /**
@@ -38,6 +42,8 @@ export class SessionStore {
   private access: { token: string; expiresAt: number } | null = null;
   private stored: Stored | null = null;
   private refreshing: Promise<boolean> | null = null;
+  /** Bumped by every sign-in and sign-out, so a refresh that started before one is thrown away. */
+  private generation = 0;
   private readonly auth: Client;
   private readonly now: () => number;
   private readonly margin: number;
@@ -87,7 +93,7 @@ export class SessionStore {
     const s = await this.auth.call("otpVerify", {
       body: { phone, code, deviceId: this.opts.deviceId, platform: this.opts.platform },
     });
-    await this.accept(s, s.isNewAccount);
+    await this.signIn(s);
     return s;
   }
 
@@ -98,8 +104,17 @@ export class SessionStore {
       provider === "google"
         ? await this.auth.call("googleSignIn", { body: base })
         : await this.auth.call("appleSignIn", { body: { ...base, ...(firstName ? { firstName } : {}) } });
-    await this.accept(s, s.isNewAccount);
+    await this.signIn(s);
     return s;
+  }
+
+  /** A fresh sign-in replaces whatever was here, including a refresh still on its way. */
+  private async signIn(s: Session) {
+    const previous = this.stored?.user.id ?? null;
+    this.generation++;
+    if (previous && previous !== s.user.id) await this.opts.onSignedOut?.(previous).catch(() => undefined);
+    await this.opts.onSignedIn?.(s, s.isNewAccount).catch(() => undefined);
+    await this.accept(s, s.isNewAccount);
   }
 
   private async accept(s: Session, isNewAccount: boolean) {
@@ -108,7 +123,8 @@ export class SessionStore {
     try {
       await this.opts.kv.set(KEY, JSON.stringify(this.stored));
     } catch {
-      // The keychain refused: the session still works until the app closes.
+      // The keychain refused. This run works, but the next launch would offer the old (used) refresh
+      // token, which the API treats as reuse and ends the session: the person signs in again.
     }
     this.set({ status: "signedIn", user: s.user, isNewAccount });
   }
@@ -134,23 +150,28 @@ export class SessionStore {
   private async doRefresh(): Promise<boolean> {
     const stored = this.stored;
     if (!stored) return false;
+    const gen = this.generation;
     try {
       const s = await this.auth.call("refresh", { body: { refreshToken: stored.refreshToken } });
+      // Signed out (or in as someone else) while this was on its way: drop the answer.
+      if (gen !== this.generation) return false;
       const keepNew = this.state.status === "signedIn" ? this.state.isNewAccount : false;
       await this.accept(s, keepNew);
       return true;
     } catch (e) {
-      // The API refused the token (used, ended or expired): the session is over on this phone.
-      if (e instanceof ApiCallError && e.status >= 400 && e.status < 500 && e.status !== 429) {
+      if (gen !== this.generation) return false;
+      // 409: the API's 10-second grace for a token another refresh just used. Not the end.
+      // Other 4xx (used, ended, expired): the session is over on this phone.
+      if (e instanceof ApiCallError && e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 409) {
         await this.clear();
       }
       return false;
     }
   }
 
-  /** Forget the access token so the next call refreshes (after the API answered 401). */
-  invalidateAccess() {
-    this.access = null;
+  /** After the API answered 401 for `token`: forget it, unless a newer one has already replaced it. */
+  invalidateAccess(token?: string | null) {
+    if (!token || this.access?.token === token) this.access = null;
   }
 
   /** Updates the saved account after a change (name, photo). */
@@ -161,9 +182,13 @@ export class SessionStore {
     this.set({ ...this.state, user });
   }
 
-  /** Ends the session on the API (best effort) and on this phone. */
+  /**
+   * Ends the session on the API and on this phone. Waits for a refresh on its way, and refreshes
+   * first if needed, so the API always hears about it (best effort: offline, the phone still forgets).
+   */
   async signOut(): Promise<void> {
-    const token = this.access && this.access.expiresAt > this.now() ? this.access.token : null;
+    if (this.refreshing) await this.refreshing.catch(() => false);
+    const token = await this.getAccessToken().catch(() => null);
     if (token) {
       await this.opts
         .makeClient(() => token)
@@ -174,9 +199,12 @@ export class SessionStore {
   }
 
   private async clear() {
+    const userId = this.stored?.user.id ?? (this.state.status === "signedIn" ? this.state.user.id : null);
+    this.generation++;
     this.access = null;
     this.stored = null;
     await this.opts.kv.remove(KEY).catch(() => undefined);
+    if (userId) await this.opts.onSignedOut?.(userId).catch(() => undefined);
     this.set({ status: "signedOut" });
   }
 }

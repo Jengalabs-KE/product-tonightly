@@ -16,6 +16,7 @@ import { Stack, usePathname, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
+import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { screenFor } from "./analytics";
 import { hasRoute } from "./api";
@@ -60,15 +61,15 @@ function AppStack() {
     void setupNotificationChannels().catch(() => undefined);
   }, []);
   return (
-    <>
+    <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <StatusBar style={theme.name === "dark" ? "light" : "dark"} />
+      <OfflineBanner />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
         <Stack.Screen name="index" options={{ animation: "none" }} />
         <Stack.Screen name="(onboarding)" options={{ animation: "fade" }} />
         <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
       </Stack>
-      <OfflineBanner />
-    </>
+    </View>
   );
 }
 

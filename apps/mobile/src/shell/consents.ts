@@ -1,5 +1,6 @@
 /**
- * Consent words, exactly as docs/legal/07-consent-wording.md v1 (B37). The app must show these
+ * Consent words, exactly as docs/legal/07-consent-wording.md v1 (B37). Shared: onboarding asks
+ * them now, and later flows (Near me, invite from contacts) ask with the same words and ConsentCard. The app must show these
  * words and store the ID and version with each answer; a test compares them with the document.
  * Change them only with a new version there.
  */
@@ -58,7 +59,8 @@ export const C_PER: ConsentWords = {
   body: "Tonightly can learn what you like from what you open, save, vote for and book, and use it to suggest places and events. Turn this off and you'll see what's popular in your city instead.",
   yes: "Personalise for me",
   no: "Show popular picks",
-  ifNo: "You'll see what's popular in your city.",
+  // docs/legal/07 gives C-PER no "if no" line; the body already says what happens.
+  ifNo: "",
 };
 
 /** The rights line under the asks (Kenya Data Protection Act 2019, s.26; prototype screen 6). */

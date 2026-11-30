@@ -4,7 +4,7 @@ import { makeClient, sessionClient } from "@/src/shell/api";
 import { memoryKv } from "@/src/shell/kv.web";
 import { SessionStore } from "@/src/shell/session";
 import { fakeApi } from "@/src/shell/__tests__/fakeApi";
-import { C_LOC } from "../consents";
+import { C_LOC } from "@/src/shell/consents";
 import { EMPTY_DRAFT, type Draft } from "../model";
 import { answerConsent, readLocalAnswers, saveDiet, saveNight, savePersona } from "../save";
 
@@ -18,7 +18,8 @@ async function signedIn() {
   await session.verifyPhone(api.phone, "123456");
   const transport = memoryTransport();
   const analytics = createAnalytics({ platform: "android", transport, strict: true });
-  const d = { api: sessionClient(session, deps), analytics, kv, surface: "android.onboarding" };
+  const userId = (session.getState() as { user: { id: string } }).user.id;
+  const d = { api: sessionClient(session, deps), analytics, kv, surface: "android.onboarding", userId };
   return { api, kv, d, transport, analytics };
 }
 
@@ -53,22 +54,16 @@ describe("saving onboarding answers", () => {
     expect(api.callsTo("/me/sensitive")).toHaveLength(0);
   });
 
-  it("budget goes to the private profile only with the consent; areas and tastes stay on the phone", async () => {
+  it("budget, areas and tastes stay on the phone under the account, even with the C-SEN tick", async () => {
     const a = await signedIn();
     await saveNight(a.d, draft({ sensitiveConsent: true, budget: "1000_2500", areas: ["westlands"], tastes: ["rooftops", "brunch"] }));
-    expect(a.api.callsTo("/me/sensitive")[0]!.body).toEqual({ usualSpendMinor: 250_000, currency: "KES" });
-    expect(await readLocalAnswers(a.kv)).toEqual({ areas: ["westlands"], tastes: ["rooftops", "brunch"], budget: null });
+    // C-SEN v1 names allergies, diet and faith only: the budget is not sent under it.
+    expect(a.api.callsTo("/me/sensitive")).toHaveLength(0);
+    expect(await readLocalAnswers(a.kv, a.d.userId)).toEqual({ areas: ["westlands"], tastes: ["rooftops", "brunch"], budget: "1000_2500" });
+    expect(Object.keys(a.kv.data).some((k) => k.endsWith(a.d.userId))).toBe(true);
     await a.analytics.flush();
     expect(a.transport.sent.find((e) => e.name === "taste_picked")?.properties).toEqual({ count: 2 });
-
-    const b = await signedIn();
-    await saveNight(b.d, draft({ sensitiveConsent: false, budget: "under_1000" }));
-    expect(b.api.callsTo("/me/sensitive")).toHaveLength(0);
-    expect((await readLocalAnswers(b.kv))!.budget).toBe("under_1000");
-
-    const c = await signedIn();
-    await saveNight(c.d, draft({ sensitiveConsent: true, budget: null }));
-    expect(c.api.callsTo("/me/sensitive")).toHaveLength(0);
+    expect(JSON.stringify(a.transport.sent)).not.toMatch(/rooftops|westlands|1000_2500/);
   });
 
   it("records a consent answer with its wording version", async () => {

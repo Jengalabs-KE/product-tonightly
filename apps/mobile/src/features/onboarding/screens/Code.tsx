@@ -11,7 +11,7 @@ import { useOnboarding } from "../Onboarding";
 /** The 6-digit code. Checks itself as soon as six digits are in (B09: POST /auth/otp/verify). */
 export function CodeScreen() {
   const router = useRouter();
-  const { session, prefs } = useShell();
+  const { session } = useShell();
   const { phone, resendAt, setResendAt } = useOnboarding();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -34,14 +34,11 @@ export function CodeScreen() {
     setBusy(true);
     setError(null);
     try {
+      // The shell marks a new account's onboarding as pending before this returns.
       const s = await session.verifyPhone(phone, value);
-      await prefs.markFirstOpenSeen();
-      if (s.isNewAccount) {
-        await prefs.setOnboardingPending(s.user.id);
-        router.replace("/persona");
-      } else {
-        router.replace("/tonight");
-      }
+      // Sign-in screens leave the history, so Back on step 1 never returns to them.
+      if (router.canDismiss()) router.dismissAll();
+      router.replace(s.isNewAccount ? "/persona" : "/tonight");
     } catch (e) {
       setError(messageFor(e));
       setCode("");
@@ -51,14 +48,18 @@ export function CodeScreen() {
     }
   };
 
+  const [resending, setResending] = useState(false);
   const resend = async () => {
-    if (!phone) return;
+    if (!phone || resending) return;
+    setResending(true);
     setError(null);
     try {
       const r = await session.startPhone(phone);
       setResendAt(Date.now() + r.resendAfterSeconds * 1000);
     } catch (e) {
       setError(messageFor(e));
+    } finally {
+      setResending(false);
     }
   };
 
@@ -89,10 +90,10 @@ export function CodeScreen() {
           testID="code-input"
         />
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <Pressable role="button" onPress={() => router.replace("/phone")} hitSlop={8} style={{ minHeight: 44, justifyContent: "center" }}>
+          <Pressable role="button" onPress={() => (router.canGoBack() ? router.back() : router.replace("/phone"))} hitSlop={8} style={{ minHeight: 44, justifyContent: "center" }}>
             <Text variant="label" color="primary">Change number</Text>
           </Pressable>
-          <Pressable role="button" aria-disabled={wait > 0} disabled={wait > 0} onPress={resend} hitSlop={8} style={{ minHeight: 44, justifyContent: "center" }} testID="resend-code">
+          <Pressable role="button" aria-disabled={wait > 0 || resending} disabled={wait > 0 || resending} onPress={resend} hitSlop={8} style={{ minHeight: 44, justifyContent: "center" }} testID="resend-code">
             <Text variant="label" color={wait > 0 ? "muted" : "primary"}>{wait > 0 ? `Send again in ${wait} s` : "Send a new code"}</Text>
           </Pressable>
         </View>

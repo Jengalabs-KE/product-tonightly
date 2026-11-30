@@ -273,12 +273,6 @@ importers:
       '@tonightly/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@tonightly/core':
-        specifier: workspace:*
-        version: link:../../packages/core
-      '@tonightly/tokens':
-        specifier: workspace:*
-        version: link:../../packages/tokens
       '@tonightly/ui-native':
         specifier: workspace:*
         version: link:../../packages/ui-native

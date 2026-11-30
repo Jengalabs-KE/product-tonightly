@@ -4,16 +4,26 @@ import { makeClient, messageFor, sessionClient } from "../api";
 import { deviceId } from "../device";
 import { decideStart } from "../Gate";
 import { memoryKv } from "../kv.web";
-import { makePrefs } from "../prefs";
+import { accountKeys, forgetAccount, makePrefs } from "../prefs";
 import { SessionStore } from "../session";
 import { fakeApi } from "./fakeApi";
 
-function setup(o: { newAccount?: boolean; accessSeconds?: number; now?: () => number; kv?: ReturnType<typeof memoryKv> } = {}) {
-  const api = fakeApi(o);
+function setup(o: { newAccount?: boolean; accessSeconds?: number; now?: () => number; kv?: ReturnType<typeof memoryKv>; api?: ReturnType<typeof fakeApi> } = {}) {
+  const api = o.api ?? fakeApi(o);
   const kv = o.kv ?? memoryKv();
   const deps = { deviceId: "device-abc-123", fetch: api.fetch, baseUrl: "http://api.test", validate: true };
-  const store = new SessionStore({ kv, deviceId: deps.deviceId, platform: "ios", makeClient: (t) => makeClient(t, deps), now: o.now });
-  return { api, kv, store, client: sessionClient(store, deps) };
+  const signedOut: string[] = [];
+  const store = new SessionStore({
+    kv, deviceId: deps.deviceId, platform: "ios", makeClient: (t) => makeClient(t, deps), now: o.now,
+    onSignedOut: async (id) => {
+      signedOut.push(id);
+      await forgetAccount(kv, id);
+    },
+    onSignedIn: async (s, isNew) => {
+      if (isNew) await makePrefs(kv).setOnboardingPending(s.user.id);
+    },
+  });
+  return { api, kv, store, signedOut, client: sessionClient(store, deps) };
 }
 
 describe("phone sign-in and the session", () => {
@@ -111,6 +121,70 @@ describe("phone sign-in and the session", () => {
     expect(api.callsTo("/auth/sign-out")).toHaveLength(1);
     expect(store.getState().status).toBe("signedOut");
     expect(kv.data["tonightly.session"]).toBeUndefined();
+  });
+
+  it("a sign-out while a refresh is on its way stays signed out, and the API hears about it", async () => {
+    const first = setup();
+    await first.store.restore();
+    await first.store.startPhone(first.api.phone);
+    await first.store.verifyPhone(first.api.phone, "123456");
+    // Restart: no access token yet, so the first call refreshes.
+    const { store, client, kv, signedOut } = setup({ api: first.api, kv: first.kv });
+    await store.restore();
+    const release = first.api.holdRefresh();
+    const call = client.call("getMe").catch(() => null);
+    const out = store.signOut();
+    release();
+    await Promise.all([call, out]);
+    expect(store.getState().status).toBe("signedOut");
+    expect(kv.data["tonightly.session"]).toBeUndefined();
+    expect(first.api.callsTo("/auth/sign-out")).toHaveLength(1);
+    expect(first.api.liveTokens()).toBe(0);
+    expect(signedOut).toHaveLength(1);
+  });
+
+  it("signing out right after a restart still ends the session on the API", async () => {
+    const first = setup();
+    await first.store.restore();
+    await first.store.startPhone(first.api.phone);
+    await first.store.verifyPhone(first.api.phone, "123456");
+    const { store } = setup({ api: first.api, kv: first.kv });
+    await store.restore();
+    await store.signOut();
+    expect(first.api.callsTo("/auth/sign-out")).toHaveLength(1);
+    expect(first.api.liveTokens()).toBe(0);
+  });
+
+  it("parallel calls that all get a 401 cause one refresh, not one each", async () => {
+    const { api, store, client } = setup();
+    await store.restore();
+    await store.startPhone(api.phone);
+    const s = await store.verifyPhone(api.phone, "123456");
+    api.expire(s.accessToken);
+    await Promise.all([client.call("getMe"), client.call("getMe"), client.call("getMe"), client.call("getMe")]);
+    expect(api.callsTo("/auth/refresh")).toHaveLength(1);
+  });
+
+  it("a 409 from the refresh (the API's grace window) does not end the session", async () => {
+    const { api, store } = setup();
+    await store.restore();
+    await store.startPhone(api.phone);
+    await store.verifyPhone(api.phone, "123456");
+    api.failNext(409, "conflict", "Use the newest token.");
+    expect(await store.refresh()).toBe(false);
+    expect(store.getState().status).toBe("signedIn");
+  });
+
+  it("marks a new account's onboarding before the app sees it, and wipes the account's data at sign-out", async () => {
+    const { api, store, kv } = setup({ newAccount: true });
+    await store.restore();
+    await store.startPhone(api.phone);
+    const s = await store.verifyPhone(api.phone, "123456");
+    expect(await makePrefs(kv).onboardingPendingFor()).toBe(s.user.id);
+    await kv.set(accountKeys.onboardingDraft(s.user.id), "{}");
+    await kv.set(accountKeys.localAnswers(s.user.id), "{}");
+    await store.signOut();
+    expect(Object.keys(kv.data).filter((k) => k.includes(s.user.id) || k === "tonightly.onboarding-pending")).toEqual([]);
   });
 
   it("ignores a damaged saved session", async () => {

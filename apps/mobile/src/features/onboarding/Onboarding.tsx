@@ -1,11 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { PLATFORM } from "@/src/shell/config";
-import { useShell } from "@/src/shell/Shell";
+import { accountKeys } from "@/src/shell/prefs";
+import { useSession, useShell } from "@/src/shell/Shell";
 import { EMPTY_DRAFT, type Draft } from "./model";
 import { devicePermissions, type Permissions } from "./permissions";
 import type { SaveDeps } from "./save";
 
-const DRAFT = "tonightly.onboarding.draft";
+/**
+ * Kept on the phone so a restart resumes: only the non-sensitive answers, under the account.
+ * Diet, faith, allergies and the C-SEN tick live in memory only, so a restart never brings back a
+ * ticked box (docs/legal/07: no pre-ticked boxes) and nothing sensitive waits in storage.
+ */
+const KEPT: Array<keyof Draft> = ["persona", "budget", "areas", "tastes", "skipped"];
 
 interface OnboardingCtx {
   draft: Draft;
@@ -16,7 +22,8 @@ interface OnboardingCtx {
   /** When the next code may be sent (ms epoch). */
   resendAt: number;
   setResendAt(t: number): void;
-  saveDeps: SaveDeps;
+  /** Null while signed out (sign-in screens). */
+  saveDeps: SaveDeps | null;
   permissions: Permissions;
   /** Time the person started, for the 60-second goal (dev log only). */
   startedAt: number;
@@ -25,44 +32,56 @@ interface OnboardingCtx {
 
 const Ctx = createContext<OnboardingCtx | null>(null);
 
-/** Holds the answers while the person moves through the steps; kept in the keychain so a restart resumes. */
 export function OnboardingProvider({ children, permissions = devicePermissions }: { children: ReactNode; permissions?: Permissions }) {
   const { api, analytics, kv } = useShell();
+  const session = useSession();
+  const userId = session.status === "signedIn" ? session.user.id : null;
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
   const [phone, setPhone] = useState<string | null>(null);
   const [resendAt, setResendAt] = useState(0);
   const [startedAt] = useState(() => Date.now());
+  // A different account (or none): start from an empty draft (React's "adjust state on change" pattern).
+  const [draftFor, setDraftFor] = useState(userId);
+  if (draftFor !== userId) {
+    setDraftFor(userId);
+    setDraft(EMPTY_DRAFT);
+  }
 
   useEffect(() => {
+    if (!userId) return;
     let live = true;
     void kv
-      .get(DRAFT)
+      .get(accountKeys.onboardingDraft(userId))
       .then((raw) => {
         if (!live || !raw) return;
-        const d = JSON.parse(raw) as Partial<Draft>;
-        setDraft((cur) => ({ ...cur, ...d }));
+        const saved = JSON.parse(raw) as Partial<Draft>;
+        const kept = Object.fromEntries(KEPT.filter((k) => k in saved).map((k) => [k, saved[k]]));
+        setDraft((cur) => ({ ...cur, ...kept }));
       })
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [kv]);
+  }, [kv, userId]);
 
   const update = useCallback(
     (patch: Partial<Draft> | ((d: Draft) => Partial<Draft>)) => {
       setDraft((cur) => {
         const next = { ...cur, ...(typeof patch === "function" ? patch(cur) : patch) };
-        void kv.set(DRAFT, JSON.stringify(next)).catch(() => undefined);
+        if (userId) {
+          const kept = Object.fromEntries(KEPT.map((k) => [k, next[k]]));
+          void kv.set(accountKeys.onboardingDraft(userId), JSON.stringify(kept)).catch(() => undefined);
+        }
         return next;
       });
     },
-    [kv],
+    [kv, userId],
   );
 
   const reset = useCallback(async () => {
     setDraft(EMPTY_DRAFT);
-    await kv.remove(DRAFT).catch(() => undefined);
-  }, [kv]);
+    if (userId) await kv.remove(accountKeys.onboardingDraft(userId)).catch(() => undefined);
+  }, [kv, userId]);
 
   const value = useMemo<OnboardingCtx>(
     () => ({
@@ -72,12 +91,12 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
       setPhone,
       resendAt,
       setResendAt,
-      saveDeps: { api, analytics, kv, surface: `${PLATFORM}.onboarding` },
+      saveDeps: userId ? { api, analytics, kv, surface: `${PLATFORM}.onboarding`, userId } : null,
       permissions,
       startedAt,
       reset,
     }),
-    [draft, update, phone, resendAt, api, analytics, kv, permissions, startedAt, reset],
+    [draft, update, phone, resendAt, api, analytics, kv, permissions, startedAt, reset, userId],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -9,7 +9,7 @@ import { useStep } from "./useStep";
 /** Step 3 of 4 (prototype screen 05, plus taste picks from docs/product/11 screen 6). */
 export function NightScreen() {
   const c = useTheme().colors;
-  const { draft, update, saveDeps } = useOnboarding();
+  const { draft, update } = useOnboarding();
   const { busy, error, go, skipAll, back } = useStep("night", "/asks");
   const band = BUDGET_BANDS.find((b) => b.key === draft.budget);
   return (
@@ -20,7 +20,7 @@ export function NightScreen() {
       lead="Roughly what you spend a head, where you like to go, and what you're into."
       onBack={back}
       onSkip={skipAll}
-      bottom={<Button full loading={busy} disabled={busy} onPress={() => go(() => saveNight(saveDeps, draft))} testID="next">Next</Button>}
+      bottom={<Button full loading={busy} disabled={busy} onPress={() => go((d) => saveNight(d, draft))} testID="next">Next</Button>}
     >
       <View style={{ padding: 18, borderRadius: 20, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
@@ -30,14 +30,12 @@ export function NightScreen() {
         <Text variant="display" color={band ? "text" : "muted"} style={{ marginTop: 12, marginBottom: 12, fontSize: 30, lineHeight: 36 }} testID="budget-value">
           {band ? band.label : "Pick one"}
         </Text>
-        <View role="radiogroup" aria-label="Spend a head" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        <ChipRow label="Spend a head">
           {BUDGET_BANDS.map((b) => (
             <Chip key={b.key} selected={draft.budget === b.key} onPress={() => update({ budget: draft.budget === b.key ? null : b.key })}>{b.label}</Chip>
           ))}
-        </View>
-        <Text variant="caption" color="muted" style={{ marginTop: 12 }}>
-          {draft.sensitiveConsent === true ? "Crews only see \"fits budget\". Never your number." : "Kept on this phone only. Crews only see \"fits budget\"."}
-        </Text>
+        </ChipRow>
+        <Text variant="caption" color="muted" style={{ marginTop: 12 }}>Kept on this phone only. Crews only see "fits budget", never your number.</Text>
       </View>
 
       <SectionLabel>Areas you go out in</SectionLabel>

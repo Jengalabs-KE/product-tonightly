@@ -1,5 +1,6 @@
 import { Button, Notice } from "@tonightly/ui-native";
-import { View } from "react-native";
+import { useEffect } from "react";
+import { BackHandler, Platform, View } from "react-native";
 import { PERSONAS } from "../model";
 import { useOnboarding } from "../Onboarding";
 import { ChoiceCard, StepPage } from "../parts";
@@ -8,8 +9,14 @@ import { useStep } from "./useStep";
 
 /** Step 1 of 4 (prototype screen 03): who's going out. Sets first picks; changeable any time. */
 export function PersonaScreen() {
-  const { draft, update, saveDeps } = useOnboarding();
+  const { draft, update } = useOnboarding();
   const { busy, error, go, skipAll } = useStep("persona", "/diet");
+  // Step 1 comes straight after sign-in: Android's back button must not return to the code screen.
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => true);
+    return () => sub.remove();
+  }, []);
   return (
     <StepPage
       step={1}
@@ -18,7 +25,7 @@ export function PersonaScreen() {
       lead="Pick one. It sets your first picks, and you can change it any time."
       onSkip={skipAll}
       bottom={
-        <Button full loading={busy} disabled={busy} onPress={() => go(() => savePersona(saveDeps, draft), { skipped: !draft.persona })} testID="next">
+        <Button full loading={busy} disabled={busy} onPress={() => go((d) => savePersona(d, draft), { skipped: !draft.persona })} testID="next">
           Next
         </Button>
       }

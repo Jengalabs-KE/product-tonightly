@@ -5,8 +5,8 @@ import { makeAnalytics } from "./analytics";
 import { makeClient, sessionClient } from "./api";
 import { PLATFORM } from "./config";
 import { deviceId as loadDeviceId } from "./device";
-import { kv as defaultKv, type Kv } from "./kv";
-import { makePrefs, type Prefs } from "./prefs";
+import { kv as defaultKv, memoryKv, type Kv } from "./kv";
+import { forgetAccount, makePrefs, type Prefs } from "./prefs";
 import { SessionStore, type SessionState } from "./session";
 
 export interface ShellDeps {
@@ -23,14 +23,31 @@ const Ctx = createContext<ShellDeps | null>(null);
 /** Builds the app's services: device ID, session (restored from the keychain), API client, analytics. */
 export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?: string } = {}): Promise<ShellDeps> {
   const kv = opts.kv ?? defaultKv;
+  const prefs = makePrefs(kv);
   const id = await loadDeviceId(kv);
   const clientDeps = { deviceId: id, fetch: opts.fetch, baseUrl: opts.baseUrl };
-  const session = new SessionStore({ kv, deviceId: id, platform: PLATFORM, makeClient: (t) => makeClient(t, clientDeps) });
+  let analytics: Analytics | null = null;
+  const session = new SessionStore({
+    kv,
+    deviceId: id,
+    platform: PLATFORM,
+    makeClient: (t) => makeClient(t, clientDeps),
+    // Marked before the app sees the sign-in, so a kill right after it still resumes onboarding.
+    onSignedIn: async (s, isNew) => {
+      await prefs.markFirstOpenSeen();
+      if (isNew) await prefs.setOnboardingPending(s.user.id);
+      analytics?.newSession();
+    },
+    onSignedOut: async (userId) => {
+      await forgetAccount(kv, userId);
+      analytics?.newSession();
+    },
+  });
   await session.restore();
   const api = sessionClient(session, clientDeps);
-  const analytics = makeAnalytics(() => session.getAccessToken());
+  analytics = makeAnalytics(() => session.getAccessToken());
   analytics.newSession();
-  return { api, session, analytics, prefs: makePrefs(kv), kv, deviceId: id };
+  return { api, session, analytics, prefs, kv, deviceId: id };
 }
 
 /** Provides the services. Renders nothing until they are ready (the splash screen stays up). */
@@ -39,9 +56,12 @@ export function ShellProvider({ children, deps: given, onReady }: { children: Re
   useEffect(() => {
     if (deps) return;
     let live = true;
-    void bootShell().then((d) => {
-      if (live) setDeps(d);
-    });
+    // If the keychain itself fails, start signed out on memory rather than hang on the splash screen.
+    void bootShell()
+      .catch(() => bootShell({ kv: memoryKv() }))
+      .then((d) => {
+        if (live) setDeps(d);
+      });
     return () => {
       live = false;
     };

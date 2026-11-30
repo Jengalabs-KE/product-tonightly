@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { LAUNCH_AREAS, PEOPLE } from "@tonightly/fixtures";
 import { Persona, Sensitive } from "@tonightly/contracts";
 import { describe, expect, it } from "vitest";
-import { C_CON, C_LOC, C_PER, C_SEN, DPA_RIGHTS } from "../consents";
+import { C_CON, C_LOC, C_PER, C_SEN, DPA_RIGHTS } from "@/src/shell/consents";
 import { ALLERGENS, AREAS, BUDGET_BANDS, DIETS, MAX_AREAS, PERSONAS, sensitiveBody, spendMinor, toggle } from "../model";
 
 // Tests run from apps/mobile; the documents live at the repo root.

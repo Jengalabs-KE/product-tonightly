@@ -2,28 +2,32 @@ import { Button, Notice } from "@tonightly/ui-native";
 import { useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
-import { C_CON, C_LOC, C_PER, DPA_RIGHTS, type ConsentWords } from "../consents";
+import { answerConsent } from "@/src/shell/consent";
+import { ConsentCard } from "@/src/shell/ConsentCard";
+import { C_CON, C_LOC, C_PER, DPA_RIGHTS, type ConsentWords } from "@/src/shell/consents";
 import { useFinish } from "../finish";
 import { useOnboarding } from "../Onboarding";
-import { ConsentCard, StepPage } from "../parts";
-import { answerConsent } from "../save";
+import { StepPage } from "../parts";
 
-type Answers = Record<ConsentWords["type"], boolean | null>;
+type AskType = "location" | "contacts" | "personalisation";
 
 /**
  * Step 4 of 4 (prototype screen 06): location, contacts and personalisation, each its own ask
  * with the exact words of docs/legal/07. Our ask comes first; the phone's pop-up only after a yes.
+ * Contacts: nothing reads them yet, so the phone is asked the first time someone invites from
+ * contacts (B14), not here.
  */
 export function AsksScreen() {
   const { saveDeps, permissions } = useOnboarding();
   const finish = useFinish();
-  const [answers, setAnswers] = useState<Answers>({ location: null, contacts: null, personalisation: null, sensitive_profile: null });
-  const [notes, setNotes] = useState<Partial<Record<ConsentWords["type"], { text: string; ok: boolean }>>>({});
-  const [busy, setBusy] = useState<ConsentWords["type"] | null>(null);
+  const [answers, setAnswers] = useState<Record<AskType, boolean | null>>({ location: null, contacts: null, personalisation: null });
+  const [notes, setNotes] = useState<Partial<Record<AskType, { text: string; ok: boolean }>>>({});
+  const [busy, setBusy] = useState<AskType | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
 
-  const answer = async (words: ConsentWords, yes: boolean) => {
+  const answer = async (words: ConsentWords & { type: AskType }, yes: boolean) => {
+    if (!saveDeps || busy) return;
     setBusy(words.type);
     setError(null);
     try {
@@ -33,13 +37,7 @@ export function AsksScreen() {
         setNotes((n) => ({ ...n, location: { text: "Your phone said no. You can turn location on in its Settings, or type an area instead.", ok: false } }));
       }
       if (yes && words.type === "contacts") {
-        const ok = await permissions.contacts();
-        setNotes((n) => ({
-          ...n,
-          contacts: ok
-            ? { text: "Done. We'll show friends already here when you invite people.", ok: true }
-            : { text: "Your phone said no. You can still invite people by link.", ok: false },
-        }));
+        setNotes((n) => ({ ...n, contacts: { text: "Saved. Your phone will ask once, the first time you invite friends from your contacts.", ok: true } }));
       }
     } catch (e) {
       setError(messageFor(e));
@@ -66,9 +64,9 @@ export function AsksScreen() {
       }
     >
       <View style={{ gap: 12 }}>
-        <ConsentCard words={C_LOC} icon="navigation-arrow" answer={answers.location} busy={busy !== null} note={notes.location} onAnswer={(y) => answer(C_LOC, y)} />
-        <ConsentCard words={C_CON} icon="users" answer={answers.contacts} busy={busy !== null} note={notes.contacts} onAnswer={(y) => answer(C_CON, y)} />
-        <ConsentCard words={C_PER} icon="sparkle" answer={answers.personalisation} busy={busy !== null} onAnswer={(y) => answer(C_PER, y)} />
+        <ConsentCard words={C_LOC} icon="navigation-arrow" answer={answers.location} busy={busy !== null} note={notes.location} onAnswer={(y) => answer(C_LOC as ConsentWords & { type: AskType }, y)} />
+        <ConsentCard words={C_CON} icon="users" answer={answers.contacts} busy={busy !== null} note={notes.contacts} onAnswer={(y) => answer(C_CON as ConsentWords & { type: AskType }, y)} />
+        <ConsentCard words={C_PER} icon="sparkle" answer={answers.personalisation} busy={busy !== null} onAnswer={(y) => answer(C_PER as ConsentWords & { type: AskType }, y)} />
         {error ? <Notice tone="error">{error}</Notice> : null}
         <Notice tone="dusk" icon="seal-check">{DPA_RIGHTS}</Notice>
       </View>

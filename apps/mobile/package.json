@@ -22,8 +22,6 @@
     "@expo/metro-runtime": "~58.0.17",
     "@tonightly/analytics": "workspace:*",
     "@tonightly/contracts": "workspace:*",
-    "@tonightly/core": "workspace:*",
-    "@tonightly/tokens": "workspace:*",
     "@tonightly/ui-native": "workspace:*",
     "expo": "~58.1.0",
     "expo-constants": "~58.0.16",

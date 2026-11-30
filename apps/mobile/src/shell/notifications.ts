@@ -1,7 +1,7 @@
 import * as Notifications from "expo-notifications";
 import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
-import { pathFromLink } from "./links";
+import { readTap, type NotificationTap } from "./links";
 
 /**
  * Android channels the notify service sends on (services/notify: `plans` for plan updates,
@@ -22,17 +22,6 @@ export async function setupNotificationChannels(): Promise<void> {
   });
 }
 
-export interface NotificationTap {
-  path: string | null;
-  notificationId: string | null;
-}
-
-/** Reads the deep link and our notification ID from a tapped notification's data. */
-export function readTap(data: unknown): NotificationTap {
-  const d = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
-  const id = typeof d.notificationId === "string" && /^[0-9a-f-]{36}$/i.test(d.notificationId) ? d.notificationId : null;
-  return { path: pathFromLink(d.url), notificationId: id };
-}
 
 /** Calls `onTap` once for each tapped notification, including the one that opened the app. */
 export function useNotificationTaps(onTap: (tap: NotificationTap) => void): void {

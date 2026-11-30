@@ -26,16 +26,18 @@ export function makeClient(getToken: () => string | null | Promise<string | null
  * retry after a 401 (the token expired between the check and the call).
  */
 export function sessionClient(session: SessionStore, d: ClientDeps): Client {
-  const inner = makeClient(() => session.getAccessToken(), d);
   return {
     async call(name, req) {
+      const token = await session.getAccessToken();
       try {
-        return await inner.call(name, req);
+        return await makeClient(() => token, d).call(name, req);
       } catch (e) {
-        if (!(e instanceof ApiCallError) || e.status !== 401 || session.getState().status !== "signedIn") throw e;
-        session.invalidateAccess();
-        if (!(await session.refresh())) throw e;
-        return inner.call(name, req);
+        if (!(e instanceof ApiCallError) || e.status !== 401 || !token || session.getState().status !== "signedIn") throw e;
+        // Only the call whose token failed forgets it, so parallel 401s cause one refresh, not many.
+        session.invalidateAccess(token);
+        const fresh = await session.getAccessToken();
+        if (!fresh || fresh === token) throw e;
+        return makeClient(() => fresh, d).call(name, req);
       }
     },
   };

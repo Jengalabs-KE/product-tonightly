@@ -75,7 +75,7 @@ def _when_ticketsasa(value: str, tz) -> datetime | None:
 
 class TicketingAdapter(JsonLdAdapter):
     name = "ticketing"
-    parser_version = "4"  # location rule of review round 3
+    parser_version = "5"  # organisers judged by name (merge review)
 
     @property
     def site(self) -> str:
@@ -246,6 +246,9 @@ class TicketingAdapter(JsonLdAdapter):
             f["ticket_url"] = page  # the public event page is the ticket link
         else:
             f["ticket_url"] = ticket.split("#", 1)[0]
+        # Anyone can sell on these sites and every seller is marked "Organization" in the markup, so the
+        # markup type proves nothing: the name itself must read as a business, or it is withheld.
+        f["organiser_is_org"] = False
         if node.get("_date_only"):
             f["all_day"] = True  # no time given: "time unknown", not midnight
         where = " ".join(str(x) for x in (f.get("venue_name"), f.get("address")) if x)

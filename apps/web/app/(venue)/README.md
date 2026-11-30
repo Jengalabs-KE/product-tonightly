@@ -100,15 +100,19 @@ is in the log.
 
 ## Checks (30 Nov 2026)
 
-- Unit tests: `_tests/` (hours, listing rules, G4 menu rules, checklist, the caller, the mock's
-  access, freshness and upload rules, contract drift against B22 and B30).
-- F-10 in a real browser (`_e2e/f10.mjs`), phone size: claim link, sign-in, WhatsApp code (a code
-  from another number is ignored), VT-1 and V-OPT, `venue_claims` verified and
-  `venue_messaging_optins` written with `claim_flow` and evidence, an edit publishes at once and
-  resets the freshness date, photo, menu reading and allergens, bookings, a guest's Take and the
-  venue's reply (`venue_replies` row), a request with its 24-hour clock, and a member refused on
-  every venue URL and route. No console errors.
+- Unit tests: 61 in `_tests/` (hours, listing rules, G4 menu rules including re-readings and renames,
+  checklist, the caller, the mock's access, freshness and upload rules, contract drift against B22's
+  and B30's own schemas).
+- F-10 in a real browser (`_e2e/f10.mjs`) on a production build, phone size, about 30 s: claim link,
+  sign-in, WhatsApp code (a code from another number is ignored), VT-1 and V-OPT,
+  `venue_claims` verified and `venue_messaging_optins` written with `claim_flow` and evidence, an edit
+  publishes at once and resets the freshness date, photo, menu reading with dishes it missed kept,
+  allergens, a save dropping a risk read from the menu refused, bookings, a guest's Take and the
+  venue's reply (`venue_replies` row), a request with its 24-hour clock, and a member refused on every
+  venue URL and route. No console errors.
 - Screenshots, phone light and dark and two desktop boards: `_e2e/shots/`.
+- Reviews: two rounds of three Opus reviewers (the cap for B20); no blocker in either; every major
+  fixed with a test. Open minors: root `STATUS.md`, B20 section.
 
 ## Requests to other workstreams (one line each)
 

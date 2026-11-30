@@ -60,19 +60,22 @@ language sql immutable parallel safe as $$
            case when jsonb_typeof(j) = 'array' then j else '[]'::jsonb end) x where btrim(x) <> ''), '{}')
 $$;
 
--- Taste features from a taste profile: category weights as 'cat:', top tags as 'tag:' (first 0.8,
--- then 0.1 less each, at least 0.4). Keys that are not categories in category_weights count as tags
--- (onboarding picks such as "rooftop").
+-- Taste features from a taste profile: category weights as 'cat:', everything else as 't:' (a tag or
+-- a subcategory, written the same way the documents write them). Top tags weigh 0.8, then 0.1 less
+-- each, at least 0.4. Keys that are not categories in category_weights count as 't:' too (onboarding
+-- picks such as "rooftop" or "nyama-choma"). The same key twice keeps its highest weight.
 create or replace function ranking.profile_feats(category_weights jsonb, top_tags text[]) returns jsonb
 language sql immutable parallel safe as $$
   select coalesce(jsonb_object_agg(k, w), '{}'::jsonb) from (
-    select case when public.is_category(e.key) then 'cat:' || e.key else 'tag:' || e.key end as k,
-           greatest(-1, least(1, (e.value #>> '{}')::real)) as w
-    from jsonb_each(case when jsonb_typeof(category_weights) = 'object' then category_weights else '{}'::jsonb end) e
-    where jsonb_typeof(e.value) = 'number'
-    union all
-    select 'tag:' || t, greatest(0.4, 0.8 - 0.1 * (o - 1))
-    from unnest(coalesce(top_tags, '{}')) with ordinality as x(t, o)
+    select k, max(w) as w from (
+      select case when public.is_category(e.key) then 'cat:' || e.key else 't:' || ranking.norm(e.key) end as k,
+             greatest(-1, least(1, (e.value #>> '{}')::real)) as w
+      from jsonb_each(case when jsonb_typeof(category_weights) = 'object' then category_weights else '{}'::jsonb end) e
+      where jsonb_typeof(e.value) = 'number'
+      union all
+      select 't:' || ranking.norm(t), greatest(0.4, 0.8 - 0.1 * (o - 1))
+      from unnest(coalesce(top_tags, '{}')) with ordinality as x(t, o)
+    ) y where k not in ('t:', 'cat:') group by k
   ) f
 $$;
 
@@ -274,7 +277,8 @@ language sql immutable parallel safe as $$
   select (diet_no && c.diets)
       or (allergen_unsafe && c.allergies)
       or (cardinality(c.not_tonight) > 0
-          and features && array(select p || x from unnest(c.not_tonight) x, unnest(array['tag:', 'cat:', 'sub:']) p))
+          and features && (array(select 't:' || ranking.norm(x) from unnest(c.not_tonight) x)
+                           || array(select 'cat:' || x from unnest(c.not_tonight) x)))
       or (age_limit is not null and age_limit > 0 and c.min_age is not null and c.min_age < age_limit)
       or (c.cap_minor is not null and price is not null and price > c.cap_minor * 1.1)
       or (c.group_size is not null and capacity is not null and capacity < c.group_size)
@@ -538,7 +542,7 @@ begin
       where e.listing_status = 'live' and e.status <> 'cancelled'
         and not ranking.event_breaks(e.age_limit, e.price_from_minor, c)
         and (cardinality(cats) = 0 or e.category = any (cats))
-        and (cardinality(subs) = 0 or d.features && array(select 'sub:' || s from unnest(subs) s))
+        and (cardinality(subs) = 0 or d.features && array(select 't:' || s from unnest(subs) s))
         and (cardinality(area_ids) = 0 or d.area_id = any (area_ids))
         and (radius_m is null or (d.location is not null and extensions.st_dwithin(d.location, c.origin, radius_m)))
         and (max_price is null or coalesce(e.price_from_minor, 0) <= max_price)

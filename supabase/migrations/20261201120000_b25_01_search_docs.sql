@@ -231,7 +231,7 @@ create table ranking.place_docs (
   location         extensions.geography(Point, 4326) not null,
   name_norm        text not null,
   doc              tsvector not null,
-  features         text[] not null default '{}',     -- 'cat:food', 'sub:sushi', 'tag:rooftop'
+  features         text[] not null default '{}',     -- 'cat:food', then 't:' + each tag and the subcategory ('t:rooftop', 't:nyama choma')
   tag_slugs        text[] not null default '{}',
   tag_strength     jsonb not null default '{}'::jsonb, -- {slug: share of Takes using it}
   diet_yes         text[] not null default '{}',
@@ -434,8 +434,8 @@ begin
              || setweight(to_tsvector('ranking.en', left(coalesce(p.description, ''), 2000)), 'D') as doc,
            array(select distinct f from unnest(
                    array['cat:' || p.category]
-                   || case when p.subcategory is not null then array['sub:' || ranking.norm(p.subcategory)] else '{}'::text[] end
-                   || coalesce(array(select 'tag:' || s from unnest(tg.slugs) s), '{}')) f order by 1) as features,
+                   || case when p.subcategory is not null then array['t:' || ranking.norm(p.subcategory)] else '{}'::text[] end
+                   || coalesce(array(select 't:' || ranking.norm(s) from unnest(tg.slugs) s), '{}')) f order by 1) as features,
            coalesce(tg.slugs, '{}') as tag_slugs,
            coalesce(tu.strength, '{}'::jsonb) as tag_strength,
            dc.diet_yes, dc.diet_no,
@@ -545,7 +545,7 @@ begin
                                                         || coalesce(e.organiser_name, '')), 'C')
              || setweight(to_tsvector('ranking.en', left(coalesce(e.description, ''), 2000)), 'D') as doc,
            array(select distinct f from unnest(array['cat:' || e.category]
-                   || array(select 'sub:' || ranking.norm(s) from unnest(e.subcategories) s)) f order by 1) as features,
+                   || array(select 't:' || ranking.norm(s) from unnest(e.subcategories) s)) f order by 1) as features,
            ranking.norm(e.organiser_name) as organiser_norm,
            coalesce(org.n, 0)::int as organiser_events,
            rel.r as source_reliability,
@@ -622,7 +622,7 @@ end $$;
 -- Triggers --------------------------------------------------------------------------------------------
 -- Statement-level, with transition tables, so a bulk load pays one call per statement.
 
-create or replace function ranking.touch(kind text, ids uuid[]) returns void
+create or replace function ranking.touch(doc_kind text, ids uuid[]) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   lim integer := coalesce((ranking.cfg('ranking.refresh') ->> 'inline_max_rows')::int, 1000);
@@ -635,9 +635,9 @@ begin
   -- Inline for a small write at the top level. A write made inside another trigger (B08's winning
   -- values putting a column back) is queued: the outer statement's own refresh, or the worker, takes it.
   if cardinality(todo) <= lim and pg_trigger_depth() <= 1 then
-    if kind = 'place' then perform ranking.refresh_places(todo); else perform ranking.refresh_events(todo); end if;
+    if doc_kind = 'place' then perform ranking.refresh_places(todo); else perform ranking.refresh_events(todo); end if;
   else
-    insert into ranking.dirty (kind, id) select kind, x from unnest(todo) x
+    insert into ranking.dirty (kind, id) select doc_kind, x from unnest(todo) x
     on conflict (kind, id) do update set queued_at = least(ranking.dirty.queued_at, excluded.queued_at);
   end if;
 end $$;

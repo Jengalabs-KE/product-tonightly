@@ -363,3 +363,32 @@ describe("review round 3", () => {
     expect(codeOf(await db.act("curator", "merge.create", { kind: "event", keptId: db.world.event, mergedId: ev2, reason: R }))).toBe("conflict");
   });
 });
+
+describe("round 3 check", () => {
+  it("a bulk load cannot add raw facts, values or sightings to a removed listing", async () => {
+    const t = await takedown();
+    expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets: [{ table: "places", id: db.world.place }, { table: "events", id: db.world.event }] }));
+    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "remove" }));
+    await db.q(`insert into public.place_sources (place_id, source, source_id, licence, raw_facts) values ($1, 'overture', 'b21-rm-x', 'CDLA', '{"y": 2}')`, [db.world.place]);
+    await db.q(`insert into public.place_field_values (place_id, field, value, source_id, licence_class) values ($1, 'phone', '"+254700000999"', $2, 'vendor')`, [db.world.place, db.world.vendor]);
+    await db.q(`insert into public.event_sources (event_id, source_id, url) values ($1, $2, 'https://again.example.test')`, [db.world.event, db.world.page]);
+    expect(await db.q(`select 1 from public.place_sources where place_id = $1`, [db.world.place])).toHaveLength(0);
+    expect(await db.q(`select 1 from public.place_field_values v join public.sources s on s.id = v.source_id where v.place_id = $1 and s.key <> 'staff'`, [db.world.place])).toHaveLength(0);
+    expect(await db.q(`select 1 from public.event_sources where event_id = $1`, [db.world.event])).toHaveLength(0);
+    expect(codeOf(await db.act("curator", "place.edit", { placeId: db.world.place, changes: { phone: "+254700000111" } }))).toBe("conflict");
+  });
+
+  it("takedowns and splits follow merge chains (A into B into C)", async () => {
+    const a = db.world.place2;
+    const b = db.world.place;
+    const c = await db.placeFrom(db.world.vendor, "Third record (fixture)", "food", -1.27, 36.81);
+    const m1 = expectOk(await db.act("curator", "merge.create", { kind: "place", keptId: b, mergedId: a, reason: R }));
+    expectOk(await db.act("curator", "merge.create", { kind: "place", keptId: c, mergedId: b, reason: R }));
+    const t = await takedown();
+    const r = expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets: [{ table: "places", id: a }] }));
+    for (const id of [a, b, c]) expect(r.targets).toContainEqual({ table: "places", id });
+    expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "hide" }));
+    expect(await status("places", c)).toBe("hidden");
+    expect(codeOf(await db.act("curator", "merge.undo", { mergeId: m1.merge_id, reason: R }))).toBe("conflict");
+  });
+});

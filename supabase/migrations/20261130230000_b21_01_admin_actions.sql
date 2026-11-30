@@ -87,6 +87,20 @@ language sql stable security definer set search_path = '' as $$
    where t.targets @> jsonb_build_array(jsonb_build_object('table', p_table, 'id', p_id::text))
 $$;
 
+-- Every record joined to this one by merges that are not undone, in both directions (A into B into
+-- C: each of the three gives all three). Takedowns and splits act on the whole family.
+create or replace function private.admin_merge_family(p_kind text, p_id uuid) returns uuid[]
+language sql stable security definer set search_path = '' as $$
+  with recursive fam(id) as (
+    select p_id
+    union
+    select case when m.kept_id = fam.id then m.merged_id else m.kept_id end
+      from fam join public.merges m on (m.kept_id = fam.id or m.merged_id = fam.id)
+     where m.undone_at is null and m.kind = p_kind
+  )
+  select array_agg(id) from fam
+$$;
+
 -- "Remove" (plan/03 section 11.3): the listing is set to removed and loses what it holds from
 -- outside sources (field values, ratings, excerpts, photos, raw facts, sightings, the poster), its
 -- embedding and cached answers; the warehouse is told. Our own checks stay. Files go to the
@@ -151,6 +165,35 @@ begin
   new := jsonb_populate_record(new, kept);
   return new;
 end $$;
+-- The same for what hangs off a removed listing: no new raw facts, photos, ratings, excerpts, field
+-- values or sightings from loaders (the outside IDs kept on the row would otherwise lead them back).
+create or replace function private.admin_keep_removed_children() returns trigger
+language plpgsql set search_path = '' as $$
+declare
+  removed boolean;
+begin
+  if current_setting('tonightly.admin_listing', true) = 'on' then
+    return new;
+  end if;
+  if tg_table_name = 'event_sources' then
+    removed := exists (select 1 from public.events where id = new.event_id and listing_status = 'removed');
+  else
+    removed := exists (select 1 from public.places where id = new.place_id and listing_status = 'removed');
+  end if;
+  if removed then
+    return null;   -- silently skipped: a bulk load goes on with the other rows
+  end if;
+  return new;
+end $$;
+do $$ declare t text; begin
+  foreach t in array array['place_sources', 'place_photos', 'place_ratings_external', 'place_review_excerpts',
+                           'place_field_values', 'event_sources'] loop
+    execute format('drop trigger if exists %I on public.%I', t || '_keep_removed', t);
+    execute format('create trigger %I before insert or update on public.%I for each row execute function private.admin_keep_removed_children()',
+                   t || '_keep_removed', t);
+  end loop;
+end $$;
+
 drop trigger if exists places_keep_removed on public.places;
 create trigger places_keep_removed before update on public.places
   for each row execute function private.admin_keep_removed();
@@ -580,6 +623,9 @@ begin
   if not found then
     raise exception 'place not found' using errcode = 'P0002';
   end if;
+  if (select listing_status from public.places where id = p_place) = 'removed' then
+    raise exception 'this place is removed; the founder can bring it back first' using errcode = '55000';
+  end if;
   if p_changes is null or p_changes = '{}'::jsonb then
     raise exception 'nothing to change' using errcode = '22023';
   end if;
@@ -653,7 +699,8 @@ begin
   if p_kept is null or p_merged is null or p_kept = p_merged then
     raise exception 'pick two different records' using errcode = '22023';
   end if;
-  if private.admin_takedown_hold(p_kind || 's', p_kept) is not null or private.admin_takedown_hold(p_kind || 's', p_merged) is not null then
+  if exists (select 1 from unnest(private.admin_merge_family(p_kind, p_kept) || private.admin_merge_family(p_kind, p_merged)) f
+              where private.admin_takedown_hold(p_kind || 's', f) is not null) then
     raise exception 'a takedown covers one of these records; decide it first' using errcode = '55000';
   end if;
   execute format('select count(*)::text from public.%I where id in ($1, $2) and listing_status = $3', p_kind || 's')
@@ -736,8 +783,8 @@ begin
   if mg.undone_at is not null then
     raise exception 'this merge is already undone' using errcode = '55000';
   end if;
-  if private.admin_takedown_hold(mg.kind || 's', mg.kept_id) is not null
-     or private.admin_takedown_hold(mg.kind || 's', mg.merged_id) is not null then
+  if exists (select 1 from unnest(private.admin_merge_family(mg.kind, mg.kept_id)) f
+              where private.admin_takedown_hold(mg.kind || 's', f) is not null) then
     raise exception 'a takedown covers this venue or event; decide it before splitting' using errcode = '55000';
   end if;
   select detail into d from public.audit_log
@@ -789,6 +836,9 @@ begin
   select * into e from public.events where id = p_event for update;
   if not found then
     raise exception 'event not found' using errcode = 'P0002';
+  end if;
+  if e.listing_status = 'removed' then
+    raise exception 'this event is removed; the founder can bring it back first' using errcode = '55000';
   end if;
   perform private.admin_check_keys(p_changes, private.admin_event_keys());
   if p_changes = '{}'::jsonb then
@@ -1068,12 +1118,11 @@ begin
       raise exception 'target % was not found', item ->> 'id' using errcode = 'P0002';
     end if;
     clean := clean || jsonb_build_array(jsonb_build_object('table', item ->> 'table', 'id', lower(item ->> 'id')));
-    -- The same venue or event under the record it was merged into is covered too.
+    -- The same venue or event under every record it is merged with is covered too.
     clean := clean || coalesce((
-      select jsonb_agg(jsonb_build_object('table', item ->> 'table', 'id', mg.kept_id::text))
-        from public.merges mg
-       where mg.merged_id = (item ->> 'id')::uuid and mg.undone_at is null
-         and not clean @> jsonb_build_array(jsonb_build_object('table', item ->> 'table', 'id', mg.kept_id::text))), '[]'::jsonb);
+      select jsonb_agg(jsonb_build_object('table', item ->> 'table', 'id', f::text))
+        from unnest(private.admin_merge_family(rtrim(item ->> 'table', 's'), (item ->> 'id')::uuid)) f
+       where not clean @> jsonb_build_array(jsonb_build_object('table', item ->> 'table', 'id', f::text))), '[]'::jsonb);
   end loop;
   if t.hidden_at is not null then
     -- Once hidden (whether the request is now hidden or escalated), a listing leaves the request only
@@ -1589,7 +1638,7 @@ language sql stable security definer set search_path = '' as $$
      -- token needs aal2, and one without the claim is refused. Only sessions inside the database
      -- (the pgTAP suite) carry no issuer, and those can set any claim anyway.
      and (not (coalesce(auth.jwt(), '{}'::jsonb) ?| array['iss', 'aal'])
-          or auth.jwt() ->> 'aal' = 'aal2'
+          or coalesce(auth.jwt() ->> 'aal' = 'aal2', false)
           or exists (select 1 from public.app_config g
                       where g.scope = 'global' and g.key = 'admin.require_aal2' and g.value = 'false'::jsonb))
 $$;
@@ -1687,6 +1736,7 @@ grant select on public.admin_quality_by_area, public.admin_spend_daily, public.a
 revoke execute on function
   private.admin_begin(uuid, text[]), private.admin_log(text, text, text, text, jsonb), private.admin_need_reason(text),
   private.admin_point(jsonb), private.admin_place_keys(), private.admin_takedown_hold(text, uuid), private.admin_keep_removed(),
+  private.admin_keep_removed_children(), private.admin_merge_family(text, uuid),
   private.admin_remove_listing(text, uuid, text), private.admin_add_optout(text, text, uuid), private.admin_event_keys(), private.admin_check_keys(jsonb, text[]),
   private.admin_write_place_values(uuid, jsonb), private.admin_publish_candidate(public.candidates, jsonb, uuid),
   private.admin_merge_candidate(public.candidates, uuid),

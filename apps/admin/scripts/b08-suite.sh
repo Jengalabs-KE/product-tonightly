@@ -21,6 +21,12 @@ docker exec -i "$CONTAINER" sh -c "cat > $WORK/drop-b21.sql" <<'SQL'
 drop view if exists public.admin_queue, public.admin_quality_by_area, public.admin_spend_daily, public.admin_source_stats;
 drop trigger if exists places_keep_removed on public.places;
 drop trigger if exists events_keep_removed on public.events;
+drop trigger if exists place_sources_keep_removed on public.place_sources;
+drop trigger if exists place_photos_keep_removed on public.place_photos;
+drop trigger if exists place_ratings_external_keep_removed on public.place_ratings_external;
+drop trigger if exists place_review_excerpts_keep_removed on public.place_review_excerpts;
+drop trigger if exists place_field_values_keep_removed on public.place_field_values;
+drop trigger if exists event_sources_keep_removed on public.event_sources;
 do $$ declare f regprocedure; begin
   for f in select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'private' and p.proname like 'admin\_%' loop

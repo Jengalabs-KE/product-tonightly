@@ -17,17 +17,20 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
 - Every write is a staff action in `supabase/migrations/20261130230000_b21_01_admin_actions.sql`: the
   database checks the role again, locks the row, checks its state and writes one `audit_log` row
   (`admin.<area>.<verb>`) in the same transaction. The console has no service key and writes no table.
-- Tests: 21 unit, 97 database (each file rolled back), 13 browser (F-11 and the 60-items check).
+- Tests: 21 unit, 99 database (each file rolled back), 13 browser (F-11 and the 60-items check).
   B08's own suite shows no new failures with this migration (`scripts/b08-suite.sh`: 1,024 coverage
   checks with it, 1,008 without; every other file identical).
 - Reviews (Opus, three rounds, the cap for a large workstream): round 1 found 1 blocker and 8 majors,
-  round 2 0 and 6, round 3 0 and 4 (one a regression from a round 2 fix). All fixed, each with a test in
-  `test/db/review-fixes.test.ts`; most minors fixed (see "Open").
+  round 2 0 and 6, round 3 0 and 4 (one a regression from a round 2 fix). A last check of the round 3
+  fixes found 2 gaps (raw facts reloaded onto a removed place; merge chains longer than one hop), now
+  closed. Everything has a test in `test/db/review-fixes.test.ts`; most minors fixed (see "Open").
 - **Touches two B08 objects, for the integrator to review at merge:** it redefines `private.is_staff`
   (same name, arguments and grants: every staff policy now also needs an active account and, for any
   token from a sign-in, which carries `iss`, the second factor `aal2`, unless app_config
-  `admin.require_aal2` is false on a local stack), and adds a guard trigger on `places` and `events`:
-  a removed listing keeps its status and listing fields against loaders, jobs and reports (only the
+  `admin.require_aal2` is false on a local stack), and adds guard triggers on `places`, `events` and
+  the tables that hang off them (`place_sources`, `place_photos`, `place_ratings_external`,
+  `place_review_excerpts`, `place_field_values`, `event_sources`): a removed listing keeps its status
+  and listing fields, and gains no new outside content, whatever loaders, jobs or reports do (only the
   staff actions pass it).
 
 **Measured.** A curator cleared 60 fixture items from the keyboard in 41 s of console time (median
@@ -58,7 +61,9 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
    locally because TOTP is off there).
 4. B09: `POST /admin/actions/{name}` per the contract, refusing tokens without `aal2` (outside local
    runs) and of suspended accounts. The API's own tokens (issuer `tonightly-api`) carry no `aal`, so
-   they get no staff access at all; staff use Supabase Auth sessions with the second factor.
+   they get no staff access at all; staff use Supabase Auth sessions with the second factor. B09's
+   `Db.asUser` sets claims without `iss`, which `is_staff` treats as a database-internal session: add
+   `iss: "tonightly-api"` there so its reads get the same check.
 5. Integrator: this branch redefines B08's `private.is_staff` (see Done). Staging and production must
    turn TOTP on before staff can read anything (every real token then needs `aal2`). `users.email` is
    readable under B08's staff policy on `users` (the console never reads it).
@@ -71,6 +76,8 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
 - Splitting an automatic merge (B02's or a loader's) restores the hidden record only; there is no
   audit detail to move IDs back, and "never merge this pair again" is not recorded anywhere B02 reads.
 - The local email template sends a link to the auth server, not a code (ask 1).
+- Every bulk load that touches a removed place writes one `places_history` row holding the stripped
+  row (name, category, location only). Harmless; B01/B27 can skip removed rows in their upserts.
 - Two-factor enrolment is not built (founder step with the auth provider's tools).
 - An opt-out by social handle reaches `source_optouts` only: B02's `discovery_optouts` has no handle
   kind (ask for B02/B26).

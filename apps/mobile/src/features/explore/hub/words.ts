@@ -104,6 +104,8 @@ export function flagBadge(flag: string): BadgeSpec | null {
     case "price_unknown": return { text: "Price not known", tone: "promo" };
     case "capacity_unknown": return { text: "Group size not confirmed", tone: "promo" };
     case "closed_temporarily": return { text: "Closed for now", tone: "error" };
+    case "closed_permanently": return { text: "Closed for good", tone: "error" };
+    case "cancelled": return { text: "Cancelled", tone: "error" };
     case "opening_soon": return { text: "Opening soon", tone: "new" };
     case "hours_unknown": return { text: "Hours not checked yet", tone: "warning", icon: "clock" };
     case "sold_out": return { text: "Sold out", tone: "error" };

@@ -174,7 +174,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
               ) : null}
               {event.dressCode ? <Text variant="body" color="text-2">{`Dress code: ${event.dressCode}`}</Text> : null}
               {event.organiserName ? <Text variant="body" color="text-2">{`Organiser: ${brandWords(event.organiserName)}`}</Text> : null}
-              <Text variant="caption" color="muted">{humanise(event.category)}</Text>
+              <Text variant="caption" color="muted">{`Category: ${humanise(event.category)}`}</Text>
               {event.placeId ? (
                 <Button variant="secondary" icon="storefront" onPress={() => router.push(`/place/${event.placeId}?from=link` as never)}>{`About the venue${venue.data ? `: ${venue.data.name}` : ""}`}</Button>
               ) : null}

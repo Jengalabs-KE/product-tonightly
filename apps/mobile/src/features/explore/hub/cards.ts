@@ -9,7 +9,7 @@ type ContractPlace = ResponseOf<"searchPlaces">["places"][number];
 type ContractEvent = ResponseOf<"listEvents">["events"][number];
 import type { ArtKind } from "@tonightly/ui-native";
 import type { FeedItem, SearchResult } from "./routes";
-import { whenText, shortDate } from "./time";
+import { agoText, whenText, shortDate } from "./time";
 import {
   artFor, artVariant, brandWords, categoryWord, checked, distanceText, eventPrice, flagBadges, humanise, money, priceText,
   ratingText, sourceWords, travelText, type BadgeSpec, type Checked,
@@ -163,6 +163,10 @@ function event(row: { id: string; flags: string[]; display: Record<string, unkno
 function deal(row: { id: string; flags: string[]; display: Record<string, unknown> }, now: Date): DealItem {
   const d = row.display;
   const until = str(d.valid_to);
+  const proof = checked(str(d.checked_at), "deal", now);
+  const badges = flagBadges(row.flags);
+  // An offer not re-checked in a week may be over: say so rather than call it live.
+  if (proof.stale) badges.push({ text: "Offer may have ended", tone: "warning", icon: "warning" });
   return {
     kind: "deal",
     key: `deal:${row.id}`,
@@ -174,10 +178,10 @@ function deal(row: { id: string; flags: string[]; display: Record<string, unknow
     until,
     art: artFor(str(d.category), str(d.subcategory)),
     artVariant: artVariant(row.id),
-    badges: flagBadges(row.flags),
+    badges,
     flags: row.flags,
     source: sourceWords(str(d.source)),
-    checked: checked(str(d.checked_at), "deal", now),
+    checked: proof,
   };
 }
 
@@ -197,7 +201,8 @@ function list(row: { id: string; flags: string[]; display: Record<string, unknow
     badges: flagBadges(row.flags),
     flags: row.flags,
     source: curated ? "Picked by the Plansy team" : "A member's public list",
-    checked: checked(str(d.updated_at) ?? null, "place", now),
+    // A list is not "checked": each place in it carries its own check. Say when it changed, neutrally.
+    checked: str(d.updated_at) ? { text: agoText(str(d.updated_at)!, now, "Updated"), stale: false } : { text: "Each place shows its own check", stale: false },
   };
 }
 
@@ -242,10 +247,17 @@ export function fromRanking(row: FeedItem | SearchResult, now: Date = new Date()
 }
 
 /** A contracts place card (GET /places). It carries no checked date or source yet (B09 request). */
+/** A place's status as B25's flag words, so the basic lists say "Closed for now" too. */
+export function placeStatusFlags(status: string): string[] {
+  if (status === "closed_temporarily" || status === "opening_soon") return [status];
+  if (status === "closed_permanently") return ["closed_permanently"];
+  return [];
+}
+
 export function fromContractPlace(p: ContractPlace, now: Date = new Date(), areaName?: string | null): PlaceItem {
   return place({
     id: p.id,
-    flags: [],
+    flags: placeStatusFlags(p.status),
     display: {
       name: p.name, category: p.category, subcategory: p.subcategory, area: areaName ?? undefined,
       price_per_head_minor: p.pricePerHeadMinor, price_band: p.priceBand, currency: p.currency,
@@ -260,7 +272,10 @@ export function fromContractPlace(p: ContractPlace, now: Date = new Date(), area
 export function fromContractEvent(e: ContractEvent, now: Date = new Date(), venueName?: string | null): EventItem {
   return event({
     id: e.id,
-    flags: [e.status === "sold_out" ? "sold_out" : null, e.label === "unconfirmed" ? "unconfirmed" : null].filter((x): x is string => !!x),
+    flags: [
+      ["sold_out", "postponed", "moved", "expected", "cancelled"].includes(e.status) ? e.status : null,
+      e.label === "unconfirmed" ? "unconfirmed" : null,
+    ].filter((x): x is string => !!x),
     display: {
       title: e.title, category: e.category, starts_at: e.startsAt, ends_at: e.endsAt, venue: venueName ?? e.venueText,
       place_id: e.placeId, price_from_minor: e.priceFromMinor, currency: e.currency, status: e.status, label: e.label,

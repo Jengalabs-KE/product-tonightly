@@ -68,18 +68,29 @@ export type LocationState =
   /** Neither: the API measures from home or the city centre. */
   | { kind: "none"; reason: "declined" | "phone_off" | "signed_out" };
 
+/**
+ * The C-LOC answer, kept apart from where we measure from: an area can be picked whatever the answer,
+ * but the device is used only after a recorded yes. `unknown`: signed out, or the API couldn't say.
+ */
+export type LocationConsent = "yes" | "no" | "unanswered" | "unknown";
+
 export interface HubLocation {
   state: LocationState;
+  consent: LocationConsent;
+  /** Signed in with a recorded yes: "Use my location" may be offered. */
+  canUseDevice: boolean;
+  /** Signed in and never answered: ask in context (even when an area is picked). */
+  shouldAsk: boolean;
   where: Where;
   /** Label for the header: "Near you", "Westlands", "Nairobi". */
   label: string;
   /** Answer the in-context C-LOC ask. */
-  answer(yes: boolean): Promise<void>;
-  /** Use the device (asks the phone if needed). Only after a yes. */
+  answer(yes: boolean): Promise<boolean>;
+  /** Use the device (asks the phone if needed). Refuses without a recorded yes. */
   locateMe(): Promise<void>;
   pickArea(name: string | null): Promise<void>;
   busy: boolean;
-  /** Shown after the phone refused although the person said yes. */
+  /** Shown after the phone refused although the person said yes, or a save failed. */
   note: string | null;
 }
 
@@ -93,10 +104,17 @@ function useLocationState(device: DeviceLocation): HubLocation {
   const { api, analytics, kv } = useShell();
   const session = useSession();
   const [state, setState] = useState<LocationState>({ kind: "loading" });
+  const [consent, setConsent] = useState<LocationConsent>("unknown");
+  const consentRef = useRef<LocationConsent>("unknown");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const live = useRef(true);
   useEffect(() => () => void (live.current = false), []);
+  const signedIn = session.status === "signedIn";
+  const keep = useCallback((c: LocationConsent) => {
+    consentRef.current = c;
+    setConsent(c);
+  }, []);
 
   const fromArea = useCallback(async (): Promise<LocationState | null> => {
     const name = await kv.get(AREA_KEY).catch(() => null);
@@ -106,24 +124,28 @@ function useLocationState(device: DeviceLocation): HubLocation {
 
   const read = useCallback(async () => {
     const area = await fromArea();
-    if (session.status !== "signedIn") return setState(area ?? { kind: "none", reason: "signed_out" });
-    let granted: boolean | null = null;
+    if (!signedIn) {
+      keep("unknown");
+      return setState(area ?? { kind: "none", reason: "signed_out" });
+    }
+    let c: LocationConsent = "unknown";
     try {
       const r = await api.call("listConsents");
-      const c = r.consents.find((x) => x.type === "location");
-      granted = c ? c.granted : null;
+      const found = r.consents.find((x) => x.type === "location");
+      c = found ? (found.granted ? "yes" : "no") : "unanswered";
     } catch {
-      granted = null;
+      c = "unknown"; // never ask again or use the device on a guess
     }
     if (!live.current) return;
-    if (granted === true && (await device.allowed())) {
+    keep(c);
+    if (c === "yes" && (await device.allowed())) {
       const p = await device.current();
       if (p) return setState({ kind: "device", ...p });
     }
     if (area) return setState(area);
-    if (granted === null) return setState({ kind: "ask" });
-    setState({ kind: "none", reason: granted ? "phone_off" : "declined" });
-  }, [api, device, fromArea, session.status]);
+    if (c === "unanswered") return setState({ kind: "ask" });
+    setState({ kind: "none", reason: c === "yes" ? "phone_off" : c === "no" ? "declined" : "signed_out" });
+  }, [api, device, fromArea, keep, signedIn]);
 
   const selfRef = useRef<() => void>(() => undefined);
   const notify = useCallback(() => changed(selfRef.current), []);
@@ -138,6 +160,8 @@ function useLocationState(device: DeviceLocation): HubLocation {
   }, [read, session.status]);
 
   const locateMe = useCallback(async () => {
+    // The phone is never asked, and its position never read, without a recorded yes (docs/legal/07 rule 6).
+    if (!signedIn || consentRef.current !== "yes") return;
     setBusy(true);
     setNote(null);
     try {
@@ -154,22 +178,26 @@ function useLocationState(device: DeviceLocation): HubLocation {
     } finally {
       if (live.current) setBusy(false);
     }
-  }, [device, fromArea, kv, notify]);
+  }, [device, fromArea, kv, notify, signedIn]);
 
   const answer = useCallback(async (yes: boolean) => {
+    if (!signedIn) return false;
     setBusy(true);
+    setNote(null);
     try {
       await answerConsent({ api, analytics, surface: `${PLATFORM}.explore` }, C_LOC, yes);
     } catch {
       setNote("We couldn't save that. Try again in a moment.");
       setBusy(false);
-      return;
+      return false;
     }
     setBusy(false);
+    keep(yes ? "yes" : "no");
     if (yes) await locateMe();
     else setState((await fromArea()) ?? { kind: "none", reason: "declined" });
     notify();
-  }, [analytics, api, fromArea, notify, locateMe]);
+    return true;
+  }, [analytics, api, fromArea, keep, notify, locateMe, signedIn]);
 
   const pickArea = useCallback(async (name: string | null) => {
     if (!name) {
@@ -187,8 +215,10 @@ function useLocationState(device: DeviceLocation): HubLocation {
   return useMemo(() => {
     const where: Where = state.kind === "device" ? { lat: state.lat, lng: state.lng } : state.kind === "area" ? { lat: state.lat, lng: state.lng, areaName: state.name } : {};
     const label = state.kind === "device" ? "Near you" : state.kind === "area" ? state.name : "Nairobi";
-    return { state, where, label, answer, locateMe, pickArea, busy, note };
-  }, [answer, busy, note, pickArea, state, locateMe]);
+    const canUseDevice = signedIn && consent === "yes";
+    const shouldAsk = signedIn && consent === "unanswered";
+    return { state, consent, canUseDevice, shouldAsk, where, label, answer, locateMe, pickArea, busy, note };
+  }, [answer, busy, consent, note, pickArea, signedIn, state, locateMe]);
 }
 
 /** One location for every hub screen, so Tonight and Explore agree. */

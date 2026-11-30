@@ -87,10 +87,10 @@ describe("Tonight", () => {
     restore = s.restore;
     render(s.wrap(<TonightScreen />));
     await screen.findByText("Friday dinner");
-    expect(screen.getByText("Huddle open: vote now")).toBeTruthy();
+    expect(screen.getByText("Huddle open")).toBeTruthy();
     await screen.findByText("Events tonight");
     await screen.findByText("Right now");
-    await waitFor(() => expect(screen.getAllByText(/^Source: /).length).toBeGreaterThan(3));
+    await waitFor(() => expect(screen.getAllByText(/^· /).length).toBeGreaterThan(3));
     expect(screen.getAllByText(/^Checked /).length).toBeGreaterThan(3);
     // The Ask bar and Tilly chips open Ask (B15's screen) with the question.
     fireEvent.click(screen.getByText("Walk in within the hour"));
@@ -160,6 +160,51 @@ describe("Right Now and location (C-LOC in context)", () => {
     expect((s.api.callsTo("/me/consents")[0]!.body as { granted: boolean }).granted).toBe(false);
   });
 
+  it("keeps asking while C-LOC is unanswered, even with an area picked, and never offers the device", async () => {
+    const s = await setup();
+    restore = s.restore;
+    await s.kv.set("tonightly.hub.area", "Kilimani");
+    params.value = { feed: "right_now" };
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByTestId("consent-location-yes", undefined, { timeout: 4000 });
+    expect(screen.getByText("Kilimani")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("where-chip"));
+    expect(screen.queryByTestId("use-my-location")).toBeNull();
+    expect(os.asked).toBe(0);
+  });
+
+  it("after a no, picking an area never brings back Use my location", async () => {
+    const s = await setup();
+    restore = s.restore;
+    params.value = { feed: "right_now" };
+    render(s.wrap(<ExploreScreen />));
+    const no = await screen.findByTestId("consent-location-no", undefined, { timeout: 4000 });
+    await act(async () => {
+      fireEvent.click(no);
+    });
+    await screen.findByTestId("pick-area-hint");
+    fireEvent.click(screen.getByTestId("where-chip"));
+    await act(async () => {
+      fireEvent.click(screen.getAllByText("Westlands").at(-1)!);
+    });
+    fireEvent.click(screen.getByTestId("where-chip"));
+    expect(screen.queryByTestId("use-my-location")).toBeNull();
+    expect(screen.getAllByText(/You said no to location/).length).toBeGreaterThan(0);
+    expect(os.asked).toBe(0);
+  });
+
+  it("signed out: areas only, no consent card, no device", async () => {
+    const s = await setup({ signedIn: false });
+    restore = s.restore;
+    params.value = { feed: "right_now" };
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByTestId("feed-item-0", undefined, { timeout: 4000 });
+    expect(screen.queryByTestId("location-ask")).toBeNull();
+    fireEvent.click(screen.getByTestId("where-chip"));
+    expect(screen.queryByTestId("use-my-location")).toBeNull();
+    expect(os.asked).toBe(0);
+  });
+
   it("every Right Now card says there is no live space info yet", async () => {
     const s = await setup({ mount: { feeds: false } });
     restore = s.restore;
@@ -181,6 +226,27 @@ describe("Explore", () => {
     fireEvent.change(screen.getByTestId("explore-search"), { target: { value: `${first} westlands` } });
     await screen.findByText(/Looking for: Westlands/, undefined, { timeout: 3000 });
     expect(screen.getAllByTestId(/^result-/).length).toBeGreaterThan(0);
+  });
+
+  it("basic search refuses filters it can't apply instead of showing an unfiltered list", async () => {
+    const s = await setup({ mount: { feeds: false } });
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    fireEvent.click(screen.getByLabelText("Filters"));
+    fireEvent.click(await screen.findByText("Nut-free dishes"));
+    fireEvent.click(screen.getByTestId("filters-apply"));
+    await screen.findByText("These filters need our new search.");
+    expect(screen.queryAllByTestId(/^result-/).length).toBe(0);
+  });
+
+  it("Nut-free asks for both kinds of nut", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    fireEvent.click(screen.getByLabelText("Filters"));
+    fireEvent.click(await screen.findByText("Nut-free dishes"));
+    fireEvent.click(screen.getByTestId("filters-apply"));
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("allergenFree=peanut%2Ctree_nut"))).toBe(true));
   });
 
   it("opens a feed's See all inside Explore, and back returns", async () => {
@@ -266,6 +332,29 @@ describe("Place page", () => {
       fireEvent.click(screen.getByTestId("report-send"));
     });
     await screen.findByText(/We couldn't send this yet/);
+  });
+
+  it("a place closed for now never says Open now", async () => {
+    const s = await setup();
+    restore = s.restore;
+    const p = s.api.places[4]!;
+    (p as { status: string }).status = "closed_temporarily";
+    params.value = { placeId: p.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findAllByText(p.name);
+    expect(screen.getByText("Closed for now")).toBeTruthy();
+    expect(screen.queryByText(/^Open now/)).toBeNull();
+  });
+
+  it("basic Right Now leaves out places that aren't open", async () => {
+    const s = await setup({ mount: { feeds: false } });
+    restore = s.restore;
+    const closed = s.api.places[0]!;
+    (closed as { status: string }).status = "closed_temporarily";
+    params.value = { feed: "right_now" };
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByTestId("feed-item-0", undefined, { timeout: 4000 });
+    expect(screen.queryByText(closed.name)).toBeNull();
   });
 
   it("a place that is gone says so", async () => {

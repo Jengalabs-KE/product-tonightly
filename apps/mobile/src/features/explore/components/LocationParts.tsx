@@ -31,16 +31,16 @@ export function WhereSheet({ open, onClose }: { open: boolean; onClose: () => vo
   return (
     <Sheet open={open} title="Where from?" onClose={onClose}>
       <View style={{ gap: 14, paddingBottom: 8 }}>
-        {s.kind === "ask" ? (
+        {loc.shouldAsk ? (
           <LocationAsk compact />
-        ) : s.kind === "none" && s.reason === "signed_out" ? (
-          <Text variant="body" color="text-2">Sign in to use your location. Until then, pick an area.</Text>
-        ) : s.kind !== "none" || s.reason !== "declined" ? (
+        ) : loc.canUseDevice ? (
           <Button variant={s.kind === "device" ? "secondary" : "primary"} icon="navigation-arrow" loading={loc.busy} onPress={() => void loc.locateMe().then(onClose)} testID="use-my-location">
             {s.kind === "device" ? "Using your location" : "Use my location"}
           </Button>
-        ) : (
+        ) : loc.consent === "no" ? (
           <Text variant="body" color="text-2">You said no to location. Pick an area, or change your answer in Settings.</Text>
+        ) : (
+          <Text variant="body" color="text-2">Sign in to use your location. Until then, pick an area.</Text>
         )}
         {loc.note ? <Notice tone="warning" icon="warning">{loc.note}</Notice> : null}
         <Text variant="label" heading>Or pick an area</Text>
@@ -83,12 +83,14 @@ export function LocationAsk({ compact }: { compact?: boolean }) {
         icon="map-pin"
         answer={answer}
         busy={loc.busy}
-        note={loc.note ? { text: loc.note, ok: false } : null}
+        note={loc.note && answer !== null ? { text: loc.note, ok: false } : null}
         onAnswer={(yes) => {
           setAnswer(yes);
-          void loc.answer(yes);
+          // A failed save shows its note and the buttons again, so the person can try again.
+          void loc.answer(yes).then((ok) => !ok && setAnswer(null));
         }}
       />
+      {loc.note && answer === null ? <Notice tone="warning" icon="warning">{loc.note}</Notice> : null}
       {compact ? null : <Text variant="caption" color="muted">{DPA_RIGHTS}</Text>}
     </View>
   );

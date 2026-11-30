@@ -71,23 +71,29 @@ export function ReviewsTab({ target, ratings }: { target: { placeId: string } | 
   });
   // Older pages, for this list only.
   const [older, setOlder] = useState<{ key: string; takes: Take[]; next: string | null }>({ key: "", takes: [], next: null });
-  const page = older.key === key ? older : { key, takes: [] as Take[], next: list.data?.nextBefore ?? null };
+  // The cursor comes only from this list's own answer, never from a list still on screen from before.
+  const ready = list.status === "ready";
+  const page = older.key === key ? older : { key, takes: [] as Take[], next: ready ? list.data?.nextBefore ?? null : null };
+  const [moreError, setMoreError] = useState<string | null>(null);
   const more = page.takes;
   const next = page.next;
   const loadMore = async () => {
-    if (!next || busy) return;
+    if (!next || busy || !ready) return;
     setBusy(true);
+    setMoreError(null);
     try {
       const r = "placeId" in target
         ? await src.hub("listPlaceTakes", { params: { placeId: target.placeId }, query: { view, limit: 20, before: next } })
         : await src.hub("listEventTakes", { params: { eventId: target.eventId }, query: { view, limit: 20, before: next } });
       setOlder({ key, takes: [...page.takes, ...r.takes], next: r.nextBefore });
+    } catch (e) {
+      setMoreError(messageFor(e));
     } finally {
       setBusy(false);
     }
   };
   const now = new Date();
-  const takes = [...(list.data?.takes ?? []), ...more];
+  const takes = ready ? [...(list.data?.takes ?? []), ...more] : [];
   return (
     <View style={{ gap: 12 }} testID="reviews-tab">
       {ratings && ratings.tonightly.count > 0 ? <RatingSpread r={ratings} /> : null}
@@ -97,9 +103,12 @@ export function ReviewsTab({ target, ratings }: { target: { placeId: string } | 
           <Text variant="body" color="text-2">Sign in to see Takes from people you follow.</Text>
           <Button variant="secondary" onPress={() => router.push("/welcome")}>Sign in</Button>
         </View>
-      ) : list.status === "error" && !list.data ? (
-        <Notice tone="error" icon="warning-circle">{messageFor(list.error)}</Notice>
-      ) : list.status === "loading" && list.data === undefined ? (
+      ) : list.status === "error" ? (
+        <View style={{ gap: 8 }}>
+          <Notice tone="error" icon="warning-circle">{messageFor(list.error)}</Notice>
+          <Button variant="secondary" size="sm" onPress={list.reload}>Try again</Button>
+        </View>
+      ) : list.status === "loading" ? (
         <Text variant="body" color="muted">Loading Takes…</Text>
       ) : list.data === null ? (
         <Notice tone="plain" icon="info">Takes aren't switched on in this version yet.</Notice>
@@ -127,6 +136,7 @@ export function ReviewsTab({ target, ratings }: { target: { placeId: string } | 
               ) : null}
             </View>
           ))}
+          {moreError ? <Notice tone="error" icon="warning-circle">{moreError}</Notice> : null}
           {next ? <Button variant="secondary" loading={busy} onPress={() => void loadMore()}>More Takes</Button> : null}
         </>
       )}

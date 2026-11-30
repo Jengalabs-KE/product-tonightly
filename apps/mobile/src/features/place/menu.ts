@@ -7,29 +7,57 @@ import type { MenuItem } from "../explore/hub/routes";
 
 export type DishSafety = "safe" | "contains" | "may_contain" | "unknown";
 
-const NORMAL: Record<string, string> = {
-  peanuts: "peanut", peanut: "peanut", nuts: "tree_nut", tree_nuts: "tree_nut", tree_nut: "tree_nut", milk: "dairy", dairy: "dairy",
-  lactose: "dairy", eggs: "egg", egg: "egg", wheat: "gluten", gluten: "gluten", shellfish: "shellfish", crustaceans: "shellfish",
-  fish: "fish", soya: "soy", soy: "soy", sesame: "sesame", mustard: "mustard", celery: "celery", sulphites: "sulphites",
+/**
+ * The allergens a venue can confirm per dish (B20's venue page list). A person's allergy outside this
+ * list can never be confirmed from a menu, so no dish is ever "safe" for it.
+ */
+export const CONFIRMABLE = ["peanut", "tree_nut", "gluten", "dairy", "egg", "fish", "shellfish", "soy", "sesame"] as const;
+
+const NORMAL: Record<string, string[]> = {
+  peanut: ["peanut"], peanuts: ["peanut"], groundnut: ["peanut"], groundnuts: ["peanut"],
+  // "Nuts" means both kinds until the person says otherwise.
+  nut: ["peanut", "tree_nut"], nuts: ["peanut", "tree_nut"], tree_nut: ["tree_nut"], tree_nuts: ["tree_nut"],
+  milk: ["dairy"], dairy: ["dairy"], lactose: ["dairy"], eggs: ["egg"], egg: ["egg"], wheat: ["gluten"], gluten: ["gluten"],
+  shellfish: ["shellfish"], crustaceans: ["shellfish"], fish: ["fish"], soya: ["soy"], soy: ["soy"], sesame: ["sesame"],
 };
-export const normalAllergen = (a: string) => NORMAL[a.toLowerCase().replace(/[\s-]+/g, "_")] ?? a.toLowerCase();
+
+const key = (a: string) => a.toLowerCase().trim().replace(/\s+allergy$/, "").replace(/[\s-]+/g, "_");
+
+/** The confirmable allergens one allergy covers; empty when a menu can't speak to it. */
+export function allergenKeys(a: string): string[] {
+  const k = key(a);
+  return NORMAL[k] ?? ((CONFIRMABLE as readonly string[]).includes(k) ? [k] : []);
+}
+export const normalAllergen = (a: string) => allergenKeys(a)[0] ?? key(a);
 
 const WORD: Record<string, string> = { peanut: "peanuts", tree_nut: "tree nuts", dairy: "dairy", egg: "eggs", gluten: "gluten", shellfish: "shellfish", fish: "fish", soy: "soy", sesame: "sesame" };
-export const allergenWord = (a: string) => WORD[normalAllergen(a)] ?? a.replace(/_/g, " ");
+export const allergenWord = (a: string) => {
+  const k = key(a);
+  if (k === "nut" || k === "nuts") return "nuts";
+  return WORD[normalAllergen(a)] ?? a.replace(/_/g, " ");
+};
 
 /** How one dish stands for a set of allergies. */
 export function dishSafety(d: MenuItem, allergies: readonly string[]): DishSafety {
   if (!allergies.length) return "safe";
+  const listed = (xs: string[]) => new Set(xs.flatMap(allergenKeys));
+  const has = listed(d.allergens);
+  const may = listed(d.mayContain);
+  const mine = allergies.map(allergenKeys);
+  // A listed allergen or "may contain" counts even when the venue hasn't confirmed the rest.
+  if (mine.some((ks) => ks.some((k) => has.has(k)))) return "contains";
+  if (mine.some((ks) => ks.some((k) => may.has(k)))) return "may_contain";
   if (!d.allergensConfirmed) return "unknown";
-  const mine = new Set(allergies.map(normalAllergen));
-  if (d.allergens.some((a) => mine.has(normalAllergen(a)))) return "contains";
-  if (d.mayContain.some((a) => mine.has(normalAllergen(a)))) return "may_contain";
+  // An allergy no menu can confirm is never "safe".
+  if (mine.some((ks) => ks.length === 0)) return "unknown";
   return "safe";
 }
 
 export type MenuFilter = { q?: string; myAllergies?: boolean; diets?: string[] };
 
 export function filterMenu(items: readonly MenuItem[], f: MenuFilter, allergies: readonly string[]): MenuItem[] {
+  // "My allergies" with no allergies known filters nothing in: never "all safe" by default.
+  if (f.myAllergies && !allergies.length) return [];
   const q = f.q?.trim().toLowerCase();
   return items.filter((d) => {
     if (q && !`${d.name} ${d.section ?? ""}`.toLowerCase().includes(q)) return false;
@@ -49,14 +77,14 @@ export function allergySummary(items: readonly MenuItem[], allergies: readonly s
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** The allergy notice's words (prototype: "Peanuts: 6 dishes contain nuts. 18 are nut-free."). */
-export function allergyNotice(c: ReturnType<typeof allergySummary>, allergies: readonly string[]): string {
+export function allergyNotice(c: ReturnType<typeof allergySummary>, allergies: readonly string[], dated?: string | null): string {
   const names = allergies.map(allergenWord);
   const head = names.join(", ");
   const parts = [
-    c.contains + c.may_contain ? `${plural(c.contains + c.may_contain, "dish contains or may contain", "dishes contain or may contain")} ${names.length === 1 ? "them" : "one of these"}.` : "No dish lists them.",
+    c.contains + c.may_contain ? `${plural(c.contains + c.may_contain, "dish contains or may contain", "dishes contain or may contain")} ${names.length === 1 ? "them" : "one of these"}.` : null,
+    c.unknown ? `${plural(c.unknown, "dish isn't", "dishes aren't")} confirmed by the venue.` : null,
     `${plural(c.safe, "dish is", "dishes are")} confirmed free.`,
-    c.unknown ? `${plural(c.unknown, "dish isn't", "dishes aren't")} confirmed.` : null,
-    "Allergy info from the venue. Always tell staff.",
+    `Allergy info from the venue${dated ? `, ${dated}` : ""}. Always tell staff.`,
   ];
   return `${head.charAt(0).toUpperCase()}${head.slice(1)}: ${parts.filter(Boolean).join(" ")}`;
 }

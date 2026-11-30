@@ -81,7 +81,8 @@ function PlaceBody({ place, initialTab, from }: { place: Place; initialTab: Tab;
   const session = useSession();
   const saves = useSaves();
   const lowData = useLowData();
-  const { allergies } = useMyAllergies();
+  const mine = useMyAllergies();
+  const { allergies } = mine;
   const [tab, setTab] = useState<Tab>(initialTab);
   const [safeOnly, setSafeOnly] = useState(false);
   const [sheet, setSheet] = useState<"book" | "pitch" | "report" | null>(null);
@@ -116,7 +117,8 @@ function PlaceBody({ place, initialTab, from }: { place: Place; initialTab: Tab;
   const plans = useAsync(`plans:${signedIn}`, () => (signedIn ? api.call("listPlans") : Promise.resolve({ plans: [] })));
   const open = pitchablePlans(plans.data?.plans ?? []);
 
-  const hours = openState(place.hours, now);
+  // A place that is not open (closed for now, closed for good, opening soon) never says "Open now".
+  const hours = place.status === "open" ? openState(place.hours, now) : null;
   const fresh = freshnessLine(place, now);
   const price = priceText(place);
   const art = artFor(place.category, place.subcategory);
@@ -142,7 +144,9 @@ function PlaceBody({ place, initialTab, from }: { place: Place; initialTab: Tab;
     router.push(`/plans?placeId=${place.id}` as never);
   };
 
-  const summary = menu.data?.menu && allergies.length ? allergySummary(menu.data.menu.items, allergies) : null;
+  const menuData = menu.status === "ready" ? menu.data?.menu ?? null : null;
+  const summary = menuData && mine.loaded && allergies.length ? allergySummary(menuData.items, allergies) : null;
+  const allergyDate = menuData ? agoText(menuData.confirmedByVenueAt ?? menuData.fetchedAt, now, "").trim() : null;
   const friendTakes = friends.data ?? [];
 
   return (
@@ -166,7 +170,7 @@ function PlaceBody({ place, initialTab, from }: { place: Place; initialTab: Tab;
           </View>
           <Text variant="title-1" heading>{place.name}</Text>
           <Text variant="body" color="text-2">{[categoryWord(place.category, place.subcategory), place.address, price].filter(Boolean).join(" · ")}</Text>
-          {hours ? (
+          {place.status !== "open" ? null : hours ? (
             <Text variant="label" color={hours.open ? "success" : "text-2"}>{hours.text}</Text>
           ) : (
             <Text variant="caption" color="muted">Opening hours not checked yet</Text>
@@ -177,11 +181,11 @@ function PlaceBody({ place, initialTab, from }: { place: Place; initialTab: Tab;
           </View>
           <Text variant="caption" color="muted">{credits.length ? `Sources: ${credits.join("; ")}` : "Source not recorded"}</Text>
 
-          <Ratings ratings={ratings.data ?? null} missing={ratings.status === "ready" && ratings.data === null} onOpen={() => setTab("reviews")} />
+          <Ratings ratings={ratings.status === "ready" ? ratings.data : null} state={ratings.status === "error" ? "failed" : ratings.status === "loading" ? "loading" : ratings.data === null ? "missing" : "ready"} signedIn={signedIn} onOpen={() => setTab("reviews")} />
 
           {summary ? (
             <View style={{ gap: 6 }} testID="allergy-notice">
-              <Notice tone={summary.contains + summary.may_contain + summary.unknown > 0 ? "warning" : "success"} icon="warning-circle">{allergyNotice(summary, allergies)}</Notice>
+              <Notice tone={summary.contains + summary.may_contain + summary.unknown > 0 ? "warning" : "success"} icon="warning-circle">{allergyNotice(summary, allergies, allergyDate)}</Notice>
               <Pressable role="button" onPress={() => { setSafeOnly(true); setTab("menu"); }} hitSlop={10} style={{ alignSelf: "flex-start", minHeight: 32, justifyContent: "center" }}>
                 <Text variant="label" color="primary">See safe dishes</Text>
               </Pressable>
@@ -206,7 +210,7 @@ function PlaceBody({ place, initialTab, from }: { place: Place; initialTab: Tab;
           </View>
           <View style={{ marginTop: 6 }}>
             {tab === "overview" ? <Overview place={place} width={width - 40} /> : null}
-            {tab === "menu" ? <MenuTab menu={menu} placeName={place.name} startSafeOnly={safeOnly} /> : null}
+            {tab === "menu" ? <MenuTab menu={menu} placeName={place.name} startSafeOnly={safeOnly} mine={mine} /> : null}
             {tab === "reviews" ? <ReviewsTab target={{ placeId: place.id }} ratings={ratings.data ?? null} /> : null}
             {tab === "events" ? <PlaceEvents placeId={place.id} lowData={lowData} onOpen={(e, i) => openItem(router, analytics, e, null, i, "list")} /> : null}
           </View>
@@ -232,17 +236,18 @@ function PlaceBody({ place, initialTab, from }: { place: Place; initialTab: Tab;
 }
 
 /** Ratings by source, never blended (DESIGN-NOTES "Show the proof"). */
-function Ratings({ ratings, missing, onOpen }: { ratings: PlaceRatings | null; missing: boolean; onOpen: () => void }) {
+function Ratings({ ratings, state, signedIn, onOpen }: { ratings: PlaceRatings | null; state: "ready" | "loading" | "missing" | "failed"; signedIn: boolean; onOpen: () => void }) {
   const c = useTheme().colors;
   const tiles: Array<{ source: string; value: string | null; sub: string }> = [];
   if (ratings?.friends) tiles.push({ source: "Friends", value: ratingText(ratings.friends.rating), sub: `${ratings.friends.count} friend${ratings.friends.count === 1 ? "" : "s"}` });
-  else tiles.push({ source: "Friends", value: null, sub: ratings ? "None yet" : "Sign in to see" });
+  else tiles.push({ source: "Friends", value: null, sub: !signedIn ? "Sign in to see" : ratings ? "None yet" : state === "loading" ? "Loading" : "Not available yet" });
   if (ratings) {
     const t = ratings.tonightly;
     tiles.push({ source: "Plansy", value: t.state === "rated" && t.rating !== null ? ratingText(t.rating) : null, sub: t.state === "rated" ? `${t.count} Takes` : brandWords(t.label) });
-  } else tiles.push({ source: "Plansy", value: null, sub: missing ? "Coming soon" : "Loading" });
+  } else tiles.push({ source: "Plansy", value: null, sub: state === "missing" ? "Coming soon" : state === "failed" ? "Couldn't load" : "Loading" });
+  const spoken = tiles.map((t) => `${t.source}: ${t.value ? `${t.value} out of 5, ${t.sub}` : t.sub}`).join(". ");
   return (
-    <Pressable role="button" aria-label="Ratings by source. Open Takes" onPress={onOpen} style={{ flexDirection: "row", gap: 8, marginTop: 6 }}>
+    <Pressable role="button" aria-label={`Ratings by source. ${spoken}. Open Takes`} onPress={onOpen} style={{ flexDirection: "row", gap: 8, marginTop: 6 }}>
       {tiles.map((t) => (
         <View key={t.source} style={{ flex: 1, padding: 12, borderRadius: 16, backgroundColor: c["surface-2"], gap: 2 }}>
           <Text variant="caption" color="muted">{t.source}</Text>

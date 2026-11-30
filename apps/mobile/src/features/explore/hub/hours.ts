@@ -58,6 +58,22 @@ export function parseHours(hours: Record<string, unknown> | null | undefined): D
   return any ? week : null;
 }
 
+/** Today's special entry ({date, ranges, note}), if the hours have one: it replaces the weekly hours. */
+export function specialFor(hours: Record<string, unknown> | null | undefined, date: string): { ranges: Array<[number, number]>; note: string | null } | null {
+  const list = hours && Array.isArray(hours.special) ? (hours.special as unknown[]) : [];
+  for (const raw of list) {
+    const e = raw as { date?: unknown; ranges?: unknown; note?: unknown };
+    if (e?.date !== date) continue;
+    const ranges: Array<[number, number]> = [];
+    for (const r of Array.isArray(e.ranges) ? e.ranges : []) {
+      const p = range(r);
+      if (p) ranges.push(p);
+    }
+    return { ranges, note: typeof e.note === "string" && e.note ? e.note : null };
+  }
+  return null;
+}
+
 export type OpenState = { open: boolean; text: string; closesSoon?: boolean };
 
 /** "Open now · until 11pm", "Closed now · opens 12pm", or null when hours are not known. */
@@ -66,7 +82,9 @@ export function openState(hours: Record<string, unknown> | null | undefined, now
   if (!week) return null;
   const p = cityParts(now, tz);
   const minute = p.hh * 60 + p.mm;
-  const today = week[p.dow]!;
+  const special = specialFor(hours, p.date);
+  if (special && !special.ranges.length) return { open: false, text: special.note ? `Closed today · ${special.note}` : "Closed today" };
+  const today = special ? { day: p.dow, ranges: special.ranges } : week[p.dow]!;
   const yesterday = week[(p.dow + 6) % 7]!;
   for (const [a, b] of today.ranges) if (minute >= a && minute < b) return { open: true, text: `Open now · until ${clock(b)}`, closesSoon: b - minute <= 60 };
   for (const [, b] of yesterday.ranges) {

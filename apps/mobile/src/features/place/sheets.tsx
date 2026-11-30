@@ -55,8 +55,11 @@ export function BookSheet({ open, onClose, place, onPlan }: { open: boolean; onC
   return (
     <Sheet open={open} title={`Book ${place.name}`} onClose={onClose}>
       <View style={{ gap: 12, paddingBottom: 8 }}>
-        {how ? <Text variant="body" color="text-2">{`${how}. You book with the venue directly; Plansy doesn't take a fee or a deposit here.`}</Text> : null}
-        {place.bookingMethod === "walk_in" ? <Notice tone="plain" icon="info">This place doesn't take bookings. Walk in.</Notice> : null}
+        {place.bookingMethod === "walk_in" ? (
+          <Notice tone="plain" icon="info">This place doesn't take bookings. Walk in, or contact them below.</Notice>
+        ) : how ? (
+          <Text variant="body" color="text-2">{`${how}. You book with the venue directly; Plansy doesn't take a fee or a deposit here.`}</Text>
+        ) : null}
         {place.whatsapp ? <Button variant="whatsapp" icon="whatsapp-logo" full onPress={() => void go(waLink(place.whatsapp!, msg), "phone_call")}>Message on WhatsApp</Button> : null}
         {place.phone ? <Button variant="secondary" full onPress={() => void go(`tel:${place.phone!.replace(/[^\d+]/g, "")}`, "phone_call")}>{`Call ${place.phone}`}</Button> : null}
         {place.website ? <Button variant="secondary" full onPress={() => void go(place.website!, "venue_site")}>Open their website</Button> : null}
@@ -90,14 +93,14 @@ export function PitchSheet({ open, onClose, plans, target, name, source }: {
   const api = useApi();
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
-  const [done, setDone] = useState<{ planId: string; warning: string | null; left: number | null } | null>(null);
+  const [done, setDone] = useState<{ planId: string; warning: string | null; left: number | null; replaced: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pitch = async (planId: string) => {
     setBusy(planId);
     setError(null);
     try {
       const r = await api.call("createPitch", { params: { planId }, body: { ...target, source } });
-      setDone({ planId, warning: r.warning, left: r.allowance.left });
+      setDone({ planId, warning: r.warning, left: r.allowance.left, replaced: !!r.replacedPitchId });
     } catch (e) {
       setError(messageFor(e));
     } finally {
@@ -110,6 +113,7 @@ export function PitchSheet({ open, onClose, plans, target, name, source }: {
         {done ? (
           <>
             <Notice tone="success" icon="check-circle">{`Pitched. Your crew can vote on it now.${done.left !== null ? ` ${done.left} pitch${done.left === 1 ? "" : "es"} left.` : ""}`}</Notice>
+            {done.replaced ? <Notice tone="plain" icon="info">Your oldest pitch in this plan was taken off to make room.</Notice> : null}
             {done.warning ? <Notice tone="warning" icon="warning">{`Only you see this: ${done.warning}`}</Notice> : null}
             <Button full onPress={() => { onClose(); router.push(`/plan/${done.planId}` as never); }}>Open the plan</Button>
           </>
@@ -185,6 +189,7 @@ export function ReportSheet({ open, onClose, target, name }: { open: boolean; on
           <Notice tone="plain" icon="info">{`We couldn't send this yet: reports about ${target.kind === "place" ? "places" : "events"} open soon. Nothing was sent.`}</Notice>
         ) : (
           <>
+            <Notice tone="plain" icon="info">{`Reports about ${target.kind === "place" ? "places" : "events"} are being switched on. If yours can't be sent yet, we'll say so straight away and nothing is kept.`}</Notice>
             <Text variant="body" color="text-2">{`What's wrong with ${name}?`}</Text>
             <ChipRow label="What's wrong">
               {REASONS.map((r) => <Chip key={r.key} selected={reason === r.key} onPress={() => setReason(r.key)}>{r.label}</Chip>)}

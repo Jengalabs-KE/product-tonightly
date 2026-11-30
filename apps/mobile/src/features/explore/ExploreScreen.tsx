@@ -78,9 +78,12 @@ function ExploreHome() {
     return () => clearTimeout(t);
   }, [typed]);
   const searching = q.length >= 2 || filterCount(filters) > 0;
-  const category = filters.categories?.length === 1 ? filters.categories[0] : null;
+  // The chip row: "Events" is a kind (events only); the others are one category each.
+  const eventsOnly = filters.kinds?.length === 1 && filters.kinds[0] === "event";
+  const category = eventsOnly && !filters.categories?.length ? "events" : filters.categories?.length === 1 ? filters.categories[0]! : null;
+  const nothing = !filters.categories?.length && !filters.kinds?.length;
   const setCategory = (k: string | null) => {
-    setFilters((f) => ({ ...f, categories: k ? [k] : undefined }));
+    setFilters((f) => (k === "events" ? { ...f, categories: undefined, kinds: ["event"] } : { ...f, kinds: k ? undefined : f.kinds, categories: k ? [k] : undefined }));
     if (k) analytics.track("filter_used", { filter: "category" });
   };
   const n = filterCount(filters);
@@ -110,7 +113,7 @@ function ExploreHome() {
           </View>
         </View>
         <ChipRow scroll label="Kind of night">
-          <Chip icon="compass" selected={!category} onPress={() => setCategory(null)}>All</Chip>
+          <Chip icon="compass" selected={nothing} onPress={() => setFilters((f) => ({ ...f, categories: undefined, kinds: undefined }))}>All</Chip>
           {CATEGORIES.map((k) => <Chip key={k.key} icon={CHIP_ICONS[k.key]} selected={category === k.key} onPress={() => setCategory(category === k.key ? null : k.key)}>{k.label}</Chip>)}
         </ChipRow>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
@@ -130,7 +133,8 @@ function ExploreHome() {
       <FiltersSheet open={sheet} value={filters} onClose={() => setSheet(false)} onApply={(f) => {
         setSheet(false);
         setFilters(f);
-        if (filterCount(f)) analytics.track("filter_used", { filter: f.areas?.length ? "area" : f.maxPriceMinor ? "price" : f.diets?.length || f.allergenFree?.length ? "diet" : f.openNow ? "open_now" : "category" });
+        const kind = f.areas?.length ? "area" : f.maxPriceMinor ? "price" : f.diets?.length || f.allergenFree?.length ? "diet" : f.openNow ? "open_now" : f.minRating || f.bookable ? "tag" : f.categories?.length || f.kinds?.length ? "category" : null;
+        if (kind) analytics.track("filter_used", { filter: kind });
       }} />
     </View>
   );
@@ -220,23 +224,28 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
   const key = JSON.stringify([q, filters, loc.where.lat, loc.where.lng]);
   const data = useAsync(key, () => search(src, q, filters, loc.where));
   // Later pages, for this search only (a new search starts again from its first page).
-  const [extra, setExtra] = useState<{ key: string; items: HubItem[]; hasMore: boolean }>({ key: "", items: [], hasMore: false });
-  const more0 = extra.key === key ? extra : { key, items: [] as HubItem[], hasMore: data.status === "ready" ? data.data.hasMore : false };
+  const [extra, setExtra] = useState<{ key: string; items: HubItem[]; hasMore: boolean; error: unknown }>({ key: "", items: [], hasMore: false, error: null });
+  const more0 = extra.key === key ? extra : { key, items: [] as HubItem[], hasMore: data.status === "ready" ? data.data.hasMore : false, error: null as unknown };
   const loadingMore = useRef(false);
   const more = async () => {
     if (data.status !== "ready" || !more0.hasMore || loadingMore.current) return;
     loadingMore.current = true;
     try {
       const r = await search(src, q, filters, loc.where, data.data.items.length + more0.items.length);
-      setExtra({ key, items: [...more0.items, ...r.items], hasMore: r.hasMore });
+      setExtra({ key, items: [...more0.items, ...r.items], hasMore: r.hasMore, error: null });
+    } catch (e) {
+      setExtra({ ...more0, key, error: e });
     } finally {
       loadingMore.current = false;
     }
   };
+  // While a new search loads, the old results are not shown as if they answered it.
+  const current = data.status === "ready";
   const items = useMemo(() => {
     const seen = new Set<string>();
+    if (!current) return [];
     return [...(data.data?.items ?? []), ...more0.items].filter((i) => (seen.has(i.key) ? false : (seen.add(i.key), true)));
-  }, [data.data, more0.items]);
+  }, [current, data.data, more0.items]);
   const renderItem = useCallback(({ item, index }: ListRenderItemInfo<HubItem>) => {
     const target = item.kind === "place" ? { placeId: item.id } : item.kind === "event" ? { eventId: item.id } : null;
     return (
@@ -250,8 +259,15 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
   }, [analytics, lowData, router, saves.version, saves.canSave]);
 
   if (!data.data && data.status === "error") return <View style={{ padding: 20 }}><LoadError error={data.error} onRetry={data.reload} /></View>;
-  if (!data.data) return <Loading label="Searching" />;
-  if (view === "map") return <MapView items={items} title={`${items.length} results`} />;
+  if (data.status !== "ready") return <Loading label="Searching" />;
+  if (data.data.filtersNotApplied) {
+    return (
+      <View style={{ paddingHorizontal: 20 }}>
+        <Empty title="These filters need our new search." body="It's switching on soon. Until then we only search by name and one kind of night, and we won't show places that might not fit what you picked." action="Clear filters" onAction={onClear} />
+      </View>
+    );
+  }
+  if (view === "map") return <MapView key={key} items={items} title={`${items.length} results`} />;
   const u = data.data.understood;
   const understood = u ? [...u.areas, ...u.tags.map((t) => t.replace(/-/g, " ")), ...u.diets, u.maxPriceMinor ? `under KSh ${Math.round(u.maxPriceMinor / 100).toLocaleString("en-US")}` : null, u.openNow ? "open now" : null].filter(Boolean) : [];
   return (
@@ -268,8 +284,8 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
           {u?.corrections.length ? <Text variant="caption" color="muted">{`Also tried: ${u.corrections.map((c) => c.to).join(", ")}`}</Text> : null}
         </View>
       }
-      ListEmptyComponent={<Empty title="Nothing matches all of that." body="Try dropping one filter, or another area." action="Clear filters" onAction={onClear} />}
-      ListFooterComponent={items.length ? <ModeNote mode={data.data.mode} /> : undefined}
+      ListEmptyComponent={<Empty title="Nothing matches all of that." body="Try dropping one filter, or another area." action="Clear search and filters" onAction={onClear} />}
+      ListFooterComponent={items.length ? (more0.error ? <LoadError error={more0.error} onRetry={() => void more()} /> : <ModeNote mode={data.data.mode} />) : undefined}
       onEndReached={() => void more()}
       onEndReachedThreshold={0.6}
       initialNumToRender={6}

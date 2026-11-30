@@ -40,6 +40,8 @@ class SaveStore {
     this.saved.clear();
     try {
       const r = await api.call("listSaves");
+      // Signed out (or someone else signed in) while this was loading: drop it.
+      if (this.loadedFor !== userId) return;
       for (const s of r.saves) {
         if (s.placeId) this.saved.set(`p:${s.placeId}`, s.id);
         if (s.eventId) this.saved.set(`e:${s.eventId}`, s.id);

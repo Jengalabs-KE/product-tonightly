@@ -98,6 +98,7 @@ export const AreaMap = memo(function AreaMap({ pins, me, selected, onSelect, wid
         {paths.map((p) => (p.lx > 8 && p.lx < width - 8 && p.ly > 8 && p.ly < height - 8 ? (
           <SvgText key={`t-${p.id}`} x={p.lx} y={p.ly} fontSize={11} fontWeight="600" fontFamily={labelFont.fontFamily} fill={c["text-muted"]} textAnchor="middle">{p.name}</SvgText>
         ) : null))}
+        {me ? <Circle cx={x(me.lng)} cy={y(me.lat)} r={16} fill={c.primary} opacity={0.2} /> : null}
         {me ? <Circle cx={x(me.lng)} cy={y(me.lat)} r={8} fill={c.primary} stroke="#FFFFFF" strokeWidth={3} /> : null}
       </Svg>
       {pins.map((p) => {
@@ -110,7 +111,7 @@ export const AreaMap = memo(function AreaMap({ pins, me, selected, onSelect, wid
         if (!placed.has(p.item.key)) {
           return (
             <Pressable key={p.item.key} {...a11y} hitSlop={15}
-              style={{ position: "absolute", left: x(p.lng) - 7, top: y(p.lat) - 7, width: 14, height: 14, borderRadius: 7, backgroundColor: ev ? c.accent : c.primary, borderWidth: 2, borderColor: "#FFFFFF" }} />
+              style={{ position: "absolute", left: x(p.lng) - 7, top: y(p.lat) - 7, width: 14, height: 14, borderRadius: ev ? 3 : 7, backgroundColor: ev ? c.accent : c.primary, borderWidth: 2, borderColor: "#FFFFFF" }} />
           );
         }
         return (
@@ -124,7 +125,7 @@ export const AreaMap = memo(function AreaMap({ pins, me, selected, onSelect, wid
           </Pressable>
         );
       })}
-      <Text variant="caption" color="muted" style={{ position: "absolute", left: 8, top: 6, fontSize: 10, lineHeight: 12, maxWidth: width - 16 }}>{`Areas: ${brandWords(AREA_ATTRIBUTION)}`}</Text>
+      <Text variant="caption" color="muted" style={{ position: "absolute", left: 8, top: 6, fontSize: 10, lineHeight: 12, maxWidth: width - 16 }}>{brandWords(AREA_ATTRIBUTION).replace(/;.*$/, "")}</Text>
     </View>
   );
 });

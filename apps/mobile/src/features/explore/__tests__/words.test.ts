@@ -75,7 +75,7 @@ describe("times in Nairobi", () => {
     expect(dayWord(new Date("2026-11-30T23:30:00Z"), NOW)).toBe("Tonight"); // 2:30am Tuesday
     expect(dayWord(new Date("2026-12-01T17:00:00Z"), NOW)).toBe("Tomorrow");
     expect(dayWord(new Date("2026-12-05T17:00:00Z"), NOW)).toBe("Sat 5 Dec");
-    expect(whenText("2026-11-30T17:00:00Z", "2026-11-30T20:00:00Z", NOW)).toBe("Tonight · 8pm – 11pm");
+    expect(whenText("2026-11-30T17:00:00Z", "2026-11-30T20:00:00Z", NOW)).toBe("Tonight · 8pm\u00A0–\u00A011pm");
     expect(nightOf(new Date("2026-11-30T23:30:00Z"))).toBe("2026-11-30");
   });
   it("runs tonight until 5am and the weekend from Friday 5pm", () => {
@@ -104,6 +104,11 @@ describe("opening hours", () => {
     expect(openState(h, NOW)).toMatchObject({ open: true, text: "Open now · until 2am" });
     expect(openState(h, new Date("2026-11-30T22:30:00Z"))?.open).toBe(true); // 1:30am Tuesday, Monday's night
     expect(openState(h, new Date("2026-12-01T06:00:00Z"))).toMatchObject({ open: false, text: "Closed now · opens 4pm" });
+  });
+  it("a closed-today special wins over the weekly hours", () => {
+    const h = { mon: [["08:00", "23:00"]], special: [{ date: "2026-11-30", ranges: [], note: "Closed for renovation" }] };
+    expect(openState(h, NOW)).toEqual({ open: false, text: "Closed today · Closed for renovation" });
+    expect(openState({ mon: [["08:00", "12:00"]], special: [{ date: "2026-11-30", ranges: [["17:00", "22:00"]], note: "" }] }, NOW)?.open).toBe(true);
   });
   it("lists the week, Monday first", () => {
     expect(weekLines({ mon: [["08:00", "22:00"]] })?.[0]).toMatchObject({ day: "Monday", text: "8am – 10pm" });

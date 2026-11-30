@@ -87,7 +87,8 @@ export function weekendWindow(now: Date): { from: Date; to: Date } {
 async function basicPlaces(s: HubSource, where: Where, radiusM: number, now: Date, limit = 20): Promise<HubItem[]> {
   const near = where.lat !== undefined && where.lng !== undefined ? { lat: where.lat, lng: where.lng } : CITY_CENTRE;
   const r = await s.api.call("searchPlaces", { query: { near: nearText(near), radiusM, limit } });
-  return r.places.map((p) => withDistance(fromContractPlace(p, now), p.distanceM));
+  // GET /places has no status filter: places that aren't open don't belong in "near you" lists.
+  return r.places.filter((p) => p.status === "open").map((p) => withDistance(fromContractPlace(p, now), p.distanceM));
 }
 
 async function basicEvents(s: HubSource, from: Date, to: Date, now: Date, limit = 50): Promise<HubItem[]> {
@@ -151,7 +152,14 @@ export type Filters = {
   areas?: string[];
 };
 
-export type SearchPage = FeedPage & { understood?: { areas: string[]; tags: string[]; diets: string[]; maxPriceMinor?: number; openNow?: boolean; corrections: { from: string; to: string }[] } };
+/** Filters the basic search can apply (GET /places and /events have no others). */
+export function basicCanApply(f: Filters): boolean {
+  return !f.openNow && !f.maxPriceMinor && !f.diets?.length && !f.allergenFree?.length && !f.bookable && !f.minRating && !f.areas?.length && (f.categories?.length ?? 0) <= 1;
+}
+
+export type SearchPage = FeedPage & {
+  /** Basic mode only: some filters can't be applied yet, so nothing is shown rather than an unfiltered list. */
+  filtersNotApplied?: boolean; understood?: { areas: string[]; tags: string[]; diets: string[]; maxPriceMinor?: number; openNow?: boolean; corrections: { from: string; to: string }[] } };
 
 /** The proposed query for GET /search (B25's SearchRequest, flattened). */
 export function searchQuery(q: string, f: Filters, where: Where, offset = 0, limit = 20) {
@@ -176,6 +184,7 @@ export async function search(s: HubSource, q: string, f: Filters, where: Where, 
     }
   }
   if (offset > 0) return { items: [], hasMore: false, mode: "basic" };
+  if (!basicCanApply(f)) return { items: [], hasMore: false, mode: "basic", filtersNotApplied: true };
   // Basic search: names of places, and titles of events in the next two weeks.
   const text = q.trim();
   const wantPlaces = !f.kinds || f.kinds.includes("place");

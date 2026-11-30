@@ -77,7 +77,8 @@ export function whenText(startsAt: string, endsAt: string | null | undefined, no
   if (endsAt) {
     const e = cityParts(new Date(endsAt), tz);
     const sameNight = nightOf(new Date(endsAt), tz) === nightOf(s, tz) || new Date(endsAt).getTime() - s.getTime() < 12 * 3600_000;
-    if (sameNight) end = ` – ${clock(e.hh * 60 + e.mm)}`;
+    // Non-breaking spaces keep "8pm – 11pm" on one line.
+    if (sameNight) end = `\u00A0–\u00A0${clock(e.hh * 60 + e.mm)}`;
   }
   return `${dayWord(s, now, tz)} · ${start}${end}`;
 }

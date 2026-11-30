@@ -17,7 +17,7 @@ import { HubLocationProvider, useHubLocation } from "../explore/hub/location";
 import { useLowData } from "../explore/hub/lowData";
 import { feedHref, openItem } from "../explore/hub/nav";
 import { useSaves } from "../explore/hub/saves";
-import { cityParts } from "../explore/hub/time";
+import { addDays, cityParts, cityTime, DAY_SHORT, MONTH_SHORT, nightOf } from "../explore/hub/time";
 import { useAsync, useHubSource } from "../explore/hub/useHub";
 
 /** Tilly chips under the Ask bar: one tap runs the question (Ask is B15's screen). */
@@ -94,7 +94,7 @@ function LivePlan() {
   }, [plans.data]);
   if (!plan) return null;
   const left = plan.deadline ? new Date(plan.deadline).getTime() - now : null;
-  const status = plan.status === "voting" ? "Huddle open: vote now" : plan.status === "gathering" ? "Pitch spots and answer the time" : plan.status === "locked" ? "It's on" : plan.status === "booking" ? "Booking in progress" : "Booked";
+  const status = plan.status === "voting" ? "Huddle open" : plan.status === "gathering" ? "Pitch spots and answer the time" : plan.status === "locked" ? "It's on" : plan.status === "booking" ? "Booking in progress" : "Booked";
   return (
     <View style={{ marginTop: 22 }} testID="live-plan">
       <PlanCard
@@ -111,11 +111,13 @@ function LivePlan() {
   );
 }
 
-function planDay(date: string): string {
-  const today = cityParts(new Date()).date;
-  if (date === today) return "Tonight";
-  const d = new Date(`${date}T12:00:00+03:00`);
-  return d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short", timeZone: "Africa/Nairobi" });
+/** "Tonight", "Tomorrow", "Fri 4 Dec". After midnight, tonight's plan is still tonight. */
+export function planDay(date: string, now: Date = new Date()): string {
+  const night = nightOf(now);
+  if (date === night) return "Tonight";
+  if (date === addDays(night, 1)) return "Tomorrow";
+  const p = cityParts(cityTime(date, 12));
+  return `${DAY_SHORT[p.dow]} ${p.day} ${MONTH_SHORT[p.month - 1]}`;
 }
 
 /** Right now: three places you can walk into within the hour, then "See all". */

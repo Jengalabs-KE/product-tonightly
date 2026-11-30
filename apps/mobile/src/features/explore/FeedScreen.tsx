@@ -119,9 +119,11 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
           <Text variant="title-2" heading>{title ?? meta.title}</Text>
         </View>
       </View>
-      {meta.sub ? <Text variant="body" color="text-2">{meta.sub}</Text> : null}
+      {feed === "right_now" && mode === "basic" ? (
+        <Text variant="body" color="text-2">Places near you. Opening hours and space aren't checked yet: call ahead.</Text>
+      ) : meta.sub ? <Text variant="body" color="text-2">{meta.sub}</Text> : null}
       {meta.usesLocation ? <WhereChip /> : null}
-      {meta.usesLocation && loc.state.kind === "ask" ? <LocationAsk /> : null}
+      {meta.usesLocation && loc.shouldAsk ? <LocationAsk /> : null}
       {meta.usesLocation ? <PickAreaHint /> : null}
       {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}
     </View>
@@ -132,11 +134,11 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
   ) : error ? (
     <LoadError error={error} onRetry={retry} />
   ) : mode === "none" ? (
-    <Empty kind="quiet-feed" title={`${meta.title} is coming soon`} body="This list needs our new ranking, which isn't switched on yet. Explore has everything in the meantime." action="Go to Explore" onAction={onBack} />
+    <Empty kind="quiet-feed" title={`${meta.title} is coming soon`} body="This list needs our new ranking, which isn't switched on yet. Explore has everything in the meantime." action="Back" onAction={onBack} />
   ) : feed === "friends" && page?.coldStart === "no_follows" ? (
     <Empty kind="quiet-feed" title="Your feed is quiet." body="Follow friends to see where they've been. Until then, here's what trusted locals say." />
   ) : (
-    <Empty title="Nothing here right now." body={feed === "right_now" ? "Nothing open with space near you. Try another area." : "Check back later, or try Explore."} action="Go to Explore" onAction={onBack} />
+    <Empty title="Nothing here right now." body={feed === "right_now" ? "Nothing open with space near you. Try another area." : "Check back later, or try Explore."} action="Back" onAction={onBack} />
   );
 
   return (

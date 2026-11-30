@@ -27,15 +27,21 @@ const DIETS = [
   { key: "vegan", label: "Vegan" },
   { key: "halal", label: "Halal" },
 ];
-const ALLERGEN_FREE = [
-  { key: "peanut", label: "Nut-free dishes" },
-  { key: "gluten", label: "Gluten-free dishes" },
+/** Allergen chips. "Nut-free" covers both kinds of nut: a tree-nut allergy must never get peanut-free only. */
+const ALLERGEN_FREE: Array<{ label: string; keys: string[] }> = [
+  { label: "Nut-free dishes", keys: ["peanut", "tree_nut"] },
+  { label: "Gluten-free dishes", keys: ["gluten"] },
 ];
+const hasAll = (list: string[] | undefined, keys: string[]) => keys.every((k) => list?.includes(k));
+const toggleAll = (list: string[] | undefined, keys: string[]) => {
+  const next = hasAll(list, keys) ? (list ?? []).filter((x) => !keys.includes(x)) : [...new Set([...(list ?? []), ...keys])];
+  return next.length ? next : undefined;
+};
 
 /** How many filters are on (for the button's count). */
 export function filterCount(f: Filters): number {
   return (f.kinds?.length ? 1 : 0) + (f.categories?.length ?? 0) + (f.openNow ? 1 : 0) + (f.maxPriceMinor ? 1 : 0) + (f.diets?.length ?? 0)
-    + (f.allergenFree?.length ?? 0) + (f.bookable ? 1 : 0) + (f.minRating ? 1 : 0) + (f.areas?.length ?? 0);
+    + (f.allergenFree?.length ? 1 : 0) + (f.bookable ? 1 : 0) + (f.minRating ? 1 : 0) + (f.areas?.length ?? 0);
 }
 
 const toggle = (list: string[] | undefined, key: string) => (list?.includes(key) ? list.filter((x) => x !== key) : [...(list ?? []), key]);
@@ -51,6 +57,11 @@ function FiltersBody({ value, onClose, onApply }: { value: Filters; onClose: () 
   return (
     <Sheet open title="Filters" onClose={onClose}>
       <View style={{ gap: 18, paddingBottom: 8 }}>
+        {/* The actions sit at the top: the sheet's own footer can't stick (B10 request), and closing keeps nothing. */}
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <View style={{ flex: 1 }}><Button variant="ghost" size="sm" full onPress={() => setF({})} testID="filters-clear">Clear all</Button></View>
+          <View style={{ flex: 2 }}><Button size="sm" full onPress={() => onApply(f)} testID="filters-apply">{`Show results${filterCount(f) ? ` (${filterCount(f)} filters)` : ""}`}</Button></View>
+        </View>
         <Group title="Show">
           <ChipRow label="Show">
             {([["all", "Everything"], ["place", "Places"], ["event", "Events"]] as const).map(([k, label]) => (
@@ -60,7 +71,7 @@ function FiltersBody({ value, onClose, onApply }: { value: Filters; onClose: () 
         </Group>
         <Group title="Kind of night">
           <ChipRow label="Kind of night">
-            {CATEGORIES.map((c) => <Chip key={c.key} selected={!!f.categories?.includes(c.key)} onPress={() => setF({ ...f, categories: toggle(f.categories, c.key) })}>{c.label}</Chip>)}
+            {CATEGORIES.filter((c) => c.key !== "events").map((c) => <Chip key={c.key} selected={!!f.categories?.includes(c.key)} onPress={() => setF({ ...f, categories: toggle(f.categories, c.key) })}>{c.label}</Chip>)}
           </ChipRow>
         </Group>
         <Group title="Area">
@@ -73,20 +84,16 @@ function FiltersBody({ value, onClose, onApply }: { value: Filters; onClose: () 
             {PRICES.map((p) => <Chip key={p.max} selected={f.maxPriceMinor === p.max} onPress={() => setF({ ...f, maxPriceMinor: f.maxPriceMinor === p.max ? undefined : p.max })}>{p.label}</Chip>)}
           </ChipRow>
         </Group>
-        <Group title="Food rules" hint="A diet chip shows places that confirmed it. Your saved allergies always apply.">
+        <Group title="Food rules" hint="Shows only places that confirmed it. Allergen chips need a dish the venue confirmed free of it.">
           <ChipRow label="Food rules">
             {DIETS.map((d) => <Chip key={d.key} selected={!!f.diets?.includes(d.key)} onPress={() => setF({ ...f, diets: toggle(f.diets, d.key) })}>{d.label}</Chip>)}
-            {ALLERGEN_FREE.map((d) => <Chip key={d.key} selected={!!f.allergenFree?.includes(d.key)} onPress={() => setF({ ...f, allergenFree: toggle(f.allergenFree, d.key) })}>{d.label}</Chip>)}
+            {ALLERGEN_FREE.map((d) => <Chip key={d.label} selected={hasAll(f.allergenFree, d.keys)} onPress={() => setF({ ...f, allergenFree: toggleAll(f.allergenFree, d.keys) })}>{d.label}</Chip>)}
           </ChipRow>
         </Group>
         <View style={{ gap: 4 }}>
           <Toggle checked={!!f.openNow} onChange={(v) => setF({ ...f, openNow: v || undefined })} label="Open now" description="Places with checked hours that are open right now." />
           <Toggle checked={!!f.bookable} onChange={(v) => setF({ ...f, bookable: v || undefined })} label="Takes bookings" />
           <Toggle checked={f.minRating === 4} onChange={(v) => setF({ ...f, minRating: v ? 4 : undefined })} label="Rated 4 or more on Plansy" />
-        </View>
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          <View style={{ flex: 1 }}><Button variant="ghost" full onPress={() => setF({})} testID="filters-clear">Clear all</Button></View>
-          <View style={{ flex: 2 }}><Button full onPress={() => onApply(f)} testID="filters-apply">Show results</Button></View>
         </View>
       </View>
     </Sheet>

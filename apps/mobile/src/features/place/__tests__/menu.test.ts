@@ -19,6 +19,23 @@ describe("menu safety", () => {
     expect(dishSafety(menu[2]!, ["peanut"])).toBe("may_contain"); // "peanuts" and "peanut" are the same allergen
     expect(dishSafety(menu[3]!, ["peanut"])).toBe("unknown");
   });
+  it("never calls a dish safe for an allergy a venue can't confirm", () => {
+    expect(dishSafety(menu[1]!, ["mustard"])).toBe("unknown");
+    expect(dishSafety(menu[1]!, ["kiwi", "peanut"])).toBe("unknown");
+    expect(filterMenu(menu, { myAllergies: true }, ["mustard"])).toEqual([]);
+  });
+  it('reads "nuts" as both kinds and "peanut allergy" as peanut', () => {
+    expect(dishSafety(menu[0]!, ["nuts"])).toBe("contains");
+    expect(dishSafety(dish("Almond cake", { allergens: ["tree_nut"] }), ["Nuts"])).toBe("contains");
+    expect(dishSafety(menu[0]!, ["Peanut allergy"])).toBe("contains");
+    expect(dishSafety(menu[1]!, ["nuts"])).toBe("safe");
+  });
+  it("counts a listed may-contain even when the venue hasn't confirmed the rest", () => {
+    expect(dishSafety(dish("Stew", { allergensConfirmed: false, mayContain: ["sesame"] }), ["sesame"])).toBe("may_contain");
+  });
+  it("my allergies with no allergies known shows nothing rather than everything", () => {
+    expect(filterMenu(menu, { myAllergies: true }, [])).toEqual([]);
+  });
   it("my allergies hides everything that isn't confirmed safe", () => {
     expect(filterMenu(menu, { myAllergies: true }, ["peanut"]).map((d) => d.name)).toEqual(["Pilau"]);
   });
@@ -29,7 +46,9 @@ describe("menu safety", () => {
   it("counts and words the notice", () => {
     const c = allergySummary(menu, ["peanut"]);
     expect(c).toEqual({ safe: 1, contains: 1, may_contain: 1, unknown: 1 });
-    expect(allergyNotice(c, ["peanut"])).toBe("Peanuts: 2 dishes contain or may contain them. 1 dish is confirmed free. 1 dish isn't confirmed. Allergy info from the venue. Always tell staff.");
+    expect(allergyNotice(c, ["peanut"], "3 days ago")).toBe("Peanuts: 2 dishes contain or may contain them. 1 dish isn't confirmed by the venue. 1 dish is confirmed free. Allergy info from the venue, 3 days ago. Always tell staff.");
+    // All unconfirmed: it leads with that, never "no dish lists them".
+    expect(allergyNotice({ safe: 0, contains: 0, may_contain: 0, unknown: 4 }, ["peanut"])).toBe("Peanuts: 4 dishes aren't confirmed by the venue. 0 dishes are confirmed free. Allergy info from the venue. Always tell staff.");
   });
   it("puts dishes with no section last", () => {
     expect(bySection(menu).map((s) => s.section)).toEqual(["Mains", "More"]);

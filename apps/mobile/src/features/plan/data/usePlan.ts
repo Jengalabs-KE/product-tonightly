@@ -217,7 +217,15 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         }
         return { ok: true, queued: false };
       } catch (e) {
-        if (before) store(before);
+        // Undo only this place's vote; anything newer on screen stays.
+        const cur = memory.get(k);
+        if (cur) {
+          const votes = new Map(cur.votes);
+          const prev = before?.votes.get(pitchId);
+          if (prev) votes.set(pitchId, prev);
+          else votes.delete(pitchId);
+          store({ ...cur, votes });
+        }
         return { ok: false, message: messageFor(e) };
       }
     },

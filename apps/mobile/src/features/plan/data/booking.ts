@@ -44,6 +44,8 @@ export interface Booking {
   /** Usual reply time, minutes. */
   replyMinutes: number;
   createdAt: number;
+  /** The decision (result lockedAt) this booking was made under, when known. */
+  decision: string | null;
   updatedAt: number;
 }
 
@@ -62,9 +64,10 @@ export interface BookingPort {
   /** Has this venue agreed to booking requests on WhatsApp (venue_messaging_optins)? */
   venueOptedIn(placeId: string): Promise<boolean>;
   /** After the organiser's tap. Tilly's route only. */
-  send(planId: string, pitchId: string, details: BookingDetails): Promise<Booking>;
+  /** `decision` is the result's lockedAt the organiser saw, so a later re-vote can tell old from new. */
+  send(planId: string, pitchId: string, details: BookingDetails, decision?: string | null): Promise<Booking>;
   /** The person booked it themselves (own WhatsApp or a call) and tells us how it went. */
-  recordOwn(planId: string, pitchId: string, details: BookingDetails, route: "self_whatsapp" | "call_self", outcome: "yes" | "no"): Promise<Booking>;
+  recordOwn(planId: string, pitchId: string, details: BookingDetails, route: "self_whatsapp" | "call_self", outcome: "yes" | "no", decision?: string | null): Promise<Booking>;
   acceptCounter(planId: string): Promise<Booking>;
   cancel(planId: string): Promise<Booking>;
   subscribe(planId: string, cb: (b: Booking | null) => void): () => void;
@@ -106,7 +109,8 @@ export function localBookings(opts: { now?: () => number; seenAfterMs?: number; 
     if (!b) throw new Error("No booking for this plan yet.");
     return b;
   };
-  const fresh = (planId: string, pitchId: string, details: BookingDetails, route: BookingRoute, state: BookingState): Booking => ({
+  const fresh = (planId: string, pitchId: string, details: BookingDetails, route: BookingRoute, state: BookingState, decision: string | null = null): Booking => ({
+    decision,
     id: `local-${++n}`,
     planId,
     pitchId,
@@ -133,21 +137,21 @@ export function localBookings(opts: { now?: () => number; seenAfterMs?: number; 
     async venueOptedIn(placeId) {
       return opts.optedIn ? opts.optedIn(placeId) : true;
     },
-    async send(planId, pitchId, details) {
+    async send(planId, pitchId, details, decision = null) {
       const cur = byPlan.get(planId);
       if (cur && ["sending", "sent", "read", "waiting", "followed_up", "counter_offered", "confirmed"].includes(cur.state)) {
         throw new Error("There's already a booking request for this plan.");
       }
       approvals.push({ planId, details: approvalDetails(details, "whatsapp") });
-      const b = set(fresh(planId, pitchId, details, "whatsapp", "sent"));
+      const b = set(fresh(planId, pitchId, details, "whatsapp", "sent", decision));
       setTimeout(() => {
         const c = byPlan.get(planId);
         if (c && c.id === b.id && c.state === "sent") set({ ...c, state: "waiting", seenAt: now() });
       }, opts.seenAfterMs ?? 2500);
       return b;
     },
-    async recordOwn(planId, pitchId, details, route, outcome) {
-      const b = fresh(planId, pitchId, details, route, outcome === "yes" ? "confirmed" : "declined");
+    async recordOwn(planId, pitchId, details, route, outcome, decision = null) {
+      const b = fresh(planId, pitchId, details, route, outcome === "yes" ? "confirmed" : "declined", decision);
       return set(outcome === "yes" ? { ...b, code: null } : b);
     },
     async acceptCounter(planId) {
@@ -188,5 +192,8 @@ export const REPLAN: readonly BookingState[] = ["declined", "no_reply", "withdra
  */
 export function currentBooking(b: Booking | null | undefined, lockedAt: string | null | undefined): Booking | null | undefined {
   if (!b || !lockedAt) return b;
-  return REPLAN.includes(b.state) && b.createdAt <= Date.parse(lockedAt) ? null : b;
+  if (!REPLAN.includes(b.state)) return b;
+  // Same decision: still this plan's booking. Compared by identity, so phone and server clocks don't matter.
+  if (b.decision) return b.decision === lockedAt ? b : null;
+  return b.createdAt <= Date.parse(lockedAt) ? null : b;
 }

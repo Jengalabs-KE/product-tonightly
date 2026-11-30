@@ -129,7 +129,9 @@ function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d:
     : tooSoon && place.phone ? "call_self"
     : place.whatsapp ? "self_whatsapp"
     : place.phone ? "call_self" : "none";
-  const why: "self" | "soon" | "not_joined" | "phone_only" = tooSoon ? "soon" : self ? "self" : place?.whatsapp ? "not_joined" : "phone_only";
+  // "Too close for me to ask" only where Tilly would otherwise have asked.
+  const why: "self" | "soon" | "not_joined" | "phone_only" = self ? "self" : tooSoon && optedIn ? "soon" : place?.whatsapp ? "not_joined" : "phone_only";
+  const phoneOnly = !port.live && !(port as LocalBookings).testMode;
   const ready = details.name.length > 0 && size > 0;
 
   const send = async () => {
@@ -142,7 +144,7 @@ function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d:
         setNow(Date.now());
         return;
       }
-      await port.send(plan.id, pitch.id, details);
+      await port.send(plan.id, pitch.id, details, d.result?.lockedAt ?? null);
       onSent();
     } catch (e) {
       setErr(e instanceof Error ? e.message : messageFor(e));
@@ -154,7 +156,7 @@ function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d:
     if (route !== "self_whatsapp" && route !== "call_self") return;
     setBusy(true);
     try {
-      await port.recordOwn(plan.id, pitch.id, details, route, outcome);
+      await port.recordOwn(plan.id, pitch.id, details, route, outcome, d.result?.lockedAt ?? null);
       onSent();
     } catch (e) {
       setErr(e instanceof Error ? e.message : messageFor(e));
@@ -276,7 +278,7 @@ function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UsePlan; d:
         <Notice tone="plain" icon="arrow-counter-clockwise">You can cancel any time before they confirm. Nothing is charged.</Notice>
       </View>
       {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
-      {opened ? <Text variant="caption" color="muted" style={{ marginTop: 10 }}>When they answer, tap how it went so your crew knows.</Text> : null}
+      {opened ? <Text variant="caption" color="muted" style={{ marginTop: 10 }}>{phoneOnly ? "When they answer, tap how it went. It's saved on this phone; tell your crew in the plan chat." : "When they answer, tap how it went so your crew knows."}</Text> : null}
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
     </Screen>
   );
@@ -290,6 +292,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
 }) {
   const api = useApi();
   const port = useBookings();
+  const phoneOnly = !port.live && !(port as LocalBookings).testMode;
   const analytics = useAnalytics();
   const router = useRouter();
   const back = useBack(`/plan/${d.plan.id}/result`);
@@ -353,7 +356,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
             ].map(([k, v]) => <Row key={k} title={v!} detail={k} />)}
           </View>
         </Card>
-        <View style={{ marginTop: 14 }}><TillyBubble showName={false}>Done. Your crew sees it in the plan.</TillyBubble></View>
+        <View style={{ marginTop: 14 }}><TillyBubble showName={false}>{phoneOnly ? "Done. This is saved on this phone only for now, so tell your crew in the plan chat." : "Done. Your crew sees it in the plan."}</TillyBubble></View>
         {iOrganise ? <Button variant="danger" size="sm" full style={{ marginTop: 16 }} onPress={() => setCancelOpen(true)} testID="cancel-booking">Cancel booking</Button> : null}
         {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
         <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
@@ -361,7 +364,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
           <View style={{ gap: 12 }}>
             <Text variant="body" color="text-2">{booking.route === "whatsapp"
               ? `I'll tell ${venue} the table isn't needed, and tell your crew. No deposit was paid.`
-              : `You booked this one directly, so please let ${venue} know yourself. Your crew sees it's off.`}</Text>
+              : `You booked this one directly, so please let ${venue} know yourself${phoneOnly ? ", and tell your crew in the plan chat." : ". Your crew sees it's off."}`}</Text>
             {booking.route !== "whatsapp" && place?.whatsapp ? (
               <Button variant="whatsapp" full icon="whatsapp-logo" onPress={() => void Linking.openURL(whatsappToUrl(place.whatsapp!, `Hi, I need to cancel the table for ${det.partySize} on ${dayText(det.planDate)} at ${formatClock(det.time)}, name ${det.name}. Sorry, and thank you.`))}>Message them</Button>
             ) : null}

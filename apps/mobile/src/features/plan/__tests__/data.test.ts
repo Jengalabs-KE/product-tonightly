@@ -1,7 +1,7 @@
 import { ApiCallError, type Client } from "@tonightly/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { memoryKv } from "@/src/shell/kv.web";
-import { approvalDetails, localBookings } from "../data/booking";
+import { approvalDetails, currentBooking, localBookings } from "../data/booking";
 import { dropQueued, flushOutbox, forgetPlanData, queueVote, readOutbox, sendVote } from "../data/outbox";
 import { realtimeConfig, subscribePlan } from "../data/realtime";
 
@@ -180,6 +180,20 @@ describe("offline vote queue", () => {
     await flushOutbox(api, kv, "u1", PLAN);
     expect(sent).toEqual(["pass"]);
   });
+  it("a request that never answers times out and queues; the tap was saved before it was sent", async () => {
+    const kv = memoryKv();
+    const never = { call: vi.fn(() => new Promise(() => undefined)) } as unknown as Client;
+    const p = sendVote(never, kv, "u1", PLAN, "x", { value: "in", via: "list", at: 1 }, 20);
+    await tick();
+    await tick();
+    expect((await readOutbox(kv, "u1", PLAN)).x!.value).toBe("in");
+    expect(await p).toEqual({ status: "queued", left: 1 });
+    // A later tap is not stuck behind it.
+    const later = await sendVote(never, kv, "u1", PLAN, "y", { value: "pass", via: "list", at: 2 }, 20);
+    expect(later.status).toBe("queued");
+    const ok = { call: vi.fn(async () => ({})) } as unknown as Client;
+    expect((await flushOutbox(ok, kv, "u1", PLAN)).sent).toBe(2);
+  });
   it("is per account and forgotten at sign-out", async () => {
     const kv = memoryKv();
     await queueVote(kv, "u1", PLAN, "p1", { value: "in", via: "list", at: 1 });
@@ -207,6 +221,16 @@ describe("booking stand-in", () => {
     expect(done.state).toBe("confirmed");
     expect(done.code).toMatch(/^PLS-[A-Z0-9]{4}$/);
     expect(seen).toHaveBeenCalled();
+  });
+  it("a booking made under the current decision stays current whatever the phone's clock says", async () => {
+    const b = localBookings({ now: () => Date.parse("2027-02-05T10:00:00Z") });
+    const lockedAt = "2027-02-05T10:00:30Z";
+    const sent = await b.send(PLAN, "p", details, lockedAt);
+    b.preview(PLAN, "declined");
+    const declined = (await b.get(PLAN))!;
+    expect(sent.decision).toBe(lockedAt);
+    expect(currentBooking(declined, lockedAt)).toBe(declined);
+    expect(currentBooking(declined, "2027-02-05T11:00:00Z")).toBeNull();
   });
   it("another time can be taken; a cancel before the answer is a withdrawal", async () => {
     const b = localBookings({ seenAfterMs: 1 });

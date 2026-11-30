@@ -194,15 +194,11 @@ class Loader:
                              (select distinct place_id as p from public.place_field_values) x""")
         by_name: dict[str, str] = {}
         with self.conn.cursor() as cur:
-            cur.execute("select id::text, type from public.sources")
+            # Made-up fixture sources first: B27's migration adds a real (paused) vendor row too.
+            cur.execute("select id::text, type from public.sources order by (key like 'fixture_%') desc, key")
             for sid, typ in cur.fetchall():
                 by_name.setdefault(typ, sid)
         rating_source = by_name.get("vendor")
-        # B27 ships vendor sources paused (switched off). These made-up ratings are test data in a
-        # throwaway database, so switch the vendor source on here, as B27's own tests do.
-        if rating_source:
-            with self.conn.cursor() as cur:
-                cur.execute("update public.sources set paused = false where id = %s and paused", (rating_source,))
         self.insert("place_ratings_external", [{
             "id": r["id"], "place_id": r["place_id"], "source_id": rating_source, "rating": r["rating"],
             "rating_count": r["count"], "as_of": r["as_of"]} for r in self.rows("place_ratings_external")])

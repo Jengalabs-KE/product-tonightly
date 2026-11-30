@@ -51,7 +51,8 @@ WhatsApp worker (one at a time: the lease) ─▶ gateway in memory ─▶ flows
 ## Commands other modules queue (`enqueueWhatsapp(tx, command)`)
 
 `venue_optin`, `contact_on`, `contact_off`, `add_to_plan`, `plan_invite`, `vote_reminders`, `its_on`,
-`plan_reminder`, `booking_request` (with the approval ID: the worker spends it with exactly
+`plan_reminder`, `notify` (services/notify's hand-over: queue it only through `whatsappNotifyOutbox`; one person, the
+gateway's send key, outcome written to the `notifications` row), `booking_request` (with the approval ID: the worker spends it with exactly
 `{ placeId, requestedSlot, windowStart, windowEnd, partySize, tableName, notes }` from the bookings
 row, so the app must show and approve exactly those), `counter_decision`, `forget` (account deletion).
 
@@ -75,6 +76,7 @@ database is never used by these tests.
 | `test/webhook.test.ts` | Verify token, signature on the raw body, 429 after bad signatures, each event once (also after a restart), old events ignored, sealed inbox, scope class logged without text. |
 | `test/routes.test.ts` | Claims, the venue opt-in, STOP only undone by the venue, staff pause and record, WhatsApp on and off, templates refused until approved, every route refuses anonymous callers. |
 | `test/runtime.test.ts` | A load that fails half-way is never used or saved; renew keeps the epoch; a take-over waits for a save in progress; one lease holder; a stale holder cannot write or send; a job taken while another worker holds the gateway goes back without losing a try; exact round trip of the state; a failed unit leaves nothing; a crashed send key blocks for good; the sweep. |
+| `test/notify-outbox.test.ts` | services/notify's "It's on" reaches WhatsApp once: the same job twice plus the Plan-wide send, a worker restart, a refused send then B24's retry; a row the worker never answers for fails and is not sent later. |
 | `test/review-fixes.test.ts` | Round 3 fixes: a confirmed new booking number replaces the old one and a pause keeps it; STOP then a page "off" (or a change of owner): START does not switch requests back on; a venue's "Stop, we only have space at 9" is not a STOP. Round 2 fixes: a venue that changes hands stops getting requests until the new owner switches them on, and the old number proves nothing; a claim code twice changes rows once; B08's 12-month sweep keeps active people and opted-in venues; a late forget does not wipe someone who wrote again; a profile name with a link is not used; captions stored without numbers. Round 1 fixes: a venue's STOP is not undone by an ops pause; START keeps a pause; a claim on an already-claimed venue waits for staff and verifying it removes the old owner; keycode guesses limited; account deletion clears the gateway; a retried booking request is sent once and still confirms. |
 
 ## Decisions made here (for review)

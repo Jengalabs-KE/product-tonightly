@@ -27,9 +27,15 @@ was held back is logged.
 
 **Stubbed, and why:**
 
-- **WhatsApp.** `WhatsAppChannel` is an interface with a recording mock. The real adapter on top of
-  `services/whatsapp` (templates, the 24-hour window, STOP, the cost meter) is B22's, which owns the
-  go-live. No Meta account exists.
+- **WhatsApp.** In the API, pass `whatsappOutbox: whatsappNotifyOutbox` (apps/api's WhatsApp module).
+  The gateway runs only in the WhatsApp worker, so a WhatsApp send is a hand-over: the row moves to
+  `whatsapp_queued` and the worker's `notify` job is queued in the same transaction; the worker sends
+  with the gateway's send key (the same key as the Plan-wide "It's on" and reminders, so nothing goes
+  twice), inside the gateway's STOP, consent, window and budget rules, and records the outcome with
+  `recordWhatsAppOutcome` (sent, back to `queued` for a retry, or failed). A row the worker never
+  answers for fails after 30 minutes (`src/whatsapp-outbox.ts`). Today the worker sends "It's on"
+  (`plan_locked`), `plan_reminder` and `plan_nudge`; other types fail as "no WhatsApp template".
+  `WhatsAppChannel` and its mock stay for the dry run. No Meta account exists.
 - **Expo.** The adapter is complete but has never talked to Expo: there is no Expo project or test
   build (founder's account, plan/00 decision 6). The answers it is tested against are hand-written in
   Expo's documented shapes (`fixtures/expo/README.md`). Expo push itself is free.
@@ -91,7 +97,7 @@ and 3 hours before), `review_nudge` (10:00 the morning after), `thursday_plan` (
 ```ts
 import { connect, createNotifyJobs, ExpoPush, MockWhatsApp, Notifier, queueNotification } from "@tonightly/notify";
 
-const notifier = new Notifier({ db: deps.db, push: new ExpoPush({ fetch }), whatsapp: b22Adapter });
+const notifier = new Notifier({ db: deps.db, push: new ExpoPush({ fetch }), whatsappOutbox: whatsappNotifyOutbox });
 // Inside a write, so the message exists only if the change commits (the insert wakes the worker):
 await queueNotification(tx, { userId, type: "booking_confirmed", payload: { planId } });
 // The worker's jobs (one line in apps/api/src/worker/handlers.ts):

@@ -1,4 +1,5 @@
 import type { PhoneHash } from '../privacy/hash.js';
+import type { PlanSummary } from '../clients/huddle.js';
 import type { SendResult } from '../send/sender.js';
 import { formatDay, formatTime, localDay, localParts } from '../util/clock.js';
 import type { FlowContext } from './context.js';
@@ -13,7 +14,7 @@ import { encodePayload } from './payloads.js';
  */
 export interface NotifyResult {
   memberRef: string;
-  result: SendResult | { ok: false; reason: 'not_on_whatsapp' };
+  result: SendResult | { ok: false; reason: 'not_on_whatsapp' | 'not_in_plan' | 'plan_closed' };
 }
 
 async function toRef(ctx: FlowContext, memberRef: string, fn: (h: PhoneHash) => Promise<SendResult>): Promise<NotifyResult> {
@@ -61,22 +62,23 @@ export async function sendVoteReminders(ctx: FlowContext, planId: string, reques
   for (const ref of await activeRefs(ctx, planId)) {
     const h = ctx.contacts.resolve(ref)!;
     if (!ctx.contacts.refsFor(h).some((r) => pending.has(r))) continue;
-    out.push(
-      await toRef(ctx, ref, (hh) =>
-        ctx.sender.send(
-          hh,
-          {
-            type: 'template',
-            name: 'vote_reminder',
-            vars: [String(voted), String(plan.inCount), occasionLabel(plan.occasion), formatTime(plan.deadline, ctx.cfg.timeZone)],
-            buttonPayloads: [encodePayload({ action: 'votemenu', planId }), encodePayload({ action: 'out', planId })],
-          },
-          { purpose: 'vote_reminder', planId, idempotencyKey: `vote_reminder:${planId}:${hh}:${round}` },
-        ),
-      ),
-    );
+    out.push(await toRef(ctx, ref, (hh) => voteReminderTo(ctx, plan, voted, hh, round)));
   }
   return out;
+}
+
+function voteReminderTo(ctx: FlowContext, plan: PlanSummary, voted: number, h: PhoneHash, round: string): Promise<SendResult> {
+  const planId = plan.planId;
+  return ctx.sender.send(
+    h,
+    {
+      type: 'template',
+      name: 'vote_reminder',
+      vars: [String(voted), String(plan.inCount), occasionLabel(plan.occasion), formatTime(plan.deadline, ctx.cfg.timeZone)],
+      buttonPayloads: [encodePayload({ action: 'votemenu', planId }), encodePayload({ action: 'out', planId })],
+    },
+    { purpose: 'vote_reminder', planId, idempotencyKey: `vote_reminder:${planId}:${h}:${round}` },
+  );
 }
 
 export async function notifyItsOn(ctx: FlowContext, planId: string, slot: Date): Promise<NotifyResult[]> {
@@ -84,43 +86,76 @@ export async function notifyItsOn(ctx: FlowContext, planId: string, slot: Date):
   if (!plan?.winner) throw new Error(`plan ${planId} has no winner yet`);
   const out: NotifyResult[] = [];
   for (const ref of await activeRefs(ctx, planId)) {
-    out.push(
-      await toRef(ctx, ref, (h) =>
-        ctx.sender.send(
-          h,
-          {
-            type: 'template',
-            name: 'its_on',
-            vars: [plan.winner!.placeName, formatDay(slot, ctx.cfg.timeZone), formatTime(slot, ctx.cfg.timeZone)],
-            buttonPayloads: [encodePayload({ action: 'out', planId })],
-          },
-          { purpose: 'its_on', planId, idempotencyKey: `its_on:${planId}:${slot.toISOString()}:${h}` },
-        ),
-      ),
-    );
+    out.push(await toRef(ctx, ref, (h) => itsOnTo(ctx, planId, plan.winner!.placeName, slot, h)));
   }
   return out;
+}
+
+/** One person's "It's on". The key is the same for the Plan-wide send and a per-person one, so the two never both go out. */
+function itsOnTo(ctx: FlowContext, planId: string, placeName: string, slot: Date, h: PhoneHash): Promise<SendResult> {
+  return ctx.sender.send(
+    h,
+    {
+      type: 'template',
+      name: 'its_on',
+      vars: [placeName, formatDay(slot, ctx.cfg.timeZone), formatTime(slot, ctx.cfg.timeZone)],
+      buttonPayloads: [encodePayload({ action: 'out', planId })],
+    },
+    { purpose: 'its_on', planId, idempotencyKey: `its_on:${planId}:${slot.toISOString()}:${h}` },
+  );
 }
 
 export async function sendPlanReminder(ctx: FlowContext, planId: string, placeName: string, slot: Date, directionsLink: string): Promise<NotifyResult[]> {
   const out: NotifyResult[] = [];
   for (const ref of await activeRefs(ctx, planId)) {
-    out.push(
-      await toRef(ctx, ref, (h) =>
-        ctx.sender.send(
-          h,
-          {
-            type: 'template',
-            name: 'plan_reminder',
-            vars: [placeName, formatTime(slot, ctx.cfg.timeZone), formatDay(slot, ctx.cfg.timeZone), directionsLink],
-            buttonPayloads: [encodePayload({ action: 'late', planId }), encodePayload({ action: 'out', planId })],
-          },
-          { purpose: 'plan_reminder', planId, idempotencyKey: `plan_reminder:${planId}:${slot.toISOString()}:${h}` },
-        ),
-      ),
-    );
+    out.push(await toRef(ctx, ref, (h) => planReminderTo(ctx, planId, placeName, slot, directionsLink, h, 'soon')));
   }
   return out;
+}
+
+/**
+ * One person's reminder. services/notify sends up to three per Plan (`day_before`, `soon`,
+ * `leave_now`), each with a key of its own; the Plan-wide reminder is the `soon` one, so the two
+ * never both go out.
+ */
+function planReminderTo(ctx: FlowContext, planId: string, placeName: string, slot: Date, directionsLink: string, h: PhoneHash, when: string): Promise<SendResult> {
+  const suffix = when === 'soon' ? '' : `:${when}`;
+  return ctx.sender.send(
+    h,
+    {
+      type: 'template',
+      name: 'plan_reminder',
+      vars: [placeName, formatTime(slot, ctx.cfg.timeZone), formatDay(slot, ctx.cfg.timeZone), directionsLink],
+      buttonPayloads: [encodePayload({ action: 'late', planId }), encodePayload({ action: 'out', planId })],
+    },
+    { purpose: 'plan_reminder', planId, idempotencyKey: `plan_reminder:${planId}:${slot.toISOString()}:${h}${suffix}` },
+  );
+}
+
+/** A message services/notify asks for, for one person (the WhatsApp worker's `notify` command). */
+export type MemberNotice =
+  | { kind: 'its_on'; planId: string; slot: Date }
+  /** `when`: services/notify's reminder (day_before, soon, leave_now); each is sent at most once. */
+  | { kind: 'plan_reminder'; planId: string; slot: Date; placeName: string; directionsLink: string; when: string }
+  /** `round` makes the key: one reminder per round (services/notify passes its notification ID). */
+  | { kind: 'vote_reminder'; planId: string; round: string };
+
+/**
+ * One person's Plan message, with the same template, consent, STOP, window, budget and send key
+ * as the Plan-wide flows above. A person who said "can't make it" gets nothing.
+ */
+export async function notifyMember(ctx: FlowContext, memberRef: string, n: MemberNotice): Promise<NotifyResult> {
+  const h = ctx.contacts.resolve(memberRef);
+  if (!h) return { memberRef, result: { ok: false, reason: 'not_on_whatsapp' } };
+  if (ctx.threads.isOut(n.planId, h)) return { memberRef, result: { ok: false, reason: 'not_in_plan' } };
+  if (n.kind === 'plan_reminder') return { memberRef, result: await planReminderTo(ctx, n.planId, n.placeName, n.slot, n.directionsLink, h, n.when) };
+  const plan = await ctx.huddle.getPlan(n.planId);
+  if (n.kind === 'its_on') {
+    if (!plan?.winner) return { memberRef, result: { ok: false, reason: 'plan_closed' } };
+    return { memberRef, result: await itsOnTo(ctx, n.planId, plan.winner.placeName, n.slot, h) };
+  }
+  if (!plan || plan.status !== 'open') return { memberRef, result: { ok: false, reason: 'plan_closed' } };
+  return { memberRef, result: await voteReminderTo(ctx, plan, await ctx.huddle.votedCount(n.planId), h, n.round) };
 }
 
 export async function notifyBookingConfirmed(ctx: FlowContext, planId: string, placeName: string, slot: Date, partySize: number, code: string, bookingId: string): Promise<NotifyResult[]> {

@@ -197,7 +197,8 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
 
 /**
  * What the person has had: messages sent or in flight on push or WhatsApp, today (their city's
- * day), in the last 7 days, and of the same type in that type's window. Rows from a crashed send
+ * day), in the last 7 days, and of the same type in that type's window. Rows waiting for the
+ * WhatsApp worker count. Rows from a crashed send
  * still count while their lease runs, so two workers cannot both use the last slot.
  */
 export async function countSent(tx: Tx, row: Row, def: TypeDef, now: Date, tz: string): Promise<Counts> {
@@ -215,7 +216,7 @@ export async function countSent(tx: Tx, row: Row, def: TypeDef, now: Date, tz: s
                               and (${samePlan}::text is null or plan_id = ${samePlan}::text))::int as same_type
       from (select coalesce(n.sent_at, n.claimed_at) as t, n.class, n.type, n.payload ->> 'planId' as plan_id from public.notifications n
              where n.user_id = ${row.userId} and n.id <> ${row.id} and n.channel in ('push', 'whatsapp')
-               and (n.state in ('sent', 'delivered', 'opened') or (n.state = 'sending' and n.claimed_at > ${leaseFrom}))
+               and (n.state in ('sent', 'delivered', 'opened', 'whatsapp_queued') or (n.state = 'sending' and n.claimed_at > ${leaseFrom}))
                -- No upper bound: a send recorded by another worker whose clock is a little ahead still counts.
                and coalesce(n.sent_at, n.claimed_at) >= ${from}) x`;
   return c!;

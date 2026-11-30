@@ -8,7 +8,7 @@ import { mountWhatsappWebhook } from "./webhook";
 
 export { loadWhatsappConfig, type WhatsappConfig } from "./config";
 export { whatsappRoutes } from "./contract";
-export { enqueueWhatsapp, type WhatsappCommand, whatsappJobHandlers, queueTimers } from "./jobs";
+export { enqueueWhatsapp, type WhatsappCommand, whatsappJobHandlers, whatsappNotifyOutbox, queueTimers } from "./jobs";
 export { WhatsappRuntime } from "./runtime";
 
 /**

@@ -7,6 +7,7 @@ export type { HuddleClient, JoinResult, PitchSummary, PlanStatus, PlanSummary, T
 export type { BookingEvent, MemberEvent, TillyClient } from './clients/tilly.js';
 export type { BookingRequestInput, BookingRequestResult, VenueOptInInput } from './flows/venue.js';
 export { RefusedError } from './flows/venue.js';
+export type { MemberNotice, NotifyResult } from './flows/notify.js';
 export type { Vote } from './flows/payloads.js';
 export { classify } from './flows/scope-guard.js';
 export type { ConsentKind } from './privacy/consent.js';
@@ -26,4 +27,5 @@ export type { Logger } from './util/logger.js';
 export { encodePayload, type Payload } from './flows/payloads.js';
 export { FakeClock } from './util/clock.js';
 export { checkParam } from './templates/catalogue.js';
-export { sentMessageId } from './send/sender.js';
+export { isRetryableGraphCode, sentMessageId } from './send/sender.js';
+export { KES_PER_USD } from './cost/rates.js';

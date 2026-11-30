@@ -62,6 +62,10 @@ export function sentMessageId(r: SendResult): string | undefined {
 
 /** Graph API error codes worth another try (rate limits, temporary server trouble). */
 const RETRYABLE_CODES = new Set([4, 80007, 130429, 131000, 131016, 131056, 133004]);
+/** A Graph API error code (or HTTP status) worth trying again later. */
+export function isRetryableGraphCode(code: number | undefined): boolean {
+  return code === undefined || code === 429 || (code >= 500 && code < 600) || RETRYABLE_CODES.has(code);
+}
 /** The person has stopped marketing messages from us (Meta tells us on send). */
 const MARKETING_OPTED_OUT = 131050;
 

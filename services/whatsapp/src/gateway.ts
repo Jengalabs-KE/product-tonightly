@@ -336,6 +336,10 @@ export class Gateway {
   sendPlanReminder(planId: string, placeName: string, slot: Date, directionsLink: string) {
     return notify.sendPlanReminder(this.ctx, planId, placeName, slot, directionsLink);
   }
+  /** One person's Plan message for services/notify (same keys as the Plan-wide sends above). */
+  notifyMember(memberRef: string, notice: notify.MemberNotice) {
+    return notify.notifyMember(this.ctx, memberRef, notice);
+  }
   requestBooking(input: BookingRequestInput) {
     return requestBooking(this.ctx, input);
   }

@@ -1,0 +1,134 @@
+/**
+ * services/notify (B24) and the WhatsApp worker (B22) together: a notification services/notify
+ * decides to send on WhatsApp reaches WhatsApp exactly once. B24 hands the row over with a durable
+ * job; the worker sends it with the gateway's send key (the same key as the Plan-wide "It's on")
+ * and records the outcome on the row. Covers a repeated trigger (the same job twice, plus the
+ * Plan-wide "It's on" for the same Plan), a worker restart, and a gateway failure then a retry.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { tomorrowEvening } from "../../../../test/helpers";
+import { enqueueWhatsapp, whatsappNotifyOutbox } from "../jobs";
+import { encodePayload } from "../lib";
+import { DEFAULT_CONFIG, MockPush, Notifier } from "../notify-lib";
+import { signIn, venueWithNumber, waEnv, waNumber, type WaEnv } from "./wa-helpers";
+
+let e: WaEnv;
+beforeAll(async () => {
+  e = await waEnv();
+});
+afterAll(async () => {
+  await e.close();
+});
+
+type Row = { state: string; channel: string | null; attempts: number; lastError: string | null; deliveries: { channel?: string; message_id?: string }[] };
+
+describe("services/notify on WhatsApp", () => {
+  it("sends It's on once: duplicate trigger, worker restart, gateway failure then retry", async () => {
+    // --- A Plan with two friends on WhatsApp, locked by B09's worker. ---------------------------
+    const saffron = await venueWithNumber(e);
+    const mercato = await venueWithNumber(e);
+    const org = await signIn(e);
+    await org.client.call("updateMe", { body: { firstName: "Wanjiru" } });
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    const x = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: saffron.placeId } });
+    const y = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: mercato.placeId } });
+    const amani = waNumber();
+    const brian = waNumber();
+    await e.say(amani, `JOIN ${plan.linkCode}`, { name: "Amani Demo" });
+    await e.say(brian, `JOIN ${plan.linkCode}`, { name: "Brian Demo" });
+    const vote = (pitchId: string, v: "in" | "maybe" | "pass") => encodePayload({ action: "vote", planId: plan.id, pitchId, vote: v });
+    await e.tap(amani, vote(x.pitch.id, "in"));
+    await e.tap(amani, vote(y.pitch.id, "pass"));
+    await e.tap(brian, vote(x.pitch.id, "in"));
+    await e.tap(brian, vote(y.pitch.id, "maybe"));
+    await org.client.call("castVote", { params: { planId: plan.id, pitchId: x.pitch.id }, body: { value: "love" } });
+    await org.client.call("castVote", { params: { planId: plan.id, pitchId: y.pitch.id }, body: { value: "pass" } });
+    await e.worker.tick();
+
+    // Amani (a web guest) agreed to Plan updates on WhatsApp with the account-wide wording.
+    const [a] = await e.admin.sql<{ userId: string }[]>`
+      select m.user_id from public.plan_members m join public.users u on u.id = m.user_id
+       where m.plan_id = ${plan.id} and u.first_name = 'Amani'`;
+    const amaniId = a!.userId;
+    await e.admin.sql`insert into public.consents (user_id, type, granted, wording_version, surface)
+                      values (${amaniId}, 'whatsapp_reminders', true, 'c-war-2', 'test')`;
+    const [n] = await e.admin.sql<{ id: string }[]>`
+      select id from public.notifications where user_id = ${amaniId} and type = 'plan_locked'`;
+    expect(n).toBeDefined();
+    const id = n!.id;
+
+    let now = e.clock.now();
+    const notifier = new Notifier({ db: e.deps.db, push: new MockPush(), whatsappOutbox: whatsappNotifyOutbox, clock: () => now, config: DEFAULT_CONFIG });
+    const row = async () => (await e.admin.sql<Row[]>`
+      select state, channel, attempts, last_error, deliveries from public.notifications where id = ${id}`)[0]!;
+    const itsOnTo = (digits: string) => e.graph.to(digits).filter((m) => (m.body as { template?: { name: string } }).template?.name === "its_on");
+    const notifyJobs = async () => (await e.admin.sql<{ n: number }[]>`
+      select count(*)::int as n from public.jobs where kind = 'whatsapp.command' and state = 'queued' and payload ->> 'notificationId' = ${id}`)[0]!.n;
+
+    // --- B24 decides WhatsApp (no phone app): one durable job, nothing sent yet. ----------------
+    await notifier.drain(100, { userId: amaniId });
+    expect((await row()).state).toBe("whatsapp_queued");
+    expect(await notifyJobs()).toBe(1);
+    expect(itsOnTo(amani)).toHaveLength(0);
+    // Draining again does not hand it over twice.
+    await notifier.drain(100, { userId: amaniId });
+    expect(await notifyJobs()).toBe(1);
+
+    // --- The gateway fails (Meta busy on every try): nothing sent, the row goes back for a retry. ---
+    e.graph.failNext(4, 503, 131000);
+    await e.drain();
+    expect(itsOnTo(amani)).toHaveLength(0);
+    let r = await row();
+    expect(r.state).toBe("queued");
+    expect(r.lastError).toBe("WhatsApp: error (api_error)");
+
+    // --- Later B24 tries again. Meanwhile the trigger repeats: the same job twice, and the
+    //     Plan-wide "It's on" for the same Plan. The WhatsApp worker restarts before it runs. -----
+    now = new Date(now.getTime() + 5 * 60_000);
+    await notifier.drain(100, { userId: amaniId });
+    expect((await row()).state).toBe("whatsapp_queued");
+    await e.admin.sql`insert into public.jobs (kind, payload, priority, max_attempts)
+                      values ('whatsapp.command', ${e.admin.sql.json({ name: "notify", notificationId: id })}, 4, 6)`;
+    await e.deps.db.service(null, (tx) => enqueueWhatsapp(tx, { name: "its_on", planId: plan.id }));
+    await e.restart();
+    await e.drain();
+
+    // Exactly one "It's on" for Amani, and B24 recorded it.
+    expect(itsOnTo(amani)).toHaveLength(1);
+    expect(itsOnTo(brian)).toHaveLength(1);
+    r = await row();
+    expect(r.state).toBe("sent");
+    expect(r.channel).toBe("whatsapp");
+    expect(r.deliveries.filter((d) => d.channel === "whatsapp")).toHaveLength(1);
+    expect(r.deliveries.find((d) => d.channel === "whatsapp")?.message_id).toBe(itsOnTo(amani)[0]!.messageId);
+
+    // --- Once more after a second restart: a stray job and a B24 drain change nothing. -----------
+    await e.admin.sql`insert into public.jobs (kind, payload, priority, max_attempts)
+                      values ('whatsapp.command', ${e.admin.sql.json({ name: "notify", notificationId: id })}, 4, 6)`;
+    await e.restart();
+    await notifier.drain(100, { userId: amaniId });
+    await e.drain();
+    expect(itsOnTo(amani)).toHaveLength(1);
+    expect((await row()).state).toBe("sent");
+  });
+
+  it("a row the WhatsApp worker never answers for fails after the hand-over time, and is not sent later", async () => {
+    const org = await signIn(e);
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    // A notification already handed over 31 minutes ago whose job was lost.
+    const [n] = await e.admin.sql<{ id: string }[]>`
+      insert into public.notifications (user_id, type, payload, state, channel, class, claimed_at, attempts)
+      values (${org.userId}, 'plan_locked', ${e.admin.sql.json({ planId: plan.id })}, 'whatsapp_queued', 'whatsapp', 'plan',
+              ${new Date(e.clock.now().getTime() - 31 * 60_000)}, 1)
+      returning id`;
+    const notifier = new Notifier({ db: e.deps.db, push: new MockPush(), whatsappOutbox: whatsappNotifyOutbox, clock: () => e.clock.now(), config: DEFAULT_CONFIG });
+    const out = await notifier.drain(100, { userId: org.userId });
+    expect(out.outcomes.find((o) => o.id === n!.id)?.result).toBe("failed");
+    // The lost job turns up after all: the worker sees the row is no longer waiting and sends nothing.
+    const before = e.graph.sent.length;
+    await e.deps.db.service(null, (tx) => enqueueWhatsapp(tx, { name: "notify", notificationId: n!.id }));
+    const jobs = await e.drain();
+    expect(jobs.some((j) => j.kind === "whatsapp.command" && j.outcome === "done")).toBe(true);
+    expect(e.graph.sent.length).toBe(before);
+  });
+});

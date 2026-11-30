@@ -3,7 +3,8 @@ import type { Tx } from "../../lib/db";
 import type { JobHandler } from "../../worker/handlers";
 import { enqueue, type Job } from "../../worker/queue";
 import { mayApprove, useApproval } from "../approvals/gate";
-import { classify, type Gateway, type InboundEvent, RefusedError, type SendResult, sentMessageId } from "./lib";
+import { classify, type Gateway, type InboundEvent, KES_PER_USD, type MemberNotice, type NotifyResult, isRetryableGraphCode, RefusedError, type SendResult, sentMessageId } from "./lib";
+import { configFrom, recordWhatsAppOutcome, type WhatsAppOutbox, type WhatsAppResult } from "./notify-lib";
 import { open } from "./seal";
 import { LostLease } from "./lease";
 import { NotLeader, type WhatsappRuntime } from "./runtime";
@@ -30,6 +31,11 @@ export type WhatsappCommand =
    */
   | { name: "booking_request"; bookingId: string; approvalId: string }
   | { name: "counter_decision"; bookingId: string; userId: string; answer: "accept" | "decline"; offered: string }
+  /**
+   * services/notify handed this notification over (state `whatsapp_queued`): send it to its person
+   * and record the outcome on the row. Queue it only through `whatsappNotifyOutbox`.
+   */
+  | { name: "notify"; notificationId: string }
   /** Account deletion: everything the gateway holds about this person goes (the opt-out hash stays). */
   | { name: "forget"; userId: string }
   /** A WhatsApp contact row was deleted outside the gateway (account deletion, B08 retention): forget it in memory too. */
@@ -37,6 +43,53 @@ export type WhatsappCommand =
 
 export async function enqueueWhatsapp(tx: Tx, command: WhatsappCommand, opts: { dedupeKey?: string } = {}): Promise<void> {
   await enqueue(tx, "whatsapp.command", command as unknown as Record<string, unknown>, { priority: 4, maxAttempts: 6, ...(opts.dedupeKey ? { dedupeKey: opts.dedupeKey } : {}) });
+}
+
+/**
+ * services/notify's way to WhatsApp (pass it as `whatsappOutbox` to its Notifier). One job per
+ * notification while it waits; the gateway's send key makes a repeated job harmless anyway.
+ */
+export const whatsappNotifyOutbox: WhatsAppOutbox = {
+  enqueue: (tx, m) => enqueueWhatsapp(tx, { name: "notify", notificationId: m.notificationId }, { dedupeKey: `notify:${m.notificationId}` }),
+};
+
+/** The notification types the gateway has a template for, and the message each becomes. */
+async function noticeFor(deps: Deps, type: string, payload: Record<string, unknown>, notificationId: string): Promise<MemberNotice | { refused: string }> {
+  const planId = typeof payload.planId === "string" ? payload.planId : null;
+  if (!planId) return { refused: `no Plan on ${type}` };
+  if (type === "plan_nudge") return { kind: "vote_reminder", planId, round: `notify-${notificationId}` };
+  if (type !== "plan_locked" && type !== "plan_reminder") return { refused: `no WhatsApp template for ${type}` };
+  const slot = await winnerSlot(deps, planId);
+  if (!slot) return { refused: "the Plan has no decision" };
+  return type === "plan_locked"
+    ? { kind: "its_on", planId, slot: slot.at }
+    : { kind: "plan_reminder", planId, slot: slot.at, placeName: slot.placeName, directionsLink: slot.directions, when: typeof payload.when === "string" ? payload.when : "soon" };
+}
+
+const NOTIFY_REASONS: Record<string, Extract<WhatsAppResult, { ok: false }>["reason"]> = {
+  not_on_whatsapp: "not_on_whatsapp",
+  no_contact: "not_on_whatsapp",
+  opted_out: "opted_out",
+  no_consent: "no_consent",
+  window_closed: "outside_window",
+  budget: "budget",
+  duplicate: "duplicate",
+};
+
+/** The gateway's answer in services/notify's words. A message already sent under its key counts as sent. */
+function asNotifyResult(r: NotifyResult["result"]): { result: WhatsAppResult; detail?: string } {
+  if ("attempts" in r) {
+    if (r.ok) return { result: { ok: true, messageId: r.messageId, costMinor: Math.round(r.costUsd * KES_PER_USD * 100) } };
+    const id = sentMessageId(r);
+    if (id) return { result: { ok: true, messageId: id, costMinor: 0 } };
+    // A key claimed by a send that crashed: it may have gone out, so it is never tried again.
+    if (r.reason === "duplicate") return { result: { ok: false, reason: "duplicate", retryable: false }, detail: "send state unknown after a crash" };
+    // Temporary trouble at Meta (the sender already retried): services/notify tries again later
+    // and decides again (limits, quiet hours). A permanent refusal is not retried.
+    const retryable = r.reason === "api_error" && isRetryableGraphCode(r.errorCode);
+    return { result: { ok: false, reason: NOTIFY_REASONS[r.reason] ?? "error", retryable }, detail: r.reason };
+  }
+  return { result: { ok: false, reason: NOTIFY_REASONS[r.reason] ?? "error", retryable: false }, detail: r.reason };
 }
 
 /**
@@ -208,6 +261,36 @@ async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand)
         // Every send to a venue is in the audit log with the approval it used (plan/01 6.4).
         if ("route" in r) await tx`select private.log('whatsapp.booking_request', 'bookings', ${cmd.bookingId}, ${tx.json({ route: r.route, approvalId: cmd.approvalId } as never)})`;
       });
+    }
+    case "notify": {
+      const [n] = await db.service(null, (tx) => tx<{ userId: string; type: string; payload: Record<string, unknown> | null; state: string }[]>`
+        select user_id, type, payload, state from public.notifications where id = ${cmd.notificationId}`);
+      // Already recorded (a repeated job), or the drain gave up on it: nothing to send.
+      if (!n || n.state !== "whatsapp_queued") return { skipped: n ? `notification is ${n.state}` : "no such notification" };
+      const [c] = await db.service(null, (tx) => tx<{ value: Record<string, unknown> }[]>`
+        select value from public.app_config where scope = 'global' and key = 'notify.limits'`);
+      const maxAttempts = configFrom(c?.value as never, null).maxAttempts;
+      const notice = await noticeFor(deps, n.type, n.payload ?? {}, cmd.notificationId);
+      if ("refused" in notice) {
+        const outcome = await db.service(null, (tx) =>
+          recordWhatsAppOutcome(tx, cmd.notificationId, { ok: false, reason: "error", retryable: false }, { maxAttempts, detail: notice.refused }));
+        return { refused: notice.refused, outcome };
+      }
+      let outcome = "skipped";
+      let at = new Date();
+      const r = await rt.run(
+        async (gw) => {
+          const res = await gw.notifyMember(n.userId, notice);
+          at = gw.ctx.clock.now(); // the gateway's clock, as services/notify uses its own
+          return res;
+        },
+        async (tx, res) => {
+          // Saved with the gateway's own state, so the row and the gateway agree after any crash.
+          const a = asNotifyResult(res.result);
+          outcome = await recordWhatsAppOutcome(tx, cmd.notificationId, a.result, { now: at, maxAttempts, ...(a.detail ? { detail: a.detail } : {}) });
+        },
+      );
+      return { result: summarise([r]), outcome };
     }
     case "counter_decision":
       return rt.run(async (gw) => ({ result: await gw.counterDecision({ bookingId: cmd.bookingId, memberRef: cmd.userId, answer: cmd.answer, offered: new Date(cmd.offered) }) }));

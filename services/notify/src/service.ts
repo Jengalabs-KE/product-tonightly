@@ -4,7 +4,8 @@ import type { NotifyDb, Tx } from "./db";
 import { LEASE_MS, loadFacts, type Device, type Row } from "./facts";
 import { decide, type Decision } from "./policy";
 import { render, type Content } from "./templates";
-import { RetryableError, type PushProvider, type PushTicket, type SmsChannel, type WhatsAppChannel } from "./channels/types";
+import { RetryableError, type PushProvider, type PushTicket, type SmsChannel, type WhatsAppChannel, type WhatsAppMessage } from "./channels/types";
+import { HANDOFF_TIMEOUT_ERROR, WHATSAPP_HANDOFF_MS, type WhatsAppOutbox } from "./whatsapp-outbox";
 
 export interface Logger {
   info(msg: string, fields?: Record<string, unknown>): void;
@@ -67,6 +68,11 @@ export interface NotifierOptions {
   db: NotifyDb;
   push: PushProvider;
   whatsapp?: WhatsAppChannel | null;
+  /**
+   * WhatsApp through the WhatsApp worker (apps/api's `whatsappNotifyOutbox`): the row is handed over
+   * in one transaction and the worker records the outcome. Takes the place of `whatsapp` when set.
+   */
+  whatsappOutbox?: WhatsAppOutbox | null;
   sms?: SmsChannel | null;
   clock?: () => Date;
   /** Fixed config (tests, dry run). Without it the service reads app_config every minute. */
@@ -136,6 +142,15 @@ export class Notifier {
          and (${this.sim}::boolean is false or xmin::text::bigint = (pg_current_xact_id()::text::bigint % 4294967296))
        order by deliver_after nulls first, created_at limit ${limit}`);
     const outcomes: Outcome[] = [];
+    // Handed to the WhatsApp worker and never answered: give up (the worker still records a late send).
+    if (!this.sim) {
+      const lost = await this.opts.db.service(null, (tx) => tx<{ id: string }[]>`
+        update public.notifications set state = 'failed', last_error = ${HANDOFF_TIMEOUT_ERROR}, updated_at = ${now}
+         where state = 'whatsapp_queued' and claimed_at <= ${new Date(now.getTime() - WHATSAPP_HANDOFF_MS)}
+           and (${only.userId ?? null}::uuid is null or user_id = ${only.userId ?? null}::uuid)
+        returning id`);
+      for (const { id } of lost) outcomes.push({ id, result: "failed", why: HANDOFF_TIMEOUT_ERROR });
+    }
     for (const { id } of ids) {
       try {
         outcomes.push(await this.deliver(id));
@@ -280,15 +295,14 @@ export class Notifier {
     await removeDead();
 
     // No device took it. WhatsApp if the person can get it there today, else try again later.
-    if (d.fallback === "whatsapp" && this.opts.whatsapp) return this.viaWhatsApp(c, cfg, deliveries);
+    if (d.fallback === "whatsapp" && (this.opts.whatsappOutbox || this.opts.whatsapp)) return this.viaWhatsApp(c, cfg, deliveries);
     const rateLimited = tickets.some((t) => t.status === "error" && t.error === "MessageRateExceeded");
     return this.retryOrFail(c, cfg, "no device took the push", rateLimited, null, deliveries);
   }
 
   private async viaWhatsApp(c: Claimed, cfg: NotifyConfig, deliveries: unknown[] = []): Promise<Outcome> {
-    if (!this.opts.whatsapp) return this.retryOrFail(c, cfg, "WhatsApp is not connected", false, null, deliveries);
     const planId = typeof c.row.payload.planId === "string" ? c.row.payload.planId : null;
-    const r = await this.opts.whatsapp.send({
+    const m: WhatsAppMessage = {
       userId: c.row.userId,
       type: c.row.type,
       planId,
@@ -297,7 +311,24 @@ export class Notifier {
       body: c.content.body,
       url: c.content.url,
       idempotencyKey: `notify:${c.row.id}`,
-    });
+    };
+    const outbox = this.opts.whatsappOutbox;
+    if (outbox) {
+      // Hand over: the row and the worker's job commit together, or neither does.
+      const handed = await this.opts.db.service(null, async (tx) => {
+        const n = await tx`
+          update public.notifications set state = 'whatsapp_queued', channel = 'whatsapp', claimed_at = ${this.clock()},
+                 deliveries = ${tx.json(deliveries as never)}, last_error = null, updated_at = ${this.clock()}
+           where id = ${c.row.id} and state = 'sending' and claimed_at = ${c.claimedAt}`;
+        if (n.count === 0) return false;
+        await outbox.enqueue(tx, { ...m, notificationId: c.row.id });
+        return true;
+      });
+      if (!handed) this.log.warn("notify: hand-over to WhatsApp skipped (lease taken)", { notificationId: c.row.id });
+      return { id: c.row.id, result: "queued" };
+    }
+    if (!this.opts.whatsapp) return this.retryOrFail(c, cfg, "WhatsApp is not connected", false, null, deliveries);
+    const r = await this.opts.whatsapp.send(m);
     if (r.ok) return this.markSent(c, "whatsapp", [...deliveries, { channel: "whatsapp", message_id: r.messageId, status: "ok" }], r.costMinor);
     return this.retryOrFail(c, cfg, `WhatsApp: ${r.reason}`, r.retryable, null, deliveries);
   }

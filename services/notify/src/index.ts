@@ -13,3 +13,4 @@ export * from "./producers";
 export { createNotifyJobs, NOTIFY_JOB_KINDS, type NotifyJob, type NotifyJobsOptions } from "./jobs";
 export * from "./api";
 export { dryRunWeek, formatReport, type DryRunReport, type DryRunItem, type DryRunOptions } from "./dry-run";
+export { recordWhatsAppOutcome, WHATSAPP_HANDOFF_MS, HANDOFF_TIMEOUT_ERROR, type WhatsAppOutbox, type RecordedOutcome } from "./whatsapp-outbox";

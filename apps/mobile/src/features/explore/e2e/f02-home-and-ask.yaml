@@ -1,0 +1,42 @@
+# F-2 (B13 part): Tonight home to Ask. B33: replace tests/e2e/mobile/flows/f02-home-and-ask.yaml with
+# this file (it uses the real screen ids; the subflow path is relative to tests/e2e/mobile/flows/).
+# Ask results ("ask-result-card", "Wrong or missing?") are B15's screen: its steps stay pending.
+# Phone numbers are from the fake range (+254 000).
+appId: ke.tonightly.app.dev
+name: "F-2 home and ask"
+tags:
+  - F-2
+env:
+  PHONE: "+254000100001"
+---
+- launchApp
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      PHONE: ${PHONE}
+- assertVisible:
+    id: "tonight"
+# The Tonight strip: events tonight and Right now, each card with its source and checked time.
+- assertVisible:
+    id: "tonight-events"
+- scrollUntilVisible:
+    element:
+      id: "tonight-right-now"
+- assertVisible: "Source: .*"
+- assertVisible: "Checked .*"
+# For you and Seen.
+- scrollUntilVisible:
+    element: "For you"
+- tapOn: "Seen"
+- tapOn: "For you"
+# A Tilly chip opens Ask with the question (B15 shows the answer).
+- scrollUntilVisible:
+    element: "Walk in within the hour"
+    direction: UP
+- tapOn: "Walk in within the hour"
+- runFlow:
+    when:
+      visible:
+        id: "ask-result-card"
+    commands:
+      - assertVisible: "Wrong or missing?"

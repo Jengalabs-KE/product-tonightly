@@ -1,0 +1,121 @@
+/**
+ * Saves (hearts) for places and events, through the contracts routes. One list per session,
+ * shared by every hub screen. Signed out, a heart asks the person to sign in first.
+ */
+import type { Client } from "@tonightly/contracts";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
+
+type Target = { placeId: string } | { eventId: string };
+const keyOf = (t: Target) => ("placeId" in t ? `p:${t.placeId}` : `e:${t.eventId}`);
+
+class SaveStore {
+  private saved = new Map<string, string>(); // target key → save ID
+  private pending = new Set<string>();
+  private listeners = new Set<() => void>();
+  private loadedFor: string | null = null;
+  private version = 0;
+  error: string | null = null;
+
+  subscribe = (l: () => void) => {
+    this.listeners.add(l);
+    return () => void this.listeners.delete(l);
+  };
+  snapshot = () => this.version;
+  private emit() {
+    this.version++;
+    this.listeners.forEach((l) => l());
+  }
+
+  isSaved(t: Target): boolean {
+    return this.saved.has(keyOf(t));
+  }
+  isPending(t: Target): boolean {
+    return this.pending.has(keyOf(t));
+  }
+
+  async load(api: Client, userId: string) {
+    if (this.loadedFor === userId) return;
+    this.loadedFor = userId;
+    this.saved.clear();
+    try {
+      const r = await api.call("listSaves");
+      // Signed out (or someone else signed in) while this was loading: drop it.
+      if (this.loadedFor !== userId) return;
+      for (const s of r.saves) {
+        if (s.placeId) this.saved.set(`p:${s.placeId}`, s.id);
+        if (s.eventId) this.saved.set(`e:${s.eventId}`, s.id);
+      }
+    } catch {
+      this.loadedFor = null; // try again next time
+    }
+    this.emit();
+  }
+
+  reset() {
+    this.loadedFor = null;
+    this.saved.clear();
+    this.emit();
+  }
+
+  /** Optimistic toggle; on failure the heart goes back and `error` says why. */
+  async toggle(api: Client, t: Target): Promise<boolean> {
+    const k = keyOf(t);
+    if (this.pending.has(k)) return this.saved.has(k);
+    this.pending.add(k);
+    this.error = null;
+    const owner = this.loadedFor;
+    const had = this.saved.get(k);
+    if (had) this.saved.delete(k);
+    else this.saved.set(k, "pending");
+    this.emit();
+    try {
+      if (had) {
+        if (had !== "pending") await api.call("deleteSave", { params: { saveId: had } });
+      } else {
+        const r = await api.call("createSave", { body: t });
+        // Signed out (or someone else signed in) meanwhile: this heart isn't theirs.
+        if (this.loadedFor === owner) this.saved.set(k, r.save.id);
+      }
+    } catch {
+      if (this.loadedFor !== owner) return false;
+      if (had) this.saved.set(k, had);
+      else this.saved.delete(k);
+      this.error = had ? "We couldn't remove that save. Try again." : "We couldn't save that. Try again.";
+    } finally {
+      this.pending.delete(k);
+      this.emit();
+    }
+    return this.saved.has(k);
+  }
+}
+
+export const saveStore = new SaveStore();
+
+export function useSaves() {
+  const api = useApi();
+  const analytics = useAnalytics();
+  const session = useSession();
+  const version = useSyncExternalStore(saveStore.subscribe, saveStore.snapshot, saveStore.snapshot);
+  const userId = session.status === "signedIn" ? session.user.id : null;
+  const isGuest = session.status === "signedIn" && session.user.kind === "guest";
+  useEffect(() => {
+    if (userId && !isGuest) void saveStore.load(api, userId);
+    else if (session.status === "signedOut") saveStore.reset();
+  }, [api, isGuest, session.status, userId]);
+  const toggle = useCallback(async (t: Target) => {
+    const now = await saveStore.toggle(api, t);
+    if (now) analytics.track("place_saved", { target: "placeId" in t ? "place" : "event" });
+    return now;
+  }, [analytics, api]);
+  return {
+    /** Changes whenever a heart changes: pass to FlatList extraData. */
+    version,
+    canSave: !!userId && !isGuest,
+    signedIn: !!userId,
+    isSaved: (t: Target) => saveStore.isSaved(t),
+    isPending: (t: Target) => saveStore.isPending(t),
+    error: saveStore.error,
+    toggle,
+  };
+}

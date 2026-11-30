@@ -1,8 +1,2 @@
-// Stubs from B12 (plan/05: every flow has a stub from day one). B13 owns this folder and
-// replaces them with the real screens; the route files in app/ stay as they are.
-import { StubScreen } from "@/src/shell/StubScreen";
-
-export function ExploreScreen() {
-  return <StubScreen title="Explore" owner="B13" />;
-}
-
+// Explore tab (B13). The route file app/(tabs)/explore.tsx re-exports this.
+export { ExploreScreen } from "./ExploreScreen";

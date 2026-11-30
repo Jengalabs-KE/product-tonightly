@@ -1,0 +1,174 @@
+/**
+ * Screens 14 and 15: one feed as a list (New this week, Opening soon, This weekend, Business this
+ * month, Deals, a collection, Events tonight, For you, Near you, Seen by friends) and Right Now.
+ */
+import { Button, IconButton, Notice, Text, type IconName } from "@tonightly/ui-native";
+import { useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FlatList, Platform, View, type ListRenderItemInfo } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme } from "@tonightly/ui-native";
+import { useAnalytics } from "@/src/shell/Shell";
+import { ItemRow } from "./components/ItemCard";
+import { LocationAsk, PickAreaHint, WhereChip } from "./components/LocationParts";
+import { Empty, LoadError, Loading, ModeNote } from "./components/Parts";
+import type { HubItem } from "./hub/cards";
+import { loadFeed, type FeedPage, type Mode } from "./hub/feeds";
+import { useHubLocation } from "./hub/location";
+import { useLowData } from "./hub/lowData";
+import { openItem, trackFeed } from "./hub/nav";
+import type { FeedName } from "./hub/routes";
+import { useSaves } from "./hub/saves";
+import { useAsync, useHubSource, useWho } from "./hub/useHub";
+
+/**
+ * `usesLocation`: measured from the device or area. `asksLocation`: the screens where C-LOC is asked in
+ * context (docs/legal/07: Near me and Right Now); other feeds use an answer already given.
+ */
+export const FEED_META: Record<FeedName, { title: string; sub?: string; icon: IconName; usesLocation?: boolean; asksLocation?: boolean }> = {
+  for_you: { title: "For you", icon: "sparkle", usesLocation: true },
+  friends: { title: "Seen by friends", sub: "Takes and visits from people you follow", icon: "eyes" },
+  nearby: { title: "Near you", icon: "map-pin", usesLocation: true, asksLocation: true },
+  trending: { title: "Trending this week", icon: "star" },
+  collections: { title: "Collections", icon: "bookmark-simple" },
+  right_now: { title: "Right now", sub: "Open for the next 90 minutes, a short trip away", icon: "timer", usesLocation: true, asksLocation: true },
+  events_tonight: { title: "Events tonight", icon: "ticket", usesLocation: true },
+  new_this_week: { title: "New this week", sub: "Places and events we found in the last 7 days", icon: "sparkle" },
+  opening_soon: { title: "Opening soon", sub: "Dated openings checked by our team. Dates can change.", icon: "clock" },
+  this_weekend: { title: "This weekend", sub: "Friday 5pm to Sunday night", icon: "sun-horizon" },
+  business_this_month: { title: "Business this month", sub: "Expos, talks and networking in the next 30 days", icon: "buildings" },
+  deals: { title: "Deals and offers", sub: "Offers, soonest to end first. Each says when we last checked it: confirm with the venue.", icon: "sparkle" },
+};
+
+export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { feed: FeedName; occasion?: string; collectionId?: string; title?: string; onBack: () => void }) {
+  const meta = FEED_META[feed];
+  const src = useHubSource();
+  const loc = useHubLocation();
+  const router = useRouter();
+  const analytics = useAnalytics();
+  const saves = useSaves();
+  const lowData = useLowData();
+  const insets = useSafeAreaInsets();
+  const c = useTheme().colors;
+  const ready = !meta.usesLocation || loc.state.kind !== "loading";
+  const who = useWho();
+  const key = ready ? `${who}:${feed}:${occasion ?? ""}:${collectionId ?? ""}:${loc.where.lat},${loc.where.lng}` : null;
+  const first = useAsync(key, () => loadFeed(src, feed, loc.where, { page: 0, occasion, collectionId }));
+  // Later pages for this key only; a new key (another area) starts again from page 0.
+  const [later, setLater] = useState<{ key: string | null; pages: FeedPage[]; error: unknown; busy: boolean }>({ key: null, pages: [], error: null, busy: false });
+  const mine = later.key === key ? later : { key, pages: [] as FeedPage[], error: null, busy: false };
+  const lastPage = mine.pages[mine.pages.length - 1] ?? (first.status === "ready" ? first.data : null);
+  const items = useMemo(() => {
+    const seen = new Set<string>();
+    return [...(first.data?.items ?? []), ...mine.pages.flatMap((p) => p.items)].filter((i) => (seen.has(i.key) ? false : (seen.add(i.key), true)));
+  }, [first.data, mine.pages]);
+  const mode: Mode = first.data?.mode ?? "ranked";
+  const loading = first.status === "loading" || mine.busy;
+  const error = first.status === "error" ? first.error : mine.error;
+  const page = first.data ?? null;
+
+  // One page at a time: onEndReached can fire twice before a render (Android).
+  const fetching = useRef(false);
+  const more = async () => {
+    if (fetching.current || loading || !lastPage?.hasMore || first.status !== "ready") return;
+    fetching.current = true;
+    const n = mine.pages.length + 1;
+    setLater({ ...mine, busy: true, error: null });
+    try {
+      const r = await loadFeed(src, feed, loc.where, { page: n, occasion, collectionId });
+      setLater((l) => (l.key === key ? { key, pages: [...l.pages, r], error: null, busy: false } : l));
+    } catch (e) {
+      setLater((l) => (l.key === key ? { ...l, error: e, busy: false } : l));
+    } finally {
+      fetching.current = false;
+    }
+  };
+  const retry = () => (first.status === "error" ? first.reload() : void more());
+
+  useEffect(() => {
+    const f = trackFeed(feed);
+    if (f) analytics.track("feed_viewed", { feed: f });
+  }, [analytics, feed]);
+
+  const renderItem = useCallback(({ item, index }: ListRenderItemInfo<HubItem>) => {
+    const target = item.kind === "place" ? { placeId: item.id } : item.kind === "event" ? { eventId: item.id } : null;
+    const notify = feed === "opening_soon" && item.kind === "place";
+    return (
+      <View style={{ marginBottom: 12 }}>
+        <ItemRow
+          item={item}
+          lowData={lowData}
+          testID={`feed-item-${index}`}
+          onPress={() => openItem(router, analytics, item, feed, index)}
+          saved={target ? saves.isSaved(target) : undefined}
+          onSave={target && !notify ? () => (saves.canSave ? void saves.toggle(target) : router.push("/welcome")) : undefined}
+          extra={
+            <>
+              {item.kind === "place" && item.noLiveInfo ? <Text variant="caption" color="muted">No live space info yet. Call ahead if it matters.</Text> : null}
+              {notify && target ? (
+                <View style={{ marginTop: 6, alignSelf: "flex-start" }}>
+                  <Button size="xs" variant={saves.isSaved(target) ? "secondary" : "primary"} icon="bell" onPress={() => (saves.canSave ? void saves.toggle(target) : router.push("/welcome"))}>
+                    {saves.isSaved(target) ? "We'll tell you when it opens" : "Notify me"}
+                  </Button>
+                </View>
+              ) : null}
+            </>
+          }
+        />
+      </View>
+    );
+    // saves changes re-render through its store
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [analytics, feed, lowData, router, saves.version, saves.canSave]);
+
+  const header = (
+    <View style={{ paddingTop: insets.top + 6, paddingBottom: 12, gap: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <IconButton icon="caret-left" label="Back" onPress={onBack} />
+        <View style={{ flex: 1 }}>
+          <Text variant="title-2" heading>{title ?? meta.title}</Text>
+        </View>
+      </View>
+      {feed === "right_now" && mode === "basic" ? (
+        <Text variant="body" color="text-2">Places near you. Opening hours and space aren't checked yet: call ahead.</Text>
+      ) : meta.sub ? <Text variant="body" color="text-2">{meta.sub}</Text> : null}
+      {meta.usesLocation ? <WhereChip /> : null}
+      {meta.asksLocation && loc.shouldAsk ? <LocationAsk /> : null}
+      {meta.usesLocation ? <PickAreaHint /> : null}
+      {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}
+    </View>
+  );
+
+  const empty = loading ? (
+    <Loading label={`Loading ${meta.title}`} />
+  ) : error ? (
+    <LoadError error={error} onRetry={retry} />
+  ) : mode === "none" ? (
+    <Empty kind="quiet-feed" title={`${meta.title} is coming soon`} body="This list needs our new ranking, which isn't switched on yet. Explore has everything in the meantime." action="Back" onAction={onBack} />
+  ) : feed === "friends" && page?.coldStart === "no_follows" ? (
+    <Empty kind="quiet-feed" title="Your feed is quiet." body="Follow friends to see where they've been. Until then, here's what trusted locals say." />
+  ) : (
+    <Empty title="Nothing here right now." body={feed === "right_now" ? "Nothing open near you right now. Try another area." : "Check back later, or try Explore."} action="Back" onAction={onBack} />
+  );
+
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }} testID={`feed-${feed}`}>
+      <FlatList
+        data={items}
+        keyExtractor={(i) => i.key}
+        renderItem={renderItem}
+        extraData={saves.version}
+        ListHeaderComponent={header}
+        ListEmptyComponent={empty}
+        ListFooterComponent={items.length ? (loading ? <Loading height={60} /> : mine.error ? <LoadError error={mine.error} onRetry={() => void more()} /> : <ModeNote mode={mode} />) : undefined}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }}
+        onEndReached={() => void more()}
+        onEndReachedThreshold={0.6}
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === "android"}
+      />
+    </View>
+  );
+}

@@ -197,7 +197,8 @@ export const takeModerationHandlers: TakeHandlers = {
       if (n.appealUntil.getTime() < Date.now()) throw conflict("conflict", `Appeals are open for ${TAKE_RULES.appealDays} days after a decision.`);
       await tx`update public.moderation_notices set appeal_state = 'requested', appeal_text = ${body.text}, appealed_at = now() where id = ${n.id}`;
       await tx`update public.reports set appeal_state = 'requested'
-                where (moderation_action_id = ${n.moderationActionId}::uuid or id = ${n.reportId}::uuid)`;
+                where (moderation_action_id = ${n.moderationActionId}::uuid
+                       or (${n.moderationActionId}::uuid is null and id = ${n.reportId}::uuid))`;
       await tx`select private.log('moderation.appeal', 'moderation_notices', ${n.id}, '{}'::jsonb)`;
       return (await tx.unsafe(`select ${NOTICE_COLS} from public.moderation_notices where id = $1`, [n.id]) as unknown as NoticeRow[])[0]!;
     });
@@ -319,10 +320,11 @@ export const takeModerationHandlers: TakeHandlers = {
           // Unfounded: the item comes back once no case holds it any more (no hide still under
           // review, no open harm or phone-number report). putBack keeps it hidden while a phone
           // number is left, unless this dismissal was the ruling on the number.
-          const [held] = await tx`
-            select 1 from public.reports where target_table = ${r.targetTable} and target_id = ${r.targetId}
-               and status in ('open', 'reviewing') and (status = 'reviewing' or category = 'harm' or reason = 'auto_phone_number')`;
-          if (!held && (await putBack(tx, r.targetTable, r.targetId, { phoneCleared: r.reason === "auto_phone_number" }))) {
+          const [h] = await tx<{ held: boolean; open: boolean }[]>`
+            select private.b30_held(${r.targetTable}, ${r.targetId}::uuid) as held,
+                   exists (select 1 from public.reports where target_table = ${r.targetTable} and target_id = ${r.targetId}
+                            and status = 'open' and (category = 'harm' or reason = 'auto_phone_number')) as open`;
+          if (!h!.held && !h!.open && (await putBack(tx, r.targetTable, r.targetId, { phoneCleared: r.reason === "auto_phone_number" }))) {
             await tx`update public.moderation_notices set appeal_state = 'closed'
                       where target_table = ${r.targetTable} and target_id = ${r.targetId} and appeal_state in ('none', 'requested')`;
           }

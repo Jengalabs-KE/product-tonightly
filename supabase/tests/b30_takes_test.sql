@@ -67,8 +67,10 @@ select is((select count(*)::int from public.notifications where user_id = pg_tem
 select ok((select bool_and(notice_sent) from public.moderation_actions where target_id = pg_temp.id('take_live')), 'the action is marked as told');
 select is(pg_temp.rows('alice', 'select 1 from public.moderation_notices'), 1::bigint, 'the author reads their notice');
 select is(pg_temp.rows('carol', 'select 1 from public.moderation_notices'), 0::bigint, 'nobody else does');
-select is(pg_temp.try('alice', 'select appeal_decided_by from public.moderation_notices'), '42501',
-          'the author never sees which staff member judged an appeal');
+select is((select count(*)::int from information_schema.columns where table_schema = 'public' and table_name = 'moderation_notices'
+            and column_name like '%decided_by%'), 0, 'a notice never names the staff member who judged');
+select is((select count(*)::int from private.user_columns() where table_name = 'moderation_actions' and column_name = 'target_author'), 0,
+          'decisions are not part of the person''s data export (staff IDs and internal reasons stay with staff)');
 select ok(not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'takes'
                        and column_name in ('trust', 'trust_score')), 'a public Take holds no trust score');
 update public.moderation_notices set appeal_state = 'requested', appealed_at = now() where user_id = pg_temp.uid('alice');
@@ -124,10 +126,14 @@ select is((select count(*)::int from public.take_signals), 0, 'signals go after 
 
 -- 7. Account deletion takes B30's rows with it --------------------------------------------------------------
 insert into public.tag_uses (tag_id, user_id) select id, pg_temp.uid('carol') from public.tags limit 1;
+insert into public.moderation_actions (target_table, target_id, action, reason, staff_id)
+values ('users', pg_temp.uid('carol'), 'warn', 'test', pg_temp.uid('mo'));
 select ok(private.delete_account(pg_temp.uid('carol'), false) is not null, 'the account is deleted');
 select is((select count(*)::int from public.tag_uses where user_id = pg_temp.uid('carol'))
            + (select count(*)::int from public.take_comment_votes where user_id = pg_temp.uid('carol')), 0,
           'a deleted account leaves no tag uses or comment votes behind');
+select is((select count(*)::int from public.moderation_actions where target_author = pg_temp.uid('carol')), 0,
+          '...and the decisions about it no longer name it');
 
 select * from finish();
 rollback;

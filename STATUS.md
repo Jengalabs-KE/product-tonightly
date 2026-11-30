@@ -17,8 +17,8 @@
   results (no position), comment votes, custom-tag uses, moderation notices, per-Take device and
   network hashes, report category and due times, `place_stats` kept by trigger from any write path,
   notices from a trigger on `moderation_actions` (so the admin console's decisions tell authors too).
-- Tests on the module's own database `tonightly_b30` (the shared one untouched): 76 API tests, 50 new
-  pgTAP checks (all 1,907 pass), B09's 104 API tests still pass with the migration. Lint and types clean.
+- Tests on the module's own database `tonightly_b30` (the shared one untouched): 80 API tests, 52 new
+  pgTAP checks (all 1,909 pass), B09's 104 API tests still pass with the migration. Lint and types clean.
 - Review round 1 (Opus): 1 blocker, 11 majors, 13 minors. All fixed except the minors listed under
   "What is left". Blocker: one decision closed every report on an item and a dismissal could bring a
   phone number back live. Majors: legal reports decidable by changing the category; reports on deleted
@@ -45,12 +45,18 @@
   removed Take; item-gone dismissals no longer count against reporters; the test name. One minor is
   for B21 (request 13). The reviewer briefly pointed B09's own test run at `tonightly_api_test` (B09's
   rebuilt-per-run test database, not the shared one) and stopped it.
+- Verification pass on the round-3 fixes (Opus): 4 majors, 3 minors, all fixed with tests. A console
+  hide no longer comes undone when another report is dismissed or a number is edited out (one shared
+  "held by a moderator" rule, `private.b30_held`); a removal also closes the superseded hide's appeal on
+  its reports; decisions (staff ID, internal reason) no longer reach the person's data export, and
+  notices no longer store who judged; an upheld automatic hide gets no second appeal; a comment cannot
+  be deleted while a removed reply hangs under it; a flaky custom-tag test fixed.
 - Done criteria: a test for every limit and weight; owners and staff cannot review their own venue
   (and competitors within 1 km); fewer than 5 Takes show "New on Tonightly" (API and `place_stats`).
 
 ### Running
 
-- Verification pass on the round-3 fixes (Opus).
+- Second verification pass (Opus).
 
 ### Requests to other workstreams (one line each)
 
@@ -65,7 +71,7 @@
    reports. Either works with this migration (notices, stats and trust follow); pick one for the console.
    Venue replies can now be reported (`reports.target_table` allows `venue_replies`).
 9. **B08 (and B21):** a reporter can read `reports.decided_by` (the moderator's user ID) through
-   PostgREST under `reports_read`. The admin console reads that column as staff, so a column revoke
+   PostgREST under `reports_read`, and their data export (`export_user_data`) carries it too. The admin console reads that column as staff, so a column revoke
    would break it; a staff-only view or column for decisions would close it.
 10. **B25 (ranking):** `takes.weight` no longer carries trust (it is level × new-account share).
    Ranking already drops authors under 0.2; to match the place stats, multiply by

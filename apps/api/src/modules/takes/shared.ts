@@ -163,10 +163,9 @@ export async function releaseAutoHide(tx: Tx, table: "takes" | "take_comments", 
             where target_table = ${table} and target_id = ${id} and auto and appeal_state in ('none', 'requested')`;
   const [other] = await tx`select 1 from public.reports
     where target_table = ${table} and target_id = ${id} and status in ('open', 'reviewing') and category = 'harm'`;
-  // Held by a moderator's hide whose case is still open (reports under review).
-  const [decided] = await tx`select 1 from public.reports
-    where target_table = ${table} and target_id = ${id} and status = 'reviewing'`;
-  if (!other && !decided) await tx.unsafe(`update public.${table} set status = 'live' where id = $1 and status = 'hidden_pending'`, [id]);
+  // Held by a moderator (a hide under review, or one decided in the console and not undone).
+  const [h] = await tx<{ held: boolean }[]>`select private.b30_held(${table}, ${id}::uuid) as held`;
+  if (!other && !h!.held) await tx.unsafe(`update public.${table} set status = 'live' where id = $1 and status = 'hidden_pending'`, [id]);
 }
 
 export function placeOrEvent(row: { placeId: string | null; eventId: string | null }) {

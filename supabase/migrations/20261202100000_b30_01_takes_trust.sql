@@ -72,7 +72,10 @@ alter table public.moderation_actions
   -- An appeal decision names the decision it judges, so it settles that notice and no other.
   add column appeal_of uuid references public.moderation_actions (id) on delete set null,
   -- Whose post or account the decision was about, kept when the post is later deleted (trust score).
-  add column target_author uuid references public.users (id) on delete set null;
+  -- No foreign key on purpose: one would put these staff records (staff ID, internal reason) into the
+  -- person's data export (private.user_columns). A trigger on users clears it when the account goes.
+  add column target_author uuid;
+create index moderation_actions_target_author_idx on public.moderation_actions (target_author) where target_author is not null;
 alter table public.reports
   add column category              text check (category in ('harm', 'fraud', 'spam', 'dispute', 'safety', 'legal', 'other')),
   add column source                text not null default 'user' check (source in ('user', 'auto', 'pattern', 'venue')),
@@ -107,8 +110,7 @@ create table public.moderation_notices (
   appeal_text           text check (char_length(appeal_text) <= 1000),
   appealed_at           timestamptz,
   appeal_until          timestamptz not null,
-  appeal_decided_at     timestamptz,
-  appeal_decided_by     uuid,                                    -- staff ID, kept for accountability
+  appeal_decided_at     timestamptz,                             -- who judged is in moderation_actions (staff only)
   created_at            timestamptz not null default now(),
   updated_at            timestamptz not null default now()
 );
@@ -344,10 +346,18 @@ begin
     update public.moderation_notices set appeal_state = 'closed'
      where target_table = new.target_table and target_id = new.target_id and auto and appeal_state = 'none';
     -- A removal supersedes an earlier hide: the author appeals the removal instead.
+    -- Its reports' appeals close with it, so the console cannot overturn the removal through them.
     if new.action = 'remove' then
-      update public.moderation_notices set appeal_state = 'closed'
-       where target_table = new.target_table and target_id = new.target_id and action = 'hide'
-         and appeal_state in ('none', 'requested');
+      with closed as (
+        update public.moderation_notices set appeal_state = 'closed'
+         where target_table = new.target_table and target_id = new.target_id and action = 'hide'
+           and appeal_state in ('none', 'requested')
+        returning report_id, moderation_action_id
+      )
+      update public.reports r set appeal_state = 'none'
+       where r.appeal_state = 'requested'
+         and (r.id in (select report_id from closed where report_id is not null)
+              or r.moderation_action_id in (select moderation_action_id from closed where moderation_action_id is not null));
     end if;
     -- A decision made straight in the database (the admin console) has already closed its report:
     -- link the two, so the author's appeal reaches that report.
@@ -371,8 +381,7 @@ begin
     -- or else the oldest open appeal on the item that matches appeal_of (the admin console judges
     -- one appeal at a time).
     for nid, who in
-      update public.moderation_notices n set appeal_state = substr(new.action, 8), appeal_decided_at = now(),
-             appeal_decided_by = new.staff_id
+      update public.moderation_notices n set appeal_state = substr(new.action, 8), appeal_decided_at = now()
        where n.appeal_state = 'requested'
          and n.id = coalesce(nullif(current_setting('tonightly.appeal_notice', true), '')::uuid,
                     (select m.id from public.moderation_notices m
@@ -414,6 +423,31 @@ begin
 end $$;
 create trigger moderation_actions_b30_author before insert on public.moderation_actions
   for each row execute function private.b30_action_author();
+
+-- When an account is deleted, the decisions about it no longer name it.
+create or replace function private.b30_forget_author() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.moderation_actions set target_author = null where target_author = old.id;
+  return null;
+end $$;
+create trigger users_b30_forget_author after delete on public.users
+  for each row execute function private.b30_forget_author();
+
+-- Is the item held by a moderator? A hide still under review (B30), or a hide or removal that was
+-- decided and not undone since (the admin console marks its hides 'actioned'; an upheld automatic
+-- hide is 'actioned' too). Used before anything is put back on its own.
+create or replace function private.b30_held(p_table text, p_id uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.reports r
+     where r.target_table = p_table and r.target_id = p_id
+       and (r.status = 'reviewing'
+            or (r.status = 'actioned' and r.decision in ('hide', 'remove') and coalesce(r.appeal_state, 'none') <> 'overturned'
+                and r.updated_at > coalesce((select max(ma.created_at) from public.moderation_actions ma
+                                              where ma.target_table = p_table and ma.target_id = p_id
+                                                and ma.action in ('restore', 'appeal_overturned')), '-infinity'))))
+$$;
 
 -- 13. Nightly: retention for B30's rows, and the 90-day removal counts roll forward --------------------
 create or replace function private.b30_nightly() returns jsonb
@@ -464,16 +498,14 @@ grant select on public.take_signals, public.take_location_checks, public.take_co
 grant all on public.take_signals, public.take_location_checks, public.take_comment_votes, public.tag_uses,
   public.moderation_notices to service_role;
 
--- Which staff member judged an appeal stays with staff: the person moderated does not see it.
--- (reports.decided_by is B08's column and the admin console reads it as staff; see STATUS.md.)
-revoke select on public.moderation_notices from authenticated;
-grant select (id, user_id, target_table, target_id, action, category, auto, message, moderation_action_id, report_id,
-  appeal_state, appeal_text, appealed_at, appeal_until, appeal_decided_at, created_at, updated_at)
-  on public.moderation_notices to authenticated;
+-- Which staff member decided or judged is never on a notice (it is in moderation_actions, staff
+-- only), so neither the notice's reader nor the person's data export shows it. (reports.decided_by
+-- is B08's column, read by the admin console as staff; see STATUS.md.)
 
 
 revoke execute on function private.b30_refresh_place_stats(uuid), private.b30_takes_changed(), private.b30_trust_share(real, real),
   private.b30_comment_votes_changed(), private.b30_notice_text(text, text, text, boolean), private.b30_author_of(text, uuid),
-  private.b30_on_moderation_action(), private.b30_action_author(), private.b30_nightly() from public, anon, authenticated, service_role;
+  private.b30_on_moderation_action(), private.b30_action_author(), private.b30_forget_author(), private.b30_held(text, uuid),
+  private.b30_nightly() from public, anon, authenticated, service_role;
 grant execute on function private.b30_refresh_place_stats(uuid), private.b30_notice_text(text, text, text, boolean),
-  private.b30_author_of(text, uuid), private.b30_nightly() to service_role;
+  private.b30_author_of(text, uuid), private.b30_held(text, uuid), private.b30_nightly() to service_role;

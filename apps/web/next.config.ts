@@ -1,7 +1,15 @@
 import type { NextConfig } from "next";
 
 const API = process.env.NEXT_PUBLIC_TONIGHTLY_API_URL ?? "http://127.0.0.1:5185";
-const TILES = "https://tiles.openfreemap.org";
+// Map tiles: OpenFreeMap by default, or the hosts of the styles set by env (ExploreMap.tsx).
+const origin = (u: string | undefined) => {
+  try {
+    return u ? new URL(u).origin : null;
+  } catch {
+    return null;
+  }
+};
+const TILES = [...new Set(["https://tiles.openfreemap.org", origin(process.env.NEXT_PUBLIC_MAP_STYLE_URL), origin(process.env.NEXT_PUBLIC_MAP_STYLE_DARK_URL)].filter(Boolean))].join(" ");
 const prod = process.env.NODE_ENV === "production";
 
 // Content-Security-Policy. Scripts must allow inline: Next streams its page data in inline scripts,

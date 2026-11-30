@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseAsk } from "../lib/ask";
 import { artFor, clock, dayLabel, freshness, kindLabel, money, placeHref, priceLine, slugify, whenLabel } from "../lib/format";
 import { openState, parseHours, rangesText } from "../lib/hours";
+import { safeHttpUrl } from "../lib/safe-url";
 import { safeJson } from "../lib/structured";
 import { cityDate, tonightRange, wallToIso, weekendRange } from "../lib/time";
 import { safeNext } from "../session/SignIn";
@@ -43,6 +44,7 @@ describe("times in Nairobi", () => {
     expect(whenLabel("2026-12-04T08:00:00Z", friday)).toBe("Today · 11am");
     expect(whenLabel("2026-12-05T17:00:00Z", friday)).toBe("Tomorrow · 8pm");
     expect(whenLabel("2026-12-07T17:00:00Z", friday)).toBe("Mon 7 Dec · 8pm");
+    expect(whenLabel("2026-12-04T21:30:00Z", friday)).toBe("Tonight · 12:30am");
   });
   it("builds wall-clock instants, past midnight too", () => {
     expect(wallToIso("2026-12-04", 19 * 60)).toBe("2026-12-04T16:00:00.000Z");
@@ -118,6 +120,13 @@ describe("safety", () => {
     expect(safeNext("/\n/evil.example")).toBe("/");
     expect(safeNext("/%09/evil.example")).toBe("/%09/evil.example");
     expect(safeNext("/plans/new?placeId=abc")).toBe("/plans/new?placeId=abc");
+  });
+  it("only plain web links from listing data", () => {
+    expect(safeHttpUrl("https://venue.example/menu")).toBe("https://venue.example/menu");
+    expect(safeHttpUrl("javascript:alert(1)")).toBeNull();
+    expect(safeHttpUrl("data:text/html,hi")).toBeNull();
+    expect(safeHttpUrl("www.venue.example")).toBeNull();
+    expect(safeHttpUrl(null)).toBeNull();
   });
   it("structured data can never close its script tag", () => {
     const out = safeJson({ name: "</script><script>alert(1)</script>", x: "a b" });

@@ -134,7 +134,11 @@ export function dayLabel(at: Date | string | number, tz = CITY_TZ): string {
 export function whenLabel(startsAt: string, now: Date = new Date(), tz = CITY_TZ): string {
   const diff = dayDiff(now, startsAt, tz);
   const t = clock(startsAt, tz);
-  if (diff === 0) return `${cityParts(startsAt, tz).hh >= 17 ? "Tonight" : "Today"} · ${t}`;
+  const hh = cityParts(startsAt, tz).hh;
+  const nowHh = cityParts(now, tz).hh;
+  if (diff === 0 && nowHh < 5 && hh < 5) return `Tonight · ${t}`;
+  if (diff === 0) return `${hh >= 17 ? "Tonight" : "Today"} · ${t}`;
+  if (diff === 1 && hh < 5 && nowHh >= 5) return `Tonight · ${t}`;
   if (diff === 1) return `Tomorrow · ${t}`;
   return `${dayLabel(startsAt, tz)} · ${t}`;
 }

@@ -1,6 +1,6 @@
 "use client";
 // Invite, time answers and private needs on the plan home (screens 22, 24, 25).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ResponseOf } from "@tonightly/contracts";
 import { Button, Chip, ChipRow, Notice, Text, TextField, TimeRangeSlider } from "@tonightly/ui-web";
 import { ButtonLink } from "../components/links";
@@ -51,7 +51,7 @@ export function Invite({ plan }: { plan: Plan }) {
           <Button size="sm" variant="secondary" icon="link" onClick={copy}>{copied ? "Copied" : "Copy link"}</Button>
         </div>
         {plan.keycode ? <Text variant="caption" color="muted" as="p">Or say the code out loud: <span className="c-keycode" style={{ fontSize: "1.125rem" }}>{plan.keycode}</span></Text> : null}
-        {plan.settings.approvalNeeded ? <Text variant="caption" color="muted" as="p">You approve each person who joins by the link.</Text> : null}
+        {plan.settings.approvalNeeded ? <Text variant="caption" color="muted" as="p">{plan.myRole === "organiser" ? "You approve each person who joins by the link." : "The organiser approves each person who joins by the link."}</Text> : null}
       </div>
     </Card>
   );
@@ -75,12 +75,14 @@ export function TimeAnswer({ plan, meId, tick, onChange }: { plan: Plan; meId: s
   const [range, setRange] = useState<[number, number]>(() => (pw && date ? [minutesOf(pw.start, date), minutesOf(pw.end, date)] : [19 * 60, 22 * 60]));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // An answer being edited here is not overwritten by the 15-second refresh.
+  const dirty = useRef(false);
 
   const load = () =>
     api.call("listAvailability", { params: { planId: plan.id } }).then((r) => {
       setList(r);
       const mine = r.answers.find((a) => a.userId === meId);
-      if (mine) {
+      if (mine && !dirty.current) {
         setAnswer(mine.answer);
         if (mine.answer === "other_time" && mine.ranges[0] && date) setRange([minutesOf(mine.ranges[0].start, date), minutesOf(mine.ranges[0].end, date)]);
       }
@@ -96,6 +98,7 @@ export function TimeAnswer({ plan, meId, tick, onChange }: { plan: Plan; meId: s
         body: a === "other_time" ? { answer: a, ranges: [{ start: wallToIso(date, range[0]), end: wallToIso(date, range[1]) }] } : { answer: a },
       });
       setAnswer(a);
+      dirty.current = false;
       await load();
       onChange();
     } catch (e) {
@@ -127,18 +130,18 @@ export function TimeAnswer({ plan, meId, tick, onChange }: { plan: Plan; meId: s
       ) : null}
       <ChipRow label="Your answer">
         <Chip selected={answer === "works"} onClick={() => save("works")} icon="check-circle" disabled={!!busy}>Works for me</Chip>
-        <Chip selected={answer === "other_time"} onClick={() => setAnswer("other_time")} icon="clock" disabled={!!busy}>Different time</Chip>
+        <Chip selected={answer === "other_time"} onClick={() => { dirty.current = true; setAnswer("other_time"); }} icon="clock" disabled={!!busy}>Different time</Chip>
         <Chip selected={answer === "cant"} onClick={() => save("cant")} icon="calendar-x" disabled={!!busy}>Can&apos;t do that day</Chip>
       </ChipRow>
       {answer === "other_time" && date ? (
         <div className="c-soft" style={{ marginTop: "0.75rem" }}>
-          <TimeRangeSlider min={6 * 60} max={26 * 60} step={15} value={range} onChange={setRange} label="When works for you" />
+          <TimeRangeSlider min={6 * 60} max={26 * 60} step={15} value={range} onChange={(v) => { dirty.current = true; setRange(v); }} label="When works for you" />
           <Button size="sm" style={{ marginTop: "0.75rem" }} onClick={() => save("other_time")} loading={busy === "other_time"}>Save my time</Button>
         </div>
       ) : null}
       {list && list.answers.length ? (
         <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem" }}>
-          {list.answers.length} of {plan.members.length} answered.
+          {list.answers.filter((a) => plan.members.some((m) => m.userId === a.userId && m.joinApproved)).length} of {plan.members.filter((m) => m.joinApproved).length} answered.
           {best ? ` Best so far: ${dayLabel(best.range.start)}, ${clock(best.range.start)} – ${clock(best.range.end)} (${best.available.length} can make it).` : ""}
         </Text>
       ) : null}
@@ -280,6 +283,62 @@ export function PendingJoins({ plan, onChange }: { plan: Plan; onChange: () => v
         ))}
       </ul>
       {error ? <p className="c-error" role="alert">{error}</p> : null}
+    </Card>
+  );
+}
+
+// ---------- deadline (organiser) ----------
+
+/** Choices for when voting closes, relative to the start or to now; only ones still ahead are offered. */
+export function deadlineChoices(startIso: string, now = Date.now()): Array<{ label: string; iso: string }> {
+  const start = Date.parse(startIso);
+  const opts: Array<[string, number]> = [
+    ["In 1 hour", now + 3600_000],
+    ["In 3 hours", now + 3 * 3600_000],
+    ["6 hours before it starts", start - 6 * 3600_000],
+    ["2 hours before it starts", start - 2 * 3600_000],
+    ["30 minutes before it starts", start - 30 * 60_000],
+  ];
+  return opts.filter(([, t]) => t > now + 15 * 60_000 && t < start).sort((a, b) => a[1] - b[1]).map(([label, t]) => ({ label, iso: new Date(Math.floor(t / 60_000) * 60_000).toISOString() }));
+}
+
+export function DeadlineControl({ plan, onChange }: { plan: Plan; onChange: () => void }) {
+  const { api } = useSession();
+  const [choice, setChoice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
+  const start = plan.agreedWindow?.start ?? plan.proposedWindow?.start;
+  if (plan.myRole !== "organiser" || !start) return null;
+  const choices = deadlineChoices(start);
+  if (!choices.length) return null;
+  const save = async () => {
+    if (!choice) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api.call("updatePlan", { params: { planId: plan.id }, body: { deadline: choice } });
+      setMsg({ tone: "success", text: "Voting deadline changed. The crew sees the new time." });
+      setChoice("");
+      onChange();
+    } catch (e) {
+      setMsg({ tone: "error", text: errorText(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card id="deadline" title="When voting closes" note={plan.deadline ? `Now: ${dayLabel(plan.deadline)}, ${clock(plan.deadline)}` : undefined}>
+      <form className="c-searchrow" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <div>
+          <label className="tn-sr" htmlFor="deadline-choice">New deadline</label>
+          <select id="deadline-choice" className="c-select" value={choice} onChange={(e) => setChoice(e.target.value)}>
+            <option value="">Change it to…</option>
+            {choices.map((c) => <option key={c.iso} value={c.iso}>{c.label} ({clock(c.iso)})</option>)}
+          </select>
+        </div>
+        <Button type="submit" size="sm" style={{ minHeight: 52 }} loading={busy} disabled={!choice}>Change</Button>
+      </form>
+      {msg ? <div style={{ marginTop: "0.75rem" }}><Notice tone={msg.tone}>{msg.text}</Notice></div> : null}
     </Card>
   );
 }

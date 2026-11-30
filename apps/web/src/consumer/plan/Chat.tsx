@@ -57,7 +57,7 @@ export function Chat({ plan, meId, tick }: { plan: Plan; meId: string; tick: num
           );
         }) : <Text variant="body" color="muted" as="p">No messages yet. Say hi to the crew.</Text>}
       </div>
-      {plan.myState !== "out" ? (
+      {plan.myState !== "out" && plan.status !== "cancelled" && plan.status !== "expired" ? (
         <form className="c-searchrow" style={{ marginTop: "0.75rem" }} onSubmit={(e) => { e.preventDefault(); void send(); }}>
           <TextField label="Message the crew" hideLabel placeholder="Message the crew" value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} error={error ?? undefined} />
           <Button type="submit" size="sm" style={{ minHeight: 52 }} loading={busy} disabled={!text.trim()}>Send</Button>

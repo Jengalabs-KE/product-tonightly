@@ -91,7 +91,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
           <table className="c-hours" style={{ marginTop: "0.5rem" }}>
             <tbody>
               {week.map((d) => (
-                <tr key={d.day} aria-current={d.day === today ? "date" : undefined}>
+                <tr key={d.day} aria-current={d.day === today && !place.status.startsWith("closed") ? "date" : undefined}>
                   <th scope="row">{DAY_NAMES[d.day]}</th>
                   <td>{rangesText(d.ranges)}</td>
                 </tr>
@@ -160,7 +160,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
           </div>
 
           <div className="c-mini-actions">
-            <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" size="sm" icon="users-three" className="c-phone-only">Start a plan</ButtonLink>
+            {place.status === "open" || place.status === "unverified" ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" size="sm" icon="users-three" className="c-phone-only">Start a plan</ButtonLink> : null}
             <SuggestToPlan target={target} name={place.name} />
             <DirectionsLink lat={place.location.lat} lng={place.location.lng} name={place.name} />
             <ButtonLink href="/get-the-app#takes" variant="ghost" size="sm" icon="pencil-simple-line">Write a take</ButtonLink>
@@ -206,11 +206,11 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
             <Text variant="title-3" as="h2" id="book-h">Go with friends</Text>
             <Text variant="caption" color="muted" as="p" style={{ marginTop: 2 }}>{place.bookingMethod ? BOOKING[place.bookingMethod] : "Booking method not known yet"}</Text>
             <div className="c-stack" style={{ marginTop: "1rem", gap: "0.5rem" }}>
-              <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" icon="users-three" full>Start a plan with friends</ButtonLink>
-              {place.status !== "closed_permanently" && place.bookingMethod === "whatsapp" && waDigits ? (
+              {place.status === "open" || place.status === "unverified" ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" icon="users-three" full>Start a plan with friends</ButtonLink> : <Text variant="body" color="muted" as="p">Not taking plans while it&apos;s closed.</Text>}
+              {(place.status === "open" || place.status === "unverified") && place.bookingMethod === "whatsapp" && waDigits ? (
                 <ButtonLink href={`https://wa.me/${waDigits}?text=${encodeURIComponent(`Hi ${place.name}, I found you on Tonightly. Do you have a table for `)}`} variant="whatsapp" icon="whatsapp-logo" full external>Message them on WhatsApp</ButtonLink>
               ) : null}
-              {place.status !== "closed_permanently" && (place.bookingMethod === "call" || (place.bookingMethod === "whatsapp" && !waDigits)) && telHref ? (
+              {(place.status === "open" || place.status === "unverified") && (place.bookingMethod === "call" || (place.bookingMethod === "whatsapp" && !waDigits)) && telHref ? (
                 <ButtonLink href={telHref} variant="secondary" icon="device-mobile" full>Call to book</ButtonLink>
               ) : null}
               {place.bookingMethod === "partner" && website ? (

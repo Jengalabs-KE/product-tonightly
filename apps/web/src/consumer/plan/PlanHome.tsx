@@ -11,22 +11,25 @@ import { Chat } from "./Chat";
 import { Decided, LockPanel } from "./Decided";
 import { Pitches } from "./Pitches";
 import { PlanHeader } from "./PlanHeader";
-import { Invite, PendingJoins, PrivateNeeds, TimeAnswer } from "./PlanSections";
+import { DeadlineControl, Invite, PendingJoins, PrivateNeeds, TimeAnswer } from "./PlanSections";
 import { usePlan } from "./usePlan";
 import { isOpen } from "./words";
 
 export function PlanHome({ planId }: { planId: string }) {
   const { state, api } = useSession();
   const router = useRouter();
-  const justMade = useSearchParams().get("invite") === "1";
+  const sp = useSearchParams();
+  const justMade = sp.get("invite") === "1";
+  const pitchFailed = sp.get("pitch") === "failed";
   const { data, error, reload, patch } = usePlan(planId);
   const [confirmLeave, setConfirmLeave] = useState<"cancel" | "leave" | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const meId = state.status === "signed-in" ? state.me.id : "";
 
-  if (error && !data) {
-    const missing = error instanceof ApiCallError && (error.code === "not_found" || error.code === "forbidden");
+  const missing = !!error && error instanceof ApiCallError && (error.code === "not_found" || error.code === "forbidden");
+  // Not found also after it has loaded: removed from the plan, or the plan is gone.
+  if (error && (!data || missing)) {
     return (
       <div className="c-wrap c-narrow" style={{ paddingTop: "2rem" }}>
         {missing ? (
@@ -69,15 +72,17 @@ export function PlanHome({ planId }: { planId: string }) {
       <PlanHeader plan={plan} pitchCount={data.pitches.length} onChange={() => void reload()} />
       {plan.status === "cancelled" ? <Notice tone="warning">This plan was called off.</Notice> : null}
       {plan.status === "expired" ? <Notice tone="plain">This plan ended without a decision.</Notice> : null}
-      {justMade && open ? <Notice tone="success">Your plan is ready. Share the link so the crew can pitch and vote.</Notice> : null}
+      {justMade && open && organiser ? <Notice tone="success">Your plan is ready. Share the link so the crew can pitch and vote.</Notice> : null}
+      {pitchFailed && open && organiser ? <Notice tone="warning">The spot you started from isn&apos;t listed any more, so it wasn&apos;t pitched. Pitch another below.</Notice> : null}
 
       {decided ? <Decided data={data} onChange={() => void reload()} /> : null}
-      {open && (organiser || justMade) ? <Invite plan={plan} /> : null}
+      {open && organiser ? <Invite plan={plan} /> : null}
       <PendingJoins plan={plan} onChange={() => void reload()} />
       {open ? <TimeAnswer plan={plan} meId={meId} tick={data.tick} onChange={() => void reload()} /> : null}
       {open && plan.myState !== "out" ? <PrivateNeeds plan={plan} /> : null}
       {plan.status !== "cancelled" ? <Pitches data={data} onChange={() => void reload()} patch={patch} /> : null}
-      <LockPanel data={data} onChange={() => void reload()} />
+      <LockPanel key={plan.status} data={data} onChange={() => void reload()} />
+      {open ? <DeadlineControl plan={plan} onChange={() => void reload()} /> : null}
       {open && !organiser ? <Invite plan={plan} /> : null}
       <Chat plan={plan} meId={meId} tick={data.tick} />
 

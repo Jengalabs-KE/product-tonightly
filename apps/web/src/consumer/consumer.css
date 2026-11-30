@@ -2,8 +2,10 @@
    Shapes follow design/prototype (web screens at 1440, phone at 393). Phone first. */
 
 .c-page { min-height: 100dvh; display: flex; flex-direction: column; }
-.c-main { flex: 1; padding-bottom: 6rem; }
-@media (min-width: 900px) { .c-main { padding-bottom: 3rem; } }
+.c-main { flex: 1; padding-bottom: 2rem; }
+/* Room for the fixed phone tab bar below everything, the footer's map credit included. */
+.c-page { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+@media (min-width: 900px) { .c-main { padding-bottom: 3rem; } .c-page { padding-bottom: 0; } }
 .c-wrap { width: 100%; max-width: 1200px; margin: 0 auto; padding-inline: 1rem; }
 @media (min-width: 900px) { .c-wrap { padding-inline: 2rem; } }
 .c-narrow { max-width: 720px; }
@@ -35,15 +37,15 @@
 .c-top-links a { color: var(--text-2); text-decoration: none; font: var(--type-label); padding: 0.75rem 0; }
 .c-top-links a[aria-current="page"] { color: var(--primary-text); }
 .c-top-links a:hover { color: var(--text); }
-.c-top-ask { display: none; flex: 1; max-width: 400px; margin-left: auto; }
+.c-top-ask { display: none; flex: 1; min-width: 0; max-width: 400px; margin-left: auto; }
 .c-top-app { display: none; }
 .c-top-end { margin-left: auto; display: flex; align-items: center; gap: var(--space-3); }
 @media (min-width: 900px) {
   .c-top-links { display: flex; }
   .c-top-ask { display: block; }
-  .c-top-app { display: inline-flex; }
   .c-top-end { margin-left: 0; }
 }
+@media (min-width: 1100px) { .c-top-app { display: inline-flex; } }
 .c-logo { display: inline-flex; align-items: center; min-height: 44px; }
 .c-avatar-link { display: inline-flex; border-radius: 50%; min-width: 44px; min-height: 44px; align-items: center; justify-content: center; text-decoration: none; }
 
@@ -64,8 +66,8 @@
 /* ---------- hero (home) ---------- */
 .c-hero { background: var(--gradient-night); color: #fff; position: relative; overflow: hidden; }
 .c-hero-moon { display: none; position: absolute; pointer-events: none; transform-origin: top right; }
-@media (min-width: 700px) { .c-hero-moon { display: block; right: -40px; top: -60px; opacity: 0.8; transform: scale(0.8); } }
-@media (min-width: 1100px) { .c-hero-moon { right: 6%; top: -40px; opacity: 0.95; transform: none; } }
+/* The moon only where it clears the text (never white text on Glow). */
+@media (min-width: 1100px) { .c-hero-moon { display: block; right: 4%; top: -40px; opacity: 0.95; } .c-hero-in > * { max-width: 720px; } }
 .c-hero-in { position: relative; padding-block: 2.5rem 2.25rem; }
 @media (min-width: 900px) { .c-hero-in { padding-block: 3.5rem; } }
 .c-hero h1 { font: 800 2.5rem/1.05 var(--font-display); letter-spacing: -0.03em; margin: 0.5rem 0 0; max-width: 640px; }
@@ -208,3 +210,5 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-hero :focus-visible, .c-plan-head :focus-visible { outline-color: #fff !important; }
 .c-tabs .tn-tab { text-decoration: none; }
 .c-tabs .tn-tab[aria-current="page"] { color: var(--primary-text); }
+.c-event-art { height: 13rem; border-radius: var(--radius-xl); margin-top: 1.25rem; }
+@media (min-width: 900px) { .c-event-art { height: 15rem; max-width: 34rem; } }

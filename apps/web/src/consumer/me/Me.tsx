@@ -2,7 +2,6 @@
 // Me (screens 40, 44 basics): name and handle, 18+ answer, theme, signed-in devices, sign out.
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import type { ResponseOf } from "@tonightly/contracts";
 import { Avatar, Button, Notice, SegmentedControl, Text, TextField, Toggle } from "@tonightly/ui-web";
 import { ago } from "../lib/format";
@@ -33,7 +32,6 @@ function applyTheme(t: Theme) {
 
 export function Me() {
   const { state, api, signOut, setMe } = useSession();
-  const router = useRouter();
   const me = state.status === "signed-in" ? state.me : null;
   const [firstName, setFirstName] = useState(me?.firstName ?? "");
   const [handle, setHandle] = useState(me?.handle ?? "");
@@ -118,7 +116,7 @@ export function Me() {
       </Card>
       <div className="c-wrap-row" style={{ justifyContent: "space-between" }}>
         <Link href="/me/privacy" className="tn-t-label" style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>Privacy and your data</Link>
-        <Button variant="ghost" size="sm" onClick={async () => { await signOut(); router.push("/"); }}>Sign out</Button>
+        <Button variant="ghost" size="sm" onClick={async () => { await signOut(); window.location.assign("/"); }}>Sign out</Button>
       </div>
     </div>
   );

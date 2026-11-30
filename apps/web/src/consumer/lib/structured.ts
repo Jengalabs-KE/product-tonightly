@@ -40,7 +40,8 @@ export function placeJsonLd(p: Place, area: string | null, url: string): string 
   if (p.priceBand) data.priceRange = "$".repeat(p.priceBand);
   const site = safeHttpUrl(p.website);
   if (site) data.sameAs = [site];
-  if (week)
+  data.image = `${new URL(url).origin}/cards/place/${p.id}`;
+  if (week && !p.status.startsWith("closed"))
     data.openingHoursSpecification = week.flatMap((d) =>
       d.ranges.map(([a, b]) => ({ "@type": "OpeningHoursSpecification", dayOfWeek: DAY[d.day], opens: hhmm(a), closes: hhmm(b) })),
     );
@@ -70,6 +71,7 @@ export function eventJsonLd(e: Event, venue: { name: string; address: string | n
     eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
     location: { "@type": "Place", name: venue?.name ?? e.venueText ?? "Nairobi", address: { "@type": "PostalAddress", streetAddress: venue?.address ?? undefined, addressLocality: "Nairobi", addressCountry: "KE" } },
   };
+  data.image = `${new URL(url).origin}/cards/event/${e.id}`;
   if (e.description) data.description = e.description;
   if (e.organiserName) data.organizer = { "@type": "Organization", name: e.organiserName };
   if (e.performers.length) data.performer = e.performers.map((name) => ({ "@type": "PerformingGroup", name }));
@@ -78,7 +80,7 @@ export function eventJsonLd(e: Event, venue: { name: string; address: string | n
       "@type": "Offer",
       price: (e.priceFromMinor / 100).toFixed(0),
       priceCurrency: e.currency ?? "KES",
-      availability: e.status === "sold_out" ? "https://schema.org/SoldOut" : "https://schema.org/InStock",
+      ...(e.status === "sold_out" ? { availability: "https://schema.org/SoldOut" } : {}),
       url: safeHttpUrl(e.ticketUrl) ?? url,
     };
   return safeJson(data);

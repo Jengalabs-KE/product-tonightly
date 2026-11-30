@@ -85,7 +85,7 @@ export default async function EventPage({ params }: { params: Promise<Params> })
           <SaveButton target={target} name={e.title} />
         </div>
       </div>
-      <Illustration kind={artFor(e.category)} variant={artVariant(e.id)} style={{ height: "16rem", borderRadius: "var(--radius-xl)", marginTop: "1.25rem" }} />
+      <Illustration kind={artFor(e.category)} variant={artVariant(e.id)} className="c-event-art" />
 
       <div className="c-two">
         <div className="c-stack-lg">
@@ -110,7 +110,7 @@ export default async function EventPage({ params }: { params: Promise<Params> })
             {e.dressCode ? <div><dt>Dress code</dt><dd>{e.dressCode}</dd></div> : null}
           </dl>
           <Text variant="caption" color="muted" as="p">
-            {e.label === "verified" ? "Confirmed by the organiser or our team." : e.label === "found" ? "Found on the organiser's public pages. Check details before you buy." : "Not checked yet. Confirm with the organiser before you go."}
+            {e.label === "verified" ? "Confirmed by the organiser or our team." : e.label === "found" ? "Found on the organiser's public pages. Check details before you buy." : "Not confirmed by the organiser yet. Check before you go."}
           </Text>
         </div>
         <aside className="c-aside" aria-labelledby="go-h">

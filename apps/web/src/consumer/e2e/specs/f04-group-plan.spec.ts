@@ -88,14 +88,14 @@ test.describe("F-4 Group plan", () => {
     // One Love per member: a second Love moves it (checked after a reload, so the server kept it).
     await friend.getByRole("tab", { name: "List" }).click();
     const fr = friend.locator("li.c-pitch");
-    await fr.nth(0).getByRole("button", { name: "Love it" }).click();
-    await expect(fr.nth(0).getByRole("button", { name: "Your favourite" })).toBeVisible();
-    await fr.nth(1).getByRole("button", { name: "Love it" }).click();
-    await expect(fr.nth(1).getByRole("button", { name: "Your favourite" })).toBeVisible();
+    await fr.nth(0).getByRole("button", { name: /^Love / }).click();
+    await expect(fr.nth(0).getByRole("button", { name: /is your favourite/ })).toBeVisible();
+    await fr.nth(1).getByRole("button", { name: /^Love / }).click();
+    await expect(fr.nth(1).getByRole("button", { name: /is your favourite/ })).toBeVisible();
     await friend.waitForLoadState("networkidle");
     await friend.reload();
-    await expect(fr.nth(1).getByRole("button", { name: "Your favourite" })).toBeVisible();
-    await expect(fr.nth(0).getByRole("button", { name: "Love it" })).toBeVisible();
+    await expect(fr.nth(1).getByRole("button", { name: /is your favourite/ })).toBeVisible();
+    await expect(fr.nth(0).getByRole("button", { name: /^Love / })).toBeVisible();
 
     // A third person joins but doesn't vote, so the plan can't lock itself (everyone voted) and
     // the organiser's "Lock it now" is what decides (quorum: half the group voted on every place).
@@ -109,8 +109,8 @@ test.describe("F-4 Group plan", () => {
     await organiser.reload();
     const rows = organiser.locator("li.c-pitch");
     await expect(rows).toHaveCount(2);
-    await rows.nth(0).getByRole("button", { name: "Love it" }).click();
-    await expect(rows.nth(0).getByRole("button", { name: "Your favourite" })).toBeVisible();
+    await rows.nth(0).getByRole("button", { name: /^Love / }).click();
+    await expect(rows.nth(0).getByRole("button", { name: /is your favourite/ })).toBeVisible();
     await rows.nth(1).getByRole("radio", { name: "In" }).click();
     await expect(rows.nth(1).getByRole("radio", { name: "In" })).toHaveAttribute("aria-checked", "true");
     await expect(organiser.getByRole("button", { name: /Can't make it/ })).toBeVisible();

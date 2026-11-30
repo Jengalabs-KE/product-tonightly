@@ -148,7 +148,7 @@ function PitchRow({ pitch, value, tally, open, onVote, onWithdraw }: { pitch: Pi
       {open ? (
         <div className="c-pitch-vote c-stack" style={{ gap: 6 }}>
           <HuddleVote placeName={name} value={value === "love" ? "in" : value} onChange={(v) => onVote(v)} />
-          <Chip size="sm" icon="heart" selected={value === "love"} onClick={() => onVote(value === "love" ? "in" : "love")}>{value === "love" ? "Your favourite" : "Love it"}</Chip>
+          <Chip size="sm" icon="heart" selected={value === "love"} aria-label={value === "love" ? `${name} is your favourite. Make it In` : `Love ${name}`} onClick={() => onVote(value === "love" ? "in" : "love")}>{value === "love" ? "Your favourite" : "Love it"}</Chip>
         </div>
       ) : null}
     </li>

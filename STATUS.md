@@ -44,7 +44,8 @@ security headers and CSP), `app/layout.tsx` (kit styles, fonts, theme script, de
 1. **Merge blocker, `services/payments` (B23):** `tsconfig.build.json` needs `"types": ["node"]`
    (Buffer); its build fails in a clean checkout, so turbo's `^build` for `@tonightly/web` fails. Same
    fix as `packages/geo` had.
-2. **B09 route:** add `areaName` to place cards (or `GET /areas`); the web names areas from B11's shapes.
+2. **B09 route:** `GET /areas` (ids and names), and `areaName` on place cards. The web names areas from
+   B11's shapes today, and can't offer a plan area or a private start area (screens 21 and 25) without ids.
 3. **B09 route:** add `placeName` to event cards; the web looks each venue up.
 4. **B09 route:** add `lastChecked` to place cards, so cards can show "Checked 2 days ago".
 5. **B09 routes:** a place's ratings by source, Takes list and menu with allergens (F-3 tabs show
@@ -66,7 +67,9 @@ security headers and CSP), `app/layout.tsx` (kit styles, fonts, theme script, de
     `src/consumer/plan/words.ts`); merge B18 and B19 together so the link works.
 14. **B08/B26 (data):** places closed for good are `listing_status = hidden`, so their pages 404; F-3
     says a closed venue keeps its page. Decide which; the web shows a "Closed for good" notice if served.
-15. **B28:** Ask level 2 (live web search, "Searching the web..." row) and Tilly's picks in plans; the
+15. **B09 route:** a paged list of every live place id and name for the sitemap; today it is built
+    from one search per kind and area (50 each), so busy areas are cut short.
+16. **B28:** Ask level 2 (live web search, "Searching the web..." row) and Tilly's picks in plans; the
     web hides the Tilly picks switch until then.
 
 ### Assumptions (made without asking)
@@ -78,6 +81,13 @@ security headers and CSP), `app/layout.tsx` (kit styles, fonts, theme script, de
 5. The CSP allows inline scripts (Next streams page data inline; nonces would make every page dynamic).
 6. Booking: the web shows the venue's own WhatsApp or phone; nothing says Tilly books until B29.
 7. Plan windows run 6am to 2am, at most 18 hours; an event before 6am belongs to the night before.
+
+### Founder decisions waiting (new)
+
+- **Vote totals in very small plans.** Members see live totals per pitch ("1 in · 1 pass"). In a plan
+  of two, your own vote plus the total shows the other person's vote. Options: show totals only from
+  three voters or after the lock (recommended), or keep them live and say so. Today they are live, and
+  the privacy page says "vote totals, with no names next to votes".
 
 ### Founder said
 
@@ -92,6 +102,18 @@ security headers and CSP), `app/layout.tsx` (kit styles, fonts, theme script, de
   read limit for server pages (softened: cached, rounded ranges), F-4 not proving the lock, collection
   labels unreadable, focus ring invisible on night bands, phone tabs as buttons, privacy notice behind
   sign-in, no sitemap. Most minors fixed too.
+- **Round 2** (three new Opus reviewers): security found no blocker or major (round 1 fixes held under
+  20 redirect payloads and 13 malformed queries). Flows and design found 11 majors, all fixed:
+  robots.txt not served from a route group (moved to `app/robots.ts`, share cards left open), an
+  unsaved "different time" answer wiped by the refresh, the lock panel stuck on "Deciding" after
+  re-opening, no deadline control (now on new plan and the plan home), the map credit under the phone
+  tab bar, sideways scroll at 900-959px, hero text over the moon at mid widths, an event caption
+  contradicting its freshness line, the privacy page promising a request route that doesn't exist yet,
+  cropped event art. Minors fixed: closed-for-now places take no plans and publish no hours, event
+  JSON-LD claims no stock and carries an image, no tab marked on other pages, named Love buttons,
+  answered counts without pending joiners, chat closed on ended plans, a notice when the first pitch
+  fails, the removed member sees "can't find that plan", events after midnight say Tonight, sign-out
+  reloads so the device id renews, CSP follows the map style env.
 
 ## 30 Nov 2026: B09 API, worker and sign-in (on `oracle/tonightly-api`)
 

@@ -22,12 +22,12 @@ const TABS: Array<{ key: string; label: string; icon: IconName }> = [
   { key: "/me", label: "Me", icon: "user-circle" },
 ];
 
-function section(path: string): string {
+function section(path: string): string | null {
   if (path === "/") return "/";
   if (path.startsWith("/explore") || path.startsWith("/places") || path.startsWith("/ask") || path.startsWith("/events")) return "/explore";
   if (path.startsWith("/plans")) return "/plans";
   if (path.startsWith("/me") || path.startsWith("/sign-in")) return "/me";
-  return "/";
+  return null;
 }
 
 export function TopBar() {

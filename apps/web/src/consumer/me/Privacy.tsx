@@ -101,7 +101,7 @@ export function Privacy() {
           <li><Text variant="body" as="span">Complain to the Office of the Data Protection Commissioner.</Text></li>
         </ul>
         <div style={{ marginTop: "0.875rem" }}>
-          <Notice tone="dusk">Download and delete buttons arrive here before the public launch. Until then, <a href="/privacy">privacy at a glance</a> says how to ask, and we answer within the legal time limit.</Notice>
+          <Notice tone="dusk">Download and delete buttons arrive here before the public launch, with a contact for any other request.</Notice>
         </div>
       </Card>
     </div>

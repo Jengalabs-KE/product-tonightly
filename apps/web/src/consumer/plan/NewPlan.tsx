@@ -4,9 +4,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Chip, ChipRow, Notice, Text, TextField, TimeRangeSlider, Toggle } from "@tonightly/ui-web";
-import { cityParts, dayLabel } from "../lib/format";
+import { cityParts, clock, dayLabel } from "../lib/format";
 import { cityDate, wallToIso } from "../lib/time";
 import { errorText, useSession } from "../session/SessionProvider";
+import { deadlineChoices } from "./PlanSections";
 import { OCCASIONS, type Occasion } from "./words";
 
 type Day = "today" | "tomorrow" | "other";
@@ -30,6 +31,7 @@ export function NewPlan() {
   const [approval, setApproval] = useState(false);
   const [crews, setCrews] = useState<Crew[]>([]);
   const [crewId, setCrewId] = useState("");
+  const [deadline, setDeadline] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -65,6 +67,8 @@ export function NewPlan() {
   const planDate = day === "today" ? cityDate(now) : day === "tomorrow" ? cityDate(now, 1) : otherDate;
   const startIso = wallToIso(planDate, window[0]);
   const startsInPast = Date.parse(startIso) < now.getTime();
+  const choices = deadlineChoices(startIso, now.getTime());
+  const deadlineOk = !deadline || choices.some((c) => c.iso === deadline);
 
   const create = async () => {
     setBusy(true);
@@ -77,18 +81,21 @@ export function NewPlan() {
           planDate,
           proposedWindow: { start: startIso, end: wallToIso(planDate, window[1]) },
           crewId: crewId || undefined,
+          deadline: deadline && deadlineOk ? deadline : undefined,
           // Tilly's picks arrive with the finder (B28); until then plans start without them.
           settings: { approvalNeeded: approval, tillyPicks: false },
         },
       });
+      let pitchFailed = false;
       if (placeId || eventId) {
         try {
           await api.call("createPitch", { params: { planId: plan.id }, body: { ...(placeId ? { placeId } : { eventId: eventId! }), source: "search" } });
         } catch {
-          // The plan exists; the pitch can be made again from the plan page.
+          // The plan exists; the plan page says the first pitch didn't go in.
+          pitchFailed = true;
         }
       }
-      router.push(`/plans/${plan.id}?invite=1`);
+      router.push(`/plans/${plan.id}?invite=1${pitchFailed ? "&pitch=failed" : ""}`);
     } catch (e) {
       setError(errorText(e));
       setBusy(false);
@@ -140,7 +147,14 @@ export function NewPlan() {
       <div className="c-panel-flat c-stack">
         <Toggle checked={approval} onChange={setApproval} label="Ask me before someone joins" description="Off: anyone with the link can join." />
       </div>
-      <Text variant="caption" color="muted" as="p">Voting closes before the plan starts. We set the deadline for you; you can lock early once enough people have voted.</Text>
+      <div>
+        <label className="c-label" htmlFor="plan-deadline">When voting closes</label>
+        <select id="plan-deadline" className="c-select" value={deadlineOk ? deadline : ""} onChange={(e) => setDeadline(e.target.value)}>
+          <option value="">We&apos;ll pick a fair time (recommended)</option>
+          {choices.map((c) => <option key={c.label} value={c.iso}>{c.label} ({clock(c.iso)})</option>)}
+        </select>
+        <Text variant="caption" color="muted" as="p" style={{ marginTop: 4 }}>You can change it later, or lock early once enough people have voted.</Text>
+      </div>
       {error ? <Notice tone="error">{error}</Notice> : null}
       <Button type="submit" variant="glow" full loading={busy} disabled={startsInPast}>Start the plan</Button>
     </form>

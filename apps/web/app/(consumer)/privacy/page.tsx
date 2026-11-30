@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 
 const COLLECT: Array<[string, string]> = [
   ["Your phone number and first name", "To sign you in with a code and to show your crew who you are. Nobody else sees your number."],
-  ["What you do in plans", "Pitches, votes, time answers and plan chat, to run the plan. Your crew sees vote totals, not who voted what."],
+  ["What you do in plans", "Pitches, votes, time answers and plan chat, to run the plan. Your crew sees vote totals, with no names next to votes."],
   ["Your private plan answers", "Budget and “not tonight” items, to find a place that fits everyone. Only you see them; we keep them 30 days after the plan."],
   ["Saves and settings", "Places and events you save, your theme and privacy choices."],
   ["Device and security data", "A random ID for this browser, the type of device and the address you connect from, to stop abuse and keep sign-in safe."],
@@ -52,7 +52,7 @@ export default function PrivacyAtAGlance() {
           <li>Complain to the Office of the Data Protection Commissioner (ODPC).</li>
         </ul>
       </section>
-      <Notice tone="dusk">This is a summary of our privacy notice, which is with our lawyer now. The full notice, with our company and contact details, is published here before the public launch.</Notice>
+      <Notice tone="dusk">This is a summary of our privacy notice. The full notice, with our company and contact details and how to make a request, is published here before the public launch.</Notice>
     </div>
   );
 }

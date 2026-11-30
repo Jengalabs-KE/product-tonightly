@@ -43,7 +43,7 @@ You are the Plansy integrator on the Mac (repo ~/Work/repos/Jengalabs-KE/product
 
 4. Database tests need Docker, which the Mac does not have. After the code merges, on jenga-cloud: make a fresh worktree of origin/main, build its own test database (never reset the shared Supabase stack on 127.0.0.1:54421-54424), and run the database suites of B26, B27, B28 (and the API suite): supabase migrations apply cleanly in order, pgTAP passes, B25's rights check 14 lists no new function granted to `authenticated` (if it does, bring it to Nilay; he approved only plan_topic_member). Drop that database after.
 
-5. CI runs only by hand. Once all merges are on main: `gh workflow run check --ref main -f since=` (empty: last checked commit is none, so a full run). Watch it (`gh run watch`); fix failures with a Sonnet agent, push, rerun until green. Record the new last checked commit in TRACKER.md.
+5. No GitHub Actions (CLAUDE.md rule 11, 30 Nov: the check workflow is switched off on GitHub). Check each merge lean and locally: affected packages with pnpm, database tests on the server. Never run, enable or re-trigger CI unless Nilay asks.
 
 6. Bookkeeping: TRACKER.md rows for B13, B14, B15, B16, B17, B26, B27, B28, B46, B47 (models), D12 decks, the WhatsApp design and plan/13 v2 set to Merged with commit hashes, plus one log line per merge (tests, conflicts, open items from each branch's STATUS.md). Add rows for work in step 1 that is not merged, with why. Commit only TRACKER.md for that.
 

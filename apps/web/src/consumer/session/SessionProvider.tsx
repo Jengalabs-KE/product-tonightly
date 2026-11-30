@@ -1,0 +1,216 @@
+"use client";
+// The signed-in session in the browser, and the contract client that uses it.
+//
+// The browser talks to the API directly (CORS is open to our origins). Sign-in and refresh are not
+// proxied through this web server: the API counts signed-out calls per IP, so a proxy would put
+// every visitor in one bucket. The session lives in localStorage so it survives a reload and every
+// tab shares it; refresh tokens are single-use, so tabs take turns through a browser lock.
+// Follow-up (STATUS.md): move the refresh token into an httpOnly cookie once the API trusts our proxy.
+import { ApiCallError, createClient, type Client, type ResponseOf } from "@tonightly/contracts";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { API_URL } from "../lib/config";
+
+type Session = ResponseOf<"otpVerify">;
+export type Me = Session["user"];
+
+const KEY = "tn.session.v1";
+const DEVICE_KEY = "tn.device.v1";
+
+type Stored = Pick<Session, "accessToken" | "refreshToken" | "expiresAt" | "sessionEndsAt" | "user">;
+
+function read(): Stored | null {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw) as Stored;
+    if (!s.refreshToken || !s.user?.id) return null;
+    if (Date.parse(s.sessionEndsAt) < Date.now()) {
+      localStorage.removeItem(KEY);
+      return null;
+    }
+    return s;
+  } catch {
+    return null;
+  }
+}
+
+function write(s: Stored | null) {
+  try {
+    if (s) localStorage.setItem(KEY, JSON.stringify(s));
+    else localStorage.removeItem(KEY);
+  } catch {
+    // Private mode or storage off: the session lasts this page only.
+  }
+}
+
+/** One id per browser, so the API can apply its per-device limits. Not tied to the person. */
+export function deviceId(): string {
+  try {
+    let id = localStorage.getItem(DEVICE_KEY);
+    if (!id) {
+      id = `web-${crypto.randomUUID()}`;
+      localStorage.setItem(DEVICE_KEY, id);
+    }
+    return id;
+  } catch {
+    return "web-unknown-device";
+  }
+}
+
+/** Runs fn while holding a lock shared by every tab (falls back to no lock in old browsers). */
+async function withLock<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== "undefined" ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
+  if (!locks) return fn();
+  return locks.request("tn-session-refresh", fn) as Promise<T>;
+}
+
+export type SessionState =
+  | { status: "loading"; me: null }
+  | { status: "signed-out"; me: null }
+  | { status: "signed-in"; me: Me };
+
+type Ctx = {
+  state: SessionState;
+  api: Client;
+  /** After a successful otpVerify. */
+  signedIn: (s: Session) => void;
+  signOut: () => Promise<void>;
+  /** Replace the cached account after an update. */
+  setMe: (me: Me) => void;
+};
+
+const SessionCtx = createContext<Ctx | null>(null);
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<SessionState>({ status: "loading", me: null });
+  const current = useRef<Stored | null>(null);
+  const inflight = useRef<Promise<Stored | null> | null>(null);
+
+  const adopt = useCallback((s: Stored | null) => {
+    current.current = s;
+    setState(s ? { status: "signed-in", me: s.user } : { status: "signed-out", me: null });
+  }, []);
+
+  // A bare client for the refresh call itself (no token, no retry loop).
+  const bare = useMemo(() => createClient({ baseUrl: API_URL, headers: typeof window === "undefined" ? {} : { "x-device-id": deviceId() } }), []);
+
+  const refresh = useCallback(async (): Promise<Stored | null> => {
+    if (inflight.current) return inflight.current;
+    const run = withLock(async () => {
+      // Another tab may have refreshed while we waited for the lock.
+      const latest = read();
+      if (!latest) return null;
+      if (Date.parse(latest.expiresAt) - Date.now() > 60_000) return latest;
+      try {
+        const s = await bare.call("refresh", { body: { refreshToken: latest.refreshToken } });
+        const next: Stored = { accessToken: s.accessToken, refreshToken: s.refreshToken, expiresAt: s.expiresAt, sessionEndsAt: s.sessionEndsAt, user: s.user };
+        write(next);
+        return next;
+      } catch (e) {
+        // Offline or the API is down: keep the session and try again later.
+        if (e instanceof ApiCallError && (e.code === "network" || e.status >= 500 || e.code === "rate_limited")) return latest;
+        write(null);
+        return null;
+      }
+    }).finally(() => {
+      inflight.current = null;
+    });
+    inflight.current = run;
+    const s = await run;
+    adopt(s);
+    return s;
+  }, [adopt, bare]);
+
+  const getToken = useCallback(async (): Promise<string | null> => {
+    let s = current.current ?? read();
+    if (!s) return null;
+    if (Date.parse(s.expiresAt) - Date.now() < 60_000) s = await refresh();
+    return s?.accessToken ?? null;
+  }, [refresh]);
+
+  const api = useMemo(
+    () =>
+      createClient({
+        baseUrl: API_URL,
+        getToken,
+        headers: typeof window === "undefined" ? {} : { "x-device-id": deviceId() },
+        validate: process.env.NODE_ENV !== "production",
+      }),
+    [getToken],
+  );
+
+  useEffect(() => {
+    const s = read();
+    if (!s) {
+      adopt(null);
+      return;
+    }
+    adopt(s);
+    if (Date.parse(s.expiresAt) - Date.now() < 60_000) void refresh();
+    // Other tabs signing in, refreshing or out.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === KEY) adopt(read());
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [adopt, refresh]);
+
+  // Keep the access token fresh while the page is open.
+  useEffect(() => {
+    if (state.status !== "signed-in") return;
+    const t = setInterval(() => {
+      const s = current.current;
+      if (s && Date.parse(s.expiresAt) - Date.now() < 90_000) void refresh();
+    }, 30_000);
+    return () => clearInterval(t);
+  }, [state.status, refresh]);
+
+  const signedIn = useCallback(
+    (s: Session) => {
+      const next: Stored = { accessToken: s.accessToken, refreshToken: s.refreshToken, expiresAt: s.expiresAt, sessionEndsAt: s.sessionEndsAt, user: s.user };
+      write(next);
+      adopt(next);
+    },
+    [adopt],
+  );
+
+  const signOut = useCallback(async () => {
+    try {
+      if (current.current) await api.call("signOut");
+    } catch {
+      // Signed out here either way; the API ends the session when the token expires.
+    }
+    write(null);
+    adopt(null);
+  }, [adopt, api]);
+
+  const setMe = useCallback(
+    (me: Me) => {
+      const s = current.current;
+      if (!s) return;
+      const next = { ...s, user: me };
+      write(next);
+      adopt(next);
+    },
+    [adopt],
+  );
+
+  const value = useMemo(() => ({ state, api, signedIn, signOut, setMe }), [state, api, signedIn, signOut, setMe]);
+  return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
+}
+
+export function useSession(): Ctx {
+  const c = useContext(SessionCtx);
+  if (!c) throw new Error("useSession outside SessionProvider");
+  return c;
+}
+
+/** Plain-English message for an API error, safe to show. */
+export function errorText(e: unknown): string {
+  if (e instanceof ApiCallError) {
+    if (e.code === "network") return "We can't reach Tonightly right now. Check your connection and try again.";
+    if (e.code === "rate_limited") return e.retryAfterSeconds ? `${e.message} Try again in ${Math.ceil(e.retryAfterSeconds / 60)} min.` : e.message;
+    return e.message;
+  }
+  return "That didn't work on our side. Try again in a moment.";
+}

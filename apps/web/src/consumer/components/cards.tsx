@@ -1,0 +1,68 @@
+// Place and event cards from the API's card shapes, drawn with the kit's cards.
+// Every card carries its trust label and a freshness line (docs/product/11 design notes).
+import type { ResponseOf } from "@tonightly/contracts";
+import { Badge, EventCard, Freshness, PlaceCard, TrustLabel } from "@tonightly/ui-web";
+import { artFor, artVariant, distance, eventHref, freshness, joinMeta, kindLabel, money, placeHref, priceLine, whenLabel } from "../lib/format";
+
+export type PlaceCardData = ResponseOf<"searchPlaces">["places"][number];
+export type EventCardData = ResponseOf<"listEvents">["events"][number];
+
+export function PlaceTile({ place, area, why, width = "auto", footerExtra }: { place: PlaceCardData; area?: string | null; why?: string; width?: number | string; footerExtra?: React.ReactNode }) {
+  const closed = place.status === "closed_permanently" ? "Closed" : place.status === "closed_temporarily" ? "Closed for now" : null;
+  const price = priceLine(place);
+  return (
+    <PlaceCard
+      name={place.name}
+      meta={joinMeta([kindLabel(place.category, place.subcategory), area, price, distance(place.distanceM)])}
+      art={artFor(place.category, place.subcategory)}
+      artVariant={artVariant(place.id)}
+      href={placeHref(place)}
+      width={width}
+      why={why}
+      badges={
+        <span className="c-wrap-row" style={{ gap: 6 }}>
+          {closed ? <Badge tone="warning" icon="warning">{closed}</Badge> : null}
+          {place.isClaimed ? <TrustLabel kind="claimed" /> : null}
+          {place.status === "opening_soon" ? <Badge tone="new">Opening soon</Badge> : null}
+        </span>
+      }
+      footer={
+        <span className="c-wrap-row" style={{ justifyContent: "space-between" }}>
+          <TrustLabel kind={place.status === "unverified" ? "unconfirmed" : "found"} />
+          {footerExtra}
+        </span>
+      }
+    />
+  );
+}
+
+export function EventTile({ event, now, where, width = "auto" }: { event: EventCardData; now: Date; where?: string; width?: number | string }) {
+  const f = freshness(event.lastChecked, "event", now);
+  const price = event.priceFromMinor === 0 ? "Free entry" : money(event.priceFromMinor, event.currency) ? `From ${money(event.priceFromMinor, event.currency)}` : "Price not listed";
+  const status =
+    event.status === "sold_out" ? <Badge tone="warning">Sold out</Badge>
+    : event.status === "cancelled" ? <Badge tone="error">Cancelled</Badge>
+    : event.status === "postponed" ? <Badge tone="warning">Postponed</Badge>
+    : event.status === "moved" ? <Badge tone="warning">Moved</Badge>
+    : null;
+  return (
+    <EventCard
+      when={whenLabel(event.startsAt, now)}
+      name={event.title}
+      where={where ?? event.venueText ?? kindLabel(event.category, null)}
+      price={price}
+      art={artFor(event.category, null)}
+      artVariant={artVariant(event.id)}
+      href={eventHref(event)}
+      checked={f.text}
+      stale={f.stale}
+      width={width}
+      badges={<span className="c-wrap-row" style={{ gap: 6 }}><TrustLabel kind={event.label} />{status}</span>}
+    />
+  );
+}
+
+export function FreshLine({ at, kind, now }: { at: string | null; kind: "place" | "event"; now: Date }) {
+  const f = freshness(at, kind, now);
+  return <Freshness stale={f.stale} pill>{f.text}</Freshness>;
+}

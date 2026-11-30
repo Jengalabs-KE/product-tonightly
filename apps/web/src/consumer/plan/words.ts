@@ -1,0 +1,56 @@
+// Plan words shared by the plan screens (brand/BRAND.md: Plan, Pitch, Huddle, It's on).
+import type { ResponseOf } from "@tonightly/contracts";
+import { clock, dayLabel } from "../lib/format";
+
+export type Plan = ResponseOf<"getPlan">["plan"];
+export type PlanSummary = ResponseOf<"listPlans">["plans"][number];
+export type Occasion = Plan["occasion"];
+
+export const OCCASIONS: Array<{ value: Occasion; label: string }> = [
+  { value: "dinner", label: "Dinner" },
+  { value: "drinks", label: "Drinks" },
+  { value: "lunch", label: "Lunch" },
+  { value: "brunch", label: "Brunch" },
+  { value: "night_out", label: "Night out" },
+  { value: "event", label: "An event" },
+  { value: "coffee", label: "Coffee" },
+  { value: "date", label: "Date night" },
+  { value: "birthday", label: "Birthday" },
+  { value: "team_outing", label: "Team outing" },
+  { value: "breakfast", label: "Breakfast" },
+  { value: "munchies", label: "Late-night munchies" },
+];
+
+export const occasionLabel = (o: Occasion | string) => OCCASIONS.find((x) => x.value === o)?.label ?? "Plan";
+
+export function planTitle(p: { title: string | null; occasion: Occasion | string; planDate: string | null }): string {
+  if (p.title) return p.title;
+  const day = p.planDate ? new Date(`${p.planDate}T12:00:00+03:00`) : null;
+  const dayName = day ? new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "Africa/Nairobi" }).format(day) : "";
+  return `${dayName} ${occasionLabel(p.occasion).toLowerCase()}`.trim();
+}
+
+/** "Fri 5 Dec · 7:30pm – 10pm". */
+export function windowText(p: { planDate: string | null; proposedWindow: { start: string; end: string } | null; agreedWindow?: { start: string; end: string } | null }): string {
+  const w = p.agreedWindow ?? p.proposedWindow;
+  if (w) return `${dayLabel(w.start)} · ${clock(w.start)} – ${clock(w.end)}`;
+  return p.planDate ? dayLabel(`${p.planDate}T12:00:00+03:00`) : "Date to be set";
+}
+
+export const STATUS_TEXT: Record<Plan["status"], string> = {
+  draft: "Draft",
+  gathering: "Answering",
+  voting: "Voting",
+  locked: "It's on",
+  booking: "Booking",
+  booked: "Booked",
+  happened: "Done",
+  cancelled: "Called off",
+  expired: "Expired",
+};
+
+export const isActive = (s: Plan["status"]) => s === "draft" || s === "gathering" || s === "voting" || s === "locked" || s === "booking" || s === "booked";
+export const isOpen = (s: Plan["status"]) => s === "draft" || s === "gathering" || s === "voting";
+
+/** Where a plan's share link opens: the guest page (B19's route group). */
+export const planLinkPath = (linkCode: string) => `/p/${encodeURIComponent(linkCode)}`;

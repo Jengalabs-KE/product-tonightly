@@ -35,7 +35,7 @@ async function main() {
       for (const [id, name, handle] of [[AMANI, "Amani", "b24_demo_amani"], [DEMO_USER, "Otieno", "b24_demo_otieno"]] as const) {
         await tx`insert into auth.users (id, email) values (${id}, ${`${handle}@example.test`})`;
         await tx`insert into public.users (id, handle, first_name, city_id, declared_18_plus) values (${id}, ${handle}, ${name}, ${city}, true)`;
-        await tx`insert into public.consents (user_id, type, granted, wording_version, surface) values (${id}, 'notifications', true, 'C-NOT-1', 'demo')`;
+        await tx`insert into public.consents (user_id, type, granted, wording_version, surface) values (${id}, 'notifications', true, 'C-NOT-2', 'demo')`;
         await tx`insert into public.devices (user_id, push_token, platform) values (${id}, ${`ExponentPushToken[b24demo${handle.slice(-6)}0000]`}, 'android')`;
       }
       const point = tx`extensions.st_setsrid(extensions.st_makepoint(36.80, -1.26), 4326)::extensions.geography`;

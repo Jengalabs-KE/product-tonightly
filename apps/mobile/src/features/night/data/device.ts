@@ -28,9 +28,22 @@ export interface NightDevice {
 type FileSystem = { cacheDirectory: string | null; writeAsStringAsync(uri: string, s: string): Promise<void> };
 type Sharing = { isAvailableAsync(): Promise<boolean>; shareAsync(uri: string, o?: { mimeType?: string; UTI?: string; dialogTitle?: string }): Promise<void> };
 
-function optional<T>(id: string): T | null {
+// Literal names: the bundler resolves each require at build time and lets a missing one throw at run time.
+function loadFileSystem(): FileSystem | null {
   try {
-    return require(id) as T;
+    return require("expo-file-system/legacy") as FileSystem;
+  } catch {
+    try {
+      return require("expo-file-system") as FileSystem;
+    } catch {
+      return null;
+    }
+  }
+}
+
+function loadSharing(): Sharing | null {
+  try {
+    return require("expo-sharing") as Sharing;
   } catch {
     return null;
   }
@@ -73,8 +86,8 @@ export const phoneDevice: NightDevice = {
         return false;
       }
     }
-    const fs = optional<FileSystem>("expo-file-system/legacy") ?? optional<FileSystem>("expo-file-system");
-    const sharing = optional<Sharing>("expo-sharing");
+    const fs = loadFileSystem();
+    const sharing = loadSharing();
     if (!fs?.cacheDirectory || !sharing) return false;
     try {
       if (!(await sharing.isAvailableAsync())) return false;

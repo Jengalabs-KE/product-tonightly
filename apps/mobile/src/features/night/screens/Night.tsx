@@ -80,10 +80,9 @@ function phaseLine(card: NightCard, phase: NightPhase, now: number): { text: str
 
 function overline(card: NightCard, now: number): string {
   if (!card.planDate) return card.title;
-  const t = cardTimes(card);
-  const clock = t ? whenText(t.start, null, card.tz) : "";
+  // The time is on the next line; this says which day, and whether it's booked.
   const label = card.planDate === dayOf(new Date(now), card.tz) ? "Today" : dayText(card.planDate);
-  return `${label}${clock ? ` · ${clock}` : ""}`;
+  return card.booking?.confirmed ? `${label} · Booked` : label;
 }
 
 function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> }) {

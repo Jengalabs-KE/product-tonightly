@@ -201,8 +201,16 @@ describe('voice note length, read from the file (round 3 review)', () => {
     const body = parts.flat();
     return [...be32(8 + body.length), ...[...type].map((c) => c.charCodeAt(0)), ...body];
   };
-  /** A minimal M4A: one sound track, `samples` frames of 1024 at 16 kHz. */
-  const m4a = (samples: number, extraTop: number[] = []) =>
+  /** The AAC part of a sample table: an `mp4a` entry whose `esds` says AAC-LC at `rate`, and `frames` frames. */
+  const aac = (frames: number, rate = 16000, asc = [0x14, 0x08]) => {
+    const dsi = [0x05, asc.length, ...asc];
+    const dcd = [0x04, 13 + dsi.length, 0x40, 0x15, 0, 0, 0, ...be32(0), ...be32(0), ...dsi];
+    const es = [0x03, 3 + dcd.length + 3, 0, 1, 0, ...dcd, 0x06, 1, 2];
+    const mp4a = box('mp4a', [0, 0, 0, 0, 0, 0, 0, 1], [0, 0, 0, 0], be32(0), [0, 1, 0, 16, 0, 0, 0, 0], be32(rate * 65536), box('esds', be32(0), es));
+    return [box('stsd', be32(0), be32(1), mp4a), box('stsz', be32(0), be32(100), be32(frames))];
+  };
+  /** A minimal M4A: one AAC sound track, `samples` frames of 1024 at 16 kHz (the timing table may say otherwise). */
+  const m4a = (samples: number, extraTop: number[] = [], o: { sttsDelta?: number; stbl?: number[][] } = {}) =>
     new Uint8Array([
       ...box('ftyp', [...'M4A '].map((c) => c.charCodeAt(0)), be32(0)),
       ...extraTop,
@@ -214,7 +222,7 @@ describe('voice note length, read from the file (round 3 review)', () => {
             'mdia',
             box('mdhd', be32(0), be32(0), be32(0), be32(16000), be32(0), be32(0)),
             box('hdlr', be32(0), be32(0), [...'soun'].map((c) => c.charCodeAt(0)), be32(0), be32(0), be32(0)),
-            box('minf', box('stbl', box('stts', be32(0), be32(1), be32(samples), be32(1024)))),
+            box('minf', box('stbl', box('stts', be32(0), be32(1), be32(samples), be32(o.sttsDelta ?? 1024)), ...(o.stbl ?? aac(samples)))),
           ),
         ),
       ),
@@ -233,6 +241,18 @@ describe('voice note length, read from the file (round 3 review)', () => {
     expect(audioSeconds(new Uint8Array([0, 0, 0, 99, 1, 2, 3]), 'audio/mp4')).toBeUndefined();
   });
 
+  it('counts the frames a decoder plays, not only the timing table (independent review)', () => {
+    // The timing table says 1 tick a frame (0.03 s in all); the frames hold an hour at 16 kHz.
+    const frames = Math.round((3600 * 16000) / 1024);
+    expect(audioSeconds(m4a(frames, [], { sttsDelta: 1 }), 'audio/mp4')).toBeGreaterThan(3500);
+    // The same frames at the lowest AAC core rate the decoder can be told (index 12, 7,350 Hz) run longer still.
+    expect(audioSeconds(m4a(500, [], { sttsDelta: 1, stbl: aac(500, 16000, [0x16, 0x08]) }), 'audio/mp4')).toBeCloseTo((500 * 1024) / 7350, 1);
+    // No sample sizes, no AAC config, or another codec (MP3 in MP4, object type 34): refused.
+    expect(audioSeconds(m4a(500, [], { stbl: [aac(500)[0]!] }), 'audio/mp4')).toBeUndefined();
+    expect(audioSeconds(m4a(500, [], { stbl: [aac(500)[1]!] }), 'audio/mp4')).toBeUndefined();
+    expect(audioSeconds(m4a(500, [], { stbl: aac(500, 16000, [0xf8, 0x44, 0x00]) }), 'audio/mp4')).toBeUndefined();
+  });
+
   it('reads PCM WAV from its header and data size', () => {
     const le = (n: number, w: number) => Array.from({ length: w }, (_, i) => (n >>> (8 * i)) & 255);
     const data = 16000 * 2 * 3; // 3 s of 16 kHz 16-bit mono
@@ -242,6 +262,25 @@ describe('voice note length, read from the file (round 3 review)', () => {
       ...[...'data'].map((c) => c.charCodeAt(0)), ...le(data, 4), ...new Array(data).fill(0),
     ]);
     expect(audioSeconds(wav, 'audio/wav')).toBeCloseTo(3, 5);
+  });
+
+  it('reads WAV at the rate a decoder uses, and a size of 0 as the rest of the file (independent review)', () => {
+    const le = (n: number, w: number) => Array.from({ length: w }, (_, i) => (n >>> (8 * i)) & 255);
+    const str = (t: string) => [...t].map((c) => c.charCodeAt(0));
+    const wav = (o: { rate: number; byteRate: number; bits: number; dataSize: number; bytes: number }) =>
+      new Uint8Array([
+        ...str('RIFF'), ...le(36 + o.bytes, 4), ...str('WAVE'),
+        ...str('fmt '), ...le(16, 4), ...le(1, 2), ...le(1, 2), ...le(o.rate, 4), ...le(o.byteRate, 4), ...le(o.bits / 8, 2), ...le(o.bits, 2),
+        ...str('data'), ...le(o.dataSize, 4), ...new Array(o.bytes).fill(0),
+      ]);
+    // 8 kHz 8-bit mono: 64,000 bytes are 8 s. A header claiming a huge byte rate is refused, not read as 0 s.
+    expect(audioSeconds(wav({ rate: 8000, byteRate: 8000, bits: 8, dataSize: 64_000, bytes: 64_000 }), 'audio/wav')).toBeCloseTo(8, 5);
+    expect(audioSeconds(wav({ rate: 8000, byteRate: 2 ** 31, bits: 8, dataSize: 64_000, bytes: 64_000 }), 'audio/wav')).toBeUndefined();
+    // Decoders read a data size of 0 (or 0xFFFFFFFF) as "to the end of the file".
+    expect(audioSeconds(wav({ rate: 8000, byteRate: 8000, bits: 8, dataSize: 0, bytes: 64_000 }), 'audio/wav')).toBeCloseTo(8, 5);
+    expect(audioSeconds(wav({ rate: 8000, byteRate: 8000, bits: 8, dataSize: 0xffffffff, bytes: 64_000 }), 'audio/wav')).toBeCloseTo(8, 5);
+    // A tiny sample rate is not a short note.
+    expect(audioSeconds(wav({ rate: 100, byteRate: 100, bits: 8, dataSize: 64_000, bytes: 64_000 }), 'audio/wav')).toBeUndefined();
   });
 });
 

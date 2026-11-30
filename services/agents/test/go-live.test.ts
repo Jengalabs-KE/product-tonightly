@@ -12,6 +12,7 @@ import { Finder, refine } from '../src/finder/router.js';
 import type { FinderEvent } from '../src/finder/answer.js';
 import { FixtureSpeechToText } from '../src/live/stt.js';
 import { FixtureProvider } from '../src/model/fixture-provider.js';
+import { ModelError } from '../src/model/provider.js';
 import { ReviewHelper } from '../src/review/helper.js';
 import { TakeHelper } from '../src/review/take-helper.js';
 import { SuggestAgent, choosePicks, pickReason, type RankedCandidate, type SuggestPorts } from '../src/suggest/agent.js';
@@ -191,6 +192,21 @@ describe('round 2 review: billed failures and live finds', () => {
     const finder = new Finder({ model, tools, clock, ids, audit: new AuditLog(clock) });
     const a = await finder.ask(user('u-free'), 'axe throwing in Westlands');
     expect(a.kind === 'options' ? a.options.some((o) => o.origin === 'live') : false).toBe(true);
+  });
+});
+
+describe('independent review', () => {
+  it('a reply that was not JSON, with no usage, is booked at the worst case (an adapter may call it bad_json)', async () => {
+    const clock = new ManualClock(EVAL_NOW);
+    const ids = new CounterIds();
+    const breaker = new BudgetBreaker(clock, NAIROBI);
+    const quota = new UserQuota(clock, NAIROBI);
+    const model = { name: 'garbled', complete: async () => { throw new ModelError('Model host sent a reply that was not JSON', 'bad_json'); } };
+    const finder = new Finder({ model, tools: createMockTools(clock, ids), clock, ids, audit: new AuditLog(clock), breaker, quota, liveWeb: false });
+    const a = await finder.ask(user(), 'sushi in Westlands');
+    expect(a.meta?.parsedBy).toBe('rules');
+    expect(breaker.spentToday('tier_s')).toBeGreaterThan(0);
+    expect(quota.monthSpent('u1')).toBeGreaterThan(0);
   });
 });
 

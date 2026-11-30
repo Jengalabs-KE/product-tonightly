@@ -12,6 +12,7 @@
  * - Nothing personal is written: demand signals keep the parsed intent, never the words.
  */
 import type { Deps } from "../../deps";
+import { toE164 } from "../../lib/phone";
 import { createRanking, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
 import type { EmbeddingProvider } from "../../../../../packages/ranking/src/index";
 import {
@@ -83,6 +84,19 @@ interface PlaceRow {
 }
 
 /** Opening hours from the places table ({"0": ["09:00-17:00"]}, 0 = Monday) to the finder's (0 = Sunday). */
+/**
+ * A venue's listed WhatsApp number in the international form wa.me needs ("+254 712 345 678" or
+ * "0712 345 678" both become 254712345678). Null when it is not a number wa.me can open.
+ */
+export function waNumber(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    return toE164(raw).slice(1);
+  } catch {
+    return null;
+  }
+}
+
 export function hoursFrom(raw: unknown): OpeningHours[] {
   if (!raw || typeof raw !== "object") return [];
   const out: OpeningHours[] = [];
@@ -259,7 +273,7 @@ export class DbCatalog implements PlacesSearch, VerificationQueue {
         // Not opted in: "Message the venue" opens a wa.me link to its own listed business number,
         // so that is the reference; with no number, the person calls or walks in.
         method === "whatsapp" && r.optedIn ? { kind: "whatsapp", venueRef: r.id, optedIn: true }
-        : method === "whatsapp" && r.whatsapp && r.whatsapp.replace(/\D/g, "").length >= 9 ? { kind: "whatsapp", venueRef: r.whatsapp, optedIn: false }
+        : method === "whatsapp" && waNumber(r.whatsapp) ? { kind: "whatsapp", venueRef: waNumber(r.whatsapp)!, optedIn: false }
         : method === "whatsapp" ? { kind: "walk_in" }
         : method === "partner" ? { kind: "partner", partner: "partner", venueRef: r.id }
         : method === "call" ? { kind: "phone", venueRef: r.id }

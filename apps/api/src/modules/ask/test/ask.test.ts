@@ -3,6 +3,7 @@ import { classifyKey } from "../../../../../../services/agents/src/finder/classi
 import { tomorrowEvening } from "../../../../test/helpers";
 import { fakeIp } from "../../../../test/helpers";
 import type { RecordingSet } from "../agents";
+import { waNumber } from "../catalog";
 import { ask, askEnv, call, m4a, member, parse, seedTagged, type AskEnv } from "./helpers";
 
 let env: AskEnv;
@@ -271,6 +272,33 @@ describe("round 1 review: money and data rules", () => {
     const a = (again.lines.at(-1) as { answer: { cached: boolean; options?: { refId: string }[] } }).answer;
     expect(a.cached).toBe(true);
     expect((a.options ?? []).map((o) => o.refId)).not.toContain(ids[0]);
+  });
+
+  it("every answer carries the run's id as runId (what B15's phone reads) and requestId (B04's name)", async () => {
+    const m = await member(env);
+    await env.admin.sql`insert into public.usage_counters (user_id, day, meter, count) values (${m.userId}, ${env.today()}::date, 'asks', 20)`;
+    const limited = await ask(env, { token: m.token }, { text: ROOFTOP });
+    const runId = (limited.lines[0] as { runId: string }).runId;
+    expect((limited.lines.at(-1) as { answer: Record<string, unknown> }).answer).toMatchObject({ kind: "rate_limited", runId, requestId: runId });
+
+    // An answer emptied by a takedown just before it is sent is rebuilt in the API: it keeps the id.
+    const ids = await seedTagged(env, { area: "Kileleshwa", tag: "runid-test", category: "food", n: 3 });
+    await env.rebuild({ recordings: { [classifyKey("runid test in Kileleshwa")]: parse({ intent: "food", categories: ["food"], tags: ["runid_test"], area: "Kileleshwa" }) } });
+    const other = await member(env);
+    await ask(env, { token: other.token }, { text: "runid test in Kileleshwa" });
+    await env.admin.sql`update public.places set listing_status = 'removed' where id = any(${ids}::uuid[])`;
+    const again = await ask(env, { token: other.token }, { text: "runid test in Kileleshwa" });
+    const againId = (again.lines[0] as { runId: string }).runId;
+    expect((again.lines.at(-1) as { answer: Record<string, unknown> }).answer).toMatchObject({ kind: "no_results", runId: againId, requestId: againId });
+  });
+
+  it("Message the venue opens wa.me with the number in international form", () => {
+    expect(waNumber("0712 345 678")).toBe("254712345678");
+    expect(waNumber("+254 712-345-678")).toBe("254712345678");
+    expect(waNumber("254712345678")).toBe("254712345678");
+    expect(waNumber("712345678")).toBeNull();
+    expect(waNumber("call us")).toBeNull();
+    expect(waNumber(null)).toBeNull();
   });
 
   it("visitors behind one shared IP each get their own 10 Asks", async () => {

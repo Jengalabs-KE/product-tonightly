@@ -378,10 +378,12 @@ export class Finder {
   /**
    * A model call that failed still costs money when the host answered (bad JSON) or may have
    * (a timeout or network error): the answer's own cost, or the call's worst case, goes on the ledger.
+   * A reply that was not JSON and came with no usage counts as possibly billed too (some adapters
+   * call that "bad_json", others "http").
    */
   private billFailed(ledger: CostLedger, item: string, e: ModelError, worst: SpendLine[], level: 1 | 2 | 3) {
     if (e.response) ledger.addModel(item, e.response, level);
-    else if (e.code === 'http') for (const l of worst) ledger.add(`${item}(failed)`, l.usd, level, l.service);
+    else if (e.code === 'http' || e.code === 'bad_json') for (const l of worst) ledger.add(`${item}(failed)`, l.usd, level, l.service);
   }
 
   /**

@@ -127,7 +127,7 @@ function place(row: { id: string; flags: string[]; display: Record<string, unkno
   };
 }
 
-const LABEL_SOURCE = { verified: "Confirmed by the organiser or our team", found: "Found on a public page", unconfirmed: "Not confirmed yet" } as const;
+const LABEL_SOURCE = { verified: "Organiser not named", found: "A public page", unconfirmed: "Not confirmed yet" } as const;
 
 function event(row: { id: string; flags: string[]; display: Record<string, unknown> }, now: Date): EventItem {
   const d = row.display;
@@ -154,7 +154,8 @@ function event(row: { id: string; flags: string[]; display: Record<string, unkno
     artVariant: artVariant(row.id),
     badges: flagBadges(row.flags),
     flags: row.flags,
-    source: organiser ? `${LABEL_SOURCE[label]} · ${brandWords(organiser)}` : LABEL_SOURCE[label],
+    // The trust label says how sure we are; the source line names who it came from.
+    source: organiser ? brandWords(organiser) : LABEL_SOURCE[label],
     checked: checked(str(d.checked_at), "event", now),
   };
 }

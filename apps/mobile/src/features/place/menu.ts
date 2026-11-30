@@ -46,6 +46,21 @@ export function allergySummary(items: readonly MenuItem[], allergies: readonly s
   return counts;
 }
 
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** The allergy notice's words (prototype: "Peanuts: 6 dishes contain nuts. 18 are nut-free."). */
+export function allergyNotice(c: ReturnType<typeof allergySummary>, allergies: readonly string[]): string {
+  const names = allergies.map(allergenWord);
+  const head = names.join(", ");
+  const parts = [
+    c.contains + c.may_contain ? `${plural(c.contains + c.may_contain, "dish contains or may contain", "dishes contain or may contain")} ${names.length === 1 ? "them" : "one of these"}.` : "No dish lists them.",
+    `${plural(c.safe, "dish is", "dishes are")} confirmed free.`,
+    c.unknown ? `${plural(c.unknown, "dish isn't", "dishes aren't")} confirmed.` : null,
+    "Allergy info from the venue. Always tell staff.",
+  ];
+  return `${head.charAt(0).toUpperCase()}${head.slice(1)}: ${parts.filter(Boolean).join(" ")}`;
+}
+
 /** Sections in menu order (first seen), dishes with no section last. */
 export function bySection(items: readonly MenuItem[]): Array<{ section: string; items: MenuItem[] }> {
   const out = new Map<string, MenuItem[]>();

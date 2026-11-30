@@ -152,7 +152,7 @@ function RightNowLink({ onPress }: { onPress: () => void }) {
   const c = useTheme().colors;
   return (
     <View style={{ marginTop: 8 }}>
-      <Chip icon="timer" onPress={onPress} variant="soft">Right now: open, walk in or book within the hour</Chip>
+      <Chip icon="timer" onPress={onPress} variant="soft">Right now: walk in within the hour</Chip>
       <Text variant="caption" color="muted" style={{ marginTop: 6, color: c["text-muted"] }}>Uses your location or the area you pick.</Text>
     </View>
   );

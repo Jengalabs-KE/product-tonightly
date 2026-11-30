@@ -26,7 +26,7 @@ import { agoText } from "../explore/hub/time";
 import { useAsync, useHubSource } from "../explore/hub/useHub";
 import { artFor, artVariant, bookingWords, brandWords, categoryWord, checked, priceText, ratingText } from "../explore/hub/words";
 import { ItemRow } from "../explore/components/ItemCard";
-import { allergenWord, allergySummary } from "./menu";
+import { allergyNotice, allergySummary } from "./menu";
 import { MenuTab, useMyAllergies } from "./MenuTab";
 import { ReviewsTab } from "./ReviewsTab";
 import { BookSheet, directionsUrl, openOut, pitchablePlans, PitchSheet, ReportSheet } from "./sheets";
@@ -83,6 +83,7 @@ function PlaceBody({ place, initialTab, from }: { place: Place; initialTab: Tab;
   const lowData = useLowData();
   const { allergies } = useMyAllergies();
   const [tab, setTab] = useState<Tab>(initialTab);
+  const [safeOnly, setSafeOnly] = useState(false);
   const [sheet, setSheet] = useState<"book" | "pitch" | "report" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const now = new Date();
@@ -179,9 +180,12 @@ function PlaceBody({ place, initialTab, from }: { place: Place; initialTab: Tab;
           <Ratings ratings={ratings.data ?? null} missing={ratings.status === "ready" && ratings.data === null} onOpen={() => setTab("reviews")} />
 
           {summary ? (
-            <Notice tone={summary.contains + summary.may_contain > 0 ? "warning" : "success"} icon="warning-circle">
-              {`${allergies.map(allergenWord).join(", ")}: ${summary.safe} dish${summary.safe === 1 ? "" : "es"} confirmed free, ${summary.contains + summary.may_contain} contain or may contain, ${summary.unknown} not confirmed. Allergy info from the venue. Always tell staff.`}
-            </Notice>
+            <View style={{ gap: 6 }} testID="allergy-notice">
+              <Notice tone={summary.contains + summary.may_contain + summary.unknown > 0 ? "warning" : "success"} icon="warning-circle">{allergyNotice(summary, allergies)}</Notice>
+              <Pressable role="button" onPress={() => { setSafeOnly(true); setTab("menu"); }} hitSlop={10} style={{ alignSelf: "flex-start", minHeight: 32, justifyContent: "center" }}>
+                <Text variant="label" color="primary">See safe dishes</Text>
+              </Pressable>
+            </View>
           ) : null}
 
           {friendTakes.length ? (
@@ -202,7 +206,7 @@ function PlaceBody({ place, initialTab, from }: { place: Place; initialTab: Tab;
           </View>
           <View style={{ marginTop: 6 }}>
             {tab === "overview" ? <Overview place={place} width={width - 40} /> : null}
-            {tab === "menu" ? <MenuTab menu={menu} placeName={place.name} /> : null}
+            {tab === "menu" ? <MenuTab menu={menu} placeName={place.name} startSafeOnly={safeOnly} /> : null}
             {tab === "reviews" ? <ReviewsTab target={{ placeId: place.id }} ratings={ratings.data ?? null} /> : null}
             {tab === "events" ? <PlaceEvents placeId={place.id} lowData={lowData} onOpen={(e, i) => openItem(router, analytics, e, null, i, "list")} /> : null}
           </View>
@@ -214,7 +218,7 @@ function PlaceBody({ place, initialTab, from }: { place: Place; initialTab: Tab;
       </ScrollView>
       <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 12, backgroundColor: c.bg, borderTopWidth: 1, borderTopColor: c.line }}>
         {open.length ? (
-          <View style={{ flex: 1 }}><Button variant="glow" full icon="pitch" onPress={() => setSheet("pitch")} testID="pitch">{open.length === 1 ? `Pitch to ${open[0]!.title ?? "your plan"}` : "Pitch to a plan"}</Button></View>
+          <View style={{ flex: 1 }}><Button variant="glow" full icon="pitch" label={open.length === 1 ? `Pitch to ${open[0]!.title ?? "your plan"}` : "Pitch to one of your plans"} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button></View>
         ) : (
           <View style={{ flex: 1 }}><Button variant="secondary" full icon="users-three" onPress={planThis} testID="plan-this">Plan this</Button></View>
         )}

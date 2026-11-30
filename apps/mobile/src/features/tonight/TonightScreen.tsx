@@ -132,9 +132,6 @@ function RightNow() {
   return (
     <View testID="tonight-right-now">
       <SectionHead title="Right now" icon="timer" action="See all" onAction={() => router.push(feedHref({ feed: "right_now" }) as never)} />
-      {loc.state.kind === "ask" || loc.state.kind === "none" ? (
-        <Text variant="caption" color="muted" style={{ marginBottom: 8 }}>{`Measured from ${loc.label === "Nairobi" ? "the city centre" : loc.label}. Tap the area at the top to change.`}</Text>
-      ) : null}
       {data.status === "error" && !data.data ? (
         <LoadError error={data.error} onRetry={data.reload} />
       ) : !data.data ? (

@@ -1,5 +1,5 @@
 /** Screen 17: the menu, with "my allergies" and diet filters. */
-import { Card, Chip, ChipRow, Icon, Notice, Text, TextField, useTheme } from "@tonightly/ui-native";
+import { Button, Card, Chip, ChipRow, Icon, Notice, Text, TextField, useTheme } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
@@ -28,13 +28,14 @@ const SAFETY: Record<DishSafety, { text: string; tone: "success" | "error" | "wa
   unknown: { text: "Allergens not confirmed by the venue", tone: "muted", icon: "info" },
 };
 
-export function MenuTab({ menu, placeName }: { menu: Async<MenuResponse | null>; placeName: string }) {
+export function MenuTab({ menu, placeName, startSafeOnly }: { menu: Async<MenuResponse | null>; placeName: string; startSafeOnly?: boolean }) {
   const { allergies, known } = useMyAllergies();
   const session = useSession();
   const router = useRouter();
   const [q, setQ] = useState("");
-  const [mine, setMine] = useState(false);
+  const [mine, setMine] = useState(!!startSafeOnly);
   const [diets, setDiets] = useState<string[]>([]);
+  const [hint, setHint] = useState(false);
   const m = menu.data?.menu ?? null;
   const items = useMemo(() => (m ? filterMenu(m.items, { q, myAllergies: mine, diets }, allergies) : []), [m, q, mine, diets, allergies]);
   if (menu.status === "loading" && !menu.data) return <Text variant="body" color="muted">Loading the menu…</Text>;
@@ -50,12 +51,17 @@ export function MenuTab({ menu, placeName }: { menu: Async<MenuResponse | null>;
       <Text variant="caption" color="muted">{confirmed}</Text>
       <TextField label="Search dishes" hideLabel icon="magnifying-glass" placeholder="Search dishes" value={q} onChangeText={setQ} />
       <ChipRow scroll label="Menu filters">
-        <Chip selected={mine} onPress={() => (allergies.length ? setMine(!mine) : session.status === "signedIn" ? router.push("/settings") : router.push("/welcome"))}>My allergies</Chip>
+        <Chip selected={mine} onPress={() => (allergies.length ? setMine(!mine) : setHint(true))}>My allergies</Chip>
         {["vegetarian", "vegan", "halal"].map((d) => <Chip key={d} selected={diets.includes(d)} onPress={() => toggleDiet(d)}>{d[0]!.toUpperCase() + d.slice(1)}</Chip>)}
       </ChipRow>
       {mine ? <Notice tone="warning" icon="warning-circle">{`Showing dishes the venue confirmed free of ${allergies.map(allergenWord).join(", ")}. Always tell staff about allergies when you order.`}</Notice> : null}
-      {!allergies.length ? (
-        <Text variant="caption" color="muted">{known ? "You haven't saved any allergies." : session.status === "signedIn" ? "Add your allergies in Settings to filter this menu. Only you see them." : "Sign in and add allergies to filter this menu."}</Text>
+      {hint && !allergies.length ? (
+        <View style={{ gap: 8 }}>
+          <Notice tone="plain" icon="info">{known ? "You haven't saved any allergies. Add them in Settings and this filter hides dishes that aren't safe for you. Only you see them." : session.status === "signedIn" ? "Add your allergies in Settings to filter this menu. Only you see them." : "Sign in and add your allergies to filter this menu."}</Notice>
+          <View style={{ alignSelf: "flex-start" }}>
+            <Button size="sm" variant="secondary" onPress={() => router.push(session.status === "signedIn" ? "/settings" : "/welcome")}>{session.status === "signedIn" ? "Open Settings" : "Sign in"}</Button>
+          </View>
+        </View>
       ) : null}
       {items.length === 0 ? <Text variant="body" color="text-2">No dishes match. Try fewer filters.</Text> : null}
       {bySection(items).map((s) => (

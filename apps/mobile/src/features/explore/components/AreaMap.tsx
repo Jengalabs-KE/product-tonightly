@@ -5,7 +5,7 @@
  * MapLibre with B11's style; the props stay the same.
  */
 import { AREA_ATTRIBUTION, AREAS_GEOJSON } from "@tonightly/geo";
-import { Icon, Text, useTheme } from "@tonightly/ui-native";
+import { Icon, Text, fontFor, useTheme } from "@tonightly/ui-native";
 import { memo, useMemo } from "react";
 import { Pressable, View } from "react-native";
 import Svg, { Circle, Path, Text as SvgText } from "react-native-svg";
@@ -69,6 +69,24 @@ export const AreaMap = memo(function AreaMap({ pins, me, selected, onSelect, wid
     return { id: feat.properties.id, name: feat.properties.name, d, lx: x(lx), ly: y(ly) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [f, width, height]);
+  // Labels that would overlap an earlier one show as dots (still tappable); the selected pin first.
+  const placed = useMemo(() => {
+    const order = [...pins].sort((a, b) => Number(b.item.key === selected) - Number(a.item.key === selected));
+    const boxes: Array<[number, number, number, number]> = [];
+    const labelled = new Set<string>();
+    for (const p of order) {
+      const px = x(p.lng), py = y(p.lat);
+      const w = 34 + p.label.length * 7.4;
+      const box: [number, number, number, number] = [px - 4, py - 36, px - 4 + w, py - 4];
+      if (boxes.every((b) => box[0] > b[2] + 2 || box[2] < b[0] - 2 || box[1] > b[3] + 2 || box[3] < b[1] - 2)) {
+        boxes.push(box);
+        labelled.add(p.item.key);
+      }
+    }
+    return labelled;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pins, selected, f, width, height]);
+  const labelFont = fontFor(theme, "body", 600) as { fontFamily?: string };
   const land = dark ? "#2B2734" : "#F3EFE8";
   const area = dark ? "#332E3E" : "#ECE6F5";
   return (
@@ -78,7 +96,7 @@ export const AreaMap = memo(function AreaMap({ pins, me, selected, onSelect, wid
           <Path key={p.id} d={p.d} fill={area} stroke={dark ? "#4A4458" : "#D6CCE8"} strokeWidth={1.2} />
         ))}
         {paths.map((p) => (p.lx > 8 && p.lx < width - 8 && p.ly > 8 && p.ly < height - 8 ? (
-          <SvgText key={`t-${p.id}`} x={p.lx} y={p.ly} fontSize={11} fontWeight="600" fill={c["text-muted"]} textAnchor="middle">{p.name}</SvgText>
+          <SvgText key={`t-${p.id}`} x={p.lx} y={p.ly} fontSize={11} fontWeight="600" fontFamily={labelFont.fontFamily} fill={c["text-muted"]} textAnchor="middle">{p.name}</SvgText>
         ) : null))}
         {me ? <Circle cx={x(me.lng)} cy={y(me.lat)} r={8} fill={c.primary} stroke="#FFFFFF" strokeWidth={3} /> : null}
       </Svg>
@@ -88,18 +106,25 @@ export const AreaMap = memo(function AreaMap({ pins, me, selected, onSelect, wid
         const bg = on ? c.primary : ev ? c.accent : c.surface;
         const fg = on ? c["on-primary"] : ev ? c["on-accent"] : c.text;
         const name = p.item.kind === "place" ? p.item.name : p.item.kind === "event" ? p.item.title : "";
+        const a11y = { role: "button" as const, "aria-label": `${name}, ${p.label}${on ? ", selected" : ""}`, "aria-selected": on, onPress: () => onSelect(p) };
+        if (!placed.has(p.item.key)) {
+          return (
+            <Pressable key={p.item.key} {...a11y} hitSlop={15}
+              style={{ position: "absolute", left: x(p.lng) - 7, top: y(p.lat) - 7, width: 14, height: 14, borderRadius: 7, backgroundColor: ev ? c.accent : c.primary, borderWidth: 2, borderColor: "#FFFFFF" }} />
+          );
+        }
         return (
-          <Pressable key={p.item.key} role="button" aria-label={`${name}, ${p.label}${on ? ", selected" : ""}`} aria-selected={on} onPress={() => onSelect(p)} hitSlop={6}
-            style={{ position: "absolute", left: x(p.lng) - 4, top: y(p.lat) - 34, zIndex: on ? 3 : 1, alignItems: "flex-start" }}>
+          <Pressable key={p.item.key} {...a11y} hitSlop={6}
+            style={{ position: "absolute", left: x(p.lng) - 4, top: y(p.lat) - 36, zIndex: on ? 3 : 1, alignItems: "flex-start" }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 28, paddingHorizontal: 9, borderRadius: 14, backgroundColor: bg, borderWidth: 1, borderColor: on ? bg : c.line }}>
               <Icon name={ev ? "ticket" : "fork-knife"} size={13} weight="fill" color={fg} />
               <Text variant="caption" weight={700} color="inherit" style={{ color: fg }}>{p.label}</Text>
             </View>
-            <View style={{ width: 8, height: 8, marginLeft: 0, borderRadius: 4, backgroundColor: bg, borderWidth: 2, borderColor: "#FFFFFF", marginTop: 2 }} />
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: on ? c.primary : ev ? c.accent : c["text-muted"], borderWidth: 2, borderColor: "#FFFFFF", marginTop: 2 }} />
           </Pressable>
         );
       })}
-      <Text variant="caption" color="muted" style={{ position: "absolute", left: 8, bottom: 6, fontSize: 10, lineHeight: 12, maxWidth: width - 16 }}>{`Areas: ${brandWords(AREA_ATTRIBUTION)}`}</Text>
+      <Text variant="caption" color="muted" style={{ position: "absolute", left: 8, top: 6, fontSize: 10, lineHeight: 12, maxWidth: width - 16 }}>{`Areas: ${brandWords(AREA_ATTRIBUTION)}`}</Text>
     </View>
   );
 });

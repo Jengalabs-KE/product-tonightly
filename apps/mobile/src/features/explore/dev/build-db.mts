@@ -16,6 +16,9 @@ const pg = createRequire(new URL("../../../../../../packages/ranking/package.jso
 const DB = process.env.HUB_DB ?? "tonightly_mobile_hub";
 if (!/^tonightly_mobile_[a-z0-9_]{2,30}$/.test(DB)) throw new Error("HUB_DB must be tonightly_mobile_<name>, never postgres");
 
+/** The demo sign-in number (mock SMS range +254 000 ...). */
+export const DEMO_PHONE = "+254000000001";
+
 const root = fileURLToPath(new URL("../../../../../../", import.meta.url));
 execFileSync("bash", [`${root}apps/api/scripts/test-db.sh`], { env: { ...process.env, TEST_DB_NAME: DB }, stdio: "inherit" });
 
@@ -24,6 +27,13 @@ await db.connect();
 try {
   const counts = await loadFixtures(db as never, { anchor: new Date() });
   await db.query("select ranking.refresh_dirty()");
+  // A made-up fixture person signs in with a made-up number in the mock-SMS range, so previews and
+  // screenshots show the hub with live plans, follows and a saved allergy (peanut, to show the menu filter).
+  await db.query(`update public.users set phone_hash = private.phone_hash($1)
+                   where id = (select u.id from public.users u join public.user_sensitive s on s.user_id = u.id
+                                where 'peanut' = any (s.allergies)
+                                order by (select count(*) from public.plan_members pm join public.plans p on p.id = pm.plan_id
+                                           where pm.user_id = u.id and p.status in ('gathering', 'voting')) desc, u.id limit 1)`, [DEMO_PHONE]);
   console.log(`Built ${DB}:`, JSON.stringify(counts));
 } finally {
   await db.end();

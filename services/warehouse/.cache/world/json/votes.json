@@ -1,0 +1,1199 @@
+[
+  {
+    "id": "60c4f4c4-4326-517a-907c-29542ec8a67c",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "9253a351-c0f7-55bb-b336-047edd24acb3",
+    "user_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-29T21:20:00.000Z"
+  },
+  {
+    "id": "0d4d7d1a-2386-566a-bfbc-59647452485c",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "4df4cd80-d605-5d7a-830b-baa8654bd700",
+    "user_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "value": "love",
+    "via": "swipe",
+    "cast_at": "2026-11-29T22:09:00.000Z"
+  },
+  {
+    "id": "fda4116c-0669-584c-9f10-d62fc1de0ff8",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "1bcf563c-403a-5c4c-8f38-fc5dc43fa540",
+    "user_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-29T21:42:00.000Z"
+  },
+  {
+    "id": "5cfd6d1a-7bf8-5231-a041-3a69eab9533b",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "b7bdb854-8e1e-586e-ab68-6ed16cedbe77",
+    "user_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-29T21:21:00.000Z"
+  },
+  {
+    "id": "cec73e35-af3b-5031-a374-c4583f974fe3",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "ffd01df5-df2b-5a8a-afe2-a3e97dea25e8",
+    "user_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-29T20:22:00.000Z"
+  },
+  {
+    "id": "7f2f387e-7785-5533-8ebb-b75a3548229e",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "9253a351-c0f7-55bb-b336-047edd24acb3",
+    "user_id": "26438acc-b25f-5f51-a2a6-d47dbd69cdfb",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-29T23:14:00.000Z"
+  },
+  {
+    "id": "96fb4494-0390-5675-9c9c-05a5e6b86837",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "4df4cd80-d605-5d7a-830b-baa8654bd700",
+    "user_id": "26438acc-b25f-5f51-a2a6-d47dbd69cdfb",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-29T20:55:00.000Z"
+  },
+  {
+    "id": "d2210f42-ac08-51e9-a71a-5d5ca52b1d08",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "1bcf563c-403a-5c4c-8f38-fc5dc43fa540",
+    "user_id": "26438acc-b25f-5f51-a2a6-d47dbd69cdfb",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-29T23:41:00.000Z"
+  },
+  {
+    "id": "4d95e2b9-d2d2-5603-b8ca-43803e536f9b",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "b7bdb854-8e1e-586e-ab68-6ed16cedbe77",
+    "user_id": "26438acc-b25f-5f51-a2a6-d47dbd69cdfb",
+    "value": "maybe",
+    "via": "swipe",
+    "cast_at": "2026-11-29T22:24:00.000Z"
+  },
+  {
+    "id": "85678de4-aa43-5319-85cf-eca2996b1e21",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "ffd01df5-df2b-5a8a-afe2-a3e97dea25e8",
+    "user_id": "26438acc-b25f-5f51-a2a6-d47dbd69cdfb",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-29T20:52:00.000Z"
+  },
+  {
+    "id": "7cb05c41-87db-5a6e-842d-06ca90e2a340",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "9253a351-c0f7-55bb-b336-047edd24acb3",
+    "user_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-29T22:06:00.000Z"
+  },
+  {
+    "id": "742c2277-c414-5504-b013-1a2592949ea2",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "4df4cd80-d605-5d7a-830b-baa8654bd700",
+    "user_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "value": "pass",
+    "via": "list",
+    "cast_at": "2026-11-29T20:00:00.000Z"
+  },
+  {
+    "id": "ef897732-9471-5569-a36c-f8fd313da2e1",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "1bcf563c-403a-5c4c-8f38-fc5dc43fa540",
+    "user_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-29T21:19:00.000Z"
+  },
+  {
+    "id": "7664e114-27f8-51c6-9dbb-14fb2ac144d8",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "b7bdb854-8e1e-586e-ab68-6ed16cedbe77",
+    "user_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-29T21:08:00.000Z"
+  },
+  {
+    "id": "386a5bff-cb6d-5b3d-a322-2c33bccf7a70",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "ffd01df5-df2b-5a8a-afe2-a3e97dea25e8",
+    "user_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-29T20:08:00.000Z"
+  },
+  {
+    "id": "5912322e-26c0-55fe-8765-11362a26a6eb",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "9253a351-c0f7-55bb-b336-047edd24acb3",
+    "user_id": "6969d7c8-8e40-5d38-8614-bb9512edc7aa",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-29T21:29:00.000Z"
+  },
+  {
+    "id": "0f8d4d93-40db-5e1b-8ca6-87a72103c589",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "4df4cd80-d605-5d7a-830b-baa8654bd700",
+    "user_id": "6969d7c8-8e40-5d38-8614-bb9512edc7aa",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-29T19:54:00.000Z"
+  },
+  {
+    "id": "7fc019c9-496a-5b35-8487-025ba1834b43",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "1bcf563c-403a-5c4c-8f38-fc5dc43fa540",
+    "user_id": "6969d7c8-8e40-5d38-8614-bb9512edc7aa",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-29T22:04:00.000Z"
+  },
+  {
+    "id": "55e12d41-6f84-5dc1-8ee3-372b64cf139a",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "b7bdb854-8e1e-586e-ab68-6ed16cedbe77",
+    "user_id": "6969d7c8-8e40-5d38-8614-bb9512edc7aa",
+    "value": "pass",
+    "via": "list",
+    "cast_at": "2026-11-29T21:27:00.000Z"
+  },
+  {
+    "id": "1ceae8a7-ed50-5a7c-a3d8-b722dcada2de",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "pitch_id": "ffd01df5-df2b-5a8a-afe2-a3e97dea25e8",
+    "user_id": "6969d7c8-8e40-5d38-8614-bb9512edc7aa",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-29T22:03:00.000Z"
+  },
+  {
+    "id": "790d37ca-a46e-5924-a78b-0af46f2d4e6c",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "pitch_id": "4d5edc5b-e9ee-575e-985e-2f07e6e999d8",
+    "user_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-30T02:06:00.000Z"
+  },
+  {
+    "id": "a5307e79-1e99-54cd-8b23-0c1437673b0d",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "pitch_id": "11180ec9-74bc-50da-b74a-8bab6f9bfb9e",
+    "user_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-30T01:35:00.000Z"
+  },
+  {
+    "id": "be350e4c-8a0a-5f14-8cef-733236d3fd9a",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "pitch_id": "e650ecd4-0853-5d58-8543-732615630af2",
+    "user_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-30T02:49:00.000Z"
+  },
+  {
+    "id": "b1fdaaec-6ae2-5363-b42a-07c6f8ed376c",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "pitch_id": "eabc36ae-6491-5816-b805-74b218090e0e",
+    "user_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-30T00:48:00.000Z"
+  },
+  {
+    "id": "1d574288-953a-5c5e-81b9-9acfbe796159",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "pitch_id": "4d5edc5b-e9ee-575e-985e-2f07e6e999d8",
+    "user_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "value": "maybe",
+    "via": "swipe",
+    "cast_at": "2026-11-29T23:36:00.000Z"
+  },
+  {
+    "id": "58b46657-e570-5abe-b60a-bcc2d0c7aac6",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "pitch_id": "11180ec9-74bc-50da-b74a-8bab6f9bfb9e",
+    "user_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "value": "pass",
+    "via": "swipe",
+    "cast_at": "2026-11-30T01:00:00.000Z"
+  },
+  {
+    "id": "56e7b41a-fc39-53ff-b378-31a89947e0d2",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "pitch_id": "e650ecd4-0853-5d58-8543-732615630af2",
+    "user_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "value": "maybe",
+    "via": "swipe",
+    "cast_at": "2026-11-29T23:10:00.000Z"
+  },
+  {
+    "id": "131fa6a0-8234-518a-bda9-ddc23d6a6921",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "pitch_id": "eabc36ae-6491-5816-b805-74b218090e0e",
+    "user_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-30T00:58:00.000Z"
+  },
+  {
+    "id": "ef913296-38eb-5b11-bee8-16b9552b54dd",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "pitch_id": "4d5edc5b-e9ee-575e-985e-2f07e6e999d8",
+    "user_id": "f0c03746-f53a-5611-97e5-9f85a112d968",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-30T02:03:00.000Z"
+  },
+  {
+    "id": "7ef60d2a-4a8b-5fa1-ac01-8993e02323e2",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "pitch_id": "11180ec9-74bc-50da-b74a-8bab6f9bfb9e",
+    "user_id": "f0c03746-f53a-5611-97e5-9f85a112d968",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-30T02:03:00.000Z"
+  },
+  {
+    "id": "19f15617-2f67-5b50-9d1f-4bddcb0fa2ac",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "pitch_id": "e650ecd4-0853-5d58-8543-732615630af2",
+    "user_id": "f0c03746-f53a-5611-97e5-9f85a112d968",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-30T00:20:00.000Z"
+  },
+  {
+    "id": "31c28494-274b-59bb-afd7-40598bbf98d2",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "pitch_id": "eabc36ae-6491-5816-b805-74b218090e0e",
+    "user_id": "f0c03746-f53a-5611-97e5-9f85a112d968",
+    "value": "love",
+    "via": "list",
+    "cast_at": "2026-11-29T23:54:00.000Z"
+  },
+  {
+    "id": "821ee621-1b3b-5041-bed7-3bfdca7ccfe7",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "pitch_id": "4d5edc5b-e9ee-575e-985e-2f07e6e999d8",
+    "user_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "value": "love",
+    "via": "list",
+    "cast_at": "2026-11-30T02:00:00.000Z"
+  },
+  {
+    "id": "44ae08c9-03c9-5170-aa93-4783c3d1956a",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "pitch_id": "11180ec9-74bc-50da-b74a-8bab6f9bfb9e",
+    "user_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-30T00:13:00.000Z"
+  },
+  {
+    "id": "f0e6029b-70bd-50b8-b6b4-1381409bec01",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "pitch_id": "e650ecd4-0853-5d58-8543-732615630af2",
+    "user_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-30T00:44:00.000Z"
+  },
+  {
+    "id": "61dddd48-86e1-5c8c-a3f6-9678a0a95633",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "pitch_id": "eabc36ae-6491-5816-b805-74b218090e0e",
+    "user_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "value": "pass",
+    "via": "swipe",
+    "cast_at": "2026-11-29T23:29:00.000Z"
+  },
+  {
+    "id": "9e884b30-152d-533b-9d17-f7cdb5e2f711",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "47dd78b6-b447-5ec9-9c63-27ee8025d66a",
+    "user_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "value": "maybe",
+    "via": "swipe",
+    "cast_at": "2026-11-29T12:32:00.000Z"
+  },
+  {
+    "id": "3bf4cafc-5a2b-59f9-9681-9933cb33f2a9",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "f16ae517-4cfd-5ea1-b235-ddb60b331b78",
+    "user_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-29T15:53:00.000Z"
+  },
+  {
+    "id": "ef93b703-bf2c-5cc7-b00d-35a009cb6fda",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "1d5c4a80-5754-5a45-b78c-82a62942c7de",
+    "user_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "value": "pass",
+    "via": "list",
+    "cast_at": "2026-11-29T12:00:00.000Z"
+  },
+  {
+    "id": "8be2bdeb-a938-5478-bcca-398aab086860",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "fb6433c9-395d-5a35-ad80-ff43e4801732",
+    "user_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-29T13:46:00.000Z"
+  },
+  {
+    "id": "f31448d0-3d18-5e09-a370-6a038ea538b7",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "47dd78b6-b447-5ec9-9c63-27ee8025d66a",
+    "user_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-29T12:57:00.000Z"
+  },
+  {
+    "id": "c6c6ec1a-a89d-593b-8a9f-2bbc36262153",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "f16ae517-4cfd-5ea1-b235-ddb60b331b78",
+    "user_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "value": "love",
+    "via": "swipe",
+    "cast_at": "2026-11-29T12:08:00.000Z"
+  },
+  {
+    "id": "53c72f34-9530-50c1-8d9c-8ce37fd37c1f",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "1d5c4a80-5754-5a45-b78c-82a62942c7de",
+    "user_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "value": "pass",
+    "via": "list",
+    "cast_at": "2026-11-29T14:52:00.000Z"
+  },
+  {
+    "id": "57470d1d-ade0-5de4-a81f-4e530ad28094",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "fb6433c9-395d-5a35-ad80-ff43e4801732",
+    "user_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-29T15:53:00.000Z"
+  },
+  {
+    "id": "40e741f1-f38b-528f-99bf-ef26b0c04716",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "47dd78b6-b447-5ec9-9c63-27ee8025d66a",
+    "user_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-29T15:35:00.000Z"
+  },
+  {
+    "id": "6f5c85b4-140c-519c-b085-5760c20aa2f7",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "f16ae517-4cfd-5ea1-b235-ddb60b331b78",
+    "user_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-29T12:58:00.000Z"
+  },
+  {
+    "id": "990d023b-c352-5b53-ba65-6669725de986",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "1d5c4a80-5754-5a45-b78c-82a62942c7de",
+    "user_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "value": "love",
+    "via": "swipe",
+    "cast_at": "2026-11-29T13:42:00.000Z"
+  },
+  {
+    "id": "c26db659-2c42-5b8c-b021-4a7f3a9eab0e",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "fb6433c9-395d-5a35-ad80-ff43e4801732",
+    "user_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-29T12:23:00.000Z"
+  },
+  {
+    "id": "55f41e6f-fa08-52f1-941e-bc9392c46a5e",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "47dd78b6-b447-5ec9-9c63-27ee8025d66a",
+    "user_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-29T12:40:00.000Z"
+  },
+  {
+    "id": "16303095-7522-5340-bcbe-6d48427b2b0d",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "f16ae517-4cfd-5ea1-b235-ddb60b331b78",
+    "user_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "value": "love",
+    "via": "swipe",
+    "cast_at": "2026-11-29T14:00:00.000Z"
+  },
+  {
+    "id": "4c84172c-f026-5d4f-ac8a-bebf6c2698bd",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "1d5c4a80-5754-5a45-b78c-82a62942c7de",
+    "user_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-29T12:40:00.000Z"
+  },
+  {
+    "id": "6813dc70-7a01-5216-a16f-bd29840f05f9",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "fb6433c9-395d-5a35-ad80-ff43e4801732",
+    "user_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-29T12:59:00.000Z"
+  },
+  {
+    "id": "ffb3582b-8d81-5fc3-bf4a-4de5546955b5",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "47dd78b6-b447-5ec9-9c63-27ee8025d66a",
+    "user_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-29T14:16:00.000Z"
+  },
+  {
+    "id": "b5bd636a-cae7-519d-89f7-07549ad9fa4f",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "f16ae517-4cfd-5ea1-b235-ddb60b331b78",
+    "user_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-29T13:25:00.000Z"
+  },
+  {
+    "id": "109a6f54-6a0a-55bf-abf8-e82effb1a81f",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "1d5c4a80-5754-5a45-b78c-82a62942c7de",
+    "user_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "value": "maybe",
+    "via": "swipe",
+    "cast_at": "2026-11-29T12:57:00.000Z"
+  },
+  {
+    "id": "de40abfa-5449-58ef-b95a-c781204fef8f",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "fb6433c9-395d-5a35-ad80-ff43e4801732",
+    "user_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "value": "pass",
+    "via": "list",
+    "cast_at": "2026-11-29T13:21:00.000Z"
+  },
+  {
+    "id": "932b4403-d7c0-52d4-8502-0ebc825bbc64",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "47dd78b6-b447-5ec9-9c63-27ee8025d66a",
+    "user_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-29T12:54:00.000Z"
+  },
+  {
+    "id": "e0d486d4-929a-5d60-b0f2-89d26c68d1c9",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "f16ae517-4cfd-5ea1-b235-ddb60b331b78",
+    "user_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-29T13:00:00.000Z"
+  },
+  {
+    "id": "29a21a13-ca6b-5fc5-b918-6a6293047db7",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "1d5c4a80-5754-5a45-b78c-82a62942c7de",
+    "user_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-29T13:23:00.000Z"
+  },
+  {
+    "id": "ab1ab260-598c-5cc7-ab6d-958d07999049",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "fb6433c9-395d-5a35-ad80-ff43e4801732",
+    "user_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-29T13:52:00.000Z"
+  },
+  {
+    "id": "654bcd2f-b0c1-5b45-9b3b-8fd038343aec",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "47dd78b6-b447-5ec9-9c63-27ee8025d66a",
+    "user_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-29T13:07:00.000Z"
+  },
+  {
+    "id": "05b1ee93-42f1-5ead-bf0f-29012096be20",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "f16ae517-4cfd-5ea1-b235-ddb60b331b78",
+    "user_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-29T14:38:00.000Z"
+  },
+  {
+    "id": "2a9feb49-2231-51ae-9c67-82811dbf06d9",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "1d5c4a80-5754-5a45-b78c-82a62942c7de",
+    "user_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "value": "pass",
+    "via": "list",
+    "cast_at": "2026-11-29T13:26:00.000Z"
+  },
+  {
+    "id": "0538ab3d-1bd8-553d-b19e-5ad0799640de",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "fb6433c9-395d-5a35-ad80-ff43e4801732",
+    "user_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "value": "pass",
+    "via": "list",
+    "cast_at": "2026-11-29T13:39:00.000Z"
+  },
+  {
+    "id": "5dec568a-c51e-5be7-8036-69a0203213c4",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "47dd78b6-b447-5ec9-9c63-27ee8025d66a",
+    "user_id": "28074db1-b770-5d59-a5d4-a436393947c0",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-29T12:42:00.000Z"
+  },
+  {
+    "id": "89d19c4e-fec7-5281-9fa5-7dc3e909699b",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "f16ae517-4cfd-5ea1-b235-ddb60b331b78",
+    "user_id": "28074db1-b770-5d59-a5d4-a436393947c0",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-29T14:21:00.000Z"
+  },
+  {
+    "id": "4e462fd2-7fbb-5223-9423-51d3b9329396",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "1d5c4a80-5754-5a45-b78c-82a62942c7de",
+    "user_id": "28074db1-b770-5d59-a5d4-a436393947c0",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-29T13:17:00.000Z"
+  },
+  {
+    "id": "bc4faa97-ed2e-5587-827e-ff2fb1e83405",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "fb6433c9-395d-5a35-ad80-ff43e4801732",
+    "user_id": "28074db1-b770-5d59-a5d4-a436393947c0",
+    "value": "maybe",
+    "via": "swipe",
+    "cast_at": "2026-11-29T13:53:00.000Z"
+  },
+  {
+    "id": "edbee0cd-d41a-503a-9883-64682eff4c32",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "47dd78b6-b447-5ec9-9c63-27ee8025d66a",
+    "user_id": "67ea3b8b-cef5-5a27-a82f-94785e3f2423",
+    "value": "love",
+    "via": "list",
+    "cast_at": "2026-11-29T14:48:00.000Z"
+  },
+  {
+    "id": "33195950-ff47-5c4c-8fb8-8dccd271fda5",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "f16ae517-4cfd-5ea1-b235-ddb60b331b78",
+    "user_id": "67ea3b8b-cef5-5a27-a82f-94785e3f2423",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-29T12:32:00.000Z"
+  },
+  {
+    "id": "de05c07e-a41a-5561-985f-60dd8284ee67",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "1d5c4a80-5754-5a45-b78c-82a62942c7de",
+    "user_id": "67ea3b8b-cef5-5a27-a82f-94785e3f2423",
+    "value": "pass",
+    "via": "list",
+    "cast_at": "2026-11-29T15:14:00.000Z"
+  },
+  {
+    "id": "9b22853e-86f2-5801-945b-b2b01227b81a",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "pitch_id": "fb6433c9-395d-5a35-ad80-ff43e4801732",
+    "user_id": "67ea3b8b-cef5-5a27-a82f-94785e3f2423",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-29T15:59:00.000Z"
+  },
+  {
+    "id": "7b68f5d6-5c2a-5a9a-9c05-e78794ccd229",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "pitch_id": "c837bda9-6aea-554e-80c1-104bca662ed9",
+    "user_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "value": "pass",
+    "via": "swipe",
+    "cast_at": "2026-11-29T08:52:00.000Z"
+  },
+  {
+    "id": "0b18c30d-e4c2-54d5-89f6-d6b67589e14a",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "pitch_id": "18a6eec8-e46c-58e7-9edb-691767d4e8b4",
+    "user_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-29T11:23:00.000Z"
+  },
+  {
+    "id": "49b7e0ad-8290-5872-954c-08ba4088388d",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "pitch_id": "6412bcbc-a3cf-532c-9174-62d372088fc7",
+    "user_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-29T12:51:00.000Z"
+  },
+  {
+    "id": "f5c70517-4113-5127-871b-aad57c29b29d",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "pitch_id": "1815d3ba-6206-5111-a77a-dec7d6608f86",
+    "user_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-29T12:58:00.000Z"
+  },
+  {
+    "id": "8b813e0c-3db6-51a3-9cf9-fc19abf65606",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "pitch_id": "c837bda9-6aea-554e-80c1-104bca662ed9",
+    "user_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-29T12:48:00.000Z"
+  },
+  {
+    "id": "9fc3c410-d451-589e-a847-a39cbe2f5852",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "pitch_id": "18a6eec8-e46c-58e7-9edb-691767d4e8b4",
+    "user_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "value": "love",
+    "via": "list",
+    "cast_at": "2026-11-29T11:38:00.000Z"
+  },
+  {
+    "id": "8235bb9d-117e-579e-88d2-8afacec12558",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "pitch_id": "6412bcbc-a3cf-532c-9174-62d372088fc7",
+    "user_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-29T10:59:00.000Z"
+  },
+  {
+    "id": "85cd4eb4-4fac-59eb-b533-7a187db3f4e8",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "pitch_id": "1815d3ba-6206-5111-a77a-dec7d6608f86",
+    "user_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "value": "maybe",
+    "via": "swipe",
+    "cast_at": "2026-11-29T10:20:00.000Z"
+  },
+  {
+    "id": "07198ebb-6b94-5d1a-bbf9-d339f0f073ca",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "pitch_id": "c837bda9-6aea-554e-80c1-104bca662ed9",
+    "user_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "value": "love",
+    "via": "list",
+    "cast_at": "2026-11-29T09:42:00.000Z"
+  },
+  {
+    "id": "92120250-310a-5a60-b4da-1fe62858fa15",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "pitch_id": "18a6eec8-e46c-58e7-9edb-691767d4e8b4",
+    "user_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-29T10:55:00.000Z"
+  },
+  {
+    "id": "bbaa5628-9238-502f-8cae-6e9fc1a4a6b3",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "pitch_id": "6412bcbc-a3cf-532c-9174-62d372088fc7",
+    "user_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-29T12:29:00.000Z"
+  },
+  {
+    "id": "6a7be217-11d1-50e3-896d-2c32b790c025",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "pitch_id": "1815d3ba-6206-5111-a77a-dec7d6608f86",
+    "user_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-29T11:24:00.000Z"
+  },
+  {
+    "id": "1e33fd86-16f9-58f7-a53f-b2bcae8208a7",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "pitch_id": "c837bda9-6aea-554e-80c1-104bca662ed9",
+    "user_id": "0eaf4980-0bd2-57b8-b34c-51019705ee81",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-29T12:38:00.000Z"
+  },
+  {
+    "id": "e20f564e-b702-5111-8b58-38ef1f2acf9f",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "pitch_id": "18a6eec8-e46c-58e7-9edb-691767d4e8b4",
+    "user_id": "0eaf4980-0bd2-57b8-b34c-51019705ee81",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-29T10:04:00.000Z"
+  },
+  {
+    "id": "93440487-ce3f-5c23-a603-0667ca96926c",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "pitch_id": "6412bcbc-a3cf-532c-9174-62d372088fc7",
+    "user_id": "0eaf4980-0bd2-57b8-b34c-51019705ee81",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-29T10:41:00.000Z"
+  },
+  {
+    "id": "8ec48c71-2347-5479-96a6-fc81182716a1",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "pitch_id": "1815d3ba-6206-5111-a77a-dec7d6608f86",
+    "user_id": "0eaf4980-0bd2-57b8-b34c-51019705ee81",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-29T10:56:00.000Z"
+  },
+  {
+    "id": "0008053b-69bf-5aea-aa73-e736aaecd917",
+    "plan_id": "e8317164-b1bd-5f57-90be-3a9e542026a5",
+    "pitch_id": "1533ee2e-b3ab-5220-8020-a5e14f53d813",
+    "user_id": "1d9dfe5a-211d-5f3f-baee-6defb6f19af6",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-28T04:10:00.000Z"
+  },
+  {
+    "id": "390db3ec-ebc2-5483-a257-2fd21e23fa5c",
+    "plan_id": "e8317164-b1bd-5f57-90be-3a9e542026a5",
+    "pitch_id": "845595bd-f578-58ef-bea0-023e052ffcde",
+    "user_id": "1d9dfe5a-211d-5f3f-baee-6defb6f19af6",
+    "value": "love",
+    "via": "list",
+    "cast_at": "2026-11-28T07:26:00.000Z"
+  },
+  {
+    "id": "c1100992-88ea-52fd-88d1-c789c01fc887",
+    "plan_id": "e8317164-b1bd-5f57-90be-3a9e542026a5",
+    "pitch_id": "4661b14b-2e8a-564c-852c-3e29382afb38",
+    "user_id": "1d9dfe5a-211d-5f3f-baee-6defb6f19af6",
+    "value": "pass",
+    "via": "swipe",
+    "cast_at": "2026-11-28T07:42:00.000Z"
+  },
+  {
+    "id": "59ed121b-87c4-5872-a039-171f65b4bab3",
+    "plan_id": "e8317164-b1bd-5f57-90be-3a9e542026a5",
+    "pitch_id": "1533ee2e-b3ab-5220-8020-a5e14f53d813",
+    "user_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-28T04:20:00.000Z"
+  },
+  {
+    "id": "a5cf59ba-cb34-56c1-9021-078d74f07d9e",
+    "plan_id": "e8317164-b1bd-5f57-90be-3a9e542026a5",
+    "pitch_id": "845595bd-f578-58ef-bea0-023e052ffcde",
+    "user_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "value": "pass",
+    "via": "list",
+    "cast_at": "2026-11-28T05:43:00.000Z"
+  },
+  {
+    "id": "30c3a07b-e542-5f62-9743-cc467154b235",
+    "plan_id": "e8317164-b1bd-5f57-90be-3a9e542026a5",
+    "pitch_id": "4661b14b-2e8a-564c-852c-3e29382afb38",
+    "user_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-28T04:25:00.000Z"
+  },
+  {
+    "id": "ad11d6a9-9100-532d-90e9-1de542b60fdd",
+    "plan_id": "e8317164-b1bd-5f57-90be-3a9e542026a5",
+    "pitch_id": "1533ee2e-b3ab-5220-8020-a5e14f53d813",
+    "user_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "value": "love",
+    "via": "list",
+    "cast_at": "2026-11-28T06:24:00.000Z"
+  },
+  {
+    "id": "acf138dc-1c00-57f2-8535-b3aa4729b468",
+    "plan_id": "e8317164-b1bd-5f57-90be-3a9e542026a5",
+    "pitch_id": "845595bd-f578-58ef-bea0-023e052ffcde",
+    "user_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "value": "maybe",
+    "via": "swipe",
+    "cast_at": "2026-11-28T07:59:00.000Z"
+  },
+  {
+    "id": "bd0d38f4-2099-5cb1-9387-f9b1cf151955",
+    "plan_id": "e8317164-b1bd-5f57-90be-3a9e542026a5",
+    "pitch_id": "4661b14b-2e8a-564c-852c-3e29382afb38",
+    "user_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-28T04:58:00.000Z"
+  },
+  {
+    "id": "c76891ae-965f-5e52-a0d2-1c68c47389c3",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "pitch_id": "e23465e7-ee86-5830-b2ab-e2a78f07eaa2",
+    "user_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "value": "love",
+    "via": "list",
+    "cast_at": "2026-11-22T04:45:00.000Z"
+  },
+  {
+    "id": "0ccae464-c7f4-58bb-983d-f9c777b63ddc",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "pitch_id": "ffdf6d1a-5171-5c52-a288-962b76c2d4cf",
+    "user_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-22T03:51:00.000Z"
+  },
+  {
+    "id": "d71e4a70-62a8-5078-9687-7d1d912dddf6",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "pitch_id": "f5a953bb-4f58-5292-a87d-99be56d49137",
+    "user_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-22T01:46:00.000Z"
+  },
+  {
+    "id": "01d73b71-23c8-5fda-966a-e92edaa70652",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "pitch_id": "a71502cf-9690-5edd-bf6e-579905dbaca3",
+    "user_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-22T02:30:00.000Z"
+  },
+  {
+    "id": "eb46060e-9af2-5b23-a319-1cee1afd8f3d",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "pitch_id": "e23465e7-ee86-5830-b2ab-e2a78f07eaa2",
+    "user_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-22T01:57:00.000Z"
+  },
+  {
+    "id": "d7399ecf-278a-5a0e-89a4-b7bc18c53b8d",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "pitch_id": "ffdf6d1a-5171-5c52-a288-962b76c2d4cf",
+    "user_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-22T05:00:00.000Z"
+  },
+  {
+    "id": "b55f6bba-3c0e-59f5-a084-c35a0713bb27",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "pitch_id": "f5a953bb-4f58-5292-a87d-99be56d49137",
+    "user_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "value": "love",
+    "via": "list",
+    "cast_at": "2026-11-22T03:33:00.000Z"
+  },
+  {
+    "id": "024365ef-5a36-5f1c-8189-4fc01786ebae",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "pitch_id": "a71502cf-9690-5edd-bf6e-579905dbaca3",
+    "user_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "value": "pass",
+    "via": "list",
+    "cast_at": "2026-11-22T01:52:00.000Z"
+  },
+  {
+    "id": "d2f77689-7df9-5e39-893b-0b4f9e80b9d6",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "pitch_id": "e23465e7-ee86-5830-b2ab-e2a78f07eaa2",
+    "user_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "value": "pass",
+    "via": "list",
+    "cast_at": "2026-11-22T00:46:00.000Z"
+  },
+  {
+    "id": "4f6b7bf6-25fe-5dc9-945c-028cf21f9821",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "pitch_id": "ffdf6d1a-5171-5c52-a288-962b76c2d4cf",
+    "user_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-22T04:07:00.000Z"
+  },
+  {
+    "id": "89564717-bfbd-57d7-99f4-88aeff6edc27",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "pitch_id": "f5a953bb-4f58-5292-a87d-99be56d49137",
+    "user_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-22T04:31:00.000Z"
+  },
+  {
+    "id": "e39ae1f4-370e-564b-8140-2e1882153d36",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "pitch_id": "a71502cf-9690-5edd-bf6e-579905dbaca3",
+    "user_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "value": "pass",
+    "via": "list",
+    "cast_at": "2026-11-22T04:05:00.000Z"
+  },
+  {
+    "id": "e236aae1-5be1-5409-b3d6-9110c6b4d991",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "pitch_id": "e23465e7-ee86-5830-b2ab-e2a78f07eaa2",
+    "user_id": "26438acc-b25f-5f51-a2a6-d47dbd69cdfb",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-22T01:17:00.000Z"
+  },
+  {
+    "id": "0af104ee-89e3-59ca-8b78-3b4faae7588a",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "pitch_id": "ffdf6d1a-5171-5c52-a288-962b76c2d4cf",
+    "user_id": "26438acc-b25f-5f51-a2a6-d47dbd69cdfb",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-22T01:43:00.000Z"
+  },
+  {
+    "id": "4a9eeeef-8f2d-52a1-b674-3e2d3b787c1d",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "pitch_id": "f5a953bb-4f58-5292-a87d-99be56d49137",
+    "user_id": "26438acc-b25f-5f51-a2a6-d47dbd69cdfb",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-22T01:55:00.000Z"
+  },
+  {
+    "id": "b3ce799e-e76e-596c-9cc3-11add4d324fb",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "pitch_id": "a71502cf-9690-5edd-bf6e-579905dbaca3",
+    "user_id": "26438acc-b25f-5f51-a2a6-d47dbd69cdfb",
+    "value": "love",
+    "via": "swipe",
+    "cast_at": "2026-11-22T04:31:00.000Z"
+  },
+  {
+    "id": "84cadf7f-a5bb-584d-9415-5bca74c1ca4c",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "dbb4cebb-5990-5afb-91b7-d11f39458cb0",
+    "user_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "value": "pass",
+    "via": "swipe",
+    "cast_at": "2026-11-08T16:37:00.000Z"
+  },
+  {
+    "id": "2dcb6f4a-75fb-56f3-8d7f-f5dc34372d6e",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "0d331f09-1802-59bf-a8f5-e2990b97ea87",
+    "user_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-08T13:08:00.000Z"
+  },
+  {
+    "id": "ac31c2a2-25ba-548e-9d01-df5df2df6094",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "b4912c13-a53e-5783-847c-ac88d41cbe39",
+    "user_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-08T13:34:00.000Z"
+  },
+  {
+    "id": "6d0043ca-6328-5006-8d80-f2606cfdd031",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "7c06f178-bda0-5361-800d-6ee16812a389",
+    "user_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "value": "love",
+    "via": "list",
+    "cast_at": "2026-11-08T16:04:00.000Z"
+  },
+  {
+    "id": "7c56c4b9-e508-5063-b317-9db380ada71e",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "dbb4cebb-5990-5afb-91b7-d11f39458cb0",
+    "user_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "value": "pass",
+    "via": "list",
+    "cast_at": "2026-11-08T13:55:00.000Z"
+  },
+  {
+    "id": "1a978254-2376-57aa-a28a-6fc6afb32a30",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "0d331f09-1802-59bf-a8f5-e2990b97ea87",
+    "user_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-08T15:52:00.000Z"
+  },
+  {
+    "id": "7731c76d-20ce-5562-9f79-bbef5084485a",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "b4912c13-a53e-5783-847c-ac88d41cbe39",
+    "user_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "value": "love",
+    "via": "list",
+    "cast_at": "2026-11-08T15:49:00.000Z"
+  },
+  {
+    "id": "5d5d12d6-78e8-5340-83d8-5af53fb48ab9",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "7c06f178-bda0-5361-800d-6ee16812a389",
+    "user_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "value": "pass",
+    "via": "swipe",
+    "cast_at": "2026-11-08T16:48:00.000Z"
+  },
+  {
+    "id": "c91c27d3-9177-5bfe-861e-d7cce8c82424",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "dbb4cebb-5990-5afb-91b7-d11f39458cb0",
+    "user_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "value": "maybe",
+    "via": "swipe",
+    "cast_at": "2026-11-08T13:14:00.000Z"
+  },
+  {
+    "id": "5a8a39fd-1342-5777-ae99-9c18023c5956",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "0d331f09-1802-59bf-a8f5-e2990b97ea87",
+    "user_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-08T14:44:00.000Z"
+  },
+  {
+    "id": "f01a6221-3e82-5992-a42c-f19464305f44",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "b4912c13-a53e-5783-847c-ac88d41cbe39",
+    "user_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "value": "pass",
+    "via": "list",
+    "cast_at": "2026-11-08T12:54:00.000Z"
+  },
+  {
+    "id": "6e526c34-5e85-5fef-856f-0bbd04827ef2",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "7c06f178-bda0-5361-800d-6ee16812a389",
+    "user_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "value": "love",
+    "via": "swipe",
+    "cast_at": "2026-11-08T13:14:00.000Z"
+  },
+  {
+    "id": "6b7d2f37-ee1c-530a-8193-11502ef891fc",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "dbb4cebb-5990-5afb-91b7-d11f39458cb0",
+    "user_id": "0eaf4980-0bd2-57b8-b34c-51019705ee81",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-08T15:41:00.000Z"
+  },
+  {
+    "id": "5b8800f8-d4e2-5f7d-942f-d5c81ef6894f",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "0d331f09-1802-59bf-a8f5-e2990b97ea87",
+    "user_id": "0eaf4980-0bd2-57b8-b34c-51019705ee81",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-08T16:57:00.000Z"
+  },
+  {
+    "id": "7a9e6730-5203-5dd4-8370-2db292e86175",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "b4912c13-a53e-5783-847c-ac88d41cbe39",
+    "user_id": "0eaf4980-0bd2-57b8-b34c-51019705ee81",
+    "value": "pass",
+    "via": "swipe",
+    "cast_at": "2026-11-08T15:41:00.000Z"
+  },
+  {
+    "id": "d0b7676d-6a57-562d-9bde-c9f25fa5b20e",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "7c06f178-bda0-5361-800d-6ee16812a389",
+    "user_id": "0eaf4980-0bd2-57b8-b34c-51019705ee81",
+    "value": "love",
+    "via": "list",
+    "cast_at": "2026-11-08T13:29:00.000Z"
+  },
+  {
+    "id": "03a6c9b5-2a62-57f2-97a7-a9f2cda9f21f",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "dbb4cebb-5990-5afb-91b7-d11f39458cb0",
+    "user_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "value": "maybe",
+    "via": "list",
+    "cast_at": "2026-11-08T14:51:00.000Z"
+  },
+  {
+    "id": "16392c17-b688-5863-a18e-7ecde17e8273",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "0d331f09-1802-59bf-a8f5-e2990b97ea87",
+    "user_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "value": "in",
+    "via": "list",
+    "cast_at": "2026-11-08T15:15:00.000Z"
+  },
+  {
+    "id": "3efd2671-3be5-575b-92ab-0a5c87fb1305",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "b4912c13-a53e-5783-847c-ac88d41cbe39",
+    "user_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "value": "pass",
+    "via": "swipe",
+    "cast_at": "2026-11-08T15:55:00.000Z"
+  },
+  {
+    "id": "3c0cac0f-3443-582c-9145-27a5b2314f1c",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "pitch_id": "7c06f178-bda0-5361-800d-6ee16812a389",
+    "user_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "value": "in",
+    "via": "swipe",
+    "cast_at": "2026-11-08T15:59:00.000Z"
+  }
+]

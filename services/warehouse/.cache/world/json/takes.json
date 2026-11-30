@@ -1,0 +1,3311 @@
+[
+  {
+    "id": "d54ec9ce-7154-5dc0-a3ce-23cdbc73061f",
+    "author_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "target_type": "place",
+    "target_id": "8aae4e99-d26a-5382-8c56-7474b0ac7af4",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 4.5,
+      "vibe": 4.5,
+      "value": 4.5
+    },
+    "text": "Great brunch, the kids loved the play corner.",
+    "language": "en",
+    "tags": [
+      "kids-welcome",
+      "weekend-brunch"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:a368e544-df1a-5c8a-a231-5cae2611eda9",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-24T07:00:00.000Z"
+  },
+  {
+    "id": "c92f13e5-b18c-552b-993d-5f8804c69ada",
+    "author_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "target_type": "place",
+    "target_id": "8aae4e99-d26a-5382-8c56-7474b0ac7af4",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "overall": 4,
+    "criteria": {
+      "food": 4,
+      "service": 3.5,
+      "vibe": 3.5,
+      "value": 3.5
+    },
+    "text": "The vegan menu is short but every dish is good.",
+    "language": "en",
+    "tags": [
+      "vegan-options"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:a368e544-df1a-5c8a-a231-5cae2611eda9",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-24T07:00:00.000Z"
+  },
+  {
+    "id": "fdebed2d-096c-5a8e-982c-29f5a6893902",
+    "author_id": "26438acc-b25f-5f51-a2a6-d47dbd69cdfb",
+    "target_type": "place",
+    "target_id": "8aae4e99-d26a-5382-8c56-7474b0ac7af4",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "overall": 4.5,
+    "criteria": {
+      "food": 4,
+      "service": 5,
+      "vibe": 4,
+      "value": 4.5
+    },
+    "text": "Chakula kitamu sana, bei poa.",
+    "language": "sw",
+    "tags": [
+      "casual"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:a368e544-df1a-5c8a-a231-5cae2611eda9",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-24T07:00:00.000Z"
+  },
+  {
+    "id": "c09e6aac-2874-578d-80bb-ea0b302c27bc",
+    "author_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "target_type": "place",
+    "target_id": "177c09d9-649d-5028-8e64-8d422293b501",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "overall": 3.5,
+    "criteria": {
+      "food": 3.5,
+      "service": 3,
+      "vibe": 3,
+      "value": 3.5
+    },
+    "text": "Good vibe after work, but the music got loud by nine.",
+    "language": "en",
+    "tags": [
+      "after-work",
+      "loud"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:272e8256-573b-555f-a0bf-69cd7b1823a4",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-10T07:00:00.000Z"
+  },
+  {
+    "id": "7b566b6e-aa3a-5734-a807-4ee920d0cb82",
+    "author_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "target_type": "place",
+    "target_id": "177c09d9-649d-5028-8e64-8d422293b501",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "overall": 3.5,
+    "criteria": {
+      "food": 4,
+      "service": 4,
+      "vibe": 3,
+      "value": 3.5
+    },
+    "text": "Good vibe after work, but the music got loud by nine.",
+    "language": "en",
+    "tags": [
+      "after-work",
+      "loud"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:272e8256-573b-555f-a0bf-69cd7b1823a4",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-10T07:00:00.000Z"
+  },
+  {
+    "id": "e7d742f0-ac24-5ceb-a47e-0ddf0035b9a6",
+    "author_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "target_type": "place",
+    "target_id": "177c09d9-649d-5028-8e64-8d422293b501",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "overall": 4,
+    "criteria": {
+      "food": 4.5,
+      "service": 4,
+      "vibe": 4,
+      "value": 4
+    },
+    "text": "Best rooftop view in the area. Cocktails a bit pricey.",
+    "language": "en",
+    "tags": [
+      "rooftop",
+      "date-night"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:272e8256-573b-555f-a0bf-69cd7b1823a4",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-10T07:00:00.000Z"
+  },
+  {
+    "id": "bef59792-f426-53c8-abaf-dcedaf66960f",
+    "author_id": "0eaf4980-0bd2-57b8-b34c-51019705ee81",
+    "target_type": "place",
+    "target_id": "177c09d9-649d-5028-8e64-8d422293b501",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "overall": 4,
+    "criteria": {
+      "food": 3.5,
+      "service": 3.5,
+      "vibe": 4.5,
+      "value": 4
+    },
+    "text": "Best rooftop view in the area. Cocktails a bit pricey.",
+    "language": "en",
+    "tags": [
+      "rooftop",
+      "date-night"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:272e8256-573b-555f-a0bf-69cd7b1823a4",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-10T07:00:00.000Z"
+  },
+  {
+    "id": "1edd6934-4651-5a7a-8275-971836710b3d",
+    "author_id": "1d9dfe5a-211d-5f3f-baee-6defb6f19af6",
+    "target_type": "place",
+    "target_id": "7ec8d962-e8ed-5572-8d82-b53f6d37ba36",
+    "plan_id": null,
+    "overall": 3.5,
+    "criteria": {
+      "food": 4,
+      "service": 4,
+      "vibe": 3.5,
+      "value": 3.5
+    },
+    "text": "Lovely garden, slow kitchen.",
+    "language": "en",
+    "tags": [
+      "garden"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-19T09:00:00.000Z"
+  },
+  {
+    "id": "7751d895-3512-5d4d-87a4-430f7956853b",
+    "author_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "target_type": "place",
+    "target_id": "a7695dd9-53d1-55dd-9d1a-f4ae332c216c",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4.5,
+      "service": 4,
+      "vibe": 4,
+      "value": 4
+    },
+    "text": "Best rooftop view in the area. Cocktails a bit pricey.",
+    "language": "en",
+    "tags": [
+      "rooftop",
+      "date-night"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-29T09:00:00.000Z"
+  },
+  {
+    "id": "5cacdca0-f92f-5758-baee-b7563d2eb5a5",
+    "author_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "target_type": "place",
+    "target_id": "f202dbdb-c993-5f84-9402-0cd53c055fc9",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4.5,
+      "service": 4,
+      "vibe": 4.5,
+      "value": 4
+    },
+    "text": "The vegan menu is short but every dish is good.",
+    "language": "en",
+    "tags": [
+      "vegan-options"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-26T09:00:00.000Z"
+  },
+  {
+    "id": "b99e2897-134d-570c-b03c-794bee011bc7",
+    "author_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "target_type": "place",
+    "target_id": "6b6978f0-a5f6-53ff-9300-050d19473479",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 5,
+      "service": 4.5,
+      "vibe": 4,
+      "value": 4
+    },
+    "text": "Great brunch, the kids loved the play corner.",
+    "language": "en",
+    "tags": [
+      "kids-welcome",
+      "weekend-brunch"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-15T09:00:00.000Z"
+  },
+  {
+    "id": "13d69b47-e74d-510d-8c4b-82e0b928fd68",
+    "author_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "target_type": "place",
+    "target_id": "e694998f-4201-56c6-a397-8a41b6c9dce2",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4,
+      "service": 4,
+      "vibe": 3.5,
+      "value": 3.5
+    },
+    "text": "The vegan menu is short but every dish is good.",
+    "language": "en",
+    "tags": [
+      "vegan-options"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-30T09:00:00.000Z"
+  },
+  {
+    "id": "e28f0e99-0e41-5bd0-b6a4-c4e33c80271b",
+    "author_id": "26438acc-b25f-5f51-a2a6-d47dbd69cdfb",
+    "target_type": "place",
+    "target_id": "b111f364-e94c-5ac8-95c9-e4c3004f8b9f",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 3.5,
+      "service": 3,
+      "vibe": 3.5,
+      "value": 2.5
+    },
+    "text": "Too crowded on a Friday. Try a weekday.",
+    "language": "en",
+    "tags": [
+      "lively"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-20T09:00:00.000Z"
+  },
+  {
+    "id": "c59ebaea-2414-593d-8493-e48c7388de13",
+    "author_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "target_type": "place",
+    "target_id": "307a731c-ff17-59ea-9837-66e5bc4c849d",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4,
+      "service": 4,
+      "vibe": 4,
+      "value": 4
+    },
+    "text": "The vegan menu is short but every dish is good.",
+    "language": "en",
+    "tags": [
+      "vegan-options"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-15T09:00:00.000Z"
+  },
+  {
+    "id": "e0f5ebd5-5918-58a1-85d4-af57335f0101",
+    "author_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "target_type": "place",
+    "target_id": "93d23f2d-c3a5-5163-9e72-02560974a9d6",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 5,
+      "vibe": 4.5,
+      "value": 4.5
+    },
+    "text": "Loved the pilau and the staff were quick. We'll be back.",
+    "language": "en",
+    "tags": [
+      "good-for-groups",
+      "casual"
+    ],
+    "verification_level": "v3",
+    "verification_evidence": "booking:fixture",
+    "weight": 1.2,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-10T09:00:00.000Z"
+  },
+  {
+    "id": "abaeaf99-7ec8-5f75-ad23-e0adcc6dd94c",
+    "author_id": "6323e9f1-710f-58fc-a5aa-fff4bb412a4a",
+    "target_type": "place",
+    "target_id": "c5b30c50-652e-5553-a09b-f508625af926",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 3,
+      "service": 3,
+      "vibe": 2.5,
+      "value": 3
+    },
+    "text": "Too crowded on a Friday. Try a weekday.",
+    "language": "en",
+    "tags": [
+      "lively"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "hidden_pending",
+    "is_safety_report": false,
+    "posted_at": "2026-09-28T09:00:00.000Z"
+  },
+  {
+    "id": "afef9151-75a0-5062-b60f-eff99e18d5d2",
+    "author_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "target_type": "place",
+    "target_id": "29088753-02a1-539e-8864-7c6d7c01d785",
+    "plan_id": null,
+    "overall": 5,
+    "criteria": {
+      "food": 5,
+      "service": 5,
+      "vibe": 5,
+      "value": 5
+    },
+    "text": "Booked by WhatsApp and the table was ready when we got there.",
+    "language": "en",
+    "tags": [
+      "good-for-groups"
+    ],
+    "verification_level": "v3",
+    "verification_evidence": "booking:fixture",
+    "weight": 1.2,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-07T09:00:00.000Z"
+  },
+  {
+    "id": "e6ca8d58-bd07-5e11-b14e-b61bbf36da21",
+    "author_id": "6323e9f1-710f-58fc-a5aa-fff4bb412a4a",
+    "target_type": "place",
+    "target_id": "722b9878-9492-5992-b705-f715741bdc35",
+    "plan_id": null,
+    "overall": 3.5,
+    "criteria": {
+      "food": 3.5,
+      "service": 3,
+      "vibe": 3.5,
+      "value": 3.5
+    },
+    "text": "Lovely garden, slow kitchen.",
+    "language": "en",
+    "tags": [
+      "garden"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "hidden_pending",
+    "is_safety_report": false,
+    "posted_at": "2026-08-27T09:00:00.000Z"
+  },
+  {
+    "id": "f45773d2-ada6-5afb-886a-ef2501ec8738",
+    "author_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "target_type": "place",
+    "target_id": "21e5b20c-9141-5ed0-970c-23a925f54fe3",
+    "plan_id": null,
+    "overall": 3.5,
+    "criteria": {
+      "food": 3,
+      "service": 3.5,
+      "vibe": 3,
+      "value": 4
+    },
+    "text": "Good vibe after work, but the music got loud by nine.",
+    "language": "en",
+    "tags": [
+      "after-work",
+      "loud"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-11T09:00:00.000Z"
+  },
+  {
+    "id": "55fd8bc0-8023-5aee-af6e-da1fbc1bc636",
+    "author_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "target_type": "place",
+    "target_id": "9e99d859-0e50-513a-9d41-5b11bf66e159",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4,
+      "service": 4.5,
+      "vibe": 5,
+      "value": 4
+    },
+    "text": "Great brunch, the kids loved the play corner.",
+    "language": "en",
+    "tags": [
+      "kids-welcome",
+      "weekend-brunch"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-13T09:00:00.000Z"
+  },
+  {
+    "id": "892e8316-8830-5290-aec9-2cdd5ed5b6c2",
+    "author_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "target_type": "place",
+    "target_id": "2dad5eba-0b92-59e6-99be-885bb2d84707",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4.5,
+      "service": 4,
+      "vibe": 4,
+      "value": 3.5
+    },
+    "text": "Best rooftop view in the area. Cocktails a bit pricey.",
+    "language": "en",
+    "tags": [
+      "rooftop",
+      "date-night"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-08T09:00:00.000Z"
+  },
+  {
+    "id": "70e60b8a-1e06-57fe-8043-70148dc7b68f",
+    "author_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "target_type": "place",
+    "target_id": "6642ce61-ca5d-509e-83f3-273a022dc669",
+    "plan_id": null,
+    "overall": 5,
+    "criteria": {
+      "food": 4.5,
+      "service": 5,
+      "vibe": 4.5,
+      "value": 5
+    },
+    "text": "They knew exactly which dishes had nuts. Felt safe.",
+    "language": "en",
+    "tags": [
+      "vegetarian-options"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-29T09:00:00.000Z"
+  },
+  {
+    "id": "b812fb42-3e79-5af3-b5cf-2ec7d1b78090",
+    "author_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "target_type": "place",
+    "target_id": "e5484511-81ca-50c9-a71c-4d06691a4900",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 3,
+      "service": 2.5,
+      "vibe": 3,
+      "value": 3
+    },
+    "text": "Okay food, slow service. Parking was easy.",
+    "language": "en",
+    "tags": [
+      "parking"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-07T09:00:00.000Z"
+  },
+  {
+    "id": "8996b949-dfae-5af7-bad0-29580a78b8fc",
+    "author_id": "0db94f05-5e52-534f-b753-6f74c77dfbfc",
+    "target_type": "place",
+    "target_id": "52ffe20b-7dcf-5687-bc8c-641d12942c0b",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 2.5,
+      "service": 2.5,
+      "vibe": 2.5,
+      "value": 3
+    },
+    "text": "Too crowded on a Friday. Try a weekday.",
+    "language": "en",
+    "tags": [
+      "lively"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-27T09:00:00.000Z"
+  },
+  {
+    "id": "4621824f-7b6f-5fd3-98d9-3900045a46b5",
+    "author_id": "26438acc-b25f-5f51-a2a6-d47dbd69cdfb",
+    "target_type": "place",
+    "target_id": "4eb25b11-1cf5-57f1-ba8a-82f59457e20d",
+    "plan_id": null,
+    "overall": 3.5,
+    "criteria": {
+      "food": 3,
+      "service": 3.5,
+      "vibe": 3.5,
+      "value": 3
+    },
+    "text": "Lovely garden, slow kitchen.",
+    "language": "en",
+    "tags": [
+      "garden"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-24T09:00:00.000Z"
+  },
+  {
+    "id": "fe28476c-fd2c-5892-b79c-a9b77f7c7917",
+    "author_id": "518a18c8-0444-5ba5-b106-7c6e6f992712",
+    "target_type": "place",
+    "target_id": "c76e112b-41e9-5138-8bdd-0b32ae031999",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 3,
+      "service": 3.5,
+      "vibe": 3,
+      "value": 3
+    },
+    "text": "Too crowded on a Friday. Try a weekday.",
+    "language": "en",
+    "tags": [
+      "lively"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-11T09:00:00.000Z"
+  },
+  {
+    "id": "dd3826a0-5095-5460-9364-bbddc18a446f",
+    "author_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "target_type": "place",
+    "target_id": "fd4c845a-ff65-5f39-81d2-e9ab9f7db622",
+    "plan_id": null,
+    "overall": 5,
+    "criteria": {
+      "food": 4.5,
+      "service": 4.5,
+      "vibe": 5,
+      "value": 5
+    },
+    "text": "They knew exactly which dishes had nuts. Felt safe.",
+    "language": "en",
+    "tags": [
+      "vegetarian-options"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-11T09:00:00.000Z"
+  },
+  {
+    "id": "46e7d8ec-bf5f-5898-b779-c4e796affc41",
+    "author_id": "6323e9f1-710f-58fc-a5aa-fff4bb412a4a",
+    "target_type": "place",
+    "target_id": "f0eaff05-ef8d-5558-8b0f-ff71d256f273",
+    "plan_id": null,
+    "overall": 3.5,
+    "criteria": {
+      "food": 4,
+      "service": 3,
+      "vibe": 3.5,
+      "value": 3
+    },
+    "text": "Good vibe after work, but the music got loud by nine.",
+    "language": "en",
+    "tags": [
+      "after-work",
+      "loud"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "hidden_pending",
+    "is_safety_report": false,
+    "posted_at": "2026-10-19T09:00:00.000Z"
+  },
+  {
+    "id": "b9bc5157-3aec-5fd3-9f56-2d0aa305bb66",
+    "author_id": "a12d75b1-f4b2-5e0a-ae9e-dc76b018be11",
+    "target_type": "place",
+    "target_id": "128ac618-deae-5e3a-821b-36c13c41cc92",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 2.5,
+      "service": 3.5,
+      "vibe": 3.5,
+      "value": 2.5
+    },
+    "text": "Okay food, slow service. Parking was easy.",
+    "language": "en",
+    "tags": [
+      "parking"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-18T09:00:00.000Z"
+  },
+  {
+    "id": "af1706cd-15e1-5dbc-866d-43f9be753a06",
+    "author_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "target_type": "place",
+    "target_id": "97e7d592-aeab-501d-94a5-3f39f3d2b4f2",
+    "plan_id": null,
+    "overall": 5,
+    "criteria": {
+      "food": 5,
+      "service": 4.5,
+      "vibe": 5,
+      "value": 5
+    },
+    "text": "Booked by WhatsApp and the table was ready when we got there.",
+    "language": "en",
+    "tags": [
+      "good-for-groups"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-22T09:00:00.000Z"
+  },
+  {
+    "id": "2baa36c2-fe5c-5ff0-be0d-0326068b6314",
+    "author_id": "0eaf4980-0bd2-57b8-b34c-51019705ee81",
+    "target_type": "place",
+    "target_id": "cd121da5-4cf8-53b0-83a7-48975cc9791c",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 5,
+      "vibe": 4.5,
+      "value": 4
+    },
+    "text": "Great brunch, the kids loved the play corner.",
+    "language": "en",
+    "tags": [
+      "kids-welcome",
+      "weekend-brunch"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-27T09:00:00.000Z"
+  },
+  {
+    "id": "fb4d738c-6d7b-5039-8f8a-178cf50a2f39",
+    "author_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "target_type": "place",
+    "target_id": "961fc61e-b59c-5deb-9f24-9d134d664562",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4.5,
+      "service": 4,
+      "vibe": 4,
+      "value": 4.5
+    },
+    "text": "Best rooftop view in the area. Cocktails a bit pricey.",
+    "language": "en",
+    "tags": [
+      "rooftop",
+      "date-night"
+    ],
+    "verification_level": "v3",
+    "verification_evidence": "booking:fixture",
+    "weight": 1.2,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-22T09:00:00.000Z"
+  },
+  {
+    "id": "9d49bfe2-1792-57f8-b333-4fb0777306ff",
+    "author_id": "a12d75b1-f4b2-5e0a-ae9e-dc76b018be11",
+    "target_type": "place",
+    "target_id": "0c8d0410-91c1-5a19-ad23-6d3da19e2769",
+    "plan_id": null,
+    "overall": 3.5,
+    "criteria": {
+      "food": 4,
+      "service": 4,
+      "vibe": 4,
+      "value": 3.5
+    },
+    "text": "Lovely garden, slow kitchen.",
+    "language": "en",
+    "tags": [
+      "garden"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-16T09:00:00.000Z"
+  },
+  {
+    "id": "0d328f76-2c63-5aa4-9d39-5eb8e3f1bea0",
+    "author_id": "0eb1502b-c2c1-527b-a2d3-b79f8916c8dc",
+    "target_type": "place",
+    "target_id": "c96ace61-bf06-566b-9573-60e9fc6cb16e",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4,
+      "service": 4,
+      "vibe": 3.5,
+      "value": 4
+    },
+    "text": "Best rooftop view in the area. Cocktails a bit pricey.",
+    "language": "en",
+    "tags": [
+      "rooftop",
+      "date-night"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-18T09:00:00.000Z"
+  },
+  {
+    "id": "8bfdd740-6e27-50e9-a896-cb93489c83b5",
+    "author_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "target_type": "place",
+    "target_id": "af868ad1-a000-5fca-9782-572f7ea1adeb",
+    "plan_id": null,
+    "overall": 3.5,
+    "criteria": {
+      "food": 3.5,
+      "service": 3.5,
+      "vibe": 3.5,
+      "value": 3.5
+    },
+    "text": "Lovely garden, slow kitchen.",
+    "language": "en",
+    "tags": [
+      "garden"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-22T09:00:00.000Z"
+  },
+  {
+    "id": "6e550a27-3b32-567b-bb81-8fbb8f73d1ed",
+    "author_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "target_type": "place",
+    "target_id": "ad095cb2-f908-5bf4-ba57-6d7c919d2933",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 4.5,
+      "vibe": 4,
+      "value": 5
+    },
+    "text": "Chakula kitamu sana, bei poa.",
+    "language": "sw",
+    "tags": [
+      "casual"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-26T09:00:00.000Z"
+  },
+  {
+    "id": "3a59ba08-ac35-56ae-9653-bf23d15b2a85",
+    "author_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "target_type": "place",
+    "target_id": "c85120e2-e15c-5e31-b67f-bf26917935e6",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 4.5,
+      "vibe": 4.5,
+      "value": 4.5
+    },
+    "text": "Chakula kitamu sana, bei poa.",
+    "language": "sw",
+    "tags": [
+      "casual"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-12T09:00:00.000Z"
+  },
+  {
+    "id": "7dcb869d-5819-5aeb-80e2-592a972d34c5",
+    "author_id": "0db94f05-5e52-534f-b753-6f74c77dfbfc",
+    "target_type": "place",
+    "target_id": "7e126135-426f-5577-9a57-7c49467edb4e",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 5,
+      "vibe": 4.5,
+      "value": 5
+    },
+    "text": "Great brunch, the kids loved the play corner.",
+    "language": "en",
+    "tags": [
+      "kids-welcome",
+      "weekend-brunch"
+    ],
+    "verification_level": "v3",
+    "verification_evidence": "booking:fixture",
+    "weight": 1.2,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-19T09:00:00.000Z"
+  },
+  {
+    "id": "e9efb1c2-cfdf-5c01-b286-2c7bc4555dc3",
+    "author_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "target_type": "place",
+    "target_id": "64c7cc4b-5b31-51d2-842c-c8976159da1c",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 5,
+      "service": 4.5,
+      "vibe": 5,
+      "value": 5
+    },
+    "text": "Great brunch, the kids loved the play corner.",
+    "language": "en",
+    "tags": [
+      "kids-welcome",
+      "weekend-brunch"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-01T09:00:00.000Z"
+  },
+  {
+    "id": "ab348744-4967-5ec2-acf2-9ec439cc3c89",
+    "author_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "target_type": "place",
+    "target_id": "4f6d244e-40f8-5db8-bd8b-aacb75b0b344",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 3.5,
+      "service": 3,
+      "vibe": 3.5,
+      "value": 2.5
+    },
+    "text": "Okay food, slow service. Parking was easy.",
+    "language": "en",
+    "tags": [
+      "parking"
+    ],
+    "verification_level": "v3",
+    "verification_evidence": "booking:fixture",
+    "weight": 1.2,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-09T09:00:00.000Z"
+  },
+  {
+    "id": "8b12e968-153a-5cf0-965d-1467297f715b",
+    "author_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "target_type": "place",
+    "target_id": "0ab88e23-bcd1-5f31-9922-089dda7874ae",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4.5,
+      "service": 3.5,
+      "vibe": 3.5,
+      "value": 3.5
+    },
+    "text": "Best rooftop view in the area. Cocktails a bit pricey.",
+    "language": "en",
+    "tags": [
+      "rooftop",
+      "date-night"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-04T09:00:00.000Z"
+  },
+  {
+    "id": "86ba9e61-504c-5229-bf1d-4a6323f58870",
+    "author_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "target_type": "place",
+    "target_id": "a780feee-c4b5-5444-9a04-832efe6983ca",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 2.5,
+      "service": 3.5,
+      "vibe": 3,
+      "value": 3
+    },
+    "text": "Too crowded on a Friday. Try a weekday.",
+    "language": "en",
+    "tags": [
+      "lively"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-15T09:00:00.000Z"
+  },
+  {
+    "id": "9083ee88-3f5f-519d-815a-e4404d3fe315",
+    "author_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "target_type": "place",
+    "target_id": "a3544074-e931-5965-ae78-ab7fdad2cfb1",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4,
+      "service": 3.5,
+      "vibe": 4,
+      "value": 4.5
+    },
+    "text": "Best rooftop view in the area. Cocktails a bit pricey.",
+    "language": "en",
+    "tags": [
+      "rooftop",
+      "date-night"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-18T09:00:00.000Z"
+  },
+  {
+    "id": "358eb0b9-3d66-5787-a74f-da4a46b54e26",
+    "author_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "target_type": "place",
+    "target_id": "9ec0cce4-8252-57fa-b7e9-603b08048360",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4,
+      "service": 3.5,
+      "vibe": 4,
+      "value": 4
+    },
+    "text": "The vegan menu is short but every dish is good.",
+    "language": "en",
+    "tags": [
+      "vegan-options"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-10T09:00:00.000Z"
+  },
+  {
+    "id": "d4840bce-c9e4-588d-8257-3f9554d12a23",
+    "author_id": "f0c03746-f53a-5611-97e5-9f85a112d968",
+    "target_type": "place",
+    "target_id": "32981dbd-0415-52d9-b93d-ac2e18f4c44f",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4,
+      "service": 4,
+      "vibe": 4.5,
+      "value": 4.5
+    },
+    "text": "Chakula kitamu sana, bei poa.",
+    "language": "sw",
+    "tags": [
+      "casual"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-23T09:00:00.000Z"
+  },
+  {
+    "id": "65dceb21-4d4e-518d-9b9f-31990e661d41",
+    "author_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "target_type": "place",
+    "target_id": "902fe246-7fe7-524a-ac47-d18884b6dd20",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 4.5,
+      "vibe": 4,
+      "value": 4.5
+    },
+    "text": "Loved the pilau and the staff were quick. We'll be back.",
+    "language": "en",
+    "tags": [
+      "good-for-groups",
+      "casual"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-02T09:00:00.000Z"
+  },
+  {
+    "id": "939ed4bf-b899-56a5-8bf0-f4e64c373c2e",
+    "author_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "target_type": "place",
+    "target_id": "4b94b967-ec11-5b26-bbe6-9674add76190",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4,
+      "service": 5,
+      "vibe": 4.5,
+      "value": 5
+    },
+    "text": "Chakula kitamu sana, bei poa.",
+    "language": "sw",
+    "tags": [
+      "casual"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-04T09:00:00.000Z"
+  },
+  {
+    "id": "1b9e83b9-8175-5692-8e36-dd1c160b9086",
+    "author_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "target_type": "place",
+    "target_id": "7286bf9c-0623-5a5d-90a2-0fe9c1108ff1",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 3.5,
+      "service": 3.5,
+      "vibe": 3,
+      "value": 3.5
+    },
+    "text": "Okay food, slow service. Parking was easy.",
+    "language": "en",
+    "tags": [
+      "parking"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-02T09:00:00.000Z"
+  },
+  {
+    "id": "c1c722be-4062-52fd-a850-634f8f1c9e8f",
+    "author_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "target_type": "place",
+    "target_id": "3d9bf803-e179-5c76-9a00-7b64cb3a1318",
+    "plan_id": null,
+    "overall": 5,
+    "criteria": {
+      "food": 4.5,
+      "service": 5,
+      "vibe": 5,
+      "value": 4.5
+    },
+    "text": "Booked by WhatsApp and the table was ready when we got there.",
+    "language": "en",
+    "tags": [
+      "good-for-groups"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-29T09:00:00.000Z"
+  },
+  {
+    "id": "b99fb6d9-727e-511a-b897-f413713e1424",
+    "author_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "target_type": "place",
+    "target_id": "6642ce61-ca5d-509e-83f3-273a022dc669",
+    "plan_id": null,
+    "overall": 2,
+    "criteria": {
+      "food": 2,
+      "service": 2,
+      "vibe": 2.5,
+      "value": 2.5
+    },
+    "text": "Not worth the price.",
+    "language": "en",
+    "tags": [],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-18T09:00:00.000Z"
+  },
+  {
+    "id": "cb225774-0a5f-5300-9cf4-a0ca3a6eca5c",
+    "author_id": "a12d75b1-f4b2-5e0a-ae9e-dc76b018be11",
+    "target_type": "place",
+    "target_id": "a65944a8-7212-59b7-9df6-6ff4fdf3c1fa",
+    "plan_id": null,
+    "overall": 5,
+    "criteria": {
+      "food": 5,
+      "service": 5,
+      "vibe": 4.5,
+      "value": 5
+    },
+    "text": "They knew exactly which dishes had nuts. Felt safe.",
+    "language": "en",
+    "tags": [
+      "vegetarian-options"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-20T09:00:00.000Z"
+  },
+  {
+    "id": "87c3d4d1-930b-58ce-bef7-6f72004dbb11",
+    "author_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "target_type": "place",
+    "target_id": "6d8cfa55-54e0-55bc-881b-c6019cb8fedf",
+    "plan_id": null,
+    "overall": 3.5,
+    "criteria": {
+      "food": 3.5,
+      "service": 3,
+      "vibe": 3,
+      "value": 4
+    },
+    "text": "Good vibe after work, but the music got loud by nine.",
+    "language": "en",
+    "tags": [
+      "after-work",
+      "loud"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-05T09:00:00.000Z"
+  },
+  {
+    "id": "9684e7ac-a171-5aa6-b36b-2a67cd6014dd",
+    "author_id": "0eb1502b-c2c1-527b-a2d3-b79f8916c8dc",
+    "target_type": "place",
+    "target_id": "df6d0fdf-6433-5ca0-bee7-7eb988cf3525",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 5,
+      "service": 4.5,
+      "vibe": 4.5,
+      "value": 4.5
+    },
+    "text": "Great brunch, the kids loved the play corner.",
+    "language": "en",
+    "tags": [
+      "kids-welcome",
+      "weekend-brunch"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-20T09:00:00.000Z"
+  },
+  {
+    "id": "40042afc-c4f2-5a4a-b401-e513765239c2",
+    "author_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "target_type": "place",
+    "target_id": "e5484511-81ca-50c9-a71c-4d06691a4900",
+    "plan_id": null,
+    "overall": 3.5,
+    "criteria": {
+      "food": 4,
+      "service": 4,
+      "vibe": 3.5,
+      "value": 3
+    },
+    "text": "Lovely garden, slow kitchen.",
+    "language": "en",
+    "tags": [
+      "garden"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-19T09:00:00.000Z"
+  },
+  {
+    "id": "3685b72d-f0ce-5e5c-bdd1-289647e90e88",
+    "author_id": "1d9dfe5a-211d-5f3f-baee-6defb6f19af6",
+    "target_type": "place",
+    "target_id": "d9989c17-776c-592a-a801-af0cd7e14011",
+    "plan_id": null,
+    "overall": 5,
+    "criteria": {
+      "food": 5,
+      "service": 4.5,
+      "vibe": 5,
+      "value": 4.5
+    },
+    "text": "They knew exactly which dishes had nuts. Felt safe.",
+    "language": "en",
+    "tags": [
+      "vegetarian-options"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-22T09:00:00.000Z"
+  },
+  {
+    "id": "6b413667-53d2-5d69-a251-2bec7af9d871",
+    "author_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "target_type": "place",
+    "target_id": "38341ab0-c9e8-5a3e-9c4f-70b8142754f0",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4,
+      "service": 4.5,
+      "vibe": 3.5,
+      "value": 4.5
+    },
+    "text": "Best rooftop view in the area. Cocktails a bit pricey.",
+    "language": "en",
+    "tags": [
+      "rooftop",
+      "date-night"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-22T09:00:00.000Z"
+  },
+  {
+    "id": "cb5fc55c-2d1e-53fa-8eb2-1e6edfa61934",
+    "author_id": "0eb1502b-c2c1-527b-a2d3-b79f8916c8dc",
+    "target_type": "place",
+    "target_id": "b111f364-e94c-5ac8-95c9-e4c3004f8b9f",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 2.5,
+      "service": 3.5,
+      "vibe": 3,
+      "value": 3
+    },
+    "text": "Okay food, slow service. Parking was easy.",
+    "language": "en",
+    "tags": [
+      "parking"
+    ],
+    "verification_level": "v3",
+    "verification_evidence": "booking:fixture",
+    "weight": 1.2,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-15T09:00:00.000Z"
+  },
+  {
+    "id": "dd3a0308-93dc-52b9-b219-e7e3fbe4fdf1",
+    "author_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "target_type": "place",
+    "target_id": "93d23f2d-c3a5-5163-9e72-02560974a9d6",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 2.5,
+      "service": 3,
+      "vibe": 3,
+      "value": 3
+    },
+    "text": "Too crowded on a Friday. Try a weekday.",
+    "language": "en",
+    "tags": [
+      "lively"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-06T09:00:00.000Z"
+  },
+  {
+    "id": "4bb6c690-b9e1-5f80-8563-6b77fd9411d7",
+    "author_id": "0eb1502b-c2c1-527b-a2d3-b79f8916c8dc",
+    "target_type": "place",
+    "target_id": "c504ce7d-44fc-537d-aba2-77b13da6b7dd",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 3,
+      "service": 2.5,
+      "vibe": 3,
+      "value": 3.5
+    },
+    "text": "Okay food, slow service. Parking was easy.",
+    "language": "en",
+    "tags": [
+      "parking"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-22T09:00:00.000Z"
+  },
+  {
+    "id": "c850b1d5-cb31-55ec-a100-11eeee3dcb70",
+    "author_id": "0eb1502b-c2c1-527b-a2d3-b79f8916c8dc",
+    "target_type": "place",
+    "target_id": "153592a3-847b-5ce5-977f-1e5405ec51c2",
+    "plan_id": null,
+    "overall": 3.5,
+    "criteria": {
+      "food": 3,
+      "service": 3.5,
+      "vibe": 3.5,
+      "value": 3
+    },
+    "text": "Good vibe after work, but the music got loud by nine.",
+    "language": "en",
+    "tags": [
+      "after-work",
+      "loud"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-03T09:00:00.000Z"
+  },
+  {
+    "id": "c6a1cda7-24c6-55ff-ab0c-bb145a7a8e72",
+    "author_id": "a12d75b1-f4b2-5e0a-ae9e-dc76b018be11",
+    "target_type": "place",
+    "target_id": "619572ce-557a-5d10-948b-6f7b66f01758",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 5,
+      "vibe": 4.5,
+      "value": 4.5
+    },
+    "text": "Loved the pilau and the staff were quick. We'll be back.",
+    "language": "en",
+    "tags": [
+      "good-for-groups",
+      "casual"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-31T09:00:00.000Z"
+  },
+  {
+    "id": "a0b63883-1bd6-56d8-99cb-d0ad188bf9d1",
+    "author_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "target_type": "place",
+    "target_id": "c96ace61-bf06-566b-9573-60e9fc6cb16e",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 4.5,
+      "vibe": 4,
+      "value": 4.5
+    },
+    "text": "Great brunch, the kids loved the play corner.",
+    "language": "en",
+    "tags": [
+      "kids-welcome",
+      "weekend-brunch"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-27T09:00:00.000Z"
+  },
+  {
+    "id": "572ecce7-2e70-5317-bc87-e7cd97a9a5b3",
+    "author_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "target_type": "place",
+    "target_id": "177c09d9-649d-5028-8e64-8d422293b501",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 3.5,
+      "service": 3,
+      "vibe": 2.5,
+      "value": 3
+    },
+    "text": "Too crowded on a Friday. Try a weekday.",
+    "language": "en",
+    "tags": [
+      "lively"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-09T09:00:00.000Z"
+  },
+  {
+    "id": "dd3ed50a-f048-5db0-91ff-b2a4190a379b",
+    "author_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "target_type": "place",
+    "target_id": "95fb02b0-e58c-5a4b-bd03-6f4d9fbea1ed",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4,
+      "service": 4,
+      "vibe": 4,
+      "value": 4.5
+    },
+    "text": "Best rooftop view in the area. Cocktails a bit pricey.",
+    "language": "en",
+    "tags": [
+      "rooftop",
+      "date-night"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-25T09:00:00.000Z"
+  },
+  {
+    "id": "6a23369d-3ee4-5d30-acfa-94dadc0a5f4b",
+    "author_id": "a12d75b1-f4b2-5e0a-ae9e-dc76b018be11",
+    "target_type": "place",
+    "target_id": "7ec8d962-e8ed-5572-8d82-b53f6d37ba36",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4,
+      "service": 4,
+      "vibe": 4.5,
+      "value": 4.5
+    },
+    "text": "Great brunch, the kids loved the play corner.",
+    "language": "en",
+    "tags": [
+      "kids-welcome",
+      "weekend-brunch"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-11T09:00:00.000Z"
+  },
+  {
+    "id": "4ca666af-d816-5322-b4d0-bd821fe8aa7f",
+    "author_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "target_type": "place",
+    "target_id": "f8cf2d65-348e-5bbf-b0d5-4297bfb5cba3",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 5,
+      "service": 5,
+      "vibe": 4.5,
+      "value": 4.5
+    },
+    "text": "Chakula kitamu sana, bei poa.",
+    "language": "sw",
+    "tags": [
+      "casual"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-16T09:00:00.000Z"
+  },
+  {
+    "id": "c7215771-0e9e-5804-8f55-3035f9134a79",
+    "author_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "target_type": "place",
+    "target_id": "3e01c98e-63a0-51b0-b2bf-4c4b1dfe9c37",
+    "plan_id": null,
+    "overall": 3.5,
+    "criteria": {
+      "food": 3.5,
+      "service": 3,
+      "vibe": 4,
+      "value": 3.5
+    },
+    "text": "Good vibe after work, but the music got loud by nine.",
+    "language": "en",
+    "tags": [
+      "after-work",
+      "loud"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-25T09:00:00.000Z"
+  },
+  {
+    "id": "43e57643-fef0-5265-9642-2e98f68438c7",
+    "author_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "target_type": "place",
+    "target_id": "60163152-a91c-5c03-b7cf-e64e0475b043",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 2.5,
+      "service": 3,
+      "vibe": 3,
+      "value": 3.5
+    },
+    "text": "Too crowded on a Friday. Try a weekday.",
+    "language": "en",
+    "tags": [
+      "lively"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-18T09:00:00.000Z"
+  },
+  {
+    "id": "d57792db-d63a-554d-b800-9653e44e4fcd",
+    "author_id": "a12d75b1-f4b2-5e0a-ae9e-dc76b018be11",
+    "target_type": "place",
+    "target_id": "c76e112b-41e9-5138-8bdd-0b32ae031999",
+    "plan_id": null,
+    "overall": 2,
+    "criteria": {
+      "food": 2.5,
+      "service": 2.5,
+      "vibe": 1.5,
+      "value": 2.5
+    },
+    "text": "Not worth the price.",
+    "language": "en",
+    "tags": [],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-13T09:00:00.000Z"
+  },
+  {
+    "id": "b7a7d4a9-60e6-5145-bfa7-39a36fa838c1",
+    "author_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "target_type": "place",
+    "target_id": "37d85e5a-253e-592c-ae2c-aec4c4fd6e63",
+    "plan_id": null,
+    "overall": 5,
+    "criteria": {
+      "food": 5,
+      "service": 4.5,
+      "vibe": 5,
+      "value": 4.5
+    },
+    "text": "Booked by WhatsApp and the table was ready when we got there.",
+    "language": "en",
+    "tags": [
+      "good-for-groups"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-10T09:00:00.000Z"
+  },
+  {
+    "id": "e943f70f-31b2-5570-a970-d6a454652692",
+    "author_id": "28074db1-b770-5d59-a5d4-a436393947c0",
+    "target_type": "place",
+    "target_id": "9995fd3e-e3b4-5d66-8820-e1584fbfe33e",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 3.5,
+      "service": 4.5,
+      "vibe": 4,
+      "value": 4.5
+    },
+    "text": "Best rooftop view in the area. Cocktails a bit pricey.",
+    "language": "en",
+    "tags": [
+      "rooftop",
+      "date-night"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-30T09:00:00.000Z"
+  },
+  {
+    "id": "852aa6d3-43c7-5d94-ab33-01977e417991",
+    "author_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "target_type": "place",
+    "target_id": "4eb25b11-1cf5-57f1-ba8a-82f59457e20d",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 4.5,
+      "vibe": 4,
+      "value": 4.5
+    },
+    "text": "Chakula kitamu sana, bei poa.",
+    "language": "sw",
+    "tags": [
+      "casual"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-29T09:00:00.000Z"
+  },
+  {
+    "id": "d7d39928-46a7-596e-821d-3d50abaac2eb",
+    "author_id": "6323e9f1-710f-58fc-a5aa-fff4bb412a4a",
+    "target_type": "place",
+    "target_id": "6954f026-a7de-5982-948c-30db6cd53872",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 3.5,
+      "service": 3,
+      "vibe": 3,
+      "value": 3.5
+    },
+    "text": "Too crowded on a Friday. Try a weekday.",
+    "language": "en",
+    "tags": [
+      "lively"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "hidden_pending",
+    "is_safety_report": false,
+    "posted_at": "2026-08-06T09:00:00.000Z"
+  },
+  {
+    "id": "5fc0fb85-3ebd-5c07-a459-3a01a210b247",
+    "author_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "target_type": "place",
+    "target_id": "a67e46e5-5692-5391-a322-6db10d7bfc5a",
+    "plan_id": null,
+    "overall": 2,
+    "criteria": {
+      "food": 2.5,
+      "service": 1.5,
+      "vibe": 2,
+      "value": 1.5
+    },
+    "text": "Not worth the price.",
+    "language": "en",
+    "tags": [],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-27T09:00:00.000Z"
+  },
+  {
+    "id": "00717c32-ba35-5a5e-aff9-cb0708610d06",
+    "author_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "target_type": "place",
+    "target_id": "b407492e-900f-5cc0-8494-51e02306a87e",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4,
+      "service": 4.5,
+      "vibe": 4,
+      "value": 4.5
+    },
+    "text": "Best rooftop view in the area. Cocktails a bit pricey.",
+    "language": "en",
+    "tags": [
+      "rooftop",
+      "date-night"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-02T09:00:00.000Z"
+  },
+  {
+    "id": "2f5250a4-6581-5242-8c51-de0d944a4042",
+    "author_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "target_type": "place",
+    "target_id": "fb071f13-96d6-51ab-8052-b98a24f8cf10",
+    "plan_id": null,
+    "overall": 2,
+    "criteria": {
+      "food": 2.5,
+      "service": 2,
+      "vibe": 2,
+      "value": 1.5
+    },
+    "text": "Not worth the price.",
+    "language": "en",
+    "tags": [],
+    "verification_level": "v3",
+    "verification_evidence": "booking:fixture",
+    "weight": 1.2,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-09T09:00:00.000Z"
+  },
+  {
+    "id": "67048e0b-0eaf-55d2-b682-1bd542259c55",
+    "author_id": "0eaf4980-0bd2-57b8-b34c-51019705ee81",
+    "target_type": "place",
+    "target_id": "f13208b8-91a2-5c89-ab5e-ec96e87c0e48",
+    "plan_id": null,
+    "overall": 5,
+    "criteria": {
+      "food": 5,
+      "service": 5,
+      "vibe": 4.5,
+      "value": 5
+    },
+    "text": "Booked by WhatsApp and the table was ready when we got there.",
+    "language": "en",
+    "tags": [
+      "good-for-groups"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-31T09:00:00.000Z"
+  },
+  {
+    "id": "fe3b5e7a-e562-55f1-846c-82b89fd0f049",
+    "author_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "target_type": "place",
+    "target_id": "8ee5b261-3cfa-543c-bdea-3f0c93be3130",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 2.5,
+      "service": 3,
+      "vibe": 3,
+      "value": 3.5
+    },
+    "text": "Okay food, slow service. Parking was easy.",
+    "language": "en",
+    "tags": [
+      "parking"
+    ],
+    "verification_level": "v3",
+    "verification_evidence": "booking:fixture",
+    "weight": 1.2,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-22T09:00:00.000Z"
+  },
+  {
+    "id": "df03fc73-b632-5980-8c78-46e057602b20",
+    "author_id": "6323e9f1-710f-58fc-a5aa-fff4bb412a4a",
+    "target_type": "place",
+    "target_id": "41d56313-6251-5792-a0bb-c3b59628f4ed",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 4.5,
+      "vibe": 4.5,
+      "value": 4.5
+    },
+    "text": "Loved the pilau and the staff were quick. We'll be back.",
+    "language": "en",
+    "tags": [
+      "good-for-groups",
+      "casual"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "hidden_pending",
+    "is_safety_report": false,
+    "posted_at": "2026-11-13T09:00:00.000Z"
+  },
+  {
+    "id": "f47bc7ab-251d-59a2-abb0-65e2b4e7b575",
+    "author_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "target_type": "place",
+    "target_id": "6d8cfa55-54e0-55bc-881b-c6019cb8fedf",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4,
+      "service": 5,
+      "vibe": 4,
+      "value": 4.5
+    },
+    "text": "Great brunch, the kids loved the play corner.",
+    "language": "en",
+    "tags": [
+      "kids-welcome",
+      "weekend-brunch"
+    ],
+    "verification_level": "v3",
+    "verification_evidence": "booking:fixture",
+    "weight": 1.2,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-25T09:00:00.000Z"
+  },
+  {
+    "id": "9e193ce3-fe1b-5564-a375-60b7ecf727ac",
+    "author_id": "a12d75b1-f4b2-5e0a-ae9e-dc76b018be11",
+    "target_type": "place",
+    "target_id": "5b3945ee-7819-581e-9099-33d00fdd732c",
+    "plan_id": null,
+    "overall": 5,
+    "criteria": {
+      "food": 5,
+      "service": 5,
+      "vibe": 5,
+      "value": 4.5
+    },
+    "text": "They knew exactly which dishes had nuts. Felt safe.",
+    "language": "en",
+    "tags": [
+      "vegetarian-options"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-13T09:00:00.000Z"
+  },
+  {
+    "id": "77b938c5-b854-5be8-80de-2464595679ec",
+    "author_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "target_type": "place",
+    "target_id": "dfad28e8-ff6d-5df4-a54c-084af5436c8c",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 3,
+      "service": 3,
+      "vibe": 2.5,
+      "value": 2.5
+    },
+    "text": "Too crowded on a Friday. Try a weekday.",
+    "language": "en",
+    "tags": [
+      "lively"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-11T09:00:00.000Z"
+  },
+  {
+    "id": "2080690e-68fa-5a1e-8087-dffe323aaa19",
+    "author_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "target_type": "place",
+    "target_id": "042eddcc-e609-50ff-a95b-d8fc73a38209",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 3.5,
+      "service": 4.5,
+      "vibe": 3.5,
+      "value": 4.5
+    },
+    "text": "Best rooftop view in the area. Cocktails a bit pricey.",
+    "language": "en",
+    "tags": [
+      "rooftop",
+      "date-night"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-21T09:00:00.000Z"
+  },
+  {
+    "id": "f65a4a54-f0ce-5cbe-8c07-ad530ea09c3f",
+    "author_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "target_type": "place",
+    "target_id": "4a8d2e63-d9cc-5932-8c84-460c88499af0",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 3.5,
+      "service": 3,
+      "vibe": 2.5,
+      "value": 3.5
+    },
+    "text": "Too crowded on a Friday. Try a weekday.",
+    "language": "en",
+    "tags": [
+      "lively"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-31T09:00:00.000Z"
+  },
+  {
+    "id": "b0fe59c6-b172-5d4d-a6db-f3b153b561b4",
+    "author_id": "a12d75b1-f4b2-5e0a-ae9e-dc76b018be11",
+    "target_type": "place",
+    "target_id": "b79c779e-8882-58cc-86e8-f9a7d4ced42f",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 3,
+      "service": 3,
+      "vibe": 2.5,
+      "value": 2.5
+    },
+    "text": "Too crowded on a Friday. Try a weekday.",
+    "language": "en",
+    "tags": [
+      "lively"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-27T09:00:00.000Z"
+  },
+  {
+    "id": "e60bffd6-8cd6-50f8-840e-83fa8b093e2b",
+    "author_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "target_type": "place",
+    "target_id": "a65944a8-7212-59b7-9df6-6ff4fdf3c1fa",
+    "plan_id": null,
+    "overall": 3.5,
+    "criteria": {
+      "food": 3.5,
+      "service": 4,
+      "vibe": 3.5,
+      "value": 3.5
+    },
+    "text": "Lovely garden, slow kitchen.",
+    "language": "en",
+    "tags": [
+      "garden"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-29T09:00:00.000Z"
+  },
+  {
+    "id": "0da6d5c8-557d-5525-b810-759299f905ab",
+    "author_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "target_type": "place",
+    "target_id": "4a8d2e63-d9cc-5932-8c84-460c88499af0",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 5,
+      "service": 4.5,
+      "vibe": 4.5,
+      "value": 4
+    },
+    "text": "Chakula kitamu sana, bei poa.",
+    "language": "sw",
+    "tags": [
+      "casual"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-11T09:00:00.000Z"
+  },
+  {
+    "id": "1b6a32aa-b2aa-59c7-b221-9b8e0fb70ae9",
+    "author_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "target_type": "place",
+    "target_id": "1a268753-6381-5655-a147-04e18c96c9b4",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4,
+      "service": 4,
+      "vibe": 4.5,
+      "value": 4.5
+    },
+    "text": "Great brunch, the kids loved the play corner.",
+    "language": "en",
+    "tags": [
+      "kids-welcome",
+      "weekend-brunch"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-15T09:00:00.000Z"
+  },
+  {
+    "id": "9a281bff-89f6-5305-aecd-ca2c27961922",
+    "author_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "target_type": "place",
+    "target_id": "2a83c691-6567-59d8-abc8-0fdc833ac516",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 3,
+      "service": 3,
+      "vibe": 3.5,
+      "value": 3
+    },
+    "text": "Too crowded on a Friday. Try a weekday.",
+    "language": "en",
+    "tags": [
+      "lively"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-07T09:00:00.000Z"
+  },
+  {
+    "id": "d51f3386-9ef4-55ef-b421-ab210156fe82",
+    "author_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "target_type": "place",
+    "target_id": "5caa3d60-1eed-5b56-b3b2-a01197712780",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 5,
+      "vibe": 5,
+      "value": 4.5
+    },
+    "text": "Chakula kitamu sana, bei poa.",
+    "language": "sw",
+    "tags": [
+      "casual"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-03T09:00:00.000Z"
+  },
+  {
+    "id": "e2737a93-d22f-56ab-b033-d92998823818",
+    "author_id": "28074db1-b770-5d59-a5d4-a436393947c0",
+    "target_type": "place",
+    "target_id": "a65944a8-7212-59b7-9df6-6ff4fdf3c1fa",
+    "plan_id": null,
+    "overall": 5,
+    "criteria": {
+      "food": 4.5,
+      "service": 4.5,
+      "vibe": 4.5,
+      "value": 4.5
+    },
+    "text": "They knew exactly which dishes had nuts. Felt safe.",
+    "language": "en",
+    "tags": [
+      "vegetarian-options"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-26T09:00:00.000Z"
+  },
+  {
+    "id": "db33c91d-2e8f-5857-9c1d-1a28a1ddc772",
+    "author_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "target_type": "place",
+    "target_id": "fa04bf19-9dac-5125-acf5-ed2eff7e5814",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4.5,
+      "service": 4,
+      "vibe": 4,
+      "value": 4
+    },
+    "text": "Best rooftop view in the area. Cocktails a bit pricey.",
+    "language": "en",
+    "tags": [
+      "rooftop",
+      "date-night"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-24T09:00:00.000Z"
+  },
+  {
+    "id": "37f00b4e-0620-5bf5-95d1-f005584384ed",
+    "author_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "target_type": "place",
+    "target_id": "902fe246-7fe7-524a-ac47-d18884b6dd20",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 4,
+      "vibe": 5,
+      "value": 5
+    },
+    "text": "Loved the pilau and the staff were quick. We'll be back.",
+    "language": "en",
+    "tags": [
+      "good-for-groups",
+      "casual"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-19T09:00:00.000Z"
+  },
+  {
+    "id": "1f1575b2-46ce-5a89-8758-5f141eae8d31",
+    "author_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "target_type": "place",
+    "target_id": "8710c6ed-57f7-5243-abed-7fbbbb217758",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 4.5,
+      "vibe": 4.5,
+      "value": 5
+    },
+    "text": "Loved the pilau and the staff were quick. We'll be back.",
+    "language": "en",
+    "tags": [
+      "good-for-groups",
+      "casual"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-01T09:00:00.000Z"
+  },
+  {
+    "id": "b0d129e1-dc45-5cf6-adfb-8fdc5929f3dc",
+    "author_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "target_type": "place",
+    "target_id": "7e126135-426f-5577-9a57-7c49467edb4e",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 3,
+      "service": 3,
+      "vibe": 3,
+      "value": 3
+    },
+    "text": "Okay food, slow service. Parking was easy.",
+    "language": "en",
+    "tags": [
+      "parking"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-12T09:00:00.000Z"
+  },
+  {
+    "id": "cd762392-1590-54a5-9470-7306d9def6ff",
+    "author_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "target_type": "place",
+    "target_id": "c711341c-3a0b-5840-8810-98eb5f22e6d7",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4,
+      "service": 4,
+      "vibe": 4,
+      "value": 4
+    },
+    "text": "Best rooftop view in the area. Cocktails a bit pricey.",
+    "language": "en",
+    "tags": [
+      "rooftop",
+      "date-night"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-15T09:00:00.000Z"
+  },
+  {
+    "id": "48544a98-d5b2-5356-adeb-df30a016c5ce",
+    "author_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "target_type": "place",
+    "target_id": "d9989c17-776c-592a-a801-af0cd7e14011",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4.5,
+      "service": 3.5,
+      "vibe": 4,
+      "value": 4
+    },
+    "text": "The vegan menu is short but every dish is good.",
+    "language": "en",
+    "tags": [
+      "vegan-options"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-23T09:00:00.000Z"
+  },
+  {
+    "id": "52fda313-c2b3-523e-8383-797ee421d2bc",
+    "author_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "target_type": "place",
+    "target_id": "2be0cfe4-9a8f-57da-b7b6-75b4c9ba9c93",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4.5,
+      "service": 4.5,
+      "vibe": 4.5,
+      "value": 4
+    },
+    "text": "The vegan menu is short but every dish is good.",
+    "language": "en",
+    "tags": [
+      "vegan-options"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-21T09:00:00.000Z"
+  },
+  {
+    "id": "8fb6ae25-10f6-535a-b2fc-3543ffcca7b8",
+    "author_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "target_type": "place",
+    "target_id": "66ca313c-2861-5b22-82c7-e7fb380ebfce",
+    "plan_id": null,
+    "overall": 3.5,
+    "criteria": {
+      "food": 3.5,
+      "service": 3,
+      "vibe": 3.5,
+      "value": 4
+    },
+    "text": "Lovely garden, slow kitchen.",
+    "language": "en",
+    "tags": [
+      "garden"
+    ],
+    "verification_level": "v3",
+    "verification_evidence": "booking:fixture",
+    "weight": 1.2,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-09T09:00:00.000Z"
+  },
+  {
+    "id": "dae50196-3307-5166-a03b-0253da8c1d1b",
+    "author_id": "a12d75b1-f4b2-5e0a-ae9e-dc76b018be11",
+    "target_type": "place",
+    "target_id": "fa04bf19-9dac-5125-acf5-ed2eff7e5814",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 5,
+      "vibe": 5,
+      "value": 5
+    },
+    "text": "Chakula kitamu sana, bei poa.",
+    "language": "sw",
+    "tags": [
+      "casual"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-20T09:00:00.000Z"
+  },
+  {
+    "id": "3767ca86-fea6-5305-8916-4bfeead7d1bf",
+    "author_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "target_type": "place",
+    "target_id": "a7e551e4-af29-5c4e-b027-2f2d69dde7f0",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 3.5,
+      "service": 4,
+      "vibe": 4,
+      "value": 4
+    },
+    "text": "Best rooftop view in the area. Cocktails a bit pricey.",
+    "language": "en",
+    "tags": [
+      "rooftop",
+      "date-night"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-30T09:00:00.000Z"
+  },
+  {
+    "id": "217905b9-0dc5-5118-ac5e-37e68f6dd11c",
+    "author_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "target_type": "place",
+    "target_id": "9961150e-d6f1-5139-963b-702f8cac2933",
+    "plan_id": null,
+    "overall": 2,
+    "criteria": {
+      "food": 1.5,
+      "service": 2.5,
+      "vibe": 2,
+      "value": 2
+    },
+    "text": "Not worth the price.",
+    "language": "en",
+    "tags": [],
+    "verification_level": "v3",
+    "verification_evidence": "booking:fixture",
+    "weight": 1.2,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-03T09:00:00.000Z"
+  },
+  {
+    "id": "230a88ce-3d84-5216-b0d7-c1c262ad873b",
+    "author_id": "a12d75b1-f4b2-5e0a-ae9e-dc76b018be11",
+    "target_type": "place",
+    "target_id": "a67e46e5-5692-5391-a322-6db10d7bfc5a",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 5,
+      "service": 4,
+      "vibe": 4.5,
+      "value": 4
+    },
+    "text": "Great brunch, the kids loved the play corner.",
+    "language": "en",
+    "tags": [
+      "kids-welcome",
+      "weekend-brunch"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-06T09:00:00.000Z"
+  },
+  {
+    "id": "4ea51e8d-acfc-5929-9349-8c94721147cd",
+    "author_id": "26438acc-b25f-5f51-a2a6-d47dbd69cdfb",
+    "target_type": "place",
+    "target_id": "c7b478b2-6080-5424-aceb-b046342579f5",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 2.5,
+      "service": 3,
+      "vibe": 3.5,
+      "value": 3
+    },
+    "text": "Okay food, slow service. Parking was easy.",
+    "language": "en",
+    "tags": [
+      "parking"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-21T09:00:00.000Z"
+  },
+  {
+    "id": "c1d2c0ba-2f6c-5395-a0c3-5b1900fb7c4d",
+    "author_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "target_type": "place",
+    "target_id": "bf7332c9-93e2-5cd1-9c19-fd9ed63a0142",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4,
+      "service": 4,
+      "vibe": 4.5,
+      "value": 4
+    },
+    "text": "The vegan menu is short but every dish is good.",
+    "language": "en",
+    "tags": [
+      "vegan-options"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-11T09:00:00.000Z"
+  },
+  {
+    "id": "27aa0f30-f7ee-5723-8a5d-263f5aa9b151",
+    "author_id": "1db83baf-010e-55e6-b623-cef03d9d4a7b",
+    "target_type": "place",
+    "target_id": "53073c4a-f55c-5755-84b3-7d1e86709a15",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 4.5,
+      "vibe": 4.5,
+      "value": 4.5
+    },
+    "text": "Chakula kitamu sana, bei poa.",
+    "language": "sw",
+    "tags": [
+      "casual"
+    ],
+    "verification_level": "v3",
+    "verification_evidence": "booking:fixture",
+    "weight": 1.2,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-26T09:00:00.000Z"
+  },
+  {
+    "id": "d1127b09-f4f2-5a28-87c8-b58baa9adaa4",
+    "author_id": "0eb1502b-c2c1-527b-a2d3-b79f8916c8dc",
+    "target_type": "place",
+    "target_id": "9ec0cce4-8252-57fa-b7e9-603b08048360",
+    "plan_id": null,
+    "overall": 5,
+    "criteria": {
+      "food": 5,
+      "service": 4.5,
+      "vibe": 5,
+      "value": 4.5
+    },
+    "text": "They knew exactly which dishes had nuts. Felt safe.",
+    "language": "en",
+    "tags": [
+      "vegetarian-options"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-28T09:00:00.000Z"
+  },
+  {
+    "id": "e3bddfef-c1c4-5d09-b47d-2b4f47f984e4",
+    "author_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "target_type": "place",
+    "target_id": "90602735-d50e-519b-a9b8-693904991e6a",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 3.5,
+      "service": 3,
+      "vibe": 3,
+      "value": 3.5
+    },
+    "text": "Okay food, slow service. Parking was easy.",
+    "language": "en",
+    "tags": [
+      "parking"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-21T09:00:00.000Z"
+  },
+  {
+    "id": "2c12d70e-e53f-5203-aae3-d2fdf3a7de8d",
+    "author_id": "518a18c8-0444-5ba5-b106-7c6e6f992712",
+    "target_type": "place",
+    "target_id": "9995fd3e-e3b4-5d66-8820-e1584fbfe33e",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 5,
+      "vibe": 4.5,
+      "value": 4.5
+    },
+    "text": "Chakula kitamu sana, bei poa.",
+    "language": "sw",
+    "tags": [
+      "casual"
+    ],
+    "verification_level": "v3",
+    "verification_evidence": "booking:fixture",
+    "weight": 1.2,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-03T09:00:00.000Z"
+  },
+  {
+    "id": "f47bc20b-8a40-58dc-9a94-8fd89b0381f5",
+    "author_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "target_type": "place",
+    "target_id": "65fa53cd-cdf8-5ab0-a8a2-608778f58e4b",
+    "plan_id": null,
+    "overall": 5,
+    "criteria": {
+      "food": 4.5,
+      "service": 4.5,
+      "vibe": 5,
+      "value": 5
+    },
+    "text": "They knew exactly which dishes had nuts. Felt safe.",
+    "language": "en",
+    "tags": [
+      "vegetarian-options"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-30T09:00:00.000Z"
+  },
+  {
+    "id": "24ac1baf-00f8-5591-bfa4-2fc30fb63881",
+    "author_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "target_type": "place",
+    "target_id": "8aae4e99-d26a-5382-8c56-7474b0ac7af4",
+    "plan_id": null,
+    "overall": 3.5,
+    "criteria": {
+      "food": 3.5,
+      "service": 3.5,
+      "vibe": 3.5,
+      "value": 3.5
+    },
+    "text": "Lovely garden, slow kitchen.",
+    "language": "en",
+    "tags": [
+      "garden"
+    ],
+    "verification_level": "v3",
+    "verification_evidence": "booking:fixture",
+    "weight": 1.2,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-05T09:00:00.000Z"
+  },
+  {
+    "id": "8272b230-0522-536c-8e5e-5a2bdc8b8455",
+    "author_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "target_type": "place",
+    "target_id": "feb28ea6-ff68-5f9a-84aa-c4fc63739143",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 3,
+      "service": 3,
+      "vibe": 2.5,
+      "value": 2.5
+    },
+    "text": "Okay food, slow service. Parking was easy.",
+    "language": "en",
+    "tags": [
+      "parking"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-28T09:00:00.000Z"
+  },
+  {
+    "id": "c3ed2d1f-c37e-5f09-97d1-1eb6fa058c32",
+    "author_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "target_type": "place",
+    "target_id": "f2ed189a-c60a-5002-9752-a37ab8bc8a98",
+    "plan_id": null,
+    "overall": 3.5,
+    "criteria": {
+      "food": 3.5,
+      "service": 4,
+      "vibe": 4,
+      "value": 3.5
+    },
+    "text": "Good vibe after work, but the music got loud by nine.",
+    "language": "en",
+    "tags": [
+      "after-work",
+      "loud"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-12T09:00:00.000Z"
+  },
+  {
+    "id": "57871fc8-8994-5de7-b0fa-8f2f2bcc7112",
+    "author_id": "6323e9f1-710f-58fc-a5aa-fff4bb412a4a",
+    "target_type": "place",
+    "target_id": "2be0cfe4-9a8f-57da-b7b6-75b4c9ba9c93",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 5,
+      "vibe": 4.5,
+      "value": 4.5
+    },
+    "text": "Great brunch, the kids loved the play corner.",
+    "language": "en",
+    "tags": [
+      "kids-welcome",
+      "weekend-brunch"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "hidden_pending",
+    "is_safety_report": false,
+    "posted_at": "2026-09-02T09:00:00.000Z"
+  },
+  {
+    "id": "ac273848-70de-5760-8efe-8b55cf735fa0",
+    "author_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "target_type": "place",
+    "target_id": "13104b37-1078-5ace-b885-ad9516964485",
+    "plan_id": null,
+    "overall": 3.5,
+    "criteria": {
+      "food": 3,
+      "service": 4,
+      "vibe": 4,
+      "value": 3.5
+    },
+    "text": "Good vibe after work, but the music got loud by nine.",
+    "language": "en",
+    "tags": [
+      "after-work",
+      "loud"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-13T09:00:00.000Z"
+  },
+  {
+    "id": "6eeee51d-1500-521e-ad7a-413a3cffabcd",
+    "author_id": "0eb1502b-c2c1-527b-a2d3-b79f8916c8dc",
+    "target_type": "place",
+    "target_id": "eca5aa1d-42c8-5356-ba65-50103fdceda5",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4,
+      "service": 4,
+      "vibe": 4.5,
+      "value": 4
+    },
+    "text": "The vegan menu is short but every dish is good.",
+    "language": "en",
+    "tags": [
+      "vegan-options"
+    ],
+    "verification_level": "v3",
+    "verification_evidence": "booking:fixture",
+    "weight": 1.2,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-22T09:00:00.000Z"
+  },
+  {
+    "id": "71a1f18e-c9b1-5a7d-8680-846a941701e8",
+    "author_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "target_type": "place",
+    "target_id": "dd344b8f-c6c1-553c-9ec6-230d5241a837",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 5,
+      "vibe": 5,
+      "value": 5
+    },
+    "text": "Great brunch, the kids loved the play corner.",
+    "language": "en",
+    "tags": [
+      "kids-welcome",
+      "weekend-brunch"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-15T09:00:00.000Z"
+  },
+  {
+    "id": "a65eac6a-a170-5f6c-bebe-574fdf63165b",
+    "author_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "target_type": "place",
+    "target_id": "3b1e449f-6161-5be7-be7d-4f7e7a573b7f",
+    "plan_id": null,
+    "overall": 2,
+    "criteria": {
+      "food": 2.5,
+      "service": 2.5,
+      "vibe": 2,
+      "value": 2
+    },
+    "text": "Not worth the price.",
+    "language": "en",
+    "tags": [],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-24T09:00:00.000Z"
+  },
+  {
+    "id": "2bc477de-852e-5c01-ad96-5355ef68e793",
+    "author_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "target_type": "place",
+    "target_id": "7286bf9c-0623-5a5d-90a2-0fe9c1108ff1",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 4,
+      "vibe": 4.5,
+      "value": 5
+    },
+    "text": "Great brunch, the kids loved the play corner.",
+    "language": "en",
+    "tags": [
+      "kids-welcome",
+      "weekend-brunch"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-02T09:00:00.000Z"
+  },
+  {
+    "id": "e93df1f2-4cb3-520c-8f44-218fe5155bb7",
+    "author_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "target_type": "place",
+    "target_id": "9987d4c3-21da-5956-ac68-283cf8f6a9bd",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4,
+      "service": 3.5,
+      "vibe": 4,
+      "value": 4
+    },
+    "text": "Best rooftop view in the area. Cocktails a bit pricey.",
+    "language": "en",
+    "tags": [
+      "rooftop",
+      "date-night"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-23T09:00:00.000Z"
+  },
+  {
+    "id": "a52715cb-2a69-5d4a-a23e-4c2fb649f737",
+    "author_id": "0db94f05-5e52-534f-b753-6f74c77dfbfc",
+    "target_type": "place",
+    "target_id": "3411a192-03b2-5c78-be3c-68234b02ba51",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 2.5,
+      "service": 2.5,
+      "vibe": 3,
+      "value": 2.5
+    },
+    "text": "Okay food, slow service. Parking was easy.",
+    "language": "en",
+    "tags": [
+      "parking"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-09T09:00:00.000Z"
+  },
+  {
+    "id": "e757d07b-b3bd-5a63-8b05-9baa18670582",
+    "author_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "target_type": "place",
+    "target_id": "d6aeba3d-2bab-58a0-8e58-e4c7e5e13e58",
+    "plan_id": null,
+    "overall": 5,
+    "criteria": {
+      "food": 5,
+      "service": 5,
+      "vibe": 5,
+      "value": 4.5
+    },
+    "text": "They knew exactly which dishes had nuts. Felt safe.",
+    "language": "en",
+    "tags": [
+      "vegetarian-options"
+    ],
+    "verification_level": "v3",
+    "verification_evidence": "booking:fixture",
+    "weight": 1.2,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-16T09:00:00.000Z"
+  },
+  {
+    "id": "04c9d61f-7544-5050-b663-1e4220f242d3",
+    "author_id": "6323e9f1-710f-58fc-a5aa-fff4bb412a4a",
+    "target_type": "place",
+    "target_id": "f294623a-c3a3-5c16-b530-75ecee9c75a6",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 4,
+      "vibe": 4,
+      "value": 4.5
+    },
+    "text": "Loved the pilau and the staff were quick. We'll be back.",
+    "language": "en",
+    "tags": [
+      "good-for-groups",
+      "casual"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "hidden_pending",
+    "is_safety_report": false,
+    "posted_at": "2026-08-23T09:00:00.000Z"
+  },
+  {
+    "id": "e8accb5d-09ec-5e92-b1f4-f773a437cf7f",
+    "author_id": "28074db1-b770-5d59-a5d4-a436393947c0",
+    "target_type": "place",
+    "target_id": "0233cca6-54aa-5bca-8647-194d78acdeae",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4,
+      "service": 4.5,
+      "vibe": 5,
+      "value": 4.5
+    },
+    "text": "Loved the pilau and the staff were quick. We'll be back.",
+    "language": "en",
+    "tags": [
+      "good-for-groups",
+      "casual"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-10-16T09:00:00.000Z"
+  },
+  {
+    "id": "eb410834-8e3a-5226-8e29-20b338775c14",
+    "author_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "target_type": "place",
+    "target_id": "835cc5ee-e4cc-56fa-b222-a402616d3007",
+    "plan_id": null,
+    "overall": 3.5,
+    "criteria": {
+      "food": 3,
+      "service": 3,
+      "vibe": 3.5,
+      "value": 3.5
+    },
+    "text": "Lovely garden, slow kitchen.",
+    "language": "en",
+    "tags": [
+      "garden"
+    ],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-13T09:00:00.000Z"
+  },
+  {
+    "id": "6f88a6df-2aef-56bc-b73a-e971f9fe27a4",
+    "author_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "target_type": "place",
+    "target_id": "589cd821-1574-5072-8edd-e7ee2084c4b3",
+    "plan_id": null,
+    "overall": 2,
+    "criteria": {
+      "food": 2,
+      "service": 2.5,
+      "vibe": 2,
+      "value": 1.5
+    },
+    "text": "Not worth the price.",
+    "language": "en",
+    "tags": [],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-19T09:00:00.000Z"
+  },
+  {
+    "id": "23c20e28-3264-59e6-8058-27aba866f029",
+    "author_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "target_type": "place",
+    "target_id": "1f1d8771-041d-5837-b5b5-444f3e144fe5",
+    "plan_id": null,
+    "overall": 4,
+    "criteria": {
+      "food": 4.5,
+      "service": 4,
+      "vibe": 4,
+      "value": 4
+    },
+    "text": "The vegan menu is short but every dish is good.",
+    "language": "en",
+    "tags": [
+      "vegan-options"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-11-21T09:00:00.000Z"
+  },
+  {
+    "id": "951b9ad7-e2c6-5de4-9890-eca9d3f7696e",
+    "author_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "target_type": "place",
+    "target_id": "6642ce61-ca5d-509e-83f3-273a022dc669",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 2.5,
+      "service": 2.5,
+      "vibe": 3.5,
+      "value": 3
+    },
+    "text": "Okay food, slow service. Parking was easy.",
+    "language": "en",
+    "tags": [
+      "parking"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-25T09:00:00.000Z"
+  },
+  {
+    "id": "ea324511-b5f2-503b-bb1d-c1ea8cb8e06d",
+    "author_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "target_type": "place",
+    "target_id": "fd4c845a-ff65-5f39-81d2-e9ab9f7db622",
+    "plan_id": null,
+    "overall": 3,
+    "criteria": {
+      "food": 3.5,
+      "service": 2.5,
+      "vibe": 3,
+      "value": 3.5
+    },
+    "text": "Okay food, slow service. Parking was easy.",
+    "language": "en",
+    "tags": [
+      "parking"
+    ],
+    "verification_level": "v0",
+    "verification_evidence": null,
+    "weight": 0.5,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-08-20T09:00:00.000Z"
+  },
+  {
+    "id": "a47d80cf-75d9-509a-a679-47fa6cd0dd24",
+    "author_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "target_type": "place",
+    "target_id": "2fb69f7b-a00c-5ce5-b574-8092a5372356",
+    "plan_id": null,
+    "overall": 4.5,
+    "criteria": {
+      "food": 4.5,
+      "service": 4.5,
+      "vibe": 4,
+      "value": 4.5
+    },
+    "text": "Loved the pilau and the staff were quick. We'll be back.",
+    "language": "en",
+    "tags": [
+      "good-for-groups",
+      "casual"
+    ],
+    "verification_level": "v2",
+    "verification_evidence": "booking:fixture",
+    "weight": 1,
+    "status": "live",
+    "is_safety_report": false,
+    "posted_at": "2026-09-04T09:00:00.000Z"
+  },
+  {
+    "id": "cc0d91d8-c795-5c8e-9ffd-6f9ec44e49b7",
+    "author_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "target_type": "place",
+    "target_id": "052d986c-e549-56f6-bccf-33b37004eeea",
+    "plan_id": null,
+    "overall": 1.5,
+    "criteria": {
+      "food": 1.5,
+      "service": 2,
+      "vibe": 1,
+      "value": 1
+    },
+    "text": "Bouncers were rough with a friend at the door. Felt unsafe leaving at 2am.",
+    "language": "en",
+    "tags": [],
+    "verification_level": "v1",
+    "verification_evidence": "location_check:pass",
+    "weight": 0.8,
+    "status": "live",
+    "is_safety_report": true,
+    "posted_at": "2026-11-27T09:00:00.000Z"
+  }
+]

@@ -1,0 +1,1748 @@
+[
+  {
+    "id": "351702c5-36b7-580e-8bc7-f0c3c6e755a1",
+    "place_id": "e694998f-4201-56c6-a397-8a41b6c9dce2",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-08-09",
+    "market": "KE"
+  },
+  {
+    "id": "78f2d2b7-cf55-5da3-96f0-900827616a6a",
+    "place_id": "dfad28e8-ff6d-5df4-a54c-084af5436c8c",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-06-15",
+    "market": "KE"
+  },
+  {
+    "id": "84aad258-94a8-541e-8acd-c3cd433d95d1",
+    "place_id": "dfad28e8-ff6d-5df4-a54c-084af5436c8c",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-08-22",
+    "market": "KE"
+  },
+  {
+    "id": "ea6af57c-9aaa-5d82-921a-7314ee0ee916",
+    "place_id": "dfad28e8-ff6d-5df4-a54c-084af5436c8c",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-06-12",
+    "market": "KE"
+  },
+  {
+    "id": "0ce45b40-bf27-551d-ad5e-6c4596458ce8",
+    "place_id": "8d4d594d-994b-5251-8fe8-0e99e6dce78e",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Lovely terrace at sunset. Drinks a bit pricey.",
+    "rating": 4,
+    "review_date": "2026-07-07",
+    "market": "KE"
+  },
+  {
+    "id": "d18c4b39-aa6d-5889-adb6-17efb4d51f93",
+    "place_id": "8d4d594d-994b-5251-8fe8-0e99e6dce78e",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Fine, nothing special.",
+    "rating": 3,
+    "review_date": "2026-10-15",
+    "market": "KE"
+  },
+  {
+    "id": "fa54c841-468f-5463-a030-720a4a1f3af6",
+    "place_id": "0ab88e23-bcd1-5f31-9922-089dda7874ae",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Lovely terrace at sunset. Drinks a bit pricey.",
+    "rating": 4,
+    "review_date": "2026-11-19",
+    "market": "KE"
+  },
+  {
+    "id": "33558dcd-e629-5adc-8c1f-9a97abca6e6d",
+    "place_id": "7b33d3d6-a384-5403-a81b-f410d6e9a61c",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-10-21",
+    "market": "KE"
+  },
+  {
+    "id": "30b057ec-bd03-563b-9619-2cea8e8be260",
+    "place_id": "7b33d3d6-a384-5403-a81b-f410d6e9a61c",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-08-18",
+    "market": "KE"
+  },
+  {
+    "id": "5fbd5ece-a877-5e88-a032-eff25084bf13",
+    "place_id": "7b33d3d6-a384-5403-a81b-f410d6e9a61c",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-08-13",
+    "market": "KE"
+  },
+  {
+    "id": "036a1720-480c-5eda-a565-77bf161316f1",
+    "place_id": "daeee544-4b1a-5fb7-a1ea-e9046f18915d",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-11-08",
+    "market": "KE"
+  },
+  {
+    "id": "2f2d8bd4-5516-59b7-843d-15a06b03f7c3",
+    "place_id": "17ec369d-a89c-5263-9884-af96a4aafee8",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Lovely terrace at sunset. Drinks a bit pricey.",
+    "rating": 4,
+    "review_date": "2026-10-01",
+    "market": "KE"
+  },
+  {
+    "id": "6a5b948e-1d88-5b7f-9d92-1ee74f69c9be",
+    "place_id": "17ec369d-a89c-5263-9884-af96a4aafee8",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-05-15",
+    "market": "KE"
+  },
+  {
+    "id": "c118484f-fe99-571e-8fe7-2e355081121d",
+    "place_id": "17ec369d-a89c-5263-9884-af96a4aafee8",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-06-09",
+    "market": "KE"
+  },
+  {
+    "id": "27a54dc7-6368-5cbe-8344-e1ae45e948c3",
+    "place_id": "17bb0dff-e1e3-501f-bc72-4e5454cb6c0b",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-11-09",
+    "market": "KE"
+  },
+  {
+    "id": "5ea88481-1298-5c06-80dc-db5c58dd47ca",
+    "place_id": "17bb0dff-e1e3-501f-bc72-4e5454cb6c0b",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-09-19",
+    "market": "KE"
+  },
+  {
+    "id": "cd69fba9-51fb-5f0e-8396-7be1a5fa783c",
+    "place_id": "6bf02e0c-3179-56c0-a02e-f3ca5ef2e51d",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Fine, nothing special.",
+    "rating": 3,
+    "review_date": "2026-09-07",
+    "market": "KE"
+  },
+  {
+    "id": "f34494c5-fff5-5aee-8e62-0fe399705823",
+    "place_id": "6bf02e0c-3179-56c0-a02e-f3ca5ef2e51d",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-07-30",
+    "market": "KE"
+  },
+  {
+    "id": "b6faf2c8-6a43-500a-8231-6ac7992777df",
+    "place_id": "765369b0-8322-51fe-ba93-d4c9e2262276",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Staff knew which dishes had nuts. Felt safe.",
+    "rating": 5,
+    "review_date": "2026-09-10",
+    "market": "KE"
+  },
+  {
+    "id": "6fa4ebdd-ee7a-58f8-b3f0-345baee891d5",
+    "place_id": "765369b0-8322-51fe-ba93-d4c9e2262276",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Fine, nothing special.",
+    "rating": 3,
+    "review_date": "2026-07-27",
+    "market": "KE"
+  },
+  {
+    "id": "aa5e87d1-6b0b-5915-9e44-4c90b27df591",
+    "place_id": "765369b0-8322-51fe-ba93-d4c9e2262276",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Waited forty minutes for our mains.",
+    "rating": 2.5,
+    "review_date": "2026-08-04",
+    "market": "KE"
+  },
+  {
+    "id": "f1037cad-013b-5b64-a6e0-d9fae2653b0c",
+    "place_id": "43dd452b-9943-50dd-bc75-e8cf131108e1",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-10-24",
+    "market": "KE"
+  },
+  {
+    "id": "1e0f1468-8088-54f2-b246-e60b12e88638",
+    "place_id": "95fb02b0-e58c-5a4b-bd03-6f4d9fbea1ed",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Parking was easy and the guard was helpful.",
+    "rating": 4,
+    "review_date": "2026-08-02",
+    "market": "KE"
+  },
+  {
+    "id": "d93e0e77-fa23-5ed9-82fb-26357ad47aa3",
+    "place_id": "95fb02b0-e58c-5a4b-bd03-6f4d9fbea1ed",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-08-31",
+    "market": "KE"
+  },
+  {
+    "id": "03ea0a37-d8dc-5755-bde3-3d7b126261c5",
+    "place_id": "8d833752-3397-5429-9ecd-e29a4e3b7471",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-09-05",
+    "market": "KE"
+  },
+  {
+    "id": "97670b97-3522-5a17-8e81-80891c1421b4",
+    "place_id": "c083a5ae-39ea-5f17-92aa-0ea6ed3546bb",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Fine, nothing special.",
+    "rating": 3,
+    "review_date": "2026-10-07",
+    "market": "KE"
+  },
+  {
+    "id": "0a54745e-32a2-5c1d-b648-0dd70d18fe91",
+    "place_id": "c083a5ae-39ea-5f17-92aa-0ea6ed3546bb",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-06-01",
+    "market": "KE"
+  },
+  {
+    "id": "41a4cac9-459a-5e1d-802e-a0c2b4db3350",
+    "place_id": "c083a5ae-39ea-5f17-92aa-0ea6ed3546bb",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Waited forty minutes for our mains.",
+    "rating": 2.5,
+    "review_date": "2026-10-18",
+    "market": "KE"
+  },
+  {
+    "id": "de1e45d2-77c9-5f7b-acc7-c118520fc4e1",
+    "place_id": "c96ace61-bf06-566b-9573-60e9fc6cb16e",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-08-07",
+    "market": "KE"
+  },
+  {
+    "id": "2f688845-71f2-5c8a-8569-48176730338c",
+    "place_id": "c96ace61-bf06-566b-9573-60e9fc6cb16e",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-09-10",
+    "market": "KE"
+  },
+  {
+    "id": "1355454e-fb46-5832-8150-85e53f22ea26",
+    "place_id": "df6d0fdf-6433-5ca0-bee7-7eb988cf3525",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Lovely terrace at sunset. Drinks a bit pricey.",
+    "rating": 4,
+    "review_date": "2026-09-14",
+    "market": "KE"
+  },
+  {
+    "id": "73588e34-4cd8-5553-adf2-7f8a1b9ecc60",
+    "place_id": "df6d0fdf-6433-5ca0-bee7-7eb988cf3525",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-08-04",
+    "market": "KE"
+  },
+  {
+    "id": "18520483-c77f-5d1b-ba80-0a3064a396b9",
+    "place_id": "df6d0fdf-6433-5ca0-bee7-7eb988cf3525",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Staff knew which dishes had nuts. Felt safe.",
+    "rating": 5,
+    "review_date": "2026-07-31",
+    "market": "KE"
+  },
+  {
+    "id": "4d20977e-2c87-5d44-8a5b-e48f17e991ac",
+    "place_id": "9d34e0eb-9139-5bea-b4df-a25e049e9af5",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-09-24",
+    "market": "KE"
+  },
+  {
+    "id": "0e4e9d66-6c58-5705-aaef-b3232cc7bd7c",
+    "place_id": "b54bbea3-415f-5428-add9-39374ff53f13",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-05-17",
+    "market": "KE"
+  },
+  {
+    "id": "cfb36eb3-b6d7-5d49-b49d-0510b7dabd84",
+    "place_id": "b54bbea3-415f-5428-add9-39374ff53f13",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-11-03",
+    "market": "KE"
+  },
+  {
+    "id": "b7820d3c-da5a-5c75-aaec-f0b1efcafd60",
+    "place_id": "0eb3c8b6-1a39-5abb-9b4f-63f852d68398",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-09-18",
+    "market": "KE"
+  },
+  {
+    "id": "052ffbae-999b-5a4b-bf23-bba986052566",
+    "place_id": "f45a66f9-40a5-59e9-bb82-80b9c9f9368d",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Fine, nothing special.",
+    "rating": 3,
+    "review_date": "2026-10-23",
+    "market": "KE"
+  },
+  {
+    "id": "03c83647-0ee1-5a5e-afb1-d6f66a2c3c01",
+    "place_id": "f45a66f9-40a5-59e9-bb82-80b9c9f9368d",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Staff knew which dishes had nuts. Felt safe.",
+    "rating": 5,
+    "review_date": "2026-07-30",
+    "market": "KE"
+  },
+  {
+    "id": "1bd3ec8b-5bbb-5930-b83d-34b289dc7db5",
+    "place_id": "2c412fe2-39a7-51a4-b340-7f7e4ec34fab",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-08-31",
+    "market": "KE"
+  },
+  {
+    "id": "e7dcd0f7-a3a3-5cfe-8bae-01ba3b93d16a",
+    "place_id": "9961150e-d6f1-5139-963b-702f8cac2933",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-09-21",
+    "market": "KE"
+  },
+  {
+    "id": "a5682f7f-d8a7-57f3-87ad-07f9649f6050",
+    "place_id": "1235bf78-1c3e-5b61-a2db-de17f2459f4a",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-07-13",
+    "market": "KE"
+  },
+  {
+    "id": "9ade7418-9bd0-5dd6-9db9-ab12a740a126",
+    "place_id": "3d9bf803-e179-5c76-9a00-7b64cb3a1318",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-09-04",
+    "market": "KE"
+  },
+  {
+    "id": "091f88dc-3261-59c4-b9f9-52fd1a007c06",
+    "place_id": "928bffac-e299-547d-9639-9994ee513484",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-06-22",
+    "market": "KE"
+  },
+  {
+    "id": "13aa41f8-26fc-5b48-8e5d-4d059dcfa733",
+    "place_id": "928bffac-e299-547d-9639-9994ee513484",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-11-22",
+    "market": "KE"
+  },
+  {
+    "id": "b2812f72-e5f8-5ec8-8293-450b6a749b60",
+    "place_id": "928bffac-e299-547d-9639-9994ee513484",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-07-15",
+    "market": "KE"
+  },
+  {
+    "id": "fbf219ea-98f2-5326-8085-4b14ce04d109",
+    "place_id": "58430351-0f4e-5f91-995c-e58fe6117ab5",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Lovely terrace at sunset. Drinks a bit pricey.",
+    "rating": 4,
+    "review_date": "2026-10-01",
+    "market": "KE"
+  },
+  {
+    "id": "682a1100-9c40-59e0-85ed-ea0eb80588e1",
+    "place_id": "58430351-0f4e-5f91-995c-e58fe6117ab5",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-05-24",
+    "market": "KE"
+  },
+  {
+    "id": "d2a42d6c-2952-51a1-9a6f-72bcb033f4c0",
+    "place_id": "58430351-0f4e-5f91-995c-e58fe6117ab5",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Waited forty minutes for our mains.",
+    "rating": 2.5,
+    "review_date": "2026-06-09",
+    "market": "KE"
+  },
+  {
+    "id": "28a02f7f-550d-56e1-b958-c9a1e9b05016",
+    "place_id": "316f386e-520c-5ffd-b512-faaea2642aeb",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Parking was easy and the guard was helpful.",
+    "rating": 4,
+    "review_date": "2026-09-18",
+    "market": "KE"
+  },
+  {
+    "id": "52fa15d3-b500-587e-9bc6-c0569b452a6d",
+    "place_id": "316f386e-520c-5ffd-b512-faaea2642aeb",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Lovely terrace at sunset. Drinks a bit pricey.",
+    "rating": 4,
+    "review_date": "2026-11-16",
+    "market": "KE"
+  },
+  {
+    "id": "354089c9-692f-5a69-b707-e044272bdabd",
+    "place_id": "6b6978f0-a5f6-53ff-9300-050d19473479",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-10-24",
+    "market": "KE"
+  },
+  {
+    "id": "07d33c08-b75e-56e8-b94a-a38f8355e145",
+    "place_id": "397bbb53-d57f-51eb-8ea4-958488e0f143",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-05-31",
+    "market": "KE"
+  },
+  {
+    "id": "fd3cbb03-b846-5061-87b7-4440df9eb57a",
+    "place_id": "8710c6ed-57f7-5243-abed-7fbbbb217758",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Waited forty minutes for our mains.",
+    "rating": 2.5,
+    "review_date": "2026-06-13",
+    "market": "KE"
+  },
+  {
+    "id": "8e3b8e6c-1776-53ca-9959-1e505dc80fd5",
+    "place_id": "8710c6ed-57f7-5243-abed-7fbbbb217758",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-10-13",
+    "market": "KE"
+  },
+  {
+    "id": "75ac7132-fe19-539d-8062-6bab924cceb2",
+    "place_id": "0c821e00-2164-5620-b585-764018c54df7",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Staff knew which dishes had nuts. Felt safe.",
+    "rating": 5,
+    "review_date": "2026-06-03",
+    "market": "KE"
+  },
+  {
+    "id": "0dddf413-c961-5466-b4f2-5fb49117b3ac",
+    "place_id": "ce992a54-3628-5c4a-965e-633ab468b920",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-11-06",
+    "market": "KE"
+  },
+  {
+    "id": "62b4ff6a-693f-564c-9a3b-b5218ffef3e2",
+    "place_id": "ce992a54-3628-5c4a-965e-633ab468b920",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Parking was easy and the guard was helpful.",
+    "rating": 4,
+    "review_date": "2026-10-21",
+    "market": "KE"
+  },
+  {
+    "id": "98894f2c-d08c-578e-989b-0361d7730bde",
+    "place_id": "bb8bc65b-0eb5-5a58-bb9a-2d81c28f4c47",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Parking was easy and the guard was helpful.",
+    "rating": 4,
+    "review_date": "2026-07-11",
+    "market": "KE"
+  },
+  {
+    "id": "f7607f53-ccc4-56d0-8d79-a38cc3595b25",
+    "place_id": "bb8bc65b-0eb5-5a58-bb9a-2d81c28f4c47",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-09-17",
+    "market": "KE"
+  },
+  {
+    "id": "acf04751-2593-5563-b9e5-f9c1ab5905ae",
+    "place_id": "bb8bc65b-0eb5-5a58-bb9a-2d81c28f4c47",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Staff knew which dishes had nuts. Felt safe.",
+    "rating": 5,
+    "review_date": "2026-06-28",
+    "market": "KE"
+  },
+  {
+    "id": "ffed00b6-aa7e-5d18-a124-c4d7846cc8b8",
+    "place_id": "0c8d0410-91c1-5a19-ad23-6d3da19e2769",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-11-22",
+    "market": "KE"
+  },
+  {
+    "id": "76dec336-f2ce-5596-900f-e8b193fe27df",
+    "place_id": "0c8d0410-91c1-5a19-ad23-6d3da19e2769",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-09-06",
+    "market": "KE"
+  },
+  {
+    "id": "248e6013-c7f9-50c2-a04f-dd2e65d93946",
+    "place_id": "0c8d0410-91c1-5a19-ad23-6d3da19e2769",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Fine, nothing special.",
+    "rating": 3,
+    "review_date": "2026-09-19",
+    "market": "KE"
+  },
+  {
+    "id": "f1d3c383-98a0-526f-a6b4-6d4648c515e2",
+    "place_id": "7896c9b0-e072-522c-bcce-98646f22baa7",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Parking was easy and the guard was helpful.",
+    "rating": 4,
+    "review_date": "2026-09-05",
+    "market": "KE"
+  },
+  {
+    "id": "6833ac91-c38c-551e-9556-4d72650cca46",
+    "place_id": "7896c9b0-e072-522c-bcce-98646f22baa7",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-05-17",
+    "market": "KE"
+  },
+  {
+    "id": "a330ff98-5a29-573c-9c32-da528f750432",
+    "place_id": "7896c9b0-e072-522c-bcce-98646f22baa7",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-11-20",
+    "market": "KE"
+  },
+  {
+    "id": "f68e6965-647c-5eaa-8959-63813adfd514",
+    "place_id": "930dd82f-0c93-51bd-b1da-4f7cbff87b26",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Parking was easy and the guard was helpful.",
+    "rating": 4,
+    "review_date": "2026-10-20",
+    "market": "KE"
+  },
+  {
+    "id": "750ac18b-18ef-5720-a518-c105782c70b1",
+    "place_id": "a113f253-e990-5cc8-b438-462025aed9c1",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Fine, nothing special.",
+    "rating": 3,
+    "review_date": "2026-08-10",
+    "market": "KE"
+  },
+  {
+    "id": "84a0e9fb-18d8-5964-96e6-f4eced10a86f",
+    "place_id": "a113f253-e990-5cc8-b438-462025aed9c1",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Staff knew which dishes had nuts. Felt safe.",
+    "rating": 5,
+    "review_date": "2026-10-16",
+    "market": "KE"
+  },
+  {
+    "id": "b27f713b-9752-512c-8307-a2cda49a0e96",
+    "place_id": "b9eec1ef-447c-5cf9-a685-3c5025fbd099",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Lovely terrace at sunset. Drinks a bit pricey.",
+    "rating": 4,
+    "review_date": "2026-10-03",
+    "market": "KE"
+  },
+  {
+    "id": "5b142b74-0530-54cc-91cd-9b7d9bfde277",
+    "place_id": "73d7eed8-0544-5a36-ad6b-151aeca0460d",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-06-02",
+    "market": "KE"
+  },
+  {
+    "id": "5213a8d4-524b-520e-9273-fa4103180bb3",
+    "place_id": "73d7eed8-0544-5a36-ad6b-151aeca0460d",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Parking was easy and the guard was helpful.",
+    "rating": 4,
+    "review_date": "2026-07-16",
+    "market": "KE"
+  },
+  {
+    "id": "552c61e7-cbf9-505e-b1dc-739a7920641e",
+    "place_id": "73d7eed8-0544-5a36-ad6b-151aeca0460d",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-07-12",
+    "market": "KE"
+  },
+  {
+    "id": "fae1e634-a24b-5c08-95cf-d9dfff7083b6",
+    "place_id": "3a035183-d14d-5cc4-8edd-e95648a6b0c8",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Parking was easy and the guard was helpful.",
+    "rating": 4,
+    "review_date": "2026-07-23",
+    "market": "KE"
+  },
+  {
+    "id": "9c4f1f08-63e8-5a20-a52a-646701672060",
+    "place_id": "153592a3-847b-5ce5-977f-1e5405ec51c2",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-09-22",
+    "market": "KE"
+  },
+  {
+    "id": "e47106bc-8df7-5ff5-91eb-1e48adab8945",
+    "place_id": "503ebe5e-1429-5c2c-acfd-fa8ddb673772",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Fine, nothing special.",
+    "rating": 3,
+    "review_date": "2026-07-05",
+    "market": "KE"
+  },
+  {
+    "id": "048c104f-aeed-5bc2-913d-9c0170cc3977",
+    "place_id": "503ebe5e-1429-5c2c-acfd-fa8ddb673772",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Staff knew which dishes had nuts. Felt safe.",
+    "rating": 5,
+    "review_date": "2026-09-27",
+    "market": "KE"
+  },
+  {
+    "id": "969a0868-f404-5c32-80f0-65ef17ae4fb8",
+    "place_id": "503ebe5e-1429-5c2c-acfd-fa8ddb673772",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Waited forty minutes for our mains.",
+    "rating": 2.5,
+    "review_date": "2026-08-12",
+    "market": "KE"
+  },
+  {
+    "id": "53724fa8-1575-5d1e-93b6-4d134c087399",
+    "place_id": "4109dd7c-9b26-57ad-88a8-9a6a5608c1cf",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-08-24",
+    "market": "KE"
+  },
+  {
+    "id": "46a4bf7d-da55-5d43-b1e5-e64e49603b3e",
+    "place_id": "0cfc41e8-7535-5040-9cf1-904334af6a6e",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Parking was easy and the guard was helpful.",
+    "rating": 4,
+    "review_date": "2026-05-17",
+    "market": "KE"
+  },
+  {
+    "id": "347bba5f-0883-5021-b560-1f88a6cbba10",
+    "place_id": "0cfc41e8-7535-5040-9cf1-904334af6a6e",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Fine, nothing special.",
+    "rating": 3,
+    "review_date": "2026-07-29",
+    "market": "KE"
+  },
+  {
+    "id": "50774774-db42-54c8-98e7-b079d5bc6320",
+    "place_id": "0cfc41e8-7535-5040-9cf1-904334af6a6e",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-06-22",
+    "market": "KE"
+  },
+  {
+    "id": "b0d97fd5-0c05-5ff0-923f-3aaded02e609",
+    "place_id": "120b531f-4da2-5b8b-9452-4f156e0d4806",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Lovely terrace at sunset. Drinks a bit pricey.",
+    "rating": 4,
+    "review_date": "2026-07-01",
+    "market": "KE"
+  },
+  {
+    "id": "c873cd8c-5317-59f1-972b-54f7dea3e069",
+    "place_id": "120b531f-4da2-5b8b-9452-4f156e0d4806",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Fine, nothing special.",
+    "rating": 3,
+    "review_date": "2026-05-22",
+    "market": "KE"
+  },
+  {
+    "id": "16cb02e9-34ed-5b20-b937-44c38292e275",
+    "place_id": "a77494a8-f818-56a6-a5b1-a3af79930a3b",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Lovely terrace at sunset. Drinks a bit pricey.",
+    "rating": 4,
+    "review_date": "2026-08-31",
+    "market": "KE"
+  },
+  {
+    "id": "98b26378-ab91-501f-9ddf-a401109417e8",
+    "place_id": "a77494a8-f818-56a6-a5b1-a3af79930a3b",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-09-23",
+    "market": "KE"
+  },
+  {
+    "id": "dc0d1216-138a-58a6-b122-0bffc3f9389a",
+    "place_id": "a77494a8-f818-56a6-a5b1-a3af79930a3b",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Fine, nothing special.",
+    "rating": 3,
+    "review_date": "2026-07-02",
+    "market": "KE"
+  },
+  {
+    "id": "88d8d7b6-0635-5a5c-95ec-d5c486a28e31",
+    "place_id": "59c2abe0-39f1-5310-b2bf-d6f58da5ced2",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Lovely terrace at sunset. Drinks a bit pricey.",
+    "rating": 4,
+    "review_date": "2026-06-20",
+    "market": "KE"
+  },
+  {
+    "id": "bcf2af8c-f78a-551c-abf8-9fd4f0c3302a",
+    "place_id": "bf3afa9d-b50d-53e8-b924-5a65594df1bb",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Lovely terrace at sunset. Drinks a bit pricey.",
+    "rating": 4,
+    "review_date": "2026-09-17",
+    "market": "KE"
+  },
+  {
+    "id": "7118040d-92ef-5651-8303-2b2190f65f04",
+    "place_id": "900110a8-046a-5956-a1f5-3feb882847fb",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-06-28",
+    "market": "KE"
+  },
+  {
+    "id": "fb88e56e-d067-5a3e-8f85-44c5b1d232c4",
+    "place_id": "900110a8-046a-5956-a1f5-3feb882847fb",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-09-21",
+    "market": "KE"
+  },
+  {
+    "id": "7ec54f0b-0cdc-583a-86c6-48b42b0eedfa",
+    "place_id": "900110a8-046a-5956-a1f5-3feb882847fb",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Fine, nothing special.",
+    "rating": 3,
+    "review_date": "2026-06-25",
+    "market": "KE"
+  },
+  {
+    "id": "b74ec57e-9568-5042-818b-f5a186d5a7aa",
+    "place_id": "50d219cb-1f70-59d0-a00d-ae63b9ed1b20",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-11-21",
+    "market": "KE"
+  },
+  {
+    "id": "1790ac3d-a5f6-5130-ae03-15a6533e6038",
+    "place_id": "50d219cb-1f70-59d0-a00d-ae63b9ed1b20",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Waited forty minutes for our mains.",
+    "rating": 2.5,
+    "review_date": "2026-10-26",
+    "market": "KE"
+  },
+  {
+    "id": "957d02fb-4d00-5dc9-a8a6-ad274b0bbd63",
+    "place_id": "ec084bba-f778-5369-b2ce-df049433ffa1",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Waited forty minutes for our mains.",
+    "rating": 2.5,
+    "review_date": "2026-07-31",
+    "market": "KE"
+  },
+  {
+    "id": "c278bfdd-24e3-521a-8cd9-ce5dbc904aaa",
+    "place_id": "095307e8-79d9-5bc2-9c25-9abc2c616655",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-10-10",
+    "market": "KE"
+  },
+  {
+    "id": "2cc80db5-daa4-54e8-a409-d44380d6a28c",
+    "place_id": "095307e8-79d9-5bc2-9c25-9abc2c616655",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-10-23",
+    "market": "KE"
+  },
+  {
+    "id": "a3eac23a-b91e-529c-868c-44231892920f",
+    "place_id": "095307e8-79d9-5bc2-9c25-9abc2c616655",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Staff knew which dishes had nuts. Felt safe.",
+    "rating": 5,
+    "review_date": "2026-11-14",
+    "market": "KE"
+  },
+  {
+    "id": "928ac2dd-ddd2-5b88-9f34-89b028d11992",
+    "place_id": "ff37f014-ac03-5371-aed3-a89eca3d7faf",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Waited forty minutes for our mains.",
+    "rating": 2.5,
+    "review_date": "2026-07-11",
+    "market": "KE"
+  },
+  {
+    "id": "28a1d3d9-9592-5ba8-b186-69114ad88ff6",
+    "place_id": "ff37f014-ac03-5371-aed3-a89eca3d7faf",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-08-25",
+    "market": "KE"
+  },
+  {
+    "id": "b2b4ce24-56b6-5bfa-a01a-49e959a9a105",
+    "place_id": "052d986c-e549-56f6-bccf-33b37004eeea",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Lovely terrace at sunset. Drinks a bit pricey.",
+    "rating": 4,
+    "review_date": "2026-07-03",
+    "market": "KE"
+  },
+  {
+    "id": "2d4a4bb1-b464-5c87-bb57-0d5e26283ff4",
+    "place_id": "052d986c-e549-56f6-bccf-33b37004eeea",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Staff knew which dishes had nuts. Felt safe.",
+    "rating": 5,
+    "review_date": "2026-10-14",
+    "market": "KE"
+  },
+  {
+    "id": "e627f1c9-a388-54d8-ba2f-a390f87e2191",
+    "place_id": "052d986c-e549-56f6-bccf-33b37004eeea",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-08-24",
+    "market": "KE"
+  },
+  {
+    "id": "fef14ccc-2dc1-517b-a417-07b71ef6e577",
+    "place_id": "c7cea438-8dfa-59f4-8bd6-f0e35d66b9da",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Lovely terrace at sunset. Drinks a bit pricey.",
+    "rating": 4,
+    "review_date": "2026-09-25",
+    "market": "KE"
+  },
+  {
+    "id": "052b3322-b03c-5297-ae40-c717db498915",
+    "place_id": "c7cea438-8dfa-59f4-8bd6-f0e35d66b9da",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-09-02",
+    "market": "KE"
+  },
+  {
+    "id": "b571df58-6335-5193-b98c-50eb2690f0df",
+    "place_id": "7c737f25-3cf3-5bec-b01e-432ea93cd25a",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-11-10",
+    "market": "KE"
+  },
+  {
+    "id": "97dfebd7-8caf-5080-852c-b3bfb71a884f",
+    "place_id": "9d219c97-3979-59b7-aacf-5820866202d2",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-06-17",
+    "market": "KE"
+  },
+  {
+    "id": "95100414-0cfd-51d2-acbf-c39a8b5bc00e",
+    "place_id": "9d219c97-3979-59b7-aacf-5820866202d2",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Fine, nothing special.",
+    "rating": 3,
+    "review_date": "2026-10-25",
+    "market": "KE"
+  },
+  {
+    "id": "1d589661-5907-546a-9a19-da9911d15375",
+    "place_id": "9d219c97-3979-59b7-aacf-5820866202d2",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-05-22",
+    "market": "KE"
+  },
+  {
+    "id": "04e86e00-a0cf-5cac-a414-ebaaef1e0dd0",
+    "place_id": "5ce2bd5d-ffb2-5c8e-96ea-1c4db70b2a05",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-09-22",
+    "market": "KE"
+  },
+  {
+    "id": "43006fbc-dc97-5b07-a3c2-732952c84968",
+    "place_id": "c7b70395-500d-5fe8-9c76-86477910b7c2",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Parking was easy and the guard was helpful.",
+    "rating": 4,
+    "review_date": "2026-07-11",
+    "market": "KE"
+  },
+  {
+    "id": "aa0952f7-588b-58d8-9ca9-bd310299d564",
+    "place_id": "c7b70395-500d-5fe8-9c76-86477910b7c2",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-10-05",
+    "market": "KE"
+  },
+  {
+    "id": "28e0db18-9285-51d2-aff2-adad1f6243c5",
+    "place_id": "c7b70395-500d-5fe8-9c76-86477910b7c2",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-07-21",
+    "market": "KE"
+  },
+  {
+    "id": "0606aa30-e409-57dc-a618-eeba3a327b1c",
+    "place_id": "65fa53cd-cdf8-5ab0-a8a2-608778f58e4b",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-06-07",
+    "market": "KE"
+  },
+  {
+    "id": "cb1bc4fb-5a60-5bb4-b074-15813daf03da",
+    "place_id": "65fa53cd-cdf8-5ab0-a8a2-608778f58e4b",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-10-01",
+    "market": "KE"
+  },
+  {
+    "id": "f844b19e-7a40-5a27-a794-1f3c7456c653",
+    "place_id": "65fa53cd-cdf8-5ab0-a8a2-608778f58e4b",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Waited forty minutes for our mains.",
+    "rating": 2.5,
+    "review_date": "2026-11-09",
+    "market": "KE"
+  },
+  {
+    "id": "1fdd41e1-c5ae-5b53-95d7-89e6f05d1cbb",
+    "place_id": "fb071f13-96d6-51ab-8052-b98a24f8cf10",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-07-21",
+    "market": "KE"
+  },
+  {
+    "id": "c52cb70f-bb1b-5192-b0fa-de7adf781cf5",
+    "place_id": "fb071f13-96d6-51ab-8052-b98a24f8cf10",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-10-25",
+    "market": "KE"
+  },
+  {
+    "id": "4e97d37b-bf75-5e9e-b5d7-edb80a78d08f",
+    "place_id": "32981dbd-0415-52d9-b93d-ac2e18f4c44f",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-05-23",
+    "market": "KE"
+  },
+  {
+    "id": "7963c24c-32bf-56fc-ae87-272903900180",
+    "place_id": "32981dbd-0415-52d9-b93d-ac2e18f4c44f",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Waited forty minutes for our mains.",
+    "rating": 2.5,
+    "review_date": "2026-11-14",
+    "market": "KE"
+  },
+  {
+    "id": "6c8e3a97-e338-5f88-81f8-40bd7fd5417d",
+    "place_id": "32981dbd-0415-52d9-b93d-ac2e18f4c44f",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-11-01",
+    "market": "KE"
+  },
+  {
+    "id": "21b51a70-4926-579b-97b7-115393993779",
+    "place_id": "aef1919d-70de-5048-a232-633e6650a76d",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Staff knew which dishes had nuts. Felt safe.",
+    "rating": 5,
+    "review_date": "2026-06-06",
+    "market": "KE"
+  },
+  {
+    "id": "9e9b5f0b-665d-5c7b-b122-787c2ba89f50",
+    "place_id": "aef1919d-70de-5048-a232-633e6650a76d",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-06-09",
+    "market": "KE"
+  },
+  {
+    "id": "dab17583-58ca-538d-8bd4-7c239c9d004d",
+    "place_id": "bf7332c9-93e2-5cd1-9c19-fd9ed63a0142",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-10-27",
+    "market": "KE"
+  },
+  {
+    "id": "00779268-24b8-503a-bb66-ad7e46981917",
+    "place_id": "e3336c48-8ac8-5dfb-9c16-5f4c62d82121",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-05-15",
+    "market": "KE"
+  },
+  {
+    "id": "d4488e09-f7a1-5a0a-b3a9-14b352861610",
+    "place_id": "e3336c48-8ac8-5dfb-9c16-5f4c62d82121",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Parking was easy and the guard was helpful.",
+    "rating": 4,
+    "review_date": "2026-11-23",
+    "market": "KE"
+  },
+  {
+    "id": "ff33fffd-f802-50d1-a707-56eaf0e1210b",
+    "place_id": "e3336c48-8ac8-5dfb-9c16-5f4c62d82121",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-08-11",
+    "market": "KE"
+  },
+  {
+    "id": "6296e8ac-096e-52ea-9a02-85864c72aba9",
+    "place_id": "77c50743-7ea2-5d41-b458-667f476c4fa2",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-08-21",
+    "market": "KE"
+  },
+  {
+    "id": "3b18f84f-b7a4-59c3-bf45-51eb3e495884",
+    "place_id": "1cde02e7-aa0d-5110-aa71-b6706c9954bd",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-08-31",
+    "market": "KE"
+  },
+  {
+    "id": "7c0cd219-34c5-5425-9077-58c3c1130982",
+    "place_id": "1cde02e7-aa0d-5110-aa71-b6706c9954bd",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Staff knew which dishes had nuts. Felt safe.",
+    "rating": 5,
+    "review_date": "2026-08-04",
+    "market": "KE"
+  },
+  {
+    "id": "0a750e58-92c8-507d-8773-3cd2e0c80aac",
+    "place_id": "1cde02e7-aa0d-5110-aa71-b6706c9954bd",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Lovely terrace at sunset. Drinks a bit pricey.",
+    "rating": 4,
+    "review_date": "2026-11-02",
+    "market": "KE"
+  },
+  {
+    "id": "182e0ab8-f11a-54fb-a523-414ed0d1769b",
+    "place_id": "fe9a662c-5516-5f3e-b634-4ca30dd807ed",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Parking was easy and the guard was helpful.",
+    "rating": 4,
+    "review_date": "2026-09-29",
+    "market": "KE"
+  },
+  {
+    "id": "b37a937b-006e-5e60-96cd-1e38f3292ecd",
+    "place_id": "59148ba6-02c4-57c7-9914-2da9bb02d04a",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-07-19",
+    "market": "KE"
+  },
+  {
+    "id": "bbc22d91-4455-5104-8152-cf45f8fd5bc7",
+    "place_id": "59148ba6-02c4-57c7-9914-2da9bb02d04a",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-08-13",
+    "market": "KE"
+  },
+  {
+    "id": "539a6a1d-589d-5413-a5c2-631b5dec598b",
+    "place_id": "59148ba6-02c4-57c7-9914-2da9bb02d04a",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Lovely terrace at sunset. Drinks a bit pricey.",
+    "rating": 4,
+    "review_date": "2026-11-19",
+    "market": "KE"
+  },
+  {
+    "id": "5723fdd3-146a-502a-bca1-7289fb82708d",
+    "place_id": "f202dbdb-c993-5f84-9402-0cd53c055fc9",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-10-26",
+    "market": "KE"
+  },
+  {
+    "id": "b4808fa5-7c5a-5442-9bb3-0c86a1880837",
+    "place_id": "2a83c691-6567-59d8-abc8-0fdc833ac516",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-10-04",
+    "market": "KE"
+  },
+  {
+    "id": "4d0c834b-e7c8-50fc-8cb2-cc025ae2e532",
+    "place_id": "c5b30c50-652e-5553-a09b-f508625af926",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-09-26",
+    "market": "KE"
+  },
+  {
+    "id": "eb86653d-2fe3-595a-a71a-29b63c250f54",
+    "place_id": "add075ab-3851-5404-812e-bf8751fa6fb8",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Lovely terrace at sunset. Drinks a bit pricey.",
+    "rating": 4,
+    "review_date": "2026-05-16",
+    "market": "KE"
+  },
+  {
+    "id": "2b9403c1-0e02-5b6a-b191-dd7752a79808",
+    "place_id": "add075ab-3851-5404-812e-bf8751fa6fb8",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-06-10",
+    "market": "KE"
+  },
+  {
+    "id": "94f62da9-2629-5e78-88c6-46cd238de005",
+    "place_id": "61133197-eb29-5839-8252-4d4e48812a13",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-09-02",
+    "market": "KE"
+  },
+  {
+    "id": "fd6e8749-dbb9-59a5-8cd3-edaeb249abe5",
+    "place_id": "631bb03c-479f-5b48-8817-8a7dec8b625d",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-09-29",
+    "market": "KE"
+  },
+  {
+    "id": "9a199f17-3511-537c-9c5e-78c7a3f50f4a",
+    "place_id": "631bb03c-479f-5b48-8817-8a7dec8b625d",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-05-23",
+    "market": "KE"
+  },
+  {
+    "id": "cd05728a-c9c9-5e24-ac67-3e4dec6e7e4f",
+    "place_id": "e5484511-81ca-50c9-a71c-4d06691a4900",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Fine, nothing special.",
+    "rating": 3,
+    "review_date": "2026-05-26",
+    "market": "KE"
+  },
+  {
+    "id": "84c27a32-87b3-5ade-91a2-3a42755c07ed",
+    "place_id": "68a4d566-b603-5428-8243-802bc58fe18d",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Staff knew which dishes had nuts. Felt safe.",
+    "rating": 5,
+    "review_date": "2026-10-27",
+    "market": "KE"
+  },
+  {
+    "id": "fdf463ea-882f-5635-bce8-be9b714d79ef",
+    "place_id": "17792a46-f66f-518b-961c-f3309d454790",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Parking was easy and the guard was helpful.",
+    "rating": 4,
+    "review_date": "2026-05-21",
+    "market": "KE"
+  },
+  {
+    "id": "ebfc0146-52eb-5209-a384-0c3dd4e2557f",
+    "place_id": "cc3618c5-d43f-5561-bcb9-3f2e58b8d701",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Parking was easy and the guard was helpful.",
+    "rating": 4,
+    "review_date": "2026-10-30",
+    "market": "KE"
+  },
+  {
+    "id": "a8cce5f2-a26d-5df4-aaaf-01485ed37963",
+    "place_id": "cc3618c5-d43f-5561-bcb9-3f2e58b8d701",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-06-21",
+    "market": "KE"
+  },
+  {
+    "id": "97d76b42-b4d2-5c57-8027-11599191e829",
+    "place_id": "f1663757-ebe9-501c-b69d-06f0ce3a9590",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-06-10",
+    "market": "KE"
+  },
+  {
+    "id": "3a19ae95-fcbf-5d46-a1dc-3621a3f141c1",
+    "place_id": "f1663757-ebe9-501c-b69d-06f0ce3a9590",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-09-15",
+    "market": "KE"
+  },
+  {
+    "id": "3873774e-93b0-504a-9919-660728d38c7d",
+    "place_id": "f1663757-ebe9-501c-b69d-06f0ce3a9590",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-09-05",
+    "market": "KE"
+  },
+  {
+    "id": "ffe29963-7388-5969-a882-a6988d9e3379",
+    "place_id": "eca5aa1d-42c8-5356-ba65-50103fdceda5",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-08-03",
+    "market": "KE"
+  },
+  {
+    "id": "7e3d655b-722b-5f5f-8d0f-cb8ca265ef78",
+    "place_id": "eca5aa1d-42c8-5356-ba65-50103fdceda5",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Parking was easy and the guard was helpful.",
+    "rating": 4,
+    "review_date": "2026-10-28",
+    "market": "KE"
+  },
+  {
+    "id": "2bf51e0f-02e3-588a-8dd2-aafde92d654e",
+    "place_id": "1a268753-6381-5655-a147-04e18c96c9b4",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-07-16",
+    "market": "KE"
+  },
+  {
+    "id": "6fcdf13a-482c-5882-a03d-927d2773ec63",
+    "place_id": "1a268753-6381-5655-a147-04e18c96c9b4",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-11-09",
+    "market": "KE"
+  },
+  {
+    "id": "3636cb02-aea5-58ed-a1c8-8ceb86c48b02",
+    "place_id": "1a268753-6381-5655-a147-04e18c96c9b4",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Waited forty minutes for our mains.",
+    "rating": 2.5,
+    "review_date": "2026-08-25",
+    "market": "KE"
+  },
+  {
+    "id": "722b5769-43bc-5cea-b9db-fa8805b2cd14",
+    "place_id": "8b49ae71-15f6-56d7-bb00-d81dcf20453e",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-08-24",
+    "market": "KE"
+  },
+  {
+    "id": "cee76207-f1f0-513e-9c93-764a41cf9d83",
+    "place_id": "feb28ea6-ff68-5f9a-84aa-c4fc63739143",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-10-28",
+    "market": "KE"
+  },
+  {
+    "id": "119365ee-f4d5-58d1-b8e3-baf63b2d0fa6",
+    "place_id": "feb28ea6-ff68-5f9a-84aa-c4fc63739143",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-09-10",
+    "market": "KE"
+  },
+  {
+    "id": "4ca8b51f-20df-5208-88a3-1ee435289e43",
+    "place_id": "feb28ea6-ff68-5f9a-84aa-c4fc63739143",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-05-18",
+    "market": "KE"
+  },
+  {
+    "id": "37d71f87-a640-52f3-b676-1e7350551c65",
+    "place_id": "8c48143f-534d-520f-9583-478d196a0941",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-07-16",
+    "market": "KE"
+  },
+  {
+    "id": "b5cf8145-9917-5613-b408-f7ee5557d23c",
+    "place_id": "8c48143f-534d-520f-9583-478d196a0941",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Waited forty minutes for our mains.",
+    "rating": 2.5,
+    "review_date": "2026-06-09",
+    "market": "KE"
+  },
+  {
+    "id": "0ced3a7a-9397-5800-a1eb-b58e04a8ef82",
+    "place_id": "8c48143f-534d-520f-9583-478d196a0941",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Fine, nothing special.",
+    "rating": 3,
+    "review_date": "2026-08-30",
+    "market": "KE"
+  },
+  {
+    "id": "ef938f14-47aa-5b3b-9f3f-e61eb9f3f6df",
+    "place_id": "73275537-1df7-56f6-ad8a-f9537c41494f",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-06-30",
+    "market": "KE"
+  },
+  {
+    "id": "5bf5742c-1268-5c79-ac86-892593766618",
+    "place_id": "b0f927e3-38bb-59ed-ab28-3b13e2221ed8",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Waited forty minutes for our mains.",
+    "rating": 2.5,
+    "review_date": "2026-07-29",
+    "market": "KE"
+  },
+  {
+    "id": "48c53558-3f2e-560b-8de0-32cda7926081",
+    "place_id": "b0f927e3-38bb-59ed-ab28-3b13e2221ed8",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-07-17",
+    "market": "KE"
+  },
+  {
+    "id": "15fe14b9-1b13-59fb-9e48-71c8a5e05f0b",
+    "place_id": "32e9076e-2d48-5381-81de-e584389d0d6e",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Fine, nothing special.",
+    "rating": 3,
+    "review_date": "2026-08-05",
+    "market": "KE"
+  },
+  {
+    "id": "f873f2d6-ca90-5271-83ff-dc2a924b3165",
+    "place_id": "32e9076e-2d48-5381-81de-e584389d0d6e",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Lovely terrace at sunset. Drinks a bit pricey.",
+    "rating": 4,
+    "review_date": "2026-10-09",
+    "market": "KE"
+  },
+  {
+    "id": "221e23cc-e392-586d-85dc-a433afe36c73",
+    "place_id": "32e9076e-2d48-5381-81de-e584389d0d6e",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-06-23",
+    "market": "KE"
+  },
+  {
+    "id": "47787e5b-6b32-52dd-aa6c-0d40a4705d75",
+    "place_id": "4bfb6e73-398c-520a-b9dc-db27f930a1da",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-06-18",
+    "market": "KE"
+  },
+  {
+    "id": "6cb546a2-54f0-51cb-a20f-2ace29b7a091",
+    "place_id": "21daa100-97db-5e74-a037-572f6335229e",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-07-17",
+    "market": "KE"
+  },
+  {
+    "id": "8f1717a9-8e81-5d08-8165-df27ea2189e6",
+    "place_id": "52ffe20b-7dcf-5687-bc8c-641d12942c0b",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Waited forty minutes for our mains.",
+    "rating": 2.5,
+    "review_date": "2026-10-08",
+    "market": "KE"
+  },
+  {
+    "id": "6efe231a-db88-5717-aca3-1de4f37d254d",
+    "place_id": "52ffe20b-7dcf-5687-bc8c-641d12942c0b",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-06-12",
+    "market": "KE"
+  },
+  {
+    "id": "168daffc-824b-5893-a7d6-562e5014cbfa",
+    "place_id": "902fe246-7fe7-524a-ac47-d18884b6dd20",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-08-04",
+    "market": "KE"
+  },
+  {
+    "id": "27977f3d-dbb8-5035-bcf9-6872f4c55cf8",
+    "place_id": "902fe246-7fe7-524a-ac47-d18884b6dd20",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-05-19",
+    "market": "KE"
+  },
+  {
+    "id": "27ef3d29-2674-5ab1-aed6-cc3fc6f1240e",
+    "place_id": "902fe246-7fe7-524a-ac47-d18884b6dd20",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Waited forty minutes for our mains.",
+    "rating": 2.5,
+    "review_date": "2026-10-19",
+    "market": "KE"
+  },
+  {
+    "id": "2763b1ee-f3f3-5b0b-8ad6-2cddbda9bf59",
+    "place_id": "c1664786-e409-545f-9c6f-8e2d65fd6f07",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Lovely terrace at sunset. Drinks a bit pricey.",
+    "rating": 4,
+    "review_date": "2026-08-12",
+    "market": "KE"
+  },
+  {
+    "id": "2430c6b3-dee1-52b5-a767-242257dbbd02",
+    "place_id": "c1664786-e409-545f-9c6f-8e2d65fd6f07",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-10-15",
+    "market": "KE"
+  },
+  {
+    "id": "548f0b9b-b837-5ae4-93ff-e49faed6d118",
+    "place_id": "c1664786-e409-545f-9c6f-8e2d65fd6f07",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Food was good but the music was too loud to talk.",
+    "rating": 3.5,
+    "review_date": "2026-10-19",
+    "market": "KE"
+  },
+  {
+    "id": "782b3d46-4a7c-521c-8443-9a80e266a8d5",
+    "place_id": "887c6b7c-a3c0-5b15-a1b6-6d75670bd0e7",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-08-26",
+    "market": "KE"
+  },
+  {
+    "id": "3d53e8e2-f799-5a80-abfa-a21a92bd286e",
+    "place_id": "887c6b7c-a3c0-5b15-a1b6-6d75670bd0e7",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-06-29",
+    "market": "KE"
+  },
+  {
+    "id": "788ecccf-c114-5d0d-974c-e7d89e4a6fba",
+    "place_id": "7eb6b587-5aab-5b77-bc75-d3bb8e82ba49",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-08-01",
+    "market": "KE"
+  },
+  {
+    "id": "e71d4e8e-40cd-525d-96ab-646b14968f6b",
+    "place_id": "7eb6b587-5aab-5b77-bc75-d3bb8e82ba49",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Parking was easy and the guard was helpful.",
+    "rating": 4,
+    "review_date": "2026-07-22",
+    "market": "KE"
+  },
+  {
+    "id": "ddaa8ca6-241a-5e38-adb7-97872efc27ee",
+    "place_id": "7eb6b587-5aab-5b77-bc75-d3bb8e82ba49",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-10-05",
+    "market": "KE"
+  },
+  {
+    "id": "94758f7f-58d3-568f-82c9-f6d515bd2c35",
+    "place_id": "8c020d0b-a1a1-5fba-a71e-4492958efa2a",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Great for a group, they joined three tables for us.",
+    "rating": 4.5,
+    "review_date": "2026-09-21",
+    "market": "KE"
+  },
+  {
+    "id": "1d5e03d5-422f-5c3f-b991-96d3b2fc8d71",
+    "place_id": "8c020d0b-a1a1-5fba-a71e-4492958efa2a",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-09-11",
+    "market": "KE"
+  },
+  {
+    "id": "96386f20-0194-52a3-af9d-9f0c6aa69e6f",
+    "place_id": "7286bf9c-0623-5a5d-90a2-0fe9c1108ff1",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-08-31",
+    "market": "KE"
+  },
+  {
+    "id": "0e6e3bea-4a42-546b-8290-9d5db5e6b067",
+    "place_id": "7286bf9c-0623-5a5d-90a2-0fe9c1108ff1",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Staff knew which dishes had nuts. Felt safe.",
+    "rating": 5,
+    "review_date": "2026-07-03",
+    "market": "KE"
+  },
+  {
+    "id": "285a505d-42cf-5f23-8aec-80a6e1c571d4",
+    "place_id": "7286bf9c-0623-5a5d-90a2-0fe9c1108ff1",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Service was quick even on a busy Friday.",
+    "rating": 4.5,
+    "review_date": "2026-11-10",
+    "market": "KE"
+  },
+  {
+    "id": "3936118e-3731-526a-9a86-390e65129efa",
+    "place_id": "9858e46e-af90-57d8-b018-4c46472feb44",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Best chips in the area, honestly.",
+    "rating": 4.5,
+    "review_date": "2026-06-27",
+    "market": "KE"
+  },
+  {
+    "id": "07213d7e-988d-5184-8fff-a0ff15641713",
+    "place_id": "9858e46e-af90-57d8-b018-4c46472feb44",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Staff knew which dishes had nuts. Felt safe.",
+    "rating": 5,
+    "review_date": "2026-08-08",
+    "market": "KE"
+  },
+  {
+    "id": "1843a757-8a89-5d1c-83c9-445fc5a3d3c2",
+    "place_id": "d30d95ba-14d5-5f88-9d66-80418d36ec11",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Booked by WhatsApp and the table was ready.",
+    "rating": 5,
+    "review_date": "2026-10-31",
+    "market": "KE"
+  },
+  {
+    "id": "25d8fcf8-0b94-5fd6-a898-f8f92cc02421",
+    "place_id": "d30d95ba-14d5-5f88-9d66-80418d36ec11",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "text": "Staff knew which dishes had nuts. Felt safe.",
+    "rating": 5,
+    "review_date": "2026-06-21",
+    "market": "KE"
+  }
+]

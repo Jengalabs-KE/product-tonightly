@@ -1,0 +1,531 @@
+[
+  {
+    "place_id": "177c09d9-649d-5028-8e64-8d422293b501",
+    "fixture_key": "venue:static-laugh-room",
+    "name": "Static Laugh Room",
+    "whatsapp_number": "+254000200002",
+    "behaviour": "quick_confirm",
+    "steps": [
+      {
+        "after_min": 3,
+        "reply_id": "confirm-plain"
+      }
+    ]
+  },
+  {
+    "place_id": "d6f65b00-608e-5509-88ab-bafdb0be6670",
+    "fixture_key": "venue:dusk-cocktail-club",
+    "name": "Dusk Cocktail Club",
+    "whatsapp_number": "+254000200004",
+    "behaviour": "quick_confirm",
+    "steps": [
+      {
+        "after_min": 3,
+        "reply_id": "confirm-plain"
+      }
+    ]
+  },
+  {
+    "place_id": "dfad28e8-ff6d-5df4-a54c-084af5436c8c",
+    "fixture_key": "venue:night-heron-lounge",
+    "name": "Night Heron Lounge",
+    "whatsapp_number": "+254000200005",
+    "behaviour": "slow_confirm",
+    "steps": [
+      {
+        "after_min": 38,
+        "reply_id": "confirm-short"
+      }
+    ]
+  },
+  {
+    "place_id": "4f6d244e-40f8-5db8-bd8b-aacb75b0b344",
+    "fixture_key": "venue:hornbill-brewhouse",
+    "name": "Hornbill Brewhouse",
+    "whatsapp_number": "+254000200007",
+    "behaviour": "counter_offer",
+    "steps": [
+      {
+        "after_min": 9,
+        "reply_id": "counter-later"
+      }
+    ]
+  },
+  {
+    "place_id": "daeee544-4b1a-5fb7-a1ea-e9046f18915d",
+    "fixture_key": "venue:tamarind-pop-up",
+    "name": "Tamarind Pop-up",
+    "whatsapp_number": "+254000200012",
+    "behaviour": "decline_full",
+    "steps": [
+      {
+        "after_min": 6,
+        "reply_id": "decline-full"
+      }
+    ]
+  },
+  {
+    "place_id": "f2ed189a-c60a-5002-9752-a37ab8bc8a98",
+    "fixture_key": "venue:velvet-rope-live",
+    "name": "Velvet Rope Live",
+    "whatsapp_number": "+254000200014",
+    "behaviour": "deposit_first",
+    "steps": [
+      {
+        "after_min": 7,
+        "reply_id": "deposit-per-head"
+      }
+    ]
+  },
+  {
+    "place_id": "1e497197-30e7-5f4b-9699-822e219fe191",
+    "fixture_key": "venue:sundowner-brewhouse",
+    "name": "Sundowner Brewhouse",
+    "whatsapp_number": "+254000200016",
+    "behaviour": "asks_question",
+    "steps": [
+      {
+        "after_min": 5,
+        "reply_id": "ask-inside"
+      },
+      {
+        "after_min": 12,
+        "reply_id": "confirm-ok"
+      }
+    ]
+  },
+  {
+    "place_id": "f7bab8fc-73ee-5f56-a2ea-2fbd6358c66f",
+    "fixture_key": "venue:afterglow-club",
+    "name": "Afterglow Club",
+    "whatsapp_number": "+254000200017",
+    "behaviour": "silent",
+    "steps": []
+  },
+  {
+    "place_id": "17bb0dff-e1e3-501f-bc72-4e5454cb6c0b",
+    "fixture_key": "venue:mango-corner-cafe",
+    "name": "Mango Corner Café",
+    "whatsapp_number": "+254000200018",
+    "behaviour": "swahili_confirm",
+    "steps": [
+      {
+        "after_min": 11,
+        "reply_id": "confirm-sw"
+      }
+    ]
+  },
+  {
+    "place_id": "6bf02e0c-3179-56c0-a02e-f3ca5ef2e51d",
+    "fixture_key": "venue:acacia-smokies-corner",
+    "name": "Acacia Smokies Corner",
+    "whatsapp_number": "+254000200021",
+    "behaviour": "unclear_then_confirm",
+    "steps": [
+      {
+        "after_min": 4,
+        "reply_id": "unclear-maybe"
+      },
+      {
+        "after_min": 20,
+        "reply_id": "confirm-mixed"
+      }
+    ]
+  },
+  {
+    "place_id": "8aae4e99-d26a-5382-8c56-7474b0ac7af4",
+    "fixture_key": "venue:bizari-pop-up",
+    "name": "Bizari Pop-up",
+    "whatsapp_number": "+254000200024",
+    "behaviour": "quick_confirm",
+    "steps": [
+      {
+        "after_min": 3,
+        "reply_id": "confirm-plain"
+      }
+    ]
+  },
+  {
+    "place_id": "95fb02b0-e58c-5a4b-bd03-6f4d9fbea1ed",
+    "fixture_key": "venue:lantern-mixing-room",
+    "name": "Lantern Mixing Room",
+    "whatsapp_number": "+254000200025",
+    "behaviour": "counter_offer",
+    "steps": [
+      {
+        "after_min": 9,
+        "reply_id": "counter-later"
+      }
+    ]
+  },
+  {
+    "place_id": "bd74c32d-b507-5942-822b-900f610891bd",
+    "fixture_key": "venue:jacaranda-bean-house",
+    "name": "Jacaranda Bean House",
+    "whatsapp_number": "+254000200028",
+    "behaviour": "opts_out",
+    "steps": [
+      {
+        "after_min": 2,
+        "reply_id": "optout-stop"
+      }
+    ]
+  },
+  {
+    "place_id": "a7695dd9-53d1-55dd-9d1a-f4ae332c216c",
+    "fixture_key": "venue:copper-chips-shack",
+    "name": "Copper Chips Shack",
+    "whatsapp_number": "+254000200029",
+    "behaviour": "quick_confirm",
+    "steps": [
+      {
+        "after_min": 3,
+        "reply_id": "confirm-plain"
+      }
+    ]
+  },
+  {
+    "place_id": "ad095cb2-f908-5bf4-ba57-6d7c919d2933",
+    "fixture_key": "venue:olive-pop-up",
+    "name": "Olive Pop-up",
+    "whatsapp_number": "+254000200030",
+    "behaviour": "quick_confirm",
+    "steps": [
+      {
+        "after_min": 3,
+        "reply_id": "confirm-plain"
+      }
+    ]
+  },
+  {
+    "place_id": "8d833752-3397-5429-9ecd-e29a4e3b7471",
+    "fixture_key": "venue:limau-house",
+    "name": "Limau House",
+    "whatsapp_number": "+254000200033",
+    "behaviour": "slow_confirm",
+    "steps": [
+      {
+        "after_min": 38,
+        "reply_id": "confirm-short"
+      }
+    ]
+  },
+  {
+    "place_id": "c96ace61-bf06-566b-9573-60e9fc6cb16e",
+    "fixture_key": "venue:kahawa-kitchen",
+    "name": "Kahawa Kitchen",
+    "whatsapp_number": "+254000200035",
+    "behaviour": "counter_offer",
+    "steps": [
+      {
+        "after_min": 9,
+        "reply_id": "counter-later"
+      }
+    ]
+  },
+  {
+    "place_id": "961fc61e-b59c-5deb-9f24-9d134d664562",
+    "fixture_key": "venue:dhania-coffee-room",
+    "name": "Dhania Coffee Room",
+    "whatsapp_number": "+254000200037",
+    "behaviour": "decline_full",
+    "steps": [
+      {
+        "after_min": 6,
+        "reply_id": "decline-full"
+      }
+    ]
+  },
+  {
+    "place_id": "38341ab0-c9e8-5a3e-9c4f-70b8142754f0",
+    "fixture_key": "venue:copper-bean-house",
+    "name": "Copper Bean House",
+    "whatsapp_number": "+254000200040",
+    "behaviour": "deposit_first",
+    "steps": [
+      {
+        "after_min": 7,
+        "reply_id": "deposit-per-head"
+      }
+    ]
+  },
+  {
+    "place_id": "93d23f2d-c3a5-5163-9e72-02560974a9d6",
+    "fixture_key": "venue:hibiscus-supper-club",
+    "name": "Hibiscus Supper Club",
+    "whatsapp_number": "+254000200041",
+    "behaviour": "asks_question",
+    "steps": [
+      {
+        "after_min": 5,
+        "reply_id": "ask-inside"
+      },
+      {
+        "after_min": 12,
+        "reply_id": "confirm-ok"
+      }
+    ]
+  },
+  {
+    "place_id": "0eb3c8b6-1a39-5abb-9b4f-63f852d68398",
+    "fixture_key": "venue:acacia-coffee-room",
+    "name": "Acacia Coffee Room",
+    "whatsapp_number": "+254000200045",
+    "behaviour": "silent",
+    "steps": []
+  },
+  {
+    "place_id": "f45a66f9-40a5-59e9-bb82-80b9c9f9368d",
+    "fixture_key": "venue:fig-grill-garden",
+    "name": "Fig Grill Garden",
+    "whatsapp_number": "+254000200046",
+    "behaviour": "swahili_confirm",
+    "steps": [
+      {
+        "after_min": 11,
+        "reply_id": "confirm-sw"
+      }
+    ]
+  },
+  {
+    "place_id": "01e75d1a-b2de-5278-bbf0-4e676a6bb8a7",
+    "fixture_key": "venue:cardamom-pop-up",
+    "name": "Cardamom Pop-up",
+    "whatsapp_number": "+254000200047",
+    "behaviour": "unclear_then_confirm",
+    "steps": [
+      {
+        "after_min": 4,
+        "reply_id": "unclear-maybe"
+      },
+      {
+        "after_min": 20,
+        "reply_id": "confirm-mixed"
+      }
+    ]
+  },
+  {
+    "place_id": "2c412fe2-39a7-51a4-b340-7f7e4ec34fab",
+    "fixture_key": "venue:olive-coffee-room",
+    "name": "Olive Coffee Room",
+    "whatsapp_number": "+254000200048",
+    "behaviour": "quick_confirm",
+    "steps": [
+      {
+        "after_min": 3,
+        "reply_id": "confirm-plain"
+      }
+    ]
+  },
+  {
+    "place_id": "0a2599d7-c7eb-59ea-8957-58f08ac56c02",
+    "fixture_key": "venue:mango-bean-house",
+    "name": "Mango Bean House",
+    "whatsapp_number": "+254000200050",
+    "behaviour": "counter_offer",
+    "steps": [
+      {
+        "after_min": 9,
+        "reply_id": "counter-later"
+      }
+    ]
+  },
+  {
+    "place_id": "835cc5ee-e4cc-56fa-b222-a402616d3007",
+    "fixture_key": "venue:tangawizi-stand",
+    "name": "Tangawizi Stand",
+    "whatsapp_number": "+254000200051",
+    "behaviour": "opts_out",
+    "steps": [
+      {
+        "after_min": 2,
+        "reply_id": "optout-stop"
+      }
+    ]
+  },
+  {
+    "place_id": "11384a14-7e17-5f73-91d8-d1aebb77bc41",
+    "fixture_key": "venue:ugali-smokies-corner",
+    "name": "Ugali Smokies Corner",
+    "whatsapp_number": "+254000200052",
+    "behaviour": "quick_confirm",
+    "steps": [
+      {
+        "after_min": 3,
+        "reply_id": "confirm-plain"
+      }
+    ]
+  },
+  {
+    "place_id": "00e270a0-6c10-5428-b66a-e8caebd13c55",
+    "fixture_key": "venue:mvule-rolex-hut",
+    "name": "Mvule Rolex Hut",
+    "whatsapp_number": "+254000200053",
+    "behaviour": "quick_confirm",
+    "steps": [
+      {
+        "after_min": 3,
+        "reply_id": "confirm-plain"
+      }
+    ]
+  },
+  {
+    "place_id": "1c993085-d020-51ef-9882-58611719e9f5",
+    "fixture_key": "venue:saffron-cafe",
+    "name": "Saffron Café",
+    "whatsapp_number": "+254000200054",
+    "behaviour": "slow_confirm",
+    "steps": [
+      {
+        "after_min": 38,
+        "reply_id": "confirm-short"
+      }
+    ]
+  },
+  {
+    "place_id": "9961150e-d6f1-5139-963b-702f8cac2933",
+    "fixture_key": "venue:baobab-pop-up",
+    "name": "Baobab Pop-up",
+    "whatsapp_number": "+254000200055",
+    "behaviour": "counter_offer",
+    "steps": [
+      {
+        "after_min": 9,
+        "reply_id": "counter-later"
+      }
+    ]
+  },
+  {
+    "place_id": "a7817ed0-a6b2-5e0d-8c22-bb207edcab1f",
+    "fixture_key": "venue:mango-house",
+    "name": "Mango House",
+    "whatsapp_number": "+254000200058",
+    "behaviour": "decline_full",
+    "steps": [
+      {
+        "after_min": 6,
+        "reply_id": "decline-full"
+      }
+    ]
+  },
+  {
+    "place_id": "d6aeba3d-2bab-58a0-8e58-e4c7e5e13e58",
+    "fixture_key": "venue:coconut-bakehouse",
+    "name": "Coconut Bakehouse",
+    "whatsapp_number": "+254000200059",
+    "behaviour": "deposit_first",
+    "steps": [
+      {
+        "after_min": 7,
+        "reply_id": "deposit-per-head"
+      }
+    ]
+  },
+  {
+    "place_id": "3d9bf803-e179-5c76-9a00-7b64cb3a1318",
+    "fixture_key": "venue:mango-table",
+    "name": "Mango Table",
+    "whatsapp_number": "+254000200060",
+    "behaviour": "asks_question",
+    "steps": [
+      {
+        "after_min": 5,
+        "reply_id": "ask-inside"
+      },
+      {
+        "after_min": 12,
+        "reply_id": "confirm-ok"
+      }
+    ]
+  },
+  {
+    "place_id": "467b0d49-919f-55e8-87c1-625ebec56116",
+    "fixture_key": "venue:kachumbari-grill-garden",
+    "name": "Kachumbari Grill Garden",
+    "whatsapp_number": "+254000200061",
+    "behaviour": "silent",
+    "steps": []
+  },
+  {
+    "place_id": "55ec7c8c-15a1-5bf4-bdc8-4bac05698116",
+    "fixture_key": "venue:mango-stand",
+    "name": "Mango Stand",
+    "whatsapp_number": "+254000200062",
+    "behaviour": "swahili_confirm",
+    "steps": [
+      {
+        "after_min": 11,
+        "reply_id": "confirm-sw"
+      }
+    ]
+  },
+  {
+    "place_id": "928bffac-e299-547d-9639-9994ee513484",
+    "fixture_key": "venue:cinnamon-grill",
+    "name": "Cinnamon Grill",
+    "whatsapp_number": "+254000200064",
+    "behaviour": "unclear_then_confirm",
+    "steps": [
+      {
+        "after_min": 4,
+        "reply_id": "unclear-maybe"
+      },
+      {
+        "after_min": 20,
+        "reply_id": "confirm-mixed"
+      }
+    ]
+  },
+  {
+    "place_id": "58430351-0f4e-5f91-995c-e58fe6117ab5",
+    "fixture_key": "venue:sukuma-choma-yard",
+    "name": "Sukuma Choma Yard",
+    "whatsapp_number": "+254000200065",
+    "behaviour": "quick_confirm",
+    "steps": [
+      {
+        "after_min": 3,
+        "reply_id": "confirm-plain"
+      }
+    ]
+  },
+  {
+    "place_id": "7ec8d962-e8ed-5572-8d82-b53f6d37ba36",
+    "fixture_key": "venue:fig-supper-club",
+    "name": "Fig Supper Club",
+    "whatsapp_number": "+254000200067",
+    "behaviour": "counter_offer",
+    "steps": [
+      {
+        "after_min": 9,
+        "reply_id": "counter-later"
+      }
+    ]
+  },
+  {
+    "place_id": "575c65d2-2604-5bc0-ab4d-2c4d881668fc",
+    "fixture_key": "venue:fig-eatery",
+    "name": "Fig Eatery",
+    "whatsapp_number": "+254000200068",
+    "behaviour": "opts_out",
+    "steps": [
+      {
+        "after_min": 2,
+        "reply_id": "optout-stop"
+      }
+    ]
+  },
+  {
+    "place_id": "3e01c98e-63a0-51b0-b2bf-4c4b1dfe9c37",
+    "fixture_key": "venue:ugali-supper-club-karen",
+    "name": "Ugali Supper Club Karen",
+    "whatsapp_number": "+254000200071",
+    "behaviour": "quick_confirm",
+    "steps": [
+      {
+        "after_min": 3,
+        "reply_id": "confirm-plain"
+      }
+    ]
+  }
+]

@@ -1,0 +1,20 @@
+[
+  {
+    "id": "16347196-eb12-5bcd-abb4-9428d51007aa",
+    "slug": "nairobi",
+    "name": "Nairobi",
+    "country": "KE",
+    "time_zone": "Africa/Nairobi",
+    "currency": "KES",
+    "centre": {
+      "lat": -1.2864,
+      "lng": 36.8172
+    },
+    "bounding_box": {
+      "south": -1.45,
+      "west": 36.65,
+      "north": -1.16,
+      "east": 37.05
+    }
+  }
+]

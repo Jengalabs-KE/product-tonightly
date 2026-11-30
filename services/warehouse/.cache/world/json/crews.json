@@ -1,0 +1,50 @@
+[
+  {
+    "id": "7c1e2882-fe12-5831-bd0d-dca75b6a08f3",
+    "fixture_key": "crew:friday-crew",
+    "name": "Friday Crew",
+    "created_by": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "city_id": "16347196-eb12-5bcd-abb4-9428d51007aa",
+    "repeat_rule": "FREQ=WEEKLY;BYDAY=FR"
+  },
+  {
+    "id": "a7a8372b-4eec-55fa-b1df-eb94eedc8378",
+    "fixture_key": "crew:campus-squad",
+    "name": "Campus Squad",
+    "created_by": "28074db1-b770-5d59-a5d4-a436393947c0",
+    "city_id": "16347196-eb12-5bcd-abb4-9428d51007aa",
+    "repeat_rule": null
+  },
+  {
+    "id": "7c63b5aa-121d-5e03-856c-1f23c2c3e888",
+    "fixture_key": "crew:parklands-table",
+    "name": "Parklands Table",
+    "created_by": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "city_id": "16347196-eb12-5bcd-abb4-9428d51007aa",
+    "repeat_rule": null
+  },
+  {
+    "id": "45848cdf-37f1-59b6-9e1d-de2fc607dd77",
+    "fixture_key": "crew:board-dinner",
+    "name": "Board Dinner",
+    "created_by": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "city_id": "16347196-eb12-5bcd-abb4-9428d51007aa",
+    "repeat_rule": "FREQ=MONTHLY;BYDAY=-1TH"
+  },
+  {
+    "id": "4eed903f-dccc-586d-b3fc-2912a7da4dcf",
+    "fixture_key": "crew:karen-parents",
+    "name": "Karen Parents",
+    "created_by": "1d9dfe5a-211d-5f3f-baee-6defb6f19af6",
+    "city_id": "16347196-eb12-5bcd-abb4-9428d51007aa",
+    "repeat_rule": null
+  },
+  {
+    "id": "661e2a90-25d1-5376-84bc-886e76ec0e66",
+    "fixture_key": "crew:office-afterwork",
+    "name": "Office Afterwork",
+    "created_by": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "city_id": "16347196-eb12-5bcd-abb4-9428d51007aa",
+    "repeat_rule": "FREQ=WEEKLY;BYDAY=TH"
+  }
+]

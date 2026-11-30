@@ -1,0 +1,22 @@
+[
+  {
+    "id": "5597077e-1a53-528d-8e26-756552533b3d",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "created_by": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "total_minor": 2900000,
+    "tip_minor": 100000,
+    "mode": "even",
+    "pay_to": "organiser",
+    "status": "open"
+  },
+  {
+    "id": "9ab04d11-5155-5ce6-8017-263aa36f3f50",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "created_by": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "total_minor": 2400000,
+    "tip_minor": 100000,
+    "mode": "even",
+    "pay_to": "organiser",
+    "status": "settled"
+  }
+]

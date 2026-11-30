@@ -1,0 +1,552 @@
+[
+  {
+    "id": "0846eacd-b23a-52d9-8417-054e5085d9ea",
+    "slug": "food",
+    "name": "Food",
+    "parent_id": null,
+    "position": 1,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "4dbf848a-e4f1-5614-a640-5127ef69325f",
+    "slug": "food/restaurant",
+    "name": "Restaurant",
+    "parent_id": "0846eacd-b23a-52d9-8417-054e5085d9ea",
+    "position": 1,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "266ecc20-e8c7-5501-b945-8d6dbea1685d",
+    "slug": "food/cafe",
+    "name": "Cafe",
+    "parent_id": "0846eacd-b23a-52d9-8417-054e5085d9ea",
+    "position": 2,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "46efeb3f-dbff-5f76-bca6-339cfb20385f",
+    "slug": "food/street-food",
+    "name": "Street food",
+    "parent_id": "0846eacd-b23a-52d9-8417-054e5085d9ea",
+    "position": 3,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "b8c6c77d-4e7e-573b-ba9f-d0ba700bf24f",
+    "slug": "food/pop-up",
+    "name": "Pop up",
+    "parent_id": "0846eacd-b23a-52d9-8417-054e5085d9ea",
+    "position": 4,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "cc951989-2a4b-5794-bef9-9ab58ec03e10",
+    "slug": "food/bakery",
+    "name": "Bakery",
+    "parent_id": "0846eacd-b23a-52d9-8417-054e5085d9ea",
+    "position": 5,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "1275f9a5-b365-5edd-8ce7-ae4349ea66f2",
+    "slug": "food/nyama-choma",
+    "name": "Nyama choma",
+    "parent_id": "0846eacd-b23a-52d9-8417-054e5085d9ea",
+    "position": 6,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "f2ff4685-1732-50c9-9f64-c158f4ea10ea",
+    "slug": "drinks",
+    "name": "Drinks",
+    "parent_id": null,
+    "position": 2,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "b1ac0ef1-270d-5604-b54b-abba40d6bf57",
+    "slug": "drinks/bar",
+    "name": "Bar",
+    "parent_id": "f2ff4685-1732-50c9-9f64-c158f4ea10ea",
+    "position": 1,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "b0d3ddd6-4f5e-561e-8a3d-7b21b3769a9e",
+    "slug": "drinks/wine-bar",
+    "name": "Wine bar",
+    "parent_id": "f2ff4685-1732-50c9-9f64-c158f4ea10ea",
+    "position": 2,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "015a4308-1e90-5036-972c-584f2d5b60f0",
+    "slug": "drinks/craft-beer",
+    "name": "Craft beer",
+    "parent_id": "f2ff4685-1732-50c9-9f64-c158f4ea10ea",
+    "position": 3,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "1fc14195-ab6b-507f-b18d-0770dc131f03",
+    "slug": "drinks/cocktail-bar",
+    "name": "Cocktail bar",
+    "parent_id": "f2ff4685-1732-50c9-9f64-c158f4ea10ea",
+    "position": 4,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "7979566e-d8a0-5cfc-94ea-1c54a31d0e65",
+    "slug": "drinks/rooftop",
+    "name": "Rooftop",
+    "parent_id": "f2ff4685-1732-50c9-9f64-c158f4ea10ea",
+    "position": 5,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "7a5a04a1-7e6f-53b6-b7d7-607095133ee7",
+    "slug": "nightlife",
+    "name": "Nightlife",
+    "parent_id": null,
+    "position": 3,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "9817e62b-8d6f-55c3-acaf-65c4e7c0e8df",
+    "slug": "nightlife/club",
+    "name": "Club",
+    "parent_id": "7a5a04a1-7e6f-53b6-b7d7-607095133ee7",
+    "position": 1,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "29924bcf-233b-59b0-95a8-00358e78e842",
+    "slug": "nightlife/live-music",
+    "name": "Live music",
+    "parent_id": "7a5a04a1-7e6f-53b6-b7d7-607095133ee7",
+    "position": 2,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "6164927a-cb17-5a8e-88ca-1587a9f32e6f",
+    "slug": "nightlife/karaoke",
+    "name": "Karaoke",
+    "parent_id": "7a5a04a1-7e6f-53b6-b7d7-607095133ee7",
+    "position": 3,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "989014b6-348b-5170-b4ba-697a02315136",
+    "slug": "nightlife/comedy",
+    "name": "Comedy",
+    "parent_id": "7a5a04a1-7e6f-53b6-b7d7-607095133ee7",
+    "position": 4,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "8f1b1acf-e421-5eef-9727-4c72d02aa64a",
+    "slug": "nightlife/lounge",
+    "name": "Lounge",
+    "parent_id": "7a5a04a1-7e6f-53b6-b7d7-607095133ee7",
+    "position": 5,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "f9c0ad2c-5149-54d1-b56c-fd2c245db115",
+    "slug": "events",
+    "name": "Events",
+    "parent_id": null,
+    "position": 4,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "f90a5df6-5b62-5653-9e35-2dd77daf6091",
+    "slug": "events/concert-venue",
+    "name": "Concert venue",
+    "parent_id": "f9c0ad2c-5149-54d1-b56c-fd2c245db115",
+    "position": 1,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "225be505-55b6-5b87-b70a-dd03b467605c",
+    "slug": "events/arena",
+    "name": "Arena",
+    "parent_id": "f9c0ad2c-5149-54d1-b56c-fd2c245db115",
+    "position": 2,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "0f6bb232-13ca-5db8-8b03-720221ec0054",
+    "slug": "events/festival-ground",
+    "name": "Festival ground",
+    "parent_id": "f9c0ad2c-5149-54d1-b56c-fd2c245db115",
+    "position": 3,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "d2da312f-50fd-5882-a286-e807742eab91",
+    "slug": "events/sports-ground",
+    "name": "Sports ground",
+    "parent_id": "f9c0ad2c-5149-54d1-b56c-fd2c245db115",
+    "position": 4,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "32f6df28-7786-5e68-a1e6-f03ff284a9a4",
+    "slug": "hospitality",
+    "name": "Hospitality",
+    "parent_id": null,
+    "position": 5,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "c7da7d46-d4fb-5460-83cf-bea3049e38b1",
+    "slug": "hospitality/hotel",
+    "name": "Hotel",
+    "parent_id": "32f6df28-7786-5e68-a1e6-f03ff284a9a4",
+    "position": 1,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "e094873e-923a-5a6f-8e7f-c6000f09977c",
+    "slug": "hospitality/brunch",
+    "name": "Brunch",
+    "parent_id": "32f6df28-7786-5e68-a1e6-f03ff284a9a4",
+    "position": 2,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "c4421ca1-ce50-589a-8219-2f45234b30a1",
+    "slug": "hospitality/day-pass",
+    "name": "Day pass",
+    "parent_id": "32f6df28-7786-5e68-a1e6-f03ff284a9a4",
+    "position": 3,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "f93060a8-9141-5238-9fe3-763c3b030b40",
+    "slug": "hospitality/hotel-lounge",
+    "name": "Hotel lounge",
+    "parent_id": "32f6df28-7786-5e68-a1e6-f03ff284a9a4",
+    "position": 4,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "a014ce95-0334-566f-9ebe-bc789d108269",
+    "slug": "hospitality/staycation",
+    "name": "Staycation",
+    "parent_id": "32f6df28-7786-5e68-a1e6-f03ff284a9a4",
+    "position": 5,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "f250a93f-ea5a-514c-ae0b-f2d893a00e39",
+    "slug": "business",
+    "name": "Business",
+    "parent_id": null,
+    "position": 6,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "82292c77-8b0d-56ac-91dd-204f6849ea75",
+    "slug": "business/conference-centre",
+    "name": "Conference centre",
+    "parent_id": "f250a93f-ea5a-514c-ae0b-f2d893a00e39",
+    "position": 1,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "0ac83836-822a-50fe-a0c9-642feefb0aa4",
+    "slug": "business/coworking",
+    "name": "Coworking",
+    "parent_id": "f250a93f-ea5a-514c-ae0b-f2d893a00e39",
+    "position": 2,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "197076a0-c4b9-5a8c-bc39-65a13c310aea",
+    "slug": "business/expo-hall",
+    "name": "Expo hall",
+    "parent_id": "f250a93f-ea5a-514c-ae0b-f2d893a00e39",
+    "position": 3,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "2cb1988a-d8e0-5447-baa9-e0dbf582cd8e",
+    "slug": "business/meetup-space",
+    "name": "Meetup space",
+    "parent_id": "f250a93f-ea5a-514c-ae0b-f2d893a00e39",
+    "position": 4,
+    "launch_by_city": {
+      "nairobi": "mvp"
+    }
+  },
+  {
+    "id": "56006cad-1b24-57c8-a097-165eac579c24",
+    "slug": "family",
+    "name": "Family",
+    "parent_id": null,
+    "position": 7,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "c4d74fb6-b799-5bbc-afc8-f85c9dbad92a",
+    "slug": "family/kids-play",
+    "name": "Kids play",
+    "parent_id": "56006cad-1b24-57c8-a097-165eac579c24",
+    "position": 1,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "6697721f-2288-518b-bbc9-686a0624ea41",
+    "slug": "family/market",
+    "name": "Market",
+    "parent_id": "56006cad-1b24-57c8-a097-165eac579c24",
+    "position": 2,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "8b2d8628-a6aa-5d72-b427-272183ddca41",
+    "slug": "family/park",
+    "name": "Park",
+    "parent_id": "56006cad-1b24-57c8-a097-165eac579c24",
+    "position": 3,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "cb0b8a3e-f728-5377-99d6-3e548c08267c",
+    "slug": "family/family-restaurant",
+    "name": "Family restaurant",
+    "parent_id": "56006cad-1b24-57c8-a097-165eac579c24",
+    "position": 4,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "322d9680-496d-5ec7-b5cb-a4395b4d8fa4",
+    "slug": "culture",
+    "name": "Culture",
+    "parent_id": null,
+    "position": 8,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "d20af476-3381-5374-9c10-1197094f7227",
+    "slug": "culture/gallery",
+    "name": "Gallery",
+    "parent_id": "322d9680-496d-5ec7-b5cb-a4395b4d8fa4",
+    "position": 1,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "9cad3392-a5fd-5daf-8e86-c51956eecc20",
+    "slug": "culture/theatre",
+    "name": "Theatre",
+    "parent_id": "322d9680-496d-5ec7-b5cb-a4395b4d8fa4",
+    "position": 2,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "1c637895-c529-5513-8cc8-066f0a1b1bdc",
+    "slug": "culture/cinema",
+    "name": "Cinema",
+    "parent_id": "322d9680-496d-5ec7-b5cb-a4395b4d8fa4",
+    "position": 3,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "0ba6aa51-95c1-553f-87a7-b258afd612c8",
+    "slug": "culture/cultural-centre",
+    "name": "Cultural centre",
+    "parent_id": "322d9680-496d-5ec7-b5cb-a4395b4d8fa4",
+    "position": 4,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "a0e9cb50-2d8d-53b5-958e-2a5336040def",
+    "slug": "wellness",
+    "name": "Wellness",
+    "parent_id": null,
+    "position": 9,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "40683c73-50f5-5907-a73f-f760ecd85888",
+    "slug": "wellness/spa",
+    "name": "Spa",
+    "parent_id": "a0e9cb50-2d8d-53b5-958e-2a5336040def",
+    "position": 1,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "f9789724-93f6-5c23-9dab-ce1989f80272",
+    "slug": "wellness/gym",
+    "name": "Gym",
+    "parent_id": "a0e9cb50-2d8d-53b5-958e-2a5336040def",
+    "position": 2,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "c3eb11aa-899c-5705-a258-c45138162a56",
+    "slug": "wellness/yoga-studio",
+    "name": "Yoga studio",
+    "parent_id": "a0e9cb50-2d8d-53b5-958e-2a5336040def",
+    "position": 3,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "8b25e1de-afa1-5391-9293-91a92993891f",
+    "slug": "wellness/retreat",
+    "name": "Retreat",
+    "parent_id": "a0e9cb50-2d8d-53b5-958e-2a5336040def",
+    "position": 4,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "aea07f05-fedf-5fe9-96b5-0fe357c898a1",
+    "slug": "getaways",
+    "name": "Getaways",
+    "parent_id": null,
+    "position": 10,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "76fdaf39-724f-5529-9f97-3642f71f2f98",
+    "slug": "getaways/lodge",
+    "name": "Lodge",
+    "parent_id": "aea07f05-fedf-5fe9-96b5-0fe357c898a1",
+    "position": 1,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "dfc22423-5a10-5aa2-af55-63d5909fa9d2",
+    "slug": "getaways/camp",
+    "name": "Camp",
+    "parent_id": "aea07f05-fedf-5fe9-96b5-0fe357c898a1",
+    "position": 2,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "b77cf147-a87f-5cac-9085-aa98f2bba197",
+    "slug": "getaways/beach-hotel",
+    "name": "Beach hotel",
+    "parent_id": "aea07f05-fedf-5fe9-96b5-0fe357c898a1",
+    "position": 3,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  },
+  {
+    "id": "7b7433a8-d06c-5540-95f4-484ef5a9acb5",
+    "slug": "getaways/cottage",
+    "name": "Cottage",
+    "parent_id": "aea07f05-fedf-5fe9-96b5-0fe357c898a1",
+    "position": 4,
+    "launch_by_city": {
+      "nairobi": "v1"
+    }
+  }
+]

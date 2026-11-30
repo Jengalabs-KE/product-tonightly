@@ -1,0 +1,5042 @@
+[
+  {
+    "place_id": "c6fa8a35-8fcd-5ea2-b53f-3bee7d0f5342",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 16,
+    "plan_wins": 1,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "7782cf5f-e044-5371-a92b-0cbba597295a",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 118,
+    "plan_wins": 2,
+    "reply_time_median_min": 7,
+    "confirm_rate": 0.97,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "177c09d9-649d-5028-8e64-8d422293b501",
+    "tonightly_rating": 3.6,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 4,
+      "v3": 0
+    },
+    "save_count": 43,
+    "plan_wins": 12,
+    "reply_time_median_min": 13,
+    "confirm_rate": 0.77,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "e694998f-4201-56c6-a397-8a41b6c9dce2",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 64,
+    "plan_wins": 13,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "d6f65b00-608e-5509-88ab-bafdb0be6670",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 18,
+    "plan_wins": 14,
+    "reply_time_median_min": 16,
+    "confirm_rate": 0.62,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "dfad28e8-ff6d-5df4-a54c-084af5436c8c",
+    "tonightly_rating": 3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 62,
+    "plan_wins": 10,
+    "reply_time_median_min": 28,
+    "confirm_rate": 0.83,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "8d4d594d-994b-5251-8fe8-0e99e6dce78e",
+    "tonightly_rating": 4.9,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 12,
+    "plan_wins": 1,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "4f6d244e-40f8-5db8-bd8b-aacb75b0b344",
+    "tonightly_rating": 3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 1
+    },
+    "save_count": 47,
+    "plan_wins": 5,
+    "reply_time_median_min": 17,
+    "confirm_rate": 0.74,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "0ab88e23-bcd1-5f31-9922-089dda7874ae",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 24,
+    "plan_wins": 3,
+    "reply_time_median_min": 15,
+    "confirm_rate": 0.73,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "619572ce-557a-5d10-948b-6f7b66f01758",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 96,
+    "plan_wins": 9,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "7b33d3d6-a384-5403-a81b-f410d6e9a61c",
+    "tonightly_rating": 4.8,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 79,
+    "plan_wins": 0,
+    "reply_time_median_min": 38,
+    "confirm_rate": 0.89,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "609a5018-1a9a-50b7-bc32-b955a3b5ff38",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 20,
+    "plan_wins": 9,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "daeee544-4b1a-5fb7-a1ea-e9046f18915d",
+    "tonightly_rating": 4.3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 45,
+    "plan_wins": 8,
+    "reply_time_median_min": 15,
+    "confirm_rate": 0.8,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "bd3a0bfe-0b3f-5ac8-a979-6db02b61b15b",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 59,
+    "plan_wins": 15,
+    "reply_time_median_min": 27,
+    "confirm_rate": 0.63,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "f2ed189a-c60a-5002-9752-a37ab8bc8a98",
+    "tonightly_rating": 3.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 90,
+    "plan_wins": 13,
+    "reply_time_median_min": 29,
+    "confirm_rate": 0.66,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "17ec369d-a89c-5263-9884-af96a4aafee8",
+    "tonightly_rating": 4.4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 93,
+    "plan_wins": 15,
+    "reply_time_median_min": 39,
+    "confirm_rate": 0.72,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "1e497197-30e7-5f4b-9699-822e219fe191",
+    "tonightly_rating": 4.6,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 97,
+    "plan_wins": 5,
+    "reply_time_median_min": 33,
+    "confirm_rate": 0.71,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "f7bab8fc-73ee-5f56-a2ea-2fbd6358c66f",
+    "tonightly_rating": 3.3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 27,
+    "plan_wins": 6,
+    "reply_time_median_min": 50,
+    "confirm_rate": 0.59,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "17bb0dff-e1e3-501f-bc72-4e5454cb6c0b",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 112,
+    "plan_wins": 12,
+    "reply_time_median_min": 42,
+    "confirm_rate": 0.67,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "3d5fe139-ea99-541d-9953-b095eff531d9",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 12,
+    "plan_wins": 13,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "449113f3-36ad-5485-8967-05e26fce304d",
+    "tonightly_rating": 3.9,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 44,
+    "plan_wins": 3,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "6bf02e0c-3179-56c0-a02e-f3ca5ef2e51d",
+    "tonightly_rating": 3.3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 93,
+    "plan_wins": 7,
+    "reply_time_median_min": 16,
+    "confirm_rate": 0.75,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "765369b0-8322-51fe-ba93-d4c9e2262276",
+    "tonightly_rating": 4.6,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 90,
+    "plan_wins": 4,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "43dd452b-9943-50dd-bc75-e8cf131108e1",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 80,
+    "plan_wins": 11,
+    "reply_time_median_min": 26,
+    "confirm_rate": 0.77,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "8aae4e99-d26a-5382-8c56-7474b0ac7af4",
+    "tonightly_rating": 4.1,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 3,
+      "v3": 1
+    },
+    "save_count": 44,
+    "plan_wins": 3,
+    "reply_time_median_min": 45,
+    "confirm_rate": 0.91,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "95fb02b0-e58c-5a4b-bd03-6f4d9fbea1ed",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 111,
+    "plan_wins": 1,
+    "reply_time_median_min": 30,
+    "confirm_rate": 0.65,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "21e5b20c-9141-5ed0-970c-23a925f54fe3",
+    "tonightly_rating": 3.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 73,
+    "plan_wins": 11,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "c8d20be5-e45f-5ccc-b78d-a62b0f2b2130",
+    "tonightly_rating": 4.2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 109,
+    "plan_wins": 5,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "bd74c32d-b507-5942-822b-900f610891bd",
+    "tonightly_rating": 3.8,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 37,
+    "plan_wins": 14,
+    "reply_time_median_min": 24,
+    "confirm_rate": 0.97,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "a7695dd9-53d1-55dd-9d1a-f4ae332c216c",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 50,
+    "plan_wins": 8,
+    "reply_time_median_min": 27,
+    "confirm_rate": 0.69,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "ad095cb2-f908-5bf4-ba57-6d7c919d2933",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 101,
+    "plan_wins": 12,
+    "reply_time_median_min": 24,
+    "confirm_rate": 0.64,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "49e7f707-6062-5e91-a0d0-9e7e98ec626a",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 99,
+    "plan_wins": 8,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "bd47d51a-6d7d-59cc-ab6b-93a1cd592867",
+    "tonightly_rating": 3.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 23,
+    "plan_wins": 3,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "8d833752-3397-5429-9ecd-e29a4e3b7471",
+    "tonightly_rating": 3.8,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 13,
+    "plan_wins": 2,
+    "reply_time_median_min": 31,
+    "confirm_rate": 0.83,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "c083a5ae-39ea-5f17-92aa-0ea6ed3546bb",
+    "tonightly_rating": 4.4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 16,
+    "plan_wins": 15,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "c96ace61-bf06-566b-9573-60e9fc6cb16e",
+    "tonightly_rating": 4.3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 1,
+      "v3": 0
+    },
+    "save_count": 118,
+    "plan_wins": 10,
+    "reply_time_median_min": 9,
+    "confirm_rate": 0.79,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "c711341c-3a0b-5840-8810-98eb5f22e6d7",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 99,
+    "plan_wins": 10,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "961fc61e-b59c-5deb-9f24-9d134d664562",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 1
+    },
+    "save_count": 120,
+    "plan_wins": 13,
+    "reply_time_median_min": 5,
+    "confirm_rate": 0.84,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "df6d0fdf-6433-5ca0-bee7-7eb988cf3525",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 1,
+      "v3": 0
+    },
+    "save_count": 52,
+    "plan_wins": 15,
+    "reply_time_median_min": 47,
+    "confirm_rate": 0.65,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "a67e46e5-5692-5391-a322-6db10d7bfc5a",
+    "tonightly_rating": 3.3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 72,
+    "plan_wins": 3,
+    "reply_time_median_min": 43,
+    "confirm_rate": 0.73,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "38341ab0-c9e8-5a3e-9c4f-70b8142754f0",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 111,
+    "plan_wins": 2,
+    "reply_time_median_min": 13,
+    "confirm_rate": 0.94,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "93d23f2d-c3a5-5163-9e72-02560974a9d6",
+    "tonightly_rating": 3.8,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 1
+    },
+    "save_count": 17,
+    "plan_wins": 9,
+    "reply_time_median_min": 10,
+    "confirm_rate": 0.86,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "fc8eb84a-1a7e-5ca6-b36d-836f438a0f70",
+    "tonightly_rating": 4.3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 94,
+    "plan_wins": 15,
+    "reply_time_median_min": 10,
+    "confirm_rate": 0.76,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "9d34e0eb-9139-5bea-b4df-a25e049e9af5",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 74,
+    "plan_wins": 6,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "b54bbea3-415f-5428-add9-39374ff53f13",
+    "tonightly_rating": 3.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 64,
+    "plan_wins": 13,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "0eb3c8b6-1a39-5abb-9b4f-63f852d68398",
+    "tonightly_rating": 3.9,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 107,
+    "plan_wins": 9,
+    "reply_time_median_min": 5,
+    "confirm_rate": 0.61,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "f45a66f9-40a5-59e9-bb82-80b9c9f9368d",
+    "tonightly_rating": 3.8,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 44,
+    "plan_wins": 7,
+    "reply_time_median_min": 14,
+    "confirm_rate": 0.85,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "01e75d1a-b2de-5278-bbf0-4e676a6bb8a7",
+    "tonightly_rating": 4.7,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 102,
+    "plan_wins": 8,
+    "reply_time_median_min": 31,
+    "confirm_rate": 0.89,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "2c412fe2-39a7-51a4-b340-7f7e4ec34fab",
+    "tonightly_rating": 4.7,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 111,
+    "plan_wins": 15,
+    "reply_time_median_min": 43,
+    "confirm_rate": 0.88,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "3d4e9975-bbef-5b44-ba86-00bf0d3b30fd",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 77,
+    "plan_wins": 9,
+    "reply_time_median_min": 16,
+    "confirm_rate": 0.93,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "0a2599d7-c7eb-59ea-8957-58f08ac56c02",
+    "tonightly_rating": 5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 95,
+    "plan_wins": 9,
+    "reply_time_median_min": 8,
+    "confirm_rate": 0.64,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "835cc5ee-e4cc-56fa-b222-a402616d3007",
+    "tonightly_rating": 3.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 117,
+    "plan_wins": 8,
+    "reply_time_median_min": 18,
+    "confirm_rate": 0.6,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "11384a14-7e17-5f73-91d8-d1aebb77bc41",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 58,
+    "plan_wins": 12,
+    "reply_time_median_min": 37,
+    "confirm_rate": 0.93,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "00e270a0-6c10-5428-b66a-e8caebd13c55",
+    "tonightly_rating": 3.7,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 106,
+    "plan_wins": 12,
+    "reply_time_median_min": 29,
+    "confirm_rate": 0.57,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "1c993085-d020-51ef-9882-58611719e9f5",
+    "tonightly_rating": 4.1,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 39,
+    "plan_wins": 8,
+    "reply_time_median_min": 23,
+    "confirm_rate": 0.62,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "9961150e-d6f1-5139-963b-702f8cac2933",
+    "tonightly_rating": 2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 1
+    },
+    "save_count": 108,
+    "plan_wins": 3,
+    "reply_time_median_min": 24,
+    "confirm_rate": 0.76,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "1235bf78-1c3e-5b61-a2db-de17f2459f4a",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 97,
+    "plan_wins": 5,
+    "reply_time_median_min": 20,
+    "confirm_rate": 0.79,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "0e9b36c4-2ccc-5cf9-a156-8003532cba29",
+    "tonightly_rating": 3.8,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 118,
+    "plan_wins": 4,
+    "reply_time_median_min": 7,
+    "confirm_rate": 0.74,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "a7817ed0-a6b2-5e0d-8c22-bb207edcab1f",
+    "tonightly_rating": 3.6,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 20,
+    "plan_wins": 14,
+    "reply_time_median_min": 20,
+    "confirm_rate": 0.8,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "d6aeba3d-2bab-58a0-8e58-e4c7e5e13e58",
+    "tonightly_rating": 5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 1
+    },
+    "save_count": 55,
+    "plan_wins": 6,
+    "reply_time_median_min": 10,
+    "confirm_rate": 0.71,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "3d9bf803-e179-5c76-9a00-7b64cb3a1318",
+    "tonightly_rating": 5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 1,
+      "v3": 0
+    },
+    "save_count": 113,
+    "plan_wins": 9,
+    "reply_time_median_min": 19,
+    "confirm_rate": 0.67,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "467b0d49-919f-55e8-87c1-625ebec56116",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 93,
+    "plan_wins": 9,
+    "reply_time_median_min": 35,
+    "confirm_rate": 0.79,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "55ec7c8c-15a1-5bf4-bdc8-4bac05698116",
+    "tonightly_rating": 4.7,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 29,
+    "plan_wins": 4,
+    "reply_time_median_min": 22,
+    "confirm_rate": 0.81,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "7be4f773-b6a2-5b6b-b057-50abc84770c7",
+    "tonightly_rating": 3.6,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 39,
+    "plan_wins": 10,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "928bffac-e299-547d-9639-9994ee513484",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 2,
+    "plan_wins": 7,
+    "reply_time_median_min": 38,
+    "confirm_rate": 0.75,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "58430351-0f4e-5f91-995c-e58fe6117ab5",
+    "tonightly_rating": 4.8,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 120,
+    "plan_wins": 2,
+    "reply_time_median_min": 46,
+    "confirm_rate": 0.79,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "0b8699a3-ebc9-581a-a5ac-1ec74c9a6029",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 5,
+    "plan_wins": 8,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "7ec8d962-e8ed-5572-8d82-b53f6d37ba36",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 2,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 43,
+    "plan_wins": 12,
+    "reply_time_median_min": 24,
+    "confirm_rate": 0.96,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "575c65d2-2604-5bc0-ab4d-2c4d881668fc",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 22,
+    "plan_wins": 7,
+    "reply_time_median_min": 38,
+    "confirm_rate": 0.84,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "800d3db0-4e34-5821-9585-29ab0263e1f6",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 112,
+    "plan_wins": 5,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "316f386e-520c-5ffd-b512-faaea2642aeb",
+    "tonightly_rating": 4.4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 57,
+    "plan_wins": 6,
+    "reply_time_median_min": 45,
+    "confirm_rate": 0.58,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "3e01c98e-63a0-51b0-b2bf-4c4b1dfe9c37",
+    "tonightly_rating": 3.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 1,
+      "v3": 0
+    },
+    "save_count": 47,
+    "plan_wins": 14,
+    "reply_time_median_min": 18,
+    "confirm_rate": 0.75,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "6b6978f0-a5f6-53ff-9300-050d19473479",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 72,
+    "plan_wins": 13,
+    "reply_time_median_min": 18,
+    "confirm_rate": 0.76,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "a44fdce3-9504-547b-9634-99dfe572db39",
+    "tonightly_rating": 3.7,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 87,
+    "plan_wins": 9,
+    "reply_time_median_min": 24,
+    "confirm_rate": 0.83,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "397bbb53-d57f-51eb-8ea4-958488e0f143",
+    "tonightly_rating": 3.2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 45,
+    "plan_wins": 8,
+    "reply_time_median_min": 33,
+    "confirm_rate": 0.73,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "8710c6ed-57f7-5243-abed-7fbbbb217758",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 45,
+    "plan_wins": 7,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "0c821e00-2164-5620-b585-764018c54df7",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 53,
+    "plan_wins": 6,
+    "reply_time_median_min": 20,
+    "confirm_rate": 0.6,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "3932c495-555e-55b9-b613-34fdd7a7f956",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 104,
+    "plan_wins": 8,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "48c34838-abf9-5f53-a826-39a06fab145d",
+    "tonightly_rating": 4.6,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 2,
+    "plan_wins": 7,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "120cae17-d66a-5267-a089-15d7793d7385",
+    "tonightly_rating": 3.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 18,
+    "plan_wins": 7,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "f0410c04-6b2f-57fb-8e1a-6f6c21f07e87",
+    "tonightly_rating": 4.2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 7,
+    "plan_wins": 13,
+    "reply_time_median_min": 40,
+    "confirm_rate": 0.96,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "d7acd5e2-5cce-57a0-be55-f2ad1cd6bd31",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 93,
+    "plan_wins": 13,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "39f85bf5-78e6-5d03-87fc-465de0d0c6ab",
+    "tonightly_rating": 3.2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 44,
+    "plan_wins": 11,
+    "reply_time_median_min": 33,
+    "confirm_rate": 0.71,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "115be581-b220-5f46-8127-394573baeefb",
+    "tonightly_rating": 4.8,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 38,
+    "plan_wins": 7,
+    "reply_time_median_min": 4,
+    "confirm_rate": 0.63,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "fa04bf19-9dac-5125-acf5-ed2eff7e5814",
+    "tonightly_rating": 4.3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 1,
+      "v3": 0
+    },
+    "save_count": 80,
+    "plan_wins": 12,
+    "reply_time_median_min": 4,
+    "confirm_rate": 0.73,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "d3d4c42c-88cd-57df-bddd-dc93bca7d3f8",
+    "tonightly_rating": 4.6,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 4,
+    "plan_wins": 3,
+    "reply_time_median_min": 27,
+    "confirm_rate": 0.7,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "ce992a54-3628-5c4a-965e-633ab468b920",
+    "tonightly_rating": 4.1,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 88,
+    "plan_wins": 13,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "bb8bc65b-0eb5-5a58-bb9a-2d81c28f4c47",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 0,
+    "plan_wins": 11,
+    "reply_time_median_min": 4,
+    "confirm_rate": 0.63,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "c7b478b2-6080-5424-aceb-b046342579f5",
+    "tonightly_rating": 3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 85,
+    "plan_wins": 11,
+    "reply_time_median_min": 17,
+    "confirm_rate": 0.72,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "722b9878-9492-5992-b705-f715741bdc35",
+    "tonightly_rating": 3.1,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 115,
+    "plan_wins": 1,
+    "reply_time_median_min": 35,
+    "confirm_rate": 0.66,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "8fe8de2c-6428-524c-9c70-6eadc7c24ff4",
+    "tonightly_rating": 4.1,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 27,
+    "plan_wins": 3,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "9995fd3e-e3b4-5d66-8820-e1584fbfe33e",
+    "tonightly_rating": 4.3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 1
+    },
+    "save_count": 91,
+    "plan_wins": 4,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "0c8d0410-91c1-5a19-ad23-6d3da19e2769",
+    "tonightly_rating": 3.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 79,
+    "plan_wins": 2,
+    "reply_time_median_min": 17,
+    "confirm_rate": 0.88,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "7896c9b0-e072-522c-bcce-98646f22baa7",
+    "tonightly_rating": 4.6,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 72,
+    "plan_wins": 9,
+    "reply_time_median_min": 20,
+    "confirm_rate": 0.91,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "930dd82f-0c93-51bd-b1da-4f7cbff87b26",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 68,
+    "plan_wins": 14,
+    "reply_time_median_min": 16,
+    "confirm_rate": 0.69,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "a113f253-e990-5cc8-b438-462025aed9c1",
+    "tonightly_rating": 4.9,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 84,
+    "plan_wins": 9,
+    "reply_time_median_min": 32,
+    "confirm_rate": 0.71,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "b9eec1ef-447c-5cf9-a685-3c5025fbd099",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 60,
+    "plan_wins": 2,
+    "reply_time_median_min": 37,
+    "confirm_rate": 0.96,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "73d7eed8-0544-5a36-ad6b-151aeca0460d",
+    "tonightly_rating": 3.2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 70,
+    "plan_wins": 12,
+    "reply_time_median_min": 35,
+    "confirm_rate": 0.95,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "a7e551e4-af29-5c4e-b027-2f2d69dde7f0",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 96,
+    "plan_wins": 14,
+    "reply_time_median_min": 43,
+    "confirm_rate": 0.98,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "27448a0e-4cd6-560e-8323-3c9ba25068a0",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 55,
+    "plan_wins": 6,
+    "reply_time_median_min": 15,
+    "confirm_rate": 0.97,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "5b3945ee-7819-581e-9099-33d00fdd732c",
+    "tonightly_rating": 5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 54,
+    "plan_wins": 8,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "3a035183-d14d-5cc4-8edd-e95648a6b0c8",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 56,
+    "plan_wins": 1,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "13104b37-1078-5ace-b885-ad9516964485",
+    "tonightly_rating": 3.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 1,
+      "v3": 0
+    },
+    "save_count": 102,
+    "plan_wins": 4,
+    "reply_time_median_min": 45,
+    "confirm_rate": 0.96,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "ad4b47df-b8f8-5017-ad78-9c6d897df762",
+    "tonightly_rating": 4.2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 4,
+    "plan_wins": 15,
+    "reply_time_median_min": 4,
+    "confirm_rate": 0.98,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "b111f364-e94c-5ac8-95c9-e4c3004f8b9f",
+    "tonightly_rating": 3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 1
+    },
+    "save_count": 45,
+    "plan_wins": 1,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "0990fdae-ac74-513d-b137-bab959e85180",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 80,
+    "plan_wins": 14,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "01245833-0bd2-50f2-a589-7e879a390f35",
+    "tonightly_rating": 3.6,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 49,
+    "plan_wins": 12,
+    "reply_time_median_min": 9,
+    "confirm_rate": 0.72,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "fd4c845a-ff65-5f39-81d2-e9ab9f7db622",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 2,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 9,
+    "plan_wins": 5,
+    "reply_time_median_min": 33,
+    "confirm_rate": 0.9,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "153592a3-847b-5ce5-977f-1e5405ec51c2",
+    "tonightly_rating": 3.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 0,
+    "plan_wins": 0,
+    "reply_time_median_min": 35,
+    "confirm_rate": 0.88,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "0f5485e7-d51b-500c-811a-593c3bd1d005",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 23,
+    "plan_wins": 7,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "48379bf6-adfe-5ebd-b7e7-28fa0cd65b17",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 72,
+    "plan_wins": 11,
+    "reply_time_median_min": 47,
+    "confirm_rate": 0.7,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "55bf6d78-4106-5504-9a65-48b76b5d8fb3",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 55,
+    "plan_wins": 0,
+    "reply_time_median_min": 38,
+    "confirm_rate": 0.83,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "99d13c45-8763-5e52-9a65-2886f178cc74",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 32,
+    "plan_wins": 7,
+    "reply_time_median_min": 21,
+    "confirm_rate": 0.94,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "4f5f66c0-653b-50ce-a097-aefee4a7daf2",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 68,
+    "plan_wins": 9,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "52827ccc-e227-56a1-aa0f-12dd91778c0d",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 88,
+    "plan_wins": 8,
+    "reply_time_median_min": 7,
+    "confirm_rate": 0.76,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "503ebe5e-1429-5c2c-acfd-fa8ddb673772",
+    "tonightly_rating": 3.8,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 107,
+    "plan_wins": 14,
+    "reply_time_median_min": 37,
+    "confirm_rate": 0.91,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "4109dd7c-9b26-57ad-88a8-9a6a5608c1cf",
+    "tonightly_rating": 4.6,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 8,
+    "plan_wins": 8,
+    "reply_time_median_min": 16,
+    "confirm_rate": 0.64,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "9dbe24a7-7b01-56a7-98ba-d9c42a409067",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 58,
+    "plan_wins": 8,
+    "reply_time_median_min": 39,
+    "confirm_rate": 0.97,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "a65944a8-7212-59b7-9df6-6ff4fdf3c1fa",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 2,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 102,
+    "plan_wins": 13,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "0cfc41e8-7535-5040-9cf1-904334af6a6e",
+    "tonightly_rating": 3.3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 24,
+    "plan_wins": 12,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "7cce9de7-30bf-5f80-9246-b4a17b192e37",
+    "tonightly_rating": 3.4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 3,
+    "plan_wins": 2,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "ee2d3709-db34-5be5-923f-a7ef256c68b3",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 88,
+    "plan_wins": 4,
+    "reply_time_median_min": 20,
+    "confirm_rate": 0.56,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "363f63b8-8db7-58c4-aab6-9115b3b33f6c",
+    "tonightly_rating": 3.7,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 19,
+    "plan_wins": 12,
+    "reply_time_median_min": 23,
+    "confirm_rate": 0.65,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "120b531f-4da2-5b8b-9452-4f156e0d4806",
+    "tonightly_rating": 3.8,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 36,
+    "plan_wins": 14,
+    "reply_time_median_min": 25,
+    "confirm_rate": 0.95,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "d9989c17-776c-592a-a801-af0cd7e14011",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 2,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 46,
+    "plan_wins": 8,
+    "reply_time_median_min": 47,
+    "confirm_rate": 0.95,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "8ee5b261-3cfa-543c-bdea-3f0c93be3130",
+    "tonightly_rating": 3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 1
+    },
+    "save_count": 113,
+    "plan_wins": 10,
+    "reply_time_median_min": 8,
+    "confirm_rate": 0.98,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "b306d188-d823-5e8f-8f9f-75ba112699fb",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 84,
+    "plan_wins": 6,
+    "reply_time_median_min": 26,
+    "confirm_rate": 0.91,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "83285d0e-7ee8-57c7-875a-e9c75c6a07f8",
+    "tonightly_rating": 4.2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 1,
+    "plan_wins": 1,
+    "reply_time_median_min": 9,
+    "confirm_rate": 0.69,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "a77494a8-f818-56a6-a5b1-a3af79930a3b",
+    "tonightly_rating": 4.6,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 8,
+    "plan_wins": 6,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "b4cf1686-efb5-5021-ba4e-4a555e1a2f40",
+    "tonightly_rating": 3.6,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 38,
+    "plan_wins": 15,
+    "reply_time_median_min": 28,
+    "confirm_rate": 0.9,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "10fabaee-f122-5737-8e9e-5639add20d2c",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 89,
+    "plan_wins": 4,
+    "reply_time_median_min": 28,
+    "confirm_rate": 0.68,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "9987d4c3-21da-5956-ac68-283cf8f6a9bd",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 54,
+    "plan_wins": 7,
+    "reply_time_median_min": 21,
+    "confirm_rate": 0.63,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "59c2abe0-39f1-5310-b2bf-d6f58da5ced2",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 111,
+    "plan_wins": 9,
+    "reply_time_median_min": 35,
+    "confirm_rate": 0.76,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "2dad5eba-0b92-59e6-99be-885bb2d84707",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 92,
+    "plan_wins": 10,
+    "reply_time_median_min": 21,
+    "confirm_rate": 0.9,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "dd2963a1-9d4b-5fae-b2f7-92b4862bb8c7",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 70,
+    "plan_wins": 4,
+    "reply_time_median_min": 13,
+    "confirm_rate": 0.95,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "128ac618-deae-5e3a-821b-36c13c41cc92",
+    "tonightly_rating": 3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 78,
+    "plan_wins": 15,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "af868ad1-a000-5fca-9782-572f7ea1adeb",
+    "tonightly_rating": 3.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 19,
+    "plan_wins": 7,
+    "reply_time_median_min": 38,
+    "confirm_rate": 0.81,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "f0eaff05-ef8d-5558-8b0f-ff71d256f273",
+    "tonightly_rating": 3.2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 42,
+    "plan_wins": 9,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "bf3afa9d-b50d-53e8-b924-5a65594df1bb",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 27,
+    "plan_wins": 11,
+    "reply_time_median_min": 8,
+    "confirm_rate": 0.76,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "900110a8-046a-5956-a1f5-3feb882847fb",
+    "tonightly_rating": 3.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 87,
+    "plan_wins": 15,
+    "reply_time_median_min": 23,
+    "confirm_rate": 0.8,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "50d219cb-1f70-59d0-a00d-ae63b9ed1b20",
+    "tonightly_rating": 5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 85,
+    "plan_wins": 5,
+    "reply_time_median_min": 39,
+    "confirm_rate": 0.64,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "69644f5f-9203-5c62-a310-2d47458ed96a",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 19,
+    "plan_wins": 3,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "f8cf2d65-348e-5bbf-b0d5-4297bfb5cba3",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 1,
+    "plan_wins": 7,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "28067a30-85d3-5960-9f56-42ad0755154c",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 102,
+    "plan_wins": 1,
+    "reply_time_median_min": 46,
+    "confirm_rate": 0.67,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "eefdbd60-7521-58ab-9f50-58fc5a7d4ad4",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 56,
+    "plan_wins": 7,
+    "reply_time_median_min": 25,
+    "confirm_rate": 0.7,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "307a731c-ff17-59ea-9837-66e5bc4c849d",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 35,
+    "plan_wins": 10,
+    "reply_time_median_min": 28,
+    "confirm_rate": 0.79,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "a01b9690-c5d4-5e84-8901-a119dc5803a8",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 69,
+    "plan_wins": 2,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "ec084bba-f778-5369-b2ce-df049433ffa1",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 69,
+    "plan_wins": 9,
+    "reply_time_median_min": 14,
+    "confirm_rate": 0.94,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "9f25c85c-8c5a-5c1a-ba43-3713f9852b2a",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 37,
+    "plan_wins": 14,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "7e126135-426f-5577-9a57-7c49467edb4e",
+    "tonightly_rating": 3.8,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 1
+    },
+    "save_count": 75,
+    "plan_wins": 3,
+    "reply_time_median_min": 16,
+    "confirm_rate": 0.7,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "82276c13-53de-5fbe-8220-832bc60d35a4",
+    "tonightly_rating": 3.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 58,
+    "plan_wins": 10,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "2b9cccc7-0850-53e7-b284-69f8569e86ce",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 118,
+    "plan_wins": 0,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "095307e8-79d9-5bc2-9c25-9abc2c616655",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 28,
+    "plan_wins": 13,
+    "reply_time_median_min": 31,
+    "confirm_rate": 0.8,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "ff37f014-ac03-5371-aed3-a89eca3d7faf",
+    "tonightly_rating": 3.2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 110,
+    "plan_wins": 6,
+    "reply_time_median_min": 38,
+    "confirm_rate": 0.87,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "e7672e39-2d02-55cb-babd-f21f11646af8",
+    "tonightly_rating": 3.1,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 105,
+    "plan_wins": 2,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "40cf4fb3-90fc-500f-ba33-97378793e0b6",
+    "tonightly_rating": 4.3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 99,
+    "plan_wins": 3,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "052d986c-e549-56f6-bccf-33b37004eeea",
+    "tonightly_rating": 1.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 24,
+    "plan_wins": 12,
+    "reply_time_median_min": 25,
+    "confirm_rate": 0.85,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "79c3a9c8-10d0-5e5f-a326-8ec80b5bb85a",
+    "tonightly_rating": 3.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 100,
+    "plan_wins": 5,
+    "reply_time_median_min": 38,
+    "confirm_rate": 0.92,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "c504ce7d-44fc-537d-aba2-77b13da6b7dd",
+    "tonightly_rating": 3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 1,
+      "v3": 0
+    },
+    "save_count": 50,
+    "plan_wins": 15,
+    "reply_time_median_min": 8,
+    "confirm_rate": 0.84,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "494d056c-ae9c-5394-8850-dc1e1b9241e3",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 72,
+    "plan_wins": 6,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "201656cd-a742-55b2-9361-65ae52305282",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 50,
+    "plan_wins": 13,
+    "reply_time_median_min": 7,
+    "confirm_rate": 0.79,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "589cd821-1574-5072-8edd-e7ee2084c4b3",
+    "tonightly_rating": 2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 74,
+    "plan_wins": 9,
+    "reply_time_median_min": 34,
+    "confirm_rate": 0.75,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "c7cea438-8dfa-59f4-8bd6-f0e35d66b9da",
+    "tonightly_rating": 3.6,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 36,
+    "plan_wins": 12,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "4eb25b11-1cf5-57f1-ba8a-82f59457e20d",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 58,
+    "plan_wins": 8,
+    "reply_time_median_min": 26,
+    "confirm_rate": 0.93,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "7c737f25-3cf3-5bec-b01e-432ea93cd25a",
+    "tonightly_rating": 3.4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 106,
+    "plan_wins": 7,
+    "reply_time_median_min": 50,
+    "confirm_rate": 0.88,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "fdebc86d-1b5c-5cdb-95bc-38f2740e0786",
+    "tonightly_rating": 3.1,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 112,
+    "plan_wins": 14,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "5c222e10-06f6-518e-9d4f-aadae454e8f4",
+    "tonightly_rating": 3.6,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 112,
+    "plan_wins": 11,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "a3544074-e931-5965-ae78-ab7fdad2cfb1",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 21,
+    "plan_wins": 8,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "736c6bc3-1f4f-59ac-b2bf-0ff6b363ccd7",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 86,
+    "plan_wins": 8,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "74838520-0195-55b1-ba04-e9d771ff341c",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 102,
+    "plan_wins": 15,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "6d8cfa55-54e0-55bc-881b-c6019cb8fedf",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 1
+    },
+    "save_count": 13,
+    "plan_wins": 12,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "9e99d859-0e50-513a-9d41-5b11bf66e159",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 25,
+    "plan_wins": 4,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "c85120e2-e15c-5e31-b67f-bf26917935e6",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 30,
+    "plan_wins": 9,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "7b119cb4-4878-5ec9-a7da-8dda5ecafd7f",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 73,
+    "plan_wins": 6,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "92e85e65-b997-5646-846c-c305960ce2b2",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 95,
+    "plan_wins": 8,
+    "reply_time_median_min": 18,
+    "confirm_rate": 0.83,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "0233cca6-54aa-5bca-8647-194d78acdeae",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 1,
+      "v3": 0
+    },
+    "save_count": 77,
+    "plan_wins": 14,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "9d219c97-3979-59b7-aacf-5820866202d2",
+    "tonightly_rating": 4.1,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 87,
+    "plan_wins": 13,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "29088753-02a1-539e-8864-7c6d7c01d785",
+    "tonightly_rating": 5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 1
+    },
+    "save_count": 108,
+    "plan_wins": 13,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "fe731390-05c6-51c4-85f3-bbf777576762",
+    "tonightly_rating": 3.6,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 9,
+    "plan_wins": 12,
+    "reply_time_median_min": 44,
+    "confirm_rate": 0.6,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "3d6b6217-cded-561d-baba-d83a3e313767",
+    "tonightly_rating": 4.7,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 63,
+    "plan_wins": 3,
+    "reply_time_median_min": 43,
+    "confirm_rate": 0.98,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "fc2151ce-7711-508f-9850-05eea8a1dab1",
+    "tonightly_rating": 3.2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 51,
+    "plan_wins": 15,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "94b428c8-6a86-50b0-8469-70749ac30df5",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 76,
+    "plan_wins": 13,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "3730eec1-cacf-5a78-b596-d14e9a78c5d6",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 54,
+    "plan_wins": 6,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "56371e64-5cf4-56a9-8656-3c1538826949",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 98,
+    "plan_wins": 12,
+    "reply_time_median_min": 14,
+    "confirm_rate": 0.56,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "8b4f92fe-b886-5d66-8221-5ad6b43ddd27",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 19,
+    "plan_wins": 1,
+    "reply_time_median_min": 50,
+    "confirm_rate": 0.74,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "c01a942e-cf9a-5978-af9b-5c4a482e7de4",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 57,
+    "plan_wins": 8,
+    "reply_time_median_min": 17,
+    "confirm_rate": 0.92,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "5ce2bd5d-ffb2-5c8e-96ea-1c4db70b2a05",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 51,
+    "plan_wins": 4,
+    "reply_time_median_min": 28,
+    "confirm_rate": 0.82,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "37d85e5a-253e-592c-ae2c-aec4c4fd6e63",
+    "tonightly_rating": 5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 1,
+      "v3": 0
+    },
+    "save_count": 20,
+    "plan_wins": 0,
+    "reply_time_median_min": 42,
+    "confirm_rate": 0.97,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "05d248c0-27bd-50e3-ac2f-e15eb07c1ecc",
+    "tonightly_rating": 4.9,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 39,
+    "plan_wins": 0,
+    "reply_time_median_min": 48,
+    "confirm_rate": 0.65,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "c7b70395-500d-5fe8-9c76-86477910b7c2",
+    "tonightly_rating": 3.4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 76,
+    "plan_wins": 10,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "e3a36fee-5db4-53e3-8513-89eaedc842d9",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 69,
+    "plan_wins": 12,
+    "reply_time_median_min": 33,
+    "confirm_rate": 0.68,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "f294623a-c3a3-5c16-b530-75ecee9c75a6",
+    "tonightly_rating": 3.4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 9,
+    "plan_wins": 10,
+    "reply_time_median_min": 19,
+    "confirm_rate": 0.78,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "4cab0c95-d053-5a7f-a4a8-5ad40bb85c04",
+    "tonightly_rating": 3.4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 42,
+    "plan_wins": 4,
+    "reply_time_median_min": 36,
+    "confirm_rate": 0.68,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "65fa53cd-cdf8-5ab0-a8a2-608778f58e4b",
+    "tonightly_rating": 5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 22,
+    "plan_wins": 7,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "5ccb8656-d511-5dcb-b79b-11e1d646808a",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 41,
+    "plan_wins": 10,
+    "reply_time_median_min": 44,
+    "confirm_rate": 0.86,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "3b1e449f-6161-5be7-be7d-4f7e7a573b7f",
+    "tonightly_rating": 2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 61,
+    "plan_wins": 5,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "fb071f13-96d6-51ab-8052-b98a24f8cf10",
+    "tonightly_rating": 2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 1
+    },
+    "save_count": 89,
+    "plan_wins": 5,
+    "reply_time_median_min": 22,
+    "confirm_rate": 0.79,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "f76182a6-ec5e-56fd-95a9-229c681cec6b",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 82,
+    "plan_wins": 5,
+    "reply_time_median_min": 26,
+    "confirm_rate": 0.95,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "32981dbd-0415-52d9-b93d-ac2e18f4c44f",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 83,
+    "plan_wins": 13,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "489f6e9c-e4ec-53c9-ae2c-3cfc38e95a0d",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 10,
+    "plan_wins": 3,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "aef1919d-70de-5048-a232-633e6650a76d",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 14,
+    "plan_wins": 2,
+    "reply_time_median_min": 47,
+    "confirm_rate": 0.57,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "bf7332c9-93e2-5cd1-9c19-fd9ed63a0142",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 1,
+      "v3": 0
+    },
+    "save_count": 34,
+    "plan_wins": 5,
+    "reply_time_median_min": 17,
+    "confirm_rate": 0.81,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "cd121da5-4cf8-53b0-83a7-48975cc9791c",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 93,
+    "plan_wins": 13,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "8c8febcc-5337-5267-ad4e-ec46b2ed71e1",
+    "tonightly_rating": 3.4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 43,
+    "plan_wins": 1,
+    "reply_time_median_min": 17,
+    "confirm_rate": 0.62,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "c072adbd-4c4b-5197-a6bb-85a9a8d58b96",
+    "tonightly_rating": 4.7,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 66,
+    "plan_wins": 1,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "e3336c48-8ac8-5dfb-9c16-5f4c62d82121",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 67,
+    "plan_wins": 13,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "77c50743-7ea2-5d41-b458-667f476c4fa2",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 76,
+    "plan_wins": 8,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "0cc29846-8df0-5add-bad8-d2faa6c99b82",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 57,
+    "plan_wins": 0,
+    "reply_time_median_min": 30,
+    "confirm_rate": 0.61,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "1cde02e7-aa0d-5110-aa71-b6706c9954bd",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 92,
+    "plan_wins": 4,
+    "reply_time_median_min": 45,
+    "confirm_rate": 0.94,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "326a5061-da57-5674-b0a4-a7bf11d3e5cb",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 33,
+    "plan_wins": 1,
+    "reply_time_median_min": 49,
+    "confirm_rate": 0.75,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "fe9a662c-5516-5f3e-b634-4ca30dd807ed",
+    "tonightly_rating": 4.4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 117,
+    "plan_wins": 6,
+    "reply_time_median_min": 34,
+    "confirm_rate": 0.65,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "b7014c91-074d-56be-a949-419d3bceb611",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 54,
+    "plan_wins": 1,
+    "reply_time_median_min": 28,
+    "confirm_rate": 0.57,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "1a34fe77-68b0-55bd-a7b5-377277695aa1",
+    "tonightly_rating": 4.6,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 56,
+    "plan_wins": 4,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "0f07911d-00b7-5b5c-8aa3-38ec9502a569",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 75,
+    "plan_wins": 7,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "45dba3be-aa4f-5a56-84ff-8998b11ed733",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 57,
+    "plan_wins": 9,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "75e65288-2236-58f5-a2c0-8c0d5e91bbc3",
+    "tonightly_rating": 3.2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 48,
+    "plan_wins": 7,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "5f20fe25-3e54-5be4-b68d-624c771e4964",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 98,
+    "plan_wins": 8,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "59148ba6-02c4-57c7-9914-2da9bb02d04a",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 55,
+    "plan_wins": 6,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "eeaea656-6f56-50ac-b565-e4dae176a75c",
+    "tonightly_rating": 4.7,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 63,
+    "plan_wins": 15,
+    "reply_time_median_min": 16,
+    "confirm_rate": 0.88,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "03076f9f-3eab-518c-b872-c5f566bbdc14",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 26,
+    "plan_wins": 2,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "64c7cc4b-5b31-51d2-842c-c8976159da1c",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 87,
+    "plan_wins": 11,
+    "reply_time_median_min": 11,
+    "confirm_rate": 0.9,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "bc1754a8-c41f-59a4-bf45-07de4b2deeec",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 63,
+    "plan_wins": 8,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "f202dbdb-c993-5f84-9402-0cd53c055fc9",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 104,
+    "plan_wins": 5,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "2a83c691-6567-59d8-abc8-0fdc833ac516",
+    "tonightly_rating": 3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 106,
+    "plan_wins": 12,
+    "reply_time_median_min": 16,
+    "confirm_rate": 0.74,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "c5b30c50-652e-5553-a09b-f508625af926",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 75,
+    "plan_wins": 13,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "add075ab-3851-5404-812e-bf8751fa6fb8",
+    "tonightly_rating": 3.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 22,
+    "plan_wins": 14,
+    "reply_time_median_min": 32,
+    "confirm_rate": 0.76,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "371f1407-eef4-5190-904a-0d346db6e341",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 58,
+    "plan_wins": 15,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "61133197-eb29-5839-8252-4d4e48812a13",
+    "tonightly_rating": 4.4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 43,
+    "plan_wins": 10,
+    "reply_time_median_min": 21,
+    "confirm_rate": 0.69,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "631bb03c-479f-5b48-8817-8a7dec8b625d",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 89,
+    "plan_wins": 13,
+    "reply_time_median_min": 5,
+    "confirm_rate": 0.64,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "042eddcc-e609-50ff-a95b-d8fc73a38209",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 56,
+    "plan_wins": 10,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "f028777a-ca39-57be-a0c7-a3f27cd0b530",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 106,
+    "plan_wins": 9,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "d110b0b4-b4bd-5bfe-baf6-829676438958",
+    "tonightly_rating": 3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 30,
+    "plan_wins": 13,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "e5484511-81ca-50c9-a71c-4d06691a4900",
+    "tonightly_rating": 3.3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 2,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 22,
+    "plan_wins": 13,
+    "reply_time_median_min": 7,
+    "confirm_rate": 0.71,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "66ca313c-2861-5b22-82c7-e7fb380ebfce",
+    "tonightly_rating": 3.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 1
+    },
+    "save_count": 102,
+    "plan_wins": 15,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "ab294a85-88d3-53d4-a412-b2a8735d108b",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 57,
+    "plan_wins": 3,
+    "reply_time_median_min": 41,
+    "confirm_rate": 0.75,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "68a4d566-b603-5428-8243-802bc58fe18d",
+    "tonightly_rating": 3.7,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 32,
+    "plan_wins": 11,
+    "reply_time_median_min": 31,
+    "confirm_rate": 0.57,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "17792a46-f66f-518b-961c-f3309d454790",
+    "tonightly_rating": 4.8,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 59,
+    "plan_wins": 9,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "4dd3d86e-493c-5976-bbd5-739a43e97ac9",
+    "tonightly_rating": 3.8,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 115,
+    "plan_wins": 12,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "b79c779e-8882-58cc-86e8-f9a7d4ced42f",
+    "tonightly_rating": 3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 105,
+    "plan_wins": 10,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "717301bb-7421-5f8d-abdb-abd53dfde475",
+    "tonightly_rating": 4.3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 8,
+    "plan_wins": 7,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "cc3618c5-d43f-5561-bcb9-3f2e58b8d701",
+    "tonightly_rating": 3.3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 19,
+    "plan_wins": 10,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "f1663757-ebe9-501c-b69d-06f0ce3a9590",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 17,
+    "plan_wins": 1,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "b907d7f0-ded1-5282-b3df-73a190718af1",
+    "tonightly_rating": 4.7,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 58,
+    "plan_wins": 8,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "80f48a30-ea21-5179-a5ea-2e06950f3f59",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 19,
+    "plan_wins": 4,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "51fc6216-51ae-566b-9390-0a7bb9ee9cda",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 92,
+    "plan_wins": 1,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "3411a192-03b2-5c78-be3c-68234b02ba51",
+    "tonightly_rating": 3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 11,
+    "plan_wins": 5,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "6c3c704a-6e91-5011-824f-5ea235eca3ff",
+    "tonightly_rating": 4.1,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 0,
+    "plan_wins": 5,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "9ec0cce4-8252-57fa-b7e9-603b08048360",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 1,
+      "v3": 0
+    },
+    "save_count": 31,
+    "plan_wins": 6,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "eca5aa1d-42c8-5356-ba65-50103fdceda5",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 1
+    },
+    "save_count": 3,
+    "plan_wins": 13,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "41d56313-6251-5792-a0bb-c3b59628f4ed",
+    "tonightly_rating": 3.3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 110,
+    "plan_wins": 3,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "dd344b8f-c6c1-553c-9ec6-230d5241a837",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 112,
+    "plan_wins": 10,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "3024d13f-eb2c-5a95-92e5-314e353c1ac7",
+    "tonightly_rating": 3.4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 112,
+    "plan_wins": 6,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "a780feee-c4b5-5444-9a04-832efe6983ca",
+    "tonightly_rating": 3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 2,
+    "plan_wins": 8,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "b407492e-900f-5cc0-8494-51e02306a87e",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 5,
+    "plan_wins": 7,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "1ae635a9-4f1a-59c1-8994-2b3aa1a8d0d6",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 65,
+    "plan_wins": 5,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "2fb69f7b-a00c-5ce5-b574-8092a5372356",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 1,
+      "v3": 0
+    },
+    "save_count": 94,
+    "plan_wins": 8,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "1a268753-6381-5655-a147-04e18c96c9b4",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 64,
+    "plan_wins": 3,
+    "reply_time_median_min": 24,
+    "confirm_rate": 0.83,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "0aadea67-b3d5-51b0-9742-bfff2c778869",
+    "tonightly_rating": 4.6,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 87,
+    "plan_wins": 6,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "9d098231-d3ed-520c-a949-ac91e5df82e3",
+    "tonightly_rating": 4.2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 19,
+    "plan_wins": 5,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "8b49ae71-15f6-56d7-bb00-d81dcf20453e",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 24,
+    "plan_wins": 12,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "92b58524-89d2-5f29-b3b0-ebcf386e5e73",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 91,
+    "plan_wins": 15,
+    "reply_time_median_min": 30,
+    "confirm_rate": 0.8,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "feb28ea6-ff68-5f9a-84aa-c4fc63739143",
+    "tonightly_rating": 3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 0,
+    "plan_wins": 13,
+    "reply_time_median_min": 33,
+    "confirm_rate": 0.63,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "48bd5eef-1eff-5b08-b37a-ab0cd2ed2ad2",
+    "tonightly_rating": 4.3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 48,
+    "plan_wins": 9,
+    "reply_time_median_min": 38,
+    "confirm_rate": 0.77,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "4a8d2e63-d9cc-5932-8c84-460c88499af0",
+    "tonightly_rating": 3.8,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 2,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 82,
+    "plan_wins": 12,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "97e7d592-aeab-501d-94a5-3f39f3d2b4f2",
+    "tonightly_rating": 5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 1,
+      "v3": 0
+    },
+    "save_count": 13,
+    "plan_wins": 3,
+    "reply_time_median_min": 13,
+    "confirm_rate": 0.72,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "f13208b8-91a2-5c89-ab5e-ec96e87c0e48",
+    "tonightly_rating": 5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 68,
+    "plan_wins": 7,
+    "reply_time_median_min": 31,
+    "confirm_rate": 0.69,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "8c48143f-534d-520f-9583-478d196a0941",
+    "tonightly_rating": 3.1,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 93,
+    "plan_wins": 4,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "146610ae-72c2-5376-8a06-b976c90c1d80",
+    "tonightly_rating": 3.8,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 8,
+    "plan_wins": 0,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "90602735-d50e-519b-a9b8-693904991e6a",
+    "tonightly_rating": 3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 84,
+    "plan_wins": 4,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "73275537-1df7-56f6-ad8a-f9537c41494f",
+    "tonightly_rating": 3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 95,
+    "plan_wins": 6,
+    "reply_time_median_min": 7,
+    "confirm_rate": 0.95,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "02bdd217-b0a1-5102-8396-b5ead2817b5d",
+    "tonightly_rating": 3.4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 59,
+    "plan_wins": 11,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "87fad106-7a76-55a5-9ee1-af0ddc32ab59",
+    "tonightly_rating": 4.9,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 34,
+    "plan_wins": 9,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "8cd501ca-4ee9-5aac-b014-77a921e60cc8",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 26,
+    "plan_wins": 4,
+    "reply_time_median_min": 27,
+    "confirm_rate": 0.87,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "b0f927e3-38bb-59ed-ab28-3b13e2221ed8",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 65,
+    "plan_wins": 12,
+    "reply_time_median_min": 50,
+    "confirm_rate": 0.87,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "2be0cfe4-9a8f-57da-b7b6-75b4c9ba9c93",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 90,
+    "plan_wins": 6,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "6642ce61-ca5d-509e-83f3-273a022dc669",
+    "tonightly_rating": 3.3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 1,
+      "v2": 1,
+      "v3": 0
+    },
+    "save_count": 115,
+    "plan_wins": 13,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "1428784c-4120-56a6-bdae-a20e906fcf94",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 50,
+    "plan_wins": 7,
+    "reply_time_median_min": 10,
+    "confirm_rate": 0.77,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "45e5cc48-db67-5070-a981-5f6e07519a34",
+    "tonightly_rating": 4.4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 76,
+    "plan_wins": 6,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "525f5b0c-a7c1-57c1-9194-e93885d92bdb",
+    "tonightly_rating": 3.2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 37,
+    "plan_wins": 12,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "71ed5533-bdc2-5082-9d7e-39c8437ae375",
+    "tonightly_rating": 3.7,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 115,
+    "plan_wins": 0,
+    "reply_time_median_min": 5,
+    "confirm_rate": 0.55,
+    "bookability": 0.6
+  },
+  {
+    "place_id": "db6367f1-d078-5b35-801f-1f47318f1203",
+    "tonightly_rating": 4.4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 18,
+    "plan_wins": 10,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "32e9076e-2d48-5381-81de-e584389d0d6e",
+    "tonightly_rating": 4.9,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 15,
+    "plan_wins": 5,
+    "reply_time_median_min": 22,
+    "confirm_rate": 0.76,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "21cb28e3-96b1-537d-8863-39dfa1833445",
+    "tonightly_rating": 4.7,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 82,
+    "plan_wins": 11,
+    "reply_time_median_min": 4,
+    "confirm_rate": 0.93,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "4bfb6e73-398c-520a-b9dc-db27f930a1da",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 75,
+    "plan_wins": 0,
+    "reply_time_median_min": 4,
+    "confirm_rate": 0.86,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "31d871ac-151b-5c46-8570-93444560b79f",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 112,
+    "plan_wins": 0,
+    "reply_time_median_min": 31,
+    "confirm_rate": 0.98,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "60163152-a91c-5c03-b7cf-e64e0475b043",
+    "tonightly_rating": 3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 65,
+    "plan_wins": 13,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "5d12b88a-94b7-5f7f-ac68-eb26dddc9a3c",
+    "tonightly_rating": 3.3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 7,
+    "plan_wins": 8,
+    "reply_time_median_min": 32,
+    "confirm_rate": 0.77,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "ac43fbed-d157-5c44-a49d-45d4fd76a391",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 8,
+    "plan_wins": 11,
+    "reply_time_median_min": 24,
+    "confirm_rate": 0.63,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "21daa100-97db-5e74-a037-572f6335229e",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 83,
+    "plan_wins": 7,
+    "reply_time_median_min": 17,
+    "confirm_rate": 0.85,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "52ffe20b-7dcf-5687-bc8c-641d12942c0b",
+    "tonightly_rating": 3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 26,
+    "plan_wins": 9,
+    "reply_time_median_min": 30,
+    "confirm_rate": 0.88,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "c76e112b-41e9-5138-8bdd-0b32ae031999",
+    "tonightly_rating": 2.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 4,
+    "plan_wins": 9,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "b404a41d-b8c4-5c97-83cd-b67f50c1f7a2",
+    "tonightly_rating": 3.6,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 66,
+    "plan_wins": 13,
+    "reply_time_median_min": 14,
+    "confirm_rate": 0.9,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "749041f5-2923-5601-9320-3b385810f428",
+    "tonightly_rating": 4.4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 66,
+    "plan_wins": 0,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "72885a3b-5e29-5140-b4b0-4a3d0f29965c",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 57,
+    "plan_wins": 2,
+    "reply_time_median_min": 39,
+    "confirm_rate": 0.91,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "53073c4a-f55c-5755-84b3-7d1e86709a15",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 1
+    },
+    "save_count": 36,
+    "plan_wins": 7,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "62234eb1-8e69-5b34-ad5b-bcf219009798",
+    "tonightly_rating": 4.7,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 95,
+    "plan_wins": 10,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "1f1d8771-041d-5837-b5b5-444f3e144fe5",
+    "tonightly_rating": 4,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 1,
+      "v3": 0
+    },
+    "save_count": 77,
+    "plan_wins": 9,
+    "reply_time_median_min": 5,
+    "confirm_rate": 0.84,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "a8bb6800-e58b-5cea-9f9c-fbdcac42ea82",
+    "tonightly_rating": 4.7,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 35,
+    "plan_wins": 6,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "5470736a-431a-5bb3-a94a-756f550e6337",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 12,
+    "plan_wins": 0,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "4b94b967-ec11-5b26-bbe6-9674add76190",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 66,
+    "plan_wins": 15,
+    "reply_time_median_min": 25,
+    "confirm_rate": 0.82,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "8a79e7f7-61b8-59ba-9df1-c9ca08752bd7",
+    "tonightly_rating": 3.8,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 98,
+    "plan_wins": 11,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "902fe246-7fe7-524a-ac47-d18884b6dd20",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 1,
+      "v3": 0
+    },
+    "save_count": 68,
+    "plan_wins": 13,
+    "reply_time_median_min": 9,
+    "confirm_rate": 0.69,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "6954f026-a7de-5982-948c-30db6cd53872",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 48,
+    "plan_wins": 8,
+    "reply_time_median_min": 46,
+    "confirm_rate": 0.88,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "c1664786-e409-545f-9c6f-8e2d65fd6f07",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 115,
+    "plan_wins": 14,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "42065dcc-56de-565f-891f-a9224805fe16",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 29,
+    "plan_wins": 8,
+    "reply_time_median_min": 41,
+    "confirm_rate": 0.89,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "b7b20dee-2531-561c-8ac8-9e2f5a4739ce",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 78,
+    "plan_wins": 14,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "887c6b7c-a3c0-5b15-a1b6-6d75670bd0e7",
+    "tonightly_rating": 4.2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 107,
+    "plan_wins": 7,
+    "reply_time_median_min": 49,
+    "confirm_rate": 0.79,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "2ac0b8c3-a9bc-56cf-b4c5-06a756b937c0",
+    "tonightly_rating": null,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 40,
+    "plan_wins": 6,
+    "reply_time_median_min": 19,
+    "confirm_rate": 0.56,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "5caa3d60-1eed-5b56-b3b2-a01197712780",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 39,
+    "plan_wins": 13,
+    "reply_time_median_min": 7,
+    "confirm_rate": 0.93,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "7eb6b587-5aab-5b77-bc75-d3bb8e82ba49",
+    "tonightly_rating": 3.2,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 67,
+    "plan_wins": 0,
+    "reply_time_median_min": 14,
+    "confirm_rate": 0.78,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "8c020d0b-a1a1-5fba-a71e-4492958efa2a",
+    "tonightly_rating": 3.9,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 87,
+    "plan_wins": 11,
+    "reply_time_median_min": 44,
+    "confirm_rate": 0.79,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "7286bf9c-0623-5a5d-90a2-0fe9c1108ff1",
+    "tonightly_rating": 3.8,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 1,
+      "v1": 1,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 101,
+    "plan_wins": 4,
+    "reply_time_median_min": 28,
+    "confirm_rate": 0.74,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "9858e46e-af90-57d8-b018-4c46472feb44",
+    "tonightly_rating": 4.7,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 66,
+    "plan_wins": 3,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  },
+  {
+    "place_id": "d30d95ba-14d5-5f88-9d66-80418d36ec11",
+    "tonightly_rating": 4.3,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 104,
+    "plan_wins": 11,
+    "reply_time_median_min": 45,
+    "confirm_rate": 0.83,
+    "bookability": 0.9
+  },
+  {
+    "place_id": "e166a52c-3474-5555-9469-f336a138273e",
+    "tonightly_rating": 4.5,
+    "criteria_averages": {},
+    "take_counts": {
+      "v0": 0,
+      "v1": 0,
+      "v2": 0,
+      "v3": 0
+    },
+    "save_count": 44,
+    "plan_wins": 7,
+    "reply_time_median_min": null,
+    "confirm_rate": null,
+    "bookability": 0.7
+  }
+]

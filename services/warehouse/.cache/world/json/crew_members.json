@@ -1,0 +1,250 @@
+[
+  {
+    "id": "fec97aec-96b8-5672-b457-38afab8645eb",
+    "crew_id": "7c1e2882-fe12-5831-bd0d-dca75b6a08f3",
+    "user_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "role": "admin",
+    "joined": "2026-07-17T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "4a74a1f6-669b-501e-a011-588988439230",
+    "crew_id": "7c1e2882-fe12-5831-bd0d-dca75b6a08f3",
+    "user_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "role": "member",
+    "joined": "2026-02-05T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "b83b216f-7cb1-53ea-aa6e-1bdd0b30a530",
+    "crew_id": "7c1e2882-fe12-5831-bd0d-dca75b6a08f3",
+    "user_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "role": "member",
+    "joined": "2026-09-20T09:00:00.000Z",
+    "fairness_credit": 0.15
+  },
+  {
+    "id": "994a19fb-b34b-5eb5-b9e2-d38d7f7f0990",
+    "crew_id": "7c1e2882-fe12-5831-bd0d-dca75b6a08f3",
+    "user_id": "26438acc-b25f-5f51-a2a6-d47dbd69cdfb",
+    "role": "member",
+    "joined": "2026-02-28T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "47c5c293-22d3-59f4-afaa-4848e27a07ae",
+    "crew_id": "7c1e2882-fe12-5831-bd0d-dca75b6a08f3",
+    "user_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "role": "member",
+    "joined": "2026-05-16T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "2af7863e-9a82-5fac-bd76-b27cab50eea8",
+    "crew_id": "7c1e2882-fe12-5831-bd0d-dca75b6a08f3",
+    "user_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "role": "member",
+    "joined": "2026-08-15T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "15a60ebc-5fb0-5a18-a981-ace085be5f54",
+    "crew_id": "a7a8372b-4eec-55fa-b1df-eb94eedc8378",
+    "user_id": "28074db1-b770-5d59-a5d4-a436393947c0",
+    "role": "admin",
+    "joined": "2026-08-07T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "eeb7f69d-3b85-5656-a54f-a319f6d31e60",
+    "crew_id": "a7a8372b-4eec-55fa-b1df-eb94eedc8378",
+    "user_id": "0eb1502b-c2c1-527b-a2d3-b79f8916c8dc",
+    "role": "member",
+    "joined": "2026-07-09T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "0a932957-0a14-5251-8dc0-e43313fcc7c0",
+    "crew_id": "a7a8372b-4eec-55fa-b1df-eb94eedc8378",
+    "user_id": "518a18c8-0444-5ba5-b106-7c6e6f992712",
+    "role": "member",
+    "joined": "2026-09-09T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "74cb63b4-cf2a-55ee-a7cf-8b3c826e345f",
+    "crew_id": "a7a8372b-4eec-55fa-b1df-eb94eedc8378",
+    "user_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "role": "member",
+    "joined": "2026-10-14T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "dd4c4012-6bda-55b0-819b-014a5e9bdbc0",
+    "crew_id": "7c63b5aa-121d-5e03-856c-1f23c2c3e888",
+    "user_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "role": "admin",
+    "joined": "2026-06-13T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "f6cc57ab-cd53-545e-ac38-0f719a0398d8",
+    "crew_id": "7c63b5aa-121d-5e03-856c-1f23c2c3e888",
+    "user_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "role": "member",
+    "joined": "2026-08-22T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "8afa6691-cfa2-5b2f-a59f-0ca9afd312a6",
+    "crew_id": "7c63b5aa-121d-5e03-856c-1f23c2c3e888",
+    "user_id": "f0c03746-f53a-5611-97e5-9f85a112d968",
+    "role": "member",
+    "joined": "2026-10-30T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "abf66432-e255-537d-94fc-e71e5de6db4d",
+    "crew_id": "7c63b5aa-121d-5e03-856c-1f23c2c3e888",
+    "user_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "role": "member",
+    "joined": "2026-03-26T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "3a8bd0b4-120f-5081-bf68-00d001e930ad",
+    "crew_id": "45848cdf-37f1-59b6-9e1d-de2fc607dd77",
+    "user_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "role": "admin",
+    "joined": "2026-05-17T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "7632a5c5-41d0-5950-8e57-94c8dc2cab9e",
+    "crew_id": "45848cdf-37f1-59b6-9e1d-de2fc607dd77",
+    "user_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "role": "member",
+    "joined": "2026-03-27T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "873b4388-f036-573f-a77c-849a05a10084",
+    "crew_id": "45848cdf-37f1-59b6-9e1d-de2fc607dd77",
+    "user_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "role": "member",
+    "joined": "2026-07-07T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "77b2cf27-16b3-5187-82b6-b0aa78cacb38",
+    "crew_id": "45848cdf-37f1-59b6-9e1d-de2fc607dd77",
+    "user_id": "0eaf4980-0bd2-57b8-b34c-51019705ee81",
+    "role": "member",
+    "joined": "2026-07-03T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "5b49c993-9579-5975-8247-b8b855f9a23d",
+    "crew_id": "45848cdf-37f1-59b6-9e1d-de2fc607dd77",
+    "user_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "role": "member",
+    "joined": "2026-07-13T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "54284da4-6293-5a73-a0df-db812320eba1",
+    "crew_id": "4eed903f-dccc-586d-b3fc-2912a7da4dcf",
+    "user_id": "1d9dfe5a-211d-5f3f-baee-6defb6f19af6",
+    "role": "admin",
+    "joined": "2026-07-05T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "8c753df9-872a-5e5f-bb78-e6ee801649be",
+    "crew_id": "4eed903f-dccc-586d-b3fc-2912a7da4dcf",
+    "user_id": "26438acc-b25f-5f51-a2a6-d47dbd69cdfb",
+    "role": "member",
+    "joined": "2026-08-19T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "05ed1c2b-af9d-542b-ae00-acf611b6e762",
+    "crew_id": "4eed903f-dccc-586d-b3fc-2912a7da4dcf",
+    "user_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "role": "member",
+    "joined": "2026-07-19T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "b18c718b-76e6-5df1-9849-ef572ed81404",
+    "crew_id": "4eed903f-dccc-586d-b3fc-2912a7da4dcf",
+    "user_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "role": "member",
+    "joined": "2026-05-29T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "70175dcf-d217-5fdb-9779-6789db5c6195",
+    "crew_id": "661e2a90-25d1-5376-84bc-886e76ec0e66",
+    "user_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "role": "admin",
+    "joined": "2026-07-16T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "179ee5ab-55c9-538f-9f83-2c3a2891974e",
+    "crew_id": "661e2a90-25d1-5376-84bc-886e76ec0e66",
+    "user_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "role": "member",
+    "joined": "2026-02-08T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "2f591cf5-e5ac-5a3b-a903-a65059fad1c5",
+    "crew_id": "661e2a90-25d1-5376-84bc-886e76ec0e66",
+    "user_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "role": "member",
+    "joined": "2026-05-30T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "236e4383-9c72-5970-9f9e-7d11feed742a",
+    "crew_id": "661e2a90-25d1-5376-84bc-886e76ec0e66",
+    "user_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "role": "member",
+    "joined": "2026-04-18T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "fbb13b6d-21c6-535b-88d5-e0b6378e3ab0",
+    "crew_id": "661e2a90-25d1-5376-84bc-886e76ec0e66",
+    "user_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "role": "member",
+    "joined": "2026-09-08T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "42944387-07cd-5031-8145-6cf66b2a6691",
+    "crew_id": "661e2a90-25d1-5376-84bc-886e76ec0e66",
+    "user_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "role": "member",
+    "joined": "2026-06-12T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "087d4e5a-2745-50aa-8e12-0b9c64da2253",
+    "crew_id": "661e2a90-25d1-5376-84bc-886e76ec0e66",
+    "user_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "role": "member",
+    "joined": "2026-03-08T09:00:00.000Z",
+    "fairness_credit": 0
+  },
+  {
+    "id": "207811a8-0954-5e76-9edd-4507fc64f5e6",
+    "crew_id": "661e2a90-25d1-5376-84bc-886e76ec0e66",
+    "user_id": "28074db1-b770-5d59-a5d4-a436393947c0",
+    "role": "member",
+    "joined": "2026-02-23T09:00:00.000Z",
+    "fairness_credit": 0
+  }
+]

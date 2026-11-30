@@ -1,0 +1,23 @@
+[project]
+name = "tonightly-warehouse"
+version = "0.1.0"
+description = "Tonightly warehouse: nightly pseudonymous export to Parquet, dimensions, facts and marts in DuckDB."
+requires-python = ">=3.12"
+dependencies = ["duckdb==2.0.1", "psycopg[binary]==3.3.9"]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0", "ruff==0.17.6"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+ignore = ["S608"]  # SQL is built from fixed names in code (tables, columns), values are bound.
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]

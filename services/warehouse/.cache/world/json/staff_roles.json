@@ -1,0 +1,22 @@
+[
+  {
+    "id": "7fdddc91-c650-5e5b-8a94-5bb0f081aa44",
+    "user_id": "2c66d2db-3408-523d-8700-f989ceb6235a",
+    "role": "curator"
+  },
+  {
+    "id": "df129bf6-ecb7-5c68-bc73-98a0cbf0085f",
+    "user_id": "3b940ffc-ecda-5ee4-9249-5455ec1f8311",
+    "role": "moderator"
+  },
+  {
+    "id": "4ae3a89b-b529-5925-94ec-84264c121ac8",
+    "user_id": "56d6d3fe-57ab-5e23-bd22-62b172d6784c",
+    "role": "ops"
+  },
+  {
+    "id": "ed40d082-0633-5e3f-90b1-fe20b9d62e4e",
+    "user_id": "d3096be2-9e0a-5279-a6ae-cfda91e29cfe",
+    "role": "founder"
+  }
+]

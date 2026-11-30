@@ -1,0 +1,517 @@
+[
+  {
+    "id": "7ceadcf6-e883-52f0-ab06-9e08b320fc20",
+    "plan_id": "1626b066-dad5-5cb2-af57-04c876e5bed7",
+    "user_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "budget_cap_minor": 330000,
+    "not_tonight": [],
+    "start_point": {
+      "lat": -1.265,
+      "lng": 36.805
+    },
+    "start_area_id": "d57e1191-4603-5900-992b-93dce6e6a944"
+  },
+  {
+    "id": "8a46a49c-282a-580c-a696-8dde128a8781",
+    "plan_id": "29d6fdd6-fcd5-5427-95f1-d8839ab4ecf7",
+    "user_id": "28074db1-b770-5d59-a5d4-a436393947c0",
+    "budget_cap_minor": 80000,
+    "not_tonight": [],
+    "start_point": {
+      "lat": -1.285,
+      "lng": 36.815
+    },
+    "start_area_id": "321c860d-1c69-5eb1-8889-670bccbb1c20"
+  },
+  {
+    "id": "77cee4e6-a77c-5a06-a3a2-91571ac4ffdc",
+    "plan_id": "29d6fdd6-fcd5-5427-95f1-d8839ab4ecf7",
+    "user_id": "0eb1502b-c2c1-527b-a2d3-b79f8916c8dc",
+    "budget_cap_minor": 90000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "321c860d-1c69-5eb1-8889-670bccbb1c20"
+  },
+  {
+    "id": "581d33f6-79b4-50e7-97d8-b38928eef623",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "user_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "budget_cap_minor": 330000,
+    "not_tonight": [
+      "loud"
+    ],
+    "start_point": {
+      "lat": -1.265,
+      "lng": 36.805
+    },
+    "start_area_id": "d57e1191-4603-5900-992b-93dce6e6a944"
+  },
+  {
+    "id": "9d96e0a3-3b99-5143-b4f0-4c1b012ac20f",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "user_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "budget_cap_minor": 260000,
+    "not_tonight": [
+      "smoking-area"
+    ],
+    "start_point": null,
+    "start_area_id": "f903441e-418c-56dd-a89f-9b464c22fdfe"
+  },
+  {
+    "id": "b8c45e41-a71d-5ae3-9b12-4d9e266325c3",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "user_id": "26438acc-b25f-5f51-a2a6-d47dbd69cdfb",
+    "budget_cap_minor": 390000,
+    "not_tonight": [],
+    "start_point": {
+      "lat": -1.28,
+      "lng": 36.77
+    },
+    "start_area_id": "e8cc286d-e802-57c8-b562-afc1bf3e1bfe"
+  },
+  {
+    "id": "92a75449-64dd-5b03-9c80-0bcf25b74c41",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "user_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "budget_cap_minor": 520000,
+    "not_tonight": [],
+    "start_point": {
+      "lat": -1.29,
+      "lng": 36.785
+    },
+    "start_area_id": "f903441e-418c-56dd-a89f-9b464c22fdfe"
+  },
+  {
+    "id": "e919ef94-74b1-5486-afba-3fbd6c54968d",
+    "plan_id": "f1306280-7e99-5669-b542-0ec5420b9656",
+    "user_id": "6969d7c8-8e40-5d38-8614-bb9512edc7aa",
+    "budget_cap_minor": 200000,
+    "not_tonight": [
+      "smoking-area"
+    ],
+    "start_point": {
+      "lat": -1.29,
+      "lng": 36.785
+    },
+    "start_area_id": "f903441e-418c-56dd-a89f-9b464c22fdfe"
+  },
+  {
+    "id": "860b1746-b0ea-5817-9447-286994222218",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "user_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "budget_cap_minor": 330000,
+    "not_tonight": [
+      "club"
+    ],
+    "start_point": null,
+    "start_area_id": "013b126c-fb12-5498-9c35-130e1c50197b"
+  },
+  {
+    "id": "06ba4c73-63a9-5b6a-a8d2-3dabf3f9c5f3",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "user_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "budget_cap_minor": 260000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "013b126c-fb12-5498-9c35-130e1c50197b"
+  },
+  {
+    "id": "23cb8c98-d53f-55bb-9a85-81921e7d5368",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "user_id": "f0c03746-f53a-5611-97e5-9f85a112d968",
+    "budget_cap_minor": 250000,
+    "not_tonight": [
+      "loud"
+    ],
+    "start_point": null,
+    "start_area_id": "013b126c-fb12-5498-9c35-130e1c50197b"
+  },
+  {
+    "id": "0ae4fd9d-aa20-5b34-bf8d-a84db34e5430",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "user_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "budget_cap_minor": 230000,
+    "not_tonight": [],
+    "start_point": {
+      "lat": -1.315,
+      "lng": 36.83
+    },
+    "start_area_id": "d73c76a1-bbda-588b-aad2-3821c1a75abf"
+  },
+  {
+    "id": "7d6ef236-0ca6-5466-89d9-8151455c0a4a",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "user_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "budget_cap_minor": 400000,
+    "not_tonight": [
+      "club"
+    ],
+    "start_point": null,
+    "start_area_id": "f903441e-418c-56dd-a89f-9b464c22fdfe"
+  },
+  {
+    "id": "6c2fd40a-4d5d-5c6c-9133-a27d8f6202e0",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "user_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "budget_cap_minor": 200000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "d73c76a1-bbda-588b-aad2-3821c1a75abf"
+  },
+  {
+    "id": "fa1c6633-0a0b-5618-a8ac-269b3db6ae43",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "user_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "budget_cap_minor": 390000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "d57e1191-4603-5900-992b-93dce6e6a944"
+  },
+  {
+    "id": "f2911f83-1d1e-5cdd-9072-6c1490dd934e",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "user_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "budget_cap_minor": 100000,
+    "not_tonight": [],
+    "start_point": {
+      "lat": -1.315,
+      "lng": 36.83
+    },
+    "start_area_id": "d73c76a1-bbda-588b-aad2-3821c1a75abf"
+  },
+  {
+    "id": "6ab10586-ed25-5021-bb3c-0777693fc2c5",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "user_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "budget_cap_minor": 200000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "f903441e-418c-56dd-a89f-9b464c22fdfe"
+  },
+  {
+    "id": "2b9fb7d6-658f-55e4-b302-1f58826707c5",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "user_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "budget_cap_minor": 330000,
+    "not_tonight": [
+      "club"
+    ],
+    "start_point": null,
+    "start_area_id": "013b126c-fb12-5498-9c35-130e1c50197b"
+  },
+  {
+    "id": "2b54ce00-1a15-51b0-87dd-eb994cb013ca",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "user_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "budget_cap_minor": 200000,
+    "not_tonight": [
+      "loud"
+    ],
+    "start_point": null,
+    "start_area_id": "013b126c-fb12-5498-9c35-130e1c50197b"
+  },
+  {
+    "id": "f6f27928-35c7-5c3a-8342-27a62da30353",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "user_id": "28074db1-b770-5d59-a5d4-a436393947c0",
+    "budget_cap_minor": 100000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "321c860d-1c69-5eb1-8889-670bccbb1c20"
+  },
+  {
+    "id": "0eb61a28-440d-58f7-8649-6d992bf26208",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "user_id": "67ea3b8b-cef5-5a27-a82f-94785e3f2423",
+    "budget_cap_minor": 330000,
+    "not_tonight": [
+      "club"
+    ],
+    "start_point": null,
+    "start_area_id": "d57e1191-4603-5900-992b-93dce6e6a944"
+  },
+  {
+    "id": "3f0ea0f8-8db0-5af3-bb5f-ecdafc588b74",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "user_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "budget_cap_minor": 1040000,
+    "not_tonight": [],
+    "start_point": {
+      "lat": -1.32,
+      "lng": 36.705
+    },
+    "start_area_id": "57749cf4-62f7-5f0a-987c-a2f77d229101"
+  },
+  {
+    "id": "1dbb0f69-ce54-53c0-bc18-6b263ccb2480",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "user_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "budget_cap_minor": 350000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "20c97fac-b7f0-5c33-ab84-4fe7474d0857"
+  },
+  {
+    "id": "a268da8a-1eb3-5851-9011-fef2a6634581",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "user_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "budget_cap_minor": 780000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "70ad6e98-28b2-5980-b04f-defc7a482d4d"
+  },
+  {
+    "id": "2fec86e0-0fcd-5503-b53a-dd98f457c6de",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "user_id": "0eaf4980-0bd2-57b8-b34c-51019705ee81",
+    "budget_cap_minor": 500000,
+    "not_tonight": [],
+    "start_point": {
+      "lat": -1.235,
+      "lng": 36.805
+    },
+    "start_area_id": "70ad6e98-28b2-5980-b04f-defc7a482d4d"
+  },
+  {
+    "id": "2cc0e423-7575-559d-b830-ea92eb93d45f",
+    "plan_id": "e8317164-b1bd-5f57-90be-3a9e542026a5",
+    "user_id": "1d9dfe5a-211d-5f3f-baee-6defb6f19af6",
+    "budget_cap_minor": 200000,
+    "not_tonight": [
+      "smoking-area"
+    ],
+    "start_point": {
+      "lat": -1.32,
+      "lng": 36.705
+    },
+    "start_area_id": "57749cf4-62f7-5f0a-987c-a2f77d229101"
+  },
+  {
+    "id": "216de399-facd-50c0-a45e-2a769846dfe1",
+    "plan_id": "e8317164-b1bd-5f57-90be-3a9e542026a5",
+    "user_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "budget_cap_minor": 330000,
+    "not_tonight": [
+      "club"
+    ],
+    "start_point": null,
+    "start_area_id": "70ad6e98-28b2-5980-b04f-defc7a482d4d"
+  },
+  {
+    "id": "afe40b90-c4e1-5dab-a46c-35738b2fede9",
+    "plan_id": "e8317164-b1bd-5f57-90be-3a9e542026a5",
+    "user_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "budget_cap_minor": 230000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "d73c76a1-bbda-588b-aad2-3821c1a75abf"
+  },
+  {
+    "id": "cfe206d0-1594-522f-bbf8-c9e606cfbe1a",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "user_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "budget_cap_minor": 390000,
+    "not_tonight": [],
+    "start_point": {
+      "lat": -1.265,
+      "lng": 36.805
+    },
+    "start_area_id": "d57e1191-4603-5900-992b-93dce6e6a944"
+  },
+  {
+    "id": "d9957657-5fd9-54bd-a4d4-5245952673c9",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "user_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "budget_cap_minor": 260000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "f903441e-418c-56dd-a89f-9b464c22fdfe"
+  },
+  {
+    "id": "7b912d6d-27f1-59a3-8d1a-265e93927a34",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "user_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "budget_cap_minor": 200000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "d73c76a1-bbda-588b-aad2-3821c1a75abf"
+  },
+  {
+    "id": "64d62d18-1c87-5970-8340-a3aa4b8a8b71",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "user_id": "26438acc-b25f-5f51-a2a6-d47dbd69cdfb",
+    "budget_cap_minor": 300000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "e8cc286d-e802-57c8-b562-afc1bf3e1bfe"
+  },
+  {
+    "id": "335ca084-c2b7-59e1-bed4-ac53dc20e869",
+    "plan_id": "a7c842b7-3c3b-5078-9a5c-337329179bbe",
+    "user_id": "0eb1502b-c2c1-527b-a2d3-b79f8916c8dc",
+    "budget_cap_minor": 90000,
+    "not_tonight": [],
+    "start_point": {
+      "lat": -1.285,
+      "lng": 36.815
+    },
+    "start_area_id": "321c860d-1c69-5eb1-8889-670bccbb1c20"
+  },
+  {
+    "id": "2265bff0-92c7-5ca0-b24f-0aa3049a149a",
+    "plan_id": "a7c842b7-3c3b-5078-9a5c-337329179bbe",
+    "user_id": "518a18c8-0444-5ba5-b106-7c6e6f992712",
+    "budget_cap_minor": 60000,
+    "not_tonight": [
+      "club"
+    ],
+    "start_point": {
+      "lat": -1.28,
+      "lng": 36.785
+    },
+    "start_area_id": "20c97fac-b7f0-5c33-ab84-4fe7474d0857"
+  },
+  {
+    "id": "6f68666d-a674-56b7-a4a3-d213e103eb49",
+    "plan_id": "a7c842b7-3c3b-5078-9a5c-337329179bbe",
+    "user_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "budget_cap_minor": 100000,
+    "not_tonight": [],
+    "start_point": {
+      "lat": -1.315,
+      "lng": 36.83
+    },
+    "start_area_id": "d73c76a1-bbda-588b-aad2-3821c1a75abf"
+  },
+  {
+    "id": "0367fa23-603d-5e2a-8bf9-63dcf7eca169",
+    "plan_id": "0a3a7934-09b7-5ecc-9f33-eb955856dbc7",
+    "user_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "budget_cap_minor": 150000,
+    "not_tonight": [],
+    "start_point": {
+      "lat": -1.315,
+      "lng": 36.83
+    },
+    "start_area_id": "d73c76a1-bbda-588b-aad2-3821c1a75abf"
+  },
+  {
+    "id": "bc40a31a-ecce-5490-a53d-a73a84bedd8b",
+    "plan_id": "0a3a7934-09b7-5ecc-9f33-eb955856dbc7",
+    "user_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "budget_cap_minor": 400000,
+    "not_tonight": [
+      "loud"
+    ],
+    "start_point": {
+      "lat": -1.29,
+      "lng": 36.785
+    },
+    "start_area_id": "f903441e-418c-56dd-a89f-9b464c22fdfe"
+  },
+  {
+    "id": "6028c05a-5b9a-51ba-8bc5-fded6e3c8508",
+    "plan_id": "0a3a7934-09b7-5ecc-9f33-eb955856dbc7",
+    "user_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "budget_cap_minor": 300000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "d57e1191-4603-5900-992b-93dce6e6a944"
+  },
+  {
+    "id": "7e5fab85-ab2f-547c-8196-08ce9b7e2232",
+    "plan_id": "0a3a7934-09b7-5ecc-9f33-eb955856dbc7",
+    "user_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "budget_cap_minor": 100000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "d73c76a1-bbda-588b-aad2-3821c1a75abf"
+  },
+  {
+    "id": "80fb4464-0631-5dbc-bca2-f5478c7cad29",
+    "plan_id": "0a3a7934-09b7-5ecc-9f33-eb955856dbc7",
+    "user_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "budget_cap_minor": 260000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "f903441e-418c-56dd-a89f-9b464c22fdfe"
+  },
+  {
+    "id": "899941a2-2da8-5b97-8edc-a6bfa44121fd",
+    "plan_id": "0a3a7934-09b7-5ecc-9f33-eb955856dbc7",
+    "user_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "budget_cap_minor": 250000,
+    "not_tonight": [
+      "club"
+    ],
+    "start_point": null,
+    "start_area_id": "013b126c-fb12-5498-9c35-130e1c50197b"
+  },
+  {
+    "id": "5f5b82d6-ec2c-5101-9b4c-8cf8af90cc7f",
+    "plan_id": "0a3a7934-09b7-5ecc-9f33-eb955856dbc7",
+    "user_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "budget_cap_minor": 260000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "013b126c-fb12-5498-9c35-130e1c50197b"
+  },
+  {
+    "id": "44550a9c-e1c1-5bde-97bb-0e5b63dc1953",
+    "plan_id": "0a3a7934-09b7-5ecc-9f33-eb955856dbc7",
+    "user_id": "28074db1-b770-5d59-a5d4-a436393947c0",
+    "budget_cap_minor": 100000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "321c860d-1c69-5eb1-8889-670bccbb1c20"
+  },
+  {
+    "id": "08628696-6ceb-53c2-8bdd-7551bf33f59c",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "user_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "budget_cap_minor": 460000,
+    "not_tonight": [
+      "loud"
+    ],
+    "start_point": null,
+    "start_area_id": "20c97fac-b7f0-5c33-ab84-4fe7474d0857"
+  },
+  {
+    "id": "ec92d629-46a1-52b3-9d95-a6729dbe4251",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "user_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "budget_cap_minor": 1040000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "57749cf4-62f7-5f0a-987c-a2f77d229101"
+  },
+  {
+    "id": "0cb33cc4-f696-5cf1-8e1a-f6f86ea725c0",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "user_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "budget_cap_minor": 780000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "70ad6e98-28b2-5980-b04f-defc7a482d4d"
+  },
+  {
+    "id": "ad73b1ba-585d-5754-a652-e601e5973696",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "user_id": "0eaf4980-0bd2-57b8-b34c-51019705ee81",
+    "budget_cap_minor": 650000,
+    "not_tonight": [],
+    "start_point": null,
+    "start_area_id": "70ad6e98-28b2-5980-b04f-defc7a482d4d"
+  },
+  {
+    "id": "b8236083-a99e-531e-b571-7d2f09cd6170",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "user_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "budget_cap_minor": 250000,
+    "not_tonight": [
+      "club"
+    ],
+    "start_point": null,
+    "start_area_id": "70ad6e98-28b2-5980-b04f-defc7a482d4d"
+  }
+]

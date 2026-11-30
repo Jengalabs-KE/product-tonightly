@@ -1,0 +1,164 @@
+[
+  {
+    "id": "958a00f7-286f-5f8d-86fe-c069d136a4ca",
+    "place_id": "d6f65b00-608e-5509-88ab-bafdb0be6670",
+    "terms": "Two-for-one cocktails 5pm to 7pm",
+    "days": [
+      "mon",
+      "tue",
+      "sun",
+      "fri"
+    ],
+    "valid_from": "2026-11-20",
+    "valid_to": "2026-12-25",
+    "source_id": "ec690abc-a8b8-56ca-ba91-6ff07daaaad1",
+    "labelled_as_offer": true
+  },
+  {
+    "id": "9d8533ca-8dc9-558c-a67c-9513c30a71c3",
+    "place_id": "7b33d3d6-a384-5403-a81b-f410d6e9a61c",
+    "terms": "Two-for-one cocktails 5pm to 7pm",
+    "days": [
+      "sat",
+      "fri",
+      "mon",
+      "sun"
+    ],
+    "valid_from": "2026-11-20",
+    "valid_to": "2027-01-24",
+    "source_id": "ec690abc-a8b8-56ca-ba91-6ff07daaaad1",
+    "labelled_as_offer": true
+  },
+  {
+    "id": "a065d1c5-dfb3-5921-9319-3040c427ee40",
+    "place_id": "a67e46e5-5692-5391-a322-6db10d7bfc5a",
+    "terms": "Kids eat free at Sunday brunch",
+    "days": [
+      "mon",
+      "wed"
+    ],
+    "valid_from": "2026-11-20",
+    "valid_to": "2026-12-09",
+    "source_id": "ec690abc-a8b8-56ca-ba91-6ff07daaaad1",
+    "labelled_as_offer": true
+  },
+  {
+    "id": "ba2e2c07-43dc-58aa-bd5b-adc88f5c0b6c",
+    "place_id": "316f386e-520c-5ffd-b512-faaea2642aeb",
+    "terms": "Kids eat free at Sunday brunch",
+    "days": [
+      "wed"
+    ],
+    "valid_from": "2026-11-20",
+    "valid_to": "2027-01-05",
+    "source_id": "ec690abc-a8b8-56ca-ba91-6ff07daaaad1",
+    "labelled_as_offer": true
+  },
+  {
+    "id": "e94336de-e3d4-50c5-8208-2ce612026e2b",
+    "place_id": "9995fd3e-e3b4-5d66-8820-e1584fbfe33e",
+    "terms": "Free dessert with any main on Tuesdays",
+    "days": [
+      "tue"
+    ],
+    "valid_from": "2026-11-20",
+    "valid_to": "2027-01-22",
+    "source_id": "ec690abc-a8b8-56ca-ba91-6ff07daaaad1",
+    "labelled_as_offer": true
+  },
+  {
+    "id": "684fd13a-00fb-57a7-b9cd-e4d13a6ed1b8",
+    "place_id": "55bf6d78-4106-5504-9a65-48b76b5d8fb3",
+    "terms": "Free dessert with any main on Tuesdays",
+    "days": [
+      "wed",
+      "fri"
+    ],
+    "valid_from": "2026-11-20",
+    "valid_to": "2027-01-18",
+    "source_id": "ec690abc-a8b8-56ca-ba91-6ff07daaaad1",
+    "labelled_as_offer": true
+  },
+  {
+    "id": "1c91def3-9cbc-530a-970e-d02965bc8295",
+    "place_id": "503ebe5e-1429-5c2c-acfd-fa8ddb673772",
+    "terms": "20% off the bill for groups of 6 or more",
+    "days": [
+      "tue",
+      "sat",
+      "thu"
+    ],
+    "valid_from": "2026-11-20",
+    "valid_to": "2027-01-07",
+    "source_id": "ec690abc-a8b8-56ca-ba91-6ff07daaaad1",
+    "labelled_as_offer": true
+  },
+  {
+    "id": "ba57cf54-fee2-5c26-8e12-be4cdf5a82ed",
+    "place_id": "a65944a8-7212-59b7-9df6-6ff4fdf3c1fa",
+    "terms": "Kids eat free at Sunday brunch",
+    "days": [
+      "sun",
+      "sat",
+      "fri",
+      "tue"
+    ],
+    "valid_from": "2026-11-20",
+    "valid_to": "2027-01-15",
+    "source_id": "ec690abc-a8b8-56ca-ba91-6ff07daaaad1",
+    "labelled_as_offer": true
+  },
+  {
+    "id": "e7df4581-8a7b-5870-97eb-8a256f8843ba",
+    "place_id": "8ee5b261-3cfa-543c-bdea-3f0c93be3130",
+    "terms": "Free dessert with any main on Tuesdays",
+    "days": [
+      "sat",
+      "wed"
+    ],
+    "valid_from": "2026-11-20",
+    "valid_to": "2027-01-02",
+    "source_id": "ec690abc-a8b8-56ca-ba91-6ff07daaaad1",
+    "labelled_as_offer": true
+  },
+  {
+    "id": "461e50de-97e7-5b43-880a-cef606bae08b",
+    "place_id": "a77494a8-f818-56a6-a5b1-a3af79930a3b",
+    "terms": "20% off the bill for groups of 6 or more",
+    "days": [
+      "mon",
+      "wed"
+    ],
+    "valid_from": "2026-11-20",
+    "valid_to": "2027-01-03",
+    "source_id": "ec690abc-a8b8-56ca-ba91-6ff07daaaad1",
+    "labelled_as_offer": true
+  },
+  {
+    "id": "eea16269-b4cb-5a21-b702-a0a74487d3f7",
+    "place_id": "5ce2bd5d-ffb2-5c8e-96ea-1c4db70b2a05",
+    "terms": "Two-for-one cocktails 5pm to 7pm",
+    "days": [
+      "thu",
+      "fri",
+      "sun",
+      "wed"
+    ],
+    "valid_from": "2026-11-20",
+    "valid_to": "2026-12-18",
+    "source_id": "ec690abc-a8b8-56ca-ba91-6ff07daaaad1",
+    "labelled_as_offer": true
+  },
+  {
+    "id": "b63bdad7-81bb-5de2-a0e4-d0c1d544e87b",
+    "place_id": "fb071f13-96d6-51ab-8052-b98a24f8cf10",
+    "terms": "Kids eat free at Sunday brunch",
+    "days": [
+      "thu"
+    ],
+    "valid_from": "2026-11-20",
+    "valid_to": "2026-12-26",
+    "source_id": "ec690abc-a8b8-56ca-ba91-6ff07daaaad1",
+    "labelled_as_offer": true
+  }
+]

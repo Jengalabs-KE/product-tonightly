@@ -1,0 +1,541 @@
+[
+  {
+    "id": "6fc8d659-d58d-5887-8f0d-b35c93e59f5d",
+    "user_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "target_type": "place",
+    "target_id": "e7672e39-2d02-55cb-babd-f21f11646af8",
+    "collection": "Date night"
+  },
+  {
+    "id": "b3b77f0d-06c3-520d-91a8-a17144c8d3b5",
+    "user_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "target_type": "place",
+    "target_id": "83285d0e-7ee8-57c7-875a-e9c75c6a07f8",
+    "collection": "Try soon"
+  },
+  {
+    "id": "a289b84b-53d3-5d61-a2fb-51af7184a0bc",
+    "user_id": "520abc15-03db-54e7-a364-0587b44d71bc",
+    "target_type": "place",
+    "target_id": "d3d4c42c-88cd-57df-bddd-dc93bca7d3f8",
+    "collection": "Try soon"
+  },
+  {
+    "id": "92b91146-ab85-5ded-bd18-56eada186160",
+    "user_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "target_type": "place",
+    "target_id": "8ee5b261-3cfa-543c-bdea-3f0c93be3130",
+    "collection": "Date night"
+  },
+  {
+    "id": "934991fd-e685-55fc-aee9-a832d6e59db1",
+    "user_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "target_type": "place",
+    "target_id": "43dd452b-9943-50dd-bc75-e8cf131108e1",
+    "collection": "Try soon"
+  },
+  {
+    "id": "01e191c5-f75f-5490-9961-04513836136e",
+    "user_id": "96d06c21-7050-5976-a9af-ce397f19d5fd",
+    "target_type": "place",
+    "target_id": "3d6b6217-cded-561d-baba-d83a3e313767",
+    "collection": "Try soon"
+  },
+  {
+    "id": "c190a700-21e1-5c41-b388-2e9ff9b44db6",
+    "user_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "target_type": "place",
+    "target_id": "64c7cc4b-5b31-51d2-842c-c8976159da1c",
+    "collection": "Try soon"
+  },
+  {
+    "id": "f1c9d859-219e-5e6e-afde-bf6fa175dee2",
+    "user_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "target_type": "place",
+    "target_id": "4a8d2e63-d9cc-5932-8c84-460c88499af0",
+    "collection": "Date night"
+  },
+  {
+    "id": "50fc58d6-7eae-52ec-b2e2-751abd20c67c",
+    "user_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "target_type": "place",
+    "target_id": "27448a0e-4cd6-560e-8323-3c9ba25068a0",
+    "collection": "Try soon"
+  },
+  {
+    "id": "05319cef-04bf-5c8d-9a59-296c2d07c997",
+    "user_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "target_type": "place",
+    "target_id": "128ac618-deae-5e3a-821b-36c13c41cc92",
+    "collection": "Try soon"
+  },
+  {
+    "id": "c9554f7f-048e-5619-8975-2badf7529873",
+    "user_id": "4d68ee6f-3f41-5a39-8b78-2c84881b1947",
+    "target_type": "place",
+    "target_id": "fa04bf19-9dac-5125-acf5-ed2eff7e5814",
+    "collection": "With the crew"
+  },
+  {
+    "id": "fcd9dc97-5f6f-503b-89b9-c02dbeeddd23",
+    "user_id": "26438acc-b25f-5f51-a2a6-d47dbd69cdfb",
+    "target_type": "place",
+    "target_id": "3d4e9975-bbef-5b44-ba86-00bf0d3b30fd",
+    "collection": "Try soon"
+  },
+  {
+    "id": "5206593a-8025-50c8-b656-6fdb2b862150",
+    "user_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "target_type": "place",
+    "target_id": "d30d95ba-14d5-5f88-9d66-80418d36ec11",
+    "collection": "Date night"
+  },
+  {
+    "id": "6a9030f7-c34b-5d76-b269-d17d670e4601",
+    "user_id": "1ac0524f-90cc-5bfe-9f20-b360d0b35d8e",
+    "target_type": "place",
+    "target_id": "467b0d49-919f-55e8-87c1-625ebec56116",
+    "collection": null
+  },
+  {
+    "id": "a40f4ad1-4749-5b55-8b57-44dc14d1c9d0",
+    "user_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "target_type": "place",
+    "target_id": "835cc5ee-e4cc-56fa-b222-a402616d3007",
+    "collection": "With the crew"
+  },
+  {
+    "id": "2b538856-d79a-5b78-b848-7141ab25c84b",
+    "user_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "target_type": "place",
+    "target_id": "b79c779e-8882-58cc-86e8-f9a7d4ced42f",
+    "collection": "Try soon"
+  },
+  {
+    "id": "0289181f-d184-51d5-98a2-5a88665a6431",
+    "user_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "target_type": "place",
+    "target_id": "af868ad1-a000-5fca-9782-572f7ea1adeb",
+    "collection": "With the crew"
+  },
+  {
+    "id": "4f04fb51-cdd8-554f-8593-111a2296bb93",
+    "user_id": "b5792eec-117e-55a3-9d38-91fbd7e4d28f",
+    "target_type": "place",
+    "target_id": "c5b30c50-652e-5553-a09b-f508625af926",
+    "collection": "Date night"
+  },
+  {
+    "id": "a02b291c-b6e5-5047-b37b-2c378dbcba19",
+    "user_id": "236f9fe7-1330-5c30-b382-721ccfe64fea",
+    "target_type": "place",
+    "target_id": "0aadea67-b3d5-51b0-9742-bfff2c778869",
+    "collection": "Try soon"
+  },
+  {
+    "id": "91bf00cf-a713-5bb4-b0ba-0385bfaeb0b3",
+    "user_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "target_type": "place",
+    "target_id": "4cab0c95-d053-5a7f-a4a8-5ad40bb85c04",
+    "collection": "Date night"
+  },
+  {
+    "id": "7704c82a-4a84-5a83-8ab2-bf2518d8b822",
+    "user_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "target_type": "place",
+    "target_id": "0e9b36c4-2ccc-5cf9-a156-8003532cba29",
+    "collection": "Try soon"
+  },
+  {
+    "id": "26728244-60b5-5fd6-9d56-0e088f6757c0",
+    "user_id": "609e35ed-d1a2-51a3-8de2-d6f6c5b9caa6",
+    "target_type": "place",
+    "target_id": "93d23f2d-c3a5-5163-9e72-02560974a9d6",
+    "collection": "Try soon"
+  },
+  {
+    "id": "6863e9d5-279a-5929-8453-f397b37c4bea",
+    "user_id": "28074db1-b770-5d59-a5d4-a436393947c0",
+    "target_type": "place",
+    "target_id": "fdebc86d-1b5c-5cdb-95bc-38f2740e0786",
+    "collection": "Date night"
+  },
+  {
+    "id": "c27b0932-834d-5465-a8b4-e2f61f1e268c",
+    "user_id": "28074db1-b770-5d59-a5d4-a436393947c0",
+    "target_type": "place",
+    "target_id": "dd2963a1-9d4b-5fae-b2f7-92b4862bb8c7",
+    "collection": "Try soon"
+  },
+  {
+    "id": "1b66bb51-7121-52ef-8e57-475c9927d2e6",
+    "user_id": "28074db1-b770-5d59-a5d4-a436393947c0",
+    "target_type": "place",
+    "target_id": "1cde02e7-aa0d-5110-aa71-b6706c9954bd",
+    "collection": "Try soon"
+  },
+  {
+    "id": "3bf18f3b-cbbd-58ca-8b06-61c524925110",
+    "user_id": "28074db1-b770-5d59-a5d4-a436393947c0",
+    "target_type": "place",
+    "target_id": "7be4f773-b6a2-5b6b-b057-50abc84770c7",
+    "collection": "Date night"
+  },
+  {
+    "id": "6b7aad88-7dc8-5750-8456-a66a9f7a39ee",
+    "user_id": "0eb1502b-c2c1-527b-a2d3-b79f8916c8dc",
+    "target_type": "place",
+    "target_id": "928bffac-e299-547d-9639-9994ee513484",
+    "collection": null
+  },
+  {
+    "id": "fa96b9ba-f827-5b92-9669-b5cfc7fd7833",
+    "user_id": "0eb1502b-c2c1-527b-a2d3-b79f8916c8dc",
+    "target_type": "place",
+    "target_id": "887c6b7c-a3c0-5b15-a1b6-6d75670bd0e7",
+    "collection": null
+  },
+  {
+    "id": "122e91b1-3d5b-5f34-98b4-e6f6b31f4d2e",
+    "user_id": "0eb1502b-c2c1-527b-a2d3-b79f8916c8dc",
+    "target_type": "place",
+    "target_id": "0ab88e23-bcd1-5f31-9922-089dda7874ae",
+    "collection": "Date night"
+  },
+  {
+    "id": "a1283ecd-7615-5bd0-984e-4aecdd946d00",
+    "user_id": "1d9dfe5a-211d-5f3f-baee-6defb6f19af6",
+    "target_type": "place",
+    "target_id": "835cc5ee-e4cc-56fa-b222-a402616d3007",
+    "collection": "Try soon"
+  },
+  {
+    "id": "28e23713-b3a8-5717-b28c-f81f9ecddb4e",
+    "user_id": "1d9dfe5a-211d-5f3f-baee-6defb6f19af6",
+    "target_type": "place",
+    "target_id": "4eb25b11-1cf5-57f1-ba8a-82f59457e20d",
+    "collection": null
+  },
+  {
+    "id": "41be2f9d-c9b9-584c-893b-d12299bb7553",
+    "user_id": "1d9dfe5a-211d-5f3f-baee-6defb6f19af6",
+    "target_type": "place",
+    "target_id": "75e65288-2236-58f5-a2c0-8c0d5e91bbc3",
+    "collection": null
+  },
+  {
+    "id": "40db4391-150f-5511-b639-24fece2e5c2d",
+    "user_id": "1d9dfe5a-211d-5f3f-baee-6defb6f19af6",
+    "target_type": "place",
+    "target_id": "a44fdce3-9504-547b-9634-99dfe572db39",
+    "collection": "Try soon"
+  },
+  {
+    "id": "381ad4db-7ca3-594b-bd15-22b400d487ae",
+    "user_id": "1d9dfe5a-211d-5f3f-baee-6defb6f19af6",
+    "target_type": "place",
+    "target_id": "83285d0e-7ee8-57c7-875a-e9c75c6a07f8",
+    "collection": "Date night"
+  },
+  {
+    "id": "270685c4-2415-5bba-8a0f-d38ea2a4daf5",
+    "user_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "target_type": "place",
+    "target_id": "8d833752-3397-5429-9ecd-e29a4e3b7471",
+    "collection": "With the crew"
+  },
+  {
+    "id": "27d5e7b3-6609-5a53-80cf-daeb81802b59",
+    "user_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "target_type": "place",
+    "target_id": "f0410c04-6b2f-57fb-8e1a-6f6c21f07e87",
+    "collection": "With the crew"
+  },
+  {
+    "id": "aecfed3a-e144-5a34-802c-15273debde26",
+    "user_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "target_type": "place",
+    "target_id": "c01a942e-cf9a-5978-af9b-5c4a482e7de4",
+    "collection": "Date night"
+  },
+  {
+    "id": "aaa34abe-b5c4-5392-bd1e-1d6853d9fc19",
+    "user_id": "99302c9b-f74a-59ea-a942-87a824d2b715",
+    "target_type": "place",
+    "target_id": "6d8cfa55-54e0-55bc-881b-c6019cb8fedf",
+    "collection": null
+  },
+  {
+    "id": "386ffcfc-32e1-5ea3-b270-03f8aa59c75b",
+    "user_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "target_type": "place",
+    "target_id": "3411a192-03b2-5c78-be3c-68234b02ba51",
+    "collection": "Date night"
+  },
+  {
+    "id": "77ee4bac-48de-54a7-bcab-d9ae6b039b73",
+    "user_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "target_type": "place",
+    "target_id": "307a731c-ff17-59ea-9837-66e5bc4c849d",
+    "collection": "Date night"
+  },
+  {
+    "id": "d038b410-0958-55e8-8a37-7b99adb94429",
+    "user_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "target_type": "place",
+    "target_id": "add075ab-3851-5404-812e-bf8751fa6fb8",
+    "collection": "Try soon"
+  },
+  {
+    "id": "bb5a2fd4-253d-54fe-b1b8-f932702f77ca",
+    "user_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "target_type": "place",
+    "target_id": "df6d0fdf-6433-5ca0-bee7-7eb988cf3525",
+    "collection": null
+  },
+  {
+    "id": "46015167-7086-5bc4-9940-0c903992c495",
+    "user_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "target_type": "place",
+    "target_id": "2be0cfe4-9a8f-57da-b7b6-75b4c9ba9c93",
+    "collection": "With the crew"
+  },
+  {
+    "id": "b796d4db-b524-5b99-9b1a-80003354a915",
+    "user_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "target_type": "place",
+    "target_id": "b907d7f0-ded1-5282-b3df-73a190718af1",
+    "collection": "Try soon"
+  },
+  {
+    "id": "529687bf-f800-5ff6-a304-88beab623055",
+    "user_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "target_type": "place",
+    "target_id": "fb071f13-96d6-51ab-8052-b98a24f8cf10",
+    "collection": "Try soon"
+  },
+  {
+    "id": "af495382-bc23-50ff-b123-3db8d47fee62",
+    "user_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "target_type": "place",
+    "target_id": "73d7eed8-0544-5a36-ad6b-151aeca0460d",
+    "collection": "Date night"
+  },
+  {
+    "id": "928ce88e-33b5-5725-b81e-84d30a98f0ca",
+    "user_id": "1ef93f66-15ce-54f9-aba7-f3565e923f2a",
+    "target_type": "place",
+    "target_id": "ce992a54-3628-5c4a-965e-633ab468b920",
+    "collection": "Date night"
+  },
+  {
+    "id": "65356efb-ce53-523a-81a8-0c6fc7afbdfb",
+    "user_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "target_type": "place",
+    "target_id": "589cd821-1574-5072-8edd-e7ee2084c4b3",
+    "collection": "Date night"
+  },
+  {
+    "id": "7b3524d2-0ee6-52ec-b234-c5e6c4e0934e",
+    "user_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "target_type": "place",
+    "target_id": "49e7f707-6062-5e91-a0d0-9e7e98ec626a",
+    "collection": null
+  },
+  {
+    "id": "1773e7a8-be1a-56ec-88be-e934e012d3ca",
+    "user_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "target_type": "place",
+    "target_id": "2ac0b8c3-a9bc-56cf-b4c5-06a756b937c0",
+    "collection": "With the crew"
+  },
+  {
+    "id": "7a5d67be-4af5-591a-8458-a32d17d44528",
+    "user_id": "06ffe1db-2c90-575d-95f3-f4119b26591a",
+    "target_type": "place",
+    "target_id": "6642ce61-ca5d-509e-83f3-273a022dc669",
+    "collection": "Try soon"
+  },
+  {
+    "id": "92def155-7b84-5ff2-9f01-b5cea1763fc2",
+    "user_id": "f0c03746-f53a-5611-97e5-9f85a112d968",
+    "target_type": "place",
+    "target_id": "8c48143f-534d-520f-9583-478d196a0941",
+    "collection": "Try soon"
+  },
+  {
+    "id": "8ea99927-9c91-5791-b177-4516199a682b",
+    "user_id": "f0c03746-f53a-5611-97e5-9f85a112d968",
+    "target_type": "place",
+    "target_id": "371f1407-eef4-5190-904a-0d346db6e341",
+    "collection": null
+  },
+  {
+    "id": "dcab322a-e526-52ad-b1c4-e1056f21f9b0",
+    "user_id": "0eaf4980-0bd2-57b8-b34c-51019705ee81",
+    "target_type": "place",
+    "target_id": "b7014c91-074d-56be-a949-419d3bceb611",
+    "collection": "Date night"
+  },
+  {
+    "id": "47711eca-bea4-5143-9c2a-8efe59324a88",
+    "user_id": "0eaf4980-0bd2-57b8-b34c-51019705ee81",
+    "target_type": "place",
+    "target_id": "a3544074-e931-5965-ae78-ab7fdad2cfb1",
+    "collection": null
+  },
+  {
+    "id": "fa1b3490-c3aa-592a-a542-e21d92840aff",
+    "user_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "target_type": "place",
+    "target_id": "b79c779e-8882-58cc-86e8-f9a7d4ced42f",
+    "collection": "Date night"
+  },
+  {
+    "id": "c0937b42-4def-5294-9036-6860888cbe89",
+    "user_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "target_type": "place",
+    "target_id": "fdebc86d-1b5c-5cdb-95bc-38f2740e0786",
+    "collection": null
+  },
+  {
+    "id": "99b46db6-4c90-50e2-92c8-a59c2d000f5b",
+    "user_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "target_type": "place",
+    "target_id": "7e126135-426f-5577-9a57-7c49467edb4e",
+    "collection": "With the crew"
+  },
+  {
+    "id": "abf8a8d5-a836-5bcb-a5e1-0ac6d3eb299a",
+    "user_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "target_type": "place",
+    "target_id": "928bffac-e299-547d-9639-9994ee513484",
+    "collection": "Date night"
+  },
+  {
+    "id": "1f5ff165-97fb-5e9c-82d9-e4efe9ba231d",
+    "user_id": "aee292b5-18b2-5e72-8958-8ec8a64a0845",
+    "target_type": "place",
+    "target_id": "05d248c0-27bd-50e3-ac2f-e15eb07c1ecc",
+    "collection": null
+  },
+  {
+    "id": "cf062765-0e4e-53ab-9eac-6fa4f1d2a311",
+    "user_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "target_type": "place",
+    "target_id": "c504ce7d-44fc-537d-aba2-77b13da6b7dd",
+    "collection": "Try soon"
+  },
+  {
+    "id": "1bde68dc-e35e-5ed3-b412-d020ad629249",
+    "user_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "target_type": "place",
+    "target_id": "9ec0cce4-8252-57fa-b7e9-603b08048360",
+    "collection": "With the crew"
+  },
+  {
+    "id": "65592d67-26e6-5be1-b252-73f548ad51f2",
+    "user_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "target_type": "place",
+    "target_id": "a8bb6800-e58b-5cea-9f9c-fbdcac42ea82",
+    "collection": "With the crew"
+  },
+  {
+    "id": "42445d2e-784a-56b0-9b42-6438ce7a08f6",
+    "user_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "target_type": "place",
+    "target_id": "2fb69f7b-a00c-5ce5-b574-8092a5372356",
+    "collection": "Try soon"
+  },
+  {
+    "id": "ee48f05a-78b4-500b-b11e-78c600fec74d",
+    "user_id": "08ec7779-8fe2-5867-8e99-94b7bec05481",
+    "target_type": "place",
+    "target_id": "db6367f1-d078-5b35-801f-1f47318f1203",
+    "collection": "Try soon"
+  },
+  {
+    "id": "ead67839-5b5b-5836-af57-bd987617fa5d",
+    "user_id": "518a18c8-0444-5ba5-b106-7c6e6f992712",
+    "target_type": "place",
+    "target_id": "b54bbea3-415f-5428-add9-39374ff53f13",
+    "collection": "Date night"
+  },
+  {
+    "id": "511df45e-7baf-504e-9749-ec90904b5339",
+    "user_id": "1db83baf-010e-55e6-b623-cef03d9d4a7b",
+    "target_type": "place",
+    "target_id": "494d056c-ae9c-5394-8850-dc1e1b9241e3",
+    "collection": "Date night"
+  },
+  {
+    "id": "e4280d49-d1fb-514a-9d44-b6ae9579db5c",
+    "user_id": "0db94f05-5e52-534f-b753-6f74c77dfbfc",
+    "target_type": "place",
+    "target_id": "1e497197-30e7-5f4b-9699-822e219fe191",
+    "collection": "Try soon"
+  },
+  {
+    "id": "53acd5c6-9a12-5036-bac6-0e7af821cf41",
+    "user_id": "a12d75b1-f4b2-5e0a-ae9e-dc76b018be11",
+    "target_type": "place",
+    "target_id": "d6aeba3d-2bab-58a0-8e58-e4c7e5e13e58",
+    "collection": "Try soon"
+  },
+  {
+    "id": "945646ad-3fb0-521f-8cdc-0f73a690e052",
+    "user_id": "a12d75b1-f4b2-5e0a-ae9e-dc76b018be11",
+    "target_type": "place",
+    "target_id": "37d85e5a-253e-592c-ae2c-aec4c4fd6e63",
+    "collection": "Try soon"
+  },
+  {
+    "id": "e0a4487d-66b9-5160-b542-e3a60a2c5849",
+    "user_id": "a12d75b1-f4b2-5e0a-ae9e-dc76b018be11",
+    "target_type": "place",
+    "target_id": "87fad106-7a76-55a5-9ee1-af0ddc32ab59",
+    "collection": "Try soon"
+  },
+  {
+    "id": "aee4561b-401d-51a4-9f35-beda5bdc15ef",
+    "user_id": "a12d75b1-f4b2-5e0a-ae9e-dc76b018be11",
+    "target_type": "place",
+    "target_id": "307a731c-ff17-59ea-9837-66e5bc4c849d",
+    "collection": "Try soon"
+  },
+  {
+    "id": "3547433c-e75f-56ad-8142-bccd58beb155",
+    "user_id": "6323e9f1-710f-58fc-a5aa-fff4bb412a4a",
+    "target_type": "place",
+    "target_id": "83285d0e-7ee8-57c7-875a-e9c75c6a07f8",
+    "collection": "Try soon"
+  },
+  {
+    "id": "03d5d8c7-d2b5-5d51-9a18-68f49f26e78e",
+    "user_id": "6323e9f1-710f-58fc-a5aa-fff4bb412a4a",
+    "target_type": "place",
+    "target_id": "cd121da5-4cf8-53b0-83a7-48975cc9791c",
+    "collection": "With the crew"
+  },
+  {
+    "id": "c7780055-2c04-5f49-b6c1-cbcb18bc54ac",
+    "user_id": "6323e9f1-710f-58fc-a5aa-fff4bb412a4a",
+    "target_type": "place",
+    "target_id": "f1663757-ebe9-501c-b69d-06f0ce3a9590",
+    "collection": "Date night"
+  },
+  {
+    "id": "c4787176-e943-57b5-9f7b-e103450aa010",
+    "user_id": "6323e9f1-710f-58fc-a5aa-fff4bb412a4a",
+    "target_type": "place",
+    "target_id": "92e85e65-b997-5646-846c-c305960ce2b2",
+    "collection": null
+  },
+  {
+    "id": "4e95ae4b-523e-5623-ba7c-ca008cae8762",
+    "user_id": "6323e9f1-710f-58fc-a5aa-fff4bb412a4a",
+    "target_type": "place",
+    "target_id": "1f1d8771-041d-5837-b5b5-444f3e144fe5",
+    "collection": "Try soon"
+  }
+]

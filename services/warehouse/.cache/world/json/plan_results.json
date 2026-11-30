@@ -1,0 +1,289 @@
+[
+  {
+    "id": "b9925019-6224-5497-877c-f270ba417f39",
+    "plan_id": "e5a95a6e-2c43-5ef0-b4e9-c81788d1395d",
+    "winning_pitch_id": "4d5edc5b-e9ee-575e-985e-2f07e6e999d8",
+    "runner_up_pitch_ids": [
+      "e650ecd4-0853-5d58-8543-732615630af2",
+      "11180ec9-74bc-50da-b74a-8bab6f9bfb9e"
+    ],
+    "score_parts": {
+      "4d5edc5b-e9ee-575e-985e-2f07e6e999d8": {
+        "votes": 0.79,
+        "taste": 0.85,
+        "travel": 0.51,
+        "budget": 0.83,
+        "bookability": 0.9
+      },
+      "e650ecd4-0853-5d58-8543-732615630af2": {
+        "votes": 0.68,
+        "taste": 0.82,
+        "travel": 0.71,
+        "budget": 0.92,
+        "bookability": 0.9
+      },
+      "11180ec9-74bc-50da-b74a-8bab6f9bfb9e": {
+        "votes": 0.6,
+        "taste": 0.64,
+        "travel": 0.71,
+        "budget": 0.95,
+        "bookability": 0.9
+      },
+      "eabc36ae-6491-5816-b805-74b218090e0e": {
+        "votes": 0.59,
+        "taste": 0.87,
+        "travel": 0.71,
+        "budget": 0.95,
+        "bookability": 0.9
+      }
+    },
+    "reasons_shown": [
+      "Most of you loved it or said yes",
+      "Inside everyone's budget",
+      "Short trip for most of the group"
+    ],
+    "locked_how": "extension",
+    "tie_break": null,
+    "engine_version": "huddle-engine@0.1.0",
+    "weights_version": "weights-2027-01",
+    "locked_at": "2026-11-30T08:30:00.000Z"
+  },
+  {
+    "id": "5236ac0f-2ea0-5c24-a494-2e3e5b7552c6",
+    "plan_id": "4e9a7a8b-2d25-512d-9174-f68473432177",
+    "winning_pitch_id": "47dd78b6-b447-5ec9-9c63-27ee8025d66a",
+    "runner_up_pitch_ids": [
+      "f16ae517-4cfd-5ea1-b235-ddb60b331b78",
+      "fb6433c9-395d-5a35-ad80-ff43e4801732"
+    ],
+    "score_parts": {
+      "47dd78b6-b447-5ec9-9c63-27ee8025d66a": {
+        "votes": 0.79,
+        "taste": 0.51,
+        "travel": 0.4,
+        "budget": 0.75,
+        "bookability": 0.9
+      },
+      "f16ae517-4cfd-5ea1-b235-ddb60b331b78": {
+        "votes": 0.76,
+        "taste": 0.66,
+        "travel": 0.78,
+        "budget": 0.98,
+        "bookability": 0.9
+      },
+      "fb6433c9-395d-5a35-ad80-ff43e4801732": {
+        "votes": 0.57,
+        "taste": 0.66,
+        "travel": 0.72,
+        "budget": 0.83,
+        "bookability": 0.9
+      },
+      "1d5c4a80-5754-5a45-b78c-82a62942c7de": {
+        "votes": 0.38,
+        "taste": 0.84,
+        "travel": 0.57,
+        "budget": 0.7,
+        "bookability": 0.9
+      }
+    },
+    "reasons_shown": [
+      "Most of you loved it or said yes",
+      "Inside everyone's budget",
+      "Short trip for most of the group"
+    ],
+    "locked_how": "deadline",
+    "tie_break": null,
+    "engine_version": "huddle-engine@0.1.0",
+    "weights_version": "weights-2027-01",
+    "locked_at": "2026-11-30T08:00:00.000Z"
+  },
+  {
+    "id": "fe0a4dda-d849-5376-ae38-8784fb3e4792",
+    "plan_id": "bb859d47-4ddb-57a9-a2dd-545cceac49c9",
+    "winning_pitch_id": "18a6eec8-e46c-58e7-9edb-691767d4e8b4",
+    "runner_up_pitch_ids": [
+      "6412bcbc-a3cf-532c-9174-62d372088fc7",
+      "1815d3ba-6206-5111-a77a-dec7d6608f86"
+    ],
+    "score_parts": {
+      "18a6eec8-e46c-58e7-9edb-691767d4e8b4": {
+        "votes": 0.85,
+        "taste": 0.6,
+        "travel": 0.8,
+        "budget": 0.98,
+        "bookability": 0.9
+      },
+      "6412bcbc-a3cf-532c-9174-62d372088fc7": {
+        "votes": 0.74,
+        "taste": 0.89,
+        "travel": 0.89,
+        "budget": 0.84,
+        "bookability": 0.9
+      },
+      "1815d3ba-6206-5111-a77a-dec7d6608f86": {
+        "votes": 0.68,
+        "taste": 0.54,
+        "travel": 0.75,
+        "budget": 0.9,
+        "bookability": 0.9
+      },
+      "c837bda9-6aea-554e-80c1-104bca662ed9": {
+        "votes": 0.65,
+        "taste": 0.74,
+        "travel": 0.79,
+        "budget": 0.91,
+        "bookability": 0.9
+      }
+    },
+    "reasons_shown": [
+      "Most of you loved it or said yes",
+      "Inside everyone's budget",
+      "Short trip for most of the group"
+    ],
+    "locked_how": "deadline",
+    "tie_break": null,
+    "engine_version": "huddle-engine@0.1.0",
+    "weights_version": "weights-2027-01",
+    "locked_at": "2026-11-30T07:00:00.000Z"
+  },
+  {
+    "id": "106c5121-c1a7-599d-b22e-15a067e61b9f",
+    "plan_id": "e8317164-b1bd-5f57-90be-3a9e542026a5",
+    "winning_pitch_id": "1533ee2e-b3ab-5220-8020-a5e14f53d813",
+    "runner_up_pitch_ids": [
+      "4661b14b-2e8a-564c-852c-3e29382afb38",
+      "845595bd-f578-58ef-bea0-023e052ffcde"
+    ],
+    "score_parts": {
+      "1533ee2e-b3ab-5220-8020-a5e14f53d813": {
+        "votes": 0.78,
+        "taste": 0.54,
+        "travel": 0.48,
+        "budget": 0.8,
+        "bookability": 0.9
+      },
+      "4661b14b-2e8a-564c-852c-3e29382afb38": {
+        "votes": 0.53,
+        "taste": 0.86,
+        "travel": 0.66,
+        "budget": 0.93,
+        "bookability": 0.9
+      },
+      "845595bd-f578-58ef-bea0-023e052ffcde": {
+        "votes": 0.52,
+        "taste": 0.59,
+        "travel": 0.84,
+        "budget": 0.83,
+        "bookability": 0.9
+      }
+    },
+    "reasons_shown": [
+      "Most of you loved it or said yes",
+      "Inside everyone's budget",
+      "Short trip for most of the group"
+    ],
+    "locked_how": "deadline",
+    "tie_break": null,
+    "engine_version": "huddle-engine@0.1.0",
+    "weights_version": "weights-2027-01",
+    "locked_at": "2026-11-29T09:00:00.000Z"
+  },
+  {
+    "id": "e9a9a0aa-08aa-5b70-911c-d78584ae5187",
+    "plan_id": "fd018d74-69a6-55fa-b1f0-7c7669c9f7f8",
+    "winning_pitch_id": "ffdf6d1a-5171-5c52-a288-962b76c2d4cf",
+    "runner_up_pitch_ids": [
+      "f5a953bb-4f58-5292-a87d-99be56d49137",
+      "e23465e7-ee86-5830-b2ab-e2a78f07eaa2"
+    ],
+    "score_parts": {
+      "ffdf6d1a-5171-5c52-a288-962b76c2d4cf": {
+        "votes": 0.74,
+        "taste": 0.5,
+        "travel": 0.42,
+        "budget": 0.73,
+        "bookability": 0.9
+      },
+      "f5a953bb-4f58-5292-a87d-99be56d49137": {
+        "votes": 0.73,
+        "taste": 0.79,
+        "travel": 0.87,
+        "budget": 0.74,
+        "bookability": 0.9
+      },
+      "e23465e7-ee86-5830-b2ab-e2a78f07eaa2": {
+        "votes": 0.65,
+        "taste": 0.52,
+        "travel": 0.57,
+        "budget": 0.85,
+        "bookability": 0.9
+      },
+      "a71502cf-9690-5edd-bf6e-579905dbaca3": {
+        "votes": 0.45,
+        "taste": 0.55,
+        "travel": 0.76,
+        "budget": 0.75,
+        "bookability": 0.9
+      }
+    },
+    "reasons_shown": [
+      "Most of you loved it or said yes",
+      "Inside everyone's budget",
+      "Short trip for most of the group"
+    ],
+    "locked_how": "deadline",
+    "tie_break": null,
+    "engine_version": "huddle-engine@0.1.0",
+    "weights_version": "weights-2027-01",
+    "locked_at": "2026-11-23T04:00:00.000Z"
+  },
+  {
+    "id": "69c2f89d-24b2-51a7-bbd2-b4687ba72011",
+    "plan_id": "85a4a703-d4dc-508b-8626-a43c41f61ca4",
+    "winning_pitch_id": "0d331f09-1802-59bf-a8f5-e2990b97ea87",
+    "runner_up_pitch_ids": [
+      "7c06f178-bda0-5361-800d-6ee16812a389",
+      "dbb4cebb-5990-5afb-91b7-d11f39458cb0"
+    ],
+    "score_parts": {
+      "0d331f09-1802-59bf-a8f5-e2990b97ea87": {
+        "votes": 0.8,
+        "taste": 0.52,
+        "travel": 0.52,
+        "budget": 1,
+        "bookability": 0.9
+      },
+      "7c06f178-bda0-5361-800d-6ee16812a389": {
+        "votes": 0.76,
+        "taste": 0.72,
+        "travel": 0.61,
+        "budget": 0.96,
+        "bookability": 0.9
+      },
+      "dbb4cebb-5990-5afb-91b7-d11f39458cb0": {
+        "votes": 0.38,
+        "taste": 0.89,
+        "travel": 0.67,
+        "budget": 0.67,
+        "bookability": 0.9
+      },
+      "b4912c13-a53e-5783-847c-ac88d41cbe39": {
+        "votes": 0.36,
+        "taste": 0.84,
+        "travel": 0.51,
+        "budget": 0.98,
+        "bookability": 0.9
+      }
+    },
+    "reasons_shown": [
+      "Most of you loved it or said yes",
+      "Inside everyone's budget",
+      "Short trip for most of the group"
+    ],
+    "locked_how": "deadline",
+    "tie_break": null,
+    "engine_version": "huddle-engine@0.1.0",
+    "weights_version": "weights-2027-01",
+    "locked_at": "2026-11-09T04:00:00.000Z"
+  }
+]

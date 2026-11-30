@@ -1,0 +1,2382 @@
+[
+  {
+    "id": "fb143830-e5e3-542c-a06e-544471728ff7",
+    "place_id": "c6fa8a35-8fcd-5ea2-b53f-3bee7d0f5342",
+    "field_name": "phone",
+    "value": "+254000250001",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "4ca9ef05-ab5e-556d-b32f-70ecd3f72bbb",
+    "place_id": "c6fa8a35-8fcd-5ea2-b53f-3bee7d0f5342",
+    "field_name": "phone",
+    "value": "+254000250000",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "bc8bddd1-05b8-53ee-9074-5ca963317dec",
+    "place_id": "c6fa8a35-8fcd-5ea2-b53f-3bee7d0f5342",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "tue": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "wed": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "thu": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "fri": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sat": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sun": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "3bc772e4-574a-58c5-923f-43441779b077",
+    "place_id": "7b33d3d6-a384-5403-a81b-f410d6e9a61c",
+    "field_name": "phone",
+    "value": "+254000250011",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "d5687bd1-9f23-512a-b56b-f82194b6e7bf",
+    "place_id": "7b33d3d6-a384-5403-a81b-f410d6e9a61c",
+    "field_name": "phone",
+    "value": "+254000250010",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "c3b11b3b-d296-529a-95db-2aaf91376781",
+    "place_id": "7b33d3d6-a384-5403-a81b-f410d6e9a61c",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "16:00",
+          "23:00"
+        ]
+      ],
+      "tue": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "wed": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "thu": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "fri": [
+        [
+          "12:00",
+          "02:00"
+        ]
+      ],
+      "sat": [
+        [
+          "12:00",
+          "02:00"
+        ]
+      ],
+      "sun": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "7a262db0-82ee-5db7-8935-79153c56c7cc",
+    "place_id": "449113f3-36ad-5485-8967-05e26fce304d",
+    "field_name": "phone",
+    "value": "+254000250021",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "8b34e44f-8752-511b-8f23-3713591be71b",
+    "place_id": "449113f3-36ad-5485-8967-05e26fce304d",
+    "field_name": "phone",
+    "value": "+254000250020",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "35252f6c-e70b-5871-91eb-353ac1179996",
+    "place_id": "449113f3-36ad-5485-8967-05e26fce304d",
+    "field_name": "hours",
+    "value": {
+      "mon": [],
+      "tue": [],
+      "wed": [],
+      "thu": [
+        [
+          "21:00",
+          "03:00"
+        ]
+      ],
+      "fri": [
+        [
+          "21:00",
+          "05:00"
+        ]
+      ],
+      "sat": [
+        [
+          "21:00",
+          "05:00"
+        ]
+      ],
+      "sun": [
+        [
+          "18:00",
+          "01:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "6a809e06-5755-5b2d-aed8-011c3f77d121",
+    "place_id": "ad095cb2-f908-5bf4-ba57-6d7c919d2933",
+    "field_name": "phone",
+    "value": "+254000250031",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "f910e696-8ad3-5750-ae79-f28affaeeb64",
+    "place_id": "ad095cb2-f908-5bf4-ba57-6d7c919d2933",
+    "field_name": "phone",
+    "value": "+254000250030",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "60d83d6a-0065-5587-83a4-5dd9041105a1",
+    "place_id": "ad095cb2-f908-5bf4-ba57-6d7c919d2933",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "tue": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "wed": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "thu": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "fri": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sat": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sun": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "83014264-7918-5691-9378-72c6c83a53d6",
+    "place_id": "38341ab0-c9e8-5a3e-9c4f-70b8142754f0",
+    "field_name": "phone",
+    "value": "+254000250041",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "8a76692c-caf4-5eb1-a8fc-101a315618ab",
+    "place_id": "38341ab0-c9e8-5a3e-9c4f-70b8142754f0",
+    "field_name": "phone",
+    "value": "+254000250040",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "aeeba5bd-c36c-5312-a968-5b06cd661832",
+    "place_id": "38341ab0-c9e8-5a3e-9c4f-70b8142754f0",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "07:00",
+          "19:00"
+        ]
+      ],
+      "tue": [
+        [
+          "07:00",
+          "19:00"
+        ]
+      ],
+      "wed": [
+        [
+          "07:00",
+          "19:00"
+        ]
+      ],
+      "thu": [
+        [
+          "07:00",
+          "19:00"
+        ]
+      ],
+      "fri": [
+        [
+          "07:00",
+          "19:00"
+        ]
+      ],
+      "sat": [
+        [
+          "07:00",
+          "19:00"
+        ]
+      ],
+      "sun": [
+        [
+          "08:00",
+          "16:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "97ab9957-dfda-51ab-8e3f-8251ffe01b99",
+    "place_id": "0a2599d7-c7eb-59ea-8957-58f08ac56c02",
+    "field_name": "phone",
+    "value": "+254000250051",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "c339bd15-20e3-58e3-ade2-1b6d1962e2bc",
+    "place_id": "0a2599d7-c7eb-59ea-8957-58f08ac56c02",
+    "field_name": "phone",
+    "value": "+254000250050",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "b2c08c07-15b2-5709-a894-ca769d0f2b7b",
+    "place_id": "0a2599d7-c7eb-59ea-8957-58f08ac56c02",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "07:00",
+          "19:00"
+        ]
+      ],
+      "tue": [
+        [
+          "07:00",
+          "19:00"
+        ]
+      ],
+      "wed": [
+        [
+          "07:00",
+          "19:00"
+        ]
+      ],
+      "thu": [
+        [
+          "07:00",
+          "19:00"
+        ]
+      ],
+      "fri": [
+        [
+          "07:00",
+          "19:00"
+        ]
+      ],
+      "sat": [
+        [
+          "07:00",
+          "19:00"
+        ]
+      ],
+      "sun": [
+        [
+          "08:00",
+          "16:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "edb7ba40-1761-5977-8301-e7f418b88880",
+    "place_id": "3d9bf803-e179-5c76-9a00-7b64cb3a1318",
+    "field_name": "phone",
+    "value": "+254000250061",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "aaa65f9c-eaa3-573e-91ea-d94df17a7da9",
+    "place_id": "3d9bf803-e179-5c76-9a00-7b64cb3a1318",
+    "field_name": "phone",
+    "value": "+254000250060",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "1e518dd2-37c9-5c12-a075-19a1cf563f90",
+    "place_id": "3d9bf803-e179-5c76-9a00-7b64cb3a1318",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "08:00",
+          "22:30"
+        ]
+      ],
+      "tue": [
+        [
+          "08:00",
+          "22:30"
+        ]
+      ],
+      "wed": [
+        [
+          "08:00",
+          "22:30"
+        ]
+      ],
+      "thu": [
+        [
+          "08:00",
+          "22:30"
+        ]
+      ],
+      "fri": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sat": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sun": [
+        [
+          "08:00",
+          "22:30"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "a86dcca5-5830-5543-a60d-68e9847fc0d3",
+    "place_id": "316f386e-520c-5ffd-b512-faaea2642aeb",
+    "field_name": "phone",
+    "value": "+254000250071",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "e5bc4cc0-5664-5e7c-87ef-da165584d71f",
+    "place_id": "316f386e-520c-5ffd-b512-faaea2642aeb",
+    "field_name": "phone",
+    "value": "+254000250070",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "d32eef70-f27c-5911-af0d-20d14cceff2e",
+    "place_id": "316f386e-520c-5ffd-b512-faaea2642aeb",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "tue": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "wed": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "thu": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "fri": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sat": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sun": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "b0ad0aea-ac4e-56d7-8f45-f92a3401719b",
+    "place_id": "f0410c04-6b2f-57fb-8e1a-6f6c21f07e87",
+    "field_name": "phone",
+    "value": "+254000250081",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "f621c1c0-59ce-586d-a283-2f7c9bfbe856",
+    "place_id": "f0410c04-6b2f-57fb-8e1a-6f6c21f07e87",
+    "field_name": "phone",
+    "value": "+254000250080",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "0b84b750-68c6-5e08-a161-417c260ef9d8",
+    "place_id": "f0410c04-6b2f-57fb-8e1a-6f6c21f07e87",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "tue": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "wed": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "thu": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "fri": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sat": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sun": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "d96b20b7-fca3-57b4-af0e-e9e6678d914f",
+    "place_id": "8fe8de2c-6428-524c-9c70-6eadc7c24ff4",
+    "field_name": "phone",
+    "value": "+254000250091",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "c77c9b37-1641-5fe1-b9d2-f2bc2e9e0b92",
+    "place_id": "8fe8de2c-6428-524c-9c70-6eadc7c24ff4",
+    "field_name": "phone",
+    "value": "+254000250090",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "59e94118-3cf1-59e3-8a97-4dee3da47632",
+    "place_id": "8fe8de2c-6428-524c-9c70-6eadc7c24ff4",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "07:00",
+          "19:00"
+        ]
+      ],
+      "tue": [
+        [
+          "07:00",
+          "19:00"
+        ]
+      ],
+      "wed": [
+        [
+          "07:00",
+          "19:00"
+        ]
+      ],
+      "thu": [
+        [
+          "07:00",
+          "19:00"
+        ]
+      ],
+      "fri": [
+        [
+          "07:00",
+          "19:00"
+        ]
+      ],
+      "sat": [
+        [
+          "07:00",
+          "19:00"
+        ]
+      ],
+      "sun": [
+        [
+          "08:00",
+          "16:00"
+        ]
+      ],
+      "special": [
+        {
+          "date": "2026-11-30",
+          "ranges": [],
+          "note": "Closed for renovation"
+        }
+      ]
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "4224f1f6-6856-55db-bfcc-a729f7da99c1",
+    "place_id": "5b3945ee-7819-581e-9099-33d00fdd732c",
+    "field_name": "phone",
+    "value": "+254000250101",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "5f0b5da8-c501-5eb4-95a3-b9c5632bc3ed",
+    "place_id": "5b3945ee-7819-581e-9099-33d00fdd732c",
+    "field_name": "phone",
+    "value": "+254000250100",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "d0ca1fd6-9dc6-5dad-8142-88a130f89e8d",
+    "place_id": "5b3945ee-7819-581e-9099-33d00fdd732c",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "16:00",
+          "23:00"
+        ]
+      ],
+      "tue": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "wed": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "thu": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "fri": [
+        [
+          "12:00",
+          "02:00"
+        ]
+      ],
+      "sat": [
+        [
+          "12:00",
+          "02:00"
+        ]
+      ],
+      "sun": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "20f8464e-410a-51b7-bc42-0c3f1ca68e9d",
+    "place_id": "48379bf6-adfe-5ebd-b7e7-28fa0cd65b17",
+    "field_name": "phone",
+    "value": "+254000250111",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "1429eaa6-4d87-5640-8865-86ca314d99a2",
+    "place_id": "48379bf6-adfe-5ebd-b7e7-28fa0cd65b17",
+    "field_name": "phone",
+    "value": "+254000250110",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "c17318d1-d766-5bcb-892c-7476118c0324",
+    "place_id": "48379bf6-adfe-5ebd-b7e7-28fa0cd65b17",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "16:00",
+          "23:00"
+        ]
+      ],
+      "tue": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "wed": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "thu": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "fri": [
+        [
+          "12:00",
+          "02:00"
+        ]
+      ],
+      "sat": [
+        [
+          "12:00",
+          "02:00"
+        ]
+      ],
+      "sun": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "9a659e45-4694-51a1-9bf5-f21311ca97f4",
+    "place_id": "7cce9de7-30bf-5f80-9246-b4a17b192e37",
+    "field_name": "phone",
+    "value": "+254000250121",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "a2e60d5f-56cc-5908-88b4-260a7a5b9496",
+    "place_id": "7cce9de7-30bf-5f80-9246-b4a17b192e37",
+    "field_name": "phone",
+    "value": "+254000250120",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "3c45525c-00c3-5f92-b151-e9ba23e0f361",
+    "place_id": "7cce9de7-30bf-5f80-9246-b4a17b192e37",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "16:00",
+          "23:00"
+        ]
+      ],
+      "tue": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "wed": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "thu": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "fri": [
+        [
+          "12:00",
+          "02:00"
+        ]
+      ],
+      "sat": [
+        [
+          "12:00",
+          "02:00"
+        ]
+      ],
+      "sun": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "045ba5d9-1f8d-5552-a7d1-8481099ae80d",
+    "place_id": "10fabaee-f122-5737-8e9e-5639add20d2c",
+    "field_name": "phone",
+    "value": "+254000250131",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "0e31b324-56dd-5384-99ec-82a98c0c2a96",
+    "place_id": "10fabaee-f122-5737-8e9e-5639add20d2c",
+    "field_name": "phone",
+    "value": "+254000250130",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "2e7ca2a0-304e-5a8f-8fb1-98fa3b15b2d6",
+    "place_id": "10fabaee-f122-5737-8e9e-5639add20d2c",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "16:00",
+          "23:00"
+        ]
+      ],
+      "tue": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "wed": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "thu": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "fri": [
+        [
+          "12:00",
+          "02:00"
+        ]
+      ],
+      "sat": [
+        [
+          "12:00",
+          "02:00"
+        ]
+      ],
+      "sun": [
+        [
+          "12:00",
+          "00:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "b8a11212-f7fe-5c88-b34b-8874bc6b7bdf",
+    "place_id": "50d219cb-1f70-59d0-a00d-ae63b9ed1b20",
+    "field_name": "phone",
+    "value": "+254000250141",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "599cbbf4-285a-59e5-83d9-4843731d880a",
+    "place_id": "50d219cb-1f70-59d0-a00d-ae63b9ed1b20",
+    "field_name": "phone",
+    "value": "+254000250140",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "8fc81bd4-fb66-57c4-aa87-829ee7f579f0",
+    "place_id": "50d219cb-1f70-59d0-a00d-ae63b9ed1b20",
+    "field_name": "hours",
+    "value": {
+      "mon": [],
+      "tue": [],
+      "wed": [],
+      "thu": [
+        [
+          "21:00",
+          "03:00"
+        ]
+      ],
+      "fri": [
+        [
+          "21:00",
+          "05:00"
+        ]
+      ],
+      "sat": [
+        [
+          "21:00",
+          "05:00"
+        ]
+      ],
+      "sun": [
+        [
+          "18:00",
+          "01:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "b74b97d7-3698-5ac1-a8b4-d0c0a6ab4adc",
+    "place_id": "82276c13-53de-5fbe-8220-832bc60d35a4",
+    "field_name": "phone",
+    "value": "+254000250151",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "15e30dc5-d025-5cbb-a04c-2793049234f1",
+    "place_id": "82276c13-53de-5fbe-8220-832bc60d35a4",
+    "field_name": "phone",
+    "value": "+254000250150",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "07d7d96d-6acc-5c43-81a8-45baec618867",
+    "place_id": "82276c13-53de-5fbe-8220-832bc60d35a4",
+    "field_name": "hours",
+    "value": {
+      "mon": [],
+      "tue": [],
+      "wed": [],
+      "thu": [
+        [
+          "21:00",
+          "03:00"
+        ]
+      ],
+      "fri": [
+        [
+          "21:00",
+          "05:00"
+        ]
+      ],
+      "sat": [
+        [
+          "21:00",
+          "05:00"
+        ]
+      ],
+      "sun": [
+        [
+          "18:00",
+          "01:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "bceb3e7f-fe80-50cc-ab45-9dd0df9aba7c",
+    "place_id": "201656cd-a742-55b2-9361-65ae52305282",
+    "field_name": "phone",
+    "value": "+254000250161",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "8431129f-2856-5398-9fb8-8bee8ef8169a",
+    "place_id": "201656cd-a742-55b2-9361-65ae52305282",
+    "field_name": "phone",
+    "value": "+254000250160",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "459ab90b-9669-5b24-b482-718539fd0924",
+    "place_id": "201656cd-a742-55b2-9361-65ae52305282",
+    "field_name": "hours",
+    "value": {
+      "mon": [],
+      "tue": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "wed": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "thu": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "fri": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "sat": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "sun": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "769f101f-c598-5416-989c-d0bb8fb9521f",
+    "place_id": "6d8cfa55-54e0-55bc-881b-c6019cb8fedf",
+    "field_name": "phone",
+    "value": "+254000250171",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "3ba63b21-a5f1-537a-9dbc-e1bbb430f069",
+    "place_id": "6d8cfa55-54e0-55bc-881b-c6019cb8fedf",
+    "field_name": "phone",
+    "value": "+254000250170",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "5c33bbc4-6e04-5dc0-9fe2-c122775a85d4",
+    "place_id": "6d8cfa55-54e0-55bc-881b-c6019cb8fedf",
+    "field_name": "hours",
+    "value": {
+      "mon": [],
+      "tue": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "wed": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "thu": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "fri": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "sat": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "sun": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "84497d9e-68b8-5b7b-9c08-5cd2b3d2f558",
+    "place_id": "fc2151ce-7711-508f-9850-05eea8a1dab1",
+    "field_name": "phone",
+    "value": "+254000250181",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "b9a4631d-bf61-5af3-85d9-757a6b17dc76",
+    "place_id": "fc2151ce-7711-508f-9850-05eea8a1dab1",
+    "field_name": "phone",
+    "value": "+254000250180",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "921baa28-3fdc-5826-a2a0-c2ee5b532dc1",
+    "place_id": "fc2151ce-7711-508f-9850-05eea8a1dab1",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "tue": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "wed": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "thu": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "fri": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sat": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sun": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "93f88f65-d369-55c5-95fe-1cc37e2c4914",
+    "place_id": "e3a36fee-5db4-53e3-8513-89eaedc842d9",
+    "field_name": "phone",
+    "value": "+254000250191",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "c2caa69a-559d-5283-84e3-07d948443ed7",
+    "place_id": "e3a36fee-5db4-53e3-8513-89eaedc842d9",
+    "field_name": "phone",
+    "value": "+254000250190",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "dda7aba1-45fd-54e0-b124-f621fb9b9d5b",
+    "place_id": "e3a36fee-5db4-53e3-8513-89eaedc842d9",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "tue": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "wed": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "thu": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "fri": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sat": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sun": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "0a78cfb6-9b69-567a-adfb-c08683c72031",
+    "place_id": "aef1919d-70de-5048-a232-633e6650a76d",
+    "field_name": "phone",
+    "value": "+254000250201",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "14e608bb-959c-5b3d-8ceb-7cdc639ba4ee",
+    "place_id": "aef1919d-70de-5048-a232-633e6650a76d",
+    "field_name": "phone",
+    "value": "+254000250200",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "aebc7d16-bdbd-5317-887e-44bfae981bcf",
+    "place_id": "aef1919d-70de-5048-a232-633e6650a76d",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "tue": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "wed": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "thu": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "fri": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sat": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sun": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "df8c2ae4-38ea-5518-9358-b565fa82bdf4",
+    "place_id": "fe9a662c-5516-5f3e-b634-4ca30dd807ed",
+    "field_name": "phone",
+    "value": "+254000250211",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "780d3909-06c4-57fe-b167-e34617723f9f",
+    "place_id": "fe9a662c-5516-5f3e-b634-4ca30dd807ed",
+    "field_name": "phone",
+    "value": "+254000250210",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "abf1a6e7-45e6-59c9-a1b4-77799cb30df4",
+    "place_id": "fe9a662c-5516-5f3e-b634-4ca30dd807ed",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "08:00",
+          "18:00"
+        ]
+      ],
+      "tue": [
+        [
+          "08:00",
+          "18:00"
+        ]
+      ],
+      "wed": [
+        [
+          "08:00",
+          "18:00"
+        ]
+      ],
+      "thu": [
+        [
+          "08:00",
+          "18:00"
+        ]
+      ],
+      "fri": [
+        [
+          "08:00",
+          "18:00"
+        ]
+      ],
+      "sat": [
+        [
+          "09:00",
+          "14:00"
+        ]
+      ],
+      "sun": [],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "bf6e5730-d185-56dc-bb7d-d83f72c5ce9f",
+    "place_id": "64c7cc4b-5b31-51d2-842c-c8976159da1c",
+    "field_name": "phone",
+    "value": "+254000250221",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "0656e70d-6ffd-5986-bbc4-c2740e716de4",
+    "place_id": "64c7cc4b-5b31-51d2-842c-c8976159da1c",
+    "field_name": "phone",
+    "value": "+254000250220",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "028d31fb-8981-5d1c-9154-204542ad46e3",
+    "place_id": "64c7cc4b-5b31-51d2-842c-c8976159da1c",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "08:00",
+          "18:00"
+        ]
+      ],
+      "tue": [
+        [
+          "08:00",
+          "18:00"
+        ]
+      ],
+      "wed": [
+        [
+          "08:00",
+          "18:00"
+        ]
+      ],
+      "thu": [
+        [
+          "08:00",
+          "18:00"
+        ]
+      ],
+      "fri": [
+        [
+          "08:00",
+          "18:00"
+        ]
+      ],
+      "sat": [
+        [
+          "09:00",
+          "14:00"
+        ]
+      ],
+      "sun": [],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "55ec4bac-9bcc-5356-a048-31d82a8fc781",
+    "place_id": "f028777a-ca39-57be-a0c7-a3f27cd0b530",
+    "field_name": "phone",
+    "value": "+254000250231",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "952095c1-b2cd-5262-8d56-5fb7be4ba17a",
+    "place_id": "f028777a-ca39-57be-a0c7-a3f27cd0b530",
+    "field_name": "phone",
+    "value": "+254000250230",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "d53ea6e4-d23f-57a4-bcdd-b0eb8e9c79d3",
+    "place_id": "f028777a-ca39-57be-a0c7-a3f27cd0b530",
+    "field_name": "hours",
+    "value": {
+      "mon": [],
+      "tue": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "wed": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "thu": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "fri": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "sat": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "sun": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "6445b9ce-33be-59cb-820c-dc8a73a42488",
+    "place_id": "cc3618c5-d43f-5561-bcb9-3f2e58b8d701",
+    "field_name": "phone",
+    "value": "+254000250241",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "080c47ee-6c10-5b56-8b62-7890badb046b",
+    "place_id": "cc3618c5-d43f-5561-bcb9-3f2e58b8d701",
+    "field_name": "phone",
+    "value": "+254000250240",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "30caf6e6-088d-57c1-b49e-d0d44262cd3f",
+    "place_id": "cc3618c5-d43f-5561-bcb9-3f2e58b8d701",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "tue": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "wed": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "thu": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "fri": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "sat": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "sun": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "bc0d5898-1210-5bc4-8ad2-2ac38f062399",
+    "place_id": "dd344b8f-c6c1-553c-9ec6-230d5241a837",
+    "field_name": "phone",
+    "value": "+254000250251",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "c547b5e8-883d-52d4-b960-e44ab5e4dc05",
+    "place_id": "dd344b8f-c6c1-553c-9ec6-230d5241a837",
+    "field_name": "phone",
+    "value": "+254000250250",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "aad9d2d0-7b47-5b65-a33f-79cb5e7f2fd2",
+    "place_id": "dd344b8f-c6c1-553c-9ec6-230d5241a837",
+    "field_name": "hours",
+    "value": {
+      "mon": [],
+      "tue": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "wed": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "thu": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "fri": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "sat": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "sun": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "8f31192a-f255-5323-86e7-88d19ab7ec86",
+    "place_id": "92b58524-89d2-5f29-b3b0-ebcf386e5e73",
+    "field_name": "phone",
+    "value": "+254000250261",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "fba2d986-4c7d-5a54-9c4d-125600e61432",
+    "place_id": "92b58524-89d2-5f29-b3b0-ebcf386e5e73",
+    "field_name": "phone",
+    "value": "+254000250260",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "063802ce-5767-5e0f-8ee3-31d4fe687600",
+    "place_id": "92b58524-89d2-5f29-b3b0-ebcf386e5e73",
+    "field_name": "hours",
+    "value": {
+      "mon": [],
+      "tue": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "wed": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "thu": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "fri": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "sat": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "sun": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "cb32cc3a-eef6-5a94-b93b-85e196970f99",
+    "place_id": "02bdd217-b0a1-5102-8396-b5ead2817b5d",
+    "field_name": "phone",
+    "value": "+254000250271",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "99531ee2-ec53-5708-ac88-6ae385d2abbe",
+    "place_id": "02bdd217-b0a1-5102-8396-b5ead2817b5d",
+    "field_name": "phone",
+    "value": "+254000250270",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "9d7f132d-25f6-5b59-bffa-f492d5fab145",
+    "place_id": "02bdd217-b0a1-5102-8396-b5ead2817b5d",
+    "field_name": "hours",
+    "value": {
+      "mon": [],
+      "tue": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "wed": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "thu": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "fri": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "sat": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "sun": [
+        [
+          "10:00",
+          "22:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "0f0b89bb-d334-5c62-8819-7e229829020c",
+    "place_id": "db6367f1-d078-5b35-801f-1f47318f1203",
+    "field_name": "phone",
+    "value": "+254000250281",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "5fa8cf03-bc2b-5a6c-b42b-fddf073b0a5b",
+    "place_id": "db6367f1-d078-5b35-801f-1f47318f1203",
+    "field_name": "phone",
+    "value": "+254000250280",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "ec168900-c384-5876-91d5-7f5f740ac49e",
+    "place_id": "db6367f1-d078-5b35-801f-1f47318f1203",
+    "field_name": "hours",
+    "value": {
+      "mon": [],
+      "tue": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "wed": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "thu": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "fri": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "sat": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "sun": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "1cf9d6e6-579f-5023-961d-00f79b43fa6f",
+    "place_id": "c76e112b-41e9-5138-8bdd-0b32ae031999",
+    "field_name": "phone",
+    "value": "+254000250291",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "66a57ef0-292c-5b82-88c5-0969226291f5",
+    "place_id": "c76e112b-41e9-5138-8bdd-0b32ae031999",
+    "field_name": "phone",
+    "value": "+254000250290",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "0f17ddb0-4645-5675-912c-1d302c55bcde",
+    "place_id": "c76e112b-41e9-5138-8bdd-0b32ae031999",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "tue": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "wed": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "thu": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "fri": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "sat": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "sun": [
+        [
+          "09:00",
+          "18:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "500f64ec-2f2b-56c4-ac12-08b2fef39f42",
+    "place_id": "8a79e7f7-61b8-59ba-9df1-c9ca08752bd7",
+    "field_name": "phone",
+    "value": "+254000250301",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "78aa660d-659a-5d7d-9012-208baea8441b",
+    "place_id": "8a79e7f7-61b8-59ba-9df1-c9ca08752bd7",
+    "field_name": "phone",
+    "value": "+254000250300",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "d33e46c0-591c-54d6-86e5-3f8a979a0143",
+    "place_id": "8a79e7f7-61b8-59ba-9df1-c9ca08752bd7",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "tue": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "wed": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "thu": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "fri": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sat": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sun": [
+        [
+          "08:00",
+          "22:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  },
+  {
+    "id": "a9cf08b1-4d82-5b5d-a69f-d0a4e262c450",
+    "place_id": "8c020d0b-a1a1-5fba-a71e-4492958efa2a",
+    "field_name": "phone",
+    "value": "+254000250311",
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": false
+  },
+  {
+    "id": "e1e14310-46db-5d6a-8837-5a42195ea352",
+    "place_id": "8c020d0b-a1a1-5fba-a71e-4492958efa2a",
+    "field_name": "phone",
+    "value": "+254000250310",
+    "source_id": "48ac6ac7-5a94-5e32-aaa4-12c2667b803c",
+    "licence_class": "ours",
+    "fetched_at": "2026-11-27T09:00:00.000Z",
+    "confidence": 0.95,
+    "is_current": true
+  },
+  {
+    "id": "f70aa05b-f1eb-598c-a1a2-be1d3e6f3e26",
+    "place_id": "8c020d0b-a1a1-5fba-a71e-4492958efa2a",
+    "field_name": "hours",
+    "value": {
+      "mon": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "tue": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "wed": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "thu": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "fri": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sat": [
+        [
+          "08:00",
+          "23:30"
+        ]
+      ],
+      "sun": [
+        [
+          "08:00",
+          "23:00"
+        ]
+      ],
+      "special": []
+    },
+    "source_id": "6a38b169-7d4e-54bc-a353-5d8e0aaea508",
+    "licence_class": "vendor",
+    "fetched_at": "2026-10-31T09:00:00.000Z",
+    "confidence": 0.7,
+    "is_current": true
+  }
+]

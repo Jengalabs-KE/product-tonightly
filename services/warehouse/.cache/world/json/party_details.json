@@ -1,0 +1,17 @@
+[
+  {
+    "plan_id": "f301d333-5c45-5173-8e31-96d99caa01ff",
+    "host_id": "bffa9c9c-67e5-5ed5-80aa-45326c9f6a2a",
+    "type": "birthday",
+    "visibility": "invite_only",
+    "private_address": "House 12, Fixture Court, Kilimani (shown after an accepted RSVP)",
+    "plus_ones_allowed": 1,
+    "max_guests": 25,
+    "rsvp_deadline": "2026-12-07T17:00:00.000Z",
+    "questions": [
+      "Any food we should know about?",
+      "Bringing a plus-one?"
+    ],
+    "adults_only": true
+  }
+]

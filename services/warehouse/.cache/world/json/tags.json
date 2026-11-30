@@ -1,0 +1,289 @@
+[
+  {
+    "id": "0f18381d-097b-5fd1-97c8-369476c33dea",
+    "slug": "chilled",
+    "group": "vibe",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "0607fe23-4222-505c-b061-8b3048502f10",
+    "slug": "lively",
+    "group": "vibe",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "a5698c51-8e21-5221-b893-671f7b1c853a",
+    "slug": "romantic",
+    "group": "vibe",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "928ed07b-f051-559b-9905-d3477b68cccb",
+    "slug": "loud",
+    "group": "vibe",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "b0876b0f-3df5-51be-a02e-4bb79b854b8a",
+    "slug": "cosy",
+    "group": "vibe",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "60331772-b26b-5f65-9de2-19aea652015d",
+    "slug": "fancy",
+    "group": "vibe",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "0d0f4c80-5f21-5cc3-b1fb-b7b61df22b43",
+    "slug": "casual",
+    "group": "vibe",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "cb1b1767-ae69-57d1-97ca-1bccd5a7c685",
+    "slug": "rooftop",
+    "group": "vibe",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "59388bcb-0030-5db4-a7ba-ea8562f891c4",
+    "slug": "garden",
+    "group": "vibe",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "694e34ec-7fd9-5987-893b-dcad2e1f66a1",
+    "slug": "live-music",
+    "group": "vibe",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "7d469871-c9ea-5647-a7a6-9580b766c4c1",
+    "slug": "sports-screens",
+    "group": "vibe",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "cd78feaf-a6d4-5c7b-93a6-e44dd31d0324",
+    "slug": "dancing",
+    "group": "vibe",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "27b4479c-ee45-516f-b8a1-46447c77b1f8",
+    "slug": "well-lit-entrance",
+    "group": "safety",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "1576e5a8-42af-591b-ad9c-77fb364af7c4",
+    "slug": "secure-parking",
+    "group": "safety",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "8d210d51-79e4-59cd-a04a-d6d5cace1be2",
+    "slug": "women-friendly",
+    "group": "safety",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "09e04c98-b44b-5e3d-b2b9-01615c6426a7",
+    "slug": "lgbtq-friendly",
+    "group": "safety",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "107b8187-d0c7-539a-a0ec-b8646e865a4b",
+    "slug": "security-at-door",
+    "group": "safety",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "a4d2a706-5007-53ac-be51-25e045dfd16e",
+    "slug": "vegan-options",
+    "group": "diet",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "d01a84a4-0fc5-57c0-ae90-fcc588ef4ddf",
+    "slug": "vegetarian-options",
+    "group": "diet",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "2a86d752-d5c8-5505-9546-3cc9ceb862f0",
+    "slug": "halal",
+    "group": "diet",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "216f4489-6b29-529a-8de9-4a18af63f1d9",
+    "slug": "no-pork",
+    "group": "diet",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "38540a73-9e41-53f3-95be-8edb6d69d214",
+    "slug": "gluten-free-options",
+    "group": "diet",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "82d082c5-e461-51ac-84d5-321b045ffb85",
+    "slug": "alcohol-free",
+    "group": "diet",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "60fd313e-a7d4-5b4a-83ca-4a18f2dedd27",
+    "slug": "breakfast",
+    "group": "time",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "ddeb35b9-9aa8-547c-a205-5cf5be324e24",
+    "slug": "lunch",
+    "group": "time",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "e27e7dd6-ca96-5443-a798-ed09efc7f21b",
+    "slug": "after-work",
+    "group": "time",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "5d6e65f9-1b9b-5cfb-a79d-f1462302f999",
+    "slug": "late-night",
+    "group": "time",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "e1e8a8e3-fcf6-519a-913b-b1dcacd6b574",
+    "slug": "weekend-brunch",
+    "group": "time",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "96c2af04-dc4a-5606-970a-595756ddd31d",
+    "slug": "good-for-groups",
+    "group": "group",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "4ed85188-c7f5-51bc-8a4e-0335a5ddea2b",
+    "slug": "private-room",
+    "group": "group",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "ffadcbbd-a1d8-5306-98ee-ba4df1df65c2",
+    "slug": "kids-welcome",
+    "group": "group",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "66f4c93e-3798-5ce7-9c4f-7628e381ebf6",
+    "slug": "date-night",
+    "group": "group",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "63d442ab-9140-5768-a4e3-a907765050af",
+    "slug": "step-free",
+    "group": "access",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "1cef17af-c8c1-5cff-aa1b-4eb512405170",
+    "slug": "accessible-toilet",
+    "group": "access",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "fbd5e79a-5832-543b-80dd-4140ba521098",
+    "slug": "new",
+    "group": "cross",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "f1856c4f-3a8b-5ab2-a688-88207bfb8372",
+    "slug": "free",
+    "group": "cross",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "dcb17acc-6498-588a-ba5f-88382b9d42ad",
+    "slug": "outdoor",
+    "group": "cross",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "00709d68-fd79-5ae3-92bb-1db61289e264",
+    "slug": "smoking-area",
+    "group": "cross",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "421993d9-57f4-56ac-8c63-488a94dd3ec7",
+    "slug": "parking",
+    "group": "cross",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "7a43a346-75a4-5db8-b6e1-286a3ab2f35d",
+    "slug": "card-accepted",
+    "group": "cross",
+    "status": "shared",
+    "use_count": 0
+  },
+  {
+    "id": "744f750a-9f91-5242-99d2-7b6f374e7721",
+    "slug": "m-pesa-accepted",
+    "group": "cross",
+    "status": "shared",
+    "use_count": 0
+  }
+]

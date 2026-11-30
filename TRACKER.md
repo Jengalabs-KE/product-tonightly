@@ -24,7 +24,7 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 | B23 | M-Pesa sandbox + Square up | Cloud | `cloud/tonightly-payments` | `services/payments/` | Opus (Fable review) | Merged (sandbox only) | 1481ab7 |
 | B33 | Test fixtures + harness | Cloud | `cloud/tonightly-fixtures` | `packages/fixtures/`, `tests/` | Opus | Merged | 24885d7 |
 | B37 | Privacy and legal pack (drafts) | Cloud | `cloud/tonightly-legal` | `docs/legal/` | Opus | Merged (draft for advocate) | 742670b |
-| B08 | Schema v1, RLS, audit (124 tables, 1,403 checks, 3 Opus rounds) | Server `tn-schema` | `oracle/tonightly-schema` | `supabase/` | Opus (Fable review) | Reviewing (Fable, server `tn-schema-review`) | |
+| B08 | Schema v1, RLS, audit (124 tables, 1,403 checks, 3 Opus rounds) | Server `tn-schema` | `oracle/tonightly-schema` | `supabase/` | Opus (Fable review) | Merged | d99bc8d |
 | B09 | API, worker, sign-in | Server | `oracle/tonightly-api` | `apps/api/`, `packages/contracts/` | Opus | After B08 starts | |
 | B34a | CI on GitHub Actions (part 1) | Mac agent | `ci/tonightly-ci` | `.github/`, `scripts/ci/` | Sonnet | Merged | see log |
 | B07 | Merge train 1 | Mac | main | root files | Opus review | Merged (train 1: B01 + huddle-engine wired) | 96ab3a6 |
@@ -48,3 +48,4 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 - 30 Nov 2026: B37 merged (742670b) after Opus review (9 majors fixed); deletion now 14 days in docs/product/12 and plan/02; 13 questions for the advocate in docs/legal/README.md.
 - 30 Nov 2026: B23 merged after Fable review (3 blockers, 10 majors fixed; 190 tests). Sandbox only: live money needs a recorded Daraja sandbox run, plan 03 section 9.5 items, and B08 conditional-update claims for payment intents and refund sends.
 - 30 Nov 2026: B34 part 1 (CI) merged; green run 46319543213, about 3 min runner time. Open: ruff config for services/discovery (115 style errors, lint off), pnpm approve-builds allowlist, branch protection (repo setting, founder's call). Part 2 (staging, EAS builds) later.
+- 30 Nov 2026: B08 merged (d99bc8d) after 3 Opus rounds and a Fable review (1 blocker: one bad privacy value could break people search for everyone; 9 majors incl. photo path pointing at another user's file, plan results exposing votes, a purged vendor writing back, deletion sweep halting). 1,575 pgTAP checks. 25 minors handed over in STATUS.md. B09 next.

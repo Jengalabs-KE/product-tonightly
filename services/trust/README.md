@@ -17,7 +17,7 @@ them too.
 | `location.ts` | Distance, opening hours in the city's time across midnight, the location check. |
 
 ```bash
-pnpm --filter @tonightly/trust test       # 50 tests
+pnpm --filter @tonightly/trust test       # 54 tests, incl. the fixture world's Takes
 ```
 
 The package exports its source (`main: ./src/index.ts`), like `@tonightly/contracts`, so it needs no

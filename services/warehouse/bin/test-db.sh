@@ -39,6 +39,7 @@ create extension if not exists pgtap with schema extensions;
 alter default privileges for role postgres in schema public grant all on tables to service_role;
 alter default privileges for role postgres in schema public grant all on sequences to service_role;
 alter default privileges for role postgres in schema public grant all on functions to service_role;
+alter default privileges for role postgres revoke execute on functions from public;
 SQL
     psql_as supabase_admin "$DB" -c "alter database $DB set search_path = \"\$user\", public, extensions"
     docker exec "$DB_CONTAINER" pg_dump -U supabase_admin -d postgres -s -n auth | psql_as supabase_admin "$DB" >/dev/null

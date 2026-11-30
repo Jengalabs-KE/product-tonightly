@@ -1,0 +1,192 @@
+/**
+ * The tracking plan: every event Tonightly records, and the only properties each one may carry.
+ *
+ * Source: docs/product/18 ("Event tracking plan"), with the metrics in docs/product/13.
+ * This file is the single source. The database migration `…_b32_warehouse.sql` holds the same
+ * plan as SQL (printed by `pnpm --filter @tonightly/analytics plan:sql`); a test fails if the two
+ * drift apart, and the database refuses any event or property that is not listed here.
+ *
+ * Privacy by shape: a property value can only be a yes/no, a whole number, an ID, or a word from
+ * a fixed list. There is no free-text property, so a name, phone number, email address, message
+ * or exact coordinate has nowhere to go. Location is the area ID on the event, never a point.
+ */
+
+/** Property kinds. A string array means "one of these words". */
+export type PropKind = "bool" | "int" | "uuid" | "slug" | readonly string[];
+
+export interface EventSpec {
+  /** The tracking-plan area in docs/product/18. */
+  readonly area: string;
+  /** Who sends it: the app and web (`client`), or the API, worker and pipelines (`server`). */
+  readonly from: "client" | "server";
+  /** Allowed properties. Every listed property is optional unless named in `required`. */
+  readonly props: Readonly<Record<string, PropKind>>;
+  readonly required?: readonly string[];
+}
+
+// Shared word lists ------------------------------------------------------------------------------
+
+const CONSENT_TYPES = ["location", "contacts", "microphone", "notifications", "sensitive_profile", "personalisation",
+  "marketing", "whatsapp_reminders"] as const;
+const FEEDS = ["events_tonight", "new_this_week", "opening_soon", "this_weekend", "business_this_month", "right_now",
+  "for_you", "seen", "collection", "search"] as const;
+const TARGETS = ["place", "event", "deal", "list", "take", "plan"] as const;
+const FROM = ["feed", "search", "map", "ask", "plan", "link", "profile", "list", "notification", "whatsapp"] as const;
+const ROUTES = ["whatsapp", "self_whatsapp", "call_self", "walk_in", "tickets", "human", "partner"] as const;
+const PITCH_SOURCES = ["search", "feed", "saved", "right_now", "link_paste", "tilly"] as const;
+const VOTE_VALUES = ["love", "in", "maybe", "pass"] as const;
+const REACTIONS = ["yummy", "helpful", "found_it", "want_to_go", "happy_you_went", "love_your_writing"] as const;
+const LEVELS = ["v0", "v1", "v2", "v3"] as const;
+const LABELS = ["verified", "found", "unconfirmed"] as const;
+const PAYMENT_PURPOSES = ["deposit", "bill_share", "chip_in", "venue_subscription"] as const;
+const ALERT_TYPES = ["new_event_favourite", "new_opening_nearby", "opening_soon", "price_drop", "tickets_on_sale",
+  "thursday_plan", "crew_birthday", "group_memory", "year_in_review", "review_nudge", "win_back"] as const;
+const ITEM_KINDS = ["place", "event", "venue_change", "deal"] as const;
+const SIGNUP_METHODS = ["phone", "google", "apple", "guest_link"] as const;
+const SHARE_WHAT = ["plan", "place", "event", "take", "list", "party"] as const;
+const INVITE_CHANNELS = ["whatsapp", "link", "sms", "in_app", "keycode"] as const;
+const OUTBOUND = ["ticket", "venue_site", "menu", "directions", "ride", "phone_call"] as const;
+
+// The plan ---------------------------------------------------------------------------------------
+
+export const TRACKING_PLAN = {
+  // Sessions (added for retention and activity counts in docs/product/13)
+  app_opened: { area: "session", from: "client", props: { cold_start: "bool" } },
+
+  // Onboarding
+  signup_started: { area: "onboarding", from: "client", props: { method: SIGNUP_METHODS } },
+  signup_completed: { area: "onboarding", from: "server", props: { method: SIGNUP_METHODS, kind: ["member", "guest"] },
+    required: ["kind"] },
+  onboarding_completed: { area: "onboarding", from: "client", props: { steps_skipped: "int" } },
+  consent_given: { area: "onboarding", from: "client", props: { type: CONSENT_TYPES }, required: ["type"] },
+  consent_declined: { area: "onboarding", from: "client", props: { type: CONSENT_TYPES }, required: ["type"] },
+  taste_picked: { area: "onboarding", from: "client", props: { count: "int" } },
+  // Never which allergy: only that the person set one (sensitive data stays in the database).
+  allergy_set: { area: "onboarding", from: "client", props: { has_any: "bool" } },
+
+  // Discovery
+  feed_viewed: { area: "discovery", from: "client", props: { feed: FEEDS }, required: ["feed"] },
+  card_impression: { area: "discovery", from: "client", props: { feed: FEEDS, position: "int", target: TARGETS } },
+  card_tapped: { area: "discovery", from: "client", props: { feed: FEEDS, position: "int", target: TARGETS } },
+  place_viewed: { area: "discovery", from: "client", props: { from: FROM } },
+  event_viewed: { area: "discovery", from: "client", props: { from: FROM } },
+  filter_used: { area: "discovery", from: "client",
+    props: { filter: ["category", "area", "price", "time", "diet", "open_now", "distance", "tag", "group_size"] } },
+  map_opened: { area: "discovery", from: "client", props: {} },
+  outbound_link_tapped: { area: "discovery", from: "client", props: { kind: OUTBOUND, affiliate: "bool" },
+    required: ["kind"] },
+
+  // Finder (the Ask bar). The request text is never an event property; it lives in ask_texts for 90 days.
+  ask_submitted: { area: "finder", from: "client", props: { mode: ["text", "voice"], run_id: "uuid" } },
+  ask_level_used: { area: "finder", from: "server", props: { run_id: "uuid", level: "int" }, required: ["level"] },
+  ask_results_shown: { area: "finder", from: "client", props: { run_id: "uuid", count: "int", level: "int" } },
+  ask_result_tapped: { area: "finder", from: "client", props: { run_id: "uuid", position: "int", label: LABELS } },
+  ask_no_result: { area: "finder", from: "server", props: { run_id: "uuid" } },
+  ask_clarified: { area: "finder", from: "client", props: { run_id: "uuid" } },
+  ask_report_wrong: { area: "finder", from: "client", props: { run_id: "uuid" } },
+
+  // Saves and social
+  place_saved: { area: "social", from: "client", props: { target: ["place", "event"] } },
+  list_created: { area: "social", from: "client", props: { is_public: "bool" } },
+  follow: { area: "social", from: "client", props: { target: ["user", "creator"] } },
+  reaction: { area: "social", from: "client", props: { kind: REACTIONS }, required: ["kind"] },
+  comment: { area: "social", from: "client", props: {} },
+  share_to_whatsapp: { area: "social", from: "client", props: { what: SHARE_WHAT } },
+
+  // Group
+  plan_created: { area: "group", from: "server",
+    props: { kind: ["plan", "party"], occasion: "slug", from: ["crew", "blank", "place", "event", "tilly", "thursday"] } },
+  invite_sent: { area: "group", from: "client", props: { channel: INVITE_CHANNELS, count: "int" } },
+  invite_opened: { area: "group", from: "client", props: { channel: INVITE_CHANNELS } },
+  web_guest_joined: { area: "group", from: "server", props: {} },
+  availability_answered: { area: "group", from: "client", props: { answer: ["works", "other_time", "cant"] },
+    required: ["answer"] },
+  cant_make_it: { area: "group", from: "client", props: {} },
+  suggestion_added: { area: "group", from: "server", props: { source: PITCH_SOURCES }, required: ["source"] },
+  concierge_pick_added: { area: "group", from: "server", props: { count: "int" } },
+  vote_cast: { area: "group", from: "server", props: { value: VOTE_VALUES, via: ["list", "swipe", "whatsapp"] },
+    required: ["value"] },
+  swipe: { area: "group", from: "client", props: { value: VOTE_VALUES } },
+  plan_locked: { area: "group", from: "server",
+    props: { how: ["all_voted", "deadline", "organiser", "extension"], tilly_pick_won: "bool" }, required: ["how"] },
+  replan_started: { area: "group", from: "client", props: { reason: ["declined", "no_reply", "cancelled", "other"] } },
+
+  // Booking
+  booking_requested: { area: "booking", from: "server", props: { route: ROUTES, attempt: "int" }, required: ["route"] },
+  booking_confirmed: { area: "booking", from: "server", props: { route: ROUTES, minutes_to_reply: "int" } },
+  booking_declined: { area: "booking", from: "server", props: { route: ROUTES } },
+  booking_no_reply: { area: "booking", from: "server", props: { route: ROUTES } },
+  waitlist_joined: { area: "booking", from: "client", props: {} },
+  ticket_link_tapped: { area: "booking", from: "client", props: { affiliate: "bool" } },
+
+  // The night
+  reminder_sent: { area: "night", from: "server", props: { kind: ["day_before", "on_the_day", "leave_now"] } },
+  leave_now_tapped: { area: "night", from: "client", props: {} },
+  running_late: { area: "night", from: "client", props: { minutes: "int" } },
+  ride_link_tapped: { area: "night", from: "client", props: {} },
+  home_safe_confirmed: { area: "night", from: "client", props: {} },
+  bill_split_started: { area: "night", from: "client", props: { mode: ["even", "custom", "by_item"] } },
+  payment_requested: { area: "night", from: "server", props: { purpose: PAYMENT_PURPOSES } },
+  payment_completed: { area: "night", from: "server",
+    props: { purpose: PAYMENT_PURPOSES, outcome: ["succeeded", "marked_paid", "confirmed"] } },
+
+  // Reviews (Takes)
+  review_started: { area: "reviews", from: "client", props: { mode: ["text", "voice"] }, required: ["mode"] },
+  voice_recorded: { area: "reviews", from: "client", props: { seconds: "int" } },
+  review_posted: { area: "reviews", from: "server", props: { level: LEVELS, has_photo: "bool", mode: ["text", "voice"] },
+    required: ["level"] },
+  review_edited: { area: "reviews", from: "client", props: {} },
+  review_reported: { area: "reviews", from: "client",
+    props: { reason: ["spam", "fake", "offensive", "personal_info", "wrong_place", "safety", "other"] } },
+
+  // Retention
+  alert_sent: { area: "retention", from: "server", props: { type: ALERT_TYPES, channel: ["push", "whatsapp"] },
+    required: ["type"] },
+  alert_opened: { area: "retention", from: "client", props: { type: ALERT_TYPES }, required: ["type"] },
+  thursday_plan_shown: { area: "retention", from: "server", props: {} },
+  thursday_plan_accepted: { area: "retention", from: "client", props: {} },
+  memory_viewed: { area: "retention", from: "client", props: {} },
+
+  // Venue side
+  listing_claimed: { area: "venue", from: "server", props: { method: ["code", "site_link", "documents"] } },
+  listing_edited: { area: "venue", from: "server", props: { field_count: "int" } },
+  menu_uploaded: { area: "venue", from: "server", props: {} },
+  booking_replied: { area: "venue", from: "server",
+    props: { answer: ["yes", "yes_unsure", "no", "other_time", "needs_info", "deposit", "stop", "unclear"] } },
+  takedown_requested: { area: "venue", from: "server", props: { scope: ["item", "source", "venue", "all_from_domain"] } },
+
+  // Data operations (discovery and the curator)
+  item_discovered: { area: "data_ops", from: "server", props: { kind: ITEM_KINDS, source_id: "uuid" } },
+  item_auto_published: { area: "data_ops", from: "server", props: { kind: ITEM_KINDS, source_id: "uuid" } },
+  item_queued: { area: "data_ops", from: "server", props: { kind: ITEM_KINDS, source_id: "uuid" } },
+  item_approved: { area: "data_ops", from: "server", props: { kind: ITEM_KINDS, source_id: "uuid" } },
+  item_rejected: { area: "data_ops", from: "server", props: { kind: ITEM_KINDS, source_id: "uuid" } },
+  item_corrected: { area: "data_ops", from: "server", props: { kind: ITEM_KINDS, source_id: "uuid" } },
+  item_cancel_detected: { area: "data_ops", from: "server", props: { kind: ITEM_KINDS, source_id: "uuid" } },
+} as const satisfies Record<string, EventSpec>;
+
+export type TrackingPlan = typeof TRACKING_PLAN;
+export type EventName = keyof TrackingPlan;
+export const EVENT_NAMES = Object.keys(TRACKING_PLAN).sort() as EventName[];
+
+// Types from the plan ----------------------------------------------------------------------------
+
+type ValueOf<K> = K extends "bool" ? boolean
+  : K extends "int" ? number
+  : K extends "uuid" ? string
+  : K extends "slug" ? string
+  : K extends readonly (infer W)[] ? W
+  : never;
+
+type Spec<N extends EventName> = TrackingPlan[N];
+type PropSpec<N extends EventName> = Spec<N>["props"];
+type RequiredKeys<N extends EventName> = Spec<N> extends { required: readonly (infer R)[] } ? R & keyof PropSpec<N> : never;
+
+/** The properties `track(name, props)` accepts for one event, with required ones required. */
+export type PropsOf<N extends EventName> = [keyof PropSpec<N>] extends [never]
+  ? Record<string, never>
+  : { [K in RequiredKeys<N>]: ValueOf<PropSpec<N>[K]> }
+    & { [K in Exclude<keyof PropSpec<N>, RequiredKeys<N>>]?: ValueOf<PropSpec<N>[K]> };
+
+/** Events the app and web may send. Server events are sent by the API and worker. */
+export type ClientEventName = { [N in EventName]: TrackingPlan[N]["from"] extends "client" ? N : never }[EventName];

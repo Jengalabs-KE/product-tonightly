@@ -1,4 +1,4 @@
-"""Opt-out list: domains, URLs, venues and organisers we never read or show.
+"""Opt-out list: domains, URLs, venues, organisers and social handles we never read or show.
 
 Every adapter honours it twice: the fetcher refuses to fetch an opted-out URL,
 and BaseAdapter.collect() drops any item that points at one. The takedown
@@ -16,7 +16,8 @@ from urllib.parse import urlsplit
 
 from .models import RawItem
 
-KINDS = ("domains", "urls", "venues", "organisers", "place_ids")
+KINDS = ("domains", "urls", "venues", "organisers", "place_ids", "handles")
+SOCIAL_HOSTS = ("instagram.com", "facebook.com", "tiktok.com", "x.com", "twitter.com", "threads.net")
 
 
 def norm_name(name: str | None) -> str:
@@ -35,6 +36,27 @@ def host_of(url: str | None) -> str:
     return host.lower().removeprefix("www.")
 
 
+def norm_handle(handle: str | None) -> str:
+    """A social handle as `name`: no @, no profile URL around it, lower case."""
+    if not handle:
+        return ""
+    h = handle.strip()
+    if "/" in h:
+        parts = urlsplit(h if "://" in h else f"https://{h}")
+        h = (parts.path.strip("/").split("/") or [""])[0]
+    return h.lstrip("@").lower()
+
+
+def handle_of(url: str | None) -> str:
+    """The account a social profile or post URL belongs to, or ''."""
+    if not url:
+        return ""
+    host = host_of(url)
+    if not any(host == s or host.endswith("." + s) for s in SOCIAL_HOSTS):
+        return ""
+    return norm_handle(url)
+
+
 def norm_url(url: str | None) -> str:
     """URL without scheme, www, query string, fragment or trailing slash."""
     if not url:
@@ -51,6 +73,7 @@ class OptOutList:
     venues: set[str] = field(default_factory=set)
     organisers: set[str] = field(default_factory=set)
     place_ids: set[str] = field(default_factory=set)
+    handles: set[str] = field(default_factory=set)
     path: Path | None = None
 
     @classmethod
@@ -77,6 +100,8 @@ class OptOutList:
             value = norm_url(value)
         elif kind in ("venues", "organisers"):
             value = norm_name(value)
+        elif kind == "handles":
+            value = norm_handle(value)
         getattr(self, kind).add(value)
 
     def save(self) -> None:
@@ -93,7 +118,14 @@ class OptOutList:
         if any(host == d or host.endswith("." + d) for d in self.domains):
             return True
         nu = norm_url(url)
-        return any(nu == u or nu.startswith(u + "/") for u in self.urls)
+        if any(nu == u or nu.startswith(u + "/") for u in self.urls):
+            return True
+        h = handle_of(url)
+        return bool(h) and h in self.handles
+
+    def handle_blocked(self, handle: str | None) -> bool:
+        h = norm_handle(handle)
+        return bool(h) and h in self.handles
 
     def venue_blocked(self, name: str | None) -> bool:
         return bool(name) and norm_name(name) in self.venues
@@ -116,4 +148,22 @@ class OptOutList:
             return "opted-out organiser"
         if f.get("google_place_id") and f["google_place_id"] in self.place_ids:
             return "opted-out place"
+        if self.handle_blocked(f.get("instagram")):
+            return "opted-out social handle"
+        return None
+
+    def record_blocked(self, item) -> str | None:
+        """The same check on a clean Event or Place, just before it is published."""
+        links = [getattr(item, "ticket_url", None), getattr(item, "website", None)] + [s.url for s in item.sources]
+        for u in links:
+            if self.url_blocked(u):
+                return "opted-out link"
+        if self.venue_blocked(getattr(item, "venue_name", None)) or self.venue_blocked(getattr(item, "name", None)):
+            return "opted-out venue"
+        if self.organiser_blocked(getattr(item, "organiser", None)):
+            return "opted-out organiser"
+        if getattr(item, "google_place_id", None) and item.google_place_id in self.place_ids:
+            return "opted-out place"
+        if self.handle_blocked(getattr(item, "instagram", None)):
+            return "opted-out social handle"
         return None

@@ -74,6 +74,7 @@ class ScoringContext:
     venues: VenueRegistry = field(default_factory=VenueRegistry)
     history: dict[str, SourceHistory] = field(default_factory=dict)
     link_checker: LinkChecker | None = None
+    human_only: set[str] = field(default_factory=set)  # sources the breaker sent to people
 
 
 @dataclass
@@ -257,6 +258,8 @@ def always_human(cluster: Cluster, ctx: ScoringContext) -> list[str]:
         checks = ctx.history.get(link.source, SourceHistory()).checks
         if not (src and src.onboarded) and checks < rules.new_source_checks:
             out.append(f"new source {link.source} ({checks} of {rules.new_source_checks} checks)")
+        if link.source in ctx.human_only:
+            out.append(f"source breaker: a person checks everything from {link.source}")
     flags = item.flags
     if "personal_mpesa" in flags:
         out.append("asks for payment to a personal M-Pesa number")

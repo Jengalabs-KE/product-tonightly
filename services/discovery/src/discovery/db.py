@@ -87,6 +87,25 @@ class Connection:
             raise RuntimeError("the Postgres schema comes from supabase/migrations")
         self.raw.executescript(sql)
 
+    def savepoint(self, name: str = "item"):
+        """`with conn.savepoint():` undoes only this block when it fails; the transaction goes on."""
+        conn = self
+
+        class _Savepoint:
+            def __enter__(self):
+                conn.execute(f"savepoint {name}")
+                return conn
+
+            def __exit__(self, exc_type, exc, tb):
+                if exc_type is None:
+                    conn.execute(f"release savepoint {name}")
+                else:
+                    conn.execute(f"rollback to savepoint {name}")
+                    conn.execute(f"release savepoint {name}")
+                return False
+
+        return _Savepoint()
+
     def commit(self) -> None:
         self.raw.commit()
 

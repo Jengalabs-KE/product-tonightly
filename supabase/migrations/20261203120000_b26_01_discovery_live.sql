@@ -20,6 +20,8 @@ alter table public.discovery_items
   add column listing_table text check (listing_table in ('places', 'events', 'venue_changes')),
   add column listing_id    uuid,
   add column listing_hidden_by_discovery boolean not null default false,
+  add column listing_sync_key text,                 -- fingerprint of the item the listing last reflected
+  add column listing_role  text check (listing_role in ('created', 'attached')),  -- made by the writer, or a sighting on a listing someone else made
   add constraint discovery_items_listing_pair check ((listing_table is null) = (listing_id is null));
 create index discovery_items_listing_idx on public.discovery_items (listing_table, listing_id) where listing_id is not null;
 comment on column public.discovery_items.listing_hidden_by_discovery is
@@ -140,6 +142,8 @@ grant update (name, url_or_handle, reliability, schedule, updated_at) on public.
 -- Listings and their provenance.
 grant select, insert, update on public.places, public.events, public.event_sources to tonightly_discovery;
 grant select, insert on public.place_field_values, public.place_external_ids, public.venue_changes to tonightly_discovery;
+-- A takedown of a sighting removes the writer's own values from a place it did not create.
+grant delete on public.place_field_values, public.event_sources to tonightly_discovery;
 grant update (is_current, value, fetched_at, confidence, updated_at) on public.place_field_values to tonightly_discovery;
 grant select (id, place_id, system, external_id) on public.place_external_ids to tonightly_discovery;
 -- The queue the console works, spot checks, runs, budgets.
@@ -154,6 +158,11 @@ grant update (status, candidate_id, updated_at) on public.event_submissions to t
 -- Jobs it may call.
 grant execute on function private.config_value(text, uuid), private.recompute_place_fields(uuid, text[], boolean),
   private.optout_violations() to tonightly_discovery;
+-- Used by the listing tables' own checks.
+grant execute on function public.is_category(text) to tonightly_discovery;
+-- B25's index on events (ranking.norm(organiser_name)) runs as the writer.
+grant usage on schema ranking to tonightly_discovery;
+grant execute on function ranking.norm(text) to tonightly_discovery;
 -- Identity columns.
 grant usage on all sequences in schema public to tonightly_discovery;
 

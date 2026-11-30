@@ -136,11 +136,18 @@ def run(
     dry_run: bool = True,
     link_check: bool = True,
     known_venues: list[KnownVenue] | None = None,
+    stopped: set[str] | None = None,
+    human_only: set[str] | None = None,
 ) -> RunReport:
+    """One run. `stopped`: sources staff paused or opted out (never read). `human_only`: sources the
+    source breaker sent to people (plan/03 10.2): everything they find is queued."""
     purged = store.purged_sources()
-    sources = [s for s in city.select(source_name) if s.id not in purged]
+    stopped = set(stopped or ())
+    sources = [s for s in city.select(source_name) if s.id not in purged and s.id not in stopped]
     report = RunReport(city=city.id, sources=[s.id for s in sources], now=now, dry_run=dry_run)
     report.errors.extend(f"{sid}: purged by the kill switch; not read" for sid in sorted(purged) if city.source(sid))
+    report.errors.extend(f"{sid}: paused or opted out by staff; not read" for sid in sorted(stopped - purged)
+                         if city.source(sid) and city.source(sid) in city.select(source_name))
     if not sources:
         report.errors.append(f"no enabled source matches {source_name!r} in {city.id}")
         return report
@@ -204,6 +211,7 @@ def run(
         venues=registry,
         history=history,
         link_checker=PageLinkChecker(fetcher) if link_check else None,
+        human_only=set(human_only or ()),
     )
     for cl in result.clusters:
         if not any(m.id in fresh_ids for m in cl.members):

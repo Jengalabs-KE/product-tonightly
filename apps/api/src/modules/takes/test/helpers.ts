@@ -66,6 +66,9 @@ export interface TakesEnv extends TestEnv {
 /** The B09 test app with the Takes routes mounted, plus made-up people and places. */
 export async function takesEnv(): Promise<TakesEnv> {
   const env = await testEnv();
+  if (process.env.TAKES_DEBUG === "1") {
+    env.deps.log = { ...env.deps.log, error: (m: string, f?: Record<string, unknown>) => console.error(m, f) };
+  }
   mountTakes(env.app, env.deps);
   const person: TakesEnv["person"] = async (opts = {}) => {
     const ip = opts.ip ?? fakeIp();

@@ -265,7 +265,10 @@ export const takeModerationHandlers: TakeHandlers = {
                and action in ('hide', 'remove') and id <> ${ma!.id}
                and created_at > coalesce((select max(created_at) from public.moderation_actions where target_table = ${r.targetTable}
                                             and target_id = ${r.targetId} and action in ('restore', 'appeal_overturned')), '-infinity')`;
-          if (!modHid) await putBack(tx, r.targetTable, r.targetId);
+          if (!modHid && (await putBack(tx, r.targetTable, r.targetId))) {
+            await tx`update public.moderation_notices set appeal_state = 'closed'
+                      where target_table = ${r.targetTable} and target_id = ${r.targetId} and appeal_state in ('none', 'requested')`;
+          }
         }
       } else if (r.targetTable === "venue_replies" && action === "remove") {
         await tx`delete from public.venue_replies where id = ${r.targetId}`;

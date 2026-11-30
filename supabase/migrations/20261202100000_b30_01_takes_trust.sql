@@ -402,4 +402,4 @@ revoke execute on function private.b30_refresh_place_stats(uuid), private.b30_ta
   private.b30_comment_votes_changed(), private.b30_notice_text(text, text, text, boolean), private.b30_author_of(text, uuid),
   private.b30_on_moderation_action(), private.b30_nightly() from public, anon, authenticated, service_role;
 grant execute on function private.b30_refresh_place_stats(uuid), private.b30_notice_text(text, text, text, boolean),
-  private.b30_nightly() to service_role;
+  private.b30_author_of(text, uuid), private.b30_nightly() to service_role;

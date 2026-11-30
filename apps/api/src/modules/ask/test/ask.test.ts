@@ -3,7 +3,7 @@ import { classifyKey } from "../../../../../../services/agents/src/finder/classi
 import { tomorrowEvening } from "../../../../test/helpers";
 import { fakeIp } from "../../../../test/helpers";
 import type { RecordingSet } from "../agents";
-import { ask, askEnv, call, member, parse, seedTagged, type AskEnv } from "./helpers";
+import { ask, askEnv, call, m4a, member, parse, seedTagged, type AskEnv } from "./helpers";
 
 let env: AskEnv;
 const ROOFTOP = "rooftop bar in Westlands";
@@ -215,16 +215,19 @@ describe("round 1 review: money and data rules", () => {
     expect(env.web.calls).toHaveLength(0);
   });
 
-  it("a voice note bigger than a minute can hold is refused before the host is called, and deleted", async () => {
+  it("a voice note longer than a minute is refused before the host is called, whatever its size, and deleted", async () => {
     const m = await member(env);
-    const up = await call(env, { token: m.token }, "POST", "/ask/voice-uploads", { contentType: "audio/ogg", bytes: 600_000, seconds: 59.6 });
+    const up = await call(env, { token: m.token }, "POST", "/ask/voice-uploads", { contentType: "audio/mp4", bytes: 2_000, seconds: 59.6 });
     expect(up.status).toBe(201);
     const path = up.json.voicePath as string;
-    env.voice.files.set(path, { contentType: "audio/ogg", data: new Uint8Array(700 * 1024) });
+    // Three hours of near-silent audio in a tiny file: the sample table says so.
+    env.voice.files.set(path, { contentType: "audio/mp4", data: m4a(3 * 3600) });
     const r = await ask(env, { token: m.token }, { mode: "voice", voicePath: path });
     expect((r.lines.at(-1) as { type: string; message: string })).toMatchObject({ type: "error", message: expect.stringMatching(/too long/) });
     expect(env.stt.calls).toHaveLength(0);
     expect(env.voice.files.has(path)).toBe(false);
+    // Formats whose length cannot be read are not accepted at all.
+    expect((await call(env, { token: m.token }, "POST", "/ask/voice-uploads", { contentType: "audio/ogg", bytes: 2_000, seconds: 3 })).status).toBe(400);
     // The register row stays until the upload link has expired, so a late re-upload is swept too.
     const [reg] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.ask_voice_uploads where path = ${path}`;
     expect(reg!.n).toBe(1);
@@ -256,6 +259,20 @@ describe("round 1 review: money and data rules", () => {
     if (soon) expect(soon.cautions.join(" ")).toMatch(/Opening soon/);
   });
 
+  it("a place taken down after an answer was cached is not shown again", async () => {
+    const ids = await seedTagged(env, { area: "Lavington", tag: "takedown-test", category: "food", n: 3 });
+    const rec = { [classifyKey("takedown test in Lavington")]: parse({ intent: "food", categories: ["food"], tags: ["takedown_test"], area: "Lavington" }) };
+    await env.rebuild({ recordings: rec });
+    const m = await member(env);
+    const first = await ask(env, { token: m.token }, { text: "takedown test in Lavington" });
+    expect(((first.lines.at(-1) as { answer: { options: { refId: string }[] } }).answer.options ?? []).map((o) => o.refId)).toContain(ids[0]);
+    await env.admin.sql`update public.places set listing_status = 'removed' where id = ${ids[0]!}`;
+    const again = await ask(env, { token: m.token }, { text: "takedown test in Lavington" });
+    const a = (again.lines.at(-1) as { answer: { cached: boolean; options?: { refId: string }[] } }).answer;
+    expect(a.cached).toBe(true);
+    expect((a.options ?? []).map((o) => o.refId)).not.toContain(ids[0]);
+  });
+
   it("visitors behind one shared IP each get their own 10 Asks", async () => {
     const ip = fakeIp();
     for (let i = 0; i < 10; i++) await ask(env, { ip, deviceId: "phone-a-" + ip }, { text: ROOFTOP });
@@ -267,6 +284,7 @@ describe("round 1 review: money and data rules", () => {
     const { isOptedOut } = await import("../runtime");
     await env.admin.sql`insert into public.source_optouts (pattern, scope) values ('takendown.example', 'domain') on conflict do nothing`;
     await env.admin.sql`insert into public.source_optouts (pattern, scope) values ('https://www.listing.example/venue/42', 'url') on conflict do nothing`;
+    await env.admin.sql`insert into public.source_optouts (pattern, scope) values ('nation-made-up.example/events/x', 'url') on conflict do nothing`;
     await env.admin.sql`insert into public.discovery_optouts (kind, value) values ('domains', 'https://www.private-club.example') on conflict do nothing`;
     expect(await isOptedOut(env.deps, "takendown.example")).toBe(true);
     expect(await isOptedOut(env.deps, "www.takendown.example")).toBe(true);
@@ -274,6 +292,9 @@ describe("round 1 review: money and data rules", () => {
     expect(await isOptedOut(env.deps, "private-club.example")).toBe(true);
     expect(await isOptedOut(env.deps, "listing.example", "https://listing.example/venue/42?x=1")).toBe(true);
     expect(await isOptedOut(env.deps, "listing.example", "https://listing.example/venue/7")).toBe(false);
+    expect(await isOptedOut(env.deps, "listing.example", "https://listing.example/venue/420")).toBe(false);
+    expect(await isOptedOut(env.deps, "nation-made-up.example", "https://nation-made-up.example/events/x/")).toBe(true);
+    expect(await isOptedOut(env.deps, "nation-made-up.example", "http://www.nation-made-up.example/events/x/photos")).toBe(true);
     expect(await isOptedOut(env.deps, "fine.example")).toBe(false);
   });
 
@@ -328,7 +349,7 @@ describe("voice Asks (tier STT)", () => {
     expect(up.status).toBe(201);
     const path = up.json.voicePath as string;
     expect(path.startsWith(`${m.userId}/`)).toBe(true);
-    const audio = new Uint8Array([1, 2, 3]);
+    const audio = m4a(4);
     env.voice.files.set(path, { contentType: "audio/mp4", data: audio });
     env.stt.add(audio, { text: ROOFTOP, language: "en", seconds: 4 });
     const r = await ask(env, { token: m.token }, { mode: "voice", voicePath: path });

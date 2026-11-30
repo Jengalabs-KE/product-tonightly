@@ -55,6 +55,8 @@ export interface AskRuntime {
   clock: Clock;
   /** Worst-case cost per step at the configured prices. */
   est: StepEstimates;
+  /** US$ a minute of speech to text, as configured (TILLY_STT_PRICE_PER_MIN). */
+  sttPricePerMin: number;
 }
 
 /** What tests (and a local run) may swap in. Production builds everything from the settings. */
@@ -122,13 +124,17 @@ export async function isOptedOut(deps: Deps, host: string, url?: string): Promis
       select regexp_replace(regexp_replace(lower(o.value), '^[a-z][a-z0-9+.-]*://', ''), '^www\\.|[/:?#].*$', '', 'g')
         from public.discovery_optouts o where o.kind = 'domains'
     ), p as (
-      select lower(o.pattern) as v from public.source_optouts o where o.scope = 'url'
+      -- URLs compared as host and path only: no scheme, "www.", query, fragment or trailing slash.
+      select regexp_replace(regexp_replace(regexp_replace(lower(o.pattern), '^[a-z][a-z0-9+.-]*://', ''), '^www\\.', ''), '[?#].*$|/+$', '', 'g') as v
+        from public.source_optouts o where o.scope = 'url'
       union all
-      select lower(o.value) from public.discovery_optouts o where o.kind = 'urls'
+      select regexp_replace(regexp_replace(regexp_replace(lower(o.value), '^[a-z][a-z0-9+.-]*://', ''), '^www\\.', ''), '[?#].*$|/+$', '', 'g')
+        from public.discovery_optouts o where o.kind = 'urls'
+    ), n as (
+      select regexp_replace(regexp_replace(regexp_replace(${u}, '^[a-z][a-z0-9+.-]*://', ''), '^www\\.', ''), '[?#].*$|/+$', '', 'g') as v
     )
     select ((select count(*) from d where d.v <> '' and (${h} = d.v or ${h} like '%.' || d.v))
-          + (select count(*) from p where p.v <> '' and ${u} <> '' and (
-               ${u} like p.v || '%' or regexp_replace(${u}, '^(https?://)www\\.', '\\1') like regexp_replace(p.v, '^(https?://)www\\.', '\\1') || '%')))::int as n`);
+          + (select count(*) from p, n where p.v <> '' and n.v <> '' and (n.v = p.v or n.v like p.v || '/%')))::int as n`);
   return (row?.n ?? 0) > 0;
 }
 
@@ -178,8 +184,34 @@ async function build(deps: Deps, o: AskRuntimeOptions): Promise<AskRuntime> {
   });
   const tilly = createTilly({
     estimates: est,
+    // Takedowns win over the finder's caches too (hard rule 1).
+    sourceAllowed: async (url) => {
+      try {
+        return !(await isOptedOut(deps, new URL(url).hostname, url));
+      } catch {
+        return false;
+      }
+    },
     model: o.model ?? live.model,
-    tools: { ...mock, places: catalog, events: eventsOf(catalog), queue: catalog, maps: linkMaps, web: web ?? mock.web, pages: pages ?? mock.pages },
+    tools: {
+      ...mock,
+      places: catalog,
+      events: eventsOf(catalog),
+      queue: catalog,
+      maps: linkMaps,
+      web: web ?? mock.web,
+      pages: pages ?? mock.pages,
+      // "Message the venue" opens the venue's own listed WhatsApp number (catalog.ts puts it in venueRef).
+      // Tilly in the API never messages a venue itself (bookings are B29's, through the gateway).
+      whatsapp: {
+        send: async () => {
+          throw new Error("WhatsApp sends go through the gateway (B22, B29), not the Ask runtime");
+        },
+        canMessage: async () => false,
+        recordStop: async () => undefined,
+        deepLink: (venueRef: string, text: string) => `https://wa.me/${venueRef.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`,
+      },
+    },
     clock,
     ids,
     tz: NAIROBI,
@@ -195,7 +227,9 @@ async function build(deps: Deps, o: AskRuntimeOptions): Promise<AskRuntime> {
   });
   // Without Storage, only tests and local runs get a pretend store; staging and production say voice is off.
   const voice = o.voice !== undefined ? o.voice : (voiceStoreFrom(deps) ?? (deps.config.env === "test" || deps.config.env === "local" ? new MemoryVoiceStore() : null));
-  return { tilly, usage, budget, catalog, voice, stt: tilly.stt, setup: { modes: live.modes, liveWeb }, limits: MVP_LIMITS, clock, est };
+  const sttPrice = Number(env.TILLY_STT_PRICE_PER_MIN ?? "0.0007");
+  const sttPricePerMin = Number.isFinite(sttPrice) && sttPrice > 0 ? sttPrice : 0.0007;
+  return { tilly, usage, budget, catalog, voice, stt: tilly.stt, setup: { modes: live.modes, liveWeb }, limits: MVP_LIMITS, clock, est, sttPricePerMin };
 }
 
 const DIET_WORDS: Record<string, Diet> = {

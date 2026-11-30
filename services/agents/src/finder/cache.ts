@@ -9,7 +9,8 @@ import { HOUR } from '../util/clock.js';
 export const TTL = {
   classify: 24 * HOUR,
   answerEvents: 3 * HOUR,
-  answerPlaces: 48 * HOUR,
+  // Under a day, so a takedown (24 hours, hard rule 1) is never outlived by a cached answer.
+  answerPlaces: 12 * HOUR,
   negative: 4 * HOUR,
   search: 1 * HOUR,
   page: 12 * HOUR,

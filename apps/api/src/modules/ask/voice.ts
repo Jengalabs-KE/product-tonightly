@@ -8,18 +8,14 @@
 import type { Deps } from "../../deps";
 
 export const VOICE_BUCKET = "voice-notes";
-export const VOICE_MAX_BYTES = 640 * 1024;
+export const VOICE_MAX_BYTES = 2 * 1024 * 1024;
+/** Only formats whose length can be read from the file (see stream.ts, transcribe). */
 export const VOICE_TYPES: Record<string, string> = {
   "audio/mp4": "m4a",
   "audio/m4a": "m4a",
   "audio/x-m4a": "m4a",
-  "audio/aac": "aac",
-  "audio/mpeg": "mp3",
-  "audio/webm": "webm",
-  "audio/ogg": "ogg",
   "audio/wav": "wav",
   "audio/x-wav": "wav",
-  "audio/3gpp": "3gp",
 };
 
 export interface VoiceStore {

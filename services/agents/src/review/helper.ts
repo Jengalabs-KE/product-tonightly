@@ -92,8 +92,8 @@ export const REVIEW_SYSTEM = [
   'Return JSON: {"text", "scores":[{"criterion","score","quote"}], "tags":[], "personalData":[{"kind","quote"}]}.',
 ].join('\n');
 
-const POSITIVE = ['great', 'amazing', 'good', 'love', 'loved', 'excellent', 'tamu', 'poa', 'fire', 'best', 'nice', 'friendly', 'fresh', 'perfect', 'wonderful', 'fantastic', 'superb', 'brilliant', 'awesome', 'outstanding', 'stars', 'glowing'];
-const NEGATIVE = ['bad', 'slow', 'cold', 'rude', 'terrible', 'awful', 'overpriced', 'dirty', 'never', 'worst', 'mbaya', 'disappointing', 'bland', 'horrible', 'meh', 'noisy'];
+const POSITIVE = ['great', 'amazing', 'good', 'love', 'loved', 'excellent', 'tamu', 'poa', 'fire', 'best', 'nice', 'friendly', 'fresh', 'perfect', 'wonderful', 'fantastic', 'superb', 'brilliant', 'awesome', 'outstanding', 'stars', 'glowing', 'refreshing', 'delicious', 'tasty', 'lovely', 'recommend'];
+const NEGATIVE = ['bad', 'slow', 'cold', 'rude', 'terrible', 'awful', 'overpriced', 'dirty', 'never', 'worst', 'mbaya', 'disappointing', 'bland', 'horrible', 'meh', 'noisy', 'hate', 'hated', 'avoid', 'loud', 'watered', 'disgusting', 'stale', 'soggy', 'burnt', 'overcooked'];
 
 const NEGATORS = new Set(['not', 'no', 'never', 'nothing', 'isnt', 'wasnt', 'werent', 'dont', 'didnt', 'si', 'sio', 'hakuna', 'haikuwa', 'hakukuwa']);
 
@@ -168,7 +168,8 @@ export class ReviewHelper {
         }
         // Stars must agree with the words they quote (G11): no 5 for "bland", no 1 for "amazing".
         const qt = tone(s.quote);
-        if ((s.score >= 4 && qt < 0) || (s.score <= 2 && qt > 0)) {
+        // 4 or 5 only for words that praise, 1 or 2 only for words that complain; a plain "okay" is a 3.
+        if ((s.score >= 4 && qt <= 0) || (s.score <= 2 && qt >= 0)) {
           checks.push(`Dropped a ${s.criterion} score: ${s.score}/5 did not match "${s.quote}".`);
           continue;
         }
@@ -265,6 +266,10 @@ export function meaningIssues(transcript: string, draft: string): string[] {
   const slack = tIn === 0 && Math.abs(tOut) <= 1 && !hasNegation(transcript);
   if (Math.sign(tIn) !== Math.sign(tOut) && !slack) issues.push('the tone changed');
   if (hasNegation(transcript) && !hasNegation(draft) && tOut !== tIn) issues.push('it dropped a "not"');
+  // A clean-up never brings in an opinion word the person did not use ("fine" is not "excellent").
+  const saidWords = new Set(normalise(transcript).split(' '));
+  const added = normalise(draft).split(' ').filter((w) => (POSITIVE.includes(w) || NEGATIVE.includes(w)) && !saidWords.has(w));
+  if (added.length) issues.push(`it added "${added[0]}"`);
   if (tOut - tIn >= 2) issues.push('it sounded more positive than you');
   if (tIn - tOut >= 2) issues.push('it sounded more negative than you');
   const nums = (s: string) => new Set(s.match(/\d[\d,.]*/g)?.map((x) => x.replace(/[,.]$/, '')) ?? []);

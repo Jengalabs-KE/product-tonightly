@@ -135,6 +135,12 @@ describe('meaning checks', () => {
     expect(meaningIssues('the staff gave us a warm welcome', 'The staff gave us a warm welcome.')).toEqual([]);
   });
 
+  it('round 3: new opinion words and flips are caught', () => {
+    expect(meaningIssues('hated it', 'Loved it.')).not.toEqual([]);
+    expect(meaningIssues('it was fine I guess', 'It was excellent.')).not.toEqual([]);
+    expect(meaningIssues('drinks were watered down', 'Drinks were refreshing.')).not.toEqual([]);
+  });
+
   it('passes a faithful clean-up', () => {
     expect(meaningIssues(T1, lightClean(T1))).toEqual([]);
   });

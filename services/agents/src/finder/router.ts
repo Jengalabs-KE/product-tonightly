@@ -52,6 +52,8 @@ export interface FinderDeps {
   liveWeb?: boolean;
   /** Worst-case cost per step at the real prices (stepEstimates). Defaults to the planning prices. */
   estimates?: StepEstimates;
+  /** False for a source that has opted out or been taken down; checked before any cached page is used. */
+  sourceAllowed?: (url: string) => Promise<boolean>;
 }
 
 export interface AskOptions {
@@ -232,6 +234,15 @@ export class Finder {
     if (hit) {
       audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.cache_hit', detail: { key: cacheKey } });
       const cachedAnswer = { ...hit, requestId, cached: true, cost: ledger.summary() } as FinderAnswer;
+      // A live find whose source has opted out since is dropped, even from a cached answer.
+      if (this.d.sourceAllowed && cachedAnswer.kind === 'options') {
+        const keep: FinderOption[] = [];
+        for (const o of cachedAnswer.options) {
+          if (o.origin !== 'live') keep.push(o);
+          else if ((await Promise.all(o.sources.map((s) => this.d.sourceAllowed!(s.url)))).every(Boolean)) keep.push(o);
+        }
+        cachedAnswer.options = keep;
+      }
       if (cachedAnswer.kind === 'options' || cachedAnswer.kind === 'no_results') cachedAnswer.notes = [...new Set([...notes.list(), ...cachedAnswer.notes])];
       return done(cachedAnswer);
     }
@@ -489,7 +500,15 @@ export class Finder {
     const query = webQuery(q, user.city);
     let results = this.searchCache.get(query);
     if (!results) {
-      const r = await tools.web.search({ query, count: 5, country: 'KE' });
+      let r;
+      try {
+        r = await tools.web.search({ query, count: 5, country: 'KE' });
+      } catch {
+        // Search is down or rate limited: answer from what we have. The call may still be billed,
+        // so the search line's worst case is booked.
+        for (const l of this.est.level2.filter((x) => x.service === 'search')) ledger.add('tool:web.search(failed)', l.usd, 2, 'search');
+        return true;
+      }
       ledger.add('tool:web.search', r.costUsd, 2, 'search');
       results = r.data.map((x) => ({ title: x.title, url: x.url }));
       this.searchCache.set(query, results, TTL.search);
@@ -500,6 +519,8 @@ export class Finder {
     const finds = new Map<string, LiveFind>();
 
     for (const url of urls) {
+      // Takedowns and opt-outs win over every cache (hard rule 1).
+      if (this.d.sourceAllowed && !(await this.d.sourceAllowed(url))) continue;
       let cached = this.extractCache.get(url);
       if (!cached) {
         let page: ExtractedPage;

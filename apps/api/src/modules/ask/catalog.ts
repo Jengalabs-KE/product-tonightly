@@ -75,6 +75,7 @@ interface PlaceRow {
   isClaimed: boolean;
   lastVerified: Date | null;
   website: string | null;
+  whatsapp: string | null;
   status: string;
   sources: string[];
   tags: string[];
@@ -215,7 +216,7 @@ export class DbCatalog implements PlacesSearch, VerificationQueue {
     if (!ids.length) return [];
     const rows = await this.deps.db.service(null, (tx) => tx<PlaceRow[]>`
       select p.id, p.name, p.category, p.subcategory, a.name as area, p.price_per_head_minor, p.age_limit, p.group_capacity, p.hours,
-             p.booking_method, p.confidence, coalesce(p.last_verified, p.last_seen) as checked_at, p.is_claimed, p.last_verified, p.website, p.status,
+             p.booking_method, p.confidence, coalesce(p.last_verified, p.last_seen) as checked_at, p.is_claimed, p.last_verified, p.website, p.whatsapp, p.status,
              exists (select 1 from public.venue_messaging_optins o where o.place_id = p.id and o.opted_out_at is null and not o.paused) as opted_in,
              coalesce((select array_agg(distinct s.source) from public.place_sources s where s.place_id = p.id), '{}') as sources,
              coalesce((select array_agg(t.slug order by pt.weight desc) from public.place_tags pt join public.tags t on t.id = pt.tag_id
@@ -255,7 +256,11 @@ export class DbCatalog implements PlacesSearch, VerificationQueue {
       capacity: r.groupCapacity ?? undefined,
       hours: hoursFrom(r.hours),
       booking:
-        method === "whatsapp" ? { kind: "whatsapp", venueRef: r.id, optedIn: r.optedIn }
+        // Not opted in: "Message the venue" opens a wa.me link to its own listed business number,
+        // so that is the reference; with no number, the person calls or walks in.
+        method === "whatsapp" && r.optedIn ? { kind: "whatsapp", venueRef: r.id, optedIn: true }
+        : method === "whatsapp" && r.whatsapp && r.whatsapp.replace(/\D/g, "").length >= 9 ? { kind: "whatsapp", venueRef: r.whatsapp, optedIn: false }
+        : method === "whatsapp" ? { kind: "walk_in" }
         : method === "partner" ? { kind: "partner", partner: "partner", venueRef: r.id }
         : method === "call" ? { kind: "phone", venueRef: r.id }
         : { kind: "walk_in" },

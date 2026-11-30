@@ -254,14 +254,14 @@ insert into public.app_config (scope, key, value, is_public, note) values
    'B28: per-service daily cap in USD (tier_s, tier_l, stt, search, pages, social). A service missing here uses budget.company_day_usd for budget.stage.')
 on conflict (scope, key) do nothing;
 
--- 5. Voice notes for Asks and Take drafts: private; 640 KB holds 60 s at the phone's bitrate and
---    bounds what one note can cost (at the lowest bitrate a host bills about 11 minutes) ------------
+-- 5. Voice notes for Asks and Take drafts: private; M4A or PCM WAV only (formats whose length the
+--    API can read from the file before paying a host), 2 MB at most ----------------------------------
 do $$
 begin
   if to_regclass('storage.buckets') is not null then
     insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-    values ('voice-notes', 'voice-notes', false, 655360,
-            array['audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac', 'audio/mpeg', 'audio/webm', 'audio/ogg', 'audio/wav', 'audio/x-wav', 'audio/3gpp'])
+    values ('voice-notes', 'voice-notes', false, 2097152,
+            array['audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/wav', 'audio/x-wav'])
     on conflict (id) do nothing;
   end if;
 end $$;
@@ -269,7 +269,7 @@ end $$;
 -- 6. Every voice upload link is written down, so a note that never reaches Tilly is still deleted
 --    (the Ask module's sweep removes notes older than a day; C-MIC says 7 days at most) ----------
 create table if not exists public.ask_voice_uploads (
-  path        text primary key check (path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}\.[a-z0-9]{2,4}$'),
+  path        text primary key check (path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}\.(m4a|wav)$'),
   user_id     uuid not null references public.users (id) on delete cascade,
   created_at  timestamptz not null default now()
 );

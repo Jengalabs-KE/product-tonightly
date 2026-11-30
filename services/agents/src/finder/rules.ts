@@ -70,8 +70,8 @@ export const DEFAULT_TAGS: TagWord[] = [
 export const DEFAULT_VOCABULARY: RuleVocabulary = { areas: NAIROBI_AREAS.map((a) => a.name), tags: DEFAULT_TAGS };
 
 const DIET_WORDS: [Diet, RegExp][] = [
-  ['vegan', /\b(vegan|plant[ -]based)\b/i],
-  ['vegetarian', /\b(vegetarian|veggie|veg only|sili nyama|sikuli nyama|hatuli nyama|no meat|without meat)\b/i],
+  ['vegan', /\b(vegans?|plant[ -]based)\b/i],
+  ['vegetarian', /\b(vegetarians?|veggies?|veg only|sili nyama|sikuli nyama|hatuli nyama|no meat|without meat|(?:i|we) (?:don'?t|do not|never) eat meat|meat[ -]free)\b/i],
   ['halal', /\bhalal\b/i],
   ['gluten_free', /\b(gluten[ -]?free|coeliac|celiac)\b/i],
   ['kosher', /\bkosher\b/i],
@@ -105,7 +105,7 @@ const ALLERGY_PHRASES: RegExp[] = [
 /** A list after a cue: "allergic to nuts and shellfish", "allergies: peanuts, shellfish", "can't eat nuts or dairy". */
 const ALLERGY_LISTS = /\b(?:allerg(?:ic|y|ies)(?:\s+to)?|can'?t\s+(?:eat|have)|cannot\s+(?:eat|have)|mzio\s+wa)\s*:?\s*([a-z ,&/-]{2,80})/gi;
 
-const NO_ALCOHOL = /\b(no[ -]alcohol|zero[ -]alcohol|alcohol[ -]free|non[ -]?alcoholic|(?:without|no|bila|hakuna|zero)\s+(?:alcohol|booze|pombe|drinks?)|sober|teetotal(?:ler)?|dry night|mocktails? only|only mocktails?|(?:i|we) (?:don'?t|do not|never) drink|not drinking|non[ -]?drinkers?|sitaki pombe|sinywi|sikunywi|hatunywi|sitakunywi|sitakunywa)\b/i;
+const NO_ALCOHOL = /\b(no[ -]alcohol|zero[ -]alcohol|alcohol[ -]free|non[ -]?alcoholic|(?:without|no|bila|hakuna|zero)\s+(?:alcohol|booze|pombe|drinks?)|sober|teetotal(?:ler)?|dry night|mocktails? only|only mocktails?|(?:i|we) (?:don'?t|do not|never) drink|not drinking|no drinking|none of us drinks?|nobody drinks|no one drinks|non[ -]?drinkers?|sitaki pombe|sinywi|sikunywi|hatunywi|sitakunywi|sitakunywa)\b/i;
 
 const NUM = String.raw`(\d{1,3}(?:[,\s]\d{3})+|\d+(?:\.\d+)?)(?![\d.,]\d)(?!\d)`;
 const NOT_MONEY = String.raw`(?!\s*(?:people|persons?|guests?|pax|watu|seats?|capacity|m\b|metres?|meters?|km|kms|kilometres?|min|mins|minutes?|hrs?|hours?|years?|yrs?|%))`;
@@ -138,8 +138,12 @@ export function budgetFromText(text: string): number | undefined {
 
 /** "I'm 17", "we are 16", "nina miaka 17": an age under 18 typed into the Ask. */
 export function ageFromText(text: string): number | undefined {
-  const m = /\b(?:i'?m|i am|we'?re|we are|nina miaka|tuko na miaka)\s+(1[0-7])\b(?!\s*(?:people|of us|guests|watu|min|minutes|km|k\b))/i.exec(text);
-  return m ? Number(m[1]) : undefined;
+  const patterns = [
+    /\b(?:i'?m|i am|we'?re|we are|nina miaka|tuko na miaka|(?:my|our) (?:son|daughter|kid|child|brother|sister|cousin) is|aged?)\s+(1[0-7]|[5-9])\b(?!\s*(?:people|of us|guests|watu|min|minutes|km|k\b))/i,
+    /\b(1[0-7]|[5-9])[ -]?(?:years?[ -]?old|yrs?[ -]?old|y\/o|yo)\b/i,
+  ];
+  const ages = patterns.map((re) => re.exec(text)?.[1]).filter((x): x is string => !!x).map(Number);
+  return ages.length ? Math.min(...ages) : undefined;
 }
 
 export function dietsFromText(text: string): Diet[] {

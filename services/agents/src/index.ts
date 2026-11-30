@@ -44,6 +44,7 @@ export interface TillyOptions {
   /** False when web search or the page reader is off. */
   liveWeb?: boolean;
   estimates?: StepEstimates;
+  sourceAllowed?: (url: string) => Promise<boolean>;
 }
 
 export function createTilly(o: TillyOptions = {}) {
@@ -71,6 +72,7 @@ export function createTilly(o: TillyOptions = {}) {
     nearAreas: o.nearAreas,
     liveWeb: o.liveWeb,
     estimates: o.estimates,
+    sourceAllowed: o.sourceAllowed,
   });
   const booking = new BookingAgent({ tools, taps: verifier, audit, clock, ids, model, tz });
   const plans = new PlanManager({
@@ -137,6 +139,7 @@ export { liveFromEnv, describeLive, type LiveSetup } from './live/config.js';
 export { BraveWebSearch, LiveToolError } from './live/web-search.js';
 export { PoliteReader, DEFAULT_DOMAINS } from './live/page-reader.js';
 export { CompatSpeechToText, FixtureSpeechToText, MAX_VOICE_SECONDS, audioKey, type SpeechToText, type Transcript } from './live/stt.js';
+export { audioSeconds, MEASURABLE_AUDIO } from './live/audio-length.js';
 export { SpendMeter, cappedModel, cappedWeb, cappedPages, cappedStt } from './live/spend-cap.js';
 export { SuggestAgent, choosePicks, pickReason, SUGGEST_CAPS, SUGGEST_COPY, type Pick, type RankedCandidate, type SuggestPorts, type SuggestResult, type SuggestTrigger } from './suggest/agent.js';
 export { TakeHelper, TakeHelpError, type TakeHelpInput, type TakeHelpResult } from './review/take-helper.js';

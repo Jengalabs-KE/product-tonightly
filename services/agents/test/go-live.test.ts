@@ -194,6 +194,42 @@ describe('round 2 review: billed failures and live finds', () => {
   });
 });
 
+describe('round 3 review', () => {
+  it('a 17-year-old asking for a club gets no drinks-led place with no stated age', async () => {
+    const { finder } = setup();
+    const a = await finder.ask(user('teen', { limits: { ...NO_LIMITS, ageYears: 17 } }), 'rooftop bar in Westlands');
+    const { PLACES } = await import('../src/fixtures/places.js');
+    const opts = a.kind === 'options' ? a.options : a.kind === 'no_results' ? a.closest : [];
+    for (const o of opts) {
+      const p = PLACES.find((x) => x.id === o.refId);
+      if (p) expect(p.alcoholFocus && p.ageMin === undefined, o.title).toBe(false);
+    }
+  });
+
+  it('a search that fails keeps the answer from our data and books the search worst case', async () => {
+    const { finder, tools, breaker } = setup();
+    tools.web = { search: async () => { throw new Error('429'); } } as unknown as typeof tools.web;
+    const a = await finder.ask(user(), 'sushi in Westlands');
+    expect(a.kind === 'options' || a.kind === 'no_results').toBe(true);
+    expect(a.kind === 'options' || a.kind === 'no_results' ? a.notes.join(' ') : '').toMatch(/slow/);
+    expect(breaker.spentToday('search')).toBeGreaterThan(0);
+  });
+
+  it('a source that opted out is not read, even from the page cache', async () => {
+    const clock = new ManualClock(EVAL_NOW);
+    const ids = new CounterIds();
+    const tools = createMockTools(clock, ids);
+    let blocked = false;
+    const finder = new Finder({ model: new FixtureProvider(buildRecordings()), tools, clock, ids, audit: new AuditLog(clock), sourceAllowed: async () => !blocked });
+    const first = await finder.ask(user('a'), 'sushi in Westlands');
+    expect(first.kind === 'options' ? first.options.some((o) => o.origin === 'live') : false).toBe(true);
+    blocked = true;
+    const again = await finder.ask(user('b'), 'sushi in Westlands');
+    const opts = again.kind === 'options' ? again.options : [];
+    expect(opts.filter((o) => o.origin === 'live')).toEqual([]);
+  });
+});
+
 describe('follow-up chips are applied in code', () => {
   const prev = { topic: 'going_out' as const, intent: 'food' as const, categories: ['food' as const], tags: ['biryani'], area: 'Parklands', near: true, diet: [], allergies: [] as string[], noAlcohol: false, forGroup: false, language: 'en' as const, budgetMaxKes: 2000 };
   it('Cheaper lowers the budget; Tomorrow moves the day; Anywhere drops the area', () => {

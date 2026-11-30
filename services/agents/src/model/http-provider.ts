@@ -70,7 +70,14 @@ export class HttpChatProvider implements ModelProvider {
     }
     if (!res.ok) throw new ModelError(`Model request failed with HTTP ${res.status}`, 'http');
 
-    const data = (await res.json()) as {
+    let raw: unknown;
+    try {
+      raw = await res.json();
+    } catch {
+      // A 200 that is not JSON (a proxy's page): a failed call, never a crash.
+      throw new ModelError('Model host answered with something that is not JSON', 'http');
+    }
+    const data = raw as {
       choices?: { message?: { content?: string } }[];
       usage?: { prompt_tokens?: number; completion_tokens?: number };
       model?: string;

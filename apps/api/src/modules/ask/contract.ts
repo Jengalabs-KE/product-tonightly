@@ -12,7 +12,7 @@ import { z } from "zod";
 const r = <const T extends RouteDef>(def: T): T => def;
 
 /** "<user id>/<random id>.<ext>" in the private voice-notes bucket. */
-export const VoicePath = z.string().regex(/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(m4a|aac|mp3|webm|ogg|wav|3gp)$/);
+export const VoicePath = z.string().regex(/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(m4a|wav)$/);
 
 export const AskBody = z.strictObject({
   text: z.string().trim().min(1).max(500).optional(),
@@ -38,9 +38,10 @@ export const AskQuota = z.object({
 export type AskQuota = z.infer<typeof AskQuota>;
 
 export const VoiceUploadBody = z.strictObject({
-  contentType: z.enum(["audio/mp4", "audio/m4a", "audio/x-m4a", "audio/aac", "audio/mpeg", "audio/webm", "audio/ogg", "audio/wav", "audio/x-wav", "audio/3gpp"]),
-  /** 640 KB holds a minute at the phone's bitrate. */
-  bytes: z.number().int().min(1).max(640 * 1024),
+  /** Formats whose length can be read from the file (M4A as phones record it, or PCM WAV). */
+  contentType: z.enum(["audio/mp4", "audio/m4a", "audio/x-m4a", "audio/wav", "audio/x-wav"]),
+  /** 2 MB holds a minute of M4A at any phone bitrate, or of 16 kHz WAV. */
+  bytes: z.number().int().min(1).max(2 * 1024 * 1024),
   /** The phone's own measure; a little over a minute is let through (the server checks the file). */
   seconds: z.number().min(0).max(61),
 });
@@ -121,7 +122,7 @@ export const askRoutes = {
     body: VoiceUploadBody,
     response: VoiceUpload,
     status: 201,
-    summary: "A one-time link to upload a voice note (60 s, 640 KB at most; 30 a day). Deleted once it is text, or within a day.",
+    summary: "A one-time link to upload a voice note (M4A or WAV, 60 s and 2 MB at most; 30 a day). Deleted once it is text, or within 4 hours.",
   }),
   takeDraft: r({
     method: "POST",

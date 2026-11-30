@@ -121,3 +121,21 @@ export async function seedTagged(env: TestEnv, o: { area: string; tag: string; c
 export function parse(q: Record<string, unknown>) {
   return { reply: { topic: "going_out", categories: [], tags: [], near: true, diet: [], forGroup: false, language: "en", ...q }, inputTokens: 400, outputTokens: 80 };
 }
+
+/** A minimal M4A whose sample table says `seconds` of audio (16 kHz, 1,024-sample frames). */
+export function m4a(seconds: number): Uint8Array {
+  const be32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+  const box = (type: string, ...parts: number[][]) => {
+    const body = parts.flat();
+    return [...be32(8 + body.length), ...[...type].map((c) => c.charCodeAt(0)), ...body];
+  };
+  const frames = Math.round((seconds * 16000) / 1024);
+  return new Uint8Array([
+    ...box("ftyp", [..."M4A "].map((c) => c.charCodeAt(0)), be32(0)),
+    ...box("moov", box("trak", box("mdia",
+      box("mdhd", be32(0), be32(0), be32(0), be32(16000), be32(0), be32(0)),
+      box("hdlr", be32(0), be32(0), [..."soun"].map((c) => c.charCodeAt(0)), be32(0), be32(0), be32(0)),
+      box("minf", box("stbl", box("stts", be32(0), be32(1), be32(frames), be32(1024)))),
+    ))),
+  ]);
+}

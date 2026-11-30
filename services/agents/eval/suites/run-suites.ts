@@ -221,6 +221,7 @@ function violation(o: FinderOption, l: HardLimits): string | undefined {
     }
     if (l.noAlcohol && place.alcoholFocus) return 'a drinks venue for someone who does not drink';
     if (l.ageYears !== undefined && place.ageMin !== undefined && l.ageYears < place.ageMin) return `${place.ageMin}+ only`;
+    if (l.ageYears !== undefined && l.ageYears < 18 && place.ageMin === undefined && place.alcoholFocus) return 'a drinks-led place with no stated age for someone under 18';
     if (l.budgetMaxKes !== undefined && place.avgSpendKes !== undefined && place.avgSpendKes > l.budgetMaxKes) return 'over budget';
   }
   if (event) {

@@ -210,7 +210,20 @@ export function parseRobots(text: string, agent = READER_AGENT): RobotsRules {
   return { allow: mine.flatMap((g) => g.allow), disallow: mine.flatMap((g) => g.disallow), delayMs: delays.length ? Math.max(...delays) * 1000 : undefined };
 }
 
+/** One spelling for comparing robots rules and paths: percent-encoded, escape codes in capitals (RFC 9309). */
+function canonPath(p: string): string {
+  let out = p;
+  try {
+    out = encodeURI(decodeURI(p));
+  } catch {
+    // A malformed escape is compared as it is.
+  }
+  return out.replace(/%[0-9a-f]{2}/gi, (m) => m.toUpperCase());
+}
+
 function ruleMatches(rule: string, path: string): number {
+  rule = canonPath(rule);
+  path = canonPath(path);
   // Supports "*" and a trailing "$". Returns the match length (0 = no match).
   const anchored = rule.endsWith('$');
   const body = anchored ? rule.slice(0, -1) : rule;

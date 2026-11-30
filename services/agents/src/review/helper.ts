@@ -92,8 +92,8 @@ export const REVIEW_SYSTEM = [
   'Return JSON: {"text", "scores":[{"criterion","score","quote"}], "tags":[], "personalData":[{"kind","quote"}]}.',
 ].join('\n');
 
-const POSITIVE = ['great', 'amazing', 'good', 'love', 'loved', 'excellent', 'tamu', 'poa', 'fire', 'best', 'nice', 'friendly', 'fresh'];
-const NEGATIVE = ['bad', 'slow', 'cold', 'rude', 'terrible', 'awful', 'overpriced', 'dirty', 'never', 'worst', 'mbaya', 'disappointing', 'bland'];
+const POSITIVE = ['great', 'amazing', 'good', 'love', 'loved', 'excellent', 'tamu', 'poa', 'fire', 'best', 'nice', 'friendly', 'fresh', 'perfect', 'wonderful', 'fantastic', 'superb', 'brilliant', 'awesome', 'outstanding', 'stars', 'glowing'];
+const NEGATIVE = ['bad', 'slow', 'cold', 'rude', 'terrible', 'awful', 'overpriced', 'dirty', 'never', 'worst', 'mbaya', 'disappointing', 'bland', 'horrible', 'meh', 'noisy', 'warm'];
 
 function tone(s: string): number {
   const words = [...new Set(normalise(s).split(' '))];
@@ -247,6 +247,10 @@ export function meaningIssues(transcript: string, draft: string): string[] {
   for (const n of nums(draft)) if (!inNums.has(n)) issues.push(`it added "${n}"`);
   const wc = (s: string) => s.split(/\s+/).filter(Boolean).length;
   if (wc(draft) > wc(transcript) * 1.3 + 5) issues.push('it added words');
+  // A clean-up keeps the person's words: most longer words in the draft must be ones they said.
+  const said = new Set(normalise(transcript).split(' '));
+  const longer = normalise(draft).split(' ').filter((w) => w.length >= 4);
+  if (longer.length >= 4 && longer.filter((w) => !said.has(w)).length / longer.length > 0.4) issues.push('it used words you did not say');
   return issues;
 }
 

@@ -15,7 +15,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "eval": "vitest run eval --reporter=verbose"
+    "eval": "vitest run eval --reporter=verbose",
+    "eval:suites": "vitest run eval/suites.test.ts",
+    "eval:live": "vitest run --config vitest.live.config.ts",
+    "demo:breaker": "vitest run test/go-live.test.ts -t \"breaker demo\" --reporter=verbose"
   },
   "dependencies": {
     "zod": "3.24.1"

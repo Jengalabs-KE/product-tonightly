@@ -40,7 +40,8 @@ import type {
 
 export const TOOL_PRICES = {
   webSearch: 0.005,
-  pageFetch: 0.0038,
+  // Our own page reader costs nothing per page (plan/10 section 9); a hosted reader would be about $0.004.
+  pageFetch: 0,
   socialPull: 0.12,
   travelTime: 0.005,
   whatsappTemplate: 0.004,

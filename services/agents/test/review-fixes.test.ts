@@ -351,6 +351,6 @@ describe('review: finder caps and cache', () => {
   it('spend from every request counts toward the monthly cap', async () => {
     const { finder } = finderSetup();
     await finder.ask(user('u1'), 'sushi in Westlands');
-    expect((finder.quota as UserQuota).monthSpent('u1')).toBeGreaterThan(0.01);
+    expect((finder.quota as UserQuota).monthSpent('u1')).toBeGreaterThan(0.005); // one search at least
   });
 });

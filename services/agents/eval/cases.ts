@@ -27,6 +27,8 @@ export interface EvalCase {
   after?: string;
   expect: {
     kind: FinderAnswer['kind'];
+    /** Any of these kinds passes (generated cases: options or nothing found, both are honest). */
+    kindIn?: FinderAnswer['kind'][];
     level?: 0 | 1 | 2 | 3;
     intent?: Intent;
     minOptions?: number;

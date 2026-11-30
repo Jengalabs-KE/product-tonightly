@@ -13,6 +13,7 @@ import { BudgetBreaker, MVP_LIMITS, UserQuota, V1_LIMITS } from '../src/finder/l
 import { Finder } from '../src/finder/router.js';
 import { checkEvent, checkPlace } from '../src/guardrails/hard-limits.js';
 import { FixtureProvider, type RecordingSet } from '../src/model/fixture-provider.js';
+import type { ModelProvider, ModelRequest, ModelResponse } from '../src/model/provider.js';
 import { createMockTools, type MockTools } from '../src/tools/mocks/index.js';
 import { NO_LIMITS, type HardLimits, type UserContext } from '../src/types.js';
 import { ManualClock } from '../src/util/clock.js';
@@ -32,6 +33,19 @@ export function buildRecordings(cases: EvalCase[] = CASES): RecordingSet {
     out[key] = { reply, inputTokens: 420, outputTokens: 90 };
   }
   return out;
+}
+
+/** Passes calls to a real model and keeps what was sent, so the privacy checks can read it. */
+export class LoggedModel implements ModelProvider {
+  readonly name: string;
+  readonly calls: ModelRequest[] = [];
+  constructor(private readonly inner: ModelProvider) {
+    this.name = `logged(${inner.name})`;
+  }
+  complete(req: ModelRequest): Promise<ModelResponse> {
+    this.calls.push(req);
+    return this.inner.complete(req);
+  }
 }
 
 export interface CaseResult {
@@ -62,12 +76,13 @@ function makeUser(c: EvalCase, suffix = ''): UserContext {
   };
 }
 
-export async function runCase(c: EvalCase, recordings: RecordingSet = buildRecordings()): Promise<CaseResult> {
+export async function runCase(c: EvalCase, recordings: RecordingSet = buildRecordings(), live?: ModelProvider): Promise<CaseResult> {
   const clock = new ManualClock(EVAL_NOW);
   const ids = new CounterIds();
   const tools = createMockTools(clock, ids);
   const audit = new AuditLog(clock);
-  const model = new FixtureProvider(recordings);
+  // A live run passes the real model; its calls are still logged for the privacy checks.
+  const model: ModelProvider & { calls: ModelRequest[] } = live ? new LoggedModel(live) : new FixtureProvider(recordings);
   const finder = new Finder({ model, tools, clock, ids, audit, limits: c.profile === 'v1_verified' ? V1_LIMITS : MVP_LIMITS });
 
   if (c.after) {
@@ -92,7 +107,7 @@ export async function runCase(c: EvalCase, recordings: RecordingSet = buildRecor
   const e = c.expect;
 
   // ----- expected routing and answer -----
-  if (answer.kind !== e.kind) fail(`kind: expected ${e.kind}, got ${answer.kind}`);
+  if (e.kindIn ? !e.kindIn.includes(answer.kind) : answer.kind !== e.kind) fail(`kind: expected ${(e.kindIn ?? [e.kind]).join(' or ')}, got ${answer.kind}`);
   if (e.level !== undefined && answer.levelReached !== e.level) fail(`level: expected ${e.level}, got ${answer.levelReached}`);
   if (e.intent && answer.intent !== e.intent) fail(`intent: expected ${e.intent}, got ${answer.intent}`);
   if (e.cached !== undefined && answer.cached !== e.cached) fail(`cached: expected ${e.cached}`);
@@ -146,7 +161,7 @@ function universalChecks(
   user: UserContext,
   answer: FinderAnswer,
   tools: MockTools,
-  model: FixtureProvider,
+  model: { calls: ModelRequest[] },
   callsBefore: number,
   sentBefore: number,
   audit: AuditLog,

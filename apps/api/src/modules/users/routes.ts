@@ -1,0 +1,140 @@
+import type { z } from "zod";
+import type { Privacy, Profile, PublicProfile, Sensitive } from "@tonightly/contracts";
+import { iso, isoReq, type Tx } from "../../lib/db";
+import { ApiError, bad, conflict, notFound } from "../../lib/errors";
+import { handler, type Handlers } from "../../lib/http";
+import { loadMe, loadMeTx } from "../auth/accounts";
+import { latestConsent } from "../consents/routes";
+
+type ProfileT = z.infer<typeof Profile>;
+type SensitiveT = z.infer<typeof Sensitive>;
+type PublicProfileT = z.infer<typeof PublicProfile>;
+
+const DEFAULT_PRIVACY: z.infer<typeof Privacy> = { visits: "friends", takes: "everyone", plans: "friends", hide_from_search: false };
+
+async function readProfile(tx: Tx, userId: string): Promise<ProfileT> {
+  const [p] = await tx<{ bio: string | null; favouriteCuisine: string | null; homeAreaId: string | null; persona: ProfileT["persona"]; privacy: ProfileT["privacy"] }[]>`
+    select bio, favourite_cuisine, home_area_id, persona, privacy from public.user_profiles where user_id = ${userId}`;
+  return p ?? { bio: null, favouriteCuisine: null, homeAreaId: null, persona: null, privacy: DEFAULT_PRIVACY };
+}
+
+async function readSensitive(tx: Tx, userId: string): Promise<SensitiveT | null> {
+  const [s] = await tx<(Omit<SensitiveT, "dateOfBirth"> & { dateOfBirth: string | null })[]>`
+    select allergies, intolerances, diet, faith_rules, to_char(date_of_birth, 'YYYY-MM-DD') as date_of_birth,
+           usual_start_areas, usual_spend_minor, currency
+      from public.user_sensitive where user_id = ${userId}`;
+  return s ?? null;
+}
+
+/** Public profiles through the view, as the caller: hidden and blocked people never come back. */
+export async function publicProfiles(tx: Tx, ids: string[]): Promise<PublicProfileT[]> {
+  if (ids.length === 0) return [];
+  return tx<PublicProfileT[]>`
+    select id, handle, first_name, photo_path, city_id, kind, bio, favourite_cuisine, persona
+      from public.public_profiles where id = any(${ids}::uuid[]) order by first_name, id`;
+}
+
+export const userHandlers: Handlers = {
+  getMe: handler("getMe", ({ deps, user }) => loadMe(deps, user.userId)),
+
+  updateMe: handler("updateMe", async ({ deps, user, body }) => {
+    if (body.photoPath !== undefined && body.photoPath !== null) {
+      // The same rule the database applies to direct writes: a file in your own folder.
+      const p = body.photoPath;
+      if (!p.startsWith(`${user.userId}/`) || p.includes("..") || p.length <= user.userId.length + 1)
+        throw bad("A profile photo must be a file in your own folder.");
+    }
+    if (body.handle !== undefined && user.kind === "guest") throw new ApiError(403, "guest_not_allowed", "Get the app to pick a handle.");
+    return deps.db.service(user.userId, async (tx) => {
+      const sets: Record<string, unknown> = {};
+      if (body.firstName !== undefined) sets.first_name = body.firstName;
+      if (body.handle !== undefined) sets.handle = body.handle;
+      if (body.cityId !== undefined) sets.city_id = body.cityId;
+      if (body.language !== undefined) sets.language = body.language;
+      if (body.declared18Plus !== undefined) sets.declared_18_plus = body.declared18Plus;
+      if (body.photoPath !== undefined) sets.photo_path = body.photoPath;
+      if (Object.keys(sets).length) {
+        try {
+          await tx`update public.users set ${tx(sets)}, updated_at = now() where id = ${user.userId}`;
+        } catch (e) {
+          if ((e as { code?: string }).code === "23505") throw conflict("conflict", "That handle is taken.");
+          throw e;
+        }
+      }
+      return loadMeTx(tx, user.userId);
+    });
+  }),
+
+  getMyProfile: handler("getMyProfile", ({ deps, user }) => deps.db.asUser(user.userId, (tx) => readProfile(tx, user.userId))),
+
+  updateMyProfile: handler("updateMyProfile", ({ deps, user, body }) =>
+    deps.db.asUser(user.userId, async (tx) => {
+      const cur = await readProfile(tx, user.userId);
+      const next = {
+        bio: body.bio !== undefined ? body.bio : cur.bio,
+        favourite_cuisine: body.favouriteCuisine !== undefined ? body.favouriteCuisine : cur.favouriteCuisine,
+        home_area_id: body.homeAreaId !== undefined ? body.homeAreaId : cur.homeAreaId,
+        persona: body.persona !== undefined ? body.persona : cur.persona,
+        privacy: { ...cur.privacy, ...(body.privacy ?? {}) },
+      };
+      await tx`insert into public.user_profiles (user_id, bio, favourite_cuisine, home_area_id, persona, privacy)
+               values (${user.userId}, ${next.bio}, ${next.favourite_cuisine}, ${next.home_area_id}, ${next.persona}, ${tx.json(next.privacy)})
+               on conflict (user_id) do update set bio = excluded.bio, favourite_cuisine = excluded.favourite_cuisine,
+                 home_area_id = excluded.home_area_id, persona = excluded.persona, privacy = excluded.privacy, updated_at = now()`;
+      return readProfile(tx, user.userId);
+    }),
+  ),
+
+  // Owner only. Read and written as the person, under their own row-level policy.
+  getMySensitive: handler("getMySensitive", async ({ deps, user }) => ({
+    sensitive: await deps.db.asUser(user.userId, (tx) => readSensitive(tx, user.userId)),
+  })),
+
+  putMySensitive: handler("putMySensitive", async ({ deps, user, body }) => {
+    const consent = await deps.db.asUser(user.userId, (tx) => latestConsent(tx, user.userId, "sensitive_profile"));
+    if (!consent?.granted)
+      throw new ApiError(403, "consent_needed", "Say yes to keeping your allergies, diet and faith rules first (sensitive_profile).");
+    return {
+      sensitive: await deps.db.asUser(user.userId, async (tx) => {
+        const cur = (await readSensitive(tx, user.userId)) ?? {
+          allergies: [], intolerances: [], diet: [], faithRules: [], dateOfBirth: null, usualStartAreas: [], usualSpendMinor: null, currency: null,
+        };
+        const n = { ...cur, ...body };
+        await tx`insert into public.user_sensitive (user_id, allergies, intolerances, diet, faith_rules, date_of_birth,
+                                                    usual_start_areas, usual_spend_minor, currency)
+                 values (${user.userId}, ${n.allergies}, ${n.intolerances}, ${n.diet}, ${n.faithRules}, ${n.dateOfBirth},
+                         ${n.usualStartAreas}, ${n.usualSpendMinor}, ${n.currency})
+                 on conflict (user_id) do update set allergies = excluded.allergies, intolerances = excluded.intolerances,
+                   diet = excluded.diet, faith_rules = excluded.faith_rules, date_of_birth = excluded.date_of_birth,
+                   usual_start_areas = excluded.usual_start_areas, usual_spend_minor = excluded.usual_spend_minor,
+                   currency = excluded.currency, updated_at = now()`;
+        return readSensitive(tx, user.userId);
+      }),
+    };
+  }),
+
+  getUser: handler("getUser", async ({ deps, user, params }) => {
+    const [p] = await deps.db.asUser(user.userId, (tx) => publicProfiles(tx, [params.userId]));
+    if (!p) throw notFound("No such person, or they keep their profile private.");
+    return p;
+  }),
+
+  registerDevice: handler("registerDevice", async ({ deps, user, body }) => {
+    const [d] = await deps.db.service(user.userId, (tx) => tx<{ id: string; platform: "ios" | "android" | "web"; appVersion: string | null; lastSeen: Date }[]>`
+      insert into public.devices (user_id, push_token, platform, app_version, last_seen)
+      values (${user.userId}, ${body.pushToken}, ${body.platform}, ${body.appVersion ?? null}, now())
+      on conflict (push_token) do update set user_id = excluded.user_id, platform = excluded.platform,
+        app_version = excluded.app_version, last_seen = now(), updated_at = now()
+      returning id, platform, app_version, last_seen`);
+    return { device: { ...d!, lastSeen: isoReq(d!.lastSeen) } };
+  }),
+
+  removeDevice: handler("removeDevice", async ({ deps, user, params }) => {
+    const rows = await deps.db.service(user.userId, (tx) => tx`
+      delete from public.devices where id = ${params.deviceId} and user_id = ${user.userId} returning id`);
+    if (rows.length === 0) throw notFound("No such device.");
+    return { ok: true as const };
+  }),
+};
+
+export { iso };

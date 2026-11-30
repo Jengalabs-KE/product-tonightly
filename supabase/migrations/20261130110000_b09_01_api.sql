@@ -159,8 +159,17 @@ create table public.jobs (
 create index jobs_ready_idx on public.jobs (priority, run_at) where state = 'queued';
 create index jobs_running_idx on public.jobs (locked_at) where state = 'running';
 create index jobs_finished_idx on public.jobs (finished_at) where state in ('done', 'failed', 'cancelled');
--- One open job per dedupe key (for example one lock check per Plan at a time).
-create unique index jobs_dedupe_open_key on public.jobs (dedupe_key) where state in ('queued', 'running');
+-- One waiting job per dedupe key (for example one lock check per Plan). Only waiting jobs count:
+-- a vote that lands while a check is running must still queue a fresh check after it.
+create unique index jobs_dedupe_queued_key on public.jobs (dedupe_key) where state = 'queued';
+
+-- Workers say they are alive here; the health endpoint reads it.
+create table public.worker_heartbeats (
+  worker_id   text primary key check (char_length(worker_id) between 1 and 80),
+  seen_at     timestamptz not null default now(),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
 comment on table public.jobs is
   'Worker job queue (B09). IDs only in payload and errors. Done jobs kept 7 days, failed 30.';
 
@@ -301,11 +310,12 @@ alter table public.auth_identities  enable row level security;
 alter table public.rate_limits      enable row level security;
 alter table public.jobs             enable row level security;
 alter table public.job_schedules    enable row level security;
+alter table public.worker_heartbeats enable row level security;
 
 revoke all on public.auth_codes, public.api_sessions, public.auth_identities, public.rate_limits,
-  public.jobs, public.job_schedules from anon, authenticated;
+  public.jobs, public.job_schedules, public.worker_heartbeats from anon, authenticated;
 revoke truncate, trigger, references on public.auth_codes, public.api_sessions, public.auth_identities,
-  public.rate_limits, public.jobs, public.job_schedules from service_role;
+  public.rate_limits, public.jobs, public.job_schedules, public.worker_heartbeats from service_role;
 
 revoke execute on function private.phone_hash(text), private.user_by_phone(text),
   private.set_user_phone(uuid, text), private.create_auth_anchor(uuid),

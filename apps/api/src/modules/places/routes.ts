@@ -1,0 +1,136 @@
+import { iso, isoReq, type Tx } from "../../lib/db";
+import { notFound } from "../../lib/errors";
+import { handler, type Handlers } from "../../lib/http";
+
+/**
+ * Places and events are read as the caller (signed out: anon), so only live listings come back
+ * and the database's column rights apply. Ranking and full search are B25's (packages/ranking);
+ * this is the plain read the apps need now.
+ */
+interface CardRow {
+  id: string;
+  name: string;
+  category: string;
+  subcategory: string | null;
+  lat: number;
+  lng: number;
+  areaId: string | null;
+  priceBand: number | null;
+  pricePerHeadMinor: number | null;
+  currency: string | null;
+  status: string;
+  isClaimed: boolean;
+  distanceM: number | null;
+}
+const card = (r: CardRow) => ({
+  id: r.id,
+  name: r.name,
+  category: r.category,
+  subcategory: r.subcategory,
+  location: { lat: r.lat, lng: r.lng },
+  areaId: r.areaId,
+  priceBand: r.priceBand,
+  pricePerHeadMinor: r.pricePerHeadMinor,
+  currency: r.currency,
+  status: r.status,
+  isClaimed: r.isClaimed,
+  distanceM: r.distanceM === null ? null : Math.round(r.distanceM),
+});
+
+function point(tx: Tx, p: { lat: number; lng: number }) {
+  return tx`extensions.st_setsrid(extensions.st_makepoint(${p.lng}, ${p.lat}), 4326)::extensions.geography`;
+}
+
+const EVENT_CARD = (tx: Tx) => tx`
+  e.id, e.title, e.category, e.starts_at, e.ends_at, e.place_id, e.venue_text, e.price_from_minor, e.currency, e.status,
+  e.label, e.last_checked`;
+
+interface EventRow {
+  id: string;
+  title: string;
+  category: string;
+  startsAt: Date;
+  endsAt: Date | null;
+  placeId: string | null;
+  venueText: string | null;
+  priceFromMinor: number | null;
+  currency: string | null;
+  status: string;
+  label: "verified" | "found" | "unconfirmed";
+  lastChecked: Date | null;
+}
+const eventCard = (r: EventRow) => ({ ...r, startsAt: isoReq(r.startsAt), endsAt: iso(r.endsAt), lastChecked: iso(r.lastChecked) });
+
+export const placeHandlers: Handlers = {
+  searchPlaces: handler("searchPlaces", async ({ deps, auth, query }) => {
+    const rows = await deps.db.asCaller(auth?.userId ?? null, (tx) => {
+      const near = query.near ? point(tx, query.near) : null;
+      return tx<CardRow[]>`
+        select p.id, p.name, p.category, p.subcategory, extensions.st_y(p.location::extensions.geometry) as lat,
+               extensions.st_x(p.location::extensions.geometry) as lng, p.area_id, p.price_band, p.price_per_head_minor,
+               p.currency, p.status, p.is_claimed,
+               ${near ? tx`extensions.st_distance(p.location, ${near})` : tx`null::float8`} as distance_m
+          from public.places p
+         where true
+           ${query.category ? tx`and p.category = ${query.category}` : tx``}
+           ${query.cityId ? tx`and p.city_id = ${query.cityId}` : tx``}
+           ${query.q ? tx`and (p.name ilike ${"%" + query.q.replace(/[%_\\]/g, "\\$&") + "%"} or p.name operator(extensions.%) ${query.q})` : tx``}
+           ${near ? tx`and extensions.st_dwithin(p.location, ${near}, ${query.radiusM})` : tx``}
+         order by ${query.q ? tx`extensions.similarity(p.name, ${query.q}) desc,` : tx``}
+                  ${near ? tx`extensions.st_distance(p.location, ${near}),` : tx``} p.name, p.id
+         limit ${query.limit}`;
+    });
+    return { places: rows.map(card) };
+  }),
+
+  getPlace: handler("getPlace", async ({ deps, auth, params }) => {
+    const [p] = await deps.db.asCaller(auth?.userId ?? null, (tx) => tx<(CardRow & {
+      address: string | null; cityId: string | null; phone: string | null; whatsapp: string | null; website: string | null;
+      instagram: string | null; hours: Record<string, unknown> | null; bookingMethod: string | null; groupCapacity: number | null;
+      ageLimit: number | null; description: string | null; opensOn: string | null; lastVerified: Date | null; lastSeen: Date | null;
+    })[]>`
+      select p.id, p.name, p.category, p.subcategory, extensions.st_y(p.location::extensions.geometry) as lat,
+             extensions.st_x(p.location::extensions.geometry) as lng, p.area_id, p.price_band, p.price_per_head_minor,
+             p.currency, p.status, p.is_claimed, null::float8 as distance_m, p.address, p.city_id, p.phone, p.whatsapp,
+             p.website, p.instagram, p.hours, p.booking_method, p.group_capacity, p.age_limit, p.description,
+             to_char(p.opens_on, 'YYYY-MM-DD') as opens_on, p.last_verified, p.last_seen
+        from public.places p where p.id = ${params.placeId}`);
+    if (!p) throw notFound("That place isn't listed.");
+    // Licence credits are facts about sources, not people (place_sources is service-only).
+    const credits = await deps.db.service(null, (tx) => tx<{ source: string; licence: string; attribution: string | null }[]>`
+      select distinct source, licence, attribution from public.place_sources where place_id = ${params.placeId} order by source`);
+    const { address, cityId, phone, whatsapp, website, instagram, hours, bookingMethod, groupCapacity, ageLimit, description, opensOn, lastVerified, lastSeen } = p;
+    return {
+      place: {
+        ...card(p),
+        address, cityId, phone, whatsapp, website, instagram, hours, bookingMethod, groupCapacity, ageLimit, description, opensOn,
+        lastVerified: iso(lastVerified),
+        lastSeen: iso(lastSeen),
+        credits,
+      },
+    };
+  }),
+
+  listEvents: handler("listEvents", async ({ deps, auth, query }) => {
+    const rows = await deps.db.asCaller(auth?.userId ?? null, (tx) => tx<EventRow[]>`
+      select ${EVENT_CARD(tx)} from public.events e
+       where e.starts_at >= ${query.from ?? tx`now() - interval '6 hours'`}
+         and e.starts_at < ${query.to ?? tx`now() + interval '14 days'`}
+         ${query.cityId ? tx`and e.city_id = ${query.cityId}` : tx``}
+         ${query.placeId ? tx`and e.place_id = ${query.placeId}` : tx``}
+       order by e.starts_at, e.id limit ${query.limit}`);
+    return { events: rows.map(eventCard) };
+  }),
+
+  getEvent: handler("getEvent", async ({ deps, auth, params }) => {
+    const [e] = await deps.db.asCaller(auth?.userId ?? null, (tx) => tx<(EventRow & {
+      description: string | null; ticketUrl: string | null; organiserName: string | null; performers: string[];
+      ageLimit: number | null; dressCode: string | null; cityId: string | null; timeZone: string;
+    })[]>`
+      select ${EVENT_CARD(tx)}, e.description, e.ticket_url, e.organiser_name, e.performers, e.age_limit, e.dress_code,
+             e.city_id, e.time_zone
+        from public.events e where e.id = ${params.eventId}`);
+    if (!e) throw notFound("That event isn't listed.");
+    return { event: eventCard(e) as never };
+  }),
+};

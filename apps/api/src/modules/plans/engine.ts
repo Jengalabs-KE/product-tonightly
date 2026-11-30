@@ -1,0 +1,438 @@
+/**
+ * The bridge between the database and @tonightly/huddle-engine.
+ *
+ * `loadPlanState` reads everything the engine needs, including every member's private needs and
+ * sensitive profile. It runs only with the service key, inside the API or the worker, and its
+ * output never goes to a client as it is: `publicResult` keeps the group-level parts only
+ * (plan/01 3.3 step 5, supabase/README "Columns the whole Plan can read").
+ */
+import {
+  CONCIERGE,
+  DEFAULT_CONFIG,
+  fromHuddleWord,
+  type Bookability,
+  type Member,
+  type Pitch as EnginePitch,
+  type PitchSource as EnginePitchSource,
+  type Place as EnginePlace,
+  type Plan as EnginePlan,
+  type Result,
+  type TimeAnswer,
+  type TimeRange as EngineRange,
+  type Vote as EngineVote,
+  type Occasion,
+} from "@tonightly/huddle-engine";
+import { estimateMinutes } from "@tonightly/geo";
+import type { Tx } from "../../lib/db";
+import { notFound } from "../../lib/errors";
+
+export const ENGINE_VERSION = "huddle-engine@0.1.0";
+export const WEIGHTS_VERSION = "default@0.1.0";
+
+export interface PlanRow {
+  id: string;
+  title: string | null;
+  occasion: string | null;
+  kind: "plan" | "party";
+  status: string;
+  crewId: string | null;
+  cityId: string | null;
+  areaId: string | null;
+  organiserId: string | null;
+  planDate: string | null;
+  wStart: Date | null;
+  wEnd: Date | null;
+  aStart: Date | null;
+  aEnd: Date | null;
+  deadline: Date | null;
+  extended: boolean;
+  settings: Record<string, unknown>;
+  linkCode: string | null;
+  maxMembers: number;
+  stateVersion: number;
+  createdAt: Date;
+  timeZone: string | null;
+  citySlug: string | null;
+}
+
+export async function lockPlanRow(tx: Tx, planId: string, forUpdate: boolean): Promise<PlanRow> {
+  const rows = await tx<PlanRow[]>`
+    select p.id, p.title, p.occasion, p.kind, p.status, p.crew_id, p.city_id, p.area_id, p.organiser_id,
+           to_char(p.plan_date, 'YYYY-MM-DD') as plan_date,
+           lower(p.proposed_window) as w_start, upper(p.proposed_window) as w_end,
+           lower(p.agreed_window) as a_start, upper(p.agreed_window) as a_end,
+           p.deadline, p.extended, p.settings, p.link_code, p.max_members, p.state_version, p.created_at,
+           c.time_zone, c.slug as city_slug
+      from public.plans p left join public.cities c on c.id = p.city_id
+     where p.id = ${planId} ${forUpdate ? tx`for update of p` : tx``}`;
+  if (!rows[0]) throw notFound("No such Plan.");
+  return rows[0];
+}
+
+export const OPEN_STATUSES = ["draft", "gathering", "voting"] as const;
+export const isOpen = (status: string) => (OPEN_STATUSES as readonly string[]).includes(status);
+
+const ms = (d: Date) => d.getTime();
+const SOURCE_MAP: Record<string, EnginePitchSource> = {
+  search: "search",
+  feed: "feed",
+  saved: "favourites",
+  right_now: "right_now",
+  link_paste: "link",
+  tilly: "concierge",
+};
+const BOOKABILITY: Record<string, Bookability> = {
+  whatsapp: "whatsapp_fast",
+  partner: "instant",
+  tickets: "instant",
+  call: "call",
+  walk_in: "walkin_queue",
+};
+
+export function enginePlan(row: PlanRow, members: MemberRow[], answers: Record<string, TimeAnswer>): EnginePlan {
+  const s = row.settings;
+  const plan: EnginePlan = {
+    id: row.id,
+    organiserId: row.organiserId ?? "",
+    occasion: (row.occasion ?? "dinner") as Occasion,
+    createdAt: ms(row.createdAt),
+    suggestedWindow: { start: ms(row.wStart ?? row.createdAt), end: ms(row.wEnd ?? new Date(ms(row.createdAt) + 3 * 3600_000)) },
+    answers,
+    memberIds: members.map((m) => m.userId),
+    conciergePicks: s.tilly_picks !== false,
+    extended: row.extended,
+  };
+  if (row.crewId) plan.crewId = row.crewId;
+  if (row.aStart && row.aEnd) plan.agreedWindow = { start: ms(row.aStart), end: ms(row.aEnd) };
+  if (row.deadline) plan.deadline = ms(row.deadline);
+  if (typeof s.pitch_limit === "number") plan.pitchLimitOverride = s.pitch_limit;
+  if (row.citySlug) plan.city = row.citySlug;
+  return plan;
+}
+
+export interface MemberRow {
+  userId: string;
+  role: string;
+  state: string;
+  joinedAt: Date;
+  updatedAt: Date;
+}
+
+export interface PoolRow {
+  id: string;
+  targetId: string;
+  placeId: string | null;
+  eventId: string | null;
+  pitchedBy: string | null;
+  byTilly: boolean;
+  source: string;
+  reason: string | null;
+  createdAt: Date;
+}
+
+export interface PlanState {
+  row: PlanRow;
+  plan: EnginePlan;
+  members: MemberRow[];
+  pool: EnginePitch[];
+  poolRows: PoolRow[];
+  votes: EngineVote[];
+  now: number;
+  /** Only when loaded with `withProfiles`. Server only. */
+  profiles?: Member[];
+  places?: EnginePlace[];
+  credits?: Record<string, number>;
+  /** Start points (area centre or a point rounded to about 500 m). Server only, for travel times. */
+  starts?: Map<string, { lat: number; lng: number }>;
+}
+
+/** Approved members, the time answers, active pitches and votes. No private data. */
+export async function loadPlanState(
+  tx: Tx,
+  planId: string,
+  opts: { forUpdate?: boolean; withProfiles?: boolean; placesFor?: "all" | string[] } = {},
+): Promise<PlanState> {
+  const row = await lockPlanRow(tx, planId, opts.forUpdate ?? false);
+  const [{ now } = { now: Date.now() }] = await tx<{ now: number }[]>`select (extract(epoch from now()) * 1000)::float8 as now`;
+  const members = await tx<MemberRow[]>`
+    select user_id, role, state, created_at as joined_at, updated_at from public.plan_members
+     where plan_id = ${planId} and join_approved order by created_at, user_id`;
+  const avail = await tx<{ userId: string; answer: string; ranges: { s: string; e: string }[]; updatedAt: Date }[]>`
+    select a.user_id, a.answer, a.updated_at,
+           coalesce((select json_agg(json_build_object('s', lower(r), 'e', upper(r))) from unnest(a.ranges) r), '[]') as ranges
+      from public.plan_availability a where a.plan_id = ${planId}`;
+  const answers: Record<string, TimeAnswer> = {};
+  for (const a of avail) {
+    if (a.answer === "works") answers[a.userId] = { kind: "works" };
+    else if (a.answer === "cant") answers[a.userId] = { kind: "cant", at: ms(a.updatedAt) };
+    else answers[a.userId] = { kind: "custom", ranges: a.ranges.map((r) => ({ start: Date.parse(r.s), end: Date.parse(r.e) })) };
+  }
+  // "Can't make it" from the member state counts the same as the time answer.
+  for (const m of members) if (m.state === "out") answers[m.userId] = { kind: "cant", at: ms(m.updatedAt) };
+  const plan = enginePlan(row, members, answers);
+
+  const poolRows = await tx<PoolRow[]>`
+    select id, coalesce(place_id, event_id) as target_id, place_id, event_id, pitched_by, by_tilly, source, reason, created_at
+      from public.pitches where plan_id = ${planId} and status = 'active' order by created_at, id`;
+  const pool: EnginePitch[] = poolRows.map((p) => {
+    const pitch: EnginePitch = {
+      id: p.id,
+      placeId: p.targetId,
+      by: p.byTilly || !p.pitchedBy ? CONCIERGE : p.pitchedBy,
+      source: p.byTilly ? "concierge" : (SOURCE_MAP[p.source] ?? "search"),
+      at: ms(p.createdAt),
+    };
+    if (p.reason) pitch.reason = p.reason;
+    return pitch;
+  });
+  const voteRows = await tx<{ userId: string; targetId: string; value: "love" | "in" | "maybe" | "pass"; castAt: Date }[]>`
+    select v.user_id, coalesce(p.place_id, p.event_id) as target_id, v.value, v.cast_at
+      from public.votes v join public.pitches p on p.id = v.pitch_id
+     where v.plan_id = ${planId} and p.status = 'active'`;
+  const votes: EngineVote[] = voteRows.map((v) => ({ memberId: v.userId, placeId: v.targetId, value: fromHuddleWord(v.value), at: ms(v.castAt) }));
+
+  const state: PlanState = { row, plan, members, pool, poolRows, votes, now };
+  if (opts.withProfiles) {
+    const loaded = await loadProfiles(tx, planId, members);
+    state.profiles = loaded.profiles;
+    state.starts = loaded.starts;
+    if (row.crewId) {
+      const cr = await tx<{ userId: string; fairnessCredit: number }[]>`
+        select user_id, fairness_credit from public.crew_members where crew_id = ${row.crewId}`;
+      state.credits = Object.fromEntries(cr.map((c) => [c.userId, Number(c.fairnessCredit)]));
+    }
+  }
+  if (opts.placesFor) {
+    const ids = opts.placesFor === "all" ? poolRows.map((p) => p.targetId) : opts.placesFor;
+    state.places = await loadPlaces(tx, ids, plan, state.starts ?? new Map());
+  }
+  return state;
+}
+
+/**
+ * Every member's limits for the engine: sensitive profile (allergies, diet, faith, spend) and the
+ * private needs for this Plan (budget cap, "not tonight", start). Server only.
+ */
+async function loadProfiles(
+  tx: Tx,
+  planId: string,
+  members: MemberRow[],
+): Promise<{ profiles: Member[]; starts: Map<string, { lat: number; lng: number }> }> {
+  const rows = await tx<{
+    userId: string;
+    allergies: string[] | null;
+    intolerances: string[] | null;
+    diet: string[] | null;
+    faithRules: string[] | null;
+    usualSpendMinor: number | null;
+    declared18Plus: boolean;
+    capMinor: number | null;
+    notTonight: string[] | null;
+    startAreaId: string | null;
+    lat: number | null;
+    lng: number | null;
+  }[]>`
+    select m.user_id, s.allergies, s.intolerances, s.diet, s.faith_rules, s.usual_spend_minor, u.declared_18_plus,
+           n.budget_cap_minor as cap_minor, n.not_tonight,
+           coalesce(n.start_area_id, s.usual_start_areas[1]) as start_area_id,
+           coalesce(extensions.st_y(n.start_point::extensions.geometry),
+                    extensions.st_y(extensions.st_pointonsurface(a.polygon::extensions.geometry))) as lat,
+           coalesce(extensions.st_x(n.start_point::extensions.geometry),
+                    extensions.st_x(extensions.st_pointonsurface(a.polygon::extensions.geometry))) as lng
+      from public.plan_members m
+      join public.users u on u.id = m.user_id
+      left join public.user_sensitive s on s.user_id = m.user_id
+      left join public.plan_private_needs n on n.plan_id = m.plan_id and n.user_id = m.user_id
+      left join public.areas a on a.id = coalesce(n.start_area_id, s.usual_start_areas[1])
+     where m.plan_id = ${planId} and m.join_approved`;
+  const byId = new Map(rows.map((r) => [r.userId, r]));
+  const starts = new Map<string, { lat: number; lng: number }>();
+  const profiles = members.map((m) => {
+    const r = byId.get(m.userId);
+    const member: Member = {
+      id: m.userId,
+      joinedAt: ms(m.joinedAt),
+      diets: [...(r?.diet ?? []), ...(r?.faithRules ?? [])] as Member["diets"],
+      allergies: [...(r?.allergies ?? []), ...(r?.intolerances ?? [])],
+      taste: {},
+      is18Plus: r?.declared18Plus ?? false,
+      notTonight: r?.notTonight ?? [],
+    };
+    const budget: { usual?: number; cap?: number } = {};
+    if (r?.usualSpendMinor != null) budget.usual = r.usualSpendMinor / 100;
+    if (r?.capMinor != null) budget.cap = r.capMinor / 100;
+    if (budget.usual !== undefined || budget.cap !== undefined) member.budget = budget;
+    if (r?.startAreaId) member.startArea = r.startAreaId;
+    if (r?.lat != null && r?.lng != null) starts.set(m.userId, { lat: r.lat, lng: r.lng });
+    return member;
+  });
+  return { profiles, starts };
+}
+
+/** Offset of a time zone from UTC at an instant, in ms. */
+function zoneOffset(zone: string, at: number): number {
+  const f = new Intl.DateTimeFormat("en-US", {
+    timeZone: zone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+  });
+  const p = Object.fromEntries(f.formatToParts(new Date(at)).map((x) => [x.type, x.value]));
+  return Date.UTC(+p.year!, +p.month! - 1, +p.day!, +p.hour!, +p.minute!, +p.second!) - Math.floor(at / 1000) * 1000;
+}
+
+/**
+ * Opening hours as time ranges around a window. Hours are JSON by weekday ("0" = Monday) with
+ * "HH:MM-HH:MM" ranges in the place's local time; a range that ends before it starts runs past
+ * midnight. Missing hours mean unknown (undefined), not closed.
+ */
+export function openingAround(hours: unknown, zone: string, window: EngineRange): EngineRange[] | undefined {
+  if (!hours || typeof hours !== "object") return undefined;
+  const h = hours as Record<string, unknown>;
+  if (!Object.keys(h).some((k) => /^[0-6]$/.test(k))) return undefined;
+  const out: EngineRange[] = [];
+  const DAY = 86_400_000;
+  for (let t = window.start - DAY; t <= window.end + DAY; t += DAY) {
+    const off = zoneOffset(zone, t);
+    const local = new Date(t + off);
+    const midnight = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - off;
+    const weekday = (local.getUTCDay() + 6) % 7;
+    const ranges = h[String(weekday)];
+    if (!Array.isArray(ranges)) continue;
+    for (const r of ranges) {
+      const m = typeof r === "string" ? /^(\d{2}):(\d{2})-(\d{2}):(\d{2})$/.exec(r) : null;
+      if (!m) continue;
+      const start = midnight + (+m[1]! * 60 + +m[2]!) * 60_000;
+      let end = midnight + (+m[3]! * 60 + +m[4]!) * 60_000;
+      if (end <= start) end += DAY;
+      out.push({ start, end });
+    }
+  }
+  return out;
+}
+
+async function loadPlaces(
+  tx: Tx,
+  ids: string[],
+  plan: EnginePlan,
+  starts: Map<string, { lat: number; lng: number }>,
+): Promise<EnginePlace[]> {
+  if (ids.length === 0) return [];
+  const window = plan.agreedWindow ?? plan.suggestedWindow;
+  const placeRows = await tx<{
+    id: string; name: string; category: string; subcategory: string | null; priceMinor: number | null;
+    hours: unknown; groupCapacity: number | null; ageLimit: number | null; bookingMethod: string | null;
+    lat: number; lng: number; lastChecked: Date | null; rating: number | null; takeCount: number | null;
+    timeZone: string | null; tags: string[] | null; dietTags: string[] | null;
+  }[]>`
+    select p.id, p.name, p.category, p.subcategory, p.price_per_head_minor as price_minor, p.hours, p.group_capacity,
+           p.age_limit, p.booking_method, extensions.st_y(p.location::extensions.geometry) as lat,
+           extensions.st_x(p.location::extensions.geometry) as lng, coalesce(p.last_verified, p.last_seen) as last_checked,
+           s.tonightly_rating::float8 as rating,
+           (select coalesce(sum(v::int), 0)::int from jsonb_each_text(coalesce(s.take_counts, '{}')) t(k, v)) as take_count,
+           c.time_zone,
+           (select array_agg(t.slug) from public.place_tags pt join public.tags t on t.id = pt.tag_id where pt.place_id = p.id) as tags,
+           (select array_agg(t.slug) from public.place_tags pt join public.tags t on t.id = pt.tag_id
+             where pt.place_id = p.id and t.tag_group = 'diet') as diet_tags
+      from public.places p
+      left join public.place_stats s on s.place_id = p.id
+      left join public.cities c on c.id = p.city_id
+     where p.id = any(${ids}::uuid[])`;
+  const eventRows = await tx<{
+    id: string; title: string; category: string; priceMinor: number | null; startsAt: Date; endsAt: Date | null;
+    ageLimit: number | null; lat: number | null; lng: number | null; lastChecked: Date | null; subcategories: string[];
+  }[]>`
+    select e.id, e.title, e.category, e.price_from_minor as price_minor, e.starts_at, e.ends_at, e.age_limit,
+           coalesce(extensions.st_y(e.venue_location::extensions.geometry), extensions.st_y(p.location::extensions.geometry)) as lat,
+           coalesce(extensions.st_x(e.venue_location::extensions.geometry), extensions.st_x(p.location::extensions.geometry)) as lng,
+           e.last_checked, e.subcategories
+      from public.events e left join public.places p on p.id = e.place_id
+     where e.id = any(${ids}::uuid[])`;
+
+  const travel = (lat: number | null, lng: number | null): Record<string, number | undefined> => {
+    const out: Record<string, number | undefined> = {};
+    if (lat == null || lng == null) return out;
+    for (const [id, from] of starts) out[id] = Math.round(estimateMinutes(from, { lat, lng }, new Date(window.start)));
+    return out;
+  };
+
+  const places: EnginePlace[] = placeRows.map((p) => {
+    const place: EnginePlace = {
+      id: p.id,
+      name: p.name,
+      tags: [p.category, ...(p.subcategory ? [p.subcategory] : []), ...(p.tags ?? [])],
+      bookability: BOOKABILITY[p.bookingMethod ?? ""] ?? "unknown",
+      travelMinutes: travel(p.lat, p.lng),
+    };
+    if (p.priceMinor != null) place.pricePerHead = p.priceMinor / 100;
+    const opening = openingAround(p.hours, p.timeZone ?? "Africa/Nairobi", window);
+    if (opening) place.opening = opening;
+    if (p.groupCapacity != null) place.capacity = p.groupCapacity;
+    if (p.ageLimit != null) place.adultsOnly = p.ageLimit >= 18;
+    if (p.dietTags?.length) place.diets = Object.fromEntries(p.dietTags.map((t) => [t.replace(/-/g, "_"), true]));
+    if (p.rating != null) place.quality = { rating: p.rating, count: p.takeCount ?? 0 };
+    if (p.lastChecked) place.lastCheckedAt = ms(p.lastChecked);
+    return place;
+  });
+  for (const e of eventRows) {
+    const place: EnginePlace = {
+      id: e.id,
+      name: e.title,
+      tags: [e.category, ...e.subcategories],
+      bookability: "instant",
+      opening: [{ start: ms(e.startsAt), end: e.endsAt ? ms(e.endsAt) : ms(e.startsAt) + 4 * 3600_000 }],
+      travelMinutes: travel(e.lat, e.lng),
+    };
+    if (e.priceMinor != null) place.pricePerHead = e.priceMinor / 100;
+    if (e.ageLimit != null) place.adultsOnly = e.ageLimit >= 18;
+    if (e.lastChecked) place.lastCheckedAt = ms(e.lastChecked);
+    places.push(place);
+  }
+  return places;
+}
+
+/** Plain-words flags for a pitch: what fails or is not confirmed. Names nobody. */
+export function flagsOf(failures: { publicText: string }[], unknowns: { publicText: string }[] = []): string[] {
+  return [...new Set([...failures, ...unknowns].map((f) => f.publicText))];
+}
+
+/** The group-level copy of the engine's result: no member IDs, no per-member scores. */
+export function publicResult(result: Result, targetToPitch: Map<string, string>) {
+  const scores = result.ranking.map((s) => ({
+    pitchId: targetToPitch.get(s.placeId)!,
+    score: s.score,
+    eligible: s.eligible,
+    vetoed: s.vetoed,
+    canWin: s.canWin,
+    parts: {
+      meanU: s.parts.meanU,
+      minU: s.parts.minU,
+      fairnessTravel: s.parts.fairnessTravel,
+      quality: s.parts.quality,
+      freshness: s.parts.freshness,
+      bookability: s.parts.bookability,
+      penalties: { ...s.parts.penalties },
+      total: s.parts.total,
+    },
+    votes: { ...s.votes },
+    travel: { average: s.travel.average, longest: s.travel.longest },
+    flags: flagsOf(s.failures, s.unknowns),
+  })).filter((s) => s.pitchId);
+  const winner = result.winner ? targetToPitch.get(result.winner.placeId) ?? null : null;
+  const runnerUps = result.ranking
+    .filter((s) => s.canWin && s.placeId !== result.winner?.placeId)
+    .slice(0, 2)
+    .map((s) => targetToPitch.get(s.placeId))
+    .filter((x): x is string => !!x);
+  return {
+    status: result.status,
+    winningPitchId: winner,
+    runnerUpIds: runnerUps,
+    reasons: result.reasons,
+    summary: result.summary ?? null,
+    help: result.help ?? null,
+    tieBreak: result.tie?.decidedBy ?? null,
+    tieMessage: result.tie?.message ?? null,
+    needsOrganiserConfirm: result.needsOrganiserConfirm,
+    scores,
+  };
+}
+
+export { DEFAULT_CONFIG };

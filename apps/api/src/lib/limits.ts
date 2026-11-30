@@ -1,0 +1,72 @@
+import type { LimitClass } from "@tonightly/contracts";
+import type { Db } from "./db";
+import { hmac } from "./crypto";
+import { rateLimited } from "./errors";
+
+export interface Limit {
+  name: string;
+  windowSeconds: number;
+  max: number;
+}
+
+/**
+ * Limits per route class (plan/01 6.5: "rate limits by account, device and IP; caps on pitches,
+ * follows ..."). A signed-in caller is counted by account; a signed-out caller by IP. Sign-in has
+ * extra limits per number, device and IP inside the auth module (plan/01 6.1).
+ */
+export const CLASS_LIMITS: Record<LimitClass, Limit[]> = {
+  otp_start: [{ name: "otp_start.ip.hour", windowSeconds: 3600, max: 30 }],
+  otp_verify: [{ name: "otp_verify.ip.hour", windowSeconds: 3600, max: 60 }],
+  token: [{ name: "token.minute", windowSeconds: 60, max: 30 }],
+  read: [{ name: "read.minute", windowSeconds: 60, max: 600 }],
+  write: [{ name: "write.minute", windowSeconds: 60, max: 120 }],
+  plan_create: [
+    { name: "plan_create.hour", windowSeconds: 3600, max: 10 },
+    { name: "plan_create.day", windowSeconds: 86400, max: 20 },
+  ],
+  pitch: [{ name: "pitch.hour", windowSeconds: 3600, max: 60 }],
+  vote: [{ name: "vote.minute", windowSeconds: 60, max: 120 }],
+  chat: [{ name: "chat.minute", windowSeconds: 60, max: 30 }],
+  follow: [{ name: "follow.day", windowSeconds: 86400, max: 200 }],
+  preview: [{ name: "preview.minute", windowSeconds: 60, max: 60 }],
+  approval: [{ name: "approval.hour", windowSeconds: 3600, max: 30 }],
+  staff: [{ name: "staff.hour", windowSeconds: 3600, max: 2000 }],
+};
+
+/** Sign-in limits (plan/01 6.1: codes expire in 5 minutes, 5 tries, limits per number, device, IP). */
+export const OTP = {
+  codeSeconds: 300,
+  maxAttempts: 5,
+  resendSeconds: 30,
+  perPhone: [
+    { name: "otp.phone.30s", windowSeconds: 30, max: 1 },
+    { name: "otp.phone.hour", windowSeconds: 3600, max: 5 },
+    { name: "otp.phone.day", windowSeconds: 86400, max: 10 },
+  ],
+  perDevice: [{ name: "otp.device.hour", windowSeconds: 3600, max: 10 }],
+  verifyPerPhone: [{ name: "otp_verify.phone.hour", windowSeconds: 3600, max: 15 }],
+} as const;
+
+export class RateLimiter {
+  constructor(
+    private readonly db: Db,
+    private readonly key: string,
+  ) {}
+
+  /** Counts one hit against each limit; throws 429 if any is over. All limits are counted. */
+  async hit(limits: readonly Limit[], subject: string): Promise<void> {
+    if (limits.length === 0) return;
+    const results = await this.db.service(null, async (tx) => {
+      const out: { allowed: boolean; retryAfterSeconds: number }[] = [];
+      for (const l of limits) {
+        const bucket = hmac(this.key, `${l.name}:${subject}`).slice(0, 40);
+        const [row] = await tx<{ allowed: boolean; retryAfterSeconds: number }[]>`
+          select allowed, retry_after_seconds from private.rate_limit_hit(${bucket}, ${l.windowSeconds}, ${l.max})`;
+        out.push(row!);
+      }
+      return out;
+    });
+    const blocked = results.filter((r) => !r.allowed);
+    if (blocked.length) throw rateLimited(Math.max(...blocked.map((b) => b.retryAfterSeconds)));
+  }
+}

@@ -1,0 +1,430 @@
+import { defaultDeadline, timeOptions } from "@tonightly/huddle-engine";
+import type { Deps } from "../../deps";
+import { linkCode } from "../../lib/crypto";
+import { iso, isoReq, type Tx } from "../../lib/db";
+import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
+import { handler, type Handlers } from "../../lib/http";
+import { enqueue } from "../../worker/queue";
+import { extendGuestSessions } from "../auth/sessions";
+import { canInvite } from "../crews/routes";
+import { enginePlan, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
+import { bumpVersion, scheduleTimers } from "./lock";
+import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
+
+const MAX_WINDOW_HOURS = 18;
+const OCCASION_WORDS: Record<string, string> = {
+  breakfast: "Breakfast", brunch: "Brunch", lunch: "Lunch", dinner: "Dinner", munchies: "Munchies", drinks: "Drinks",
+  coffee: "Coffee", night_out: "A night out", event: "An event", party: "A party", date: "A date", birthday: "A birthday",
+  team_outing: "A team outing",
+};
+
+function checkWindow(w: { start: string; end: string }, nowMs: number) {
+  const s = Date.parse(w.start);
+  const e = Date.parse(w.end);
+  if (e - s > MAX_WINDOW_HOURS * 3600_000) throw bad(`A time window can be at most ${MAX_WINDOW_HOURS} hours.`);
+  if (e <= nowMs) throw bad("The time window is already over.");
+}
+
+/** "Fri 7:30pm–10:00pm" in the city's time. */
+export function windowWords(start: Date, end: Date, zone: string): string {
+  const day = new Intl.DateTimeFormat("en-GB", { timeZone: zone, weekday: "short" }).format(start);
+  const t = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }).format(d).replace(" ", "").toLowerCase();
+  return `${day} ${t(start)}–${t(end)}`;
+}
+
+async function dbNow(tx: Tx): Promise<number> {
+  const [r] = await tx<{ now: number }[]>`select (extract(epoch from now()) * 1000)::float8 as now`;
+  return r!.now;
+}
+
+/** After a change that can complete the vote (an answer, a "can't make it", a vote), check the lock. */
+export async function queueLockCheck(tx: Tx, planId: string): Promise<void> {
+  await enqueue(tx, "plan.check_lock", { planId }, { dedupeKey: `plan.check_lock:${planId}`, priority: 1 });
+}
+
+/** Sets the deadline the engine's rule gives, unless the organiser chose one. Then the timers. */
+async function settleDeadline(tx: Tx, planId: string): Promise<void> {
+  const state = await loadPlanState(tx, planId, { forUpdate: true });
+  if (state.row.settings.custom_deadline !== true) {
+    const d = defaultDeadline({ ...state.plan, deadline: undefined } as typeof state.plan);
+    await tx`update public.plans set deadline = ${new Date(d)}, updated_at = now() where id = ${planId}`;
+  }
+  await scheduleTimers(tx, await loadPlanState(tx, planId, { forUpdate: true }));
+}
+
+async function insertInvites(tx: Tx, row: Pick<PlanRow, "id" | "maxMembers">, inviter: string, ids: string[]) {
+  const [n] = await tx<{ n: number }[]>`select count(*)::int as n from public.plan_members where plan_id = ${row.id}`;
+  const fresh = ids.filter((id) => id !== inviter);
+  if (n!.n + fresh.length > row.maxMembers) throw new ApiError(409, "plan_full", `A Plan has at most ${row.maxMembers} people.`);
+  for (const id of fresh) {
+    if (!(await canInvite(tx, inviter, id))) throw bad("You can invite only people you know on Tonightly.");
+    const added = await tx`insert into public.plan_members (plan_id, user_id, role, state, joined_via)
+                           values (${row.id}, ${id}, 'member', 'invited', 'app') on conflict do nothing returning user_id`;
+    if (added.length) await tx`insert into public.notifications (user_id, type, payload) values (${id}, 'plan_invite', ${tx.json({ planId: row.id })})`;
+  }
+}
+
+async function nairobiId(tx: Tx): Promise<string | null> {
+  const [c] = await tx<{ id: string }[]>`select id from public.cities where slug = 'nairobi'`;
+  return c?.id ?? null;
+}
+
+export const planHandlers: Handlers = {
+  createPlan: handler("createPlan", async ({ deps, user, body }) => {
+    const planId = await deps.db.service(user.userId, async (tx) => {
+      const now = await dbNow(tx);
+      checkWindow(body.proposedWindow, now);
+      if (body.deadline && Date.parse(body.deadline) <= now) throw bad("The deadline is already over.");
+      if (body.deadline && Date.parse(body.deadline) > Date.parse(body.proposedWindow.start)) throw bad("The deadline must be before the time starts.");
+      let invitees = [...new Set(body.memberIds ?? [])];
+      if (body.crewId) {
+        const crew = await tx<{ userId: string }[]>`
+          select m.user_id from public.crew_members m join public.crews c on c.id = m.crew_id
+           where m.crew_id = ${body.crewId} and c.deleted_at is null`;
+        if (!crew.some((m) => m.userId === user.userId)) throw notFound("No such Crew.");
+        invitees = [...new Set([...invitees, ...crew.map((m) => m.userId)])];
+      }
+      const [me] = await tx<{ cityId: string | null }[]>`select city_id from public.users where id = ${user.userId}`;
+      // Suggestions are anonymous by default (docs/product/04 D13); the group can show who pitched.
+      const settings = settingsIn({ anonymous_pitches: false, open_voting: false, show_pitched_by: false, tilly_picks: true,
+        anyone_with_link: true, approval_needed: false, custom_deadline: !!body.deadline }, body.settings ?? {});
+      const [p] = await tx<{ id: string }[]>`
+        insert into public.plans (title, crew_id, organiser_id, occasion, city_id, area_id, plan_date, proposed_window,
+                                  deadline, settings, link_code, status)
+        values (${body.title ?? null}, ${body.crewId ?? null}, ${user.userId}, ${body.occasion},
+                ${body.cityId ?? me?.cityId ?? (await nairobiId(tx))}, ${body.areaId ?? null}, ${body.planDate},
+                tstzrange(${body.proposedWindow.start}::timestamptz, ${body.proposedWindow.end}::timestamptz, '[)'),
+                ${body.deadline ?? null}, ${tx.json(settings as never)}, ${linkCode()}, 'gathering')
+        returning id`;
+      const row = await lockPlanRow(tx, p!.id, true);
+      await insertInvites(tx, row, user.userId, invitees.filter((i) => i !== user.userId));
+      await settleDeadline(tx, p!.id);
+      // The 2020 opening message: "Hey, does Dinner on Friday 7:30–10pm work for you?"
+      const words = windowWords(new Date(body.proposedWindow.start), new Date(body.proposedWindow.end), row.timeZone ?? "Africa/Nairobi");
+      await tx`insert into public.plan_messages (plan_id, author_kind, kind, body)
+               values (${p!.id}, 'system', 'time_question', ${`Hey, does ${OCCASION_WORDS[body.occasion] ?? "this"} on ${words} work for you?`})`;
+      return p!.id;
+    });
+    return readPlanView(deps, planId, user.userId);
+  }),
+
+  listPlans: handler("listPlans", async ({ deps, user, query }) => {
+    const rows = await deps.db.asUser(user.userId, (tx) => tx<
+      { id: string; title: string | null; occasion: string; status: string; planDate: string | null; deadline: Date | null; myRole: string; myState: string; memberCount: number }[]
+    >`select p.id, p.title, coalesce(p.occasion, 'dinner') as occasion, p.status, to_char(p.plan_date, 'YYYY-MM-DD') as plan_date,
+             p.deadline + case when p.extended then interval '30 minutes' else interval '0' end as deadline,
+             m.role as my_role, m.state as my_state,
+             (select count(*)::int from public.plan_members x where x.plan_id = p.id and x.join_approved) as member_count
+        from public.plans p join public.plan_members m on m.plan_id = p.id and m.user_id = ${user.userId}
+       where m.join_approved ${query.status ? tx`and p.status = ${query.status}` : tx``}
+       order by p.plan_date desc nulls last, p.created_at desc limit 100`);
+    return { plans: rows.map((r) => ({ ...r, deadline: iso(r.deadline) })) as never };
+  }),
+
+  getPlan: handler("getPlan", ({ deps, user, params }) => readPlanView(deps, params.planId, user.userId)),
+
+  updatePlan: handler("updatePlan", async ({ deps, user, params, body }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, true);
+      await requireOrganiser(tx, row, user.userId);
+      requireOpen(row);
+      const now = await dbNow(tx);
+      if (body.proposedWindow) checkWindow(body.proposedWindow, now);
+      if (body.deadline) {
+        if (Date.parse(body.deadline) <= now) throw bad("The deadline is already over.");
+      }
+      let settings = row.settings;
+      if (body.settings) settings = settingsIn(settings, body.settings);
+      if (body.deadline) settings = { ...settings, custom_deadline: true };
+      await tx`update public.plans set
+                 title = ${body.title !== undefined ? body.title : row.title},
+                 occasion = ${body.occasion ?? row.occasion},
+                 area_id = ${body.areaId !== undefined ? body.areaId : row.areaId},
+                 proposed_window = ${body.proposedWindow ? tx`tstzrange(${body.proposedWindow.start}::timestamptz, ${body.proposedWindow.end}::timestamptz, '[)')` : tx`proposed_window`},
+                 deadline = ${body.deadline ?? row.deadline},
+                 extended = ${body.deadline ? false : row.extended},
+                 settings = ${tx.json(settings as never)},
+                 updated_at = now()
+               where id = ${row.id}`;
+      if (body.deadline || body.proposedWindow || body.settings) {
+        await bumpVersion(tx, row.id);
+        await settleDeadline(tx, row.id);
+      }
+    });
+    return readPlanView(deps, params.planId, user.userId);
+  }),
+
+  confirmWindow: handler("confirmWindow", async ({ deps, user, params, body }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, true);
+      await requireOrganiser(tx, row, user.userId);
+      requireOpen(row);
+      checkWindow(body, await dbNow(tx));
+      await tx`update public.plans set agreed_window = tstzrange(${body.start}::timestamptz, ${body.end}::timestamptz, '[)'), updated_at = now()
+                where id = ${row.id}`;
+      await bumpVersion(tx, row.id);
+      await settleDeadline(tx, row.id);
+    });
+    return readPlanView(deps, params.planId, user.userId);
+  }),
+
+  cancelPlan: handler("cancelPlan", async ({ deps, user, params }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, true);
+      await requireOrganiser(tx, row, user.userId);
+      if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is already closed.");
+      await tx`update public.plans set status = 'cancelled', state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
+      await tx`update public.job_timers set fired_at = now(), result = 'cancelled', updated_at = now()
+                where target_id = ${row.id} and kind in ('plan_deadline', 'plan_nudge') and fired_at is null`;
+      await tx`insert into public.plan_messages (plan_id, author_kind, kind, body) values (${row.id}, 'system', 'cancelled', 'The organiser called this Plan off.')`;
+      await tx`insert into public.notifications (user_id, type, payload)
+               select user_id, 'plan_cancelled', ${tx.json({ planId: row.id })} from public.plan_members
+                where plan_id = ${row.id} and join_approved and user_id <> ${user.userId}`;
+    });
+    return readPlanView(deps, params.planId, user.userId);
+  }),
+
+  // Share link ------------------------------------------------------------------------------------
+
+  planPreview: handler("planPreview", async ({ deps, params }) => {
+    const [p] = await deps.db.service(null, (tx) => tx<
+      { title: string | null; occasion: string | null; planDate: string | null; wStart: Date | null; wEnd: Date | null; status: string; settings: Record<string, unknown>; maxMembers: number; organiserFirstName: string | null; memberCount: number }[]
+    >`select p.title, p.occasion, to_char(p.plan_date, 'YYYY-MM-DD') as plan_date, lower(p.proposed_window) as w_start,
+             upper(p.proposed_window) as w_end, p.status, p.settings, p.max_members, u.first_name as organiser_first_name,
+             (select count(*)::int from public.plan_members m where m.plan_id = p.id) as member_count
+        from public.plans p left join public.users u on u.id = p.organiser_id
+       where p.link_code = ${params.linkCode} and p.kind = 'plan'`);
+    // A link stops working when the Plan ends (docs/product/04 step 2).
+    if (!p || ["cancelled", "expired", "happened"].includes(p.status)) throw notFound("This link has expired.");
+    const linkOn = p.settings.anyone_with_link !== false;
+    return {
+      title: p.title,
+      occasion: (p.occasion ?? "dinner") as never,
+      planDate: p.planDate,
+      proposedWindow: p.wStart && p.wEnd ? { start: isoReq(p.wStart), end: isoReq(p.wEnd) } : null,
+      organiserFirstName: p.organiserFirstName,
+      memberCount: p.memberCount,
+      status: p.status as never,
+      joinable: linkOn && isOpen(p.status) && p.memberCount < p.maxMembers,
+      approvalNeeded: p.settings.approval_needed === true,
+    };
+  }),
+
+  joinPlan: handler("joinPlan", async ({ deps, user, body }) =>
+    deps.db.service(user.userId, async (tx) => {
+      const [found] = await tx<{ id: string }[]>`select id from public.plans where link_code = ${body.linkCode} and kind = 'plan'`;
+      if (!found) throw notFound("This link has expired.");
+      const row = await lockPlanRow(tx, found.id, true);
+      const existing = await membership(tx, row.id, user.userId);
+      if (existing) return { planId: row.id, joinApproved: existing.joinApproved, state: existing.state };
+      if (!isOpen(row.status)) throw new ApiError(409, "plan_closed", "This Plan is already decided. Ask the organiser.");
+      if (row.settings.anyone_with_link === false) throw forbidden("This Plan's link is switched off. Ask the organiser to add you.");
+      if (row.organiserId) {
+        const [b] = await tx<{ blocked: boolean }[]>`select private.is_blocked_between(${row.organiserId}::uuid, ${user.userId}::uuid) as blocked`;
+        if (b?.blocked) throw notFound("This link has expired.");
+      }
+      const [n] = await tx<{ n: number }[]>`select count(*)::int as n from public.plan_members where plan_id = ${row.id}`;
+      if (n!.n >= row.maxMembers) throw new ApiError(409, "plan_full", `This Plan is full (${row.maxMembers} people).`);
+      const approved = row.settings.approval_needed !== true;
+      await tx`insert into public.plan_members (plan_id, user_id, role, state, joined_via, join_approved)
+               values (${row.id}, ${user.userId}, 'member', 'in', 'link', ${approved})`;
+      if (!approved && row.organiserId)
+        await tx`insert into public.notifications (user_id, type, payload) values (${row.organiserId}, 'plan_join_request', ${tx.json({ planId: row.id, userId: user.userId })})`;
+      if (user.kind === "guest") await extendGuestSessions(tx, deps, user.userId);
+      return { planId: row.id, joinApproved: approved, state: "in" as const };
+    }),
+  ),
+
+  // Members -------------------------------------------------------------------------------------
+
+  addPlanMembers: handler("addPlanMembers", async ({ deps, user, params, body }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, true);
+      await requireOrganiser(tx, row, user.userId);
+      requireOpen(row);
+      await insertInvites(tx, row, user.userId, [...new Set(body.userIds)]);
+    });
+    return readPlanView(deps, params.planId, user.userId);
+  }),
+
+  approveMember: handler("approveMember", async ({ deps, user, params }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, true);
+      await requireOrganiser(tx, row, user.userId);
+      const rows = await tx`update public.plan_members set join_approved = true, updated_at = now()
+                             where plan_id = ${row.id} and user_id = ${params.userId} returning user_id`;
+      if (rows.length === 0) throw notFound("They haven't asked to join.");
+      await tx`insert into public.notifications (user_id, type, payload) values (${params.userId}, 'plan_join_approved', ${tx.json({ planId: row.id })})`;
+    });
+    const view = await readPlanView(deps, params.planId, user.userId);
+    const member = view.plan.members.find((m) => m.userId === params.userId);
+    if (!member) throw notFound("They haven't asked to join.");
+    return { member };
+  }),
+
+  removeMember: handler("removeMember", async ({ deps, user, params }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, true);
+      const me = await membership(tx, row.id, user.userId);
+      if (!me) throw notFound("No such Plan.");
+      const self = params.userId === user.userId;
+      if (!self && row.organiserId !== user.userId) throw forbidden("Only the organiser can remove people.");
+      const removed = await tx<{ role: string }[]>`
+        delete from public.plan_members where plan_id = ${row.id} and user_id = ${params.userId} returning role`;
+      if (removed.length === 0) throw notFound("They're not in this Plan.");
+      await tx`update public.pitches set status = 'withdrawn', updated_at = now()
+                where plan_id = ${row.id} and pitched_by = ${params.userId} and status = 'active'`;
+      if (row.organiserId === params.userId) {
+        // The organiser left: the member who joined first takes over (docs/product/04 edge cases).
+        const [next] = await tx<{ userId: string }[]>`
+          select user_id from public.plan_members where plan_id = ${row.id} and join_approved order by created_at, user_id limit 1`;
+        if (next) {
+          await tx`update public.plan_members set role = 'organiser', updated_at = now() where plan_id = ${row.id} and user_id = ${next.userId}`;
+          await tx`update public.plans set organiser_id = ${next.userId}, updated_at = now() where id = ${row.id}`;
+        } else {
+          await tx`update public.plans set status = 'cancelled', organiser_id = null, state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
+          await tx`update public.job_timers set fired_at = now(), result = 'cancelled' where target_id = ${row.id} and fired_at is null`;
+        }
+      }
+      if (isOpen(row.status)) await queueLockCheck(tx, row.id);
+    });
+    return { ok: true as const };
+  }),
+
+  setMyState: handler("setMyState", async ({ deps, user, params, body }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, true);
+      await requireMember(tx, row.id, user.userId);
+      if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
+      await tx`update public.plan_members set state = ${body.state}, answered_at = coalesce(answered_at, now()), updated_at = now()
+                where plan_id = ${row.id} and user_id = ${user.userId}`;
+      if (body.state === "out") {
+        await tx`insert into public.plan_availability (plan_id, user_id, answer) values (${row.id}, ${user.userId}, 'cant')
+                 on conflict (plan_id, user_id) do update set answer = 'cant', ranges = '{}', updated_at = now()`;
+      } else {
+        await tx`update public.plan_availability set answer = 'works', ranges = '{}', updated_at = now()
+                  where plan_id = ${row.id} and user_id = ${user.userId} and answer = 'cant'`;
+      }
+      if (isOpen(row.status)) await queueLockCheck(tx, row.id);
+    });
+    const view = await readPlanView(deps, params.planId, user.userId);
+    return { member: view.plan.members.find((m) => m.userId === user.userId)! };
+  }),
+
+  // Availability --------------------------------------------------------------------------------
+
+  putAvailability: handler("putAvailability", async ({ deps, user, params, body }) => {
+    const ranges = body.answer === "other_time" ? (body.ranges ?? []) : [];
+    const saved = await deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, true);
+      await requireMember(tx, row.id, user.userId);
+      requireOpen(row);
+      const [a] = await tx<{ answer: "works" | "other_time" | "cant"; ranges: { s: string; e: string }[] }[]>`
+        insert into public.plan_availability (plan_id, user_id, answer, ranges)
+        values (${row.id}, ${user.userId}, ${body.answer},
+                (select coalesce(array_agg(tstzrange((r ->> 'start')::timestamptz, (r ->> 'end')::timestamptz, '[)')), '{}')
+                   from jsonb_array_elements(${tx.json(ranges)}::jsonb) r))
+        on conflict (plan_id, user_id) do update set answer = excluded.answer, ranges = excluded.ranges, updated_at = now()
+        returning answer, coalesce((select json_agg(json_build_object('s', lower(x), 'e', upper(x))) from unnest(ranges) x), '[]') as ranges`;
+      await tx`update public.plan_members set answered_at = now(),
+                 state = case when ${body.answer} = 'cant' then 'out' when state = 'out' or state = 'invited' then 'in' else state end,
+                 updated_at = now()
+               where plan_id = ${row.id} and user_id = ${user.userId}`;
+      await queueLockCheck(tx, row.id);
+      return a!;
+    });
+    return {
+      availability: {
+        userId: user.userId,
+        answer: saved.answer,
+        ranges: saved.ranges.map((r) => ({ start: isoReq(r.s), end: isoReq(r.e) })),
+      },
+    };
+  }),
+
+  listAvailability: handler("listAvailability", async ({ deps, user, params }) => {
+    const answers = await deps.db.asUser(user.userId, async (tx) => {
+      const [p] = await tx<{ id: string }[]>`select id from public.plans where id = ${params.planId}`;
+      if (!p) throw notFound("No such Plan.");
+      return tx<{ userId: string; answer: "works" | "other_time" | "cant"; ranges: { s: string; e: string }[] }[]>`
+        select user_id, answer, coalesce((select json_agg(json_build_object('s', lower(x), 'e', upper(x))) from unnest(ranges) x), '[]') as ranges
+          from public.plan_availability where plan_id = ${params.planId} order by created_at`;
+    });
+    const options = await deps.db.service(user.userId, async (tx) => {
+      const state = await loadPlanState(tx, params.planId);
+      return timeOptions(state.plan).slice(0, 5);
+    });
+    return {
+      answers: answers.map((a) => ({ userId: a.userId, answer: a.answer, ranges: a.ranges.map((r) => ({ start: isoReq(r.s), end: isoReq(r.e) })) })),
+      options: options.map((o) => ({
+        range: { start: new Date(o.range.start).toISOString(), end: new Date(o.range.end).toISOString() },
+        available: o.available,
+        missing: o.missing,
+      })),
+    };
+  }),
+
+  // Private needs: owner only, read and written as the owner -----------------------------------------
+
+  putNeeds: handler("putNeeds", async ({ deps, user, params, body }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, false);
+      await requireMember(tx, row.id, user.userId);
+      requireOpen(row);
+      // Changes after the lock are ignored for this Plan (docs/product/04 edge cases).
+    });
+    const needs = await deps.db.service(user.userId, async (tx) => {
+      const [cur] = await tx<{ budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null }[]>`
+        select budget_cap_minor, currency, not_tonight, start_area_id,
+               extensions.st_y(start_point::extensions.geometry) as lat, extensions.st_x(start_point::extensions.geometry) as lng
+          from public.plan_private_needs where plan_id = ${params.planId} and user_id = ${user.userId}`;
+      const point = body.startPoint !== undefined ? body.startPoint : cur?.lat != null && cur.lng != null ? { lat: cur.lat, lng: cur.lng } : null;
+      const next = {
+        budgetCapMinor: body.budgetCapMinor !== undefined ? body.budgetCapMinor : (cur?.budgetCapMinor ?? null),
+        currency: body.currency !== undefined ? body.currency : (cur?.currency ?? null),
+        notTonight: body.notTonight ?? cur?.notTonight ?? [],
+        startAreaId: body.startAreaId !== undefined ? body.startAreaId : (cur?.startAreaId ?? null),
+      };
+      await tx`insert into public.plan_private_needs (plan_id, user_id, budget_cap_minor, currency, not_tonight, start_area_id, start_point)
+               values (${params.planId}, ${user.userId}, ${next.budgetCapMinor}, ${next.currency}, ${next.notTonight}, ${next.startAreaId},
+                       ${point ? tx`extensions.st_setsrid(extensions.st_makepoint(${point.lng}, ${point.lat}), 4326)::extensions.geography` : null})
+               on conflict (plan_id, user_id) do update set budget_cap_minor = excluded.budget_cap_minor, currency = excluded.currency,
+                 not_tonight = excluded.not_tonight, start_area_id = excluded.start_area_id, start_point = excluded.start_point, updated_at = now()`;
+      return true;
+    });
+    void needs;
+    return { needs: await readOwnNeeds(deps, params.planId, user.userId) };
+  }),
+
+  getNeeds: handler("getNeeds", async ({ deps, user, params }) => {
+    await deps.db.service(user.userId, (tx) => requireMember(tx, params.planId, user.userId));
+    return { needs: await readOwnNeeds(deps, params.planId, user.userId) };
+  }),
+
+  deleteNeeds: handler("deleteNeeds", async ({ deps, user, params }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      await requireMember(tx, params.planId, user.userId);
+      await tx`delete from public.plan_private_needs where plan_id = ${params.planId} and user_id = ${user.userId}`;
+    });
+    return { ok: true as const };
+  }),
+};
+
+/** Only ever the caller's own row: read as the caller, under the owner-only policy. */
+async function readOwnNeeds(deps: Deps, planId: string, userId: string) {
+  const [n] = await deps.db.asUser(userId, (tx) => tx<
+    { budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null }[]
+  >`select budget_cap_minor, currency, not_tonight, start_area_id,
+           extensions.st_y(start_point::extensions.geometry) as lat, extensions.st_x(start_point::extensions.geometry) as lng
+      from public.plan_private_needs where plan_id = ${planId} and user_id = ${userId}`);
+  if (!n) return null;
+  return {
+    budgetCapMinor: n.budgetCapMinor,
+    currency: n.currency,
+    notTonight: n.notTonight,
+    startAreaId: n.startAreaId,
+    startPoint: n.lat != null && n.lng != null ? { lat: n.lat, lng: n.lng } : null,
+  };
+}
+
+export { enginePlan };

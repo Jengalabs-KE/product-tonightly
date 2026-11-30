@@ -1,0 +1,170 @@
+/**
+ * Deadline, nudges and the lock (docs/product/04 step 7, plan/01 3.3 step 5).
+ *
+ * Timers are rows in job_timers carrying the Plan's state_version. When anything that moves the
+ * deadline changes, the version goes up and old timers do nothing when they fire. The lock reads
+ * everyone's private data inside the transaction, asks the engine, and stores the group-level
+ * result only.
+ */
+import {
+  autoConfirmWindow,
+  decide,
+  effectiveDeadline,
+  lockStatus,
+  nudgeTimes,
+  turnout,
+  updateCredits,
+  whoToNudge,
+} from "@tonightly/huddle-engine";
+import type { Tx } from "../../lib/db";
+import { ApiError } from "../../lib/errors";
+import { ENGINE_VERSION, isOpen, loadPlanState, publicResult, WEIGHTS_VERSION, type PlanState } from "./engine";
+
+export type LockHow = "all_voted" | "deadline" | "organiser" | "extension";
+
+/** Replaces the Plan's open deadline and nudge timers with ones for its current version. */
+export async function scheduleTimers(tx: Tx, state: PlanState): Promise<void> {
+  const { row, plan, now } = state;
+  await tx`update public.job_timers set fired_at = now(), result = 'replaced', updated_at = now()
+            where target_id = ${row.id} and kind in ('plan_deadline', 'plan_nudge') and fired_at is null`;
+  if (!isOpen(row.status)) return;
+  const deadline = effectiveDeadline(plan);
+  await tx`insert into public.job_timers (kind, target_id, due_at, expected_version)
+           values ('plan_deadline', ${row.id}, ${new Date(deadline)}, ${row.stateVersion})`;
+  for (const t of nudgeTimes(plan)) {
+    if (t > now && t < deadline) {
+      await tx`insert into public.job_timers (kind, target_id, due_at, expected_version)
+               values ('plan_nudge', ${row.id}, ${new Date(t)}, ${row.stateVersion})`;
+    }
+  }
+}
+
+/** Bumps the version (old timers go stale) and returns the new one. */
+export async function bumpVersion(tx: Tx, planId: string): Promise<number> {
+  const [r] = await tx<{ v: number }[]>`
+    update public.plans set state_version = state_version + 1, updated_at = now() where id = ${planId} returning state_version as v`;
+  return r!.v;
+}
+
+async function notifyMembers(tx: Tx, state: PlanState, type: string, payload: Record<string, unknown>, only?: string[]) {
+  const ids = (only ?? state.members.filter((m) => m.state !== "out").map((m) => m.userId));
+  for (const id of ids) {
+    await tx`insert into public.notifications (user_id, type, payload) values (${id}, ${type}, ${tx.json({ planId: state.row.id, ...payload } as never)})`;
+  }
+}
+
+async function systemMessage(tx: Tx, planId: string, kind: string, body: string) {
+  await tx`insert into public.plan_messages (plan_id, author_kind, kind, body) values (${planId}, 'system', ${kind}, ${body})`;
+}
+
+/** If the organiser has not confirmed a time after 2 hours, take the band with the most people in. */
+async function maybeAutoConfirm(tx: Tx, state: PlanState): Promise<void> {
+  if (state.plan.agreedWindow) return;
+  const next = autoConfirmWindow(state.plan, state.now);
+  if (next.agreedWindow) {
+    await tx`update public.plans set agreed_window = tstzrange(${new Date(next.agreedWindow.start)}, ${new Date(next.agreedWindow.end)}, '[)'), updated_at = now()
+              where id = ${state.row.id}`;
+    state.plan = next;
+  }
+}
+
+async function doLock(tx: Tx, planId: string, how: LockHow, withoutQuorum: boolean) {
+  // Settle the time first, so opening hours are checked against the window that will be used.
+  await maybeAutoConfirm(tx, await loadPlanState(tx, planId, { forUpdate: true }));
+  const state = await loadPlanState(tx, planId, { forUpdate: true, withProfiles: true, placesFor: "all" });
+  const result = decide({
+    plan: state.plan,
+    members: state.profiles!,
+    places: state.places!,
+    pitches: state.pool,
+    votes: state.votes,
+    now: state.now,
+    lockedWithoutQuorum: withoutQuorum,
+    ...(state.credits ? { credits: state.credits } : {}),
+  });
+  const targetToPitch = new Map(state.poolRows.map((p) => [p.targetId, p.id]));
+  const pub = publicResult(result, targetToPitch);
+  const scoreParts = {
+    status: pub.status,
+    summary: pub.summary,
+    help: pub.help,
+    tieMessage: pub.tieMessage,
+    needsOrganiserConfirm: pub.needsOrganiserConfirm,
+    scores: pub.scores,
+  };
+  await tx`insert into public.plan_results (plan_id, winning_pitch_id, runner_up_ids, score_parts, reasons, locked_how,
+                                            tie_break, engine_version, weights_version)
+           values (${planId}, ${pub.winningPitchId}, ${pub.runnerUpIds}, ${tx.json(scoreParts as never)}, ${tx.json(pub.reasons)},
+                   ${how}, ${pub.tieBreak}, ${ENGINE_VERSION}, ${WEIGHTS_VERSION})`;
+  await tx`update public.plans set status = 'locked', decided_pitch_id = ${pub.winningPitchId},
+             state_version = state_version + 1, updated_at = now() where id = ${planId}`;
+  await tx`update public.job_timers set fired_at = now(), result = 'locked', updated_at = now()
+            where target_id = ${planId} and kind in ('plan_deadline', 'plan_nudge') and fired_at is null`;
+  if (state.row.crewId && state.credits && result.status === "decided") {
+    const next = updateCredits(state.credits, result);
+    for (const [userId, credit] of Object.entries(next)) {
+      await tx`update public.crew_members set fairness_credit = ${credit}, updated_at = now()
+                where crew_id = ${state.row.crewId} and user_id = ${userId}`;
+    }
+  }
+  await systemMessage(tx, planId, "locked", pub.summary ?? "The Plan is locked.");
+  await notifyMembers(tx, state, "plan_locked", { winningPitchId: pub.winningPitchId, needsOrganiserConfirm: pub.needsOrganiserConfirm });
+  return { locked: true as const, how };
+}
+
+export type EvaluateOutcome =
+  | { locked: true; how: LockHow }
+  | { locked: false; action: "open" | "extended" | "stale" | "closed" };
+
+/**
+ * Looks at the Plan now and does what the rules say: lock (everyone voted, or the deadline with
+ * quorum), extend once without quorum, or lock asking the organiser to confirm.
+ */
+export async function evaluatePlan(
+  tx: Tx,
+  planId: string,
+  opts: { trigger: "deadline" | "vote" | "organiser"; expectedVersion?: number | null; by?: string },
+): Promise<EvaluateOutcome> {
+  const state = await loadPlanState(tx, planId, { forUpdate: true });
+  if (!isOpen(state.row.status)) return { locked: false, action: "closed" };
+  if (opts.expectedVersion != null && opts.expectedVersion !== state.row.stateVersion) return { locked: false, action: "stale" };
+
+  if (opts.trigger === "organiser") {
+    if (opts.by !== state.row.organiserId) throw new ApiError(403, "forbidden", "Only the organiser can lock the Plan early.");
+    if (!turnout(state.plan, state.pool, state.votes).quorum)
+      throw new ApiError(409, "quorum_not_met", "Not enough people have voted yet. Half the group needs to vote on 3 places.");
+    return doLock(tx, planId, "organiser", false);
+  }
+
+  const s = lockStatus(state.plan, state.pool, state.votes, state.now);
+  switch (s.action) {
+    case "open":
+      return { locked: false, action: "open" };
+    case "lock":
+      return doLock(tx, planId, s.reason === "all_voted" ? "all_voted" : "deadline", false);
+    case "lock_needs_confirm":
+      return doLock(tx, planId, "extension", true);
+    case "extend": {
+      await tx`update public.plans set extended = true, updated_at = now() where id = ${planId}`;
+      await bumpVersion(tx, planId);
+      const next = await loadPlanState(tx, planId, { forUpdate: true });
+      await scheduleTimers(tx, next);
+      await systemMessage(tx, planId, "extended", "Not enough votes yet, so the deadline moved 30 minutes. Vote now!");
+      await notifyMembers(tx, next, "plan_extended", { deadline: new Date(effectiveDeadline(next.plan)).toISOString() });
+      return { locked: false, action: "extended" };
+    }
+  }
+}
+
+/** The nudge timer: tell each member what they still owe (answer the time, pitch, vote). */
+export async function nudgePlan(tx: Tx, planId: string, expectedVersion: number | null): Promise<{ nudged: number } | { skipped: string }> {
+  const state = await loadPlanState(tx, planId, { forUpdate: true });
+  if (!isOpen(state.row.status)) return { skipped: "closed" };
+  if (expectedVersion != null && expectedVersion !== state.row.stateVersion) return { skipped: "stale" };
+  await maybeAutoConfirm(tx, state);
+  const who = whoToNudge(state.plan, state.pool, state.votes);
+  for (const w of who) {
+    await notifyMembers(tx, state, "plan_nudge", { missing: w.missing }, [w.memberId]);
+  }
+  return { nudged: who.length };
+}

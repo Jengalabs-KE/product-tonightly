@@ -1,0 +1,89 @@
+/**
+ * Settings from the environment. Every variable has a line in apps/api/.env.example.
+ * Local and test runs work with no variables set (the local stack's demo values); staging and
+ * production refuse to start with a demo secret or the mock SMS provider.
+ */
+export type Env = "local" | "test" | "staging" | "production";
+
+export interface Config {
+  env: Env;
+  host: string;
+  port: number;
+  databaseUrl: string;
+  /** Signs access tokens so PostgREST and Realtime accept them (the project's JWT secret). */
+  jwtSecret: string;
+  accessTokenSeconds: number;
+  memberSessionDays: number;
+  guestSessionDays: number;
+  /** Keys the API's own hashes: sign-in codes, device IDs, rate-limit buckets. */
+  hashKey: string;
+  sms: { provider: "mock" | "none"; senderName: string };
+  google: { clientIds: string[]; jwksUrl: string };
+  apple: { clientIds: string[]; jwksUrl: string };
+  /** If set, staff routes also need this value in x-staff-gateway (the access gateway adds it). */
+  staffGatewaySecret: string | null;
+  /** Use the first X-Forwarded-For address as the caller's IP (only behind our own proxy). */
+  trustProxy: boolean;
+  storage: { url: string | null; serviceKey: string | null };
+  version: string;
+  commit: string | null;
+  workerId: string;
+  workerPollMs: number;
+}
+
+const LOCAL_JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long";
+const LOCAL_HASH_KEY = "local-only-hash-key-change-me-in-every-real-environment";
+export const API_PORT = 5185;
+
+function list(v: string | undefined): string[] {
+  return (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+
+function int(v: string | undefined, fallback: number): number {
+  const n = v === undefined || v === "" ? fallback : Number(v);
+  if (!Number.isInteger(n)) throw new Error(`expected a whole number, got ${v}`);
+  return n;
+}
+
+export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
+  const env = (e.TONIGHTLY_ENV ?? "local") as Env;
+  if (!["local", "test", "staging", "production"].includes(env)) throw new Error(`TONIGHTLY_ENV ${env} is not known`);
+  const port = int(e.API_PORT, API_PORT);
+  if (env === "local" && (port < 5180 || port > 5189)) throw new Error("local API port must be in 5180-5189");
+  const cfg: Config = {
+    env,
+    host: e.API_HOST ?? "127.0.0.1",
+    port,
+    databaseUrl: e.DATABASE_URL ?? "postgresql://postgres:postgres@127.0.0.1:54422/postgres",
+    jwtSecret: e.SUPABASE_JWT_SECRET ?? LOCAL_JWT_SECRET,
+    accessTokenSeconds: int(e.ACCESS_TOKEN_SECONDS, 900),
+    memberSessionDays: int(e.MEMBER_SESSION_DAYS, 60),
+    guestSessionDays: int(e.GUEST_SESSION_DAYS, 7),
+    hashKey: e.API_HASH_KEY ?? LOCAL_HASH_KEY,
+    sms: { provider: (e.SMS_PROVIDER ?? "mock") as "mock" | "none", senderName: e.SMS_SENDER_NAME ?? "Tonightly" },
+    google: { clientIds: list(e.GOOGLE_CLIENT_IDS), jwksUrl: e.GOOGLE_JWKS_URL ?? "https://www.googleapis.com/oauth2/v3/certs" },
+    apple: { clientIds: list(e.APPLE_CLIENT_IDS), jwksUrl: e.APPLE_JWKS_URL ?? "https://appleid.apple.com/auth/keys" },
+    staffGatewaySecret: e.STAFF_GATEWAY_SECRET || null,
+    trustProxy: e.TRUST_PROXY === "1",
+    storage: { url: e.SUPABASE_URL ?? null, serviceKey: e.SUPABASE_SERVICE_ROLE_KEY ?? null },
+    version: e.API_VERSION ?? "0.1.0",
+    commit: e.GIT_COMMIT ?? null,
+    workerId: e.WORKER_ID ?? `worker-${process.pid}`,
+    workerPollMs: int(e.WORKER_POLL_MS, 1000),
+  };
+  checkConfig(cfg);
+  return cfg;
+}
+
+/** Refuses demo values outside local and test. */
+export function checkConfig(cfg: Config): void {
+  if (cfg.env === "staging" || cfg.env === "production") {
+    const problems: string[] = [];
+    if (cfg.jwtSecret === LOCAL_JWT_SECRET || cfg.jwtSecret.length < 32) problems.push("SUPABASE_JWT_SECRET");
+    if (cfg.hashKey === LOCAL_HASH_KEY || cfg.hashKey.length < 32) problems.push("API_HASH_KEY");
+    if (cfg.env === "production" && cfg.sms.provider === "mock") problems.push("SMS_PROVIDER (mock in production)");
+    if (cfg.env === "production" && !cfg.staffGatewaySecret) problems.push("STAFF_GATEWAY_SECRET");
+    if (problems.length) throw new Error(`refusing to start: set ${problems.join(", ")}`);
+  }
+  if (cfg.accessTokenSeconds < 60 || cfg.accessTokenSeconds > 3600) throw new Error("ACCESS_TOKEN_SECONDS must be 60-3600");
+}

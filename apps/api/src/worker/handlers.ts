@@ -1,0 +1,104 @@
+import type { Deps } from "../deps";
+import { evaluatePlan, nudgePlan } from "../modules/plans/lock";
+import type { Job } from "./queue";
+import { enqueue } from "./queue";
+
+export type JobHandler = (deps: Deps, job: Job) => Promise<Record<string, unknown>>;
+
+/**
+ * Which bucket a queued file lives in, by the table that named it. Buckets are created with the
+ * Storage set-up (not yet: open item in STATUS.md); until then deletions report "not_found".
+ */
+export const BUCKET_BY_TABLE: Record<string, string> = {
+  users: "avatars",
+  take_media: "takes",
+  take_drafts: "voice-notes",
+  place_photos: "place-photos",
+  event_submissions: "posters",
+};
+
+const str = (v: unknown): string => {
+  if (typeof v !== "string") throw new Error("payload field missing");
+  return v;
+};
+const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
+
+export const jobHandlers: Record<string, JobHandler> = {
+  /** A Plan's deadline timer fired: lock, extend once, or lock asking the organiser to confirm. */
+  "plan.deadline": (deps, job) =>
+    deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "deadline", expectedVersion: num(job.payload.expectedVersion) })),
+
+  /** 50% and 85% of the way to the deadline. */
+  "plan.nudge": (deps, job) => deps.db.service(null, (tx) => nudgePlan(tx, str(job.payload.planId), num(job.payload.expectedVersion))),
+
+  /** After a vote or a "can't make it": lock if everyone in has voted on every pitch. */
+  "plan.check_lock": (deps, job) => deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), { trigger: "vote" })),
+
+  /** Nightly: every retention rule in plan/02, account deletions that are due, then the file queue. */
+  "system.retention_sweep": async (deps) => {
+    const report = await deps.db.service(null, async (tx) => {
+      const [r] = await tx<{ report: unknown }[]>`select private.retention_sweep() as report`;
+      await enqueue(tx, "system.storage_deletions", {}, { dedupeKey: "system.storage_deletions" });
+      return r!.report;
+    });
+    return { report };
+  },
+
+  /** Daily: promises we must keep (deletions, data requests, takedowns). Should be empty. */
+  "system.overdue_promises": async (deps) => {
+    const rows = await deps.db.service(null, async (tx) => {
+      const late = await tx<{ kind: string; ref: string }[]>`select kind, ref from private.overdue_promises()`;
+      if (late.length) {
+        await tx`select private.log('overdue_promises', null, null, ${tx.json({ count: late.length, kinds: [...new Set(late.map((l) => l.kind))] })})`;
+      }
+      return late;
+    });
+    if (rows.length) deps.log.warn("overdue promises", { count: rows.length, kinds: [...new Set(rows.map((r) => r.kind))] });
+    return { overdue: rows.length };
+  },
+
+  /** Deletes queued files from Storage, then records the outcome. */
+  "system.storage_deletions": async (deps) => {
+    const due = await deps.db.service(null, (tx) => tx<{ id: number; path: string; isFolder: boolean; fromTable: string }[]>`
+      select d.id, d.path, d.is_folder, s.from_table
+        from private.storage_deletions_due(200) d join public.storage_deletions s on s.id = d.id`);
+    let deleted = 0;
+    let missing = 0;
+    for (const d of due) {
+      const bucket = BUCKET_BY_TABLE[d.fromTable];
+      const ok = bucket ? await deps.storage.remove(bucket, d.path, d.isFolder) : false;
+      // A file Storage refuses stays queued for the next run; an unknown bucket has nothing to delete.
+      if (!ok && bucket) continue;
+      const outcome = ok ? "deleted" : "not_found";
+      ok ? deleted++ : missing++;
+      await deps.db.service(null, (tx) => tx`
+        update public.storage_deletions set done_at = now(), outcome = ${outcome}, updated_at = now() where id = ${d.id} and done_at is null`);
+    }
+    return { due: due.length, deleted, notFound: missing };
+  },
+
+  /** Hourly: old sign-in codes (24 h), ended sessions (30 days), old rate-limit windows (2 days). */
+  "system.auth_cleanup": async (deps) =>
+    deps.db.service(null, async (tx) => {
+      const codes = await tx`delete from public.auth_codes where created_at < now() - interval '24 hours' returning id`;
+      const sessions = await tx`delete from public.api_sessions
+        where (revoked_at is not null and revoked_at < now() - interval '30 days') or expires_at < now() - interval '30 days' returning id`;
+      const windows = await tx`delete from public.rate_limits where window_start < now() - interval '2 days' returning bucket`;
+      return { codes: codes.length, sessions: sessions.length, rateWindows: windows.length };
+    }),
+
+  /** Daily: finished jobs (7 days), failed jobs (30 days), old heartbeats. */
+  "system.queue_cleanup": async (deps) =>
+    deps.db.service(null, async (tx) => {
+      const done = await tx`delete from public.jobs where (state in ('done', 'cancelled') and finished_at < now() - interval '7 days')
+                              or (state = 'failed' and finished_at < now() - interval '30 days') returning id`;
+      const beats = await tx`delete from public.worker_heartbeats where seen_at < now() - interval '7 days' returning worker_id`;
+      return { jobs: done.length, heartbeats: beats.length };
+    }),
+};
+
+/** job_timers kinds this worker fires, and the job each becomes. Booking timers belong to B29. */
+export const TIMER_JOBS: Record<string, string> = {
+  plan_deadline: "plan.deadline",
+  plan_nudge: "plan.nudge",
+};

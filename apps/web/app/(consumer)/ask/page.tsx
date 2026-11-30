@@ -44,7 +44,8 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
   const search = (q: string | null) =>
     api.call("searchPlaces", { query: { q: q ?? undefined, category: ask.category ?? undefined, near: `${centre.lat},${centre.lng}`, radiusM: area ? 4000 : 15_000, limit: 40 } });
   let { value, failed } = await orUnavailable(search(ask.name), { places: [] });
-  if (!failed && ask.name && !value.places.length) ({ value, failed } = await orUnavailable(search(null), { places: [] }));
+  // A name that matches nothing falls back to the rest of the Ask only when there is a rest to go on.
+  if (!failed && ask.name && !value.places.length && (ask.category || area)) ({ value, failed } = await orUnavailable(search(null), { places: [] }));
   let places = value.places.filter((p) => p.status === "open" || p.status === "unverified");
   if (ask.kinds.length) {
     const kinded = places.filter((p) => ask.kinds.some((k) => (p.subcategory ?? "").includes(k)));
@@ -57,7 +58,7 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
   places = places.slice(0, 7);
 
   const range = ask.when === "weekend" ? weekendRange(now) : ask.when === "tonight" ? tonightRange(now) : weekRange(now);
-  const evRes = ask.wantsEvents || ask.when ? await orUnavailable(api.call("listEvents", { query: { ...range, limit: 100 } }), { events: [] }) : { value: { events: [] }, failed: false };
+  const evRes = (ask.wantsEvents || ask.when) && !(ask.name && !ask.category && !places.length) ? await orUnavailable(api.call("listEvents", { query: { ...range, limit: 100 } }), { events: [] }) : { value: { events: [] }, failed: false };
   const words = text.toLowerCase().split(/\W+/).filter((w) => w.length > 3);
   const events = evRes.value.events
     .filter((e) => e.status !== "cancelled")

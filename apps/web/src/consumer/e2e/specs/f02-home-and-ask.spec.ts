@@ -1,0 +1,53 @@
+// F-2 Home and Ask (docs/product/11), consumer web. Level 1 (our own data) only: Tilly's live
+// web search is B28's; its "Searching the web..." row is tested when that lands.
+import { expect, test } from "@playwright/test";
+import { lowEnd } from "../support";
+
+test.describe("F-2 Home and Ask", () => {
+  test("home shows the Ask bar, tonight's events and collections", async ({ page }, info) => {
+    if (info.project.name === "low-end-android") await lowEnd(page);
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: "What's on tonight?" })).toBeVisible();
+    await expect(page.getByRole("search").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Events (tonight|this week)$/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Collections for every occasion" })).toBeVisible();
+  });
+
+  test("an Ask shows cards from our data in under 3 seconds, each with a label, a checked time or source, and actions", async ({ page }, info) => {
+    const slow = info.project.name === "low-end-android";
+    if (slow) await lowEnd(page);
+    await page.goto("/");
+    const ask = page.locator("#hero-ask");
+    await ask.fill("rooftop for 6 tonight");
+    const started = Date.now();
+    await ask.press("Enter");
+    await expect(page.getByRole("heading", { name: "Tilly's pick" })).toBeVisible();
+    const took = Date.now() - started;
+    if (!slow) expect(took).toBeLessThan(3000);
+    await expect(page.getByText(/My pick: /)).toBeVisible();
+
+    const cards = page.locator("article.tn-card");
+    expect(await cards.count()).toBeGreaterThan(1);
+    // Every card carries a trust label (Verified, Found or Unconfirmed).
+    for (const card of await cards.all()) {
+      await expect(card.getByText(/^(Verified|Found|Unconfirmed)/).first()).toBeVisible();
+    }
+    // Event cards also carry when they were checked.
+    const eventCards = page.locator("article.tn-card", { has: page.locator(".tn-t-overline") });
+    if (await eventCards.count()) await expect(eventCards.first().getByText(/Checked|Not checked/)).toBeVisible();
+    // Each place card offers Book, Plan this, Save and Directions.
+    const pick = page.locator("#pick-h").locator("..");
+    await expect(pick.getByRole("link", { name: "Plan this" })).toBeVisible();
+    await expect(pick.getByRole("link", { name: "Book" })).toBeVisible();
+    await expect(pick.getByRole("button", { name: /^Save / })).toBeVisible();
+    await expect(pick.getByRole("link", { name: /Directions to / })).toBeVisible();
+    await expect(page.getByText("Wrong or missing?")).toBeVisible();
+    await page.getByRole("button", { name: "Report a problem" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+  });
+
+  test("an Ask with nothing to match says so plainly", async ({ page }) => {
+    await page.goto("/ask?q=" + encodeURIComponent("zzqx underwater karaoke"));
+    await expect(page.getByText("Nothing in our listings matches all of that yet.")).toBeVisible();
+  });
+});

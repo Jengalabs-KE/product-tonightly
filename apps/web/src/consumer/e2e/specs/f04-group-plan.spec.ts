@@ -1,0 +1,125 @@
+// F-4 Group plan, consumer web side (docs/product/11 and 04): start a plan from a place, invite by
+// WhatsApp link or code, a friend joins, answers the time, keeps private needs private, pitches,
+// votes by list and swipe with one Love, the organiser locks, It's on, the plan card and Square up.
+// The web guest joining from the link is B19's (guest) pages; the booking tracker is B29's.
+import { expect, test, type Page } from "@playwright/test";
+import { fixtures, newPerson, signIn } from "../support";
+
+test.describe.configure({ mode: "serial" });
+
+test.describe("F-4 Group plan", () => {
+  let organiser: Page;
+  let friend: Page;
+  let planUrl = "";
+  let firstId = "";
+  const t = () => fixtures();
+
+  test("the organiser starts a plan from a place page with defaults, and it is pitched first", async ({ browser }) => {
+    const place = t().places.find((p) => p.listing_status === "live" && p.status === "open" && p.category === "food" && p.age_limit === null)!;
+    firstId = place.id;
+    const ctx = await browser.newContext({ locale: "en-KE", timezoneId: "Africa/Nairobi" });
+    organiser = await ctx.newPage();
+    await signIn(organiser, { firstName: "Amani", next: `/places/${place.id}` });
+    await expect(organiser.getByRole("heading", { level: 1, name: place.name })).toBeVisible();
+    await organiser.getByRole("link", { name: "Start a plan with friends" }).click();
+    await expect(organiser.getByRole("heading", { name: "New plan" })).toBeVisible();
+    await expect(organiser.getByText(`Starting with ${place.name}`)).toBeVisible();
+    // Defaults: an occasion and a day are already chosen; the time window is set.
+    await expect(organiser.getByRole("group", { name: "Occasion" }).getByRole("button", { pressed: true })).toHaveCount(1);
+    await expect(organiser.getByRole("group", { name: "Day" }).getByRole("button", { pressed: true })).toHaveCount(1);
+    await organiser.getByRole("group", { name: "Day" }).getByRole("button", { name: "Tomorrow" }).click();
+    await organiser.getByLabel("Name it (optional)").fill("Test dinner");
+    await organiser.getByRole("button", { name: "Start the plan" }).click();
+    await expect(organiser.getByRole("heading", { level: 1, name: "Test dinner" })).toBeVisible();
+    planUrl = organiser.url().replace(/\?.*$/, "");
+    await expect(organiser.getByText("Your plan is ready.")).toBeVisible();
+    await expect(organiser.getByRole("listitem").filter({ hasText: place.name }).first()).toBeVisible();
+  });
+
+  test("the invite shares a WhatsApp link and a code to say out loud", async () => {
+    const wa = organiser.getByRole("link", { name: /Share on WhatsApp/ });
+    await expect(wa).toHaveAttribute("href", /^https:\/\/wa\.me\/\?text=.*%2Fp%2F/);
+    await expect(organiser.getByLabel("Plan link")).toContainText("/p/");
+    await expect(organiser.getByText(/Or say the code out loud/)).toBeVisible();
+  });
+
+  test("a friend joins with the code, answers the time, and sets private needs only they can see", async ({ browser }) => {
+    const code = (await organiser.locator(".c-keycode").first().innerText()).trim();
+    expect(code).toMatch(/^[A-Z]{6}$/);
+    friend = await newPerson(browser, "Wanjiru", "/plans");
+    await friend.getByLabel("Plan code").fill(code);
+    await friend.getByRole("button", { name: "Join" }).click();
+    await expect(friend.getByRole("heading", { level: 1, name: "Test dinner" })).toBeVisible();
+    await friend.getByRole("button", { name: "Works for me" }).click();
+    await expect(friend.getByText(/2 of 2 answered|answered\./).first()).toBeVisible();
+
+    await friend.getByLabel("Most I want to spend a head (KSh)").fill("4321");
+    await friend.getByRole("group", { name: "Not tonight" }).getByRole("button", { name: "Seafood" }).click();
+    await friend.getByRole("button", { name: "Save privately" }).click();
+    await expect(friend.getByText("Saved. Only you can see it.")).toBeVisible();
+
+    // The organiser sees that the friend answered, never what they said privately.
+    await organiser.reload();
+    await expect(organiser.getByText(/2 coming/)).toBeVisible();
+    await expect(organiser.locator("body")).not.toContainText("4321");
+    await expect(organiser.locator("body")).not.toContainText("4,321");
+  });
+
+  test("the friend pitches a second place and sees the pitch counter", async () => {
+    const second = t().places.find((p) => p.listing_status === "live" && p.status === "open" && p.category === "food" && p.age_limit === null && p.id !== firstId && !p.name.includes("&"))!;
+    await friend.reload();
+    await expect(friend.getByText(/pitch(es)? left/)).toBeVisible();
+    await friend.getByRole("button", { name: "Pitch a spot" }).click();
+    const dialog = friend.getByRole("dialog", { name: "Pitch a spot" });
+    await dialog.getByLabel("Search places").fill(second.name);
+    await dialog.getByRole("button", { name: "Search" }).click();
+    await dialog.getByRole("listitem").filter({ hasText: second.name }).first().getByRole("button", { name: "Pitch" }).click();
+    await expect(dialog.getByText(/^Pitched/)).toBeVisible();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(friend.getByText("Your pitch")).toBeVisible();
+  });
+
+  test("votes by list and by swipe, with one Love per member", async () => {
+    // Friend: swipe through both.
+    await friend.getByRole("tab", { name: "Swipe" }).click();
+    await friend.getByRole("button", { name: /^In for / }).click();
+    await friend.getByRole("button", { name: /^Maybe / }).click();
+    await expect(friend.getByText("You've voted on every pitch.")).toBeVisible();
+
+    // Organiser: list, Love on one, then Love on the other moves the Love.
+    await organiser.reload();
+    const rows = organiser.locator("li.c-pitch");
+    await expect(rows).toHaveCount(2);
+    await rows.nth(0).getByRole("button", { name: "Love it" }).click();
+    await expect(rows.nth(0).getByRole("button", { name: "Your favourite" })).toBeVisible();
+    await rows.nth(1).getByRole("button", { name: "Love it" }).click();
+    await expect(rows.nth(1).getByRole("button", { name: "Your favourite" })).toBeVisible();
+    await expect(rows.nth(0).getByRole("button", { name: "Love it" })).toBeVisible();
+    await expect(organiser.getByRole("button", { name: /Can't make it/ })).toBeVisible();
+  });
+
+  test("the organiser locks: Deciding, then It's on with the reason, the plan card and Square up", async () => {
+    await organiser.reload();
+    const lock = organiser.getByRole("button", { name: "Lock it now" });
+    if (await lock.count()) {
+      await lock.click();
+    }
+    const itsOn = organiser.getByRole("region", { name: /./ }).filter({ has: organiser.locator("#itson-h") });
+    await expect(itsOn).toBeVisible({ timeout: 20_000 });
+    await expect(itsOn.getByText("It's on", { exact: true })).toBeVisible();
+    await expect(organiser.getByRole("heading", { name: "The plan for the night" })).toBeVisible();
+    await expect(organiser.getByText(/Amani|Wanjiru/).first()).toBeVisible();
+
+    await organiser.getByRole("link", { name: "Square up" }).click();
+    await expect(organiser.getByRole("heading", { level: 1, name: "Square up" })).toBeVisible();
+    await organiser.getByLabel("Bill total (KSh)").fill("3000");
+    await organiser.getByRole("button", { name: "Work it out" }).click();
+    const shares = organiser.locator("#shares-h").locator("..");
+    await expect(shares.getByText("KSh 1,650")).toHaveCount(2);
+    await expect(shares.getByText(/= KSh 3,300/)).toBeVisible();
+
+    // The friend sees the same decision.
+    await friend.goto(planUrl);
+    await expect(friend.locator("#itson-h")).toBeVisible();
+  });
+});

@@ -111,7 +111,7 @@ export function Pitches({ data, onChange, patch }: { data: PlanData; onChange: (
           </ul>
         )}
       </div>
-      <PitchSearch plan={plan} open={searchOpen} onClose={() => setSearchOpen(false)} onPitched={onChange} />
+      <PitchSearch plan={plan} pitched={new Set(pitches.map((p) => p.placeId ?? ""))} open={searchOpen} onClose={() => setSearchOpen(false)} onPitched={onChange} />
     </Card>
   );
 }
@@ -147,7 +147,7 @@ function PitchRow({ pitch, value, tally, open, onVote, onWithdraw }: { pitch: Pi
 
 type PlaceHit = ResponseOf<"searchPlaces">["places"][number];
 
-function PitchSearch({ plan, open, onClose, onPitched }: { plan: Plan; open: boolean; onClose: () => void; onPitched: () => void }) {
+function PitchSearch({ plan, pitched, open, onClose, onPitched }: { plan: Plan; pitched: Set<string>; open: boolean; onClose: () => void; onPitched: () => void }) {
   const { api } = useSession();
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<PlaceHit[] | null>(null);
@@ -201,7 +201,7 @@ function PitchSearch({ plan, open, onClose, onPitched }: { plan: Plan; open: boo
               <Text variant="label" as="span" style={{ display: "block" }}>{p.name}</Text>
               <Text variant="caption" color="muted" as="span">{joinMeta([kindLabel(p.category, p.subcategory), money(p.pricePerHeadMinor, p.currency)])}</Text>
             </span>
-            <Button size="xs" onClick={() => pitch(p)} loading={busy === p.id} disabled={plan.pitchAllowance.left <= 0}>Pitch</Button>
+            {pitched.has(p.id) ? <Badge tone="success" icon="check">Already pitched</Badge> : <Button size="xs" onClick={() => pitch(p)} loading={busy === p.id} disabled={plan.pitchAllowance.left <= 0}>Pitch</Button>}
           </li>
         ))}
       </ul>

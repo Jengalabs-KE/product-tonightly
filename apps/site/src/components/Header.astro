@@ -1,26 +1,18 @@
 ---
 import Logo from './Logo.astro';
 import Icon from './Icon.astro';
-interface Props { variant?: 'night' | 'plain' }
-const { variant = 'night' } = Astro.props;
-const night = variant === 'night';
 ---
-<header class:list={['site-header', night ? 'is-night on-night' : 'is-plain']}>
+<header class="site-header">
   <div class="container bar">
     <a href="/" class="brand" aria-label="Plansy home">
-      {night ? <Logo variant="wordmark-dark" class="brand-logo" decorative /> : (
-        <>
-          <Logo variant="wordmark" class="brand-logo only-light" decorative />
-          <Logo variant="wordmark-dark" class="brand-logo only-dark" decorative />
-        </>
-      )}
+      <Logo variant="wordmark" class="brand-logo only-light" decorative />
+      <Logo variant="wordmark-dark" class="brand-logo only-dark" decorative />
     </a>
     <nav aria-label="Main">
       <ul>
         <li class="hide-sm"><a href="/#how">How it works</a></li>
         <li class="hide-sm"><a href="/venues/">Venues</a></li>
         <li class="hide-sm"><a href="/organisers/">Organisers</a></li>
-        <li class="hide-sm"><a href="/#faq">FAQ</a></li>
         <li>
           <button type="button" class="theme-toggle" aria-label="Switch to dark mode" data-theme-toggle>
             <Icon name="moon" class="icon icon-moon" />
@@ -34,41 +26,41 @@ const night = variant === 'night';
 </header>
 
 <style>
-  .site-header { position: relative; z-index: 10; }
-  .is-night { background: transparent; }
-  .is-plain { background: var(--bg); border-bottom: 1px solid var(--line); }
-  .bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; }
+  /* Sticky, translucent, blurred. */
+  .site-header {
+    position: sticky; top: 0; z-index: 20;
+    background: var(--nav-bg); border-bottom: 1px solid var(--line);
+    -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px);
+  }
+  .bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 68px; }
   .brand { display: inline-flex; padding: 6px 0; }
-  .brand :global(.brand-logo) { height: 40px; width: auto; }
+  .brand :global(.brand-logo) { height: 36px; width: auto; }
   nav ul { list-style: none; display: flex; align-items: center; gap: clamp(12px, 2.4vw, 28px); }
-  nav a:not(.btn) { color: var(--text); text-decoration: none; font-weight: 600; font-size: 0.9375rem; }
+  nav a:not(.btn) { color: var(--text); text-decoration: none; font-weight: 600; font-size: 0.9375rem; padding: 10px 0; display: inline-block; }
   nav a:not(.btn):hover { text-decoration: underline; }
-  .btn-sm { min-height: 44px; padding: 0 18px; font-size: 0.9375rem; box-shadow: none; }
+  .btn-sm { min-height: 44px; padding: 0 20px; font-size: 0.9375rem; white-space: nowrap; }
   .hide-sm { display: none; }
   @media (min-width: 900px) { .hide-sm { display: list-item; } }
-  .is-night { position: absolute; inset: 0 0 auto 0; }
-  .only-dark { display: none; }
-  /* Dark logo: follows the device setting unless the header button chose a mode (data-theme on <html>). */
+  :global(.only-dark) { display: none; }
   @media (prefers-color-scheme: dark) {
-    :global(:root:not([data-theme="light"])) .is-plain :global(.only-light) { display: none; }
-    :global(:root:not([data-theme="light"])) .is-plain :global(.only-dark) { display: block; }
+    :global(:root:not([data-theme="light"])) :global(.only-light) { display: none; }
+    :global(:root:not([data-theme="light"])) :global(.only-dark) { display: block; }
   }
-  :global(:root[data-theme="dark"]) .is-plain :global(.only-light) { display: none; }
-  :global(:root[data-theme="dark"]) .is-plain :global(.only-dark) { display: block; }
+  :global(:root[data-theme="dark"]) :global(.only-light) { display: none; }
+  :global(:root[data-theme="dark"]) :global(.only-dark) { display: block; }
 
   /* Light/dark button. Shows a moon in light mode and a sun in dark mode. */
   .theme-toggle {
     display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0;
-    border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--text);
-    cursor: pointer; transition: border-color var(--dur-fast) ease;
+    border-radius: 50%; border: 1.5px solid var(--line); background: var(--surface); color: var(--text);
+    cursor: pointer; transition: border-color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-bounce);
   }
-  .theme-toggle:hover { border-color: var(--text); }
+  .theme-toggle:hover { border-color: var(--text); transform: rotate(-12deg); }
   .theme-toggle :global(.icon) { width: 22px; height: 22px; }
-  /* Narrow phones: tighten the gaps and logo a little so logo, button and the call to action fit on one line. */
   @media (max-width: 399px) {
     .bar { gap: 8px; }
     nav ul { gap: 6px; }
-    .brand :global(.brand-logo) { height: 34px; }
+    .brand :global(.brand-logo) { height: 32px; }
     .btn-sm { padding: 0 14px; }
   }
   .theme-toggle :global(.icon-sun) { display: none; }

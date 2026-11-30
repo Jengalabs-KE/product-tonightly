@@ -2,10 +2,13 @@
 // Shown after a plain form post (JavaScript off), on Netlify and on the dev server.
 import Base from '../../layouts/Base.astro';
 import PageIntro from '../../components/PageIntro.astro';
+import Phone from '../../components/mock/Phone.astro';
+import ScreenItsOn from '../../components/mock/ScreenItsOn.astro';
 ---
 <Base title="Thanks from Plansy" noindex>
   <PageIntro overline="Sent" title="Thanks, we've got it." lead="We'll be in touch. You can close this page, or head back to Plansy.">
     <a class="btn btn-glow back" href="/">Back to Plansy</a>
+    <Phone slot="art" label="Plansy sample: It's on" scale={1}><ScreenItsOn /></Phone>
   </PageIntro>
 </Base>
 <style>.back { margin-top: 28px; }</style>

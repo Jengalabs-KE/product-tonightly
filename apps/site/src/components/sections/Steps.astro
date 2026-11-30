@@ -1,0 +1,87 @@
+---
+import Icon from '../Icon.astro';
+import '../../styles/mock.css';
+---
+<section id="how" class="section steps" aria-labelledby="how-title">
+  <div class="container">
+    <div class="head reveal">
+      <p class="sticker" style="--tilt:-3deg">How it works</p>
+      <h2 id="how-title" class="display">From maybe to it's on.</h2>
+    </div>
+    <ol class="grid">
+      <li class="step reveal" style="--d:0ms">
+        <div class="illus-step tint-blue" role="img" aria-label="Sample: a place card with a Pitch button">
+          <div class="mini-card">
+            <span class="mini-tile"><Icon name="fork-knife" /></span>
+            <b>Saffron Yard</b>
+            <span class="m-pill pop-pill">Pitch</span>
+          </div>
+        </div>
+        <h3 class="title-2">Pitch a spot</h3>
+        <p>Drop a place in the crew chat.</p>
+      </li>
+      <li class="step reveal" style="--d:120ms">
+        <div class="illus-step tint-violet" role="img" aria-label="Sample: friends vote In, Maybe or Pass">
+          <div class="vote-stack">
+            <div class="vote-line"><span class="dotav a"></span><span class="chip yes">In</span></div>
+            <div class="vote-line"><span class="dotav b"></span><span class="chip maybe">Maybe</span></div>
+            <div class="vote-line"><span class="dotav c"></span><span class="chip">Pass</span></div>
+          </div>
+        </div>
+        <h3 class="title-2">Vote together</h3>
+        <p>No app needed.</p>
+      </li>
+      <li class="step reveal" style="--d:240ms">
+        <div class="illus-step tint-green" role="img" aria-label="Sample: Tilly confirms the booking">
+          <div class="bubble-demo">
+            <span class="b-tilly"><Icon name="sparkle" weight="fill" />Tilly</span>
+            <span class="b-ok"><Icon name="check-circle" weight="fill" />Booked</span>
+          </div>
+        </div>
+        <h3 class="title-2">Tilly books it</h3>
+        <p>She asks the venue and confirms.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<style>
+  .head { display: grid; justify-items: start; gap: 18px; margin-bottom: clamp(36px, 6vw, 64px); }
+  .head h2 { max-width: 14ch; }
+  .grid { list-style: none; display: grid; gap: 40px 24px; }
+  @media (min-width: 860px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+  .step { display: grid; gap: 6px; align-content: start; }
+  .step h3 { margin-top: 18px; }
+  .step p { margin: 0; color: var(--text-2); }
+
+  .illus-step {
+    position: relative; display: grid; place-items: center; min-height: 240px; border-radius: 32px; overflow: hidden;
+    border: 1px solid var(--line);
+  }
+  .tint-blue { background: var(--tint-blue); }
+  .tint-violet { background: var(--tint-violet); }
+  .tint-green { background: var(--tint-green); }
+
+  .mini-card { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 20px; background: var(--surface); box-shadow: var(--shadow-md); font-size: 1rem; }
+  .mini-card b { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.02em; }
+  .mini-tile { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--tint-blue); color: var(--primary-text); }
+  .mini-tile :global(.icon) { width: 24px; height: 24px; }
+  .pop-pill { font-size: 0.875rem; animation: pulse 2.4s var(--ease-standard) 1s infinite; }
+  @keyframes pulse { 0%, 70%, 100% { transform: none; } 80% { transform: scale(1.15); } }
+
+  .vote-stack { display: grid; gap: 10px; width: min(260px, 80%); }
+  .vote-line { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 20px; background: var(--surface); box-shadow: var(--shadow-sm); }
+  .dotav { width: 28px; height: 28px; border-radius: 50%; background: var(--c-cobalt-500); flex: none; }
+  .dotav.b { background: var(--c-jacaranda); }
+  .dotav.c { background: var(--c-grey-300); }
+  .chip { margin-left: auto; padding: 6px 16px; border-radius: 999px; font-family: var(--font-display); font-weight: 800; font-size: 0.9375rem; background: var(--surface-2); color: var(--text-2); }
+  .chip.yes { background: var(--vote-in); color: var(--vote-in-text); transition: transform 0.6s var(--ease-bounce) 0.5s; }
+  .chip.maybe { background: var(--accent-soft); color: var(--accent-text); }
+  html.js .step:not(.in) .chip.yes { transform: scale(0.8); }
+
+  .bubble-demo { display: grid; gap: 10px; justify-items: start; width: min(260px, 80%); }
+  .b-tilly, .b-ok { display: inline-flex; align-items: center; gap: 8px; padding: 12px 18px; border-radius: 22px; font-weight: 700; box-shadow: var(--shadow-sm); }
+  .b-tilly { background: var(--c-jacaranda); color: #FFFFFF; border-bottom-left-radius: 6px; }
+  .b-ok { background: var(--surface); color: var(--success); justify-self: end; border-bottom-right-radius: 6px; font-family: var(--font-display); font-size: 1.125rem; font-weight: 800; }
+  .b-tilly :global(.icon), .b-ok :global(.icon) { width: 22px; height: 22px; }
+</style>

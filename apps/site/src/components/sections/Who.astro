@@ -1,0 +1,70 @@
+---
+import Icon from '../Icon.astro';
+---
+<section class="who section" aria-labelledby="who-title">
+  <div class="container">
+    <h2 id="who-title" class="display reveal">Made for everyone's night.</h2>
+    <ul class="tiles">
+      <li class="reveal" style="--d:0ms">
+        <div class="tile t-blue illus-tile">
+          <svg viewBox="0 0 160 90" aria-hidden="true" focusable="false">
+            <g stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"><path d="M10 22 Q80 42 150 22" /></g>
+            <g fill="currentColor"><circle cx="32" cy="26" r="4" /><circle cx="80" cy="35" r="4" /><circle cx="128" cy="26" r="4" /></g>
+            <g class="folks">
+              <circle cx="40" cy="58" r="11" /><rect x="28" y="70" width="24" height="26" rx="12" />
+              <circle cx="80" cy="54" r="12" fill="var(--c-jacaranda)" /><rect x="67" y="67" width="26" height="30" rx="13" fill="var(--c-jacaranda)" />
+              <circle cx="120" cy="58" r="11" /><rect x="108" y="70" width="24" height="26" rx="12" />
+            </g>
+          </svg>
+          <h3 class="title-2">Crews</h3>
+          <p>Free for people going out.</p>
+        </div>
+      </li>
+      <li class="reveal" style="--d:100ms">
+        <a class="tile t-violet illus-tile" href="/venues/">
+          <svg viewBox="0 0 160 90" aria-hidden="true" focusable="false">
+            <g stroke="currentColor" stroke-width="3" fill="none" stroke-linejoin="round" stroke-linecap="round">
+              <path d="M30 40 L40 16 H120 L130 40" /><path d="M30 40 Q42 54 55 40 Q67 54 80 40 Q93 54 105 40 Q118 54 130 40" /><path d="M38 48 V90 H122 V48" />
+            </g>
+            <rect x="66" y="58" width="28" height="32" rx="6" fill="var(--c-jacaranda)" />
+          </svg>
+          <h3 class="title-2">Venues <Icon name="arrow-up-right" /></h3>
+          <p>Claim your page.</p>
+        </a>
+      </li>
+      <li class="reveal" style="--d:200ms">
+        <a class="tile t-green illus-tile" href="/organisers/">
+          <svg viewBox="0 0 160 90" aria-hidden="true" focusable="false">
+            <g transform="rotate(-8 80 50)">
+              <path d="M24 26 H136 V42 a8 8 0 0 0 0 16 V74 H24 V58 a8 8 0 0 0 0 -16 Z" fill="currentColor" opacity="0.9" />
+              <path d="M104 30 V70" stroke="var(--tint-green)" stroke-width="3" stroke-dasharray="4 5" stroke-linecap="round" />
+              <circle cx="64" cy="50" r="10" fill="var(--tint-green)" />
+            </g>
+          </svg>
+          <h3 class="title-2">Organisers <Icon name="arrow-up-right" /></h3>
+          <p>List your event.</p>
+        </a>
+      </li>
+    </ul>
+  </div>
+</section>
+
+<style>
+  .who { padding-block: clamp(32px, 6vw, 72px) clamp(56px, 8vw, 96px); }
+  h2 { max-width: 13ch; margin-bottom: clamp(32px, 5vw, 56px); }
+  .tiles { list-style: none; display: grid; gap: 20px; }
+  @media (min-width: 860px) { .tiles { grid-template-columns: repeat(3, 1fr); } }
+  .tile {
+    display: grid; gap: 4px; align-content: start; height: 100%; padding: 28px; border-radius: 32px; text-decoration: none; color: var(--text);
+    border: 1px solid var(--line); transition: transform var(--dur-base) var(--ease-bounce);
+  }
+  a.tile:hover { transform: translateY(-6px) rotate(-0.6deg); }
+  .tile svg { width: 160px; height: 90px; margin-bottom: 16px; color: var(--text); }
+  .tile .folks { fill: var(--c-cobalt-500); }
+  .tile h3 { display: flex; align-items: center; gap: 6px; }
+  .tile h3 :global(.icon) { width: 22px; height: 22px; }
+  .tile p { margin: 0; color: var(--text-2); }
+  .t-blue { background: var(--tint-blue); }
+  .t-violet { background: var(--tint-violet); }
+  .t-green { background: var(--tint-green); }
+</style>

@@ -1,0 +1,117 @@
+/* Phone mockups and in-phone UI. Everything is in em, so one --s value scales a whole phone.
+   Screens read the page's theme tokens, so in dark mode they are re-themed, not inverted. */
+
+.phone {
+  --s: 1;
+  position: relative; flex: none;
+  font-size: calc(var(--s) * 14px); line-height: 1.25;
+  width: 20em; height: 41.5em; padding: 0.55em;
+  background: var(--phone-frame); border-radius: 3.1em;
+  box-shadow: 0 0 0 1px var(--phone-ring), 0 3em 5em -2em rgb(23 24 28 / 0.55);
+}
+.phone .island { position: absolute; z-index: 3; top: 1.15em; left: 50%; width: 5.6em; height: 1.55em; margin-left: -2.8em; border-radius: 1em; background: #000; }
+.phone .screen {
+  position: relative; height: 100%; overflow: hidden; border-radius: 2.55em;
+  background: var(--bg); color: var(--text); font-family: var(--font-body); text-align: left;
+  display: flex; flex-direction: column; padding-top: 3.6em;
+}
+.phone .home { position: absolute; z-index: 3; bottom: 0.55em; left: 50%; width: 6.5em; height: 0.3em; margin-left: -3.25em; border-radius: 1em; background: var(--text); opacity: 0.85; }
+
+/* type inside screens */
+.m-title { font: 800 1.55em/1.05 var(--font-display); letter-spacing: -0.035em; margin: 0; }
+.m-sub { font-size: 0.82em; color: var(--text-muted); margin: 0; line-height: 1.3; }
+.m-head { padding: 0.2em 1.25em 0.9em; }
+.m-pad { padding-inline: 1em; }
+.m-stack { display: grid; gap: 0.7em; align-content: start; }
+
+/* avatars: plain colour dots, no letters */
+.m-avs { display: flex; margin-top: 0.7em; }
+.m-avs i { width: 1.9em; height: 1.9em; border-radius: 50%; border: 0.2em solid var(--bg); margin-left: -0.45em; background: var(--c-cobalt-500); }
+.m-avs i:first-child { margin-left: 0; }
+.m-avs i:nth-child(2) { background: var(--c-jacaranda); }
+.m-avs i:nth-child(3) { background: var(--c-success-300); }
+.m-avs i:nth-child(4) { background: var(--c-grey-300); }
+.m-avs i:nth-child(5) { background: var(--c-cobalt-300); }
+.m-avs i.empty { background: var(--surface-2); border-style: dashed; border-color: var(--line); }
+
+/* cards and tiles */
+.m-card { background: var(--surface); border: 1px solid var(--line); border-radius: 1.15em; padding: 0.85em; }
+.m-row { display: flex; align-items: center; gap: 0.75em; }
+.m-tile { flex: none; width: 3em; height: 3em; border-radius: 0.9em; display: grid; place-items: center; background: var(--tint-blue); color: var(--primary-text); }
+.m-tile.violet { background: var(--tint-violet); color: var(--accent-text); }
+.m-tile.green { background: var(--tint-green); color: var(--success); }
+.m-tile .icon { width: 1.5em; height: 1.5em; }
+.m-name { font-weight: 700; font-size: 1em; margin: 0; letter-spacing: -0.01em; }
+.m-name + .m-sub { margin-top: 0.1em; }
+.m-grow { flex: 1; min-width: 0; }
+
+/* votes */
+.m-bar { height: 0.5em; border-radius: 1em; background: var(--surface-2); margin: 0.75em 0 0.7em; overflow: hidden; }
+.m-bar b { display: block; height: 100%; width: var(--w, 70%); border-radius: 1em; background: var(--vote-in); transform-origin: left; transition: transform 1.1s var(--ease-enter) 0.5s; }
+.m-vote { display: flex; gap: 0.45em; }
+.m-vote span { flex: 1; text-align: center; padding: 0.6em 0; border-radius: 2em; background: var(--surface-2); color: var(--text-2); font-weight: 700; font-size: 0.86em; }
+.m-vote .yes { background: var(--vote-in); color: var(--vote-in-text); transition: transform 0.55s var(--ease-bounce) 1.1s; }
+.m-vote .maybe { background: var(--accent-soft); color: var(--accent-text); }
+.m-cta { margin: auto 1em 1.4em; padding: 0.95em; text-align: center; border-radius: 2em; background: var(--primary); color: var(--on-primary); font: 800 1em/1 var(--font-display); }
+.m-cta.soft { background: var(--surface-2); color: var(--text); }
+.m-pill { display: inline-block; padding: 0.35em 0.8em; border-radius: 2em; font-weight: 700; font-size: 0.8em; background: var(--tint-blue); color: var(--primary-text); }
+.m-pill.green { background: var(--tint-green); color: var(--pill-green); }
+.m-pill.violet { background: var(--tint-violet); color: var(--accent-text); }
+
+
+/* search */
+.m-search { display: flex; align-items: center; gap: 0.6em; padding: 0.7em 0.9em; border-radius: 0.9em; background: var(--surface-2); color: var(--text-2); font-size: 0.9em; }
+.m-search .icon { width: 1.25em; height: 1.25em; }
+
+/* it's on */
+.m-done { align-items: center; text-align: center; padding-inline: 1.25em; }
+.m-tick { width: 5.6em; height: 5.6em; border-radius: 50%; background: var(--vote-in); color: var(--vote-in-text); display: grid; place-items: center; transition: transform 0.7s var(--ease-bounce) 0.4s; }
+.m-tick .icon { width: 3em; height: 3em; }
+.m-big { font: 800 2.6em/1 var(--font-display); letter-spacing: -0.045em; margin: 0.45em 0 0.2em; }
+
+/* chat */
+.m-chat { padding: 0.3em 1em 1em; display: grid; gap: 0.55em; align-content: start; flex: 1; }
+.m-bub { max-width: 82%; padding: 0.65em 0.9em; border-radius: 1.2em; font-size: 0.95em; line-height: 1.3; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 0.35em; }
+.m-bub.me { justify-self: end; background: var(--tint-blue); border-color: transparent; border-bottom-left-radius: 1.2em; border-bottom-right-radius: 0.35em; }
+.m-bub.tilly { background: var(--tint-violet); border-color: transparent; color: var(--text); }
+.m-who { font-size: 0.78em; font-weight: 700; color: var(--accent-text); display: block; margin-bottom: 0.15em; }
+.m-link { margin-top: 0.5em; border-radius: 0.9em; overflow: hidden; background: var(--surface); border: 1px solid var(--line); }
+.m-link .top { height: 4.4em; background: #17181C; display: grid; place-items: center; }
+.m-link .top svg { height: 3em; width: auto; }
+.m-link .txt { padding: 0.6em 0.8em; }
+.m-chathead { display: flex; align-items: center; gap: 0.7em; padding: 0.3em 1.1em 0.8em; border-bottom: 1px solid var(--line); }
+.m-chathead .av { width: 2.4em; height: 2.4em; border-radius: 50%; background: var(--c-cobalt-500); }
+.m-chathead .av.tilly { background: var(--c-jacaranda); color: #fff; display: grid; place-items: center; }
+.m-chathead .av .icon { width: 1.3em; height: 1.3em; }
+.m-actions { display: grid; grid-template-columns: 1.2fr 1fr; gap: 0.5em; margin-top: 0.7em; }
+.m-actions span { text-align: center; padding: 0.7em 0; border-radius: 2em; font-weight: 800; font-size: 0.9em; background: var(--surface); color: var(--text); font-family: var(--font-display); }
+.m-actions span:first-child { background: var(--primary); color: var(--on-primary); }
+.m-ok { display: flex; align-items: center; gap: 0.5em; font-weight: 700; color: var(--success); font-size: 0.85em; margin-top: 0.4em; }
+.m-ok .icon { width: 1.3em; height: 1.3em; }
+
+/* lock screen */
+.screen.m-lock { background: var(--blob); color: #fff; padding-top: 4.2em; }
+.m-lock .m-date { text-align: center; font: 800 2.7em/1 var(--font-display); letter-spacing: -0.04em; margin-bottom: 1.1em; }
+.m-notes { display: grid; gap: 0.6em; padding: 0 0.9em; }
+.m-note { display: flex; gap: 0.7em; align-items: center; padding: 0.8em; border-radius: 1.2em; background: var(--surface); color: var(--text); box-shadow: 0 0.5em 1.4em -0.8em rgb(0 0 0 / 0.5); }
+.m-note .m-tile { width: 2.4em; height: 2.4em; border-radius: 0.7em; }
+.m-note .m-tile .icon { width: 1.25em; height: 1.25em; }
+.m-note p { margin: 0; font-size: 0.9em; line-height: 1.25; font-weight: 600; }
+
+/* place + map */
+.m-map { position: relative; height: 12em; background: var(--tint-blue); overflow: hidden; margin-top: -0.2em; }
+.m-map svg { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }
+.m-place { padding: 1em 1.2em; display: grid; gap: 0.55em; }
+.m-tags { display: flex; flex-wrap: wrap; gap: 0.4em; }
+.m-stars { display: flex; gap: 0.15em; color: var(--warning); }
+.m-stars .icon { width: 1.1em; height: 1.1em; }
+.m-pin { position: absolute; left: 50%; top: 50%; width: 2.8em; height: 2.8em; margin: -2.6em 0 0 -1.4em; color: var(--primary); filter: drop-shadow(0 0.25em 0.2em rgb(0 0 0 / 0.25)); }
+.m-pin .icon { width: 100%; height: 100%; }
+.m-mark { fill: #fff; }
+.phone .screen.m-lock ~ .home { background: #fff; }
+
+/* Entrance moments. They are transitions tied to the section's .in class (set when it scrolls into view),
+   so the finished state is the normal state: with no JavaScript everything is already in place. */
+html.js .reveal:not(.in) .m-bar b { transform: scaleX(0); }
+html.js .reveal:not(.in) .m-vote .yes { transform: scale(0.8); }
+html.js .reveal:not(.in) .m-tick { transform: scale(0.6); }

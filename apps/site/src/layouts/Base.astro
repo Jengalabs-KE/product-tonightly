@@ -7,14 +7,11 @@ import Footer from '../components/Footer.astro';
 interface Props {
   title?: string;
   description?: string;
-  /** Header style: over the dark hero band, or on a plain page. */
-  header?: 'night' | 'plain';
   noindex?: boolean;
 }
 const {
   title = "Plansy: everyone's in",
   description = "Pitch a spot, vote with your crew, and Tilly books it. Lunch, drinks, gigs or a night out, any day, any hour. Coming to Nairobi first.",
-  header = 'night',
   noindex = false,
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
@@ -30,10 +27,12 @@ const og = 'https://plansy.netlify.app/generated/og.png';
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     {noindex && <meta name="robots" content="noindex" />}
-    <meta name="theme-color" content="#17181C" />
+    <meta name="theme-color" content="#F5F6F8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#17181C" media="(prefers-color-scheme: dark)" />
     <meta name="color-scheme" content="light dark" />
     <!-- Applies the saved light/dark choice before the page paints. -->
-    <script is:inline>try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+    <script is:inline>document.documentElement.classList.add('js');try{var t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+    <link rel="preload" href="/fonts/figtree-latin-wght.woff2" as="font" type="font/woff2" crossorigin />
     <!-- Without JavaScript the light/dark button cannot work, so it is not shown. -->
     <noscript><style>.theme-toggle{display:none!important}</style></noscript>
     <link rel="icon" href="/generated/favicon.svg" type="image/svg+xml" />
@@ -56,10 +55,22 @@ const og = 'https://plansy.netlify.app/generated/og.png';
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <Header variant={header} />
+    <Header />
     <main id="main">
       <slot />
     </main>
     <Footer />
+    <!-- Fades sections in as they scroll into view. Without JavaScript, or with reduced motion, everything is simply shown. -->
+    <script is:inline>
+      (function () {
+        var els = document.querySelectorAll('.reveal');
+        var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (!('IntersectionObserver' in window) || reduce) { for (var i = 0; i < els.length; i++) els[i].classList.add('in'); return; }
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+        }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+        for (var j = 0; j < els.length; j++) io.observe(els[j]);
+      })();
+    </script>
   </body>
 </html>

@@ -1,69 +1,66 @@
 ---
-import PhoneHuddle from '../art/PhoneHuddle.astro';
-import Icon from '../Icon.astro';
+import Phone from '../mock/Phone.astro';
+import ScreenHuddle from '../mock/ScreenHuddle.astro';
+import ScreenPitch from '../mock/ScreenPitch.astro';
+import ScreenItsOn from '../mock/ScreenItsOn.astro';
 ---
-<section class="hero on-night" aria-labelledby="hero-title">
-  <div class="container grid">
-    <div class="copy">
-      <p class="overline"><span class="dot" aria-hidden="true"></span>Coming to Nairobi first</p>
-      <h1 id="hero-title" class="display-xl">Everyone's in.</h1>
-      <p class="lead">
-        From maybe to it's on. Pitch a spot, vote with your crew, and Tilly books it.
-        Lunch, drinks, gigs or a night out, any day, any hour.
-      </p>
-      <div class="btn-row">
-        <a class="btn btn-glow" href="#join">Join the waitlist</a>
-        <a class="btn btn-outline" href="#how">How a plan works <Icon name="arrow-down" /></a>
-      </div>
-      <p class="note small">Free for people going out. Friends vote from a WhatsApp link, no app needed.</p>
-    </div>
-
-    <div class="art">
-      <div class="phone-wrap">
-        <PhoneHuddle />
-        <div class="chip chip-a" aria-hidden="true">
-          <Icon name="link" />
-          <span><b>1 link</b> · 6 friends · 0 installs</span>
-        </div>
-        <div class="chip chip-b" aria-hidden="true">
-          <Icon name="check-circle" weight="fill" class="icon tick" />
-          <span><b>It's on.</b> Friday, 8pm</span>
-        </div>
-      </div>
+<section class="hero" aria-labelledby="hero-title">
+  <div class="container copy">
+    <p class="sticker eyebrow" style="--tilt:-2deg"><span class="dot" aria-hidden="true"></span>Coming to Nairobi first</p>
+    <h1 id="hero-title" class="display-xl">Everyone's in.</h1>
+    <p class="lead">Pitch a spot, vote with your crew, and Tilly books it.</p>
+    <div class="btn-row">
+      <a class="btn btn-glow" href="#join">Join the waitlist</a>
+      <a class="btn btn-outline" href="#how">See how it works</a>
     </div>
   </div>
 
+  <div class="stage reveal">
+    <span class="blob" aria-hidden="true"></span>
+    <div class="row">
+      <Phone class="p-left" scale={0.9} label="Plansy app sample: pitching a spot to the crew"><ScreenPitch /></Phone>
+      <Phone class="p-right" scale={0.9} label="Plansy app sample: the plan is booked, It's on"><ScreenItsOn /></Phone>
+      <Phone class="p-mid" scale={1} label="Plansy app sample: the crew votes In, Maybe or Pass"><ScreenHuddle /></Phone>
+    </div>
+    <span class="sticker s1" style="--tilt:-7deg">No app needed</span>
+    <span class="sticker s2 is-violet" style="--tilt:6deg">Free for friends</span>
+    <p class="cap">Illustration, sample data</p>
+  </div>
 </section>
 
 <style>
-  .hero { position: relative; overflow: hidden; padding-top: clamp(104px, 14vw, 148px); }
-  .grid { position: relative; z-index: 1; display: grid; gap: 40px; align-items: center; padding-bottom: 72px; }
-  @media (min-width: 960px) { .grid { grid-template-columns: 1.05fr 1fr; gap: 24px; padding-bottom: 96px; } }
+  .hero { position: relative; overflow: clip; padding-top: clamp(40px, 6vw, 72px); text-align: center; }
+  .copy { display: grid; justify-items: center; gap: 22px; }
+  .eyebrow { margin-bottom: 4px; }
+  h1 { max-width: 12ch; }
+  .lead { max-width: 40ch; margin: 0; font-size: clamp(1.1875rem, 2.2vw, 1.4rem); }
+  .btn-row { justify-content: center; margin-top: 6px; }
 
-  .copy { max-width: 600px; }
-  .overline { margin: 0 0 18px; }
-  .overline .dot { color: var(--primary); }
-  h1 { margin-bottom: 22px; }
-  .lead { margin-bottom: 30px; max-width: 34ch; }
-  .note { margin-top: 18px; color: var(--text-muted); }
-
-  .art { position: relative; display: grid; place-items: center; min-height: 560px; }
-  .phone-wrap { position: relative; animation: lift 700ms var(--ease-enter) 120ms both; }
-  @keyframes lift { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-
-  .chip {
-    position: absolute; display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 999px;
-    background: #FFFFFF; color: #17181C; font-size: 13px; white-space: nowrap;
-    box-shadow: 0 12px 40px -8px rgba(23, 24, 28, 0.5);
+  .stage { position: relative; height: clamp(440px, 46vw, 664px); margin-top: clamp(28px, 5vw, 56px); overflow: clip; }
+  .blob {
+    position: absolute; left: 50%; top: 22%; width: min(1180px, 170vw); aspect-ratio: 1; margin-left: calc(min(1180px, 170vw) / -2);
+    border-radius: 50%; background: var(--blob);
   }
-  .chip :global(.icon) { width: 18px; height: 18px; color: #2457F5; }
-  .chip :global(.tick) { color: #1A7F46; }
-  .chip-a { top: -18px; left: -110px; }
-  .chip-b { bottom: 150px; right: -88px; }
-  @media (max-width: 560px) {
-    .chip-a { left: -6px; top: -22px; }
-    .chip-b { right: -10px; bottom: 172px; }
-    .art { min-height: 0; }
-  }
+  .stage.reveal, html.js .stage.reveal:not(.in) { opacity: 1; transform: none; }
+  .row { position: absolute; inset: 0; }
+  .row :global(.phone) { transition: transform 900ms var(--ease-enter), opacity 900ms var(--ease-enter); }
+  html.js .stage:not(.in) :global(.p-mid) { transform: translateY(3em); opacity: 0; }
+  html.js .stage:not(.in) :global(.p-left) { transform: translateX(-70%) rotate(-2deg) translateY(4em); opacity: 0; }
+  html.js .stage:not(.in) :global(.p-right) { transform: translateX(70%) rotate(2deg) translateY(4em); opacity: 0; }
+  .row :global(.phone) { position: absolute; top: clamp(16px, 2.4vw, 24px); left: 50%; }
+  .row :global(.p-mid) { z-index: 2; margin-left: -10em; }
+  .row :global(.p-left) { z-index: 1; margin-left: -10em; transform: translateX(-104%) rotate(-6deg) translateY(2.4em); }
+  .row :global(.p-right) { z-index: 1; margin-left: -10em; transform: translateX(104%) rotate(6deg) translateY(2.4em); }
 
+  .sticker.s1 { position: absolute; z-index: 3; left: max(16px, calc(50% - 600px)); top: 110px; }
+  .sticker.s2 { position: absolute; z-index: 3; right: max(16px, calc(50% - 600px)); top: 150px; }
+  .cap { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); bottom: 10px; margin: 0; padding: 4px 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-sm); white-space: nowrap; font-size: 0.8125rem; color: var(--text-2); }
+
+  @media (max-width: 719px) {
+    .stage { height: 470px; }
+    .row :global(.phone) { top: 22px; }
+    .row :global(.p-left), .row :global(.p-right) { display: none; }
+    .sticker.s1 { left: 10px; top: 6px; }
+    .sticker.s2 { right: 8px; top: 112px; }
+  }
 </style>

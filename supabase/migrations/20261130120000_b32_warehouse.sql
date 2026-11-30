@@ -351,6 +351,7 @@ revoke execute on function private.tombstone_clears_events() from public;
 create trigger warehouse_tombstones_clear_events after insert on public.warehouse_tombstones
   for each row execute function private.tombstone_clears_events();
 create index events_raw_pseudo_user_idx on public.events_raw (pseudo_user_id);
+create index warehouse_tombstones_kind_target_idx on public.warehouse_tombstones (kind, target_id);
 
 -- However an account goes (delete_account, the Auth admin API, Studio), its pseudonym key goes with it:
 -- that writes the warehouse tombstone if delete_account has not already.
@@ -401,7 +402,7 @@ begin
 end $$;
 
 -- People -----------------------------------------------------------------------------------------------
-create view wh_export.users as
+create view wh_export.users with (security_barrier = true) as
   select k.pseudo_id as user_pid, u.kind, u.status, u.city_id, u.language, u.declared_18_plus,
          u.created_at::date as signup_date, p.persona, p.home_area_id,
          coalesce((p.privacy ->> 'hide_from_search')::boolean, false) as hidden_from_search,
@@ -421,37 +422,37 @@ create view wh_export.users as
   left join public.user_profiles p on p.user_id = u.id
   left join public.taste_profiles t on t.user_id = u.id;
 
-create view wh_export.staff_roles as
+create view wh_export.staff_roles with (security_barrier = true) as
   select k.pseudo_id as user_pid, s.role, s.created_at, s.updated_at as _changed_at
   from public.staff_roles s join pseudo.pseudonym_keys k on k.user_id = s.user_id;
 
-create view wh_export.consents as
+create view wh_export.consents with (security_barrier = true) as
   select c.id, k.pseudo_id as user_pid, c.type, c.granted, c.wording_version, c.surface, c.at,
          c.created_at as _changed_at
   from public.consents c join pseudo.pseudonym_keys k on k.user_id = c.user_id;
 
-create view wh_export.taste_profiles as
+create view wh_export.taste_profiles with (security_barrier = true) as
   select k.pseudo_id as user_pid, t.source, t.personalisation, t.top_tags, t.category_weights,
          t.taste_vector::real[] as taste_vector, t.updated_at as _changed_at
   from public.taste_profiles t join pseudo.pseudonym_keys k on k.user_id = t.user_id
   where t.personalisation;  -- profile use rests on the personalisation consent (docs/legal/08, P27)
 
-create view wh_export.follows as
+create view wh_export.follows with (security_barrier = true) as
   select a.pseudo_id as follower_pid, b.pseudo_id as followed_pid, f.created_at, f.updated_at as _changed_at
   from public.follows f
   join pseudo.pseudonym_keys a on a.user_id = f.follower_id
   join pseudo.pseudonym_keys b on b.user_id = f.followed_id;
 
 -- Crews and Plans (no names, titles, link codes or chat) ---------------------------------------------------
-create view wh_export.crews as
+create view wh_export.crews with (security_barrier = true) as
   select c.id, c.city_id, c.created_at, c.deleted_at, c.updated_at as _changed_at
   from public.crews c;
 
-create view wh_export.crew_members as
+create view wh_export.crew_members with (security_barrier = true) as
   select m.crew_id, k.pseudo_id as user_pid, m.role, m.joined_at, m.updated_at as _changed_at
   from public.crew_members m join pseudo.pseudonym_keys k on k.user_id = m.user_id;
 
-create view wh_export.plans as
+create view wh_export.plans with (security_barrier = true) as
   select p.id, p.crew_id, k.pseudo_id as organiser_pid, p.kind, p.occasion, p.city_id, p.area_id, p.plan_date,
          p.status, p.deadline, p.extended, p.decided_pitch_id, p.max_members,
          lower(p.proposed_window) as proposed_from, upper(p.proposed_window) as proposed_to,
@@ -461,54 +462,55 @@ create view wh_export.plans as
          p.created_at, p.updated_at as _changed_at
   from public.plans p left join pseudo.pseudonym_keys k on k.user_id = p.organiser_id;
 
-create view wh_export.plan_members as
+create view wh_export.plan_members with (security_barrier = true) as
   select m.plan_id, k.pseudo_id as user_pid, m.role, m.state, m.joined_via, m.join_approved, m.answered_at,
          m.created_at, m.updated_at as _changed_at
   from public.plan_members m join pseudo.pseudonym_keys k on k.user_id = m.user_id;
 
-create view wh_export.pitches as
+create view wh_export.pitches with (security_barrier = true) as
   select p.id, p.plan_id, p.place_id, p.event_id, k.pseudo_id as pitched_by_pid, p.by_tilly, p.source, p.status,
          p.created_at, p.updated_at as _changed_at
   from public.pitches p left join pseudo.pseudonym_keys k on k.user_id = p.pitched_by;
 
-create view wh_export.votes as
+create view wh_export.votes with (security_barrier = true) as
   select v.plan_id, v.pitch_id, k.pseudo_id as user_pid, v.value, v.via, coalesce(v.cast_at, v.created_at) as cast_at,
          v.updated_at as _changed_at
   from public.votes v join pseudo.pseudonym_keys k on k.user_id = v.user_id;
 
-create view wh_export.plan_results as
+create view wh_export.plan_results with (security_barrier = true) as
   select r.id, r.plan_id, r.winning_pitch_id, coalesce(cardinality(r.runner_up_ids), 0) as runner_ups, r.locked_how,
          r.tie_break, r.engine_version, r.weights_version, r.created_at, r.updated_at as _changed_at
   from public.plan_results r;
 
 -- Bookings and payments (no table names, notes, codes, message bodies, phone or provider references) -----
-create view wh_export.bookings as
+create view wh_export.bookings with (security_barrier = true) as
   select b.id, b.plan_id, b.place_id, k.pseudo_id as requested_by_pid, b.attempt, b.route, b.state,
          b.requested_slot, b.confirmed_slot, b.confirmed_by, b.party_size, b.deposit_asked_minor, b.currency,
          b.message_count, b.created_at, b.updated_at as _changed_at
   from public.bookings b left join pseudo.pseudonym_keys k on k.user_id = b.requested_by;
 
-create view wh_export.booking_events as
+create view wh_export.booking_events with (security_barrier = true) as
   select e.seq, e.booking_id, e.plan_id, e.from_state, e.to_state, e.cause, e.created_at, e.created_at as _changed_at
   from public.booking_events e;
 
-create view wh_export.booking_messages as
+create view wh_export.booking_messages with (security_barrier = true) as
   select m.id, m.booking_id, m.direction, m.status, m.parsed_answer, m.parse_confidence, m.created_at,
          m.updated_at as _changed_at
   from public.booking_messages m;
 
-create view wh_export.payment_intents as
+create view wh_export.payment_intents with (security_barrier = true) as
   select i.id, i.purpose, k.pseudo_id as payer_pid, i.plan_id, i.target_kind, i.amount_minor, i.currency, i.provider,
          i.state, i.failure_reason, i.result_code, i.created_at, i.prompt_sent_at, i.final_at,
          i.updated_at as _changed_at
   from public.payment_intents i left join pseudo.pseudonym_keys k on k.user_id = i.payer_id;
 
 -- Takes and social (no review text: only whether there is any, and how long) ------------------------------
-create view wh_export.takes as
+create view wh_export.takes with (security_barrier = true) as
   select t.id, t.place_id, t.event_id, k.pseudo_id as author_pid, t.plan_id, t.overall,
          (select jsonb_object_agg(c.key, c.value) from jsonb_each(case when jsonb_typeof(t.criteria) = 'object'
                                                                   then t.criteria else '{}' end) c
-          where c.key in ('food', 'drinks', 'service', 'vibe', 'value', 'music', 'safety') and jsonb_typeof(c.value) = 'number')
+          where c.key in ('food', 'drinks', 'service', 'vibe', 'value', 'music', 'safety', 'performance', 'crowd', 'venue',
+                          'authenticity') and jsonb_typeof(c.value) = 'number')
            as criteria,
          t.language,
          array(select x from unnest(t.tags) x
@@ -517,20 +519,20 @@ create view wh_export.takes as
          coalesce(char_length(t.body), 0) as text_length, t.created_at, t.updated_at as _changed_at
   from public.takes t left join pseudo.pseudonym_keys k on k.user_id = t.author_id;
 
-create view wh_export.take_reactions as
+create view wh_export.take_reactions with (security_barrier = true) as
   select r.take_id, k.pseudo_id as user_pid, r.kind, r.created_at, r.updated_at as _changed_at
   from public.take_reactions r join pseudo.pseudonym_keys k on k.user_id = r.user_id;
 
-create view wh_export.visits as
+create view wh_export.visits with (security_barrier = true) as
   select v.id, k.pseudo_id as user_pid, v.place_id, v.event_id, v.plan_id, v.visit_date, v.evidence, v.created_at,
          v.updated_at as _changed_at
   from public.visits v join pseudo.pseudonym_keys k on k.user_id = v.user_id;
 
-create view wh_export.saves as
+create view wh_export.saves with (security_barrier = true) as
   select s.id, k.pseudo_id as user_pid, s.place_id, s.event_id, s.created_at, s.updated_at as _changed_at
   from public.saves s join pseudo.pseudonym_keys k on k.user_id = s.user_id;
 
-create view wh_export.notifications as
+create view wh_export.notifications with (security_barrier = true) as
   select n.id, k.pseudo_id as user_pid, n.type, n.channel, n.state, n.suppression_reason, n.cost_minor, n.created_at,
          n.updated_at as _changed_at
   from public.notifications n join pseudo.pseudonym_keys k on k.user_id = n.user_id;
@@ -572,7 +574,7 @@ language sql stable set search_path = '' as $$
          (r ->> 'first_seen')::timestamptz, (r ->> 'last_seen')::timestamptz, (r ->> 'last_checked')::timestamptz
 $$;
 
-create view wh_export.places as
+create view wh_export.places with (security_barrier = true) as
   select p.id, f.*, p.created_at, p.updated_at as _changed_at
   from public.places p,
        lateral wh_export.place_facts(jsonb_build_object(
@@ -584,12 +586,12 @@ create view wh_export.places as
          'last_seen', p.last_seen, 'last_verified', p.last_verified, 'phone', p.phone, 'whatsapp', p.whatsapp,
          'website', p.website, 'instagram', p.instagram, 'hours', p.hours, 'description', p.description)) f;
 
-create view wh_export.places_history as
+create view wh_export.places_history with (security_barrier = true) as
   select h.history_id, h.row_id as place_id, h.op, h.valid_from, h.valid_to, h.changed_role, f.*,
          h.created_at as _changed_at
   from public.places_history h, lateral wh_export.place_facts(h.row_data) f;
 
-create view wh_export.events as
+create view wh_export.events with (security_barrier = true) as
   select e.id, f.*, e.created_at, e.updated_at as _changed_at
   from public.events e,
        lateral wh_export.event_facts(jsonb_build_object(
@@ -600,13 +602,13 @@ create view wh_export.events as
          'ticket_url', e.ticket_url, 'affiliate_tag', e.affiliate_tag, 'first_seen', e.first_seen,
          'last_seen', e.last_seen, 'last_checked', e.last_checked)) f;
 
-create view wh_export.events_history as
+create view wh_export.events_history with (security_barrier = true) as
   select h.history_id, h.row_id as event_id, h.op, h.valid_from, h.valid_to, h.changed_role, f.*,
          h.created_at as _changed_at
   from public.events_history h, lateral wh_export.event_facts(h.row_data) f;
 
 -- A field value is kept as a fingerprint (did it change?) plus the number for numeric fields.
-create view wh_export.place_field_values as
+create view wh_export.place_field_values with (security_barrier = true) as
   select v.id, v.place_id, v.field, v.source_id, v.licence_class, v.fetched_at, v.confidence, v.is_current,
          jsonb_typeof(v.value) as value_kind,
          encode(extensions.hmac(v.value::text, (select s.hash_key from private.warehouse_secret s), 'sha256'), 'hex')
@@ -617,44 +619,44 @@ create view wh_export.place_field_values as
          v.created_at, v.updated_at as _changed_at
   from public.place_field_values v;
 
-create view wh_export.place_ratings_external as
+create view wh_export.place_ratings_external with (security_barrier = true) as
   select r.id, r.place_id, r.source_id, r.rating, r.rating_count, r.as_of, r.updated_at as _changed_at
   from public.place_ratings_external r;
 
-create view wh_export.menu_items as
+create view wh_export.menu_items with (security_barrier = true) as
   select i.id, i.menu_id, m.place_id, i.section, i.price_minor, i.currency, i.diet_labels, i.allergens_confirmed,
          i.created_at, greatest(i.updated_at, m.updated_at) as _changed_at
   from public.menu_items i join public.menus m on m.id = i.menu_id;
 
-create view wh_export.deals as
+create view wh_export.deals with (security_barrier = true) as
   select d.id, d.place_id, d.source_id, d.days, d.valid_from, d.valid_to, d.listing_status, d.is_offer_label,
          d.created_at, d.updated_at as _changed_at
   from public.deals d;
 
-create view wh_export.event_sources as
+create view wh_export.event_sources with (security_barrier = true) as
   select s.id, s.event_id, s.source_id, s.first_seen, s.last_checked, s.confidence, s.updated_at as _changed_at
   from public.event_sources s;
 
-create view wh_export.venue_changes as
+create view wh_export.venue_changes with (security_barrier = true) as
   select c.id, c.place_id, c.city_id, c.type, c.effective_date, c.source_id, c.confidence, c.created_at,
          c.updated_at as _changed_at
   from public.venue_changes c;
 
-create view wh_export.venue_claims as
+create view wh_export.venue_claims with (security_barrier = true) as
   select c.id, c.place_id, c.method, c.status, c.channel, c.verified_at, c.ended_at, c.created_at,
          c.updated_at as _changed_at
   from public.venue_claims c;
 
-create view wh_export.venue_messaging_optins as
+create view wh_export.venue_messaging_optins with (security_barrier = true) as
   select o.id, o.place_id, o.channel, o.how, o.opted_in_at, o.opted_out_at, o.paused, o.updated_at as _changed_at
   from public.venue_messaging_optins o;
 
-create view wh_export.sources as
+create view wh_export.sources with (security_barrier = true) as
   select s.id, s.type, s.risk_tier, s.reliability, s.licence_class, s.opted_out, s.paused, s.human_only,
          s.created_at, s.updated_at as _changed_at
   from public.sources s;
 
-create view wh_export.sources_history as
+create view wh_export.sources_history with (security_barrier = true) as
   select h.history_id, h.row_id as source_id, h.op, h.valid_from, h.valid_to, h.row_data ->> 'type' as type,
          (h.row_data ->> 'risk_tier')::smallint as risk_tier, (h.row_data ->> 'reliability')::real as reliability,
          h.row_data ->> 'licence_class' as licence_class, (h.row_data ->> 'opted_out')::boolean as opted_out,
@@ -662,47 +664,47 @@ create view wh_export.sources_history as
   from public.sources_history h;
 
 -- Data operations ------------------------------------------------------------------------------------------
-create view wh_export.candidates as
+create view wh_export.candidates with (security_barrier = true) as
   select c.id, c.kind, c.source_id, c.fetched_at, c.confidence, c.match_score, c.match_id is not null as has_match,
          c.decision, c.created_at, c.updated_at as _changed_at
   from public.candidates c;
 
-create view wh_export.verification_queue as
+create view wh_export.verification_queue with (security_barrier = true) as
   select q.id, q.candidate_id, q.reason_codes, q.urgent, q.due_by, q.state, q.decision, k.pseudo_id as decided_by_pid,
          q.decided_at, q.created_at, q.updated_at as _changed_at
   from public.verification_queue q left join pseudo.pseudonym_keys k on k.user_id = q.decided_by;
 
-create view wh_export.spot_checks as
+create view wh_export.spot_checks with (security_barrier = true) as
   select s.id, s.item_table, s.item_id, s.source_id, s.sampled_at, s.correct, s.error_type,
          s.updated_at as _changed_at
   from public.spot_checks s;
 
-create view wh_export.field_reports as
+create view wh_export.field_reports with (security_barrier = true) as
   select r.id, r.target_table, r.target_id, r.field, r.claim, r.trust_weight, r.created_at,
          r.updated_at as _changed_at
   from public.field_reports r;
 
-create view wh_export.discovery_runs as
+create view wh_export.discovery_runs with (security_barrier = true) as
   select r.id, r.source_id, r.started_at, r.finished_at, r.fetched, r.new_count, r.changed, r.errors,
          r.cost_micro_usd, r.updated_at as _changed_at
   from public.discovery_runs r;
 
-create view wh_export.takedown_requests as
+create view wh_export.takedown_requests with (security_barrier = true) as
   select t.id, t.channel, t.scope, t.request_type, t.legal_notice, t.received_at, t.due_at, t.hidden_at, t.state,
          t.created_at, t.updated_at as _changed_at
   from public.takedown_requests t;
 
-create view wh_export.purge_runs as
+create view wh_export.purge_runs with (security_barrier = true) as
   select r.id, r.source_id, r.started_at, r.finished_at, r.updated_at as _changed_at
   from public.purge_runs r;
 
-create view wh_export.demand_signals as
+create view wh_export.demand_signals with (security_barrier = true) as
   select d.area_id, d.category, d.week, d.unanswered_asks, d.saves_without_supply, d.booking_failures,
          d.updated_at as _changed_at
   from public.demand_signals d;
 
 -- Tilly runs and costs (no request text; the parsed intent is reduced to fixed words and bands) ------------
-create view wh_export.agent_runs as
+create view wh_export.agent_runs with (security_barrier = true) as
   select r.id, r.agent, k.pseudo_id as user_pid, r.plan_id, r.trigger, r.level_used, r.model_tiers, r.tokens_in,
          r.tokens_out, r.tool_calls, r.cost_micro_usd, r.latency_ms, r.outcome, r.prompt_version,
          -- Fixed words only (the finder's schema in services/agents/src/finder/query.ts), checked here too.
@@ -730,12 +732,12 @@ create view wh_export.agent_runs as
          r.started_at, r.created_at, r.updated_at as _changed_at
   from public.agent_runs r left join pseudo.pseudonym_keys k on k.user_id = r.user_id;
 
-create view wh_export.agent_tool_calls as
+create view wh_export.agent_tool_calls with (security_barrier = true) as
   select c.id, c.run_id, c.tool, coalesce(cardinality(c.result_ids), 0) as result_count, c.cost_micro_usd,
          c.latency_ms, c.error is not null as failed, c.created_at, c.updated_at as _changed_at
   from public.agent_tool_calls c;
 
-create view wh_export.budget_days as
+create view wh_export.budget_days with (security_barrier = true) as
   select b.day, b.service, b.spend_micro_usd, b.cap_micro_usd, b.breaker_state, b.updated_at as _changed_at
   from public.budget_days b;
 
@@ -746,25 +748,26 @@ create or replace function wh_export.tracked_events()
 returns table (name text, area text, sent_by text) language sql stable security definer set search_path = '' as $$
   select p.key, p.value ->> 'area', p.value ->> 'from' from jsonb_each(private.tracking_plan()) p
 $$;
-create view wh_export.tracking_plan as
+create view wh_export.tracking_plan with (security_barrier = true) as
   select t.name, t.area, t.sent_by, now() as _changed_at from wh_export.tracked_events() t;
-create view wh_export.events_raw as
+create view wh_export.events_raw with (security_barrier = true) as
   select e.id, e.pseudo_user_id as user_pid, e.session_id, e.name, t.sent_by, e.occurred_at, e.platform, e.app_version,
          e.city_id, e.area_id, e.screen, e.place_id, e.event_id, e.plan_id, e.properties, e.created_at as _changed_at
   from public.events_raw e join wh_export.tracked_events() t on t.name = e.name;
 
 -- Reference (names of cities, areas, categories and tags are public words, not people) -------------------
-create view wh_export.cities as
+create view wh_export.cities with (security_barrier = true) as
   select c.id, c.slug, c.name, c.country, c.time_zone, c.currency, c.launched, c.launched_on, c.updated_at as _changed_at
   from public.cities c;
-create view wh_export.areas as
+create view wh_export.areas with (security_barrier = true) as
   select a.id, a.city_id, a.slug, a.name, a.status, a.priority, a.updated_at as _changed_at from public.areas a;
-create view wh_export.categories as
+create view wh_export.categories with (security_barrier = true) as
   select c.id, c.slug, c.parent_id, c.name, c.is_top_level, c.updated_at as _changed_at from public.categories c;
-create view wh_export.tags as  -- shared tags only: a pending tag may be words someone typed
+-- shared tags only: a pending tag may be words someone typed
+create view wh_export.tags with (security_barrier = true) as
   select t.id, t.slug, t.label, t.tag_group, t.status, t.updated_at as _changed_at from public.tags t
   where t.status = 'shared';
-create view wh_export.place_tags as
+create view wh_export.place_tags with (security_barrier = true) as
   select t.place_id, t.tag_id, t.weight, t.origin, t.count, t.updated_at as _changed_at from public.place_tags t;
 
 -- The start of the oldest transaction still open, other than the caller's. A row it writes is stamped with
@@ -774,6 +777,9 @@ language sql stable security definer set search_path = '' as $$
   select min(a.xact_start) from pg_catalog.pg_stat_activity a
   where a.datname = current_database() and a.pid <> pg_catalog.pg_backend_pid() and a.xact_start is not null
     and a.backend_type = 'client backend'
+    -- A session left idle inside a transaction for over an hour (a forgotten SQL tab) is writing nothing new
+    -- under its start time worth waiting for; it must not hold every watermark back.
+    and not (a.state like 'idle in transaction%' and a.state_change < now() - interval '1 hour')
 $$;
 
 -- Tombstones and audit heads -----------------------------------------------------------------------------
@@ -806,7 +812,7 @@ create or replace function wh_export.chain_contains(p_table text, p_seq bigint, 
 returns boolean language sql stable security definer set search_path = '' as $$
   select private.chain_contains(p_table, p_seq, p_hash, p_at)
 $$;
-create view wh_export.audit_anchors as
+create view wh_export.audit_anchors with (security_barrier = true) as
   select a.id, a.table_name as chain, a.last_seq, encode(a.last_hash, 'hex') as last_hash, a.rows_removed, a.created_at,
          a.created_at as _changed_at
   from public.audit_anchors a;

@@ -47,7 +47,8 @@ TABLES: tuple[Table, ...] = (
     Table("users", ("user_pid",), owners=("user_pid",)),
     Table("consents", ("id",), owners=("user_pid",)),
     Table("staff_roles", ("user_pid", "role"), owners=("user_pid",), undo=True),
-    Table("taste_profiles", ("user_pid",), owners=("user_pid",), keep_days=366),
+    # Undo: turning personalisation off takes the profile out of the export, so it leaves the current table.
+    Table("taste_profiles", ("user_pid",), owners=("user_pid",), keep_days=366, undo=True),
     Table("follows", ("follower_pid", "followed_pid"), owners=("follower_pid", "followed_pid"), undo=True),
     # Crews and Plans
     Table("crews", ("id",)),
@@ -61,7 +62,8 @@ TABLES: tuple[Table, ...] = (
     Table("bookings", ("id",), mentions=("requested_by_pid",), place="place_id"),
     Table("booking_events", ("seq",)),
     Table("booking_messages", ("id",)),
-    Table("payment_intents", ("id",), mentions=("payer_pid",), keep_days=7 * 366),
+    Table("payment_intents", ("id",), mentions=("payer_pid",), keep_days=7 * 366, prune_all=True,
+          time_col="created_at"),
     # Takes and social
     Table("takes", ("id",), owners=("author_pid",), place="place_id", event="event_id"),
     Table("take_reactions", ("take_id", "user_pid", "kind"), owners=("user_pid",), undo=True,

@@ -30,7 +30,9 @@ FACT_COUNTS = [
     ("fact_cost_daily", "select count(*) from cur_budget_days", "one row per day and service"),
     ("fact_venue_change", "select count(*) from cur_venue_changes", "one row per venue change"),
     ("fact_payment", "select count(*) from cur_payment_intents", "one row per payment intent"),
-    ("fact_interaction", "select count(*) from (select distinct id, occurred_at from raw_events_raw)",
+    ("fact_interaction", "select count(*) from (select distinct id, occurred_at, city_id from raw_events_raw) e "
+                         "where cast(timezone(coalesce((select time_zone from cur_cities c where c.id = e.city_id), "
+                         "'Africa/Nairobi'), e.occurred_at) as date) >= {cutoff_day}",
      "one row per tracked event kept as a row (older days are daily totals)"),
     ("dim_crew", "select count(*) from cur_crews", "one row per Crew"),
     ("dim_city", "select count(*) from cur_cities", "one row per city"),
@@ -50,8 +52,8 @@ REFS = [
 ]
 
 
-def run(con: duckdb.DuckDBPyConnection, now_literal: str, with_database: bool, cutoffs: dict[str, str] | None = None
-        ) -> list[dict]:
+def run(con: duckdb.DuckDBPyConnection, now_literal: str, with_database: bool, cutoffs: dict[str, str] | None = None,
+        cutoff_day: str = "date '1900-01-01'") -> list[dict]:
     """`cutoffs`: each table's newest exported `_changed_at` (the export saves it). Rows that changed after the
     export read a table are not expected yet, so the database is compared with the lake up to that point."""
     out: list[dict] = []
@@ -72,23 +74,27 @@ def run(con: duckdb.DuckDBPyConnection, now_literal: str, with_database: bool, c
             n = con.execute("select count(*) from pg_rows").fetchone()[0]
             out.append({"check": f"lake has every {t.name} row (and version) the database had at export",
                         "ok": missing == 0, "detail": f"database {n}, missing from lake {missing}"})
-            if t.undo:
-                key = ", ".join(t.key)
-                keys_sql = f"select {key} from wh_export.{t.name}"
+            seen = f"seen_{t.name}"
+            has_seen = con.execute("select count(*) from duckdb_tables() where table_name = ?", [seen]).fetchone()[0]
+            if t.undo and has_seen:
+                # Against the keys the export saw (a delete after that cannot fail the run).
                 parent = ""
                 if t.undo_parent:
-                    col, ptable = t.undo_parent
-                    parent = (f"and c.{col} in (select id from postgres_query('pg', "
-                              f"{sql_str(f'select id from wh_export.{ptable}')}))")
-                pg_keys = f"postgres_query('pg', {sql_str(keys_sql)})"
+                    parent = f"and c.{t.undo_parent[0]} in (select id from seen_parent_{t.name})"
+                match = " and ".join(f"p.{k} = c.{k}" for k in t.key)
                 extra = con.execute(f"""select count(*) from cur_{t.name} c
                     where c._changed_at <= {sql_str(cutoffs[t.name])}::timestamptz {parent}
-                      and ({key}) not in (select ({key}) from {pg_keys})""").fetchone()[0]
+                      and not exists (select 1 from {seen} p where {match})""").fetchone()[0]
                 out.append({"check": f"{t.name}: rows deleted in the app are gone from the current table",
                             "ok": extra == 0, "detail": f"{extra} still current"})
+                hidden = con.execute(f"""select count(*) from {seen} p
+                    where p._changed_at <= {sql_str(cutoffs[t.name])}::timestamptz
+                      and not exists (select 1 from cur_{t.name} c where {match})""").fetchone()[0]
+                out.append({"check": f"{t.name}: every row the database has is current in the lake",
+                            "ok": hidden == 0, "detail": f"{hidden} hidden by a gone marker or missing"})
         con.execute("drop table if exists pg_rows")
     for fact, sql, words in FACT_COUNTS:
-        want = con.execute(sql.replace("{now}", now_literal)).fetchone()[0]
+        want = con.execute(sql.replace("{now}", now_literal).replace("{cutoff_day}", cutoff_day)).fetchone()[0]
         got = con.execute(f"select count(*) from {fact}").fetchone()[0]
         out.append({"check": f"{fact}: {words}", "ok": want == got, "detail": f"expected {want}, got {got}"})
     for m in all_models():

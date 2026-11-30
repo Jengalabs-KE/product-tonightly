@@ -158,6 +158,10 @@ select is((select array_agg(c.relname::text) from pg_class c join pg_namespace n
            where n.nspname = 'wh_export' and c.relkind = 'v'
              and not exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = '_changed_at')),
           null, 'every export view has _changed_at');
+select is((select array_agg(c.relname::text) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+           where n.nspname = 'wh_export' and c.relkind = 'v'
+             and not coalesce('security_barrier=true' = any (c.reloptions), false)),
+          null, 'every export view is a security barrier (a planted function cannot see the rows it hides)');
 select set_eq($$ select column_name::text from information_schema.columns where table_schema = 'wh_export' and table_name = 'places'
                  and column_name not in ('id', 'created_at', '_changed_at') $$,
               $$ select column_name::text from information_schema.columns where table_schema = 'wh_export' and table_name = 'places_history'
@@ -191,6 +195,16 @@ select is(pg_temp.as_wh($$ select 1 from wh_export.users u join (select pseudo_i
 select is(pg_temp.as_wh('select 1 from public.users'), '42501', 'the warehouse role cannot read accounts');
 select is(pg_temp.as_wh($$ select private.track_events(null, '[]') $$), '42501', 'the warehouse role cannot write events');
 select isnt(pg_temp.as_wh('select 1 from wh_export.users'), '42501', 'it can read the export of them');
+insert into public.tags (slug, label, tag_group, status) values ('b32-pending', 'Call Wanjiru on 0712 345 678', 'other', 'pending');
+create or replace function pg_temp.peek(t text) returns boolean language plpgsql cost 0.0000001 as $$
+begin
+  if t like '%Wanjiru%' then raise exception 'saw a hidden row'; end if;
+  return true;
+end $$;
+grant execute on function pg_temp.peek(text) to tonightly_warehouse;
+select is(pg_temp.as_wh('select 1 from wh_export.tags where pg_temp.peek(label)'),
+          (select count(*)::text from public.tags where status = 'shared'),
+          'a cheap function in a filter never sees a tag the view hides');
 
 -- 4. Marts ------------------------------------------------------------------------------------------------
 select throws_ok($$ select wh_export.publish_mart('users', '[]') $$, '22023', null, 'publish_mart writes only marts');

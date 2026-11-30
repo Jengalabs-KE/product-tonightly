@@ -87,7 +87,7 @@ def test_rebuild_from_zero_gives_the_same_model(cfg, lake):
         q = (f"select * exclude (built_at) from read_parquet('{lake.model_file(m)}')" if "built_at" in _cols(lake, m)
              else f"select * from read_parquet('{lake.model_file(m)}')")
         assert sorted(map(repr, duckdb.connect().execute(q).fetchall())) == sorted(map(repr, rows)), m
-    res = checks.run(con, build.ts_literal(cfg.now), with_database=False)
+    res = checks.run(con, build.ts_literal(cfg.now), with_database=False, cutoff_day=build.cutoff_literal(cfg.now))
     assert all(c["ok"] for c in res), [c for c in res if not c["ok"]]
 
 
@@ -141,6 +141,35 @@ def test_a_write_after_the_export_does_not_fail_the_checks(cfg, lake, names):
     finally:
         ex.mark_gone = real
     assert all(c["ok"] for c in r["checks"]), [c for c in r["checks"] if not c["ok"]]
+
+
+def test_a_long_transaction_open_during_the_export(cfg, lake, names):
+    """Like the Overture import: rows stamped at its start, committed after the export read the table."""
+    import psycopg
+
+    from tonightly_warehouse import export as ex
+    long = psycopg.connect(cfg.database_url)
+    long.execute("""insert into public.events_raw (id, name, occurred_at, platform, properties)
+                    values ('00000000-0000-4000-8000-00000000b32c', 'map_opened', now(), 'web', '{}')""")
+    real = ex.mark_gone
+
+    def commit_meanwhile(*a, **k):
+        long.commit()  # after every table was read, before the checks
+        # And an unsave after the export saw the keys: it must not fail tonight's checks either.
+        with owner(cfg.database_url) as c:
+            c.execute("delete from public.saves where ctid = (select ctid from public.saves limit 1)")
+        return real(*a, **k)
+    ex.mark_gone = commit_meanwhile
+    try:
+        r = run_nightly(cfg, lake, names)
+    finally:
+        ex.mark_gone = real
+        long.close()
+    assert all(c["ok"] for c in r["checks"]), [c for c in r["checks"] if not c["ok"]]
+    assert r["export"]["oldest_open_transaction"] is not None
+    r = run_nightly(cfg, lake, names)  # the held-back watermark brings it in
+    assert model_rows(lake, "fact_interaction", "event_row_id = '00000000-0000-4000-8000-00000000b32c'") == 1
+    assert all(c["ok"] for c in r["checks"])
 
 
 def test_account_deletion_reaches_every_file(cfg, lake, names):

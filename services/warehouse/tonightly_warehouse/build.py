@@ -98,7 +98,7 @@ def build(lake: Lake, con: duckdb.DuckDBPyConnection, now: datetime) -> dict:
     calendar_tables(con, now)
     kept_aggregates(lake, con)
     lit = ts_literal(now)
-    cut = f"date {sql_str(events_cutoff_day(now).isoformat())}"
+    cut = cutoff_literal(now)
     out: dict[str, int] = {}
     for m in all_models():
         sql = m.sql.replace("{now}", lit).replace("{cutoff_day}", cut)
@@ -192,28 +192,41 @@ def age_events(lake: Lake, con: duckdb.DuckDBPyConnection, now: datetime) -> int
 
 
 def compact(lake: Lake, con: duckdb.DuckDBPyConnection, now: datetime) -> dict[str, int]:
-    """Merges a table's landing files into one when there are many, keeping every distinct version.
+    """When a table has more than 30 new landing files, merges them into one file per month.
 
-    The merged file is named for now, so files written later still sort after it; within it, a tie between two
-    versions with the same `_changed_at` keeps the one from the later file.
+    Months follow `occurred_at` for tracked events and `_changed_at` otherwise, so a deletion or the 24-month rule
+    rewrites only the months that hold its rows, never the whole table. Only new files are merged, each into its
+    month's file (`YYYYMM01T000000000000-compact.parquet`, which sorts before that month's later files). Every
+    distinct version is kept; a tie between two versions with the same `_changed_at` keeps the later file's.
     """
-    from .export import batch_name
-
     out: dict[str, int] = {}
     for t in TABLES:
         files = lake.landing_files(t.name)
-        if len(files) <= COMPACT_AFTER_FILES:
+        new = [f for f in files if not f.stem.endswith("-compact")]
+        if len(new) <= COMPACT_AFTER_FILES:
             continue
+        col = t.time_col
+        month = f"date_trunc('month', coalesce({col}, timestamptz '1970-01-01 00:00:00+00'))"
+        listing = "[" + ", ".join(sql_str(str(f)) for f in new) + "]"
+        q = f"select distinct {month} from read_parquet({listing}, union_by_name = true)"
+        months = [r[0] for r in con.execute(q).fetchall()]
         key = ", ".join([*t.key, "_changed_at"])
-        listing = "[" + ", ".join(sql_str(str(f)) for f in files) + "]"
-        dest = lake.landing_dir(t.name) / f"{batch_name('compact', now)}.parquet"
-        tmp = dest.with_suffix(".tmp")
-        con.execute(f"""copy (select * exclude (filename)
-                              from read_parquet({listing}, union_by_name = true, filename = true)
-                              qualify row_number() over (partition by {key} order by filename desc) = 1)
-                        to {sql_str(str(tmp))} (format parquet, compression zstd)""")
-        tmp.replace(dest)
-        for f in files:
+        for m in months:
+            dest = lake.landing_dir(t.name) / f"{m:%Y%m}01T000000000000-compact.parquet"
+            inputs = ([dest] if dest.exists() else []) + new
+            src = "[" + ", ".join(sql_str(str(f)) for f in inputs) + "]"
+            tmp = dest.with_suffix(".tmp")
+            con.execute(f"""copy (select * exclude (filename)
+                                  from read_parquet({src}, union_by_name = true, filename = true)
+                                  where {month} = ?
+                                  qualify row_number() over (partition by {key} order by filename desc) = 1)
+                            to {sql_str(str(tmp))} (format parquet, compression zstd)""", [m])
+            tmp.replace(dest)
+        for f in new:
             f.unlink()
-        out[t.name] = len(files)
+        out[t.name] = len(new)
     return out
+
+
+def cutoff_literal(now: datetime) -> str:
+    return f"date {sql_str(events_cutoff_day(now).isoformat())}"

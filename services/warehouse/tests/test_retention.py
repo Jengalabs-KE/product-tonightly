@@ -53,16 +53,25 @@ def test_retention_keeps_the_newest_version(lake):
     assert len(left) == 2  # U1's newest and U2's only version stay
 
 
-def test_compaction_keeps_every_version_and_the_later_tie(lake, monkeypatch):
+def test_compaction_merges_new_files_by_month(lake, monkeypatch):
     monkeypatch.setattr(build, "COMPACT_AFTER_FILES", 2)
-    t = "2027-01-01 00:00:00+00"
-    for i, cat in enumerate(["food", "drinks", "food"]):
+    # Jan: two versions tied on _changed_at (food, then drinks in a later file); Feb: one version.
+    stamps = ["2027-01-05 00:00:00+00", "2027-01-05 00:00:00+00", "2027-02-03 00:00:00+00"]
+    for i, (cat, t) in enumerate(zip(["food", "drinks", "food"], stamps, strict=True)):
         put(lake, "places", f"2027010{i + 1}T000000000000-export",
-            f"select '{U1}'::uuid as id, '{cat}' as category, timestamptz '{t}' + interval '{i // 2} day' as _changed_at")
-    con = duckdb.connect()
-    assert build.compact(lake, con, NOW) == {"places": 3}
-    rows = duckdb.connect().execute(f"select category, _changed_at from read_parquet('{lake.landing_glob('places')}') "
-                                    "order by 2").fetchall()
-    # Day 0: two versions tied (food, drinks); the later file's (drinks) is kept. Day 1: food.
+            f"select '{U1}'::uuid as id, '{cat}' as category, timestamptz '{t}' as _changed_at")
+    assert build.compact(lake, duckdb.connect(), NOW) == {"places": 3}
+    names = sorted(f.name for f in lake.landing_files("places"))
+    assert names == ["20270101T000000000000-compact.parquet", "20270201T000000000000-compact.parquet"]
+    rows = duckdb.connect().execute(f"select category from read_parquet('{lake.landing_glob('places')}') order by _changed_at"
+                                    ).fetchall()
     assert [r[0] for r in rows] == ["drinks", "food"]
-    assert len(lake.landing_files("places")) == 1
+    # New files later merge into their month without touching other months' files.
+    jan = lake.landing_dir("places") / "20270101T000000000000-compact.parquet"
+    jan_mtime = jan.stat().st_mtime_ns
+    for i in range(3):
+        put(lake, "places", f"2027021{i}T000000000000-export",
+            f"select uuid() as id, 'food' as category, timestamptz '2027-02-1{i} 00:00:00+00' as _changed_at")
+    build.compact(lake, duckdb.connect(), NOW)
+    assert jan.stat().st_mtime_ns == jan_mtime
+    assert duckdb.connect().execute(f"select count(*) from read_parquet('{lake.landing_glob('places')}')").fetchone()[0] == 5

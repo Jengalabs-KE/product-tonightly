@@ -33,11 +33,11 @@ One full run on the fixture world takes about 5 seconds; the whole test script a
 | Step | What happens | Fails the run when |
 | --- | --- | --- |
 | 1. Audit copy | Copies the head (row number and hash) of each audit chain and the 7-year anchors into the lake, keeps every copy, and asks the database whether the newest earlier copy of each chain is still in it (a rewrite of any older row changes that head too). Compares every copy of each anchor. | A chain or an anchor was rewritten after a copy (only the database owner could do that). |
-| 2. Export | Reads every view in `wh_export` changed since the last run, minus a one-hour overlap, into `landing/<table>/<time>-export.parquet`. The saved watermark never passes the start of the oldest transaction still open (a long import stamps its rows with its start and commits later). Rows the app deleted to undo something (unsave, unfollow, leave a Plan) get a "gone" marker. | |
+| 2. Export | Reads every view in `wh_export` changed since the last run, minus a one-hour overlap, into `landing/<table>/<time>-export.parquet`. The saved watermark never passes the start of the oldest transaction still open (a long import stamps its rows with its start and commits later); a session left idle in a transaction for over an hour is ignored, and the oldest one is in the run report. Rows the app deleted to undo something (unsave, unfollow, leave a Plan, personalisation turned off) get a "gone" marker, stamped after the row's last version. | |
 | 3. Deletions | Applies new tombstones and finished purges to every landing file (below), then marks the tombstones done. | |
-| 4. Retention | Applies the warehouse's own "kept for" rules: tracked events 24 months (then daily totals, each event counted once, a day totalled once), notifications 24 months, old versions of taste profiles 12 months and of payments 7 years (the newest version of a row always stays). Merges a table's landing files into one when there are more than 30. | |
+| 4. Retention | Applies the warehouse's own "kept for" rules: tracked events 24 months (then daily totals, each event counted once, a day totalled once), notifications 24 months, old versions of taste profiles 12 months and of payments 7 years (the newest version of a row always stays). When a table has more than 30 new landing files, merges them into one file per month (of the event's time for tracked events, of `_changed_at` otherwise), so a deletion or ageing rewrites only the months it touches. | |
 | 5. Build | Builds 14 dimensions, 20 facts and aggregates, and 6 marts from the landing files only. | A model's SQL fails. |
-| 6. Checks | Every row and version the database held when the export read the table is in the lake (rows written after that are not expected yet); rows undone in the app are gone from the current tables; each fact has the rows its source has; each model's grain is unique; facts point at real Plans, places and events. | Any check fails. |
+| 6. Checks | Every row and version the database held when the export read the table is in the lake (rows stamped after the read, or by a transaction still open then, are not expected yet); rows undone in the app are gone from the current tables, and every row the database had is current, both against the keys the export saw; each fact has the rows its source has; each model's grain is unique; facts point at real Plans, places and events. | Any check fails. |
 | 7. Privacy | Scans every file in the lake. | Anything is found. |
 | 8. Publish | Replaces the six `public.mart_*` tables in one transaction; asks the database to update each source's reliability (it does so at most once a week per source). | |
 | 9. Scorecard | Writes `lake/scorecard/index.html`. | |
@@ -72,6 +72,8 @@ The migration `supabase/migrations/20261130120000_b32_warehouse.sql` adds:
   band; diet and budget are left out. Taste profiles go only when personalisation is on; only shared tags and
   numeric review criteria go. Sensitive tables (`user_sensitive`, `plan_private_needs`), raw Ask text, chat,
   messages, review excerpts and approvals are not exported at all.
+- Every view is a `security_barrier`, so a function planted in a query's filter cannot see the rows a view
+  hides (a pending tag, an event name off the plan, a profile with personalisation off).
 - **`tonightly_warehouse`**: the only role that can read `wh_export`, and it can read nothing else (tests
   prove it cannot read `public`, `pseudo` or `private`). It cannot log in. Staging and production give the
   job a login that is a member of it, held only on the worker host:

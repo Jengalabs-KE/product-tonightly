@@ -53,4 +53,12 @@ def copy_and_verify(cfg: Config, lake: Lake, con: duckdb.DuckDBPyConnection, run
             group by id having count(distinct (chain, last_seq, last_hash, rows_removed)) > 1)""").fetchone()[0]
         if changed_anchors:
             broken.append({"chain": "audit_anchors", "changed_anchors": changed_anchors})
+        # An anchor, once copied, must still be there.
+        tonight = lake.root / "audit" / "anchors" / f"{run_id}.parquet"
+        tonight_ids = (f"select id from read_parquet({sql_str(str(tonight))})" if tonight.exists()
+                       else "select null::bigint as id where false")
+        lost = con.execute(f"select count(distinct id) from read_parquet({anchors_glob}, union_by_name = true) "
+                           f"where id not in ({tonight_ids})").fetchone()[0]
+        if lost:
+            broken.append({"chain": "audit_anchors", "anchors_missing": lost})
     return {"heads_copied": len(heads), "copies_checked": len(every), "broken": broken}

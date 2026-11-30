@@ -70,7 +70,8 @@ def _nightly(cfg: Config, lake: Lake, weekly: bool, names: list[str]) -> int:
         report["compacted"] = build.compact(lake, con, cfg.now)
         report["build"] = build.build(lake, con, cfg.now)
         report["checks"] = checks.run(con, build.ts_literal(cfg.now), with_database=True,
-                                      cutoffs=lake.watermarks().get("cutoffs", {}))
+                                      cutoffs=lake.watermarks().get("cutoffs", {}),
+                                      cutoff_day=build.cutoff_literal(cfg.now))
         ok &= all(c["ok"] for c in report["checks"])
         report["privacy"] = privacy.scan(lake, names)
         ok &= not report["privacy"]
@@ -140,11 +141,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.cmd == "build":
         if a.from_zero and (lake.root / "model").exists():
-            shutil.rmtree(lake.root / "model")
+            with _lock(lake):
+                shutil.rmtree(lake.root / "model")
         con = duck()
         now = Config.from_env().now if "WAREHOUSE_DATABASE_URL" in __import__("os").environ else datetime.now(UTC)
-        r = build.build(lake, con, now)
-        res = checks.run(con, build.ts_literal(now), with_database=False)
+        with _lock(lake):
+            r = build.build(lake, con, now)
+        res = checks.run(con, build.ts_literal(now), with_database=False, cutoff_day=build.cutoff_literal(now))
         r["checks_failed"] = [c for c in res if not c["ok"]]
         r["checks_passed"] = sum(c["ok"] for c in res)
         print(json.dumps(r, indent=2, default=str))
@@ -156,7 +159,8 @@ def main(argv: list[str] | None = None) -> int:
     if a.cmd == "scorecard":
         con = duck()
         now = datetime.now(UTC)
-        build.build(lake, con, now)
+        with _lock(lake):
+            build.build(lake, con, now)
         print(scorecard.write(lake, con, now, "manual"))
         return 0
     return 2

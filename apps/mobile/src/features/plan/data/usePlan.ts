@@ -1,0 +1,253 @@
+/**
+ * One Plan's shared data for the Plan screens: the Plan, pitches, my own votes, live totals, time
+ * answers and the result. Every call goes through packages/contracts.
+ *
+ * - Live totals: Realtime when configured (realtime.ts); otherwise, or while the socket is down,
+ *   `planTotals` every 15 seconds while the app is open (60 seconds as a safety net when live).
+ * - Offline: the last copy stays on screen (kept in memory for this run of the app), votes queue in
+ *   the outbox and send when the phone is back online.
+ * - Private needs are never part of this bundle: only the needs sheet reads them, for their owner.
+ */
+import { PlanTotals, type Client } from "@tonightly/contracts";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
+import { messageFor } from "@/src/shell/api";
+import { useOffline } from "@/src/shell/OfflineBanner";
+import { useSession, useShell } from "@/src/shell/Shell";
+import type { Kv } from "@/src/shell/kv";
+import { voteMap, type AppVote } from "../logic/huddle";
+import { isDecided } from "../logic/rules";
+import type { AvailabilityList, Pitch, Plan, PlanStatus, Result, Totals } from "../logic/types";
+import { flushOutbox, isNetwork, readOutbox, sendVote } from "./outbox";
+import { realtimeConfig, subscribePlan, type RealtimeConfig } from "./realtime";
+
+export interface PlanBundle {
+  plan: Plan;
+  pitches: Pitch[];
+  /** My votes as the app shows them, queued ones included. */
+  votes: Map<string, AppVote>;
+  totals: Totals | null;
+  availability: AvailabilityList | null;
+  result: Result | null;
+  at: number;
+}
+
+/** The last copy of each Plan, per account, for this run of the app (screens share it). */
+const memory = new Map<string, PlanBundle>();
+const memKey = (userId: string, planId: string) => `${userId}:${planId}`;
+
+export function forgetPlanMemory(): void {
+  memory.clear();
+}
+
+export async function loadBundle(api: Client, kv: Kv, userId: string, planId: string): Promise<PlanBundle> {
+  const params = { planId };
+  const [{ plan }, { pitches }, { votes }, totals, availability] = await Promise.all([
+    api.call("getPlan", { params }),
+    api.call("listPitches", { params }),
+    api.call("myVotes", { params }),
+    api.call("planTotals", { params }).then((r) => r.totals).catch(() => null),
+    api.call("listAvailability", { params }).catch(() => null),
+  ]);
+  const result = isDecided(plan.status) ? await api.call("getResult", { params }).then((r) => r.result).catch(() => null) : null;
+  const shown = voteMap(votes);
+  const box = await readOutbox(kv, userId, planId);
+  for (const [pitchId, q] of Object.entries(box)) {
+    if (q.value) shown.set(pitchId, q.value);
+    else shown.delete(pitchId);
+  }
+  return { plan, pitches, votes: shown, totals, availability, result, at: Date.now() };
+}
+
+export type VoteOutcome = { ok: true; queued: boolean } | { ok: false; message: string };
+
+export interface UsePlan {
+  data: PlanBundle | null;
+  loading: boolean;
+  error: string | null;
+  notFound: boolean;
+  /** Realtime is joined. */
+  live: boolean;
+  offline: boolean;
+  /** Votes waiting for the internet. */
+  queued: number;
+  /** A one-off line to show (a queued vote that could not be saved later). */
+  note: string | null;
+  clearNote(): void;
+  refresh(): Promise<void>;
+  /** Sends queued votes now (before a lock). Resolves with how many still wait. */
+  flush(): Promise<number>;
+  vote(pitchId: string, value: AppVote | null, via?: "list" | "swipe"): Promise<VoteOutcome>;
+  /** Replace parts of the bundle after a successful change (no extra round trip). */
+  patch(fn: (b: PlanBundle) => PlanBundle): void;
+  myId: string | null;
+}
+
+export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null; pollMs?: number } = {}): UsePlan {
+  const { api, kv, session } = useShell();
+  const s = useSession();
+  const myId = s.status === "signedIn" ? s.user.id : null;
+  const offline = useOffline();
+  const k = myId ? memKey(myId, planId) : null;
+  const [data, setData] = useState<PlanBundle | null>(() => (k ? memory.get(k) ?? null : null));
+  const [loading, setLoading] = useState(!data);
+  const [error, setError] = useState<string | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const [live, setLive] = useState(false);
+  const [queued, setQueued] = useState(0);
+  const [note, setNote] = useState<string | null>(null);
+  const status = useRef<PlanStatus | null>(data?.plan.status ?? null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const store = useCallback(
+    (b: PlanBundle) => {
+      if (!k || !alive.current) return;
+      memory.set(k, b);
+      status.current = b.plan.status;
+      setData(b);
+    },
+    [k],
+  );
+
+  const refresh = useCallback(async () => {
+    if (!myId) return;
+    try {
+      const b = await loadBundle(api, kv, myId, planId);
+      store(b);
+      setError(null);
+      setNotFound(false);
+      setQueued(Object.keys(await readOutbox(kv, myId, planId)).length);
+    } catch (e) {
+      if (!alive.current) return;
+      const code = (e as { code?: string }).code;
+      if (code === "not_found" || code === "forbidden") setNotFound(true);
+      // Offline with a copy on screen: keep it, the banner says why.
+      if (!isNetwork(e) || !memory.has(k ?? "")) setError(messageFor(e));
+    } finally {
+      if (alive.current) setLoading(false);
+    }
+  }, [api, kv, myId, planId, store, k]);
+
+  const flush = useCallback(async (): Promise<number> => {
+    if (!myId) return 0;
+    const r = await flushOutbox(api, kv, myId, planId);
+    if (!alive.current) return r.left;
+    setQueued(r.left);
+    if (r.dropped.length) setNote(`A vote made offline couldn't be saved: ${r.dropped[0]!.message}`);
+    if (r.sent || r.dropped.length) await refresh();
+    return r.left;
+  }, [api, kv, myId, planId, refresh]);
+
+  // First load, and again when the account changes.
+  useEffect(() => {
+    const t = setTimeout(() => void refresh(), 0);
+    return () => clearTimeout(t);
+  }, [refresh]);
+
+  // Back online: send what waited, then catch up.
+  const wasOffline = useRef(offline);
+  useEffect(() => {
+    if (wasOffline.current && !offline) void flush();
+    wasOffline.current = offline;
+  }, [offline, flush]);
+
+  // Realtime totals and status.
+  const rt = opts.realtime === undefined ? realtimeConfig() : opts.realtime;
+  useEffect(() => {
+    if (!rt || !myId) return;
+    return subscribePlan(
+      planId,
+      {
+        onTotals: (t) => {
+          // Checked against the contract: a malformed broadcast never replaces good totals.
+          const parsed = PlanTotals.safeParse(t);
+          if (!parsed.success || parsed.data.planId !== planId) return;
+          const totals: Totals = parsed.data;
+          const cur = k ? memory.get(k) : null;
+          if (cur) store({ ...cur, totals });
+        },
+        onStatus: (p) => {
+          const st = (p as { status?: PlanStatus }).status;
+          if (st && st !== status.current) void refresh();
+        },
+        onLive: setLive,
+      },
+      { config: rt, getToken: () => session.getAccessToken() },
+    );
+    // rt is read from the environment once per mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planId, myId, k, store, refresh, session]);
+
+  // Polling: the whole Plan every 15 s when not live (60 s when live), only while the app is open.
+  useEffect(() => {
+    if (!myId) return;
+    const every = opts.pollMs ?? (live ? 60_000 : 15_000);
+    const t = setInterval(() => {
+      if (AppState.currentState !== "active" || offline) return;
+      // A vote still waiting (server busy) must not stop the Plan itself from catching up.
+      void (async () => {
+        if (queued && (await flush()) < queued) return;
+        await refresh();
+      })();
+    }, every);
+    return () => clearInterval(t);
+  }, [myId, live, offline, queued, refresh, flush, opts.pollMs]);
+
+  const vote = useCallback(
+    async (pitchId: string, value: AppVote | null, via: "list" | "swipe" = "list"): Promise<VoteOutcome> => {
+      if (!myId || !k) return { ok: false, message: "Sign in to vote." };
+      const before = memory.get(k);
+      if (before) {
+        const votes = new Map(before.votes);
+        if (value) votes.set(pitchId, value);
+        else votes.delete(pitchId);
+        store({ ...before, votes });
+      }
+      const at = Date.now();
+      try {
+        const r = await sendVote(api, kv, myId, planId, pitchId, { value, via, at });
+        setQueued(r.left);
+        if (r.status === "queued") {
+          if (!offline) void flush();
+          return { ok: true, queued: true };
+        }
+        if (!live) {
+          const totals = await api.call("planTotals", { params: { planId } }).then((r) => r.totals).catch(() => null);
+          const cur = memory.get(k);
+          if (cur && totals) store({ ...cur, totals });
+        }
+        return { ok: true, queued: false };
+      } catch (e) {
+        // Undo only this place's vote; anything newer on screen stays.
+        const cur = memory.get(k);
+        if (cur) {
+          const votes = new Map(cur.votes);
+          const prev = before?.votes.get(pitchId);
+          if (prev) votes.set(pitchId, prev);
+          else votes.delete(pitchId);
+          store({ ...cur, votes });
+        }
+        // A newer tap for the same place may have been undone with it: the server has the truth.
+        void refresh();
+        return { ok: false, message: messageFor(e) };
+      }
+    },
+    [api, kv, myId, planId, k, store, live, offline, flush, refresh],
+  );
+
+  const patch = useCallback(
+    (fn: (b: PlanBundle) => PlanBundle) => {
+      const cur = k ? memory.get(k) : null;
+      if (cur) store(fn(cur));
+    },
+    [k, store],
+  );
+
+  return { data, loading, error, notFound, live, offline, queued, note, clearNote: () => setNote(null), refresh, flush, vote, patch, myId };
+}

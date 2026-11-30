@@ -1,0 +1,73 @@
+# F-4 group plan, with three members: you on the simulator, two more through the API (sim-members.js).
+# Run on the Mac (B14 "done" line): API on :5185 with its own database, preview dev routes on :5182.
+#   maestro test -e API=http://127.0.0.1:5185/api -e DEV=http://127.0.0.1:5182 -e STAMP=12345 f04-group-plan.yaml
+# Sign-in uses B12's subflow; numbers are from the fake range (+254 000).
+appId: ke.tonightly.app.dev
+name: "F-4 group plan (B14)"
+tags:
+  - F-4
+---
+- launchApp
+- runFlow:
+    file: ../../../../../../../tests/e2e/mobile/subflows/sign-in.yaml
+    env:
+      PHONE: "+254000${STAMP}0"
+- tapOn: "Plan"
+- tapOn:
+    id: "start-plan"
+- tapOn:
+    id: "occasion-dinner"
+- tapOn: "Tomorrow"
+- tapOn:
+    id: "new-plan-next"
+- assertVisible: "Get plan updates?"
+- tapOn: "Not now"
+- copyTextFrom:
+    id: "keycode"
+- evalScript: ${output.KEYCODE = maestro.copiedText.match(/code ((?:[A-Z] ?){6})/)[1].replace(/ /g, "")}
+- runScript:
+    file: sim-members.js
+    env:
+      STEP: join
+      KEYCODE: ${output.KEYCODE}
+- tapOn:
+    id: "open-plan"
+- tapOn:
+    id: "time-works"
+- tapOn:
+    id: "needs"
+- assertVisible: "Nobody else sees these.*"
+- tapOn: "KSh 2,500"
+- tapOn:
+    id: "needs-save"
+- tapOn:
+    id: "go-pitch"
+- assertVisible: "3 pitches left"
+- tapOn:
+    id: "pitch-search"
+- inputText: "Grill"
+- tapOn: "Pitch .*"
+- tapOn:
+    id: "pitch-to-huddle"
+# Fewer than 3 voters: no totals, the small-Plan notice (founder decision 4).
+- assertVisible:
+    id: "small-plan-notice"
+- assertNotVisible: "Love"
+- runScript:
+    file: sim-members.js
+    env:
+      STEP: vote
+      PLAN_ID: ${output.planId}
+- tapOn: "Swipe through"
+- swipe:
+    direction: RIGHT
+- tapOn: "Show as a list"
+- assertVisible:
+    id: "tally"
+- tapOn:
+    id: "lock-now"
+- tapOn:
+    id: "lock-confirm"
+- assertVisible: "It's on."
+- assertVisible:
+    id: "cant-make-it"

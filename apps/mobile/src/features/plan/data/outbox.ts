@@ -1,0 +1,174 @@
+/**
+ * Votes cast with no internet wait here and send when the phone is back online (brand copy: "Your
+ * vote is saved and will send when you're back online"). The latest vote per place wins. Kept per
+ * account and per Plan, small enough for the keychain (at most 12 places in a Plan).
+ */
+import { ApiCallError, type Client } from "@tonightly/contracts";
+import type { Kv } from "@/src/shell/kv";
+import type { AppVote } from "../logic/huddle";
+
+export interface QueuedVote {
+  /** null = take my vote back. */
+  value: AppVote | null;
+  via: "list" | "swipe";
+  at: number;
+}
+export type PlanOutbox = Record<string, QueuedVote>;
+
+const key = (userId: string, planId: string) => `tonightly.plan.outbox.${userId}.${planId}`;
+const indexKey = (userId: string) => `tonightly.plan.outbox.${userId}`;
+
+async function planIndex(kv: Kv, userId: string): Promise<string[]> {
+  try {
+    const v = JSON.parse((await kv.get(indexKey(userId))) ?? "[]") as unknown;
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function readOutbox(kv: Kv, userId: string, planId: string): Promise<PlanOutbox> {
+  try {
+    const raw = await kv.get(key(userId, planId));
+    const v = raw ? (JSON.parse(raw) as PlanOutbox) : {};
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+async function writeOutbox(kv: Kv, userId: string, planId: string, box: PlanOutbox): Promise<void> {
+  const plans = new Set(await planIndex(kv, userId));
+  if (Object.keys(box).length) {
+    await kv.set(key(userId, planId), JSON.stringify(box)).catch(() => undefined);
+    plans.add(planId);
+  } else {
+    await kv.remove(key(userId, planId)).catch(() => undefined);
+    plans.delete(planId);
+  }
+  await kv.set(indexKey(userId), JSON.stringify([...plans])).catch(() => undefined);
+}
+
+/** One change at a time per plan, so a vote queued during a flush is never written over. */
+const chains = new Map<string, Promise<unknown>>();
+function serial<T>(k: string, fn: () => Promise<T>): Promise<T> {
+  const next = (chains.get(k) ?? Promise.resolve()).catch(() => undefined).then(fn);
+  chains.set(k, next);
+  return next;
+}
+
+export function queueVote(kv: Kv, userId: string, planId: string, pitchId: string, v: QueuedVote): Promise<PlanOutbox> {
+  return serial(key(userId, planId), async () => {
+    const box = await readOutbox(kv, userId, planId);
+    box[pitchId] = v;
+    await writeOutbox(kv, userId, planId, box);
+    return box;
+  });
+}
+
+/** A newer vote went through: an older queued one for that place must never be sent after it. */
+export function dropQueued(kv: Kv, userId: string, planId: string, pitchId: string): Promise<PlanOutbox> {
+  return serial(key(userId, planId), async () => {
+    const box = await readOutbox(kv, userId, planId);
+    if (pitchId in box) {
+      delete box[pitchId];
+      await writeOutbox(kv, userId, planId, box);
+    }
+    return box;
+  });
+}
+
+export type SendOutcome = { status: "sent" | "queued"; left: number };
+
+/**
+ * Sends one vote in tap order: through the same chain as the queue, so a slow request that fails
+ * later can never be queued behind (and then sent over) a newer tap. While older votes wait, this
+ * one waits behind them. Throws only when the API refuses the vote for good.
+ */
+export function sendVote(api: Client, kv: Kv, userId: string, planId: string, pitchId: string, v: QueuedVote, timeoutMs = VOTE_TIMEOUT_MS): Promise<SendOutcome> {
+  return serial(key(userId, planId), async () => {
+    const box = await readOutbox(kv, userId, planId);
+    const waiting = Object.keys(box).length > 0;
+    // Written down before it is sent, so an app killed mid-request keeps the tap. Never replace a
+    // later tap for this place with an earlier one.
+    if (!box[pitchId] || box[pitchId]!.at <= v.at) box[pitchId] = v;
+    await writeOutbox(kv, userId, planId, box);
+    const left = () => Object.keys(box).length;
+    if (waiting) return { status: "queued" as const, left: left() };
+    try {
+      await withTimeout<unknown>(v.value ? api.call("castVote", { params: { planId, pitchId }, body: { value: v.value, via: v.via } }) : api.call("clearVote", { params: { planId, pitchId } }), timeoutMs);
+      delete box[pitchId];
+      await writeOutbox(kv, userId, planId, box);
+      return { status: "sent" as const, left: left() };
+    } catch (e) {
+      if (isTemporary(e)) return { status: "queued" as const, left: left() };
+      delete box[pitchId];
+      await writeOutbox(kv, userId, planId, box);
+      throw e;
+    }
+  });
+}
+
+/** A request that hangs (a half-open connection after a network switch) counts as no internet. */
+export const VOTE_TIMEOUT_MS = 15_000;
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const timer = new Promise<never>((_, rej) => {
+    t = setTimeout(() => rej(new ApiCallError(0, "network", "The request timed out.")), ms);
+  });
+  return Promise.race([p, timer]).finally(() => clearTimeout(t));
+}
+
+export function isNetwork(e: unknown): boolean {
+  return e instanceof ApiCallError && (e.code === "network" || e.status === 0);
+}
+
+/** Worth trying again later: no internet, the server busy or down, too many tries, or a token that ran out offline. */
+export function isTemporary(e: unknown): boolean {
+  if (!(e instanceof ApiCallError)) return false;
+  return isNetwork(e) || e.status >= 500 || e.status === 408 || e.status === 429 || e.status === 401;
+}
+
+export interface FlushResult {
+  sent: number;
+  /** Votes the API refused for good (for example the Plan locked meanwhile), with its words. */
+  dropped: Array<{ pitchId: string; message: string }>;
+  /** Still waiting (no internet yet). */
+  left: number;
+}
+
+/** Sends queued votes in the order they were cast. Stops at the first network failure. */
+export function flushOutbox(api: Client, kv: Kv, userId: string, planId: string, timeoutMs = VOTE_TIMEOUT_MS): Promise<FlushResult> {
+  return serial(key(userId, planId), () => flushNow(api, kv, userId, planId, timeoutMs));
+}
+
+async function flushNow(api: Client, kv: Kv, userId: string, planId: string, timeoutMs: number): Promise<FlushResult> {
+  const box = await readOutbox(kv, userId, planId);
+  const out: FlushResult = { sent: 0, dropped: [], left: 0 };
+  const entries = Object.entries(box).sort((a, b) => a[1].at - b[1].at);
+  for (const [pitchId, v] of entries) {
+    try {
+      await withTimeout<unknown>(v.value ? api.call("castVote", { params: { planId, pitchId }, body: { value: v.value, via: v.via } }) : api.call("clearVote", { params: { planId, pitchId } }), timeoutMs);
+      out.sent++;
+      delete box[pitchId];
+    } catch (e) {
+      // Kept for later unless the API refused it for good (plan closed, place gone, not allowed).
+      if (isTemporary(e)) break;
+      out.dropped.push({ pitchId, message: e instanceof Error ? e.message : "That vote could not be saved." });
+      delete box[pitchId];
+    }
+  }
+  out.left = Object.keys(box).length;
+  await writeOutbox(kv, userId, planId, box);
+  return out;
+}
+
+/**
+ * Removes every queued vote of an account from this phone. B12's sign-out should call it (request in
+ * STATUS.md); the Plan screens also never send another account's queue.
+ */
+export async function forgetPlanData(kv: Kv, userId: string): Promise<void> {
+  const plans = await planIndex(kv, userId);
+  await Promise.all(plans.map((p) => kv.remove(key(userId, p)).catch(() => undefined)));
+  await kv.remove(indexKey(userId)).catch(() => undefined);
+}

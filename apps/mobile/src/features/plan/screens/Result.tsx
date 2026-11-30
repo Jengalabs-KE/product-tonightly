@@ -1,0 +1,248 @@
+/**
+ * The deciding moment (screen 29) and It's on (screen 30): the winner, the top reasons in words, the
+ * time, runners-up (folded), booking status, and "Can't make it". No vote buttons here (2020 notes).
+ */
+import { AvatarStack, Button, Card, GradientFill, Icon, IconButton, Illustration, Mark, Notice, Text, TillyBubble, tokens, useTheme } from "@tonightly/ui-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+import { Animated, Easing, Pressable, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ScrollView } from "react-native";
+import { messageFor } from "@/src/shell/api";
+import { useApi } from "@/src/shell/Shell";
+import { artFor, pitchMeta } from "../logic/huddle";
+import { isDecided, isOpen, tallyText } from "../logic/rules";
+import { dayText, deadlineText, windowText } from "../logic/time";
+import type { Pitch, Result } from "../logic/types";
+import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
+import { useBooking, useBookings } from "../data/bookingPort";
+import { currentBooking, type LocalBookings } from "../data/booking";
+import { CantMakeIt, PlanFrame, nameOf, useBack } from "../ui/parts";
+
+export function PlanResultScreen() {
+  const { planId, deciding } = useLocalSearchParams<{ planId: string; deciding?: string }>();
+  const q = usePlan(planId);
+  return (
+    <PlanFrame q={q} back={`/plan/${planId}`} title="It's on" testID="plan-result">
+      {(d) => <ItsOn q={q} d={d} deciding={deciding === "1"} />}
+    </PlanFrame>
+  );
+}
+
+/** Under 2 seconds (docs/product/04 step 8). With Reduce Motion it is a plain fade. */
+export const DECIDING_MS = 1600;
+
+function Deciding() {
+  const theme = useTheme();
+  const [spin] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (theme.reduceMotion) return;
+    const a = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 1200, easing: Easing.linear, useNativeDriver: true }));
+    a.start();
+    return () => a.stop();
+  }, [spin, theme.reduceMotion]);
+  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
+  return (
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 18 }} testID="deciding" accessible role="alert" aria-label="Deciding">
+      <Animated.View style={{ transform: [{ rotate }] }}><Mark size={96} label={null} /></Animated.View>
+      <Text variant="title-2" heading color="inherit" style={{ color: "#FFFFFF" }}>Deciding…</Text>
+      <Text variant="body" color="inherit" style={{ color: "#FFFFFFCC" }}>Counting every vote the same.</Text>
+    </View>
+  );
+}
+
+function headline(r: Result | null, winner: Pitch | null): { over: string; title: string } {
+  if (!r || r.status !== "decided" || !winner) return { over: "The Huddle closed", title: "No winner yet." };
+  const over = r.lockedHow === "all_voted" ? "Everyone voted" : r.lockedHow === "organiser" ? "Locked by the organiser" : r.lockedHow === "extension" ? "Decided after the extra time" : "The Huddle closed";
+  return { over, title: "It's on." };
+}
+
+function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolean }) {
+  const api = useApi();
+  const router = useRouter();
+  const theme = useTheme();
+  const c = theme.colors;
+  const insets = useSafeAreaInsets();
+  const back = useBack(`/plan/${d.plan.id}`);
+  const plan = d.plan;
+  const [showDeciding, setShowDeciding] = useState(deciding);
+  const [changed, setResult] = useState<Result | null>(null);
+  // Open again (a quick re-vote after the venue said no): the old result no longer stands. Just
+  // after a lock the copy on screen can still say "voting" until the first refresh lands.
+  const [mountedAt] = useState(() => Date.now());
+  const reopened = isOpen(plan.status) && (!deciding || d.at >= mountedAt);
+  const result = reopened ? null : changed ?? d.result;
+  const [runners, setRunners] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const stored = useBooking(plan.id);
+  const port = useBookings();
+  // Until B29's booking routes exist, a release build can't have Tilly ask a venue: offer only "book it myself".
+  const tillyBooks = port.live || (port as LocalBookings).testMode;
+  const [rise] = useState(() => new Animated.Value(theme.reduceMotion ? 0 : 1));
+  useEffect(() => {
+    if (!showDeciding) return;
+    const t = setTimeout(() => setShowDeciding(false), DECIDING_MS);
+    return () => clearTimeout(t);
+  }, [showDeciding]);
+  // The result can lag the lock by a moment: ask again until it's there.
+  useEffect(() => {
+    if (result || !isDecided(plan.status)) return;
+    const t = setInterval(() => void q.refresh(), 2000);
+    return () => clearInterval(t);
+  }, [result, plan.status, q]);
+  // The moon rises once (900 ms, bounce), unless Reduce Motion is on.
+  useEffect(() => {
+    if (showDeciding || theme.reduceMotion) return;
+    Animated.timing(rise, { toValue: 0, duration: 900, easing: Easing.bezier(...(tokens.motion.easing.bounce as unknown as [number, number, number, number])), useNativeDriver: true }).start();
+  }, [showDeciding, rise, theme.reduceMotion]);
+
+  const byId = new Map(d.pitches.map((p) => [p.id, p]));
+  const winner = result?.winningPitchId ? byId.get(result.winningPitchId) ?? null : null;
+  // A booking that ended before this decision (a re-vote came after it) is not this plan's booking.
+  const booking = currentBooking(stored, result?.lockedAt);
+  const winScore = result?.scores.find((s) => s.pitchId === result.winningPitchId);
+  const iOrganise = plan.myRole === "organiser";
+  const h = reopened ? { over: "Voting is open again", title: "Back to the Huddle." } : headline(result, winner);
+  const day = plan.planDate;
+  const window = plan.agreedWindow ?? plan.proposedWindow;
+  const going = plan.members.filter((m) => m.state === "in" || m.state === "maybe");
+
+  const act = async (what: "confirm" | "other" | "reopen") => {
+    setBusy(what);
+    setErr(null);
+    try {
+      if (what === "confirm") setResult((await api.call("confirmResult", { params: { planId: plan.id } })).result);
+      else if (what === "other") setResult((await api.call("pickOtherWinner", { params: { planId: plan.id } })).result);
+      else {
+        await api.call("reopenPlan", { params: { planId: plan.id }, body: {} });
+        await q.refresh();
+        router.replace(`/plan/${plan.id}` as never);
+        return;
+      }
+      await q.refresh();
+    } catch (e) {
+      setErr(messageFor(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const bookingLine = booking
+    ? booking.state === "confirmed" ? "You're booked." : ["declined", "no_reply"].includes(booking.state) ? "The venue couldn't take it. Let's re-plan." : ["withdrawn", "cancelled_by_user"].includes(booking.state) ? null : "Booking in progress."
+    : plan.status === "booked" ? "You're booked." : plan.status === "booking" ? "Booking in progress." : null;
+  const people = going.length || 1;
+  const timeText = day && window ? windowText(window, day) : "";
+
+  const white = { color: "#FFFFFF" };
+  return (
+    <View style={{ flex: 1 }} testID="plan-result">
+      <GradientFill name="night" />
+      {showDeciding ? <Deciding /> : (
+        <ScrollView contentContainerStyle={{ paddingTop: insets.top + 6, paddingHorizontal: 24, paddingBottom: insets.bottom + 24, alignItems: "center" }}>
+          <View style={{ alignSelf: "stretch", flexDirection: "row" }}>
+            <IconButton icon="x" label="Close" variant="glass" onPress={back} />
+          </View>
+          <Animated.View style={{ marginTop: 4, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, 120] }) }] }}>
+            <Mark size={150} disc="#C7B4FF" discOpacity={0.24} label={null} />
+          </Animated.View>
+          <Text variant="overline" color="inherit" style={{ color: tokens.color.brand["glow-300"], marginTop: 8 }}>{h.over}</Text>
+          <Text variant="display-xl" heading color="inherit" style={[white, { marginTop: 4 }]} testID="headline">{h.title}</Text>
+
+          {winner ? (
+            <Card style={{ alignSelf: "stretch", marginTop: 20, overflow: "hidden" }}>
+              <Illustration kind={artFor(winner.target?.category, winner.id).kind} variant={artFor(winner.target?.category, winner.id).variant} style={{ height: 110 }} />
+              <View style={{ padding: 16 }}>
+                <Text variant="title-2" testID="winner">{winner.target?.name ?? "No longer listed"}</Text>
+                <Text variant="body" color="text-2">{[day ? dayText(day) : null, timeText, pitchMeta(winner)].filter(Boolean).join(" · ")}</Text>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 12 }}>
+                  <AvatarStack people={going.map((m) => ({ name: nameOf(m) }))} size={28} />
+                  {winScore ? <Text variant="caption" color="muted">{tallyText(winScore.votes)}</Text> : null}
+                </View>
+                {result?.reasons.length ? (
+                  <View style={{ marginTop: 12, gap: 6 }} testID="reasons">
+                    {result.reasons.slice(0, 2).map((r) => (
+                      <View key={r} style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
+                        <Icon name="check-circle" size={16} weight="fill" color={c.success} />
+                        <Text variant="caption" style={{ flex: 1 }}>{r.charAt(0).toUpperCase() + r.slice(1)}</Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+                {winScore?.flags.length ? <Text variant="caption" color="warning" style={{ marginTop: 6 }}>{winScore.flags[0]}</Text> : null}
+              </View>
+            </Card>
+          ) : reopened ? (
+            <Card style={{ alignSelf: "stretch", marginTop: 20, padding: 16, gap: 10 }}>
+              <Text variant="body">{`The crew is voting again${plan.deadline ? `, until ${deadlineText(plan.deadline, new Date())}` : ""}. Your vote counts.`}</Text>
+              <Button onPress={() => router.replace(`/plan/${plan.id}/vote` as never)} testID="vote-again">Go to the Huddle</Button>
+            </Card>
+          ) : (
+            <Card style={{ alignSelf: "stretch", marginTop: 20, padding: 16, gap: 10 }}>
+              <Text variant="body">{result?.help ?? result?.summary ?? "Nothing could win this time."}</Text>
+              {iOrganise ? <Button loading={busy === "reopen"} onPress={() => void act("reopen")} testID="reopen">Open the plan again</Button> : <Text variant="caption" color="muted">The organiser can open the plan again.</Text>}
+            </Card>
+          )}
+
+          {result?.tieMessage ? (
+            <View style={{ alignSelf: "stretch", marginTop: 12, gap: 8 }}>
+              <Notice tone="dusk" icon="info">{result.tieMessage}</Notice>
+              {iOrganise && result.canPickOther ? <Button variant="white" size="sm" loading={busy === "other"} onPress={() => void act("other")} testID="pick-other">Pick the other one</Button> : null}
+            </View>
+          ) : null}
+          {result?.needsOrganiserConfirm && !result.organiserConfirmed ? (
+            <View style={{ alignSelf: "stretch", marginTop: 12, gap: 8 }}>
+              <Notice tone="warning">Not many votes came in, so the organiser confirms this one.</Notice>
+              {iOrganise ? <Button variant="white" size="sm" loading={busy === "confirm"} onPress={() => void act("confirm")} testID="confirm-result">Confirm it</Button> : null}
+            </View>
+          ) : null}
+
+          {result && result.runnerUpIds.length ? (
+            <View style={{ alignSelf: "stretch", marginTop: 14 }}>
+              <Pressable role="button" aria-expanded={runners} onPress={() => setRunners((v) => !v)} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 }} testID="runners-toggle">
+                <Icon name={runners ? "caret-left" : "caret-right"} size={16} color="#FFFFFF" />
+                <Text variant="label" color="inherit" style={white}>{`Runners-up · ${result.runnerUpIds.length}`}</Text>
+              </Pressable>
+              {runners ? result.runnerUpIds.map((id) => (
+                <Text key={id} variant="body" color="inherit" style={[white, { paddingVertical: 4 }]}>{byId.get(id)?.target?.name ?? "No longer listed"}</Text>
+              )) : null}
+            </View>
+          ) : null}
+
+          {err ? <View style={{ alignSelf: "stretch", marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
+
+          {winner && result?.status === "decided" ? (
+            <View style={{ alignSelf: "stretch", marginTop: 16, gap: 8 }}>
+              {bookingLine ? (
+                <Notice tone={bookingLine.startsWith("You're") ? "success" : "dusk"}>{bookingLine}</Notice>
+              ) : null}
+              {iOrganise && winner.placeId && (!booking || ["withdrawn", "cancelled_by_user"].includes(booking.state)) && plan.status !== "booked" ? (
+                <>
+                  {tillyBooks ? (
+                    <>
+                      <TillyBubble showName={false}>{`Want me to ask ${winner.target?.name ?? "them"} for a table for ${people}${timeText ? ` in your ${timeText} window` : ""}? I'll show you every detail before anything is sent.`}</TillyBubble>
+                      <Button variant="glow" full icon="sparkle" onPress={() => router.push(`/plan/${plan.id}/booking` as never)} testID="book-tilly">Book it, Tilly</Button>
+                      <Button variant="white" full onPress={() => router.push(`/plan/${plan.id}/booking?self=1` as never)} testID="book-self">I'll book myself</Button>
+                    </>
+                  ) : (
+                    <>
+                      <TillyBubble showName={false}>{`Book a table for ${people} at ${winner.target?.name ?? "the venue"}. I've written the message and the call script for you.`}</TillyBubble>
+                      <Button variant="glow" full onPress={() => router.push(`/plan/${plan.id}/booking?self=1` as never)} testID="book-self">Book it myself</Button>
+                    </>
+                  )}
+                </>
+              ) : booking || plan.status === "booking" || plan.status === "booked" ? (
+                <Button variant="white" full onPress={() => router.push(`/plan/${plan.id}/booking` as never)} testID="see-booking">See the booking</Button>
+              ) : winner.eventId ? (
+                <Button variant="white" full icon="ticket" onPress={() => router.push(`/event/${winner.eventId}` as never)}>See the event and tickets</Button>
+              ) : !iOrganise ? (
+                <Text variant="caption" color="inherit" style={[white, { textAlign: "center" }]}>{tillyBooks ? "The organiser books it. You'll see it here." : "The organiser books it and tells you in the plan chat."}</Text>
+              ) : null}
+            </View>
+          ) : null}
+          <CantMakeIt plan={plan} light onChanged={() => void q.refresh()} />
+        </ScrollView>
+      )}
+    </View>
+  );
+}

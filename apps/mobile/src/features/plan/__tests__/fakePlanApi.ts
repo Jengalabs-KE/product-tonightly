@@ -1,0 +1,317 @@
+/**
+ * An in-memory stand-in for apps/api's Plan routes, for screen tests. Answers follow
+ * packages/contracts (the test client validates every answer). Three people: you (the signed-in
+ * account from B12's fakeApi) plus two made-up friends from packages/fixtures, who can pitch and
+ * vote from the test ("as" helpers), so flows F-4 and F-5 run with three simulated members.
+ */
+import { buildWorld, personId, PEOPLE } from "@tonightly/fixtures";
+import { fakeApi } from "@/src/shell/__tests__/fakeApi";
+
+export const ME = "7d4e79da-7d92-406c-b496-ccbc7378f047";
+export const WANJIRU = personId("wanjiru");
+export const OTIENO = personId("otieno");
+const first = (key: string) => PEOPLE.find((p) => p.key === key)!.first_name;
+export const CREW_ID = "0b8f2b5e-3c1d-4a2b-9c8d-7e6f5a4b3c2d";
+
+type Vote = "love" | "in" | "maybe" | "pass";
+interface Member { userId: string; firstName: string | null; role: "organiser" | "cohost" | "member"; state: "invited" | "in" | "maybe" | "out"; joinApproved: boolean; joinedVia: "app" | "link" | "whatsapp" | "keycode"; joinedAt: string }
+interface PitchRow { id: string; placeId: string; by: string; byTilly: boolean; status: "active" | "replaced" | "withdrawn"; createdAt: string; reason: string | null; flags: string[] }
+
+const world = buildWorld();
+type FixturePlace = Record<string, unknown> & { id: string; name: string; category: string };
+export const PLACES = (world.tables.places as unknown as FixturePlace[]).filter((p) => p.category === "food" && p.status === "open").slice(0, 8);
+
+let seq = 0;
+const uuid = () => {
+  const n = (++seq).toString(16).padStart(12, "0");
+  return `aaaaaaaa-bbbb-4ccc-8ddd-${n}`;
+};
+
+export function fakePlanApi(opts: { now?: () => number } = {}) {
+  const now = opts.now ?? Date.now;
+  const auth = fakeApi({ newAccount: false });
+  const iso = (ms = now()) => new Date(ms).toISOString();
+  const calls: Array<{ method: string; path: string; body: unknown; as: string }> = [];
+  let offline = false;
+  /** Votes get "busy" (503) while every other route works. */
+  let votesBusy = false;
+  const consents = new Map<string, { type: string; granted: boolean; wordingVersion: string; surface: string; at: string }>();
+  const crews = [{ id: CREW_ID, name: "Friday crew", cityId: null, myRole: "owner" as const, members: [ME, WANJIRU, OTIENO], createdAt: iso() }];
+  const names: Record<string, string> = { [ME]: "Amani", [WANJIRU]: first("wanjiru"), [OTIENO]: first("otieno") };
+
+  interface PlanRow {
+    id: string; title: string | null; occasion: string; status: string; crewId: string | null; planDate: string; proposedWindow: { start: string; end: string };
+    agreedWindow: { start: string; end: string } | null; deadline: string; settings: Record<string, unknown>; linkCode: string; keycode: string;
+    members: Member[]; pitches: PitchRow[]; votes: Map<string, Map<string, Vote>>; availability: Map<string, { answer: "works" | "other_time" | "cant"; ranges: Array<{ start: string; end: string }> }>;
+    needs: Map<string, { budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: null; startPoint: null }>;
+    messages: Array<{ id: string; authorId: string | null; authorKind: "user" | "tilly" | "system"; kind: string; body: string | null; createdAt: string }>;
+    result: Record<string, unknown> | null; version: number; createdAt: string;
+  }
+  const plans = new Map<string, PlanRow>();
+
+  const memberOut = (m: Member, p: PlanRow) => ({
+    userId: m.userId, firstName: m.firstName, photoPath: null, kind: "member" as const, role: m.role, state: m.state, joinedVia: m.joinedVia,
+    joinApproved: m.joinApproved, answered: p.availability.has(m.userId), joinedAt: m.joinedAt,
+  });
+  const limitFor = (p: PlanRow) => (p.settings.pitchLimit as number | null) ?? (p.members.length <= 4 ? 3 : p.members.length <= 8 ? 2 : 1);
+  const allowance = (p: PlanRow, me: string) => {
+    const limit = limitFor(p);
+    const used = p.pitches.filter((x) => x.by === me && x.status === "active" && !x.byTilly).length;
+    return { limit, used, left: Math.max(0, limit - used) };
+  };
+  const planOut = (p: PlanRow, me: string) => {
+    const mine = p.members.find((m) => m.userId === me)!;
+    return {
+      id: p.id, title: p.title, occasion: p.occasion, kind: "plan", status: p.status, crewId: p.crewId, cityId: null, areaId: null, planDate: p.planDate,
+      proposedWindow: p.proposedWindow, agreedWindow: p.agreedWindow, deadline: p.deadline, extended: false,
+      settings: { anonymousPitches: true, openVoting: false, showPitchedBy: true, tillyPicks: true, pitchLimit: null, anyoneWithLink: true, approvalNeeded: false, ...p.settings },
+      linkCode: p.linkCode, keycode: p.keycode, organiserId: p.members[0]!.userId, myRole: mine.role, myState: mine.state,
+      members: p.members.map((m) => memberOut(m, p)), pitchAllowance: allowance(p, me), version: p.version, createdAt: p.createdAt,
+    };
+  };
+  const placeById = (id: string) => PLACES.find((x) => x.id === id) ?? null;
+  const pitchOut = (x: PitchRow, me: string) => {
+    const pl = placeById(x.placeId);
+    return {
+      id: x.id, placeId: x.placeId, eventId: null, byTilly: x.byTilly, note: null, source: x.byTilly ? "tilly" : "search", reason: x.reason, flags: x.flags, status: x.status,
+      target: pl ? { name: pl.name, category: pl.category, areaId: null, priceBand: (pl.price_band as number | null) ?? null, pricePerHeadMinor: (pl.price_per_head_minor as number | null) ?? null, currency: (pl.currency as string | null) ?? "KES", startsAt: null, label: "verified" as const } : null,
+      pitchedBy: x.byTilly ? null : x.by, mine: x.by === me, createdAt: x.createdAt,
+    };
+  };
+  const totals = (p: PlanRow) => {
+    const voters = new Set<string>();
+    const pitches = p.pitches.filter((x) => x.status === "active").map((x) => {
+      const t = { pitchId: x.id, love: 0, in: 0, maybe: 0, pass: 0, total: 0 };
+      for (const [u, vs] of p.votes) {
+        const v = vs.get(x.id);
+        if (!v) continue;
+        voters.add(u);
+        t[v] += 1;
+        t.total += 1;
+      }
+      return t;
+    });
+    return { planId: p.id, pitches, voters: voters.size };
+  };
+  const decide = (p: PlanRow, how: string) => {
+    const t = totals(p).pitches.sort((a, b) => (b.love + b.in) * 2 + b.maybe - b.pass - ((a.love + a.in) * 2 + a.maybe - a.pass));
+    p.status = "locked";
+    p.version++;
+    p.result = {
+      planId: p.id, status: t.length ? "decided" : "no_pitches", winningPitchId: t[0]?.pitchId ?? null, runnerUpIds: t.slice(1, 3).map((x) => x.pitchId),
+      reasons: t.length ? ["Most liked, nobody said no", "Fair travel for everyone"] : [], summary: null, help: t.length ? null : "Nobody pitched a place. Open the plan again and pitch one.",
+      lockedHow: how, tieBreak: null, tieMessage: null, canPickOther: false, needsOrganiserConfirm: false, organiserConfirmed: false,
+      scores: t.map((x, i) => ({ pitchId: x.pitchId, rank: i + 1, eligible: true, vetoed: false, canWin: true, parts: { quality: 0.8, freshness: 0.9, bookability: 0.85 }, votes: { love: x.love, in: x.in, maybe: x.maybe, pass: x.pass, none: 0 }, flags: [] })),
+      engineVersion: "test", lockedAt: iso(),
+    };
+  };
+
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const err = (status: number, code: string, message: string) => json(status, { error: { code, message } });
+
+  function handle(method: string, path: string, body: Record<string, unknown> | undefined, me: string, query: URLSearchParams): Response {
+    const seg = path.split("/").filter(Boolean);
+    if (path === "/me/consents" && method === "GET") return json(200, { consents: [...consents.values()] });
+    if (path === "/me/consents") {
+      const c = { type: String(body!.type), granted: !!body!.granted, wordingVersion: String(body!.wordingVersion), surface: String(body!.surface), at: iso() };
+      consents.set(c.type, c);
+      return json(201, { consent: c });
+    }
+    if (path === "/me/devices") return json(201, { device: { id: uuid(), platform: body!.platform, appVersion: body!.appVersion ?? null, lastSeen: iso() } });
+    if (path === "/crews" && method === "GET") return json(200, { crews: crews.map((c) => ({ id: c.id, name: c.name, memberCount: c.members.length, myRole: c.myRole })) });
+    if (seg[0] === "crews" && seg[1]) {
+      const c = crews.find((x) => x.id === seg[1]);
+      if (!c) return err(404, "not_found", "No such Crew.");
+      return json(200, { crew: { id: c.id, name: c.name, cityId: null, myRole: c.myRole, createdAt: c.createdAt, members: c.members.map((u, i) => ({ userId: u, role: i ? "member" : "owner", firstName: names[u] ?? null, photoPath: null, joinedAt: c.createdAt })) } });
+    }
+    if (path === "/places") {
+      const term = (query.get("q") ?? "").toLowerCase();
+      const found = PLACES.filter((p) => p.name.toLowerCase().includes(term)).slice(0, 10);
+      return json(200, { places: found.map((p) => ({ id: p.id, name: p.name, category: p.category, subcategory: null, location: { lat: -1.26, lng: 36.8 }, areaId: null, priceBand: null, pricePerHeadMinor: (p.price_per_head_minor as number | null) ?? null, currency: "KES", status: "open", isClaimed: false, distanceM: null })) });
+    }
+    if (seg[0] === "places" && seg[1]) {
+      const p = placeById(seg[1]);
+      if (!p) return err(404, "not_found", "No such place.");
+      return json(200, { place: { id: p.id, name: p.name, category: p.category, subcategory: null, location: { lat: -1.26, lng: 36.8 }, areaId: null, priceBand: null, pricePerHeadMinor: null, currency: "KES", status: "open", isClaimed: false, distanceM: null, address: null, cityId: null, phone: "+254000000111", whatsapp: "+254000000111", website: null, instagram: null, hours: null, bookingMethod: "whatsapp", groupCapacity: null, ageLimit: null, description: null, opensOn: null, lastVerified: null, lastSeen: null, credits: [] } });
+    }
+    if (path === "/plans" && method === "GET") {
+      return json(200, { plans: [...plans.values()].filter((p) => p.members.some((m) => m.userId === me)).map((p) => ({ id: p.id, title: p.title, occasion: p.occasion, status: p.status, planDate: p.planDate, deadline: p.deadline, myRole: p.members.find((m) => m.userId === me)!.role, myState: p.members.find((m) => m.userId === me)!.state, memberCount: p.members.length })) });
+    }
+    if (path === "/plans" && method === "POST") {
+      const id = uuid();
+      const b = body!;
+      const ids = [me, ...((b.memberIds as string[] | undefined) ?? [])];
+      const p: PlanRow = {
+        id, title: (b.title as string) ?? null, occasion: b.occasion as string, status: "gathering", crewId: (b.crewId as string) ?? null, planDate: b.planDate as string,
+        proposedWindow: b.proposedWindow as PlanRow["proposedWindow"], agreedWindow: null,
+        deadline: (b.deadline as string) ?? new Date(Math.min(Date.parse((b.proposedWindow as { start: string }).start) - 7200_000, now() + 3 * 3600_000)).toISOString(),
+        settings: (b.settings as Record<string, unknown>) ?? {}, linkCode: `lnk${id.slice(-6)}`, keycode: "KPTRWZ",
+        members: ids.map((u, i) => ({ userId: u, firstName: names[u] ?? null, role: i ? "member" : "organiser", state: i ? "invited" : "in", joinApproved: true, joinedVia: "app", joinedAt: iso() })),
+        pitches: [], votes: new Map(), availability: new Map(), needs: new Map(), messages: [], result: null, version: 1, createdAt: iso(),
+      };
+      plans.set(id, p);
+      return json(201, { plan: planOut(p, me) });
+    }
+    if (seg[0] === "plans" && seg[1] === "join") {
+      const p = [...plans.values()].find((x) => x.keycode === body!.keycode);
+      if (!p) return err(404, "not_found", "That code doesn't match an open plan.");
+      if (!p.members.some((m) => m.userId === me)) p.members.push({ userId: me, firstName: names[me] ?? null, role: "member", state: "in", joinApproved: true, joinedVia: "keycode", joinedAt: iso() });
+      return json(200, { planId: p.id, joinApproved: true, state: "in" });
+    }
+    const p = seg[0] === "plans" ? plans.get(seg[1] ?? "") : undefined;
+    if (!p || !p.members.some((m) => m.userId === me)) return err(404, "not_found", "No such Plan.");
+    const sub = seg.slice(2).join("/");
+    const open = ["gathering", "voting", "draft"].includes(p.status);
+    const member = p.members.find((m) => m.userId === me)!;
+    if (sub === "" && method === "GET") return json(200, { plan: planOut(p, me) });
+    if (sub === "members" && method === "POST") {
+      for (const u of body!.userIds as string[]) if (!p.members.some((m) => m.userId === u)) p.members.push({ userId: u, firstName: names[u] ?? null, role: "member", state: "invited", joinApproved: true, joinedVia: "app", joinedAt: iso() });
+      return json(201, { plan: planOut(p, me) });
+    }
+    if (sub === "me/state") {
+      member.state = body!.state as Member["state"];
+      if (member.state === "out") p.availability.set(me, { answer: "cant", ranges: [] });
+      return json(200, { member: memberOut(member, p) });
+    }
+    if (sub === "cancel") {
+      p.status = "cancelled";
+      return json(200, { plan: planOut(p, me) });
+    }
+    if (sub === "window") {
+      p.agreedWindow = body as PlanRow["proposedWindow"];
+      return json(200, { plan: planOut(p, me) });
+    }
+    if (sub === "availability" && method === "PUT") {
+      const a = { answer: body!.answer as "works" | "other_time" | "cant", ranges: ((body!.ranges as PlanRow["proposedWindow"][]) ?? []) };
+      p.availability.set(me, a);
+      member.state = a.answer === "cant" ? "out" : "in";
+      return json(200, { availability: { userId: me, ...a } });
+    }
+    if (sub === "availability") {
+      const works = [...p.availability.entries()].filter(([, a]) => a.answer === "works").map(([u]) => u);
+      return json(200, { answers: [...p.availability.entries()].map(([u, a]) => ({ userId: u, ...a })), options: works.length ? [{ range: p.proposedWindow, available: works, missing: p.members.map((m) => m.userId).filter((u) => !works.includes(u)) }] : [] });
+    }
+    if (sub === "needs" && method === "GET") return json(200, { needs: p.needs.get(me) ?? null });
+    if (sub === "needs" && method === "PUT") {
+      const n = { budgetCapMinor: (body!.budgetCapMinor as number | null) ?? null, currency: (body!.currency as string | null) ?? null, notTonight: (body!.notTonight as string[]) ?? [], startAreaId: null, startPoint: null };
+      p.needs.set(me, n);
+      return json(200, { needs: n });
+    }
+    if (sub === "needs" && method === "DELETE") {
+      p.needs.delete(me);
+      return json(200, { ok: true });
+    }
+    if (sub === "pitches" && method === "GET") return json(200, { pitches: p.pitches.filter((x) => x.status !== "withdrawn").map((x) => pitchOut(x, me)) });
+    if (sub === "pitches" && method === "POST") {
+      if (!open) return err(409, "plan_closed", "This plan is closed.");
+      if (allowance(p, me).left === 0) return err(409, "pitch_limit", "You've used all your pitches.");
+      if (p.pitches.some((x) => x.placeId === body!.placeId && x.status === "active")) return err(409, "already_pitched", "Someone already pitched that.");
+      const x: PitchRow = { id: uuid(), placeId: body!.placeId as string, by: me, byTilly: false, status: "active", createdAt: iso(), reason: null, flags: [] };
+      p.pitches.push(x);
+      if (p.status === "gathering") p.status = "voting";
+      const warning = PLACES.indexOf(placeById(x.placeId)!) === 1 ? "This place may not work for someone in the group: no vegetarian mains." : null;
+      return json(201, { pitch: pitchOut(x, me), warning, replacedPitchId: null, allowance: allowance(p, me) });
+    }
+    if (seg[2] === "pitches" && seg[3] && seg.length === 4 && method === "DELETE") {
+      const x = p.pitches.find((y) => y.id === seg[3] && y.by === me);
+      if (!x) return err(404, "not_found", "Not your pitch.");
+      x.status = "withdrawn";
+      return json(200, { ok: true });
+    }
+    if (seg[2] === "pitches" && seg[4] === "vote") {
+      if (votesBusy) return err(503, "unavailable", "Busy, try again.");
+      if (!open) return err(409, "plan_closed", "Voting has closed.");
+      const vs = p.votes.get(me) ?? new Map<string, Vote>();
+      if (method === "DELETE") vs.delete(seg[3]!);
+      else vs.set(seg[3]!, body!.value as Vote);
+      p.votes.set(me, vs);
+      if (method === "DELETE") return json(200, { ok: true });
+      return json(200, { vote: { pitchId: seg[3], value: body!.value, via: body!.via ?? "list", castAt: iso() }, downgradedPitchId: null });
+    }
+    if (sub === "votes/me") return json(200, { votes: [...(p.votes.get(me) ?? new Map()).entries()].map(([pitchId, value]) => ({ pitchId, value, via: "list", castAt: iso() })) });
+    if (sub === "votes") return err(403, "votes_are_private", "Votes in this Plan are private. You can see the totals.");
+    if (sub === "totals") return json(200, { totals: totals(p), realtime: { topic: `plan:${p.id}`, private: true, events: ["totals", "status"] } });
+    if (sub === "lock") {
+      if (totals(p).voters === 0) return err(409, "quorum_not_met", "Not enough votes yet to lock.");
+      decide(p, "organiser");
+      return json(200, { result: p.result });
+    }
+    if (sub === "result") return p.result ? json(200, { result: p.result }) : err(404, "not_found", "Not decided yet.");
+    if (sub === "reopen") {
+      p.status = "voting";
+      p.result = null;
+      p.deadline = (body?.deadline as string) ?? p.deadline;
+      return json(200, { plan: planOut(p, me) });
+    }
+    if (sub === "messages" && method === "GET") return json(200, { messages: p.messages.slice().reverse() });
+    if (sub === "messages") {
+      const m = { id: uuid(), authorId: me, authorKind: "user" as const, kind: "text", body: String(body!.body), createdAt: iso() };
+      p.messages.push(m);
+      return json(201, { message: m });
+    }
+    return err(404, "not_found", `No route ${method} ${path} in the plan fake.`);
+  }
+
+  const fetchImpl = (async (url: string, init?: RequestInit) => {
+    const u = new URL(url, "http://api.test");
+    const path = u.pathname.replace(/^\/api/, "");
+    if (path.startsWith("/auth")) return auth.fetch(url, init);
+    if (offline) throw new TypeError("Network request failed");
+    const method = init?.method ?? "GET";
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push({ method, path, body, as: ME });
+    return handle(method, path, body, ME, u.searchParams);
+  }) as typeof fetch;
+
+  /** Act as another member, straight on the store (their own phones). */
+  const as = (userId: string) => ({
+    join(planId: string) {
+      const p = plans.get(planId)!;
+      const m = p.members.find((x) => x.userId === userId);
+      if (m) m.state = "in";
+      else p.members.push({ userId, firstName: names[userId] ?? null, role: "member", state: "in", joinApproved: true, joinedVia: "link", joinedAt: iso() });
+    },
+    pitch(planId: string, placeId: string) {
+      const p = plans.get(planId)!;
+      const x: PitchRow = { id: uuid(), placeId, by: userId, byTilly: false, status: "active", createdAt: iso(), reason: null, flags: [] };
+      p.pitches.push(x);
+      p.status = "voting";
+      return x.id;
+    },
+    vote(planId: string, pitchId: string, value: Vote) {
+      const p = plans.get(planId)!;
+      const vs = p.votes.get(userId) ?? new Map<string, Vote>();
+      vs.set(pitchId, value);
+      p.votes.set(userId, vs);
+    },
+    needs(planId: string, budgetCapMinor: number, notTonight: string[]) {
+      plans.get(planId)!.needs.set(userId, { budgetCapMinor, currency: "KES", notTonight, startAreaId: null, startPoint: null });
+    },
+    works(planId: string) {
+      plans.get(planId)!.availability.set(userId, { answer: "works", ranges: [] });
+    },
+  });
+
+  return {
+    auth,
+    fetch: fetchImpl,
+    calls,
+    plans,
+    as,
+    setOffline(v: boolean) {
+      offline = v;
+    },
+    setVotesBusy(v: boolean) {
+      votesBusy = v;
+    },
+    tillyPick(planId: string, placeId: string, reason: string) {
+      plans.get(planId)!.pitches.push({ id: uuid(), placeId, by: "tilly", byTilly: true, status: "active", createdAt: iso(), reason, flags: [] });
+    },
+    lock(planId: string) {
+      decide(plans.get(planId)!, "deadline");
+    },
+    consents,
+    writes: (path: string) => calls.filter((c) => c.path === path && c.method !== "GET"),
+    reads: (path: string) => calls.filter((c) => c.path === path && c.method === "GET"),
+  };
+}

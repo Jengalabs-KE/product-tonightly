@@ -1,0 +1,344 @@
+/**
+ * Plan home (screen 23): status steps, the opening message and time answers (24), private needs (25),
+ * who's coming (status only, never a private answer), and the Plan chat.
+ */
+import { AvatarStack, Button, Card, Chip, ChipRow, Countdown, Icon, MyBubble, Notice, Sheet, Text, TextField, TillyBubble, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Pressable, View } from "react-native";
+import { messageFor } from "@/src/shell/api";
+import { Screen } from "@/src/shell/Screen";
+import { useAnalytics, useApi } from "@/src/shell/Shell";
+import { bestOption, histogram } from "../logic/availability";
+import { openingMessage } from "../logic/invite";
+import { BUDGET_CAPS, isDecided, isOpen, money, NOT_TONIGHT, planSteps, sliderFor } from "../logic/rules";
+import { dayText, rangeText, windowMinutes, windowText, isoAt } from "../logic/time";
+import type { Needs, PlanMessage } from "../logic/types";
+import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
+import { CantMakeIt, IconTile, PlanFrame, PlanHeader, QueueNotice, Row, SectionLabel, StatusSteps, nameOf, useBack } from "../ui/parts";
+import { NotifyAsk } from "../ui/NotifyAsk";
+import { planTitle } from "./Plans";
+
+export function PlanScreen() {
+  const { planId, joined } = useLocalSearchParams<{ planId: string; joined?: string }>();
+  const q = usePlan(planId);
+  return (
+    <PlanFrame q={q} back="/plans" title="Plan" testID="plan-home">
+      {(d) => <PlanHome q={q} d={d} joined={joined === "1"} />}
+    </PlanFrame>
+  );
+}
+
+function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean }) {
+  const api = useApi();
+  const router = useRouter();
+  const c = useTheme().colors;
+  const back = useBack("/plans");
+  const plan = d.plan;
+  const day = plan.planDate;
+  const window = plan.agreedWindow ?? plan.proposedWindow;
+  const open = isOpen(plan.status);
+  const decided = isDecided(plan.status);
+  const pitchCount = d.pitches.filter((p) => p.status === "active").length;
+  const steps = planSteps(plan, pitchCount);
+  const iOrganise = plan.myRole === "organiser";
+  const [err, setErr] = useState<string | null>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
+
+  const sub = [day ? dayText(day) : null, window && day ? windowText(window, day) : null].filter(Boolean).join(" · ");
+  const inCount = plan.members.filter((m) => m.state === "in").length;
+  const invited = plan.members.filter((m) => m.state === "invited").length;
+
+  const cancel = async () => {
+    try {
+      const r = await api.call("cancelPlan", { params: { planId: plan.id } });
+      q.patch((b) => ({ ...b, plan: r.plan }));
+      setCancelOpen(false);
+    } catch (e) {
+      setErr(messageFor(e));
+    }
+  };
+
+  const bottom = open ? (
+    <View style={{ flexDirection: "row", gap: 8 }}>
+      <Button variant="secondary" style={{ flex: 1 }} icon="plus" iconWeight="bold" onPress={() => router.push(`/plan/${plan.id}/pitch` as never)} testID="go-pitch">Pitch</Button>
+      <Button style={{ flex: 1.4 }} icon="hand-fist" disabled={pitchCount === 0} onPress={() => router.push(`/plan/${plan.id}/vote` as never)} testID="go-huddle">
+        Huddle
+      </Button>
+    </View>
+  ) : decided ? (
+    <Button full icon="moon-stars" onPress={() => router.push(`/plan/${plan.id}/result` as never)} testID="go-result">{plan.status === "booked" ? "See the booking" : "See what won"}</Button>
+  ) : undefined;
+
+  return (
+    <Screen testID="plan-home" bottom={bottom}>
+      <PlanHeader title={planTitle(plan)} sub={sub} onBack={back} right={open && plan.deadline ? <Countdown to={new Date(plan.deadline)} /> : null} />
+      <StatusSteps steps={steps} />
+      {plan.status === "cancelled" ? <View style={{ marginTop: 14 }}><Notice tone="warning">The organiser called this plan off.</Notice></View> : null}
+      {plan.status === "expired" ? <View style={{ marginTop: 14 }}><Notice tone="warning">This plan ended without a decision.</Notice></View> : null}
+      {joined ? <NotifyAsk surface="plan_join" /> : null}
+      <View style={{ marginTop: 14 }}><QueueNotice q={q} /></View>
+
+      {open && day && plan.proposedWindow ? (
+        <>
+          <Text variant="title-3" heading style={{ marginTop: 18 }} testID="time-question">{plan.agreedWindow ? "The time is set" : openingMessage(plan.occasion, day, window)}</Text>
+          <TimeAnswer q={q} d={d} />
+        </>
+      ) : null}
+
+      <SectionLabel>Who's coming</SectionLabel>
+      <Pressable role="button" aria-label={`Who's coming: ${inCount} in, ${invited} invited. Invite more`} onPress={() => router.push(`/plan/${plan.id}/members` as never)} testID="who">
+        <Card flat style={{ padding: 14, flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <AvatarStack people={plan.members.map((m) => ({ name: nameOf(m) }))} size={30} max={5} />
+          <View style={{ flex: 1 }}>
+            <Text variant="label">{`${inCount} in${invited ? ` · ${invited} invited` : ""}`}</Text>
+            <Text variant="caption" color="muted">{open ? "Invite more or see answers" : "See who's coming"}</Text>
+          </View>
+          <Icon name="caret-right" size={18} color={c["text-muted"]} />
+        </Card>
+      </Pressable>
+
+      {open ? <NeedsCard planId={plan.id} /> : null}
+
+      <SectionLabel>Chat</SectionLabel>
+      <Chat q={q} d={d} />
+
+      {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
+      <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
+      {iOrganise && open ? (
+        <Pressable role="button" onPress={() => setCancelOpen(true)} style={{ minHeight: 44, alignItems: "center", justifyContent: "center" }} testID="call-off">
+          <Text variant="label" color="error">Call the plan off</Text>
+        </Pressable>
+      ) : null}
+      <Sheet open={cancelOpen} title="Call the plan off?" onClose={() => setCancelOpen(false)}>
+        <View style={{ gap: 12 }}>
+          <Text variant="body" color="text-2">Everyone in the plan is told. Pitches and votes stop. This can't be undone.</Text>
+          <Button variant="danger" full onPress={() => void cancel()} testID="call-off-confirm">Call it off</Button>
+          <Button variant="ghost" full onPress={() => setCancelOpen(false)}>Keep the plan</Button>
+        </View>
+      </Sheet>
+    </Screen>
+  );
+}
+
+/** Works for me / another time / can't make it (screen 24), and the overlap the organiser confirms. */
+function TimeAnswer({ q, d }: { q: UsePlan; d: PlanBundle }) {
+  const api = useApi();
+  const analytics = useAnalytics();
+  const plan = d.plan;
+  const day = plan.planDate!;
+  const proposed = plan.proposedWindow!;
+  const s = sliderFor(plan.occasion);
+  const min = Math.min(s.min, windowMinutes(proposed, day)[0]);
+  const max = Math.max(s.max, windowMinutes(proposed, day)[1]);
+  const mine = d.availability?.answers.find((a) => a.userId === q.myId) ?? null;
+  const [otherOpen, setOtherOpen] = useState(false);
+  const [range, setRange] = useState<[number, number]>(() => (mine?.ranges[0] ? windowMinutes(mine.ranges[0], day) : windowMinutes(proposed, day)));
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const hist = useMemo(() => histogram(d.availability, proposed, day, min, max), [d.availability, proposed, day, min, max]);
+  const best = bestOption(d.availability);
+  const iOrganise = plan.myRole === "organiser";
+
+  const answer = async (a: "works" | "other_time" | "cant") => {
+    setBusy(a);
+    setErr(null);
+    try {
+      await api.call("putAvailability", {
+        params: { planId: plan.id },
+        body: a === "other_time" ? { answer: a, ranges: [{ start: isoAt(day, range[0]), end: isoAt(day, range[1]) }] } : { answer: a },
+      });
+      analytics.track("availability_answered", { answer: a }, { planId: plan.id });
+      setOtherOpen(false);
+      await q.refresh();
+    } catch (e) {
+      setErr(messageFor(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const confirm = async () => {
+    if (!best) return;
+    setBusy("confirm");
+    try {
+      const r = await api.call("confirmWindow", { params: { planId: plan.id }, body: best.range });
+      q.patch((b) => ({ ...b, plan: r.plan }));
+    } catch (e) {
+      setErr(messageFor(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const chosen = mine?.answer ?? null;
+  return (
+    <View style={{ marginTop: 12, gap: 10 }} testID="time-answer">
+      {!plan.agreedWindow ? (
+        <View aria-label="Does this time work for you?" style={{ gap: 8 }}>
+          <Button variant={chosen === "works" ? "primary" : "secondary"} full icon="check" label={chosen === "works" ? "Works for me, your answer" : undefined} loading={busy === "works"} onPress={() => void answer("works")} testID="time-works">Works for me</Button>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <Button variant={chosen === "other_time" ? "primary" : "secondary"} size="sm" style={{ flex: 1 }} icon="clock" label={chosen === "other_time" ? "Another time, your answer" : undefined} onPress={() => setOtherOpen(true)} testID="time-other">Another time</Button>
+            <Button variant="secondary" size="sm" style={{ flex: 1 }} icon="calendar-x" loading={busy === "cant"} onPress={() => void answer("cant")} testID="time-cant">Can't make it</Button>
+          </View>
+        </View>
+      ) : (
+        <Notice tone="success" icon="check-circle">{`Time agreed: ${windowText(plan.agreedWindow, day)}.`}</Notice>
+      )}
+      {best && !plan.agreedWindow ? (
+        <Card flat style={{ padding: 14, gap: 8 }}>
+          <Text variant="label">{`Most of you are free ${rangeText(...windowMinutes(best.range, day))}`}</Text>
+          <Text variant="caption" color="muted">{`${best.available} free${best.missing ? ` · ${best.missing} not free then` : ""}`}</Text>
+          {iOrganise ? <Button size="sm" variant="glow" loading={busy === "confirm"} onPress={() => void confirm()} testID="confirm-time">Confirm this time</Button> : null}
+        </Card>
+      ) : null}
+      {err ? <Notice tone="error">{err}</Notice> : null}
+      <Sheet open={otherOpen} title="What time works for you?" onClose={() => setOtherOpen(false)}>
+        <View style={{ gap: 12 }}>
+          <Text variant="title-3" color="primary">{rangeText(range[0], range[1])}</Text>
+          <TimeRangeSlider min={min} max={max} value={range} onChange={setRange} histogram={hist} label="Times that work for me" />
+          <Text variant="caption" color="muted">The bars show when the crew is free so far.</Text>
+          <Button full loading={busy === "other_time"} onPress={() => void answer("other_time")} testID="time-other-save">Suggest this time</Button>
+        </View>
+      </Sheet>
+    </View>
+  );
+}
+
+/** Private needs (screen 25). Only the owner reads them; the shared screens show only the effect. */
+function NeedsCard({ planId }: { planId: string }) {
+  const api = useApi();
+  const [open, setOpen] = useState(false);
+  const [needs, setNeeds] = useState<Needs | null | undefined>(undefined);
+  const [loadErr, setLoadErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    // On a failed read, no empty form: saving it would wipe what was saved before.
+    api.call("getNeeds", { params: { planId } }).then((r) => { setLoadErr(null); setNeeds(r.needs); }).catch((e) => setLoadErr(messageFor(e)));
+  }, [api, planId, open]);
+  return (
+    <>
+      <SectionLabel>Just for you</SectionLabel>
+      <Row left={<IconTile icon="eyes" tone="plain" />} title="Your private needs" detail="Your budget and what's not for tonight. Only you see these." onPress={() => setOpen(true)} testID="needs" right={<Icon name="caret-right" size={18} />} />
+      <Sheet open={open} title="Just for you" onClose={() => setOpen(false)}>
+        {loadErr ? <Notice tone="error">{loadErr}</Notice> : needs === undefined ? <Text variant="body" color="muted">Loading…</Text> : <NeedsForm planId={planId} initial={needs} onDone={() => setOpen(false)} />}
+      </Sheet>
+    </>
+  );
+}
+
+function NeedsForm({ planId, initial, onDone }: { planId: string; initial: Needs | null; onDone: () => void }) {
+  const api = useApi();
+  const [cap, setCap] = useState<number | null>(initial?.budgetCapMinor ?? null);
+  const [items, setItems] = useState<string[]>(initial?.notTonight ?? []);
+  const [own, setOwn] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const toggle = (t: string) => setItems((xs) => (xs.includes(t) ? xs.filter((x) => x !== t) : [...xs, t].slice(0, 20)));
+
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const extra = own.trim() ? [own.trim().slice(0, 40)] : [];
+      // The contract takes at most 20.
+      const notTonight = [...new Set([...items, ...extra])].slice(0, 20);
+      await api.call("putNeeds", { params: { planId }, body: { budgetCapMinor: cap, currency: cap === null ? null : "KES", notTonight } });
+      onDone();
+    } catch (e) {
+      setErr(messageFor(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const clear = async () => {
+    setBusy(true);
+    try {
+      await api.call("deleteNeeds", { params: { planId } });
+      onDone();
+    } catch (e) {
+      setErr(messageFor(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <View style={{ gap: 12 }} testID="needs-form">
+      <Notice tone="dusk" icon="eyes">Nobody else sees these. The crew only sees "Some places were hidden to fit everyone".</Notice>
+      <Text variant="label">Most I'll spend a head</Text>
+      <ChipRow label="Budget cap">
+        <Chip size="sm" selected={cap === null} onPress={() => setCap(null)}>No cap</Chip>
+        {BUDGET_CAPS.map((b) => (
+          <Chip key={b} size="sm" selected={cap === b * 100} onPress={() => setCap(b * 100)}>{money(b * 100)!}</Chip>
+        ))}
+      </ChipRow>
+      <Text variant="label">Not tonight</Text>
+      <ChipRow label="Not tonight">
+        {[...new Set([...NOT_TONIGHT, ...items])].map((t) => (
+          <Chip key={t} size="sm" selected={items.includes(t)} onPress={() => toggle(t)}>{t}</Chip>
+        ))}
+      </ChipRow>
+      <TextField label="Something else" value={own} onChangeText={setOwn} placeholder="No karaoke" maxLength={40} />
+      {err ? <Notice tone="error">{err}</Notice> : null}
+      <Button full loading={busy} onPress={() => void save()} testID="needs-save">Save for this plan</Button>
+      {initial ? <Button variant="ghost" full onPress={() => void clear()}>Clear mine</Button> : null}
+    </View>
+  );
+}
+
+function Chat({ q, d }: { q: UsePlan; d: PlanBundle }) {
+  const api = useApi();
+  const [msgs, setMsgs] = useState<PlanMessage[] | null>(null);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const planId = d.plan.id;
+  const names = useMemo(() => new Map(d.plan.members.map((m) => [m.userId, nameOf(m)])), [d.plan.members]);
+  const load = useCallback(() => {
+    api.call("listMessages", { params: { planId }, query: { limit: 30 } }).then((r) => setMsgs(r.messages.slice().reverse())).catch(() => setMsgs((m) => m ?? []));
+  }, [api, planId]);
+  useEffect(load, [load, d.at]);
+  const send = async () => {
+    const body = text.trim();
+    if (!body) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await api.call("postMessage", { params: { planId }, body: { body } });
+      setMsgs((m) => [...(m ?? []), r.message]);
+      setText("");
+    } catch (e) {
+      setErr(messageFor(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ gap: 10 }} testID="chat">
+      {msgs && msgs.length === 0 ? <Text variant="caption" color="muted">No messages yet. Say hi to the crew.</Text> : null}
+      {(msgs ?? []).map((m) =>
+        m.authorKind === "user" && m.authorId === q.myId ? (
+          <MyBubble key={m.id}>{m.body ?? ""}</MyBubble>
+        ) : m.authorKind === "user" ? (
+          <View key={m.id} style={{ gap: 2 }}>
+            <Text variant="caption" color="muted">{names.get(m.authorId ?? "") ?? "Someone who left"}</Text>
+            <Card flat style={{ padding: 12, alignSelf: "flex-start", maxWidth: "85%" }}><Text variant="body">{m.body ?? ""}</Text></Card>
+          </View>
+        ) : m.authorKind === "tilly" ? (
+          <TillyBubble key={m.id}>{m.body ?? ""}</TillyBubble>
+        ) : (
+          <Text key={m.id} variant="caption" color="muted" style={{ textAlign: "center", paddingHorizontal: 12 }}>{m.body ?? ""}</Text>
+        ),
+      )}
+      {isOpen(d.plan.status) || isDecided(d.plan.status) ? (
+        <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
+          <View style={{ flex: 1 }}>
+            <TextField label="Message the crew" hideLabel value={text} onChangeText={setText} placeholder="Message the crew" maxLength={2000} onSubmitEditing={() => void send()} testID="chat-input" />
+          </View>
+          <Button size="sm" disabled={!text.trim()} loading={busy} onPress={() => void send()} testID="chat-send">Send</Button>
+        </View>
+      ) : null}
+      {err ? <Notice tone="error">{err}</Notice> : null}
+    </View>
+  );
+}

@@ -1,0 +1,225 @@
+/** Invite and who's coming (screen 22): WhatsApp share, link, keycode, crews and recents, contacts. */
+import { Avatar, Button, Card, Icon, IconButton, Notice, Sheet, Text, useTheme, AppIcon } from "@tonightly/ui-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useMemo, useState } from "react";
+import { Linking, Pressable, Share, View } from "react-native";
+import { messageFor } from "@/src/shell/api";
+import { ConsentCard } from "@/src/shell/ConsentCard";
+import { answerConsent } from "@/src/shell/consent";
+import { C_CON } from "@/src/shell/consents";
+import { PLATFORM } from "@/src/shell/config";
+import { Screen } from "@/src/shell/Screen";
+import { useAnalytics, useApi } from "@/src/shell/Shell";
+import { inviteMessage, planLink, whatsappShareUrl } from "../logic/invite";
+import { isOpen } from "../logic/rules";
+import { usePlan } from "../data/usePlan";
+import { candidates, matchContacts, type Candidate, type MatchOutcome } from "../data/people";
+import { CantMakeIt, IconTile, MemberRow, PlanFrame, PlanHeader, Row, SectionLabel, nameOf, useBack } from "../ui/parts";
+import { NotifyAsk } from "../ui/NotifyAsk";
+import { planTitle } from "./Plans";
+
+export function PlanMembersScreen() {
+  const { planId, new: isNew } = useLocalSearchParams<{ planId: string; new?: string }>();
+  const q = usePlan(planId);
+  return (
+    <PlanFrame q={q} back={`/plan/${planId}`} title="Invite your crew" testID="plan-members">
+      {(d) => <Members q={q} d={d} isNew={isNew === "1"} />}
+    </PlanFrame>
+  );
+}
+
+function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullable<ReturnType<typeof usePlan>["data"]>; isNew: boolean }) {
+  const api = useApi();
+  const analytics = useAnalytics();
+  const router = useRouter();
+  const c = useTheme().colors;
+  const back = useBack(`/plan/${d.plan.id}`);
+  const plan = d.plan;
+  const organiser = plan.members.find((m) => m.role === "organiser");
+  const iOrganise = plan.myRole === "organiser";
+  const open = isOpen(plan.status);
+  const msg = inviteMessage({ organiser: organiser?.firstName ?? null, occasion: plan.occasion, planDate: plan.planDate, window: plan.agreedWindow ?? plan.proposedWindow, linkCode: plan.linkCode, keycode: plan.keycode });
+  const answers = useMemo(() => new Map((d.availability?.answers ?? []).map((a) => [a.userId, a])), [d.availability]);
+  const [addOpen, setAddOpen] = useState(false);
+  const [people, setPeople] = useState<Candidate[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [contactsOpen, setContactsOpen] = useState(false);
+  const [conAnswer, setConAnswer] = useState<boolean | null>(null);
+  const [match, setMatch] = useState<MatchOutcome | null>(null);
+  const inPlan = useMemo(() => new Set(plan.members.map((m) => m.userId)), [plan.members]);
+  // Crews and recents, then any contacts matched on this visit, without duplicates.
+  const listed = useMemo(() => {
+    const seen = new Set<string>();
+    const out: Candidate[] = [];
+    for (const p of [...(people ?? []), ...(match?.kind === "matched" ? match.people : [])]) {
+      if (seen.has(p.userId) || inPlan.has(p.userId)) continue;
+      seen.add(p.userId);
+      out.push(p);
+    }
+    return out;
+  }, [people, match, inPlan]);
+
+  useEffect(() => {
+    if (!addOpen || people || !q.myId) return;
+    candidates(api, q.myId, inPlan).then(setPeople).catch(() => setPeople([]));
+  }, [addOpen, people, api, q.myId, inPlan]);
+
+  const shareWhatsApp = async () => {
+    analytics.track("invite_sent", { channel: "whatsapp" }, { planId: plan.id });
+    await Linking.openURL(whatsappShareUrl(msg)).catch(() => setErr("WhatsApp didn't open. Use Share instead."));
+  };
+  const shareOther = async () => {
+    analytics.track("invite_sent", { channel: "link" }, { planId: plan.id });
+    await Share.share({ message: msg }).catch(() => undefined);
+  };
+
+  const addPicked = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await api.call("addPlanMembers", { params: { planId: plan.id }, body: { userIds: [...picked] } });
+      analytics.track("invite_sent", { channel: "in_app", count: picked.size }, { planId: plan.id });
+      q.patch((b) => ({ ...b, plan: r.plan }));
+      setPicked(new Set());
+      setPeople(null);
+      setAddOpen(false);
+    } catch (e) {
+      setErr(messageFor(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const approve = async (userId: string) => {
+    try {
+      await api.call("approveMember", { params: { planId: plan.id, userId } });
+      await q.refresh();
+    } catch (e) {
+      setErr(messageFor(e));
+    }
+  };
+
+  const onContactsAnswer = async (yes: boolean) => {
+    setConAnswer(yes);
+    try {
+      await answerConsent({ api, analytics, surface: `${PLATFORM}.plan_invite` }, C_CON, yes);
+    } catch (e) {
+      setErr(messageFor(e));
+      return;
+    }
+    if (!yes) return;
+    // Only after our ask and a yes: the phone's own pop-up, then hashing on the phone.
+    const r = await matchContacts(api).catch(() => ({ kind: "denied" }) as const);
+    setMatch(r);
+  };
+
+  const openContacts = async () => {
+    setContactsOpen(true);
+    // Already said yes before (onboarding or an earlier plan): go straight to the phone's ask.
+    const r = await api.call("listConsents").catch(() => null);
+    const prior = r?.consents.find((x) => x.type === "contacts");
+    if (prior?.granted) {
+      setConAnswer(true);
+      const m = await matchContacts(api).catch(() => ({ kind: "denied" }) as const);
+      setMatch(m);
+    }
+  };
+
+  const toggle = (id: string) => setPicked((s) => {
+    const n = new Set(s);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    return n;
+  });
+
+  return (
+    <Screen testID="plan-members" bottom={<Button full onPress={() => router.replace(`/plan/${plan.id}` as never)} testID="open-plan">Open the plan</Button>}>
+      <PlanHeader title={isNew ? "Invite your crew" : "Who's coming"} sub={planTitle(plan)} onBack={back} />
+      {isNew ? <NotifyAsk surface="plan_create" /> : null}
+      {open && plan.linkCode ? (
+        <>
+          <Text variant="body" color="text-2" style={{ marginTop: 8 }}>Friends without the app can still vote from the link.</Text>
+          <Card style={{ marginTop: 14, overflow: "hidden" }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: c["surface-2"] }}>
+              <Icon name="whatsapp-logo" size={18} weight="fill" color={c.success} />
+              <Text variant="caption" weight={700}>Preview in WhatsApp</Text>
+            </View>
+            <View style={{ padding: 14, gap: 12 }}>
+              <Text variant="body" testID="invite-text">{msg}</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 10, borderRadius: 14, backgroundColor: c["surface-2"] }}>
+                <AppIcon size={44} />
+                <View style={{ flex: 1 }}>
+                  <Text variant="label" truncate>{planTitle(plan)}</Text>
+                  <Text variant="caption" color="muted" truncate>{planLink(plan.linkCode).replace(/^https?:\/\//, "")}</Text>
+                </View>
+              </View>
+            </View>
+          </Card>
+          <View style={{ flexDirection: "row", gap: 8, marginTop: 12, alignItems: "center" }}>
+            <View style={{ flex: 1 }}>
+              <Button variant="whatsapp" full icon="whatsapp-logo" onPress={() => void shareWhatsApp()} testID="share-whatsapp">Share on WhatsApp</Button>
+            </View>
+            <IconButton icon="share-fat" label="Share another way" size={52} onPress={() => void shareOther()} />
+          </View>
+          {plan.keycode ? (
+            <View style={{ marginTop: 12 }} testID="keycode">
+              <Notice tone="dusk" icon="hand-fist">{`Next to them? Say the code ${plan.keycode.split("").join(" ")}. They tap Plan, then Join with a code.`}</Notice>
+            </View>
+          ) : null}
+        </>
+      ) : null}
+
+      <SectionLabel>{`In the plan · ${plan.members.length}`}</SectionLabel>
+      {plan.members.map((m) => (
+        <MemberRow key={m.userId} m={m} me={m.userId === q.myId} availability={answers.get(m.userId)}
+          right={iOrganise && !m.joinApproved ? <Button size="xs" onPress={() => void approve(m.userId)}>{`Let ${nameOf(m)} in`}</Button> : null} />
+      ))}
+      {open && iOrganise ? (
+        <Row left={<IconTile icon="users-three" />} title="Add from crews and recent plans" detail="People you've planned with before" onPress={() => setAddOpen(true)} testID="add-people" right={<Icon name="caret-right" size={18} />} />
+      ) : null}
+      {open && iOrganise ? (
+        <Row left={<IconTile icon="device-mobile" />} title="Add from contacts" detail="Asks first. Only matched friends are kept." onPress={() => void openContacts()} testID="add-contacts" right={<Icon name="caret-right" size={18} />} />
+      ) : null}
+      {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
+      <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
+
+      <Sheet open={addOpen} title="Add people" onClose={() => setAddOpen(false)}>
+        <View style={{ gap: 4 }}>
+          {people === null ? <Text variant="body" color="muted">Looking…</Text> : null}
+          {people && listed.length === 0 ? <Text variant="body" color="text-2">Nobody else to add from your crews or recent plans. Share the link instead.</Text> : null}
+          {listed.map((p) => (
+            <Pressable key={p.userId} role="checkbox" aria-checked={picked.has(p.userId)} aria-label={`${p.name}, from ${p.from}`} onPress={() => toggle(p.userId)} testID={`cand-${p.userId}`}
+              style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, borderBottomWidth: 1, borderBottomColor: c.line }}>
+              <Avatar name={p.name} size={36} decorative />
+              <View style={{ flex: 1 }}>
+                <Text variant="label">{p.name}</Text>
+                <Text variant="caption" color="muted">{p.from}</Text>
+              </View>
+              <Icon name={picked.has(p.userId) ? "check-circle" : "plus"} size={22} weight={picked.has(p.userId) ? "fill" : "regular"} color={picked.has(p.userId) ? c.success : c["text-muted"]} />
+            </Pressable>
+          ))}
+          <View style={{ marginTop: 12 }}>
+            <Button full disabled={picked.size === 0} loading={busy} onPress={() => void addPicked()} testID="add-picked">{picked.size ? `Add ${picked.size}` : "Pick people to add"}</Button>
+          </View>
+        </View>
+      </Sheet>
+
+      <Sheet open={contactsOpen} title="Add from contacts" onClose={() => setContactsOpen(false)}>
+        <View style={{ gap: 12 }}>
+          {conAnswer === null || conAnswer === false ? <ConsentCard words={C_CON} icon="device-mobile" answer={conAnswer} onAnswer={(y) => void onContactsAnswer(y)} /> : null}
+          {match?.kind === "denied" ? <Notice tone="plain">Your phone didn't allow contacts. You can still share the link on WhatsApp.</Notice> : null}
+          {match?.kind === "not_ready" ? (
+            <View testID="contacts-not-ready">
+              <Notice tone="dusk">{`Matching friends from contacts opens soon. ${match.hashed} numbers were scrambled on your phone and nothing was sent. Share the link for now.`}</Notice>
+            </View>
+          ) : null}
+          {match?.kind === "matched" ? <Text variant="body">{match.people.length ? `${match.people.length} of your contacts use Plansy. Add them from the list.` : "None of your contacts use Plansy yet. Share the link instead."}</Text> : null}
+          {match?.kind === "matched" && match.people.length ? <Button full onPress={() => { setContactsOpen(false); setAddOpen(true); }}>See who</Button> : null}
+          <Button variant="whatsapp" full icon="whatsapp-logo" onPress={() => void shareWhatsApp()}>Share on WhatsApp</Button>
+        </View>
+      </Sheet>
+    </Screen>
+  );
+}

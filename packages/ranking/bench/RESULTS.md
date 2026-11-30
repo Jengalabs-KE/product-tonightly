@@ -38,7 +38,13 @@ call and the mix rules.
 | **All, one at a time** | 1,056 | 51 | **214** | 793 |
 | **All, 4 at once** | 1,056 | 68 | **280** | 688 |
 
-Load average on the server during the run: 6.2 on 4 cores (other sessions were building). The
+Load average on the server during the run: 6.2 on 4 cores (other sessions were building).
+
+**Second run after the last review fixes** (same data, 30 Nov 2026 06:26): one at a time p50 51 ms,
+**p95 217 ms**; 4 at once p50 104 ms, **p95 414 ms**, with the server at load 9.9 from other sessions.
+One call at a time stays well under 300 ms on every run; four at once depends on what else the
+4-core server is doing (280 ms at load 6, 414 ms at load 9.9). Production has its own database;
+re-check the concurrent number on staging (B34) before calling it met. The
 slowest single calls (793 ms) are searches that wait for the slow stand-in provider; the vector is
 only asked for when the words find fewer results than a page, so most searches never wait for it.
 

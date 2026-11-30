@@ -7,12 +7,12 @@
 
 | Done criterion (plan/04 B25) | Result |
 | --- | --- |
-| p95 under 300 ms on 10,000 places and 5,000 events, on the server | **214 ms** one call at a time, **280 ms** with 4 at once, on a server shared with other sessions (load 6 on 4 cores), including searches that wait for a 150 ms stand-in provider, deep pages, chips and Plans ([bench/RESULTS.md](bench/RESULTS.md)) |
+| p95 under 300 ms on 10,000 places and 5,000 events, on the server | One call at a time: **214 and 217 ms** on two runs. Four at once: 280 ms at server load 6, **414 ms** at load 9.9 (other sessions share the 4 cores). Includes searches that wait for a 150 ms stand-in provider, deep pages, chips and Plans ([bench/RESULTS.md](bench/RESULTS.md)). Concurrent load to re-check on staging |
 | Tests that hard limits always filter | Every fixture person (30) and every Plan (12), search with 8 queries and all 12 feeds, checked by an oracle that reads the raw menus, tags, ages (an event's and its venue's), prices and Plan needs, never the search documents. Every card is checked: places, events, and the place or event behind a deal, a Take or a visit. 30 places are made unsafe for every allergen on purpose |
 | Relevance checks on 50 Nairobi queries | **60 of 60** pass, with and without the embedder: the 50, plus 10 traps (category words, numbers that are not prices, short words that look like areas, a signed-in person) |
 | Cold-start behaviour as specified | Tested: new person, person who follows nobody, new place, personalisation off |
 
-Tests: 45 unit, 36 database, 59 SQL checks; B08's own 1,575 checks still pass with these migrations.
+Tests: 45 unit, 37 database, 61 SQL checks; B08's own 1,575 checks still pass with these migrations.
 
 ## What it does
 

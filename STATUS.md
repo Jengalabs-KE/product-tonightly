@@ -1,5 +1,99 @@
 # Status
 
+## 30 Nov 2026: B25 search, feeds and ranking v1
+
+Branch `oracle/tonightly-ranking`, server session. **Done, reviewed in 3 rounds, ready for the
+integrator's review.** Not merged. Details in `packages/ranking/README.md`.
+
+### What was built
+
+- **Search** for places and events, in Postgres: full text (English stems and whole words,
+  accent-blind), typo-tolerant names, tags, venue types, opening hours, prices, areas, every chip
+  in docs/product/03 B1 to B4, and meaning search through an embeddings provider interface. A light
+  parser reads "rooftop in Westlands under 2k", "open now", "tonight".
+- **All 12 MVP feeds** from docs/product/05 with their formulas, mix rules and cold start. Weights
+  are in `app_config` and change without a release.
+- **Hard limits always apply** (allergies, diet and faith, age, "not tonight", budget cap, group
+  size), from the person's profile or every member of a Plan who is in. A request can add limits,
+  never remove them.
+- **Taste from onboarding** (persona and taste tiles), the **embeddings job** (free local embedder
+  now; the real model after the bake-off), the **Trending job**.
+- Four migrations, all named `b25`: `supabase/migrations/20261201120000` to `...120300`. Schema
+  `ranking` is for the service key only. One index each was added on `places` and `events`.
+
+### Done criteria
+
+| Criterion | Result |
+| --- | --- |
+| p95 under 300 ms on 10,000 places and 5,000 events, on the server | One call at a time: 214 and 217 ms. Four at once: 280 ms (server load 6) and 414 ms (load 9.9 from other sessions). **To re-check on staging.** |
+| Hard limits always filter | Every fixture person and Plan, search and all 12 feeds, checked by an oracle that reads the raw tables. No breaks. |
+| Relevance on 50 Nairobi queries | 50 of 50, plus 10 trap queries (60 of 60), with and without the embedder. |
+| Cold start as specified | Tested: new person, follows nobody, new place, personalisation off. |
+
+Tests: 45 unit, 37 database, 61 SQL checks. B08's 1,575 checks still pass with these migrations.
+
+### Reviews (Opus, two reviewers: safety and spec)
+
+| Round | Blockers | Majors | Result |
+| --- | ---: | ---: | --- |
+| 1 | 5 | about 25 | All fixed, each with a test |
+| 2 | 0 | 1 | Fixed |
+| 3 | 0 | 1 | Fixed |
+
+Round 1, in short. A minor could make themselves older by sending a future date. Events at 18+
+venues reached minors. Friends applied no hard limits. "Not tonight" was ignored for events.
+Members who had said they were out could use a Plan. This weekend dropped Saturday and Sunday
+daytime. Browsing by area chip only looked near you. Paging repeated cards. Prices were misread
+("up to 100 guests" became KES 100). A purge took twice as long. Pausing a source left stale text
+searchable until the worker ran.
+
+Round 2: one bad team collection could break For You for the whole city. Round 3: a purge could
+deadlock with the worker. All fixed.
+
+Minors left open, for later workstreams:
+- Page views are not trust-filtered for Trending.
+- Allergen facts follow the latest venue-confirmed menu even when a newer, unconfirmed menu exists.
+- `is_bulk` can go stale after a venue claim adds data without changing a place column.
+- Two embedding jobs can run at once (no lock), and taste vectors are made only once.
+- `tonightEnd` in TypeScript assumes UTC+3.
+- Some secondary scores are fixed numbers, not settings: the This weekend deal score and the
+  collections listing.
+- The benchmark's "far-away area chip" job sends no area.
+
+### Running
+
+Nothing. My databases in the shared stack are `tonightly_b25` and `tonightly_b25_scale` (made by
+`packages/ranking/scripts/db-create.sh`). Drop them when B25 is merged. The shared `postgres`
+database was only read: the load test copied open-data places from it, read-only. Nothing was reset.
+No preview server was started.
+
+### Next
+
+1. Integrator: review and merge. The lockfile changed: `@tonightly/ranking` with `pg`, `tsx` and
+   `fast-check`.
+2. B09: copy the shapes in `packages/ranking/src/types.ts` into `packages/contracts`. Add the routes
+   `GET /search`, `GET /feeds/:feed` and `POST /me/taste/onboarding`. Schedule the worker jobs:
+   `ranking.refresh_dirty()` every minute, `ranking.refresh_momentum()` hourly, the embeddings job.
+   Connect as `service_role`.
+3. Re-run `bench/bench.ts` on staging once B34 sets it up.
+4. B08/B11: add the area aliases the parser misses: Upper Hill, "Westy", Eastleigh.
+
+### Questions for Nilay
+
+1. **Signed-out visitors and 18+ places:** shown with an "18+" flag (now), or hidden until sign-in?
+2. **All-ages events at 18+ venues:** the venue's limit wins now, so an all-ages matinee at a bar is
+   hidden from under-18s. Keep that, the safe choice?
+3. **Right Now with unknown hours:** shown after the places we know are open, flagged (now), or left
+   out? Open data has no hours yet, so leaving them out would empty Right Now until discovery fills
+   hours in.
+4. **The embedding model:** pick one at the bake-off. The free local embedder works but finds shared
+   words, not meaning. A paid provider is roughly one call per thin search plus a nightly job (cost to
+   be priced at the bake-off; nothing bought).
+
+### Founder said
+
+Nothing new from Nilay in this session.
+
 ## 30 Nov 2026: Fable review of B08 (schema v1, row-level security, audit)
 
 **Ready to merge: yes.** The review found 1 blocker and 9 major issues. All ten are fixed, each with

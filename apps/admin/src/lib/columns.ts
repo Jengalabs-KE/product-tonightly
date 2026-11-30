@@ -9,7 +9,7 @@
  * or private addresses.
  */
 export const COLUMNS = {
-  users: "id, first_name, kind, status, trust_score, created_at",
+  users: "id, first_name, kind, status, created_at",
   staff_roles: "user_id, role, granted_by, created_at",
   places:
     "id, name, category, subcategory, address, locality, area_id, city_id, phone, whatsapp, website, instagram, hours, status, opens_on, price_band, price_per_head_minor, currency, booking_method, group_capacity, age_limit, description, listing_status, confidence, is_claimed, first_seen, last_seen, last_verified, source_ids, created_at, updated_at",

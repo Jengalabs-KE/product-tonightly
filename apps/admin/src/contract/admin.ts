@@ -194,6 +194,7 @@ export const adminActions = {
           market_switches: z.record(z.string(), z.boolean()),
         })
         .partial()
+        .strict()
         .refine((c) => Object.keys(c).length > 0, { message: "Nothing to change." }),
       reason,
     }),

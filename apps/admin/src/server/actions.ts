@@ -30,7 +30,7 @@ export async function requestCode(_prev: FormState, form: FormData): Promise<For
   if (error && !/signups not allowed|not found|otp_disabled/i.test(error.message)) {
     if (/rate limit|too many/i.test(error.message)) return { ok: false, step: "email", email: parsed.data, message: "Too many codes asked for. Wait a minute." };
   }
-  return { ok: true, step: "code", email: parsed.data, message: "If this address has a staff account, a 6-digit code is on its way." };
+  return { ok: true, step: "code", email: parsed.data, message: "If this address has a staff account, an email is on its way. Open its link, or type its code here." };
 }
 
 /** Step 2: check the code, open the session, and send the person to their first screen. */

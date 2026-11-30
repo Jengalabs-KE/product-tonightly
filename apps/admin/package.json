@@ -13,7 +13,7 @@
     "test": "vitest run --project unit",
     "test:db": "vitest run --project db",
     "db:apply": "bash scripts/db-apply.sh",
-    "seed": "node --experimental-strip-types scripts/seed.ts",
+    "seed": "tsx scripts/seed.ts",
     "e2e": "playwright test -c e2e/playwright.config.ts"
   },
   "dependencies": {
@@ -31,6 +31,7 @@
     "@tonightly/fixtures": "workspace:*",
     "@types/pg": "^8.15.6",
     "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0"
+    "@types/react-dom": "^19.3.0",
+    "tsx": "^4.23.15"
   }
 }

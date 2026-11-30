@@ -15,6 +15,14 @@ IMAGE=tonightly-warehouse:dev
 DB_CONTAINER=supabase_db_tonightly
 NET=supabase_network_tonightly
 
+# No Docker (the founder's Mac): lint and tests need the worker image, so they are skipped here and run in CI
+# (the `warehouse` job sets WAREHOUSE_REQUIRE_DOCKER=1 so a missing Docker there is an error).
+if ! command -v docker >/dev/null 2>&1 && [ -z "${WAREHOUSE_REQUIRE_DOCKER:-}" ]; then
+  case "${1:-}" in
+    --pytest|--lint) echo "docker not installed: warehouse ${1#--} skipped (runs in CI)" >&2; exit 0 ;;
+  esac
+fi
+
 hash=$(cat "$here/requirements.txt" "$here/requirements-dev.txt" "$here/Dockerfile" | sha256sum | cut -c1-12)
 if [ "$(docker image inspect "$IMAGE" --format '{{index .Config.Labels "reqs"}}' 2>/dev/null || true)" != "$hash" ]; then
   echo "Building $IMAGE ..." >&2

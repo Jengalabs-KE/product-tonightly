@@ -4,7 +4,8 @@
 # stack: unit tests only.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
-if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx supabase_db_tonightly; then
+if command -v docker >/dev/null 2>&1 \
+   && docker ps --format '{{.Names}}' 2>/dev/null | grep -qx supabase_db_tonightly; then
   bash "$here/bin/rebuild-fixtures.sh" >/dev/null
   bash "$here/bin/run.sh" --pytest "$@"
   bash "$here/bin/test-db.sh" create >/dev/null

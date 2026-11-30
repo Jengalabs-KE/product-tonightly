@@ -2,8 +2,12 @@
 All shapes are drawn here by hand (no fonts): letters on a 60-unit x-height, baseline 100."""
 import math, os
 HERE = os.path.dirname(os.path.abspath(__file__))
-INK, PAPER = '#1C1B1E', '#F5F4F2'
-EMBER, EMBER_HI, EMBER_LO, EMBER_DARKMODE = '#F0532B', '#FF7247', '#DE3F19', '#FF7A57'
+INK, PAPER = '#17181C', '#F3F4F6'
+# Cobalt (30 Nov 2026: the primary moved from Ember orange to a tech blue)
+BLUE, BLUE_HI, BLUE_LO, BLUE_DARKMODE = '#3D6BFF', '#4F7DFF', '#1E4FE6', '#6690FF'
+NIGHT_A, NIGHT_B = '#2A2C32', '#17181C'
+# Ember-era colours, kept only so the four unchosen concept records render as they were reviewed
+EMBER, EMBER_HI, EMBER_LO = '#F0532B', '#FF7247', '#DE3F19'
 JAC = '#6B4FD8'
 
 # ---------- the mark: the bubble p (a chat bubble whose tail is the stem of a p) ----------
@@ -37,7 +41,7 @@ def plain_p(w=14, color=INK):
     return (f'<g fill="none" stroke="{color}" stroke-width="{w}"><circle cx="{h+r}" cy="70" r="{r}"/>'
             f'<path d="M{h},40 V128"/></g>'), 60
 
-def logotype(pc=EMBER, lc=INK):
+def logotype(pc=BLUE, lc=INK):
     s = 30 / 32
     p = (f'<path fill="{pc}" fill-rule="evenodd" transform="translate({-26*s:.3f},{70-42*s:.3f}) scale({s})" '
          f'd="{glyph_path(15)}"/>')
@@ -59,8 +63,8 @@ def write(name, text):
 def finals():
     pad = 12
     for name, pc, lc, title in [
-        ('plansy-wordmark.svg', EMBER, INK, 'Plansy'),
-        ('plansy-wordmark-dark.svg', EMBER_DARKMODE, PAPER, 'Plansy (on dark)'),
+        ('plansy-wordmark.svg', BLUE, INK, 'Plansy'),
+        ('plansy-wordmark-dark.svg', BLUE_DARKMODE, PAPER, 'Plansy (on dark)'),
         ('plansy-wordmark-mono.svg', INK, INK, 'Plansy (one colour)'),
         ('plansy-wordmark-mono-white.svg', '#FFFFFF', '#FFFFFF', 'Plansy (one colour, white)')]:
         g, x = logotype(pc, lc)
@@ -68,8 +72,8 @@ def finals():
         write(name, svg(round(W * 2), round(H * 2), g, title, vb=f'{-pad} {14-pad} {W:.1f} {H}'))
     # mark
     gx, gy, gw, gh = GLYPH_BOX
-    for name, c, title in [('plansy-mark.svg', EMBER, 'Plansy mark'),
-                           ('plansy-mark-dark.svg', EMBER_DARKMODE, 'Plansy mark (on dark)'),
+    for name, c, title in [('plansy-mark.svg', BLUE, 'Plansy mark'),
+                           ('plansy-mark-dark.svg', BLUE_DARKMODE, 'Plansy mark (on dark)'),
                            ('plansy-mark-mono.svg', INK, 'Plansy mark (one colour)'),
                            ('plansy-mark-mono-white.svg', '#FFFFFF', 'Plansy mark (white)')]:
         write(name, svg(gw * 4, gh * 4, f'<path fill="{c}" fill-rule="evenodd" d="{glyph_path()}"/>', title,
@@ -84,9 +88,9 @@ def finals():
                 f'<rect width="1024" height="1024"{rx} fill="url(#bg)"/><rect width="1024" height="1024"{rx} fill="url(#sheen)"/>'
                 f'<path fill="{fg}" fill-rule="evenodd" transform="translate({cx:.1f},{cy:.1f}) scale({sc})" d="{glyph_path()}"/>')
         return svg(1024, 1024, body, title)
-    write('plansy-icon.svg', icon(EMBER_HI, EMBER_LO, '#FFFFFF'))
-    write('plansy-icon-rounded.svg', icon(EMBER_HI, EMBER_LO, '#FFFFFF', True, 'Plansy app icon (rounded preview)'))
-    write('plansy-icon-dark.svg', icon('#2E2D31', '#1C1B1E', EMBER_DARKMODE, False, 'Plansy app icon (iOS dark appearance)'))
+    write('plansy-icon.svg', icon(BLUE_HI, BLUE_LO, '#FFFFFF'))
+    write('plansy-icon-rounded.svg', icon(BLUE_HI, BLUE_LO, '#FFFFFF', True, 'Plansy app icon (rounded preview)'))
+    write('plansy-icon-dark.svg', icon(NIGHT_A, NIGHT_B, BLUE_DARKMODE, False, 'Plansy app icon (iOS dark appearance)'))
 
 # ---------- concepts ----------
 def concepts():
@@ -97,7 +101,7 @@ def concepts():
                 + f'<g transform="translate(30,30) scale(2.2)">{glyph}</g></g>'
                 f'<g transform="translate(420,128) scale(1.75)">{word}</g>')
         return svg(1200, 440, body, f'Plansy concept {k}: {title}')
-    def word_plain(color=INK):
+    def word_plain(color='#1C1B1E'):  # Ember-era ink, so the unchosen records stay as reviewed
         p, pw = plain_p(color=color); l, _ = letters(color=color, x0=pw + 8); return p + l
     W = '#FFFFFF'
     A = (f'<g fill="none" stroke="{W}" stroke-width="19"><circle cx="54" cy="44" r="21.5"/>'
@@ -111,7 +115,7 @@ def concepts():
     C = f'<path fill="#fff" fill-rule="evenodd" d="{glyph_path()}"/>'
     lg, _ = logotype()
     write('concept-3-bubble-p.svg', card('3', 'Bubble p', 'Bubble p (chosen): a chat bubble whose tail is the stem of the p.',
-                                         (EMBER_HI, EMBER_LO), C, lg))
+                                         (BLUE_HI, BLUE_LO), C, lg))
     D = (f'<path fill="{EMBER}" d="M18,28 a6,6 0 0 1 6,-6 h52 a6,6 0 0 1 6,6 v13 a9,9 0 0 0 0,18 v13 a6,6 0 0 1 -6,6 h-52 a6,6 0 0 1 -6,-6 v-13 a9,9 0 0 0 0,-18 Z"/>'
          f'<path d="M62,29 V71" stroke="#1C1B1E" stroke-width="3" stroke-dasharray="4 4" stroke-linecap="round"/>'
          f'<path d="M33,50 l7,7 l13,-14" fill="none" stroke="#1C1B1E" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>')

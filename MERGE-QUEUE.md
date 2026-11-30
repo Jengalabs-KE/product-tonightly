@@ -4,6 +4,7 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 
 ## Status lines for Nilay
 
+- 30 Nov, 22:15 EAT: The Mac merged the whole queue this evening (B13 to B17, B26, B27, B28 after its review, B46, B47, B38, plan/13 v2, the WhatsApp design, the decks); CI green at 6799db3. Your landing-site content pass (`website/2026-12-01-content-pass`) is checked and ready: it merges into today's main with no conflicts; site lint clean, 15 of 15 tests, 8 pages build. Merge it squashed (two of its merge messages name the AI vendor). Usage 82%.
 - 30 Nov, 20:50 EAT: The full Mac merge prompt is below ("Prompt for the Mac merge"): every branch in order, the B28 review before its merge, commit authors cleaned, database tests on the server, one CI run, tracker, clean-up, and your list. Usage 80%.
 - 30 Nov, 18:20 EAT: **Server stopped; queue ready for the Mac merge.** No session is running. 10 branches wait for the Mac: 8 reviewed, B28 with its independent review owed, and the WhatsApp design (docs only, three review rounds, last one clean). Everything that needs you is in "What Nilay needs to do". Usage 77%.
 - 30 Nov, 18:15 EAT: WhatsApp research done. Answer: Tilly cannot be added to a crew's own WhatsApp group and WhatsApp has no mini-apps; the way in is one Plansy link in the crew's group plus Tilly in a 1:1 chat with the organiser ("Tilly beside the group"), which also keeps Tilly out of the friends' chat. Readable copy: https://claude.ai/artifact/TMMo3VaaMAmGhe2DyZHqZr . 11 decisions for you (D-1 to D-11, section B).
@@ -70,6 +71,14 @@ Rules: no mention of Claude in commits, branch names, code or product; never buy
 | 9 | `oracle/tonightly-tilly-live` @ f004481 | B28 Tilly go-live (Ask service, caps and breakers, streaming `POST /ask`, voice, Tilly's picks, Take helper, 1,060 eval cases on fixtures) | Three in-session Opus rounds; **independent review owed** (not launched: no new launches) | eval suites pass on fixtures; live weekly run and staging timings wait on keys | **Done, review owed.** Money rules (per-person $0.50 a month hard cap, company caps per service): Fable or extra review owed with your yes. Check at merge: B28's answer carries `runId` while B15's client was changed to B04's `requestId` (make them agree). Requests to B09 (mount, zod 3 vs 4), B15 (M4A on web), B29, B47 in its STATUS.md |
 | 10 | `oracle/tonightly-wa-agent` @ 33e5f33 | Tilly in WhatsApp groups, in the app and on web links: research and design (Nilay's request) | Three in-session Opus rounds: round 1 found 1 blocker (forwarded personal links would let friends act as the organiser) and 6 majors, round 2 5 majors, all fixed; round 3 clean | docs only | **Reviewed, ready to merge.** Adds `knowledge/research/2026-11-30-whatsapp-group-agent.md`, `docs/product/audits/2026-11-30-whatsapp-agent-design.md`, small edits to `docs/product/04`, `07`, `11` that follow decision 36. Proposed changes to plan/12, plan/13, docs/legal/07 and the prototype wait for D-1 to D-11. Extra build about 4.5 agent-days inside existing workstreams |
 
+### After the evening merge
+
+| Order | Branch | Work | Review | Checks | State |
+| --- | --- | --- | --- | --- | --- |
+| 11 | `website/2026-12-01-content-pass` @ 1fc6616 | Landing site: playful redesign with phone mockups (`oracle/sites-pl`, review round 1 done) plus Nilay's content pass (explanation and FAQ, unused fonts removed, dark phone frame) | Site redesign: review round 1 in its branch. Content pass: Nilay's own edits; scanned for decision breaks (venue fees, user counts, testimonials, AI vendor names): none found | Trial merge onto main c571cd6: no conflicts; `pnpm install --frozen-lockfile` ok; site lint clean; tests 15/15; `astro check` 0 errors; 8 pages built | **Ready to merge.** Use `git merge --squash origin/website/2026-12-01-content-pass` with one plain commit: two merge messages in it name `claude/sites-pl-*` branches (decision 146). Touches only `apps/site/` and `pnpm-lock.yaml`. Then redeploy the site as usual (Netlify; Nilay's account) |
+
+Mac prompt for this one: "Merge the landing-site content pass into main: `git fetch && git checkout main && git pull && git merge --squash origin/website/2026-12-01-content-pass`, commit as 'Site: playful redesign and content pass (website/2026-12-01-content-pass 1fc6616, squashed)', run `pnpm install` and in apps/site `pnpm lint && pnpm test && pnpm build`, push main, add a TRACKER.md log line. No CI needed beyond that (site only). Do not delete the branch without Nilay's OK."
+
 ## What Nilay needs to do
 
 Everything waiting on you, in one place. The Mac merge brings this list to you; nothing here is decided for you.
@@ -78,7 +87,7 @@ Everything waiting on you, in one place. The Mac merge brings this list to you; 
 
 1. **Phone check of B14 (Plan):** run Maestro flows F-4 and F-5 on a simulator on the Mac, or say "waive" and we merge without it. B13 also asks for the back gesture to be tried on a real phone.
 2. **Fable checks on money and data work:** type `use fable` alone on the first line of a message to the server orchestrator, or say "Opus is enough". Owed for B27 (vendor import), B16 (Square up), B26 (discovery), B28 (Tilly limits and spending caps).
-3. **B28 Tilly go-live** needs an independent review before it merges; per your rule it waits for the next session (or say "review B28").
+3. ~~B28 review~~: done on the Mac and merged (a765867).
 
 ### B. Decisions (each has a recommendation)
 

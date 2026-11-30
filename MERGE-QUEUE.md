@@ -4,6 +4,7 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 
 ## Status lines for Nilay
 
+- 30 Nov, 15:45 EAT: Started D12 at your request: pitch deck v2 and a product deck (screens and flows as phone mockups, free-licence photos, smooth animation), Opus, window tn-deck-v2, branch `oracle/tonightly-deck-v2`. Both publish as new private links; the old deck stays as it is. Six build sessions now running (the server cap).
 - 30 Nov, 15:40 EAT: B14 (Plan) and B15 (Ask) are reviewed and ready to merge. Independent Opus reviews found no blockers; B14 had 2 majors and B15 had 3, all fixed and tested. Usage 70% weekly, rising about 6 points an hour. I am saving the room left for reviewing B13, B17, B26 and B27 as they finish, so no new session this tick (B28 Tilly go-live is next when room allows). plan/13: waiting for v2 from the Mac; the draft's pause list is not acted on.
 - 30 Nov, 14:55 EAT: Took over on the server. Usage 66% weekly. Launch hold still on: no new workstreams started. Your decision "keep Maybe" is in #38 on main (In / Maybe / Pass; B14 already builds it). B14 (Plan) and B15 (Ask) are done: independent reviews starting now. Still building: B13, B17, B26, B27, B16.
 
@@ -22,6 +23,7 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 | tn-m-me | B17 Takes, Seen, Me, settings | `oracle/tonightly-m-me` | hand-over written; in review |
 | tn-discovery-live | B26 Discovery go-live | `oracle/tonightly-discovery-live` | building |
 | tn-vendor-import | B27 Vendor import, kill switch | `oracle/tonightly-vendor-import` | review round 2 fixes pushed |
+| tn-deck-v2 | D12 Pitch deck v2 and product deck | `oracle/tonightly-deck-v2` | started 15:45 EAT at Nilay's request; owns `design/deck/v2/`, `design/product-deck/` |
 | tn-m-night | B16 The night and Square up | `oracle/tonightly-m-night` (built on B14) | started before this session; merge after B14 |
 
 ## Notes for the Mac merge

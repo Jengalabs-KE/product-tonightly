@@ -25,7 +25,7 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 | B33 | Test fixtures + harness | Cloud | `cloud/tonightly-fixtures` | `packages/fixtures/`, `tests/` | Opus | Merged | 24885d7 |
 | B37 | Privacy and legal pack (drafts) | Cloud | `cloud/tonightly-legal` | `docs/legal/` | Opus | Merged (draft for advocate) | 742670b |
 | B08 | Schema v1, RLS, audit (124 tables, 1,403 checks, 3 Opus rounds) | Server `tn-schema` | `oracle/tonightly-schema` | `supabase/` | Opus (Fable review) | Merged | d99bc8d |
-| B09 | API, worker, sign-in | Server | `oracle/tonightly-api` | `apps/api/`, `packages/contracts/` | Opus | After B08 starts | |
+| B09 | API, worker, sign-in | Server `tn-api` | `oracle/tonightly-api` | `apps/api/`, `packages/contracts/` | Opus | Running | |
 | B34a | CI on GitHub Actions (part 1) | Mac agent | `ci/tonightly-ci` | `.github/`, `scripts/ci/` | Sonnet | Merged | see log |
 | B07 | Merge train 1 | Mac | main | root files | Opus review | Merged (train 1: B01 + huddle-engine wired) | 96ab3a6 |
 

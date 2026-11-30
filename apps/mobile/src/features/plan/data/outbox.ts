@@ -1,0 +1,101 @@
+/**
+ * Votes cast with no internet wait here and send when the phone is back online (brand copy: "Your
+ * vote is saved and will send when you're back online"). The latest vote per place wins. Kept per
+ * account and per Plan, small enough for the keychain (at most 12 places in a Plan).
+ */
+import { ApiCallError, type Client } from "@tonightly/contracts";
+import type { Kv } from "@/src/shell/kv";
+import type { AppVote } from "../logic/huddle";
+
+export interface QueuedVote {
+  /** null = take my vote back. */
+  value: AppVote | null;
+  via: "list" | "swipe";
+  at: number;
+}
+export type PlanOutbox = Record<string, QueuedVote>;
+
+const key = (userId: string, planId: string) => `tonightly.plan.outbox.${userId}.${planId}`;
+const indexKey = (userId: string) => `tonightly.plan.outbox.${userId}`;
+
+async function planIndex(kv: Kv, userId: string): Promise<string[]> {
+  try {
+    const v = JSON.parse((await kv.get(indexKey(userId))) ?? "[]") as unknown;
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function readOutbox(kv: Kv, userId: string, planId: string): Promise<PlanOutbox> {
+  try {
+    const raw = await kv.get(key(userId, planId));
+    const v = raw ? (JSON.parse(raw) as PlanOutbox) : {};
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+async function writeOutbox(kv: Kv, userId: string, planId: string, box: PlanOutbox): Promise<void> {
+  const plans = new Set(await planIndex(kv, userId));
+  if (Object.keys(box).length) {
+    await kv.set(key(userId, planId), JSON.stringify(box)).catch(() => undefined);
+    plans.add(planId);
+  } else {
+    await kv.remove(key(userId, planId)).catch(() => undefined);
+    plans.delete(planId);
+  }
+  await kv.set(indexKey(userId), JSON.stringify([...plans])).catch(() => undefined);
+}
+
+export async function queueVote(kv: Kv, userId: string, planId: string, pitchId: string, v: QueuedVote): Promise<PlanOutbox> {
+  const box = await readOutbox(kv, userId, planId);
+  box[pitchId] = v;
+  await writeOutbox(kv, userId, planId, box);
+  return box;
+}
+
+export function isNetwork(e: unknown): boolean {
+  return e instanceof ApiCallError && (e.code === "network" || e.status === 0);
+}
+
+export interface FlushResult {
+  sent: number;
+  /** Votes the API refused for good (for example the Plan locked meanwhile), with its words. */
+  dropped: Array<{ pitchId: string; message: string }>;
+  /** Still waiting (no internet yet). */
+  left: number;
+}
+
+/** Sends queued votes in the order they were cast. Stops at the first network failure. */
+export async function flushOutbox(api: Client, kv: Kv, userId: string, planId: string): Promise<FlushResult> {
+  const box = await readOutbox(kv, userId, planId);
+  const out: FlushResult = { sent: 0, dropped: [], left: 0 };
+  const entries = Object.entries(box).sort((a, b) => a[1].at - b[1].at);
+  for (const [pitchId, v] of entries) {
+    try {
+      if (v.value) await api.call("castVote", { params: { planId, pitchId }, body: { value: v.value, via: v.via } });
+      else await api.call("clearVote", { params: { planId, pitchId } });
+      out.sent++;
+      delete box[pitchId];
+    } catch (e) {
+      if (isNetwork(e)) break;
+      out.dropped.push({ pitchId, message: e instanceof Error ? e.message : "That vote could not be saved." });
+      delete box[pitchId];
+    }
+  }
+  out.left = Object.keys(box).length;
+  await writeOutbox(kv, userId, planId, box);
+  return out;
+}
+
+/**
+ * Removes every queued vote of an account from this phone. B12's sign-out should call it (request in
+ * STATUS.md); the Plan screens also never send another account's queue.
+ */
+export async function forgetPlanData(kv: Kv, userId: string): Promise<void> {
+  const plans = await planIndex(kv, userId);
+  await Promise.all(plans.map((p) => kv.remove(key(userId, p)).catch(() => undefined)));
+  await kv.remove(indexKey(userId)).catch(() => undefined);
+}

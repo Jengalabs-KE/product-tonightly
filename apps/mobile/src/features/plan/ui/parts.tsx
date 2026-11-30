@@ -1,0 +1,237 @@
+import { Avatar, Badge, Button, EmptyState, ErrorState, Icon, IconButton, Notice, Sheet, Text, useTheme, type IconName } from "@tonightly/ui-native";
+import { useRouter } from "expo-router";
+import { useState, type ReactNode } from "react";
+import { ActivityIndicator, Pressable, View } from "react-native";
+import { messageFor } from "@/src/shell/api";
+import { Screen } from "@/src/shell/Screen";
+import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
+import { memberLine, smallPlanNotice, tallyText, totalsVisible, type Step } from "../logic/rules";
+import type { Availability, PitchTotals, Plan, PlanMember, PlanStatus } from "../logic/types";
+import type { UsePlan, PlanBundle } from "../data/usePlan";
+
+export function useBack(fallback: string) {
+  const router = useRouter();
+  return () => (router.canGoBack() ? router.back() : router.replace(fallback as never));
+}
+
+/** Back, title with a small line under it, and one thing on the right (prototype `hdr`). */
+export function PlanHeader({ title, sub, onBack, right, close }: { title: string; sub?: string | null; onBack?: () => void; right?: ReactNode; close?: boolean }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, marginBottom: 8 }}>
+      {onBack ? <IconButton icon={close ? "x" : "caret-left"} label={close ? "Close" : "Back"} onPress={onBack} /> : null}
+      <View style={{ flex: 1 }}>
+        <Text variant="title-3" heading truncate>{title}</Text>
+        {sub ? <Text variant="caption" color="muted" truncate>{sub}</Text> : null}
+      </View>
+      {right}
+    </View>
+  );
+}
+
+export function SectionLabel({ children, first }: { children: string; first?: boolean }) {
+  return <Text variant="overline" color="muted" style={{ marginTop: first ? 4 : 22, marginBottom: 10 }}>{children}</Text>;
+}
+
+/** A plain row: icon or avatar on the left, words, something on the right. 44px or taller. */
+export function Row({ left, title, detail, detailTone, right, onPress, testID, label }: {
+  left?: ReactNode;
+  title: string;
+  detail?: string | null;
+  detailTone?: "success" | "warning" | "muted";
+  right?: ReactNode;
+  onPress?: () => void;
+  testID?: string;
+  label?: string;
+}) {
+  const c = useTheme().colors;
+  const body = (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: c.line }}>
+      {left}
+      <View style={{ flex: 1 }}>
+        <Text variant="label">{title}</Text>
+        {detail ? <Text variant="caption" color={detailTone === "success" ? "success" : detailTone === "warning" ? "warning" : "muted"}>{detail}</Text> : null}
+      </View>
+      {right}
+    </View>
+  );
+  if (!onPress) return <View testID={testID}>{body}</View>;
+  return (
+    <Pressable role="button" aria-label={label ?? title} onPress={onPress} testID={testID}>
+      {body}
+    </Pressable>
+  );
+}
+
+export function IconTile({ icon, tone = "primary" }: { icon: IconName; tone?: "primary" | "accent" | "plain" }) {
+  const c = useTheme().colors;
+  const bg = tone === "primary" ? c["primary-soft"] : tone === "accent" ? c["flare-soft"] : c["surface-2"];
+  const fg = tone === "primary" ? c["primary-text"] : tone === "accent" ? c["accent-text"] : c["text-2"];
+  return (
+    <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: bg, alignItems: "center", justifyContent: "center" }}>
+      <Icon name={icon} size={20} color={fg} />
+    </View>
+  );
+}
+
+export function nameOf(m: Pick<PlanMember, "firstName" | "kind">): string {
+  return m.firstName?.trim() || (m.kind === "guest" ? "Guest" : "Friend");
+}
+
+/** One member on a shared screen: name and in, maybe, out or their time answer. Never a private answer. */
+export function MemberRow({ m, me, availability, right }: { m: PlanMember; me: boolean; availability?: Availability; right?: ReactNode }) {
+  const line = memberLine(m, availability?.answer);
+  const role = m.role === "organiser" ? " · organiser" : "";
+  return (
+    <Row
+      left={<Avatar name={nameOf(m)} size={38} dim={m.state === "out"} />}
+      title={`${nameOf(m)}${me ? " (you)" : ""}`}
+      detail={`${line.text}${role}`}
+      detailTone={line.tone}
+      right={right}
+      testID={`member-${m.userId}`}
+    />
+  );
+}
+
+/** Time, Pitch, Vote, Decided, Booked (screen 23). */
+export function StatusSteps({ steps }: { steps: Step[] }) {
+  const c = useTheme().colors;
+  return (
+    <View role="list" aria-label="Plan progress" style={{ flexDirection: "row", gap: 6 }}>
+      {steps.map((s) => (
+        <View key={s.key} accessible role="listitem" aria-label={`${s.label}: ${s.state === "done" ? "done" : s.state === "now" ? "now" : "not yet"}`} style={{ flex: 1, gap: 6 }}>
+          <View style={{ height: 6, borderRadius: 3, backgroundColor: s.state === "done" ? c.success : s.state === "now" ? c.primary : c.line }} />
+          <Text variant="caption" weight={s.state === "now" ? 700 : 500} color={s.state === "next" ? "muted" : "text"}>{s.label}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Live totals for one place, or nothing in a small Plan (founder decision 4). */
+export function TotalsLine({ t, voters, status }: { t: PitchTotals | undefined; voters: number; status: PlanStatus }) {
+  if (!totalsVisible(voters, status)) return null;
+  const tally = t ?? { love: 0, in: 0, maybe: 0, pass: 0 };
+  return <Text variant="caption" color="muted" testID="tally">{tallyText(tally)}</Text>;
+}
+
+export function SmallPlanNotice({ voters, status }: { voters: number; status: PlanStatus }) {
+  if (totalsVisible(voters, status)) return null;
+  return (
+    <View testID="small-plan-notice">
+      <Notice tone="plain" icon="eyes">{smallPlanNotice(voters)}</Notice>
+    </View>
+  );
+}
+
+/** "Can't make it" on every Plan screen (DESIGN-NOTES principle 5). Asks once, then one tap to rejoin. */
+export function CantMakeIt({ plan, onChanged, light }: { plan: Pick<Plan, "id" | "myState" | "status">; onChanged: () => void; light?: boolean }) {
+  const api = useApi();
+  const analytics = useAnalytics();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  if (plan.status === "cancelled" || plan.status === "expired" || plan.status === "happened") return null;
+  const out = plan.myState === "out";
+  const set = async (state: "in" | "out") => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api.call("setMyState", { params: { planId: plan.id }, body: { state } });
+      if (state === "out") analytics.track("cant_make_it", {}, { planId: plan.id });
+      setOpen(false);
+      onChanged();
+    } catch (e) {
+      setErr(messageFor(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ alignItems: "center", marginTop: 18 }}>
+      <Pressable role="button" onPress={() => (out ? void set("in") : setOpen(true))} hitSlop={8} testID={out ? "rejoin" : "cant-make-it"}
+        style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }}>
+        <Icon name="calendar-x" size={18} color={light ? "#FFFFFF" : undefined} />
+        <Text variant="label" color={light ? "inherit" : "muted"} style={light ? { color: "#FFFFFF" } : undefined}>
+          {out ? "You're out. " : "Can't make it? "}
+        </Text>
+        <Text variant="label" color={light ? "inherit" : "primary"} style={light ? { color: "#FFFFFF", textDecorationLine: "underline" } : undefined}>{out ? "I can come after all" : "Let the crew know"}</Text>
+      </Pressable>
+      {err && !open ? <Text variant="caption" color="error">{err}</Text> : null}
+      <Sheet open={open} title="Can't make it?" onClose={() => setOpen(false)}>
+        <View style={{ gap: 12 }}>
+          <Text variant="body" color="text-2">
+            Your crew sees that you're out. Your pitches and votes stop counting. You can rejoin any time while the plan is open.
+          </Text>
+          {err ? <Notice tone="error">{err}</Notice> : null}
+          <Button variant="danger" full loading={busy} onPress={() => void set("out")} testID="cant-make-it-confirm">I can't make it</Button>
+          <Button variant="ghost" full onPress={() => setOpen(false)}>Keep me in</Button>
+        </View>
+      </Sheet>
+    </View>
+  );
+}
+
+/** Loading, sign-in, not found and error states around a Plan screen. */
+export function PlanFrame({ q, back, children, title, testID }: { q: UsePlan; back: string; title: string; children: (d: PlanBundle) => ReactNode; testID?: string }) {
+  const router = useRouter();
+  const s = useSession();
+  const goBack = useBack(back);
+  if (s.status === "signedOut") {
+    return (
+      <Screen testID={testID}>
+        <PlanHeader title={title} onBack={goBack} />
+        <EmptyState kind="no-plans" title="Sign in to see this plan" body="Plans are for the people in them. Sign in with your phone number to join." action="Sign in" onAction={() => router.push("/welcome")} />
+      </Screen>
+    );
+  }
+  if (q.data) return <>{children(q.data)}</>;
+  if (q.notFound) {
+    return (
+      <Screen testID={testID}>
+        <PlanHeader title={title} onBack={goBack} />
+        <EmptyState kind="no-plans" title="This plan isn't open to you" body="It may have ended, or you're not in it. Ask the organiser for the link." action="Your plans" onAction={() => router.replace("/plans")} />
+      </Screen>
+    );
+  }
+  if (q.error) {
+    return (
+      <Screen testID={testID}>
+        <PlanHeader title={title} onBack={goBack} />
+        <ErrorState kind={q.offline ? "network" : "broke"} onAction={() => void q.refresh()} />
+      </Screen>
+    );
+  }
+  return (
+    <Screen testID={testID}>
+      <PlanHeader title={title} onBack={goBack} />
+      <View style={{ paddingTop: 60, alignItems: "center" }} accessible aria-label="Loading">
+        <ActivityIndicator />
+      </View>
+    </Screen>
+  );
+}
+
+/** "Your vote is saved and will send when you're back online." and other one-off lines. */
+export function QueueNotice({ q }: { q: UsePlan }) {
+  return (
+    <View style={{ gap: 8 }}>
+      {q.queued > 0 ? (
+        <View testID="queued-notice">
+          <Notice tone="warning" icon="wifi-slash">
+            {q.queued === 1 ? "Your vote is saved and will send when you're back online." : `Your ${q.queued} votes are saved and will send when you're back online.`}
+          </Notice>
+        </View>
+      ) : null}
+      {q.note ? (
+        <Pressable onPress={q.clearNote} role="button" aria-label="Dismiss">
+          <Notice tone="error">{q.note}</Notice>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+export function StatusBadge({ text, tone }: { text: string; tone: "live" | "success" | "glow" | "dusk" | "warning" }) {
+  return <Badge tone={tone} icon={tone === "success" ? "check" : undefined}>{text}</Badge>;
+}

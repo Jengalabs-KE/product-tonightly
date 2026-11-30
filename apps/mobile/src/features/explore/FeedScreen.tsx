@@ -4,7 +4,7 @@
  */
 import { Button, IconButton, Notice, Text, type IconName } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { FlatList, Platform, View, type ListRenderItemInfo } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@tonightly/ui-native";
@@ -19,7 +19,7 @@ import { useLowData } from "./hub/lowData";
 import { openItem, trackFeed } from "./hub/nav";
 import type { FeedName } from "./hub/routes";
 import { useSaves } from "./hub/saves";
-import { useHubSource } from "./hub/useHub";
+import { useAsync, useHubSource } from "./hub/useHub";
 
 export const FEED_META: Record<FeedName, { title: string; sub?: string; icon: IconName; usesLocation?: boolean }> = {
   for_you: { title: "For you", icon: "sparkle", usesLocation: true },
@@ -46,54 +46,39 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
   const lowData = useLowData();
   const insets = useSafeAreaInsets();
   const c = useTheme().colors;
-  const [items, setItems] = useState<HubItem[]>([]);
-  const [page, setPage] = useState<FeedPage | null>(null);
-  const [mode, setMode] = useState<Mode>("ranked");
-  const [error, setError] = useState<unknown>(null);
-  const [loading, setLoading] = useState(true);
-  const seq = useRef(0);
-  const whereKey = `${loc.where.lat},${loc.where.lng}`;
+  const ready = !meta.usesLocation || loc.state.kind !== "loading";
+  const key = ready ? `${feed}:${occasion ?? ""}:${collectionId ?? ""}:${loc.where.lat},${loc.where.lng}` : null;
+  const first = useAsync(key, () => loadFeed(src, feed, loc.where, { page: 0, occasion, collectionId }));
+  // Later pages for this key only; a new key (another area) starts again from page 0.
+  const [later, setLater] = useState<{ key: string | null; pages: FeedPage[]; error: unknown; busy: boolean }>({ key: null, pages: [], error: null, busy: false });
+  const mine = later.key === key ? later : { key, pages: [] as FeedPage[], error: null, busy: false };
+  const lastPage = mine.pages[mine.pages.length - 1] ?? (first.status === "ready" ? first.data : null);
+  const items = useMemo(() => {
+    const seen = new Set<string>();
+    return [...(first.data?.items ?? []), ...mine.pages.flatMap((p) => p.items)].filter((i) => (seen.has(i.key) ? false : (seen.add(i.key), true)));
+  }, [first.data, mine.pages]);
+  const mode: Mode = first.data?.mode ?? "ranked";
+  const loading = first.status === "loading" || mine.busy;
+  const error = first.status === "error" ? first.error : mine.error;
+  const page = first.data ?? null;
 
-  const load = useCallback(async (n: number) => {
-    const my = ++seq.current;
-    setLoading(true);
-    setError(null);
+  const more = async () => {
+    if (loading || !lastPage?.hasMore || first.status !== "ready") return;
+    const n = mine.pages.length + 1;
+    setLater({ ...mine, busy: true, error: null });
     try {
       const r = await loadFeed(src, feed, loc.where, { page: n, occasion, collectionId });
-      if (my !== seq.current) return;
-      setPage({ ...r, items: [] });
-      setMode(r.mode);
-      setItems((old) => {
-        const merged = n === 0 ? r.items : [...old, ...r.items];
-        const seen = new Set<string>();
-        return merged.filter((i) => (seen.has(i.key) ? false : (seen.add(i.key), true)));
-      });
+      setLater((l) => (l.key === key ? { key, pages: [...l.pages, r], error: null, busy: false } : l));
     } catch (e) {
-      if (my === seq.current) setError(e);
-    } finally {
-      if (my === seq.current) setLoading(false);
+      setLater((l) => (l.key === key ? { ...l, error: e, busy: false } : l));
     }
-    // whereKey stands for loc.where
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [src, feed, occasion, collectionId, whereKey]);
-
-  const pageNo = useRef(0);
-  useEffect(() => {
-    if (meta.usesLocation && loc.state.kind === "loading") return;
-    pageNo.current = 0;
-    void load(0);
-  }, [load, loc.state.kind, meta.usesLocation]);
+  };
+  const retry = () => (first.status === "error" ? first.reload() : void more());
 
   useEffect(() => {
     const f = trackFeed(feed);
     if (f) analytics.track("feed_viewed", { feed: f });
   }, [analytics, feed]);
-
-  const more = () => {
-    if (loading || !page?.hasMore) return;
-    pageNo.current += 1;
-    void load(pageNo.current);
-  };
 
   const renderItem = useCallback(({ item, index }: ListRenderItemInfo<HubItem>) => {
     const target = item.kind === "place" ? { placeId: item.id } : item.kind === "event" ? { eventId: item.id } : null;
@@ -144,7 +129,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
   const empty = loading ? (
     <Loading label={`Loading ${meta.title}`} />
   ) : error ? (
-    <LoadError error={error} onRetry={() => void load(0)} />
+    <LoadError error={error} onRetry={retry} />
   ) : mode === "none" ? (
     <Empty kind="quiet-feed" title={`${meta.title} is coming soon`} body="This list needs our new ranking, which isn't switched on yet. Explore has everything in the meantime." action="Go to Explore" onAction={onBack} />
   ) : feed === "friends" && page?.coldStart === "no_follows" ? (
@@ -162,9 +147,9 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
         extraData={saves.version}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
-        ListFooterComponent={items.length ? (loading ? <Loading height={60} /> : <ModeNote mode={mode} />) : undefined}
+        ListFooterComponent={items.length ? (loading ? <Loading height={60} /> : mine.error ? <LoadError error={mine.error} onRetry={() => void more()} /> : <ModeNote mode={mode} />) : undefined}
         contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }}
-        onEndReached={more}
+        onEndReached={() => void more()}
         onEndReachedThreshold={0.6}
         initialNumToRender={6}
         maxToRenderPerBatch={6}

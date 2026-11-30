@@ -15,7 +15,7 @@ import { WhereChip } from "./components/LocationParts";
 import { Carousel, Empty, LoadError, Loading, ModeNote, SectionHead, tileRenderer } from "./components/Parts";
 import { FEED_META, FeedScreen } from "./FeedScreen";
 import type { HubItem } from "./hub/cards";
-import { loadFeed, search, type Filters, type SearchPage } from "./hub/feeds";
+import { loadFeed, search, type Filters } from "./hub/feeds";
 import { HubLocationProvider, useHubLocation } from "./hub/location";
 import { useLowData } from "./hub/lowData";
 import { feedHref, openItem, type FeedLink } from "./hub/nav";
@@ -167,7 +167,7 @@ export function FeedRow({ link, testID }: { link: FeedLink; testID?: string }) {
   const lowData = useLowData();
   const meta = FEED_META[link.feed];
   const ready = loc.state.kind !== "loading";
-  const data = useAsync(() => (ready ? loadFeed(src, link.feed, loc.where, { pageSize: 10 }) : new Promise<never>(() => undefined)), [src, link.feed, ready, loc.where.lat, loc.where.lng]);
+  const data = useAsync(ready ? `${link.feed}:${loc.where.lat},${loc.where.lng}` : null, () => loadFeed(src, link.feed, loc.where, { pageSize: 10 }));
   const render = useMemo(() => tileRenderer({
     lowData,
     width: link.feed === "collections" ? 200 : 250,
@@ -199,11 +199,10 @@ function BrowseMap() {
   const src = useHubSource();
   const loc = useHubLocation();
   const ready = loc.state.kind !== "loading";
-  const data = useAsync(async () => {
-    if (!ready) return new Promise<never>(() => undefined);
+  const data = useAsync(ready ? `map:${loc.where.lat},${loc.where.lng}` : null, async () => {
     const [near, tonight] = await Promise.all([loadFeed(src, "nearby", loc.where, { pageSize: 20 }), loadFeed(src, "events_tonight", loc.where)]);
     return { items: [...near.items, ...tonight.items], mode: near.mode };
-  }, [src, ready, loc.where.lat, loc.where.lng]);
+  });
   if (data.status === "error" && !data.data) return <View style={{ padding: 20 }}><LoadError error={data.error} onRetry={data.reload} /></View>;
   if (!data.data) return <Loading label="Loading the map" />;
   return <MapView items={data.data.items} title={`${data.data.items.length} near ${loc.label === "Near you" ? "you" : loc.label}`} />;
@@ -218,30 +217,26 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
   const saves = useSaves();
   const lowData = useLowData();
   const insets = useSafeAreaInsets();
-  const [pages, setPages] = useState<SearchPage | null>(null);
-  const [extra, setExtra] = useState<HubItem[]>([]);
   const key = JSON.stringify([q, filters, loc.where.lat, loc.where.lng]);
-  const data = useAsync(() => search(src, q, filters, loc.where), [src, key]);
-  useEffect(() => {
-    setExtra([]);
-    setPages(data.status === "ready" ? data.data : null);
-  }, [data.status, data.data]);
+  const data = useAsync(key, () => search(src, q, filters, loc.where));
+  // Later pages, for this search only (a new search starts again from its first page).
+  const [extra, setExtra] = useState<{ key: string; items: HubItem[]; hasMore: boolean }>({ key: "", items: [], hasMore: false });
+  const more0 = extra.key === key ? extra : { key, items: [] as HubItem[], hasMore: data.status === "ready" ? data.data.hasMore : false };
   const loadingMore = useRef(false);
   const more = async () => {
-    if (!pages?.hasMore || loadingMore.current) return;
+    if (data.status !== "ready" || !more0.hasMore || loadingMore.current) return;
     loadingMore.current = true;
     try {
-      const r = await search(src, q, filters, loc.where, (pages.items.length + extra.length));
-      setExtra((e) => [...e, ...r.items]);
-      setPages((p) => (p ? { ...p, hasMore: r.hasMore } : p));
+      const r = await search(src, q, filters, loc.where, data.data.items.length + more0.items.length);
+      setExtra({ key, items: [...more0.items, ...r.items], hasMore: r.hasMore });
     } finally {
       loadingMore.current = false;
     }
   };
   const items = useMemo(() => {
     const seen = new Set<string>();
-    return [...(data.data?.items ?? []), ...extra].filter((i) => (seen.has(i.key) ? false : (seen.add(i.key), true)));
-  }, [data.data, extra]);
+    return [...(data.data?.items ?? []), ...more0.items].filter((i) => (seen.has(i.key) ? false : (seen.add(i.key), true)));
+  }, [data.data, more0.items]);
   const renderItem = useCallback(({ item, index }: ListRenderItemInfo<HubItem>) => {
     const target = item.kind === "place" ? { placeId: item.id } : item.kind === "event" ? { eventId: item.id } : null;
     return (
@@ -268,7 +263,7 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
       contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }}
       ListHeaderComponent={
         <View style={{ gap: 6, marginBottom: 12 }} accessible role="status">
-          <Text variant="label" heading>{items.length ? `${items.length}${pages?.hasMore ? "+" : ""} results` : ""}</Text>
+          <Text variant="label" heading>{items.length ? `${items.length}${more0.hasMore ? "+" : ""} results` : ""}</Text>
           {understood.length ? <Text variant="caption" color="muted">{`Looking for: ${understood.join(", ")}`}</Text> : null}
           {u?.corrections.length ? <Text variant="caption" color="muted">{`Also tried: ${u.corrections.map((c) => c.to).join(", ")}`}</Text> : null}
         </View>

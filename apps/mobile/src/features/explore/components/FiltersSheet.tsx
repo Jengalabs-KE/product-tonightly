@@ -1,6 +1,6 @@
 /** Screen 12: every filter, in a bottom sheet. Nothing applies until "Show results". */
 import { Button, Chip, ChipRow, Sheet, Text, Toggle } from "@tonightly/ui-native";
-import { useEffect, useState } from "react";
+import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import type { Filters } from "../hub/feeds";
 import { AREA_CHOICES } from "../hub/location";
@@ -41,13 +41,15 @@ export function filterCount(f: Filters): number {
 const toggle = (list: string[] | undefined, key: string) => (list?.includes(key) ? list.filter((x) => x !== key) : [...(list ?? []), key]);
 
 export function FiltersSheet({ open, value, onClose, onApply }: { open: boolean; value: Filters; onClose: () => void; onApply: (f: Filters) => void }) {
+  // Mounted only while open, so each opening starts from the filters in use.
+  return open ? <FiltersBody value={value} onClose={onClose} onApply={onApply} /> : null;
+}
+
+function FiltersBody({ value, onClose, onApply }: { value: Filters; onClose: () => void; onApply: (f: Filters) => void }) {
   const [f, setF] = useState<Filters>(value);
-  useEffect(() => {
-    if (open) setF(value);
-  }, [open, value]);
   const kind = f.kinds?.length === 1 ? f.kinds[0] : "all";
   return (
-    <Sheet open={open} title="Filters" onClose={onClose}>
+    <Sheet open title="Filters" onClose={onClose}>
       <View style={{ gap: 18, paddingBottom: 8 }}>
         <Group title="Show">
           <ChipRow label="Show">
@@ -91,7 +93,7 @@ export function FiltersSheet({ open, value, onClose, onApply }: { open: boolean;
   );
 }
 
-function Group({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <View style={{ gap: 8 }}>
       <Text variant="label" heading>{title}</Text>

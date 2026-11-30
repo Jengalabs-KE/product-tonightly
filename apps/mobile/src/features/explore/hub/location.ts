@@ -129,8 +129,9 @@ function useLocationState(device: DeviceLocation): HubLocation {
   const notify = useCallback(() => changed(selfRef.current), []);
   useEffect(() => {
     if (session.status === "loading") return;
-    void read();
     const l = () => void read();
+    // After this render (read() sets state once the phone and the API answer).
+    void Promise.resolve().then(l);
     selfRef.current = l;
     listeners.add(l);
     return () => void listeners.delete(l);

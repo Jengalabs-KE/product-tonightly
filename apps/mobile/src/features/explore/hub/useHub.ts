@@ -3,16 +3,18 @@ import { useShell } from "@/src/shell/Shell";
 import { makeHubCaller } from "./call";
 import type { HubSource } from "./feeds";
 
-let shared: { key: unknown; source: HubSource } | null = null;
+const sources = new WeakMap<object, HubSource>();
 
 /** The hub's API access: the contracts client plus the caller for routes not in contracts yet. */
 export function useHubSource(): HubSource {
   const shell = useShell();
   return useMemo(() => {
-    // One per shell, so "this route is missing" is learned once per session, not per screen.
-    if (shared?.key === shell.session) return shared.source;
-    const source: HubSource = { api: shell.api, hub: makeHubCaller({ session: shell.session, deviceId: shell.deviceId }), missing: new Set() };
-    shared = { key: shell.session, source };
+    // One per session store, so "this route is missing" is learned once, not per screen.
+    let source = sources.get(shell.session);
+    if (!source) {
+      source = { api: shell.api, hub: makeHubCaller({ session: shell.session, deviceId: shell.deviceId }), missing: new Set() };
+      sources.set(shell.session, source);
+    }
     return source;
   }, [shell.api, shell.deviceId, shell.session]);
 }
@@ -22,25 +24,30 @@ export type Async<T> =
   | { status: "ready"; data: T }
   | { status: "error"; error: unknown; data?: T };
 
+type Held<T> = { key: string | null; tick: number; s: Async<T> };
+
 /**
- * Runs `load` when `deps` change, keeps the last data while reloading, and ignores answers that
- * arrive after a newer request (typing in search).
+ * Runs `load` whenever `key` changes (null: not yet, stays loading). Keeps the last data while a
+ * new key loads, and drops answers for an old key (typing in search). `load` may read the latest
+ * props: it is called once per key.
  */
-export function useAsync<T>(load: () => Promise<T>, deps: readonly unknown[]): Async<T> & { reload: () => void } {
-  const [state, setState] = useState<Async<T>>({ status: "loading" });
+export function useAsync<T>(key: string | null, load: () => Promise<T>): Async<T> & { reload: () => void } {
+  const [held, setHeld] = useState<Held<T>>({ key: null, tick: -1, s: { status: "loading" } });
   const [tick, setTick] = useState(0);
-  const seq = useRef(0);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const run = useCallback(load, deps);
+  const loadRef = useRef(load);
   useEffect(() => {
-    const my = ++seq.current;
-    setState((s) => ({ status: "loading", data: s.data }));
-    run().then(
-      (data) => my === seq.current && setState({ status: "ready", data }),
-      (error: unknown) => my === seq.current && setState((s) => ({ status: "error", error, data: s.data })),
+    loadRef.current = load;
+  });
+  useEffect(() => {
+    if (key === null) return;
+    let live = true;
+    loadRef.current().then(
+      (data) => live && setHeld({ key, tick, s: { status: "ready", data } }),
+      (error: unknown) => live && setHeld((h) => ({ key, tick, s: { status: "error", error, data: h.s.data } })),
     );
-  }, [run, tick]);
-  useEffect(() => () => void (seq.current = -1), []);
+    return () => void (live = false);
+  }, [key, tick]);
   const reload = useCallback(() => setTick((t) => t + 1), []);
-  return { ...state, reload };
+  const s: Async<T> = held.key === key && held.tick === tick ? held.s : { status: "loading", data: held.s.data };
+  return { ...s, reload };
 }

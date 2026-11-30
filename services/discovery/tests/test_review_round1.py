@@ -453,3 +453,204 @@ def test_S2_model_cost_lands_on_the_sources_run(sched):
     s._flush_model()
     got = one(s.db, "select cost_micro_usd from discovery_runs where source_key = 'luma:nairobi' order by started_at desc limit 1")[0]
     assert got == 1234
+
+
+# ------------------------------------------------------------------ review round 2
+
+
+@pytest.mark.parametrize("where", ["Panari Hotel, Mombasa Road, Nairobi", "Thika Road Mall (TRM)", "Garden City Mall, Thika Road",
+                                   "Kiambu Road, Ridgeways", "Uganda House, Kenyatta Avenue", "Accra Road, Nairobi CBD",
+                                   "Coast Bar & Grill, Kilimani"])
+def test_R2_F_M1_nairobi_roads_named_after_towns_are_not_rejected(city, where):
+    from discovery.adapters.ticketing import TicketingAdapter
+
+    a = TicketingAdapter(city.source("ticketing:quicket"), ctx_for(city))
+    html = ('<script type="application/ld+json">[{"@type":"Event","name":"X","startDate":"2026-12-20T18:00:00Z",'
+            f'"location":{{"@type":"Place","name":"{where}"}},"url":"https://quicket.example/events/1-x/"}}]</script>')
+    item = a.parse_page("https://quicket.example/events/kenya/", html, listing_page=True)[0]
+    assert "outside_city" not in item.flags
+
+
+def test_R2_F_M2_M3_remembered_pages_and_feed_bodies_hold_no_contacts():
+    from discovery.models import ItemKind, RawItem, SourceType
+    from discovery.pages import cache_form, clean_feed_body
+    from helpers import fixture_ctx
+
+    c = fixture_ctx(NOW).city
+    raw = RawItem("s", SourceType.TICKETING, "u", "l", NOW, ItemKind.EVENT,
+                  {"title": "Party, book on 0712 345 678", "start": NOW + timedelta(days=2),
+                   "venue_name": "Ngoma Lounge jane@gmail.com", "address": "WhatsApp +254 712 345 678",
+                   "ticket_url": "https://wa.me/254712345678", "performers": ["DJ X 0712345678"]})
+    kept = json.dumps(cache_form(raw, c).fields, default=str)
+    assert "0712" not in kept and "jane@" not in kept and "wa.me" not in kept and "254 712" not in kept
+    body = clean_feed_body("BEGIN:VCALENDAR\nBEGIN:VEVENT\nORGANIZER;CN=Jane Wanjiku:mailto:jane.wanjiku@gmail.com\n"
+                           "ATTENDEE;CN=Tom:mailto:t@x.com\nDESCRIPTION:Call me on 0712 345 678\nSUMMARY:Jam\nEND:VEVENT\n"
+                           "END:VCALENDAR\n")
+    assert "Wanjiku" not in body and "gmail" not in body and "0712" not in body and "ATTENDEE" not in body
+    assert "SUMMARY:Jam" in body
+
+
+def test_R2_F_M4_M5_failed_and_refused_pages_do_not_starve_the_site():
+    from discovery.adapters.ticketing import TicketingAdapter  # noqa: F401
+    store = Store()
+    pages = PageStates(store)
+
+    def transport(url, headers, timeout):
+        if url.endswith("robots.txt"):
+            return Response(url=url, status=404, text="")
+        if url.endswith("/login-wall"):
+            return Response(url=url, status=302, text="", location="https://s.example/auth/login")
+        return Response(url=url, status=404, text="")
+
+    f = PoliteFetcher(transport=transport, min_interval=0, sleep=lambda s: None, cache=False)
+    with pytest.raises(SourceBlocked):
+        pages.read(f, "s", "https://s.example/login-wall", lambda r: [], NOW)
+    with pytest.raises(Blocked):  # remembered: not asked again for 30 days (the host rests anyway)
+        pages.read(f, "s", "https://s.example/login-wall", lambda r: [], NOW + timedelta(days=2))
+    g = PoliteFetcher(transport=transport, min_interval=0, sleep=lambda s: None, cache=False)
+    with pytest.raises(Exception):
+        pages.read(g, "s", "https://s.example/gone", lambda r: [], NOW)
+    assert pages.get("https://s.example/gone") is not None  # noted, so the rotation puts it at the back
+
+
+def test_R2_F_minor_login_slugs_and_trailing_dots():
+    from discovery.fetch import _login_path
+
+    assert _login_path("/auth/login") and _login_path("/accounts/login/") and not _login_path("/login-night-live/")
+    assert is_private_host("localhost.") and is_private_host("metadata.google.internal.")
+
+
+def test_R2_S_M4_model_flags_survive_a_merge():
+    from discovery.dedupe import STICKY_FLAGS
+
+    assert {"model_read", "date_ambiguous", "location_unconfirmed"} <= STICKY_FLAGS
+
+
+def test_R2_S_m11_ordinary_words_are_not_dates():
+    assert not looks_like_event("You may enjoy the sun on our terrace. Entry is free for members.")
+    assert looks_like_event("Sat 12 Dec, gates open 2pm")
+
+
+def test_R2_pii_scan_no_false_alarms_on_ordinary_text():
+    from discovery.pii import OBFUSCATED_EMAIL, SPACED_PHONE
+
+    assert not OBFUSCATED_EMAIL.search("Nightlife at Alchemist. Free entry.")
+    assert not SPACED_PHONE.search("07.12.2026 11:00")
+    assert SPACED_PHONE.search("call 07 22 12 34 56")
+
+
+@pg
+def test_R2_W_M1_approved_from_the_command_line_is_published(live):
+    store, writer, ctx = live
+    report, _ = live_run(store, writer, ctx)
+    r, cand = _queued(store, report, "Jazz Thursdays")
+    store.resolve(r.id, "approved", "ops-1", ctx.now)
+    writer.sync(ctx.now)
+    writer.sync(ctx.now)
+    assert store.get(r.id)["listing_id"] is not None
+    assert one(store.db, "select decision from verification_queue where candidate_id = ?", (cand,))[0] == "publish"
+
+
+@pg
+def test_R2_W_M4_a_staff_status_is_not_flipped_back(live):
+    store, writer, ctx = live
+    report, _ = live_run(store, writer, ctx)
+    party = next(r for r in report.rows if r.title == "Amapiano Rooftop Party")
+    lid = store.get(party.id)["listing_id"]
+    store.db.execute("update events set status = 'cancelled', performers = '{Someone Else}' where id = ?", (lid,))
+    item = store.item(party.id)
+    item.title = item.title + "!"
+    store.update_item(item, ctx.now + timedelta(hours=1))
+    writer.sync(ctx.now + timedelta(hours=1))
+    ev = one(store.db, "select status, performers from events where id = ?", (lid,))
+    assert ev["status"] == "cancelled" and list(ev["performers"]) == ["Someone Else"]
+
+
+@pg
+def test_R2_W_M5_the_kill_switch_reaches_open_candidates(live):
+    store, writer, ctx = live
+    report, _ = live_run(store, writer, ctx)
+    r, cand = _queued(store, report, "Jazz Thursdays")
+    store.purge_source("luma:nairobi", ctx.now, "kill switch")
+    writer.sync(ctx.now)
+    assert one(store.db, "select state from verification_queue where candidate_id = ?", (cand,))[0] == "decided"
+
+
+@pg
+def test_R2_S_M5_a_staff_reset_of_the_breaker_sticks(sched):
+    s, clock, _ = sched
+    s.tick()
+    ref = s.writer.controls["luma:nairobi"].uuid
+    for i in range(20):
+        s.db.execute("insert into spot_checks (item_table, item_id, source_id, sampled_at, correct) "
+                     "values ('events', gen_random_uuid(), ?, ?, ?)", (ref, (clock.t - timedelta(hours=2)).isoformat(), i > 0))
+    clock.t += timedelta(minutes=15)
+    s.tick()
+    assert one(s.db, "select human_only from sources where id = ?", (ref,))[0] is True
+    _as_owner(s.db, "update sources set human_only = false where id = ?", (ref,))  # staff reset
+    for _ in range(2):
+        clock.t += timedelta(minutes=15)
+        s.tick()
+    assert one(s.db, "select human_only from sources where id = ?", (ref,))[0] is False
+
+
+@pg
+def test_R2_S_M1_interrupted_runs_count_as_failed_tries(sched):
+    s, clock, _ = sched
+    s.writer.ensure_sources(clock.t)
+    for _ in range(3):
+        s.db.execute("insert into discovery_runs (source_id, source_key, city, trigger, started_at) values (?, 'luma:nairobi', 'nairobi', 'nightly', ?)",
+                     (s.writer.controls["luma:nairobi"].uuid, clock.t.isoformat()))
+        s.db.execute("""update discovery_runs set finished_at = ?, stopped_reason = 'failed: interrupted'
+                         where finished_at is null""", (clock.t.isoformat(),))
+    assert "luma:nairobi" not in {x.id for x in s.due_sources(date(2026, 12, 3), clock.t)}
+    assert "luma:nairobi" in s._gave_up(date(2026, 12, 3), s.cfg.window_bounds(date(2026, 12, 3), clock.t)[0])
+
+
+@pg
+def test_R2_W_M3_merging_into_our_own_hidden_listing_brings_it_back(live):
+    store, writer, ctx = live
+    report, _ = live_run(store, writer, ctx)
+    party = next(r for r in report.rows if r.title == "Amapiano Rooftop Party")
+    lid = store.get(party.id)["listing_id"]
+    item = store.item(party.id)
+    item.status = EventStatus.MOVED  # a re-check: moved, to a person; our listing comes down while it waits
+    store.update_item(item, ctx.now, visibility="pending", decision="queue", checked_status="moved")
+    from discovery.models import Decision
+    from discovery.scoring import Verdict
+
+    store.enqueue(item, Verdict(Decision.QUEUE, 0.0, {}, {}, ["re-check: moved"]), ctx.now)
+    writer.sync(ctx.now)
+    assert one(store.db, "select listing_status from events where id = ?", (lid,))[0] == "hidden"
+    cand = one(store.db, "select candidate_id from discovery_queue where item_id = ? and resolved_at is null", (party.id,))[0]
+    assert str(one(store.db, "select match_id from candidates where id = ?", (cand,))[0]) == str(lid)
+    store.db.execute("update candidates set decision = 'merged' where id = ?", (cand,))
+    store.db.execute("update verification_queue set state = 'decided', decision = 'merge', decided_at = now(), "
+                     "decided_by = gen_random_uuid() where candidate_id = ?", (cand,))
+    writer.sync(ctx.now + timedelta(minutes=15))
+    assert one(store.db, "select listing_status from events where id = ?", (lid,))[0] == "live"
+
+
+@pg
+def test_R2_W_M2_merging_two_items_on_one_listing_keeps_it_live(live):
+    store, writer, ctx = live
+    report, _ = live_run(store, writer, ctx)
+    party = next(r for r in report.rows if r.title == "Amapiano Rooftop Party")
+    lid = store.get(party.id)["listing_id"]
+    other = next(r for r in report.rows if r.decision == "queue" and r.kind == "event")
+    store.db.execute("update discovery_items set listing_table = 'events', listing_id = ?, listing_role = 'attached' where id = ?",
+                     (lid, other.id))
+    store.resolve(party.id, "merged", "ops-1", ctx.now, same_as=other.id)
+    assert one(store.db, "select listing_status from events where id = ?", (lid,))[0] == "live"
+    assert store.get(other.id)["listing_role"] == "created"
+
+
+@pg
+def test_R2_S_M2_a_tick_whose_start_fails_says_so(sched, monkeypatch):
+    s, clock, _ = sched
+    import discovery.schedule as sch
+
+    monkeypatch.setattr(sch, "breaker_states", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("grant revoked")))
+    clock.t = datetime(2026, 12, 3, 14, 0, tzinfo=NAIROBI)
+    out = s.tick()
+    assert "tick_step_failed:nairobi:start" in out["alerts"]

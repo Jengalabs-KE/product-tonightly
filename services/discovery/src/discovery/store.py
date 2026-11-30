@@ -360,13 +360,22 @@ class Store:
             return
         table, lid, role = old["listing_table"], old["listing_id"], old["listing_role"]
         canon = self.get(canonical_id) if canonical_id else None
-        if canon is not None and not canon.get("listing_id"):
+        if canon is not None and str(canon.get("listing_id")) == str(lid):
+            if role == "created" and canon.get("listing_role") != "created":
+                # Both pointed at the listing the old item made: the canonical item now owns it.
+                self.db.execute(
+                    """update discovery_items set listing_role = 'created', listing_write_hash = ?,
+                              listing_hidden_by_discovery = ?, listing_hidden_at = ?, listing_status_written = ?,
+                              listing_sync_key = null where id = ?""",
+                    (old.get("listing_write_hash"), bool(old.get("listing_hidden_by_discovery")), old.get("listing_hidden_at"),
+                     old.get("listing_status_written"), canonical_id))
+        elif canon is not None and not canon.get("listing_id"):
             self.db.execute(
                 """update discovery_items set listing_table = ?, listing_id = ?, listing_role = ?,
                           listing_write_hash = ?, listing_hidden_by_discovery = ?, listing_hidden_at = ?,
-                          listing_sync_key = null where id = ?""",
+                          listing_status_written = ?, listing_sync_key = null where id = ?""",
                 (table, lid, role, old.get("listing_write_hash"), bool(old.get("listing_hidden_by_discovery")),
-                 old.get("listing_hidden_at"), canonical_id))
+                 old.get("listing_hidden_at"), old.get("listing_status_written"), canonical_id))
         elif role == "created" and table in ("events", "places"):
             self.db.execute(f"update {table} set listing_status = 'hidden' where id = ? and listing_status = 'live'", (lid,))
         self.history(old["id"], datetime.now(timezone.utc), "listing_handed_over",

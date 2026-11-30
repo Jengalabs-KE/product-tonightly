@@ -55,8 +55,8 @@ BARE_LINK = re.compile(r"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|co|ke|org|net|io|
 ESTIMATE_MICRO_USD = {"S": 300, "L": 6_000}  # one page (3,000 tokens in, 300 out) at batch prices, rounded up
 KNOWN_TICKETING = ("ticketsasa.com", "mookh.com", "quicket.co.ke", "quicket.com", "lu.ma", "luma.com",
                    "hustlesasa.com", "eventbrite.com", "tikiti.co.ke")
-INSTRUCTION_LIKE = re.compile(r"ignore (?:all |any )?(?:previous|prior|above)|you are now|system prompt|"
-                              r"disregard|new instructions|act as|assistant:|system:", re.I)
+INSTRUCTION_LIKE = re.compile(r"\bignore (?:all |any )?(?:previous|prior|above)\b|\byou are now\b|\bsystem prompt\b|"
+                              r"\bdisregard\b|\bnew instructions\b|\bact as\b|\bassistant:|\bsystem:", re.I)
 URL = re.compile(r"https?://\S+|www\.\S+", re.I)
 # Planning prices per million tokens (plan/03 section 1; plan/10 section 10: batch is half).
 PRICES = {"S": (0.05, 0.25), "L": (1.0, 5.0)}
@@ -198,7 +198,7 @@ def validate(output: Any, page_url: str, now: datetime, tz) -> tuple[list[dict[s
             ev["start"] = None
         for key in ("price_min", "price_max"):
             v = raw.get(key)
-            ev[key] = float(v) if isinstance(v, (int, float)) and 0 <= v <= 300_000 else None
+            ev[key] = float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 300_000 else None
         cur = raw.get("currency")
         ev["currency"] = cur.upper() if isinstance(cur, str) and re.fullmatch(r"[A-Za-z]{3}", cur) else None
         t = raw.get("ticket_url")
@@ -351,44 +351,53 @@ class Extractor:
                     self.db.execute("update discovery_extractions set status = 'submitted', batch_id = ?, updated_at = ? where key = ?",
                                     (bid, now.isoformat(), r.key))
                 out["submitted"] = len(reqs)
+                self.db.commit()  # what was sent (and paid for) is remembered whatever happens next
         batches = [r[0] for r in self.db.execute(
             "select distinct batch_id from discovery_extractions where status = 'submitted' and batch_id is not null").fetchall()]
         for bid in batches:
-            results = self.provider.poll_batch(bid)
-            if results is None:
-                continue  # still running; the next tick looks again
-            for res in results:
-                row = self.db.execute("select tier, source_id, url from discovery_extractions where key = ?", (res.key,)).fetchone()
-                if row is None:
-                    continue
-                cost = res.cost_micro_usd(row["tier"])
-                self.cost_by_source[row["source_id"]] = self.cost_by_source.get(row["source_id"], 0) + cost
-                if self.company is not None and cost:
-                    if self.db.is_pg:
-                        from .budget import record_spend
-
-                        record_spend(self.db, self.company, cost)
-                    else:
-                        self.company.spend_micro_usd += cost  # offline runs: no budget_days table
-                if not res.ok:
-                    self.db.execute(
-                        """update discovery_extractions set status = 'failed', error = ?, input = null, cost_micro_usd = ?,
-                                  updated_at = ? where key = ?""", (res.error, cost, now.isoformat(), res.key))
-                    out["no_reading"] += 1
-                    continue
-                events, problems, unexpected = validate(res.output, row["url"], now, tz)
-                if row["tier"] == "S" and needs_second_pass(events, unexpected):
-                    self.db.execute(
-                        """update discovery_extractions set tier = 'L', status = 'pending', batch_id = null,
-                                  cost_micro_usd = cost_micro_usd + ?, updated_at = ? where key = ?""",
-                        (cost, now.isoformat(), res.key))
-                    out["second_pass"] += 1
-                    continue
-                result = {"events": [{k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in e.items()}
-                                     for e in events], "problems": problems, "unexpected": unexpected, "model": res.model}
-                self.db.execute(
-                    """update discovery_extractions set status = 'done', result = ?, input = null, model = ?,
-                              cost_micro_usd = cost_micro_usd + ?, updated_at = ? where key = ?""",
-                    (json.dumps(result), res.model, cost, now.isoformat(), res.key))
-                out["done"] += 1
+            try:
+                self._collect(bid, now, tz, out)
+                self.db.commit()  # each batch's results and spend are kept on their own
+            except Exception as e:  # noqa: BLE001 (one batch failing to poll must not resend or lose the others)
+                self.db.rollback()
+                out.setdefault("poll_errors", []).append(f"{bid}: {type(e).__name__}")
         return out
+
+    def _collect(self, bid: str, now: datetime, tz, out: dict) -> None:
+        results = self.provider.poll_batch(bid)
+        if results is None:
+            return  # still running; the next tick looks again
+        for res in results:
+            row = self.db.execute("select tier, source_id, url from discovery_extractions where key = ?", (res.key,)).fetchone()
+            if row is None:
+                continue
+            cost = res.cost_micro_usd(row["tier"])
+            self.cost_by_source[row["source_id"]] = self.cost_by_source.get(row["source_id"], 0) + cost
+            if self.company is not None and cost:
+                if self.db.is_pg:
+                    from .budget import record_spend
+
+                    record_spend(self.db, self.company, cost)
+                else:
+                    self.company.spend_micro_usd += cost  # offline runs: no budget_days table
+            if not res.ok:
+                self.db.execute(
+                    """update discovery_extractions set status = 'failed', error = ?, input = null, cost_micro_usd = ?,
+                              updated_at = ? where key = ?""", (res.error, cost, now.isoformat(), res.key))
+                out["no_reading"] += 1
+                continue
+            events, problems, unexpected = validate(res.output, row["url"], now, tz)
+            if row["tier"] == "S" and needs_second_pass(events, unexpected):
+                self.db.execute(
+                    """update discovery_extractions set tier = 'L', status = 'pending', batch_id = null,
+                              cost_micro_usd = cost_micro_usd + ?, updated_at = ? where key = ?""",
+                    (cost, now.isoformat(), res.key))
+                out["second_pass"] += 1
+                continue
+            result = {"events": [{k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in e.items()}
+                                 for e in events], "problems": problems, "unexpected": unexpected, "model": res.model}
+            self.db.execute(
+                """update discovery_extractions set status = 'done', result = ?, input = null, model = ?,
+                          cost_micro_usd = cost_micro_usd + ?, updated_at = ? where key = ?""",
+                (json.dumps(result), res.model, cost, now.isoformat(), res.key))
+            out["done"] += 1

@@ -27,6 +27,7 @@ alter table public.discovery_items
   add column listing_role  text check (listing_role in ('created', 'attached')),  -- made by the writer, or a sighting on a listing someone else made
   add column listing_write_hash text,                -- fingerprint of the listing columns the writer last wrote
   add column listing_hidden_at timestamptz,          -- the listing's updated_at right after the writer hid it
+  add column listing_status_written text,            -- the event status the writer last wrote (staff may set another)
   add constraint discovery_items_listing_pair check ((listing_table is null) = (listing_id is null));
 create index discovery_items_listing_idx on public.discovery_items (listing_table, listing_id) where listing_id is not null;
 comment on column public.discovery_items.listing_hidden_by_discovery is
@@ -232,10 +233,11 @@ end $$;
 grant usage on schema public, private, extensions to tonightly_discovery;
 -- The discovery store: everything except changing append-only proof.
 grant select, insert, update, delete on public.discovery_sources, public.discovery_items, public.discovery_item_sources,
-  public.discovery_merges, public.discovery_merge_rules, public.discovery_queue, public.discovery_optouts,
+  public.discovery_merges, public.discovery_merge_rules, public.discovery_queue,
   public.discovery_alerts, public.discovery_nights, public.discovery_page_state, public.discovery_extractions,
   public.discovery_host_blocks to tonightly_discovery;
-grant select, insert on public.discovery_history, public.discovery_takedowns, public.discovery_rechecks to tonightly_discovery;
+grant select, insert on public.discovery_history, public.discovery_takedowns, public.discovery_rechecks,
+  public.discovery_optouts to tonightly_discovery;
 -- Reference data and switches it reads.
 grant select on public.cities, public.areas, public.categories, public.app_config, public.source_optouts
   to tonightly_discovery;

@@ -208,7 +208,9 @@ def run(
 
     # 4. De-duplicate against what is stored
     fresh_ids = {i.id for i in fresh}
-    stored = [(iid, m) for iid, m in store.stored_members() if m.id not in fresh_ids]
+    # A paused or opted-out source's facts are not served (B08): they stay out of tonight's merges too.
+    stored = [(iid, m) for iid, m in store.stored_members()
+              if m.id not in fresh_ids and not (m.sources and m.sources[0].source in stopped)]
     vis_rank = {"live": 0, "pending": 1, "held": 2, "off": 3}
     existing_ids = {
         # a person's approval wins: approved live items rank ahead of auto-published ones

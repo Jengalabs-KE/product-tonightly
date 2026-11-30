@@ -25,7 +25,7 @@ import json
 import re
 import warnings
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Callable
 
 from .fetch import Response
@@ -70,6 +70,10 @@ def content_hash(resp: Response) -> str:
     return hashlib.sha256(basis.encode()).hexdigest()
 
 
+def _as_dt(v) -> datetime:
+    return v if isinstance(v, datetime) else datetime.fromisoformat(str(v))
+
+
 def url_key(url: str) -> str:
     """The full URL (query included, fragment dropped, host in lower case): two pages, two states."""
     p = urlsplit(url.strip())
@@ -79,6 +83,46 @@ def url_key(url: str) -> str:
 def _is_feed(body: str) -> bool:
     head = body.lstrip()[:2000]
     return head.startswith("BEGIN:VCALENDAR") or bool(re.match(r"<\?xml[^>]*>\s*<(rss|feed|rdf:RDF)\b|<(rss|feed|rdf:RDF)\b", head))
+
+
+def _scrub_value(key: str, v):
+    """Phone numbers and emails out of every remembered string (a venue-sent place keeps its business phone)."""
+    from . import privacy
+
+    if key == "phone":
+        return v
+    if isinstance(v, str):
+        return privacy.scrub(v)
+    if isinstance(v, list):
+        return [privacy.scrub(x) if isinstance(x, str) else x for x in v]
+    return v
+
+
+_ICS_PERSONAL = re.compile(r"^(ATTENDEE|CONTACT)[;:].*(?:\r?\n[ \t].*)*", re.M)
+_ICS_ORGANIZER = re.compile(r"^ORGANIZER(?P<params>[^:\r\n]*):(?P<value>.*(?:\r?\n[ \t].*)*)", re.M)
+_RSS_PERSONAL = re.compile(r"<(author|dc:creator|managingEditor|webMaster)\b[^>]*>.*?</\1>", re.S | re.I)
+
+
+def clean_feed_body(body: str) -> str:
+    """The feed as kept for tomorrow's re-read: attendees, contacts and RSS authors out; an organiser kept
+    only when its name looks like a business; phone numbers and emails out of everything."""
+    from . import privacy
+
+    def org(m: re.Match) -> str:
+        cn = re.search(r"CN=(\"[^\"]*\"|[^;:]*)", m.group("params"), re.I)
+        name = cn.group(1).strip('"') if cn else ""
+        return f"ORGANIZER;CN={name}:invalid:nomail" if privacy.looks_like_organisation(name) else ""
+
+    out = _ICS_PERSONAL.sub("", body)
+    out = _ICS_ORGANIZER.sub(org, out)
+    out = _RSS_PERSONAL.sub("", out)
+    return privacy.scrub_keep_lines(out) if hasattr(privacy, "scrub_keep_lines") else _scrub_lines(out)
+
+
+def _scrub_lines(text: str) -> str:
+    from . import privacy
+
+    return "\n".join((privacy.scrub(line) or "") if line.strip() else line for line in text.split("\n"))
 
 
 def cache_form(raw: RawItem, city) -> RawItem:
@@ -95,10 +139,13 @@ def cache_form(raw: RawItem, city) -> RawItem:
             return RawItem(raw.source, raw.source_type, raw.url, raw.licence, raw.fetched_at, raw.kind, {}, {}, set(),
                            raw.external_id)
         f.update({"organiser": ev.organiser, "price_min": ev.price_min, "price_max": ev.price_max,
-                  "currency": ev.currency, "is_free": ev.is_free, "age_limit": ev.age_limit, "category": ev.category})
+                  "currency": ev.currency, "is_free": ev.is_free, "age_limit": ev.age_limit, "category": ev.category,
+                  "title": ev.title, "venue_name": ev.venue_name, "address": ev.address, "ticket_url": ev.ticket_url,
+                  "performers": list(ev.performers)})
         flags |= ev.flags
     f.pop("_text", None)
     f.pop("description", None)
+    f = {k: _scrub_value(k, v) for k, v in f.items()}
     return RawItem(raw.source, raw.source_type, raw.url, raw.licence, raw.fetched_at, raw.kind, f, dict(raw.evidence),
                    flags, raw.external_id)
 
@@ -186,9 +233,43 @@ class PageStates:
             (url_key(st.url), st.url, st.source_id, st.etag, st.last_modified, st.sitemap_lastmod, st.content_hash,
              json.dumps(st.items), st.parser_version, st.body, iso, iso, iso, iso, changed))
 
+    def note_failure(self, source_id: str, url: str, now: datetime, refused: bool) -> None:
+        """A page that failed goes to the back of the line; one that sent us to a login page or refused us is
+        not asked again for 30 days (so one such page cannot stop the whole site every night)."""
+        st = self.get(url) or PageState(url, source_id)
+        st.etag = st.last_modified = None
+        if refused:
+            st.parser_version = "refused"
+        if self.write:
+            self.save(st, now, changed=False)
+
+    def refused(self, url: str, now: datetime) -> bool:
+        r = self.db.execute("select parser_version, checked_at from discovery_page_state where url_hash = ?",
+                            (url_key(url),)).fetchone()
+        if not r or r[0] != "refused":
+            return False
+        return now - _as_dt(r[1]) < timedelta(days=30)
+
     def read(self, fetcher, source_id: str, url: str, parse: Callable[[Response], list[RawItem]], now: datetime,
              lastmod: str | None = None, city=None, parser_version: str = "1") -> list[RawItem]:
-        """Fetch only what may have changed. Fetch errors propagate to the adapter."""
+        """Fetch only what may have changed. Fetch errors propagate to the adapter (and are noted here)."""
+        from .fetch import Blocked, FetchError, SourceBlocked
+
+        if self.refused(url, now):
+            raise Blocked(f"{url}: refused us or asked for a login before; not asked again for 30 days")
+        try:
+            return self._read(fetcher, source_id, url, parse, now, lastmod, city, parser_version)
+        except SourceBlocked:
+            self.note_failure(source_id, url, now, refused=True)
+            raise
+        except Blocked:
+            raise
+        except FetchError:
+            self.note_failure(source_id, url, now, refused=False)
+            raise
+
+    def _read(self, fetcher, source_id: str, url: str, parse: Callable[[Response], list[RawItem]], now: datetime,
+              lastmod: str | None, city, parser_version: str) -> list[RawItem]:
         st = self.get(url)
         usable = st is not None and st.content_hash and st.parser_version == parser_version
 
@@ -217,7 +298,7 @@ class PageStates:
         items = parse(resp)  # rules are free; a model reading of the same text comes from the model queue
         self.count(source_id, "same_text" if st is not None and st.content_hash == h else "changed")
         waiting = self.extractor is not None and url in self.extractor.waiting_urls
-        body = resp.text if _is_feed(resp.text or "") and len(resp.text) <= 2_000_000 else None
+        body = clean_feed_body(resp.text) if _is_feed(resp.text or "") and len(resp.text) <= 2_000_000 else None
         # A page whose reading is still with the model is not marked as read, so the reading is used next time.
         self.save(PageState(url, source_id, resp.headers.get("etag"), resp.headers.get("last-modified"), lastmod,
                             None if waiting else h,

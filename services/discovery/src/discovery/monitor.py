@@ -108,12 +108,16 @@ class AlertBook:
             self.db.execute("update discovery_alerts set notified_at = ? where id = ?", (_iso(now), alert_id))
 
     def resolve(self, key_prefix: str, still_open: set[str], now: datetime) -> int:
-        """Resolve open alerts under `key_prefix` whose key is not in `still_open`."""
-        rows = self.db.execute(
-            "select id, key from discovery_alerts where resolved_at is null and key like ?", (key_prefix + "%",)).fetchall()
+        """Resolve open alerts whose key is `key_prefix`, or starts with it when it ends in ':' (a family),
+        and is not in `still_open`. No SQL pattern: '_' in a key is just a character."""
+        rows = self.db.execute("select id, key from discovery_alerts where resolved_at is null").fetchall()
         n = 0
         for r in rows:
-            if r["key"] not in still_open:
+            k = r["key"]
+            if not (k == key_prefix or (key_prefix.endswith(":") and k.startswith(key_prefix))
+                    or k.startswith(key_prefix + ":")):
+                continue
+            if k not in still_open:
                 self.db.execute("update discovery_alerts set resolved_at = ? where id = ?", (_iso(now), r["id"]))
                 n += 1
         return n
@@ -164,7 +168,8 @@ def source_empty_alert(db, source_key: str, found_now: int) -> Alert | None:
     return None
 
 
-def breaker_states(db, city_uuid: str | None, now: datetime) -> tuple[dict[str, dict], dict[str, Any]]:
+def breaker_states(db, city_uuid: str | None, now: datetime,
+                   since: dict[str, str] | None = None) -> tuple[dict[str, dict], dict[str, Any]]:
     """(source breakers, city breaker) from spot checks and corrections (plan/03 10.2).
 
     Source: sampled error rate over `days` above `error_rate` with at least `min_samples` samples.
@@ -178,13 +183,23 @@ def breaker_states(db, city_uuid: str | None, now: datetime) -> tuple[dict[str, 
 
     src_rule = cfg("verification.source_breaker", {"error_rate": 0.03, "min_samples": 20, "days": 7})
     city_rule = cfg("verification.city_breaker", {"corrections_per_100": 3, "raised_line": 0.95})
-    since = _iso(now - timedelta(days=int(src_rule.get("days", 7))))
+    window = now - timedelta(days=int(src_rule.get("days", 7)))
+    resets = since or {}
     sources: dict[str, dict] = {}
+    counts: dict[str, list] = {}
     for r in db.execute(
-            """select s.key, count(*) as samples, count(*) filter (where not c.correct) as wrong, s.human_only
+            """select s.key, c.sampled_at, c.correct, s.human_only
                  from spot_checks c join sources s on s.id = c.source_id
                  join discovery_sources d on d.source_ref = s.id
-                where c.correct is not null and c.sampled_at > ? group by s.key, s.human_only""", (since,)).fetchall():
+                where c.correct is not null and c.sampled_at > ?""", (_iso(window),)).fetchall():
+        reset = resets.get(r["key"])
+        if reset and str(r["sampled_at"]) <= str(reset):
+            continue  # before staff last reset this source's breaker
+        c = counts.setdefault(r["key"], [0, 0, bool(r["human_only"])])
+        c[0] += 1
+        c[1] += 0 if r["correct"] else 1
+    for key, (samples, wrong, human_only) in counts.items():
+        r = {"key": key, "samples": samples, "wrong": wrong, "human_only": human_only}
         rate = r["wrong"] / r["samples"] if r["samples"] else 0.0
         tripped = r["samples"] >= int(src_rule["min_samples"]) and rate > float(src_rule["error_rate"])
         sources[r["key"]] = {"samples": r["samples"], "wrong": r["wrong"], "rate": round(rate, 4), "tripped": tripped,

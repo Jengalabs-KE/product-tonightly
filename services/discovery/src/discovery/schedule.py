@@ -165,25 +165,12 @@ class Scheduler:
     def tick(self, force_night: date | None = None) -> dict[str, Any]:
         now = self.clock()
         out: dict[str, Any] = {"at": now.isoformat(), "city": self.city.id, "sources": [], "alerts": []}
-        self.writer.ensure_sources(now)
-        self.writer.load_optouts(self.optout)
-        # Hosts that pushed back on an earlier tick rest; a new pushback is remembered for the next ones.
-        self.fetcher.cooldowns.update(self.store.host_blocks(now))
-        self.fetcher.on_block = lambda host, reason, until: self.store.block_host(host, reason, until)
         raised: list[Alert] = []
-        raised += self._heartbeat(now)
-        self.db.commit()
-        src_breakers, city_breaker = breaker_states(self.db, self.writer.city_uuid, now)
-        self._persist_breakers(src_breakers)
-        company = load_company_budget(self.db, now.date())
-        out["breakers"] = {"sources": src_breakers, "city": city_breaker}
-        from .extract import Extractor
-
-        self.extractor = Extractor(self.store, self.provider, company,
-                                   max_cost_micro_usd=int(round(float(self.cfg.budget.get("max_cost_usd", 0.5)) * 1e6)))
         failed: list[str] = []
+        ran: list[str] = []
 
         def step(name: str, fn):
+            ran.append(name)
             try:
                 result = fn()
                 self.db.commit()
@@ -201,6 +188,19 @@ class Scheduler:
                 raised.append(a)
                 return None
 
+        # The gap check reads the last heartbeat; the heartbeat itself is written only at the end of a tick
+        # (and before each source on a long night), so a tick that crashes every time is noticed.
+        raised += self._heartbeat(now)
+        started = step("start", lambda: self._start(now))
+        if started is None:  # be safe: no breakers known means no model spend and the strictest line
+            started = ({}, {"tripped": True, "raised_line": 0.95, "published": 0, "corrections": 0, "per_100": 0.0},
+                       CompanyBudget(now.date(), 0))
+            from .extract import Extractor
+
+            self.extractor = Extractor(self.store, None)
+        src_breakers, city_breaker, company = started
+        out["breakers"] = {"sources": src_breakers, "city": city_breaker}
+
         # The console's decisions first, so tonight's run cannot close a queue row a person decided.
         pulled = step("decisions", lambda: self.writer.pull(self.clock()))
         out["decisions"] = pulled.decisions if pulled else None
@@ -216,18 +216,59 @@ class Scheduler:
         closing = self.cfg.last_night(self.clock())
         if force_night is None and self._night_open(closing):
             out["night_report"] = step("report", lambda: self.finish_night(closing))
-        self.alerts.resolve(f"tick_step_failed:{self.city.id}:",
-                            {f"tick_step_failed:{self.city.id}:{n}" for n in failed}, self.clock())
+        for name in ran:  # a step that ran cleanly this tick clears its old alert; one that did not run keeps it
+            if name not in failed:
+                self.alerts.resolve(f"tick_step_failed:{self.city.id}:{name}", set(), self.clock())
         self._beat(self.clock())
         out["alerts"] = [a.key for a in raised]
         self.db.commit()
         return out
+
+    def _start(self, now: datetime):
+        self.writer.ensure_sources(now)
+        self.writer.load_optouts(self.optout)
+        # Hosts that pushed back on an earlier tick rest; a new pushback is remembered for the next ones.
+        self.fetcher.cooldowns.update(self.store.host_blocks(now))
+        self.fetcher.on_block = lambda host, reason, until: self.store.block_host(host, reason, until)
+        self._notice_breaker_resets(now)
+        src_breakers, city_breaker = breaker_states(self.db, self.writer.city_uuid, now, self._breaker_since())
+        self._persist_breakers(src_breakers)
+        company = load_company_budget(self.db, now.date())
+        from .extract import Extractor
+
+        self.extractor = Extractor(self.store, self.provider, company,
+                                   max_cost_micro_usd=int(round(float(self.cfg.budget.get("max_cost_usd", 0.5)) * 1e6)))
+        return src_breakers, city_breaker, company
+
+    def _notice_breaker_resets(self, now: datetime) -> None:
+        """Staff switched a tripped source back (human_only false): close its alert, so only spot checks
+        after the reset count from now on."""
+        for a in self.alerts.open_alerts():
+            if a["key"].startswith("source_breaker:"):
+                ctl = self.writer.controls.get(a["key"].split(":", 1)[1])
+                if ctl is not None and not ctl.human_only:
+                    self.alerts.resolve(a["key"], set(), now)
+
+    def _breaker_since(self) -> dict[str, str]:
+        rows = self.db.execute(
+            """select key, max(resolved_at) from discovery_alerts
+                where key like 'source!_breaker:%' escape '!' and resolved_at is not null group by key""").fetchall()
+        return {r[0].split(":", 1)[1]: r[1] for r in rows}
 
     def _night(self, night: date, force_night: date | None, out: dict, src_breakers: dict, city_breaker: dict,
                company: CompanyBudget, raised: list[Alert]) -> None:
         now = self.clock()
         self._night_date = night
         self._open_night(night, now)
+        # Runs a crashed tick left open count as failed tries (the lock means no other tick is running).
+        cur = self.db.execute(
+            """update discovery_runs set finished_at = ?, stopped_reason = 'failed: interrupted'
+                where city = ? and trigger = 'nightly' and finished_at is null""", (_iso(now), self.city.id))
+        if cur.rowcount:
+            a = Alert(f"night_failed:{self.city.id}", "critical", "night_failed",
+                      f"{cur.rowcount} source runs were interrupted (the tick stopped); they are tried again.")
+            self.alerts.raise_(a, now)
+            raised.append(a)
         due = self.due_sources(night, now)
         if due:
             out["sources"] = self.run_sources(due, "nightly", src_breakers, city_breaker, company, raised,
@@ -263,11 +304,9 @@ class Scheduler:
             (f"discovery:{self.city.id}", _iso(now)))
 
     def _heartbeat(self, now: datetime) -> list[Alert]:
+        """Raise tick_gap when the last finished tick is too long ago. Writes nothing: the beat comes at the end."""
         wid = f"discovery:{self.city.id}"
         row = self.db.execute("select seen_at from worker_heartbeats where worker_id = ?", (wid,)).fetchone()
-        self.db.execute(
-            """insert into worker_heartbeats (worker_id, seen_at) values (?, ?)
-               on conflict (worker_id) do update set seen_at = excluded.seen_at, updated_at = now()""", (wid, _iso(now)))
         out: list[Alert] = []
         if row and row[0]:
             gap = now - datetime.fromisoformat(row[0])
@@ -412,7 +451,7 @@ class Scheduler:
                  f"failed: {failure}" if failure else budget.spent_reason, json.dumps(summary, default=str),
                  run_ids[src.id]))
             mine = source_run_alerts(src.id, summary)
-            empty = source_empty_alert(self.db, src.id, summary["found"])
+            empty = None if failure else source_empty_alert(self.db, src.id, summary["found"])
             if empty:
                 mine.append(empty)
             for a in mine:
@@ -425,6 +464,14 @@ class Scheduler:
             summaries.append({"writer": {k: v for k, v in sync.as_dict().items() if v}})
         self.db.commit()
         return summaries
+
+    def _gave_up(self, night: date, start: datetime) -> list[str]:
+        """Sources that failed three times this night: not reached, whatever due_sources says now."""
+        rows = self.db.execute(
+            """select source_key from discovery_runs where city = ? and trigger = 'nightly' and started_at >= ?
+                 and stopped_reason like 'failed:%' group by source_key having count(*) >= 3""",
+            (self.city.id, _iso(start))).fetchall()
+        return [r[0] for r in rows]
 
     def _add_night_totals(self, night: date, report: RunReport) -> None:
         """Night totals from the run's distinct items (an event seen on three sources counts once)."""
@@ -527,7 +574,7 @@ class Scheduler:
                              ("rejected", "rejected")):
             if theirs in distinct:
                 totals[ours] = int(distinct[theirs])  # each item once, however many sources saw it
-        due_left = [s.id for s in self.due_sources(night, start)]
+        due_left = [s.id for s in self.due_sources(night, start)] + self._gave_up(night, start)
         open_q = self.db.execute(
             """select count(*) from verification_queue v join discovery_queue q on q.candidate_id = v.candidate_id
                 where v.state <> 'decided'""").fetchone()[0]

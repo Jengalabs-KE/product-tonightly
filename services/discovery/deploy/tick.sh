@@ -13,8 +13,18 @@ set -a; source "$ENV_FILE"; set +a
 mkdir -p "$HERE/var/log"
 LOG="$HERE/var/log/tick-$CITY-$(date +%F).log"
 cd "$HERE"
+status=0
 {
   echo "=== $(date -Iseconds)"
   "$HERE/.venv/bin/discovery" tick --city "$CITY" ${DISCOVERY_EXTRA_ARGS:-}
-} >>"$LOG" 2>&1 || echo "$(date -Iseconds) tick failed (exit $?)" >>"$LOG"
+} >>"$LOG" 2>&1 || status=$?
+if [[ $status -ne 0 ]]; then
+  echo "$(date -Iseconds) tick failed (exit $status)" >>"$LOG"
+  # The tick could not even record an alert: say so where ops will see it.
+  if [[ -n "${DISCOVERY_ALERT_WEBHOOK:-}" ]]; then
+    curl -fsS -m 10 -H 'Content-Type: application/json' \
+      -d "{\"service\":\"Plansy discovery\",\"severity\":\"critical\",\"key\":\"tick_crashed:$CITY\",\"message\":\"The discovery tick for $CITY exited with $status; see $LOG\"}" \
+      "$DISCOVERY_ALERT_WEBHOOK" >/dev/null 2>&1 || true
+  fi
+fi
 find "$HERE/var/log" -name "tick-$CITY-*.log" -mtime +14 -delete 2>/dev/null || true

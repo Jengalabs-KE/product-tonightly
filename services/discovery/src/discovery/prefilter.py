@@ -9,11 +9,15 @@ from __future__ import annotations
 
 import re
 
+_MONTH = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+_DAY_SHORT = r"(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)"
+# Short words that are also ordinary English ("may", "sun", "sat", "wed", "mar") count only next to a number.
 DATE_WORDS = re.compile(
     r"\b(tonight|today|tomorrow|this (?:week(?:end)?|friday|saturday|sunday)|"
-    r"mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs(?:day)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?|"
-    r"jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|"
-    r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|leo|kesho|jumamosi|ijumaa|jumapili)\b"
+    r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|"
+    r"january|february|april|august|september|october|november|december|leo|kesho|jumamosi|ijumaa|jumapili)\b"
+    rf"|\b\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTH}\b|\b{_MONTH}\.?\s+\d{{1,2}}\b"
+    rf"|\b{_DAY_SHORT}\.?,?\s+\d{{1,2}}"
     r"|\b\d{1,2}(?:st|nd|rd|th)?[/.-]\d{1,2}(?:[/.-]\d{2,4})?\b|\b\d{1,2}(?:st|nd|rd|th)\b",
     re.I,
 )

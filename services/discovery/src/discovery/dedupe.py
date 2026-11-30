@@ -183,6 +183,8 @@ STICKY_FLAGS = {
     "personal_mpesa", "looks_private", "aimed_at_children", "adult", "model_disagreed",
     "reader_output_cleaned", "claims_partnership", "bulk_base_load", "closure_reported",
     "recurrence_unsupported", "contact_link_removed",
+    # Kept through merges so "a person checks" survives: read by a model, unsure date, unconfirmed location.
+    "model_read", "date_ambiguous", "location_unconfirmed",
 }
 
 

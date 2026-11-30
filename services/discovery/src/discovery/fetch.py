@@ -106,9 +106,16 @@ def _kept(h) -> dict[str, str]:
     return {k: h.get(k) for k in KEEP_HEADERS if h is not None and h.get(k)}
 
 
+def _login_path(path: str) -> bool:
+    """A login page by whole path segments ("/login", "/accounts/login", "/auth/..."), not an event slug
+    that happens to start with "login"."""
+    p = "/" + "/".join(x for x in path.lower().split("/") if x) + "/"
+    return any(p.startswith(m.rstrip("/") + "/") or f"{m.rstrip('/')}/" in p for m in LOGIN_MARKERS)
+
+
 def is_private_host(host: str) -> bool:
     """Loopback, private, link-local or reserved addresses and local names are never fetched."""
-    h = (host or "").strip("[]").lower()
+    h = (host or "").strip("[]").lower().rstrip(".")
     if not h or h == "localhost" or h.endswith((".localhost", ".local", ".internal")):
         return True
     try:
@@ -254,8 +261,7 @@ class PoliteFetcher:
             reason = f"HTTP {resp.status}"
         elif resp.status == 503 and any(m in low for m in CAPTCHA_MARKERS):
             reason = "challenge page"
-        elif any(m in urlsplit(final).path for m in LOGIN_MARKERS) or (
-            resp.location and any(m in urlsplit(resp.location).path.lower() for m in LOGIN_MARKERS)
+        elif _login_path(urlsplit(final).path) or (resp.location and _login_path(urlsplit(resp.location).path)
         ):
             reason = "redirected to a login page"
         elif resp.status == 200 and "html" in resp.content_type and _looks_like_challenge(low):

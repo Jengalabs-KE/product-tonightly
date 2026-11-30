@@ -20,7 +20,7 @@ from . import privacy
 STORE_TABLES = [
     ("discovery_items", "id", ["payload", "reasons", "title", "venue_name"]),
     ("discovery_item_sources", "member_id", ["facts"]),
-    ("discovery_page_state", "url_hash", ["items"]),
+    ("discovery_page_state", "url_hash", ["items", "body"]),
     ("discovery_extractions", "key", ["input", "result"]),
     ("discovery_history", "id", ["detail"]),
     ("discovery_queue", "id", ["reasons"]),
@@ -42,9 +42,9 @@ BUSINESS_PHONE_KEYS = {"phone"}
 # says where each field came from ("ics:ORGANIZER"), not what it was.
 NOT_PERSONAL_KEYS = {"external_id", "uid", "member_id", "series_id"}
 PHONE_ALLOWED = ("discovery_items", "discovery_item_sources", "discovery_page_state", "candidates")
-SPACED_PHONE = re.compile(r"(?<!\d)(?:\+?254|0)[\s.-]?[17](?:[\s.-]?\d){8}(?!\d)")
-OBFUSCATED_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+\s*(?:@|\[at\]|\(at\)|\sat\s)\s*[A-Za-z0-9-]+\s*(?:\.|\[dot\]|\(dot\))\s*[A-Za-z]{2,}",
-                              re.I)
+SPACED_PHONE = re.compile(r"(?<![\d.])(?:\+?254|0)[\s-]?[17](?:[\s-]?\d){8}(?![\d.])")
+OBFUSCATED_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+\s*(?:\[at\]|\(at\))\s*[A-Za-z0-9-]+\s*(?:\.|\[dot\]|\(dot\))\s*[A-Za-z]{2,}"
+                              r"|[A-Za-z0-9._%+-]+\s+at\s+[A-Za-z0-9-]+\s+dot\s+(?:com|ke|co|org|net)\b", re.I)
 IMAGE_NAME = re.compile(r"@\d+x\.(?:png|jpe?g|webp|gif|svg)\b", re.I)
 
 

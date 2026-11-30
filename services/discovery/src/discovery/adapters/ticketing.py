@@ -44,9 +44,22 @@ def _words(text: str) -> str:
     return " " + re.sub(r"[^a-z0-9]+", " ", text.lower()) + " "
 
 
-def _has_word(text: str, names) -> bool:
+ROADS = ("road", "rd", "street", "st", "avenue", "ave", "house", "mall", "highway", "hwy", "bus", "stage", "lane", "drive",
+         "towers", "plaza", "centre", "center", "bar", "grill", "lounge", "restaurant", "hotel", "club", "cafe")
+
+
+def _has_word(text: str, names, skip_roads: bool = False) -> bool:
+    """A whole-word match. With skip_roads, "Mombasa Road", "Thika Road Mall" or "Uganda House" are
+    Nairobi places, not the towns they are named after."""
     w = _words(text)
-    return any(f" {n} " in w for n in names)
+    for n in names:
+        at = w.find(f" {n} ")
+        while at >= 0:
+            after = w[at + len(n) + 2:].split(" ", 1)[0]
+            if not (skip_roads and after in ROADS):
+                return True
+            at = w.find(f" {n} ", at + 1)
+    return False
 
 
 def _when_ticketsasa(value: str, tz) -> datetime | None:
@@ -60,6 +73,7 @@ def _when_ticketsasa(value: str, tz) -> datetime | None:
 
 class TicketingAdapter(JsonLdAdapter):
     name = "ticketing"
+    parser_version = "3"  # location rule of review round 2
 
     @property
     def site(self) -> str:
@@ -86,11 +100,13 @@ class TicketingAdapter(JsonLdAdapter):
                 left += 1
                 continue
             before = self._fetch_count()
+            asked = False
             try:
                 items.extend(self.read(url, lambda resp, url=url: self.parse_page(url, resp.text), lastmod=lastmod))
             except Exception as e:  # noqa: BLE001 (one page must not stop the site)
                 self.errors.append(f"{self.source.id}: {e}")
-            fetched += self._fetch_count() - before
+                asked = "budget" not in str(e) and "not asked again" not in str(e)
+            fetched += max(self._fetch_count() - before, 1 if asked else 0)  # a failed request counts too
         if left:
             self.errors.append(f"{self.source.id}: {left} event pages left for the next run (read in turn)")
         return items
@@ -232,10 +248,16 @@ class TicketingAdapter(JsonLdAdapter):
         here = [_words(city.name).strip()] + [_words(a).strip() for a in city.areas]
         in_box = f.get("lat") is not None and f.get("lng") is not None and city.in_bbox(f.get("lat"), f.get("lng"))
         if f.get("lat") is not None and f.get("lng") is not None and not in_box:
+            item.flags.add("outside_city")  # only a map point outside the box rejects outright
+        elif in_box or _has_word(where, here[:1]):
+            pass  # the city's own name, or a point in the box
+        elif _has_word(where, ELSEWHERE, skip_roads=True):
+            # Names another town, and no Nairobi word: "Nyali, Mombasa". Roads and buildings named after
+            # towns ("Mombasa Road", "Thika Road Mall", "Uganda House") do not count.
             item.flags.add("outside_city")
-        elif _has_word(where, ELSEWHERE) and not in_box:
-            item.flags.add("outside_city")
-        elif not in_box and not _has_word(where, here):
+        elif _has_word(where, here[1:]):
+            pass  # a Nairobi area ("CBD" counts only when no other town is named)
+        else:
             # These sites list the whole country: no Nairobi word and no map point means a person checks.
             item.flags.add("location_unconfirmed")
         item.evidence["ticket_url"] = f"{self.site}:event page"

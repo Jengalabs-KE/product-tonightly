@@ -11,7 +11,7 @@ page from docs/product/13. Apps record events with one typed `track()`.
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| Typed `track()` | `packages/analytics/` | All 77 events in the docs/product/18 tracking plan (plus `app_opened` and `onboarding_completed` for the retention and onboarding metrics), each with the only properties it may carry; batching, offline retry, a queue cap; the wire contract for `POST /v1/events`. 39 tests. |
+| Typed `track()` | `packages/analytics/` | 77 events: every one in the docs/product/18 tracking plan, plus `app_opened` and `onboarding_completed` (added for the retention and onboarding metrics), each with the only properties it may carry; batching, offline retry, a queue cap; the wire contract for `POST /v1/events`. 39 tests. |
 | Event intake | migration `20261130120000_b32_warehouse.sql` | `private.track_events(account, events, 'client' or 'server')`: refuses anything off the plan, any screen off a fixed list, server-only events from a phone; swaps the account for its pseudonymous ID; area only, never a point. A trigger applies the same rules to direct inserts. |
 | Export window | same migration | `wh_export`: 54 pseudonymous views (security barriers) read only by the role `tonightly_warehouse`, which can read nothing else. No names, contacts, free text, links, points or sensitive fields; field values as keyed fingerprints. |
 | Deletion | same migration and the worker | Any account deletion (`delete_account`, Auth admin API, Studio) writes the warehouse tombstone and clears raw events at once; the worker removes the person from every lake file before the database marks it done. Purges by source and undo deletes (unsave, unfollow, leave a Plan, personalisation off) reach the lake too. |

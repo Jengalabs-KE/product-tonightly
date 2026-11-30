@@ -1,6 +1,6 @@
 # 08. Record of processing
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 30 Nov 2026. Retention comes from `plan/02-data-model.md`; [A] marks periods the advocate should confirm. Providers are by type with candidates (README A5).
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.3, 30 Nov 2026 (P16 widened and P31, P32 added for decision 36; marked **DRAFT for the advocate**). Retention comes from `plan/02-data-model.md`; [A] marks periods the advocate should confirm. Providers are by type with candidates (README A5).
 
 This is our record of every processing activity: what data, about whom, why, on what legal basis, who receives it, where it goes and how long we keep it. The ODPC registration form asks for most of this (`17`). The DPO keeps it current; any new feature that touches personal data adds or changes a row before it ships.
 
@@ -25,7 +25,7 @@ This is our record of every processing activity: what data, about whom, why, on 
 | P13 | Bookings | Users; guests named on a booking; venue staff | Venue, time, party size, booking name, note, venue reply, approval tap | Request and track bookings | Contract | The venue (separate controller); Meta (WhatsApp) | Meta | Details 24 months; message text 90 days; audit rows 7 years [A] | DPIA 6 (part) |
 | P14 | User approvals and agent audit | Users | Every tap that allows a booking, change, payment or venue message; agent action log with hashes | Prove no action without a tap; security | Legal duty; legitimate interest | None outside us | Host | **7 years** [A] | DPIA 6 |
 | P15 | Bill split and payments | Users; payees | Amounts, shares, status, partner reference, **hashed** M-Pesa receipt code; never PIN or card | Split bills; deposits (V1) | Contract; legal duty (financial records) | Payment partner or Safaricom Daraja on the venue's account (V1) | Partner | Square ups 24 months; payment records **7 years** [A, confirm] | **DPIA 6** |
-| P16 | WhatsApp service | Users; venues | Number, message bodies, forwarded posters | Plans, reminders, bookings by WhatsApp | Contract; consent for reminders (C-WAR) | Meta Platforms (WhatsApp Business Platform) | Meta (outside Kenya) | Bodies 30 days; rows 12 months; contacts 12 months after last contact | — |
+| P16 | WhatsApp service | Users; venues | Number, message bodies, forwarded posters | Plans, reminders, bookings by WhatsApp | Contract; consent for reminders (C-WAR) | Meta Platforms (WhatsApp Business Platform) | Meta (outside Kenya) | Bodies 30 days; rows 12 months; contacts 12 months after last contact | DPIA 7 (part) |
 | P17 | Notifications | Users | Push token, notification content | Plan updates | Consent (C-NOT) | Apple, Google push services | US | 90 days, then counts | — |
 | P18 | Marketing | Users who opted in | Contact, channel | News and offers | Consent (C-MKT); s.37 | Messaging provider | Provider region | Until withdrawn | — |
 | P19 | Venue claims and staff | Venue owners and staff | Name, role, phone, email, verification evidence, terms version | Claim listings, run venue tools | Contract | Database host | Host | Claims 7 years after end [A]; staff while active | — |
@@ -40,6 +40,8 @@ This is our record of every processing activity: what data, about whom, why, on 
 | P28 | Security and fraud | Users, visitors | IP, device, logs, failed payment flags | Keep the service safe | Legitimate interest | Hosting and security providers | Host | Logs [90 days]; devices 90 days after last seen | — |
 | P29 | Support | Users, venues | Messages, attachments | Help people | Contract; legitimate interest | Support tool provider | Provider | [24 months] | — |
 | P30 | Consent records | Users | Consent ID, version, answer, time, surface | Prove consent (s.32) | Legal duty | — | — | 7 years [A] | — |
+| P31 | **WhatsApp planning chats with Tilly (free mode)** [DRAFT for the advocate] | Organisers and friends who write to the people number, many with no account; people they name ("Brian is coming") | Number (hashed for matching, vault for sending), WhatsApp name, message bodies, RSVP, vote, ideas, private plan answers said in the chat (budget, "not tonight", may include diet or faith) | Run one plan end to end in 1:1 chats: who's in, time, ideas, vote, booking tap, reminders, square up | **Consent (C-WAC)**, given after the person writes first; reminders C-WAR; booking on the organiser's tap (contract) | Meta (carrier and processor); AI model provider (message text, no phone numbers); other plan members see results, never private answers | Meta and model provider (outside Kenya) | Bodies 30 days; private answers 30 days after the plan date; plan record 12 months; consent proof 7 years [A] | **DPIA 7** |
+| P32 | **WhatsApp Plan groups (paid mode, V1)** [DRAFT for the advocate] | Members of a Plansy-made group (max 8), each after their own yes; non-users they name | Number and WhatsApp name of each member; group ID; **only** messages addressed to Tilly (prefix "Tilly"/"Plansy", reply to Tilly, short answer within 30 minutes of Tilly's question); votes, RSVPs, ideas; a count of dropped messages | Run one plan inside a group Plansy created for it | **Consent (C-WAG)** from each member, before the invite link; hand-run test: C-WAG-T | Other members (WhatsApp shows numbers to the group); Meta; AI model provider (kept messages only, no phone numbers) | Meta and model provider (outside Kenya) | Unaddressed messages **not stored** (dropped in memory, count only); kept messages 30 days; plan record 12 months; group deleted 48 hours after the night; consent proof 7 years [A] | **DPIA 7** |
 
 ## 2. Processors and the contract each needs
 
@@ -53,7 +55,7 @@ This is our record of every processing activity: what data, about whom, why, on 
 | Page reader | Firecrawl or Jina | Public URLs | Terms of service | No personal data sent |
 | Place and review data vendor | Apify (first), DataForSEO, Outscraper free tier for tests | Vendor sends us data; we send area and search terms | Vendor terms; purchase record kept in company files | Inbound; record source |
 | Social collection vendor | Apify-type | Curated business accounts list | Vendor terms | Same |
-| WhatsApp | Meta Platforms (Cloud API) | Numbers, message bodies | Meta's WhatsApp Business terms and data processing terms | Meta's safeguards; record |
+| WhatsApp | Meta Platforms (Cloud API) | Numbers, message bodies; for Plan groups (P32), every group message reaches our webhook before the filter drops it | Meta's WhatsApp Business terms and data processing terms. [DRAFT for the advocate] Plan groups use a **third number** used only for groups (decision 36, B-8). Meta's role (processor for our messages, own controller for WhatsApp itself) to be confirmed by the advocate (README question 19) | Meta's safeguards; record |
 | SMS | Kenyan SMS provider with sender ID | Phone, code | DPA | In Kenya (no transfer) if so |
 | Maps and routing | Native map SDKs, open tiles, self-hosted routing; paid routes API for shortlists | Coordinates without identity | Terms | Record if outside Kenya |
 | Push | Apple, Google | Push token, message | Platform terms | Record |
@@ -70,7 +72,7 @@ This is our record of every processing activity: what data, about whom, why, on 
 
 | Right | Endpoint (planned) | Must do | Deadline |
 | --- | --- | --- | --- |
-| Access | `export` | All rows about the user across P1–P30 that are not about other people, in JSON and a readable summary | 7 days (aim: minutes) |
+| Access | `export` | All rows about the user across P1–P32 that are not about other people, in JSON and a readable summary | 7 days (aim: minutes) |
 | Portability to another recipient | request route | Same export, sent to the recipient the user names | 30 days (reg. 11) |
 | Correction | `correct` | Self-serve edits; request route for anything not editable | 14 days |
 | Deletion | `delete`, plus the web page `[domain]/delete-account` (Google Play) and email | Soft delete and sign-out at once; hard delete by the nightly job within 14 days; keep only rows listed as exceptions (P13 audit, P14, P15, P24, P25, P26, P30); remove from warehouse (`dim_user`, pseudonym key); revoke Apple and Google sign-in tokens | 14 days (reg. 12; `00` K5a) |
@@ -86,3 +88,4 @@ Each request writes a `data_requests` row with a due date. A weekly report lists
 | --- | --- | --- |
 | 29 Nov 2026 | First draft from `plan/02` | B37 |
 | 30 Nov 2026 | Deletion 14 days; portability and restriction rows; web deletion route; P22 excerpts beta-only | B37 review |
+| 30 Nov 2026 | P16 points to DPIA 7; new P31 (1:1 WhatsApp planning chats with Tilly) and P32 (Plansy Plan groups); WhatsApp processor row notes the third number and Meta's role. DRAFT for the advocate | WG3 (decision 36) |

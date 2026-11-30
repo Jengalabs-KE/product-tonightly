@@ -12,6 +12,7 @@ The Act (s.31) and the General Regulations 2021 (Part VIII) require an impact as
 | 4 | `04-live-search.md` | AI recommendation engine; free text that can hold sensitive data; offshore AI providers | Medium |
 | 5 | `05-voice-notes.md` | Voice recordings; may hold other people's voices; offshore speech processing | Low to medium |
 | 6 | `06-payments.md` | Financial data; actions on users' behalf by an AI | Low (MVP), medium (V1 deposits) |
+| 7 | `07-whatsapp-plan-groups-and-chats.md` **(DRAFT for the advocate, decision 36)** | Plan chats with people who have no account; Plan groups where every message reaches us and members see each other's numbers; a hand-run test where a person reads all | Low to medium (1:1 chats); medium (Plan groups, hand-run test) |
 
 ## Method (same in every file)
 

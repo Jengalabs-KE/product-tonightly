@@ -60,10 +60,10 @@ Nobody sees anyone else's private settings. The group only sees the effect: "Som
 
 ### Step 6. Vote or swipe (D11, D12)
 - Voting runs in parallel with suggesting, as in 2020.
-- For each place: **Love** (max one per member per plan), **Yes**, **Fine by me**, **No**. In the app the vote is the **Huddle** and the labels follow `brand/BRAND.md` (In, Maybe, Pass; see `03`, names in the app).
-- **Swipe mode:** cards one by one: right Yes, left No, up Love, tap Fine. New suggestions appear at the end of the stack.
+- For each place: **Yes**, **Fine by me**, **No**. In the app the vote is the **Huddle** and the labels follow `brand/BRAND.md`: **In, Maybe, Pass**, three votes only (founder decision #17, 30 Nov 2026). The database keeps room for a fourth value, **Love** (max one per member per plan), but the app and web never offer it; a stored Love shows as In.
+- **Swipe mode:** cards one by one: right Yes, left No, tap Fine (no swipe up: Love is not offered). New suggestions appear at the end of the stack.
 - Each card shows: photo, name, type, price per head, travel time for *you*, rating by source, tags, booking method, and why it is here (if a concierge pick).
-- Live results show totals only ("4 yes, 1 fine, 0 no"), not names, unless open voting is on.
+- Live results show totals only ("4 yes, 1 fine, 0 no"), not names, unless open voting is on. Totals stay live in small Plans too (founder decision #4, 30 Nov 2026), so a small Plan is not anonymous: in a Plan of two or three the totals can show how each person voted. The vote screens (app and web) and the privacy notice (`docs/legal/01`) say so plainly.
 - A member who has not voted on a place is counted as "no vote" (not a No).
 
 ### Step 7. Deadline and lock (D14, D15)
@@ -100,7 +100,7 @@ All scores are between 0 and 1.
 ### Hard filters (applied first)
 A place can win only if:
 - It is open for the whole agreed window (or the booking slot), as far as we know.
-- It meets every "in" member's allergy, diet and faith limits, and "not tonight" items, based on the best data we have. If the data is unknown, the place is allowed but flagged "not confirmed for X", and loses 0.1 in the final score.
+- It meets every "in" member's allergy, diet and faith limits, and "not tonight" items, based on the best data we have. If the data is unknown, the place is allowed but flagged "not confirmed for X", and loses 0.1 in the final score. This holds even when a member has a severe allergy: founder decision #10 (30 Nov 2026) keeps it as built (allowed to win, flagged, -0.1), so the flag must stay visible on the pick and on "It's on".
 - Its price per head is at or below the lowest private budget cap, with a 10% margin.
 - It can take the group size (if known).
 - Age rules fit everyone (18+ venues only if all members declared 18+).
@@ -114,7 +114,7 @@ u(i,p) = 0.50 × V(i,p) + 0.20 × T(i,p) + 0.15 × R(i,p) + 0.15 × B(i,p)
 
 | Part | Meaning | How it is calculated |
 | --- | --- | --- |
-| V | Vote | Love 1.0, Yes 0.8, Fine 0.55, No 0.0. No vote: use T(i,p) × 0.8 as a stand-in, so silent members still count but less than voters. |
+| V | Vote | Yes 0.8, Fine 0.55, No 0.0 (Love 1.0 kept in the engine for later; not offered in the app, decision #17). No vote: use T(i,p) × 0.8 as a stand-in, so silent members still count but less than voters. |
 | T | Taste match | From the member's taste profile and the place's features (cuisine, vibe, tags, music, venue type). Starts with the onboarding picks; learns from history (A9). |
 | R | Reach | 1 − min(1, travel_minutes(i,p) / 60). Travel time from the member's start area at the chosen time. If unknown, use the group median. |
 | B | Budget comfort | 1 if price per head is at or below the member's usual spend; falls linearly to 0.5 at their private cap. |

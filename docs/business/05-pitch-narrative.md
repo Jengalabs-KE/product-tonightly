@@ -48,7 +48,7 @@ Built bottom-up, because no clean figure exists for Nairobi [S, research]. About
 
 ### Slide 8. Business model
 
-Free for diners; money never buys a rating or a place in the organic list, and every paid card says "Promoted". Revenue from link-outs (hotels about 4% and experiences about 8%, the richest per booking; tickets about 2.5%; table bookings; ride referrals) [A, rates reported but unverified], promoted placements, event organiser and expo listings (KES 3,000–15,000 per event), corporate outings (8%), and from July 2027 venue tiers: Free claim (KES 100 per seated booking), Pro KES 2,500 ($19) a month, Premium KES 7,500 ($58) with a venue AI agent. User tiers Plus (KES 299 / $2.30) and Crew (KES 799 / $6.20) from 2028. Full table: file 06.
+Free for diners; money never buys a rating or a place in the organic list, and every paid card says "Promoted". Revenue from link-outs (hotels about 4% and experiences about 8%, the richest per booking; tickets about 2.5%; table bookings; ride referrals) [A, rates reported but unverified], promoted placements, event organiser and expo listings (KES 3,000–15,000 per event), corporate outings (8%), and from July 2027 venue tiers: Free claim (KES 100 per seated booking), Pro KES 2,500 ($19) a month, Premium KES 7,500 ($58) with a venue AI agent. User tiers Plus (KES 299 / $2.30) and Plus Group (KES 799 / $6.20) from 2028. Full table: file 06.
 
 **Key number:** "KES 2,500 ($19) a month: Pro venue plan" [A].
 

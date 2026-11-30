@@ -15,7 +15,7 @@ The founder is building it for fun and to see what happens. So this plan is lean
 | [03-financial-projection.md](03-financial-projection.md) | Three cases (fun project, steady, breakout): 2027 month by month, 2028 and 2029 yearly, sensitivity |
 | [04-go-to-market-nairobi.md](04-go-to-market-nairobi.md) | The Nairobi launch playbook, week by week for 12 weeks |
 | [05-pitch-narrative.md](05-pitch-narrative.md) | The story for a 12-slide deck, one paragraph and one key number per slide |
-| [06-tiers-and-pricing.md](06-tiers-and-pricing.md) | User tiers (Free, Plus, Crew), venue tiers (Free claim, Pro, Premium), events organiser, corporate and teams: prices in KES and USD, what each includes, why |
+| [06-tiers-and-pricing.md](06-tiers-and-pricing.md) | User tiers (Free, Plus, Plus Group), venue tiers (Free claim, Pro, Premium), events organiser, corporate and teams: prices in KES and USD, what each includes, why |
 | [07-defensibility.md](07-defensibility.md) | Why this is not just "an app an AI can copy": each moat rated strong or weak, time to build, what Google, Meta or a local rival could still do |
 
 ## How numbers are marked

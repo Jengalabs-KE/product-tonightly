@@ -134,7 +134,7 @@ The hub is a fixed cost per city, not per user: the same venues, events, opening
 | Experience affiliate | 10 bookings × KES 5,000 × 8% | month 6 | 4,000 |
 | Ride referrals | KES 1.5 per MAU | month 6 | 1,500 |
 | Other affiliate | KES 0.5 per MAU | month 6 | 500 |
-| Promoted placements | KES 2 per MAU in 2027 | month 5 | 2,000 |
+| Promoted placements | KES 2 per MAU | V2, Dec 2027 (founder decision #20; model to re-run) | 2,000 |
 | Ticket affiliate (direct deals) | 30 buyers × 2.5 tickets × KES 1,500 × 2.5% | month 7 | 2,813 |
 | Booking affiliate (partner booking systems) | 52 link-out bookings × about KES 40 | month 7 | 2,000 |
 | Booking fee (WhatsApp bookings, free-plan venues) | 150 bookings × 80% seated × 50% at free-plan venues × KES 100 | month 7 | 6,000 |

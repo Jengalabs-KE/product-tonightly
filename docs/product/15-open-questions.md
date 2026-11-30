@@ -77,7 +77,7 @@ Each question has options and a recommendation. Decisions already made on 29 Nov
 - **Recommendation:** decide at the month-10 gate (Oct 2027, `docs/business/01`, section 11) based on retention in Nairobi; the business plan prepares Mombasa (tourism, hotels) for Dec 2027; Kampala (similar nightlife, Quicket present) is the alternative.
 
 ### Q20. Paid user tiers
-- The business plan (`docs/business/06`) sets Free, Plus (KES 299 a month) and Crew (KES 799 a month) from 2028, with a priced waitlist test in early 2028. Free users get 40 concierge turns and 10 live finder searches a month; Plus and Crew get more, plus priority booking and crew perks (`03`, section R).
+- The business plan (`docs/business/06`) sets Free, Plus (KES 299 a month) and Plus Group (KES 799 a month) from 2028, with a priced waitlist test in early 2028. Free users get 40 concierge turns and 5 live finder searches a day at beta (founder decision #18); Plus and Plus Group get more, plus priority booking and crew perks (`03`, section R).
 - **Recommendation:** none at launch, as planned; open decision OD-4: rename the "Crew" tier, because "crew" is the brand word for any friend group (`brand/BRAND.md`).
 
 ## Decisions already made (29 Nov 2026)

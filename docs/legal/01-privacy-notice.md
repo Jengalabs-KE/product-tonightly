@@ -69,7 +69,7 @@ We share only what each party needs:
 
 | Who | What | Why |
 | --- | --- | --- |
-| **Your friends in a plan** | Your name, photo, votes and pitches, plan chat | To plan together. Your budget, "not tonight" items and allergies are **not** shown. |
+| **Your friends in a plan** | Your name, photo, votes and pitches, plan chat | To plan together. Everyone in the plan sees live vote totals for each place. Totals do not show names, but **a small plan is not anonymous**: in a plan of two or three, the totals can show how each person voted. Your budget, "not tonight" items and allergies are **not** shown. |
 | **Venues you book with** | The name on the booking, party size, time, any note you add | To hold your table. Venues must delete this after 90 days unless you join their list yourself. |
 | **People who see your Takes** | Your review, your display name, photos you posted | You choose public, friends only or private |
 | **Service providers (processors)** | Only what each one needs | Hosting and database ([provider, region]); AI model ([provider]); web search and page reading ([providers]); SMS sign-in codes ([provider]); WhatsApp messaging (Meta Platforms); maps and travel time ([provider]); payment partner in V1 ([provider]); email and support ([provider]) |

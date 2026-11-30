@@ -16,7 +16,7 @@ Version 1, 29 Nov 2026. Number marks: **[S]** sourced, **[A]** assumed, **[C]** 
 
 **Why now.** AI agents can now read an Instagram flyer, an event page or a ticket listing and turn it into a clean, dated listing at a cost of cents. They can hold a booking conversation with a venue on WhatsApp. M-Pesa lets every friend pay their share with one tap. Nobody joins these into one always-fresh hub plus a group loop, and no product does it well in Nairobi.
 
-**How we make money.** Free for diners. From launch we earn from link-outs: hotel and experience affiliates (the richest per booking), ticket and table-booking affiliates, ride-hailing referrals, and clearly marked promoted placements. Event organisers and expos pay for featured listings (timing of promoted and featured placement: open decision OD-1). Corporate and team outings pay 8%. When the paid venue dashboard arrives (V1, month 7), venues pay for tools (Pro KES 2,500 / $19 a month; Premium KES 7,500 / $58), per booking on the free plan (KES 100 / $0.78), and 3% on deposits. Paid user tiers (Plus, Crew) come in year two. All tiers are in `06-tiers-and-pricing.md`.
+**How we make money.** Free for diners. From launch we earn from link-outs: hotel and experience affiliates (the richest per booking), ticket and table-booking affiliates, ride-hailing referrals, and clearly marked promoted placements. Event organisers and expos pay for featured listings. Promoted and featured placement start in V2, Dec 2027 (founder decision #20). Corporate and team outings pay 8%. When the paid venue dashboard arrives (V1, month 7), venues pay for tools (Pro KES 2,500 / $19 a month; Premium KES 7,500 / $58), per booking on the free plan (KES 100 / $0.78), and 3% on deposits. Paid user tiers (Plus, Plus Group) come in year two. All tiers are in `06-tiers-and-pricing.md`.
 
 **Venue side at launch (MVP): no venue app.** We book venues by WhatsApp, the way they already work, and each venue gets a light web page to claim and correct its listing. The paid venue dashboard comes in V1 (booking inbox, deposits, deals) and V2 (AI reply helper, table plan, multi-site).
 
@@ -166,7 +166,7 @@ What we should not claim: better AI than Google or OpenAI; a unique feature set;
 | 4 | **Table-booking affiliate** (partner booking systems: EatOut / Eat App; OpenTable and others abroad) | booking platform | about KES 40 ($0.31) per seated booking | month 7 | [A] |
 | 5 | **Ride-hailing referrals** (Bolt, Uber) | ride partner | modelled at KES 1.5 per user a month | month 6 | [A]; Bolt already partners with Mookh for event rides [S, hub research] |
 | 6 | **Other affiliate** (cake, drinks, decor, delivery for parties) | partner | modelled at KES 0.5 per user a month | month 6 | [A] |
-| 7 | **Promoted placements**, always marked "Promoted" | venue, hotel, organiser | KES 15 ($0.12) per tap, or KES 1,500 ($11.60) per day per area slot | month 5 in this model; product phasing says V2 (Dec 2027): open decision OD-1 (`docs/REVIEW-2026-11-29.md`) | [A] |
+| 7 | **Promoted placements**, always marked "Promoted" | venue, hotel, organiser | KES 15 ($0.12) per tap, or KES 1,500 ($11.60) per day per area slot | V2, Dec 2027 (founder decision #20; the model in file 03 still starts it in month 5 until it is re-run) | [A] |
 | 8 | **WhatsApp booking fee** at free-plan venues | venue | KES 100 ($0.78) per seated booking | month 7 (free until then, to build supply) | [A] |
 | 9 | **Deposit and prepaid package fee** | venue | 3% (min KES 10) | month 7 | [A] |
 | 10 | **Deals** (quiet-night offers) | venue | KES 50 ($0.39) per redeemed deal on the free plan; included in paid plans | month 7 | [A] |
@@ -177,11 +177,11 @@ What we should not claim: better AI than Google or OpenAI; a unique feature set;
 | --- | --- | --- | --- |
 | Free | everyone | 0 | launch |
 | Plus | frequent planners | 299 / 2.30 a month (or 2,500 / 19 a year) | 2028 |
-| Crew | group organisers (covers up to 10 members) | 799 / 6.20 a month | 2028 |
+| Plus Group | group organisers (covers up to 10 members) | 799 / 6.20 a month | 2028 |
 | Venue: Free claim | any venue | 0 (pays per booking) | launch |
 | Venue: Pro | restaurants, bars, clubs | 2,500 / 19 a month | month 7 (V1) |
 | Venue: Premium | busy venues, hotels | 7,500 / 58 a month | month 12 (V2) |
-| Events organiser | promoters, expo and conference organisers | free listing; featured 3,000 / 23 per event; expo package 15,000 / 116 per event; Organiser Pro 7,500 / 58 a month | free listing at launch; featured month 5 (see OD-1) |
+| Events organiser | promoters, expo and conference organisers | free listing; featured 3,000 / 23 per event; expo package 15,000 / 116 per event; Organiser Pro 7,500 / 58 a month | free listing at launch; featured in V2, Dec 2027 (founder decision #20) |
 | Corporate and teams | companies | 8% of the outing bill, paid by the venue; Teams account 5,000 / 39 a month | month 6 (Teams 2028) |
 
 **Founding offer** [A]: the first 100 paying venues get 25% off for 12 months.
@@ -245,7 +245,7 @@ Month 1 = Jan 2027 [A].
 | 2 (Feb) | Hub pipeline running (vendor pull loaded, AI event collection daily); verifiers start; WhatsApp booking tested with 10 venues; ODPC registration started | 80% of a 200-item sample correct before human check, 98% after |
 | 3 (Mar) | Closed beta, 300 users; 300 venues verified; 100 claimed | 40% of beta users open the tonight feed 2+ times in week 2 |
 | 4 (Apr) | Public launch in Nairobi (iOS, Android, web); link-outs live with tracking (most unpaid until deals sign); Booking.com application filed | 1,500 monthly users |
-| 5 (May) | Promoted placements (marked) and event organiser paid listings (see OD-1); tune the launch features (bill-split calculator, reviews, friends' feed, basic private parties all ship at launch, `docs/product/14`) | WhatsApp booking confirm rate ≥ 80% within 30 min |
+| 5 (May) | Tune the launch features (bill-split calculator, reviews, friends' feed, basic private parties all ship at launch, `docs/product/14`) | WhatsApp booking confirm rate ≥ 80% within 30 min |
 | 6 (Jun) | Corporate outings pilot (human concierge desk); hotel and experience affiliates; ride referrals | 5,000 users |
 | 7 (Jul) | **V1 venue dashboard** (paid Pro); booking and deposit fees start; STK Push bill split and deposits; first direct ticket deals | 15 paying venues |
 | 8 (Aug) | More ticket partners | 10,000 users; 35 paying venues |

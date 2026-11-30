@@ -245,7 +245,11 @@ grant select on public.cities, public.areas, public.categories, public.app_confi
 grant select, insert on public.sources to tonightly_discovery;
 grant update (name, url_or_handle, reliability, schedule, updated_at) on public.sources to tonightly_discovery;
 -- Listings and their provenance.
-grant select, insert, update on public.places, public.events, public.event_sources to tonightly_discovery;
+grant select, insert, update on public.events, public.event_sources to tonightly_discovery;
+-- Places: a new place, then only its listing status and when it was last seen. A claimed venue's owner,
+-- phone, hours and the rest are the venue's and staff's (place_field_values carry our values).
+grant select, insert on public.places to tonightly_discovery;
+grant update (listing_status, last_seen, updated_at) on public.places to tonightly_discovery;
 grant select, insert on public.place_field_values, public.place_external_ids, public.venue_changes to tonightly_discovery;
 -- A takedown of a sighting removes the writer's own values from a place it did not create.
 grant delete on public.place_field_values, public.event_sources to tonightly_discovery;

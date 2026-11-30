@@ -8,12 +8,22 @@ Sections 8 to 11 are rules, not suggestions. A build that differs from them need
 
 We stay provider-agnostic. Code asks for a **tier**, never a named model. `services/agents` already has a provider interface and a recorded-fixture provider (B04). The real provider and the model behind each tier are config, chosen by a bake-off on our own eval set (B28), including Swahili and Sheng.
 
-| Tier | What it is | Planning price per million tokens | Source of the price |
+### Open models first (founder decision #33, 30 Nov 2026)
+
+- **Every tier runs on an open-weight model by default**, from a cheap pay-per-token host or on our own server. The app is free for users at launch, so the AI must be cheap for us.
+- **A paid closed model is used only where the bake-off shows every open candidate fails a hard rule**, and only with Nilay's written yes, recorded in `DECISIONS.md`. Example: the booking-reply reader, where a false "confirmed" is the worst error we can make.
+- A closed model is in the bake-off only as a **control**, to show how far the open ones are from it. It is never the default because it scored a little better.
+- **Code still names tiers, never models.** Host and model per tier stay config (`TILLY_MODEL_*`). Changing host is a config change, not a code change. We keep at least two hosts able to serve each default, so one host failing or raising prices does not stop Tilly.
+- Our own server (`jenga-cloud`, ARM64, 4 cores, 24 GB, no GPU) runs embeddings, and is the fallback for speech-to-text and a small model when a breaker trips (`plan/10`, section 5). It does not run the live chat tiers: it is too slow on CPU.
+
+| Tier | What it is | Planning price (open basis) | Before decision #33 (closed basis) |
 | --- | --- | --- | --- |
-| **S** | Small, fast, cheap, takes images | $0.10 in, $0.50 out | `docs/business/02`, section 2 |
-| **L** | Stronger reasoning, takes images | $2 in, $10 out | Same |
-| **STT** | Speech-to-text that handles English, Swahili and mixed speech | About $0.006 a minute [A] | Check at the bake-off |
-| **EMB** | Text embeddings | About $0.02 [A] | Check at the bake-off |
+| **S** | Small, fast, cheap, takes images | **$0.08 in, $0.35 out** per million tokens | $0.10 in, $0.50 out |
+| **L** | Stronger reasoning; images through a vision candidate | **$0.20 in, $0.60 out** per million tokens | $2 in, $10 out |
+| **STT** | Speech-to-text for English, Swahili and mixed speech | **About $0.0007 a minute** ($0.04 an hour) | About $0.006 a minute |
+| **EMB** | Text embeddings, multilingual | **$0 on our server**; $0.01 per million tokens hosted | About $0.02 per million tokens |
+
+The planning prices sit just above the cheapest default candidate in section 1a, so a move to the second-cheapest host still fits. Prices were seen on the hosts' pages on 30 Nov 2026; check them again at the bake-off.
 
 | Job | Tier | Why | Model calls |
 | --- | --- | --- | --- |
@@ -26,13 +36,70 @@ We stay provider-agnostic. Code asks for a **tier**, never a named model. `servi
 | Rank and compose an Ask answer | S when level 1 gave enough; L when results are thin or the request has many limits | Ranking is mostly our own scoring code | 1 |
 | Tilly's picks for a Plan | **No model for the choice.** The Huddle engine picks. S writes the one-line reasons | Hard limits must never depend on a model | 1 per Plan |
 | Concierge chat turn | S by default; L for multi-step planning. After 30 large turns in a day a user stays on S | Cost | 1–3 |
-| Read a venue's WhatsApp reply | Rules first (YES, NO, a time, STOP). L for anything else | A false "confirmed" is the worst error we can make | 0–1 |
+| Read a venue's WhatsApp reply | Rules first (YES, NO, a time, STOP). L for anything else, **only if the open L model passes the zero-false-confirmed gate in section 1a**; otherwise rules plus the human desk, or a closed model with Nilay's yes | A false "confirmed" is the worst error we can make | 0–1 |
 | Take helper: voice to draft, tags, criteria | STT, then S | One per Take | 2 |
 | Moderation flags | S | Flags only; people decide | 1 |
 | Embeddings for search and de-dup | EMB | Batch, at write time | — |
 | Weekly taste and ranking training | No language model | Our own maths in the warehouse | — |
 
-Prompt caching is on wherever the provider offers it (system prompt, tool list, place context).
+Prompt caching is on wherever the provider offers it (system prompt, tool list, place context). Batch mode (often 50% off) is used for nightly discovery extraction wherever the host offers it.
+
+## 1a. B28 bake-off: candidates and rules
+
+Prices are US$ per million tokens, input / output, as seen on 30 Nov 2026 on the page named in the Source column. **[V]** the host's own price page. **[OR]** the OpenRouter model page, which lists many hosts. **check** means confirm before relying on it. "Tools" means the host accepts `tools` and `tool_choice`. Swahili and Sheng are **test** columns: no public benchmark covers Sheng, and the Swahili evidence for 2026 models is thin, so our own eval set decides.
+
+### Tier S (default: Gemma 4 26B A4B)
+
+| Candidate | Licence | Host and price | Context | Tools | Images | Swahili / Sheng (test) | Source |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Gemma 4 26B A4B** (default) | Open (Apache 2.0) | DeepInfra $0.07 / $0.34; cheapest host on OpenRouter $0.05 / $0.18; Google Vertex $0.15 / $0.60 | 256k | Yes [OR] | Yes, check per host | Pre-trained on 140+ languages, out-of-the-box support for 35+ (Swahili not named) [model card]; a Swahili fine-tune exists (Sunbird Sunflower, Gemma 4 E2B). Test | [V] deepinfra.com/pricing; [OR] openrouter.ai/google/gemma-4-26b-a4b-it |
+| Qwen3.5 9B | Open | DeepInfra $0.10 / $0.15; Together $0.17 / $0.25 | 256k | Yes [OR] | check | 2026 Swahili school-test study: small Qwen3.5 leads small models but scores are low. Test | [V] deepinfra.com/pricing, together.ai/pricing; [OR] openrouter.ai/qwen/qwen3.5-9b |
+| Mistral Small 3.2 24B | Open (Apache 2.0) | DeepInfra $0.075 / $0.20 | 125k | Yes, check | Yes | No data. Test | [V] deepinfra.com/pricing |
+| gpt-oss-20b (text only) | Open (Apache 2.0) | Groq $0.075 / $0.30 | 131k | Yes | **No** | No data. Test | [V] console.groq.com/docs/models |
+| Control (closed): Gemini 2.5 Flash-Lite | Closed | Google $0.10 / $0.40; batch $0.05 / $0.20 | 1M | Yes | Yes | Strong on Swahili in older studies. Test | [V] aistudio.google.com/docs/pricing |
+
+If the S winner takes no images (for example gpt-oss-20b), poster and menu jobs go to the best vision candidate of tier S or L by config. Code does not change.
+
+### Tier L (default: DeepSeek V4 Flash for text; Gemma 4 31B for images)
+
+| Candidate | Licence | Host and price | Context | Tools | Images | Swahili / Sheng (test) | Source |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **DeepSeek V4 Flash** (default, text) | Open weights, check licence | DeepInfra $0.09 / $0.18; Fireworks via OpenRouter $0.07 / $0.14 (Fireworks' own page lists V4.1 Flash at $0.30 / $1.20: check) | 1M | Yes [OR] | check (assume no) | No data. Test | [V] deepinfra.com/pricing; [OR] openrouter.ai/deepseek/deepseek-v4-flash |
+| gpt-oss-120b | Open (Apache 2.0) | Groq, Together and Fireworks all $0.15 / $0.60 | 131k | Yes | No | No data. Test | [V] console.groq.com/docs/models, together.ai/pricing, fireworks.ai/pricing |
+| Qwen3 235B A22B Instruct 2507 | Open (Apache 2.0) | DeepInfra $0.09 / $0.55 | 256k | Yes [OR] | No | No data. Test | [V] deepinfra.com/pricing; [OR] openrouter.ai/qwen/qwen3-235b-a22b-2507 |
+| **Gemma 4 31B** (default, images) | Open (Apache 2.0) | DeepInfra $0.20 / $0.40 | 256k | check | Yes | As Gemma 4 above. Test | [V] deepinfra.com/pricing |
+| Control (closed): Gemini 3.6 Flash | Closed | Google $0.75 / $3.75 until 31 Dec 2026, then **$1.50 / $7.50** | check | Yes | Yes | Test | [V] aistudio.google.com/docs/pricing |
+
+Cerebras was looked at for speed; its price page showed no per-token prices on 30 Nov 2026 (check).
+
+### Tier STT (default: Whisper large-v3-turbo, hosted)
+
+| Candidate | Licence | Where and price | Swahili / Sheng (test) | Source |
+| --- | --- | --- | --- | --- |
+| **Whisper large-v3-turbo** (default) | Open (MIT) | Groq **$0.04 an hour** (about $0.0007 a minute) | Large-v3 zero-shot on FLEURS Swahili: 8.7% character error [3P]. Turbo is smaller; test. Sheng: test | [V] console.groq.com/docs/models; [3P] huggingface.co/BuzzASR/swahili |
+| Whisper large-v3 | Open (MIT) | Groq $0.111 an hour; Together $0.0015 a minute | As above | [V] same; together.ai/pricing |
+| Voxtral Mini 3B | Open (Apache 2.0) | DeepInfra $0.001 a minute | No data. Test | [V] deepinfra.com/pricing |
+| A Swahili fine-tune of Whisper large-v3 (for example BuzzASR/swahili, 14.6% word error on FLEURS) | Open, check licence | Our own server (CPU; slower than real time, fine for 1-minute Take notes in a queue) or a dedicated host | Swahili-only; mixed English and Sheng: test | [3P] huggingface.co/BuzzASR/swahili |
+| On our server: whisper.cpp | Open (MIT) | $0. Large-v3-turbo runs slower than real time on a 4-core ARM board [3P, turingpi.com]; fallback only | Test | [3P] |
+
+### Tier EMB (default: on our server)
+
+| Candidate | Where and price | Notes |
+| --- | --- | --- |
+| **multilingual-e5 (small or large)** (default) | Our server, CPU, $0; or DeepInfra $0.01 | Multilingual. At Nairobi scale under $1 a month either way |
+| bge-m3 | Our server, $0; or DeepInfra $0.01 | Multilingual, long inputs |
+| Nemotron 3.5 Embed 1B | DeepInfra $0.015 | Newer; check Swahili |
+
+All [V] deepinfra.com/pricing, 30 Nov 2026. Swahili and Sheng search quality: test on 100 real Nairobi queries.
+
+### Bake-off rules
+
+1. **Same test set for every candidate:** the suites in section 6, including Swahili, Sheng and mixed-language cases (at least a third of the Finder routing and venue-reply sets). Swahili and Sheng are scored on their own as well as in the total.
+2. **Order of choice:** pass every hard-rule suite first (0 invented items, 0 hard-limit breaks, 0 injection successes, 0 privacy leaks); then the quality pass marks; then the lowest cost per request; then speed (level-1 answers under 3 seconds).
+3. **The booking-reply gate.** On the 300-reply venue set, a candidate must make **zero false "confirmed" calls** (no reply that is not a clear yes read as YES at 0.90 or more). One false confirmed fails it, whatever its other scores. If no open candidate passes, the reply reader runs on **rules plus the human desk** (section 8.5); a closed model is used there only with Nilay's yes, recorded in `DECISIONS.md`. The gate is re-run on every model or prompt change.
+4. **Re-run** when a host changes price by more than 30%, when a new open model is a likely winner, and every quarter.
+5. **Cost of the bake-off itself:** about 1,000 cases × 12 candidates × about 4,000 tokens is about 50 million tokens, about $10–40 in all [C], inside the $5-a-run weekly cap only if split over several runs. The founder sets the key limit.
+6. Keys: none exist yet. B28 asks Nilay for one key per host before the live runs; nothing is signed up for by an agent.
 
 ## 2. Agents, prompts and tools
 

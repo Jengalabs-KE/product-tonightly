@@ -712,7 +712,7 @@ end $$;
 -- The chain heads and anchors, for the daily copy outside this database (supabase/README, "History and
 -- audit"): the warehouse keeps every copy and checks each one is still in the chain.
 create or replace function wh_export.audit_checkpoint()
-returns table (table_name text, last_seq bigint, last_hash text, taken_at timestamptz)
+returns table (chain text, last_seq bigint, last_hash text, taken_at timestamptz)
 language sql volatile security definer set search_path = '' as $$
   select * from private.audit_checkpoint()
 $$;
@@ -721,7 +721,7 @@ returns boolean language sql stable security definer set search_path = '' as $$
   select private.chain_contains(p_table, p_seq, p_hash, p_at)
 $$;
 create view wh_export.audit_anchors as
-  select a.id, a.table_name, a.last_seq, encode(a.last_hash, 'hex') as last_hash, a.rows_removed, a.created_at,
+  select a.id, a.table_name as chain, a.last_seq, encode(a.last_hash, 'hex') as last_hash, a.rows_removed, a.created_at,
          a.created_at as _changed_at
   from public.audit_anchors a;
 
@@ -922,7 +922,8 @@ $$;
 -- Sets `sources.reliability` from the warehouse's proposal, for sources with enough decisions behind it
 -- (plan/03 section 10, docs/product/16: corrections and curator decisions train each source). Bounded
 -- moves: at most 0.15 a week, never below 0.05 or above 0.98, so one bad week cannot sink a source and no
--- source is ever treated as certain. Each change is written to the audit log and the source's history.
+-- source is ever treated as certain; once per source per week, however often the job runs. Each change is
+-- written to the audit log and the source's history.
 create or replace function wh_export.apply_source_reliability(p_week date, p_rows jsonb, p_min_sample integer default 20)
 returns integer language plpgsql security definer set search_path = '' as $$
 declare
@@ -938,6 +939,9 @@ begin
                   coalesce((x ->> 'sample_size')::int, 0) as sample_size
            from jsonb_array_elements(p_rows) x loop
     continue when r.proposed is null or r.sample_size < p_min_sample or r.proposed < 0 or r.proposed > 1;
+    -- Once a week per source, however many times the job runs.
+    continue when exists (select 1 from public.audit_log l where l.action = 'source_reliability_updated'
+                          and l.target_id = r.source_id::text and l.detail ->> 'week' = p_week::text);
     select s.reliability into old_r from public.sources s where s.id = r.source_id for update;
     continue when not found;
     new_r := greatest(0.05, least(0.98, coalesce(old_r, 0.5) + greatest(-0.15, least(0.15, r.proposed - coalesce(old_r, 0.5)))));

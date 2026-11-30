@@ -197,6 +197,7 @@ class SyncReport:
     hidden: int = 0
     queued: int = 0
     queue_updated: int = 0
+    posters: int = 0
     closed: int = 0
     decisions: int = 0
     spot_checks: int = 0
@@ -313,6 +314,7 @@ class LiveWriter:
             self.load_controls()
         self.pull_decisions(now, rep)
         self.close_pipeline_resolved(now, rep)
+        self.intake_posters(now, rep)
         self.sync_listings(now, rep, optout or OptOutList())
         self.sync_queue(now, rep)
         self.db.commit()
@@ -817,6 +819,34 @@ class LiveWriter:
         if {s.source for s in item.sources} - before:
             return None  # a second source lifted it: a new queue item
         return _iso(decided + timedelta(days=7))
+
+    def intake_posters(self, now: datetime, rep: SyncReport, source_id: str = "poster:whatsapp") -> None:
+        """Posters forwarded to the WhatsApp number (B22 files each as an event_submissions row, with the
+        sender's yes) go to the console as event candidates. With no model reader the curator reads the
+        poster by hand (B31's staff poster link); the sender's details never reach the candidate."""
+        ctl = self.controls.get(source_id)
+        if ctl is None or ctl.stopped:
+            return
+        rows = self.db.execute(
+            """select id, created_at from event_submissions
+                where channel = 'whatsapp' and status = 'received' and candidate_id is null and poster_path is not null
+                order by created_at limit 200""").fetchall()
+        for r in rows:
+            with self.db.savepoint("poster"):
+                evidence = {"poster_submission_id": str(r["id"]),
+                            "notes": ["A poster forwarded to the WhatsApp number. No model reader yet: open the poster "
+                                      "and fill in title, category, start and venue before publishing."]}
+                cand = self.db.execute(
+                    """insert into candidates (kind, fields, evidence, source_id, fetched_at, confidence, decision)
+                       values ('event', '{}'::jsonb, ?, ?, ?, 0.4, 'queued') returning id""",
+                    (json.dumps(evidence), ctl.uuid, _iso(_dt(r["created_at"]) or now))).fetchone()[0]
+                _, due = due_by(None, now, self.city.tz)
+                self.db.execute(
+                    "insert into verification_queue (candidate_id, reason_codes, urgent, due_by) values (?, ?, false, ?)",
+                    (cand, ["mid_confidence"], _iso(due)))
+                self.db.execute("update event_submissions set status = 'reviewing', candidate_id = ? where id = ?",
+                                (cand, r["id"]))
+                rep.posters += 1
 
     def close_pipeline_resolved(self, now: datetime, rep: SyncReport) -> None:
         """Queue rows the pipeline closed (merged away, dropped, taken down) leave the console too."""

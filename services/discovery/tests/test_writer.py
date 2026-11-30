@@ -283,3 +283,22 @@ def test_reason_codes_and_due_by():
     urgent, due = due_by(morning + timedelta(hours=10), morning, NAIROBI)
     assert urgent and due.astimezone(NAIROBI) == datetime(2026, 12, 3, 11, 0, tzinfo=NAIROBI)
     assert due.tzinfo == timezone.utc or due.utcoffset() == timedelta(0)
+
+
+def test_forwarded_whatsapp_posters_go_to_the_console_without_the_senders_details(live):
+    store, writer, ctx = live
+    db = store.db
+    db.execute("reset role")
+    sub = one(db, """insert into event_submissions (channel, payload, poster_path, consent_reuse_poster, status)
+                     values ('whatsapp', ?, 'wa/poster-1.jpg', true, 'received') returning id""",
+              (json.dumps({"sha256": "ab" * 32, "submitterRef": "wa:hash", "caption": "see you there"}),))[0]
+    db.execute("set role tonightly_discovery")
+    sync = writer.sync(ctx.now)
+    assert sync.posters == 1
+    s = one(db, "select status, candidate_id from event_submissions where id = ?", (sub,))
+    assert s["status"] == "reviewing" and s["candidate_id"]
+    c = one(db, "select kind, fields, evidence from candidates where id = ?", (s["candidate_id"],))
+    ev = json.loads(c["evidence"])
+    assert c["kind"] == "event" and ev["poster_submission_id"] == str(sub)
+    assert "wa:hash" not in c["evidence"] and "see you there" not in c["evidence"]
+    assert writer.sync(ctx.now).posters == 0  # once only

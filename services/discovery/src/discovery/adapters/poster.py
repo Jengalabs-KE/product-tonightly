@@ -102,6 +102,16 @@ def readings_disagree(a: dict[str, Any], b: dict[str, Any]) -> bool:
     return False
 
 
+class WhatsAppPostersAdapter(BaseAdapter):
+    """Posters forwarded to the WhatsApp number live in the database (B22); the live writer queues them
+    (writer.intake_posters). This adapter only gives that source a place in the city config."""
+
+    name = "whatsapp_posters"
+
+    def fetch(self) -> list[RawItem]:
+        return []
+
+
 class PosterAdapter(BaseAdapter):
     """Options: `dir` (inbox of poster submissions: `<id>.json` + image), `second_pass_below` (0.8)."""
 

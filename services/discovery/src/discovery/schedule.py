@@ -52,7 +52,7 @@ from .store import Store, _iso
 from .writer import LiveWriter, SyncReport
 
 CADENCE_DAYS = {"nightly": 1, "daily": 1, "weekly": 7, "monthly": 30}
-NOT_CRAWLED = {"submissions", "vendor"}  # B31 writes submissions to the queue itself; B27 owns vendor files
+NOT_CRAWLED = {"submissions", "vendor", "whatsapp_posters"}  # B31 writes submissions to the queue itself; B27 owns vendor files
 
 
 @dataclass

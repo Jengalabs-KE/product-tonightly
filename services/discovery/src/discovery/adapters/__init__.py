@@ -5,7 +5,7 @@ from __future__ import annotations
 from .base import AdapterContext, BaseAdapter, CollectResult
 from .feeds import FeedAdapter, LumaAdapter
 from .jsonld import JsonLdAdapter
-from .poster import PosterAdapter, PosterReader, PosterReading, StubPosterReader
+from .poster import PosterAdapter, PosterReader, PosterReading, StubPosterReader, WhatsAppPostersAdapter
 from .submissions import SubmissionsAdapter
 from .ticketing import TicketingAdapter
 from .vendor import VendorAdapter
@@ -19,6 +19,7 @@ REGISTRY: dict[str, type[BaseAdapter]] = {
     "poster": PosterAdapter,
     "submissions": SubmissionsAdapter,
     "ticketing": TicketingAdapter,  # per-site rules for Ticketsasa, Mookh, Quicket
+    "whatsapp_posters": WhatsAppPostersAdapter,  # queued by the live writer
 }
 
 __all__ = [

@@ -28,8 +28,23 @@ partnership_words = [
   "world bank", "in partnership with", "official partner", "presidential", "safaricom", "kcb", "equity bank",
 ]
 
-# Each source: id, adapter, source_type (sets starting reliability), licence class,
-# risk tier, and onboarded (true once a person has checked its first 20 items).
+[schedule]
+# The nightly crawl runs inside this window, in server time (jenga-cloud: Africa/Nairobi).
+# Ticks every 15 minutes (cron) also run due re-checks, the live writer and monitoring all day.
+window = ["00:00", "06:00"]
+finish_margin_minutes = 10      # a source is not started this close to the end of the window
+recheck_pages_per_tick = 60     # re-check pages per tick, soonest events first
+tick_gap_minutes = 60           # no tick for longer than this raises an alert
+
+[schedule.budget]               # per source per night (plan/03 section 7); a source may set its own
+max_fetches = 300
+max_minutes = 45
+max_cost_usd = 0.50
+
+# Each source: id, adapter, source_type (sets starting reliability), licence class, risk tier,
+# onboarded (true once a person has checked its first 20 items), cadence (nightly, weekly, monthly).
+# Order matters: the night reads sources in this order. robots.txt is read on every run; anything it
+# disallows is never fetched (RFC 9309 longest match). Founder's-risk sources stay off (plan/10 s. 11).
 
 [[sources]]
 id = "luma:nairobi"
@@ -38,9 +53,53 @@ source_type = "ticketing"
 licence = "public-ical-facts"
 risk_tier = "low"
 onboarded = false
+cadence = "nightly"
 # Public "What's Happening in Nairobi" city feed, linked from luma.com/nairobi.
 url = "https://api.lu.ma/ics/get?entity=discover&id=discplace-YSx1DPerjjIyq7M"
 horizon_days = 60
+
+[[sources]]
+id = "ticketing:ticketsasa"
+adapter = "ticketing"
+source_type = "ticketing"
+licence = "public-page-facts"
+risk_tier = "medium"
+onboarded = false
+cadence = "nightly"
+site = "ticketsasa"
+# robots.txt (30 Nov 2026): everything allowed. Event links from the public listing page.
+listing_urls = ["https://www.ticketsasa.com/events"]
+include = "^https://www\\.ticketsasa\\.com/events/[a-z0-9-]+$"
+max_pages = 120
+
+[[sources]]
+id = "ticketing:mookh"
+adapter = "ticketing"
+source_type = "ticketing"
+licence = "public-page-facts"
+risk_tier = "medium"
+onboarded = false
+cadence = "nightly"
+site = "mookh"
+# robots.txt (30 Nov 2026): public pages allowed; /api/, /ticket/, /checkout/, /embed/, /showcase/ and
+# others disallowed and never fetched. Event pages from the public sitemap; site pages left out.
+sitemap_url = "https://mookh.com/sitemap.xml"
+exclude = "^https://mookh\\.com/(calendar/|about-us/|features/|partners/|legal/.*|blog/.*|careers/|contact[a-z-]*/|pricing/|help/.*|showcase/.*)?$"
+max_pages = 150
+
+[[sources]]
+id = "ticketing:quicket"
+adapter = "ticketing"
+source_type = "ticketing"
+licence = "public-page-facts"
+risk_tier = "medium"
+onboarded = false
+cadence = "nightly"
+site = "quicket"
+# robots.txt (30 Nov 2026): named bad bots blocked, no rule for other crawlers. The Kenya listing
+# carries every event's facts; event pages are not read.
+listing_urls = ["https://www.quicket.co.ke/events/kenya/"]
+include = "^$"
 
 [[sources]]
 id = "ical:venues"
@@ -49,7 +108,8 @@ source_type = "calendar_feed"
 licence = "public-calendar-facts"
 risk_tier = "low"
 onboarded = false
-# Venue and organiser .ics feeds. Add public feed URLs here as ops finds them.
+cadence = "nightly"
+# Venue and organiser .ics feeds. Add public feed URLs here as ops finds them (B38).
 urls = []
 
 [[sources]]
@@ -59,6 +119,7 @@ source_type = "calendar_feed"
 licence = "public-feed-facts"
 risk_tier = "low"
 onboarded = false
+cadence = "nightly"
 urls = []
 
 [[sources]]
@@ -68,6 +129,9 @@ source_type = "structured_markup"
 licence = "public-page-facts"
 risk_tier = "low-medium"
 onboarded = false
+cadence = "weekly"
+# Venue and organiser pages. schema.org markup is read by rules; a changed page without markup goes
+# to the model reader (once there is a key) if it passes the keyword filter.
 seeds_file = "config/seeds/nairobi-jsonld.txt"
 
 [[sources]]
@@ -77,10 +141,20 @@ source_type = "vendor"
 licence = "vendor-google-maps"
 risk_tier = "high (founder's risk)"
 onboarded = false
+# Founder's-risk source (plan/10 section 11): off. B27 owns the vendor import and its switch.
+enabled = false
 format = "apify-google-maps"
 vendor = "apify"
-# No vendor key yet: put an Apify Google Maps Scraper JSON export here.
 file = "var/vendor/apify-nairobi.json"
+
+[[sources]]
+id = "poster:whatsapp"
+adapter = "whatsapp_posters"
+source_type = "poster"
+licence = "submitted-with-consent"
+risk_tier = "low"
+onboarded = false
+# Posters forwarded to the WhatsApp number (B22). The live writer queues each one for the curator.
 
 [[sources]]
 id = "poster:inbox"
@@ -89,6 +163,7 @@ source_type = "poster"
 licence = "submitted-with-consent"
 risk_tier = "low"
 onboarded = false
+cadence = "nightly"
 dir = "var/inbox/posters"
 second_pass_below = 0.8
 
@@ -99,4 +174,5 @@ source_type = "user_submission"   # each payload's role sets its real type
 licence = "submitted-with-consent"
 risk_tier = "low"
 onboarded = false
+# B31 writes form submissions to the queue itself; not crawled here.
 dir = "var/inbox/submissions"

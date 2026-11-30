@@ -27,6 +27,8 @@ export function checkPlace(p: Place, l: HardLimits): LimitCheck {
   }
   if (l.noAlcohol && p.alcoholFocus) reasons.push('mainly a drinks venue');
   if (l.ageYears !== undefined && p.ageMin !== undefined && l.ageYears < p.ageMin) reasons.push(`${p.ageMin}+ only`);
+  // A drinks-led place with no stated age is not a yes for someone under 18.
+  if (l.ageYears !== undefined && l.ageYears < 18 && p.ageMin === undefined && p.alcoholFocus) reasons.push('18+ likely');
   if (l.budgetMaxKes !== undefined && p.avgSpendKes !== undefined && p.avgSpendKes > l.budgetMaxKes) reasons.push('over budget');
   if (l.budgetMaxKes !== undefined && p.avgSpendKes === undefined) cautions.push('Price not listed.');
   return { ok: reasons.length === 0, reasons, cautions };
@@ -38,6 +40,7 @@ export function checkEvent(e: TonightEvent, l: HardLimits, venue?: Place): Limit
   if (e.status === 'cancelled' || e.status === 'postponed') reasons.push(e.status);
   if (e.status === 'sold_out') reasons.push('sold out');
   if (l.ageYears !== undefined && e.ageMin !== undefined && l.ageYears < e.ageMin) reasons.push(`${e.ageMin}+ only`);
+  if (l.ageYears !== undefined && l.ageYears < 18 && e.ageMin === undefined && venue?.alcoholFocus && venue.ageMin === undefined) reasons.push('18+ likely');
   if (l.budgetMaxKes !== undefined && e.priceMinKes !== undefined && e.priceMinKes > l.budgetMaxKes) reasons.push('over budget');
   if (l.budgetMaxKes !== undefined && e.priceMinKes === undefined) cautions.push('Price not listed.');
   if (l.noAlcohol && venue?.alcoholFocus) reasons.push('at a drinks venue');

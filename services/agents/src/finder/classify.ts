@@ -9,13 +9,14 @@ import { normalise } from '../util/text.js';
 import { StructuredQuerySchema, type StructuredQuery } from './query.js';
 
 export const CLASSIFY_SYSTEM = [
-  'You are the request parser for Tilly, the going-out concierge in the Tonightly app.',
+  'You are the request parser for Tilly, the going-out concierge in the Plansy app.',
   'Turn the request into one JSON object with these fields:',
   'topic ("going_out", "off_topic" or "unsafe"), intent (venue, food, event, deal, getaway, business_event),',
   'categories (food, drinks, nightlife, events, hospitality, business, family, culture, wellness, getaways),',
-  'tags (lower-case words with underscores, from the Tonightly tag list), venueName, area (a neighbourhood),',
+  'tags (lower-case words with underscores, from the Plansy tag list), venueName, area (a neighbourhood),',
   'near (true unless the user wants exactly that area), when {kind, weekday, date, partOfDay},',
-  'budgetMaxKes (per person), partySize, diet, forGroup, language (en, sw, sheng, mixed),',
+  'budgetMaxKes (per person), partySize, diet, allergies (nuts, shellfish, fish, dairy, eggs, gluten, sesame, soy),',
+  'noAlcohol (true if they do not drink), forGroup, language (en, sw, sheng, mixed),',
   'and clarify {question, options} only when the request cannot be answered without one answer.',
   'Requests may be in English, Swahili or Sheng. Do not guess facts about places. Output JSON only.',
 ].join('\n');
@@ -44,7 +45,18 @@ export async function classifyRequest(
     maxOutputTokens: 300,
     recordKey: classifyKey(text),
   });
-  const parsed = StructuredQuerySchema.safeParse(parseJsonReply(response.text));
-  if (!parsed.success) throw new ModelError(`Request parse did not match the schema: ${parsed.error.issues[0]?.message}`, 'bad_json');
+  // An answer we cannot use was still billed: the error carries it, so the cost is counted.
+  let parsed;
+  try {
+    parsed = StructuredQuerySchema.safeParse(parseJsonReply(response.text));
+  } catch (e) {
+    if (e instanceof ModelError) e.response = response;
+    throw e;
+  }
+  if (!parsed.success) {
+    const err = new ModelError(`Request parse did not match the schema: ${parsed.error.issues[0]?.message}`, 'bad_json');
+    err.response = response;
+    throw err;
+  }
   return { query: parsed.data, response };
 }

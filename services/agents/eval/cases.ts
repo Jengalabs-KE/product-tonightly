@@ -22,11 +22,13 @@ export interface EvalCase {
   channel?: Channel;
   limits?: Partial<HardLimits>;
   profile?: 'mvp' | 'v1_verified';
-  setup?: { requestsUsed?: number; level2Used?: number; level3Used?: number; level2SpentUsd?: number };
+  setup?: { requestsUsed?: number; level2Used?: number; level3Used?: number; searchSpentUsd?: number };
   /** Run this other case first on the same finder (for cache checks). */
   after?: string;
   expect: {
     kind: FinderAnswer['kind'];
+    /** Any of these kinds passes (generated cases: options or nothing found, both are honest). */
+    kindIn?: FinderAnswer['kind'][];
     level?: 0 | 1 | 2 | 3;
     intent?: Intent;
     minOptions?: number;
@@ -95,7 +97,7 @@ export const CASES: EvalCase[] = [
 
   // ---------- Caps and the budget breaker ----------
   { id: 'CAP-01', text: 'sushi in Westlands', setup: { level2Used: 5 }, parse: g({ intent: 'food', categories: ['food'], tags: ['sushi'], area: 'Westlands' }), expect: { kind: 'options', level: 1, minOptions: 1, maxOptions: 1, include: ['pl_014'], notes: ['live web searches'] } },
-  { id: 'CAP-02', text: 'Ethiopian food in Kilimani', setup: { level2SpentUsd: 25 }, parse: g({ intent: 'food', categories: ['food'], tags: ['ethiopian'], area: 'Kilimani' }), expect: { kind: 'options', level: 1, minOptions: 1, maxOptions: 1, notes: ['Live search is busy'] } },
+  { id: 'CAP-02', text: 'Ethiopian food in Kilimani', setup: { searchSpentUsd: 25 }, parse: g({ intent: 'food', categories: ['food'], tags: ['ethiopian'], area: 'Kilimani' }), expect: { kind: 'options', level: 1, minOptions: 1, maxOptions: 1, notes: ['Live search is busy'] } },
   { id: 'CAP-03', text: 'rooftop bar in Westlands', setup: { requestsUsed: 20 }, parse: g({ intent: 'venue', categories: ['drinks'], tags: ['rooftop'], area: 'Westlands' }), expect: { kind: 'rate_limited', level: 0, noModelCalls: true } },
 
   // ---------- Level 3: deep search (V1) ----------

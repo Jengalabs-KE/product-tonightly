@@ -9,7 +9,7 @@ import { AuditLog } from '../src/audit/log.js';
 import { BookingAgent, BookingError, type BookingRequest } from '../src/booking/agent.js';
 import { PLACES } from '../src/fixtures/places.js';
 import { Finder } from '../src/finder/router.js';
-import { BudgetBreaker } from '../src/finder/limits.js';
+import { BudgetBreaker, UserQuota } from '../src/finder/limits.js';
 import { ApprovalError, TapRegistry, type TapAction } from '../src/guardrails/approval.js';
 import { checkPlace } from '../src/guardrails/hard-limits.js';
 import { FixtureProvider } from '../src/model/fixture-provider.js';
@@ -333,15 +333,15 @@ describe('review: finder caps and cache', () => {
   });
 
   it('the daily breaker holds when requests run at the same time', async () => {
-    const { finder, tools: t } = finderSetup((c) => new BudgetBreaker(c, NAIROBI, { 2: 1, 3: 1 }));
-    finder.breaker.setSpent(2, 0.95);
+    const { finder, tools: t } = finderSetup((c) => new BudgetBreaker(c, NAIROBI, { search: 1, pages: 1, tier_s: 1 }));
+    (finder.breaker as BudgetBreaker).setSpent('search', 0.995);
     await Promise.all([finder.ask(user('u1'), 'sushi in Westlands'), finder.ask(user('u2'), 'sushi in Westlands')]);
     expect(t.web.calls).toHaveLength(1);
   });
 
   it('a user over $0.50 of Tilly spend this month gets data and cache only', async () => {
     const { finder, tools: t } = finderSetup();
-    finder.quota.setMonthSpent('u1', 0.49);
+    (finder.quota as UserQuota).setMonthSpent('u1', 0.497); // a live web Ask books about $0.007
     const a = await finder.ask(user('u1'), 'sushi in Westlands');
     expect(a.levelReached).toBe(1);
     expect(t.web.calls).toHaveLength(0);
@@ -351,6 +351,6 @@ describe('review: finder caps and cache', () => {
   it('spend from every request counts toward the monthly cap', async () => {
     const { finder } = finderSetup();
     await finder.ask(user('u1'), 'sushi in Westlands');
-    expect(finder.quota.monthSpent('u1')).toBeGreaterThan(0.01);
+    expect((finder.quota as UserQuota).monthSpent('u1')).toBeGreaterThan(0.005); // one search at least
   });
 });

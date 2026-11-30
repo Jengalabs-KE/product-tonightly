@@ -8,7 +8,10 @@
 import { AuditLog } from './audit/log.js';
 import { BookingAgent, venuePortFor } from './booking/agent.js';
 import { Finder } from './finder/router.js';
-import { MVP_LIMITS, type FinderLimits } from './finder/limits.js';
+import { MVP_LIMITS, type BudgetPort, type FinderLimits, type StepEstimates, type UsagePort } from './finder/limits.js';
+import type { RuleVocabulary } from './finder/rules.js';
+import { FixtureSpeechToText, type SpeechToText } from './live/stt.js';
+import { TakeHelper } from './review/take-helper.js';
 import { TapRegistry } from './guardrails/approval.js';
 import { providerFromEnv } from './model/config.js';
 import type { ModelProvider } from './model/provider.js';
@@ -27,8 +30,21 @@ export interface TillyOptions {
   limits?: FinderLimits;
   tz?: CityTime;
   replan?: ReplanPort;
+  /** Keep at most this many audit entries in memory (the API passes a small number). */
+  auditMax?: number;
   takes?: TakeSink;
   deleteVoiceNote?: (draftId: string) => Promise<void>;
+  /** Per-user meters and company breakers (the API passes its database stores). */
+  usage?: UsagePort;
+  budget?: BudgetPort;
+  /** Tier STT. Defaults to the fixture. */
+  stt?: SpeechToText;
+  vocabulary?: RuleVocabulary;
+  nearAreas?: (area: string) => string[];
+  /** False when web search or the page reader is off. */
+  liveWeb?: boolean;
+  estimates?: StepEstimates;
+  sourceAllowed?: (url: string) => Promise<boolean>;
 }
 
 export function createTilly(o: TillyOptions = {}) {
@@ -37,12 +53,27 @@ export function createTilly(o: TillyOptions = {}) {
   const model = o.model ?? providerFromEnv();
   const tools = o.tools ?? createMockTools(clock, ids);
   const tz = o.tz ?? NAIROBI;
-  const audit = new AuditLog(clock);
+  const audit = new AuditLog(clock, o.auditMax);
   /** Held by the app API only. Agents get `taps.verifier()`. */
   const taps = new TapRegistry(clock, ids);
   const verifier = taps.verifier();
 
-  const finder = new Finder({ model, tools, clock, ids, audit, tz, limits: o.limits ?? MVP_LIMITS });
+  const finder = new Finder({
+    model,
+    tools,
+    clock,
+    ids,
+    audit,
+    tz,
+    limits: o.limits ?? MVP_LIMITS,
+    quota: o.usage,
+    breaker: o.budget,
+    vocabulary: o.vocabulary,
+    nearAreas: o.nearAreas,
+    liveWeb: o.liveWeb,
+    estimates: o.estimates,
+    sourceAllowed: o.sourceAllowed,
+  });
   const booking = new BookingAgent({ tools, taps: verifier, audit, clock, ids, model, tz });
   const plans = new PlanManager({
     tools,
@@ -64,23 +95,65 @@ export function createTilly(o: TillyOptions = {}) {
     sink: o.takes ?? { publish: async () => undefined },
     deleteVoiceNote: o.deleteVoiceNote ?? (async () => undefined),
   });
-  return { finder, booking, plans, reviews, taps, audit, tools, model };
+  const stt = o.stt ?? new FixtureSpeechToText();
+  const takeHelper = new TakeHelper({ stt, reviews });
+  return { finder, booking, plans, reviews, takeHelper, stt, taps, audit, tools, model };
 }
 
 export type Tilly = ReturnType<typeof createTilly>;
 
 export * from './types.js';
 export * from './finder/answer.js';
-export { Finder } from './finder/router.js';
-export { MVP_LIMITS, V1_LIMITS, type FinderLimits } from './finder/limits.js';
+export { Finder, FOLLOW_UPS, refine, type AskOptions } from './finder/router.js';
+export {
+  MVP_LIMITS,
+  V1_LIMITS,
+  BUILD_CAPS_USD,
+  SERVICES,
+  STEP_ESTIMATE,
+  stepEstimates,
+  type StepEstimates,
+  BudgetBreaker,
+  UserQuota,
+  byService,
+  keepHoldWhereUnknown,
+  totalUsd,
+  type BreakerState,
+  type BudgetAlert,
+  type BudgetHold,
+  type BudgetPort,
+  type FinderLimits,
+  type Meter,
+  type Service,
+  type SpendHold,
+  type SpendLine,
+  type UsagePort,
+} from './finder/limits.js';
+export { ruleParse, withTypedLimits, DEFAULT_TAGS, DEFAULT_VOCABULARY, type RuleVocabulary, type TagWord } from './finder/rules.js';
+export type { StructuredQuery } from './finder/query.js';
+export { COPY } from './guardrails/topic.js';
+export { redactPII } from './guardrails/pii.js';
+export { sanitiseUntrusted } from './guardrails/untrusted.js';
+export { extractFromText, type ExtractResult, type ExtractedItem } from './finder/extract.js';
+export { liveFromEnv, describeLive, type LiveSetup } from './live/config.js';
+export { BraveWebSearch, LiveToolError } from './live/web-search.js';
+export { PoliteReader, DEFAULT_DOMAINS } from './live/page-reader.js';
+export { CompatSpeechToText, FixtureSpeechToText, MAX_VOICE_SECONDS, audioKey, type SpeechToText, type Transcript } from './live/stt.js';
+export { audioSeconds, MEASURABLE_AUDIO } from './live/audio-length.js';
+export { SpendMeter, cappedModel, cappedWeb, cappedPages, cappedStt } from './live/spend-cap.js';
+export { SuggestAgent, choosePicks, pickReason, SUGGEST_CAPS, SUGGEST_COPY, type Pick, type RankedCandidate, type SuggestPorts, type SuggestResult, type SuggestTrigger } from './suggest/agent.js';
+export { TakeHelper, TakeHelpError, type TakeHelpInput, type TakeHelpResult } from './review/take-helper.js';
+export { createMockTools } from './tools/mocks/index.js';
+export { ManualClock, NAIROBI, systemClock, localDayKey, type Clock, type CityTime } from './util/clock.js';
+export { CounterIds, RandomIds, type IdMaker } from './util/ids.js';
 export { BookingAgent, type Booking, type BookingEvent, type BookingRequest, type BookingState } from './booking/agent.js';
 export { PlanManager, type Plan, type PlanEvent, type PlanMember } from './plan/manager.js';
-export { ReviewHelper, type TakeDraft, type PostedTake } from './review/helper.js';
+export { ReviewHelper, lightClean, type TakeDraft, type PostedTake } from './review/helper.js';
 export { TapRegistry, type TapVerifier, type Approval, type TapAction } from './guardrails/approval.js';
 export { AuditLog, type AuditEntry } from './audit/log.js';
-export { FixtureProvider, RecordingProvider } from './model/fixture-provider.js';
+export { FixtureProvider, RecordingProvider, type Recording, type RecordingSet } from './model/fixture-provider.js';
 export { HttpChatProvider } from './model/http-provider.js';
-export { providerFromEnv, compatFromEnv } from './model/config.js';
+export { providerFromEnv, compatFromEnv, parsePrices } from './model/config.js';
 export { OpenAICompatProvider } from './model/openai-compat.js';
 export type { CompatEndpoint, OpenAICompatConfig } from './model/openai-compat.js';
 export { replayFetch, recordingFetch } from './model/http-cassette.js';

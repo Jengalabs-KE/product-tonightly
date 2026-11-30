@@ -1,6 +1,8 @@
 /**
- * Degrades gracefully on cost (doc 07, rule 7): each user gets 30 large-model
- * turns a day, then the medium tier answers instead.
+ * Degrades gracefully on cost (plan/03 section 1): each user gets 30 large-model
+ * (tier L) turns a day, then stays on tier S for the rest of the day.
+ *
+ * In memory. The API counts the same turns in `usage_counters` (meter `large_turns`).
  */
 import type { Clock, CityTime } from '../util/clock.js';
 import { NAIROBI, localDayKey } from '../util/clock.js';
@@ -19,7 +21,7 @@ export class TierGate {
     if (wanted !== 'large') return wanted;
     const key = `${localDayKey(this.clock.now(), this.tz)}|${userId}`;
     const n = this.used.get(key) ?? 0;
-    if (n >= this.largePerDay) return 'medium';
+    if (n >= this.largePerDay) return 'small';
     this.used.set(key, n + 1);
     return 'large';
   }

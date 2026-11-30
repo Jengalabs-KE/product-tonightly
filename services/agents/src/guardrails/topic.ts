@@ -1,5 +1,5 @@
 /**
- * Topic guard. Tilly helps with going out. On the Tonightly WhatsApp number it
+ * Topic guard. Tilly helps with going out. On the Plansy WhatsApp number it
  * is a narrow business service (Meta's WhatsApp Business terms bar
  * general-purpose AI assistants since 15 Jan 2026), so off-topic requests are
  * refused politely on every channel, and the WhatsApp copy points to the app.
@@ -25,15 +25,18 @@ export function looksUnsafe(text: string): boolean {
 export const COPY = {
   offTopic: "I help with going out: food, drinks, events, nights out and getaways. Try 'brunch this Sunday'.",
   offTopicWhatsApp:
-    "I can help with plans, bookings and going out in Nairobi. Try 'rooftop bar tonight' or 'start a plan'. For anything else, the Tonightly app has more.",
+    "I can help with plans, bookings and going out in Nairobi. Try 'rooftop bar tonight' or 'start a plan'. For anything else, the Plansy app has more.",
   unsafe: "Sorry, I can't help with that. I can help you find a good night out instead.",
-  rateLimited: 'You have reached today’s limit of finder requests. Come back tomorrow, or browse the feeds.',
+  rateLimited: 'You’ve used today’s 20 Asks. Come back tomorrow, or browse what’s on tonight.',
   budgetBreaker: 'Live search is busy right now; here is what we already know.',
   monthlyLimitReached: 'You have used this month’s live searches, so these come from what we already know.',
   liveLimitReached: 'You have used today’s live web searches, so these come from what we already know.',
   deepLimitReached: 'Deep search (social pages) is not available for this request, so these come from our database and the web.',
   sourcesSlow: 'Some sources were slow; showing what we have.',
   feedback: 'Wrong or missing? Tell us',
+  vague: 'What are you in the mood for?',
+  rulesOnly: 'Tilly is answering from our listings only right now, so this may be less exact than usual.',
+  signInForLive: 'Sign in to let Tilly search the web too. These come from what we already know.',
 };
 
 export function offTopicCopy(channel: Channel): string {

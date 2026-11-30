@@ -65,16 +65,20 @@ export interface ModelProvider {
   complete(req: ModelRequest): Promise<ModelResponse>;
 }
 
-/** US$ per million tokens. Research estimates (knowledge/research, finder report, section 6). */
+/** US$ per million tokens. */
 export interface TierPrice {
   inputPerM: number;
   outputPerM: number;
 }
 
+/**
+ * Planning prices on the open-model basis (plan/03 section 1, decision #33): tier S is `small`,
+ * tier L is `medium` and `large`. Real prices per host are config (TILLY_MODEL_PRICES).
+ */
 export const DEFAULT_PRICES: Record<ModelTier, TierPrice> = {
-  small: { inputPerM: 0.3, outputPerM: 1.5 },
-  medium: { inputPerM: 1, outputPerM: 5 },
-  large: { inputPerM: 3, outputPerM: 15 },
+  small: { inputPerM: 0.08, outputPerM: 0.35 },
+  medium: { inputPerM: 0.2, outputPerM: 0.6 },
+  large: { inputPerM: 0.2, outputPerM: 0.6 },
 };
 
 export function priceCall(usage: ModelUsage, price: TierPrice): number {
@@ -87,6 +91,8 @@ export function estimateTokens(text: string): number {
 }
 
 export class ModelError extends Error {
+  /** The host's answer when one came back (it is billed even if it could not be used). */
+  response?: ModelResponse;
   constructor(
     message: string,
     readonly code: 'missing_fixture' | 'http' | 'bad_json' | 'config' | 'budget',

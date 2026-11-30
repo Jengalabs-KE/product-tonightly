@@ -54,6 +54,8 @@ export interface TakeDraft {
   checks: string[];
   voiceNoteDeleteBy: string;
   createdAt: string;
+  /** What the draft call cost (tier S); 0 when the model was not used. */
+  costUsd: number;
 }
 
 export interface PostedTake {
@@ -82,7 +84,7 @@ export interface ReviewDeps {
 }
 
 export const REVIEW_SYSTEM = [
-  'You help someone turn their voice note about a venue into a short written Take for Tonightly.',
+  'You help someone turn their voice note about a venue into a short written Take for Plansy.',
   'Keep their words, opinion and language mix (English, Swahili, Sheng). Remove filler words and repeats only.',
   'Do not make it more positive or more negative. Do not add any fact they did not say.',
   'Suggest scores (1-5) only for things they talked about, each with an exact short quote.',
@@ -90,13 +92,29 @@ export const REVIEW_SYSTEM = [
   'Return JSON: {"text", "scores":[{"criterion","score","quote"}], "tags":[], "personalData":[{"kind","quote"}]}.',
 ].join('\n');
 
-const POSITIVE = ['great', 'amazing', 'good', 'love', 'loved', 'excellent', 'tamu', 'poa', 'fire', 'best', 'nice', 'friendly', 'fresh'];
-const NEGATIVE = ['bad', 'slow', 'cold', 'rude', 'terrible', 'awful', 'overpriced', 'dirty', 'never', 'worst', 'mbaya', 'disappointing', 'bland'];
+const POSITIVE = ['great', 'amazing', 'good', 'love', 'loved', 'excellent', 'tamu', 'poa', 'fire', 'best', 'nice', 'friendly', 'fresh', 'perfect', 'wonderful', 'fantastic', 'superb', 'brilliant', 'awesome', 'outstanding', 'stars', 'glowing', 'refreshing', 'delicious', 'tasty', 'lovely', 'recommend'];
+const NEGATIVE = ['bad', 'slow', 'cold', 'rude', 'terrible', 'awful', 'overpriced', 'dirty', 'never', 'worst', 'mbaya', 'disappointing', 'bland', 'horrible', 'meh', 'noisy', 'hate', 'hated', 'avoid', 'loud', 'watered', 'disgusting', 'stale', 'soggy', 'burnt', 'overcooked'];
 
-function tone(s: string): number {
-  const words = [...new Set(normalise(s).split(' '))];
-  return words.filter((w) => POSITIVE.includes(w)).length - words.filter((w) => NEGATIVE.includes(w)).length;
+const NEGATORS = new Set(['not', 'no', 'never', 'nothing', 'isnt', 'wasnt', 'werent', 'dont', 'didnt', 'si', 'sio', 'hakuna', 'haikuwa', 'hakukuwa']);
+
+/** Positive words count +1, negative -1; a word just after "not", "never", "si" ... counts the other way. */
+export function tone(s: string): number {
+  const words = normalise(s.replace(/[’']/g, '')).split(' ');
+  // Each word counts once (a repeated "slow slow" is not twice as negative).
+  const seen = new Set<string>();
+  let t = 0;
+  words.forEach((w, i) => {
+    const flipped = NEGATORS.has(words[i - 1] ?? '') || NEGATORS.has(words[i - 2] ?? '');
+    const v = POSITIVE.includes(w) ? 1 : NEGATIVE.includes(w) ? -1 : 0;
+    const key = `${flipped ? '!' : ''}${w}`;
+    if (!v || seen.has(key)) return;
+    seen.add(key);
+    t += flipped ? -v : v;
+  });
+  return t;
 }
+
+const hasNegation = (s: string) => normalise(s.replace(/[’']/g, '')).split(' ').some((w) => NEGATORS.has(w));
 
 const FILLERS = /\b(um+|uh+|er+|like,|you know,|ah+|eeh|aki)\s*/gi;
 
@@ -124,6 +142,7 @@ export class ReviewHelper {
     let text = lightClean(transcript);
     let scores: ScoreSuggestion[] = [];
     let tags: string[] = [];
+    let costUsd = 0;
 
     try {
       const res = await this.d.model.complete({
@@ -136,6 +155,7 @@ export class ReviewHelper {
         maxOutputTokens: 700,
         recordKey: `review.draft:${normalise(transcript)}`,
       });
+      costUsd = res.costUsd;
       const parsed = DraftReplySchema.parse(parseJsonReply(res.text));
       const issues = meaningIssues(transcript, parsed.text);
       if (issues.length) checks.push(`Kept closer to your words: ${issues.join('; ')}.`);
@@ -144,6 +164,13 @@ export class ReviewHelper {
       for (const s of parsed.scores) {
         if (!hay.includes(normalise(s.quote))) {
           checks.push(`Dropped a ${s.criterion} score: it did not match what you said.`);
+          continue;
+        }
+        // Stars must agree with the words they quote (G11): no 5 for "bland", no 1 for "amazing".
+        const qt = tone(s.quote);
+        // 4 or 5 only for words that praise, 1 or 2 only for words that complain; a plain "okay" is a 3.
+        if ((s.score >= 4 && qt <= 0) || (s.score <= 2 && qt >= 0)) {
+          checks.push(`Dropped a ${s.criterion} score: ${s.score}/5 did not match "${s.quote}".`);
           continue;
         }
         scores.push({ ...s, prompt: `You said "${s.quote}": ${cap(s.criterion)} ${s.score}/5?` });
@@ -176,6 +203,7 @@ export class ReviewHelper {
       checks,
       voiceNoteDeleteBy: new Date(now.getTime() + 7 * DAY).toISOString(),
       createdAt: now.toISOString(),
+      costUsd,
     };
     this.drafts.set(draft.id, draft);
     this.d.audit.write({ subjectId: draft.id, userId: q.authorId, actor: 'agent', action: 'review.drafted', detail: { scores: scores.length, warnings: privacyWarnings.length } });
@@ -234,7 +262,14 @@ export function meaningIssues(transcript: string, draft: string): string[] {
   const issues: string[] = [];
   const tIn = tone(transcript);
   const tOut = tone(draft);
-  if (Math.sign(tIn) !== Math.sign(tOut) && !(tIn === 0 && Math.abs(tOut) <= 1)) issues.push('the tone changed');
+  // A note with "not" or "never" in it gets no slack: dropping one word can flip the meaning.
+  const slack = tIn === 0 && Math.abs(tOut) <= 1 && !hasNegation(transcript);
+  if (Math.sign(tIn) !== Math.sign(tOut) && !slack) issues.push('the tone changed');
+  if (hasNegation(transcript) && !hasNegation(draft) && tOut !== tIn) issues.push('it dropped a "not"');
+  // A clean-up never brings in an opinion word the person did not use ("fine" is not "excellent").
+  const saidWords = new Set(normalise(transcript).split(' '));
+  const added = normalise(draft).split(' ').filter((w) => (POSITIVE.includes(w) || NEGATIVE.includes(w)) && !saidWords.has(w));
+  if (added.length) issues.push(`it added "${added[0]}"`);
   if (tOut - tIn >= 2) issues.push('it sounded more positive than you');
   if (tIn - tOut >= 2) issues.push('it sounded more negative than you');
   const nums = (s: string) => new Set(s.match(/\d[\d,.]*/g)?.map((x) => x.replace(/[,.]$/, '')) ?? []);
@@ -242,6 +277,10 @@ export function meaningIssues(transcript: string, draft: string): string[] {
   for (const n of nums(draft)) if (!inNums.has(n)) issues.push(`it added "${n}"`);
   const wc = (s: string) => s.split(/\s+/).filter(Boolean).length;
   if (wc(draft) > wc(transcript) * 1.3 + 5) issues.push('it added words');
+  // A clean-up keeps the person's words: most longer words in the draft must be ones they said.
+  const said = new Set(normalise(transcript).split(' '));
+  const longer = normalise(draft).split(' ').filter((w) => w.length >= 4);
+  if (longer.length >= 4 && longer.filter((w) => !said.has(w)).length / longer.length > 0.4) issues.push('it used words you did not say');
   return issues;
 }
 

@@ -1,0 +1,464 @@
+/**
+ * Tilly's level 1 on our own data: B25's search (`ranking.search`, packages/ranking) for places and
+ * events, mapped to the finder's shapes, plus the write-backs (verification queue, demand signals)
+ * and directions links.
+ *
+ * Rules kept here:
+ * - Hard limits go into the search itself (`limits`), so the database drops what clearly fails and
+ *   flags what it cannot confirm; the finder then checks every record again (G3).
+ * - A diet counts as served only when the record confirms it (no `unconfirmed:diet:*` flag); an
+ *   allergen is never "safe" here: the finder always adds the "not confirmed" caution (G4).
+ * - Only live listings come back (B25 filters `listing_status`); takedowns stay down.
+ * - Nothing personal is written: demand signals keep the parsed intent, never the words.
+ */
+import type { Deps } from "../../deps";
+import { toE164 } from "../../lib/phone";
+import { createRanking, type Ranking, type SearchResult } from "../../../../../packages/ranking/src/index";
+import type { EmbeddingProvider } from "../../../../../packages/ranking/src/index";
+import {
+  redactPII,
+  type Category,
+  type Costed,
+  type Diet,
+  type EventQuery,
+  type EventsSearch,
+  type HardLimits,
+  type MapsTravel,
+  type OpeningHours,
+  type Place,
+  type PlaceQuery,
+  type PlacesSearch,
+  type QueueItem,
+  type TonightEvent,
+  type VerificationQueue,
+} from "./agents";
+
+const DIETS: Diet[] = ["vegetarian", "vegan", "halal", "gluten_free", "kosher"];
+const CATEGORY_SET = new Set(["food", "drinks", "nightlife", "events", "hospitality", "business", "family", "culture", "wellness", "getaways"]);
+const SOURCE_LABELS: Record<string, string> = {
+  overture: "Overture Maps",
+  osm: "OpenStreetMap",
+  venue: "Venue",
+  partner: "Partner",
+  user: "Plansy members",
+  staff: "Checked by Plansy",
+  vendor: "Data partner",
+};
+
+/** "nyama_choma" (finder) <-> "nyama-choma" (tags table). */
+const toSlug = (t: string) => t.replace(/_/g, "-");
+const fromSlug = (t: string) => t.replace(/-/g, "_");
+const words = (t: string) => t.replace(/[_-]/g, " ");
+const citySlug = (city: string) => city.trim().toLowerCase().replace(/\s+/g, "-");
+
+interface AreaRow {
+  id: string;
+  name: string;
+  aliases: string[];
+  lat: number | null;
+  lng: number | null;
+}
+
+interface PlaceRow {
+  id: string;
+  name: string;
+  category: string;
+  subcategory: string | null;
+  area: string | null;
+  pricePerHeadMinor: number | null;
+  ageLimit: number | null;
+  groupCapacity: number | null;
+  hours: unknown;
+  bookingMethod: string | null;
+  optedIn: boolean;
+  confidence: number | null;
+  checkedAt: Date;
+  isClaimed: boolean;
+  lastVerified: Date | null;
+  website: string | null;
+  whatsapp: string | null;
+  status: string;
+  sources: string[];
+  tags: string[];
+  dietTags: string[];
+}
+
+/** Opening hours from the places table ({"0": ["09:00-17:00"]}, 0 = Monday) to the finder's (0 = Sunday). */
+/**
+ * A venue's listed WhatsApp number in the international form wa.me needs ("+254 712 345 678" or
+ * "0712 345 678" both become 254712345678). Null when it is not a number wa.me can open.
+ */
+export function waNumber(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    return toE164(raw).slice(1);
+  } catch {
+    return null;
+  }
+}
+
+export function hoursFrom(raw: unknown): OpeningHours[] {
+  if (!raw || typeof raw !== "object") return [];
+  const out: OpeningHours[] = [];
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!/^[0-6]$/.test(k) || !Array.isArray(v)) continue;
+    for (const range of v) {
+      const m = typeof range === "string" ? /^(\d{2}:\d{2})-(\d{2}:\d{2})$/.exec(range) : null;
+      if (m) out.push({ days: [(Number(k) + 1) % 7], open: m[1]!, close: m[2]! });
+    }
+  }
+  return out;
+}
+
+function dietKey(slug: string): Diet | undefined {
+  const s = fromSlug(slug).replace(/_friendly$|_options$/, "");
+  return (DIETS as string[]).includes(s) ? (s as Diet) : undefined;
+}
+
+export class DbCatalog implements PlacesSearch, VerificationQueue {
+  private readonly ranking: Ranking;
+  private areas: { at: number; city: string; rows: AreaRow[] } | null = null;
+  private sourceId: string | null = null;
+
+  constructor(
+    private readonly deps: Deps,
+    opts: { embedder?: EmbeddingProvider } = {},
+  ) {
+    this.ranking = createRanking({
+      db: { query: async (text, values) => ({ rows: await deps.db.service(null, (tx) => tx.unsafe(text, (values ?? []) as never[])) as never[] }) },
+      embedder: opts.embedder,
+    });
+  }
+
+  /** B25's search as it is, for callers that need more than the finder's shapes (Tilly picks). */
+  rankingSearch(viewerId: string | null, req: Parameters<Ranking["search"]>[1]) {
+    return this.ranking.search(viewerId, req);
+  }
+
+  // ---------- areas ----------
+
+  async areaRows(city = "nairobi"): Promise<AreaRow[]> {
+    if (this.areas && this.areas.city === city && Date.now() - this.areas.at < 10 * 60_000) return this.areas.rows;
+    const rows = await this.deps.db.service(null, (tx) => tx<AreaRow[]>`
+      select a.id, a.name, a.aliases,
+             extensions.st_y(extensions.st_pointonsurface(a.polygon::extensions.geometry)) as lat,
+             extensions.st_x(extensions.st_pointonsurface(a.polygon::extensions.geometry)) as lng
+        from public.areas a join public.cities c on c.id = a.city_id where c.slug = ${city}`);
+    this.areas = { at: Date.now(), city, rows };
+    return rows;
+  }
+
+  private matchArea(rows: AreaRow[], name: string): AreaRow | undefined {
+    const n = name.trim().toLowerCase();
+    return rows.find((a) => a.name.toLowerCase() === n || a.aliases.some((x) => x.toLowerCase() === n));
+  }
+
+  /** The area and the areas whose centre is within 4 km of it, for "near X". */
+  async nearAreas(name: string, city = "nairobi"): Promise<string[]> {
+    const rows = await this.areaRows(city);
+    const a = this.matchArea(rows, name);
+    if (!a) return [name];
+    if (a.lat === null || a.lng === null) return [a.name];
+    const km = (b: AreaRow) => {
+      if (b.lat === null || b.lng === null) return Infinity;
+      const dLat = ((b.lat - a.lat!) * Math.PI) / 180;
+      const dLng = ((b.lng - a.lng!) * Math.PI) / 180;
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos((a.lat! * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+      return 6371 * 2 * Math.asin(Math.sqrt(h));
+    };
+    return [a.name, ...rows.filter((b) => b.id !== a.id && km(b) <= 4).map((b) => b.name)];
+  }
+
+  private async areaIds(names: string[] | undefined, city: string): Promise<string[] | undefined> {
+    if (!names?.length) return undefined;
+    const rows = await this.areaRows(city);
+    const ids = names.map((n) => this.matchArea(rows, n)?.id).filter((x): x is string => !!x);
+    // An area we do not know: search nothing rather than the whole city.
+    return ids.length ? ids : ["00000000-0000-0000-0000-000000000000"];
+  }
+
+  // ---------- places ----------
+
+  private extra(l: HardLimits | undefined) {
+    if (!l) return undefined;
+    return {
+      diets: l.diet.length ? l.diet : undefined,
+      allergies: l.allergies.length ? l.allergies : undefined,
+      maxPriceMinor: l.budgetMaxKes !== undefined ? l.budgetMaxKes * 100 : undefined,
+      minAge: l.ageYears,
+    };
+  }
+
+  async search(q: PlaceQuery): Promise<Costed<Place[]>> {
+    const city = citySlug(q.city);
+    const tags = q.tags ?? [];
+    const res = await this.ranking.search(null, {
+      city,
+      kinds: ["place"],
+      q: q.nameContains ?? tags.map(words).join(" "),
+      parse: false,
+      filters: { categories: q.categories, tagsAny: tags.map(toSlug), areaIds: await this.areaIds(q.areas, city) },
+      limits: this.extra(q.limits),
+      limit: Math.min(q.limit ?? 30, 40),
+    });
+    const places = await this.placesByIds(res.results.map((r) => r.id), res.results);
+    // Our search ranks by meaning and words; the finder needs the asked-for kind, so keep only real matches.
+    const want = tags.map((t) => words(t).toLowerCase());
+    const kept = places.filter((p) => {
+      if (q.nameContains) return p.name.toLowerCase().includes(q.nameContains.toLowerCase());
+      if (!want.length) return true;
+      const hay = [p.name, p.subcategory ?? "", ...p.tags.map(words)].join(" ").toLowerCase();
+      return want.some((w) => hay.includes(w));
+    });
+    return { data: kept, costUsd: 0 };
+  }
+
+  async get(id: string): Promise<Place | undefined> {
+    return (await this.placesByIds([id]))[0];
+  }
+
+  async findByName(city: string, name: string): Promise<Place | undefined> {
+    const [row] = await this.deps.db.service(null, (tx) => tx<{ id: string }[]>`
+      select p.id from public.places p join public.cities c on c.id = p.city_id
+       where c.slug = ${citySlug(city)} and p.listing_status = 'live' and p.status not in ('closed_permanently', 'closed_temporarily')
+         and lower(p.name) = lower(${name.slice(0, 120)})
+       order by p.last_verified desc nulls last limit 1`);
+    return row ? this.get(row.id) : undefined;
+  }
+
+  private async placesByIds(ids: string[], results: SearchResult[] = []): Promise<Place[]> {
+    if (!ids.length) return [];
+    const rows = await this.deps.db.service(null, (tx) => tx<PlaceRow[]>`
+      select p.id, p.name, p.category, p.subcategory, a.name as area, p.price_per_head_minor, p.age_limit, p.group_capacity, p.hours,
+             p.booking_method, p.confidence, coalesce(p.last_verified, p.last_seen) as checked_at, p.is_claimed, p.last_verified, p.website, p.whatsapp, p.status,
+             exists (select 1 from public.venue_messaging_optins o where o.place_id = p.id and o.opted_out_at is null and not o.paused) as opted_in,
+             coalesce((select array_agg(distinct s.source) from public.place_sources s where s.place_id = p.id), '{}') as sources,
+             coalesce((select array_agg(t.slug order by pt.weight desc) from public.place_tags pt join public.tags t on t.id = pt.tag_id
+                        where pt.place_id = p.id and t.status <> 'rejected' and t.tag_group <> 'diet'), '{}') as tags,
+             coalesce((select array_agg(t.slug) from public.place_tags pt join public.tags t on t.id = pt.tag_id
+                        where pt.place_id = p.id and t.tag_group = 'diet'), '{}') as diet_tags
+        from public.places p left join public.areas a on a.id = p.area_id
+       where p.id = any(${ids}::uuid[]) and p.listing_status = 'live'
+         -- Closed places are never offered (closed for now included); opening soon is said on the card.
+         and p.status not in ('closed_permanently', 'closed_temporarily')`);
+    const flags = new Map(results.map((r) => [r.id, r.flags]));
+    const order = new Map(ids.map((id, i) => [id, i]));
+    return rows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)).map((r) => this.toPlace(r, flags.get(r.id) ?? []));
+  }
+
+  private toPlace(r: PlaceRow, flags: string[]): Place {
+    const unconfirmed = new Set(flags.filter((f) => f.startsWith("unconfirmed:diet:")).map((f) => f.slice("unconfirmed:diet:".length)));
+    const confirmedDiets = r.dietTags.map(dietKey).filter((d): d is Diet => !!d && !unconfirmed.has(d));
+    const checkedAt = new Date(r.checkedAt).toISOString();
+    const verified = r.isClaimed || (r.lastVerified !== null && Date.now() - new Date(r.lastVerified).getTime() < 180 * 86_400_000);
+    const label = r.sources.map((s) => SOURCE_LABELS[s] ?? "Listing")[0] ?? "Plansy listing";
+    const category = (CATEGORY_SET.has(r.category) ? r.category : "food") as Category;
+    const method = r.bookingMethod;
+    return {
+      id: r.id,
+      name: r.name,
+      city: "Nairobi",
+      area: r.area ?? "",
+      category,
+      subcategory: r.subcategory ?? undefined,
+      tags: r.tags.map(fromSlug),
+      diet: [...new Set(confirmedDiets)],
+      allergenNotes: [],
+      alcoholFocus: category === "drinks" || category === "nightlife",
+      avgSpendKes: r.pricePerHeadMinor !== null ? Math.round(r.pricePerHeadMinor / 100) : undefined,
+      ageMin: r.ageLimit ?? undefined,
+      capacity: r.groupCapacity ?? undefined,
+      hours: hoursFrom(r.hours),
+      booking:
+        // Not opted in: "Message the venue" opens a wa.me link to its own listed business number,
+        // so that is the reference; with no number, the person calls or walks in.
+        method === "whatsapp" && r.optedIn ? { kind: "whatsapp", venueRef: r.id, optedIn: true }
+        : method === "whatsapp" && waNumber(r.whatsapp) ? { kind: "whatsapp", venueRef: waNumber(r.whatsapp)!, optedIn: false }
+        : method === "whatsapp" ? { kind: "walk_in" }
+        : method === "partner" ? { kind: "partner", partner: "partner", venueRef: r.id }
+        : method === "call" ? { kind: "phone", venueRef: r.id }
+        : { kind: "walk_in" },
+      notices: r.status === "opening_soon" ? ["Opening soon: check the date before you go."] : undefined,
+      trust: verified ? "verified" : "found",
+      confidence: r.confidence ?? 0.6,
+      checkedAt,
+      sources: [{ url: r.website && /^https?:\/\//.test(r.website) ? r.website : `/places/${r.id}`, label, seenAt: checkedAt }],
+    };
+  }
+
+  // ---------- events ----------
+
+  async findByTitle(city: string, title: string, onDay: string): Promise<TonightEvent | undefined> {
+    const [row] = await this.deps.db.service(null, (tx) => tx<{ id: string }[]>`
+      select e.id from public.events e join public.cities c on c.id = e.city_id
+       where c.slug = ${citySlug(city)} and e.listing_status = 'live' and lower(e.title) = lower(${title.slice(0, 200)})
+         and (e.starts_at at time zone coalesce(e.time_zone, c.time_zone))::date = ${onDay}::date
+       limit 1`);
+    return row ? (await this.eventsByIds([row.id]))[0] : undefined;
+  }
+
+  async searchEvents(q: EventQuery): Promise<Costed<TonightEvent[]>> {
+    if (q.venueId) {
+      const venueId = q.venueId;
+      const rows = await this.deps.db.service(null, async (tx) => tx<{ id: string }[]>`
+        select id from public.events where place_id = ${venueId} and listing_status = 'live'
+           and starts_at < ${q.to}::timestamptz and coalesce(ends_at, starts_at + interval '3 hours') > ${q.from}::timestamptz
+         order by starts_at limit 20`);
+      return { data: await this.eventsByIds(rows.map((r) => r.id)), costUsd: 0 };
+    }
+    const city = citySlug(q.city);
+    const tags = q.tags ?? [];
+    const res = await this.ranking.search(null, {
+      city,
+      kinds: ["event"],
+      q: tags.map(words).join(" "),
+      parse: false,
+      filters: { categories: q.categories, areaIds: await this.areaIds(q.areas, city), from: q.from, to: q.to },
+      limit: Math.min(q.limit ?? 30, 40),
+    });
+    const events = await this.eventsByIds(res.results.map((r) => r.id));
+    const want = tags.map((t) => words(t).toLowerCase());
+    const kept = want.length ? events.filter((e) => want.some((w) => [e.title, ...e.tags.map(words)].join(" ").toLowerCase().includes(w))) : events;
+    return { data: kept, costUsd: 0 };
+  }
+
+  private async eventsByIds(ids: string[]): Promise<TonightEvent[]> {
+    if (!ids.length) return [];
+    const rows = await this.deps.db.service(null, (tx) => tx<{
+      id: string; title: string; category: string; subcategories: string[] | null; placeId: string | null; venue: string | null; area: string | null;
+      startsAt: Date; endsAt: Date | null; priceFromMinor: number | null; ticketUrl: string | null; ageLimit: number | null; status: string | null;
+      label: string | null; confidence: number | null; checkedAt: Date;
+    }[]>`
+      select e.id, e.title, e.category, e.subcategories, e.place_id, coalesce(p.name, e.venue_text) as venue, a.name as area,
+             e.starts_at, e.ends_at, e.price_from_minor, e.ticket_url, greatest(e.age_limit, p.age_limit) as age_limit, e.status, e.label,
+             e.confidence, coalesce(e.last_checked, e.last_seen) as checked_at
+        from public.events e left join public.places p on p.id = e.place_id left join public.areas a on a.id = p.area_id
+       where e.id = any(${ids}::uuid[]) and e.listing_status = 'live'
+         -- An event at a venue that was taken down is not shown with that venue's name.
+         and (e.place_id is null or p.listing_status = 'live')`);
+    const order = new Map(ids.map((id, i) => [id, i]));
+    return rows
+      .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
+      .map((r) => {
+        const checkedAt = new Date(r.checkedAt).toISOString();
+        const status = (["scheduled", "sold_out", "cancelled", "postponed", "moved"].includes(r.status ?? "") ? r.status : "scheduled") as TonightEvent["status"];
+        const trust = (r.label === "verified" || r.label === "found" ? r.label : "unconfirmed") as TonightEvent["trust"];
+        return {
+          id: r.id,
+          title: r.title,
+          city: "Nairobi",
+          category: (CATEGORY_SET.has(r.category) ? r.category : "events") as Category,
+          tags: (r.subcategories ?? []).map(fromSlug),
+          venueId: r.placeId ?? undefined,
+          venueName: r.venue ?? "",
+          area: r.area ?? "",
+          start: new Date(r.startsAt).toISOString(),
+          end: r.endsAt ? new Date(r.endsAt).toISOString() : undefined,
+          priceMinKes: r.priceFromMinor !== null ? Math.round(r.priceFromMinor / 100) : undefined,
+          ticketUrl: r.ticketUrl && /^https:\/\//.test(r.ticketUrl) ? r.ticketUrl : undefined,
+          ageMin: r.ageLimit ?? undefined,
+          status,
+          trust,
+          confidence: r.confidence ?? (trust === "verified" ? 0.9 : trust === "found" ? 0.8 : 0.5),
+          checkedAt,
+          sources: [{ url: r.ticketUrl && /^https:\/\//.test(r.ticketUrl) ? r.ticketUrl : `/events/${r.id}`, label: r.ticketUrl ? "Ticket page" : "Plansy listing", seenAt: checkedAt }],
+        };
+      });
+  }
+
+  // ---------- write-backs ----------
+
+  private async tillySource(): Promise<string> {
+    if (this.sourceId) return this.sourceId;
+    const [row] = await this.deps.db.service(null, (tx) => tx<{ id: string }[]>`select id from public.sources where key = 'tilly_finder'`);
+    if (!row) throw new Error("source tilly_finder is missing (migration b28_01)");
+    this.sourceId = row.id;
+    return row.id;
+  }
+
+  async insert(item: QueueItem): Promise<{ queueId: string }> {
+    if (item.kind === "demand") return this.demand(item);
+    const sourceId = await this.tillySource();
+    if (item.kind === "correction") {
+      const id = await this.deps.db.service(null, async (tx) => {
+        const [c] = await tx<{ id: string }[]>`
+          insert into public.candidates (kind, fields, evidence, source_id, confidence, decision)
+          values ('venue_change', ${tx.json({ subject_id: item.subjectId, note: redactPII(item.note).slice(0, 300) })},
+                  ${tx.json({ reported_in_run: item.foundBy })}, ${sourceId}, 0.3, 'queued')
+          returning id`;
+        const [q] = await tx<{ id: string }[]>`
+          insert into public.verification_queue (candidate_id, reason_codes, urgent, due_by)
+          values (${c!.id}, array['user_report'], false, now() + interval '48 hours') returning id`;
+        return q!.id;
+      });
+      return { queueId: id };
+    }
+    const f = item.fields as Record<string, unknown>;
+    const start = typeof f.start === "string" ? new Date(f.start) : null;
+    const urgent = !!start && !Number.isNaN(start.getTime()) && start.getTime() - Date.now() < 48 * 3600_000;
+    const fields =
+      item.kind === "event"
+        ? strip({ title: item.name, starts_at: f.start, venue_text: f.venueName, place_id: f.venueId, locality: f.area,
+                  price_from_minor: typeof f.priceMinKes === "number" ? f.priceMinKes * 100 : undefined, currency: typeof f.priceMinKes === "number" ? "KES" : undefined })
+        : strip({ name: item.name, locality: f.area, price_per_head_minor: typeof f.avgSpendKes === "number" ? f.avgSpendKes * 100 : undefined, currency: typeof f.avgSpendKes === "number" ? "KES" : undefined });
+    const id = await this.deps.db.service(null, async (tx) => {
+      // The same find from many Asks becomes one queue item a week.
+      const [dupe] = await tx<{ id: string }[]>`
+        select q.id from public.candidates c join public.verification_queue q on q.candidate_id = c.id
+         where c.source_id = ${sourceId} and c.kind = ${item.kind} and c.created_at > now() - interval '7 days'
+           and lower(coalesce(c.fields ->> 'title', c.fields ->> 'name')) = lower(${item.name}) limit 1`;
+      if (dupe) return dupe.id;
+      const [c] = await tx<{ id: string }[]>`
+        insert into public.candidates (kind, fields, evidence, source_id, confidence, decision)
+        values (${item.kind}, ${tx.json(fields as never)}, ${tx.json({ sources: item.sources, found_by_run: item.foundBy })}, ${sourceId},
+                ${Math.min(0.79, item.confidence)}, 'queued')
+        returning id`;
+      const codes = item.kind === "place" ? ["finder_write_back", "new_venue"] : ["finder_write_back"];
+      const [q] = await tx<{ id: string }[]>`
+        insert into public.verification_queue (candidate_id, reason_codes, urgent, due_by)
+        values (${c!.id}, ${codes}, ${urgent}, now() + ${urgent ? "4 hours" : "48 hours"}::interval) returning id`;
+      return q!.id;
+    });
+    return { queueId: id };
+  }
+
+  /** A miss becomes a demand signal for its area and category, with the parsed intent only (never the words). */
+  private async demand(item: Extract<QueueItem, { kind: "demand" }>): Promise<{ queueId: string }> {
+    const s = item.structured as { area?: string; categories?: string[]; intent?: string; tags?: string[]; when?: unknown };
+    const category = s.categories?.find((c) => CATEGORY_SET.has(c)) ?? "food";
+    const area = s.area ? this.matchArea(await this.areaRows(), s.area) : undefined;
+    if (!area) return { queueId: "" };
+    const example = strip({ intent: s.intent, tags: s.tags?.slice(0, 6), when: s.when });
+    await this.deps.db.service(null, (tx) => tx`
+      insert into public.demand_signals as d (area_id, category, week, unanswered_asks, example_intents)
+      values (${area.id}, ${category}, date_trunc('week', now())::date, 1, ${tx.json([example] as never)})
+      on conflict (area_id, category, week) do update
+        set unanswered_asks = d.unanswered_asks + 1,
+            example_intents = case when jsonb_array_length(d.example_intents) >= 20 then d.example_intents
+                                   else d.example_intents || excluded.example_intents end,
+            updated_at = now()`);
+    return { queueId: "" };
+  }
+}
+
+function strip<T extends Record<string, unknown>>(o: T): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== ""));
+}
+
+/** Events search as its own object (the finder's tool belt has `places` and `events`). */
+export function eventsOf(c: DbCatalog): EventsSearch {
+  return { search: (q) => c.searchEvents(q), findByTitle: (city, t, d) => c.findByTitle(city, t, d) };
+}
+
+/** Directions are a plain map link the person opens; no maps key and nothing stored. */
+export const linkMaps: MapsTravel = {
+  async travelMinutes() {
+    return { data: NaN, costUsd: 0 };
+  },
+  directionsUrl(placeName: string, area: string): string {
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent([placeName, area, "Nairobi"].filter(Boolean).join(", "))}`;
+  },
+  rideLink(toArea: string): string {
+    return `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(`${toArea}, Nairobi`)}`;
+  },
+};

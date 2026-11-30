@@ -18,8 +18,8 @@ describe('fixture provider', () => {
     const p = new FixtureProvider({ [req.recordKey]: { reply: { ok: true }, inputTokens: 1000, outputTokens: 100 } });
     const res = await p.complete(req);
     expect(JSON.parse(res.text)).toEqual({ ok: true });
-    // small tier: 1000 * 0.3/M + 100 * 1.5/M
-    expect(res.costUsd).toBeCloseTo(0.00045, 8);
+    // tier S on the open-model basis: 1000 * 0.08/M + 100 * 0.35/M
+    expect(res.costUsd).toBeCloseTo(0.000115, 9);
     expect(p.calls).toHaveLength(1);
   });
 
@@ -114,13 +114,13 @@ describe('json reply parsing', () => {
 });
 
 describe('tier gate', () => {
-  it('gives 30 large turns a day, then medium, and resets the next day', async () => {
+  it('gives 30 large turns a day, then tier S, and resets the next day', async () => {
     const { TierGate } = await import('../src/model/tier-gate.js');
     const { ManualClock } = await import('../src/util/clock.js');
     const clock = new ManualClock('2026-12-03T11:00:00Z');
     const g = new TierGate(clock);
     for (let i = 0; i < 30; i++) expect(g.tierFor('u1', 'large')).toBe('large');
-    expect(g.tierFor('u1', 'large')).toBe('medium');
+    expect(g.tierFor('u1', 'large')).toBe('small');
     expect(g.tierFor('u2', 'large')).toBe('large');
     expect(g.tierFor('u1', 'small')).toBe('small');
     clock.advanceMinutes(24 * 60);

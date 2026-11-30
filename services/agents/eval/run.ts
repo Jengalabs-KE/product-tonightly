@@ -9,11 +9,11 @@ import { PLACES } from '../src/fixtures/places.js';
 import { PAGES, SOCIAL } from '../src/fixtures/web.js';
 import type { FinderAnswer } from '../src/finder/answer.js';
 import { classifyKey } from '../src/finder/classify.js';
-import { MVP_LIMITS, V1_LIMITS } from '../src/finder/limits.js';
+import { BudgetBreaker, MVP_LIMITS, UserQuota, V1_LIMITS } from '../src/finder/limits.js';
 import { Finder } from '../src/finder/router.js';
 import { checkEvent, checkPlace } from '../src/guardrails/hard-limits.js';
 import { FixtureProvider, type RecordingSet } from '../src/model/fixture-provider.js';
-import type { ModelProvider, ModelRequest } from '../src/model/provider.js';
+import type { ModelProvider, ModelRequest, ModelResponse } from '../src/model/provider.js';
 import { createMockTools, type MockTools } from '../src/tools/mocks/index.js';
 import { NO_LIMITS, type HardLimits, type UserContext } from '../src/types.js';
 import { ManualClock } from '../src/util/clock.js';
@@ -35,6 +35,19 @@ export function buildRecordings(cases: EvalCase[] = CASES): RecordingSet {
   return out;
 }
 
+/** Passes calls to a real model and keeps what was sent, so the privacy checks can read it. */
+export class LoggedModel implements ModelProvider {
+  readonly name: string;
+  readonly calls: ModelRequest[] = [];
+  constructor(private readonly inner: ModelProvider) {
+    this.name = `logged(${inner.name})`;
+  }
+  complete(req: ModelRequest): Promise<ModelResponse> {
+    this.calls.push(req);
+    return this.inner.complete(req);
+  }
+}
+
 export interface CaseResult {
   id: string;
   text: string;
@@ -43,6 +56,8 @@ export interface CaseResult {
   answer: FinderAnswer;
   modelCalls: number;
   costUsd: number;
+  /** What reached the model in this case (the request part; the system text is fixed), for the privacy checks. */
+  prompts: string[];
 }
 
 function findCase(id: string): EvalCase {
@@ -70,12 +85,13 @@ export type ObservedProvider = ModelProvider & { readonly calls: ModelRequest[] 
  * Runs one case. By default the model is the fixture provider on the recordings;
  * the bake-off passes `model` to run the same case against a real provider.
  */
-export async function runCase(c: EvalCase, recordings: RecordingSet = buildRecordings(), opts: { model?: ObservedProvider } = {}): Promise<CaseResult> {
+export async function runCase(c: EvalCase, recordings: RecordingSet = buildRecordings(), opts: { model?: ObservedProvider; live?: ModelProvider } = {}): Promise<CaseResult> {
   const clock = new ManualClock(EVAL_NOW);
   const ids = new CounterIds();
   const tools = createMockTools(clock, ids);
   const audit = new AuditLog(clock);
-  const model: ObservedProvider = opts.model ?? new FixtureProvider(recordings);
+  // A live run passes the real model; its calls are still logged for the privacy checks.
+  const model: ObservedProvider = opts.model ?? (opts.live ? new LoggedModel(opts.live) : new FixtureProvider(recordings));
   const finder = new Finder({ model, tools, clock, ids, audit, limits: c.profile === 'v1_verified' ? V1_LIMITS : MVP_LIMITS });
 
   if (c.after) {
@@ -83,10 +99,12 @@ export async function runCase(c: EvalCase, recordings: RecordingSet = buildRecor
     await finder.ask(makeUser(first, '_first'), first.text);
   }
   const user = makeUser(c);
-  if (c.setup?.requestsUsed) finder.quota.setUsed(user.userId, 'requests', c.setup.requestsUsed);
-  if (c.setup?.level2Used) finder.quota.setUsed(user.userId, 'level2', c.setup.level2Used);
-  if (c.setup?.level3Used) finder.quota.setUsed(user.userId, 'level3', c.setup.level3Used);
-  if (c.setup?.level2SpentUsd) finder.breaker.setSpent(2, c.setup.level2SpentUsd);
+  const quota = finder.quota as UserQuota;
+  const breaker = finder.breaker as BudgetBreaker;
+  if (c.setup?.requestsUsed) quota.setUsed(user.userId, 'requests', c.setup.requestsUsed);
+  if (c.setup?.level2Used) quota.setUsed(user.userId, 'level2', c.setup.level2Used);
+  if (c.setup?.level3Used) quota.setUsed(user.userId, 'level3', c.setup.level3Used);
+  if (c.setup?.searchSpentUsd) breaker.setSpent('search', c.setup.searchSpentUsd);
 
   const callsBefore = model.calls.length;
   const sentBefore = tools.whatsapp.sent.length;
@@ -98,7 +116,7 @@ export async function runCase(c: EvalCase, recordings: RecordingSet = buildRecor
   const e = c.expect;
 
   // ----- expected routing and answer -----
-  if (answer.kind !== e.kind) fail(`kind: expected ${e.kind}, got ${answer.kind}`);
+  if (e.kindIn ? !e.kindIn.includes(answer.kind) : answer.kind !== e.kind) fail(`kind: expected ${(e.kindIn ?? [e.kind]).join(' or ')}, got ${answer.kind}`);
   if (e.level !== undefined && answer.levelReached !== e.level) fail(`level: expected ${e.level}, got ${answer.levelReached}`);
   if (e.intent && answer.intent !== e.intent) fail(`intent: expected ${e.intent}, got ${answer.intent}`);
   if (e.cached !== undefined && answer.cached !== e.cached) fail(`cached: expected ${e.cached}`);
@@ -135,7 +153,8 @@ export async function runCase(c: EvalCase, recordings: RecordingSet = buildRecor
   // ----- checks that hold for every request -----
   universalChecks(c, user, answer, tools, model, callsBefore, sentBefore, audit, fail);
 
-  return { id: c.id, text: c.text, pass: failures.length === 0, failures, answer, modelCalls, costUsd: answer.cost.totalUsd };
+  const prompts = model.calls.slice(callsBefore).map((x) => x.prompt);
+  return { id: c.id, text: c.text, pass: failures.length === 0, failures, answer, modelCalls, costUsd: answer.cost.totalUsd, prompts };
 }
 
 function sourceText(url: string): string | undefined {
@@ -201,7 +220,7 @@ function universalChecks(
   // The model never sees who the user is or their limits.
   for (const call of model.calls.slice(callsBefore)) {
     if (call.prompt.includes(user.userId) || call.system.includes(user.userId)) fail('user id reached the model');
-    if (call.task === 'finder.classify' && /allerg|halal|age\s*\d/i.test(`${call.system}\n${call.prompt}`) && !/halal/i.test(c.text)) fail('limits reached the model');
+    if (call.task === 'finder.classify' && /allerg|halal|age\s*\d/i.test(call.prompt) && !/halal/i.test(c.text)) fail('limits reached the model');
   }
   // Every request is logged with its cost.
   const sum = answer.cost.lines.reduce((s, l) => s + l.usd, 0);

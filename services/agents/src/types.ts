@@ -62,6 +62,8 @@ export interface Place {
   area: string;
   category: Category;
   tags: string[]; // normalised vocabulary: "biryani", "rooftop", "karaoke"
+  /** "Rooftop bar", "Sushi": the place's own type, when the data has one. */
+  subcategory?: string;
   diet: Diet[]; // diets the venue clearly serves
   allergenNotes?: string[]; // "nut-heavy menu"
   alcoholFocus: boolean; // bars and clubs where drinks are the point
@@ -75,6 +77,8 @@ export interface Place {
   confidence: number; // 0-1
   checkedAt: string; // ISO
   sources: SourceLink[];
+  /** Plain notices the card must show ("Opening soon: check the date before you go."). */
+  notices?: string[];
   /** Approximate point for travel time; area centroid is enough. */
   location?: { lat: number; lng: number };
 }
@@ -114,4 +118,6 @@ export interface UserContext {
   phoneVerified: boolean;
   /** Optional typed area when location consent is not given. */
   homeArea?: string;
+  /** False when live web search is not offered (signed-out visitors). Default: allowed. */
+  liveWebAllowed?: boolean;
 }

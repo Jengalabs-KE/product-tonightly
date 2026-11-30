@@ -23,13 +23,14 @@ import type { HardLimits, Place, SourceLink, TonightEvent, TrustLabel, UserConte
 import { NAIROBI, hhmm, localDayKey, localParts, startOfLocalDay, type CityTime, type Clock, DAY, HOUR, MINUTE } from '../util/clock.js';
 import type { IdMaker } from '../util/ids.js';
 import { formatKes, normalise } from '../util/text.js';
-import { freshnessLabel, trustLabel, type FinderAnswer, type FinderOption, type OptionAction } from './answer.js';
+import { freshnessLabel, trustLabel, type FinderAnswer, type FinderEvent, type FinderOption, type OptionAction, type RunMeta } from './answer.js';
 import { TTL, TtlCache } from './cache.js';
 import { classifyKey, classifyRequest } from './classify.js';
 import { extractFromText, type ExtractResult, type ExtractedItem } from './extract.js';
 import { fmtClock, fmtLocal, priceText, tagLabel } from './format.js';
-import { BudgetBreaker, LEVEL_ESTIMATE_USD, MVP_LIMITS, UserQuota, type FinderLimits } from './limits.js';
+import { BudgetBreaker, MVP_LIMITS, STEP_ESTIMATE, UserQuota, byService, totalUsd, type BudgetPort, type FinderLimits, type Meter, type SpendLine, type StepEstimates, type UsagePort } from './limits.js';
 import { resolveWindow, type StructuredQuery, type Window } from './query.js';
+import { DEFAULT_VOCABULARY, allergiesFromText, noAlcoholFromText, ruleParse, searchable, withTypedLimits, type RuleVocabulary } from './rules.js';
 
 export interface FinderDeps {
   model: ModelProvider;
@@ -39,8 +40,31 @@ export interface FinderDeps {
   audit: AuditLog;
   tz?: CityTime;
   limits?: FinderLimits;
-  quota?: UserQuota;
-  breaker?: BudgetBreaker;
+  /** Per-user meters. Memory by default; the API passes the `usage_counters` store. */
+  quota?: UsagePort;
+  /** Company breakers. Memory by default; the API passes the `budget_days` store. */
+  breaker?: BudgetPort;
+  /** Areas and tags for reading an Ask without a model. Defaults to the built-in Nairobi list. */
+  vocabulary?: RuleVocabulary;
+  /** Area and its neighbours for "near X". Defaults to the fixture list; the API passes the city's areas. */
+  nearAreas?: (area: string) => string[];
+  /** False when web search or the page reader is switched off: level 2 never runs. */
+  liveWeb?: boolean;
+  /** Worst-case cost per step at the real prices (stepEstimates). Defaults to the planning prices. */
+  estimates?: StepEstimates;
+  /** False for a source that has opted out or been taken down; checked before any cached page is used. */
+  sourceAllowed?: (url: string) => Promise<boolean>;
+}
+
+export interface AskOptions {
+  /** Progress events for the Ask stream. Errors thrown by the listener are ignored. */
+  onEvent?: (e: FinderEvent) => void;
+  /** The query of the answer this one follows up (a chip like "Cheaper"). */
+  previous?: StructuredQuery;
+  /** Set when the person has gone: paid steps that have not started are skipped. */
+  signal?: AbortSignal;
+  /** The run's ID when the caller made it first (the Ask stream sends it before the answer). */
+  requestId?: string;
 }
 
 /** A "good" result: high confidence, fresh, not unconfirmed, meets every hard limit. */
@@ -60,6 +84,12 @@ interface LiveFind {
   item: ExtractedItem;
   sources: { url: string; sourceType: ExtractedPage['sourceType']; seenAt: string }[];
   level: 2 | 3;
+}
+
+/** Per-request counts (never shared between requests). */
+interface ReqStats {
+  leftOut: number;
+  pagesRead: number;
 }
 
 const SOURCE_RELIABILITY: Record<ExtractedPage['sourceType'], number> = {
@@ -82,11 +112,17 @@ const SOURCE_LABEL: Record<ExtractedPage['sourceType'], string> = {
   unknown: 'Web page',
 };
 
+/** Chips a person can tap under an answer; `refine` turns each into a new query in code. */
+export const FOLLOW_UPS = { cheaper: 'Cheaper', tomorrow: 'Tomorrow instead', anywhere: 'Anywhere in town', weekend: 'This weekend instead' } as const;
+
 export class Finder {
-  readonly quota: UserQuota;
-  readonly breaker: BudgetBreaker;
+  readonly quota: UsagePort;
+  readonly breaker: BudgetPort;
   readonly limits: FinderLimits;
+  private readonly est: StepEstimates;
   private readonly tz: CityTime;
+  private readonly vocab: RuleVocabulary;
+  private readonly near: (area: string) => string[];
   private readonly classifyCache: TtlCache<StructuredQuery>;
   private readonly answerCache: TtlCache<FinderAnswer>;
   private readonly searchCache: TtlCache<{ title: string; url: string }[]>;
@@ -95,115 +131,186 @@ export class Finder {
   constructor(private readonly d: FinderDeps) {
     this.tz = d.tz ?? NAIROBI;
     this.limits = d.limits ?? MVP_LIMITS;
+    this.est = d.estimates ?? STEP_ESTIMATE;
     this.quota = d.quota ?? new UserQuota(d.clock, this.tz, this.limits);
-    this.breaker = d.breaker ?? new BudgetBreaker(d.clock, this.tz);
+    this.breaker = d.breaker ?? new BudgetBreaker(d.clock, this.tz, { tier_s: 25, search: 25, pages: 25, social: 10 });
+    this.vocab = d.vocabulary ?? DEFAULT_VOCABULARY;
+    this.near = d.nearAreas ?? areaWithNeighbours;
     this.classifyCache = new TtlCache(d.clock);
     this.answerCache = new TtlCache(d.clock);
     this.searchCache = new TtlCache(d.clock);
     this.extractCache = new TtlCache(d.clock);
   }
 
-  async ask(user: UserContext, text: string): Promise<FinderAnswer> {
+  async ask(user: UserContext, text: string, opts: AskOptions = {}): Promise<FinderAnswer> {
     const { clock, audit, ids } = this.d;
-    const requestId = ids.next('req');
+    const t0 = performance.now();
+    const requestId = opts.requestId ?? ids.next('req');
     const ledger = new CostLedger();
     const grounding = new GroundingLedger();
+    const stats: ReqStats = { leftOut: 0, pagesRead: 0 };
+    let parsedBy: RunMeta['parsedBy'] = 'none';
+    let parsed: StructuredQuery | undefined;
+    const emit = (e: FinderEvent) => {
+      try {
+        opts.onEvent?.(e);
+      } catch {
+        // A listener's problem never stops the answer.
+      }
+    };
     const base = (levelReached: 0 | 1 | 2 | 3, cached = false) => ({ requestId, cost: ledger.summary(), levelReached, cached });
+    const done = (a: FinderAnswer) => this.finish(user, a, { parsedBy, query: parsed, ledger, t0 });
 
     audit.write({ subjectId: requestId, userId: user.userId, actor: 'user', action: 'finder.request', detail: { text: redactPII(text), channel: user.channel } });
 
-    // Per-user request cap, before any spend.
-    if (this.quota.remaining(user.userId, 'requests') <= 0) {
-      return this.finish(user, { ...base(0), kind: 'rate_limited', message: COPY.rateLimited });
+    // Per-user request cap, before any spend. Checked and counted in one step.
+    if (!(await this.quota.take(user.userId, 'asks', this.limits.requestsPerDay))) {
+      return done({ ...base(0), kind: 'rate_limited', message: COPY.rateLimited });
     }
-    this.quota.take(user.userId, 'requests');
 
     // Unsafe backstop, before any spend.
-    if (looksUnsafe(text)) return this.finish(user, { ...base(0), kind: 'refused', message: COPY.unsafe });
+    if (looksUnsafe(text)) return done({ ...base(0), kind: 'refused', message: COPY.unsafe });
 
-    // 1. Understand.
-    let query: StructuredQuery;
-    try {
-      query = await this.classify(user, text, ledger);
-    } catch (e) {
-      if (!(e instanceof ModelError)) throw e;
-      audit.write({ subjectId: requestId, userId: user.userId, actor: 'system', action: 'finder.classify_failed', detail: { error: e.message } });
-      return this.finish(user, { ...base(0), kind: 'clarify', question: 'What are you looking for?', buttons: ['Food', 'Drinks', 'Party', 'Event'] });
+    const notes = new NoteList();
+
+    // 1. Understand: a follow-up chip in code, the parse cache, the model (if its breaker allows), or rules.
+    let query: StructuredQuery | undefined = opts.previous ? refine(opts.previous, text) : undefined;
+    if (query) parsedBy = 'rules';
+    if (!query) {
+      const cachedParse = this.classifyCache.get(classifyKey(text));
+      if (cachedParse) {
+        query = cachedParse;
+        parsedBy = 'cache';
+      }
     }
+    if (!query) {
+      const step = await this.paidStep(user, this.est.classify, 'asks', ledger, async () => {
+        try {
+          return await this.classify(user, text, ledger);
+        } catch (e) {
+          if (!(e instanceof ModelError)) throw e;
+          this.billFailed(ledger, 'model:finder.classify', e, this.est.classify, 1);
+          audit.write({ subjectId: requestId, userId: user.userId, actor: 'system', action: 'finder.classify_failed', detail: { error: e.message } });
+          return undefined;
+        }
+      });
+      if (step.ok) {
+        query = step.value;
+        if (query) parsedBy = 'model';
+      } else {
+        notes.add(step.why === 'month' ? COPY.monthlyLimitReached : COPY.budgetBreaker);
+        audit.write({ subjectId: requestId, userId: user.userId, actor: 'system', action: 'finder.breaker', detail: { service: 'tier_s', step: 'classify', why: step.why } });
+      }
+      if (!query) {
+        const r = ruleParse(text, this.vocab);
+        if (!searchable(r)) {
+          return done({ ...base(0), kind: 'clarify', question: COPY.vague, buttons: ['Food', 'Drinks', 'Party', 'Event'] });
+        }
+        query = r;
+        parsedBy = 'rules';
+        notes.add(COPY.rulesOnly);
+      }
+    }
+    parsed = query;
 
-    if (query.topic === 'unsafe') return this.finish(user, { ...base(0), kind: 'refused', message: COPY.unsafe, intent: query.intent });
-    if (query.topic === 'off_topic') return this.finish(user, { ...base(0), kind: 'off_topic', message: offTopicCopy(user.channel) });
-    // 2. Clarify only if needed.
+    if (query.topic === 'unsafe') return done({ ...base(0), kind: 'refused', message: COPY.unsafe, intent: query.intent });
+    if (query.topic === 'off_topic') return done({ ...base(0), kind: 'off_topic', message: offTopicCopy(user.channel) });
+    // 2. Clarify only if needed. The question shown is ours, never the model's words.
     if (query.clarify) {
-      return this.finish(user, { ...base(0), kind: 'clarify', question: query.clarify.question, buttons: query.clarify.options, intent: query.intent });
+      return done({ ...base(0), kind: 'clarify', question: COPY.vague, buttons: query.clarify.options.slice(0, 5), intent: query.intent });
     }
 
-    const limits = mergeLimits(user.limits, query);
+    // Limits typed into the Ask count even if the parse missed them (G3).
+    query = withTypedLimits(query, text);
+    parsed = query;
+    const limits = mergeLimits(user.limits, query, text);
     const window = resolveWindow(query.when, clock.now(), this.tz);
-    const areas = query.area ? (query.near ? areaWithNeighbours(query.area) : [query.area]) : [];
+    const areas = query.area ? (query.near ? this.near(query.area) : [query.area]) : [];
+    emit({ type: 'understood', summary: understoodChips(query, window, limits) });
 
     // Answer cache.
     const cacheKey = this.answerKey(user, query, limits, window);
     const hit = this.answerCache.get(cacheKey);
     if (hit) {
       audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.cache_hit', detail: { key: cacheKey } });
-      return this.finish(user, { ...hit, requestId, cached: true, cost: ledger.summary() });
+      const cachedAnswer = { ...hit, requestId, cached: true, cost: ledger.summary() } as FinderAnswer;
+      // A live find whose source has opted out since is dropped, even from a cached answer.
+      if (this.d.sourceAllowed && cachedAnswer.kind === 'options') {
+        const keep: FinderOption[] = [];
+        for (const o of cachedAnswer.options) {
+          if (o.origin !== 'live') keep.push(o);
+          else if ((await Promise.all(o.sources.map((s) => this.d.sourceAllowed!(s.url)))).every(Boolean)) keep.push(o);
+        }
+        cachedAnswer.options = keep;
+      }
+      if (cachedAnswer.kind === 'options' || cachedAnswer.kind === 'no_results') cachedAnswer.notes = [...new Set([...notes.list(), ...cachedAnswer.notes])];
+      return done(cachedAnswer);
     }
 
-    const notes: string[] = [];
     const candidates = new Map<string, Candidate>();
     const need = query.venueName ? 1 : 3;
     const goodCount = () => [...candidates.values()].filter((c) => c.good).length;
     const usableCount = () => candidates.size;
+    const preview = () =>
+      [...candidates.values()]
+        .filter((c) => grounding.isGrounded(c.option))
+        .sort((a, b) => Number(b.good) - Number(a.good) || b.score - a.score)
+        .slice(0, user.channel === 'whatsapp' ? this.limits.maxOptions.whatsapp : 5)
+        .map((c) => c.option);
 
     // 3. Level 1: our database.
-    await this.level1(query, limits, window, areas, user, candidates, grounding);
+    emit({ type: 'searching', step: 'ours' });
+    await this.level1(query, limits, window, areas, user, candidates, grounding, stats);
     let levelReached: 1 | 2 | 3 = 1;
     audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.level1', detail: { candidates: candidates.size, good: goodCount() } });
+    if (candidates.size) emit({ type: 'options', level: 1, options: preview() });
 
-    // 4. Escalate only if needed.
-    if (goodCount() < need) {
-      const l2Quota = this.quota.remaining(user.userId, 'level2') > 0;
-      const l2Month = this.quota.spendAllows(user.userId, ledger.total() + LEVEL_ESTIMATE_USD[2]);
-      if (!l2Quota) notes.push(COPY.liveLimitReached);
-      else if (!l2Month) notes.push(COPY.monthlyLimitReached);
-      else if (!this.breaker.reserve(2, LEVEL_ESTIMATE_USD[2])) notes.push(COPY.budgetBreaker);
+    // 4. Escalate only if needed, and only if the person is still there.
+    if (goodCount() < need && !opts.signal?.aborted && this.d.liveWeb !== false) {
+      if (user.liveWebAllowed === false) notes.add(COPY.signInForLive);
+      else if ((await this.quota.used(user.userId, 'live_asks')) >= this.limits.liveWebPerDay) notes.add(COPY.liveLimitReached);
       else {
-        this.quota.take(user.userId, 'level2');
-        levelReached = 2;
-        let slow = false;
-        try {
-          slow = await this.level2(requestId, user, query, limits, window, areas, candidates, grounding, ledger);
-        } finally {
-          this.breaker.settle(2, LEVEL_ESTIMATE_USD[2], ledger.byLevel(2));
+        const q = query;
+        const step = await this.paidStep(user, this.est.level2, 'live_asks', ledger, async () => {
+          // The live Ask is counted only once the money is booked; two at once cannot both slip under the cap.
+          if (!(await this.quota.take(user.userId, 'live_asks', this.limits.liveWebPerDay))) return 'no_quota' as const;
+          levelReached = 2;
+          emit({ type: 'searching', step: 'web' });
+          return (await this.level2(requestId, user, q, limits, window, areas, candidates, grounding, ledger, stats)) ? ('slow' as const) : ('done' as const);
+        });
+        if (!step.ok) notes.add(step.why === 'month' ? COPY.monthlyLimitReached : COPY.budgetBreaker);
+        else if (step.value === 'no_quota') notes.add(COPY.liveLimitReached);
+        else {
+          if (step.value === 'slow') notes.add(COPY.sourcesSlow);
+          audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.level2', detail: { candidates: candidates.size }, costUsd: ledger.byLevel(2) });
+          emit({ type: 'options', level: 2, options: preview() });
         }
-        if (slow) notes.push(COPY.sourcesSlow);
-        audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.level2', detail: { candidates: candidates.size }, costUsd: ledger.byLevel(2) });
       }
     }
 
     let followUp: { via: 'push' | 'whatsapp'; notice: string } | undefined;
-    if (levelReached === 2 && usableCount() < need) {
+    if ((levelReached as number) === 2 && usableCount() < need && !opts.signal?.aborted) {
       const allowed = this.limits.deepPerDay > 0 && user.signedIn && user.phoneVerified;
-      const l3Quota = this.quota.remaining(user.userId, 'level3') > 0;
-      const l3Month = this.quota.spendAllows(user.userId, ledger.total() + LEVEL_ESTIMATE_USD[3]);
+      const l3Quota = (await this.quota.used(user.userId, 'deep_asks')) < this.limits.deepPerDay;
       if (!allowed || !l3Quota) {
-        if (this.limits.deepPerDay > 0 && usableCount() === 0) notes.push(COPY.deepLimitReached);
-      } else if (!l3Month) notes.push(COPY.monthlyLimitReached);
-      else if (!this.breaker.reserve(3, LEVEL_ESTIMATE_USD[3])) notes.push(COPY.budgetBreaker);
-      else {
-        this.quota.take(user.userId, 'level3');
-        levelReached = 3;
-        followUp = {
-          via: user.channel === 'whatsapp' ? 'whatsapp' : 'push',
-          notice: "Checking Instagram and the web, I'll message you.",
-        };
-        try {
-          await this.level3(requestId, user, query, limits, window, areas, candidates, grounding, ledger);
-        } finally {
-          this.breaker.settle(3, LEVEL_ESTIMATE_USD[3], ledger.byLevel(3));
+        if (this.limits.deepPerDay > 0 && usableCount() === 0) notes.add(COPY.deepLimitReached);
+      } else {
+        const q = query;
+        const step = await this.paidStep(user, this.est.level3, 'deep_asks', ledger, async () => {
+          if (!(await this.quota.take(user.userId, 'deep_asks', this.limits.deepPerDay))) return false;
+          levelReached = 3;
+          followUp = {
+            via: user.channel === 'whatsapp' ? 'whatsapp' : 'push',
+            notice: "Checking Instagram and the web, I'll message you.",
+          };
+          await this.level3(requestId, user, q, limits, window, areas, candidates, grounding, ledger, stats);
+          return true;
+        });
+        if (!step.ok) notes.add(step.why === 'month' ? COPY.monthlyLimitReached : COPY.budgetBreaker);
+        else if (step.value) {
+          audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.level3', detail: { candidates: candidates.size }, costUsd: ledger.byLevel(3) });
+          emit({ type: 'options', level: 3, options: preview() });
         }
-        audit.write({ subjectId: requestId, userId: user.userId, actor: 'agent', action: 'finder.level3', detail: { candidates: candidates.size }, costUsd: ledger.byLevel(3) });
       }
     }
 
@@ -217,6 +324,8 @@ export class Finder {
     const goodOnes = grounded.filter((c) => c.good);
     const max = user.channel === 'whatsapp' ? this.limits.maxOptions.whatsapp : goodOnes.length >= 3 ? 5 : this.limits.maxOptions.app;
     const picked = (goodOnes.length >= need && goodOnes.length >= 3 ? goodOnes : grounded).slice(0, max).map((c) => c.option);
+    const searched = searchedLine(levelReached, stats.pagesRead);
+    const leftOut = stats.leftOut > 0 ? `Left out ${stats.leftOut} ${stats.leftOut === 1 ? 'place' : 'places'} that ${stats.leftOut === 1 ? "doesn't" : "don't"} fit your needs.` : undefined;
 
     if (picked.length === 0) {
       const closest = await this.closest(query, limits, user, grounding);
@@ -227,16 +336,18 @@ export class Finder {
         intent: query.intent,
         message: noResultsMessage(query, window, closest, this.tz),
         closest,
-        notes,
+        notes: notes.list(),
         offerAlert: true,
         feedback: COPY.feedback,
+        followUps: followUpsFor(query, 'no_results'),
+        searched,
       };
       this.answerCache.set(cacheKey, answer, TTL.negative);
-      return this.finish(user, answer);
+      return done(answer);
     }
 
     if (picked.every((o) => o.trust === 'unconfirmed')) {
-      notes.push(
+      notes.add(
         picked.some((o) => o.level === 3)
           ? "I found this on Instagram, but haven't confirmed it yet. Check the link before you go."
           : "I found this online, but haven't confirmed it yet. Check the link before you go.",
@@ -249,27 +360,71 @@ export class Finder {
       intent: query.intent,
       intro: introLine(query, window, picked.length, limits),
       options: picked,
-      notes,
+      notes: notes.list(),
       feedback: COPY.feedback,
+      searched,
+      leftOut,
+      followUps: followUpsFor(query, 'options'),
       followUp,
     };
     const ttl = picked.some((o) => o.kind === 'event') ? TTL.answerEvents : TTL.answerPlaces;
-    this.answerCache.set(cacheKey, answer, ttl);
-    return this.finish(user, answer);
+    // Answers built while a breaker or the model was down are not cached: they are worse than usual.
+    if (parsedBy !== 'rules' || opts.previous) this.answerCache.set(cacheKey, answer, ttl);
+    return done(answer);
   }
 
   // ---------- steps ----------
 
+  /**
+   * A model call that failed still costs money when the host answered (bad JSON) or may have
+   * (a timeout or network error): the answer's own cost, or the call's worst case, goes on the ledger.
+   * A reply that was not JSON and came with no usage counts as possibly billed too (some adapters
+   * call that "bad_json", others "http").
+   */
+  private billFailed(ledger: CostLedger, item: string, e: ModelError, worst: SpendLine[], level: 1 | 2 | 3) {
+    if (e.response) ledger.addModel(item, e.response, level);
+    else if (e.code === 'http' || e.code === 'bad_json') for (const l of worst) ledger.add(`${item}(failed)`, l.usd, level, l.service);
+  }
+
+  /**
+   * One paid step: books the person's month and the company breakers first (all or nothing), runs
+   * the step, then settles both with the real cost, even when the step throws.
+   */
+  private async paidStep<T>(
+    user: UserContext,
+    estimate: SpendLine[],
+    meter: Meter,
+    ledger: CostLedger,
+    run: () => Promise<T>,
+  ): Promise<{ ok: true; value: T } | { ok: false; why: 'month' | 'breaker' }> {
+    const hold = await this.quota.reserveSpend(user.userId, meter, totalUsd(estimate), this.limits.monthlySpendUsd);
+    if (!hold) return { ok: false, why: 'month' };
+    const booked = await this.breaker.reserve(estimate).catch(async (e: unknown) => {
+      await this.quota.settleSpend(hold, 0);
+      throw e;
+    });
+    if (!booked) {
+      await this.quota.settleSpend(hold, 0);
+      return { ok: false, why: 'breaker' };
+    }
+    const mark = ledger.lines.length;
+    try {
+      return { ok: true, value: await run() };
+    } finally {
+      const actual = ledger.spendSince(mark);
+      await this.breaker.settle(booked, actual);
+      await this.quota.settleSpend(hold, totalUsd(actual));
+    }
+  }
+
   private async classify(user: UserContext, text: string, ledger: CostLedger): Promise<StructuredQuery> {
     const key = classifyKey(text);
-    const cached = this.classifyCache.get(key);
-    if (cached) return cached;
     const { query, response } = await classifyRequest(this.d.model, text, {
       city: user.city,
       localDate: localDayKey(this.d.clock.now(), this.tz),
       channel: user.channel,
     });
-    ledger.add('model:finder.classify', response.costUsd, 1);
+    ledger.addModel('model:finder.classify', response, 1);
     this.classifyCache.set(key, query, TTL.classify);
     return query;
   }
@@ -282,6 +437,7 @@ export class Finder {
     user: UserContext,
     out: Map<string, Candidate>,
     grounding: GroundingLedger,
+    stats?: ReqStats,
   ): Promise<void> {
     const { tools } = this.d;
     const wantsEvents = q.intent === 'event' || q.intent === 'business_event';
@@ -297,7 +453,7 @@ export class Finder {
       for (const e of res.data) {
         grounding.addRecord(e.id);
         const venue = e.venueId ? await tools.places.get(e.venueId) : undefined;
-        const c = this.eventCandidate(e, venue, q, limits, areas, 1);
+        const c = this.eventCandidate(e, venue, q, limits, areas, 1, stats);
         if (c) out.set(e.id, c);
       }
       return;
@@ -309,7 +465,7 @@ export class Finder {
         const res = await tools.events.search({ city: user.city, from: w.from.toISOString(), to: w.to.toISOString(), venueId: venue.id });
         for (const e of res.data) {
           grounding.addRecord(e.id);
-          const c = this.eventCandidate(e, venue, { ...q, tags: [] }, limits, [], 1);
+          const c = this.eventCandidate(e, venue, { ...q, tags: [] }, limits, [], 1, stats);
           if (c) out.set(e.id, c);
         }
       }
@@ -321,10 +477,11 @@ export class Finder {
       tags: q.tags.length && !q.venueName ? q.tags : undefined,
       areas: areas.length ? areas : undefined,
       nameContains: q.venueName,
+      limits,
     });
     for (const p of res.data) {
       grounding.addRecord(p.id);
-      const c = this.placeCandidate(p, q, limits, w, areas, 1);
+      const c = this.placeCandidate(p, q, limits, w, areas, 1, stats);
       if (c) out.set(p.id, c);
     }
   }
@@ -339,13 +496,22 @@ export class Finder {
     out: Map<string, Candidate>,
     grounding: GroundingLedger,
     ledger: CostLedger,
+    stats: ReqStats,
   ): Promise<boolean> {
     const { tools } = this.d;
     const query = webQuery(q, user.city);
     let results = this.searchCache.get(query);
     if (!results) {
-      const r = await tools.web.search({ query, count: 5, country: 'KE' });
-      ledger.add('tool:web.search', r.costUsd, 2);
+      let r;
+      try {
+        r = await tools.web.search({ query, count: 5, country: 'KE' });
+      } catch {
+        // Search is down or rate limited: answer from what we have. The call may still be billed,
+        // so the search line's worst case is booked.
+        for (const l of this.est.level2.filter((x) => x.service === 'search')) ledger.add('tool:web.search(failed)', l.usd, 2, 'search');
+        return true;
+      }
+      ledger.add('tool:web.search', r.costUsd, 2, 'search');
       results = r.data.map((x) => ({ title: x.title, url: x.url }));
       this.searchCache.set(query, results, TTL.search);
     }
@@ -355,24 +521,28 @@ export class Finder {
     const finds = new Map<string, LiveFind>();
 
     for (const url of urls) {
+      // Takedowns and opt-outs win over every cache (hard rule 1).
+      if (this.d.sourceAllowed && !(await this.d.sourceAllowed(url))) continue;
       let cached = this.extractCache.get(url);
       if (!cached) {
         let page: ExtractedPage;
         try {
           const r = await tools.pages.fetch(url, { timeoutMs: perPageTimeout });
-          ledger.add('tool:pages.fetch', r.costUsd, 2);
+          ledger.add('tool:pages.fetch', r.costUsd, 2, 'pages');
           page = r.data;
+          stats.pagesRead++;
         } catch {
           slow = true;
           continue;
         }
         try {
           const result = await extractFromText(this.d.model, url, `${page.title}\n${page.markdown}`, { city: user.city });
-          if (result.response) ledger.add('model:finder.extract', result.response.costUsd, 2);
+          if (result.response) ledger.addModel('model:finder.extract', result.response, 2);
           cached = { result: { ...result, response: undefined }, page: { sourceType: page.sourceType } };
           this.extractCache.set(url, cached, TTL.page);
         } catch (e) {
           if (!(e instanceof ModelError)) throw e;
+          this.billFailed(ledger, 'model:finder.extract', e, this.est.extract, 2);
           slow = true;
           continue;
         }
@@ -381,7 +551,7 @@ export class Finder {
       grounding.addFetched(url, cached.result.cleanedText);
       for (const item of cached.result.items) addFind(finds, item, { url, sourceType: cached.page.sourceType, seenAt: this.d.clock.now().toISOString() }, 2);
     }
-    await this.absorbFinds(requestId, user, q, limits, w, areas, finds, out, grounding);
+    await this.absorbFinds(requestId, user, q, limits, w, areas, finds, out, grounding, stats);
     return slow;
   }
 
@@ -395,11 +565,12 @@ export class Finder {
     out: Map<string, Candidate>,
     grounding: GroundingLedger,
     ledger: CostLedger,
+    stats: ReqStats,
   ): Promise<void> {
     const { tools } = this.d;
     const query = q.venueName ?? [...q.tags.map((t) => t.replace(/_/g, ' ')), q.area].filter(Boolean).join(' ');
     const r = await tools.social.search({ query, city: user.city, maxPosts: 10 });
-    ledger.add('tool:social.search', r.costUsd, 3);
+    ledger.add('tool:social.search', r.costUsd, 3, 'social');
     const finds = new Map<string, LiveFind>();
     for (const post of r.data) {
       const text = postText(post);
@@ -408,14 +579,15 @@ export class Finder {
         result = await extractFromText(this.d.model, post.url, text, { city: user.city, postedAt: post.postedAt });
       } catch (e) {
         if (!(e instanceof ModelError)) throw e;
+        this.billFailed(ledger, 'model:finder.extract', e, this.est.extract, 3);
         continue;
       }
-      if (result.response) ledger.add('model:finder.extract', result.response.costUsd, 3);
+      if (result.response) ledger.addModel('model:finder.extract', result.response, 3);
       this.noteExtraction(requestId, user, post.url, result);
       grounding.addFetched(post.url, result.cleanedText);
       for (const item of result.items) addFind(finds, item, { url: post.url, sourceType: 'social', seenAt: post.postedAt }, 3);
     }
-    await this.absorbFinds(requestId, user, q, limits, w, areas, finds, out, grounding);
+    await this.absorbFinds(requestId, user, q, limits, w, areas, finds, out, grounding, stats);
   }
 
   private noteExtraction(requestId: string, user: UserContext, url: string, r: ExtractResult) {
@@ -441,6 +613,7 @@ export class Finder {
     finds: Map<string, LiveFind>,
     out: Map<string, Candidate>,
     grounding: GroundingLedger,
+    stats: ReqStats,
   ): Promise<void> {
     const { tools } = this.d;
     for (const f of finds.values()) {
@@ -449,7 +622,7 @@ export class Finder {
         if (known) {
           grounding.addRecord(known.id);
           if (!out.has(known.id)) {
-            const c = this.placeCandidate(known, q, limits, w, areas, f.level);
+            const c = this.placeCandidate(known, q, limits, w, areas, f.level, stats);
             if (c) out.set(known.id, c);
           }
           continue;
@@ -460,7 +633,7 @@ export class Finder {
           grounding.addRecord(known.id);
           if (!out.has(known.id)) {
             const venue = known.venueId ? await tools.places.get(known.venueId) : undefined;
-            const c = this.eventCandidate(known, venue, q, limits, areas, f.level);
+            const c = this.eventCandidate(known, venue, q, limits, areas, f.level, stats);
             if (c) out.set(known.id, c);
           }
           continue;
@@ -483,11 +656,17 @@ export class Finder {
 
   // ---------- candidates ----------
 
-  private placeCandidate(p: Place, q: StructuredQuery, limits: HardLimits, w: Window, areas: string[], level: 1 | 2 | 3): Candidate | undefined {
+  private placeCandidate(p: Place, q: StructuredQuery, limits: HardLimits, w: Window, areas: string[], level: 1 | 2 | 3, stats?: ReqStats): Candidate | undefined {
     const check = checkPlace(p, limits);
-    if (!check.ok) return undefined;
+    if (!check.ok) {
+      if (stats) stats.leftOut++;
+      return undefined;
+    }
+    for (const n of p.notices ?? []) check.cautions.push(n);
     if (q.partySize && q.partySize >= 10 && (p.capacity === undefined || p.capacity < q.partySize)) return undefined;
-    if (w.checkHours && !placeOpenIn(p, w, this.tz)) return undefined;
+    // Unknown hours are not "closed" (decision #8): the place stays, with a caution.
+    if (w.checkHours && p.hours.length && !placeOpenIn(p, w, this.tz)) return undefined;
+    if (w.checkHours && !p.hours.length) check.cautions.push('Opening hours not confirmed.');
     const now = this.d.clock.now();
     const fresh = now.getTime() - new Date(p.checkedAt).getTime() <= PLACE_FRESH_MS;
     const tagFit = q.tags.length ? q.tags.filter((t) => p.tags.includes(t)).length / q.tags.length : 1;
@@ -497,6 +676,8 @@ export class Finder {
       origin: 'database',
       kind: 'place',
       title: p.name,
+      category: p.category,
+      subtitle: p.subcategory ?? (p.tags[0] ? tagLabel(p.tags[0]) : undefined),
       area: p.area,
       priceFromKes: p.avgSpendKes,
       why: placeWhy(p, q, limits, w, this.tz),
@@ -519,9 +700,14 @@ export class Finder {
     limits: HardLimits,
     areas: string[],
     level: 1 | 2 | 3,
+    stats?: ReqStats,
   ): Candidate | undefined {
     const check = checkEvent(e, limits, venue);
-    if (!check.ok) return undefined;
+    if (!check.ok) {
+      // Cancelled and sold-out events are not "left out for your needs".
+      if (stats && e.status === 'scheduled') stats.leftOut++;
+      return undefined;
+    }
     const now = this.d.clock.now();
     const fresh = now.getTime() - new Date(e.checkedAt).getTime() <= EVENT_FRESH_MS;
     const tagFit = q.tags.length ? q.tags.filter((t) => e.tags.includes(t)).length / q.tags.length : 1;
@@ -534,6 +720,9 @@ export class Finder {
       origin: 'database',
       kind: 'event',
       title: e.title,
+      category: e.category,
+      subtitle: e.tags[0] ? tagLabel(e.tags[0]) : undefined,
+      venueName: e.venueName || undefined,
       area: e.area,
       startsAt: e.start,
       priceFromKes: e.priceMinKes,
@@ -564,7 +753,10 @@ export class Finder {
     const cautions: string[] = [];
     // Hard limits we cannot confirm from a page are treated as not met.
     if (limits.diet.length) return undefined;
-    if (limits.noAlcohol && (venue?.alcoholFocus || it.tags.some((t) => /bar|wine|beer|cocktail/.test(t)))) return undefined;
+    const drinksy = /\b(bar|pub|club|lounge|wine|beer|cocktails?|whisk(?:e)?y|brew\w*|party|night|rave|shots|tavern|happy.?hour)\b/i.test([it.name, it.venueName ?? '', ...it.tags].join(' ').replace(/_/g, ' '));
+    if (limits.noAlcohol && (venue?.alcoholFocus || drinksy)) return undefined;
+    // An age the page does not state is not a yes for someone under 18.
+    if (limits.ageYears !== undefined && limits.ageYears < 18 && it.ageMin === undefined && (it.kind === 'event' || drinksy || venue?.alcoholFocus)) return undefined;
     const price = it.kind === 'event' ? it.priceMinKes : (it.avgSpendKes ?? it.priceMinKes);
     if (limits.budgetMaxKes !== undefined && price !== undefined && price > limits.budgetMaxKes) return undefined;
     if (limits.budgetMaxKes !== undefined && price === undefined) cautions.push('Price not listed.');
@@ -595,6 +787,7 @@ export class Finder {
       origin: 'live',
       kind: it.kind,
       title: it.name,
+      venueName: it.kind === 'event' ? (it.venueName ?? venue?.name) : undefined,
       area,
       startsAt: it.start,
       priceFromKes: price,
@@ -663,16 +856,32 @@ export class Finder {
     ]);
   }
 
-  private finish(user: UserContext, a: FinderAnswer): FinderAnswer {
-    // Every request's spend counts toward the user's monthly cap, cache hits included (they cost the classify call at most).
-    this.quota.addSpend(user.userId, a.cost.totalUsd);
+  private async finish(
+    user: UserContext,
+    a: FinderAnswer,
+    run: { parsedBy: RunMeta['parsedBy']; query?: StructuredQuery; ledger: CostLedger; t0: number },
+  ): Promise<FinderAnswer> {
+    // Each paid step already booked and settled its spend against the person's month (paidStep).
+    const total = a.cost.totalUsd;
+    const tokens = run.ledger.tokens();
+    const tiers = [...new Set(run.ledger.lines.filter((l) => l.service === 'tier_s' || l.service === 'tier_l').map((l) => (l.service === 'tier_s' ? 'S' : 'L') as 'S' | 'L'))];
+    a.meta = {
+      parsedBy: run.parsedBy,
+      query: run.query,
+      tokensIn: tokens.in,
+      tokensOut: tokens.out,
+      toolCalls: run.ledger.lines.filter((l) => l.item.startsWith('tool:')).length,
+      tiers,
+      durationMs: Math.round(performance.now() - run.t0),
+      spend: byService(run.ledger.spendSince(0)),
+    };
     this.d.audit.write({
       subjectId: a.requestId,
       userId: user.userId,
       actor: 'agent',
       action: 'finder.answer',
-      detail: { kind: a.kind, level: a.levelReached, options: a.kind === 'options' ? a.options.length : 0, cached: a.cached },
-      costUsd: a.cost.totalUsd,
+      detail: { kind: a.kind, level: a.levelReached, options: a.kind === 'options' ? a.options.length : 0, cached: a.cached, parsedBy: run.parsedBy },
+      costUsd: total,
     });
     return a;
   }
@@ -680,13 +889,71 @@ export class Finder {
 
 // ---------- helpers ----------
 
-function mergeLimits(user: HardLimits, q: StructuredQuery): HardLimits {
+function mergeLimits(user: HardLimits, q: StructuredQuery, text: string): HardLimits {
   const budgets = [user.budgetMaxKes, q.budgetMaxKes].filter((b): b is number => b !== undefined);
   return {
     ...user,
     diet: [...new Set([...user.diet, ...q.diet])],
+    // Typed limits live in the query too, so a follow-up chip ("Cheaper") keeps them.
+    allergies: [...new Set([...user.allergies, ...(q.allergies ?? []), ...allergiesFromText(text)])],
+    noAlcohol: user.noAlcohol || (q.noAlcohol ?? false) || noAlcoholFromText(text),
+    ageYears: [user.ageYears, q.ageYears].filter((a): a is number => a !== undefined).sort((a, b) => a - b)[0],
     budgetMaxKes: budgets.length ? Math.min(...budgets) : undefined,
   };
+}
+
+/** Notes in the order they were added, each once. */
+class NoteList {
+  private items: string[] = [];
+  add(n: string): void {
+    if (!this.items.includes(n)) this.items.push(n);
+  }
+  list(): string[] {
+    return [...this.items];
+  }
+}
+
+/** "Afrobeats · Westlands · this weekend · under KSh 1,500 · vegetarian". Built from the parse, in code. */
+function understoodChips(q: StructuredQuery, w: Window, l: HardLimits): string[] {
+  const chips: string[] = [];
+  if (q.venueName) chips.push(q.venueName);
+  chips.push(...q.tags.map(tagLabel));
+  if (!q.tags.length && !q.venueName && q.categories[0]) chips.push(q.categories[0][0]!.toUpperCase() + q.categories[0].slice(1));
+  if (q.area) chips.push(q.near ? `Near ${q.area}` : q.area);
+  if (w.label) chips.push(w.label[0]!.toUpperCase() + w.label.slice(1));
+  if (l.budgetMaxKes !== undefined) chips.push(`Under ${formatKes(l.budgetMaxKes)}`);
+  if (q.partySize) chips.push(`${q.partySize} people`);
+  // Only the diets typed into this Ask: a profile limit is the person's own and is not echoed back.
+  for (const d of q.diet) chips.push(d.replace('_', '-')[0]!.toUpperCase() + d.replace('_', '-').slice(1));
+  return chips.slice(0, 8);
+}
+
+function searchedLine(level: 1 | 2 | 3, pages: number): string {
+  if (level === 1) return 'Searched our places and events';
+  const web = pages > 0 ? ` and ${pages} web ${pages === 1 ? 'page' : 'pages'}` : ' and the web';
+  return `Searched our places and events${web}${level === 3 ? ', plus social posts' : ''}`;
+}
+
+function followUpsFor(q: StructuredQuery, kind: 'options' | 'no_results'): string[] {
+  const out: string[] = [];
+  if (kind === 'options' && (q.budgetMaxKes === undefined || q.budgetMaxKes > 500)) out.push(FOLLOW_UPS.cheaper);
+  if (q.when?.kind !== 'tomorrow') out.push(FOLLOW_UPS.tomorrow);
+  if (q.area) out.push(FOLLOW_UPS.anywhere);
+  if (kind === 'no_results' && q.when?.kind !== 'this_weekend') out.push(FOLLOW_UPS.weekend);
+  return out.slice(0, 3);
+}
+
+/** A follow-up chip, applied in code to the earlier query (no model call). Undefined when the text is not a chip. */
+export function refine(prev: StructuredQuery, text: string): StructuredQuery | undefined {
+  const t = text.trim().toLowerCase();
+  if (t === FOLLOW_UPS.cheaper.toLowerCase()) {
+    const budget = prev.budgetMaxKes !== undefined ? Math.max(300, Math.round((prev.budgetMaxKes * 0.7) / 100) * 100) : 1500;
+    return { ...prev, budgetMaxKes: budget, clarify: undefined };
+  }
+  if (t === FOLLOW_UPS.tomorrow.toLowerCase()) return { ...prev, when: { kind: 'tomorrow', partOfDay: prev.when?.partOfDay }, clarify: undefined };
+  if (t === FOLLOW_UPS.anywhere.toLowerCase()) return { ...prev, area: undefined, clarify: undefined };
+  if (t === FOLLOW_UPS.weekend.toLowerCase()) return { ...prev, when: { kind: 'this_weekend' }, clarify: undefined };
+  return undefined;
 }
 
 function areaFit(area: string, wanted: string | undefined, areas: string[]): number {

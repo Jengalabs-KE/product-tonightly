@@ -1,0 +1,72 @@
+[
+  {
+    "title": "Sample Rooftop Social",
+    "placeId": "ChIJsample0000000001",
+    "categoryName": "Bar",
+    "categories": ["Bar", "Night club"],
+    "address": "Sample Road 1, Westlands, Nairobi",
+    "neighborhood": "Westlands",
+    "city": "Nairobi",
+    "countryCode": "KE",
+    "location": {"lat": -1.26502, "lng": 36.80451},
+    "phone": "020 000 0001",
+    "phoneUnformatted": "+254200000001",
+    "website": "https://rooftop-social.example",
+    "totalScore": 4.4,
+    "reviewsCount": 1210,
+    "reviewsDistribution": {"oneStar": 20, "twoStar": 30, "threeStar": 100, "fourStar": 400, "fiveStar": 660},
+    "openingHours": [
+      {"day": "Monday", "hours": "12 PM to 11 PM"},
+      {"day": "Tuesday", "hours": "Closed"},
+      {"day": "Friday", "hours": "12 PM to 2 AM"},
+      {"day": "Saturday", "hours": "11 AM–3 PM, 6–11 PM"},
+      {"day": "Sunday", "hours": "Open 24 hours"}
+    ],
+    "price": "KES 1,000–2,000",
+    "permanentlyClosed": false,
+    "temporarilyClosed": false,
+    "scrapedAt": "2026-11-28T10:00:00.000Z",
+    "url": "https://www.google.com/maps/place/?q=place_id:ChIJsample0000000001",
+    "imageUrls": ["https://example.invalid/photo1.jpg"],
+    "reviews": [
+      {"name": "Made-up Reviewer Alpha", "reviewerId": "999000001", "reviewerUrl": "https://example.invalid/r/1",
+       "reviewerPhotoUrl": "https://example.invalid/p/1.jpg", "stars": 5, "publishedAtDate": "2026-10-02T18:00:00.000Z",
+       "text": "Lovely views over the city and the DJ kept everyone dancing. Lovely views over the city and the DJ kept everyone dancing. Lovely views over the city and the DJ kept everyone dancing. Lovely views over the city and the DJ kept everyone dancing. Lovely views over the city and the DJ kept everyone dancing. Lovely views over the city.",
+       "reviewUrl": "https://example.invalid/review/1", "responseFromOwnerText": "Thanks Alpha!"},
+      {"name": "Made-up Reviewer Beta", "reviewerId": "999000002", "stars": 3, "publishedAtDate": "2026-11-20T18:00:00.000Z",
+       "text": "Service was slow on a Friday. Call Kamau on 0712 345 678 or email kamau@example.invalid for tables."},
+      {"name": "Made-up Reviewer Gamma", "reviewerId": "999000003", "stars": 4, "publishedAtDate": "2026-11-01T18:00:00.000Z", "text": ""},
+      {"name": "Made-up Reviewer Delta", "reviewerId": "999000004", "stars": 4, "publishedAtDate": "2026-09-01T18:00:00.000Z", "text": "Good cocktails, friendly staff and a fair bill."},
+      {"name": "Made-up Reviewer Epsilon", "reviewerId": "999000005", "stars": 2, "publishedAtDate": "2026-08-01T18:00:00.000Z", "text": "Too loud for a conversation after nine."},
+      {"name": "Made-up Reviewer Zeta", "reviewerId": "999000006", "stars": 5, "publishedAtDate": "2026-07-01T18:00:00.000Z", "text": "Best sundowner spot we have found in the area."},
+      {"name": "Made-up Reviewer Eta", "reviewerId": "999000007", "stars": 1, "publishedAtDate": "2026-06-01T18:00:00.000Z", "text": "Waited an hour for food that came cold."},
+      {"name": "Made-up Reviewer Theta", "reviewerId": "999000008", "stars": 4, "publishedAtDate": "2026-05-01T18:00:00.000Z", "text": "Follow @theta_eats for more!"}
+    ]
+  },
+  {
+    "title": "Sample Garden Cafe",
+    "placeId": "ChIJsample0000000002",
+    "categoryName": "Kenyan restaurant",
+    "countryCode": "ke",
+    "location": {"lat": -1.29, "lng": 36.78},
+    "totalScore": 4.1,
+    "reviewsCount": 87,
+    "price": "$$",
+    "permanentlyClosed": true,
+    "scrapedAt": "2026-11-27T10:00:00.000Z"
+  },
+  {"title": "No place id", "location": {"lat": -1.3, "lng": 36.8}},
+  {"title": "Bad location", "placeId": "ChIJsample0000000004", "location": {"lat": "x", "lng": 36.8}},
+  "not an object",
+  {
+    "title": "Sample Garden Cafe",
+    "placeId": "ChIJsample0000000002",
+    "categoryName": "Kenyan restaurant",
+    "countryCode": "KE",
+    "location": {"lat": -1.29, "lng": 36.78},
+    "totalScore": 4.2,
+    "reviewsCount": 90,
+    "permanentlyClosed": true,
+    "scrapedAt": "2026-11-29T10:00:00.000Z"
+  }
+]

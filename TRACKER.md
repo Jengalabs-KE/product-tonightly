@@ -61,6 +61,7 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 | WG5 | Paid Plan groups | Server | | `services/whatsapp/src/groups/` | Opus, Fable review | V1, only if WG-T passes | |
 | WG6 | Plus Group billing | | | | Opus | With Plus Group | |
 | WG7 | WhatsApp cost lines for 1 Oct 2026 pricing | Mac agent | main | `services/whatsapp/GO-LIVE.md`, `docs/business/02`, `plan/08` | Haiku | Running (started 30 Nov) | |
+| B49f | Financial re-run on consumer income only (decisions #20, #33, #37): venue tiers parked; three cases; new money needed and first profitable month; venue-fee claims checked in product docs and deck | Mac agent | main | `docs/business/`, `docs/product/10`, `14`, `design/deck/` | Opus | Running (started 30 Nov) | |
 | B07 | Merge train 1 | Mac | main | root files | Opus review | Merged (train 1: B01 + huddle-engine wired) | 96ab3a6 |
 
 ## Merge order
@@ -110,3 +111,4 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 - 30 Nov 2026: Founder clarified item 7 is research, not a build: B26b is now a research report (`knowledge/research/2026-11-30-free-sustainable-place-data.md`); plan/10 and docs/product/08 stay as they are until he decides.
 - 30 Nov 2026: B48 audit done (b59ddae). Meta: a business cannot be added to a crew's own group; Plansy-made groups via the Groups API need the blue-tick badge, max 8 people, no buttons or polls, charged per recipient; 1 Oct 2026 pricing ends free replies beyond 1,000 a month (GO-LIVE.md assumption wrong). Recommends Simple mode as default, free Tilly in 1:1 chats, paid Plan groups test-first (hand-run with 6-10 crews in pilot stage A), Plus Group KES 799 a month plus KES 99 Plan pass. Proposed workstreams WG0-WG7 and WG-T (MVP about +11 days) wait for the founder's B-1 to B-15.
 - 30 Nov 2026: Founder accepted all B48 recommendations (decision #36). WG0-WG7 and WG-T added; WG3 (legal, Opus) and WG7 (cost lines, Haiku) started on the Mac; WG0 folds into the group-loop plan's G0 once plan/12 is committed.
+- 30 Nov 2026: Founder decision #37: no venue payments for now. Financial re-run started (B49f, Opus, Mac).

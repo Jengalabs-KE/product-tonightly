@@ -24,6 +24,14 @@ docker inspect "$CONTAINER" >/dev/null 2>&1 || { echo "Container $CONTAINER is n
 admin() { docker exec -i "$CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U supabase_admin "$@"; }
 owner() { docker exec -i "$CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U postgres "$@"; }
 
+# CI: `supabase start` has already applied every migration to `postgres` and nothing else uses it,
+# so copy that database as it is.
+if [[ "${TEST_DB_FROM_TEMPLATE:-}" == "1" ]]; then
+  admin -d postgres -c "set client_min_messages = warning" -c "drop database if exists $DB with (force)" -c "create database $DB owner postgres template postgres" >/dev/null
+  echo "Built $DB as a copy of postgres."
+  exit 0
+fi
+
 admin -d postgres -c "set client_min_messages = warning" -c "drop database if exists $DB with (force)" -c "create database $DB owner postgres" >/dev/null
 
 # Extensions and schema rights that Supabase sets up in every project database.

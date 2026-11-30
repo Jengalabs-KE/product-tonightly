@@ -208,6 +208,8 @@ jobs:
         run: pnpm exec turbo run lint typecheck --filter=@tonightly/api --filter=@tonightly/contracts
       - name: API tests (builds its own database, tonightly_api_test)
         working-directory: apps/api
+        env:
+          TEST_DB_FROM_TEMPLATE: "1"
         run: pnpm test
       - name: Show the test database log on failure
         if: failure()

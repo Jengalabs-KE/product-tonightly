@@ -27,6 +27,11 @@ Status: Running → Pushed (done, waiting review) → Reviewing → Fixing → M
 | B08 | Schema v1, RLS, audit (124 tables, 1,403 checks, 3 Opus rounds) | Server `tn-schema` | `oracle/tonightly-schema` | `supabase/` | Opus (Fable review) | Merged | d99bc8d |
 | B09 | API, worker, sign-in | Server `tn-api` | `oracle/tonightly-api` | `apps/api/`, `packages/contracts/` | Opus | Running | |
 | B34a | CI on GitHub Actions (part 1) | Mac agent | `ci/tonightly-ci` | `.github/`, `scripts/ci/` | Sonnet | Merged | see log |
+| B21 | Admin console + verification queue | Server `tn-admin` | `oracle/tonightly-admin` | `apps/admin/` | Opus | Running | |
+| B25 | Search, feeds, ranking v1 | Server `tn-ranking` | `oracle/tonightly-ranking` | `packages/ranking/`, `b25` migrations | Opus | Running | |
+| B32 | Warehouse and analytics | Server `tn-warehouse` | `oracle/tonightly-warehouse` | `services/warehouse/`, `packages/analytics/` | Opus | Running | |
+| B12 | Mobile shell, sign-in, onboarding | Cloud | `cloud/tonightly-mobile-shell` | `apps/mobile/app/`, `apps/mobile/src/shell/`, `apps/mobile/src/features/onboarding/` | Opus | Waits founder go | |
+| B24 | Notifications | Cloud | `cloud/tonightly-notify` | `services/notify/` | Opus | Waits founder go | |
 | B07 | Merge train 1 | Mac | main | root files | Opus review | Merged (train 1: B01 + huddle-engine wired) | 96ab3a6 |
 
 ## Merge order

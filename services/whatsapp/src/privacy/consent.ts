@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { compact, type Snapshot } from '../store/snapshot.js';
 import type { PhoneHash } from './hash.js';
 
 /**
@@ -17,6 +19,8 @@ export type ConsentKind =
 export type ConsentSource = 'whatsapp_reply' | 'app_settings' | 'venue_claim_flow' | 'phone_call' | 'email' | 'ops';
 
 export interface ConsentRecord {
+  /** Set when the row is recorded; the row's key in the database. */
+  id?: string;
   subject: PhoneHash;
   kind: ConsentKind;
   granted: boolean;
@@ -61,7 +65,7 @@ export class ConsentLog {
   }
 
   record(row: ConsentRecord): void {
-    this.rows.push({ ...row });
+    this.rows.push({ ...row, id: row.id ?? randomUUID() });
     if (row.granted) this.goneAt.delete(row.subject); // the person is back
   }
 
@@ -96,6 +100,27 @@ export class ConsentLog {
 
   all(): readonly ConsentRecord[] {
     return this.rows;
+  }
+
+  exportRows(s: Snapshot): void {
+    for (const r of this.rows) {
+      s.consent.set(
+        r.id!,
+        compact({ subject: r.subject, kind: r.kind, granted: r.granted, source: r.source, noticeVersion: r.noticeVersion, at: r.at.toISOString(), recordedBy: r.recordedBy, evidenceRef: r.evidenceRef }),
+      );
+    }
+    for (const [subject, at] of this.goneAt) s.consentGone.set(subject, { at: at.toISOString() });
+  }
+
+  importRows(s: Snapshot): void {
+    const rows = [...s.consent.entries()].map(([id, raw]) => {
+      const r = raw as Omit<ConsentRecord, 'at'> & { at: string };
+      return { ...r, id, at: new Date(r.at) } as ConsentRecord;
+    });
+    // Order matters: the latest row for a subject and kind wins.
+    rows.sort((a, b) => a.at.getTime() - b.at.getTime() || a.id!.localeCompare(b.id!));
+    this.rows.push(...rows);
+    for (const [subject, raw] of s.consentGone) this.goneAt.set(subject as PhoneHash, new Date((raw as { at: string }).at));
   }
 
 }

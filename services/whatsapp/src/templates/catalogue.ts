@@ -19,6 +19,7 @@ export type TemplateName =
   | 'its_on'
   | 'venue_booking_request'
   | 'venue_booking_followup'
+  | 'venue_booking_closed'
   | 'booking_confirmed'
   | 'booking_declined'
   | 'booking_counter_offer'
@@ -133,6 +134,20 @@ export const TEMPLATES: Record<TemplateName, TemplateDef> = {
       { type: 'quick_reply', text: 'No' },
       { type: 'quick_reply', text: 'Suggest another time' },
     ],
+    footer: 'Reply STOP to stop booking requests.',
+  },
+  venue_booking_closed: {
+    name: 'venue_booking_closed',
+    category: 'utility',
+    language: 'en',
+    audience: 'venue',
+    needs: 'venue_booking_requests',
+    essential: true,
+    body:
+      "Hello, this is Tilly, Tonightly's booking assistant (AI). The guest no longer needs the table for {{1}} on {{2}} at {{3}}. " +
+      'Thank you, no reply is needed.',
+    params: ['party size', 'day', 'time'],
+    example: ['6', 'Fri 4 Dec', '8pm'],
     footer: 'Reply STOP to stop booking requests.',
   },
   booking_confirmed: {

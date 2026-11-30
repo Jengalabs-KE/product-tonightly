@@ -40,7 +40,7 @@ export const PLAN = {
 export function createDemo(overrides: Partial<GatewayConfig> = {}, start = '2026-12-04T09:00:00Z') {
   const cfg = testConfig(overrides);
   const clock = new FakeClock(start);
-  const graph = new FakeGraph(cfg.phoneNumberId);
+  const graph = new FakeGraph(cfg.venuePhoneNumberId ? [cfg.phoneNumberId, cfg.venuePhoneNumberId] : cfg.phoneNumberId);
   const huddle = new MockHuddleClient();
   const tilly = new MockTillyClient();
   const discovery = new MockDiscoveryQueue();

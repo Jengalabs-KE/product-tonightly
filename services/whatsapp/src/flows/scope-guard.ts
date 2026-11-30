@@ -12,6 +12,8 @@ export type Intent =
   | { kind: 'start' }
   | { kind: 'help' }
   | { kind: 'join'; code: string }
+  /** "CLAIM ABC123" from a venue's own WhatsApp: proves the claimant controls the listed number. */
+  | { kind: 'claim'; code: string }
   | { kind: 'tap'; payload: Payload }
   | { kind: 'vote_word' }
   | { kind: 'cant_make_it' }
@@ -48,8 +50,19 @@ const HELP = new Set(['help', 'menu', 'hi', 'hello', 'hey', 'habari', 'niaje', '
 const VOTE_WORDS = new Set(['vote', 'votes', 'in', "i'm in", 'im in', 'maybe', 'pass', 'poll']);
 const CANT = /\b(can'?t|cannot|can not) make it\b|\bsitaweza\b|\bi'?m out\b|\bcount me out\b/;
 const LATE = /\b(running late|i'?ll be late|late kidogo|nimechelewa|stuck in traffic)\b/;
-const JOIN = /\bjoin\s+([a-z0-9]{6})\b/i;
-const PLAN_LINK = /\/p\/([A-Za-z0-9]{6})\b/;
+/**
+ * Plan codes: the 6-letter keycode said out loud (any case) or the share link's code (6 to 16
+ * characters, case-sensitive). Read from the raw text so a link code keeps its case.
+ */
+const JOIN = /\bjoin\s+([A-Za-z0-9_-]{6,16})(?![A-Za-z0-9_-])/i;
+const PLAN_LINK = /\/p\/([A-Za-z0-9_-]{6,16})(?![A-Za-z0-9_-])/;
+/** A venue claim code: CLAIM and 6 to 8 letters or digits, on its own. */
+const CLAIM = /^\s*claim\s+([A-Za-z0-9]{6,8})\s*[.!]?\s*$/i;
+
+/** A 6-character code is a keycode (letters, said out loud): upper case. Longer link codes keep their case. */
+function planCode(raw: string): string {
+  return raw.length === 6 ? raw.toUpperCase() : raw;
+}
 
 /** Going-out words. A message with these is a "find" request: we point to Tilly in the app. */
 const GOING_OUT =
@@ -94,10 +107,12 @@ export function classifyText(raw: string): Intent {
   const bare = t.replace(/[.!?]+$/, '').trim();
   if (STOP.has(bare) || STOP_PHRASE.test(bare)) return { kind: 'stop' };
   if (START.has(bare)) return { kind: 'start' };
-  const join = JOIN.exec(t);
-  if (join) return { kind: 'join', code: join[1]!.toUpperCase() };
-  if (link) return { kind: 'join', code: link[1]!.toUpperCase() };
-  if (HELP.has(bare)) return { kind: 'help' };
+  const claim = CLAIM.exec(raw);
+  if (claim) return { kind: 'claim', code: claim[1]!.toUpperCase() };
+  const join = JOIN.exec(raw);
+  if (join) return { kind: 'join', code: planCode(join[1]!) };
+  if (link) return { kind: 'join', code: planCode(link[1]!) };
+  if (HELP.has(bare) || HELP.has(t)) return { kind: 'help' };
   if (CANT.test(t)) return { kind: 'cant_make_it' };
   if (LATE.test(t)) return { kind: 'running_late' };
   if (VOTE_WORDS.has(bare)) return { kind: 'vote_word' };

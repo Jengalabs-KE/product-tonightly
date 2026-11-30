@@ -81,4 +81,15 @@ export const copy = {
   venueStopped: `${AI}: done. Tonightly won't send you booking requests any more. Reply START to turn them back on.`,
   venueStarted: `${AI}: thank you. Booking requests are on again. Reply STOP any time to stop them.`,
   venueNoBooking: `${AI}: thanks. There's no open booking request from us right now.`,
+  /** Someone who is not a known venue wrote to the venue number. */
+  venueLineOnly: (peopleLink: string) =>
+    `This number is only for venue bookings. To plan a night out with friends, message Tonightly here: ${peopleLink}`,
+
+  // Venue claims (the claimant sends CLAIM <code> from the venue's own WhatsApp)
+  claimVerified: (venue: string, optedIn: boolean) =>
+    `Thanks. Your claim of ${venue} on Tonightly is confirmed. You can now edit the listing on the venue page.` +
+    (optedIn ? ` ${AI} will send booking requests to this number. Reply STOP any time to stop them.` : ''),
+  claimWrongNumber: (venue: string) =>
+    `That code is for ${venue}, but this isn't the WhatsApp number on its listing. Send it from the venue's own WhatsApp, or verify another way on the venue page.`,
+  claimUnknown: "That claim code didn't work or has expired. Start again on the venue page to get a new one.",
 } as const;

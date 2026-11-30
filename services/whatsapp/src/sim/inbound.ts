@@ -13,7 +13,16 @@ export interface InboundBuilderOptions {
 
 export class InboundBuilder {
   private seq = 0;
-  constructor(private readonly o: InboundBuilderOptions) {}
+  private number: string;
+  constructor(private readonly o: InboundBuilderOptions) {
+    this.number = o.phoneNumberId;
+  }
+
+  /** Later messages arrive on this phone number id (for the venue number). */
+  useNumber(phoneNumberId: string): this {
+    this.number = phoneNumberId;
+    return this;
+  }
 
   private wrap(value: Record<string, unknown>): string {
     return JSON.stringify({
@@ -21,7 +30,7 @@ export class InboundBuilder {
       entry: [
         {
           id: this.o.businessAccountId,
-          changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { display_phone_number: this.o.displayNumber, phone_number_id: this.o.phoneNumberId }, ...value } }],
+          changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { display_phone_number: this.o.displayNumber, phone_number_id: this.number }, ...value } }],
         },
       ],
     });

@@ -1,3 +1,4 @@
+import type { Snapshot } from '../store/snapshot.js';
 import { localDay, localMonth } from '../util/clock.js';
 import { REST_OF_AFRICA, type RateCard } from './rates.js';
 
@@ -172,6 +173,23 @@ export class CostMeter {
     if (this.alerted.has(key)) return;
     this.alerted.add(key);
     this.onAlert(r.level, r);
+  }
+
+  /** Spend held by sends not finished yet. Zero between units of work. */
+  heldCount(): number {
+    return this.held.size;
+  }
+
+  exportRows(s: Snapshot): void {
+    for (const [id, c] of this.charges) s.charge.set(id, c.settled ? { day: c.day, category: c.category, estimateUsd: c.estimateUsd, settled: c.settled } : { day: c.day, category: c.category, estimateUsd: c.estimateUsd });
+    for (const [m, n] of this.serviceCount) s.serviceMonth.set(m, { n });
+    for (const k of this.alerted) s.alert.set(k, {});
+  }
+
+  importRows(s: Snapshot): void {
+    for (const [id, raw] of s.charge) this.charges.set(id, { ...(raw as Charge) });
+    for (const [m, raw] of s.serviceMonth) this.serviceCount.set(m, (raw as { n: number }).n);
+    for (const k of s.alert.keys()) this.alerted.add(k);
   }
 
   /** Retention: charges are aggregated; drop per-message rows older than the given day. */

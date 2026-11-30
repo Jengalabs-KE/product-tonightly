@@ -10,7 +10,7 @@ import { type OutboundMessage, validateMessage } from './messages.js';
 import type { SendRateLimiter } from './rate-limit.js';
 import type { StatusTracker } from './status.js';
 import type { GraphTransport } from './transport.js';
-import type { ServiceWindows } from './windows.js';
+import type { Line, ServiceWindows } from './windows.js';
 
 export interface SendOptions {
   /** Why we send it, for the audit log ("vote_saved", "booking_request"). */
@@ -28,6 +28,8 @@ export interface SendOptions {
    * that already went out, or is going out now, is refused as a duplicate (plan 03, 8.4).
    */
   idempotencyKey?: string;
+  /** Which of our numbers sends it. Venue booking talk goes on the venue line; everything else on the people line. */
+  line?: Line;
 }
 
 export type SendFailure =
@@ -38,6 +40,7 @@ export type SendFailure =
   | 'budget'
   | 'invalid'
   | 'duplicate'
+  | 'not_approved'
   | 'api_error';
 
 export type SendResult =
@@ -49,9 +52,64 @@ const RETRYABLE_CODES = new Set([4, 80007, 130429, 131000, 131016, 131056, 13300
 /** The person has stopped marketing messages from us (Meta tells us on send). */
 const MARKETING_OPTED_OUT = 131050;
 
+/**
+ * Where idempotency keys live. In the API worker they are rows in the database, so a restart or a
+ * second worker cannot send the same message twice. The in-memory store is for tests and the simulator.
+ */
+export interface SendKeyStore {
+  /** True the first time: the key is now claimed. False if it was claimed or sent before. */
+  claim(key: string, now: Date): Promise<boolean>;
+  /** The message went out. */
+  sent(key: string, messageId: string, now: Date): Promise<void>;
+  /** Not sent: a later retry may try again. */
+  release(key: string): Promise<void>;
+  /** Retention. */
+  sweep(now: Date): Promise<number>;
+}
+
+/** How long a sent message's idempotency key is remembered. */
+export const IDEMPOTENCY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export class MemorySendKeys implements SendKeyStore {
+  /** In flight (0) or sent (time sent, ms). */
+  private readonly keys = new Map<string, number>();
+  // Each method finishes before its first await, so a send running at the same time sees the claim.
+  async claim(key: string): Promise<boolean> {
+    if (this.keys.has(key)) return false;
+    this.keys.set(key, 0);
+    return true;
+  }
+  async sent(key: string, _messageId: string, now: Date): Promise<void> {
+    this.keys.set(key, now.getTime());
+  }
+  async release(key: string): Promise<void> {
+    this.keys.delete(key);
+  }
+  async sweep(now: Date): Promise<number> {
+    let removed = 0;
+    for (const [k, at] of this.keys) {
+      if (at > 0 && now.getTime() - at >= IDEMPOTENCY_TTL_MS) {
+        this.keys.delete(k);
+        removed++;
+      }
+    }
+    return removed;
+  }
+}
+
 export interface SenderDeps {
   transport: GraphTransport;
+  /** The people number. */
   phoneNumberId: string;
+  /** The venue number; when missing, venue messages go from the people number. */
+  venuePhoneNumberId?: string;
+  /** Durable idempotency keys (default: in memory). */
+  keys?: SendKeyStore;
+  /**
+   * Only templates Meta approved may go out. Missing: every catalogue template is allowed (tests,
+   * the simulator, the Meta test number). The API worker passes the approved list from message_templates.
+   */
+  templateApproved?: (name: TemplateName) => boolean;
   clock: Clock;
   meter: CostMeter;
   limiter: SendRateLimiter;
@@ -68,9 +126,6 @@ export interface SenderDeps {
   allowedLinkHosts?: string[];
 }
 
-/** How long a sent message's idempotency key is remembered. */
-const IDEMPOTENCY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
 /**
  * The only way a message leaves this service. Before every send it checks, in order:
  * opt-out, contact, message shape, 24-hour window (free-form) or consent (templates),
@@ -80,24 +135,20 @@ export class Sender {
   private readonly maxAttempts: number;
   private readonly baseBackoffMs: number;
   private readonly random: () => number;
-  /** Idempotency keys: in flight (0) or sent (time sent, ms). */
-  private readonly keys = new Map<string, number>();
+  private readonly keys: SendKeyStore;
 
   constructor(private readonly d: SenderDeps) {
     this.maxAttempts = d.maxAttempts ?? 4;
     this.baseBackoffMs = d.baseBackoffMs ?? 500;
     this.random = d.random ?? Math.random;
+    this.keys = d.keys ?? new MemorySendKeys();
   }
 
   async send(to: PhoneHash, message: OutboundMessage, opts: SendOptions): Promise<SendResult> {
     const key = opts.idempotencyKey;
-    if (key !== undefined) {
-      const seen = this.keys.get(key);
-      if (seen !== undefined) {
-        this.d.logger.info('send.blocked', { to, purpose: opts.purpose, reason: 'duplicate' });
-        return { ok: false, reason: 'duplicate', detail: 'this message was already sent', attempts: 0 };
-      }
-      this.keys.set(key, 0); // claimed before any await, so a send running at the same time is refused too
+    if (key !== undefined && !(await this.keys.claim(key, this.d.clock.now()))) {
+      this.d.logger.info('send.blocked', { to, purpose: opts.purpose, reason: 'duplicate' });
+      return { ok: false, reason: 'duplicate', detail: 'this message was already sent', attempts: 0 };
     }
     let r: SendResult | undefined;
     try {
@@ -105,22 +156,22 @@ export class Sender {
       return r;
     } finally {
       if (key !== undefined) {
-        if (r?.ok) this.keys.set(key, this.d.clock.now().getTime());
-        else this.keys.delete(key); // not sent: a later retry may try again
+        if (r?.ok) await this.keys.sent(key, r.messageId, this.d.clock.now());
+        // Not sent: a later retry may try again. A crash before this line leaves the key claimed,
+        // so the message is never sent twice (at most once; plan 03, 8.4).
+        else await this.keys.release(key);
       }
     }
   }
 
   /** Retention for idempotency keys. */
-  sweepKeys(now: Date): number {
-    let removed = 0;
-    for (const [k, at] of this.keys) {
-      if (at > 0 && now.getTime() - at >= IDEMPOTENCY_TTL_MS) {
-        this.keys.delete(k);
-        removed++;
-      }
-    }
-    return removed;
+  sweepKeys(now: Date): Promise<number> {
+    return this.keys.sweep(now);
+  }
+
+  /** The Graph API phone number id for a line. */
+  numberFor(line: Line = 'people'): string {
+    return line === 'venue' && this.d.venuePhoneNumberId ? this.d.venuePhoneNumberId : this.d.phoneNumberId;
   }
 
   private async sendOnce(to: PhoneHash, message: OutboundMessage, opts: SendOptions): Promise<SendResult> {
@@ -140,12 +191,14 @@ export class Sender {
       return fail('invalid', (e as Error).message);
     }
 
-    const windowOpen = this.d.windows.isOpen(to, now);
+    const line: Line = opts.line ?? 'people';
+    const windowOpen = this.d.windows.isOpen(to, now, line);
     let category: BillingCategory;
     let essential = opts.essential ?? false;
     if (message.type === 'template') {
       const t = TEMPLATES[message.name];
       if (!t) return fail('invalid', `unknown template ${message.name}`);
+      if (this.d.templateApproved && !this.d.templateApproved(message.name)) return fail('not_approved', `template ${message.name} is not approved by Meta yet`);
       if (!this.d.consent.has(to, t.needs)) return fail('no_consent', `no ${t.needs} consent`);
       const badLink = this.disallowedLink(message.name, message.vars);
       if (badLink) return fail('invalid', badLink);
@@ -183,7 +236,7 @@ export class Sender {
       let status = 0;
       let json: unknown = null;
       try {
-        const res = await this.d.transport.request({ method: 'POST', path: `${this.d.phoneNumberId}/messages`, body });
+        const res = await this.d.transport.request({ method: 'POST', path: `${this.numberFor(line)}/messages`, body });
         status = res.status;
         json = res.json;
       } catch (e) {
@@ -205,6 +258,7 @@ export class Sender {
           messageId,
           to,
           purpose: opts.purpose,
+          line,
           createdAt: sentAt,
           ...(message.type === 'template' ? { template: message.name } : {}),
           ...(opts.planId ? { planId: opts.planId } : {}),

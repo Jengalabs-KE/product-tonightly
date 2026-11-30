@@ -1,3 +1,4 @@
+import { type ClaimClient, MockClaimClient } from './clients/claims.js';
 import { type DiscoveryQueueClient, MockDiscoveryQueue } from './clients/discovery.js';
 import { type HuddleClient, MockHuddleClient } from './clients/huddle.js';
 import { MockTillyClient, type TillyClient } from './clients/tilly.js';
@@ -6,18 +7,23 @@ import { CostMeter, type DailyReport } from './cost/meter.js';
 import { ContactLinks, type FlowContext } from './flows/context.js';
 import * as notify from './flows/notify.js';
 import { handleUserMessage } from './flows/user.js';
-import { bookingDeliveryFailed, bookingTick, type BookingRequestInput, decideCounter, handleVenueMessage, registerVenueOptIn, requestBooking, type VenueOptInInput } from './flows/venue.js';
+import { bookingDeliveryFailed, bookingTick, type BookingRequestInput, decideCounter, handleVenueMessage, registerVenueOptIn, requestBooking, type VenueOptInInput, venueOptOut } from './flows/venue.js';
 import { type ConsentKind, ConsentLog } from './privacy/consent.js';
-import { memberRefFor, PhoneHasher } from './privacy/hash.js';
+import { memberRefFor, type PhoneHash, PhoneHasher } from './privacy/hash.js';
 import { OptOutList } from './privacy/optout.js';
 import { normalisePhone } from './privacy/redact.js';
 import { forgetContact, sweepRetention } from './privacy/retention.js';
 import { EncryptedContactVault } from './privacy/vault.js';
 import { SendRateLimiter } from './send/rate-limit.js';
-import { Sender } from './send/sender.js';
+import { Sender, type SendKeyStore } from './send/sender.js';
 import { StatusTracker } from './send/status.js';
 import { FetchTransport, type GraphTransport } from './send/transport.js';
-import { ServiceWindows } from './send/windows.js';
+import { type Line, ServiceWindows } from './send/windows.js';
+import { classify } from './flows/scope-guard.js';
+import { copy } from './templates/copy.js';
+import type { TemplateName } from './templates/catalogue.js';
+import { cloneSnapshot, emptySnapshot, type Snapshot } from './store/snapshot.js';
+import { DAY } from './util/clock.js';
 import { type MediaStore, MemoryMediaStore } from './store/media.js';
 import { BookingStore, PendingPosters, PlanThreads, VenueDirectory } from './store/state.js';
 import { type Clock, systemClock } from './util/clock.js';
@@ -39,7 +45,12 @@ export interface GatewayDeps {
   huddle?: HuddleClient;
   tilly?: TillyClient;
   discovery?: DiscoveryQueueClient;
+  claims?: ClaimClient;
   media?: MediaStore;
+  /** Durable idempotency keys for sends (the API worker keeps them in the database). */
+  sendKeys?: SendKeyStore;
+  /** Only these templates may go out (the ones Meta approved). Missing: all catalogue templates. */
+  templateApproved?: (name: TemplateName) => boolean;
   onBudgetAlert?: (level: 'warn' | 'over' | 'hard_stop', report: DailyReport) => void;
   random?: () => number;
 }
@@ -59,22 +70,42 @@ export interface WebhookResult {
 export class Gateway {
   readonly ctx: FlowContext;
   readonly idempotency = new IdempotencyStore();
+  private readonly sealedVault: EncryptedContactVault;
 
   constructor(readonly cfg: GatewayConfig, deps: GatewayDeps = {}) {
+    if (cfg.venuePhoneNumberId && cfg.venuePhoneNumberId === cfg.phoneNumberId) throw new Error('the venue number must differ from the people number');
     const clock = deps.clock ?? systemClock;
     const logger = deps.logger ?? silentLogger;
     const transport = deps.transport ?? new FetchTransport(cfg.graphBaseUrl, cfg.accessToken);
     const vault = new EncryptedContactVault(cfg.contactVaultKey);
     const consent = new ConsentLog();
     const optOut = new OptOutList();
-    const windows = new ServiceWindows();
+    this.sealedVault = vault;
+    const windows = new ServiceWindows(DAY, Boolean(cfg.venuePhoneNumberId));
     const statuses = new StatusTracker();
     const meter = new CostMeter(cfg.dailyBudgetUsd, (level, report) => {
       logger.warn('budget.alert', { level, spentUsd: report.spentUsd, budgetUsd: report.budgetUsd });
       deps.onBudgetAlert?.(level, report);
     }, undefined, cfg.timeZone);
     const limiter = new SendRateLimiter(clock, cfg.sendRatePerSecond, cfg.perRecipientGapMs);
-    const sender = new Sender({ transport, phoneNumberId: cfg.phoneNumberId, clock, meter, limiter, statuses, windows, vault, optOut, consent, logger, allowedLinkHosts: linkHosts(cfg), ...(deps.random ? { random: deps.random } : {}) });
+    const sender = new Sender({
+      transport,
+      phoneNumberId: cfg.phoneNumberId,
+      ...(cfg.venuePhoneNumberId ? { venuePhoneNumberId: cfg.venuePhoneNumberId } : {}),
+      ...(deps.sendKeys ? { keys: deps.sendKeys } : {}),
+      ...(deps.templateApproved ? { templateApproved: deps.templateApproved } : {}),
+      clock,
+      meter,
+      limiter,
+      statuses,
+      windows,
+      vault,
+      optOut,
+      consent,
+      logger,
+      allowedLinkHosts: linkHosts(cfg),
+      ...(deps.random ? { random: deps.random } : {}),
+    });
     this.ctx = {
       cfg,
       clock,
@@ -91,6 +122,7 @@ export class Gateway {
       huddle: deps.huddle ?? new MockHuddleClient(),
       tilly: deps.tilly ?? new MockTillyClient(),
       discovery: deps.discovery ?? new MockDiscoveryQueue(),
+      claims: deps.claims ?? new MockClaimClient(),
       media: deps.media ?? new MemoryMediaStore(),
       threads: new PlanThreads(),
       venues: new VenueDirectory(),
@@ -143,7 +175,7 @@ export class Gateway {
         continue;
       }
       try {
-        const handled = ev.kind === 'message' ? await this.onMessage(ev) : await this.onStatus(ev);
+        const handled = await this.handleEvent(ev);
         if (handled) result.handled++;
         else result.ignored++;
       } catch (e) {
@@ -156,19 +188,75 @@ export class Gateway {
     return result;
   }
 
+  /**
+   * One event from a webhook, already checked and de-duplicated by the caller. The API checks the
+   * signature and stores each event once (its inbox), then the WhatsApp worker calls this.
+   * Returns false for an event that is not for us.
+   */
+  handleEvent(ev: InboundEvent): Promise<boolean> {
+    return ev.kind === 'message' ? this.onMessage(ev) : this.onStatus(ev);
+  }
+
+  /** Which of our numbers an event came in on, or null if it is not ours. */
+  lineOf(phoneNumberId: string): Line | null {
+    if (phoneNumberId === this.cfg.phoneNumberId) return 'people';
+    if (this.cfg.venuePhoneNumberId && phoneNumberId === this.cfg.venuePhoneNumberId) return 'venue';
+    return null;
+  }
+
   private async onMessage(ev: Extract<InboundEvent, { kind: 'message' }>): Promise<boolean> {
-    // Only messages to our own number, with a readable timestamp.
-    if (ev.phoneNumberId !== this.cfg.phoneNumberId || Number.isNaN(ev.at.getTime())) return false;
+    // Only messages to our own numbers, with a readable timestamp.
+    const line = this.lineOf(ev.phoneNumberId);
+    if (!line || Number.isNaN(ev.at.getTime())) return false;
     const c = this.ctx;
     const who = c.hasher.hash(ev.from);
     // The number is needed to reply; it is kept only in the encrypted vault.
     c.vault.put(who, normalisePhone(ev.from), ev.at);
     c.consent.markBack(who);
-    c.windows.opened(who, ev.at);
+    c.windows.opened(who, ev.at, line);
+    const intent = classify(ev.content);
+    if (intent.kind === 'claim') {
+      await this.onClaim(ev, who, line, intent.code);
+      return true;
+    }
     const venue = c.venues.byPhone(who);
-    if (venue) await handleVenueMessage(c, ev, venue);
-    else await handleUserMessage(c, ev, who);
+    const twoNumbers = Boolean(this.cfg.venuePhoneNumberId);
+    if (line === 'venue') {
+      // The venue number takes booking talk only.
+      if (venue) await handleVenueMessage(c, ev, venue);
+      else await this.venueLineOnly(ev, who);
+    } else if (venue && !twoNumbers) {
+      await handleVenueMessage(c, ev, venue);
+    } else {
+      await handleUserMessage(c, ev, who);
+    }
     return true;
+  }
+
+  private async venueLineOnly(ev: Extract<InboundEvent, { kind: 'message' }>, who: PhoneHash): Promise<void> {
+    if (this.ctx.optOut.has(who)) return;
+    await this.ctx.sender.send(who, { type: 'text', body: copy.venueLineOnly(`https://wa.me/${this.cfg.displayNumber}`) }, { purpose: 'venue_line_only', replyTo: ev.messageId, idempotencyKey: `reply:${ev.messageId}:venue_line_only`, line: 'venue' });
+  }
+
+  /** "CLAIM <code>" from a venue's own WhatsApp (see clients/claims.ts). */
+  private async onClaim(ev: Extract<InboundEvent, { kind: 'message' }>, who: PhoneHash, line: Line, code: string): Promise<void> {
+    const c = this.ctx;
+    const now = c.clock.now();
+    const r = await c.claims.verifyByWhatsapp({ code, phoneHash: who, at: now });
+    let body: string;
+    if (r.ok) {
+      let optedIn = false;
+      if (r.bookingOptIn) {
+        // The venue wrote to us from its own number and agreed on the venue page: that is its own opt-in.
+        registerVenueOptIn(c, { venueId: r.placeId, name: r.venueName, phone: normalisePhone(ev.from), method: 'venue_claim_flow', recordedBy: `claim:${r.claimId}`, evidenceRef: `venue_claims:${r.claimId}:terms:${r.termsVersion}` });
+        optedIn = true;
+      }
+      body = copy.claimVerified(r.venueName, optedIn);
+    } else {
+      body = r.reason === 'wrong_number' ? copy.claimWrongNumber(r.venueName ?? 'that venue') : copy.claimUnknown;
+    }
+    c.logger.info('claim.whatsapp', { ok: r.ok, ...(r.ok ? {} : { reason: r.reason }) });
+    await c.sender.send(who, { type: 'text', body }, { purpose: 'claim_reply', replyTo: ev.messageId, idempotencyKey: `reply:${ev.messageId}:claim`, line, allowOptedOut: r.ok, essential: true });
   }
 
   private async onStatus(ev: Extract<InboundEvent, { kind: 'status' }>): Promise<boolean> {
@@ -254,6 +342,79 @@ export class Gateway {
   async tick(): Promise<void> {
     await bookingTick(this.ctx);
     await sweepRetention(this.ctx, this.idempotency);
-    this.ctx.sender.sweepKeys(this.ctx.clock.now());
+    await this.ctx.sender.sweepKeys(this.ctx.clock.now());
+  }
+
+  // ---- State, for a host that keeps it in a database -----------------------
+
+  /** Everything this gateway remembers, as plain rows (store/snapshot.ts). */
+  exportState(): Snapshot {
+    const c = this.ctx;
+    const s = emptySnapshot();
+    for (const { hash } of this.sealedVault.entries()) {
+      const v = this.sealedVault.sealed(hash)!;
+      s.contact.set(hash, { sealed: v.sealed, lastSeen: v.lastSeen.toISOString(), windows: c.windows.entriesFor(hash) });
+    }
+    c.optOut.exportRows(s);
+    c.consent.exportRows(s);
+    c.contacts.exportRows(s);
+    c.threads.exportRows(s);
+    c.venues.exportRows(s);
+    c.bookings.exportRows(s);
+    c.pendingPosters.exportRows(s);
+    c.statuses.exportRows(s);
+    c.meter.exportRows(s);
+    for (const [k, n] of c.posterCounts) s.posterCount.set(k, { n });
+    return cloneSnapshot(s);
+  }
+
+  /** Loads rows saved by `exportState`. Call it once, on a new gateway, before any event. */
+  importState(s: Snapshot): void {
+    const c = this.ctx;
+    for (const [hash, raw] of s.contact) {
+      const r = raw as { sealed: string; lastSeen: string; windows?: Partial<Record<Line, string>> };
+      this.sealedVault.loadSealed(hash as PhoneHash, r.sealed, new Date(r.lastSeen));
+      if (r.windows) c.windows.load(hash as PhoneHash, r.windows);
+    }
+    c.optOut.importRows(s);
+    c.consent.importRows(s);
+    c.contacts.importRows(s);
+    c.threads.importRows(s);
+    c.venues.importRows(s);
+    c.bookings.importRows(s);
+    c.pendingPosters.importRows(s);
+    c.statuses.importRows(s);
+    c.meter.importRows(s);
+    for (const [k, raw] of s.posterCount) c.posterCounts.set(k, (raw as { n: number }).n);
+  }
+
+  /** The current state of an opted-in or opted-out venue, by place. */
+  venueState(venueId: string) {
+    return this.ctx.venues.get(venueId);
+  }
+
+  /**
+   * Ops paused or un-paused a venue (venue_messaging_optins.paused), or the venue opted out on the
+   * venue page. Opting out there works like the venue's own STOP: its open requests close.
+   */
+  async setVenueStatus(input: { venueId: string; paused?: boolean; optedOut?: boolean }): Promise<boolean> {
+    const v = this.ctx.venues.get(input.venueId);
+    if (!v) return false;
+    if (input.paused !== undefined) this.ctx.venues.upsert({ ...v, ...(input.paused ? { paused: true } : { paused: false }) });
+    if (input.optedOut) await venueOptOut(this.ctx, v);
+    return true;
+  }
+
+  /** The person turned WhatsApp updates off in the app: withdraws the plan-update and marketing consent and unlinks the app account. */
+  unregisterContact(memberRef: string, noticeVersion: string): boolean {
+    const c = this.ctx;
+    const h = c.contacts.resolve(memberRef);
+    if (!h) return false;
+    const now = c.clock.now();
+    for (const kind of ['wa_plan_updates', 'wa_marketing'] as ConsentKind[]) {
+      if (c.consent.has(h, kind)) c.consent.record({ subject: h, kind, granted: false, source: 'app_settings', noticeVersion, at: now });
+    }
+    if (!memberRef.startsWith('wa:')) c.contacts.unlink(memberRef);
+    return true;
   }
 }

@@ -1,4 +1,5 @@
 import type { PhoneHash } from '../privacy/hash.js';
+import { compact, type Snapshot } from '../store/snapshot.js';
 import { DAY } from '../util/clock.js';
 
 export type DeliveryStatus = 'accepted' | 'sent' | 'delivered' | 'read' | 'failed' | 'deleted';
@@ -12,6 +13,8 @@ export interface TrackedMessage {
   template?: string;
   bookingId?: string;
   planId?: string;
+  /** Which of our numbers sent it. */
+  line?: 'people' | 'venue';
   createdAt: Date;
   status: DeliveryStatus;
   history: Array<{ status: DeliveryStatus; at: Date }>;
@@ -66,6 +69,34 @@ export class StatusTracker {
       }
     }
     return removed;
+  }
+
+  exportRows(s: Snapshot): void {
+    for (const r of this.rows.values()) {
+      s.status.set(
+        r.messageId,
+        compact({
+          messageId: r.messageId,
+          to: r.to,
+          purpose: r.purpose,
+          template: r.template,
+          bookingId: r.bookingId,
+          planId: r.planId,
+          line: r.line,
+          createdAt: r.createdAt.toISOString(),
+          status: r.status,
+          history: r.history.map((h) => ({ status: h.status, at: h.at.toISOString() })),
+          errorCodes: [...r.errorCodes],
+        }),
+      );
+    }
+  }
+
+  importRows(s: Snapshot): void {
+    for (const raw of s.status.values()) {
+      const r = raw as Omit<TrackedMessage, 'createdAt' | 'history'> & { createdAt: string; history: Array<{ status: DeliveryStatus; at: string }> };
+      this.rows.set(r.messageId, { ...r, createdAt: new Date(r.createdAt), history: r.history.map((h) => ({ status: h.status, at: new Date(h.at) })), errorCodes: [...(r.errorCodes ?? [])] });
+    }
   }
 
   forgetRecipient(hash: PhoneHash): void {

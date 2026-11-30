@@ -255,7 +255,7 @@ function sendRequestTemplate(ctx: FlowContext, b: BookingRequest): Promise<SendR
     vars: [String(b.partySize), formatDay(b.slot, tz), formatTime(b.slot, tz), `${formatTime(b.windowStart, tz)} to ${formatTime(b.windowEnd, tz)}`, b.guestFirstName],
     buttonPayloads: bookingButtons(b.bookingId),
   };
-  return ctx.sender.send(b.venueHash, msg, { purpose: 'booking_request', bookingId: b.bookingId, planId: b.planId, essential: true, idempotencyKey: `bk:${b.bookingId}:request` });
+  return ctx.sender.send(b.venueHash, msg, { purpose: 'booking_request', bookingId: b.bookingId, planId: b.planId, essential: true, idempotencyKey: `bk:${b.bookingId}:request`, line: 'venue' });
 }
 
 /** A queued request at or after 9am: send it if the venue is still opted in and there is time. */
@@ -323,7 +323,7 @@ async function sendToVenue(ctx: FlowContext, b: BookingRequest, msg: OutboundMes
     await handOver(ctx, b, 'message cap per booking reached');
     return null;
   }
-  const r = await ctx.sender.send(b.venueHash, msg, { purpose, bookingId: b.bookingId, planId: b.planId, essential: true, idempotencyKey: `bk:${b.bookingId}:${purpose}:${b.messagesToVenue}` });
+  const r = await ctx.sender.send(b.venueHash, msg, { purpose, bookingId: b.bookingId, planId: b.planId, essential: true, idempotencyKey: `bk:${b.bookingId}:${purpose}:${b.messagesToVenue}`, line: 'venue' });
   if (r.ok) {
     b.messagesToVenue++;
     b.messageIds.push(r.messageId);
@@ -389,7 +389,7 @@ async function counterOffer(ctx: FlowContext, b: BookingRequest, offered: Date, 
 /** A message from a number in the venue directory. */
 export async function handleVenueMessage(ctx: FlowContext, ev: Extract<InboundEvent, { kind: 'message' }>, venue: VenueRecord): Promise<void> {
   const now = ctx.clock.now();
-  const reply = (body: string) => ctx.sender.send(venue.phoneHash, { type: 'text', body }, { purpose: 'venue_reply', replyTo: ev.messageId, essential: true, allowOptedOut: true, idempotencyKey: `reply:${ev.messageId}` });
+  const reply = (body: string) => ctx.sender.send(venue.phoneHash, { type: 'text', body }, { purpose: 'venue_reply', replyTo: ev.messageId, essential: true, allowOptedOut: true, idempotencyKey: `reply:${ev.messageId}`, line: 'venue' });
 
   if (ev.content.type === 'text') {
     const intent = classifyText(ev.content.text);
@@ -550,6 +550,24 @@ async function venueStop(ctx: FlowContext, venue: VenueRecord, reply: (body: str
   await ctx.tilly.bookingEvent({ type: 'venue_opted_out', venueId: venue.venueId, at: now, closedBookings: closed });
 }
 
+/**
+ * The venue turned booking requests off on the venue page (not a WhatsApp STOP: other messages to
+ * the number are not blocked). Its open requests close and Tilly is told, as for a STOP.
+ */
+export async function venueOptOut(ctx: FlowContext, venue: VenueRecord): Promise<void> {
+  const now = ctx.clock.now();
+  if (!venue.optedIn && venue.revokedAt) return;
+  ctx.venues.upsert({ ...venue, optedIn: false, revokedAt: now });
+  ctx.consent.record({ subject: venue.phoneHash, kind: 'venue_booking_requests', granted: false, source: 'venue_claim_flow', noticeVersion: NOTICE_VERSIONS.venueOptIn, at: now });
+  const closed: string[] = [];
+  for (const b of ctx.bookings.open().filter((x) => x.venueHash === venue.phoneHash)) {
+    b.state = 'closed';
+    b.lastActivityAt = now;
+    closed.push(b.bookingId);
+  }
+  await ctx.tilly.bookingEvent({ type: 'venue_opted_out', venueId: venue.venueId, at: now, closedBookings: closed });
+}
+
 export type CounterDecisionResult = 'accepted' | 'declined' | 'not_organiser' | 'gone' | 'stale';
 
 /**
@@ -621,6 +639,11 @@ export async function bookingTick(ctx: FlowContext): Promise<void> {
       if (elapsed >= BOOKING_RULES.giveUpMs) {
         b.state = 'no_reply';
         b.lastActivityAt = now;
+        // Plan 03, 8.3: a venue that never answered hears once that the table is no longer needed,
+        // so it does not hold one. Its window is closed, so this is a template; never after 21:00.
+        if (inSendingHours(now, tz)) {
+          await sendToVenue(ctx, b, { type: 'template', name: 'venue_booking_closed', vars: [String(b.partySize), formatDay(b.slot, tz), formatTime(b.slot, tz)] }, 'booking_closed_no_reply', true);
+        }
         await ctx.tilly.bookingEvent({ type: 'venue_no_reply', bookingId: b.bookingId, at: now, stage: 'gave_up' });
         continue;
       }

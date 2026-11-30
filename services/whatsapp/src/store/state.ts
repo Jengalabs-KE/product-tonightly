@@ -1,4 +1,5 @@
 import type { PhoneHash } from '../privacy/hash.js';
+import { compact, date, iso, type Snapshot } from './snapshot.js';
 
 /**
  * In-memory state. Each store is small and has a retention rule (src/privacy/retention.ts).
@@ -52,6 +53,35 @@ export class PlanThreads {
     this.lastPlan.delete(who);
   }
 
+  exportRows(s: Snapshot): void {
+    for (const [planId, m] of this.byPlan) for (const [who, at] of m) s.thread.set(`${planId}|${who}`, { at: at.toISOString() });
+    for (const [planId, set] of this.out) for (const who of set) s.threadOut.set(`${planId}|${who}`, {});
+    for (const [planId, end] of this.planEnds) s.planEnd.set(planId, { end: end.toISOString() });
+    for (const [who, v] of this.lastPlan) s.lastPlan.set(who, { planId: v.planId, at: v.at.toISOString() });
+  }
+
+  importRows(s: Snapshot): void {
+    const split = (k: string) => {
+      const i = k.lastIndexOf('|');
+      return [k.slice(0, i), k.slice(i + 1) as PhoneHash] as const;
+    };
+    for (const [k, v] of s.thread) {
+      const [planId, who] = split(k);
+      if (!this.byPlan.has(planId)) this.byPlan.set(planId, new Map());
+      this.byPlan.get(planId)!.set(who, new Date((v as { at: string }).at));
+    }
+    for (const k of s.threadOut.keys()) {
+      const [planId, who] = split(k);
+      if (!this.out.has(planId)) this.out.set(planId, new Set());
+      this.out.get(planId)!.add(who);
+    }
+    for (const [planId, v] of s.planEnd) this.planEnds.set(planId, new Date((v as { end: string }).end));
+    for (const [who, v] of s.lastPlan) {
+      const r = v as { planId: string; at: string };
+      this.lastPlan.set(who as PhoneHash, { planId: r.planId, at: new Date(r.at) });
+    }
+  }
+
   /** Retention: drop threads for plans that ended before `before`. */
   sweep(before: Date): number {
     let removed = 0;
@@ -82,6 +112,8 @@ export interface VenueRecord {
   recordedBy: string;
   evidenceRef?: string;
   revokedAt?: Date;
+  /** Paused by ops (venue_messaging_optins.paused): no requests go out while set. */
+  paused?: boolean;
 }
 
 /** Venues that have agreed to receive booking requests. Only these get API messages. */
@@ -102,7 +134,50 @@ export class VenueDirectory {
   }
   isOptedIn(venueId: string): boolean {
     const v = this.byId.get(venueId);
-    return Boolean(v?.optedIn && !v.revokedAt);
+    return Boolean(v?.optedIn && !v.revokedAt && !v.paused);
+  }
+
+  all(): VenueRecord[] {
+    return [...this.byId.values()];
+  }
+
+  exportRows(s: Snapshot): void {
+    for (const v of this.byId.values()) {
+      s.venue.set(
+        v.venueId,
+        compact({
+          venueId: v.venueId,
+          name: v.name,
+          phoneHash: v.phoneHash,
+          optedIn: v.optedIn,
+          method: v.method,
+          recordedAt: v.recordedAt.toISOString(),
+          recordedBy: v.recordedBy,
+          evidenceRef: v.evidenceRef,
+          revokedAt: iso(v.revokedAt),
+          paused: v.paused || undefined,
+        }),
+      );
+    }
+  }
+
+  importRows(s: Snapshot): void {
+    for (const raw of s.venue.values()) {
+      const r = raw as Record<string, unknown>;
+      const rec: VenueRecord = {
+        venueId: String(r.venueId),
+        name: String(r.name),
+        phoneHash: r.phoneHash as PhoneHash,
+        optedIn: Boolean(r.optedIn),
+        method: r.method as OptInMethod,
+        recordedAt: new Date(String(r.recordedAt)),
+        recordedBy: String(r.recordedBy),
+        ...(r.evidenceRef ? { evidenceRef: String(r.evidenceRef) } : {}),
+        ...(r.revokedAt ? { revokedAt: new Date(String(r.revokedAt)) } : {}),
+        ...(r.paused ? { paused: true } : {}),
+      };
+      this.upsert(rec);
+    }
   }
 }
 
@@ -184,7 +259,26 @@ export class BookingStore {
   delete(id: string): void {
     this.rows.delete(id);
   }
+
+  exportRows(s: Snapshot): void {
+    for (const b of this.rows.values()) {
+      const row: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(b)) row[k] = v instanceof Date ? v.toISOString() : v;
+      s.booking.set(b.bookingId, compact(row));
+    }
+  }
+
+  importRows(s: Snapshot): void {
+    for (const raw of s.booking.values()) {
+      const r = { ...(raw as Record<string, unknown>) };
+      for (const k of BOOKING_DATE_FIELDS) if (typeof r[k] === 'string') r[k] = new Date(r[k] as string);
+      const b = r as unknown as BookingRequest;
+      this.rows.set(b.bookingId, { ...b, messageIds: [...(b.messageIds ?? [])], asked: { ...(b.asked ?? {}) }, offeredToOrganiser: { ...(b.offeredToOrganiser ?? {}) } });
+    }
+  }
 }
+
+const BOOKING_DATE_FIELDS = ['slot', 'windowStart', 'windowEnd', 'approvedAt', 'sentAt', 'sendAt', 'lastActivityAt', 'venueRepliedAt', 'followedUpAt', 'counter'] as const;
 
 export interface PendingPoster {
   who: PhoneHash;
@@ -212,6 +306,22 @@ export class PendingPosters {
   has(who: PhoneHash): boolean {
     return (this.rows.get(who)?.length ?? 0) > 0;
   }
+  exportRows(s: Snapshot): void {
+    for (const [who, list] of this.rows) {
+      s.pendingPoster.set(
+        who,
+        list.map((p) => compact({ who: p.who, mediaId: p.mediaId, mimeType: p.mimeType, sha256: p.sha256, caption: p.caption, forwarded: p.forwarded, receivedAt: p.receivedAt.toISOString() })),
+      );
+    }
+  }
+
+  importRows(s: Snapshot): void {
+    for (const [who, raw] of s.pendingPoster) {
+      const list = (raw as Array<Record<string, unknown>>).map((p) => ({ ...(p as unknown as PendingPoster), receivedAt: date(p.receivedAt as string)! }));
+      this.rows.set(who as PhoneHash, list);
+    }
+  }
+
   sweep(before: Date): number {
     let removed = 0;
     for (const [who, list] of this.rows) {

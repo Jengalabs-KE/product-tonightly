@@ -3,7 +3,13 @@
  * tests use `testConfig()`. See `.env.example` and the README set-up steps.
  */
 export interface GatewayConfig {
+  /** The people number (plans, votes, reminders, posters). */
   phoneNumberId: string;
+  /**
+   * The venue number (booking requests and replies only, plan 03 section 5). Optional: without it,
+   * venue messages go from the people number, as in the first build.
+   */
+  venuePhoneNumberId?: string;
   businessAccountId: string;
   accessToken: string;
   appSecret: string;
@@ -12,6 +18,8 @@ export interface GatewayConfig {
   graphBaseUrl: string;
   /** Our public number, digits only, for wa.me links. */
   displayNumber: string;
+  /** The venue number, digits only (for the venue claim link). */
+  venueDisplayNumber?: string;
   phoneHashPepper: string;
   contactVaultKey: string;
   internalApiToken: string;
@@ -43,6 +51,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
   if (!(sendRatePerSecond > 0) || !(perRecipientGapMs >= 0)) throw new Error('WA_SEND_RATE_PER_SECOND and WA_PER_RECIPIENT_GAP_MS must be positive numbers');
   return {
     phoneNumberId: required(env, 'WA_PHONE_NUMBER_ID'),
+    ...(env.WA_VENUE_PHONE_NUMBER_ID ? { venuePhoneNumberId: env.WA_VENUE_PHONE_NUMBER_ID } : {}),
+    ...(env.WA_VENUE_DISPLAY_NUMBER ? { venueDisplayNumber: env.WA_VENUE_DISPLAY_NUMBER.replace(/\D/g, '') } : {}),
     businessAccountId: required(env, 'WA_BUSINESS_ACCOUNT_ID'),
     accessToken: required(env, 'WA_ACCESS_TOKEN'),
     appSecret: required(env, 'WA_APP_SECRET'),

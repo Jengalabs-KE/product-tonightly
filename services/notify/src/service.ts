@@ -47,9 +47,17 @@ export async function queueNotification(tx: Tx, input: SendInput, now?: Date): P
   if (JSON.stringify(payload).length > MAX_PAYLOAD) throw new RangeError("payload too large: send IDs, not content");
   if (input.dedupeKey !== undefined && (input.dedupeKey.length === 0 || input.dedupeKey.length > 200)) throw new RangeError("bad dedupe key");
   const at = now ?? new Date();
+  const key = input.dedupeKey ?? null;
+  // In a dry run (tonightly.notify_dry_run) the key gets a prefix of its own, so a simulated row
+  // never makes a real insert with the same key wait; a key a real row already holds is skipped.
   const rows = await tx<{ id: string }[]>`
+    with dry as (select coalesce(current_setting('tonightly.notify_dry_run', true), '') = 'on' as on)
     insert into public.notifications (user_id, type, payload, dedupe_key, created_at, updated_at)
-    values (${input.userId}, ${input.type}, ${tx.json(payload as never)}, ${input.dedupeKey ?? null}, ${at}, ${at})
+    select ${input.userId}, ${input.type}, ${tx.json(payload as never)},
+           case when dry.on and ${key}::text is not null then 'dry:' || ${key}::text else ${key}::text end, ${at}, ${at}
+      from dry
+     where not (dry.on and ${key}::text is not null and exists (
+             select 1 from public.notifications r where r.user_id = ${input.userId} and r.dedupe_key = ${key}::text))
     on conflict (user_id, dedupe_key) where dedupe_key is not null do nothing
     returning id`;
   return rows[0]?.id ?? null;
@@ -107,7 +115,12 @@ export class Notifier {
     const now = this.clock();
     const id = await this.opts.db.service(null, (tx) => queueNotification(tx, input, now));
     if (!id) return { id: null, result: "duplicate" };
-    const out = await this.deliver(id);
+    let out: Outcome;
+    try {
+      out = await this.deliver(id);
+    } catch {
+      return { id, result: "queued" }; // committed; the drain will deliver it
+    }
     // The worker's drain may have taken it first; it is on its way either way.
     return out.result === "skipped" ? { id, result: "queued" } : out;
   }
@@ -138,7 +151,32 @@ export class Notifier {
   async deliver(id: string): Promise<Outcome> {
     const now = this.clock();
     const cfg = await this.config();
-    const step = await this.opts.db.service(null, async (tx): Promise<Outcome | Claimed> => {
+    let step: Outcome | Claimed;
+    try {
+      step = await this.decideStep(id, now, cfg);
+    } catch (e) {
+      // The deciding step itself failed (a lock timeout, a missing template): count the try, so
+      // one bad row cannot be retried for ever at the head of every drain.
+      const msg = (e instanceof Error ? e.message : "decide error").slice(0, 300);
+      await this.opts.db.service(null, (tx) => tx`
+        update public.notifications
+           set attempts = least(attempts + 1, 20), last_error = ${msg}, claimed_at = null, updated_at = ${now},
+               state = case when attempts + 1 >= ${cfg.maxAttempts} then 'failed' else 'queued' end,
+               deliver_after = ${new Date(now.getTime() + 60_000)}
+         where id = ${id} and state in ('queued', 'sending')`);
+      throw e;
+    }
+    if ("result" in step) return step;
+    try {
+      return await this.transmit(step, cfg);
+    } catch (e) {
+      // A channel that throws, or a failed write after a send: try again later, up to the last try.
+      return this.retryOrFail(step, cfg, e instanceof Error ? e.message : "send error", true);
+    }
+  }
+
+  private decideStep(id: string, now: Date, cfg: NotifyConfig): Promise<Outcome | Claimed> {
+    return this.opts.db.service(null, async (tx): Promise<Outcome | Claimed> => {
       // A person-lock held elsewhere (a long transaction) must not stall the whole drain.
       if (!this.sim) await tx`set local lock_timeout = '5s'`;
       const [row] = await tx<Row[]>`
@@ -185,13 +223,6 @@ export class Notifier {
                  class = ${d.class}, content = ${tx.json(content as never)}, updated_at = ${now} where id = ${id}`;
       return { row: { ...row, attempts: row.attempts + 1 }, decision: d, content, devices: loaded.devices, claimedAt: now };
     });
-    if ("result" in step) return step;
-    try {
-      return await this.transmit(step, cfg);
-    } catch (e) {
-      // A channel that throws, or a failed write after a send: try again later, up to the last try.
-      return this.retryOrFail(step, cfg, e instanceof Error ? e.message : "send error", true);
-    }
   }
 
   private async transmit(c: Claimed, cfg: NotifyConfig): Promise<Outcome> {
@@ -260,6 +291,7 @@ export class Notifier {
       userId: c.row.userId,
       type: c.row.type,
       planId,
+      class: c.decision.class,
       title: c.content.title,
       body: c.content.body,
       url: c.content.url,

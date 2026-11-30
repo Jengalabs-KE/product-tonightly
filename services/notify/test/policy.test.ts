@@ -28,7 +28,7 @@ function facts(type: string, o: Partial<Facts> & { now?: Date } = {}): Facts {
     expiresAt: null,
     crewId: null,
     user: { status: "active", deleted: false, kind: "member" },
-    consent: { notifications: true, whatsapp: true, marketing: true, notificationsWording: "C-NOT-2" },
+    consent: { notifications: true, whatsapp: true, marketing: true, notificationsWording: "C-NOT-2", whatsappWording: "c-war-2" },
     prefs: { all: null, type: null },
     devices: 1,
     whatsapp: { linked: true, optedOut: false },
@@ -95,6 +95,10 @@ describe("the daily and weekly limits", () => {
     expect(decide(req, cfg)).toMatchObject({ action: "defer", class: "plan" });
     const inv = facts("plan_invite", { plan: tonightPlan("voting"), counts: counts({ todayCapped: 3, today: 3 }) });
     expect(reason(inv)).toBe("limit");
+  });
+  it("a venue's answer to the person's own booking is never held: not by the cap, not by quiet hours", () => {
+    const f = facts("booking_counter_offer", { now: at("23:30"), plan: tonightPlan("booking", at("20:00", "2027-02-06")), counts: counts({ todayCapped: 6, today: 6 }) });
+    expect(decide(f, cfg)).toMatchObject({ action: "send", class: "plan" });
   });
   it("the morning-after nudge is not 'tonight', even within 12 hours of a late start", () => {
     const f = facts("review_nudge", { now: at("10:00", "2027-02-06"), plan: tonightPlan("booked", at("23:00")), counts: counts({ todayCapped: 3, today: 3 }) });
@@ -215,7 +219,7 @@ describe("consent and switches", () => {
       expect(reason(facts(t, { consent: v1 })), t).toBe("no_consent");
     }
     expect(sent(facts("plan_locked", { consent: v1 }))).toBe(true);
-    expect(sent(facts("new_near_you", { consent: v1 }), { ...cfg, alertWordings: ["C-NOT-1"] })).toBe(true);
+    expect(sent(facts("new_near_you", { consent: v1 }), { ...cfg, alertWordings: ["c-not-1"] })).toBe(true);
   });
   it("a type switched off is off on every channel, WhatsApp included", () => {
     const f = facts("plan_nudge", { devices: 0, plan: tonightPlan("voting"), prefs: { all: null, type: pref({ push: false, whatsapp: false }) } });
@@ -249,6 +253,11 @@ describe("channel: push first, WhatsApp on the day, SMS only for sign-in", () =>
   });
   it("a member with no phone does not get WhatsApp for a Plan that is not today", () => {
     expect(reason(facts("plan_nudge", { devices: 0 }))).toBe("no_channel");
+  });
+  it("WhatsApp needs a WhatsApp consent that covers all the person's Plans (C-WAR v1 is for one Plan)", () => {
+    const v1 = { notifications: true, whatsapp: true, marketing: null, whatsappWording: "c-war-1" };
+    expect(reason(facts("plan_reminder", { devices: 0, plan: tonightPlan("booked"), consent: v1 }))).toBe("no_channel");
+    expect(decide(facts("plan_reminder", { devices: 0, plan: tonightPlan("booked"), consent: { ...v1, whatsappWording: "C-WAR-2" } }), cfg)).toMatchObject({ channel: "whatsapp" });
   });
   it("WhatsApp needs the WhatsApp consent", () => {
     expect(reason(facts("plan_reminder", { devices: 0, plan: tonightPlan("booked"), consent: { notifications: true, whatsapp: null, marketing: null } }))).toBe("no_channel");
@@ -377,7 +386,7 @@ describe("rules that hold whatever the facts (property tests)", () => {
       const d = decide(f, cfg);
       const quietNow = r.hour >= 23 || r.hour < 9;
       const around = f.plan !== null && isTonight(f.plan.start, f.now, cfg);
-      return !(d.action === "send" && quietNow) || around || d.class === "account";
+      return !(d.action === "send" && quietNow) || around || d.class === "account" || f.def.answerNeeded === true;
     }), { numRuns: 1000 });
   });
   it("a nudge at 03:00 for tonight's 20:00 dinner is stale by 09:00, so it is dropped", () => {
@@ -402,7 +411,7 @@ describe("rules that hold whatever the facts (property tests)", () => {
     fc.assert(fc.property(arb, (r) => {
       const f = build(r);
       const d = decide(f, cfg);
-      return !(d.action === "send" && d.class === "plan") || f.counts.todayCapped < 3;
+      return !(d.action === "send" && d.class === "plan") || f.counts.todayCapped < 3 || f.def.answerNeeded === true;
     }), { numRuns: 1000 });
   });
 });

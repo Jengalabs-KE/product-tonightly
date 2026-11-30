@@ -221,12 +221,12 @@ const ageOk = (limitExpr: string, todayParam: string) => `(
 export async function produceFavouritePlaceEvents(tx: Tx, env: ProducerEnv): Promise<number> {
   const tz = tzOf(env);
   const today = localParts(env.now, tz).date;
-  const rows = await tx.unsafe<{ userId: string; eventId: string; placeId: string; startsAt: Date }[]>(
-    `select distinct on (s.user_id) s.user_id, e.id as event_id, e.place_id, e.starts_at
-       from (select user_id, place_id from public.saves where place_id is not null
+  const rows = await tx.unsafe<{ userId: string; eventId: string; placeId: string; startsAt: Date; via: string }[]>(
+    `select distinct on (s.user_id) s.user_id, e.id as event_id, e.place_id, e.starts_at, s.via
+       from (select user_id, place_id, 'saves' as via from public.saves where place_id is not null
              union
              -- "Often visited" is learned from behaviour, so only with personalisation on (C-PER).
-             select v.user_id, v.place_id from public.visits v
+             select v.user_id, v.place_id, 'visits' as via from public.visits v
               where v.place_id is not null and v.visit_date >= ($1::date - 90)
                 and coalesce((select c.granted from public.consents c where c.user_id = v.user_id and c.type = 'personalisation'
                                order by c.at desc, c.created_at desc limit 1), true)
@@ -242,7 +242,10 @@ export async function produceFavouritePlaceEvents(tx: Tx, env: ProducerEnv): Pro
         and e.starts_at > $2::timestamptz
         and ${ageOk("greatest(coalesce(e.age_limit, 0), coalesce(pl.age_limit, 0))", "$1")}
         and ($3::uuid is null or s.user_id = $3::uuid)
-      order by s.user_id, e.starts_at`,
+        -- One already queued must not win the pick again (its key would drop the newer one).
+        and not exists (select 1 from public.notifications n where n.user_id = s.user_id
+                         and n.dedupe_key = 'favourite_place_event:' || e.id::text)
+      order by s.user_id, e.starts_at, s.via`,
     [today, env.now.toISOString(), env.onlyUserId ?? null],
   );
   let n = 0;
@@ -250,7 +253,8 @@ export async function produceFavouritePlaceEvents(tx: Tx, env: ProducerEnv): Pro
     const id = await queueNotification(tx, {
       userId: r.userId,
       type: "favourite_place_event",
-      payload: { eventId: r.eventId, placeId: r.placeId, expiresAt: new Date(Math.min(new Date(r.startsAt).getTime(), env.now.getTime() + 24 * H)).toISOString() },
+      // `via: visits` keeps the place's name off the lock screen: it comes from where they have been.
+      payload: { eventId: r.eventId, placeId: r.placeId, via: r.via, expiresAt: new Date(Math.min(new Date(r.startsAt).getTime(), env.now.getTime() + 24 * H)).toISOString() },
       dedupeKey: `favourite_place_event:${r.eventId}`,
     }, env.now);
     if (id) n++;
@@ -313,6 +317,8 @@ export async function produceNewNearYou(tx: Tx, env: ProducerEnv): Promise<numbe
           from ranking.feed(${p.userId}::uuid, 'new_this_week', ${sp.json({ at: env.now.toISOString(), limit: 50 } as never)}::jsonb) f
           join public.places pl on pl.id = f.id
          where f.kind = 'place' and pl.area_id = any(${p.areaIds}::uuid[]) and pl.first_seen > ${since}
+           and not exists (select 1 from public.notifications n where n.user_id = ${p.userId}::uuid
+                            and n.dedupe_key = 'new_near_you:' || f.id::text)
          order by f.score desc limit 10`);
     } catch {
       items = [];

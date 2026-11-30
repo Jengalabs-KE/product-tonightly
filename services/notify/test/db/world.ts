@@ -68,6 +68,7 @@ export interface PersonOptions {
   declared18?: boolean;
   dateOfBirth?: string;
   notificationsWording?: string;
+  whatsappWording?: string;
 }
 
 /** A person with (by default) the notification consent and one phone. */
@@ -81,7 +82,7 @@ export async function person(name: string, o: PersonOptions = {}): Promise<Perso
     const g = v === undefined ? dflt : v;
     if (g === null) return;
     // C-NOT-2: the wording that also covers ideas and alerts (B37 request); tests of v1 set their own.
-    const wording = type === "notifications" ? (o.notificationsWording ?? "C-NOT-2") : "C-1";
+    const wording = type === "notifications" ? (o.notificationsWording ?? "C-NOT-2") : type === "whatsapp_reminders" ? (o.whatsappWording ?? "c-war-2") : "C-1";
     await sql`insert into public.consents (user_id, type, granted, wording_version, surface) values (${id}, ${type}, ${g}, ${wording}, 'test')`;
   };
   await consent("notifications", o.notifications, true);

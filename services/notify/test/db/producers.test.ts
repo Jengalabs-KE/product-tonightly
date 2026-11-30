@@ -218,6 +218,16 @@ describe("alerts: favourite places, opening tomorrow, new near you", () => {
     expect(t.map((r) => r.payload.eventId)).toEqual([ok]); // the 18+ one is never offered
   });
 
+  it("an event already queued does not win the pick again: the next new one goes the next day", async () => {
+    const amani = await person("Amani");
+    const venue = await place("Hornbill Taproom");
+    await save(amani, venue);
+    const a = await event(venue, { firstSeen: at("10:00", "2027-02-04"), startsAt: at("21:00", "2027-02-08") });
+    await run((e) => (tx) => produceFavouritePlaceEvents(tx, e), { now: at("11:00", "2027-02-04"), onlyUserId: amani.id });
+    const b = await event(venue, { firstSeen: at("08:00"), startsAt: at("21:00", "2027-02-12") });
+    await run((e) => (tx) => produceFavouritePlaceEvents(tx, e), { now: at("11:00"), onlyUserId: amani.id });
+    expect((await rows(amani.id)).map((r) => r.payload.eventId)).toEqual([a, b]);
+  });
   it("a saved place that opens tomorrow", async () => {
     const amani = await person("Amani");
     const venue = await place("Mercato Verde", { opensOn: "2027-02-06", status: "opening_soon" });

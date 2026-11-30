@@ -172,6 +172,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
       whatsapp: consent("whatsapp_reminders"),
       marketing: consent("marketing"),
       notificationsWording: consents.find((c) => c.type === "notifications")?.wordingVersion ?? null,
+      whatsappWording: consents.find((c) => c.type === "whatsapp_reminders")?.wordingVersion ?? null,
     },
     prefs: { all: toPref(ALL_TYPES), type: toPref(row.type) },
     devices: devices.length,

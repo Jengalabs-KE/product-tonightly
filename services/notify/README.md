@@ -22,7 +22,7 @@ was held back is logged.
 | Expo push with receipts | `src/channels/expo.ts`; `Notifier.receipts()` | `test/expo.test.ts` (fake fetch, Expo's documented shapes); receipts end to end |
 | Schedule: reminders, nudges, Thursday ideas, favourite-place and new-near-you alerts | `src/producers.ts`, `src/jobs.ts`, `job_schedules` rows in the migration | `test/db/producers.test.ts` |
 | Suppression reasons logged | `notifications.state = 'suppressed'` with `suppression_reason` and the plain reason in `last_error` | every held-back test checks the reason |
-| **Done:** tests for every limit and quiet-hour case | see above | 173 tests, 27 SQL checks |
+| **Done:** tests for every limit and quiet-hour case | see above | 177 tests, 27 SQL checks |
 | **Done:** a dry-run tool that shows what a user would get this week | `src/dry-run.ts`, `scripts/dry-run.ts`, staff route `notifyDryRun` | `test/db/dry-run-api.test.ts`; the database is unchanged afterwards |
 
 **Stubbed, and why:**
@@ -51,7 +51,9 @@ was held back is logged.
      off on every channel; WhatsApp stays on for a type only if the person said so.
 4. **Channel:** push if the person gave the notification consent and has a phone with the app;
    otherwise WhatsApp, only for Plan messages on the day of the Plan (or any day for a web guest,
-   who has no app), with the WhatsApp consent, a linked number and no STOP; otherwise held
+   who has no app), with a WhatsApp consent that covers all the person's Plans (C-WAR v1, recorded
+   by B19 as `c-war-1`, says "this plan", so WhatsApp waits for `c-war-2`, B37 request), a linked
+   number and no STOP; otherwise held
    (`no_consent` or `no_channel`). If every phone refuses a push on the day, WhatsApp is tried.
    SMS is only for sign-in codes, which apps/api sends itself: `queueNotification` refuses them.
 5. **Quiet hours:** 23:00–09:00 in the city's time, plus the person's own. The message waits until
@@ -65,6 +67,8 @@ was held back is logged.
      day unless your plan is tonight"). On the day of the person's own Plan there is no cap.
      Invites and join requests never count as "today" (the Plan is not theirs yet), nor do the
      review nudge and Square up, which come after the night.
+   - **A venue's answer to the person's own booking** (confirmed, declined, another time): never
+     held, by the cap or by quiet hours (plan/03 section 7). Founder question in STATUS.md.
 
 "Today" is the city's calendar day. Counting is done under a per-person lock, and a send counts
 from the moment it is claimed, so two workers can never both use the last slot. Sending is
@@ -110,8 +114,8 @@ apps/api writes to `audit_log`.
 
 ```bash
 pnpm install                                            # from the repo root
-pnpm --filter @tonightly/notify test                    # 119 unit tests, no database
-pnpm --filter @tonightly/notify test:db                 # builds tonightly_b24 (about 7 s), then 54 database tests
+pnpm --filter @tonightly/notify test                    # 122 unit tests, no database
+pnpm --filter @tonightly/notify test:db                 # builds tonightly_b24 (about 7 s), then 55 database tests
 pnpm --filter @tonightly/notify test:sql                # 27 pgTAP checks of the B24 migration
 bash services/notify/scripts/run-sql-tests.sh supabase/tests   # B08's and B09's suites on tonightly_b24
 pnpm --filter @tonightly/notify db:demo                 # a made-up week in tonightly_b24
@@ -179,3 +183,8 @@ Sunday 7 Feb
    left alone.
 9. **The wake trigger takes no lock.** It adds a drain job only if none is waiting; two at once is
    possible and harmless.
+10. **WhatsApp waits for an account-wide consent wording** (`c-war-2`), as alerts wait for C-NOT v2.
+    WhatsApp is a mock until B22 anyway.
+11. **Favourite-place alerts found from visit history do not name the place on the lock screen**
+    ("New at a place you like"); the name is in the app. Saved places keep the name.
+12. **Wording versions are compared without regard to case** (B19 records `c-war-1`).

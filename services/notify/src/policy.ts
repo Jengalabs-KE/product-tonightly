@@ -18,7 +18,8 @@ import { localParts, quietEnd, type QuietSpan } from "./time";
  *      until it is over: wait until they end, or drop the message if it would be stale by then;
  *   6. limits: alerts only if nothing was sent today and fewer than 5 in 7 days, and within their
  *      own per-type limit; any other message at most 3 a day unless it is about the person's own
- *      Plan that is today (C-NOT: "No more than 3 a day unless your plan is tonight").
+ *      Plan that is today (C-NOT: "No more than 3 a day unless your plan is tonight"), or a booking
+ *      the person asked for that needs their answer (no cap, no quiet hours).
  */
 
 export interface Pref {
@@ -65,7 +66,13 @@ export interface Facts {
   crewId: string | null;
   user: { status: string; deleted: boolean; kind: "member" | "guest" };
   /** The latest answer for each consent; null means never asked. */
-  consent: { notifications: boolean | null; whatsapp: boolean | null; marketing: boolean | null; notificationsWording?: string | null };
+  consent: {
+    notifications: boolean | null;
+    whatsapp: boolean | null;
+    marketing: boolean | null;
+    notificationsWording?: string | null;
+    whatsappWording?: string | null;
+  };
   prefs: { all: Pref | null; type: Pref | null };
   devices: number;
   whatsapp: { linked: boolean; optedOut: boolean };
@@ -134,7 +141,7 @@ export function decide(f: Facts, cfg: NotifyConfig): Decision {
   }
 
   // 3. Consent and switches.
-  if (cls === "alert" && f.consent.notifications === true && !cfg.alertWordings.includes(f.consent.notificationsWording ?? "")) {
+  if (cls === "alert" && f.consent.notifications === true && !cfg.alertWordings.includes((f.consent.notificationsWording ?? "").toLowerCase())) {
     return suppress("no_consent", "the notification consent covers plan updates, not ideas");
   }
   if (def.marketing && f.consent.marketing !== true) return suppress("no_consent", "no marketing consent");
@@ -153,7 +160,8 @@ export function decide(f: Facts, cfg: NotifyConfig): Decision {
   const planToday = f.plan ? isDayOf(f.plan, f.now, f.tz, cfg) : false;
   const waForType = def.whatsapp === "day_of" ? planToday : def.whatsapp === "guest" ? planToday || f.user.kind === "guest" : false;
   const canWhatsApp =
-    waForType && whatsappOn(all) && whatsappOn(own) && f.consent.whatsapp === true && f.whatsapp.linked && !f.whatsapp.optedOut;
+    waForType && whatsappOn(all) && whatsappOn(own) && f.consent.whatsapp === true &&
+    cfg.whatsappWordings.includes((f.consent.whatsappWording ?? "").toLowerCase()) && f.whatsapp.linked && !f.whatsapp.optedOut;
 
   let channel: "push" | "whatsapp";
   if (canPush) channel = "push";
@@ -164,7 +172,8 @@ export function decide(f: Facts, cfg: NotifyConfig): Decision {
 
   // 5. Quiet hours (the city's and the person's own), except around tonight's Plan and account messages.
   const aroundTonight = cls === "tonight" && f.plan !== null && isTonight(f.plan.start, f.now, cfg);
-  if (cls !== "account" && !aroundTonight) {
+  // A venue waiting on the person's answer to their own booking (plan/03 section 7: never cut).
+  if (cls !== "account" && !aroundTonight && !def.answerNeeded) {
     const spans = [cfg.quiet, ...(all?.quiet ? [all.quiet] : []), ...(own?.quiet ? [own.quiet] : [])];
     const end = quietEnd(f.now, f.tz, spans);
     if (end === null) return suppress("quiet_hours", "quiet all day");
@@ -182,7 +191,7 @@ export function decide(f: Facts, cfg: NotifyConfig): Decision {
   if (def.perType && f.counts.sameType >= def.perType.max) {
     return suppress("limit", `${def.type}: ${f.counts.sameType} in ${def.perType.windowDays} days`);
   }
-  if (cls === "plan" && f.counts.todayCapped >= cfg.pushPerDay) {
+  if (cls === "plan" && !def.answerNeeded && f.counts.todayCapped >= cfg.pushPerDay) {
     return suppress("limit", `already ${f.counts.todayCapped} plan messages today`);
   }
 

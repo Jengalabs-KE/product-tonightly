@@ -98,6 +98,10 @@ describe("the API's notification functions", () => {
     expect((await getSettings(service(), a.id)).all).toMatchObject({ push: false, whatsapp: false });
     await updateSetting(service(), a.id, "plan_nudge", { push: false, whatsapp: true });
     expect((await getSettings(service(), a.id)).types.find((t) => t.type === "plan_nudge")).toMatchObject({ push: false, whatsapp: true });
+    // Push back on leaves a separate "WhatsApp off" alone.
+    await updateSetting(service(), a.id, "plan_invite", { push: false });
+    await updateSetting(service(), a.id, "plan_invite", { push: true });
+    expect((await getSettings(service(), a.id)).types.find((t) => t.type === "plan_invite")).toMatchObject({ push: true, whatsapp: false });
   });
 
   it("Activity pages by time and ID, so rows made in the same instant are never skipped", async () => {
@@ -116,6 +120,20 @@ describe("the API's notification functions", () => {
       before = page.nextBefore;
     }
     expect(new Set(seen).size).toBe(5);
+    // Rows apps/api writes get now() in microseconds, the same for a whole statement.
+    const b = await person("Kamau");
+    await owner()`insert into public.notifications (user_id, type, state, channel, class, sent_at, content)
+                  select ${b.id}, 'plan_invite', 'sent', 'push', 'plan', now(), ${owner().json({ title: "Hi", body: "b", url: "tonightly://tonight" })}
+                    from generate_series(1, 5)`;
+    const seenB: string[] = [];
+    let cur: string | undefined;
+    for (let i = 0; i < 5; i++) {
+      const page = await listActivity(service(), b.id, { before: cur, limit: 2 });
+      seenB.push(...page.items.map((x) => x.id));
+      if (!page.nextBefore) break;
+      cur = page.nextBefore;
+    }
+    expect(new Set(seenB).size).toBe(5);
     await expect(listActivity(service(), a.id, { before: "nonsense" })).rejects.toBeInstanceOf(SettingError);
   });
 

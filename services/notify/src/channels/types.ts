@@ -45,6 +45,11 @@ export interface WhatsAppMessage {
   userId: string;
   type: string;
   planId: string | null;
+  /**
+   * tonight, plan, alert or account: B22's budget breaker never cuts "tonight" (plan/03 section 7).
+   * The `url` is the app's deep link; for a web guest B22 uses the Plan's web link (/p/<code>).
+   */
+  class: string;
   /** The same words as the push, for the template's variables. */
   title: string;
   body: string;

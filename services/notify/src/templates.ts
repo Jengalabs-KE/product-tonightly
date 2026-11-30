@@ -177,8 +177,9 @@ const RENDER: Record<string, Renderer> = {
   favourite_place_event: (c) => {
     const e = c.event;
     if (!e) return fit("Something new", "There's something new at a place you like.", "tonightly://tonight");
-    const at = clean(e.placeName);
-    return fit(at ? `New at ${at}` : "New this week", `${clean(e.title)}, ${dayLabel(e.start, c.now, c.tz)} at ${clockLabel(e.start, c.tz)}.`, `tonightly://event/${e.id}`);
+    // From visit history: no place name on the lock screen (it can say where someone goes).
+    const at = c.payload.via === "visits" ? "" : clean(e.placeName);
+    return fit(at ? `New at ${at}` : "New at a place you like", `${clean(e.title)}, ${dayLabel(e.start, c.now, c.tz)} at ${clockLabel(e.start, c.tz)}.`, `tonightly://event/${e.id}`);
   },
   new_near_you: (c) => {
     const p = c.place;

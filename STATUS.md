@@ -22,7 +22,7 @@
   until B09 mounts them, see requests).
 - The dry-run tool: `pnpm --filter @tonightly/notify dry-run -- --user <id>` plays a person's week
   through the real producers and policy and rolls everything back; the demo week shows 6 messages.
-- Tests: 119 unit (71 for the policy, with property tests), 54 on the own database `tonightly_b24`,
+- Tests: 122 unit (74 for the policy, with property tests), 55 on the own database `tonightly_b24`,
   27 pgTAP checks for the migration. With the B24 migration, B08's and B09's pgTAP suites pass (1,817
   checks, one known check, see requests) and B09's 104 API tests pass on a copy (`tonightly_b24_api`,
   dropped after). The shared database was not touched.
@@ -38,10 +38,11 @@
 - B09 or integrator: `supabase/tests/015_b09_api_test.sql` line 45 counts all `job_schedules` rows (5); add `where name not like 'notify\_%'` (B24 adds six). Until then that one check fails in CI.
 - B09: build the `Notifier` with `new ExpoPush({ fetch, accessToken: process.env.EXPO_ACCESS_TOKEN })` in the worker; add `@tonightly/notify` to `apps/api` dependencies.
 - B34: a CI job for `services/notify` database tests (`db:create`, `test:db`, `test:sql`), like the ranking job; the JS job already runs its unit tests.
-- B22: implement `WhatsAppChannel` (`services/notify/src/channels/types.ts`) on `services/whatsapp`: user to number, type to utility template, the idempotency key, STOP, the 24-hour window and the company budget breaker (plan/03 section 7: tonight's Plan reminders are never cut).
+- B22: implement `WhatsAppChannel` (`services/notify/src/channels/types.ts`) on `services/whatsapp`: user to number, type to utility template, the idempotency key, STOP, the 24-hour window, the web link `/p/<code>` for guests, and the budget breaker (never cut: `class` "tonight", booking answers, sign-in codes; plan/03 section 7).
 - B22 or B19: when a web guest ticks C-WAR, create or link their `whatsapp_contacts` row from the verified phone; today a guest who never writes to our number gets nothing (`no_channel`).
-- B37: C-NOT v2 that also names ideas and new places ("…and ideas for the weekend and places you might like"), recorded as `C-NOT-2`; until then no alert goes out. Also make C-WAR cover "your plans" (today it says "this plan").
-- B12: accept the deep links in `services/notify/README.md` (`tonightly://plan/<id>/…`, `crew/<id>/new-plan`, `place/<id>`, `event/<id>`), create Android channels `plans` (high) and `ideas` (default), and call `markNotificationOpened` with `data.notificationId` on tap.
+- B37: C-NOT v2 that names ideas and new places ("…and ideas for the weekend and places you might like") and the booking carve-out ("…unless your plan is tonight or a venue needs your answer"), recorded as `c-not-2`; until then no alert goes out.
+- B37 and B19: C-WAR v2 for "your plans" (v1 says "this plan"), recorded as `c-war-2`; until then no WhatsApp goes out.
+- B12: accept the deep links `tonightly://plan/<id>` (and `/vote`, `/pitch`, `/members`, `/result`, `/directions`, `/booking`, `/square-up`, `/home-safe`, `/take`), `crew/<id>/new-plan`, `place/<id>`, `event/<id>`, `explore`, `tonight`; create Android channels `plans` (high) and `ideas` (default), and call `markNotificationOpened` with `data.notificationId` on tap.
 - B17: build Settings › Notifications on `getNotificationSettings` / `updateNotificationSetting` and Activity on `listActivity` (opaque `nextBefore` cursor); a switch off means off on every channel; if writing `notification_prefs` directly, always set `whatsapp`.
 - B21: a page for the staff dry run (`notifyDryRun`, asks for a reason; bodies hidden until clicked) and a count of suppression reasons.
 - B09: the `notifyDryRun` handler writes `audit_log` with the staff ID, the person's ID and the reason.
@@ -64,13 +65,17 @@
    Plan can wait in Activity instead of the lock screen. Recommended: keep it so; a strict 1 a day
    would hide vote nudges and "It's on". If you want "It's on" always to buzz, B37 changes the C-NOT
    wording first.
-5. **Alerts are off until the consent names them.** C-NOT v1 asks only about plan updates, so
-   Thursday ideas and new-place alerts wait for B37's C-NOT v2. Recommended: approve the new wording.
-2. **Thursday ideas on WhatsApp.** docs/product/18 allows it for people who opted in. Recommended:
+2. **Alerts and WhatsApp are off until the consent names them.** C-NOT v1 asks only about plan
+   updates and C-WAR v1 about "this plan", so ideas, new-place alerts and WhatsApp wait for B37's v2
+   wordings. Recommended: approve the new wordings.
+3. **Booking answers always buzz.** A venue's reply to your own booking (confirmed, declined, another
+   time) skips the 3-a-day cap and quiet hours, since a counter-offer lapses in 15 minutes.
+   Recommended: yes, with the C-NOT v2 carve-out.
+4. **Thursday ideas on WhatsApp.** docs/product/18 allows it for people who opted in. Recommended:
    push only, since Meta would likely class it as marketing and a suspended number breaks bookings (R8).
-3. **Times I picked:** the day-before reminder at 18:00, "leave now" 45 minutes before, the review
+5. **Times I picked:** the day-before reminder at 18:00, "leave now" 45 minutes before, the review
    nudge at 10:00, alerts at 11:00. All in `app_config`, changeable without a release.
-4. **Deals** need the separate marketing consent (C-MKT); other alerts only the notification consent.
+6. **Deals** need the separate marketing consent (C-MKT); other alerts only the notification consent.
 
 ### Reviews (repo rule 7)
 
@@ -87,6 +92,13 @@
   Square up reminders per Plan, lease give-up, thrown channel errors retried, device removal after
   the send is recorded, a stable Activity cursor, 26-hour alert look-back, receipts newest first.
   Minor left: party titles are free text on lock screens (host-written, seen by invitees anyway).
+- Round 2 (two fresh Opus reviewers): no blocker, 3 majors, all fixed: an already-queued event or
+  place won the daily pick again and blocked newer ones; WhatsApp went out on C-WAR v1 ("this
+  plan"); booking answers could be held by the cap or quiet hours. Minors fixed: the Activity
+  cursor lost microseconds (now exact), the dry run's dedupe keys could make real inserts wait (now
+  prefixed `dry:`), a failing decide step retried for ever (now counted), WhatsApp came back on with
+  push, visit-based place names on lock screens, `class` for B22. Left: "never asked" counts as yes
+  for personalisation (B08's default; for B37 and B08); daily producers on Nairobi time.
 
 ### Founder said
 

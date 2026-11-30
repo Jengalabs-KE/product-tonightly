@@ -22,6 +22,11 @@ export interface NotifyConfig {
    * so alerts wait until B37's C-NOT v2 names them and the app records it (docs/legal/07).
    */
   alertWordings: readonly string[];
+  /**
+   * WhatsApp-consent wordings that cover all the person's Plans. C-WAR v1 (B19 records "c-war-1")
+   * asks about "this plan" only, so WhatsApp waits for an account-wide wording (B37 request).
+   */
+  whatsappWordings: readonly string[];
   schedule: {
     dayBeforeAt: string;
     beforeH: number;
@@ -43,7 +48,8 @@ export const DEFAULT_CONFIG: NotifyConfig = {
   quiet: { from: parseHhmm("23:00"), to: parseHhmm("09:00") },
   tonight: { beforeH: 3, afterH: 12 },
   maxAttempts: 4,
-  alertWordings: ["C-NOT-2"],
+  alertWordings: ["c-not-2"],
+  whatsappWordings: ["c-war-2"],
   schedule: {
     dayBeforeAt: "18:00",
     beforeH: 2,
@@ -59,6 +65,9 @@ export const DEFAULT_CONFIG: NotifyConfig = {
 };
 
 type Json = Record<string, unknown>;
+/** Wording versions, compared without regard to case ("C-NOT-2" and "c-not-2" are one). */
+const words = (v: unknown, d: readonly string[]): readonly string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length <= 40).map((x) => x.toLowerCase()) : d;
 const num = (v: unknown, d: number, min = 0, max = 10_000): number =>
   typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? v : d;
 const hhmm = (v: unknown, d: string): string => {
@@ -88,7 +97,8 @@ export function configFrom(limits: Json | null | undefined, schedule: Json | nul
     quiet: { from: parseHhmm(hhmm(q.from, "23:00")), to: parseHhmm(hhmm(q.to, "09:00")) },
     tonight: { beforeH: num(t.before_h, d.tonight.beforeH, 0, 12), afterH: num(t.after_h, d.tonight.afterH, 0, 24) },
     maxAttempts: num(l.max_attempts, d.maxAttempts, 1, 20),
-    alertWordings: Array.isArray(l.alert_wordings) ? l.alert_wordings.filter((x): x is string => typeof x === "string" && x.length <= 40) : d.alertWordings,
+    alertWordings: words(l.alert_wordings, d.alertWordings),
+    whatsappWordings: words(l.whatsapp_wordings, d.whatsappWordings),
     schedule: {
       dayBeforeAt: hhmm(s.day_before_at, d.schedule.dayBeforeAt),
       beforeH: num(s.before_h, d.schedule.beforeH, 0.5, 12),

@@ -10,6 +10,10 @@ import { DEFAULT_TZ, localParts, startOfLocalDay } from "./time";
  * What one person would get over a week: the real producers and the real policy, run on a
  * simulated clock inside one transaction that is always rolled back. The push and WhatsApp
  * channels are recorders, so nothing leaves the machine and nothing in the database changes.
+ *
+ * The simulation decides only rows written by its own transaction (Notifier `simulation`: the row's
+ * xmin is this transaction). Rows written inside a savepoint carry a subtransaction ID and would be
+ * missed, so nothing here writes notifications inside a savepoint (only the ranking reads use one).
  */
 
 export interface DryRunItem {

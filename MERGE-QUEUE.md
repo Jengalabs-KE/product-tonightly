@@ -4,6 +4,7 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 
 ## Status lines for Nilay
 
+- 30 Nov, 18:00 EAT: B28 Tilly go-live is built (on test data; live steps wait for your keys) and has had three of its own review rounds. It still needs an independent review before it merges; per your rule I did not start one. Its four questions for you are in section B. Your WhatsApp research now also covers Tilly in the app and on web links (one Tilly, one plan, everywhere). Only that research is still running.
 - 30 Nov, 17:45 EAT: Started your WhatsApp question as research and design (Opus, window tn-wa-agent, branch `oracle/tonightly-wa-agent`): how Tilly gets into group chats (link, 1:1 Tilly, short-lived Plansy group, adding and removing the number, anything like a WhatsApp mini app), what Meta allows (including its 2026 rule on AI chatbots), how Slack, Telegram and others do it, how comfortable people are, and how to make it a habit. Output: a report, a design with flows and every case, proposed doc changes, and decisions for you. No code (group loop held to 7 Dec). Usage 77%.
 - 30 Nov, 17:15 EAT: B16 (the night, Square up) and B26 (discovery) are reviewed and ready to merge. B16's review found a money bug: after "Start over", an old KSh 3,000 payment could settle someone's new KSh 4,000 share; fixed. B26's review found it could reach Instagram, Facebook or TikTok pages through a link check, and read a login page as "robots.txt allows everything"; both fixed, so social data now comes only through official APIs. Only B28 (Tilly go-live) is still running, in its own review round 2. Usage 76%.
 - 30 Nov, 17:05 EAT: Everything waiting on you is now in one list, "What Nilay needs to do" below: A to finish the merge, B decisions, C accounts and money.
@@ -26,6 +27,7 @@ Kept by orchestrator 3 on `jenga-cloud` while the Mac is closed. Branches listed
 | 7 | `oracle/tonightly-m-night` @ 7b5721b | B16 The night and Square up (mobile; built on B14) | Opus money review: 0 blockers, 1 major fixed (a till payment matched by plan and payer only, so after Start over an old KSh 3,000 payment settled a new KSh 4,000 share; now it settles only its own split and amount), 4 minors fixed | lint, typecheck clean; mobile tests 188/188 (night 70); clean with main; only STATUS.md conflicts with B13, B15, B17 | **Reviewed, ready to merge** after B14. Owed: Mac device check (Maestro `f07-the-night.yaml`); B09 Square up routes (a stand-in keeps the split on the collector's phone); clear the night's saved data at sign-out (B12). Live payment routes must refuse Start over while a payment waits (before V1). Fable pass owed |
 | 8 | `oracle/tonightly-discovery-live` @ 1828c43 | B26 Discovery go-live | Opus data-rules review: majors fixed with tests: social platforms could be fetched through link checks (now refused outright, official APIs only); a robots.txt that redirects to a login page was read as "allow all" (now: fetch nothing on that host); ticketing sellers all marked "Organization" let a person's name through (now judged by name); cron installer could disturb other crontab lines; the writer role could change a claimed venue's details. Main brought in; migration renamed to 20261203121000 | Python 219 tests (16 new); pgTAP 2,218 checks, 0 failing; ruff one unused test variable; no live crawl, no crontab changed | **Reviewed, ready to merge.** To run nightly: staging database URL in `~/.config/plansy/discovery-nairobi.env`, then `install-cron.sh` (orchestrator or Nilay). Each new source's terms checked; any that forbid collection become founder's-risk, off until Nilay says yes. Model-read items go to a person until the model key. Fable pass owed |
 | – | `oracle/tonightly-deck-v2` @ a2979c0 | D12 Pitch deck v2 and product deck | In-session Opus review rounds | design files only | Done. Product deck https://claude.ai/artifact/1WrVuDzx2Xa5Kq7nNt9U6y ; pitch deck v2 https://claude.ai/artifact/8xFr5AGWmG4wBe8uHmb8Cp (private until you share). Old deck unchanged |
+| 9 | `oracle/tonightly-tilly-live` @ f004481 | B28 Tilly go-live (Ask service, caps and breakers, streaming `POST /ask`, voice, Tilly's picks, Take helper, 1,060 eval cases on fixtures) | Three in-session Opus rounds; **independent review owed** (not launched: no new launches) | eval suites pass on fixtures; live weekly run and staging timings wait on keys | **Done, review owed.** Money rules (per-person $0.50 a month hard cap, company caps per service): Fable or extra review owed with your yes. Check at merge: B28's answer carries `runId` while B15's client was changed to B04's `requestId` (make them agree). Requests to B09 (mount, zod 3 vs 4), B15 (M4A on web), B29, B47 in its STATUS.md |
 
 ## What Nilay needs to do
 
@@ -35,7 +37,7 @@ Everything waiting on you, in one place. The Mac merge brings this list to you; 
 
 1. **Phone check of B14 (Plan):** run Maestro flows F-4 and F-5 on a simulator on the Mac, or say "waive" and we merge without it. B13 also asks for the back gesture to be tried on a real phone.
 2. **Fable checks on money and data work:** type `use fable` alone on the first line of a message to the server orchestrator, or say "Opus is enough". Owed for B27 (vendor import), B16 (Square up), B26 (discovery), B28 (Tilly limits and spending caps).
-3. **B28 Tilly go-live** needs a review before it merges; nothing new was launched after your 85% rule, so it waits for the next session.
+3. **B28 Tilly go-live** needs an independent review before it merges; per your rule it waits for the next session (or say "review B28").
 
 ### B. Decisions (each has a recommendation)
 
@@ -46,13 +48,18 @@ Everything waiting on you, in one place. The Mac merge brings this list to you; 
 3. **B27 (vendor import):**
    - When to buy the vendor file: plan/10 says decide on 10 Jan (vendor or Google key, never both); an older decision says buy by 18 Jan. Recommended: follow plan/10 (same as N-14).
    - Price bands per person (KES): up to 750, up to 2,000, up to 4,000, above 4,000. Right?
-4. **Decks (D12):**
+4. **B28 (Tilly):**
+   - Company spending caps are per service, so the build allows up to $30 a day in all ($5 x 6 services). Intended, or $5 a day in total?
+   - Signed-out visitors get 10 Asks a day from our data, with no live web and no voice. OK?
+   - "More ideas" retires Tilly's own picks that nobody said In to, so Tilly never has more than 3 picks in a plan. OK?
+   - Do you approve an extra (Fable) review of the money rules?
+5. **Decks (D12):**
    - Which "ask" goes on pitch slide 17: lean (to the Oct 2027 gate, recommended), leaner base, or base?
    - Do investors need a PowerPoint or PDF copy?
    - Taste check: closing slide and persona photos.
-5. **Tab names:** decision 32 (Tonight, Explore, Plan, Activity, Me) or Prototype v2 (Today, Explore, Plans, Activity, Me). Same as N-12. Prototype v2 is waiting for you before any code changes.
-6. **Choices the build sessions made without asking:** please skim the "Choices made without asking" lists in STATUS.md for B13, B14, B15 and B17 (8, 8, 5 and 9 items). Examples: votes shown as "3 of 5 voted", not faces; release builds offer only "book it myself" until the booking agent exists; voice shows what Tilly heard with no confirm step.
-7. **From the hand-over review pack** (folded into plan/13 where noted):
+6. **Tab names:** decision 32 (Tonight, Explore, Plan, Activity, Me) or Prototype v2 (Today, Explore, Plans, Activity, Me). Same as N-12. Prototype v2 is waiting for you before any code changes.
+7. **Choices the build sessions made without asking:** please skim the "Choices made without asking" lists in STATUS.md for B13, B14, B15 and B17 (8, 8, 5 and 9 items). Examples: votes shown as "3 of 5 voted", not faces; release builds offer only "book it myself" until the booking agent exists; voice shows what Tilly heard with no confirm step.
+8. **From the hand-over review pack** (folded into plan/13 where noted):
    - Free place data report, 13 decisions and the proposed rule 1 wording (in N-20).
    - Integration workarounds D-1 to D-12 (N-15).
    - Money: how much to plan for, promoted placements, the month-10 gate, a free venue dashboard later (N-17 covers the first).
@@ -106,10 +113,9 @@ Nothing in its section 5 is acted on until you say yes.
 
 | Window | Work | Branch | Note |
 | --- | --- | --- | --- |
-| tn-wa-agent | Tilly in WhatsApp groups: research and design (Nilay's request) | `oracle/tonightly-wa-agent` | started 17:45 EAT; writes `knowledge/research/2026-11-30-whatsapp-group-agent.md` and `docs/product/audits/2026-11-30-whatsapp-agent-design.md` |
-| tn-tilly-live | B28 Tilly go-live | `oracle/tonightly-tilly-live` | building behind config, no keys |
+| tn-wa-agent | Tilly in WhatsApp groups, in the app and on web links: research and design (Nilay's request) | `oracle/tonightly-wa-agent` | started 17:45 EAT; writes `knowledge/research/2026-11-30-whatsapp-group-agent.md` and `docs/product/audits/2026-11-30-whatsapp-agent-design.md` |
 
-Closed (finished): tn-rev-m-night, tn-rev-discovery-live, tn-m-hub, tn-m-me, tn-m-night, tn-discovery-live, tn-vendor-import, tn-deck-v2.
+Closed (finished): tn-tilly-live, tn-rev-m-night, tn-rev-discovery-live, tn-m-hub, tn-m-me, tn-m-night, tn-discovery-live, tn-vendor-import, tn-deck-v2.
 
 ## Notes for the Mac merge
 

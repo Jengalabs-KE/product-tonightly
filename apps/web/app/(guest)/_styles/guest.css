@@ -241,3 +241,6 @@
 .g-gone-art { width: 100%; height: 10rem; border-radius: var(--radius-md); overflow: hidden; margin-bottom: var(--space-4); }
 
 .g-foot { text-align: center; padding-top: var(--space-2); }
+
+/* Focus lands on the plan title after sign-in (for screen readers); no ring on a non-control. */
+.g-focus-target:focus { outline: none; }

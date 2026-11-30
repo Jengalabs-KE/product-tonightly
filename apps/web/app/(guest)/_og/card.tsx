@@ -13,6 +13,9 @@ function loadFonts() {
     readFile(join(FONT_DIR, "BricolageGrotesque_800ExtraBold.ttf")),
     readFile(join(FONT_DIR, "PlusJakartaSans_600SemiBold.ttf")),
   ]).then(([display, body]) => ({ display, body }));
+  fonts.catch(() => {
+    fonts = null; // try again next time instead of failing every card until a restart
+  });
   return fonts;
 }
 

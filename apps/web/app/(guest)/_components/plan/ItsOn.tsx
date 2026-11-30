@@ -30,6 +30,14 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
   const win = plan.agreedWindow ?? plan.proposedWindow;
   const going = plan.members.filter((m) => m.joinApproved && m.state !== "out");
 
+  if (data.resultFailed) {
+    return (
+      <section className="g-card" role="status">
+        <Text variant="title-3" as="h2">The vote is in</Text>
+        <Text as="p" color="text-2" className="g-gap-xs">We can&apos;t load the result right now. We&apos;ll keep trying.</Text>
+      </section>
+    );
+  }
   if (!result || result.status !== "decided" || !winner) {
     return (
       <section className="g-card" role="status">
@@ -83,8 +91,6 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
         <Notice tone="success" icon="check-circle">Booked. The table at {name} is confirmed.</Notice>
       ) : null}
 
-      <GetTheApp planId={planId} />
-
       <section className="g-card g-night" aria-labelledby="g-night-title">
         <Illustration kind={artFor(winner.target?.category)} variant={artVariant(name)} className="g-night-art" label={undefined} />
         <div className="g-night-body">
@@ -121,6 +127,7 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
           ) : null}
         </div>
       </section>
+      <GetTheApp planId={planId} />
     </>
   );
 }

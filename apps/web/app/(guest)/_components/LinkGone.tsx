@@ -4,7 +4,7 @@ import { Button, Illustration, Text } from "@tonightly/ui-web";
 import { Shell } from "./Shell";
 
 /** A link that has ended, been switched off, or never existed: all look the same (no hints). */
-export function LinkGone({ reason, what = "plan" }: { reason: "expired" | "unavailable" | "not-open"; what?: "plan" | "party" }) {
+export function LinkGone({ reason, what = "plan", onMember }: { reason: "expired" | "unavailable" | "not-open"; what?: "plan" | "party"; onMember?: () => void }) {
   return (
     <Shell>
       <section className="g-card g-gone" role={reason === "unavailable" ? "alert" : "status"}>
@@ -21,6 +21,9 @@ export function LinkGone({ reason, what = "plan" }: { reason: "expired" | "unava
               Links stop working when the {what} ends, or when the {what === "plan" ? "organiser" : "host"} switches them off. Ask
               them for a new one.
             </Text>
+            {onMember ? (
+              <div className="g-gap-md"><Button variant="secondary" onClick={onMember}>I&apos;m already in this {what}</Button></div>
+            ) : null}
           </>
         ) : (
           <>

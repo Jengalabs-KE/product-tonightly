@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Badge, Button, Chip, ChipRow, Icon, Notice, Text, TextField } from "@tonightly/ui-web";
+import { Badge, Button, Chip, ChipRow, Icon, Text, TextField } from "@tonightly/ui-web";
 import { clearSession, readSession } from "../../_lib/store";
 import { errorText } from "../../_lib/errors";
 import { formatDeadline, formatWhen, people } from "../../_lib/format";
 import { partyTypeLabel, rsvpProblem, type PartyPreview, type PartyView, type RsvpAnswer } from "../../_lib/party";
 import { Hero, Shell } from "../Shell";
-import { SignIn, type SignInResult } from "../SignIn";
+import { REMINDERS_CONSENT, SignIn, type SignInResult } from "../SignIn";
 
 const ANSWERS: Array<{ v: RsvpAnswer; label: string; icon: "heart" | "hand-palm" | "x" }> = [
   { v: "going", label: "Going", icon: "heart" },
@@ -24,6 +24,7 @@ type Phase = { kind: "signin" } | { kind: "loading" } | { kind: "ready"; view: P
 /** Party invite (screen 39): details, RSVP with answers, the address only after the host accepts, 18+ check. */
 export function PartyApp({ code, preview }: { code: string; preview: PartyPreview }) {
   const [phase, setPhase] = useState<Phase>({ kind: "signin" });
+  const [member, setMember] = useState(false);
   const busy = useRef(false);
   const host = preview.hostFirstName ?? "The host";
 
@@ -63,7 +64,7 @@ export function PartyApp({ code, preview }: { code: string; preview: PartyPrevie
   async function onSignedIn(r: SignInResult) {
     if (r.remindersConsent) {
       const { call } = await import("../../_lib/api");
-      void call("recordConsent", { body: { type: "whatsapp_reminders", granted: true, wordingVersion: "guest-party-v1", surface: "web_guest_party" } }).catch(() => undefined);
+      void call("recordConsent", { body: REMINDERS_CONSENT }).catch(() => undefined);
     }
     setPhase({ kind: "loading" });
     await load();
@@ -86,7 +87,7 @@ export function PartyApp({ code, preview }: { code: string; preview: PartyPrevie
         </div>
       </Hero>
 
-      {phase.kind === "ready" && phase.view.address ? null : (
+      {phase.kind === "ready" && (phase.view.address || phase.view.rsvp?.answer === "cant") ? null : (
       <section className="g-card g-address" aria-label="Where">
         <Icon name="map-pin" size={22} />
         <div>
@@ -97,9 +98,10 @@ export function PartyApp({ code, preview }: { code: string; preview: PartyPrevie
       )}
 
       {phase.kind === "signin" ? (
-        !preview.joinable ? (
+        !preview.joinable && !member ? (
           <section className="g-card"><Text variant="title-3" as="h2">RSVPs are closed</Text>
-            <Text as="p" color="text-2" className="g-gap-xs">Ask {host} if there&apos;s still room.</Text></section>
+            <Text as="p" color="text-2" className="g-gap-xs">Ask {host} if there&apos;s still room. Already answered? Sign in to see your RSVP and the address.</Text>
+            <div className="g-gap-md"><Button variant="secondary" onClick={() => setMember(true)}>I already RSVP&apos;d</Button></div></section>
         ) : (
           <SignIn
             title="RSVP with your number"
@@ -132,7 +134,8 @@ function RsvpForm({ code, view, onSaved, onCancel }: { code: string; view: Party
   const [answer, setAnswer] = useState<RsvpAnswer | null>(view.rsvp?.answer ?? null);
   const [answers, setAnswers] = useState<Record<string, string>>(view.rsvp?.answers ?? {});
   const [plusOnes, setPlusOnes] = useState(view.rsvp?.plusOnes ?? 0);
-  const [adult, setAdult] = useState(false);
+  // An earlier going or maybe answer to this 18+ party already confirmed the age.
+  const [adult, setAdult] = useState(!!view.rsvp && view.rsvp.answer !== "cant" && p.adultsOnly);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -220,7 +223,7 @@ function RsvpStatus({ view, host, onChange }: { view: PartyView; host: string; o
             ? `Thanks for letting ${host} know.`
             : r.accepted
               ? `${host} has you on the list.`
-              : `${host} lets each guest in. The address shows here as soon as they do.`}
+              : `${host} lets each guest in. The address shows here as soon as they do. You can close this page and open the link again later.`}
         </Text>
         <div className="g-gap-md"><Button size="sm" variant="secondary" onClick={onChange}>Change my answer</Button></div>
       </section>
@@ -233,8 +236,6 @@ function RsvpStatus({ view, host, onChange }: { view: PartyView; host: string; o
             <Text variant="caption" color="muted" as="p" className="g-gap-xs">Only for guests {host} has accepted. Please don&apos;t share it.</Text>
           </div>
         </section>
-      ) : r.answer !== "cant" ? (
-        <Notice tone="dusk" icon="clock">Waiting for {host}. You can close this page; the link will show the address later.</Notice>
       ) : null}
     </>
   );

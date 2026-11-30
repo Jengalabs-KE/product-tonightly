@@ -7,6 +7,7 @@ import { errorText } from "../../_lib/errors";
 import { formatDay, formatRange } from "../../_lib/format";
 import { sliderScale } from "../../_lib/vote";
 import type { Availability, Plan } from "../../_lib/types";
+import type { Track } from "./PlanHome";
 
 type Answer = Availability["answer"];
 
@@ -15,14 +16,14 @@ export function AvailabilityCard({
   planId,
   plan,
   mine,
+  track,
   onSaved,
-  onOut,
 }: {
   planId: string;
   plan: Plan;
   mine: Availability | null;
+  track: Track;
   onSaved: (a: Availability) => void;
-  onOut: () => void;
 }) {
   const win = plan.agreedWindow ?? plan.proposedWindow;
   const scale = win ? sliderScale(win) : null;
@@ -55,10 +56,9 @@ export function AvailabilityCard({
         answer === "other_time"
           ? { answer, ranges: [{ start: scale.toIso(range[0]), end: scale.toIso(range[1]) }] }
           : { answer };
-      const r = await call("putAvailability", { params: { planId }, body });
+      const r = await track(call("putAvailability", { params: { planId }, body }));
       onSaved(r.availability);
       setPicking(false);
-      if (answer === "cant") onOut();
     } catch (e) {
       setError(errorText(e));
     } finally {

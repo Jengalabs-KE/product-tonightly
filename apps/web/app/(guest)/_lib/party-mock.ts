@@ -7,9 +7,7 @@
 import { buildWorld } from "@tonightly/fixtures";
 import type { MyRsvp, PartyPreview, PartyView, RsvpBody } from "./party";
 
-/** On only when asked for, and never in staging or production. */
-export const partyMockOn = () =>
-  process.env.GUEST_PARTY_MOCK === "1" && !["staging", "production"].includes(process.env.TONIGHTLY_ENV ?? "local");
+export { partyMockOn } from "./party-mock-gate";
 
 type Party = { preview: PartyPreview; address: string | null; linkCode: string };
 let parties: Map<string, Party> | null = null;

@@ -27,6 +27,8 @@ function storage(): Storage | null {
 }
 
 let memoryStore: StoredSession | null = null;
+/** The last write to localStorage failed: memory holds the newest session and must win. */
+let storageStale = false;
 const listeners = new Set<() => void>();
 
 export function onSessionChange(fn: () => void): () => void {
@@ -38,7 +40,7 @@ const emit = () => listeners.forEach((fn) => fn());
 export function readSession(now = Date.now()): StoredSession | null {
   const s = storage();
   let v: StoredSession | null = memoryStore;
-  if (s) {
+  if (s && !storageStale) {
     try {
       const raw = s.getItem(SESSION_KEY);
       v = raw ? (JSON.parse(raw) as StoredSession) : null;
@@ -68,8 +70,10 @@ export function saveSession(session: Session): void {
   memoryStore = v;
   try {
     storage()?.setItem(SESSION_KEY, JSON.stringify(v));
+    storageStale = false;
   } catch {
-    // Storage full or blocked: keep it in memory.
+    // Storage full or blocked: keep it in memory, and stop reading the older copy in storage.
+    storageStale = true;
   }
   emit();
 }
@@ -108,5 +112,6 @@ export function deviceId(): string {
 /** For tests only. */
 export function _resetStoreForTests(): void {
   memoryStore = null;
+  storageStale = false;
   listeners.clear();
 }

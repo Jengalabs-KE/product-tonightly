@@ -10,7 +10,9 @@ export const alt = "A Tonightly plan invite";
 export default async function Image({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   const r = await getPlanPreview(code);
-  if (!r.ok) return linkCard({ overline: "Tonightly", title: "Tonight, sorted.", when: "Suggest. Vote. Go.", cta: "This link has expired" });
+  // An outage must not stamp "expired" on a WhatsApp message for good: the neutral card says nothing.
+  if (!r.ok)
+    return linkCard({ overline: "Tonightly", title: "Tonight, sorted.", when: "Suggest. Vote. Go.", cta: r.reason === "expired" ? "This link has expired" : "Open the plan" });
   const p = r.preview;
   return linkCard({
     overline: `${p.organiserFirstName ?? "A friend"} invited you to`,

@@ -6,10 +6,10 @@ import { call } from "../../_lib/api";
 import { errorCode, errorText } from "../../_lib/errors";
 import { placeMeta } from "../../_lib/places";
 import type { PlaceCard } from "../../_lib/types";
-import type { PlanData } from "./PlanHome";
+import type { PlanData, Track } from "./PlanHome";
 
 /** D8 to D10: pitch a place into the Plan, inside your limit ("2 of 3 left"). */
-export function PitchCard({ planId, data, disabled, onPitched }: { planId: string; data: PlanData; disabled: boolean; onPitched: () => void }) {
+export function PitchCard({ planId, data, disabled, track }: { planId: string; data: PlanData; disabled: boolean; track: Track }) {
   const { plan, pitches } = data;
   const [q, setQ] = useState("");
   const [results, setResults] = useState<PlaceCard[] | null>(null);
@@ -47,12 +47,11 @@ export function PitchCard({ planId, data, disabled, onPitched }: { planId: strin
     setBusyId(place.id);
     setMessage(null);
     try {
-      const r = await call("createPitch", { params: { planId }, body: { placeId: place.id, source: "search" } });
+      const r = await track(call("createPitch", { params: { planId }, body: { placeId: place.id, source: "search" } }));
       const parts = [`${place.name} is in the vote.`];
       if (r.replacedPitchId) parts.push("It took the place of your oldest pitch, because the list was full.");
       setMessage(r.warning ? { tone: "warning", text: `${r.warning} Only you see this. You can keep it or take it back.` } : { tone: "success", text: parts.join(" ") });
       setQ("");
-      onPitched();
     } catch (e) {
       const c = errorCode(e);
       setMessage({
@@ -82,7 +81,7 @@ export function PitchCard({ planId, data, disabled, onPitched }: { planId: strin
             hideLabel
             icon="magnifying-glass"
             type="search"
-            placeholder="Search places in Nairobi"
+            placeholder="Search for a place"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             outline
@@ -113,11 +112,11 @@ export function PitchCard({ planId, data, disabled, onPitched }: { planId: strin
       ) : null}
       {mine.length ? (
         <div className="g-gap-md">
-          <Text variant="caption" color="muted" as="p">Your pitches: {mine.map((p) => p.target?.name ?? "a place").join(", ")}</Text>
+          <Text variant="caption" color="muted" as="p">Your pitches</Text>
           <ul className="g-mine">
             {mine.map((p) => (
               <li key={p.id}>
-                <WithdrawButton planId={planId} pitchId={p.id} name={p.target?.name ?? "this pitch"} onDone={onPitched} onError={(text) => setMessage({ tone: "error", text })} />
+                <WithdrawButton planId={planId} pitchId={p.id} name={p.target?.name ?? "this pitch"} track={track} onError={(text) => setMessage({ tone: "error", text })} />
               </li>
             ))}
           </ul>
@@ -128,14 +127,13 @@ export function PitchCard({ planId, data, disabled, onPitched }: { planId: strin
   );
 }
 
-function WithdrawButton({ planId, pitchId, name, onDone, onError }: { planId: string; pitchId: string; name: string; onDone: () => void; onError: (t: string) => void }) {
+function WithdrawButton({ planId, pitchId, name, track, onError }: { planId: string; pitchId: string; name: string; track: Track; onError: (t: string) => void }) {
   const [busy, setBusy] = useState(false);
   return (
     <Button size="xs" variant="ghost" icon="x" loading={busy} onClick={async () => {
       setBusy(true);
       try {
-        await call("withdrawPitch", { params: { planId, pitchId } });
-        onDone();
+        await track(call("withdrawPitch", { params: { planId, pitchId } }));
       } catch (e) {
         onError(errorText(e));
       } finally {

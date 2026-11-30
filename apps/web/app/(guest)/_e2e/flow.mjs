@@ -106,10 +106,10 @@ if (SHOTS) {
   await timed(() => shoot("w3-needs"));
   await page.getByRole("button", { name: "Save privately" }).click();
   await page.getByText("Saved. Only you can see it.").waitFor();
-  await page.getByPlaceholder("Search places in Nairobi").fill("Grill");
+  await page.getByPlaceholder("Search for a place").fill("Grill");
   await page.getByRole("list", { name: "Places" }).waitFor({ timeout: 20000 });
   await timed(() => shoot("w3-pitch-search"));
-  await page.getByPlaceholder("Search places in Nairobi").fill("");
+  await page.getByPlaceholder("Search for a place").fill("");
 }
 
 const groups = page.getByRole("radiogroup");
@@ -140,6 +140,8 @@ for (const [i, id] of seed.pitchIds.entries()) {
 await page.getByText("It's on").first().waitFor({ timeout: 60000 });
 await page.waitForTimeout(1200);
 const prompt = await page.getByRole("heading", { name: "Next time, plan it yourself" }).count();
+const exitAfterLock = await page.getByRole("button", { name: "I can't make it" }).count();
+console.log(`"I can't make it" after the lock: ${exitAfterLock === 1}`);
 console.log(`get-the-app prompt shown: ${prompt === 1}`);
 await timed(() => shoot("w4-its-on"));
 await page.reload();
@@ -147,13 +149,16 @@ await page.getByText("It's on").first().waitFor();
 const promptAgain = await page.getByRole("heading", { name: "Next time, plan it yourself" }).count();
 console.log(`prompt shown again after reload: ${promptAgain > 0}`);
 
-// An unknown link.
+// An unknown link. Signed in, the page first asks the API whether this guest is a member there,
+// which answers 404: that request error is expected, so console errors are counted before this step.
+const errorsBefore = errors.length;
 await page.goto(`${WEB}/p/ZZZZZZZZ`);
 await page.getByRole("heading", { name: "This link has expired" }).waitFor();
 await timed(() => shoot("x-expired", { fullPage: false }));
 
 await browser.close();
-console.log(errors.length ? `console errors:\n${errors.join("\n")}` : "no console errors");
-const ok = firstLoad < 300 * 1024 && userSeconds < 60 && prompt === 1 && promptAgain === 0;
+const unexpected = errors.slice(0, errorsBefore);
+console.log(unexpected.length ? `console errors:\n${unexpected.join("\n")}` : "no console errors");
+const ok = firstLoad < 300 * 1024 && userSeconds < 60 && prompt === 1 && promptAgain === 0 && exitAfterLock === 1 && unexpected.length === 0;
 console.log(ok ? "PASS" : "FAIL");
 process.exit(ok ? 0 : 1);

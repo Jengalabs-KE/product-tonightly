@@ -22,6 +22,8 @@ export type PlanData = {
   needs: Needs | null;
   availability: Availability | null;
   result: Result | null;
+  /** The decision could not be loaded (network). Not the same as "nothing could win". */
+  resultFailed: boolean;
 };
 
 const POLL_MS = 15_000;
@@ -36,7 +38,7 @@ async function loadAll(planId: string, userId: string): Promise<PlanData> {
     call("planTotals", { params }).catch(() => null),
     call("getNeeds", { params }).catch(() => ({ needs: null })),
     call("listAvailability", { params }).catch(() => null),
-    decided ? call("getResult", { params }).catch(() => null) : Promise.resolve(null),
+    decided ? call("getResult", { params }).catch(() => "failed" as const) : Promise.resolve(null),
   ]);
   return {
     plan,
@@ -45,9 +47,16 @@ async function loadAll(planId: string, userId: string): Promise<PlanData> {
     totals: totals?.totals ?? null,
     needs: needs.needs,
     availability: availability?.answers.find((a) => a.userId === userId) ?? null,
-    result: result?.result ?? null,
+    result: result && result !== "failed" ? result.result : null,
+    resultFailed: result === "failed",
   };
 }
+
+/**
+ * Runs one write (vote, answer, pitch, needs) so that polling cannot undo it on screen: while a write
+ * is out, poll results are dropped, and one fresh load follows when the last write settles.
+ */
+export type Track = <T>(p: Promise<T>) => Promise<T>;
 
 /** W3: the light plan home for a web guest. */
 export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut: () => void }) {
@@ -56,33 +65,62 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
   const [stateBusy, setStateBusy] = useState(false);
   const [stateError, setStateError] = useState<string | null>(null);
   const loading = useRef(false);
+  const again = useRef(false);
+  const writes = useRef({ pending: 0, seq: 0 });
+  const heading = useRef<HTMLDivElement>(null);
   const userId = readSession()?.userId ?? "";
 
   const refresh = useCallback(async () => {
-    if (loading.current) return;
+    if (loading.current) {
+      again.current = true; // run once more when this load ends, so a change is never missed
+      return;
+    }
     loading.current = true;
     try {
-      const d = await loadAll(planId, userId);
-      setData(d);
-      setLoadError(null);
-    } catch (e) {
-      const c = errorCode(e);
-      if (c === "unauthorised" || c === "session_ended") {
-        clearSession();
-        onSignedOut();
-        return;
-      }
-      setLoadError(errorText(e));
+      do {
+        again.current = false;
+        const seqAtStart = writes.current.seq;
+        try {
+          const d = await loadAll(planId, userId);
+          // A write started while this load was out: its answer may be older than the screen.
+          if (writes.current.pending === 0 && writes.current.seq === seqAtStart) {
+            setData(d);
+            setLoadError(null);
+          } else again.current = true;
+        } catch (e) {
+          const c = errorCode(e);
+          if (c === "unauthorised" || c === "session_ended") {
+            clearSession();
+            onSignedOut();
+            return;
+          }
+          setLoadError(errorText(e));
+          return;
+        }
+      } while (again.current && writes.current.pending === 0);
     } finally {
       loading.current = false;
     }
   }, [planId, userId, onSignedOut]);
 
+  const track: Track = useCallback(
+    async (p) => {
+      writes.current.pending++;
+      writes.current.seq++;
+      try {
+        return await p;
+      } finally {
+        writes.current.pending--;
+        if (writes.current.pending === 0) void refresh();
+      }
+    },
+    [refresh],
+  );
+
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads from the API, the external system this effect keeps in step with
     void refresh();
     const tick = () => {
-      if (document.visibilityState === "visible") void refresh();
+      if (document.visibilityState === "visible" && writes.current.pending === 0) void refresh();
     };
     const t = setInterval(tick, POLL_MS);
     document.addEventListener("visibilitychange", tick);
@@ -94,7 +132,13 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
     };
   }, [refresh]);
 
-  const patch = useCallback((p: Partial<PlanData>) => setData((d) => (d ? { ...d, ...p } : d)), []);
+  // After sign-in the form is gone: move focus to the plan's title so screen readers start there.
+  const loaded = data !== null;
+  useEffect(() => {
+    if (loaded) heading.current?.focus();
+  }, [loaded]);
+
+  const update = useCallback((fn: (d: PlanData) => PlanData) => setData((d) => (d ? fn(d) : d)), []);
 
   if (!data) {
     return (
@@ -114,17 +158,19 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
   const { plan } = data;
   const organiser = plan.members.find((m) => m.role === "organiser")?.firstName ?? "Your organiser";
   const open = isOpen(plan.status);
+  const decided = isDecided(plan.status);
   const win = plan.agreedWindow ?? plan.proposedWindow;
   const inMembers = plan.members.filter((m) => m.joinApproved && m.state !== "out");
   const out = plan.myState === "out";
+  // "Can't make it" is on every plan screen until the night has happened (DESIGN-NOTES rule 5).
+  const canLeave = open || (decided && plan.status !== "happened");
 
   async function setMyState(state: "in" | "out") {
     setStateBusy(true);
     setStateError(null);
     try {
-      await call("setMyState", { params: { planId }, body: { state } });
-      patch({ plan: { ...plan, myState: state } });
-      void refresh();
+      await track(call("setMyState", { params: { planId }, body: { state } }));
+      update((d) => ({ ...d, plan: { ...d.plan, myState: state } }));
     } catch (e) {
       setStateError(errorText(e));
     } finally {
@@ -134,17 +180,27 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
 
   return (
     <Shell>
-      <Hero
-        overline={plan.myRole === "organiser" ? "Your plan" : `${organiser} invited you to`}
-        organiser={organiser}
-        title={planTitle(plan.title, plan.occasion)}
-        when={formatWhen(plan.planDate, win)}
-        count={people(inMembers.length)}
-        closes={open && plan.deadline ? `Votes close ${formatDeadline(plan.deadline)}` : null}
-        people={inMembers.map((m) => ({ name: m.firstName ?? "Guest", voted: m.answered }))}
-      />
+      <div ref={heading} tabIndex={-1} className="g-focus-target">
+        <Hero
+          overline={plan.myRole === "organiser" ? "Your plan" : `${organiser} invited you to`}
+          organiser={organiser}
+          title={planTitle(plan.title, plan.occasion)}
+          when={formatWhen(plan.planDate, win)}
+          count={people(inMembers.length)}
+          closes={open && plan.deadline ? `Votes close ${formatDeadline(plan.deadline)}` : null}
+          people={inMembers.map((m) => ({ name: m.firstName ?? "Guest", voted: m.answered }))}
+        />
+      </div>
 
       {loadError ? <Notice tone="warning" icon="wifi-slash">{loadError} We&apos;ll keep trying.</Notice> : null}
+
+      {canLeave && out ? (
+        <Notice tone="plain" icon="calendar-x">
+          {decided ? "You said you can't make it." : "You said you can't make it, so your pitches and votes don't count."}{" "}
+          <button type="button" className="g-link" onClick={() => void setMyState("in")} disabled={stateBusy}>I&apos;m in again</button>
+        </Notice>
+      ) : null}
+      {stateError ? <p className="g-error" role="alert">{stateError}</p> : null}
 
       {plan.status === "cancelled" || plan.status === "expired" ? (
         <section className="g-card" role="status">
@@ -153,31 +209,25 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
             {plan.status === "cancelled" ? "Nothing is booked, and nobody pays anything." : "Nobody picked a place before the deadline, so it closed. Nothing was booked."}
           </Text>
         </section>
-      ) : isDecided(plan.status) ? (
+      ) : decided ? (
         <ItsOn data={data} planId={planId} />
       ) : (
         <>
-          {out ? (
-            <Notice tone="plain" icon="calendar-x">
-              You said you can&apos;t make it, so your pitches and votes don&apos;t count.{" "}
-              <button type="button" className="g-link" onClick={() => void setMyState("in")} disabled={stateBusy}>I&apos;m in again</button>
-            </Notice>
-          ) : null}
-          {stateError ? <p className="g-error" role="alert">{stateError}</p> : null}
-          <AvailabilityCard planId={planId} plan={plan} mine={data.availability} onSaved={(a) => patch({ availability: a })} onOut={() => void setMyState("out")} />
-          <VoteCard planId={planId} data={data} disabled={out} onVotes={(votes) => patch({ votes })} onChanged={() => void refresh()} />
-          <PitchCard planId={planId} data={data} disabled={out} onPitched={() => void refresh()} />
-          <NeedsCard planId={planId} needs={data.needs} onSaved={(needs) => patch({ needs })} />
-          {!out ? (
-            <div className="g-sticky">
-              <button type="button" className="g-link g-link-muted" onClick={() => void setMyState("out")} disabled={stateBusy}>
-                I can&apos;t make it
-              </button>
-              <VotedLine data={data} />
-            </div>
-          ) : null}
+          <AvailabilityCard planId={planId} plan={plan} mine={data.availability} track={track}
+            onSaved={(a) => update((d) => ({ ...d, availability: a, plan: { ...d.plan, myState: a.answer === "cant" ? "out" : d.plan.myState === "out" ? "in" : d.plan.myState } }))} />
+          <NeedsCard planId={planId} needs={data.needs} track={track} onSaved={(needs) => update((d) => ({ ...d, needs }))} />
+          <VoteCard planId={planId} data={data} disabled={out} track={track} onVotes={(fn) => update((d) => ({ ...d, votes: fn(d.votes) }))} />
+          <PitchCard planId={planId} data={data} disabled={out} track={track} />
         </>
       )}
+      {canLeave && !out ? (
+        <div className="g-sticky">
+          <button type="button" className="g-link g-link-muted" onClick={() => void setMyState("out")} disabled={stateBusy}>
+            I can&apos;t make it
+          </button>
+          {open ? <VotedLine data={data} /> : null}
+        </div>
+      ) : null}
       <footer className="g-foot">
         <Text variant="caption" color="muted" as="p">
           Signed in as {readSession()?.firstName ?? "a guest"}.{" "}

@@ -30,12 +30,20 @@ describe("the local party mock (fixture party)", () => {
   const code = "WRD7DAC6";
   beforeAll(() => {
     process.env.GUEST_PARTY_MOCK = "1";
+    process.env.TONIGHTLY_ENV = "test";
   });
-  it("is off unless asked for, and never in staging or production", () => {
-    process.env.TONIGHTLY_ENV = "production";
-    expect(partyMockOn()).toBe(false);
-    delete process.env.TONIGHTLY_ENV;
+  it("is on only with the flag in a local or test environment", () => {
+    for (const env of ["production", "staging", undefined]) {
+      if (env) process.env.TONIGHTLY_ENV = env;
+      else delete process.env.TONIGHTLY_ENV;
+      expect(partyMockOn()).toBe(false);
+    }
+    process.env.TONIGHTLY_ENV = "local";
     expect(partyMockOn()).toBe(true);
+    process.env.GUEST_PARTY_MOCK = "0";
+    expect(partyMockOn()).toBe(false);
+    process.env.GUEST_PARTY_MOCK = "1";
+    process.env.TONIGHTLY_ENV = "test";
   });
   it("never puts the address in the preview", () => {
     const p = mockPreview(code)!;

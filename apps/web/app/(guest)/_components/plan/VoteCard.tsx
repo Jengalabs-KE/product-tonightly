@@ -7,21 +7,22 @@ import { errorText } from "../../_lib/errors";
 import { artFor, artVariant, placeMeta } from "../../_lib/places";
 import type { Pitch, VoteValue } from "../../_lib/types";
 import { shown, totalsLine } from "../../_lib/vote";
-import type { PlanData } from "./PlanHome";
+import type { PlanData, Track } from "./PlanHome";
 
 /** D11 and D12: vote on every spot, as a list or one card at a time. Votes save on each tap. */
 export function VoteCard({
   planId,
   data,
   disabled,
+  track,
   onVotes,
-  onChanged,
 }: {
   planId: string;
   data: PlanData;
   disabled: boolean;
-  onVotes: (v: Record<string, VoteValue>) => void;
-  onChanged: () => void;
+  track: Track;
+  /** Updates the votes from the latest ones on screen, never from an old copy. */
+  onVotes: (fn: (v: Record<string, VoteValue>) => Record<string, VoteValue>) => void;
 }) {
   const [mode, setMode] = useState<"list" | "swipe">("list");
   const [error, setError] = useState<string | null>(null);
@@ -34,15 +35,20 @@ export function VoteCard({
     if (shown(before) === v) return; // Tapping In on a Love keeps the Love.
     setError(null);
     setSaving(p.id);
-    onVotes({ ...votes, [p.id]: v });
+    onVotes((cur) => ({ ...cur, [p.id]: v }));
     try {
-      await call("castVote", { params: { planId, pitchId: p.id }, body: { value: v, via } });
-      onChanged();
+      const r = await track(call("castVote", { params: { planId, pitchId: p.id }, body: { value: v, via } }));
+      // A newer Love turns the older one into In.
+      const down = r.downgradedPitchId;
+      if (down) onVotes((cur) => (cur[down] === "love" ? { ...cur, [down]: "in" } : cur));
     } catch (e) {
-      const back = { ...votes };
-      if (before) back[p.id] = before;
-      else delete back[p.id];
-      onVotes(back);
+      onVotes((cur) => {
+        if (cur[p.id] !== v) return cur; // a later tap on this spot already changed it
+        const back = { ...cur };
+        if (before) back[p.id] = before;
+        else delete back[p.id];
+        return back;
+      });
       setError(`Your vote for ${p.target?.name ?? "that spot"} didn't save. ${errorText(e)}`);
     } finally {
       setSaving(null);

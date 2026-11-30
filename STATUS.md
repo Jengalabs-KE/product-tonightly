@@ -32,7 +32,17 @@
    in private needs; and the area name on `PlanPreview` and pitch targets, so cards can say "Westlands".
 3. **Integrator:** the three one-line changes outside the owner folder listed in the guest README
    (`apps/web/package.json`, `next.config.ts`, `vitest.config.ts`) and the lock file.
-4. **B33:** the guest Playwright stubs in `tests/e2e/web/specs/guest/` can call
+4. **B09, preview allowance:** every share-link preview leaves the web server signed out, so the API
+   counts all of them against the web server's one IP (60 a minute). The page keeps each answer for
+   30 s, which helps, but production needs a server-to-server allowance: a secret header from the web
+   server, and the visitor's IP forwarded under it. Also `deadline` on `PlanPreview`, so W1 can show
+   "Votes close 6pm" as the prototype does.
+5. **Integrator or B18, one block in `apps/web/next.config.ts`:** send `Content-Security-Policy:
+   frame-ancestors 'none'` (or `X-Frame-Options: DENY`) on `/p/*` and `/party/*`, so the vote and
+   "I can't make it" buttons cannot be framed by another site. A route group cannot set headers itself.
+6. **Session owner (B09):** a refresh whose answer is lost on the network signs the guest out at the
+   next refresh, because the API never re-sends a session inside its 10 s grace. Worth a look.
+7. **B33:** the guest Playwright stubs in `tests/e2e/web/specs/guest/` can call
    `apps/web/app/(guest)/_e2e/flow.mjs` and `party.mjs`, or take their steps.
 
 ### Founder said

@@ -46,6 +46,7 @@ await page.getByLabel("Any food we should know about?").fill("No pork, please");
 await page.getByRole("button", { name: "Send RSVP" }).click();
 const ageBlocked = await page.getByText("Confirm you're 18 or over").count();
 await page.getByLabel("I'm 18 or over").check();
+const ageErrorCleared = (await page.getByText("Confirm you're 18 or over").count()) === 0;
 await shoot("p2-rsvp");
 await page.getByRole("button", { name: "Send RSVP" }).click();
 
@@ -58,6 +59,7 @@ await shoot("p4-accepted");
 await browser.close();
 console.log(`address hidden before RSVP: ${addressBefore === 0}; 18+ enforced: ${ageBlocked > 0}; hidden while pending: ${addressWhilePending === 0}; shown after accept: true`);
 console.log(errors.length ? `console errors:\n${errors.join("\n")}` : "no console errors");
-const ok = addressBefore === 0 && ageBlocked > 0 && addressWhilePending === 0;
+console.log(`18+ error cleared after ticking: ${ageErrorCleared}`);
+const ok = addressBefore === 0 && ageBlocked > 0 && ageErrorCleared && addressWhilePending === 0;
 console.log(ok ? "PASS" : "FAIL");
 process.exit(ok ? 0 : 1);

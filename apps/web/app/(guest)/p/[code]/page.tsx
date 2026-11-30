@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { getPlanPreview, siteUrl } from "../../_lib/server";
 import { formatWhen, people, planTitle } from "../../_lib/format";
-import { LinkGone } from "../../_components/LinkGone";
 import { PlanApp } from "../../_components/plan/PlanApp";
 
 type Props = { params: Promise<{ code: string }> };
@@ -10,8 +9,9 @@ type Props = { params: Promise<{ code: string }> };
 export default async function GuestPlanPage({ params }: Props) {
   const { code } = await params;
   const r = await getPlanPreview(code);
-  if (!r.ok) return <LinkGone reason={r.reason} />;
-  return <PlanApp code={code} preview={r.preview} />;
+  // Without a preview the link is closed to newcomers, but people already in the Plan (signed in
+  // in this browser) still get in: the page tries for them, and shows "expired" to everyone else.
+  return r.ok ? <PlanApp code={code} preview={r.preview} /> : <PlanApp code={code} preview={null} gone={r.reason} />;
 }
 
 /** The WhatsApp link card: who invited you, what, when. Nothing private. */
@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const r = await getPlanPreview(code);
   const base = siteUrl();
   if (!r.ok) {
-    return { metadataBase: base, title: "Tonightly", description: "This link has expired. Ask for a new one." };
+    return { metadataBase: base, title: "Tonightly", description: r.reason === "expired" ? "This link has expired. Ask for a new one." : "A plan on Tonightly." };
   }
   const p = r.preview;
   const who = p.organiserFirstName ?? "A friend";

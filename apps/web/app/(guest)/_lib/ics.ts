@@ -1,7 +1,7 @@
 /** A one-event calendar file (RFC 5545), made in the browser. Nothing is sent anywhere. */
 export function icsFile(e: { uid: string; title: string; start: string; end: string; location?: string | null; description?: string | null; now?: Date }): string {
   const stamp = (iso: string | Date) => new Date(iso).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-  const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/([,;])/g, "\\$1");
+  const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/\r\n?|\n/g, "\\n").replace(/([,;])/g, "\\$1");
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",

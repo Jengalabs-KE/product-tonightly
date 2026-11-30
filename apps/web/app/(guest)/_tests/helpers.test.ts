@@ -63,6 +63,11 @@ describe("calendar file", () => {
     expect(text).toContain("LOCATION:1 Long Road\\nWestlands");
     expect(text.endsWith("END:VCALENDAR\r\n")).toBe(true);
   });
+  it("never lets a title start a new line in the file", () => {
+    const t = icsFile({ uid: "u", title: "Dinner\r\nATTENDEE:x", start: "2026-12-01T16:30:00Z", end: "2026-12-01T19:00:00Z" });
+    expect(t).toContain("SUMMARY:Dinner\\nATTENDEE:x");
+    expect(t.split("\r\n").some((l) => l.startsWith("ATTENDEE"))).toBe(false);
+  });
   it("folds long lines at 75 octets", () => {
     const long = icsFile({ uid: "u", title: "x".repeat(200), start: "2026-12-01T16:30:00Z", end: "2026-12-01T19:00:00Z" });
     for (const line of long.split("\r\n")) expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75);

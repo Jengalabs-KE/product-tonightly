@@ -8,6 +8,13 @@ import { looksLikePhone, maskPhone } from "../_lib/format";
 
 export type SignInResult = { remindersConsent: boolean };
 
+/**
+ * C-WAR v1 from docs/legal/07-consent-wording.md, word for word, stored with its ID and version.
+ * The legal text names the number; on this form it is the number typed above.
+ */
+export const REMINDERS_WORDING = "Get reminders for this plan on WhatsApp at this number? Only messages about your plans and bookings. Reply STOP to end them.";
+export const REMINDERS_CONSENT = { type: "whatsapp_reminders", granted: true, wordingVersion: "c-war-1", surface: "web" } as const;
+
 type Step =
   | { kind: "details" }
   | { kind: "code"; phone: string; firstName: string; reminders: boolean; resendAt: number; expiresAt: number };
@@ -105,10 +112,7 @@ export function SignIn({
         </div>
         <label className="g-check">
           <input type="checkbox" checked={reminders} onChange={(e) => setReminders(e.target.checked)} />
-          <span>
-            <span className="tn-t-label">Send me reminders for this on WhatsApp</span>
-            <span className="tn-t-caption tn-c-muted g-block">Only messages about this plan. Reply STOP any time.</span>
-          </span>
+          <span className="tn-t-body g-check-text">{REMINDERS_WORDING}</span>
         </label>
         {error && !error.field ? <p className="g-error" role="alert">{error.text}</p> : null}
         <Button type="submit" full loading={busy}>{submitLabel}</Button>

@@ -8,7 +8,8 @@ import { clearSession, readSession } from "../../_lib/store";
 import { errorCode, errorText } from "../../_lib/errors";
 import { formatWhen, people, planTitle } from "../../_lib/format";
 import { Hero, Shell } from "../Shell";
-import { SignIn, type SignInResult } from "../SignIn";
+import { REMINDERS_CONSENT, SignIn, type SignInResult } from "../SignIn";
+import { LinkGone } from "../LinkGone";
 
 const loadHome = () => import("./PlanHome");
 /** W3 loads after the first screen: the guest is typing their name meanwhile. */
@@ -26,17 +27,19 @@ type Phase =
   | { kind: "joining" }
   | { kind: "waiting" }
   | { kind: "home"; planId: string }
-  | { kind: "blocked"; title: string; body: string; canRetry?: boolean };
+  | { kind: "blocked"; title: string; body: string; canRetry?: boolean }
+  /** No preview and not a member: the link has ended for this person. */
+  | { kind: "gone" };
 
 const WAIT_POLL_MS = 15_000;
 
 /** W1 to W3: the share link, sign-in, the approval wait, then the light plan home. */
-export function PlanApp({ code, preview }: { code: string; preview: PlanPreview }) {
+export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPreview | null; gone?: "expired" | "unavailable" }) {
   const [phase, setPhase] = useState<Phase>({ kind: "signin" });
-  const [showSignIn, setShowSignIn] = useState(preview.joinable);
+  const [showSignIn, setShowSignIn] = useState(preview?.joinable ?? false);
   const busy = useRef(false);
 
-  const organiser = preview.organiserFirstName ?? "Someone";
+  const organiser = preview?.organiserFirstName ?? "the organiser";
 
   const join = useCallback(async () => {
     if (busy.current) return;
@@ -51,6 +54,8 @@ export function PlanApp({ code, preview }: { code: string; preview: PlanPreview 
         setPhase({ kind: "signin" });
       } else if (c === "plan_closed") {
         setPhase({ kind: "blocked", title: "This plan is already decided", body: `Ask ${organiser} to add you, or start your own plan in the app.` });
+      } else if (!preview && (c === "not_found" || c === "forbidden")) {
+        setPhase({ kind: "gone" });
       } else if (c === "plan_full") {
         setPhase({ kind: "blocked", title: "This plan is full", body: `${errorText(e)} Ask ${organiser} if there's room.` });
       } else if (c === "not_found") {
@@ -63,7 +68,7 @@ export function PlanApp({ code, preview }: { code: string; preview: PlanPreview 
     } finally {
       busy.current = false;
     }
-  }, [code, organiser]);
+  }, [code, organiser, preview]);
 
   // A guest who opened the link before is still signed in: go straight in.
   useEffect(() => {
@@ -86,9 +91,7 @@ export function PlanApp({ code, preview }: { code: string; preview: PlanPreview 
   async function onSignedIn(r: SignInResult) {
     if (r.remindersConsent) {
       // Asked for on the form, unticked by default. A failure here must not stop the join.
-      void call("recordConsent", {
-        body: { type: "whatsapp_reminders", granted: true, wordingVersion: "guest-plan-v1", surface: "web_guest_plan" },
-      }).catch(() => undefined);
+      void call("recordConsent", { body: REMINDERS_CONSENT }).catch(() => undefined);
     }
     setPhase({ kind: "joining" });
     await join();
@@ -96,19 +99,23 @@ export function PlanApp({ code, preview }: { code: string; preview: PlanPreview 
 
   if (phase.kind === "home") return <PlanHome planId={phase.planId} onSignedOut={() => setPhase({ kind: "signin" })} />;
 
-  const title = planTitle(preview.title, preview.occasion);
-  const when = formatWhen(preview.planDate, preview.proposedWindow);
-  const closed = !preview.joinable;
+  // No preview: the link is closed to newcomers. Members signed in here were let through above.
+  if (!preview && (phase.kind === "gone" || (phase.kind === "signin" && !showSignIn)))
+    return <LinkGone reason={gone ?? "expired"} onMember={() => { setPhase({ kind: "signin" }); setShowSignIn(true); }} />;
+
+  const closed = !preview?.joinable;
 
   return (
     <Shell>
-      <Hero
-        overline={`${organiser} invited you to`}
-        organiser={organiser}
-        title={title}
-        when={when}
-        count={people(preview.memberCount)}
-      />
+      {preview ? (
+        <Hero
+          overline={`${preview.organiserFirstName ?? "Someone"} invited you to`}
+          organiser={preview.organiserFirstName ?? "Someone"}
+          title={planTitle(preview.title, preview.occasion)}
+          when={formatWhen(preview.planDate, preview.proposedWindow)}
+          count={people(preview.memberCount)}
+        />
+      ) : null}
 
       {phase.kind === "joining" ? (
         <section className="g-card g-center" aria-live="polite">
@@ -134,19 +141,19 @@ export function PlanApp({ code, preview }: { code: string; preview: PlanPreview 
       ) : closed && !showSignIn ? (
         <section className="g-card">
           <Text variant="title-3" as="h2">
-            {preview.status === "locked" || preview.status === "booking" || preview.status === "booked" ? "This plan is decided" : "This plan is full"}
+            {preview && ["locked", "booking", "booked"].includes(preview.status) ? "This plan is decided" : "This plan is full"}
           </Text>
           <Text as="p" color="text-2" className="g-gap-xs">New people can&apos;t join now. Already in it? Sign in to see the plan.</Text>
           <div className="g-gap-md"><Button variant="secondary" onClick={() => setShowSignIn(true)}>I&apos;m already in this plan</Button></div>
         </section>
       ) : (
         <>
-          {preview.approvalNeeded ? (
+          {preview?.approvalNeeded ? (
             <Notice tone="dusk" icon="users">{organiser} lets each person in, so you may wait a moment after the code.</Notice>
           ) : null}
           <SignIn
-            title="First, who are you?"
-            intro="So the crew knows your vote, and we can text you the plan. Your number is only used for this plan."
+            title={preview ? "First, who are you?" : "Sign in to see your plan"}
+            intro={preview ? "So the crew knows your vote, and we can text you the plan. Your number is only used for this plan." : "Use the number you joined with."}
             submitLabel="Send code"
             onSignedIn={onSignedIn}
             onWarm={() => void loadHome().catch(() => undefined)}

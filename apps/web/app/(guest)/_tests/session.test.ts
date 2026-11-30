@@ -55,6 +55,14 @@ describe("the stored session", () => {
     clearSession();
     expect(readSession()).toBeNull();
   });
+  it("uses the newest session from memory when storage is full", () => {
+    saveSession(session(1));
+    storage.setItem = () => {
+      throw new Error("QuotaExceededError");
+    };
+    saveSession(session(2));
+    expect(readSession()?.refreshToken).toBe("refresh-token-number-2-xxxxxxxx");
+  });
   it("keeps one device ID per browser", () => {
     const a = deviceId();
     expect(a).toMatch(/^web-[0-9a-f]{32}$/);
@@ -91,6 +99,32 @@ describe("tokens", () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("offline"); }));
     await expect(getToken()).rejects.toMatchObject({ code: "network" });
     expect(readSession()).not.toBeNull();
+  });
+
+  it("waits for the other tab's newer token after a 409, then uses it once", async () => {
+    saveSession(session(1, { expiresAt: new Date(Date.now() - 1000).toISOString() }));
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { refreshToken: string };
+      sent.push(body.refreshToken);
+      if (sent.length === 1) {
+        // Another tab rotated the token while this request was out.
+        storage.setItem("tn.guest.session.v1", JSON.stringify({ ...JSON.parse(storage.getItem("tn.guest.session.v1")!), refreshToken: "refresh-token-number-9-xxxxxxxx" }));
+        return json(409, { error: { code: "conflict", message: "This sign-in was just refreshed. Use the newest token." } });
+      }
+      return json(200, session(10));
+    }));
+    expect(await getToken()).toBe("access-10");
+    expect(sent).toEqual(["refresh-token-number-1-xxxxxxxx", "refresh-token-number-9-xxxxxxxx"]);
+  });
+
+  it("sends the device ID on every call", async () => {
+    saveSession(session(1));
+    const fetchMock = vi.fn(async () => json(200, { votes: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+    await call("myVotes", { params: { planId: "33333333-3333-4333-8333-333333333333" } });
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect((init.headers as Record<string, string>)["x-device-id"]).toMatch(/^web-/);
   });
 
   it("retries a refused call once after a refresh", async () => {

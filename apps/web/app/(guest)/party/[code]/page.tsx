@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { siteUrl } from "../../_lib/server";
 import { formatWhen } from "../../_lib/format";
-import { partyMockOn, mockPreview } from "../../_lib/party-mock";
+import { loadPartyMock, partyMockOn } from "../../_lib/party-mock-gate";
 import { LinkGone } from "../../_components/LinkGone";
 import { PartyApp } from "../../_components/party/PartyApp";
 
@@ -13,7 +13,7 @@ type Props = { params: Promise<{ code: string }> };
  */
 async function preview(code: string) {
   if (!/^[A-Za-z0-9_-]{6,16}$/.test(code)) return null;
-  return partyMockOn() ? mockPreview(code) : null;
+  return partyMockOn() ? (await loadPartyMock()).mockPreview(code) : null;
 }
 
 export default async function GuestPartyPage({ params }: Props) {

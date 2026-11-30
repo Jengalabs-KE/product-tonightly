@@ -22,7 +22,10 @@ setAccessSink((token, expiresAt) => {
 
 /** Every call names this browser's device ID, so the API's per-device limits apply (B09). */
 const headers = () => ({ "x-device-id": deviceId() });
-const bare = (): Client => createClient({ baseUrl: apiBase(), headers: headers(), validate: process.env.NODE_ENV !== "production" });
+/** A stalled request on a bad connection gives up after 15 s, so it never holds the refresh lock. */
+const timedFetch: typeof fetch = (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(15_000) });
+const bare = (): Client =>
+  createClient({ baseUrl: apiBase(), headers: headers(), fetch: timedFetch, validate: process.env.NODE_ENV !== "production" });
 
 function isSignedOutError(e: unknown): boolean {
   return isApiError(e) && (e.status === 401 || e.code === "session_ended" || e.code === "unauthorised");
@@ -30,20 +33,29 @@ function isSignedOutError(e: unknown): boolean {
 
 async function refreshOnce(): Promise<string | null> {
   const run = async (): Promise<string | null> => {
-    const stored = readSession();
-    if (!stored) return null;
     // Another tab may have refreshed while this one waited: the stored token is then the newer one.
-    try {
-      const s = await bare().call("refresh", { body: { refreshToken: stored.refreshToken } });
-      saveSession(s);
-      return s.accessToken;
-    } catch (e) {
-      if (isSignedOutError(e)) {
-        clearSession();
-        return null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const stored = readSession();
+      if (!stored) return null;
+      try {
+        const s = await bare().call("refresh", { body: { refreshToken: stored.refreshToken } });
+        saveSession(s);
+        return s.accessToken;
+      } catch (e) {
+        if (isSignedOutError(e)) {
+          clearSession();
+          return null;
+        }
+        // 409: this token was just refreshed elsewhere (a tab without Web Locks). Wait for the newer
+        // token to land in storage and use it, once.
+        if (attempt === 0 && isApiError(e) && e.status === 409) {
+          await new Promise((r) => setTimeout(r, 1000));
+          if (readSession()?.refreshToken !== stored.refreshToken) continue;
+        }
+        throw e;
       }
-      throw e;
     }
+    return null;
   };
   const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
   return locks ? locks.request("tn-guest-refresh", run) : run();
@@ -62,12 +74,18 @@ export async function getToken(now = Date.now()): Promise<string | null> {
   return inflight;
 }
 
+/** Drops the access token and gets a new one (after a 401 from somewhere else). */
+export async function refreshAccess(): Promise<string | null> {
+  access = null;
+  return getToken();
+}
+
 /**
  * Calls the API as the signed-in guest. A refused token gets one refresh and one retry; if that
  * fails too, the session is cleared and the error is thrown (the page goes back to sign-in).
  */
 export async function call<N extends RouteName>(name: N, req?: RequestOf<N>): Promise<ResponseOf<N>> {
-  const client = createClient({ baseUrl: apiBase(), headers: headers(), getToken: () => getToken(), validate: process.env.NODE_ENV !== "production" });
+  const client = createClient({ baseUrl: apiBase(), headers: headers(), fetch: timedFetch, getToken: () => getToken(), validate: process.env.NODE_ENV !== "production" });
   try {
     return await client.call(name, req);
   } catch (e) {

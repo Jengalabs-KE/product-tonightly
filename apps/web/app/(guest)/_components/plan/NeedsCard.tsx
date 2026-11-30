@@ -5,6 +5,7 @@ import { Button, Chip, ChipRow, Icon, Text } from "@tonightly/ui-web";
 import { call } from "../../_lib/api";
 import { errorText } from "../../_lib/errors";
 import type { Needs } from "../../_lib/types";
+import type { Track } from "./PlanHome";
 
 /** Budget caps a head, in shillings. Stored in minor units (cents). */
 export const BUDGETS = [1500, 2500, 4000] as const;
@@ -16,7 +17,7 @@ export const NOT_TONIGHT = [
 ] as const;
 
 /** D19: private needs for this Plan. Nobody else sees them; the crew sees only the effect. */
-export function NeedsCard({ planId, needs, onSaved }: { planId: string; needs: Needs | null; onSaved: (n: Needs | null) => void }) {
+export function NeedsCard({ planId, needs, track, onSaved }: { planId: string; needs: Needs | null; track: Track; onSaved: (n: Needs | null) => void }) {
   const [open, setOpen] = useState(false);
   const [cap, setCap] = useState<number | null>(needs?.budgetCapMinor ?? null);
   const [tags, setTags] = useState<string[]>(needs?.notTonight ?? []);
@@ -31,13 +32,9 @@ export function NeedsCard({ planId, needs, onSaved }: { planId: string; needs: N
     setError(null);
     setSaved(false);
     try {
-      if (cap === null && tags.length === 0) {
-        await call("deleteNeeds", { params: { planId } });
-        onSaved(null);
-      } else {
-        const r = await call("putNeeds", { params: { planId }, body: { budgetCapMinor: cap, currency: cap === null ? null : "KES", notTonight: tags } });
-        onSaved(r.needs);
-      }
+      // Only the fields this page shows: a start area set in the app stays as it is.
+      const r = await track(call("putNeeds", { params: { planId }, body: { budgetCapMinor: cap, currency: cap === null ? null : "KES", notTonight: tags } }));
+      onSaved(r.needs);
       setSaved(true);
       setOpen(false);
     } catch (e) {

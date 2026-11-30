@@ -4,7 +4,7 @@
  * token belongs to (getMe), so the mock keeps the same sign-in as the real thing.
  */
 import { ApiCallError, createClient } from "@tonightly/contracts";
-import { partyMockOn, mockRsvp, mockView } from "../../../_lib/party-mock";
+import { loadPartyMock, partyMockOn } from "../../../_lib/party-mock-gate";
 import { rsvpProblem, type RsvpAnswer, type RsvpBody } from "../../../_lib/party";
 
 type Ctx = { params: Promise<{ code: string }> };
@@ -31,6 +31,7 @@ export async function GET(req: Request, { params }: Ctx) {
   const { code } = await params;
   const who = await whoIs(req);
   if (!who) return err(401, "unauthorised", "Sign in first.");
+  const { mockView } = await loadPartyMock();
   const v = mockView(code, who);
   return v ? json(v) : err(404, "not_found", "This link has expired.");
 }
@@ -46,6 +47,7 @@ export async function PUT(req: Request, { params }: Ctx) {
     || !Number.isInteger(raw.plusOnes) || typeof raw.confirmed18Plus !== "boolean"
     || Object.values(raw.answers).some((a) => typeof a !== "string"))
     return err(400, "bad_request", "That RSVP is missing something.");
+  const { mockRsvp, mockView } = await loadPartyMock();
   const view = mockView(code, who);
   if (!view) return err(404, "not_found", "This link has expired.");
   const body = raw as RsvpBody;

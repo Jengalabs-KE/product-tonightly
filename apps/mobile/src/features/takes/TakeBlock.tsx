@@ -9,6 +9,9 @@ import type { ReactionKind, Take } from "../me/data/types";
 import { ago, nameOf, variantFor } from "../me/ui";
 import { useLowData } from "../settings/lowData";
 
+/** The badge words per verification level (docs/product/06 G8), in the app's own name. */
+export const BADGE: Record<string, string | null> = { v0: null, v1: "Visited", v2: "Booked with Plansy", v3: "Verified receipt" };
+
 export const REACTIONS: Array<{ kind: ReactionKind; label: string; icon: IconName; mutual: boolean }> = [
   { kind: "yummy", label: "Yummy", icon: "fork-knife", mutual: false },
   { kind: "helpful", label: "Helpful", icon: "thumbs-up", mutual: false },
@@ -44,13 +47,22 @@ export function TakeBlock({ take, where, art, onOpen, onAuthor, onReact, showRea
   testID?: string;
 }) {
   const c = useTheme().colors;
-  const who = take.formerUser ? "Former user" : nameOf(take.author);
+  const who = take.formerUser ? "Former user" : take.mine && !take.author?.firstName ? "You" : nameOf(take.author);
   const context = [where, ago(take.createdAt), take.editedAt ? "edited" : null].filter(Boolean).join(" · ");
   const crit = criteriaLine(take);
   const lowData = useLowData();
   // Low-data mode: no photos load; the illustration stands in.
   const photos = lowData ? [] : take.photos.map((p) => ({ id: p.id, url: photoUrl(p.path) })).filter((p) => p.url);
-  const reactions = REACTIONS.filter((r) => !r.mutual || mutual || (take.reactions.counts[r.kind] ?? 0) > 0);
+  const badge = BADGE[take.verification.level] ?? null;
+  // On a card in a list: the two everyday reactions, "I want to go" for friends, and any already used.
+  // On the Take's own page (no onOpen): every reaction this viewer may use.
+  const compact = !!onOpen;
+  const reactions = REACTIONS.filter((r) => {
+    const used = (take.reactions.counts[r.kind] ?? 0) > 0 || take.reactions.mine.includes(r.kind);
+    if (r.mutual && !mutual) return used;
+    if (!compact) return true;
+    return used || r.kind === "yummy" || r.kind === "helpful" || r.kind === "want_to_go";
+  });
   return (
     <View testID={testID}>
     <Card>
@@ -63,7 +75,6 @@ export function TakeBlock({ take, where, art, onOpen, onAuthor, onReact, showRea
             <Text variant="label" heading>{take.mine ? "You" : who} <Text variant="label" color="muted" weight={500} heading={false}>wrote a Take</Text></Text>
             <Text variant="caption" color="muted" truncate>{context}</Text>
           </View>
-          {take.verification.badge ? <Badge tone="success" icon="seal-check" iconWeight="fill">{take.verification.badge}</Badge> : null}
         </View>
         {photos.length ? (
           <View style={{ flexDirection: "row", gap: 2 }}>
@@ -76,8 +87,9 @@ export function TakeBlock({ take, where, art, onOpen, onAuthor, onReact, showRea
               <Stars value={take.overall} />
               <Text variant="caption" weight={700}>{take.overall}</Text>
             </View>
-            {crit ? <Text variant="caption" color="muted" truncate style={{ flexShrink: 1 }}>{crit}</Text> : null}
+            {badge ? <Badge tone="success" icon="seal-check" iconWeight="fill">{badge}</Badge> : null}
           </View>
+          {crit ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{crit}</Text> : null}
           {take.isSafetyReport ? <View style={{ marginTop: 8 }}><Badge tone="warning" icon="warning">Safety report</Badge></View> : null}
           {take.status !== "live" ? (
             <View style={{ marginTop: 8 }}><Badge tone="error" icon="eyes">{take.status === "removed" ? "Removed: only you see this" : "Hidden while we check it"}</Badge></View>

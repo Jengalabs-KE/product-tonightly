@@ -23,6 +23,13 @@ export const PERSONA_LABEL: Record<string, string> = {
 
 type Tab = "takes" | "spots" | "lists" | "about";
 
+/** "street-food" → "Street food". */
+export function humanise(slug: string | null | undefined): string | null {
+  if (!slug) return null;
+  const t = slug.replace(/[-_]+/g, " ").trim();
+  return t ? t[0]!.toUpperCase() + t.slice(1) : null;
+}
+
 export function MeProfile() {
   const router = useRouter();
   const api = useApi();
@@ -61,6 +68,7 @@ export function MeProfile() {
           <Avatar name={name} size={88} decorative />
         </View>
         <Text variant="title-1" heading style={{ marginTop: 10 }} testID="me-name">{name}</Text>
+        {!me.firstName ? <Button variant="ghost" size="xs" icon="pencil-simple-line" onPress={() => router.push(nav.settings("account") as never)}>Add your name</Button> : null}
         <Text variant="caption" color="muted">{[me.handle ? `@${me.handle}` : null, persona, `Joined ${joined}`].filter(Boolean).join(" · ")}</Text>
         <View style={{ flexDirection: "row", gap: 28, marginTop: 14 }}>
           <Stat n={follows.lists.followers.data ? String(follows.followers.size) : "–"} label="Followers" onPress={member ? () => router.push(nav.people("followers") as never) : undefined} />
@@ -202,7 +210,7 @@ function Spots({ asLists }: { asLists?: boolean }) {
             const ref = refs[all.indexOf(s)]!;
             const info = names.get(`${ref.kind}:${ref.id}`);
             return (
-              <Row key={s.id} label={info?.name ?? (ref.kind === "place" ? "A place" : "An event")} detail={[info?.meta, s.folder && !asLists ? s.folder : null].filter(Boolean).join(" · ") || null}
+              <Row key={s.id} label={info?.name ?? (ref.kind === "place" ? "A place" : "An event")} detail={[humanise(info?.meta), s.folder && !asLists ? s.folder : null].filter(Boolean).join(" · ") || null}
                 last={i === rows.length - 1} testID={`save-${s.id}`}
                 onPress={() => router.push((ref.kind === "place" ? nav.place(ref.id) : nav.event(ref.id)) as never)}
                 right={

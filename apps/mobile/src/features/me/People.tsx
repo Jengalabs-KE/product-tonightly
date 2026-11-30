@@ -36,6 +36,7 @@ export function UserProfile({ userId }: { userId: string }) {
   const [blockAsk, setBlockAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ tone: "error" | "success" | "plain"; text: string } | null>(null);
+  const [blocked, setBlocked] = useState(false);
 
   if (me && me.id === userId) return <Redirect href="/me" />;
   const following = follows.following.has(userId);
@@ -61,7 +62,8 @@ export function UserProfile({ userId }: { userId: string }) {
     try {
       await b17.call("blockUser", { params: { userId } });
       setBlockAsk(false);
-      setNote({ tone: "success", text: "Blocked. You won't see each other's Takes, plans or profile. Undo it in Settings › Privacy." });
+      setBlocked(true);
+      setNote({ tone: "success", text: "Blocked. You won't see each other's Takes, plans or profile. Undo it in Settings › Privacy › Blocked people." });
       await follows.reload();
     } catch (e) {
       setBlockAsk(false);
@@ -83,11 +85,12 @@ export function UserProfile({ userId }: { userId: string }) {
               <Avatar name={name} size={80} decorative />
               <Text variant="title-1" heading style={{ marginTop: 6 }}>{name}</Text>
               <Text variant="caption" color="muted">{[u.handle ? `@${u.handle}` : null, u.persona ? PERSONA_LABEL[u.persona] : null, followsYou ? "Follows you" : null].filter(Boolean).join(" · ")}</Text>
-              <Button size="sm" variant={following ? "secondary" : "primary"} loading={busy} onPress={() => void toggleFollow()} style={{ marginTop: 10 }} testID="follow">
+              {blocked ? null : <Button size="sm" variant={following ? "secondary" : "primary"} loading={busy} onPress={() => void toggleFollow()} style={{ marginTop: 10 }} testID="follow">
                 {following ? "Following" : followsYou ? "Follow back" : "Follow"}
-              </Button>
+              </Button>}
             </View>
             {note ? <View style={{ marginTop: 12 }}><Notice tone={note.tone}>{note.text}</Notice></View> : null}
+            {blocked ? null : <>
             {u.bio || u.favouriteCuisine ? (
               <Section title="About">
                 {u.bio ? <Row label={u.bio} last={!u.favouriteCuisine} /> : null}
@@ -104,6 +107,7 @@ export function UserProfile({ userId }: { userId: string }) {
                   })}
                 </View>
               )}
+            </>}
           </View>
         )}
       <Sheet open={menu} title={name} onClose={() => setMenu(false)}>
@@ -163,6 +167,8 @@ export function PeopleList({ list }: { list: "followers" | "following" }) {
 export function CrewsList() {
   const router = useRouter();
   const api = useApi();
+  const session = useSession();
+  const myId = session.status === "signedIn" ? session.user.id : null;
   const crews = useLoad(() => api.call("listCrews"), "crews");
   const [open, setOpen] = useState<string | null>(null);
   const crew = useLoad(() => api.call("getCrew", { params: { crewId: open! } }), `crew:${open}`, !!open);
@@ -185,8 +191,8 @@ export function CrewsList() {
           <View style={{ gap: 12 }}>
             <View>
               {crew.data.crew.members.map((m, i) => (
-                <Row key={m.userId} label={m.firstName ?? "Someone"} detail={m.role === "owner" ? "Started the crew" : null} last={i === crew.data!.crew.members.length - 1}
-                  onPress={() => { setOpen(null); router.push(nav.user(m.userId) as never); }} />
+                <Row key={m.userId} label={m.userId === myId ? "You" : m.firstName ?? "Someone"} detail={m.role === "owner" ? "Started the crew" : null} last={i === crew.data!.crew.members.length - 1}
+                  onPress={m.userId === myId ? undefined : () => { setOpen(null); router.push(nav.user(m.userId) as never); }} />
               ))}
             </View>
             <Button full icon="users-three" onPress={() => { setOpen(null); router.push(nav.crewPlan(crew.data!.crew.id) as never); }}>Start a plan with this crew</Button>

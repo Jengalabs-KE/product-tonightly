@@ -34,13 +34,15 @@ export function AccountPage() {
   if (profile.loading || !form) return <Screen><PageHeader title="Name and profile" />{profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : <Loading />}</Screen>;
 
   const handleOk = !form.handle || HANDLE.test(form.handle);
+  // A name, once given, can be changed but not emptied (the API needs one); without one, the rest still saves.
+  const nameOk = !!form.firstName.trim() || !me.firstName;
   const save = async () => {
-    if (!form.firstName.trim() || !handleOk) return;
+    if (!nameOk || !handleOk) return;
     setBusy(true);
     setNote(null);
     try {
       const meBody: { firstName?: string; handle?: string } = {};
-      if (form.firstName.trim() !== (me.firstName ?? "")) meBody.firstName = form.firstName.trim();
+      if (form.firstName.trim() && form.firstName.trim() !== (me.firstName ?? "")) meBody.firstName = form.firstName.trim();
       if (form.handle && form.handle !== (me.handle ?? "")) meBody.handle = form.handle;
       // The session keeps the name the app shows: give it the updated account.
       if (Object.keys(meBody).length) await store.setUser(await api.call("updateMe", { body: meBody }));
@@ -59,7 +61,7 @@ export function AccountPage() {
   };
 
   return (
-    <Screen testID="settings-account-page" bottom={<Button full loading={busy} disabled={!form.firstName.trim() || !handleOk} onPress={() => void save()} testID="account-save">Save</Button>}>
+    <Screen testID="settings-account-page" bottom={<Button full loading={busy} disabled={!nameOk || !handleOk} onPress={() => void save()} testID="account-save">Save</Button>}>
       <PageHeader title="Name and profile" />
       <View style={{ gap: 14 }}>
         <TextField label="First name" value={form.firstName} onChangeText={(v) => setForm({ ...form, firstName: v })} maxLength={40} autoComplete="given-name" testID="first-name" />

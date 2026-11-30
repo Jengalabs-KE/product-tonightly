@@ -73,9 +73,12 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     for (const g of tags.data?.groups ?? []) for (const t of g.tags) m.set(t.slug, t.label);
     return m;
   }, [tags.data]);
-  // A short first row: two from each group, then whatever is already picked.
+  // A short first row from the groups people use most for a night out (prototype: "Delicious, Great
+  // music, Big groups, Slow service, Pricey"), then whatever is already picked.
   const quickTags = useMemo(() => {
-    const picks = (tags.data?.groups ?? []).flatMap((g) => g.tags.slice(0, 2)).slice(0, 8).map((t) => t.slug);
+    const order = ["taste", "vibe", "music", "company", "service", "price", "portion"];
+    const groups = [...(tags.data?.groups ?? [])].filter((g) => order.includes(g.group)).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+    const picks = groups.flatMap((g) => g.tags.slice(0, g.group === "taste" || g.group === "vibe" ? 2 : 1)).slice(0, 8).map((t) => t.slug);
     return [...new Set([...d.tags, ...picks])];
   }, [tags.data, d.tags]);
 
@@ -358,7 +361,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
 
       {/* Words */}
       <View style={{ marginTop: 12, gap: 8 }}>
-        <TextField label={d.voice ? "Tilly's tidy-up (edit anything)" : "A few words (optional)"} placeholder={PROMPTS[0]} multiline
+        <TextField label={d.voice ? "Tilly's tidy-up (edit anything)" : "A few words (optional)"} placeholder={PROMPTS[0]} multiline numberOfLines={4}
           value={d.text} onChangeText={(t) => change((x) => ({ ...x, text: t }))} maxLength={MAX_TEXT + 50} testID="take-text"
           hint={d.text.length > MAX_TEXT - 200 ? `${d.text.length} of ${MAX_TEXT}` : undefined} />
         {d.voice ? (

@@ -3,18 +3,22 @@
 ---
 <section class="stage-strip" aria-labelledby="stage-title">
   <div class="container">
-    <h2 id="stage-title" class="title-2 reveal">Where we are</h2>
+    <div class="head reveal">
+      <h2 id="stage-title" class="title-1">Where we are</h2>
+      <p class="lead">Plansy is not open yet. We are building it now and growing a waitlist.</p>
+    </div>
     <ol class="line reveal">
-      <li class="now"><span class="d" aria-hidden="true"></span><b>Waitlist</b><span class="s">We're here</span></li>
-      <li><span class="d" aria-hidden="true"></span><b>Nairobi pilot</b><span class="s">Next</span></li>
-      <li><span class="d" aria-hidden="true"></span><b>Live</b><span class="s">City by city</span></li>
+      <li class="now"><span class="d" aria-hidden="true"></span><b>Waitlist</b><span class="s">We're here</span><p>You can join today, and the list shows us which areas to open first.</p></li>
+      <li><span class="d" aria-hidden="true"></span><b>Nairobi pilot</b><span class="s">Next</span><p>A small group from the waitlist tries Plansy in a few Nairobi areas.</p></li>
+      <li><span class="d" aria-hidden="true"></span><b>Live</b><span class="s">City by city</span><p>We open more areas, then more cities, once the pilot works well.</p></li>
     </ol>
   </div>
 </section>
 
 <style>
   .stage-strip { padding-block: 0 clamp(64px, 9vw, 112px); }
-  h2 { margin-bottom: 28px; }
+  .head { display: grid; gap: 12px; margin-bottom: 32px; }
+  .head .lead { max-width: 52ch; margin: 0; }
   .line { list-style: none; position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .line::before { content: ''; position: absolute; left: 12px; right: 12px; top: 11px; height: 4px; border-radius: 2px; background: var(--line); }
   .line li { position: relative; display: grid; gap: 2px; justify-items: start; padding-top: 0; }
@@ -22,5 +26,13 @@
   .now .d { background: var(--primary); border-color: var(--primary); box-shadow: 0 0 0 6px var(--primary-soft); }
   .line b { font-family: var(--font-display); font-weight: 800; font-size: clamp(1rem, 2.6vw, 1.375rem); letter-spacing: -0.02em; }
   .s { font-size: 0.9375rem; color: var(--text-muted); }
+  .line p { margin: 8px 0 0; padding-right: 16px; font-size: 0.9375rem; color: var(--text-2); max-width: 30ch; }
+  @media (max-width: 719px) {
+    .line { grid-template-columns: 1fr; gap: 24px; }
+    .line::before { left: 11px; right: auto; top: 12px; bottom: 12px; width: 4px; height: auto; }
+    .line li { grid-template-columns: 26px 1fr; column-gap: 16px; }
+    .line li > :not(.d) { grid-column: 2; }
+    .d { grid-row: 1 / span 3; margin-bottom: 0; }
+  }
   .now .s { color: var(--primary-text); font-weight: 700; }
 </style>

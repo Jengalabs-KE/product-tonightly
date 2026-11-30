@@ -161,3 +161,38 @@ grant execute on function
   ranking.embedding_backlog(text, integer),
   ranking.store_embeddings(text, text, jsonb)
 to service_role;
+
+-- Settings and vocabulary for packages/ranking -----------------------------------------------------------
+-- The mix rules run in TypeScript; their numbers live here with the weights.
+insert into public.app_config (scope, key, value, is_public, note) values
+  ('global', 'ranking.mix', '{"page":10,"for_you":{"min_new_to_you":2,"max_events":2,"max_lists":1,"min_new_places":1,"min_outside_top3":1},"friends":{"max_per_author":3},"nearby":{"min_new_places":1},"this_weekend":{"min_outside_top3":1}}', false,
+   'B25. docs/product/05 mix rules, per page of 10 cards.')
+on conflict (scope, key) do nothing;
+
+create or replace function ranking.settings(city text default 'nairobi') returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'mix', private.config_value('ranking.mix', c.id),
+    'feeds', private.config_value('ranking.feeds', c.id),
+    'embedding', private.config_value('search.embedding', c.id),
+    'city', jsonb_build_object('id', c.id, 'slug', c.slug, 'time_zone', c.time_zone, 'currency', c.currency))
+  from public.cities c where c.slug = city
+$$;
+
+-- Words the query parser knows: areas (with aliases), tags, categories and the subcategories in use.
+create or replace function ranking.vocabulary(city text default 'nairobi') returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'areas', (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'slug', a.slug, 'name', a.name, 'aliases', to_jsonb(a.aliases)) order by a.slug), '[]')
+                from public.areas a join public.cities c on c.id = a.city_id where c.slug = city),
+    'tags', (select coalesce(jsonb_agg(jsonb_build_object('slug', t.slug, 'label', t.label, 'group', t.tag_group) order by t.slug), '[]')
+               from public.tags t where t.status = 'shared'),
+    'categories', (select coalesce(jsonb_agg(jsonb_build_object('slug', k.slug, 'name', k.name) order by k.position), '[]')
+                     from public.categories k where k.is_top_level),
+    'subcategories', (select coalesce(jsonb_agg(s.subcategory order by s.n desc, s.subcategory), '[]')
+                        from (select p.subcategory, count(*) as n from public.places p join public.cities c on c.id = p.city_id
+                              where c.slug = city and p.listing_status = 'live' and p.subcategory is not null
+                              group by p.subcategory having count(*) >= 2 order by count(*) desc limit 400) s))
+$$;
+
+grant execute on function ranking.settings(text), ranking.vocabulary(text) to service_role;

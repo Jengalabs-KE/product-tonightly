@@ -371,7 +371,8 @@ begin
               'curated', case when s.is_curated then true end, 'new_place', case when s.is_new then true end)),
             ranking.place_display(s.d, s.p, c),
             jsonb_build_object('category', (s.p).category, 'new_to_viewer', s.novelty >= 0.9, 'new_place', s.is_new,
-              'curated', s.is_curated, 'outside_top3', not ((s.p).category = any (coalesce(c.top_categories, '{}'))))
+              'curated', s.is_curated, 'outside_top3', not ((s.p).category = any (coalesce(c.top_categories, '{}'))),
+              'cat_weight', coalesce((c.feats ->> ('cat:' || (s.p).category))::real, 0))
      from scored_places s order by s.total desc, (s.p).id limit greatest(lim, 150))
     union all
     (select 'event', (s.e).id, s.total,
@@ -379,7 +380,8 @@ begin
             ranking.event_flags(s.d, s.e, c, stale_h, stale_days), '{}'::jsonb,
             ranking.event_display(s.d, s.e, c),
             jsonb_build_object('category', (s.e).category, 'new_to_viewer', true, 'new_place', false, 'curated', false,
-              'outside_top3', not ((s.e).category = any (coalesce(c.top_categories, '{}'))))
+              'outside_top3', not ((s.e).category = any (coalesce(c.top_categories, '{}'))),
+              'cat_weight', coalesce((c.feats ->> ('cat:' || (s.e).category))::real, 0))
      from scored_events s order by s.total desc, (s.e).id limit 30)
     union all
     (select 'list', s.id, s.total,
@@ -671,7 +673,9 @@ begin
            ranking.event_flags(s.d, s.e, c, stale_h, stale_days),
            jsonb_build_object('window', feed),
            ranking.event_display(s.d, s.e, c),
-           jsonb_build_object('category', (s.e).category, 'sold_out', (s.e).status = 'sold_out')
+           jsonb_build_object('category', (s.e).category, 'sold_out', (s.e).status = 'sold_out',
+             'outside_top3', not ((s.e).category = any (coalesce(c.top_categories, '{}'))),
+             'cat_weight', coalesce((c.feats ->> ('cat:' || (s.e).category))::real, 0))
      from ev s)
     union all
     -- This weekend also carries offers on Friday to Sunday (brunches, staycations, getaway deals).
@@ -681,7 +685,9 @@ begin
             ranking.place_flags(pp.d, pp.p, c) || array['offer'],
             jsonb_build_object('valid_to', dl.valid_to),
             ranking.place_display(pp.d, pp.p, c) || jsonb_build_object('deal_title', dl.title, 'terms', dl.terms, 'valid_to', dl.valid_to, 'place_id', (pp.p).id),
-            jsonb_build_object('category', (pp.p).category)
+            jsonb_build_object('category', (pp.p).category,
+              'outside_top3', not ((pp.p).category = any (coalesce(c.top_categories, '{}'))),
+              'cat_weight', coalesce((c.feats ->> ('cat:' || (pp.p).category))::real, 0))
      from public.deals dl
      join ranking.place_pool(c, null) pp on (pp.d).place_id = dl.place_id
      where feed = 'this_weekend' and dl.listing_status = 'live'

@@ -48,10 +48,10 @@ tags:
 - inputText: "Mum"
 - tapOn:
     id: "contact-phone"
-- inputText: "0700000123"
+- inputText: "0000000123"
 - tapOn:
     id: "contact-save"
-- assertVisible: "Mum · +254 700 000 123"
+- assertVisible: "Mum · +254 000 000 123"
 - tapOn: "Ask if I got home"
 - assertVisible: "First check at .*"
 - back
@@ -66,8 +66,8 @@ tags:
 - assertVisible: "Total KSh 12,848.*"
 - tapOn:
     id: "pay-number"
-- inputText: "0700000456"
-- tapOn: "Show this number to the people in the split"
+- inputText: "0000000456"
+- tapOn: "Post this number in the plan chat"
 - tapOn:
     id: "review-split"
 - assertVisible: "Before you share"

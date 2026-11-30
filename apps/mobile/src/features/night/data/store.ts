@@ -10,6 +10,7 @@
  * Native: the keychain or keystore (B12's `kv`). Web preview: localStorage.
  */
 import type { Kv } from "@/src/shell/kv";
+import { phoneDevice, type NightDevice } from "./device";
 import { readCard, stillUseful, type NightCard } from "../logic/card";
 import { HOME_SAFE_OFF, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
 
@@ -34,7 +35,8 @@ async function readIndex(kv: Kv, userId: string): Promise<string[]> {
 async function addToIndex(kv: Kv, userId: string, planId: string): Promise<void> {
   const ids = await readIndex(kv, userId);
   if (ids.includes(planId)) return;
-  await kv.set(nightKeys.index(userId), JSON.stringify([...ids, planId].slice(-50)));
+  // Never drop an older entry here: the index is what sign-out uses to find everything to delete.
+  await kv.set(nightKeys.index(userId), JSON.stringify([...ids, planId]));
 }
 
 export async function saveCard(kv: Kv, card: NightCard): Promise<void> {
@@ -56,12 +58,42 @@ export async function loadCard(kv: Kv, userId: string, planId: string, now: numb
   return card;
 }
 
+/** The plan is no longer open to this account: its saved card goes. */
+export async function dropCard(kv: Kv, userId: string, planId: string): Promise<void> {
+  await kv.remove(nightKeys.card(userId, planId)).catch(() => undefined);
+}
+
+/**
+ * Removes cards more than a week past their night for this account (README: "kept a week after the
+ * night"), and their home-safe settings, so old booking codes don't stay on the phone.
+ */
+export async function sweepNight(kv: Kv, userId: string, now: number): Promise<void> {
+  const ids = await readIndex(kv, userId);
+  const keep: string[] = [];
+  for (const planId of ids) {
+    const raw = await kv.get(nightKeys.card(userId, planId)).catch(() => null);
+    const card = readCard(raw);
+    const hasSquareUp = !!(await kv.get(nightKeys.squareUp(userId, planId)).catch(() => null));
+    if (card && !stillUseful(card, now)) {
+      await kv.remove(nightKeys.card(userId, planId)).catch(() => undefined);
+      await kv.remove(nightKeys.homeSafe(userId, planId)).catch(() => undefined);
+      if (!hasSquareUp) continue;
+    } else if (!card && raw === null && !hasSquareUp && !(await kv.get(nightKeys.homeSafe(userId, planId)).catch(() => null))) {
+      continue;
+    }
+    keep.push(planId);
+  }
+  if (keep.length === ids.length) return;
+  if (keep.length) await kv.set(nightKeys.index(userId), JSON.stringify(keep)).catch(() => undefined);
+  else await kv.remove(nightKeys.index(userId)).catch(() => undefined);
+}
+
 export async function loadHomeSafe(kv: Kv, userId: string, planId: string): Promise<HomeSafeSettings> {
   try {
     const v = JSON.parse((await kv.get(nightKeys.homeSafe(userId, planId))) ?? "null") as Partial<HomeSafeSettings> | null;
     if (!v || typeof v.on !== "boolean") return HOME_SAFE_OFF;
     const n = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
-    return { on: v.on, at: n(v.at), homeAt: n(v.homeAt), snoozedAt: n(v.snoozedAt) };
+    return { on: v.on, at: n(v.at), homeAt: n(v.homeAt), snoozedAt: n(v.snoozedAt), told: v.told === true };
   } catch {
     return HOME_SAFE_OFF;
   }
@@ -87,9 +119,13 @@ export async function saveContact(kv: Kv, userId: string, c: TrustedContact | nu
   else await kv.set(nightKeys.contact(userId), JSON.stringify({ name: c.name.trim().slice(0, 40), phone: c.phone }));
 }
 
-/** Everything the night kept for an account. Call at sign-out (B12's `forgetAccount`). */
-export async function forgetNightData(kv: Kv, userId: string): Promise<void> {
+/**
+ * Everything the night kept for an account, and its home-safe alerts. Call at sign-out (B12's
+ * `forgetAccount`; request in STATUS.md), so the next person on the phone sees none of it.
+ */
+export async function forgetNightData(kv: Kv, userId: string, device: Pick<NightDevice, "cancelAlerts"> = phoneDevice): Promise<void> {
   const ids = await readIndex(kv, userId);
+  await Promise.all(ids.map((planId) => device.cancelAlerts(planId).catch(() => undefined)));
   await Promise.all(
     ids.flatMap((planId) => [
       kv.remove(nightKeys.card(userId, planId)).catch(() => undefined),

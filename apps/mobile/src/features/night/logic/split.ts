@@ -91,6 +91,7 @@ export function computeSplit(d: SplitDraft): SplitAnswer {
       const cents = parseAmount(it.price);
       if (cents === null || cents === 0) return { ok: false, message: `Add a price for ${it.label.trim() || "each item"}.` };
       const sharedBy = it.sharedBy.filter((m) => d.members.includes(m));
+      if (it.sharedBy.length > 0 && sharedBy.length === 0) return { ok: false, message: `Pick who shared ${it.label.trim() || "each item"}: the people you picked aren't in the split.` };
       items.push({ id: it.id, label: it.label.trim() || undefined, unitPriceCents: cents, quantity: Math.max(1, Math.floor(it.quantity) || 1), sharedBy });
     }
     if (items.length === 0) return { ok: false, message: "Add what you ordered, with prices.", empty: true };

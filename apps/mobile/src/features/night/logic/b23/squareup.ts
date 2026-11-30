@@ -1,5 +1,5 @@
 // VERBATIM COPY of services/payments/src/squareup.ts (B23). Only the import path below differs:
-// the app bundler cannot follow "./money.js" to a .ts file. __tests__/b23-copy.test.ts fails if the
+// the app bundler cannot follow "./money.js" to a .ts file. __tests__/logic.test.ts fails if the
 // two drift apart. Change B23 first, then copy it here again. Request: make @tonightly/payments an app
 // dependency (or teach Metro .js -> .ts) and delete this file.
 /**

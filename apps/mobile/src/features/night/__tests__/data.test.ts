@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { memoryKv } from "@/src/shell/kv.web";
 import { localSquareUps, SquareUpRefused, type NewSquareUp } from "../data/squareUp";
 import { sandboxStk, waitingWords, type PaySheet } from "../data/stk";
-import { forgetNightData, loadCard, loadContact, loadHomeSafe, nightKeys, saveCard, saveContact, saveHomeSafe } from "../data/store";
+import { fakeDevice } from "../data/device";
+import { forgetNightData, loadCard, loadContact, loadHomeSafe, nightKeys, saveCard, saveContact, saveHomeSafe, sweepNight } from "../data/store";
 import { CARD_VERSION, type NightCard } from "../logic/card";
 
 const A = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -11,7 +12,7 @@ const C = "aaaaaaaa-0000-4000-8000-000000000003";
 const PLAN = "bbbbbbbb-0000-4000-8000-000000000001";
 
 const card = (myId: string, over: Partial<NightCard> = {}): NightCard => ({
-  v: CARD_VERSION, planId: PLAN, title: "Dinner", status: "booked", tz: "Africa/Nairobi", planDate: "2026-12-05", startMin: 1200, endMin: 1380, timeFrom: "booking",
+  v: CARD_VERSION, planId: PLAN, title: "Dinner", kind: "plan", status: "booked", tz: "Africa/Nairobi", planDate: "2026-12-05", startMin: 1200, endMin: 1380, timeFrom: "booking",
   venue: null, booking: null, people: [], myId, myState: "in", organiserName: null, savedAt: 1, ...over,
 });
 
@@ -29,15 +30,26 @@ describe("kept on the phone", () => {
     const kv = memoryKv();
     await saveCard(kv, card(A));
     await saveCard(kv, card(B));
-    await saveHomeSafe(kv, A, PLAN, { on: true, at: 5, homeAt: null, snoozedAt: null });
-    await saveContact(kv, A, { name: "Mum", phone: "+254712345678" });
+    await saveHomeSafe(kv, A, PLAN, { on: true, at: 5, homeAt: null, snoozedAt: null, told: false });
+    await saveContact(kv, A, { name: "Mum", phone: "+254000345678" });
     const su = localSquareUps({ kv });
     await su.create(PLAN, A, [A, B], newSu(A, [A, B]));
-    await forgetNightData(kv, A);
+    const device = fakeDevice();
+    device.alerts.set(PLAN, [1, 2]);
+    await forgetNightData(kv, A, device);
+    expect(device.alerts.has(PLAN)).toBe(false); // the next person on the phone gets no "Home safe?" for this plan
     expect(Object.keys(kv.data).filter((k) => k.includes(A))).toEqual([]);
     expect(await loadCard(kv, B, PLAN, 0)).not.toBeNull();
     expect(await loadContact(kv, A)).toBeNull();
     expect((await loadHomeSafe(kv, A, PLAN)).on).toBe(false);
+  });
+
+  it("clears cards a week after their night without waiting for them to be opened", async () => {
+    const kv = memoryKv();
+    await saveCard(kv, card(A));
+    await saveHomeSafe(kv, A, PLAN, { on: true, at: 5, homeAt: null, snoozedAt: null, told: false });
+    await sweepNight(kv, A, Date.parse("2026-12-14T00:00:00Z"));
+    expect(Object.keys(kv.data).filter((k) => k.includes(A))).toEqual([]);
   });
 
   it("refuses a stored contact that isn't a phone number", async () => {
@@ -51,7 +63,7 @@ function newSu(collector: string, members: string[], over: Partial<NewSquareUp> 
     collectorName: "Wanjiru",
     names: { [A]: "Wanjiru", [B]: "Otieno", [C]: "Achieng" },
     venue: "Saffron Yard",
-    payTo: { kind: "mpesa", number: "+254712345678" },
+    payTo: { kind: "mpesa", number: "+254000345678" },
     draft: { mode: "even", total: "9,000", tip: 0, members: [collector, ...members.filter((m) => m !== collector)], fixed: {}, items: [] },
     ...over,
   };
@@ -106,15 +118,23 @@ describe("Square up rules (every port keeps them)", () => {
     expect(await again.get(PLAN, B)).toBeNull();
   });
 
-  it("in the till mode (V1) everyone pays their own part, the collector too", async () => {
+  it("in the till mode (V1) everyone pays their own part, the collector too, and a paid share needs no hand confirm", async () => {
     const port = localSquareUps({ kv: memoryKv(), shared: true });
     const su = await port.create(PLAN, A, [A, B], newSu(A, [A, B], { payTo: { kind: "till", registeredName: "SAFFRON YARD LTD", till: "123456" } }));
     expect(su.shares.map((s) => s.state)).toEqual(["owed", "owed"]);
+    expect((await port.act(PLAN, B, B, "mark_paid")).shares.find((s) => s.memberId === B)!.state).toBe("confirmed");
+  });
+
+  it("remembers whether the split reached the plan chat", async () => {
+    const port = localSquareUps({ kv: memoryKv(), shared: true, now: () => 42 });
+    expect((await port.create(PLAN, A, [A, B], newSu(A, [A, B]))).postedAt).toBeNull();
+    await expect(port.notePosted(PLAN, B)).rejects.toThrow("Only Wanjiru");
+    expect((await port.notePosted(PLAN, A)).postedAt).toBe(42);
   });
 });
 
 describe("STK sandbox (V1 screens)", () => {
-  const sheet: PaySheet = { amount: 2920, payeeName: "SAFFRON YARD LTD", till: "123456", forWhat: "Your share", refundRule: "Ask the venue", fee: 0, phoneMasked: "+254 7•• ••• 678" };
+  const sheet: PaySheet = { amount: 2920, payeeName: "SAFFRON YARD LTD", till: "123456", forWhat: "Your share", refundRule: "Ask the venue", fee: 0, phone: "+254000345678", phoneMasked: "+254 0•• ••• 678" };
   it("never sends a prompt without the payer's tap on that exact sheet, and one at a time", async () => {
     let t = 0;
     const stk = sandboxStk({ now: () => t, answerAfterMs: 1000 });
@@ -126,8 +146,11 @@ describe("STK sandbox (V1 screens)", () => {
     const second = await stk.approve(sheet);
     await expect(stk.start(sheet, second.approvalId)).rejects.toThrow("already a payment waiting");
     expect(stk.prompts).toBe(1);
+    expect((await stk.pending())?.intentId).toBe(st.intentId);
+    await expect(stk.start({ ...sheet, phone: "+254000999678" }, (await stk.approve(sheet)).approvalId)).rejects.toThrow(); // same mask, other phone: not the approved sheet
     t = 2000;
     expect((await stk.status(st.intentId)).state).toBe("succeeded");
+    expect(await stk.pending()).toBeNull();
   });
   it("says why a payment failed, and asks people not to pay twice while unknown", async () => {
     let t = 0;

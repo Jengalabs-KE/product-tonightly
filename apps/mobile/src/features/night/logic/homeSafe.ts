@@ -15,6 +15,7 @@
 import { cardTimes, type NightCard } from "./card";
 import { mapPinUrl } from "./links";
 import { whenText } from "./reminders";
+import { dayText } from "../../plan/logic/time";
 
 export const SECOND_CHECK_MIN = 30;
 /** Choices for the first check, in minutes after the night's end (0 = at the end). */
@@ -28,9 +29,11 @@ export interface HomeSafeSettings {
   homeAt: number | null;
   /** They said "not yet" (ms): the next check is 30 minutes later. */
   snoozedAt: number | null;
+  /** "I'm home safe." reached the plan chat. False while it waits for a connection. */
+  told: boolean;
 }
 
-export const HOME_SAFE_OFF: HomeSafeSettings = { on: false, at: null, homeAt: null, snoozedAt: null };
+export const HOME_SAFE_OFF: HomeSafeSettings = { on: false, at: null, homeAt: null, snoozedAt: null, told: false };
 
 export interface TrustedContact {
   name: string;
@@ -81,12 +84,12 @@ export function sharePlanMessage(card: NightCard, from: string | null): string {
   const t = cardTimes(card);
   const who = from ? `${from} is` : "I'm";
   const where = card.venue ? `${card.venue.name}${card.venue.address ? `, ${card.venue.address}` : ""}` : "out";
-  const when = t && card.planDate ? ` from ${whenText(t.start, null, card.tz)} until about ${whenText(t.end, card.planDate, card.tz)}` : "";
+  const when = t && card.planDate ? ` on ${dayText(card.planDate)} from ${whenText(t.start, null, card.tz)} until about ${whenText(t.end, card.planDate, card.tz)}` : "";
   const crew = card.people.filter((p) => p.state === "in" && !p.me).length;
   const withWho = crew ? ` with ${crew} friend${crew === 1 ? "" : "s"}` : "";
   const map = card.venue ? ` Map: ${mapPinUrl(card.venue)}.` : "";
   const code = card.booking?.confirmed && card.booking.code ? ` Booking code ${card.booking.code}.` : "";
-  return `${who} at ${where}${when}${withWho}.${map}${code} Sent from Plansy so you know where I am tonight.`;
+  return `${who} at ${where}${when}${withWho}.${map}${code} Sent from Plansy so you know where I'll be.`;
 }
 
 export function homeSafeText(from: string | null): string {

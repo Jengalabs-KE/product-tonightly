@@ -18,6 +18,7 @@ import { cardTimes, type NightCard } from "./card";
 export const SCHEDULE = {
   dayBeforeAt: 18 * 60,
   beforeH: 2,
+  partyBeforeH: 3,
   leaveNowMin: 45,
   reviewNudgeAt: 10 * 60,
 } as const;
@@ -51,14 +52,17 @@ export function remindersFor(card: NightCard, now: number, opts: { homeSafeAt?: 
   if (t.start - dayBefore > 12 * 3600_000) {
     lines.push({ key: "day_before", title: "Day-before reminder", at: dayBefore, detail: "Push, to everyone in or maybe" });
   }
+  // Parties: 3 hours before, and no "leave now" or "How was it?" (B24's producers).
+  const party = card.kind === "party";
   if (state === "in") {
-    lines.push({ key: "soon", title: "2 hours to go", at: t.start - SCHEDULE.beforeH * 3600_000, detail: "Push, and WhatsApp on the day if you turned it on" });
-    lines.push({ key: "leave_now", title: "Leave-now nudge", at: t.start - SCHEDULE.leaveNowMin * 60_000, detail: `${SCHEDULE.leaveNowMin} minutes before, with directions` });
+    const h = party ? SCHEDULE.partyBeforeH : SCHEDULE.beforeH;
+    lines.push({ key: "soon", title: `${h} hours to go`, at: t.start - h * 3600_000, detail: "Push, and WhatsApp on the day if you turned it on" });
+    if (!party) lines.push({ key: "leave_now", title: "Leave-now nudge", at: t.start - SCHEDULE.leaveNowMin * 60_000, detail: `${SCHEDULE.leaveNowMin} minutes before, with directions` });
   }
   if (opts.homeSafeAt) {
     lines.push({ key: "home_safe", title: "\"Home safe?\" check", at: opts.homeSafeAt, detail: "On this phone. Tells your crew when you tap I'm home" });
   }
-  if (state === "in") {
+  if (state === "in" && !party) {
     lines.push({ key: "review_nudge", title: "\"How was it?\"", at: Date.parse(isoAt(addDays(startDay, 1), SCHEDULE.reviewNudgeAt, tz)), detail: "The morning after, push only" });
   }
   lines.sort((a, b) => a.at - b.at);

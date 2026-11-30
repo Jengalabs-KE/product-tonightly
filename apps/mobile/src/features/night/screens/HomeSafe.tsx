@@ -6,9 +6,8 @@
  */
 import { Button, Card, Chip, Notice, Text, TextField, Toggle, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useShell } from "@/src/shell/Shell";
 import { formatPhone, normalisePhone } from "@/src/shell/phone";
@@ -83,22 +82,46 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
     await store({ ...HOME_SAFE_OFF, on: true, at });
   };
 
+  /** Posts "I'm home safe." in the plan chat. True when it got there. */
+  const tellCrew = async (): Promise<boolean> => {
+    try {
+      await api.call("postMessage", { params: { planId: card.planId }, body: { body: homeMessage() } });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   const imHome = async () => {
     setBusy(true);
     setNote(null);
     const base = s ?? HOME_SAFE_OFF;
-    try {
-      // The crew sees it in the plan chat. Words only: no place, no time.
-      if (!n.fromCache) await api.call("postMessage", { params: { planId: card.planId }, body: { body: homeMessage() } });
-      analytics.track("home_safe_confirmed", {}, { planId: card.planId });
-      await store({ ...base, on: true, at: base.at ?? now, homeAt: now });
-      setNote({ text: n.fromCache ? "Saved. You're offline, so tell your crew when you're back online." : "Your crew knows you're home.", tone: "success" });
-    } catch (e) {
-      setNote({ text: `We couldn't tell your crew: ${messageFor(e)} Try again, or message them yourself.`, tone: "error" });
-    } finally {
-      setBusy(false);
-    }
+    // Saved first, so the checks stop even if the chat can't be reached right now.
+    const home = { ...base, on: true, at: base.at ?? now, homeAt: base.homeAt ?? now, told: base.told };
+    await store(home);
+    analytics.track("home_safe_confirmed", {}, { planId: card.planId });
+    const told = await tellCrew();
+    if (told) await store({ ...home, told: true });
+    setNote(told
+      ? { text: "Your crew knows you're home.", tone: "success" }
+      : { text: "Saved, but your crew hasn't been told yet: we couldn't reach Plansy. We'll try again when you're back online, or message them yourself.", tone: "error" });
+    setBusy(false);
   };
+
+  // "I'm home" saved while offline: tell the crew as soon as Plansy can be reached.
+  const retrying = useRef(false);
+  useEffect(() => {
+    if (!s || s.homeAt === null || s.told || n.q.offline || busy || retrying.current) return;
+    retrying.current = true;
+    void tellCrew().then(async (ok) => {
+      retrying.current = false;
+      if (!ok) return;
+      await store({ ...s, told: true });
+      setNote({ text: "Your crew knows you're home.", tone: "success" });
+    });
+    // tellCrew and store use the latest values; retry when the settings or the connection change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s, n.q.offline, busy]);
 
   const notYet = async () => {
     const base = s ?? HOME_SAFE_OFF;
@@ -136,7 +159,8 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
         <Card style={{ padding: 18 }}>
           <View style={{ gap: 6 }} testID="home-done">
             <Text variant="title-2" heading>You're home.</Text>
-            <Text variant="body" color="text-2">Your crew can see it in the plan chat. Sleep well.</Text>
+            <Text variant="body" color="text-2">{s?.told ? "Your crew can see it in the plan chat. Sleep well." : "Your crew hasn't been told yet. We'll post it in the plan chat when you're back online."}</Text>
+            {!s?.told ? <Button variant="secondary" size="sm" loading={busy} onPress={() => void imHome()} testID="tell-again">Try again now</Button> : null}
           </View>
         </Card>
       ) : asking ? (
@@ -155,8 +179,8 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
       {state !== "done" ? (
         <>
           <SectionLabel>The check</SectionLabel>
-          <Toggle label="Ask if I got home" description="We ask once, then once more 30 minutes later. Your crew sees only that you're home."
-            checked={!!s?.on} onChange={(v) => void (v ? turnOn(0) : store(HOME_SAFE_OFF))} />
+          <Toggle label="Ask if I got home" description={checkTime(card, 0) === null ? "The plan has no time yet, so there's nothing to set the check by." : "We ask once, then once more 30 minutes later. Your crew sees only that you're home."}
+            disabled={checkTime(card, 0) === null} checked={!!s?.on} onChange={(v) => void (v ? turnOn(0) : store(HOME_SAFE_OFF))} />
           {s?.on && s.at !== null ? (
             <View style={{ gap: 8, marginTop: 6 }} testID="check-times">
               <Text variant="caption" color="muted">{`First check at ${whenText(s.at, card.planDate, card.tz)}.`}</Text>

@@ -11,7 +11,7 @@ import { isDecided, occasionLabel } from "../../plan/logic/rules";
 import type { Booking } from "../../plan/data/booking";
 import type { Pitch, Plan, PlanStatus, Result } from "../../plan/logic/types";
 
-export const CARD_VERSION = 1;
+export const CARD_VERSION = 2;
 
 /** How long the night lasts when nothing says otherwise (window end or booking + this). */
 export const DEFAULT_LENGTH_MIN = 180;
@@ -59,6 +59,8 @@ export interface NightCard {
   v: typeof CARD_VERSION;
   planId: string;
   title: string;
+  /** "party" plans get B24's party reminders (3 hours before, no leave-now, no review nudge). */
+  kind: "plan" | "party";
   status: PlanStatus;
   tz: string;
   planDate: string | null;
@@ -105,10 +107,23 @@ export function winningPitch(result: Result | null, pitches: readonly Pitch[]): 
   return pitches.find((p) => p.id === result.winningPitchId) ?? null;
 }
 
+/**
+ * The pitch the night is at: the one the current booking is for (a runner-up booked after the winner
+ * said no), else the winner. Venue, directions, share text and calendar all follow it.
+ */
+export function nightPitch(result: Result | null, pitches: readonly Pitch[], booking: Booking | null | undefined): Pitch | null {
+  const win = winningPitch(result, pitches);
+  if (!win) return null;
+  const live = booking && !ENDED_BOOKING.includes(booking.state) ? pitches.find((p) => p.id === booking.pitchId) : undefined;
+  return live ?? win;
+}
+
+const ENDED_BOOKING: readonly Booking["state"][] = ["withdrawn", "cancelled_by_user", "declined", "no_reply"];
+
 /** A confirmed booking, or one waiting, is shown; history from an earlier decision is not (B14's rule). */
 function cardBooking(b: Booking | null | undefined): CardBooking | null {
   if (!b) return null;
-  if (b.state === "withdrawn" || b.state === "cancelled_by_user" || b.state === "declined" || b.state === "no_reply") return null;
+  if (ENDED_BOOKING.includes(b.state)) return null;
   return {
     confirmed: b.state === "confirmed",
     state: b.state,
@@ -124,7 +139,10 @@ export function buildCard(input: {
   plan: Plan;
   pitches: readonly Pitch[];
   result: Result | null;
+  /** B14's booking for this decision; `null` also when the booking call failed (B14's port can't tell). */
   booking: Booking | null | undefined;
+  /** The copy saved on this phone: its booking is kept when no booking came back (flight mode, a failed call). */
+  saved?: NightCard | null;
   place: PlaceFacts | null;
   event: EventFacts | null;
   myId: string;
@@ -133,9 +151,14 @@ export function buildCard(input: {
 }): NightCard {
   const { plan, result, myId } = input;
   const tz = input.event?.timeZone || input.tz || DEFAULT_TZ;
-  const win = winningPitch(result, input.pitches);
+  const win = nightPitch(result, input.pitches, input.booking);
   const decided = isDecided(plan.status);
-  const booking = decided ? cardBooking(input.booking) : null;
+  let booking = decided ? cardBooking(input.booking) : null;
+  // No booking came back at all (not "ended"): keep the saved one for the same place, so a failed
+  // call or a restart never wipes the code the person needs at the door.
+  const saved = input.saved && input.saved.planId === plan.id && input.saved.myId === myId ? input.saved : null;
+  const keepSaved = decided && input.booking === null && !!saved?.booking && !!win && saved.venue?.placeId === (win.placeId ?? null) && saved.venue?.eventId === (win.eventId ?? null);
+  if (keepSaved) booking = saved!.booking;
   const day = plan.planDate ?? (input.event ? dayOf(new Date(input.event.startsAt), tz) : null);
 
   let startMin: number | null = null;
@@ -144,6 +167,9 @@ export function buildCard(input: {
   const window = plan.agreedWindow ?? plan.proposedWindow;
   if (day && booking?.confirmed && input.booking) {
     startMin = input.booking.details.time;
+    timeFrom = "booking";
+  } else if (keepSaved && saved!.timeFrom === "booking" && saved!.planDate === day) {
+    startMin = saved!.startMin;
     timeFrom = "booking";
   } else if (day && input.event) {
     startMin = minutesOf(input.event.startsAt, day, tz);
@@ -188,6 +214,7 @@ export function buildCard(input: {
     v: CARD_VERSION,
     planId: plan.id,
     title: plan.title?.trim() || occasionLabel(plan.occasion),
+    kind: plan.kind,
     status: plan.status,
     tz,
     planDate: day,

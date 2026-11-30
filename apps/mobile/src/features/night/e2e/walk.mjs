@@ -169,7 +169,7 @@ async function run(scheme, idx) {
   await tid("contact-form").waitFor({ timeout: 10000 });
   await shot("home-safe");
   await page.getByTestId("contact-name").locator("input").first().fill("Mum").catch(() => tid("contact-name").fill("Mum"));
-  await page.getByTestId("contact-phone").locator("input").first().fill("0700 000 123").catch(() => tid("contact-phone").fill("0700 000 123"));
+  await page.getByTestId("contact-phone").locator("input").first().fill("0000 000 123").catch(() => tid("contact-phone").fill("0000 000 123"));
   await tid("contact-save").click();
   await page.getByRole("switch", { name: "Ask if I got home" }).click();
   await page.waitForTimeout(500);
@@ -182,8 +182,8 @@ async function run(scheme, idx) {
   await shot("square-up-empty");
   await page.getByTestId("bill-total").locator("input").first().fill("11,680").catch(() => tid("bill-total").fill("11,680"));
   await page.getByText("10%", { exact: true }).click();
-  await page.getByTestId("pay-number").locator("input").first().fill("0700 000 456").catch(() => tid("pay-number").fill("0700 000 456"));
-  await page.getByRole("switch", { name: "Show this number to the people in the split" }).click();
+  await page.getByTestId("pay-number").locator("input").first().fill("0000 000 456").catch(() => tid("pay-number").fill("0000 000 456"));
+  await page.getByRole("switch", { name: "Post this number in the plan chat" }).click();
   await shot("square-up-filled");
   await shot("square-up-filled-full", true);
   await tid("review-split").click();

@@ -141,14 +141,14 @@ describe("the night: plan card", () => {
 
   it("shares my plan with a trusted contact from my own WhatsApp", async () => {
     const { h, planId, start, venue } = await decidedPlan();
-    await h.kv.set(`tonightly.night.contact.${ME}`, JSON.stringify({ name: "Mum", phone: "+254712345678" }));
+    await h.kv.set(`tonightly.night.contact.${ME}`, JSON.stringify({ name: "Mum", phone: "+254000345678" }));
     const device = fakeDevice();
     env.params = { planId };
     render(withPorts(h, { device, now: () => start - 2 * H })(<PlanDirectionsScreen />));
     fireEvent.click(await find("open-share"));
     expect((await find("share-text")).textContent).toContain(`Amani is at ${venue}`);
     fireEvent.click(await find("share-contact-whatsapp"));
-    await waitFor(() => expect(device.opened.at(-1)).toMatch(/^https:\/\/wa\.me\/254712345678\?text=Amani%20is%20at/));
+    await waitFor(() => expect(device.opened.at(-1)).toMatch(/^https:\/\/wa\.me\/254000345678\?text=Amani%20is%20at/));
   });
 
   it("the morning after, asks how it was and opens the Take with the stars", async () => {
@@ -187,15 +187,15 @@ describe("Square up", () => {
     // Nothing shared without a number and the say-so to show it.
     fireEvent.click(id("review-split"));
     expect(await screen.findByText("Type the M-Pesa number to pay, like 0712 345 678.")).toBeTruthy();
-    fireEvent.change(id("pay-number"), { target: { value: "0712 345 678" } });
+    fireEvent.change(id("pay-number"), { target: { value: "0000 345 678" } });
     fireEvent.click(id("review-split"));
-    expect((await find("setup-error")).textContent).toContain("show your number");
+    expect((await find("setup-error")).textContent).toContain("Post this number in the plan chat");
     expect(screen.queryByTestId("confirm-split")).toBeNull();
-    fireEvent.click(screen.getByRole("switch", { name: "Show this number to the people in the split" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Post this number in the plan chat" }));
     fireEvent.click(id("review-split"));
     const sheet = await find("confirm-split");
     expect(sheet.textContent).toContain("KSh 4,282");
-    expect(sheet.textContent).toContain("+254 712 345 678");
+    expect(sheet.textContent).toContain("+254 000 345 678");
     expect(sheet.textContent).toContain("Plansy never touches the money");
     expect(h.api.writes(`/plans/${planId}/messages`)).toHaveLength(0);
     fireEvent.click(id("share-split"));
@@ -203,7 +203,8 @@ describe("Square up", () => {
     // B23's rounding: 12,848 / 3 = 4,283 + 4,283 + 4,282 (the extra shillings go to the first in the list).
     await waitFor(() => expect(id("owed").textContent).toBe("KSh 8,565"));
     const posted = h.api.writes(`/plans/${planId}/messages`)[0]!.body as { body: string };
-    expect(posted.body).toMatch(/^Square up for .+: KSh 12,848 in all\. .*KSh 4,282.* Please send it to Amani on M-Pesa: \+254 712 345 678\./);
+    expect(posted.body).toMatch(/^Square up for .+: KSh 12,848 in all\. .*KSh 4,282.* Please send it to Amani on M-Pesa: \+254 000 345 678\./);
+    expect(screen.queryByTestId("not-posted")).toBeNull();
     await h.analytics.flush();
     expect(h.transport.sent.map((e) => e.name)).toContain("bill_split_started");
     expect(id("this-phone")).toBeTruthy();
@@ -232,13 +233,13 @@ describe("Square up", () => {
         const squareUps = localSquareUps({ kv: h.kv, shared: true });
     await squareUps.create(planId, WANJIRU, [me, WANJIRU, OTIENO], {
       collectorName: "Wanjiru", names: { [WANJIRU]: "Wanjiru", [me]: "Amani", [OTIENO]: "Otieno" }, venue: "Saffron Yard",
-      payTo: { kind: "mpesa", number: "+254711000222" }, draft: { mode: "even", total: "9,000", tip: 0, members: [WANJIRU, me, OTIENO], fixed: {}, items: [] },
+      payTo: { kind: "mpesa", number: "+254000000222" }, draft: { mode: "even", total: "9,000", tip: 0, members: [WANJIRU, me, OTIENO], fixed: {}, items: [] },
     });
     env.params = { planId };
     render(withPorts(h, { device: fakeDevice(), squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
     expect((await find("pay-over")).textContent).toBe("You pay Wanjiru");
     expect(id("pay-amount").textContent).toBe("KSh 3,000");
-    expect(id("pay-to-number").textContent).toBe("+254 711 000 222");
+    expect(id("pay-to-number").textContent).toBe("+254 000 000 222");
     expect(id("pay-organiser").textContent).toContain("Wanjiru confirms when it arrives");
     fireEvent.click(id("ive-paid"));
     expect((await find("confirm-paid")).textContent).toContain("Only tap this after M-Pesa confirms");
@@ -265,14 +266,16 @@ describe("Square up", () => {
     expect(sheet.textContent).toContain("SAFFRON YARD LTD, till 123456");
     expect(sheet.textContent).toContain("No fee");
     expect(stk.prompts).toBe(0);
-    fireEvent.change(id("stk-phone"), { target: { value: "0712345678" } });
-    await waitFor(() => expect(sheet.textContent).toContain("+254 7•• ••• 678"));
+    fireEvent.change(id("stk-phone"), { target: { value: "0000345678" } });
+    await waitFor(() => expect(sheet.textContent).toContain("+254 0•• ••• 678"));
+    expect(sheet.textContent).toMatch(/Your share of Dinner at .+, \w{3} \d+ \w{3}, 8:00pm, table for 3/);
     fireEvent.click(id("stk-confirm"));
     expect((await find("stk-waiting")).textContent).toContain("Check your phone.");
     expect(stk.prompts).toBe(1);
     // The screen asks M-Pesa every 2 seconds.
     expect(await screen.findByTestId("stk-done", {}, { timeout: 10_000 })).toBeTruthy();
-    await waitFor(async () => expect((await squareUps.get(planId, me))!.shares.find((s) => s.memberId === me)!.state).toBe("marked_paid"));
+    await waitFor(async () => expect((await squareUps.get(planId, me))!.shares.find((s) => s.memberId === me)!.state).toBe("confirmed"));
+    expect(id("pay-over").textContent).toBe("All squared up");
   });
 
   it("with the flag off (the launch default) there is no M-Pesa prompt anywhere", async () => {
@@ -289,7 +292,80 @@ describe("Square up", () => {
   });
 });
 
+describe("Square up: what can go wrong", () => {
+  it("says so when the split didn't reach the plan chat, and posts it again", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const squareUps = localSquareUps({ kv: h.kv });
+    await squareUps.create(planId, me, [me, WANJIRU, OTIENO], {
+      collectorName: "Amani", names: { [WANJIRU]: "Wanjiru", [me]: "Amani", [OTIENO]: "Otieno" }, venue: "Saffron Yard",
+      payTo: { kind: "mpesa", number: "+254000345678" }, draft: { mode: "even", total: "9,000", tip: 0, members: [me, WANJIRU, OTIENO], fixed: {}, items: [] },
+    });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
+    expect((await find("not-posted")).textContent).toContain("hasn't seen the split");
+    fireEvent.click(id("post-again"));
+    await waitFor(() => expect(screen.queryByTestId("not-posted")).toBeNull());
+    expect((h.api.writes(`/plans/${planId}/messages`)[0]!.body as { body: string }).body).toContain("KSh 3,000");
+  });
+
+  it("the launch build has no STK Push at all (the flag's default is off)", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const squareUps = localSquareUps({ kv: h.kv, shared: true });
+    await squareUps.create(planId, WANJIRU, [me, WANJIRU], {
+      collectorName: "Wanjiru", names: {}, venue: null, payTo: { kind: "till", registeredName: "SAFFRON YARD LTD", till: "123456" },
+      draft: { mode: "even", total: "6,000", tip: 0, members: [WANJIRU, me], fixed: {}, items: [] },
+    });
+    env.params = { planId };
+    // No `stk` given: the screens use the build's default.
+    render(withPorts(h, { device: fakeDevice(), squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
+    await find("pay-box");
+    expect(screen.queryByTestId("stk-pay")).toBeNull();
+  });
+
+  it("closing the M-Pesa sheet while it waits never offers Pay again", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const squareUps = localSquareUps({ kv: h.kv, shared: true });
+    await squareUps.create(planId, WANJIRU, [me, WANJIRU], {
+      collectorName: "Wanjiru", names: {}, venue: null, payTo: { kind: "till", registeredName: "SAFFRON YARD LTD", till: "123456" },
+      draft: { mode: "even", total: "6,000", tip: 0, members: [WANJIRU, me], fixed: {}, items: [] },
+    });
+    const stk = sandboxStk({ answerAfterMs: 60_000, now: () => start + 4 * H });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), squareUps, stk, now: () => start + 4 * H })(<SquareUpScreen />));
+    fireEvent.click(await find("stk-pay"));
+    fireEvent.change(await find("stk-phone"), { target: { value: "0000345678" } });
+    fireEvent.click(id("stk-confirm"));
+    await find("stk-waiting");
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1)!);
+    expect(await find("stk-in-progress")).toBeTruthy();
+    expect(screen.queryByTestId("stk-pay")).toBeNull();
+    expect(stk.prompts).toBe(1);
+  });
+});
+
 describe("home safe", () => {
+  it("'I'm home' with no connection is kept, says the crew wasn't told, and posts once Plansy can be reached", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const device = fakeDevice();
+    env.params = { planId };
+    const wrap = withPorts(h, { device, now: () => start + 2 * H });
+    render(wrap(<HomeSafeScreen />));
+    fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
+    await waitFor(() => expect(device.alerts.get(planId)).toBeTruthy());
+    h.api.setOffline(true);
+    fireEvent.click(await find("im-home"));
+    expect((await find("home-note")).textContent).toContain("hasn't been told yet");
+    expect(id("home-done").textContent).toContain("hasn't been told yet");
+    expect(h.api.writes(`/plans/${planId}/messages`)).toHaveLength(0);
+    cleanup();
+
+    h.api.setOffline(false);
+    render(wrap(<HomeSafeScreen />));
+    await waitFor(() => expect(h.api.writes(`/plans/${planId}/messages`)).toHaveLength(1));
+    expect((await find("home-done")).textContent).toContain("Your crew can see it");
+  });
+
+
   it("turns the check on, sets two alerts, and 'I'm home' tells the crew in words only", async () => {
     const { h, planId, start } = await decidedPlan();
     const device = fakeDevice();
@@ -319,10 +395,10 @@ describe("home safe", () => {
     fireEvent.click(id("contact-save"));
     expect(await screen.findByText("Type a phone number, like 0712 345 678.")).toBeTruthy();
     fireEvent.change(id("contact-name"), { target: { value: "Mum" } });
-    fireEvent.change(id("contact-phone"), { target: { value: "0712 345 678" } });
+    fireEvent.change(id("contact-phone"), { target: { value: "0000 345 678" } });
     fireEvent.click(id("contact-save"));
-    expect((await find("contact")).textContent).toContain("Mum · +254 712 345 678");
-    expect(h.api.calls.some((c: { body: unknown }) => JSON.stringify(c.body ?? "").includes("712345678"))).toBe(false);
+    expect((await find("contact")).textContent).toContain("Mum · +254 000 345 678");
+    expect(h.api.calls.some((c: { body: unknown }) => JSON.stringify(c.body ?? "").includes("345678"))).toBe(false);
     await act(async () => undefined);
   });
 });

@@ -4,7 +4,7 @@ import { squareUp as b23SquareUp } from "../../../../../../services/payments/src
 import type { Booking } from "../../plan/data/booking";
 import type { Pitch, Plan, Result } from "../../plan/logic/types";
 import { buildIcs, icsEscape, icsFold, icsFileName } from "../logic/calendar";
-import { buildCard, cardTimes, morningAfter, phaseOf, readCard, whoLine, type NightCard } from "../logic/card";
+import { buildCard, cardTimes, morningAfter, nightPitch, phaseOf, readCard, whoLine, type NightCard } from "../logic/card";
 import { alertTimes, checkState, sharePlanMessage, HOME_SAFE_OFF } from "../logic/homeSafe";
 import { directionsUrl, googleCalendarUrl, rideLinks, smsUrl, telUrl } from "../logic/links";
 import { remindersFor, whenText } from "../logic/reminders";
@@ -46,7 +46,7 @@ const booking = (over: Partial<Booking> = {}): Booking => ({
   details: { venue: "Saffron Yard", planDate: DAY, time: 20 * 60, window: null, partySize: 5, name: "Wanjiru", notes: "" },
   sentAt: 0, seenAt: 0, counterTime: null, code: "PLS-48K2", freeCancelUntil: "Until 4pm Fri", replyMinutes: 20, createdAt: 0, decision: result.lockedAt, updatedAt: 0, ...over,
 });
-const place = { address: "Mpaka Rd, Westlands", lat: -1.2649, lng: 36.8037, phone: "+254700000111", whatsapp: null, category: "food", parking: null, credits: ["© OpenStreetMap contributors"] };
+const place = { address: "Mpaka Rd, Westlands", lat: -1.2649, lng: 36.8037, phone: "+254000000111", whatsapp: null, category: "food", parking: null, credits: ["© OpenStreetMap contributors"] };
 
 function card(over: { plan?: Partial<Plan>; booking?: Booking | null; place?: typeof place | null } = {}): NightCard {
   return buildCard({ plan: plan(over.plan), pitches: [pitch], result, booking: over.booking === undefined ? booking() : over.booking, place: over.place === undefined ? place : over.place, event: null, myId: ME, now: at("2026-12-04T09:00:00Z") });
@@ -84,7 +84,7 @@ describe("the night card", () => {
     expect(json).not.toMatch(/budget|notTonight|startPoint|needs/i);
     // People carry an ID, a first name and in/maybe/out only; the one number is the venue's public one.
     for (const p of card().people) expect(Object.keys(p).sort()).toEqual(["id", "me", "name", "organiser", "state"]);
-    expect(json.match(/\+254\d+/g)).toEqual(["+254700000111"]);
+    expect(json.match(/\+254\d+/g)).toEqual(["+254000000111"]);
   });
 
   it("knows the phase of the night from the clock", () => {
@@ -103,6 +103,31 @@ describe("the night card", () => {
     const end = at("2026-12-05T23:30:00Z"); // 2:30am Saturday in Nairobi
     expect(morningAfter(end, "Africa/Nairobi").morning).toBe(at("2026-12-06T03:00:00Z"));
     expect(morningAfter(at("2026-12-05T20:00:00Z"), "Africa/Nairobi").morning).toBe(at("2026-12-06T03:00:00Z"));
+  });
+
+  it("follows the booking to the runner-up after the winner said no (venue, code and time together)", () => {
+    const RUNNER = "77777777-7777-4777-8777-777777777777";
+    const runner = { ...pitch, id: RUNNER, placeId: "88888888-8888-4888-8888-888888888888", target: { ...pitch.target!, name: "Mezze & Co" } } as Pitch;
+    const b = booking({ pitchId: RUNNER, code: "PLS-RUN1", details: { ...booking().details, venue: "Mezze & Co", time: 21 * 60 } });
+    expect(nightPitch(result, [pitch, runner], b)?.id).toBe(RUNNER);
+    const c = buildCard({ plan: plan(), pitches: [pitch, runner], result, booking: b, place: null, event: null, myId: ME, now: 0 });
+    expect(c.venue?.name).toBe("Mezze & Co");
+    expect(c.venue?.placeId).toBe(runner.placeId);
+    expect(c.booking?.code).toBe("PLS-RUN1");
+    expect(c.startMin).toBe(21 * 60);
+    // A declined runner-up booking sends the card back to the winner.
+    expect(nightPitch(result, [pitch, runner], { ...b, state: "declined" })?.id).toBe(PITCH);
+  });
+
+  it("keeps the saved booking when no booking comes back (failed call, restart), but not for another place", () => {
+    const savedCard = card();
+    const c = buildCard({ plan: plan(), pitches: [pitch], result, booking: null, saved: savedCard, place, event: null, myId: ME, now: 0 });
+    expect(c.booking?.code).toBe("PLS-48K2");
+    expect(c.startMin).toBe(20 * 60);
+    const ended = buildCard({ plan: plan(), pitches: [pitch], result, booking: booking({ state: "cancelled_by_user" }), saved: savedCard, place, event: null, myId: ME, now: 0 });
+    expect(ended.booking).toBeNull();
+    const elsewhere = { ...savedCard, venue: { ...savedCard.venue!, placeId: "99999999-9999-4999-8999-999999999999" } };
+    expect(buildCard({ plan: plan(), pitches: [pitch], result, booking: null, saved: elsewhere, place, event: null, myId: ME, now: 0 }).booking).toBeNull();
   });
 
   it("reads back only cards of this version", () => {
@@ -128,8 +153,8 @@ describe("links", () => {
     expect(rideLinks(v, { home: true })[0]!.url).not.toContain("dropoff");
   });
   it("builds calls and texts with digits only", () => {
-    expect(telUrl("+254 700 000 111")).toBe("tel:+254700000111");
-    expect(smsUrl("+254 700", "Hi & bye")).toBe("sms:+254700?body=Hi%20%26%20bye");
+    expect(telUrl("+254 000 000 111")).toBe("tel:+254000000111");
+    expect(smsUrl("+254 000", "Hi & bye")).toBe("sms:+254000?body=Hi%20%26%20bye");
   });
 });
 
@@ -161,6 +186,9 @@ describe("calendar file", () => {
 });
 
 describe("reminders view", () => {
+  it("shows nothing for a called-off plan's card (the screen hides them)", () => {
+    expect(phaseOf(card({ plan: { status: "cancelled" } }), 0)).toBe("called_off");
+  });
   it("shows B24's schedule for someone who is in", () => {
     const r = remindersFor(card(), at("2026-12-05T15:30:00Z"));
     expect(r.map((x) => [x.key, x.state])).toEqual([
@@ -178,6 +206,10 @@ describe("reminders view", () => {
   it("skips the day-before reminder for a plan made less than 12 hours ahead", () => {
     const early = card({ booking: booking({ details: { ...booking().details, time: 5 * 60 } }) });
     expect(remindersFor(early, 0).map((x) => x.key)).not.toContain("day_before");
+  });
+  it("follows B24's party rules: 3 hours before, no leave-now, no review nudge", () => {
+    const party = card({ plan: { kind: "party" } as Partial<Plan> });
+    expect(remindersFor(party, 0).map((x) => [x.key, x.title])).toEqual([["day_before", "Day-before reminder"], ["soon", "3 hours to go"]]);
   });
   it("writes times the way people say them", () => {
     expect(whenText(at("2026-12-04T15:00:00Z"), DAY, "Africa/Nairobi")).toBe("Fri 6pm");
@@ -206,7 +238,8 @@ describe("home-safe check", () => {
   });
   it("shares where and until when, a map pin and the code; no live location", () => {
     const m = sharePlanMessage(card(), "Amani");
-    expect(m).toContain("Amani is at Saffron Yard, Mpaka Rd, Westlands from 8pm until about 10pm with 1 friend.");
+    expect(m).toContain("Amani is at Saffron Yard, Mpaka Rd, Westlands on Sat 5 Dec from 8pm until about 10pm with 1 friend.");
+    expect(m).not.toContain("tonight");
     expect(m).toContain("https://www.google.com/maps/search/");
     expect(m).toContain("Booking code PLS-48K2.");
   });
@@ -235,14 +268,16 @@ describe("Square up maths (B23's)", () => {
     expect(over).toMatchObject({ ok: false, message: "The fixed amounts add up to more than the bill." });
     const items = computeSplit({ ...base, mode: "by_item", items: [{ id: "a", label: "Wine", price: "4,000", quantity: 1, sharedBy: [WANJIRU, ME] }, { id: "b", label: "Food", price: "6,000", quantity: 1, sharedBy: [] }] });
     expect(items.ok && items.result.lines.map((l) => l.share)).toEqual([3500, 3500, 1500, 1500]);
+    const gone = computeSplit({ ...base, mode: "by_item", members: [WANJIRU, ME], items: [{ id: "a", label: "Wine", price: "4,000", quantity: 1, sharedBy: [OTIENO] }] });
+    expect(gone).toMatchObject({ ok: false, message: expect.stringContaining("Pick who shared Wine") });
     expect(computeSplit({ ...base, total: "" })).toMatchObject({ ok: false, empty: true });
     expect(computeSplit({ ...base, members: [] })).toMatchObject({ ok: false });
   });
   it("writes the message with names and amounts, never anyone else's number", () => {
-    const m = splitMessage({ venue: "Saffron Yard", collector: "Wanjiru", payTo: "+254 712 345 678", total: 11_680, lines: [{ name: "Wanjiru", amount: 2920, collector: true }, { name: "Amani", amount: 2920, collector: false }] });
-    expect(m).toBe('Square up for Saffron Yard: KSh 11,680 in all. Amani KSh 2,920. Please send it to Wanjiru on M-Pesa: +254 712 345 678. Then tap "I\'ve paid" in Plansy.');
+    const m = splitMessage({ venue: "Saffron Yard", collector: "Wanjiru", payTo: "+254 000 345 678", total: 11_680, lines: [{ name: "Wanjiru", amount: 2920, collector: true }, { name: "Amani", amount: 2920, collector: false }] });
+    expect(m).toBe('Square up for Saffron Yard: KSh 11,680 in all. Amani KSh 2,920. Please send it to Wanjiru on M-Pesa: +254 000 345 678. Then tap "I\'ve paid" in Plansy.');
     expect(formatKsh(-50)).toBe("-KSh 50");
-    expect(maskPhone("+254712345678")).toBe("+254 7•• ••• 678");
+    expect(maskPhone("+254000345678")).toBe("+254 0•• ••• 678");
   });
   it("uses a copy of B23's file that matches it line for line (only the import differs)", () => {
     const strip = (s: string) => s.split("\n").filter((l) => !l.startsWith("//") && !/from "[^"]*money(\.js)?";$/.test(l));

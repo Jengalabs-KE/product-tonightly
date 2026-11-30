@@ -34,7 +34,7 @@ export function NightFrame({ n, back, title, testID, children }: { n: UseNight; 
       </Screen>
     );
   }
-  if (n.card && !(n.q.notFound && !n.fromCache)) return <>{children(n.card)}</>;
+  if (n.card && !n.loading) return <>{children(n.card)}</>;
   if (n.q.notFound) {
     return (
       <Screen testID={testID}>

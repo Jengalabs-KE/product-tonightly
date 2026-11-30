@@ -5,8 +5,8 @@
  * copy with no network (E12). Route: /plan/<id>/directions (B24's "leave now" link lands here).
  */
 import { Button, Card, Icon, Notice, Sheet, Text, formatClock, useTheme } from "@tonightly/ui-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import { Platform, View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useShell } from "@/src/shell/Shell";
@@ -49,6 +49,10 @@ function minutesText(ms: number): string {
   const m = Math.max(1, Math.round(ms / 60000));
   if (m < 60) return `${m} min`;
   const h = Math.floor(m / 60);
+  if (h >= 24) {
+    const d = Math.round(h / 24);
+    return `${d} day${d === 1 ? "" : "s"}`;
+  }
   const r = m % 60;
   return r ? `${h} h ${r} min` : `${h} h`;
 }
@@ -98,23 +102,28 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   const [homeSafe, setHomeSafe] = useState<HomeSafeSettings | null>(null);
   const [calNote, setCalNote] = useState<string | null>(null);
 
-  useEffect(() => {
-    let live = true;
-    void loadContact(kv, card.myId).then((x) => live && setContact(x));
-    void loadHomeSafe(kv, card.myId, card.planId).then((x) => live && setHomeSafe(x));
-    return () => {
-      live = false;
-    };
-  }, [kv, card.myId, card.planId]);
+  // Read again each time this screen comes back into view (after Home safe, for example).
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      void loadContact(kv, card.myId).then((x) => live && setContact(x));
+      void loadHomeSafe(kv, card.myId, card.planId).then((x) => live && setHomeSafe(x));
+      return () => {
+        live = false;
+      };
+    }, [kv, card.myId, card.planId]),
+  );
 
   const phase = phaseOf(card, now);
   const line = phaseLine(card, phase, now);
   const v = card.venue;
   const b = card.booking;
   const me = card.people.find((p) => p.me);
-  const reminders = remindersFor(card, now, { homeSafeAt: homeSafe?.on ? homeSafe.at : null });
+  const calledOff = phase === "called_off";
+  const reminders = calledOff ? [] : remindersFor(card, now, { homeSafeAt: homeSafe?.on ? homeSafe.at : null });
   const decided = phase !== "not_decided";
   const afterNight = phase === "after" || phase === "morning" || phase === "past";
+  const hasTime = cardTimes(card) !== null;
   const hs = homeSafe ? checkState(homeSafe, now) : "off";
 
   /** Opens another app. Tracks the kind only (never the address or a number). */
@@ -147,7 +156,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   return (
     <Screen testID="night">
       <PlanHeader title={card.title} sub={card.planDate ? dayText(card.planDate) : null} onBack={goBack}
-        right={decided && v ? <Button variant="secondary" size="sm" icon="share-fat" onPress={() => setSheet("share")} label="Share my plan" testID="open-share">Share</Button> : undefined} />
+        right={decided && !calledOff && !afterNight && v ? <Button variant="secondary" size="sm" icon="share-fat" onPress={() => setSheet("share")} label="Share my plan" testID="open-share">Share</Button> : undefined} />
       <SavedCopyNotice n={n} now={now} />
 
       {!decided ? (
@@ -157,7 +166,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
         </View>
       ) : (
         <>
-          {afterNight && v && me?.state === "in" ? (
+          {(phase === "morning" || phase === "past") && v && me?.state === "in" ? (
             <Card style={{ padding: 16, marginBottom: 14 }}>
               <View testID="take-prompt" style={{ gap: 10, alignItems: "center" }}>
                 <Text variant="title-3" heading>{`How was ${v.name}?`}</Text>
@@ -191,7 +200,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                   <View style={{ flex: 1 }}>
                     <Text variant="caption" color="muted">Booking code</Text>
                     <Text variant="title-3" testID="booking-code" style={{ fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" }), letterSpacing: 1 }}>{b.code ?? "None given"}</Text>
-                    <Text variant="caption" color="muted">{b.by === "tilly" ? "Booked by Tilly on WhatsApp" : "You booked it yourself"}{b.name ? ` · name ${b.name}` : ""}</Text>
+                    <Text variant="caption" color="muted">{b.by === "tilly" ? "Booked by Tilly on WhatsApp" : "Booked directly with the venue"}{b.name ? ` · name ${b.name}` : ""}</Text>
                   </View>
                   {b.freeCancelUntil ? (
                     <View style={{ alignItems: "flex-end" }}>
@@ -216,7 +225,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
               <ActionTile icon="navigation-arrow" label="Directions" onPress={() => setSheet("directions")} testID="act-directions" />
               <ActionTile icon="car-simple" label="Ride" onPress={() => setSheet("ride")} testID="act-ride" />
               <ActionTile icon="device-mobile" label="Call" disabled={!v.phone} onPress={() => v.phone && void open(telUrl(v.phone), "phone_call")} testID="act-call" />
-              <ActionTile icon="clock" label="Calendar" onPress={() => void addToCalendar()} testID="act-calendar" />
+              <ActionTile icon="clock" label="Calendar" disabled={!hasTime} onPress={() => void addToCalendar()} testID="act-calendar" />
             </View>
           ) : null}
           {calNote ? <View style={{ marginTop: 10 }}><Notice tone="success">{calNote}</Notice></View> : null}
@@ -250,7 +259,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
 
           <SectionLabel>After</SectionLabel>
           <Row left={<IconTile icon="moon-stars" />} title="Home safe check"
-            detail={hs === "off" ? "Off. We'll ask if you got home, and tell your crew." : hs === "done" ? "You're home. Your crew knows." : homeSafe?.at ? `On · ${whenText(homeSafe.at, card.planDate, card.tz)}` : "On"}
+            detail={hs === "off" ? "Off. We'll ask if you got home, and tell your crew." : hs === "done" ? (homeSafe?.told ? "You're home. Your crew knows." : "You're home. Not posted to your crew yet.") : homeSafe?.at ? `On · ${whenText(homeSafe.at, card.planDate, card.tz)}` : "On"}
             onPress={() => router.push(`/plan/${card.planId}/home-safe` as never)} testID="go-home-safe" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} />
           <Row left={<IconTile icon="users-three" />} title="Square up" detail="Split the bill. Pay the organiser from your own M-Pesa."
             onPress={() => router.push(`/plan/${card.planId}/square-up` as never)} testID="go-square-up" right={<Icon name="caret-right" size={18} color={c["text-muted"]} />} />

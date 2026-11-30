@@ -29,7 +29,9 @@ export interface PaySheet {
   forWhat: string;
   refundRule: string;
   fee: number;
-  /** Masked: "+254 7•• ••• 678". */
+  /** The payer's M-Pesa number for the PIN prompt (E.164). Part of what the tap approves. */
+  phone: string;
+  /** Masked for the screen: "+254 7•• ••• 678". */
   phoneMasked: string;
 }
 
@@ -53,6 +55,8 @@ export interface StkPort {
   /** Sends the PIN prompt. Refused without an unused approval for the same sheet. */
   start(sheet: PaySheet, approvalId: string): Promise<StkStatus>;
   status(intentId: string): Promise<StkStatus>;
+  /** A payment of this payer's still waiting for its result (so the screen never offers "Pay" again meanwhile). */
+  pending(): Promise<StkStatus | null>;
 }
 
 export type SandboxOutcome = "succeeded" | "cancelled" | "wrong_pin" | "no_money" | "unreachable" | "unknown";
@@ -65,7 +69,7 @@ const REASONS: Record<Exclude<SandboxOutcome, "succeeded" | "unknown">, string> 
 };
 
 function sheetKey(s: PaySheet): string {
-  return JSON.stringify([s.amount, s.payeeName, s.till, s.forWhat, s.refundRule, s.fee, s.phoneMasked]);
+  return JSON.stringify([s.amount, s.payeeName, s.till, s.forWhat, s.refundRule, s.fee, s.phone]);
 }
 
 /**
@@ -108,6 +112,11 @@ export function sandboxStk(opts: { outcome?: SandboxOutcome; answerAfterMs?: num
         else Object.assign(i, { state: "failed", reason: REASONS[i.outcome] });
       }
       return strip(i);
+    },
+    async pending() {
+      const open = [...intents.values()].filter((i) => i.state === "prompt_sent" || i.state === "checking" || i.state === "unknown");
+      const last = open.at(-1);
+      return last ? port.status(last.intentId) : null;
     },
   };
   return port;

@@ -33,16 +33,22 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
   - Who's coming, and the reminders view (B24's schedule).
   - Rows for the home-safe check and Square up, and "Can't make it".
   - The next morning, "How was it?" with five stars, which opens the Take with that rating.
-- **Offline (E12).** The latest card is saved on the phone for each account. In flight mode, or
-  when Plansy can't be reached, the card opens from that copy and says when it was saved. Copies
-  are deleted a week after the night and at sign-out.
+- **Offline (E12).** The latest card is saved on the phone for each account, once the booking and
+  the place have both answered. A failed call never wipes the booking code or address the copy
+  already had. In flight mode, or when Plansy can't be reached, the card opens from that copy and
+  says when it was saved. Copies are deleted a week after the night (checked each time a night
+  card opens), when the plan is no longer open to the person, and at sign-out.
+- **After a re-plan**, the card follows the booking: if the winner said no and the runner-up was
+  booked, the venue, directions, share text and calendar all show the runner-up.
 - **Share my plan (E4).** A message from your own WhatsApp or SMS to someone you trust. It says
   where and until when, with a map pin and the booking code. Plansy tracks no location: for live
   location, the screen points to WhatsApp's own.
 - **Home safe (E5).**
   - The check goes off when the night ends, or 1 or 2 hours later. If nobody answers, it asks once
     more 30 minutes later.
-  - "I'm home" posts "I'm home safe." in the plan chat: words only, never a place.
+  - "I'm home" posts "I'm home safe." in the plan chat: words only, never a place. With no
+    connection it is kept, the screen says the crew hasn't been told yet, and it posts once Plansy
+    can be reached.
   - The trusted contact (name and number) stays on this phone and never goes to Plansy.
   - Also on this screen: rides home, and Call 999 or 112.
 - **Square up (E6, calculator at launch).**
@@ -50,17 +56,22 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
     the split. The amounts come from B23's maths: whole shillings that always add up, rounded up so
     the bill is never short.
   - Before sharing, a sheet shows each amount, their M-Pesa number and what happens next. They must
-    first switch on "show this number". The split then goes to the plan chat.
+    first switch on "Post this number in the plan chat" (everyone in the plan can see it there).
+    The split then goes to the plan chat; if it doesn't get there, the collector sees a warning and
+    "Post in the plan chat" again.
   - Each payer sees the amount, who gets it and their number before any tap. They send the money
     from their own M-Pesa and tap "I've paid"; the collector confirms. The collector can also say
-    it hasn't arrived, let someone off, or send up to two reminders (from their own WhatsApp).
+    it hasn't arrived, let someone off (with a "can't be undone" check), or send up to two
+    reminders (from their own WhatsApp).
   - Plansy never holds the money.
 - **STK Push (V1, behind `EXPO_PUBLIC_STK_PUSH=1`, sandbox only).** This works only when a venue
   has a partner till (`venueTill`). The pay sheet shows the amount, the payee's registered name
   and till, what the payment is for, the fee, the refund line and which phone gets the PIN prompt.
   The tap creates a single-use approval for exactly that sheet (D3). Then: "Check your phone"; after
   90 seconds "We're checking with M-Pesa. Please don't pay again yet." (D6); a failure gives the
-  reason and "Try again" (D7). The flag is off by default: no build sends a prompt.
+  reason and "Try again" (D7). Closing the sheet keeps checking, and "Pay" doesn't come back until
+  the result is final. In till mode the M-Pesa result settles the share, so nobody confirms by hand.
+  The flag is off by default: no build sends a prompt.
 
 ## Data
 
@@ -77,7 +88,7 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
 ## Checks
 
 ```bash
-pnpm --filter @tonightly/mobile test        # includes 49 night tests in src/features/night/__tests__
+pnpm --filter @tonightly/mobile test        # includes 59 night tests in src/features/night/__tests__
 pnpm --filter @tonightly/mobile lint
 pnpm --filter @tonightly/mobile typecheck
 ```
@@ -85,7 +96,8 @@ pnpm --filter @tonightly/mobile typecheck
 - `__tests__/logic.test.ts` covers:
   - the card from the plan, booking and place, and the phase of the night by the clock;
   - links and the calendar file (escaping, folding, UTC times);
-  - the reminder schedule for In, Maybe and Out;
+  - the reminder schedule for In, Maybe and Out, and for parties;
+  - the venue following a runner-up booking, and the saved booking kept after a failed call;
   - home-safe states, and the share text;
   - B23's split, and a check that the copied file still matches B23's.
 - `__tests__/data.test.ts` covers:
@@ -98,7 +110,8 @@ pnpm --filter @tonightly/mobile typecheck
   - share my plan, and the morning-after Take prompt;
   - Square up as the person who paid and as a payer;
   - STK with the flag on and off;
-  - home safe and the trusted contact.
+  - home safe (also with no connection, then back online) and the trusted contact;
+  - a split that didn't reach the chat, the STK default (off), and closing the sheet mid-payment.
 - **Browser walk against the real API** (port 5182, own database, never the shared one):
 
 ```bash
@@ -118,10 +131,14 @@ NODE_PATH=../../node_modules/.pnpm/playwright-core@1.65.1/node_modules node src/
 
 - **Square up is kept on the collector's phone** until B09 adds the routes (`createSquareUp`,
   `getSquareUp`, `squareUpShareAction`, backed by `square_ups` and `square_up_shares`). Until then:
-  - the others learn the split from the plan chat message;
-  - a payer's "I've paid" goes to the chat;
-  - the collector marks each payment on their own phone.
+  - the others learn the split from the plan chat message and pay from it;
+  - the collector marks each payment on their own phone;
+  - the payer screens (amount, number, "I've paid") show once the routes share the Square up, and
+    are tested now on a shared stand-in. A payer's "I've paid" then also posts to the chat.
   When the routes exist, a live port replaces the stand-in in `data/ports.tsx` and nowhere else.
+- **Sign-out** must call `forgetNightData(kv, userId)` (B12's `forgetAccount`, outside this folder).
+  It removes the cards, home-safe settings, the contact and the Square ups, and cancels the
+  home-safe alerts. Until it is wired in, they stay on the phone after sign-out.
 - **Telling the trusted contact automatically** when both home-safe checks go unanswered needs the
   server (B24's `home_safe` job and the contact's number held with consent). The screen says so.
 - **Parking** shows "not known yet" until the place contract carries the `safe-parking` tag.

@@ -51,6 +51,8 @@ export interface SquareUp {
   draft: SplitDraft;
   result: SquareUpResult;
   shares: Share[];
+  /** When the split reached the plan chat; null when it hasn't yet (offline, or the post failed). */
+  postedAt: number | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -74,6 +76,8 @@ export interface SquareUpPort {
   act(planId: string, viewerId: string, memberId: string, action: ShareAction): Promise<SquareUp>;
   /** The collector starts over (only while nobody else has paid). */
   discard(planId: string, viewerId: string): Promise<void>;
+  /** The split reached the plan chat (collector only). */
+  notePosted(planId: string, viewerId: string): Promise<SquareUp>;
   subscribe(planId: string, viewerId: string, cb: (s: SquareUp | null) => void): () => void;
 }
 
@@ -111,6 +115,7 @@ export function makeSquareUp(planId: string, collectorId: string, members: reado
     draft: s.draft,
     result: answer.result,
     shares,
+    postedAt: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -127,6 +132,9 @@ export function applyAction(su: SquareUp, viewerId: string, memberId: string, ac
     switch (action) {
       case "mark_paid":
         next = markPaid(share, { kind: "payer", memberId: viewerId });
+        // Paying the venue's till (V1): the M-Pesa result is the proof, so nobody confirms by hand.
+        // (The live routes set this from the payment result, never from the app's word.)
+        if (su.payTo.kind === "till") next = confirmReceived(next, { kind: "organiser", memberId: su.collectorId });
         break;
       case "confirm":
         if (!collector) throw new SquareUpRefused(`Only ${su.collectorName} can confirm money arrived.`);
@@ -235,6 +243,12 @@ export function localSquareUps(opts: { kv: Kv; now?: () => number; shared?: bool
       mem.delete(key(viewerId, planId));
       await opts.kv.remove(nightKeys.squareUp(viewerId, planId)).catch(() => undefined);
       emit(planId);
+    },
+    async notePosted(planId, viewerId) {
+      const su = await load(planId, viewerId);
+      if (!su) throw new SquareUpRefused("There's no Square up for this plan yet.");
+      if (su.collectorId !== viewerId) throw new SquareUpRefused(`Only ${su.collectorName} shares the split.`);
+      return persist({ ...su, postedAt: now(), updatedAt: now() });
     },
     subscribe(planId, viewerId, cb) {
       const s = subs.get(planId) ?? new Set();

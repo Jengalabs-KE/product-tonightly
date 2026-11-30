@@ -61,3 +61,16 @@ export function show(v: unknown): string {
   if (typeof v === "number" || typeof v === "boolean") return String(v);
   return JSON.stringify(v);
 }
+
+/** Today's date in Nairobi (UTC+3 all year), as YYYY-MM-DD. */
+export function nairobiToday(now: Date = new Date()): string {
+  return new Date(now.getTime() + 3 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/** An event in the next 3 days whose sources nobody re-checked for 48 hours (plan/03 section 10.3). */
+export function isStaleEvent(e: { starts_at?: unknown; last_checked?: unknown }, now: Date = new Date()): boolean {
+  const starts = new Date(String(e.starts_at)).getTime();
+  const checked = e.last_checked ? new Date(String(e.last_checked)).getTime() : 0;
+  const t = now.getTime();
+  return starts > t && starts - t < 3 * 86_400_000 && t - checked > 48 * 3_600_000;
+}

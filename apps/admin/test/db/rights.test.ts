@@ -85,7 +85,7 @@ describe("rights", () => {
              has_function_privilege('service_role', p.oid, 'EXECUTE') as service
         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
        where n.nspname = 'private' and p.proname like 'admin\\_%'`);
-    const actionFns = new Set(Object.values(adminActions).map((a) => a.sql.fn));
+    const actionFns = new Set<string>(Object.values(adminActions).map((a) => a.sql.fn));
     expect(fns.length).toBeGreaterThan(actionFns.size);
     for (const f of fns) {
       expect(f.app, f.sig).toBe(false);

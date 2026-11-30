@@ -1,0 +1,442 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { COLUMNS } from "../lib/columns.ts";
+import { nairobiToday } from "../lib/format.ts";
+import { canOpen } from "../lib/roles.ts";
+import { isUrgent, sortQueue } from "../lib/queue.ts";
+import type { Staff } from "./session.ts";
+import { staffClient } from "./supabase.ts";
+
+/**
+ * Reads for every screen. Each runs as the signed-in staff member, so row-level security decides
+ * what comes back; each names its columns (lib/columns.ts). A failed read throws, and the page
+ * shows the error instead of an empty list that looks like "nothing to do".
+ */
+type Row = Record<string, unknown>;
+
+function db(staff: Staff): SupabaseClient {
+  return staffClient(staff.accessToken);
+}
+
+function rows<T = Row>(r: { data: unknown; error: { message: string } | null }, what: string): T[] {
+  if (r.error) throw new Error(`Could not read ${what}: ${r.error.message}`);
+  return (r.data ?? []) as T[];
+}
+
+function one<T = Row>(r: { data: unknown; error: { message: string } | null }, what: string): T | null {
+  if (r.error) throw new Error(`Could not read ${what}: ${r.error.message}`);
+  return (r.data ?? null) as T | null;
+}
+
+const OPEN_TAKEDOWN = "(received,hidden,escalated)";
+const SOURCE_STATS_COLS = "source_id, decided_30d, approved_30d, corrected_30d, open_items, checked_ever, spot_samples_7d, spot_wrong_7d";
+export const STUCK_BOOKING_STATES = ["human_review", "clarifying", "needs_info", "no_reply", "send_failed", "waiting", "followed_up", "sent", "delivered", "read"];
+
+// Home --------------------------------------------------------------------------------------------
+
+export interface HomeCounts {
+  queueOpen?: number;
+  queueUrgent?: number;
+  takedownsOpen?: { id: string; due_at: string; received_at: string; state: string; subject: string | null; legal_notice: boolean }[];
+  reportsOpen?: number;
+  appealsOpen?: number;
+  claimsPending?: number;
+  bookingsStuck?: number;
+  breakersTripped?: number;
+  pausesActive?: number;
+}
+
+export async function homeCounts(staff: Staff): Promise<HomeCounts> {
+  const c = db(staff);
+  const out: HomeCounts = {};
+  const tasks: Promise<void>[] = [];
+  const count = async (q: PromiseLike<{ count: number | null; error: { message: string } | null }>, what: string) => {
+    const r = await q;
+    if (r.error) throw new Error(`Could not count ${what}: ${r.error.message}`);
+    return r.count ?? 0;
+  };
+  if (canOpen("queue", staff.roles)) {
+    tasks.push((async () => {
+      const list = rows<{ urgent: boolean; starts_at: string | null; due_by: string; created_at: string; state: string; kind: string | null; id: string }>(
+        await c.from("admin_queue").select("id, urgent, starts_at, due_by, created_at, state, kind").neq("state", "decided").limit(2000),
+        "the queue");
+      out.queueOpen = list.length;
+      out.queueUrgent = list.filter((r) => isUrgent(r)).length;
+    })());
+  }
+  if (canOpen("takedowns", staff.roles)) {
+    tasks.push((async () => {
+      out.takedownsOpen = rows(await c.from("takedown_requests").select("id, due_at, received_at, state, subject, legal_notice")
+        .filter("state", "in", OPEN_TAKEDOWN).order("due_at").limit(50), "takedowns");
+    })());
+  }
+  if (canOpen("claims", staff.roles)) {
+    tasks.push((async () => {
+      out.claimsPending = await count(c.from("venue_claims").select("id", { count: "exact", head: true }).eq("status", "pending"), "claims");
+    })());
+  }
+  if (canOpen("moderation", staff.roles)) {
+    tasks.push((async () => {
+      out.reportsOpen = await count(c.from("reports").select("id", { count: "exact", head: true }).in("status", ["open", "reviewing"]), "reports");
+      out.appealsOpen = await count(c.from("reports").select("id", { count: "exact", head: true }).eq("appeal_state", "requested"), "appeals");
+    })());
+  }
+  if (canOpen("bookings", staff.roles)) {
+    tasks.push((async () => {
+      out.bookingsStuck = await count(c.from("bookings").select("id", { count: "exact", head: true }).in("state", ["human_review", "no_reply", "send_failed", "needs_info"]), "bookings");
+    })());
+  }
+  if (canOpen("cost", staff.roles)) {
+    tasks.push((async () => {
+      const today = nairobiToday();
+      out.breakersTripped = await count(c.from("budget_days").select("day", { count: "exact", head: true }).eq("day", today).neq("breaker_state", "ok"), "breakers");
+    })());
+  }
+  if (canOpen("agents", staff.roles)) {
+    tasks.push((async () => {
+      const p = rows<{ until: string | null }>(await c.from("agent_pauses").select("id, until").limit(500), "pauses");
+      out.pausesActive = p.filter((x) => !x.until || new Date(x.until).getTime() > Date.now()).length;
+    })());
+  }
+  await Promise.all(tasks);
+  return out;
+}
+
+// X1 Queue ----------------------------------------------------------------------------------------
+
+export interface QueueListRow {
+  id: string;
+  kind: string | null;
+  category: string | null;
+  fields: Row | null;
+  reason_codes: string[];
+  urgent: boolean;
+  due_by: string;
+  created_at: string;
+  state: string;
+  assigned_to: string | null;
+  starts_at: string | null;
+  confidence: number | null;
+  source_name: string | null;
+  source_human_only: boolean | null;
+}
+
+const QUEUE_COLS =
+  "id, candidate_id, kind, category, fields, reason_codes, urgent, due_by, created_at, state, assigned_to, starts_at, confidence, source_name, source_human_only";
+
+export async function queueList(staff: Staff, f: { kind?: string; category?: string; reason?: string; mine?: boolean } = {}): Promise<QueueListRow[]> {
+  let q = db(staff).from("admin_queue").select(QUEUE_COLS).neq("state", "decided").limit(1000);
+  if (f.kind) q = q.eq("kind", f.kind);
+  if (f.category) q = q.eq("category", f.category);
+  if (f.reason) q = q.contains("reason_codes", [f.reason]);
+  if (f.mine) q = q.eq("assigned_to", staff.userId);
+  return sortQueue(rows<QueueListRow>(await q, "the queue"));
+}
+
+export interface QueueItem extends QueueListRow {
+  candidate_id: string | null;
+  evidence: Row | null;
+  confidence_parts: Row | null;
+  match_id: string | null;
+  match_score: number | null;
+  fetched_at: string | null;
+  decision: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  edit_diff: Row | null;
+  source_id: string | null;
+  source_key: string | null;
+  source_type: string | null;
+  source_url: string | null;
+  source_risk_tier: number | null;
+  source_reliability: number | null;
+  source_stopped: boolean | null;
+}
+
+export async function queueItem(staff: Staff, id: string): Promise<{
+  item: QueueItem;
+  match: Row | null;
+  stats: Row | null;
+  nextId: string | null;
+  prevId: string | null;
+  position: number;
+  total: number;
+} | null> {
+  const c = db(staff);
+  const item = one<QueueItem>(
+    await c.from("admin_queue").select(`${QUEUE_COLS}, evidence, confidence_parts, match_id, match_score, fetched_at, decision, decided_by, decided_at, edit_diff, source_id, source_key, source_type, source_url, source_risk_tier, source_reliability, source_stopped`)
+      .eq("id", id).maybeSingle(),
+    "the queue item");
+  if (!item) return null;
+  const [list, match, stats] = await Promise.all([
+    queueList(staff),
+    item.match_id
+      ? item.kind === "event"
+        ? c.from("events").select(COLUMNS.events).eq("id", item.match_id).maybeSingle().then((r) => one(r, "the matching event"))
+        : c.from("places").select(COLUMNS.places).eq("id", item.match_id).maybeSingle().then((r) => one(r, "the matching place"))
+      : Promise.resolve(null),
+    item.source_id
+      ? c.from("admin_source_stats").select(SOURCE_STATS_COLS).eq("source_id", item.source_id).maybeSingle().then((r) => one(r, "source stats"))
+      : Promise.resolve(null),
+  ]);
+  const open = list.filter((r) => r.id !== id);
+  const at = list.findIndex((r) => r.id === id);
+  // Next: the item after this one in queue order (or the first open one if this one is decided).
+  const nextId = at >= 0 ? (list[at + 1]?.id ?? null) : (open[0]?.id ?? null);
+  const prevId = at > 0 ? (list[at - 1]?.id ?? null) : null;
+  return { item, match, stats, nextId, prevId, position: at + 1, total: list.length };
+}
+
+export async function spotChecksOpen(staff: Staff): Promise<Row[]> {
+  return rows(await db(staff).from("spot_checks").select("id, item_table, item_id, source_id, sampled_at").is("correct", null).order("sampled_at").limit(50), "spot checks");
+}
+
+// X2 Places ---------------------------------------------------------------------------------------
+
+export async function placeSearch(staff: Staff, q: string, listing?: string): Promise<Row[]> {
+  let r = db(staff).from("places").select(COLUMNS.places_brief).order("name").limit(50);
+  if (q.trim()) r = r.ilike("name", `%${q.trim().replace(/[%_,()]/g, " ")}%`);
+  if (listing) r = r.eq("listing_status", listing);
+  return rows(await r, "places");
+}
+
+export async function placeDetail(staff: Staff, id: string) {
+  const c = db(staff);
+  const place = one(await c.from("places").select(COLUMNS.places).eq("id", id).maybeSingle(), "the place");
+  if (!place) return null;
+  const [values, history, merges, external, area] = await Promise.all([
+    c.from("place_field_values").select("id, field, value, licence_class, fetched_at, confidence, is_current, sources(key, name, paused, opted_out)")
+      .eq("place_id", id).order("field").order("is_current", { ascending: false }).order("fetched_at", { ascending: false }).limit(500)
+      .then((r) => rows(r, "field values")),
+    c.from("places_history").select("history_id, op, row_data, valid_from, valid_to, changed_by, changed_role").eq("row_id", id)
+      .order("valid_to", { ascending: false }).limit(20).then((r) => rows(r, "history")),
+    c.from("merges").select("id, kind, kept_id, merged_id, score, by_staff, undone_at, created_at").or(`kept_id.eq.${id},merged_id.eq.${id}`)
+      .order("created_at", { ascending: false }).then((r) => rows(r, "merges")),
+    c.from("place_external_ids").select("system, external_id").eq("place_id", id).then((r) => rows(r, "outside IDs")),
+    place.area_id ? c.from("areas").select("name").eq("id", place.area_id as string).maybeSingle().then((r) => one(r, "area")) : Promise.resolve(null),
+  ]);
+  return { place, values, history, merges, external, area };
+}
+
+// X3 Events ---------------------------------------------------------------------------------------
+
+export async function eventList(staff: Staff, f: { q?: string; status?: string; listing?: string; past?: boolean } = {}): Promise<Row[]> {
+  let r = db(staff).from("events").select(COLUMNS.events_brief).limit(200);
+  r = f.past ? r.lt("starts_at", new Date().toISOString()).order("starts_at", { ascending: false })
+    : r.gte("starts_at", new Date(Date.now() - 12 * 3_600_000).toISOString()).order("starts_at");
+  if (f.q?.trim()) r = r.ilike("title", `%${f.q.trim().replace(/[%_,()]/g, " ")}%`);
+  if (f.status) r = r.eq("status", f.status);
+  if (f.listing) r = r.eq("listing_status", f.listing);
+  return rows(await r, "events");
+}
+
+export async function eventDetail(staff: Staff, id: string) {
+  const c = db(staff);
+  const event = one(await c.from("events").select(COLUMNS.events).eq("id", id).maybeSingle(), "the event");
+  if (!event) return null;
+  const [sightings, history, place, series] = await Promise.all([
+    c.from("event_sources").select("id, url, first_seen, last_checked, evidence, confidence, sources(key, name)").eq("event_id", id)
+      .then((r) => rows(r, "sightings")),
+    c.from("events_history").select("history_id, op, row_data, valid_from, valid_to, changed_by").eq("row_id", id)
+      .order("valid_to", { ascending: false }).limit(20).then((r) => rows(r, "history")),
+    event.place_id ? c.from("places").select(COLUMNS.places_brief).eq("id", event.place_id as string).maybeSingle().then((r) => one(r, "venue")) : Promise.resolve(null),
+    seriesList(staff),
+  ]);
+  return { event, sightings, history, place, series };
+}
+
+export async function seriesList(staff: Staff): Promise<Row[]> {
+  return rows(await db(staff).from("event_series").select("id, title, organiser_name, usual_month, usual_place_id, recurrence_rule, next_window_start, next_window_end, city_id")
+    .order("next_window_start", { nullsFirst: false }).limit(300), "series");
+}
+
+// X4 Claims ---------------------------------------------------------------------------------------
+
+export async function claimList(staff: Staff): Promise<{ pending: Row[]; recent: Row[] }> {
+  const c = db(staff);
+  const cols = `${COLUMNS.venue_claims}, places(id, name, address)`;
+  const [pending, recent] = await Promise.all([
+    c.from("venue_claims").select(cols).eq("status", "pending").order("created_at").limit(200).then((r) => rows(r, "claims")),
+    c.from("venue_claims").select(cols).neq("status", "pending").order("created_at", { ascending: false }).limit(30).then((r) => rows(r, "claims")),
+  ]);
+  return { pending, recent };
+}
+
+// X5 Moderation -----------------------------------------------------------------------------------
+
+export async function reportList(staff: Staff): Promise<{ open: Row[]; appeals: Row[]; targets: Record<string, Row> }> {
+  const c = db(staff);
+  const [open, appeals] = await Promise.all([
+    c.from("reports").select(COLUMNS.reports).in("status", ["open", "reviewing"]).order("created_at").limit(200).then((r) => rows(r, "reports")),
+    c.from("reports").select(COLUMNS.reports).eq("appeal_state", "requested").order("created_at").limit(100).then((r) => rows(r, "appeals")),
+  ]);
+  const all = [...open, ...appeals];
+  const ids = (t: string) => [...new Set(all.filter((r) => r.target_table === t).map((r) => r.target_id as string))];
+  const targets: Record<string, Row> = {};
+  const load = async (t: string, cols: string) => {
+    const list = ids(t);
+    if (list.length === 0) return;
+    for (const row of rows(await c.from(t).select(cols).in(t === "party_details" ? "plan_id" : "id", list), t)) {
+      targets[`${t}:${String(row.id ?? row.plan_id)}`] = row;
+    }
+  };
+  await Promise.all([
+    load("takes", "id, body, overall, status, place_id, event_id, author_id, is_safety_report, created_at"),
+    load("take_comments", "id, body, status, take_id, author_id, created_at"),
+    load("users", COLUMNS.users),
+    load("places", COLUMNS.places_brief),
+    load("events", COLUMNS.events_brief),
+    load("party_details", "plan_id, type, visibility, max_guests, adults_only"),
+  ]);
+  return { open, appeals, targets };
+}
+
+// X6 Takedowns ------------------------------------------------------------------------------------
+
+export async function takedownList(staff: Staff): Promise<{ open: Row[]; closed: Row[]; rule: unknown }> {
+  const c = db(staff);
+  const [open, closed, rule] = await Promise.all([
+    c.from("takedown_requests").select(COLUMNS.takedown_requests).filter("state", "in", OPEN_TAKEDOWN).order("due_at").limit(200).then((r) => rows(r, "takedowns")),
+    c.from("takedown_requests").select(COLUMNS.takedown_requests).not("state", "in", OPEN_TAKEDOWN).order("received_at", { ascending: false }).limit(30).then((r) => rows(r, "takedowns")),
+    takedownRule(staff),
+  ]);
+  return { open, closed, rule };
+}
+
+export async function takedownRule(staff: Staff): Promise<unknown> {
+  const r = one<{ value: unknown }>(await db(staff).from("app_config").select("value").eq("scope", "global").eq("key", "takedown").maybeSingle(), "the takedown rule");
+  return r?.value ?? null;
+}
+
+export async function takedownDetail(staff: Staff, id: string) {
+  const c = db(staff);
+  const t = one(await c.from("takedown_requests").select(COLUMNS.takedown_requests).eq("id", id).maybeSingle(), "the takedown");
+  if (!t) return null;
+  const targets = Array.isArray(t.targets) ? (t.targets as unknown[]) : [];
+  const objs = targets.filter((x): x is { table: string; id: string } => !!x && typeof x === "object");
+  const [places, events, rule, optouts] = await Promise.all([
+    objs.some((o) => o.table === "places") ? c.from("places").select(COLUMNS.places_brief).in("id", objs.filter((o) => o.table === "places").map((o) => o.id)).then((r) => rows(r, "places")) : Promise.resolve([]),
+    objs.some((o) => o.table === "events") ? c.from("events").select(COLUMNS.events_brief).in("id", objs.filter((o) => o.table === "events").map((o) => o.id)).then((r) => rows(r, "events")) : Promise.resolve([]),
+    takedownRule(staff),
+    c.from("source_optouts").select("id, pattern, scope, since").eq("request_id", id).then((r) => rows(r, "opt-outs")),
+  ]);
+  return { t, targets, places, events, rule, optouts };
+}
+
+export async function listingSearch(staff: Staff, q: string): Promise<{ places: Row[]; events: Row[] }> {
+  const term = q.trim().replace(/[%_,()]/g, " ");
+  if (term.length < 2) return { places: [], events: [] };
+  const c = db(staff);
+  const [places, events] = await Promise.all([
+    c.from("places").select(COLUMNS.places_brief).ilike("name", `%${term}%`).limit(15).then((r) => rows(r, "places")),
+    c.from("events").select(COLUMNS.events_brief).ilike("title", `%${term}%`).order("starts_at", { ascending: false }).limit(15).then((r) => rows(r, "events")),
+  ]);
+  return { places, events };
+}
+
+// X7 Agents ---------------------------------------------------------------------------------------
+
+export async function agentOverview(staff: Staff) {
+  const c = db(staff);
+  const since = new Date(Date.now() - 24 * 3_600_000).toISOString();
+  const [runs, actions, pauses] = await Promise.all([
+    c.from("agent_runs").select("id, agent, outcome, cost_micro_usd, latency_ms, level_used, started_at, tool_calls").gte("started_at", since)
+      .order("started_at", { ascending: false }).limit(5000).then((r) => rows<{ agent: string; outcome: string | null; cost_micro_usd: number; latency_ms: number | null }>(r, "agent runs")),
+    c.from("agent_actions").select("seq, run_id, actor, action, target_table, target_id, approval_id, result, refusal_reason, cost_micro_usd, created_at")
+      .order("seq", { ascending: false }).limit(100).then((r) => rows(r, "agent actions")),
+    c.from("agent_pauses").select("id, scope, target, set_by, reason, until, created_at").order("created_at", { ascending: false }).limit(200)
+      .then((r) => rows<Row & { until: string | null }>(r, "pauses")),
+  ]);
+  const byAgent = new Map<string, { runs: number; failed: number; cost: number; latency: number[] }>();
+  for (const r of runs) {
+    const a = byAgent.get(r.agent) ?? { runs: 0, failed: 0, cost: 0, latency: [] };
+    a.runs++;
+    if (r.outcome && /fail|error|refus/i.test(r.outcome)) a.failed++;
+    a.cost += Number(r.cost_micro_usd ?? 0);
+    if (r.latency_ms) a.latency.push(r.latency_ms);
+    byAgent.set(r.agent, a);
+  }
+  const active = pauses.filter((p) => !p.until || new Date(p.until).getTime() > Date.now());
+  const ended = pauses.filter((p) => p.until && new Date(p.until).getTime() <= Date.now()).slice(0, 20);
+  return { byAgent: [...byAgent.entries()].map(([agent, v]) => ({ agent, ...v })), actions, active, ended };
+}
+
+// X8 Bookings -------------------------------------------------------------------------------------
+
+export async function stuckBookings(staff: Staff): Promise<Row[]> {
+  const list = rows(await db(staff).from("bookings").select(`${COLUMNS.bookings}, places(id, name, phone)`)
+    .in("state", STUCK_BOOKING_STATES).order("requested_slot").limit(200), "bookings");
+  const rank: Record<string, number> = { human_review: 0, no_reply: 1, send_failed: 1, needs_info: 2, clarifying: 2 };
+  return list.sort((a, b) => (rank[a.state as string] ?? 3) - (rank[b.state as string] ?? 3));
+}
+
+export async function bookingEvents(staff: Staff, ids: string[]): Promise<Row[]> {
+  if (ids.length === 0) return [];
+  return rows(await db(staff).from("booking_events").select("seq, booking_id, from_state, to_state, cause, created_at").in("booking_id", ids)
+    .order("seq", { ascending: false }).limit(500), "booking events");
+}
+
+// X9 Quality --------------------------------------------------------------------------------------
+
+export async function qualityByArea(staff: Staff): Promise<Row[]> {
+  return rows(await db(staff).from("admin_quality_by_area").select("area_id, area_name, city_id, live_places, hidden_places, with_hours, with_contact, with_price, checked_90d, stale_60d, status_unverified, categories_covered, reports_30d, possible_duplicates, events_not_rechecked").order("live_places", { ascending: false }), "data quality");
+}
+
+// X10 Cost ----------------------------------------------------------------------------------------
+
+export async function costOverview(staff: Staff) {
+  const c = db(staff);
+  const since = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
+  const [budgets, spend, stage, breaker] = await Promise.all([
+    c.from("budget_days").select("day, service, spend_micro_usd, cap_micro_usd, breaker_state").gte("day", since).order("day", { ascending: false }).order("service")
+      .then((r) => rows(r, "budgets")),
+    c.from("admin_spend_daily").select("day, service, runs, cost_micro_usd, failed").gte("day", since).order("day", { ascending: false }).then((r) => rows(r, "spend")),
+    c.from("app_config").select("value").eq("scope", "global").eq("key", "budget.stage").maybeSingle().then((r) => one<{ value: unknown }>(r, "budget stage")),
+    c.from("app_config").select("value").eq("scope", "global").eq("key", "budget.breaker").maybeSingle().then((r) => one<{ value: unknown }>(r, "breaker rule")),
+  ]);
+  return { budgets, spend, stage: stage?.value ?? null, breaker: breaker?.value ?? null };
+}
+
+// X11 Sources -------------------------------------------------------------------------------------
+
+export async function sourcesOverview(staff: Staff) {
+  const c = db(staff);
+  const [sources, stats, optouts, switches, cities] = await Promise.all([
+    c.from("sources").select(COLUMNS.sources).order("risk_tier", { ascending: false }).order("name").then((r) => rows(r, "sources")),
+    c.from("admin_source_stats").select(SOURCE_STATS_COLS).then((r) => rows(r, "source stats")),
+    c.from("source_optouts").select("id, pattern, scope, since, request_id").order("since", { ascending: false }).limit(200).then((r) => rows(r, "opt-outs")),
+    c.from("app_config").select("scope, key, value, updated_at").in("key", ["vendor_review_text", "vendor_sources"]).order("key").order("scope")
+      .then((r) => rows(r, "switches")),
+    c.from("cities").select("id, slug, name, country").order("name").then((r) => rows(r, "cities")),
+  ]);
+  const statBy = new Map(stats.map((s) => [s.source_id as string, s]));
+  return { sources: sources.map((s) => ({ ...s, stats: statBy.get(s.id as string) ?? null }) as Row & { stats: Row | null }), optouts, switches, cities };
+}
+
+// Activity and staff ------------------------------------------------------------------------------
+
+export async function activity(staff: Staff, f: { action?: string; actor?: string; target?: string } = {}): Promise<Row[]> {
+  let q = db(staff).from("audit_log").select("seq, actor, actor_role, action, target_table, target_id, detail, created_at").order("seq", { ascending: false }).limit(200);
+  if (f.action) q = q.like("action", `${f.action.replace(/[%_]/g, "")}%`);
+  if (f.actor) q = q.eq("actor", f.actor);
+  if (f.target) q = q.eq("target_id", f.target);
+  return rows(await q, "the activity log");
+}
+
+export async function staffList(staff: Staff): Promise<Row[]> {
+  return rows(await db(staff).from("staff_roles").select("user_id, role, granted_by, created_at, users!staff_roles_user_id_fkey(first_name, status)")
+    .order("created_at"), "staff");
+}
+
+/** First names for staff IDs shown in lists (decided by, set by). Staff names only. */
+export async function staffNames(staff: Staff): Promise<Record<string, string>> {
+  const c = db(staff);
+  const r = await c.from("staff_roles").select("user_id, users!staff_roles_user_id_fkey(first_name)");
+  if (r.error) return { [staff.userId]: staff.firstName };
+  const out: Record<string, string> = { [staff.userId]: staff.firstName };
+  for (const row of (r.data ?? []) as { user_id: string; users: { first_name: string } | { first_name: string }[] | null }[]) {
+    const u = Array.isArray(row.users) ? row.users[0] : row.users;
+    if (u?.first_name) out[row.user_id] = u.first_name;
+  }
+  return out;
+}

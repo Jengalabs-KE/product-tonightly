@@ -1,8 +1,127 @@
 # Status
 
+## 30 Nov 2026: Fable review of B08 (schema v1, row-level security, audit)
+
+**Ready to merge: yes.** The review found 1 blocker and 9 major issues. All ten are fixed, each with
+a test that failed first. `supabase db reset` builds from zero and **1,575 checks pass** in 14 pgTAP
+files (was 1,403 in 7). Not merged into `main`.
+
+| Severity | Found | Fixed | Open |
+|---|---:|---:|---:|
+| Blocker | 1 | 1 | 0 |
+| Major | 9 | 9 | 0 |
+| Minor | 37 | 12 | 25 (handovers and one founder decision, listed below) |
+
+### What was wrong, and the fix
+
+Each fix is a new migration (`…b08_15` to `…b08_21`). No migration from before the review was edited.
+Four older tests were adjusted where they relied on the old behaviour (refunds adding up to 150% of a
+payment, the account ID in the warehouse tombstone, a purged source writing again, table-level read rights).
+
+| # | Severity | What a person would have seen | Fix |
+|---|---|---|---|
+| 1 | Blocker | Any signed-in user could break the profile list and people search for everyone, signed in or not, with one write: a privacy setting that was text instead of yes or no. | Privacy settings have a fixed shape. The profile view no longer fails on a bad value. |
+| 2 | Major | A user could point their profile photo at any file. Account deletion tells the API to delete that path, and a signed link is built from it, so a user could have aimed it at another person's file. | A profile photo must be a file in the user's own folder (`<user id>/…`). |
+| 3 | Major | The whole Plan can read `plan_results` and a pitch's hard-limit flags. The Huddle engine's full result holds each member's vote, budget fit and travel time, and who failed a limit. Stored as it comes, it would show the group every vote (even with anonymous voting) and private needs. | Those columns refuse per-member keys and any member's ID. The worker stores group-level parts only. |
+| 4 | Major | A purged vendor could come back. A load still running during the purge, or the vendor's next run if its adapter did not check the flag, put its places back on the public map after the purge report said they were gone. | A paused, opted-out or purged source cannot write a new row anywhere. A purge waits for a running load, then removes what it wrote. |
+| 5 | Major | A venue's own answer was lost on the next bulk reload: the page showed the bulk value again. | Only the columns a statement changes count as that writer's. Winners are put back after every direct write. |
+| 6 | Major | A routine update (for example `last_seen`) copied a venue's or vendor's value and stored it as Overture's. A purge or takedown of the real source then left the value behind under another name. | Same fix as 5. A purge now leaves no copy. |
+| 7 | Major | Account deletion through the nightly sweep (the normal way) threw away the list of files. Profile photos, voice drafts and Take photos stayed in Storage for good. The 7-day draft rule, hard-deleted Takes, the poster rule and a purge lost their files the same way. | Triggers queue every dropped file in `storage_deletions`. No job can forget. |
+| 8 | Major | The warehouse was told to remove a deleted user by account ID. It only knows pseudonymous IDs, and the key is deleted with the account, so it could never find the rows. | The tombstone carries the pseudonymous ID. |
+| 9 | Major | If one account failed to delete, every other deletion stopped too, that night and every night after, with no alarm, and the 14 days would be missed for everyone. No such account exists today; one later table that points at `users` with no delete rule would create it. | Each account is deleted on its own. Failures are logged and counted in the sweep report. |
+| 10 | Major | Refunds on one payment could add up to more than was paid when two requests arrived together. | The database locks the payment and refuses a refund that passes the amount paid. |
+
+### Smaller things fixed (12)
+
+- A payment intent can now be prepared before the tap, as B23's flow needs (the approval was required
+  at creation, which forced a made-up ID). It cannot pass the tap without an approval.
+- A payment claim that loses to an open prompt returns no row, as the README says, not an error.
+- One open prompt per payer also holds for a payment with no target row.
+- A deletion date can be at most 13 days ahead and cannot be pushed back.
+- `private.overdue_promises()` lists late deletions, data requests, file deletions and takedowns.
+- The takedown clock cannot start in the future or be moved later.
+- Who claimed a place, who uploaded a place photo and which staff member checked a venue change are
+  no longer readable by the apps. `places.is_claimed` shows the badge.
+- Length limits on text a user writes straight into the database.
+- Plan settings that decide who sees what must be real yes/no values.
+- Deletion also clears booking notes and the contact on kept event submissions, ends open venue
+  claims, and removes Plans and Crews with nobody left.
+- Analytics rows dated far ahead (a wrong phone clock) now expire after 30 days.
+- The service key can read the ranked waitlist view.
+
+### Checked and found sound
+
+- **Grants.** The app roles can call only the two map reads and the yes/no policy helpers. Every
+  security-definer function pins its search path. The service key can call only the listed jobs.
+- **Row-level security.** Private needs, votes, the pitcher, sensitive profile, party address and phone
+  numbers do not leak across Crews or Plans through the tables, the views or filters.
+- **Audit chain.** The service key cannot edit, delete, truncate, reorder or add a trigger. Edits,
+  gaps and a missing tail are detected. 20 sessions writing at once leave no gap. The database owner
+  can still rewrite a chain; only the outside checkpoint catches that (known, B32/B35).
+- **Payment claims.** With 20 real sessions at once, exactly one claims the intent and spends one
+  tap, and exactly one claims a refund for sending (`supabase/scripts/concurrency-check.sh`).
+- **Review-text switch, retention steps, takedown deadline, site forms.** Work as described.
+
+### Measured
+
+- Nairobi import on the fixed schema: 57,837 places, 533,007 field values. First load 1 min 43 s
+  (1 min 35 s before the review). Re-import 42 s (65 s before), with no duplicate values.
+- The second pass on the fixes found four things, all corrected: a slow per-row check on bulk loads,
+  Plan settings that could be misread as text, an unclear error for a non-object privacy value, and
+  a party being removed with its host although guests had answered.
+
+### Open, for other workstreams (not blockers for the merge)
+
+1. **Nothing schedules the nightly sweep yet.** Account deletion within 14 days depends on it. The
+   worker (or pg_cron, free) must run `private.retention_sweep()` nightly, check
+   `private.overdue_promises()` daily and drain `storage_deletions`.
+2. **B09:** the service key skips row-level security, so it must apply the review-text switch itself
+   (`private.review_text_on`). Keep transactions that write audit rows short and in a fixed order.
+3. **B09 and apps:** name columns when reading `places`, `place_photos` and `venue_changes`. User
+   files live under `<user id>/`.
+4. **Worker (Huddle):** store group-level score parts only. The database refuses the rest.
+5. **Loaders (B26, B27):** a stopped source gets error `55000`. Treat it as "stop".
+6. **B32:** a `user` tombstone carries the pseudonymous ID.
+7. Takes still show `plan_id`, verification evidence and weight to everyone. B09 should decide
+   which columns the apps need.
+8. A claim that returns no row does not say why (lost the race or tap refused).
+9. Events have no per-field provenance: after a purge an event that another source also saw keeps
+   its merged text until B26 re-publishes it. A hidden vendor-only place keeps its name and location
+   in the hidden row.
+10. `places_history` gains one row per place on every re-import. Watch its size.
+11. A place with bookings or venue changes cannot be hard-deleted; merges must hide, not delete.
+12. Smaller, access: a soft-deleted Crew's member list is still visible to its members for 14 days;
+    Takes on a hidden place stay readable; venue staff also see bookings the user made themselves
+    (call or walk-in routes); a co-host counts as host before their join is approved; turning open
+    voting on later shows votes cast while it was off; a suspended user can still edit their profile.
+    These are API rules for B09.
+13. Smaller, data: the opt-out check treats `_` and `%` in a pattern as wildcards (false alarms only);
+    a user can add any number of notification settings rows; the site forms' overall limit (60 a
+    minute) lets a flood block the takedown form (B05 accepted this); the waitlist rule deletes the
+    whole list 90 days after the first city launches (fine while Nairobi is the only city); review
+    excerpts' planned end of life (12 months after launch) is not a sweep step yet; a column added
+    to an audit table later is not covered by its hash; never store a shared file (a default
+    avatar) in a file-path column, or it is deleted when its last user changes photo.
+14. Smaller, set-up: the service key can read the contact key from Vault directly (Supabase grants
+    this), so the key is not hidden from a leaked service key; the v0 to v1 migrations assume no v0
+    Plans or votes exist (true everywhere today).
+
+### Founder decisions (unchanged, plus one)
+
+- Still waiting: vendor review text in Kenya, waitlist retention, takedown record retention, M-Pesa
+  transaction codes, launch areas (see the B08 section below).
+- New, small: a site claim keeps the claimant's name after the contact is deleted at 12 months.
+  Say whether the name should go too.
+
+### Founder said
+
+- 30 Nov: review B08 independently and hard; a failing test first for every blocker or major; fix
+  in new migrations; run reset and tests until clean; second pass on the fixes; commit and push
+  after each fix; write this section; do not merge into `main`.
+
 ## 30 Nov 2026: B08 schema v1, row-level security, audit (done, on `oracle/tonightly-schema`)
 
-Waiting for the orchestrator's Fable review, then merge. Details for developers: `supabase/README.md`.
+Fable review done (section above): ready to merge. Details for developers: `supabase/README.md`.
 
 ### Done
 
@@ -37,14 +156,14 @@ Waiting for the orchestrator's Fable review, then merge. Details for developers:
   53 tags (Respia 2020 vocabulary plus the research's cross-cutting tags), 39 `app_config` launch
   values from `plan/03` (caps, booking timers, deposit limits, verification thresholds for Nairobi,
   takedown clock, feature flags).
-- **Tests:** 7 pgTAP files, **1,403 checks, all pass** (`supabase test db`). The coverage test tries
+- **Tests:** 14 pgTAP files, **1,575 checks, all pass** (`supabase test db`; 7 files and 1,403 checks before the Fable review). The coverage test tries
   every table and view as a signed-out visitor and as a signed-in stranger (insert, update, delete,
   read) and pins the grant matrix; the rest test members, organisers, hosts, venue staff and each
   staff role row by row. **Purge drill passes** on fixture data: the vendor's rows are gone
   everywhere, shared places keep their other values, vendor-only listings are hidden, the map and
   pages still load.
 - **Real data check:** `pnpm import:nairobi` loads 57,837 places on schema v1 (same counts as B01) in
-  about 90 s, re-run 63 s (was 25 s: the extra time is per-field provenance, 533,007 field values).
+  about 1 min 43 s, re-run 42 s (B01: 25 s; the extra time is per-field provenance, 533,007 field values).
 - **Review:** Opus, three rounds. Round 1: 10 majors, 12 minors. Round 2: 4 majors. All fixed.
   **Round 3 clean** (no blocker or major).
 
@@ -62,8 +181,8 @@ Waiting for the orchestrator's Fable review, then merge. Details for developers:
 2. **`packages/core` types** still describe v0. Renames are listed in `supabase/README.md`
    (for example `display_name` → `first_name`, votes `love`/`in`/`maybe`/`pass`).
 3. **B09 API:** use `private.use_approval` with the exact details to send, the payment claims, and
-   `tonightly.actor` when acting for a user. Account deletion: set `users.deleted_at`; the nightly
-   sweep completes it and returns Storage paths to delete.
+   `tonightly.actor` when acting for a user. Account deletion: set `users.deleted_at` (at most 13 days
+   ahead); the nightly sweep completes it and queues the files in `storage_deletions` for the worker.
 4. **B26 discovery go-live:** set `discovery_sources.source_ref` for every source; publish into
    places, events and venue changes; re-merge items a purge sends back to `pending`.
 5. **B32/B35:** a daily job that copies `private.audit_checkpoint()` and `audit_anchors` outside the
@@ -103,8 +222,8 @@ Waiting for the orchestrator's Fable review, then merge. Details for developers:
 
 ### Next
 
-- Fable review of policies and audit design (orchestrator), then merge.
-- The handovers above.
+- Merge on the Mac (the Fable review is done and clean).
+- The handovers above and the open list in the Fable review section.
 
 ### Founder said
 

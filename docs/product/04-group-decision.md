@@ -30,6 +30,7 @@ The organiser has **no extra vote weight**.
 - Sources: recents, an existing crew, phone contacts (only with consent; matched by hashed number), a 6-letter keycode, or a share link.
 - **WhatsApp link with no install:** the share sheet opens WhatsApp with a short message and link: "Wanjiru started a plan: Dinner, Fri 7:30–10pm. Say if you're in and vote: [plan link]". The domain is not chosen yet (see `brand/NAME.md`).
 - The link opens a light web page (under 300 KB first load). The guest enters a first name and phone number, gets a one-time code, and is in. No password.
+- **Plansy never joins, reads or posts in the crew's own WhatsApp group.** Meta does not allow it, and decision 36 rules out unofficial tools. Anything the group should see is a line or card the organiser posts (`plan/12` sections 1.7 and 8). The only exception is a Plansy-made Plan group, which each member joins by their own yes (decision 36, V1 at the earliest). Design: `docs/product/audits/2026-11-30-whatsapp-agent-design.md`.
 - Link rules: a link expires when the plan ends. The organiser can turn off "anyone with the link can join" and approve each join. Maximum 40 people per plan (bigger is an event, see `09`).
 
 ### Step 3. Occasion and time (D4, D5, D6)

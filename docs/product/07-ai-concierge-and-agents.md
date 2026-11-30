@@ -12,7 +12,7 @@ The AI layer is called **the concierge** in these docs; in the app its name is *
 6. **Everything is logged** (M2): what the agent saw, did, sent and spent. Users can see their own agent history.
 7. **Cost guardrails** per user, per plan, per venue and per day (below). When a limit hits, the agent degrades gracefully (cheaper model, fewer tool calls, or "tap here to do it yourself").
 8. **Private data stays private.** Agents see only what the task needs. The suggestion agent sees group members' limits but never reveals whose they are.
-9. **Never read private WhatsApp groups**, logged-in social pages or anything behind a login that is not the user's own Plansy data.
+9. **Never read private WhatsApp groups**, logged-in social pages or anything behind a login that is not the user's own Plansy data. **The one exception (decision 36):** a Plansy Plan group, which is a group Plansy itself creates for one plan and which each member joins by their own yes (consent C-WAG). There the agent acts only on messages meant for it and drops the rest unstored. The group is deleted 48 hours after the night. V1 at the earliest, only if the hand-run test passes, Meta grants the badge and the advocate agrees.
 
 ## Autonomy table
 
@@ -36,7 +36,7 @@ The AI layer is called **the concierge** in these docs; in the app its name is *
 
 ## 1. Concierge chat (personal) (I1)
 
-- **Where:** the Ask bar and tab in the app and web app. On the Plansy WhatsApp number (O10) the concierge is limited to a narrow business service: plans, votes, reminders, bookings, forwarded posters and short going-out finds. Meta's WhatsApp Business terms have barred general-purpose AI assistants since 15 Jan 2026, so off-topic requests on WhatsApp are politely refused (see `17`).
+- **Where:** the Ask bar and tab in the app and web app. On the Plansy WhatsApp number (O10) the concierge is limited to a narrow business service: plans, votes, reminders, bookings, forwarded posters and short going-out finds. Meta's WhatsApp Business terms have barred general-purpose AI assistants since 15 Jan 2026, so off-topic requests on WhatsApp are politely refused (see `17`). **Free planning in 1:1 chats (decision 36):** an organiser can run a whole plan with Tilly from one message ("dinner Friday at 8, take everyone's suggestions"), and friends who choose it get updates in their own 1:1 chat. Caps: 4 plans a month per organiser, and at most 4 messages a plan to a friend. Consent C-WAC applies (`docs/legal/07`).
 - **Triggers:** user opens Ask, speaks, or sends a WhatsApp message; deep links from search ("ask about this place").
 - **Tools:** place and event search (our database), the ask-anything finder (`17`), the user's profile and history, maps and travel times, booking routes, plan creation, calendar.
 - **Does alone:** answers, suggests, starts a draft plan, drafts invites.
@@ -47,7 +47,7 @@ The AI layer is called **the concierge** in these docs; in the app its name is *
 
 ## 2. Group concierge (I2)
 
-- **Where:** inside a plan's chat. Called with "@Plansy" or the concierge button.
+- **Where:** inside a plan's chat. Called with "@Plansy" or the concierge button. **On WhatsApp the group concierge works beside the crew's own group, never in it** (Meta does not allow it; decision 36). It works in three places: the organiser's 1:1 chat, the plan link, and lines the organiser posts (`plan/12` 1.7). A Plansy-made Plan group is the only exception (rule 9). Design: `docs/product/audits/2026-11-30-whatsapp-agent-design.md`.
 - **Triggers:** a member asks; the plan stalls (no new votes for 2 hours before the deadline); the plan locks; a booking fails.
 - **Tools:** the plan state, members' public answers, the suggestion agent, the booking agent.
 - **Does alone:** summarise ("3 people are in, Friday 8pm looks best, Kilimani Rooftop leads"), answer questions about places, add picks.

@@ -8,7 +8,7 @@ For the designer. Screens are listed per platform, then the main flows step by s
 | --- | --- | --- |
 | iOS and Android apps | Consumers | One shared code base. Must run well on low-end Android with patchy data (A18). |
 | Web app | Consumers, web guests from links, venues (light page), ops | Same consumer screens, responsive. The plan link and party link open here without install. |
-| WhatsApp (Plansy number) | Consumers | Not screens: message flows with buttons and lists (O10). |
+| WhatsApp (Plansy number) | Consumers | Not screens: message flows with buttons and lists (O10), in 1:1 chats only. Plansy is never in a crew's own WhatsApp group (decision 36). |
 | Admin console (web) | Ops team | Internal. |
 
 ## Navigation (consumer app)
@@ -188,7 +188,8 @@ Profile header (photo, name, area, followers, following, Follow) → tabs: Revie
 
 ### F-12. WhatsApp (Plansy number)
 1. User taps "Plan on WhatsApp" or a venue QR → chat opens with a greeting and buttons: Start a plan, What's on this weekend, My plans.
-2. Start a plan → occasion and day buttons → "Here's your plan link to share" (web app) → reminders arrive as messages.
+2. Start a plan → occasion and day buttons → "Here's your plan link to share" (web app) → reminders arrive as messages. An organiser can also start with one plain message ("dinner Friday at 8, 6 of us, Kilimani"); Tilly asks only for what is missing and runs the plan in the chat (decision 36; caps in `07` section 1).
+2a. Friends answer on the plan link. After "I'm in" the page offers "Get updates on WhatsApp". That opens their own WhatsApp with "JOIN <code>" typed in; sending it is their opt-in (`plan/12` 1.4; consent C-WAC).
 3. Forward a poster → "Thanks, we'll check it; here's what we read" with the extracted fields.
 4. Off-topic → polite refusal and the main buttons.
 

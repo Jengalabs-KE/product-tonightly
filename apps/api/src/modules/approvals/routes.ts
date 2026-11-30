@@ -1,4 +1,5 @@
-import { isoReq, type Tx } from "../../lib/db";
+import { isoReq } from "../../lib/db";
+import { mayApprove } from "./gate";
 import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 
@@ -11,23 +12,6 @@ const ALLOWED: Record<string, { targets: string[]; minutes: number }> = {
   venue_message: { targets: ["bookings", "plans"], minutes: 30 },
   payment_start: { targets: ["payment_intents"], minutes: 10 },
 };
-
-/** Only the person the action is for may tap: the organiser for bookings and Plans, the payer for a payment. */
-async function mayApprove(tx: Tx, userId: string, table: string, targetId: string): Promise<boolean> {
-  if (table === "bookings") {
-    const [r] = await tx<{ ok: boolean }[]>`
-      select exists (select 1 from public.bookings b join public.plans p on p.id = b.plan_id
-                      where b.id = ${targetId} and p.organiser_id = ${userId}) as ok`;
-    return !!r?.ok;
-  }
-  if (table === "plans") {
-    const [r] = await tx<{ ok: boolean }[]>`select exists (select 1 from public.plans where id = ${targetId} and organiser_id = ${userId}) as ok`;
-    return !!r?.ok;
-  }
-  const [r] = await tx<{ ok: boolean }[]>`
-    select exists (select 1 from public.payment_intents where id = ${targetId} and payer_id = ${userId}) as ok`;
-  return !!r?.ok;
-}
 
 export const approvalHandlers: Handlers = {
   createApproval: handler("createApproval", async ({ deps, user, body }) => {

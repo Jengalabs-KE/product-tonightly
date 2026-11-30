@@ -5,7 +5,7 @@
 ### Done
 
 - `apps/api`: one module folder per domain, 73 routes in a typed contract (`packages/contracts`),
-  served on 127.0.0.1:5185. Auth (phone code through a mock SMS provider, Google and Apple ID tokens,
+  served on 127.0.0.1:5185 (76 routes after review round 1). Auth (phone code through a mock SMS provider, Google and Apple ID tokens,
   web guests, staff roles), you and your profile, sensitive profile (needs consent), consents, devices,
   Crews, Plans (create, share link, preview, join, invites, approvals, leave and hand-over, in/maybe/out,
   cancel), availability, private needs, pitches, votes, totals, lock with `@tonightly/huddle-engine`,
@@ -19,11 +19,11 @@
   topic per Plan (members only; counts only).
 - Module folders left empty with a README for B22 (whatsapp), B28 (ask), B29 (bookings), B30 (takes),
   B31 (parties, submissions) and B37 (privacy).
-- Tests, all on the real local database (an isolated copy, see below): 74 API tests (whole Plan with a
+- Tests, all on the real local database (an isolated copy, see below): 90 API tests (whole Plan with a
   web guest to a deadline lock, plus all-voted, extension and early lock; sign-in with the mock SMS
   provider and every limit in plan/01 6.1; no endpoint returns another member's private needs or vote;
   every endpoint through the contract-checking client; the worker), 8 contract-package tests, and
-  1,666 pgTAP checks (B08's plus 35 new in `015_b09_api_test.sql`). Lint and types clean.
+  1,674 pgTAP checks (B08's plus 35 new in `015_b09_api_test.sql`). Lint and types clean.
 - Checked over the wire on port 5185: sign-in with the mock SMS code, `/me`, `/health`; PostgREST
   accepts the API's access tokens and refuses a tampered one. Server and worker stopped after.
 
@@ -56,35 +56,69 @@ The shared `postgres` database was not touched.
 7. **Before staging:** check which JWT signing the managed project uses. The API signs with the
    project's JWT secret (legacy HS256); a project on asymmetric keys needs the API registered as a
    third-party issuer.
-8. **Product, small:** after the organiser locks without quorum the result says "needs the organiser's
-   confirmation", but there is no confirm endpoint yet; B29's booking tap is the confirmation for now.
-   The 2-hour auto-confirm of the time is applied at the nudge and at the lock, not on its own timer.
+8. **Product, small:** the 2-hour auto-confirm of the time is applied at the nudge and at the lock, not
+   on its own timer (job_timers has no kind for it).
 
 ### Assumptions (made without asking)
 
-1. The API runs phone sign-in itself instead of Supabase Auth's SMS hook (the limits per device and IP,
-   no phone numbers in `auth.users`, and no change to the shared stack's Auth config). `auth.users`
-   holds only the account ID.
-2. New Plans start with "show who pitched" off: docs/product/04 (D13) says suggestions are anonymous
+1. New Plans start with "show who pitched" off: docs/product/04 (D13) says suggestions are anonymous
    by default, although B08's column default is on.
-3. Flags the whole Plan can read never name a personal need (diet, faith, allergy, age, "not
-   tonight"): they say "doesn't fit everyone's needs". The pitcher's private warning keeps the detail.
-4. Open voting cannot be turned on after anyone has voted (B08 open item 12), or for groups over 12.
-5. Google and Apple accounts are not linked to an existing account by email.
-6. Sessions: access tokens 15 minutes, members 60 days from the last refresh, guests their latest
+2. Flags the whole Plan can read never name a personal need (diet, faith, allergy, age, "not
+   tonight", budget): they say "doesn't fit everyone's needs". The pitcher's private warning keeps the
+   detail; when nothing can win, the help line names the blocking limit in general terms, as the spec says.
+3. Open voting cannot be turned on after anyone has voted (B08 open item 12), and is off for groups over 12.
+4. Google and Apple accounts are not linked to an existing account by email.
+5. Sessions: access tokens 15 minutes, members 60 days from the last refresh, guests their latest
    Plan's date plus 7 days. Refresh tokens are single-use; reuse after 10 seconds ends the session.
-7. Money goes to the engine in major units (minor / 100), the same for prices and budgets.
-8. Opening hours are read as `{"0": ["HH:MM-HH:MM"], ...}` with 0 = Monday in the city's time zone;
-   anything else counts as unknown.
+6. Money goes to the engine in major units (minor / 100), the same for prices and budgets.
+7. Opening hours are read as `{"0": ["HH:MM-HH:MM"], ...}` with 0 = Monday in the city's time zone;
+   anything else counts as unknown. An event that overlaps the Plan's window counts as open for it.
+8. You can invite someone only if they follow you or already share a Plan or Crew with you; a start
+   point needs the location consent; someone the organiser removed can't rejoin by the link.
 
 ### Founder decisions waiting (new)
 
+- **How phone sign-in works (a change from plan/01 6.1, please confirm).** The plan says Supabase Auth
+  sends codes through an SMS hook. B09 runs the code sign-in in the API instead and signs sessions
+  with the project's JWT secret, so the limits per device and IP and the 5 tries are ours, phone
+  numbers never sit in `auth.users`, and the shared stack's Auth settings did not change. The cost:
+  sessions are the API's, not Supabase Auth's (the apps pass the API's token to `supabase-js`), and a
+  managed project on the new signing keys needs the API set up as a token issuer. Options: keep this
+  (recommended), or move to the Auth SMS hook (the limits per device would then need Auth's own).
 - SMS provider and sender name (plan/00 accounts #12) and Google/Apple sign-in credentials (#15). Until
   then sign-in works with the mock provider only (fake numbers +254 000 ...).
 
+### Review round 1 (three Opus reviewers: security and privacy, Plan and worker logic, scope and tests)
+
+1 blocker and 10 majors, all fixed with a test that fails without the fix:
+
+- Blocker: a crashed or failed job could collide with its waiting twin on the dedupe key, after which
+  every worker pass failed and no deadline would fire. A twin now supersedes it.
+- Majors: pitches withdrawn when their pitcher left after the lock (the winner vanished); a Plan where
+  nothing could win was a dead end (now `reopenPlan`); events could never win (their time was checked
+  against the whole window); no endpoint to confirm a lock without quorum or pick the other after a
+  coin flip (now `confirmResult`, `pickOtherWinner`, and the tie message is in the result); anyone
+  could pull a person into a Crew or Plan by following them; start points saved without the location
+  consent; the per-IP sign-in limit could be skipped by signing in, and the proxy address could be
+  faked; removed members could rejoin by the link; chat paging skipped messages written at the same
+  moment (now pages by message ID); the budget flag showed the group that someone's cap was low; the
+  privacy test never triggered a needs flag (now it does, and checks the warning and the group view).
+- Minors also fixed: hand-over skips people who are out, a stale pitch by someone who is out gives way,
+  withdrawing a pitch can complete the vote, a new deadline must be before the time and does not reset
+  the extension, the time-zone offset is taken at local midnight, one set of vote words in results,
+  pitch cards carry the place or event name and price, camelCase privacy settings, the Realtime status
+  event has a schema, the client keeps unknown error messages, the gate re-checks the organiser or
+  payer, the share-link preview says nothing when the link is off, the test log is no longer tracked,
+  a real-shaped phone number in a test replaced.
+- Minors left open: refresh-token reuse is caught one rotation back only; a push token moves to the
+  account that registers it; the staff gateway header is required in production only; tokens keep
+  working for direct database reads up to 15 minutes after sign-out; a number's limits can be spent by
+  someone else (an hour's lock-out); the 2-hour auto-confirm of the time runs at the nudge and at the
+  lock, not on its own timer.
+
 ### Next
 
-- Opus review rounds until one finds no blocker or major (running now).
+- Review round 2.
 
 ### Founder said
 

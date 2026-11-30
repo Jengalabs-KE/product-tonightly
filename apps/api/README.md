@@ -10,7 +10,7 @@ through here (plan/01 section 1). Routes and shapes: `packages/contracts`.
 pnpm db:start                                   # the shared local Supabase stack (127.0.0.1:54421-54424)
 pnpm --filter @tonightly/api dev                # API on http://127.0.0.1:5185
 pnpm --filter @tonightly/api dev:worker         # the worker (jobs, timers, nightly sweep)
-pnpm --filter @tonightly/api test               # builds its own test database first (about 10 s), then 73 tests
+pnpm --filter @tonightly/api test               # builds its own test database first (about 10 s), then 90 tests
 bash apps/api/scripts/test-db.sh                # just rebuild the test database
 pnpm exec supabase test db --db-url postgresql://postgres:postgres@127.0.0.1:54422/tonightly_api_test   # pgTAP, incl. 015
 ```
@@ -34,14 +34,14 @@ the Supabase-managed schemas are copied from `postgres` and every migration is a
 | Staff | `src/lib/http.ts`, `modules/auth/routes.ts` | Staff routes need a `staff_roles` row (and, if `STAFF_GATEWAY_SECRET` is set, the gateway's header). Only the founder grants or removes roles; there is always one founder. Every change is in `audit_log`. |
 | Plans | `src/modules/plans` | Create (deadline by the engine's rule unless the organiser sets one, timers, the 2020 opening message), share link and preview, join (approval, link off, 40 people, blocks), invites, leave and hand-over, in/maybe/out, time answers and best bands, private needs (owner only), cancel. |
 | The engine | `src/modules/plans/engine.ts` | Loads a Plan with everyone's limits for `@tonightly/huddle-engine` (service key, server only), with opening hours in the city's time and travel from `@tonightly/geo`. `publicResult` keeps group-level parts only; flags the group can read say a personal need only as its effect ("doesn't fit everyone's needs"). |
-| Lock | `src/modules/plans/lock.ts` | Deadline and nudge timers carry `plans.state_version`; a stale timer does nothing. At the deadline: lock with quorum, extend once by 30 min without, then lock asking the organiser to confirm. After any vote or "can't make it" a lock check is queued: everyone voted on everything locks at once. The organiser can lock early with quorum. Fairness credits update for Crew Plans. |
+| Lock | `src/modules/plans/lock.ts` | Deadline and nudge timers carry `plans.state_version`; a stale timer does nothing. At the deadline: lock with quorum, extend once by 30 min without, then lock asking the organiser to confirm (`confirmResult`). After any vote, withdrawn pitch or "can't make it" a lock check is queued: everyone voted on everything locks at once. The organiser can lock early with quorum, pick the other place after a coin flip (`pickOtherWinner`), or open a locked Plan again (`reopenPlan`), for example when nothing could win. Fairness credits update for Crew Plans. |
 | Pitches and votes | `src/modules/pitches`, `src/modules/votes` | Pitch limit, de-dup and pool cap from the engine, a private warning for the pitcher only. One Love per Plan (a newer Love turns the older into In). Totals only, unless open voting is on. |
 | Live totals | migration `b09_01` | Triggers broadcast vote totals and status on the private Realtime topic `plan:<id>`; only approved members may listen; the payload never names a voter. |
 | Approvals | `src/modules/approvals` | `POST /approvals` records the organiser's or payer's tap with the database's hash of exactly what they saw. `useApproval` (`gate.ts`) is the tool gate for B28/B29: same details or refused, once, and every refusal is logged. |
 | Worker | `src/worker` | Postgres job queue (`jobs`, claimed with `FOR UPDATE SKIP LOCKED`, retries with backoff, dead-worker release, dedupe), `job_timers` sweep (only kinds with a handler), schedules: retention sweep 03:00 Nairobi, overdue promises 07:00, file deletions every 15 min, sign-in clean-up hourly, queue clean-up daily. Heartbeats feed `/health`. |
 | Module folders for others | `src/modules/{whatsapp,ask,bookings,takes,parties,submissions,privacy}` | Empty, each with a README for B22, B28, B29, B30, B31 and B37. They add handlers in `src/app.ts` (the route table) through B09's owner. |
 
-## Tests (73, plus 35 pgTAP checks in `supabase/tests/015_b09_api_test.sql`)
+## Tests (90, plus 35 pgTAP checks in `supabase/tests/015_b09_api_test.sql`)
 
 | File | What it proves |
 | --- | --- |
@@ -49,7 +49,8 @@ the Supabase-managed schemas are copied from `postgres` and every migration is a
 | `test/auth/sign-in.test.ts` | Sign-in with the mock SMS provider and every limit in plan/01 6.1, encryption at rest, refresh rotation and reuse, sign-out, guests, Google and Apple, staff roles and the gateway. |
 | `test/privacy/no-leak.test.ts` | No endpoint returns another member's private needs or vote: every read, for a member and a guest, before and after the lock; Realtime and stored results too; responses carry only contract fields. |
 | `test/contract/*.test.ts` | Every endpoint called through the typed client, which checks each response against the contract; errors in the contract's shape. |
-| `test/worker/worker.test.ts` | Queue, two workers, retries, stale jobs, schedules, stale timers, nudges, cancelled Plans, the data jobs. |
+| `test/contract/plan-rules.test.ts` | Rules from the first review: removed members stay out, hand-over, invites, re-opening a Plan nothing could win, confirming and picking the other after a coin flip, events, stale pitches, chat paging. |
+| `test/worker/worker.test.ts` | Queue, two workers, retries, stale jobs, the dedupe key never jamming the worker, schedules, stale timers, nudges, cancelled Plans, the data jobs. |
 | `test/coverage.test.ts` | Every route has a handler and a test. |
 
 ## Decisions made here (for review)
@@ -62,5 +63,7 @@ the Supabase-managed schemas are copied from `postgres` and every migration is a
    as a third-party issuer or the legacy secret kept: check before staging (STATUS.md, open items).
 3. **Suggestions are anonymous by default** (docs/product/04 D13): new Plans start with "show who
    pitched" off, although B08's column default is on.
-4. **Group-visible flags never name a personal need** (see "The engine" above).
+4. **Group-visible flags never name a personal need**, budgets included (see "The engine" above).
+6. **Invites need the person's link to you:** they follow you, or already share a Plan or Crew with you. Following someone yourself is not enough. People the organiser removed can't rejoin by the link.
+7. **A start point needs the location consent;** an area does not.
 5. **No account linking by email** for Google and Apple: each is its own account until a person links them.

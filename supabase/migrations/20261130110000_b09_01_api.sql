@@ -212,6 +212,21 @@ create index job_timers_target_open_idx on public.job_timers (target_id, kind) w
 -- the version it was set for and does nothing if the Plan has moved on.
 alter table public.plans add column state_version integer not null default 0;
 
+-- People the organiser removed from a Plan cannot rejoin by its link (the organiser can invite them back).
+create table public.plan_removals (
+  plan_id     uuid not null references public.plans (id) on delete cascade,
+  user_id     uuid not null references public.users (id) on delete cascade,
+  removed_by  uuid references public.users (id) on delete set null,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  primary key (plan_id, user_id)
+);
+
+-- The organiser's answer after a lock without quorum, and their pick after a coin flip.
+alter table public.plan_results
+  add column organiser_confirmed_at timestamptz,
+  add column picked_other_at timestamptz;
+
 -- 5. Live Plan totals on Realtime ----------------------------------------------------------------
 -- Topic "plan:<plan id>", private. Only approved members may listen (policy below); nobody may
 -- send on it from an app (no insert policy). The payload is the same shape as plan_vote_totals:
@@ -311,11 +326,12 @@ alter table public.rate_limits      enable row level security;
 alter table public.jobs             enable row level security;
 alter table public.job_schedules    enable row level security;
 alter table public.worker_heartbeats enable row level security;
+alter table public.plan_removals    enable row level security;
 
 revoke all on public.auth_codes, public.api_sessions, public.auth_identities, public.rate_limits,
-  public.jobs, public.job_schedules, public.worker_heartbeats from anon, authenticated;
+  public.jobs, public.job_schedules, public.worker_heartbeats, public.plan_removals from anon, authenticated;
 revoke truncate, trigger, references on public.auth_codes, public.api_sessions, public.auth_identities,
-  public.rate_limits, public.jobs, public.job_schedules, public.worker_heartbeats from service_role;
+  public.rate_limits, public.jobs, public.job_schedules, public.worker_heartbeats, public.plan_removals from service_role;
 
 revoke execute on function private.phone_hash(text), private.user_by_phone(text),
   private.set_user_phone(uuid, text), private.create_auth_anchor(uuid),

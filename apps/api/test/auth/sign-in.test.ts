@@ -129,10 +129,23 @@ describe("phone sign-in", () => {
     await expectApiError(caller(env).client.call("otpStart", { body: { phone: fakePhone(), deviceId } }), 429, "rate_limited");
   });
 
-  it("allows at most 30 code requests an hour per IP", async () => {
+  it("allows at most 30 code requests an hour per IP, signed in or not", async () => {
     const ip = "10.99.99.1";
-    for (let i = 0; i < 30; i++) await caller(env, { ip }).client.call("otpStart", { body: { phone: fakePhone() } });
+    const signed = await signIn(env, { ip: "10.99.99.2" });
+    for (let i = 0; i < 29; i++) await caller(env, { ip }).client.call("otpStart", { body: { phone: fakePhone() } });
+    // A signed-in caller from the same IP still counts against the IP.
+    const same = caller(env, { ip, token: signed.token });
+    await same.client.call("otpStart", { body: { phone: fakePhone() } });
+    await expectApiError(same.client.call("otpStart", { body: { phone: fakePhone() } }), 429, "rate_limited");
     await expectApiError(caller(env, { ip }).client.call("otpStart", { body: { phone: fakePhone() } }), 429, "rate_limited");
+  });
+
+  it("behind our proxy, the caller's own X-Forwarded-For entries are ignored", async () => {
+    const real = "10.98.98.1";
+    for (let i = 0; i < 30; i++) {
+      await caller(env, { ip: `${10 + i}.0.0.1, ${real}` }).client.call("otpStart", { body: { phone: fakePhone() } });
+    }
+    await expectApiError(caller(env, { ip: `99.9.9.9, ${real}` }).client.call("otpStart", { body: { phone: fakePhone() } }), 429, "rate_limited");
   });
 
   it("limits wrong guesses per number across codes (15 an hour)", async () => {
@@ -155,8 +168,9 @@ describe("phone sign-in", () => {
   });
 
   it("the mock provider never sends to a real number", async () => {
-    await expect(new MockSmsProvider().send({ to: "+254712345678", body: "x" })).rejects.toThrow(/fake range/);
-    await expectApiError(caller(env).client.call("otpStart", { body: { phone: "+254712345678" } }), 503, "unavailable");
+    // +44 7700 900xxx is the UK's range kept for drama: it can never belong to anyone.
+    await expect(new MockSmsProvider().send({ to: "+447700900123", body: "x" })).rejects.toThrow(/fake range/);
+    await expectApiError(caller(env).client.call("otpStart", { body: { phone: "+447700900123" } }), 503, "unavailable");
   });
 });
 

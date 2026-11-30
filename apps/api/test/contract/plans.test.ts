@@ -137,6 +137,7 @@ describe("plans", () => {
     const w = tomorrowEvening().proposedWindow;
     const r = await a.client.call("putAvailability", { params: { planId: plan.id }, body: { answer: "other_time", ranges: [w] } });
     expect(r.availability).toEqual({ userId: a.userId, answer: "other_time", ranges: [w] });
+    await a.client.call("recordConsent", { body: { type: "location", granted: true, wordingVersion: "v1", surface: "plan" } });
     const n = await a.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: 300000, currency: "KES", notTonight: ["club"], startPoint: { lat: -1.2633, lng: 36.8045 } } });
     expect(n.needs).toMatchObject({ budgetCapMinor: 300000, currency: "KES", notTonight: ["club"] });
     // Stored rounded to about 500 m.
@@ -156,6 +157,8 @@ describe("pitches and votes", () => {
     const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
     const p1 = await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[0]!, note: "Great ribs" } });
     expect(p1.pitch).toMatchObject({ placeId: places[0], note: "Great ribs", source: "search", status: "active", mine: true });
+    expect(p1.pitch.target).toMatchObject({ category: "food", currency: "KES", pricePerHeadMinor: 150000 });
+    expect(p1.pitch.target!.name).toMatch(/^Test Place/);
     await expectApiError(a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[0]! } }), 409, "already_pitched");
     const p2 = await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[1]! } });
     await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[2]! } });
@@ -216,8 +219,9 @@ describe("chat", () => {
     expect(m.message).toMatchObject({ authorId: a.userId, authorKind: "user", kind: "text", body: "Who's in?" });
     const page = await a.client.call("listMessages", { params: { planId: plan.id }, query: { limit: 1 } });
     expect(page.messages).toHaveLength(1);
-    const older = await a.client.call("listMessages", { params: { planId: plan.id }, query: { before: page.messages[0]!.createdAt } });
-    expect(older.messages.every((x) => x.createdAt < page.messages[0]!.createdAt)).toBe(true);
+    const older = await a.client.call("listMessages", { params: { planId: plan.id }, query: { before: page.messages[0]!.id } });
+    expect(older.messages.length).toBeGreaterThan(0);
+    expect(older.messages.every((x) => x.createdAt <= page.messages[0]!.createdAt && x.id !== page.messages[0]!.id)).toBe(true);
     await expectApiError(stranger.client.call("postMessage", { params: { planId: plan.id }, body: { body: "hi" } }), 404);
     await expectApiError(a.client.call("postMessage", { params: { planId: plan.id }, body: { body: "" } }), 400);
     // 30 a minute, counting the refused empty message above.

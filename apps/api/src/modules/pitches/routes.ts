@@ -4,6 +4,7 @@ import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { flagsOf, loadPlanState } from "../plans/engine";
 import { requireMember, requireOpen } from "../plans/read";
+import { queueLockCheck } from "../plans/routes";
 
 interface PitchRow {
   id: string;
@@ -17,6 +18,14 @@ interface PitchRow {
   status: "active" | "replaced" | "withdrawn";
   pitchedBy: string | null;
   createdAt: Date;
+  tName: string | null;
+  tCategory: string | null;
+  tAreaId: string | null;
+  tPriceBand: number | null;
+  tPriceMinor: number | null;
+  tCurrency: string | null;
+  tStartsAt: Date | null;
+  tLabel: "verified" | "found" | "unconfirmed" | null;
 }
 
 const toPitch = (r: PitchRow, mine: Set<string>) => ({
@@ -29,17 +38,39 @@ const toPitch = (r: PitchRow, mine: Set<string>) => ({
   reason: r.reason,
   flags: Array.isArray(r.hardLimitFlags?.flags) ? (r.hardLimitFlags.flags as unknown[]).filter((x): x is string => typeof x === "string") : [],
   status: r.status,
+  target: r.tName
+    ? {
+        name: r.tName,
+        category: r.tCategory ?? "other",
+        areaId: r.tAreaId,
+        priceBand: r.tPriceBand,
+        pricePerHeadMinor: r.tPriceMinor,
+        currency: r.tCurrency,
+        startsAt: r.tStartsAt ? isoReq(r.tStartsAt) : null,
+        label: r.tLabel,
+      }
+    : null,
   pitchedBy: r.pitchedBy,
   mine: mine.has(r.id),
   createdAt: isoReq(r.createdAt),
 });
 
-/** Pitches as a member sees them: through plan_pitches, which hides who pitched unless allowed. */
+/**
+ * Pitches as a member sees them: through plan_pitches, which hides who pitched unless allowed, with
+ * the place or event read under its own public policy (only live listings come back).
+ */
 async function readPitches(tx: Tx, planId: string, ids?: string[]) {
   return tx<PitchRow[]>`
-    select id, place_id, event_id, by_tilly, note, source, reason, hard_limit_flags, status, pitched_by, created_at
-      from public.plan_pitches where plan_id = ${planId} ${ids ? tx`and id = any(${ids}::uuid[])` : tx`and status = 'active'`}
-     order by created_at, id`;
+    select x.id, x.place_id, x.event_id, x.by_tilly, x.note, x.source, x.reason, x.hard_limit_flags, x.status, x.pitched_by,
+           x.created_at, coalesce(p.name, e.title) as t_name, coalesce(p.category, e.category) as t_category,
+           p.area_id as t_area_id, p.price_band as t_price_band,
+           coalesce(p.price_per_head_minor, e.price_from_minor) as t_price_minor, coalesce(p.currency, e.currency) as t_currency,
+           e.starts_at as t_starts_at, e.label as t_label
+      from public.plan_pitches x
+      left join public.places p on p.id = x.place_id
+      left join public.events e on e.id = x.event_id
+     where x.plan_id = ${planId} ${ids ? tx`and x.id = any(${ids}::uuid[])` : tx`and x.status = 'active'`}
+     order by x.created_at, x.id`;
 }
 
 /** Which of the Plan's pitches are the caller's own (their own data; never other people's). */
@@ -87,6 +118,9 @@ export const pitchHandlers: Handlers = {
       });
       if (!r.ok) throw REJECTIONS[r.reason] ?? new ApiError(409, "conflict", "That pitch can't be added.");
 
+      // A pitch of this place by someone who said "can't make it" no longer counts; it gives way.
+      await tx`update public.pitches set status = 'replaced', updated_at = now()
+                where plan_id = ${params.planId} and status = 'active' and coalesce(place_id, event_id) = ${target}`;
       if (r.replaced) {
         await tx`update public.pitches set status = 'replaced', updated_at = now() where id = ${r.replaced.id}`;
       }
@@ -123,6 +157,8 @@ export const pitchHandlers: Handlers = {
                              where id = ${params.pitchId} and plan_id = ${params.planId} and pitched_by = ${user.userId}
                                and status = 'active' returning id`;
       if (rows.length === 0) throw notFound("You have no such pitch in this Plan.");
+      // With this pitch gone, everyone may now have voted on everything left.
+      await queueLockCheck(tx, params.planId);
     });
     return { ok: true as const };
   }),

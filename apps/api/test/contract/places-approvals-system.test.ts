@@ -26,14 +26,12 @@ describe("places and events", () => {
 
   it("a live place has its credits; a hidden one is not found", async () => {
     const [p1] = await seedPlaces(env, 1);
-    await env.admin.sql`select set_config('tonightly.source', 'overture', false)`;
     await env.admin.sql`insert into public.place_sources (place_id, source, source_id, licence, attribution)
-                         values (${p1!}, 'overture', ${"test-" + p1}, 'CDLA-Permissive-2.0', 'Overture Maps Foundation')
-                         on conflict do nothing`.catch(() => undefined);
+                         values (${p1!}, 'overture', ${"test-" + p1}, 'CDLA-Permissive-2.0', 'Overture Maps Foundation')`;
     const a = await signIn(env);
     const { place } = await a.client.call("getPlace", { params: { placeId: p1! } });
     expect(place).toMatchObject({ id: p1, category: "food", currency: "KES", isClaimed: false, bookingMethod: "whatsapp" });
-    expect(Array.isArray(place.credits)).toBe(true);
+    expect(place.credits).toEqual([{ source: "overture", licence: "CDLA-Permissive-2.0", attribution: "Overture Maps Foundation" }]);
     await env.admin.sql`update public.places set listing_status = 'hidden' where id = ${p1!}`;
     await expectApiError(caller(env).client.call("getPlace", { params: { placeId: p1! } }), 404);
   });

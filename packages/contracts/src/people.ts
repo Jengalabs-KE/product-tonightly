@@ -19,7 +19,7 @@ export const Privacy = z.strictObject({
   visits: Audience,
   takes: Audience,
   plans: Audience,
-  hide_from_search: z.boolean(),
+  hideFromSearch: z.boolean(),
 });
 export const Persona = z.enum(["student", "young_professional", "founder_exec", "family", "visitor"]);
 

@@ -22,7 +22,7 @@ beforeAll(async () => {
 });
 afterAll(async () => env.close());
 
-const MARKERS = ["1234567", "12345.67", "zzsecretzz", "qqallergyqq", "wwdietww", "36.7111", "-1.3111", "1990-02-03", "7654321"];
+const MARKERS = ["123457", "1234.57", "zzsecretzz", "qqallergyqq", "wwdietww", "36.7111", "-1.3111", "1990-02-03", "7654321", "budget"];
 const VOTE_VALUES = new Set(["love", "in", "maybe", "pass", "yes", "fine", "no"]);
 
 /** Paths in a JSON value where `id` appears, and objects pairing it with a vote value. */
@@ -73,9 +73,11 @@ describe("no endpoint returns another member's private needs or vote", () => {
     await amani.client.call("putMySensitive", {
       body: { allergies: ["qqallergyqq"], diet: ["wwdietww"], dateOfBirth: "1990-02-03", usualSpendMinor: 7654321, currency: "KES" },
     });
+    await amani.client.call("recordConsent", { body: { type: "location", granted: true, wordingVersion: "v1", surface: "test" } });
+    // Below every seeded place's price (KES 1,500 and up): Amani's cap fails every pitch.
     await amani.client.call("putNeeds", {
       params: { planId: plan.id },
-      body: { budgetCapMinor: 1234567, currency: "KES", notTonight: ["zzsecretzz"], startPoint: { lat: -1.3111, lng: 36.7111 } },
+      body: { budgetCapMinor: 123457, currency: "KES", notTonight: ["zzsecretzz"], startPoint: { lat: -1.3111, lng: 36.7111 } },
     });
     await amani.client.call("putAvailability", { params: { planId: plan.id }, body: { answer: "works" } });
     await amani.client.call("postMessage", { params: { planId: plan.id }, body: { body: "See you there" } });
@@ -86,8 +88,12 @@ describe("no endpoint returns another member's private needs or vote", () => {
     pitches.push(await chebet.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[1]! } }));
     pitches.push(await amani.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[2]! } }));
     pitches.push(await brian.client.call("createPitch", { params: { planId: plan.id }, body: { eventId } }));
-    // The pitcher's own warning may name the need: it is shown only to them.
-    expect(pitches[0]!.warning ?? "").not.toContain("Amani");
+    // The pitcher gets a private warning (it may say what fails, never whose need it is) ...
+    expect(pitches[0]!.warning).toMatch(/^This place may not work for someone in the group: .*over someone's budget/);
+    expect(pitches[0]!.warning).not.toContain("Amani");
+    // ... and the group sees only the effect, with no hint that it is a budget.
+    const groupView = await chebet.client.call("listPitches", { params: { planId: plan.id } });
+    expect(groupView.pitches.find((p) => p.id === pitches[0]!.pitch.id)!.flags).toContain("doesn't fit everyone's needs");
 
     // Amani votes; votes are anonymous (open voting off).
     for (const [i, v] of (["pass", "love", "in", "maybe"] as const).entries()) {
@@ -115,12 +121,8 @@ describe("no endpoint returns another member's private needs or vote", () => {
       ];
       if (who === brian) calls.push(["getCrew", { params: { crewId: crew.crew.id } }], ["listFollowers", {}], ["listFollowing", {}], ["listSaves", {}]);
       for (const [name, req] of calls) {
-        let body: unknown;
-        try {
-          body = await who.client.call(name, req as never);
-        } catch (e) {
-          body = { error: (e as Error).message };
-        }
+        // Every one of these must answer: a route that errors would prove nothing.
+        const body: unknown = await who.client.call(name, req as never);
         const text = JSON.stringify(body);
         for (const m of MARKERS) expect(text, `${label} ${name} leaks ${m}`).not.toContain(m);
         const found = findId(body, amani.userId);
@@ -154,9 +156,14 @@ describe("no endpoint returns another member's private needs or vote", () => {
     for (const who of [brian, chebet]) {
       const r = await who.client.call("getResult", { params: { planId: plan.id } });
       const text = JSON.stringify(r);
-      for (const m of MARKERS) expect(text, `result leaks ${m}`).not.toContain(m);
+      // When nothing fits, the help line may name the blocking limit in general terms ("budget and
+      // halal together leave nothing open"), never the person (docs/product/04 edge cases).
+      for (const m of MARKERS.filter((x) => x !== "budget")) expect(text, `result leaks ${m}`).not.toContain(m);
+      expect(JSON.stringify(r.result.scores), "score flags name the budget").not.toContain("budget");
       for (const u of [amani.userId, brian.userId, chebet.userId]) expect(text).not.toContain(u);
     }
+    // After the lock the Plan chat carries the decision line, which may use the same general help.
+    MARKERS.splice(MARKERS.indexOf("budget"), 1);
     await check(brian, "member after lock", 4);
 
     // Notifications and Realtime carry IDs of the Plan and pitches only.
@@ -178,7 +185,7 @@ describe("no endpoint returns another member's private needs or vote", () => {
     const b = await signIn(env);
     const { plan } = await a.client.call("createPlan", { body: { occasion: "drinks", settings: { openVoting: true, showPitchedBy: true }, ...tomorrowEvening() } });
     await b.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
-    await a.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: 1234567 } });
+    await a.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: 123457 } });
     const p = await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[0]! } });
     await a.client.call("castVote", { params: { planId: plan.id, pitchId: p.pitch.id }, body: { value: "pass" } });
     const open = await b.client.call("openVotes", { params: { planId: plan.id } });

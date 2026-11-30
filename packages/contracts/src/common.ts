@@ -77,8 +77,8 @@ export const ErrorBody = z.object({
 });
 export type ErrorBody = z.infer<typeof ErrorBody>;
 
-/** Cursor paging: pass `before` (an ISO time from the last item) to get older items. */
+/** Cursor paging: pass `before` (the ID of the oldest item you have) to get older items. */
 export const PageQuery = z.strictObject({
-  before: IsoTime.optional(),
+  before: Uuid.optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });

@@ -55,14 +55,23 @@ export function createClient(opts: ClientOptions): Client {
         throw new ApiCallError(0, "network", e instanceof Error ? e.message : "network error");
       }
       const text = await res.text();
-      const json: unknown = text ? JSON.parse(text) : undefined;
+      let json: unknown = undefined;
+      try {
+        json = text ? JSON.parse(text) : undefined;
+      } catch {
+        // A proxy's HTML page or a cut-off body: not ours to read.
+        throw new ApiCallError(res.status, res.ok ? "internal" : "unavailable", `HTTP ${res.status}: not a JSON answer`);
+      }
       if (!res.ok) {
         const parsed = ErrorBody.safeParse(json);
         if (parsed.success) {
           const e = parsed.data.error;
           throw new ApiCallError(res.status, e.code, e.message, e.retryAfterSeconds);
         }
-        throw new ApiCallError(res.status, "internal", `HTTP ${res.status}`);
+        // A newer API may send a code this app does not know yet: keep its message.
+        const loose = json as { error?: { message?: unknown } } | undefined;
+        const msg = typeof loose?.error?.message === "string" ? loose.error.message : `HTTP ${res.status}`;
+        throw new ApiCallError(res.status, "internal", msg);
       }
       if (opts.validate) return def.response.parse(json) as never;
       return json as never;

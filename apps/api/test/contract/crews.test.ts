@@ -15,7 +15,9 @@ describe("crews", () => {
     const other = await signIn(env);
     const stranger = await signIn(env);
     await friend.client.call("follow", { params: { userId: owner.userId } });
-    await owner.client.call("follow", { params: { userId: other.userId } });
+    await other.client.call("follow", { params: { userId: owner.userId } });
+    // Following someone yourself is not enough to add them.
+    await owner.client.call("follow", { params: { userId: stranger.userId } });
 
     // Only people you know: a stranger can't be added.
     await expectApiError(owner.client.call("createCrew", { body: { name: "Bad", memberIds: [stranger.userId] } }), 400);

@@ -5,13 +5,11 @@ import { publicProfiles } from "../users/routes";
 export const followHandlers: Handlers = {
   follow: handler("follow", async ({ deps, user, params }) => {
     if (params.userId === user.userId) throw bad("You can't follow yourself.");
+    // Only people the caller can see: the public profile view hides people who chose "hide from
+    // search" (unless you already share a group), web guests and blocked pairs.
+    const [visible] = await deps.db.asUser(user.userId, (tx) => publicProfiles(tx, [params.userId]));
+    if (!visible || visible.kind !== "member") throw notFound("No such person.");
     await deps.db.service(user.userId, async (tx) => {
-      // Only people the caller can see (not hidden from them, not blocked either way) and full accounts.
-      const [target] = await tx<{ ok: boolean }[]>`
-        select (u.status = 'active' and u.deleted_at is null and u.kind = 'member'
-                and not private.is_blocked_between(${user.userId}::uuid, u.id)) as ok
-          from public.users u where u.id = ${params.userId}`;
-      if (!target?.ok) throw notFound("No such person.");
       await tx`insert into public.follows (follower_id, followed_id) values (${user.userId}, ${params.userId})
                on conflict do nothing`;
     });

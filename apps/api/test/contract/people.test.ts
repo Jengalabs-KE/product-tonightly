@@ -36,13 +36,17 @@ describe("you", () => {
   it("profile and privacy settings", async () => {
     const a = await signIn(env);
     const p0 = await a.client.call("getMyProfile");
-    expect(p0.privacy).toEqual({ visits: "friends", takes: "everyone", plans: "friends", hide_from_search: false });
-    const p1 = await a.client.call("updateMyProfile", { body: { bio: "Nyama choma fan", persona: "student", privacy: { hide_from_search: true } } });
-    expect(p1).toMatchObject({ bio: "Nyama choma fan", persona: "student", privacy: { hide_from_search: true, takes: "everyone" } });
+    expect(p0.privacy).toEqual({ visits: "friends", takes: "everyone", plans: "friends", hideFromSearch: false });
+    const p1 = await a.client.call("updateMyProfile", { body: { bio: "Nyama choma fan", persona: "student", privacy: { hideFromSearch: true } } });
+    expect(p1).toMatchObject({ bio: "Nyama choma fan", persona: "student", privacy: { hideFromSearch: true, takes: "everyone" } });
     // Hidden from search: a stranger can't see the profile.
     const stranger = await signIn(env);
     await expectApiError(stranger.client.call("getUser", { params: { userId: a.userId } }), 404);
-    await a.client.call("updateMyProfile", { body: { privacy: { hide_from_search: false } } });
+    await a.client.call("updateMyProfile", { body: { privacy: { hideFromSearch: false } } });
+    // Hidden people cannot be followed by strangers either.
+    await a.client.call("updateMyProfile", { body: { privacy: { hideFromSearch: true } } });
+    await expectApiError(stranger.client.call("follow", { params: { userId: a.userId } }), 404);
+    await a.client.call("updateMyProfile", { body: { privacy: { hideFromSearch: false } } });
     expect((await stranger.client.call("getUser", { params: { userId: a.userId } })).id).toBe(a.userId);
   });
 
@@ -66,11 +70,15 @@ describe("you", () => {
   it("withdrawing location clears start points in your Plans", async () => {
     const a = await signIn(env);
     const { plan } = await a.client.call("createPlan", { body: { occasion: "lunch", planDate: "2099-01-01", proposedWindow: { start: "2099-01-01T09:00:00Z", end: "2099-01-01T11:00:00Z" } } });
+    // A point needs the location consent first.
+    await expectApiError(a.client.call("putNeeds", { params: { planId: plan.id }, body: { startPoint: { lat: -1.28, lng: 36.81 } } }), 403, "consent_needed");
+    await a.client.call("recordConsent", { body: { type: "location", granted: true, wordingVersion: "v1", surface: "plan" } });
     await a.client.call("putNeeds", { params: { planId: plan.id }, body: { startPoint: { lat: -1.28, lng: 36.81 } } });
     const n = await a.client.call("getNeeds", { params: { planId: plan.id } });
     expect(n.needs!.startPoint).not.toBeNull();
     await a.client.call("recordConsent", { body: { type: "location", granted: false, wordingVersion: "v1", surface: "settings" } });
     expect((await a.client.call("getNeeds", { params: { planId: plan.id } })).needs!.startPoint).toBeNull();
+    await expectApiError(a.client.call("putNeeds", { params: { planId: plan.id }, body: { startPoint: { lat: -1.28, lng: 36.81 } } }), 403, "consent_needed");
   });
 
   it("devices for push", async () => {

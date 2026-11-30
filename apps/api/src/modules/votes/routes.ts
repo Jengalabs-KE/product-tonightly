@@ -1,9 +1,10 @@
 import { isoReq } from "../../lib/db";
 import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
-import { lockPlanRow } from "../plans/engine";
-import { evaluatePlan } from "../plans/lock";
-import { requireMember, requireOpen } from "../plans/read";
+import type { Deps } from "../../deps";
+import { loadPlanState, lockPlanRow } from "../plans/engine";
+import { evaluatePlan, scheduleTimers } from "../plans/lock";
+import { readPlanView, requireMember, requireOpen, requireOrganiser } from "../plans/read";
 import { queueLockCheck } from "../plans/routes";
 
 type Value = "love" | "in" | "maybe" | "pass";
@@ -98,18 +99,87 @@ export const voteHandlers: Handlers = {
   }),
 
   getResult: handler("getResult", ({ deps, user, params }) => readResult(deps, params.planId, user.userId)),
+
+  confirmResult: handler("confirmResult", async ({ deps, user, params }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, true);
+      await requireOrganiser(tx, row, user.userId);
+      const [r] = await tx<{ id: string; needs: boolean; confirmed: boolean }[]>`
+        select id, coalesce((score_parts ->> 'needsOrganiserConfirm')::boolean, false) as needs,
+               organiser_confirmed_at is not null as confirmed
+          from public.plan_results where plan_id = ${row.id} order by created_at desc limit 1`;
+      if (!r || row.status !== "locked") throw notFound("No decision to confirm.");
+      if (!r.needs) throw new ApiError(409, "conflict", "This decision doesn't need your confirmation.");
+      if (r.confirmed) return;
+      await tx`update public.plan_results set organiser_confirmed_at = now(), updated_at = now() where id = ${r.id}`;
+      await tx`insert into public.plan_messages (plan_id, author_kind, kind, body)
+               values (${row.id}, 'system', 'confirmed', 'The organiser confirmed the pick.')`;
+    });
+    return readResult(deps, params.planId, user.userId);
+  }),
+
+  pickOtherWinner: handler("pickOtherWinner", async ({ deps, user, params }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, true);
+      await requireOrganiser(tx, row, user.userId);
+      const [r] = await tx<{ id: string; winner: string | null; tieBreak: string | null; tie: string[] | null; picked: boolean; runnerUps: string[] }[]>`
+        select id, winning_pitch_id as winner, tie_break, runner_up_ids as runner_ups,
+               (select array_agg(x) from jsonb_array_elements_text(score_parts -> 'tiePitchIds') x) as tie,
+               picked_other_at is not null as picked
+          from public.plan_results where plan_id = ${row.id} order by created_at desc limit 1`;
+      if (!r || row.status !== "locked") throw notFound("No decision to change.");
+      const other = (r.tie ?? []).find((t) => t !== r.winner);
+      // Only a coin flip leaves the choice to the organiser (docs/product/04: "pick in a tie").
+      if (r.tieBreak !== "coin_flip" || !other || r.picked) throw new ApiError(409, "conflict", "There's no coin-flip tie to change.");
+      const runnerUps = [r.winner!, ...r.runnerUps.filter((x) => x !== other && x !== r.winner)];
+      await tx`update public.plan_results set winning_pitch_id = ${other}, runner_up_ids = ${runnerUps}, picked_other_at = now(), updated_at = now()
+                where id = ${r.id}`;
+      await tx`update public.plans set decided_pitch_id = ${other}, state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
+      await tx`insert into public.plan_messages (plan_id, author_kind, kind, body)
+               values (${row.id}, 'system', 'picked_other', 'It was a tie. The organiser picked the other place.')`;
+    });
+    return readResult(deps, params.planId, user.userId);
+  }),
+
+  reopenPlan: handler("reopenPlan", async ({ deps, user, params, body }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, true);
+      await requireOrganiser(tx, row, user.userId);
+      if (row.status !== "locked") throw new ApiError(409, "plan_closed", "Only a decided Plan that isn't booked yet can be opened again.");
+      const [t] = await tx<{ now: number }[]>`select (extract(epoch from now()) * 1000)::float8 as now`;
+      const start = (row.aStart ?? row.wStart)?.getTime() ?? Infinity;
+      let deadline = body.deadline ? Date.parse(body.deadline) : Math.min(t!.now + 3600_000, start);
+      if (deadline > start) deadline = start;
+      if (deadline <= t!.now + 60_000) throw new ApiError(400, "bad_request", "The new deadline must be at least a minute from now, before the time starts.");
+      await tx`update public.plans set status = 'voting', decided_pitch_id = null, extended = false, deadline = ${new Date(deadline)},
+                 settings = settings || '{"custom_deadline": true}'::jsonb, state_version = state_version + 1, updated_at = now()
+               where id = ${row.id}`;
+      await scheduleTimers(tx, await loadPlanState(tx, row.id, { forUpdate: true }));
+      await tx`insert into public.plan_messages (plan_id, author_kind, kind, body)
+               values (${row.id}, 'system', 'reopened', 'The organiser opened the Plan again. Pitch and vote before the new deadline.')`;
+      await tx`insert into public.notifications (user_id, type, payload)
+               select user_id, 'plan_reopened', ${tx.json({ planId: row.id })} from public.plan_members
+                where plan_id = ${row.id} and join_approved and state <> 'out' and user_id <> ${user.userId}`;
+    });
+    return readPlanView(deps, params.planId, user.userId);
+  }),
 };
 
 /** The latest result, read as a member under the policy. Group-level parts only. */
-async function readResult(deps: Parameters<typeof voteHandlers.getResult & object>[0]["deps"], planId: string, userId: string) {
+async function readResult(deps: Deps, planId: string, userId: string) {
   const [r] = await deps.db.asUser(userId, (tx) => tx<{
     winningPitchId: string | null; runnerUpIds: string[]; scoreParts: Record<string, unknown>; reasons: string[];
     lockedHow: "all_voted" | "deadline" | "organiser" | "extension"; tieBreak: string | null; engineVersion: string; createdAt: Date;
+    organiserConfirmedAt: Date | null; pickedOtherAt: Date | null;
   }[]>`
-    select winning_pitch_id, runner_up_ids, score_parts, reasons, locked_how, tie_break, engine_version, created_at
+    select winning_pitch_id, runner_up_ids, score_parts, reasons, locked_how, tie_break, engine_version, created_at,
+           organiser_confirmed_at, picked_other_at
       from public.plan_results where plan_id = ${planId} order by created_at desc limit 1`);
   if (!r) throw notFound("No decision yet.");
-  const sp = r.scoreParts as { status?: string; summary?: string | null; help?: string | null; needsOrganiserConfirm?: boolean; scores?: unknown[] };
+  const sp = r.scoreParts as {
+    status?: string; summary?: string | null; help?: string | null; needsOrganiserConfirm?: boolean; scores?: unknown[];
+    tieMessage?: string | null; tiePitchIds?: string[];
+  };
   return {
     result: {
       planId,
@@ -121,7 +191,10 @@ async function readResult(deps: Parameters<typeof voteHandlers.getResult & objec
       help: sp.help ?? null,
       lockedHow: r.lockedHow,
       tieBreak: r.tieBreak,
+      tieMessage: sp.tieMessage ?? null,
+      canPickOther: r.tieBreak === "coin_flip" && !r.pickedOtherAt && (sp.tiePitchIds?.length ?? 0) === 2,
       needsOrganiserConfirm: sp.needsOrganiserConfirm === true,
+      organiserConfirmed: r.organiserConfirmedAt !== null,
       scores: (sp.scores ?? []) as never,
       engineVersion: r.engineVersion,
       lockedAt: isoReq(r.createdAt),

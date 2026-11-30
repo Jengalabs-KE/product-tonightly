@@ -35,6 +35,11 @@ export async function useApproval(tx: Tx, a: UseApproval): Promise<GateResult> {
     await logRefusal(tx, a, "no_approval");
     return { ok: false, reason: "no_approval" };
   }
+  // The person must still be the one the action is for (still the organiser, still the payer).
+  if (!(await mayApprove(tx, a.userId, a.targetTable, a.targetId))) {
+    await logRefusal(tx, a, "not_theirs");
+    return { ok: false, reason: "refused" };
+  }
   const [r] = await tx<{ ok: boolean }[]>`
     select private.use_approval(${a.approvalId}::uuid, ${a.userId}::uuid, ${a.action}, ${a.targetTable}, ${a.targetId}::uuid,
                                 ${tx.json(a.details as never)}) as ok`;
@@ -54,3 +59,21 @@ export async function approvalHash(tx: Tx, details: Record<string, unknown>): Pr
   const [r] = await tx<{ h: string }[]>`select private.approval_hash(${tx.json(details as never)}) as h`;
   return r!.h;
 }
+
+/** Only the person the action is for may tap: the organiser for bookings and Plans, the payer for a payment. */
+export async function mayApprove(tx: Tx, userId: string, table: string, targetId: string): Promise<boolean> {
+  if (table === "bookings") {
+    const [r] = await tx<{ ok: boolean }[]>`
+      select exists (select 1 from public.bookings b join public.plans p on p.id = b.plan_id
+                      where b.id = ${targetId} and p.organiser_id = ${userId}) as ok`;
+    return !!r?.ok;
+  }
+  if (table === "plans") {
+    const [r] = await tx<{ ok: boolean }[]>`select exists (select 1 from public.plans where id = ${targetId} and organiser_id = ${userId}) as ok`;
+    return !!r?.ok;
+  }
+  const [r] = await tx<{ ok: boolean }[]>`
+    select exists (select 1 from public.payment_intents where id = ${targetId} and payer_id = ${userId}) as ok`;
+  return !!r?.ok;
+}
+

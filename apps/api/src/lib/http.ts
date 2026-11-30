@@ -40,8 +40,9 @@ export function handler<N extends RouteName>(_name: N, fn: Handler<N>): Handler<
 
 export function callerIp(c: Context, trustProxy: boolean): string {
   if (trustProxy) {
+    // Our proxy appends the address it saw; anything to its left was written by the caller.
     const xff = c.req.header("x-forwarded-for");
-    if (xff) return xff.split(",")[0]!.trim();
+    if (xff) return xff.split(",").at(-1)!.trim();
   }
   const incoming = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming;
   return incoming?.socket?.remoteAddress ?? "unknown";

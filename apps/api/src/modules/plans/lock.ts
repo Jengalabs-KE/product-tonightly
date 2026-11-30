@@ -89,6 +89,7 @@ async function doLock(tx: Tx, planId: string, how: LockHow, withoutQuorum: boole
     summary: pub.summary,
     help: pub.help,
     tieMessage: pub.tieMessage,
+    tiePitchIds: pub.tiePitchIds,
     needsOrganiserConfirm: pub.needsOrganiserConfirm,
     scores: pub.scores,
   };

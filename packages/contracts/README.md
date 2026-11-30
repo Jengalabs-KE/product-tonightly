@@ -13,7 +13,7 @@ await api.call("castVote", { params: { planId: plan.id, pitchId }, body: { value
 ```
 
 - `routes` (`src/routes.ts`): name, method, path, who may call it (`public`, `user`, `member` = not a
-  web guest, `staff` with roles), rate-limit class, schemas and success status. 73 routes.
+  web guest, `staff` with roles), rate-limit class, schemas and success status. 76 routes.
 - Bodies are strict: unknown fields are refused with 400. Responses are filtered: the API drops any
   field the contract does not name before it leaves the server.
 - Errors always look like `{ error: { code, message, retryAfterSeconds?, issues? } }`. `code` is

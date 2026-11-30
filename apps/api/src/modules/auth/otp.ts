@@ -29,6 +29,7 @@ export function smsText(code: string, minutes: number): string {
  */
 export async function startOtp(deps: Deps, a: { phone: string; deviceId: string | null; ip: string }) {
   const e164 = normalise(deps, a.phone);
+  await deps.limiter.hit(OTP.startPerIp, `ip:${a.ip}`);
   const phoneHash = await deps.db.service(null, async (tx) => {
     const [r] = await tx<{ h: string }[]>`select private.phone_hash(${e164}) as h`;
     return r!.h;
@@ -67,9 +68,10 @@ type CheckOutcome = { ok: true } | { ok: false; error: ApiError };
 
 export async function verifyOtp(
   deps: Deps,
-  a: { phone: string; code: string; deviceId: string | null; platform: string | null; guestFirstName: string | null },
+  a: { phone: string; code: string; deviceId: string | null; platform: string | null; guestFirstName: string | null; ip: string },
 ): Promise<Session> {
   const e164 = normalise(deps, a.phone);
+  await deps.limiter.hit(OTP.verifyPerIp, `ip:${a.ip}`);
   const phoneHash = await deps.db.service(null, async (tx) => {
     const [r] = await tx<{ h: string }[]>`select private.phone_hash(${e164}) as h`;
     return r!.h;

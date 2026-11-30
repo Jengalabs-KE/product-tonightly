@@ -10,12 +10,30 @@ type ProfileT = z.infer<typeof Profile>;
 type SensitiveT = z.infer<typeof Sensitive>;
 type PublicProfileT = z.infer<typeof PublicProfile>;
 
-const DEFAULT_PRIVACY: z.infer<typeof Privacy> = { visits: "friends", takes: "everyone", plans: "friends", hide_from_search: false };
+type PrivacyT = z.infer<typeof Privacy>;
+type DbPrivacy = { visits: PrivacyT["visits"]; takes: PrivacyT["takes"]; plans: PrivacyT["plans"]; hide_from_search: boolean };
+const DEFAULT_PRIVACY: DbPrivacy = { visits: "friends", takes: "everyone", plans: "friends", hide_from_search: false };
 
-async function readProfile(tx: Tx, userId: string): Promise<ProfileT> {
-  const [p] = await tx<{ bio: string | null; favouriteCuisine: string | null; homeAreaId: string | null; persona: ProfileT["persona"]; privacy: ProfileT["privacy"] }[]>`
+/** The database keeps B08's snake_case keys; the contract speaks camelCase. */
+const privacyOut = (p: DbPrivacy): PrivacyT => ({ visits: p.visits, takes: p.takes, plans: p.plans, hideFromSearch: p.hide_from_search });
+function privacyIn(cur: DbPrivacy, p: Partial<PrivacyT>): DbPrivacy {
+  return {
+    visits: p.visits ?? cur.visits,
+    takes: p.takes ?? cur.takes,
+    plans: p.plans ?? cur.plans,
+    hide_from_search: p.hideFromSearch ?? cur.hide_from_search,
+  };
+}
+
+async function readDbProfile(tx: Tx, userId: string) {
+  const [p] = await tx<{ bio: string | null; favouriteCuisine: string | null; homeAreaId: string | null; persona: ProfileT["persona"]; privacy: DbPrivacy }[]>`
     select bio, favourite_cuisine, home_area_id, persona, privacy from public.user_profiles where user_id = ${userId}`;
   return p ?? { bio: null, favouriteCuisine: null, homeAreaId: null, persona: null, privacy: DEFAULT_PRIVACY };
+}
+
+async function readProfile(tx: Tx, userId: string): Promise<ProfileT> {
+  const p = await readDbProfile(tx, userId);
+  return { ...p, privacy: privacyOut({ ...DEFAULT_PRIVACY, ...p.privacy }) };
 }
 
 async function readSensitive(tx: Tx, userId: string): Promise<SensitiveT | null> {
@@ -69,13 +87,13 @@ export const userHandlers: Handlers = {
 
   updateMyProfile: handler("updateMyProfile", ({ deps, user, body }) =>
     deps.db.asUser(user.userId, async (tx) => {
-      const cur = await readProfile(tx, user.userId);
+      const cur = await readDbProfile(tx, user.userId);
       const next = {
         bio: body.bio !== undefined ? body.bio : cur.bio,
         favourite_cuisine: body.favouriteCuisine !== undefined ? body.favouriteCuisine : cur.favouriteCuisine,
         home_area_id: body.homeAreaId !== undefined ? body.homeAreaId : cur.homeAreaId,
         persona: body.persona !== undefined ? body.persona : cur.persona,
-        privacy: { ...cur.privacy, ...(body.privacy ?? {}) },
+        privacy: privacyIn({ ...DEFAULT_PRIVACY, ...cur.privacy }, body.privacy ?? {}),
       };
       await tx`insert into public.user_profiles (user_id, bio, favourite_cuisine, home_area_id, persona, privacy)
                values (${user.userId}, ${next.bio}, ${next.favourite_cuisine}, ${next.home_area_id}, ${next.persona}, ${tx.json(next.privacy)})

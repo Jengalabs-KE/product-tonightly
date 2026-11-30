@@ -6,6 +6,7 @@ import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { enqueue } from "../../worker/queue";
 import { extendGuestSessions } from "../auth/sessions";
+import { latestConsent } from "../consents/routes";
 import { canInvite } from "../crews/routes";
 import { enginePlan, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
 import { bumpVersion, scheduleTimers } from "./lock";
@@ -58,10 +59,19 @@ async function insertInvites(tx: Tx, row: Pick<PlanRow, "id" | "maxMembers">, in
   if (n!.n + fresh.length > row.maxMembers) throw new ApiError(409, "plan_full", `A Plan has at most ${row.maxMembers} people.`);
   for (const id of fresh) {
     if (!(await canInvite(tx, inviter, id))) throw bad("You can invite only people you know on Tonightly.");
+    await tx`delete from public.plan_removals where plan_id = ${row.id} and user_id = ${id}`;
     const added = await tx`insert into public.plan_members (plan_id, user_id, role, state, joined_via)
                            values (${row.id}, ${id}, 'member', 'invited', 'app') on conflict do nothing returning user_id`;
     if (added.length) await tx`insert into public.notifications (user_id, type, payload) values (${id}, 'plan_invite', ${tx.json({ planId: row.id })})`;
   }
+  await privateVotingForBigGroups(tx, row.id);
+}
+
+/** Groups of more than 12 vote privately (docs/product/04 edge cases). */
+async function privateVotingForBigGroups(tx: Tx, planId: string): Promise<void> {
+  await tx`update public.plans set settings = settings || '{"open_voting": false}'::jsonb, updated_at = now()
+            where id = ${planId} and settings -> 'open_voting' = 'true'::jsonb
+              and (select count(*) from public.plan_members m where m.plan_id = ${planId} and m.join_approved) > 12`;
 }
 
 async function nairobiId(tx: Tx): Promise<string | null> {
@@ -84,6 +94,8 @@ export const planHandlers: Handlers = {
         if (!crew.some((m) => m.userId === user.userId)) throw notFound("No such Crew.");
         invitees = [...new Set([...invitees, ...crew.map((m) => m.userId)])];
       }
+      if (body.settings?.openVoting && invitees.filter((i) => i !== user.userId).length + 1 > 12)
+        throw new ApiError(409, "conflict", "Groups of more than 12 vote privately.");
       const [me] = await tx<{ cityId: string | null }[]>`select city_id from public.users where id = ${user.userId}`;
       // Suggestions are anonymous by default (docs/product/04 D13); the group can show who pitched.
       const settings = settingsIn({ anonymous_pitches: false, open_voting: false, show_pitched_by: false, tilly_picks: true,
@@ -132,6 +144,8 @@ export const planHandlers: Handlers = {
       if (body.proposedWindow) checkWindow(body.proposedWindow, now);
       if (body.deadline) {
         if (Date.parse(body.deadline) <= now) throw bad("The deadline is already over.");
+        const start = body.proposedWindow?.start ?? row.aStart?.toISOString() ?? row.wStart?.toISOString();
+        if (start && Date.parse(body.deadline) > Date.parse(start)) throw bad("The deadline must be before the time starts.");
       }
       let settings = row.settings;
       if (body.settings?.openVoting === true && row.settings.open_voting !== true) {
@@ -150,7 +164,6 @@ export const planHandlers: Handlers = {
                  area_id = ${body.areaId !== undefined ? body.areaId : row.areaId},
                  proposed_window = ${body.proposedWindow ? tx`tstzrange(${body.proposedWindow.start}::timestamptz, ${body.proposedWindow.end}::timestamptz, '[)')` : tx`proposed_window`},
                  deadline = ${body.deadline ?? row.deadline},
-                 extended = ${body.deadline ? false : row.extended},
                  settings = ${tx.json(settings as never)},
                  updated_at = now()
                where id = ${row.id}`;
@@ -203,8 +216,10 @@ export const planHandlers: Handlers = {
         from public.plans p left join public.users u on u.id = p.organiser_id
        where p.link_code = ${params.linkCode} and p.kind = 'plan'`);
     // A link stops working when the Plan ends (docs/product/04 step 2).
-    if (!p || ["cancelled", "expired", "happened"].includes(p.status)) throw notFound("This link has expired.");
-    const linkOn = p.settings.anyone_with_link !== false;
+    // A switched-off link shows nothing, like an expired one.
+    if (!p || ["cancelled", "expired", "happened"].includes(p.status) || p.settings.anyone_with_link === false)
+      throw notFound("This link has expired.");
+    const linkOn = true;
     return {
       title: p.title,
       occasion: (p.occasion ?? "dinner") as never,
@@ -227,6 +242,8 @@ export const planHandlers: Handlers = {
       if (existing) return { planId: row.id, joinApproved: existing.joinApproved, state: existing.state };
       if (!isOpen(row.status)) throw new ApiError(409, "plan_closed", "This Plan is already decided. Ask the organiser.");
       if (row.settings.anyone_with_link === false) throw forbidden("This Plan's link is switched off. Ask the organiser to add you.");
+      const [removed] = await tx`select 1 from public.plan_removals where plan_id = ${row.id} and user_id = ${user.userId}`;
+      if (removed) throw forbidden("The organiser took you off this Plan. Ask them to add you again.");
       if (row.organiserId) {
         const [b] = await tx<{ blocked: boolean }[]>`select private.is_blocked_between(${row.organiserId}::uuid, ${user.userId}::uuid) as blocked`;
         if (b?.blocked) throw notFound("This link has expired.");
@@ -238,6 +255,7 @@ export const planHandlers: Handlers = {
                values (${row.id}, ${user.userId}, 'member', 'in', 'link', ${approved})`;
       if (!approved && row.organiserId)
         await tx`insert into public.notifications (user_id, type, payload) values (${row.organiserId}, 'plan_join_request', ${tx.json({ planId: row.id, userId: user.userId })})`;
+      if (approved) await privateVotingForBigGroups(tx, row.id);
       if (user.kind === "guest") await extendGuestSessions(tx, deps, user.userId);
       return { planId: row.id, joinApproved: approved, state: "in" as const };
     }),
@@ -262,6 +280,7 @@ export const planHandlers: Handlers = {
       const rows = await tx`update public.plan_members set join_approved = true, updated_at = now()
                              where plan_id = ${row.id} and user_id = ${params.userId} returning user_id`;
       if (rows.length === 0) throw notFound("They haven't asked to join.");
+      await privateVotingForBigGroups(tx, row.id);
       await tx`insert into public.notifications (user_id, type, payload) values (${params.userId}, 'plan_join_approved', ${tx.json({ planId: row.id })})`;
     });
     const view = await readPlanView(deps, params.planId, user.userId);
@@ -280,12 +299,20 @@ export const planHandlers: Handlers = {
       const removed = await tx<{ role: string }[]>`
         delete from public.plan_members where plan_id = ${row.id} and user_id = ${params.userId} returning role`;
       if (removed.length === 0) throw notFound("They're not in this Plan.");
-      await tx`update public.pitches set status = 'withdrawn', updated_at = now()
-                where plan_id = ${row.id} and pitched_by = ${params.userId} and status = 'active'`;
+      if (!self) {
+        await tx`insert into public.plan_removals (plan_id, user_id, removed_by) values (${row.id}, ${params.userId}, ${user.userId})
+                 on conflict (plan_id, user_id) do update set removed_by = excluded.removed_by, updated_at = now()`;
+      }
+      // After the lock the pitches stay: the winner must not disappear when its pitcher leaves.
+      if (isOpen(row.status)) {
+        await tx`update public.pitches set status = 'withdrawn', updated_at = now()
+                  where plan_id = ${row.id} and pitched_by = ${params.userId} and status = 'active'`;
+      }
       if (row.organiserId === params.userId) {
         // The organiser left: the member who joined first takes over (docs/product/04 edge cases).
         const [next] = await tx<{ userId: string }[]>`
-          select user_id from public.plan_members where plan_id = ${row.id} and join_approved order by created_at, user_id limit 1`;
+          select user_id from public.plan_members where plan_id = ${row.id} and join_approved
+           order by (state = 'out'), created_at, user_id limit 1`;
         if (next) {
           await tx`update public.plan_members set role = 'organiser', updated_at = now() where plan_id = ${row.id} and user_id = ${next.userId}`;
           await tx`update public.plans set organiser_id = ${next.userId}, updated_at = now() where id = ${row.id}`;
@@ -375,6 +402,12 @@ export const planHandlers: Handlers = {
   // Private needs: owner only, read and written as the owner -----------------------------------------
 
   putNeeds: handler("putNeeds", async ({ deps, user, params, body }) => {
+    if (body.startPoint) {
+      // A point is location data: it needs the location consent (Kenya Data Protection Act 2019).
+      const consent = await deps.db.asUser(user.userId, (tx) => latestConsent(tx, user.userId, "location"));
+      if (!consent?.granted)
+        throw new ApiError(403, "consent_needed", "Say yes to sharing your location first, or pick an area instead.");
+    }
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, false);
       await requireMember(tx, row.id, user.userId);

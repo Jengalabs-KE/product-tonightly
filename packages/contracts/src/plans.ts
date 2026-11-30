@@ -215,6 +215,19 @@ export const Pitch = z.object({
   /** Hard-limit flags in plain words. Never says whose limit it is. */
   flags: z.array(z.string()),
   status: z.enum(["active", "replaced", "withdrawn"]),
+  /** Enough to draw the vote list and swipe cards without a second call. Null if no longer listed. */
+  target: z
+    .object({
+      name: z.string(),
+      category: z.string(),
+      areaId: z.string().nullable(),
+      priceBand: z.number().int().nullable(),
+      pricePerHeadMinor: z.number().int().nullable(),
+      currency: z.string().nullable(),
+      startsAt: IsoTime.nullable(),
+      label: z.enum(["verified", "found", "unconfirmed"]).nullable(),
+    })
+    .nullable(),
   /** Shown only when the Plan shows who pitched. */
   pitchedBy: Uuid.nullable(),
   mine: z.boolean(),
@@ -307,11 +320,12 @@ export const PitchScore = z.object({
   vetoed: z.boolean(),
   canWin: z.boolean(),
   parts: ScoreParts,
+  /** In, Maybe and Pass as in totals; `none` = in members who did not vote on it. */
   votes: z.object({
     love: z.number().int(),
-    yes: z.number().int(),
-    fine: z.number().int(),
-    no: z.number().int(),
+    in: z.number().int(),
+    maybe: z.number().int(),
+    pass: z.number().int(),
     none: z.number().int(),
   }),
   travel: z.object({ average: z.number(), longest: z.number() }),
@@ -328,12 +342,21 @@ export const PlanResult = z.object({
   help: z.string().nullable(),
   lockedHow: z.enum(["all_voted", "deadline", "organiser", "extension"]),
   tieBreak: z.string().nullable(),
+  /** "It was a tie, so we flipped a coin": shown with a "pick the other" button for the organiser. */
+  tieMessage: z.string().nullable(),
+  /** The organiser may swap the winner for the other tied pitch (coin flips only, once). */
+  canPickOther: z.boolean(),
   needsOrganiserConfirm: z.boolean(),
+  organiserConfirmed: z.boolean(),
   scores: z.array(PitchScore),
   engineVersion: z.string(),
   lockedAt: IsoTime,
 });
 export const ResultResponse = z.object({ result: PlanResult });
+export const ReopenPlanBody = z.strictObject({ deadline: IsoTime.optional() });
+
+/** Realtime event "status" on the Plan's topic. */
+export const PlanStatusEvent = z.object({ planId: Uuid, status: PlanStatus, version: z.number().int() });
 
 // Chat ----------------------------------------------------------------------------------------
 

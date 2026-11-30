@@ -68,7 +68,7 @@ select set_eq(
   $$ select name from rel where not has_any_column_privilege('authenticated', 'public.' || quote_ident(name), 'SELECT') $$,
   array['answer_cache', 'audit_anchors', 'events_raw', 'page_cache', 'payment_txn_refs', 'storage_deletions', 'warehouse_tombstones',
         -- B09: sign-in, sessions, rate limits and the worker queue are API-only.
-        'auth_codes', 'api_sessions', 'auth_identities', 'rate_limits', 'jobs', 'job_schedules', 'worker_heartbeats'],
+        'auth_codes', 'api_sessions', 'auth_identities', 'rate_limits', 'jobs', 'job_schedules', 'worker_heartbeats', 'plan_removals'],
   'service-only tables are not granted to anyone');
 
 -- 3. Functions -------------------------------------------------------------------------------------

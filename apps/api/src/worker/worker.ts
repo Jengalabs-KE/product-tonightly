@@ -67,15 +67,25 @@ export class Worker {
     });
   }
 
-  /** Jobs whose worker died: back in the queue, or failed if out of tries. */
+  /**
+   * Jobs whose worker died: back in the queue, or failed if out of tries. If a fresh job with the
+   * same dedupe key is already waiting, the stale one is closed as superseded instead (the waiting
+   * one does the same work), so the unique key can never jam the worker.
+   */
   async releaseStale(): Promise<void> {
     await this.deps.db.service(null, (tx) => tx`
-      update public.jobs set
-        state = case when attempts >= max_attempts then 'failed' else 'queued' end,
-        finished_at = case when attempts >= max_attempts then now() end,
-        last_error = coalesce(last_error, 'worker stopped while running'),
+      update public.jobs j set
+        state = case when j.attempts >= j.max_attempts then 'failed'
+                     when j.dedupe_key is not null and exists (select 1 from public.jobs t where t.dedupe_key = j.dedupe_key
+                                                                and t.state = 'queued' and t.id <> j.id) then 'cancelled'
+                     else 'queued' end,
+        finished_at = case when j.attempts >= j.max_attempts
+                             or (j.dedupe_key is not null and exists (select 1 from public.jobs t where t.dedupe_key = j.dedupe_key
+                                                                       and t.state = 'queued' and t.id <> j.id)) then now() end,
+        last_error = coalesce(j.last_error, 'worker stopped while running'),
         locked_by = null, locked_at = null, updated_at = now()
-       where state = 'running' and locked_at < now() - ${STALE_LOCK}::interval`);
+       where j.id = any(select id from public.jobs where state = 'running' and locked_at < now() - ${STALE_LOCK}::interval
+                         order by id limit 1)`);
   }
 
   async claim(): Promise<Job | null> {
@@ -100,10 +110,19 @@ export class Worker {
       const msg = (e instanceof Error ? `${e.name}: ${e.message}` : "unknown error").slice(0, 500);
       const last = job.attempts >= job.maxAttempts;
       const backoffSeconds = Math.min(3600, 5 * 2 ** job.attempts);
+      // A retry gives way to a fresh job with the same key that is already waiting.
       await this.deps.db.service(null, (tx) => tx`
-        update public.jobs set state = ${last ? "failed" : "queued"}, last_error = ${msg}, locked_by = null, locked_at = null,
-          run_at = now() + make_interval(secs => ${backoffSeconds}), finished_at = ${last ? tx`now()` : null}, updated_at = now()
-         where id = ${job.id}`);
+        update public.jobs j set
+          state = case when ${last} then 'failed'
+                       when j.dedupe_key is not null and exists (select 1 from public.jobs t where t.dedupe_key = j.dedupe_key
+                                                                  and t.state = 'queued' and t.id <> j.id) then 'cancelled'
+                       else 'queued' end,
+          last_error = ${msg}, locked_by = null, locked_at = null,
+          run_at = now() + make_interval(secs => ${backoffSeconds}),
+          finished_at = case when ${last} or (j.dedupe_key is not null and exists (select 1 from public.jobs t
+                               where t.dedupe_key = j.dedupe_key and t.state = 'queued' and t.id <> j.id)) then now() end,
+          updated_at = now()
+         where j.id = ${job.id}`);
       this.deps.log[last ? "error" : "warn"]("job failed", { jobId: job.id, kind: job.kind, attempt: job.attempts, error: msg });
       return last ? "failed" : "retry";
     }
@@ -112,7 +131,12 @@ export class Worker {
   /** One pass: schedules, timers, then up to `maxJobs` jobs. Tests call this directly. */
   async tick(maxJobs = 50): Promise<TickReport> {
     await this.heartbeat();
-    await this.releaseStale();
+    for (let i = 0; i < 20; i++) {
+      const [n] = await this.deps.db.service(null, (tx) => tx<{ n: number }[]>`
+        select count(*)::int as n from public.jobs where state = 'running' and locked_at < now() - ${STALE_LOCK}::interval`);
+      if (!n!.n) break;
+      await this.releaseStale();
+    }
     const schedules = await this.runSchedules();
     const timers = await this.sweepTimers();
     const jobs: TickReport["jobs"] = [];

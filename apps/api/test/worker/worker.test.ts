@@ -181,3 +181,38 @@ describe("data jobs", () => {
     expect(q.jobs).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe("the dedupe key never jams the worker", () => {
+  it("a stale job whose fresh twin is waiting is closed, and everything else still runs", async () => {
+    const ran: string[] = [];
+    const w = new Worker(env.deps, { "test.check": async (_d, job) => (ran.push(String(job.payload.n)), {}) });
+    const ids = await env.deps.db.service(null, async (tx) => [await enqueue(tx, "test.check", { n: "stale" }, { dedupeKey: "plan.check_lock:x" })]);
+    await env.admin.sql`update public.jobs set state = 'running', locked_by = 'dead', locked_at = now() - interval '11 minutes', attempts = 1 where id = ${ids[0]!}`;
+    await env.deps.db.service(null, (tx) => enqueue(tx, "test.check", { n: "fresh" }, { dedupeKey: "plan.check_lock:x" }));
+    const r = await w.tick();
+    expect(ran).toEqual(["fresh"]);
+    expect(r.jobs).toHaveLength(1);
+    const [old] = await env.admin.sql<{ state: string }[]>`select state from public.jobs where id = ${ids[0]!}`;
+    expect(old!.state).toBe("cancelled");
+  });
+
+  it("a failing job gives way to a waiting twin instead of throwing", async () => {
+    let calls = 0;
+    const w = new Worker(env.deps, {
+      "test.flaky": async (deps, job) => {
+        calls++;
+        if (job.payload.n === 1) {
+          await deps.db.service(null, (tx) => enqueue(tx, "test.flaky", { n: 2 }, { dedupeKey: "flaky" }));
+          throw new Error("first run fails");
+        }
+        return {};
+      },
+    });
+    await env.deps.db.service(null, (tx) => enqueue(tx, "test.flaky", { n: 1 }, { dedupeKey: "flaky" }));
+    const r = await w.tick();
+    expect(r.jobs.map((j) => j.outcome)).toEqual(["retry", "done"]);
+    expect(calls).toBe(2);
+    const states = await env.admin.sql<{ state: string }[]>`select state from public.jobs where kind = 'test.flaky' order by id`;
+    expect(states.map((s) => s.state)).toEqual(["cancelled", "done"]);
+  });
+});

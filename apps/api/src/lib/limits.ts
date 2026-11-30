@@ -45,6 +45,9 @@ export const OTP = {
   ],
   perDevice: [{ name: "otp.device.hour", windowSeconds: 3600, max: 10 }],
   verifyPerPhone: [{ name: "otp_verify.phone.hour", windowSeconds: 3600, max: 15 }],
+  /** Always by IP, signed in or not (the route class counts a signed-in caller by account). */
+  startPerIp: [{ name: "otp.ip.hour", windowSeconds: 3600, max: 30 }],
+  verifyPerIp: [{ name: "otp_verify.ip.only.hour", windowSeconds: 3600, max: 60 }],
 } as const;
 
 export class RateLimiter {

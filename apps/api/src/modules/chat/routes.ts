@@ -22,7 +22,9 @@ export const chatHandlers: Handlers = {
       if (!p) throw notFound("No such Plan.");
       return tx<Row[]>`
         select id, author_id, author_kind, kind, body, created_at from public.plan_messages
-         where plan_id = ${params.planId} ${query.before ? tx`and created_at < ${query.before}` : tx``}
+         where plan_id = ${params.planId}
+           ${query.before ? tx`and (created_at, id) < (select m.created_at, m.id from public.plan_messages m
+                                                         where m.id = ${query.before} and m.plan_id = ${params.planId})` : tx``}
          order by created_at desc, id desc limit ${query.limit}`;
     });
     return { messages: rows.map(toMessage) };

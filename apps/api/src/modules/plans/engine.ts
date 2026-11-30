@@ -290,9 +290,10 @@ export function openingAround(hours: unknown, zone: string, window: EngineRange)
   const out: EngineRange[] = [];
   const DAY = 86_400_000;
   for (let t = window.start - DAY; t <= window.end + DAY; t += DAY) {
-    const off = zoneOffset(zone, t);
-    const local = new Date(t + off);
-    const midnight = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - off;
+    const local = new Date(t + zoneOffset(zone, t));
+    const dayUtc = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
+    // The offset at local midnight itself (it can differ from midday on a day the clocks change).
+    const midnight = dayUtc - zoneOffset(zone, dayUtc - zoneOffset(zone, dayUtc));
     const weekday = (local.getUTCDay() + 6) % 7;
     const ranges = h[String(weekday)];
     if (!Array.isArray(ranges)) continue;
@@ -372,12 +373,17 @@ async function loadPlaces(
     return place;
   });
   for (const e of eventRows) {
+    // An event sets its own time: if it overlaps the Plan's window it counts as open for the whole
+    // window (the night is built around it); if it does not overlap, it fails the hours check.
+    const start = ms(e.startsAt);
+    const end = e.endsAt ? ms(e.endsAt) : start + 4 * 3600_000;
+    const overlaps = start < window.end && end > window.start;
     const place: EnginePlace = {
       id: e.id,
       name: e.title,
       tags: [e.category, ...e.subcategories],
       bookability: "instant",
-      opening: [{ start: ms(e.startsAt), end: e.endsAt ? ms(e.endsAt) : ms(e.startsAt) + 4 * 3600_000 }],
+      opening: [overlaps ? { start: Math.min(start, window.start), end: Math.max(end, window.end) } : { start, end }],
       travelMinutes: travel(e.lat, e.lng),
     };
     if (e.priceMinor != null) place.pricePerHead = e.priceMinor / 100;
@@ -391,14 +397,15 @@ async function loadPlaces(
 /**
  * Flags the whole Plan can read. Facts about the place (hours, price, group size) are said as they
  * are; anything that comes from a person's own needs (diet, faith, allergy, age, "not tonight") is
- * said only as its effect, so a small group cannot tell whose need it is (docs/product/04 step 4:
+ * (and budget caps) said only as its effect, so a small group cannot tell whose need it is (docs/product/04 step 4:
  * "The group only sees the effect"). The pitcher's private warning keeps the detail.
  */
 export function flagsOf(
   failures: { kind: string; publicText: string }[],
   unknowns: { kind: string; publicText: string }[] = [],
 ): string[] {
-  const personal = new Set(["diet", "allergy", "not_tonight", "age"]);
+  // A budget failure comes from someone's private cap, so it is personal too.
+  const personal = new Set(["diet", "allergy", "not_tonight", "age", "budget"]);
   const out = [
     ...failures.map((f) => (personal.has(f.kind) ? "doesn't fit everyone's needs" : f.publicText)),
     ...unknowns.map((u) => (personal.has(u.kind) ? "needs not confirmed for everyone" : u.publicText)),
@@ -424,7 +431,8 @@ export function publicResult(result: Result, targetToPitch: Map<string, string>)
       penalties: { ...s.parts.penalties },
       total: s.parts.total,
     },
-    votes: { ...s.votes },
+    // The brand's words, the same as totals and votes: In = yes, Maybe = fine, Pass = no.
+    votes: { love: s.votes.love, in: s.votes.yes, maybe: s.votes.fine, pass: s.votes.no, none: s.votes.none },
     travel: { average: s.travel.average, longest: s.travel.longest },
     flags: flagsOf(s.failures, s.unknowns),
   })).filter((s) => s.pitchId);
@@ -443,6 +451,7 @@ export function publicResult(result: Result, targetToPitch: Map<string, string>)
     help: result.help ?? null,
     tieBreak: result.tie?.decidedBy ?? null,
     tieMessage: result.tie?.message ?? null,
+    tiePitchIds: result.tie ? result.tie.placeIds.map((t) => targetToPitch.get(t)).filter((x): x is string => !!x) : [],
     needsOrganiserConfirm: result.needsOrganiserConfirm,
     scores,
   };

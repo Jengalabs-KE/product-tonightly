@@ -27,6 +27,11 @@ export interface NotifyConfig {
    * asks about "this plan" only, so WhatsApp waits for an account-wide wording (B37 request).
    */
   whatsappWordings: readonly string[];
+  /**
+   * Thursday ideas on WhatsApp for people who opted in (founder decision #14, 30 Nov 2026). app_config
+   * `notify.thursday_whatsapp`; off until Meta approves the marketing template `weekend_ideas`.
+   */
+  thursdayWhatsApp: boolean;
   schedule: {
     dayBeforeAt: string;
     beforeH: number;
@@ -50,6 +55,7 @@ export const DEFAULT_CONFIG: NotifyConfig = {
   maxAttempts: 4,
   alertWordings: ["c-not-2"],
   whatsappWordings: ["c-war-2"],
+  thursdayWhatsApp: false,
   schedule: {
     dayBeforeAt: "18:00",
     beforeH: 2,
@@ -81,10 +87,11 @@ const hhmm = (v: unknown, d: string): string => {
 };
 
 /**
- * Builds the config from the two app_config values. A value that is missing or not a sane number
- * keeps the default, so a typo in the admin console can never switch a limit off.
+ * Builds the config from the app_config values. A value that is missing or not a sane number
+ * keeps the default, so a typo in the admin console can never switch a limit off. The Thursday
+ * WhatsApp switch is on only for the JSON value `true`.
  */
-export function configFrom(limits: Json | null | undefined, schedule: Json | null | undefined): NotifyConfig {
+export function configFrom(limits: Json | null | undefined, schedule: Json | null | undefined, thursdayWhatsApp?: unknown): NotifyConfig {
   const l = limits ?? {};
   const s = schedule ?? {};
   const q = (l.quiet ?? {}) as Json;
@@ -99,6 +106,7 @@ export function configFrom(limits: Json | null | undefined, schedule: Json | nul
     maxAttempts: num(l.max_attempts, d.maxAttempts, 1, 20),
     alertWordings: words(l.alert_wordings, d.alertWordings),
     whatsappWordings: words(l.whatsapp_wordings, d.whatsappWordings),
+    thursdayWhatsApp: thursdayWhatsApp === true,
     schedule: {
       dayBeforeAt: hhmm(s.day_before_at, d.schedule.dayBeforeAt),
       beforeH: num(s.before_h, d.schedule.beforeH, 0.5, 12),

@@ -1,6 +1,6 @@
 # 07. Consent wording, by type and version
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 30 Nov 2026.
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.3, 30 Nov 2026 (C-WAC, C-WAG and C-WAG-T added for decision 36, WG3).
 
 Every consent the app asks for is written here, word for word, with an ID and a version. **The app must show exactly these words**, and store the consent ID and version with each answer (`consents.type`, `consents.wording_version` in `plan/02`). B37's "done" test: every consent in the app matches a version here.
 
@@ -29,7 +29,10 @@ Every consent the app asks for is written here, word for word, with an ID and a 
 | C-SEN | `sensitive_profile` | Onboarding step "Allergies, diet and faith", or the first time the user adds one | Explicit consent | 1 |
 | C-PER | `personalisation` | Sign-up, its own screen | Consent | 1 |
 | C-MKT | `marketing` | Settings, or a one-off offer after the user's third plan | Consent, separate | 1 |
-| C-WAR | `whatsapp_reminders` | When the user joins a plan and picks WhatsApp for reminders | Consent | 1 |
+| C-WAR | `whatsapp_reminders` | When the user joins a plan and picks WhatsApp for reminders (in the app, or in a 1:1 chat with Tilly) | Consent | 1 |
+| C-WAC | `whatsapp_chat` **(new type, see note)** | The first time a person writes to the Plansy people number to plan (for example "JOIN K7Q2" or "start our planning session"), before Tilly does anything with their messages | Consent (DRAFT for the advocate) | 1 |
+| C-WAG | `whatsapp_group` **(new type, see note)** | Each time a person asks to join a Plansy Plan group, in their own 1:1 chat or on the plan link page, before they get the group invite link | Consent, per Plan group (DRAFT for the advocate) | 1 |
+| C-WAG-T | `whatsapp_group` (pilot only) | Hand-run Plan group test in pilot stage A (WG-T), before the desk adds or invites anyone | Consent, per test plan (DRAFT for the advocate) | 1 |
 | C-POS | `poster_reuse` **(stored on `event_submissions`)** | When a promoter or user submits a poster | Consent | 1 |
 | C-WL | waitlist (stored on `waitlist`) | Landing site sign-up (B05) | Consent | 1 |
 | V-OPT | venue messaging opt-in (stored on `venue_messaging_optins`) | Venue claim flow | Consent of the business | 1 |
@@ -42,7 +45,7 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 
 - **Drafted:** 29 Nov 2026. **Live from:** [app release]. **Status:** draft.
 - **Title:** Use your location?
-- **Body:** Tonightly uses your location while the app is open to show what's near you and to find places that are fair for everyone in your plan. We don't keep a history of where you've been. Friends never see your location unless you share it for a night.
+- **Body:** Plansy uses your location while the app is open to show what's near you and to find places that are fair for everyone in your plan. We don't keep a history of where you've been. Friends never see your location unless you share it for a night.
 - **Buttons:** [Allow while using the app] [Not now]
 - **If No:** You can type an area instead, like "Westlands".
 - **Then:** phone's own pop-up ("While using the app" only; never "Always").
@@ -61,16 +64,16 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
 - **Title:** Find friends from your contacts?
-- **Body:** Your phone scrambles each number before anything leaves it, and we throw away every number that doesn't match a Tonightly user. We never see names or other details. We only learn which of your contacts already use Tonightly. We never message anyone unless you pick them and tap Send.
+- **Body:** Your phone scrambles each number before anything leaves it, and we throw away every number that doesn't match a Plansy user. We never see names or other details. We only learn which of your contacts already use Plansy. We never message anyone unless you pick them and tap Send.
 - **Buttons:** [Find my friends] [Invite by link instead]
 - **If No:** Share a plan link on WhatsApp or anywhere else.
-- **Settings line:** Contacts: used to find friends already on Tonightly. [On/Off]. Turning it off deletes your matches.
+- **Settings line:** Contacts: used to find friends already on Plansy. [On/Off]. Turning it off deletes your matches.
 
 ## C-MIC v1: microphone (voice notes)
 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
 - **Title:** Use your microphone?
-- **Body:** Hold to talk for up to 60 seconds. Tonightly turns your voice note into text for your review or search. The recording is deleted once your review is posted, or after 7 days if you don't post it. It's never used to train AI.
+- **Body:** Hold to talk for up to 60 seconds. Plansy turns your voice note into text for your review or search. The recording is deleted once your review is posted, or after 7 days if you don't post it. It's never used to train AI.
 - **Buttons:** [Allow microphone] [Type instead]
 - **Note:** "never used to train AI" must be true in the speech provider's contract (`dpia/05`).
 
@@ -86,7 +89,7 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
 - **Title:** Allergies, diet and faith
 - **Body:** Tell us about allergies or food rules so we can filter places and flag dishes. This can be sensitive information about your health or beliefs. It is used **only** to filter places. It is never shown to friends or venues, and never used for ads. Allergen information comes from venues; always tell staff about allergies when you order.
-- **Checkbox (unticked):** ☐ I agree that Tonightly can use this information to filter places for me.
+- **Checkbox (unticked):** ☐ I agree that Plansy can use this information to filter places for me.
 - **Buttons:** [Save] [Skip]
 - **If No:** You can still search and filter by diet each time, without saving it.
 - **Settings line:** Allergies, diet and faith: [Edit] [Delete all]. Deleting clears it at once.
@@ -96,14 +99,14 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
 - **Title:** Picks made for you?
-- **Body:** Tonightly can learn what you like from what you open, save, vote for and book, and use it to suggest places and events. Turn this off and you'll see what's popular in your city instead.
+- **Body:** Plansy can learn what you like from what you open, save, vote for and book, and use it to suggest places and events. Turn this off and you'll see what's popular in your city instead.
 - **Buttons:** [Personalise for me] [Show popular picks]
 - **Settings line:** Personalised picks [On/Off]. Off stops new learning and deletes your taste profile within 24 hours.
 
 ## C-MKT v1: marketing
 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
-- **Title:** News and offers from Tonightly?
+- **Title:** News and offers from Plansy?
 - **Body:** Occasional messages about new features and deals, by [push / email / WhatsApp]. At most [2] a week. Stop any time by replying STOP or in Settings.
 - **Buttons:** [Yes, send me offers] [No thanks]
 - **Default:** off. One channel per tick if more than one channel is offered.
@@ -114,10 +117,79 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 - **Body:** Get reminders for this plan on WhatsApp at [number]? Only messages about your plans and bookings. Reply STOP to end them.
 - **Buttons:** [Yes, use WhatsApp] [Use app notifications]
 
+## C-WAC v1: planning with Tilly in a 1:1 WhatsApp chat (free mode)
+
+> **DRAFT for the advocate (decision 21).** Added 30 Nov 2026 for decision 36 (free mode, audit B48 section 3.3). Not live.
+
+**Why a new consent and not C-WAR:** C-WAR covers reminders for a plan the person already joined. It does not cover Tilly reading and acting on what a person writes in a chat to plan a night (their RSVP, vote, suggestions, a private budget or "no alcohol tonight"). In free mode many friends have no Plansy account and never saw the terms or the privacy notice. So the first message back from Tilly must say what happens and ask.
+
+- **Drafted:** 30 Nov 2026. **Status:** draft.
+- **Asked:** once per WhatsApp number, in the first reply to a person who writes to the people number to plan. Asked again only if the words change (rule 9). A person who already has a Plansy account and said yes to C-WAC is not asked again.
+- **Message (from Tilly, as an interactive message with two buttons):**
+  > Hi, I'm Tilly, Plansy's assistant. I'm an AI.
+  > I can run this plan with you here: who's in, the time, ideas, the vote, booking and reminders.
+  > To do that, Plansy keeps what you send me in this chat for 30 days, and the plan for 12 months. Anything private you tell me, like a budget, is never shown to the group.
+  > Plansy is for people aged 18 and over. More: [short link to the privacy notice]
+  > OK to go ahead?
+- **Buttons:** [Yes, let's plan] [No, use the link]
+- **If No:** "No problem. You can still vote here without chatting: [plan link]. I won't message you again." Plansy keeps only the record of the No and the plan code, and sends nothing more.
+- **For the organiser** (who starts with "start our planning session…"): the same words, with the first line "I can plan this with you here and with your friends who join."
+- **Settings line (users with an account):** WhatsApp planning chats with Tilly [On/Off]. Off: Tilly stops replying to plan messages; plans continue in the app.
+- **Stop any time:** reply STOP. Tilly confirms once and sends nothing more for any plan. Recorded as a withdrawal row.
+- **Note:** needs a new type `whatsapp_chat` in the `consents` enum (B08 owner to add). Consents from people without an account are stored against the hashed WhatsApp number (surface `whatsapp`). Reminders still need C-WAR, asked in the same chat with the C-WAR words. Private needs said in the chat (budget, "no pork") are kept as private plan answers for this plan only (30 days after the plan date); saving allergies, diet or faith to a profile still needs C-SEN in the app.
+
+## C-WAG v1: joining a Plansy Plan group (paid mode)
+
+> **DRAFT for the advocate (decision 21).** Added 30 Nov 2026 for decision 36 (paid mode, audit B48 sections 3.3 and 4). Not live. Plan groups are built in V1 only if the hand-run test passes, Meta grants the badge, and the advocate agrees.
+
+**Rule:** nobody is added to a Plan group. Plansy cannot add people, and must not try. Each member says yes **themselves**, in their own 1:1 chat with Plansy or on the plan link page, after reading these words. Only then do they get the WhatsApp invite link. The organiser's yes never counts for anyone else.
+
+- **Drafted:** 30 Nov 2026. **Status:** draft.
+- **Asked:** each time a person asks to join a Plan group (one yes per group, never a standing yes).
+- **Message in the 1:1 chat (from Tilly, interactive message):**
+  > [Organiser's first name]'s plan: [occasion], [day] [time].
+  > Plansy made a WhatsApp group for this plan. Before you join, here is how it works:
+  > - I'm Tilly, Plansy's assistant. I'm an AI.
+  > - In the group I only read messages that start with "Tilly" or "Plansy", replies to my messages, and short answers to my questions (like 1, 2, IN or OUT) sent within 30 minutes of my question.
+  > - Everything else in the group is dropped at once. Plansy does not store it and never sends it to an AI.
+  > - The messages I do read are kept for 30 days. The plan (who's in, the vote, the booking) is kept for 12 months.
+  > - Everyone in the group can see your phone number and name. That is how WhatsApp groups work.
+  > - Tell me private things, like a budget or allergies, here in this chat, not in the group.
+  > - Plansy deletes the group 48 hours after the night. I'll warn you a day before.
+  > - Leave the group any time, or send me STOP.
+  > Plansy is for people aged 18 and over. More: [short link to the privacy notice]
+  > Join the group?
+- **Buttons:** [Yes, join the group] [No, just vote here]
+- **Then (Yes):** Tilly sends the WhatsApp group invite link.
+- **If No:** "No problem. You're still in the plan. Vote and get updates here, or on the link: [plan link]." Saying No never removes the person from the plan (rule 4).
+- **On the plan link page (web):** the same bullet points, then an unticked box: ☐ I want to join the WhatsApp group for this plan. I have read how Plansy works in the group. Button: [Get the group link]. Without the tick the page still lets them vote and RSVP.
+- **First post in the group (pinned), not a consent but must match the words above:** "Hi, I'm Plansy's assistant, Tilly (AI). I run this plan: who's in, where, booking, reminders, the bill. I only read messages that start with Tilly or Plansy, replies to me, or quick answers to my questions. Everything else I ignore and don't keep. This group is deleted 48 hours after the night. Leave any time."
+- **Stop any time:** leaving the group, or STOP in the 1:1 chat, ends it. On STOP, Plansy removes the person from the group and stops reading their messages. Leaving the group does not remove them from the plan. Recorded as a withdrawal row.
+- **Note:** needs a new type `whatsapp_group` in the `consents` enum, with the `group_id` stored on the row (B08 owner to add). The 30-minute window and the "Tilly"/"Plansy" prefixes must match the build (WG5 filter); if the build changes, the words get a new version. Asking for C-WAG presumes C-WAC for that person.
+
+## C-WAG-T v1: hand-run Plan group test (pilot stage A only)
+
+> **DRAFT for the advocate (decision 21).** Added 30 Nov 2026 for decision 36 (audit B48 section 5.3, WG-T). For a test of 6 to 10 crews over about 2 weekends. Not for the product.
+
+**Why separate:** in the hand-run test a **person** on Plansy's desk runs the group from a WhatsApp Business **app** number. There is no filter: the desk person sees every message in the group. In half the crews the desk number is added to the **crew's own group**. The C-WAG promise ("I only read messages meant for me") would not be true, so the test needs its own words.
+
+- **Drafted:** 30 Nov 2026. **Status:** draft.
+- **Asked:** by the desk person, in a 1:1 WhatsApp chat with **each** member, before the desk number is added to any group or any invite is sent. The desk number is added to a crew's own group only after **every** member has said yes; one No means that crew uses a new Plansy group or the 1:1 version instead.
+- **Message (from the desk):**
+  > Hi [first name], this is [desk first name] from Plansy. [Organiser's first name] asked us to help plan [occasion] on [day]. We're testing a new way to plan in a WhatsApp group, run by a person from our team, not by AI.
+  > - I will be able to see every message in the group while I'm in it. I'll only act on messages about the plan and won't copy, keep or share anything else.
+  > - Everyone in the group sees each other's numbers, as usual on WhatsApp.
+  > - I leave the group, or delete it if Plansy made it, 48 hours after the night, and delete the chat from our phone.
+  > - We keep only notes about the plan (who came, where, how it went) for 12 months, with no names, to learn from the test.
+  > - You can say no and still come. You can ask me to leave at any time.
+  > Is it OK for me to be in the group? Reply YES or NO.
+- **If No:** the crew plans in 1:1 chats or by link; the person is never added to anything.
+- **Note:** a hand-run test with written notice may not need the advocate first (audit WG-T), but ask (advocate question 23 in `README.md`). The desk phone is a company phone with a screen lock; the desk person signs a short confidentiality note before the test. Record each YES or NO in the test sheet with the time.
+
 ## C-POS v1: poster reuse (submissions)
 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
-- **Body (to promoter or venue):** Can Tonightly show this poster on the event's page? You confirm you own it or have the right to share it. You can ask us to take it down at any time.
+- **Body (to promoter or venue):** Can Plansy show this poster on the event's page? You confirm you own it or have the right to share it. You can ask us to take it down at any time.
 - **Buttons:** [Yes, show it] [No, just use the details]
 - **Body (to a user forwarding someone else's poster):** Thanks! We'll use the details to list the event. We won't show the poster unless the organiser agrees.
 - **Note:** no question to the forwarding user; the poster is deleted 30 days after a decision unless the owner agreed (`plan/02`).
@@ -125,7 +197,7 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 ## C-WL v1: waitlist (landing site)
 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
-- **Body:** We'll use your [phone/email] to tell you when Tonightly opens in your area. We delete it 90 days after launch if you don't join. [Privacy notice]
+- **Body:** We'll use your [phone/email] to tell you when Plansy opens in your area. We delete it 90 days after launch if you don't join. [Privacy notice]
 - **Checkbox (unticked):** ☐ Also send me launch news and offers. (This is C-MKT and is stored as a separate consent.)
 - **Button:** [Join the waitlist]
 - **Note:** B05 should store `C-WL-1` with the sign-up.
@@ -133,7 +205,7 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 ## V-OPT v1: venue WhatsApp booking opt-in
 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
-- **Question (claim flow):** May Tonightly send booking requests to this WhatsApp number: [number]?
+- **Question (claim flow):** May Plansy send booking requests to this WhatsApp number: [number]?
 - **Body:** Each request comes from a guest who tapped "Request a table". You reply yes, no or another time. No marketing. Reply STOP any time.
 - **Buttons:** [Yes, send booking requests] [No, not now]
 - **Other ways to opt in:** the venue messages our number first and says yes to the same words; or staff agree on a recorded call where the same words are read out. Each records the method and evidence.
@@ -146,3 +218,4 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 | --- | --- | --- | --- |
 | 29 Nov 2026 | All v1 | First draft | B37 |
 | 30 Nov 2026 | C-CON v1 (still draft, never live) | Body no longer says "we never see your contacts": scrambled numbers can be guessed (`dpia/02`), so the promise was too strong | B37 review |
+| 30 Nov 2026 | C-WAC v1, C-WAG v1, C-WAG-T v1 (new, draft for the advocate); C-WAR "asked when" now includes the 1:1 chat | Decision 36: free 1:1 WhatsApp planning, Plan groups, hand-run test (audit B48 s.4) | WG3 |

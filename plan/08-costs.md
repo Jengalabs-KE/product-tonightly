@@ -1,6 +1,6 @@
 # 08. Costs: build, run and agent usage
 
-Version 1, 29 Nov 2026. Six months: December 2026 to May 2027.
+Version 1, 29 Nov 2026; model lines redone on open-weight models on 30 Nov 2026 (founder decision #33, `plan/03` sections 1 and 7). Six months: December 2026 to May 2027.
 
 How to read the numbers:
 
@@ -13,7 +13,7 @@ How to read the numbers:
 
 | | Dec | Jan | Feb | Mar | Apr | May | Six months |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **Technology (USD)** [C] | 180–250 | 50–130 | 480–640 | 310–530 | 460–820 | 550–1,000 | **about 2,000–3,400** |
+| **Technology (USD)** [C] | 170–230 | 35–80 | 200–375 | 145–370 | 220–530 | 250–615 | **about 1,000–2,200** (was 2,000–3,400) |
 | Stage | Build | Build | Hub fill, test builds | Closed beta | Public launch | Growth | |
 | Monthly users [A] | 0 | about 20 (friends alpha) | Team | 300 | 1,500–2,500 | 2,500–4,000 | |
 
@@ -32,15 +32,15 @@ Agent usage for the build (section 5) is covered by the existing subscription al
 | API and worker hosting | 0 | 0 | 7–15 | 7–15 | 15–30 | 15–30 | Staging on `jenga-cloud`. One small managed container from February [A]; a second at launch |
 | Web hosting, object storage, tiles | 0 | 0 | 0–5 | 0–5 | 0–5 | 0–5 | Free tiers; check that the free tier allows commercial use |
 | `jenga-cloud` server | 0 | 0 | 0 | 0 | 0 | 0 | Exists already |
-| Model provider: build and evals | 20–50 | 40–100 | 40 | 20 | 20 | 20 | Fixture runs are free; live runs capped at $5 each. Founder sets a hard limit on the key |
-| Model provider: one-off enrichment of 10,000 places | — | — | 200 | — | — | — | [S] `docs/product/08` |
-| Model provider: hub extraction (one city) | — | — | 75–150 | 150–300 | 150–300 | 150–300 | Half a month in February. Full schedule about $300 a month with crawling [S] `docs/business/02`, section 4; less while sources are few |
-| Model provider: Tilly for users | — | 2 | 2 | 30 | 150–250 | 250–400 | $0.10 per monthly user [C] `03`, section 7. Includes live web Asks |
+| Model hosts (open models): build, evals and the B28 bake-off | 10–30 | 20–50 | 20 | 10 | 10 | 10 | Fixture runs are free; live runs capped at $5 each; the bake-off is about $10–40 in all (`03`, section 1a). Founder sets a hard limit on each key |
+| Model hosts: one-off enrichment of 10,000 places | — | — | 10–20 | — | — | — | 30,000 pages on open tier S [C]. Was $200 on the closed basis |
+| Model hosts: hub extraction (one city) | — | — | 5–80 | 10–165 | 10–165 | 10–165 | Low end: the cheap discovery path in `plan/10` on open models. High end: the full schedule in `docs/business/02`, section 4 (about $185 with crawling and collection; was $300) |
+| Model hosts and search: Tilly for users | — | 1 | 1 | 12 | 60–100 | 100–160 | $0.04 per monthly user (planning figure; was $0.10) [C] `03`, section 7. Includes live web Asks and their searches |
 | Web search and page reading for discovery | 0–10 | 10–25 | 20–50 | 20–50 | 20–50 | 20–50 | [S] `docs/product/16`. One page-reader plan is about $19 a month [S] check |
 | Data vendor: one-off Nairobi pull | — | — | 75 | — | — | — | 10,000 venues with 20 reviews each [S]. Only if decision 4 is yes |
 | Data vendor: monthly refresh | — | — | 15 | 15 | 15 | 15 | Ratings and counts [S] |
 | Curated social collection (vendor) | — | — | 15–30 | 15–30 | 15–30 | 15–30 | About 300 business accounts daily [S]. Founder's risk decision |
-| WhatsApp messages | 0 | 0 | 1–5 | 5–10 | 15–40 | 25–60 | Utility templates about KSh 0.52 each (reported; Kenya is billed at the "Rest of Africa" rate) [S] check Meta's rate card. About 2.65 messages per monthly user [S] |
+| WhatsApp messages | 0 | 0 | 1–4 | 4–9 | 13–35 | 22–52 | About KSh 0.52 each for utility and reply messages after the first 1,000 replies a month per number (Meta, from 1 Oct 2026); group messages are billed per member. Scaled from KSh 0.60 to 0.52 (about 0.87 times), same volumes [S] check Meta's rate card. About 2.65 messages per monthly user [S] |
 | SMS sign-in codes | 1 | 2 | 3 | 5 | 15–30 | 15–30 | About KSh 0.4–1.0 each [W] check. About 1.5 codes per new user [A] |
 | Phone numbers (3 SIM cards) | 3 | — | — | — | — | — | [A] |
 | Mobile build service | 0 | 0 | 0–19 | 19 | 19 | 0–19 | Free plan first; one paid tier is $19 a month plus usage [W] check. Worth it around the beta and launch for faster queues |
@@ -49,7 +49,7 @@ Agent usage for the build (section 5) is covered by the existing subscription al
 | M-Pesa Daraja | 0 | 0 | 0 | 0 | 0 | 0 | Sandbox is free. No live payments at MVP |
 | Push notifications | 0 | 0 | 0 | 0 | 0 | 0 | Free |
 | Maps | 0 | 0 | 0 | 0 | 0 | 0 | Open tiles; no paid routes API at MVP |
-| **Total** [C] | **180–250** | **50–130** | **480–640** | **310–530** | **460–820** | **550–1,000** | Rounded |
+| **Total** [C] | **170–230** | **35–80** | **199–374** | **144–369** | **218–525** | **247–607** | Rounded; WhatsApp at KSh 0.52 |
 
 ### What moves these numbers
 
@@ -57,10 +57,12 @@ Agent usage for the build (section 5) is covered by the existing subscription al
 | --- | --- |
 | Decision 4 is "no vendor data" | Minus $75 once and about $30–45 a month; the hub is thinner on ratings |
 | The founder adds live Google API calls | Plus about $275 a month at 10,000 users [S] `docs/product/08`. Not planned |
-| Live web Asks are used twice as much as assumed | Plus about $0.06 per user a month. The $0.50 per-user cap and the daily breaker limit the worst case |
+| Live web Asks are used twice as much as assumed | Plus about $0.02 per user a month. The $0.50 per-user cap and the daily breaker limit the worst case |
+| The bake-off finds no open model passes the booking-reply gate | Rules plus the human desk at no model cost; or, with the founder's yes, a closed model for that one job: about 0.2 calls a user a month, under $0.002 a user |
+| An open-model host raises prices or closes | Switch the tier to the second host in `03`, section 1a by config; the planning prices already sit above the cheapest host |
 | The hub runs the full schedule from day one | Hub extraction sits at the top of its range |
 | A solution provider is used for WhatsApp | Plus a monthly fee, often $50 or more [A] check |
-| Launch goes better than planned (10,000 users in May) | Tilly about $1,000; WhatsApp about $80; hosting about $100. Still under $0.20 a user |
+| Launch goes better than planned (10,000 users in May) | Tilly about $400 at the planning figure (about $150 expected); WhatsApp about $80; hosting about $100. About $0.06 a user |
 
 ### Free tiers we rely on, and when they run out
 
@@ -72,7 +74,7 @@ Agent usage for the build (section 5) is covered by the existing subscription al
 | Build service | Low-priority queue, limited builds a month | Pay for March and April |
 | CI | The monthly allowance | Linux only, path filters, caching, nightly suites on the server |
 | Error tracking and analytics | Event caps | Sample noisy events |
-| Model provider | None | Hard limit on the key |
+| Model hosts | None (pay per token) | Hard limit on each key |
 
 ## 3. One-off purchases and when
 
@@ -80,11 +82,11 @@ Agent usage for the build (section 5) is covered by the existing subscription al
 | --- | --- | --- |
 | By 14 Dec | Apple and Google developer accounts | 124 |
 | By 14 Dec | Domains | 30–60 |
-| By 14 Dec | Model key with a $50 limit for December | up to 50 |
+| By 14 Dec | Keys for one or two open-model hosts, $30 limit in all for December | up to 30 |
 | By 4 Jan | Three SIM cards for WhatsApp numbers | about 3 |
 | By 18 Jan | Vendor pull, if confirmed | 75 |
 | 8 Feb | Paid database plan and API container start | 32–50 a month |
-| February | One-off place enrichment | about 200 |
+| February | One-off place enrichment (open model) | about 10–20 |
 
 ## 4. People and one-off fees (not technology)
 
@@ -154,13 +156,13 @@ At 2,500 monthly users in April [A]:
 
 | Line | Per month | Per user |
 | --- | --- | --- |
-| Tilly | about $250 | $0.10 |
+| Tilly (open models, planning figure) | about $100 | $0.04 |
 | WhatsApp and SMS | about $50 | $0.02 |
 | Hosting | about $60 | $0.024 |
-| **User-linked total** | **about $360** | **about $0.14** |
-| Hub (fixed, one city): extraction, fetch, vendor, social | about $220–400 | — |
+| **User-linked total** | **about $210** | **about $0.08** (was $0.14) |
+| Hub (fixed, one city): extraction, fetch, vendor, social | about $60–260 (was $220–400) | — |
 
-$0.14 matches the planning figure in `docs/business/02` (KSh 18) and sits under the product target of $0.30 all in. If it passes KSh 25 for two months, cut features before adding users.
+$0.08 matches the planning figure in `docs/business/02` (KSh 11 on open models; was KSh 18) and sits well under the product target of $0.30 all in. If it passes KSh 25 for two months, cut features before adding users.
 
 ## Sources for prices checked by web search on 29 Nov 2026
 
@@ -173,3 +175,4 @@ Third-party pages unless stated; confirm on the provider's own page before payin
 - CI allowance: docs.github.com billing pages and third-party reports of a late-2026 change.
 - Regulator registration fee: odpc.go.ke guidance and a 2026 third-party guide.
 - SMS prices in Kenya: third-party comparisons; no provider rate card seen.
+- Open-model prices (30 Nov 2026, host price pages): deepinfra.com/pricing, console.groq.com/docs/models, together.ai/pricing, fireworks.ai/pricing, and OpenRouter model pages. Full list and dates in `plan/03`, section 1a.

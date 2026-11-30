@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Runs B08's pgTAP suite (supabase/tests) against the shared local database twice: as it is, and
+# with this branch's b21 migrations applied first. Each run is one transaction per test file that
+# is rolled back (pgTAP is created inside it), so nothing is left behind and nothing is reset.
+# Prints the checks that fail only with the b21 migrations. Exit 1 if there are any.
+#
+# The shared database is not empty (Nairobi places, other sessions' rows), so a few B08 checks may
+# fail in both runs; only the difference matters here. On a fresh `supabase db reset` use
+# `supabase test db` instead.
+set -euo pipefail
+cd "$(dirname "$0")/../../.."
+CONTAINER="${SUPABASE_DB_CONTAINER:-supabase_db_tonightly}"
+WORK="/tmp/b21-suite-$$"
+
+docker exec "$CONTAINER" mkdir -p "$WORK"
+docker cp supabase/tests/. "$CONTAINER:$WORK/tests"
+docker exec -i "$CONTAINER" sh -c "cat > $WORK/b21.sql" < <(cat supabase/migrations/*_b21_*.sql)
+# "Without b21" must really be without it, even when db-apply.sh has put it on the shared database:
+# its views, functions and the local second-factor row are dropped inside the rolled-back transaction.
+docker exec -i "$CONTAINER" sh -c "cat > $WORK/drop-b21.sql" <<'SQL'
+drop view if exists public.admin_queue, public.admin_quality_by_area, public.admin_spend_daily, public.admin_source_stats;
+drop trigger if exists places_keep_removed on public.places;
+drop trigger if exists events_keep_removed on public.events;
+drop trigger if exists place_sources_keep_removed on public.place_sources;
+drop trigger if exists place_photos_keep_removed on public.place_photos;
+drop trigger if exists place_ratings_external_keep_removed on public.place_ratings_external;
+drop trigger if exists place_review_excerpts_keep_removed on public.place_review_excerpts;
+drop trigger if exists place_field_values_keep_removed on public.place_field_values;
+drop trigger if exists event_sources_keep_removed on public.event_sources;
+do $$ declare f regprocedure; begin
+  for f in select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+            where n.nspname = 'private' and p.proname like 'admin\_%' loop
+    execute 'drop function ' || f::text;
+  end loop;
+end $$;
+delete from public.app_config where scope = 'global' and key = 'admin.require_aal2';
+-- B08's own is_staff, as b21 found it (b21 adds the active-account and second-factor checks).
+create or replace function private.is_staff(roles text[] default null) returns boolean
+language sql stable security definer set search_path = '' as $f$
+  select exists (select 1 from public.staff_roles s
+                 where s.user_id = auth.uid() and (roles is null or s.role = any (roles)))
+$f$;
+SQL
+
+run() {
+  local with="$1" file="$2"
+  # Short timeouts: this is the shared database; never hold or wait on other sessions' locks for long.
+  local pre="begin; set client_min_messages = error; set local statement_timeout = '90s'; set local lock_timeout = '5s'; create extension if not exists pgtap with schema extensions;"
+  if [ "$with" = yes ]; then pre="$pre \\i $WORK/b21.sql"; else pre="$pre \\i $WORK/drop-b21.sql"; fi
+  docker exec -i "$CONTAINER" sh -c "cd $WORK/tests && { printf '%s\n' \"$pre\"; cat $file; } | psql -U postgres -d postgres -X -q -At -v ON_ERROR_STOP=0 2>&1" \
+    | grep -E '^(not ok|ok) ' | sed -E 's/^(not ok|ok) [0-9]+ - /\1 /' || true
+}
+
+status=0
+# 005 purges the whole Overture source (57,837 places on the shared database): minutes of locks on
+# every place. It needs an empty database; run it with `supabase test db` after a reset.
+SKIP="${B21_SUITE_SKIP:-005_purge_drill_test.sql}"
+for f in $(docker exec "$CONTAINER" sh -c "ls $WORK/tests" | grep -E '^[0-9].*_test\.sql$' | grep -v -x -F -f <(tr ' ' '\n' <<<"$SKIP")); do
+  base=$(run no "$f")
+  with=$(run yes "$f")
+  nb=$(grep -c '^ok ' <<<"$base" || true); fb=$(grep -c '^not ok ' <<<"$base" || true)
+  nw=$(grep -c '^ok ' <<<"$with" || true); fw=$(grep -c '^not ok ' <<<"$with" || true)
+  new=$(comm -13 <(grep '^not ok ' <<<"$base" | sort) <(grep '^not ok ' <<<"$with" | sort) || true)
+  printf '%-40s without b21: %4s ok %3s failed | with b21: %4s ok %3s failed\n' "$f" "$nb" "$fb" "$nw" "$fw"
+  if [ -n "$new" ]; then
+    status=1
+    echo "  fails only with b21:"; sed 's/^/    /' <<<"$new"
+  fi
+done
+# The copies stay in the container's /tmp (made-up test data only); a container restart clears them.
+exit $status

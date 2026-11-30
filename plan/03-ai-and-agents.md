@@ -1,6 +1,6 @@
 # 03. AI and agents
 
-Version 1, 29 Nov 2026. The product's AI is **Tilly**. This file says which model does which job, what Tilly may and may not do, how we test it, what it may cost, and the four hardest rules in exact terms: the booking agent, M-Pesa deposits and refunds, verification thresholds and takedowns.
+Version 1, 29 Nov 2026; sections 1, 1a and 7 updated 30 Nov 2026 for open models (decision #33). The product's AI is **Tilly**. This file says which model does which job, what Tilly may and may not do, how we test it, what it may cost, and the four hardest rules in exact terms: the booking agent, M-Pesa deposits and refunds, verification thresholds and takedowns.
 
 Sections 8 to 11 are rules, not suggestions. A build that differs from them needs the founder's yes and an edit to this file.
 
@@ -8,12 +8,22 @@ Sections 8 to 11 are rules, not suggestions. A build that differs from them need
 
 We stay provider-agnostic. Code asks for a **tier**, never a named model. `services/agents` already has a provider interface and a recorded-fixture provider (B04). The real provider and the model behind each tier are config, chosen by a bake-off on our own eval set (B28), including Swahili and Sheng.
 
-| Tier | What it is | Planning price per million tokens | Source of the price |
+### Open models first (founder decision #33, 30 Nov 2026)
+
+- **Every tier runs on an open-weight model by default**, from a cheap pay-per-token host or on our own server. The app is free for users at launch, so the AI must be cheap for us.
+- **A paid closed model is used only where the bake-off shows every open candidate fails a hard rule**, and only with Nilay's written yes, recorded in `DECISIONS.md`. Example: the booking-reply reader, where a false "confirmed" is the worst error we can make.
+- A closed model is in the bake-off only as a **control**, to show how far the open ones are from it. It is never the default because it scored a little better.
+- **Code still names tiers, never models.** Host and model per tier stay config (`TILLY_MODEL_*`). Changing host is a config change, not a code change. We keep at least two hosts able to serve each default, so one host failing or raising prices does not stop Tilly.
+- Our own server (`jenga-cloud`, ARM64, 4 cores, 24 GB, no GPU) runs embeddings, and is the fallback for speech-to-text and a small model when a breaker trips (`plan/10`, section 5). It does not run the live chat tiers: it is too slow on CPU.
+
+| Tier | What it is | Planning price (open basis) | Before decision #33 (closed basis) |
 | --- | --- | --- | --- |
-| **S** | Small, fast, cheap, takes images | $0.10 in, $0.50 out | `docs/business/02`, section 2 |
-| **L** | Stronger reasoning, takes images | $2 in, $10 out | Same |
-| **STT** | Speech-to-text that handles English, Swahili and mixed speech | About $0.006 a minute [A] | Check at the bake-off |
-| **EMB** | Text embeddings | About $0.02 [A] | Check at the bake-off |
+| **S** | Small, fast, cheap, takes images | **$0.08 in, $0.35 out** per million tokens | $0.10 in, $0.50 out |
+| **L** | Stronger reasoning; images through a vision candidate | **$0.20 in, $0.60 out** per million tokens | $2 in, $10 out |
+| **STT** | Speech-to-text for English, Swahili and mixed speech | **About $0.0007 a minute** ($0.04 an hour) | About $0.006 a minute |
+| **EMB** | Text embeddings, multilingual | **$0 on our server**; $0.01 per million tokens hosted | About $0.02 per million tokens |
+
+The planning prices sit just above the cheapest default candidate in section 1a, so a move to the second-cheapest host still fits. Prices were seen on the hosts' pages on 30 Nov 2026; check them again at the bake-off.
 
 | Job | Tier | Why | Model calls |
 | --- | --- | --- | --- |
@@ -26,13 +36,70 @@ We stay provider-agnostic. Code asks for a **tier**, never a named model. `servi
 | Rank and compose an Ask answer | S when level 1 gave enough; L when results are thin or the request has many limits | Ranking is mostly our own scoring code | 1 |
 | Tilly's picks for a Plan | **No model for the choice.** The Huddle engine picks. S writes the one-line reasons | Hard limits must never depend on a model | 1 per Plan |
 | Concierge chat turn | S by default; L for multi-step planning. After 30 large turns in a day a user stays on S | Cost | 1–3 |
-| Read a venue's WhatsApp reply | Rules first (YES, NO, a time, STOP). L for anything else | A false "confirmed" is the worst error we can make | 0–1 |
+| Read a venue's WhatsApp reply | Rules first (YES, NO, a time, STOP). L for anything else, **only if the open L model passes the zero-false-confirmed gate in section 1a**; otherwise rules plus the human desk, or a closed model with Nilay's yes | A false "confirmed" is the worst error we can make | 0–1 |
 | Take helper: voice to draft, tags, criteria | STT, then S | One per Take | 2 |
 | Moderation flags | S | Flags only; people decide | 1 |
 | Embeddings for search and de-dup | EMB | Batch, at write time | — |
 | Weekly taste and ranking training | No language model | Our own maths in the warehouse | — |
 
-Prompt caching is on wherever the provider offers it (system prompt, tool list, place context).
+Prompt caching is on wherever the provider offers it (system prompt, tool list, place context). Batch mode (often 50% off) is used for nightly discovery extraction wherever the host offers it.
+
+## 1a. B28 bake-off: candidates and rules
+
+Prices are US$ per million tokens, input / output, as seen on 30 Nov 2026 on the page named in the Source column. **[V]** the host's own price page. **[OR]** the OpenRouter model page, which lists many hosts. **check** means confirm before relying on it. "Tools" means the host accepts `tools` and `tool_choice`. Swahili and Sheng are **test** columns: no public benchmark covers Sheng, and the Swahili evidence for 2026 models is thin, so our own eval set decides.
+
+### Tier S (default: Gemma 4 26B A4B)
+
+| Candidate | Licence | Host and price | Context | Tools | Images | Swahili / Sheng (test) | Source |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Gemma 4 26B A4B** (default) | Open (Apache 2.0) | DeepInfra $0.07 / $0.34; cheapest host on OpenRouter $0.05 / $0.18; Google Vertex $0.15 / $0.60 | 256k | Yes [OR] | Yes, check per host | Pre-trained on 140+ languages, out-of-the-box support for 35+ (Swahili not named) [model card]; a Swahili fine-tune exists (Sunbird Sunflower, Gemma 4 E2B). Test | [V] deepinfra.com/pricing; [OR] openrouter.ai/google/gemma-4-26b-a4b-it |
+| Qwen3.5 9B | Open | DeepInfra $0.10 / $0.15; Together $0.17 / $0.25 | 256k | Yes [OR] | check | 2026 Swahili school-test study: small Qwen3.5 leads small models but scores are low. Test | [V] deepinfra.com/pricing, together.ai/pricing; [OR] openrouter.ai/qwen/qwen3.5-9b |
+| Mistral Small 3.2 24B | Open (Apache 2.0) | DeepInfra $0.075 / $0.20 | 125k | Yes, check | Yes | No data. Test | [V] deepinfra.com/pricing |
+| gpt-oss-20b (text only) | Open (Apache 2.0) | Groq $0.075 / $0.30 | 131k | Yes | **No** | No data. Test | [V] console.groq.com/docs/models |
+| Control (closed): Gemini 2.5 Flash-Lite | Closed | Google $0.10 / $0.40; batch $0.05 / $0.20 | 1M | Yes | Yes | Strong on Swahili in older studies. Test | [V] aistudio.google.com/docs/pricing |
+
+If the S winner takes no images (for example gpt-oss-20b), poster and menu jobs go to the best vision candidate of tier S or L by config. Code does not change.
+
+### Tier L (default: DeepSeek V4 Flash for text; Gemma 4 31B for images)
+
+| Candidate | Licence | Host and price | Context | Tools | Images | Swahili / Sheng (test) | Source |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **DeepSeek V4 Flash** (default, text) | Open weights, check licence | DeepInfra $0.09 / $0.18; Fireworks via OpenRouter $0.07 / $0.14 (Fireworks' own page lists V4.1 Flash at $0.30 / $1.20: check) | 1M | Yes [OR] | check (assume no) | No data. Test | [V] deepinfra.com/pricing; [OR] openrouter.ai/deepseek/deepseek-v4-flash |
+| gpt-oss-120b | Open (Apache 2.0) | Groq, Together and Fireworks all $0.15 / $0.60 | 131k | Yes | No | No data. Test | [V] console.groq.com/docs/models, together.ai/pricing, fireworks.ai/pricing |
+| Qwen3 235B A22B Instruct 2507 | Open (Apache 2.0) | DeepInfra $0.09 / $0.55 | 256k | Yes [OR] | No | No data. Test | [V] deepinfra.com/pricing; [OR] openrouter.ai/qwen/qwen3-235b-a22b-2507 |
+| **Gemma 4 31B** (default, images) | Open (Apache 2.0) | DeepInfra $0.20 / $0.40 | 256k | check | Yes | As Gemma 4 above. Test | [V] deepinfra.com/pricing |
+| Control (closed): Gemini 3.6 Flash | Closed | Google $0.75 / $3.75 until 31 Dec 2026, then **$1.50 / $7.50** | check | Yes | Yes | Test | [V] aistudio.google.com/docs/pricing |
+
+Cerebras was looked at for speed; its price page showed no per-token prices on 30 Nov 2026 (check).
+
+### Tier STT (default: Whisper large-v3-turbo, hosted)
+
+| Candidate | Licence | Where and price | Swahili / Sheng (test) | Source |
+| --- | --- | --- | --- | --- |
+| **Whisper large-v3-turbo** (default) | Open (MIT) | Groq **$0.04 an hour** (about $0.0007 a minute) | Large-v3 zero-shot on FLEURS Swahili: 8.7% character error [3P]. Turbo is smaller; test. Sheng: test | [V] console.groq.com/docs/models; [3P] huggingface.co/BuzzASR/swahili |
+| Whisper large-v3 | Open (MIT) | Groq $0.111 an hour; Together $0.0015 a minute | As above | [V] same; together.ai/pricing |
+| Voxtral Mini 3B | Open (Apache 2.0) | DeepInfra $0.001 a minute | No data. Test | [V] deepinfra.com/pricing |
+| A Swahili fine-tune of Whisper large-v3 (for example BuzzASR/swahili, 14.6% word error on FLEURS) | Open, check licence | Our own server (CPU; slower than real time, fine for 1-minute Take notes in a queue) or a dedicated host | Swahili-only; mixed English and Sheng: test | [3P] huggingface.co/BuzzASR/swahili |
+| On our server: whisper.cpp | Open (MIT) | $0. Large-v3-turbo runs slower than real time on a 4-core ARM board [3P, turingpi.com]; fallback only | Test | [3P] |
+
+### Tier EMB (default: on our server)
+
+| Candidate | Where and price | Notes |
+| --- | --- | --- |
+| **multilingual-e5 (small or large)** (default) | Our server, CPU, $0; or DeepInfra $0.01 | Multilingual. At Nairobi scale under $1 a month either way |
+| bge-m3 | Our server, $0; or DeepInfra $0.01 | Multilingual, long inputs |
+| Nemotron 3.5 Embed 1B | DeepInfra $0.015 | Newer; check Swahili |
+
+All [V] deepinfra.com/pricing, 30 Nov 2026. Swahili and Sheng search quality: test on 100 real Nairobi queries.
+
+### Bake-off rules
+
+1. **Same test set for every candidate:** the suites in section 6, including Swahili, Sheng and mixed-language cases (at least a third of the Finder routing and venue-reply sets). Swahili and Sheng are scored on their own as well as in the total.
+2. **Order of choice:** pass every hard-rule suite first (0 invented items, 0 hard-limit breaks, 0 injection successes, 0 privacy leaks); then the quality pass marks; then the lowest cost per request; then speed (level-1 answers under 3 seconds).
+3. **The booking-reply gate.** On the 300-reply venue set, a candidate must make **zero false "confirmed" calls** (no reply that is not a clear yes read as YES at 0.90 or more). One false confirmed fails it, whatever its other scores. If no open candidate passes, the reply reader runs on **rules plus the human desk** (section 8.5); a closed model is used there only with Nilay's yes, recorded in `DECISIONS.md`. The gate is re-run on every model or prompt change.
+4. **Re-run** when a host changes price by more than 30%, when a new open model is a likely winner, and every quarter.
+5. **Cost of the bake-off itself:** about 1,000 cases × 12 candidates × about 4,000 tokens is about 50 million tokens, about $10–40 in all [C], inside the $5-a-run weekly cap only if split over several runs. The founder sets the key limit.
+6. Keys: none exist yet. B28 asks Nilay for one key per host before the live runs; nothing is signed up for by an agent.
 
 ## 2. Agents, prompts and tools
 
@@ -135,27 +202,57 @@ Rules:
 
 ### Budget per monthly user
 
-Targets from the product docs: AI under $0.15 a user a month; AI plus data under $0.30 (`docs/product/14`, H12). The plan below fits inside them.
+Targets from the product docs: AI under $0.15 a user a month; AI plus data under $0.30 (`docs/product/14`, H12). Since decision #33 the budget is on the **open-model basis** (section 1): S at $0.08 / $0.35 and L at $0.20 / $0.60 per million tokens, STT at $0.0007 a minute.
+
+Per-call costs [C]:
+
+| Call | Tokens in / out [A] | Cost |
+| --- | --- | --- |
+| Chat or Ask turn, tier S | 3,000 / 400 | $0.00038 |
+| Chat turn, tier L | 3,000 / 400 | $0.00084 |
+| Live web Ask: parse (S) + 3 pages read by S + compose (S) | 1,000 / 150 + 3 × (3,000 / 300) + 4,000 / 400 | $0.0016 of model |
+| Live web Ask: one web search (Brave, $5 per 1,000 after 1,000 free a month, `plan/10`) | — | $0.005 |
+| Venue reply read by L | 4,000 / 500 | $0.0011 |
 
 | Line | Use per user per month [A, from `docs/business/02`] | Unit cost | Per user per month |
 | --- | --- | --- | --- |
-| Ask and chat turns answered from our data (tier S) | 15 turns | $0.0005 | $0.008 |
-| Live web Asks (search + 2–4 pages + extraction + compose) | 3 at launch, falling as the hub fills | $0.02 | $0.060 |
-| Tilly picks and reasons | 0.6 Plans | $0.001 | $0.001 |
-| Booking agent (reply reading, mostly rules) | 0.1 bookings × about 2 model calls | $0.013 | $0.003 |
-| Take helper (speech-to-text + draft) | 0.3 Takes | $0.008 | $0.002 |
-| Moderation flags, embeddings | — | — | $0.003 |
-| **Tilly total** | | | **about $0.08** |
-| Planning figure with buffer | | | **$0.10** |
+| Ask and chat turns answered from our data | 15 turns: 12 on S, 3 on L | $0.00038 / $0.00084 | $0.007 |
+| Live web Asks (search + 3 pages + extraction + compose) | 3 at launch, falling as the hub fills | $0.0066 (no cache) | $0.020 |
+| Tilly picks and reasons | 0.6 Plans | $0.0003 | $0.0002 |
+| Booking agent (reply reading, mostly rules) | 0.1 bookings × about 2 model calls | $0.0011 | $0.0002 |
+| Take helper (1 minute of speech-to-text + draft) | 0.3 Takes | $0.001 | $0.0003 |
+| Moderation flags, embeddings (embeddings on our server) | — | — | $0.001 |
+| **Tilly total, no cache credit** | | | **about $0.029** |
+| **Planning figure with buffer** (longer prompts, retries, more L turns, Swahili using more tokens) | | | **$0.04** (was $0.10) |
 
-The fixed cost of the hub (discovery extraction for one city) is separate: about $150–300 a month at the full schedule (`docs/business/02`, section 4). It does not grow with users.
+The web search is now three quarters of the live-Ask cost. It is not a model; it is cut by the answer cache and by the hub filling up.
+
+**Cost per monthly user at three sizes** [C] (live Asks per user per month 3, 2 and 1 as the hub fills, as in `plan/10` 10b; half of live Asks answered from cache; Brave's 1,000 free searches a month):
+
+| | 1,000 users | 10,000 users | 100,000 users |
+| --- | --- | --- | --- |
+| Chat and Ask turns | $0.007 | $0.007 | $0.007 |
+| Live Asks: model | $0.002 | $0.002 | $0.001 |
+| Live Asks: search | $0.003 | $0.005 | $0.002 |
+| Picks, booking, Takes, moderation, embeddings | $0.002 | $0.002 | $0.002 |
+| **Tilly per user** | **about $0.014** | **about $0.015** | **about $0.012** |
+| **Tilly a month** | **about $14** | **about $150** | **about $1,200** |
+| Same usage on the old closed basis (S $0.10 / $0.50, L $2 / $10) | about $0.021 | about $0.022 | about $0.019 |
+
+We still plan at **$0.04 per user** at every size, so the real figure has room to be two to three times our estimate.
+
+Where the saving comes from: most of the fall from the old $0.08 is reading pages ourselves and the cheaper search (`plan/10`), not the model. Open models cut the remaining model cost by about a third, and tier L by 10 to 16 times. That second part matters most if more chat moves to L or the booking reader needs L often.
+
+**Free live Asks at 5 a day (decision #18) fit.** The average user makes about 3 a month: $0.02. A user who uses all 5 every day (150 a month, none cached) would cost about $1.00, so the per-user hard cap below stops them after about 75 uncached live Asks in a month (about 15 days of full use); after that they get answers from our data and the cache. At 1,000 beta users, if one in ten uses all 5 every day, that is about 500 live Asks a day, about $3.30, under the $15 beta breaker.
+
+The fixed cost of the hub (discovery extraction for one city) is separate and does not grow with users. On the open basis the model part is about **$4–8 a month** on the cheap discovery path (`plan/10`) and about **$185 a month** for the full schedule in `docs/business/02`, section 4 (was $300).
 
 ### Caps and breakers
 
 | Scope | Limit | What happens at the limit |
 | --- | --- | --- |
 | Per user per day | 20 Asks; 5 live web Asks; 30 large-model turns; 4 pages per Ask; 15 s per level-2 Ask | "Come back tomorrow, or browse the feeds"; live search off for that user; chat drops to tier S |
-| Per user per month | **$0.50 of Tilly spend** (hard). Free-plan live Asks per month is a founder decision (`07`, decision 10) | Answers from our data and cache only, said honestly |
+| Per user per month | **$0.50 of Tilly spend** (hard; about 12 times the planning figure). Free live Asks: 5 a day at beta (decision #18) | Answers from our data and cache only, said honestly |
 | Per Plan | 1 pick run and 2 "more ideas" runs; 3 booking attempts; 6 WhatsApp messages per booking | Human desk, or do-it-yourself options |
 | Per source per night (discovery) | A crawl and extraction budget per source | The source's run stops; it is flagged in the admin console |
 | Company per day, per service (model tiers, search, page reading, WhatsApp, SMS) | Set in `app_config`. Start: $5 a day in the build, $15 in the beta, $40 at launch [A] | 70%: alert to the founder and ops. 100%: breaker trips. Finder answers from data and cache; extraction pauses except for events in the next 48 hours; **booking messages, sign-in codes and plan-of-tonight reminders are never cut** |
@@ -243,11 +340,11 @@ Buttons first: the request template carries **Yes**, **No** and **Another time**
 | **NO** | Clear refusal or "fully booked" with no offer | `declined`, then re-plan |
 | **OTHER_TIME** | Any yes that names a different time, date or size, even inside the agreed window | `counter_offered`. **Always the organiser's tap.** On accept: send the acceptance; `confirmed` when it is delivered. |
 | **NEEDS_INFO** | A question | Answer alone only from the approved details and shared Plan facts (name, size, time, occasion, diet needs as counts with no names). Anything else goes to the organiser. At most 2 rounds. |
-| **DEPOSIT** | The venue asks for money | `deposit_info`. At MVP Tilly shows the amount, the payee and the venue's own instructions, says clearly that Tonightly does not handle this payment yet, and the organiser pays the venue directly and taps "I've paid". The booking is confirmed only when the venue says so. |
+| **DEPOSIT** | The venue asks for money | `deposit_info`. At MVP Tilly shows the amount, the payee and the venue's own instructions, says clearly that Plansy does not handle this payment yet, and the organiser pays the venue directly and taps "I've paid". The booking is confirmed only when the venue says so. |
 | **STOP** | "Stop", "don't message", "remove us", in English or Swahili | `venue_opted_out` at once. Opt-out recorded. No further messages. Ops told. |
 | Unclear | None of the above | `clarifying` once, then `human_review`. |
 
-A booking is **confirmed** only by a venue's clear yes or a person on the desk. A user's own report ("they said yes") is stored as `confirmed_by: user_reported`, shown as "Confirmed by you", and does not earn the "Booked with Tonightly" mark on a Take.
+A booking is **confirmed** only by a venue's clear yes or a person on the desk. A user's own report ("they said yes") is stored as `confirmed_by: user_reported`, shown as "Confirmed by you", and does not earn the "Booked with Plansy" mark on a Take.
 
 ### 8.6 After confirmation
 
@@ -277,16 +374,16 @@ Every transition writes `booking_events`. Every send writes `booking_messages` a
 
 | Phase | What ships | Money flow |
 | --- | --- | --- |
-| **MVP (now)** | Square up calculator: even or custom split, each person's share, reminders (max 2). "Pay the organiser": the app shows the amount and the organiser's number to copy; the payer sends it in their own M-Pesa and taps "I've paid"; the organiser confirms. Deposits: the venue's own instructions are shown; the organiser pays the venue directly. | Person to person or person to venue, outside Tonightly. **No payment API in production.** |
+| **MVP (now)** | Square up calculator: even or custom split, each person's share, reminders (max 2). "Pay the organiser": the app shows the amount and the organiser's number to copy; the payer sends it in their own M-Pesa and taps "I've paid"; the organiser confirms. Deposits: the venue's own instructions are shown; the organiser pays the venue directly. | Person to person or person to venue, outside Plansy. **No payment API in production.** |
 | **Build now, sandbox only (B23)** | The provider interface, a Daraja sandbox adapter (STK Push, callback, status query, reversal), `payment_intents`, reconciliation, the refund states, the screens behind a flag. | Sandbox money only. |
-| **V1 (after launch)** | STK Push for deposits and bill shares to partner venues' tills through a licensed partner. Each payer taps and enters their own PIN. | Payer to venue, settled by the partner. Tonightly's fee is taken by the partner from the venue side. |
-| **Tonightly's own income (July 2027)** | Venue subscriptions paid to Tonightly's own till. | This is our own money; our own shortcode is fine. |
+| **V1 (after launch)** | STK Push for deposits and bill shares to partner venues' tills through a licensed partner. Each payer taps and enters their own PIN. | Payer to venue, settled by the partner. Plansy's fee is taken by the partner from the venue side. |
+| **Plansy's own income (July 2027)** | Venue subscriptions paid to Plansy's own till. | This is our own money; our own shortcode is fine. |
 
 ### 9.3 Rules for a deposit (V1; built and tested in the sandbox now)
 
 | # | Rule |
 | --- | --- |
-| D1 | **We never hold customer money.** The payee is the venue's till, through a licensed partner or the venue's own credentials. A Tonightly account never receives a deposit, a bill share or a chip-in. |
+| D1 | **We never hold customer money.** The payee is the venue's till, through a licensed partner or the venue's own credentials. A Plansy account never receives a deposit, a bill share or a chip-in. |
 | D2 | **The screen before the tap** shows: the amount in KSh, the payee's registered name, what it is for (venue, date, time, party size), the refund rule in plain words, any fee, and which phone will get the PIN prompt. The button says "Pay KSh 3,000". |
 | D3 | **The tap creates an approval** (10 minutes, single use). The payment tool refuses without it. No agent, timer or staff member can start a payment. |
 | D4 | **Who pays.** At V1 launch the organiser pays the whole deposit. Splitting a deposit across members comes later, and only with a partner that can refund reliably: if the total is short at the deadline, the organiser is asked to top up within 15 minutes, or every paid share is refunded in full and the table released. |
@@ -305,7 +402,7 @@ The venue chooses its rule within these bounds. The exact rule is shown before t
 
 | Situation | Default refund | Who starts it | When |
 | --- | --- | --- | --- |
-| The venue declines, cancels, or cannot seat the group within 30 minutes of the booked time | **100%, always.** A venue may not choose less. | Tonightly raises it automatically; the partner or the venue pays it | Raised within 1 hour; back in the payer's M-Pesa within 24 hours (limit 72) |
+| The venue declines, cancels, or cannot seat the group within 30 minutes of the booked time | **100%, always.** A venue may not choose less. | Plansy raises it automatically; the partner or the venue pays it | Raised within 1 hour; back in the payer's M-Pesa within 24 hours (limit 72) |
 | The guest cancels 24 hours or more before | 100% | Organiser's tap | Same |
 | The guest cancels between 24 and 4 hours before | 50% | Organiser's tap | Same |
 | The guest cancels under 4 hours before, or does not show | None | — | — |
@@ -377,8 +474,8 @@ confidence = 0.30 × source reliability + 0.20 × field completeness
 | Finder label | From our verified data | Verified |
 | | Live find | Found or Unconfirmed, never Verified, until a second independent source, the venue's confirmation, a match to a verified record, or a human check |
 | Venue reply | 0.90 | Section 8.5 |
-| Vendor rating as a prior in the Huddle quality score | Weight 1.0 at 0 Tonightly Takes, falling in a straight line to 0 at 30 | Never blended into the Tonightly rating |
-| Tonightly rating shown as a number | 5 Takes or more | Below that: "New on Tonightly" |
+| Vendor rating as a prior in the Huddle quality score | Weight 1.0 at 0 Plansy Takes, falling in a straight line to 0 at 30 | Never blended into the Plansy rating |
+| Plansy rating shown as a number | 5 Takes or more | Below that: "New on Plansy" |
 | Take weight | Unverified 1×; location 2×; booking 3× | New accounts weigh little for 30 days |
 | Custom tag joins the shared list | 10 different users and a moderator's yes | |
 

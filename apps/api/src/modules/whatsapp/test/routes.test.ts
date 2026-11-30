@@ -188,7 +188,7 @@ describe("templates and status (staff)", () => {
     const ops = await staff("ops");
     const founder = await staff("founder");
     const list = await api(ops, "GET", "/staff/whatsapp/templates");
-    expect(list.json.templates.length).toBe(12);
+    expect(list.json.templates.length).toBe(13);
     expect(list.json.templates.every((t: { status: string }) => t.status === "draft")).toBe(true);
     expect(list.json.templates.find((t: { name: string }) => t.name === "its_on")).toMatchObject({ category: "utility", submission: { name: "its_on", category: "UTILITY" } });
     expect((await api(ops, "PUT", "/staff/whatsapp/templates/its_on", { status: "approved" })).status).toBe(403);
@@ -228,7 +228,7 @@ describe("templates and status (staff)", () => {
     expect(day!.spend).toBeGreaterThanOrEqual(cost!.cost);
 
     const status = await api(ops, "GET", "/staff/whatsapp/status");
-    expect(status.json).toMatchObject({ enabled: true, templatesApproved: 1, templatesTotal: 12, numbers: { venue: "…0099" } });
+    expect(status.json).toMatchObject({ enabled: true, templatesApproved: 1, templatesTotal: 13, numbers: { venue: "…0099" } });
     expect(typeof status.json.inboxFailed).toBe("number");
     expect(status.json.lease.holder).toMatch(/^wa-/);
   });

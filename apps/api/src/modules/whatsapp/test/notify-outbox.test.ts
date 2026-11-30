@@ -130,4 +130,35 @@ describe("services/notify on WhatsApp", () => {
     expect(jobs.some((j) => j.kind === "whatsapp.command" && j.outcome === "done")).toBe(true);
     expect(e.graph.sent.length).toBe(before);
   });
+
+  // Founder decision #14: Thursday ideas go to WhatsApp instead of push for people who opted in.
+  // If WhatsApp will not take one, the person still gets the push, never nothing.
+  it("Thursday ideas WhatsApp refuses go back to the queue for a push; a person who left the Crew gets no Crew message", async () => {
+    const org = await signIn(e);
+    const other = await signIn(e);
+    const [crew] = await e.admin.sql<{ id: string }[]>`
+      insert into public.crews (name, created_by) values ('Friday Crew', ${org.userId}) returning id`;
+    await e.admin.sql`insert into public.crew_members (crew_id, user_id, role) values (${crew!.id}, ${org.userId}, 'owner') on conflict do nothing`;
+    const handed = async (userId: string) => (await e.admin.sql<{ id: string }[]>`
+      insert into public.notifications (user_id, type, payload, state, channel, class, claimed_at, attempts)
+      values (${userId}, 'thursday_plan', ${e.admin.sql.json({ crewId: crew!.id, ideas: [{ kind: "place", id: crypto.randomUUID(), title: "Hornbill Taproom" }] })},
+              'whatsapp_queued', 'whatsapp', 'alert', ${e.clock.now()}, 1)
+      returning id`)[0]!.id;
+    const row = async (id: string) => (await e.admin.sql<{ state: string; lastError: string | null; refused: boolean | null }[]>`
+      select state, last_error, (payload ->> 'whatsappRefused')::boolean as refused from public.notifications where id = ${id}`)[0]!;
+
+    // In the Crew, but not on WhatsApp at the gateway: back to the queue, marked, for the push.
+    const a = await handed(org.userId);
+    await e.deps.db.service(null, (tx) => enqueueWhatsapp(tx, { name: "notify", notificationId: a }));
+    await e.drain();
+    expect(await row(a)).toMatchObject({ state: "queued", refused: true });
+
+    // Not in the Crew (left it after the ideas were made): no WhatsApp naming the Crew; push instead.
+    const b = await handed(other.userId);
+    await e.deps.db.service(null, (tx) => enqueueWhatsapp(tx, { name: "notify", notificationId: b }));
+    await e.drain();
+    const rb = await row(b);
+    expect(rb).toMatchObject({ state: "queued", refused: true });
+    expect(rb.lastError).toContain("no longer in the Crew");
+  });
 });

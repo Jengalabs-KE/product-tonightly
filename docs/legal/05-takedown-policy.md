@@ -4,11 +4,11 @@
 
 ---
 
-## Tonightly takedown and correction policy
+## Plansy takedown and correction policy
 
 **Version:** [TD-1].
 
-Tonightly lists places and events from many sources and shows where each fact came from. If something about you, your venue, your event or your work is wrong or should not be here, tell us. **We act within 24 hours.**
+Plansy lists places and events from many sources and shows where each fact came from. If something about you, your venue, your event or your work is wrong or should not be here, tell us. **We act within 24 hours.**
 
 ### Who can use this
 
@@ -43,9 +43,9 @@ If you run a website or a public business page and want us to stop reading it, s
 
 ### Data from third-party vendors
 
-Some ratings and short review excerpts on Tonightly come from a third-party data vendor. If you are a reviewer, a venue or the platform the data came from, you can ask us to remove an item or all data from that source. We can remove one item, or every item from one source, within 24 hours.
+Some ratings and short review excerpts on Plansy come from a third-party data vendor. If you are a reviewer, a venue or the platform the data came from, you can ask us to remove an item or all data from that source. We can remove one item, or every item from one source, within 24 hours.
 
-### Reviews written by Tonightly users
+### Reviews written by Plansy users
 
 We do not remove a review just because it is negative. We remove or hide reviews that break the law or our community rules. The author is told and can appeal once.
 

@@ -1,8 +1,8 @@
-# Tonightly: defensibility
+# Plansy: defensibility
 
 Version 1, 29 Nov 2026. Marks: **[S]** sourced, **[A]** assumed, **[C]** calculated.
 
-The question: if anyone can tell an AI to build an app like Tonightly in a few weeks, why would Tonightly last?
+The question: if anyone can tell an AI to build an app like Plansy in a few weeks, why would Plansy last?
 
 The honest short answer: **the app itself is not defensible.** Screens, voting, a concierge chat and a booking flow can be copied quickly. What is hard to copy is what the app collects and does every day in one city: fresh verified listings with history, our users' reviews and friend links, groups that plan together, venues that answer our bookings, and a team on the ground. None of this exists on day one. Each piece grows with time and use, and each can still be beaten by a copier with enough money and focus. This file rates each one.
 
@@ -38,7 +38,7 @@ The honest short answer: **the app itself is not defensible.** Screens, voting, 
 
 ### 2.2 Our own reviews and the friend graph (strong, slow)
 
-**What it is.** Reviews written in Tonightly (one tap or voice note after a booked night), "verified visit" badges matched to bookings or M-Pesa receipts, and who goes out with whom.
+**What it is.** Reviews written in Plansy (one tap or voice note after a booked night), "verified visit" badges matched to bookings or M-Pesa receipts, and who goes out with whom.
 
 **Why it is hard to copy.** Nobody else has these. "Your friends went here and loved it" beats a stranger's 4.3 stars, and only exists inside our app. Respia's core idea (friend trust over strangers' ratings, record A section 4) is right; it just needs density.
 
@@ -48,9 +48,9 @@ The honest short answer: **the app itself is not defensible.** Screens, voting, 
 
 ### 2.3 Group network effects (medium to strong)
 
-**What it is.** Every plan invites 3–10 people, many of whom have not used Tonightly. The plan, the vote, the result card and the review card are made to be shared on WhatsApp. A group that plans together keeps planning together.
+**What it is.** Every plan invites 3–10 people, many of whom have not used Plansy. The plan, the vote, the result card and the review card are made to be shared on WhatsApp. A group that plans together keeps planning together.
 
-**Why it is hard to copy.** Groups move together, so once a friend group's plans, history and perks live in Tonightly, moving means convincing the whole group. Big AI assistants (Google, ChatGPT) serve one person at a time.
+**Why it is hard to copy.** Groups move together, so once a friend group's plans, history and perks live in Plansy, moving means convincing the whole group. Big AI assistants (Google, ChatGPT) serve one person at a time.
 
 **Weak points.** WhatsApp itself is where groups already are; if Meta adds "plan a night" with venue booking inside WhatsApp, our loop weakens badly. Snapchat launched event planning in Sep 2026 [S, research 1.1]. Invite links work for anyone.
 
@@ -94,7 +94,7 @@ The honest short answer: **the app itself is not defensible.** Screens, voting, 
 
 ### 2.8 Brand and community (medium)
 
-**What it is.** "Tonightly" as the default answer to "what are we doing tonight?" in Nairobi; creators' lists; campus ambassadors; Tonightly Tuesdays and launch nights.
+**What it is.** "Plansy" as the default answer to "what are we doing tonight?" in Nairobi; creators' lists; campus ambassadors; Plansy Tuesdays and launch nights.
 
 **Weak points.** Brands in consumer apps are fragile; a well-funded rival can outspend us on creators and events. The name still needs trademark and domain checks (`brand/NAME.md`).
 
@@ -102,7 +102,7 @@ The honest short answer: **the app itself is not defensible.** Screens, voting, 
 
 ### 2.9 Switching costs: group memory and loyalty (weak to medium)
 
-**What it is.** A crew's history (top 10, year in review, saved templates), loyalty perks at partner venues, Plus and Crew perks, saved plans.
+**What it is.** A crew's history (top 10, year in review, saved templates), loyalty perks at partner venues, Plus and Plus Group perks, saved plans.
 
 **Honest view.** Switching costs in consumer apps are low; people install a second app in seconds. Group memory and venue perks raise them a little, and they rise with each month a group uses us.
 

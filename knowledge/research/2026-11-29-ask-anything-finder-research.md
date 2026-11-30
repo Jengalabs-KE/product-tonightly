@@ -1,4 +1,4 @@
-# Tonightly: "Ask for anything, the agent finds it, live" (research, 29 Nov 2026)
+# Plansy: "Ask for anything, the agent finds it, live" (research, 29 Nov 2026)
 
 Scope: the founder's second promise. The sister report on the always-fresh hub (scheduled discovery agents) is not repeated here; this report assumes that database exists and asks what happens when a user asks something it cannot answer.
 
@@ -9,8 +9,8 @@ How to read the evidence: figures marked "reported" come from secondary sites (p
 ## 0. The short version
 
 1. The promise is achievable if "finds it" means "answers from our database first, then searches live, and says how sure it is". It is not achievable as "the agent knows everything in Kenya", and a launch claim that says so will be judged against Google and ChatGPT and lose.
-2. The general-purpose giants are already good at "find me a restaurant and book it" in the US, UK and Canada. They are weak where the data is not on the open web: Instagram-only events, WhatsApp-forwarded posters, Nairobi pricing and door policy. That gap is Tonightly's.
-3. WhatsApp: Meta did restrict general-purpose AI assistants on the Business API from 15 Jan 2026. Task-specific business bots are still allowed. A Tonightly WhatsApp number that does plans, polls and venue enquiries is on the permitted side if it stays "ancillary to a business service" and does not behave as an open-domain chatbot. Details and a grey zone in section 4.
+2. The general-purpose giants are already good at "find me a restaurant and book it" in the US, UK and Canada. They are weak where the data is not on the open web: Instagram-only events, WhatsApp-forwarded posters, Nairobi pricing and door policy. That gap is Plansy's.
+3. WhatsApp: Meta did restrict general-purpose AI assistants on the Business API from 15 Jan 2026. Task-specific business bots are still allowed. A Plansy WhatsApp number that does plans, polls and venue enquiries is on the permitted side if it stays "ancillary to a business service" and does not behave as an open-domain chatbot. Details and a grey zone in section 4.
 4. Live search per request costs roughly 3 to 5 US cents with web search, and 10 to 25 cents if it also hits social scrapers and a browser. That is only viable if most social data is pre-collected on a schedule and cached, and if every live find feeds the database.
 5. The legal risk the founder accepts is real but uneven: scraping public pages is the lowest risk, logged-in or account-based Instagram collection is the highest, and the most likely consequence for a startup is account and IP bans and vendor cut-offs, not lawsuits. Personal data (people in photos and comments) is the part that can actually hurt in Kenya.
 
@@ -26,23 +26,23 @@ How to read the evidence: figures marked "reported" come from secondary sites (p
 
 ### Where a local specialist can win
 
-| Edge | Why the giants struggle | What Tonightly must do to own it |
+| Edge | Why the giants struggle | What Plansy must do to own it |
 | --- | --- | --- |
 | Nairobi depth (areas, venues, prices in KES, door policy, "is it safe/how do I get home") | Thin and stale local data; prices rarely listed | Own database with human-verified fields and dates |
 | Instagram-only venues and events | Closed platform; general crawlers cannot read most of it | Scheduled social collection plus poster reading (section 3) |
-| WhatsApp-native | Giants cannot run a general assistant there | A task-specific Tonightly number (section 4a) |
+| WhatsApp-native | Giants cannot run a general assistant there | A task-specific Plansy number (section 4a) |
 | Group context | Single-user chat products | Shared plan, vote, split, "8 people Saturday" as first-class objects |
 | Verified freshness | Answers carry no "checked on" date | Show "confirmed 2 hours ago by the venue" or "found on Instagram, unconfirmed" |
 | Booking follow-through | Google books in few markets; none in Nairobi | Agent messages the venue and reports back (section 4b) |
 
 ### Positioning statement
 
-For people in Nairobi planning a night out, Tonightly is the plans app that answers exactly what you asked ("salsa, Friday, under KES 1,000"), including places and events that only exist on Instagram, tells you how fresh each answer is, and then handles the group and the booking, unlike general AI assistants that guess from the open web.
+For people in Nairobi planning a night out, Plansy is the plans app that answers exactly what you asked ("salsa, Friday, under KES 1,000"), including places and events that only exist on Instagram, tells you how fresh each answer is, and then handles the group and the booking, unlike general AI assistants that guess from the open web.
 
 ### Three alternative taglines
 
 1. "Ask for the night. We'll find it."
-2. "If it's happening in Nairobi, Tonightly knows. Or finds out."
+2. "If it's happening in Nairobi, Plansy knows. Or finds out."
 3. "Tell us the vibe. Bring the group."
 
 Guardrail on wording: avoid "finds anything" in store copy and ads. Use "ask for what you want" so a miss is an ordinary result, not a broken promise.
@@ -67,7 +67,7 @@ Guardrail on wording: avoid "finds anything" in store copy and ads. Use "ask for
 
 All prices are secondary-source and unverified against vendor pages unless stated. Treat as +/- 30%.
 
-| Provider | What it is | Reported price | Notes for Tonightly |
+| Provider | What it is | Reported price | Notes for Plansy |
 | --- | --- | --- | --- |
 | Serper | Google results via API (snippets only) | about $1 per 1,000 on the smallest pack ([comparison](https://dev.to/team_metabees_4b5127db951/7-cheapest-web-search-apis-for-ai-agents-in-2026-ranked-76m)) | Cheapest; returns Google's ranking, which is what we want for local; needs a separate fetch for page text. Terms-of-service grey area (it scrapes Google). |
 | Brave Search API | Independent index | about $5 per 1,000; free tier disputed between sources ([Activepieces](https://www.activepieces.com/blog/brave-search-api-pricing-plans-limits-cost-2026), [Implicator](https://www.implicator.ai/brave-drops-free-search-api-tier-puts-all-developers-on-metered-billing.md)) | Clean licence for AI use; Nairobi coverage weaker than Google. Best "official" default. |
@@ -103,8 +103,8 @@ Recommendation: Brave as the licensed baseline, Serper (or SerpApi) as a cheaper
 ### What official APIs allow
 
 - **Instagram Graph API.** Hashtag search exists but is limited: a business or creator account can query at most 30 unique hashtags in a rolling 7 days, it needs App Review for Instagram Public Content Access, and `top_media` changes from 16 Feb 2027 with a 200-result cap ([Meta docs](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/hashtag-search)). Hashtag results do not include location or reliably include event details. Business Discovery lets an app read public data of other business and creator accounts (profile, recent media and captions) when you hold a connected business account; I did not find current rate-limit numbers this session, so treat it as limited and verify. This is the one fully permitted way to read venue and promoter posts, and it works well for accounts we have already identified. It cannot do open-ended search ("who has a jazz night").
-- **Venue-authorised access.** If a venue or promoter connects their Instagram to Tonightly (a "claim your page" step), we may read their posts under their consent. This is the cleanest long-term source and doubles as the verification signal.
-- **TikTok.** The Research API is for non-profit, independent researchers and needs institutional ethics approval ([TikTok](https://developers.tiktok.com/doc/research-api-faq)); a commercial app will not qualify. The Display API only shows a logged-in user's own content. Practically: no official discovery route on TikTok for Tonightly. Embeds of a specific TikTok URL are allowed and are a legitimate way to show a video the user or venue shares.
+- **Venue-authorised access.** If a venue or promoter connects their Instagram to Plansy (a "claim your page" step), we may read their posts under their consent. This is the cleanest long-term source and doubles as the verification signal.
+- **TikTok.** The Research API is for non-profit, independent researchers and needs institutional ethics approval ([TikTok](https://developers.tiktok.com/doc/research-api-faq)); a commercial app will not qualify. The Display API only shows a logged-in user's own content. Practically: no official discovery route on TikTok for Plansy. Embeds of a specific TikTok URL are allowed and are a legitimate way to show a video the user or venue shares.
 - **Facebook events.** Meta removed most public event search from the Graph API years ago (from memory, not re-verified). Page events for pages you manage are available; arbitrary discovery is not.
 - **X.** Paid API tiers exist and are expensive for search at volume (not re-verified this session). Low value in Nairobi for venues versus Instagram; use selectively for promoters and news.
 
@@ -161,9 +161,9 @@ Findings:
 - **Meta's current developer page** says AI Providers may offer general-purpose assistants only where Meta is legally required to allow it ([Meta, AI providers pricing](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/ai-providers)). That page was updated 15 Oct 2026.
 - **Regulatory pushback (EU/Italy, not Kenya).** Italy's competition authority ordered a suspension in Dec 2025 and Meta exempted Italian numbers, then charged AI providers a per-reply fee there ([TechCrunch](https://techcrunch.com/2026/01/28/whatsapp-will-now-charge-ai-chatbots-to-operate-in-italy/)). The European Commission opened a case on 4 Dec 2025, sent a statement of objections 9 Feb 2026, and on 15 April 2026 signalled interim measures because Meta's 4 March revised pricing policy had the same exclusionary effect ([Eunews](https://www.eunews.it/en/2026/04/15/the-eu-calls-on-meta-to-reinstate-third-party-ai-assistants-on-whatsapp/)). Meta's fee list on the developer page covers Italy, Brazil, EU/EEA countries and Turkey; it does not list Kenya. I could not confirm whether the Commission's interim order has since been finalised. For Kenya the January 2026 ban is the operative rule.
 
-Where Tonightly sits: a bot that answers "what's on tonight" questions about Nairobi venues is a business service built around our own database with a narrow job, not a general assistant, so it should be on the allowed side. The grey zone: if the WhatsApp number would answer anything ("who won the match", "write my CV"), it becomes an open-domain assistant and risks number suspension. Mitigations: system prompt and a classifier that refuse off-topic requests and redirect to going-out topics; present the product as "Tonightly plans", not as "an AI you can ask anything"; get written confirmation from Meta or a Business Solution Provider (BSP) on the use case before launch; keep the bot's answers grounded in our database and search results rather than free-form model knowledge. Treat a ban on the number as a likely risk to plan around: the app must work fully without WhatsApp.
+Where Plansy sits: a bot that answers "what's on tonight" questions about Nairobi venues is a business service built around our own database with a narrow job, not a general assistant, so it should be on the allowed side. The grey zone: if the WhatsApp number would answer anything ("who won the match", "write my CV"), it becomes an open-domain assistant and risks number suspension. Mitigations: system prompt and a classifier that refuse off-topic requests and redirect to going-out topics; present the product as "Plansy plans", not as "an AI you can ask anything"; get written confirmation from Meta or a Business Solution Provider (BSP) on the use case before launch; keep the bot's answers grounded in our database and search results rather than free-form model knowledge. Treat a ban on the number as a likely risk to plan around: the app must work fully without WhatsApp.
 
-### 4a. A Tonightly WhatsApp number for plans and voting
+### 4a. A Plansy WhatsApp number for plans and voting
 
 - Entry: click-to-WhatsApp from the app or a share link; QR at partner venues. Users message first, so replies are service messages.
 - Flow: "Salsa Friday under 1,000 for 6" leads to 3 options as list messages with buttons; "Share with group" creates a plan link; friends vote through a link to the web app or reply buttons if they message the number. The group chat itself stays private (the bot cannot be in a group chat unless added by members, and the Cloud API does not support normal groups the way the consumer app does; verify against current API docs, Meta has been rolling out a Groups API for some businesses).
@@ -172,7 +172,7 @@ Where Tonightly sits: a bot that answers "what's on tonight" questions about Nai
 
 ### 4b. An agent that messages venues to check availability and book
 
-- This is business-to-business messaging: Tonightly (as a business) writes to venues. A venue that has not messaged us first is outside the 24-hour window, so the first message needs an approved template, billed as utility if it is a transactional enquiry, but Meta may classify cold outreach as marketing (about KES 3). Expect the category to be reviewed on any template that reads like promotion.
+- This is business-to-business messaging: Plansy (as a business) writes to venues. A venue that has not messaged us first is outside the 24-hour window, so the first message needs an approved template, billed as utility if it is a transactional enquiry, but Meta may classify cold outreach as marketing (about KES 3). Expect the category to be reviewed on any template that reads like promotion.
 - Only message venues that have opted in (claim-your-venue flow, or a recorded consent from a phone call or email). Cold-messaging the public numbers of venues is allowed for them but risks quality-rating drops and blocks.
 - Design: the agent sends a structured enquiry ("Saturday, 8 people, 8pm, rooftop table"), parses the reply, and returns "confirmed / waitlist / no" with the venue's words to the user. A human at the venue replies; the agent does not need to do voice or negotiation.
 - Always keep a human-readable log and a fallback "call this number" button. Do not auto-confirm a booking on an ambiguous reply.
@@ -180,10 +180,10 @@ Where Tonightly sits: a bot that answers "what's on tonight" questions about Nai
 
 ### 4c. WhatsApp Channels and Communities as a source
 
-- **Channels** are one-to-many broadcast feeds; public ones are findable in the directory and viewable on the web by anyone. Readable in principle by a person; there is no official API to read Channel content programmatically, so automated reading is scraping with the same terms issue. Channel owners can also be asked to add Tonightly as a subscriber or send a feed we may use. Treat Channels as a manual-curation and partnership source, not an automated one.
-- **Communities and groups** are private by design and end-to-end encrypted. Reading them is not possible via any official route. Reading private groups without every member's consent, for example by using a personal number to join and forward messages, breaches WhatsApp's terms, is a likely breach of the Data Protection Act (members' personal data, no lawful basis), and members would reasonably consider it a betrayal. Do not do it. The legitimate version: group members who invite Tonightly to their own group, or forward a poster to our number (user-submitted tips), with a clear notice of what we do with it.
+- **Channels** are one-to-many broadcast feeds; public ones are findable in the directory and viewable on the web by anyone. Readable in principle by a person; there is no official API to read Channel content programmatically, so automated reading is scraping with the same terms issue. Channel owners can also be asked to add Plansy as a subscriber or send a feed we may use. Treat Channels as a manual-curation and partnership source, not an automated one.
+- **Communities and groups** are private by design and end-to-end encrypted. Reading them is not possible via any official route. Reading private groups without every member's consent, for example by using a personal number to join and forward messages, breaches WhatsApp's terms, is a likely breach of the Data Protection Act (members' personal data, no lawful basis), and members would reasonably consider it a betrayal. Do not do it. The legitimate version: group members who invite Plansy to their own group, or forward a poster to our number (user-submitted tips), with a clear notice of what we do with it.
 - **WhatsApp Status** is visible only to a person's contacts; it is not accessible.
-- **User-forwarded posters** are the practical way to tap WhatsApp-native event info: a "forward the poster to Tonightly" feature feeds the same poster-to-event pipeline, with consent from the person forwarding. Pair with venue or promoter claim for reuse of the poster.
+- **User-forwarded posters** are the practical way to tap WhatsApp-native event info: a "forward the poster to Plansy" feature feeds the same poster-to-event pipeline, with consent from the person forwarding. Pair with venue or promoter claim for reuse of the poster.
 
 ---
 
@@ -197,7 +197,7 @@ Evidence from this round is thin: no source lists the account handles that matte
 - **Ticketing and listing platforms:** Eventbrite, Luma Nairobi ([Luma](https://luma.com/nairobi?k=p)), local ticketing (Mookh, Hustle Sasa and others, from memory, verify), Myjiji. These are the easiest sources because they give structured data and ticket links.
 - **X** for promoters, news and festival announcements; **Facebook** for older audiences and pages like church and family events.
 - **Posters and flyers** reposted across all of the above; the poster is the unit of information, so poster reading matters more than caption reading.
-- **Source priority for Tonightly:** (1) ticketing platforms and venue websites (structured, low risk), (2) Instagram of venues and promoters via claim or Business Discovery, then scheduled scraping of a curated list of 200 to 500 accounts, (3) user-forwarded WhatsApp posters, (4) TikTok and X as signals, (5) Facebook pages.
+- **Source priority for Plansy:** (1) ticketing platforms and venue websites (structured, low risk), (2) Instagram of venues and promoters via claim or Business Discovery, then scheduled scraping of a curated list of 200 to 500 accounts, (3) user-forwarded WhatsApp posters, (4) TikTok and X as signals, (5) Facebook pages.
 - **Fieldwork to do:** list the top 100 Nairobi venues and 50 promoters by area, record which channel each uses for announcements and how far ahead; this one spreadsheet defines the collection budget.
 
 ---

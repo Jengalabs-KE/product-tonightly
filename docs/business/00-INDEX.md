@@ -1,8 +1,8 @@
-# Tonightly business plan: index
+# Plansy business plan: index
 
-Written 29 Nov 2026. Working name: Tonightly. Launch city: Nairobi.
+Written 29 Nov 2026. Working name: Plansy. Launch city: Nairobi.
 
-Tonightly is one hub for everything on tonight in a city, kept fresh every day by AI agents and a small verification team: restaurants, bars, events, parties, new openings, hospitality and business events. Friends decide together, see where their friends go, and an AI concierge books the table or links out to tickets, and runs the night: reminders, M-Pesa deposits and bill split, the ride home, the review afterwards.
+Plansy is one hub for everything on tonight in a city, kept fresh every day by AI agents and a small verification team: restaurants, bars, events, parties, new openings, hospitality and business events. Friends decide together, see where their friends go, and an AI concierge books the table or links out to tickets, and runs the night: reminders, M-Pesa deposits and bill split, the ride home, the review afterwards.
 
 The founder is building it for fun and to see what happens. So this plan is lean and honest: get a working app and real users cheaply first, then earn money from venues, then scale.
 
@@ -15,7 +15,7 @@ The founder is building it for fun and to see what happens. So this plan is lean
 | [03-financial-projection.md](03-financial-projection.md) | Three cases (fun project, steady, breakout): 2027 month by month, 2028 and 2029 yearly, sensitivity |
 | [04-go-to-market-nairobi.md](04-go-to-market-nairobi.md) | The Nairobi launch playbook, week by week for 12 weeks |
 | [05-pitch-narrative.md](05-pitch-narrative.md) | The story for a 12-slide deck, one paragraph and one key number per slide |
-| [06-tiers-and-pricing.md](06-tiers-and-pricing.md) | User tiers (Free, Plus, Crew), venue tiers (Free claim, Pro, Premium), events organiser, corporate and teams: prices in KES and USD, what each includes, why |
+| [06-tiers-and-pricing.md](06-tiers-and-pricing.md) | User tiers (Free, Plus, Plus Group), venue tiers (Free claim, Pro, Premium), events organiser, corporate and teams: prices in KES and USD, what each includes, why |
 | [07-defensibility.md](07-defensibility.md) | Why this is not just "an app an AI can copy": each moat rated strong or weak, time to build, what Google, Meta or a local rival could still do |
 
 ## How numbers are marked

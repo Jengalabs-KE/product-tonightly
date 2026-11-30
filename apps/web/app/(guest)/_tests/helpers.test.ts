@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { icsFile } from "../_lib/ics";
 import { artFor, artForPlace, artVariant, directionsUrl, pitchMeta, placeMeta, safeHttpUrl } from "../_lib/places";
 import { markPromptSeen, markSeen, promptSeen, seen } from "../_lib/prompt";
-import { shown, sliderScale, totalsLine } from "../_lib/vote";
+import { shown, sliderScale, totalsLine, TOTALS_NOTE } from "../_lib/vote";
 
 describe("vote display", () => {
   it("shows a Love from the app as In, and nothing for no vote", () => {
@@ -114,5 +114,12 @@ describe("get-the-app prompt", () => {
     expect(promptSeen("p1", s)).toBe(false);
     expect(promptSeen("p1", null)).toBe(false);
     expect(() => markPromptSeen("p1", null)).not.toThrow();
+  });
+});
+
+describe("vote totals note (founder decision #4)", () => {
+  it("says plainly that a small plan's totals can show how each person voted", () => {
+    expect(TOTALS_NOTE).toMatch(/small plan, the totals can show how each person voted/);
+    expect(TOTALS_NOTE).not.toMatch(/anonymous|no names/i);
   });
 });

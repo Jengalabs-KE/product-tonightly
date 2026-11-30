@@ -4,7 +4,7 @@ Runs on `jenga-cloud`, branch `oracle/tonightly-discovery`. Model: Opus. Read `C
 
 ## Goal
 
-The service that keeps Tonightly fresh: it pulls candidate places and events from sources, turns them into one clean record each, scores confidence, merges duplicates, and puts them in a verification queue (auto-publish above a threshold, human check below it).
+The service that keeps Plansy fresh: it pulls candidate places and events from sources, turns them into one clean record each, scores confidence, merges duplicates, and puts them in a verification queue (auto-publish above a threshold, human check below it).
 
 ## Scope (work only inside `services/discovery/`; B01 owns the repo root, `apps/`, `packages/` and `supabase/`)
 

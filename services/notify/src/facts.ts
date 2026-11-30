@@ -164,6 +164,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
     createdAt: row.createdAt,
     expiresAt: dateIn(p, "expiresAt"),
     crewId,
+    whatsappRefused: p.whatsappRefused === true,
     user: user
       ? { status: user.status, deleted: user.deletedAt !== null, kind: user.kind === "guest" ? "guest" : "member" }
       : { status: "deleted", deleted: true, kind: "member" },

@@ -1,6 +1,6 @@
 # @tonightly/ui-web
 
-Tonightly's design system for the web (React + CSS variables). Built from `brand/tokens.json`, `brand/BRAND.md` and the clickable prototype in `design/prototype/`. Workstream B10.
+Plansy's design system for the web (React + CSS variables). Built from `brand/tokens.json`, `brand/BRAND.md` and the clickable prototype in `design/prototype/`. Workstream B10.
 
 It is in the pnpm workspace and reads `brand/tokens.json` directly. TODO: move onto `@tonightly/tokens` (the kit also needs its `extra.json` colours, so it is not a straight swap).
 

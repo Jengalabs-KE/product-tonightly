@@ -27,7 +27,7 @@ Contact sheet (phones, out-of-hours) is kept in the company files, not in git.
 
 ## 3. The first 72 hours
 
-The clock starts when **anyone at Tonightly becomes reasonably sure** a breach happened, not when the investigation ends.
+The clock starts when **anyone at Plansy becomes reasonably sure** a breach happened, not when the investigation ends.
 
 | When | Do |
 | --- | --- |

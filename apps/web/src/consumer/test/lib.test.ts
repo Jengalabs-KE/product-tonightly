@@ -4,6 +4,7 @@ import { artFor, clock, dayLabel, freshness, kindLabel, money, placeHref, priceL
 import { openState, parseHours, rangesText } from "../lib/hours";
 import { safeHttpUrl } from "../lib/safe-url";
 import { safeJson } from "../lib/structured";
+import { shownVote, tallyText, VOTE_TOTALS_NOTE } from "../lib/votes";
 import { cityDate, tonightRange, wallToIso, weekendRange } from "../lib/time";
 import { deadlineChoices } from "../plan/PlanSections";
 import { safeNext } from "../session/SignIn";
@@ -150,5 +151,25 @@ describe("safety", () => {
     expect(out).not.toContain("</script>");
     expect(out).not.toContain(" ");
     expect(JSON.parse(out).name).toBe("</script><script>alert(1)</script>");
+  });
+});
+
+// Founder decisions #17 (three votes in the app) and #4 (live totals; small plans are not anonymous).
+describe("Huddle votes on the web", () => {
+  it("shows three votes: a stored Love shows as In", () => {
+    expect(shownVote("love")).toBe("in");
+    expect(shownVote("maybe")).toBe("maybe");
+    expect(shownVote(null)).toBeNull();
+  });
+  it("totals have no Love: a stored Love counts as In", () => {
+    expect(tallyText({ love: 1, in: 2, maybe: 1, pass: 0, total: 4 })).toBe("3 in · 1 maybe");
+    expect(tallyText({ in: 0, maybe: 0, pass: 2, total: 2 })).toBe("2 pass");
+    expect(tallyText({ in: 0, maybe: 0, pass: 0, total: 0 })).toBeNull();
+    expect(tallyText(undefined)).toBeNull();
+  });
+  it("says plainly that totals in a small plan can show how others voted", () => {
+    expect(VOTE_TOTALS_NOTE).toMatch(/small plan/i);
+    expect(VOTE_TOTALS_NOTE).toMatch(/how each person voted/i);
+    expect(VOTE_TOTALS_NOTE).not.toMatch(/no names|anonymous/i);
   });
 });

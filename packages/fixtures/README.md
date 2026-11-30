@@ -1,6 +1,6 @@
 # @tonightly/fixtures
 
-One made-up Nairobi that every Tonightly test, demo and staging seed uses. Build it in code, or write it out as JSON and SQL with one command.
+One made-up Nairobi that every Plansy test, demo and staging seed uses. Build it in code, or write it out as JSON and SQL with one command.
 
 Everything here is invented: venue names, addresses, people, phone numbers, web addresses, posters and reviews. No real person's data, ever (repo hard rule 2).
 
@@ -11,7 +11,7 @@ Everything here is invented: venue names, addresses, people, phone numbers, web 
 | Venues in the nine launch areas | 300 | Westlands, Kilimani, Karen, CBD, Lavington, Kileleshwa, Gigiri, Parklands, South B/C. Nine categories: Food 75, Drinks 50, Nightlife 35, Hospitality 30, Family 25, Culture 25, Events 20, Business 20, Wellness 20. Every area has Food, Drinks and Nightlife. |
 | Getaways | 15 | The tenth category. In Naivasha, Nanyuki, Diani and Maasai Mara, outside the 300. |
 | Events | 150 | All 10 categories; 8 recurring series; past, tonight, this week and later; scheduled, sold out, cancelled, postponed, moved and expected; Verified, Found and Unconfirmed labels. |
-| People | 30 | Varied diets, faith rules, allergies, intolerances, budgets and start areas. One under 18, two web guests, three venue staff, four Tonightly staff roles, one suspended account. |
+| People | 30 | Varied diets, faith rules, allergies, intolerances, budgets and start areas. One under 18, two web guests, three venue staff, four Plansy staff roles, one suspended account. |
 | Crews | 6 | Each built to test something (see below). |
 | Plans | 12 | Every stage: draft, gathering, voting, locked, booking (two), booked, happened (two), cancelled, expired, and a party. |
 | Bookings | 6 | With approvals, state events and WhatsApp messages. Waiting, counter-offer, confirmed with deposit, completed, and a decline followed by a second attempt. |
@@ -80,7 +80,7 @@ pnpm assets
 | --- | --- | --- |
 | People | +254 000 1NN NNN | `+254000100001` (Amani) |
 | Venues (WhatsApp and phone) | +254 000 2NN NNN | `+254000200007` |
-| Tonightly numbers | +254 000 9NN NNN | `+254000900001` (WhatsApp), `+254000900002` (SMS) |
+| Plansy numbers | +254 000 9NN NNN | `+254000900001` (WhatsApp), `+254000900002` (SMS) |
 | M-Pesa tills | 00NNNN | `000001` |
 | Web and email | `*.example.test`, `@example.test` | `https://saffron-cafe.example.test` |
 | Instagram handles | `fx_…` | `fx_saffron_cafe` |

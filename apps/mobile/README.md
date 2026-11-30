@@ -44,7 +44,7 @@ The latest screenshots are in `src/shell/dev/shots/`.
 | Notifications | `src/shell/notifications.ts` | Android channels `plans` (high) and `ideas` (default); a tap opens the linked screen and calls `markNotificationOpened` once B09 adds that route. Asking for push is B14's (C-NOT, when someone creates or joins a Plan). |
 | Consents | `src/shell/consents.ts`, `ConsentCard.tsx`, `consent.ts` | The exact words of `docs/legal/07` (C-LOC, C-CON, C-SEN, C-PER v1), a card with equal Yes and No, and `answerConsent()` that stores the ID and version. A test checks the words against the document. B13 and B14 reuse them for asks in context. |
 | Shell parts | `src/shell/` | Error boundary (brand copy, "Try again", "Go to Tonight"), offline banner, `Screen` (safe area, keyboard, sticky bottom bar), stub screen, not-found page, dev-only UI kit gallery at `/kit`. |
-| Onboarding | `src/features/onboarding/` | First open → Welcome → phone → code → persona → diet, faith and allergies (C-SEN tick) → budget, areas, taste → location, contacts, personalisation asks → Tonight. |
+| Onboarding | `src/features/onboarding/` | First open → Welcome → phone → code → persona → diet, faith and allergies (C-SEN tick) → budget, areas, taste → personalisation ask → Tonight. Location and contacts are asked at first use, each on its own screen (founder decision #31; B17), never in onboarding. |
 
 ## Privacy rules the code keeps
 

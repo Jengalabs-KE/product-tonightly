@@ -1,4 +1,4 @@
-# 00. Tonightly build plan on a page
+# 00. Plansy build plan on a page
 
 Version 1, 29 Nov 2026. Written from `docs/product/` (00–18), `docs/business/` (02, 04, 06, 07), `brand/` and `knowledge/research/`. Prices are list prices seen on 29 Nov 2026 unless marked; **[A]** means assumed, **check** means confirm on the provider's own page before paying.
 
@@ -24,7 +24,7 @@ Nothing in this plan has been bought, signed up for or registered. Every such st
 2. **Finds anything:** the Ask bar. Tilly searches our data first, then the live web, and answers with checked cards.
 3. **Decide and go together:** Crew, Plan, Pitch, Huddle vote, "It's on", booking by WhatsApp with opted-in venues, the night handled, Square up, Takes and the Seen feed.
 
-Surfaces: iOS and Android app (one code base), web app with a no-install guest vote page, a light venue page, an admin console with the verification queue, and a narrow Tonightly WhatsApp number.
+Surfaces: iOS and Android app (one code base), web app with a no-install guest vote page, a light venue page, an admin console with the verification queue, and a narrow Plansy WhatsApp number.
 
 ## The stack in one table (B01–B06 confirmed, with four additions)
 
@@ -128,7 +128,7 @@ M-Pesa is **not** on the MVP critical path. At MVP, Square up is a calculator pl
 
 | # | Account or key | Needed for | By | Cost |
 | --- | --- | --- | --- | --- |
-| 1 | Decide the legal entity that owns Tonightly's accounts | Every account below | 4 Dec | — |
+| 1 | Decide the legal entity that owns Plansy's accounts | Every account below | 4 Dec | — |
 | 2 | Meta business portfolio, business verification, WhatsApp Business account | WhatsApp gateway (B06) and go-live (B22) | Start 30 Nov | Free; messages billed per template |
 | 3 | Two new phone numbers not used on WhatsApp (one for people, one for venue bookings), plus one spare | B22 | 4 Jan | About KSh 100 each [A] |
 | 4 | Apple Developer Program (organisation) | iOS builds (B36) | 14 Dec | $99 a year (check) |

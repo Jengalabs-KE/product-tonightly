@@ -21,7 +21,7 @@ Every feature, grouped by area. Feature IDs (A1, D12...) are used in every other
 | Suggest a place; suggestion limit (D8) | Pitch; pitch limit |
 | Vote and swipe (D11, D12) | Huddle. Yes shows as **In**, Fine by me as **Maybe**, No as **Pass**. Love has no brand name yet (open decision OD-2). |
 | Decided screen (D16) | It's on |
-| Concierge; "Tonightly pick" | **Tilly**; "Tilly's pick" |
+| Concierge; "Plansy pick" | **Tilly**; "Tilly's pick" |
 | Friends feed (H1) | Seen |
 | Review | Take |
 | Badges (A12, H12) | Stamps |
@@ -40,13 +40,13 @@ Every feature, grouped by area. Feature IDs (A1, D12...) are used in every other
 | A6 | Taste picks | Tap food and going-out tiles (nyama choma, Indian, sushi, pizza, rooftops, live music, clubs, cafés, karaoke...). Builds the first taste profile. | R20 "Food Preference" page; extended to nights out | MVP | Light |
 | A7 | Budget comfort | Usual spend per head in KES (or local currency), kept private. | RS-7 | MVP | None |
 | A8 | Usual start points | Optional home, work or "usually from" areas (area level, not exact address) for travel fairness. Location consent asked at that moment. | New (for RS-11) | MVP | None |
-| A9 | Learned taste profile | Updates the profile from saves, votes, visits, reviews and friends. User can see and edit "what Tonightly thinks you like". | RS-4 | V1 | Core |
+| A9 | Learned taste profile | Updates the profile from saves, votes, visits, reviews and friends. User can see and edit "what Plansy thinks you like". | RS-4 | V1 | Core |
 | A10 | Profile page | Name, photo, followers and following, reviews, favourite spots, "about me" facts (favourite cuisine), Follow button, places visited. Tabs: Reviews, Spots, About. | R20 App_Specs item 11; 2020 profile screenshot | MVP | None |
 | A11 | Trust score | Internal score per user from account age, verified visits, review quality, reports. Drives review weight and anti-fraud. Not shown as a number. | R20 business record (credibility score) | MVP (basic) | Light |
 | A12 | Badges | "Local" (reviewed local places), "Trusted Taster" (trust threshold, the old "Respian" badge), "First to review", city stamps. Rules avoid attention-seeking spam. | R20 business record; RS-20 | V1 | None |
 | A13 | Profile magazine | A designed page of a user's best reviews and lists. | R20 business record | Later | Light |
 | A14 | Favourites and collections | Heart to save. Sort saves into playlist-style collections ("Date ideas", "Team lunch"). Collections can be shared and used as suggestion sources. | R20 App_Specs; business record | MVP (favourites), V1 (collections) | None |
-| A15 | Door QR save | A QR sticker at the venue door opens its Tonightly page to save, review or join the waitlist. | R20 whiteboard 1694; ETA QR | V1 | None |
+| A15 | Door QR save | A QR sticker at the venue door opens its Plansy page to save, review or join the waitlist. | R20 whiteboard 1694; ETA QR | V1 | None |
 | A16 | Find friends | Match contacts by hashed phone number, with consent; unmatched numbers are not kept. Or invite by link. | New (Kenya DPA) | MVP | None |
 | A17 | Language | English first; Swahili UI in V1; concierge understands Sheng from MVP. | New | MVP (English), V1 (Swahili) | Light |
 | A18 | Low-data mode | Small app, compressed images, cached plan card and directions offline. | RS-27 | MVP | None |
@@ -81,8 +81,8 @@ Every feature, grouped by area. Feature IDs (A1, D12...) are used in every other
 | C5 | Allergen warning | A clear warning when a place or dish has high risk for your allergens, with "data from the venue on [date]" or "not confirmed". | R20 onboarding intent | MVP | None |
 | C6 | Tags from reviews | Tags built from review keywords and tag picks, shown at the top so people get the gist fast. | R20 App_Specs | MVP | Light |
 | C7 | Keyword highlights | Key words in reviews ("delicious", "slow service") highlighted while scrolling. | R20 Features doc (ML highlights) | V1 | Light |
-| C8 | Ratings by source | Separate rows: Friends, Tonightly, and Google (live, with attribution) or a vendor-sourced figure where the data plan allows. Never a blended score of third-party ratings. | RS 2.5; New | MVP | None |
-| C9 | Review summaries | Google's own review summary shown live with attribution where available; our own "what people say" summary of Tonightly reviews. | Founder brief; New | MVP (Google live), V1 (own summary) | Core |
+| C8 | Ratings by source | Separate rows: Friends, Plansy, and Google (live, with attribution) or a vendor-sourced figure where the data plan allows. Never a blended score of third-party ratings. | RS 2.5; New | MVP | None |
+| C9 | Review summaries | Google's own review summary shown live with attribution where available; our own "what people say" summary of Plansy reviews. | Founder brief; New | MVP (Google live), V1 (own summary) | Core |
 | C10 | Freshness line | "Hours confirmed by the venue 3 days ago" or "Last checked 2 months ago". | New | MVP | None |
 | C11 | Report a problem | Closed, moved, wrong hours, wrong price, safety concern. Feeds the freshness queue. | RS 2.5 freshness | MVP | Light |
 | C12 | Claimed badge | Shows the venue has claimed and verified its listing (the 2020 verified tick). | R20 App_Specs item 8; RS-33 | MVP | None |
@@ -166,7 +166,7 @@ Every feature, grouped by area. Feature IDs (A1, D12...) are used in every other
 | G5 | Photo review | Photos first; AI suggests dish names and tags. | RS-19 | MVP | Light |
 | G6 | Long-review templates | A library of layouts (Date night, Full tasting, Night out, Event recap) plus a custom layout. | R20 Long_review note | V1 | Light |
 | G7 | Tag friends and dishes | Tag who you went with (they confirm) and the dishes you had. | R20 Features doc; business record | V1 | None |
-| G8 | Verified visit | Marks a review as verified by a Tonightly booking, a location check at the time, or a matched M-Pesa or card receipt. | RS-19; New | MVP (booking, location), V1 (receipt) | Light |
+| G8 | Verified visit | Marks a review as verified by a Plansy booking, a location check at the time, or a matched M-Pesa or card receipt. | RS-19; New | MVP (booking, location), V1 (receipt) | Light |
 | G9 | Reactions | On reviews: Yummy, Helpful, Thanks to you I found this. Mutual follows only: I want to go, Happy you went, Love your writing. | R20 business record; Feature_design | MVP | None |
 | G10 | Comment rules | Comments are a public conversation between commenter and reviewer; only the author replies; others view and react up or down. | R20 App_Specs item 7; Wireframe_analysis | MVP | None |
 | G11 | Venue replies | One public reply per review from the claimed venue. | New | MVP | Light (draft help) |
@@ -231,7 +231,7 @@ MVP has no venue app: a light venue page (K0) plus WhatsApp replies. The full da
 
 | ID | Feature | What it does | Origin | Priority | AI |
 | --- | --- | --- | --- | --- | --- |
-| K0 | Light venue page (MVP) | A simple page inside the web app: claim the listing, fix hours, menu, photos and allergy info, and see bookings that came from Tonightly. No separate venue app at MVP. | Founder decision 29 Nov | MVP | Light |
+| K0 | Light venue page (MVP) | A simple page inside the web app: claim the listing, fix hours, menu, photos and allergy info, and see bookings that came from Plansy. No separate venue app at MVP. | Founder decision 29 Nov | MVP | Light |
 | K1 | Claim listing | Verify by a code to the listed phone or WhatsApp, or by documents. | R20 (verified tick); RS-33 | MVP | None |
 | K2 | Edit listing | Hours, closures, photos, description, booking method, price band. | R20 App_Specs section 2 | MVP | None |
 | K3 | Menu and allergens | Upload a menu photo or link; AI extracts; venue confirms allergens per dish. | R20 credential mark | MVP | Core |
@@ -295,7 +295,7 @@ These carry the two core promises (`01`).
 | O7 | Takedown and opt-out | Any venue, promoter or creator can ask us to remove or correct their content or stop us reading their page; done within 24 hours. | Founder decision 29 Nov | MVP | None |
 | O8 | New this week | A feed and badge for venues and events added or reopened in the last 7 days. | Founder decision 29 Nov | MVP | Light |
 | O9 | Ask anything (in app) | Type or voice-note any request; the finder searches our database, then the live web and social sources, and returns verified options with links and Book or Get tickets buttons. | Founder decision 29 Nov | MVP | Core |
-| O10 | Tonightly on WhatsApp | A narrow business service on a Tonightly WhatsApp Business number: start a plan, vote, reminders, booking status, forwarded posters, short going-out finds that end in a plan or link. Not an open chatbot (Meta has barred general-purpose AI assistants since 15 Jan 2026). | Founder decision 29 Nov; RS-26; finder research | MVP | Core |
+| O10 | Plansy on WhatsApp | A narrow business service on a Plansy WhatsApp Business number: start a plan, vote, reminders, booking status, forwarded posters, short going-out finds that end in a plan or link. Not an open chatbot (Meta has barred general-purpose AI assistants since 15 Jan 2026). | Founder decision 29 Nov; RS-26; finder research | MVP | Core |
 | O11 | Search grows the database | Every new place or event the finder meets goes to the verification queue (O4). | Founder decision 29 Nov | MVP | Light |
 | O12 | Freshness stamps | "Checked 2 hours ago from the promoter's Instagram" on every listing. | New | MVP | None |
 | O13 | Watch this for me | "Tell me when tickets for X go on sale" or "when a new rooftop opens in Westlands". | New | V1 | Core |
@@ -359,7 +359,7 @@ The core app stays free: hub, finder, plans, voting, booking, bill split and rev
 | --- | --- | --- | --- | --- | --- |
 | R1 | Free allowances | Monthly allowances with a visible counter: 40 concierge turns (soft cap) and 10 live finder searches; past them, answers come from our database. | Business plan 06; `17` | MVP | None |
 | R2 | Plus | More concierge turns (200) and live searches (60) a month, priority booking on busy nights, early access to tickets where partners offer it, fewer promoted cards. | Business plan 06 | Later (2028) | None |
-| R3 | Crew tier (name under review, OD-4) | For the organiser: Plus perks for up to 10 members inside their plans, partner venues' crew offers, shared 400 turns and 120 live searches. | Business plan 06 | Later (2028) | None |
+| R3 | Plus Group tier (renamed from "Crew", founder decision #19, 30 Nov 2026) | For the organiser: Plus perks for up to 10 members inside their plans, partner venues' crew offers, shared 400 turns and 120 live searches. | Business plan 06 | Later (2028) | None |
 
 ## Count
 

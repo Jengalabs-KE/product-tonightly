@@ -2,7 +2,7 @@
 
 Generated from `src/templates/catalogue.ts` by `pnpm templates:pack`. Do not edit by hand.
 
-12 templates, all English (`en`): 11 utility, 1 marketing.
+13 templates, all English (`en`): 11 utility, 2 marketing.
 Submit them in WhatsApp Manager > Message templates, or send each body in `templates.json` to
 `POST /{WHATSAPP_BUSINESS_ACCOUNT_ID}/message_templates`. Then mark each one approved in the admin
 tools (`PUT /staff/whatsapp/templates/:name`), so the sender lets it out. Nothing is sent from a
@@ -22,10 +22,11 @@ template that is not marked approved.
 | `plan_reminder` | utility | member | Running late · Can't make it |
 | `square_up_request` | utility | member | none |
 | `take_prompt` | marketing | member | none |
+| `weekend_ideas` | marketing | member | none |
 
 ## `plan_invite`
 
-- **Category:** utility. goes only to an app member who turned on WhatsApp updates and is already in this plan (joined, or added by a crew friend and accepted in the app). It is about that one plan. First invites to people not on Tonightly go from the organiser's own WhatsApp, not this template.
+- **Category:** utility. goes only to an app member who turned on WhatsApp updates and is already in this plan (joined, or added by a crew friend and accepted in the app). It is about that one plan. First invites to people not on Plansy go from the organiser's own WhatsApp, not this template.
 - **When:** A plan member with WhatsApp updates on, once, so they can vote from WhatsApp.
 - **Consent needed:** `wa_plan_updates`.
 - **Variables:** {{1}} organiser first name; {{2}} occasion; {{3}} day and time window; {{4}} plan link.
@@ -96,14 +97,14 @@ It's on: Saffron Yard won the vote. See you Fri 4 Dec at 8pm. Updates for this p
 Wording as submitted:
 
 ```text
-Hello, this is Tilly, Tonightly's booking assistant (AI), writing for a guest. Could you take a table for {{1}} on {{2}} at {{3}}? Times from {{4}} also work. Guest name: {{5}}. Please tap a reply below.
+Hello, this is Tilly, Plansy's booking assistant (AI), writing for a guest. Could you take a table for {{1}} on {{2}} at {{3}}? Times from {{4}} also work. Guest name: {{5}}. Please tap a reply below.
 Reply STOP to stop booking requests.
 ```
 
 Sample (made-up values, also in the submission as the example):
 
 ```text
-Hello, this is Tilly, Tonightly's booking assistant (AI), writing for a guest. Could you take a table for 6 on Fri 4 Dec at 8pm? Times from 7:30pm to 9pm also work. Guest name: Wanjiru. Please tap a reply below.
+Hello, this is Tilly, Plansy's booking assistant (AI), writing for a guest. Could you take a table for 6 on Fri 4 Dec at 8pm? Times from 7:30pm to 9pm also work. Guest name: Wanjiru. Please tap a reply below.
 Reply STOP to stop booking requests.
 ```
 
@@ -118,14 +119,14 @@ Reply STOP to stop booking requests.
 Wording as submitted:
 
 ```text
-Hello again, this is Tilly, Tonightly's booking assistant (AI). Just checking on the table for {{1}} on {{2}} at {{3}} for {{4}}. Can you take it?
+Hello again, this is Tilly, Plansy's booking assistant (AI). Just checking on the table for {{1}} on {{2}} at {{3}} for {{4}}. Can you take it?
 Reply STOP to stop booking requests.
 ```
 
 Sample (made-up values, also in the submission as the example):
 
 ```text
-Hello again, this is Tilly, Tonightly's booking assistant (AI). Just checking on the table for 6 on Fri 4 Dec at 8pm for Wanjiru. Can you take it?
+Hello again, this is Tilly, Plansy's booking assistant (AI). Just checking on the table for 6 on Fri 4 Dec at 8pm for Wanjiru. Can you take it?
 Reply STOP to stop booking requests.
 ```
 
@@ -140,14 +141,14 @@ Reply STOP to stop booking requests.
 Wording as submitted:
 
 ```text
-Hello, this is Tilly, Tonightly's booking assistant (AI). The guest no longer needs the table for {{1}} on {{2}} at {{3}}. Thank you, no reply is needed.
+Hello, this is Tilly, Plansy's booking assistant (AI). The guest no longer needs the table for {{1}} on {{2}} at {{3}}. Thank you, no reply is needed.
 Reply STOP to stop booking requests.
 ```
 
 Sample (made-up values, also in the submission as the example):
 
 ```text
-Hello, this is Tilly, Tonightly's booking assistant (AI). The guest no longer needs the table for 6 on Fri 4 Dec at 8pm. Thank you, no reply is needed.
+Hello, this is Tilly, Plansy's booking assistant (AI). The guest no longer needs the table for 6 on Fri 4 Dec at 8pm. Thank you, no reply is needed.
 Reply STOP to stop booking requests.
 ```
 
@@ -244,13 +245,13 @@ Reminder: Saffron Yard at 8pm, Fri 4 Dec. Directions: https://tonightly.example/
 Wording as submitted:
 
 ```text
-Time to square up for {{1}}. Your share is {{2}}, paid to {{3}}. See the split: {{4}} Pay from your own M-Pesa when ready. Tonightly never asks for your PIN.
+Time to square up for {{1}}. Your share is {{2}}, paid to {{3}}. See the split: {{4}} Pay from your own M-Pesa when ready. Plansy never asks for your PIN.
 ```
 
 Sample (made-up values, also in the submission as the example):
 
 ```text
-Time to square up for Friday dinner. Your share is KSh 1,850, paid to Brian. See the split: https://tonightly.example/s/abc Pay from your own M-Pesa when ready. Tonightly never asks for your PIN.
+Time to square up for Friday dinner. Your share is KSh 1,850, paid to Brian. See the split: https://tonightly.example/s/abc Pay from your own M-Pesa when ready. Plansy never asks for your PIN.
 ```
 
 ## `take_prompt`
@@ -264,13 +265,35 @@ Time to square up for Friday dinner. Your share is KSh 1,850, paid to Brian. See
 Wording as submitted:
 
 ```text
-How was {{1}} last night? Write a quick take and help your crew pick next time: {{2}} Thanks for going out with Tonightly.
+How was {{1}} last night? Write a quick take and help your crew pick next time: {{2}} Thanks for going out with Plansy.
 Reply STOP to opt out.
 ```
 
 Sample (made-up values, also in the submission as the example):
 
 ```text
-How was Saffron Yard last night? Write a quick take and help your crew pick next time: https://tonightly.example/t/abc Thanks for going out with Tonightly.
+How was Saffron Yard last night? Write a quick take and help your crew pick next time: https://tonightly.example/t/abc Thanks for going out with Plansy.
+Reply STOP to opt out.
+```
+
+## `weekend_ideas`
+
+- **Category:** marketing. weekend ideas the person did not ask for on that day. Goes only to people who said yes to marketing messages and to ideas on WhatsApp. Sent from the same number as bookings, so a block or low quality rating would hit bookings too (risk accepted by the founder; a separate number or category if Meta allows).
+- **When:** One member with marketing consent and ideas on WhatsApp, Thursday 16:00, at most once a week, inside the 1-a-day and 5-a-week limit for ideas.
+- **Consent needed:** `wa_marketing`.
+- **Variables:** {{1}} crew name; {{2}} idea names; {{3}} ideas link.
+- **Buttons:** none.
+
+Wording as submitted:
+
+```text
+Ideas for Saturday with {{1}}: {{2}}. Start a plan with your crew here: {{3}} Have a good weekend.
+Reply STOP to opt out.
+```
+
+Sample (made-up values, also in the submission as the example):
+
+```text
+Ideas for Saturday with Friday Crew: Hornbill Taproom, Salsa night, Saffron Yard. Start a plan with your crew here: https://tonightly.example/app/crew/abc/new-plan Have a good weekend.
 Reply STOP to opt out.
 ```

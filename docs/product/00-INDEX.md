@@ -1,4 +1,4 @@
-# Tonightly product docs: index
+# Plansy product docs: index
 
 Date: 29 Nov 2026. Draft for the founder's review. Feature IDs (A1, D12, O9...) are defined in `03` and used everywhere.
 

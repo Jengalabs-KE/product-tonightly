@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plansy prototype v2</title>
+<link rel="icon" href="../../brand/v2/logo/plansy-icon-rounded.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@700;800&family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0..1,0&display=block">
+<script src="https://unpkg.com/@phosphor-icons/web@2.1.1"></script>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="styles.css">
+<style>
+  html,body{margin:0}
+  body{background:var(--bg);color:var(--text);font:var(--t-body-lg);-webkit-font-smoothing:antialiased}
+  .top{position:sticky;top:0;z-index:100;display:flex;align-items:center;gap:20px;padding:14px 40px;background:var(--glass);backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);border-bottom:.5px solid var(--hair)}
+  .top .meta{font:var(--t-footnote);color:var(--text-muted)}
+  .top nav{display:flex;gap:2px;flex-wrap:wrap}
+  .top nav a{font:600 14px/1 var(--font-body);color:var(--text-2);text-decoration:none;padding:9px 12px;border-radius:999px}
+  .top nav a:hover{background:var(--fill)}
+  .tgl{display:flex;background:var(--fill);border-radius:999px;padding:3px}
+  .tgl button{border:0;background:none;font:600 13px/1 var(--font-body);color:var(--text-2);height:30px;padding:0 12px;border-radius:999px;cursor:pointer}
+  .tgl button.on{background:var(--surface);color:var(--text);box-shadow:var(--shadow-sm)}
+  .wrap{max-width:1560px;margin:0 auto;padding:0 40px;box-sizing:border-box}
+  .intro{display:flex;gap:28px;align-items:center;padding-top:40px}
+  .intro h1{font:var(--t-display);letter-spacing:var(--ls-display);margin:0}
+  .intro p{font:var(--t-body-lg);color:var(--text-2);margin:8px 0 0;max-width:820px}
+  .notes{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}
+  .notes div{background:var(--surface);border-radius:var(--radius-lg);padding:18px 20px;font:var(--t-body);color:var(--text-2);box-shadow:var(--shadow-sm)}
+  .notes b{display:block;color:var(--text);font:var(--t-headline);margin-bottom:4px}
+  .notes a{color:var(--primary-text)}
+  .flow{padding:56px 40px 10px;max-width:1560px;margin:0 auto;box-sizing:border-box}
+  .fh{margin-bottom:24px}
+  .fh h2{font:var(--t-title-1);letter-spacing:var(--ls-title-1);margin:0}
+  .fh p{font:var(--t-body-lg);color:var(--text-2);margin:6px 0 0;max-width:860px}
+  .board{display:flex;flex-wrap:wrap;gap:40px 32px;zoom:.72}
+  .fr{margin:0;cursor:zoom-in}
+  .fr.wide{zoom:.55}
+  .fr figcaption{font:600 15px/20px var(--font-body);margin:0 0 12px 6px;display:flex;gap:8px;align-items:center;max-width:420px}
+  .fr .num{font:700 12px/1 var(--font-body);background:var(--text);color:var(--bg);border-radius:6px;padding:4px 6px}
+  .fr .dk{font:600 11px/1 var(--font-body);background:var(--color-neutral-grey-950);color:var(--color-neutral-grey-50);padding:4px 7px;border-radius:999px}
+  footer{font:var(--t-footnote);color:var(--text-muted);padding:60px 40px 80px;max-width:1560px;margin:0 auto;box-sizing:border-box}
+  footer a{color:var(--text-2)}
+  #player{display:none;position:fixed;inset:0;z-index:200;background:#0B0B0DF2;backdrop-filter:blur(8px);flex-direction:column;align-items:center}
+  body.playing{overflow:hidden} body.playing #player{display:flex}
+  .pbar{width:100%;display:flex;align-items:center;gap:10px;padding:14px 24px;color:#F5F5F7;box-sizing:border-box}
+  .pbar .ttl{flex:1}.pbar b{display:block;font:var(--t-headline)}.pbar span{font:var(--t-footnote);color:#A1A1A6}
+  .pbtn{height:36px;border-radius:999px;border:0;padding:0 14px;font:600 14px/1 var(--font-body);background:#2C2C30;color:#F5F5F7;cursor:pointer}
+  #stage{flex:1;display:flex;align-items:center;justify-content:center;padding-bottom:20px}
+  .keys{font:var(--t-caption);color:#A1A1A6;padding-bottom:12px}
+  body.solo{background:#E9EAEE}
+  body.solo .top,body.solo .intro,body.solo footer,body.solo #boards,body.solo .wrap{display:none}
+  #solo{padding:20px;display:inline-block;vertical-align:top}
+  body.solo{margin:0;overflow:hidden}
+</style>
+</head>
+<body class="theme-light">
+<header class="top">
+  <span id="hdrMark"></span>
+  <b style="font:var(--t-headline)">Prototype v2</b>
+  <span class="meta" id="count"></span>
+  <nav><a href="#g-core">Core 12</a><a href="#g-android">Android</a><a href="#g-rest">The rest</a><a href="#g-web">Web</a><a href="tabs-compare.html">Tabs compare</a><a href="#photos">Photo stand-ins</a></nav>
+  <span style="flex:1"></span>
+  <div class="tgl"><button data-bt="both" class="on">Light + dark</button><button data-bt="light">Light</button><button data-bt="dark">Dark</button></div>
+  <button class="btn sm" data-play="main" style="width:auto">Play the main flow</button>
+</header>
+<div class="wrap">
+  <section class="intro">
+    <div id="introIcon"></div>
+    <div><h1>Everyone's in.</h1><p>Plansy prototype v2, built on Brand v2 for the founder to review before any app code changes. Click a screen to open it, then tap through. Arrow keys step, T flips light and dark, Esc closes. People, venues, events and prices are made up. Photos are labelled stand-ins.</p></div>
+  </section>
+  <div class="notes">
+    <div><b>What changed from v1</b>One idea and one main action per screen. The phone's own type and controls. Photos lead; the interface is greys plus one brand colour. Read <a href="README.md">README.md</a> for each screen and the audit issues it closes.</div>
+    <div><b>Tabs (open decision)</b>Built with decision #32: Tonight, Explore, Plan, Activity, Me. The labels live in one line of <code>config.js</code>. See <a href="tabs-compare.html">the comparison board</a> for Brand v2's set and a recommendation.</div>
+    <div><b>Photos are stand-ins</b>Free-licence Unsplash photos, hotlinked, not stored in the repo, and not of the places or people named. Treatment rules: <a href="PHOTO-DIRECTION.md">PHOTO-DIRECTION.md</a>. Full list at the bottom of this page.</div>
+  </div>
+</div>
+<main id="boards"></main>
+<div id="solo"></div>
+<footer id="photos"></footer>
+<div id="player">
+  <div class="pbar"><div class="ttl"><b id="pl-title"></b><span id="pl-step"></span></div>
+    <button class="pbtn" id="pl-theme"></button><button class="pbtn" id="pl-prev">Back</button><button class="pbtn" id="pl-next">Next</button><button class="pbtn" id="pl-close">Close</button></div>
+  <div id="stage"></div>
+  <div class="keys">← → step · T light or dark · Esc close</div>
+</div>
+<script src="config.js"></script>
+<script src="photos.js"></script>
+<script src="kit.js"></script>
+<script src="screens-ios.js"></script>
+<script src="screens-rest.js"></script>
+<script src="screens-android.js"></script>
+<script src="screens-web.js"></script>
+<script src="gallery.js"></script>
+<script>
+  document.getElementById('hdrMark').innerHTML = appIcon(28);
+  document.getElementById('introIcon').innerHTML = appIcon(88);
+  document.getElementById('photos').innerHTML = `<h3 style="font:var(--t-headline);color:var(--text)">Photo stand-ins (labelled, free Unsplash licence, hotlinked)</h3><p>These photos only show the photo direction. They are not of the venues or people named in the prototype. Venue photos in the product come from venue claims, licensed partners and users (docs/product/08-places-data-plan.md).</p><ul>` +
+    Object.entries(PHOTOS).map(([k, p]) => `<li>${p.what}: <a href="${p.page}">${p.page}</a></li>`).join('') +
+    Object.entries(PEOPLE).map(([n, id]) => `<li>Portrait standing in for "${n}": <a href="https://images.unsplash.com/photo-${id}">unsplash photo-${id}</a></li>`).join('') +
+    `</ul><p>Icons: Phosphor (MIT) as a stand-in for SF Symbols; Material Symbols Rounded (Apache 2.0) on Android. Figtree (OFL). Logo files from brand/v2/logo/.</p>`;
+</script>
+</body>
+</html>

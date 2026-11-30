@@ -12,7 +12,7 @@ The AI layer is called **the concierge** in these docs; in the app its name is *
 6. **Everything is logged** (M2): what the agent saw, did, sent and spent. Users can see their own agent history.
 7. **Cost guardrails** per user, per plan, per venue and per day (below). When a limit hits, the agent degrades gracefully (cheaper model, fewer tool calls, or "tap here to do it yourself").
 8. **Private data stays private.** Agents see only what the task needs. The suggestion agent sees group members' limits but never reveals whose they are.
-9. **Never read private WhatsApp groups**, logged-in social pages or anything behind a login that is not the user's own Tonightly data.
+9. **Never read private WhatsApp groups**, logged-in social pages or anything behind a login that is not the user's own Plansy data.
 
 ## Autonomy table
 
@@ -36,7 +36,7 @@ The AI layer is called **the concierge** in these docs; in the app its name is *
 
 ## 1. Concierge chat (personal) (I1)
 
-- **Where:** the Ask bar and tab in the app and web app. On the Tonightly WhatsApp number (O10) the concierge is limited to a narrow business service: plans, votes, reminders, bookings, forwarded posters and short going-out finds. Meta's WhatsApp Business terms have barred general-purpose AI assistants since 15 Jan 2026, so off-topic requests on WhatsApp are politely refused (see `17`).
+- **Where:** the Ask bar and tab in the app and web app. On the Plansy WhatsApp number (O10) the concierge is limited to a narrow business service: plans, votes, reminders, bookings, forwarded posters and short going-out finds. Meta's WhatsApp Business terms have barred general-purpose AI assistants since 15 Jan 2026, so off-topic requests on WhatsApp are politely refused (see `17`).
 - **Triggers:** user opens Ask, speaks, or sends a WhatsApp message; deep links from search ("ask about this place").
 - **Tools:** place and event search (our database), the ask-anything finder (`17`), the user's profile and history, maps and travel times, booking routes, plan creation, calendar.
 - **Does alone:** answers, suggests, starts a draft plan, drafts invites.
@@ -47,7 +47,7 @@ The AI layer is called **the concierge** in these docs; in the app its name is *
 
 ## 2. Group concierge (I2)
 
-- **Where:** inside a plan's chat. Called with "@Tonightly" or the concierge button.
+- **Where:** inside a plan's chat. Called with "@Plansy" or the concierge button.
 - **Triggers:** a member asks; the plan stalls (no new votes for 2 hours before the deadline); the plan locks; a booking fails.
 - **Tools:** the plan state, members' public answers, the suggestion agent, the booking agent.
 - **Does alone:** summarise ("3 people are in, Friday 8pm looks best, Kilimani Rooftop leads"), answer questions about places, add picks.
@@ -59,7 +59,7 @@ The AI layer is called **the concierge** in these docs; in the app its name is *
 - **Triggers:** plan time set; a member asks for more ideas; re-plan when full; "Surprise me" (B8).
 - **Inputs:** merged group taste (weighted average of members' taste vectors), all hard limits, budget caps, start areas, time, occasion, group size, past plans.
 - **Method:** filter by hard limits and opening times, score candidates with the member score in `04` (using taste and reach, since there are no votes yet), then pick 3 that are good **and different** from each other (for example different areas or styles), and write one-line reasons.
-- **Does alone:** adds up to 3 picks (marked "Tonightly pick").
+- **Does alone:** adds up to 3 picks (marked "Plansy pick").
 - **Failure:** if fewer than 3 places pass, it explains in general terms which limit blocks ("nothing open after 11pm fits the budget"), without naming anyone.
 - **Cost:** ranking runs on our own scoring code; the language model only writes the reasons. About one model call per plan.
 
@@ -70,7 +70,7 @@ Routes, tried in order of reliability for the venue (from the place's booking me
 | Route | When | How | Timer and fallback |
 | --- | --- | --- | --- |
 | Partner system (V1) | Venue on a partner reservation system (Eat App first, if a deal is reached) | Check slots inside the window, book through the partner's API after the tap. | Instant. If no slot: offer the nearest times, then re-plan. |
-| WhatsApp request (MVP) | Venue has a WhatsApp Business number (most of Nairobi) | Sends a structured message from Tonightly's WhatsApp Business account (approved template): "Hello, this is Tonightly's booking assistant (AI) for a guest. Table for 6, Friday 6 Dec, 8:00pm (7:30–9:00 works). Name: Wanjiru. Reply YES, NO, or another time." Reads the reply, confirms or asks once for missing details. | If no reply in 20 min (30 min outside peak), one follow-up. At 45 min: offer "Call for me" (V1), "Call them yourself" (F3), or re-plan. Hard stop 2 hours before the booking time. |
+| WhatsApp request (MVP) | Venue has a WhatsApp Business number (most of Nairobi) | Sends a structured message from Plansy's WhatsApp Business account (approved template): "Hello, this is Plansy's booking assistant (AI) for a guest. Table for 6, Friday 6 Dec, 8:00pm (7:30–9:00 works). Name: Wanjiru. Reply YES, NO, or another time." Reads the reply, confirms or asks once for missing details. | If no reply in 20 min (30 min outside peak), one follow-up. At 45 min: offer "Call for me" (V1), "Call them yourself" (F3), or re-plan. Hard stop 2 hours before the booking time. |
 | Call yourself (MVP) | Any venue with a phone | Shows the number and a script; the user taps "They said yes / no / other time". | Instant. |
 | AI voice call (V1 pilot) | Phone-only venues, or WhatsApp did not reply | Places an outbound call; opens with "I'm an AI assistant calling for a guest"; asks for the table; handles "hold on", "what name?", "we only have 9pm". English and Swahili. Never records unless the law allows and the venue is told. | Max 2 attempts, 10 min apart. If unclear, a human ops person takes over (F5) in the first year. |
 | Waitlist (V1) | Walk-in venues using our waitlist (K5) | Join the list for the party size; show quoted wait; message 5–10 min before ready. | If the wait goes past the window, offer other places. |

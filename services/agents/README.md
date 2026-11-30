@@ -1,6 +1,6 @@
 # Tilly agents service
 
-Tilly is the Tonightly concierge. This service is its core: the ask-anything finder, the booking agent, the plan manager and the review helper. It runs on its own. It needs no other folder in this repo, no API key and no network.
+Tilly is the Plansy concierge. This service is its core: the ask-anything finder, the booking agent, the plan manager and the review helper. It runs on its own. It needs no other folder in this repo, no API key and no network.
 
 ## Status (30 Nov 2026)
 
@@ -115,9 +115,9 @@ States: `draft`, `awaiting_tap`, `sending`, `waiting_reply`, `followed_up`, `sta
 - **Timers.** One follow-up after 20 minutes at peak (Thursday to Saturday, 5pm to 11pm, or any same-day request after 4pm) or 30 minutes otherwise. "Stalled" at 45 minutes, with "Call them yourself" and "Re-plan". Hard stop 2 hours before the booking. Counter-offer hold 15 minutes.
 - **Sending.** A temporary gateway failure is retried after 10 s, 60 s and 5 minutes, then `send_failed` with do-it-yourself options; a permanent failure is not retried. Every outbound message carries an idempotency key (booking, attempt, step, sequence); inbound replies are dropped if their message ID was seen.
 - **Confirmed only on a clear yes.** Rules read clear replies (YES, Sawa, fully booked, "we can do 9pm", deposits, STOP). Anything else goes to a small model. Below 0.9 confidence, Tilly asks the venue to reply YES or NO. Two unclear replies go to a person.
-- **Deposits.** MVP (the default, `payments: 'off'`): Tonightly moves no money. The organiser sees the amount, the venue's till and refund rule, pays the venue directly and taps "I've paid"; the booking is confirmed only when the venue says YES. `payments: 'sandbox'` keeps the STK push path for the Daraja sandbox build (B23): the payer's tap must match the amount and till shown, and deposits over KSh 20,000 go to a person.
+- **Deposits.** MVP (the default, `payments: 'off'`): Plansy moves no money. The organiser sees the amount, the venue's till and refund rule, pays the venue directly and taps "I've paid"; the booking is confirmed only when the venue says YES. `payments: 'sandbox'` keeps the STK push path for the Daraja sandbox build (B23): the payer's tap must match the amount and till shown, and deposits over KSh 20,000 go to a person.
 - **Caps.** 6 messages per booking, 3 attempts per plan, then a person takes over.
-- **STOP** is recorded at once. That venue never gets another message from Tonightly.
+- **STOP** is recorded at once. That venue never gets another message from Plansy.
 - **Every message says it is from an AI assistant.** Guests are named by first name only.
 
 ### The plan manager
@@ -134,7 +134,7 @@ Turns a transcript into a draft Take in the same language mix. It suggests a sco
 | --- | --- |
 | Booking or paying needs the user's tap | `guardrails/approval.ts`. The app API issues approvals; agents only get a verifier that cannot issue. Each approval is single-use, for one person, one action and one booking or plan, expires in 15 minutes, and carries the details shown on the sheet (`BookingAgent.approvalScope`). If the details differ when it is used, it is refused and the refusal is logged. |
 | Messages to venues need a tap, except follow-ups inside the request | Booking agent: the first template needs `send_booking_request`; name, time and party-size answers go alone; every counter-offer, change, cancel, waitlist and "I've paid" needs its own tap. |
-| The agent says it is an AI | Every venue message starts with "Tonightly's booking assistant (AI)" or "Tonightly booking assistant (AI):". |
+| The agent says it is an AI | Every venue message starts with "Plansy's booking assistant (AI)" or "Plansy booking assistant (AI):". |
 | No invented facts or places | `guardrails/grounding.ts`: every option must be a database record from this request, or a live find whose source was fetched and whose name is in the cleaned text. Why-lines are built from record fields in code, not written by a model. |
 | Hard limits are hard | `guardrails/hard-limits.ts`: diet, allergies (never claimed safe; a caution is shown), no alcohol, age, budget. Filters, never score terms. |
 | Prompt injection from web and social text | `guardrails/untrusted.ts` removes instruction-like lines and HTML comments, then wraps the rest as data. The extraction step has no tools; its output must match a schema; extra fields are dropped; live finds are never labelled Verified. Venue replies and transcripts get the same cleaning. |

@@ -1,6 +1,6 @@
 // F-4 Group plan, consumer web side (docs/product/11 and 04): start a plan from a place, invite by
 // WhatsApp link or code, a friend joins, answers the time, keeps private needs private, pitches,
-// votes by list and swipe with one Love, the organiser locks, It's on, the plan card and Square up.
+// votes by list and swipe (In, Maybe, Pass), the organiser locks, It's on, the plan card and Square up.
 // The web guest joining from the link is B19's (guest) pages; the booking tracker is B29's.
 import { expect, test, type Page } from "@playwright/test";
 import { fixtures, newPerson, signIn } from "../support";
@@ -85,23 +85,21 @@ test.describe("F-4 Group plan", () => {
     await expect(friend.getByText("Your pitch")).toBeVisible();
   });
 
-  test("votes by list and by swipe, with one Love per member", async () => {
+  test("votes by list and by swipe: In, Maybe or Pass, no Love (founder decision #17)", async () => {
     // Friend: swipe through both.
     await friend.getByRole("tab", { name: "Swipe" }).click();
     await friend.getByRole("button", { name: /^In for / }).click();
     await friend.getByRole("button", { name: /^Maybe / }).click();
     await expect(friend.getByText("You've voted on every pitch.")).toBeVisible();
-    // One Love per member: a second Love moves it (checked after a reload, so the server kept it).
+    // The list shows three votes and no Love; a changed vote is kept after a reload.
     await friend.getByRole("tab", { name: "List" }).click();
     const fr = friend.locator("li.c-pitch");
-    await fr.nth(0).getByRole("button", { name: /^Love / }).click();
-    await expect(fr.nth(0).getByRole("button", { name: /^Your favourite/ })).toBeVisible();
-    await fr.nth(1).getByRole("button", { name: /^Love / }).click();
-    await expect(fr.nth(1).getByRole("button", { name: /^Your favourite/ })).toBeVisible();
+    await expect(fr.nth(0).getByRole("button", { name: /^Love / })).toHaveCount(0);
+    await fr.nth(1).getByRole("radio", { name: "In" }).click();
     await friend.waitForLoadState("networkidle");
     await friend.reload();
-    await expect(fr.nth(1).getByRole("button", { name: /^Your favourite/ })).toBeVisible();
-    await expect(fr.nth(0).getByRole("button", { name: /^Love / })).toBeVisible();
+    await expect(fr.nth(1).getByRole("radio", { name: "In" })).toHaveAttribute("aria-checked", "true");
+    await expect(friend.getByText(/In a small plan, the totals can show how each person voted/)).toBeVisible();
 
     // A third person joins but doesn't vote, so the plan can't lock itself (everyone voted) and
     // the organiser's "Lock it now" is what decides (quorum: half the group voted on every place).
@@ -111,12 +109,12 @@ test.describe("F-4 Group plan", () => {
     await third.getByRole("button", { name: "Join" }).click();
     await expect(third.getByRole("heading", { level: 1, name: "Test dinner" })).toBeVisible();
 
-    // Organiser: Love on the first, In on the second.
+    // Organiser: In on both.
     await organiser.reload();
     const rows = organiser.locator("li.c-pitch");
     await expect(rows).toHaveCount(2);
-    await rows.nth(0).getByRole("button", { name: /^Love / }).click();
-    await expect(rows.nth(0).getByRole("button", { name: /^Your favourite/ })).toBeVisible();
+    await rows.nth(0).getByRole("radio", { name: "In" }).click();
+    await expect(rows.nth(0).getByRole("radio", { name: "In" })).toHaveAttribute("aria-checked", "true");
     await rows.nth(1).getByRole("radio", { name: "In" }).click();
     await expect(rows.nth(1).getByRole("radio", { name: "In" })).toHaveAttribute("aria-checked", "true");
     await expect(organiser.getByRole("button", { name: /Can't make it/ })).toBeVisible();

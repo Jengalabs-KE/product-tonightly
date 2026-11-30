@@ -4,11 +4,11 @@
 
 ---
 
-## Tonightly community rules
+## Plansy community rules
 
 **Version:** [CR-1].
 
-Tonightly works because people share honest views about real nights out. These rules keep it useful and safe.
+Plansy works because people share honest views about real nights out. These rules keep it useful and safe.
 
 ### Be honest
 
@@ -28,7 +28,7 @@ Tonightly works because people share honest views about real nights out. These r
 
 - No content that encourages violence, crime or drink-spiking.
 - No selling drugs, weapons or fake tickets.
-- No ticket touting above face value through Tonightly.
+- No ticket touting above face value through Plansy.
 - Safety reports ("no lighting in the car park", "bouncers were rough") are welcome. We check them fast.
 
 ### Respect other people's work

@@ -4,25 +4,25 @@
 
 ---
 
-## Tonightly terms of use
+## Plansy terms of use
 
 **Last updated:** [date]. **Version:** [TOU-1].
 
-These terms are the agreement between you and **[Company name]** ("Tonightly", "we") for using the Tonightly apps and website. Please read them. If you do not agree, do not use Tonightly.
+These terms are the agreement between you and **[Company name]** ("Plansy", "we") for using the Plansy apps and website. Please read them. If you do not agree, do not use Plansy.
 
 Your privacy is covered by our **privacy notice** [link]. Agreeing to these terms does **not** mean you agree to share your location, contacts or anything else; we ask for each of those separately.
 
-### 1. Who can use Tonightly
+### 1. Who can use Plansy
 
 - You must be **18 or over**.
 - One account per person. Keep your phone and sign-in codes to yourself. You are responsible for what happens on your account.
 - You can browse and join a plan from a link as a guest; some features need an account.
 
-### 2. What Tonightly does
+### 2. What Plansy does
 
-Tonightly helps groups decide what to do: it lists places and events, lets friends suggest and vote, and Tilly, our AI helper, suggests options, requests bookings, sends reminders and helps split the bill.
+Plansy helps groups decide what to do: it lists places and events, lets friends suggest and vote, and Tilly, our AI helper, suggests options, requests bookings, sends reminders and helps split the bill.
 
-**What Tonightly is not:**
+**What Plansy is not:**
 - We are **not the venue, organiser, ticket seller or ride company.** Your deal for food, drinks, tickets or rides is with them. Their terms, prices, door rules and refund rules apply.
 - We do **not hold your money.** Payments go straight to the venue, the host or a licensed payment partner.
 - Listings come from venues, promoters, public pages, open data and data we buy. We check them and show when we last did, but **we cannot promise every detail is right.** Check important details (allergens, age limits, prices, times) with the venue before you go.
@@ -37,19 +37,19 @@ Tonightly helps groups decide what to do: it lists places and events, lets frien
 
 ### 4. Allergies and diet
 
-Allergen and diet information comes **from the venue only**. Tilly may say a dish "may contain" an allergen, but never says a dish is safe. **Always tell the venue about allergies when you order.** Tonightly is not responsible for what a venue serves.
+Allergen and diet information comes **from the venue only**. Tilly may say a dish "may contain" an allergen, but never says a dish is safe. **Always tell the venue about allergies when you order.** Plansy is not responsible for what a venue serves.
 
 ### 5. Money, splits and fees
 
 - The bill split is a calculator. Each person pays from their own M-Pesa or card. We are not party to payments between friends.
-- Where you pay a venue through Tonightly (deposits, from V1), the payment is made through [licensed payment partner] and needs your PIN or card confirmation. Fees and refund rules are shown before you pay.
+- Where you pay a venue through Plansy (deposits, from V1), the payment is made through [licensed payment partner] and needs your PIN or card confirmation. Fees and refund rules are shown before you pay.
 - Some links to tickets, rides and stays earn us a fee. We say so next to the link. It never changes rankings.
-- Venues can pay for promoted spots, which are always labelled "Promoted". **Paying Tonightly never changes a venue's reviews, ratings or place in group votes.**
+- Venues can pay for promoted spots, which are always labelled "Promoted". **Paying Plansy never changes a venue's reviews, ratings or place in group votes.**
 
 ### 6. Your content
 
 - You own what you post (reviews, photos, voice notes, pitches).
-- You give us a non-exclusive, worldwide, royalty-free licence to host, show, translate, adapt (for example, shorten for a card) and share your content inside Tonightly and in links people share from it, for as long as it is on Tonightly. If you delete it, we stop showing it within [48 hours], apart from copies others already shared outside the app.
+- You give us a non-exclusive, worldwide, royalty-free licence to host, show, translate, adapt (for example, shorten for a card) and share your content inside Plansy and in links people share from it, for as long as it is on Plansy. If you delete it, we stop showing it within [48 hours], apart from copies others already shared outside the app.
 - You promise your content is yours to post, is honest, and follows the **community rules** [link].
 - We may remove content or limit accounts that break the rules. We tell you why and you can appeal once.
 
@@ -58,9 +58,9 @@ Allergen and diet information comes **from the venue only**. Tilly may say a dis
 - Break the law or our community rules.
 - Post fake reviews, or reviews you were paid or rewarded for.
 - Harass, threaten or dox anyone.
-- Scrape, copy in bulk or resell Tonightly data, or use bots on Tonightly.
+- Scrape, copy in bulk or resell Plansy data, or use bots on Plansy.
 - Try to break into accounts or systems, or get around our limits.
-- Use Tonightly to send spam, including through plan links or WhatsApp.
+- Use Plansy to send spam, including through plan links or WhatsApp.
 - Pretend to be someone else, or to be a venue you do not run.
 
 ### 8. Places, events and other people's content
@@ -77,13 +77,13 @@ If you buy a paid plan, the price, what it includes and how to cancel are shown 
 
 ### 11. Changes and ending
 
-- We may change Tonightly or these terms. For changes that matter, we tell you in the app at least [14] days before. If you keep using Tonightly after that, the new terms apply. If you do not agree, you can delete your account.
+- We may change Plansy or these terms. For changes that matter, we tell you in the app at least [14] days before. If you keep using Plansy after that, the new terms apply. If you do not agree, you can delete your account.
 - You can delete your account at any time: Settings → Privacy → Delete my account, or on the web at [domain]/delete-account. We complete it within 14 days (privacy notice, section 8).
 - We may suspend or close an account that seriously or repeatedly breaks these terms, with notice where we can.
 
 ### 12. Our responsibility
 
-- We provide Tonightly with reasonable skill and care. Nothing in these terms limits rights you have under the **Consumer Protection Act 2012** or other Kenyan law that cannot be limited.
+- We provide Plansy with reasonable skill and care. Nothing in these terms limits rights you have under the **Consumer Protection Act 2012** or other Kenyan law that cannot be limited.
 - We are not responsible for what venues, organisers, ticket sellers, ride companies or other users do, or for losses we could not reasonably foresee.
 - Where the law allows, our total liability to you is limited to the greater of KES [amount] or what you paid us in the last 12 months.
 

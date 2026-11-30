@@ -2,7 +2,7 @@
 
 > **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 30 Nov 2026. For the EU and UK, a local data-protection lawyer must review before launch. This is a planning list, not an assessment.
 
-Tonightly launches in Nairobi only. If we serve people in the EU or UK (or target them, for example tourists planning a Nairobi trip from Europe), the EU GDPR or UK GDPR can apply even before we "launch" there. The Kenyan pack covers most of the ground: the Act was modelled closely on the GDPR. This note lists what changes.
+Plansy launches in Nairobi only. If we serve people in the EU or UK (or target them, for example tourists planning a Nairobi trip from Europe), the EU GDPR or UK GDPR can apply even before we "launch" there. The Kenyan pack covers most of the ground: the Act was modelled closely on the GDPR. This note lists what changes.
 
 ## 1. What carries over
 

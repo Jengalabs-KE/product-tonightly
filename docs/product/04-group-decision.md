@@ -1,6 +1,6 @@
 # 04. Group decision
 
-The core of Tonightly. This builds on the Respia 2020 group spec (`App_Specs_` item 10 and section 2, `Changes_to_wireframe`, `Final_changes`, `Features`) and the 2026 research ideas RS-1, 2, 3, 5, 11, 28 and 32.
+The core of Plansy. This builds on the Respia 2020 group spec (`App_Specs_` item 10 and section 2, `Changes_to_wireframe`, `Final_changes`, `Features`) and the 2026 research ideas RS-1, 2, 3, 5, 11, 28 and 32.
 
 ## Goals
 
@@ -53,17 +53,17 @@ Nobody sees anyone else's private settings. The group only sees the effect: "Som
 ### Step 5. Suggest (D8, D9, D10)
 - Members add places (or events) from search, feeds, favourites, collections, Right Now, events, or by pasting a Google Maps or Instagram link (the app matches it to a place).
 - **Suggestion limit:** each member can add up to **L** places, where L = 3 for groups up to 4 people, 2 for 5–8, 1 for 9 or more. The organiser can raise it to 5. The counter always shows "2 of 3 suggestions left", as the 2020 final notes asked.
-- **Concierge picks:** as soon as the time is set, the concierge adds up to 3 picks marked "Tonightly pick", each with a one-line reason ("Fits everyone's budget, has vegetarian and halal options, 20 min max travel for all"). The organiser can turn concierge picks off.
+- **Concierge picks:** as soon as the time is set, the concierge adds up to 3 picks marked "Plansy pick", each with a one-line reason ("Fits everyone's budget, has vegetarian and halal options, 20 min max travel for all"). The organiser can turn concierge picks off.
 - **Hard limits filter every suggestion.** If a member suggests a place that breaks someone's allergy, diet or faith rule, or is closed at the time, the app warns the suggester privately ("This place may not work for someone in the group: no vegetarian mains") and lets them keep or swap it. Places that break hard limits are shown at the bottom with a flag, and cannot win.
 - Suggestions are **anonymous by default** (D13). The group can turn on "show who suggested".
 - Pool cap: 12 places. When full, new suggestions replace the suggester's own oldest pick.
 
 ### Step 6. Vote or swipe (D11, D12)
 - Voting runs in parallel with suggesting, as in 2020.
-- For each place: **Love** (max one per member per plan), **Yes**, **Fine by me**, **No**. In the app the vote is the **Huddle** and the labels follow `brand/BRAND.md` (In, Maybe, Pass; see `03`, names in the app).
-- **Swipe mode:** cards one by one: right Yes, left No, up Love, tap Fine. New suggestions appear at the end of the stack.
+- For each place: **Yes**, **Fine by me**, **No**. In the app the vote is the **Huddle** and the labels follow `brand/BRAND.md`: **In, Maybe, Pass**, three votes only (founder decision #17, 30 Nov 2026). The database keeps room for a fourth value, **Love** (max one per member per plan), but the app and web never offer it; a stored Love shows as In.
+- **Swipe mode:** cards one by one: right Yes, left No, tap Fine (no swipe up: Love is not offered). New suggestions appear at the end of the stack.
 - Each card shows: photo, name, type, price per head, travel time for *you*, rating by source, tags, booking method, and why it is here (if a concierge pick).
-- Live results show totals only ("4 yes, 1 fine, 0 no"), not names, unless open voting is on.
+- Live results show totals only ("4 yes, 1 fine, 0 no"), not names, unless open voting is on. Totals stay live in small Plans too (founder decision #4, 30 Nov 2026), so a small Plan is not anonymous: in a Plan of two or three the totals can show how each person voted. The vote screens (app and web) and the privacy notice (`docs/legal/01`) say so plainly.
 - A member who has not voted on a place is counted as "no vote" (not a No).
 
 ### Step 7. Deadline and lock (D14, D15)
@@ -100,7 +100,7 @@ All scores are between 0 and 1.
 ### Hard filters (applied first)
 A place can win only if:
 - It is open for the whole agreed window (or the booking slot), as far as we know.
-- It meets every "in" member's allergy, diet and faith limits, and "not tonight" items, based on the best data we have. If the data is unknown, the place is allowed but flagged "not confirmed for X", and loses 0.1 in the final score.
+- It meets every "in" member's allergy, diet and faith limits, and "not tonight" items, based on the best data we have. If the data is unknown, the place is allowed but flagged "not confirmed for X", and loses 0.1 in the final score. This holds even when a member has a severe allergy: founder decision #10 (30 Nov 2026) keeps it as built (allowed to win, flagged, -0.1), so the flag must stay visible on the pick and on "It's on".
 - Its price per head is at or below the lowest private budget cap, with a 10% margin.
 - It can take the group size (if known).
 - Age rules fit everyone (18+ venues only if all members declared 18+).
@@ -114,7 +114,7 @@ u(i,p) = 0.50 × V(i,p) + 0.20 × T(i,p) + 0.15 × R(i,p) + 0.15 × B(i,p)
 
 | Part | Meaning | How it is calculated |
 | --- | --- | --- |
-| V | Vote | Love 1.0, Yes 0.8, Fine 0.55, No 0.0. No vote: use T(i,p) × 0.8 as a stand-in, so silent members still count but less than voters. |
+| V | Vote | Yes 0.8, Fine 0.55, No 0.0 (Love 1.0 kept in the engine for later; not offered in the app, decision #17). No vote: use T(i,p) × 0.8 as a stand-in, so silent members still count but less than voters. |
 | T | Taste match | From the member's taste profile and the place's features (cuisine, vibe, tags, music, venue type). Starts with the onboarding picks; learns from history (A9). |
 | R | Reach | 1 − min(1, travel_minutes(i,p) / 60). Travel time from the member's start area at the chosen time. If unknown, use the group median. |
 | B | Budget comfort | 1 if price per head is at or below the member's usual spend; falls linearly to 0.5 at their private cap. |
@@ -144,7 +144,7 @@ S(p) = 0.45 × mean_i u(i,p)
 **Veto rule:** if more than one third of "in" members vote No on a place, it cannot win.
 
 ### Fairness memory (V1, D18)
-Each member carries a fairness credit *f* between 0 and 0.2. When a plan locks on a place that member voted No or Fine on (or that scored in their bottom third), *f* rises by 0.05. When a plan locks on a place they loved, *f* resets to 0. In scoring, their u(i,p) is weighted by (1 + f) in the mean. The credit is per group, not global, and is never shown as a number ("Tonightly keeps it fair over time").
+Each member carries a fairness credit *f* between 0 and 0.2. When a plan locks on a place that member voted No or Fine on (or that scored in their bottom third), *f* rises by 0.05. When a plan locks on a place they loved, *f* resets to 0. In scoring, their u(i,p) is weighted by (1 + f) in the mean. The credit is per group, not global, and is never shown as a number ("Plansy keeps it fair over time").
 
 ### Tie-breaks
 When the top two scores are within 0.02:

@@ -1,6 +1,6 @@
 # Web app (Next.js)
 
-Tonightly on the web. Route groups, one owner each (plan/05):
+Plansy on the web. Route groups, one owner each (plan/05):
 
 | Group | What | Owner |
 | --- | --- | --- |

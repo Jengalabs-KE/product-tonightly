@@ -1,4 +1,4 @@
-# Tonightly design notes
+# Plansy design notes
 
 Version 1, 29 Nov 2026. Prototype: open `design/prototype/index.html` in a browser (needs internet for Google Fonts and Phosphor icons). Screenshots of each board: `design/prototype/shots/`.
 
@@ -26,7 +26,7 @@ Version 1, 29 Nov 2026. Prototype: open `design/prototype/index.html` in a brows
 
 | Component | Where | Notes |
 | --- | --- | --- |
-| Bottom tab bar | All main tabs | 5 tabs: Tonight, Explore, Plans, Seen, Me. Outline icons, filled + Dusk when active. Flare dot for unread plan activity. |
+| Bottom tab bar | All main tabs | 5 tabs: Tonight, Explore, Plan, Activity, Me (founder decision #32, 30 Nov 2026; the build plan's tabs). Seen opens from Me. Outline icons, filled + Dusk when active. Flare dot for unread plan activity. |
 | Ask bar | Tonight, Explore, web nav | 58px, sparkle icon, example query as placeholder, voice button in Dusk. Tilly chip suggestions underneath. |
 | Tilly chip | Under the Ask bar | Outlined pill with a sparkle; one tap runs the query. |
 | Tilly bubble | Ask, booking, chat, It's on | The moon-bubble mark with two dot eyes as Tilly's avatar. Bubble tail top-left. Tinted variant for "Before I book" confirmations. |
@@ -35,7 +35,7 @@ Version 1, 29 Nov 2026. Prototype: open `design/prototype/index.html` in a brows
 | Badges | Everywhere | New (Flare), Live (Flare with pulse), Deal / Tilly's pick (Glow 300), Verified visit (success), Unconfirmed / Almost full (warning), Partner offer (white). Ink text on Flare and Glow, never white. |
 | Freshness badge | Every listing | Green dot + "Checked 2h ago"; turns warning amber when older than its check interval. Pill form on detail pages. |
 | Credential mark | Place, offer, venue page | Filled seal-check in Dusk + "Verified by venue". Separate "Info verified" mark once all allergens are filled. |
-| Ratings by source | Place page | Three tiles: Friends, Tonightly, Google (live, attributed). |
+| Ratings by source | Place page | Three tiles: Friends, Plansy, Google (live, attributed). |
 | Allergy notice | Place page | Warning tone, counts of safe and unsafe dishes, data date, link to safe dishes. |
 | Huddle buttons | Huddle, web guest | In (Flare, heart), Maybe (Glow 300, palm), Pass (ink). Selected state scales 1.03 with bounce. |
 | Swipe card + round buttons | Huddle swipe | Card stack with "why it fits" reasons; Pass / Maybe / In round buttons, In largest. |

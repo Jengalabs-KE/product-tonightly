@@ -14,7 +14,7 @@ Input: `knowledge/research/2026-11-29-ask-anything-finder-research.md`.
 | Channel | What it does | Why |
 | --- | --- | --- |
 | App and web: the **Ask** bar | The open finder: any going-out, food, events, hospitality or business-events request, by text or voice. Same input on each tab, pre-scoped (Events, Places, Food). | Full product, no platform limits. |
-| Tonightly WhatsApp number | A **narrow business service**: start a plan, vote, get reminders, check a booking, receive forwarded posters, and short "find" requests about going out that end in a plan or a link. Off-topic requests are politely refused. | Since 15 Jan 2026 Meta's WhatsApp Business terms bar general-purpose AI assistants. A task-specific service where AI supports plans and bookings is allowed. The open "ask me anything" bar stays in the app and web. |
+| Plansy WhatsApp number | A **narrow business service**: start a plan, vote, get reminders, check a booking, receive forwarded posters, and short "find" requests about going out that end in a plan or a link. Off-topic requests are politely refused. | Since 15 Jan 2026 Meta's WhatsApp Business terms bar general-purpose AI assistants. A task-specific service where AI supports plans and bookings is allowed. The open "ask me anything" bar stays in the app and web. |
 
 WhatsApp rules we follow:
 - Users message us first (click-to-WhatsApp from the app, share links, QR codes at venues). Replies are service messages; reminders on plans the user created use utility templates.
@@ -52,7 +52,7 @@ Users can upload or forward a poster (app or WhatsApp). A vision model reads it 
 | Limit | Free user | Notes |
 | --- | --- | --- |
 | Requests per day | 20 | Then "come back tomorrow, or browse the feeds" |
-| Live searches (levels 2 and 3) per month | 10 (Plus 60, Crew 120, from 2028; `docs/business/06`) | At most 5 a day. When the allowance is used, the finder answers from our database and says so. Most requests stay at level 1 once the hub is full |
+| Live searches (levels 2 and 3) | Free: 5 a day at beta (founder decision #18, 30 Nov 2026; app_config `caps.user_day.live_asks`; cost reviewed after 4 weeks). Plus 60 and Plus Group 120 a month, from 2028 (`docs/business/06`) | At most 5 a day. When the allowance is used, the finder answers from our database and says so. Most requests stay at level 1 once the hub is full |
 | Deep search (level 3) per day | 0 at MVP; up to 2 in V1 (signed in, phone verified), inside the monthly allowance | |
 | Pages fetched per request | 4 | |
 | Wall-clock limit per request | 15 s (level 2), 90 s (level 3) | |

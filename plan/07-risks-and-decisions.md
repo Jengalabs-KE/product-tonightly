@@ -70,7 +70,7 @@ Each has options and a recommendation. "By" is the date after which the schedule
 - **Options for access:** (a) Meta's Cloud API directly; (b) through a solution provider (monthly fee, more help with approval).
 - **Options for numbers:** one number, or two (people and venues) plus a spare.
 - **Recommendation:** (a), two numbers plus a spare, and start business verification this week. Ask Meta, or a provider if Meta will not answer, for written confirmation that a narrow plan-and-booking service is allowed. If verification stalls for three weeks, switch to (b).
-- **Needs first:** which legal entity owns the Meta account (decision 6).
+- **Needs first:** which legal entity owns the Meta account (decision 6). **Decided 30 Nov 2026: Jenga Labs** (founder decision #2, `DECISIONS.md`).
 - **By:** start 30 Nov; numbers by 4 Jan.
 
 #### 4. Place data at MVP (answers Q2 and Q3 in `docs/product/15`)
@@ -87,9 +87,10 @@ Each has options and a recommendation. "By" is the date after which the schedule
 ### Accounts, entity and money
 
 #### 6. The legal entity behind every account
-- **Options:** (a) an existing company; (b) a new company for Tonightly; (c) personal accounts now, moved later.
-- **Recommendation:** (a) now if one fits, with a note of how accounts will move if Tonightly gets its own company. Personal accounts are hard to move (stores, Meta, the regulator) and can trigger extra store rules. Take advice from the lawyer or accountant.
+- **Options:** (a) an existing company; (b) a new company for Plansy; (c) personal accounts now, moved later.
+- **Recommendation:** (a) now if one fits, with a note of how accounts will move if Plansy gets its own company. Personal accounts are hard to move (stores, Meta, the regulator) and can trigger extra store rules. Take advice from the lawyer or accountant.
 - **By:** 4 Dec. It blocks Meta, Apple, Google and the regulator.
+- **Decided 30 Nov 2026 (founder decision #2, `DECISIONS.md`): Jenga Labs** owns the Meta, Apple, Google Play and M-Pesa accounts. The founder opens them; nothing is bought or signed up for by the team.
 
 #### 7. Model provider and monthly cap
 - **Options:** (a) one provider for all tiers; (b) two providers (one for small, one for strong) from the start; (c) decide after the bake-off.
@@ -183,7 +184,7 @@ Each has options and a recommendation. "By" is the date after which the schedule
 | S2 | We never hold customer money. | `03` section 9 |
 | S3 | Auto-publish stays at 0.90 for the first three months. | `03` section 10 |
 | S4 | One active booking request per Plan; no asking two venues at once. | `03` section 8 |
-| S5 | A user's own "they said yes" does not earn the "Booked with Tonightly" mark. | `03` 8.5 |
+| S5 | A user's own "they said yes" does not earn the "Booked with Plansy" mark. | `03` 8.5 |
 | S6 | Audit rows for bookings and payments are kept 7 years, subject to the lawyer. | `02` |
 | S7 | Production personal data never sits on `jenga-cloud`. | `01` section 4 |
 | S8 | No paid Google Maps Platform use at MVP; travel time by distance. | `01`, decision 4 |

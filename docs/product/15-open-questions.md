@@ -77,14 +77,14 @@ Each question has options and a recommendation. Decisions already made on 29 Nov
 - **Recommendation:** decide at the month-10 gate (Oct 2027, `docs/business/01`, section 11) based on retention in Nairobi; the business plan prepares Mombasa (tourism, hotels) for Dec 2027; Kampala (similar nightlife, Quicket present) is the alternative.
 
 ### Q20. Paid user tiers
-- The business plan (`docs/business/06`) sets Free, Plus (KES 299 a month) and Crew (KES 799 a month) from 2028, with a priced waitlist test in early 2028. Free users get 40 concierge turns and 10 live finder searches a month; Plus and Crew get more, plus priority booking and crew perks (`03`, section R).
+- The business plan (`docs/business/06`) sets Free, Plus (KES 299 a month) and Plus Group (KES 799 a month) from 2028, with a priced waitlist test in early 2028. Free users get 40 concierge turns and 5 live finder searches a day at beta (founder decision #18); Plus and Plus Group get more, plus priority booking and crew perks (`03`, section R).
 - **Recommendation:** none at launch, as planned; open decision OD-4: rename the "Crew" tier, because "crew" is the brand word for any friend group (`brand/BRAND.md`).
 
 ## Decisions already made (29 Nov 2026)
 
 | # | Decision |
 | --- | --- |
-| D-A | Name: Tonightly (working name; trademark and domain checks owed). |
+| D-A | Name: Plansy (working name; trademark and domain checks owed). |
 | D-B | Two core promises: always-fresh hub and ask-anything finder (`01`, `16`, `17`). |
 | D-C | Bulk-fill places and Google reviews from a paid third-party vendor, at the founder's own risk, swappable, with review text switchable per market; lawful base alongside (`08`). Apify first (about $75 for 10,000 venues with 20 reviews each; about $15 a month refresh). |
 | D-D | Discovery agents use Google Maps data only through the paid vendor (D-C), read Instagram and Facebook public pages logged out (through a vendor), and read venue sites, event pages and ticketing sites politely (robots.txt respected); the founder accepts the risk; we never build our own scraper that bypasses bot protection, never log in, never read private groups (`16`). |

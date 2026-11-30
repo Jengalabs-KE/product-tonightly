@@ -1,6 +1,6 @@
-# Tonightly: rules for every session in this repo
+# Plansy: rules for every session in this repo
 
-Tonightly answers "what are we doing tonight?" for a group. It covers restaurants, bars, events, nights out and parties. Friends decide together (suggest, vote, swipe), see a feed of friends' visits and reviews, and an AI concierge suggests options, books tables and tickets, and runs the plan on the night (invites, reminders, directions, bill split). Every place in the world is in the app, with reviews kept fresh. Launch city: Nairobi. Built to work worldwide. iOS, Android and web.
+Plansy answers "what are we doing tonight?" for a group. It covers restaurants, bars, events, nights out and parties. Friends decide together (suggest, vote, swipe), see a feed of friends' visits and reviews, and an AI concierge suggests options, books tables and tickets, and runs the plan on the night (invites, reminders, directions, bill split). Every place in the world is in the app, with reviews kept fresh. Launch city: Nairobi. Built to work worldwide. iOS, Android and web.
 
 It restarts "Respia" (2020–2021), the founders' earlier group-dining and review app. Everything the old team designed is in `knowledge/respia-2020/`. Read it before you design a feature; many flows were already thought through.
 

@@ -6,7 +6,7 @@
 
 | Stage | What happens | Data |
 | --- | --- | --- |
-| **MVP** (assumed decision 5a) | "Square up" is a calculator. It shows who owes whom; each person pays the organiser or venue from their own M-Pesa or card, outside Tonightly. | Amounts, shares, paid/not paid marks |
+| **MVP** (assumed decision 5a) | "Square up" is a calculator. It shows who owes whom; each person pays the organiser or venue from their own M-Pesa or card, outside Plansy. | Amounts, shares, paid/not paid marks |
 | **V1** | Deposits and chip-ins by M-Pesa STK Push or card, through a licensed payment partner or Safaricom Daraja on the **venue's own** till or paybill | Payment intents, partner references, status, refunds, **hashed** M-Pesa receipt code |
 | Both | Tilly prepares bookings and payments; **the user taps to approve** each one; every step is written to an audit log | Approval rows (what was shown, its hash, time), agent action log |
 

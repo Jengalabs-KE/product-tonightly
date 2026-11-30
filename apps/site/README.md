@@ -1,6 +1,6 @@
-# Tonightly public site
+# Plansy public site
 
-The one-page site for Tonightly: what it is, the two promises, how a plan works, for venues and organisers, questions, and the waitlist. Also pages to claim a venue, list an event, ask for a removal or correction, and the privacy notice.
+The one-page site for Plansy: what it is, the two promises, how a plan works, for venues and organisers, questions, and the waitlist. Also pages to claim a venue, list an event, ask for a removal or correction, and the privacy notice.
 
 It is a static site built with Astro. Every page is plain HTML and CSS and reads fine without JavaScript. A small script (about 4 KB gzipped) sends the forms.
 

@@ -2,7 +2,7 @@
 
 ## Summary
 
-This package holds Tonightly's money rules as code, proven by tests, before any live money moves. It covers:
+This package holds Plansy's money rules as code, proven by tests, before any live money moves. It covers:
 
 - **Square up**: splitting a bill evenly, by fixed amounts, or by item, with a tip, in whole shillings.
 - **The payment-provider interface**, a **Daraja sandbox adapter** and a **mock provider**.
@@ -64,7 +64,7 @@ pnpm typecheck
 
 | Rule | What the code does |
 | --- | --- |
-| D1 | Payee types are only a partner sub-merchant, a venue's own till, or Tonightly's own till. Customer money (deposit, bill share, chip-in) to Tonightly's till, or to a "venue" till that is one of our shortcodes, is refused. The Daraja adapter also refuses any PartyB its credentials do not own. |
+| D1 | Payee types are only a partner sub-merchant, a venue's own till, or Plansy's own till. Customer money (deposit, bill share, chip-in) to Plansy's till, or to a "venue" till that is one of our shortcodes, is refused. The Daraja adapter also refuses any PartyB its credentials do not own. |
 | D2 | `buildSheet` makes the pay sheet: "Pay KSh 3,000", payee's registered name and till number, venue, date, time, party size, the refund rule in plain words, any fee, the masked phone. The tap approves a hash of exactly this. |
 | D3 | `ApprovalStore.recordTap` accepts only a user actor. `startPayment` needs the payer acting, and consumes the approval (10 minutes, single use, same user, same intent, same details hash recomputed from the intent). Rule checks run before the approval is spent, so a refusal leaves the tap unused. The intent is claimed (`prompt_sent`) in the same step as the approval is spent, before the provider is called, so two requests at once send one prompt. Every start and refusal goes into a hash-chained audit log. |
 | D4 | Deposits: payer must be the organiser while `splitDeposits` is off. `evaluateSplitDeposit` decides top-up within 15 minutes or refund every share. |
@@ -129,7 +129,7 @@ Second review, 30 Nov 2026, against `plan/03` sections 9.3 and 9.4, the payment 
 
 | # | What was wrong | Fix |
 | --- | --- | --- |
-| M1 | The organiser could raise a venue-fault refund themselves and get 100% back at any time. | Venue-fault and shortfall refunds are raised only by Tonightly. The organiser can still start the refund for an event they cancel. |
+| M1 | The organiser could raise a venue-fault refund themselves and get 100% back at any time. | Venue-fault and shortfall refunds are raised only by Plansy. The organiser can still start the refund for an event they cancel. |
 | M2 | A paid callback with no amount was accepted as paid, skipping the amount check. | A callback must carry the exact amount; otherwise the payment is `unknown` with ops. |
 | M3 | A status query with a result code the table does not know was read as failed ("Try again") though some such codes mean "still processing". A 5xx on the STK push was also read as a refusal. A failed token request left the payment unknown for good. | Unknown query codes stay pending. A 5xx, or a 200 that cannot be read, is thrown and held as `unknown`. A failed token request is a clean refusal (no prompt can have gone out). |
 | M4 | A late callback that contradicted a final state (paid after we said failed, or the reverse) was dropped as a duplicate with no alert. The same for refund results, and for a result naming a refund we never sent. | The state still never changes (D8), but the payment is flagged, ops is told at once and every night until staff clear it, and no new prompt goes out for that target meanwhile. |

@@ -1,4 +1,4 @@
-# Tonightly: discovery beyond parties (new venues, hospitality, business and cultural events)
+# Plansy: discovery beyond parties (new venues, hospitality, business and cultural events)
 
 Date: 29 Nov 2026. Status: research for the founder's decision. Not legal advice.
 
@@ -105,7 +105,7 @@ Property name, type (hotel, lodge, serviced apartment, spa, rooftop, gym or pool
 | Chambers (KNCCI), KAM, KEPSA, EU, embassies | Networking, trade missions | Websites and newsletters; subscribe a team inbox and parse emails. Newsletter ingestion is the best low-risk route |
 | Culture: markets, food festivals, [Nairobi Restaurant Week](https://www.standardmedia.co.ke/business/events/article/2001539334/nairobi-restaurant-week-kicks-off-with-curated-menus-after-years-long-hiatus), art and cultural calendars | Consumer events | Mix |
 
-Lead time: business events are announced 2-12 months ahead, with the annual ones repeating at near-fixed dates, so a **recurring-event table** (annual summits, ASK fair, Restaurant Week) lets Tonightly show them long before the new edition is formally announced, marked "date expected, unconfirmed".
+Lead time: business events are announced 2-12 months ahead, with the annual ones repeating at near-fixed dates, so a **recurring-event table** (annual summits, ASK fair, Restaurant Week) lets Plansy show them long before the new edition is formally announced, marked "date expected, unconfirmed".
 
 ### C2. Detecting new and verifying
 Use schema.org `Event` markup when present (name, startDate, location, offers, organizer); otherwise LLM extraction as in the sister report. Verification: organiser's own domain beats aggregator; cross-check venue, date and registration link; flag events whose only source is an aggregator. Dates often move: re-check 14 days and 3 days before. Fake conference risk (predatory "summits" with no real organiser, a known pattern globally) means a human checks any event with a paid registration over a threshold, no named organiser or a brand-new domain. The sister report's thresholds apply.

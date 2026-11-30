@@ -4,7 +4,7 @@ Runs on `jenga-cloud`, branch `oracle/tonightly-site`. Model: Opus. Read `CLAUDE
 
 ## Goal
 
-A beautiful one-page public site for Tonightly with a waitlist, ready to deploy on a free static host once the founder picks a domain. It sells the two promises (always fresh, finds anything) and the group decision, in the brand voice.
+A beautiful one-page public site for Plansy with a waitlist, ready to deploy on a free static host once the founder picks a domain. It sells the two promises (always fresh, finds anything) and the group decision, in the brand voice.
 
 ## Scope (work only inside `apps/site/`; stand-alone `package.json`; B01 owns the rest of `apps/`)
 

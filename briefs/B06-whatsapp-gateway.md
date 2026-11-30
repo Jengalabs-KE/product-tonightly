@@ -4,7 +4,7 @@ Runs in a Claude cloud session, branch `claude/tonightly-whatsapp`. Model: Opus.
 
 ## Goal
 
-The service that connects Tonightly to the WhatsApp Business Platform (Cloud API) within Meta's rules: since 15 Jan 2026 general-purpose AI assistants are barred, so our number is a narrow business service (plans, votes, reminders, bookings, forwarded posters), never an open chatbot.
+The service that connects Plansy to the WhatsApp Business Platform (Cloud API) within Meta's rules: since 15 Jan 2026 general-purpose AI assistants are barred, so our number is a narrow business service (plans, votes, reminders, bookings, forwarded posters), never an open chatbot.
 
 ## Scope (work only inside `services/whatsapp/`; stand-alone TypeScript, `package.json`, vitest)
 

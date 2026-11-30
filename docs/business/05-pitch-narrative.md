@@ -1,4 +1,4 @@
-# Tonightly: pitch narrative (12 slides)
+# Plansy: pitch narrative (12 slides)
 
 Version 1, 29 Nov 2026. For the designer: one paragraph per slide, then the one key number to show large. Marks: **[S]** sourced, **[A]** assumed, **[C]** calculated; keep the mark in small print under each number on the slide. KES 129 = $1 [A]. Figures are from files 01–07; use the steady case unless a slide says otherwise.
 
@@ -6,7 +6,7 @@ Version 1, 29 Nov 2026. For the designer: one paragraph per slide, then the one 
 
 ### Slide 1. Title
 
-**Tonightly. Everything on tonight, always fresh, and your friends decide together.** One hub for every restaurant, bar, party, gig, opening, brunch, staycation and business event in the city, checked today, and an AI concierge that books it and runs the night for the whole group. Launching in Nairobi.
+**Plansy. Everything on tonight, always fresh, and your friends decide together.** One hub for every restaurant, bar, party, gig, opening, brunch, staycation and business event in the city, checked today, and an AI concierge that books it and runs the night for the whole group. Launching in Nairobi.
 
 **Key number:** "Nairobi, April 2027" (launch date [A]).
 
@@ -36,19 +36,19 @@ Three kinds of agent. **Finders** run every day: they use Google Maps data bough
 
 ### Slide 6. Demo flow
 
-Show one real Friday. 5:02pm: Amina opens Tonightly, filters "Westlands, under KES 2,000, halal options, groups of 6". 5:04pm: she starts a plan and drops the link in her WhatsApp group. 5:20pm: five friends have swiped; the vote locks on a rooftop with a live DJ. 5:21pm: the concierge sends the venue a WhatsApp booking for 6 at 8pm. 5:38pm: venue confirms (a KES 500 deposit each by STK Push comes with V1). 11:40pm: bill split in two taps; Bolt link home; "everyone home" check. Saturday 10am: voice-note review, shared to friends. (Amina is a made-up persona for the demo, not a real person.)
+Show one real Friday. 5:02pm: Amina opens Plansy, filters "Westlands, under KES 2,000, halal options, groups of 6". 5:04pm: she starts a plan and drops the link in her WhatsApp group. 5:20pm: five friends have swiped; the vote locks on a rooftop with a live DJ. 5:21pm: the concierge sends the venue a WhatsApp booking for 6 at 8pm. 5:38pm: venue confirms (a KES 500 deposit each by STK Push comes with V1). 11:40pm: bill split in two taps; Bolt link home; "everyone home" check. Saturday 10am: voice-note review, shared to friends. (Amina is a made-up persona for the demo, not a real person.)
 
 **Key number:** "36 minutes from question to confirmed table" [A, demo target].
 
 ### Slide 7. Market
 
-Built bottom-up, because no clean figure exists for Nairobi [S, research]. About 560,000 young adults in Nairobi go out to paid venues at least monthly [A], three times a month [A], spending about KES 2,000 a head [A]: about KES 40B ($310M) a year. What Tonightly can earn in Nairobi at maturity: about KES 91M ($700,000) a year [C]. Honest: Nairobi alone is a good small business. Scale comes from repeating the city playbook: Kenya (about 900,000 core users [A]), then 10 African cities (about 11M [A]). Proof that going-out apps can be big in emerging markets: Zomato's District launched with about $500M a year of dining order value in India [S, research 1.3].
+Built bottom-up, because no clean figure exists for Nairobi [S, research]. About 560,000 young adults in Nairobi go out to paid venues at least monthly [A], three times a month [A], spending about KES 2,000 a head [A]: about KES 40B ($310M) a year. What Plansy can earn in Nairobi at maturity: about KES 91M ($700,000) a year [C]. Honest: Nairobi alone is a good small business. Scale comes from repeating the city playbook: Kenya (about 900,000 core users [A]), then 10 African cities (about 11M [A]). Proof that going-out apps can be big in emerging markets: Zomato's District launched with about $500M a year of dining order value in India [S, research 1.3].
 
 **Key number:** "KES 40B ($310M) a year going-out spend, Nairobi core users" [A/C].
 
 ### Slide 8. Business model
 
-Free for diners; money never buys a rating or a place in the organic list, and every paid card says "Promoted". Revenue from link-outs (hotels about 4% and experiences about 8%, the richest per booking; tickets about 2.5%; table bookings; ride referrals) [A, rates reported but unverified], promoted placements, event organiser and expo listings (KES 3,000–15,000 per event), corporate outings (8%), and from July 2027 venue tiers: Free claim (KES 100 per seated booking), Pro KES 2,500 ($19) a month, Premium KES 7,500 ($58) with a venue AI agent. User tiers Plus (KES 299 / $2.30) and Crew (KES 799 / $6.20) from 2028. Full table: file 06.
+Free for diners; money never buys a rating or a place in the organic list, and every paid card says "Promoted". Revenue from link-outs (hotels about 4% and experiences about 8%, the richest per booking; tickets about 2.5%; table bookings; ride referrals) [A, rates reported but unverified], promoted placements, event organiser and expo listings (KES 3,000–15,000 per event), corporate outings (8%), and from July 2027 venue tiers: Free claim (KES 100 per seated booking), Pro KES 2,500 ($19) a month, Premium KES 7,500 ($58) with a venue AI agent. User tiers Plus (KES 299 / $2.30) and Plus Group (KES 799 / $6.20) from 2028. Full table: file 06.
 
 **Key number:** "KES 2,500 ($19) a month: Pro venue plan" [A].
 

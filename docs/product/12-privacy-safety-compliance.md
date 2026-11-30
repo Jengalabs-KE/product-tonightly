@@ -7,7 +7,7 @@ This is a product checklist, not legal advice. A Kenyan data-protection lawyer m
 Regulator: the Office of the Data Protection Commissioner (ODPC). It is active: thousands of complaints handled, fines and compensation orders issued (184 compensation orders reported by Jan 2026; fines include publishing photographs without consent).
 
 ### Registration and roles
-- Register Tonightly with the ODPC as a **data controller** (and processor where we process for venues) before launch. Check thresholds and fees with the lawyer.
+- Register Plansy with the ODPC as a **data controller** (and processor where we process for venues) before launch. Check thresholds and fees with the lawyer.
 - Appoint a **data protection officer** (can be part-time or outsourced at first).
 - Keep a record of processing: what data, why, legal basis, who sees it, how long, where stored.
 - **Data protection impact assessments** before launch for: location features, contact matching, the discovery agents and vendor data (`16`, `08`), the finder's live search, voice notes, and payments.

@@ -5,7 +5,7 @@
 ## 1. Do we have to register?
 
 - The Registration Regulations 2021 exempt controllers with turnover under KES 5 million **and** fewer than 10 staff, **unless** they are in a listed sector. Listed sectors reportedly include hospitality and transport (including ride-hailing apps), among others.
-- Tonightly books restaurants and bars and links to rides. It may be in a listed sector; even if not, it processes sensitive data, location and data of many people.
+- Plansy books restaurants and bars and links to rides. It may be in a listed sector; even if not, it processes sensitive data, location and data of many people.
 - **Recommendation: register.** Cost at the micro/small tier: **KES 4,000**, renewal KES 2,000 every 24 months (fees as reported; confirm on the ODPC portal).
 
 ## 2. Before you start

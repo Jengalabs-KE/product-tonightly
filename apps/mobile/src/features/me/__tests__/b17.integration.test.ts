@@ -15,6 +15,7 @@ import { loadConfig } from "../../../../../api/src/config";
 import { makeDeps } from "../../../../../api/src/deps";
 import { connect, type Db } from "../../../../../api/src/lib/db";
 import { JoseIdTokenVerifier, MemoryStorage, MockSmsProvider, silentLogger } from "../../../../../api/src/lib/providers";
+import { endSessions } from "../../../../../api/src/modules/auth/sessions";
 import { mountTakes } from "../../../../../api/src/modules/takes";
 import { makeClient, sessionClient } from "../../../shell/api";
 import { memoryKv } from "../../../shell/kv.web";
@@ -24,6 +25,8 @@ import { makeB17Client } from "../data/caller";
 import { requestDeletion } from "../dev/standins";
 
 const DB = process.env.MOBILE_IT_DB ?? "tonightly_mobile_it";
+// This test writes places and runs the deletion job: never on the shared database.
+if (!/^[a-z_][a-z0-9_]{2,40}$/.test(DB) || DB === "postgres") throw new Error("MOBILE_IT_DB must be a private database, never postgres");
 const URL_ = `postgresql://postgres:postgres@127.0.0.1:54422/${DB}`;
 const PLACE = randomUUID();
 
@@ -101,8 +104,8 @@ describe("B17 on the real API", () => {
     const t1 = (await keep.b17.call("createTake", { body: createBody({ ...EMPTY, overall: 4 }, { kind: "place", id: PLACE }) })).take;
     const t2 = (await gone.b17.call("createTake", { body: createBody({ ...EMPTY, overall: 2 }, { kind: "place", id: PLACE }) })).take;
 
-    const r = await requestDeletion(db, keep.id, true);
-    await requestDeletion(db, gone.id, false);
+    const r = await requestDeletion(db, endSessions, keep.id, true);
+    await requestDeletion(db, endSessions, gone.id, false);
     expect(r.type).toBe("delete");
     // Every session ended: the phone's next call is refused and its session clears.
     await expect(keep.api.call("getMe")).rejects.toMatchObject({ status: 401 });

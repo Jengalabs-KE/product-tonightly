@@ -6,7 +6,7 @@ import { ApiCallError } from "@tonightly/contracts";
 import { Button, Chip, Notice, Text, TextField } from "@tonightly/ui-native";
 import { useState } from "react";
 import { View } from "react-native";
-import { messageFor } from "@/src/shell/api";
+import { sayError as messageFor } from "@/src/features/me/data/say";
 import { accountKeys } from "@/src/shell/prefs";
 import { Screen } from "@/src/shell/Screen";
 import { useApi, useSession, useShell } from "@/src/shell/Shell";
@@ -33,7 +33,8 @@ export function AccountPage() {
   if (!me) return null;
   if (profile.loading || !form) return <Screen><PageHeader title="Name and profile" />{profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : <Loading />}</Screen>;
 
-  const handleOk = !form.handle || HANDLE.test(form.handle);
+  // A username can be changed but not removed (the API has no "none"); none yet is fine.
+  const handleOk = form.handle ? HANDLE.test(form.handle) : !me.handle;
   // A name, once given, can be changed but not emptied (the API needs one); without one, the rest still saves.
   const nameOk = !!form.firstName.trim() || !me.firstName;
   const save = async () => {
@@ -66,10 +67,12 @@ export function AccountPage() {
       <View style={{ gap: 14 }}>
         <TextField label="First name" value={form.firstName} onChangeText={(v) => setForm({ ...form, firstName: v })} maxLength={40} autoComplete="given-name" testID="first-name" />
         <TextField label="Username" value={form.handle} onChangeText={(v) => setForm({ ...form, handle: v.toLowerCase() })} maxLength={30} autoCapitalize="none"
-          hint="Letters, numbers, dots and underscores." error={handleOk ? undefined : "3 to 30 letters, numbers, dots or underscores."} testID="handle" />
+          hint={me.handle ? "You can change your username, not remove it." : "Letters, numbers, dots and underscores."}
+          error={handleOk ? undefined : form.handle ? "3 to 30 letters, numbers, dots or underscores." : "You can change your username, not remove it."} testID="handle" />
         <TextField label="About me" value={form.bio} onChangeText={(v) => setForm({ ...form, bio: v })} maxLength={300} multiline placeholder="Weekend brunch hunter, Westlands" testID="bio" />
         <TextField label="Favourite food" value={form.food} onChangeText={(v) => setForm({ ...form, food: v })} maxLength={60} placeholder="Nyama choma" />
         <Text variant="caption" color="muted">Your name, username, about and favourite food are on your profile. Your phone number never is.</Text>
+        {!nameOk ? <Notice tone="warning">Your first name can be changed, not removed: friends see it in plans.</Notice> : null}
         {note ? <Notice tone={note.tone}>{note.text}</Notice> : null}
       </View>
     </Screen>
@@ -102,7 +105,7 @@ export function InterestsPage() {
     try {
       if (persona !== profile.data?.persona) await api.call("updateMyProfile", { body: { persona: (persona ?? null) as never } });
       await kv.set(accountKeys.localAnswers(userId), JSON.stringify(answers));
-      setNote({ tone: "success", text: "Saved. Your picks change what we suggest." });
+      setNote({ tone: "success", text: "Saved on this phone." });
     } catch (e) {
       setNote({ tone: "error", text: messageFor(e) });
     } finally {

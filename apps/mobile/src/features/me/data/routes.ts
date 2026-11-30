@@ -6,7 +6,7 @@
  *   module, B24's notification routes). They answer as soon as B09 mounts them.
  * - `pending`: proposed here; nobody serves it yet. The screens say "opens soon" for that part.
  *
- * `__tests__/routes-drift.test.ts` checks the `built` entries against B30's and B24's real contracts.
+ * `__tests__/rules.test.ts` checks the `built` entries against B30's and B24's real contracts.
  * When B09 moves them into packages/contracts, the entries go and the calls switch to `useApi()`.
  */
 import type * as T from "./types";

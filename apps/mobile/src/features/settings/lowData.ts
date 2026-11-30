@@ -3,7 +3,7 @@
  * switch on this phone, for everyone who uses it. Screens read it with `useLowData()`; B17's Take
  * cards show the illustration instead of photos while it is on. Other workstreams may read it too.
  */
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { kv as defaultKv, type Kv } from "@/src/shell/kv";
 
 const KEY = "tonightly.low-data";
@@ -31,7 +31,9 @@ export async function setLowData(on: boolean, store: Kv = defaultKv): Promise<vo
 }
 
 export function useLowData(): boolean {
-  if (!loaded) void loadLowData();
+  useEffect(() => {
+    if (!loaded) void loadLowData();
+  }, []);
   return useSyncExternalStore(
     (l) => {
       listeners.add(l);

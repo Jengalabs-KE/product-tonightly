@@ -95,7 +95,7 @@ async function run(scheme, idx) {
   await page.waitForTimeout(800);
   await shot("seen");
   await shot("seen-full", true);
-  await page.getByRole("button", { name: /'s Take on/ }).first().click();
+  await page.locator('[data-testid^="take-open-"]').first().click();
   await tid("take-view").waitFor();
   await page.waitForTimeout(700);
   await shot("take-with-comments");

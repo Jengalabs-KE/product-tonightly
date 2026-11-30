@@ -7,9 +7,9 @@
 import { ApiCallError } from "@tonightly/contracts";
 import { Button, Chip, Icon, IconButton, Illustration, Notice, Sheet, Text, TextField, TillyAvatar, Toggle, useTheme } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Image, Pressable, View } from "react-native";
-import { messageFor } from "@/src/shell/api";
+import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { isNotServed, useB17 } from "../me/data/client";
@@ -92,6 +92,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
 
   // Photos -------------------------------------------------------------------------------------------
   const [photosOff, setPhotosOff] = useState(false);
+  const photosOffRef = useRef(false);
   const addPhotos = async () => {
     const room = MAX_PHOTOS - d.photos.length;
     if (room <= 0) return;
@@ -112,16 +113,15 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
           await media.upload(up, clean.uri, "image/jpeg");
           next = { localUri: clean.uri, path: up.path, state: "ready" };
         } catch (e) {
-          if (isNotServed(e)) setPhotosOff(true);
+          if (isNotServed(e)) {
+            photosOffRef.current = true;
+            setPhotosOff(true);
+          }
         }
         setD((x) => ({ ...x, photos: next.state === "failed" && photosOffRef.current ? x.photos.filter((p) => p.localUri !== uri) : x.photos.map((p) => (p.localUri === uri ? next : p)) }));
       })();
     }
   };
-  const photosOffRef = useRef(false);
-  useEffect(() => {
-    photosOffRef.current = photosOff;
-  }, [photosOff]);
 
   // Voice -------------------------------------------------------------------------------------------
   const consents = useLoad(() => api.call("listConsents"), "consents", !!userId);
@@ -159,8 +159,16 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   };
   const voice = useVoice((r) => void onVoice(r));
   const startVoice = async () => {
+    // Until we know the answer, ask nothing and record nothing (a quick tap must not re-ask).
+    if (consents.loading || consents.error) return;
     if (micAnswer !== true) {
       setMicAsk(true);
+      return;
+    }
+    // Our yes is on record; the phone's own permission may still be missing (new phone, reinstall,
+    // or turned back on in Settings), so ask it now, after our ask (docs/legal/07 rule 6).
+    if (!(await media.micPermission())) {
+      setNote("Your phone said no. You can allow the microphone in its Settings, or type instead.");
       return;
     }
     if (!(await voice.start())) setNote("Your phone didn't let us record. Check microphone access in its Settings, or type instead.");
@@ -199,8 +207,9 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   const [locAsk, setLocAsk] = useState(false);
   const [visited, setVisited] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
-  const checkHere = async () => {
-    if (locAnswer !== true) {
+  const checkHere = async (justAgreed = false) => {
+    if (consents.loading || consents.error) return;
+    if (locAnswer !== true && !justAgreed) {
       setLocAsk(true);
       return;
     }
@@ -230,7 +239,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       await recordAnswer({ api, analytics }, ASKS.location!, yes, "take");
       await consents.reload();
       setLocAsk(false);
-      if (yes) void checkHere();
+      if (yes) void checkHere(true);
     } catch (e) {
       setNote(messageFor(e));
     }
@@ -238,8 +247,11 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
 
   // Post -------------------------------------------------------------------------------------------
   const why = blocker(d);
+  const postingRef = useRef(false);
   const post = async () => {
-    if (why || posting) return;
+    // A ref, not state: two taps in one frame must not post twice.
+    if (why || postingRef.current) return;
+    postingRef.current = true;
     setPosting(true);
     setError(null);
     try {
@@ -258,6 +270,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       setError(isNotServed(e) ? "Posting Takes opens soon. Your words are still here." : messageFor(e));
       if (e instanceof ApiCallError && e.code === "unauthorised") router.push("/welcome");
     } finally {
+      postingRef.current = false;
       setPosting(false);
     }
   };
@@ -347,7 +360,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
                   return { ...x, criteria: next };
                 })} />
             ))
-          ) : criteria.notServed ? <View style={{ paddingVertical: 10 }}><OpensSoon what="Details" /></View> : <Loading />}
+          ) : criteria.notServed ? <View style={{ paddingVertical: 10 }}><OpensSoon plural what="Details" /></View> : <Loading />}
         </View>
       ) : null}
 
@@ -355,10 +368,12 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       <View style={{ marginTop: 16, gap: 10 }}>
         {micAsk ? <ConsentAsk words={C_MIC} icon="microphone" onAnswer={(y) => void answerMic(y)} /> : null}
         {voiceOff ? <Notice tone="plain" icon="clock">{voiceOff}</Notice> : null}
-        {!micAsk && !voiceOff && micAnswer !== false ? (
+        {/* Voice drafts make a new Take; an edit is typed (UpdateTakeBody has no draftId). */}
+        {!editId && !micAsk && !voiceOff && micAnswer !== false ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface }}>
             <Pressable role="button" aria-label={voice.state.recording ? "Stop recording" : "Record a voice note"}
               onPress={onVoiceTap} onLongPress={onVoiceHold} delayLongPress={300} onPressOut={onVoiceRelease} testID="voice"
+              disabled={consents.loading} aria-disabled={consents.loading}
               style={{ width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: voice.state.recording ? c.accent : c.primary }}>
               <Icon name="microphone" size={26} weight="fill" color={voice.state.recording ? c["on-accent"] : c["on-primary"]} />
             </Pressable>
@@ -405,7 +420,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
             </View>
           ))}
         </View>
-        {photosOff ? <OpensSoon what="Photo uploads" still="Post your Take without photos for now." /> : d.photos.length < MAX_PHOTOS ? (
+        {photosOff ? <OpensSoon plural what="Photo uploads" still="Post your Take without photos for now." /> : d.photos.length < MAX_PHOTOS ? (
           <Button variant="secondary" size="sm" icon="plus" onPress={() => void addPhotos()} style={{ alignSelf: "flex-start" }} testID="add-photos">
             {d.photos.length ? "Add more photos" : "Add photos"}
           </Button>
@@ -419,7 +434,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         {target.kind === "place" && !editId ? (
           locAsk ? <ConsentAsk words={ASKS.location!} icon="navigation-arrow" onAnswer={(y) => void answerLoc(y)} /> : (
             <View style={{ gap: 6 }}>
-              <Button variant="ghost" size="sm" icon="seal-check" loading={checking} onPress={() => void checkHere()} style={{ alignSelf: "flex-start" }} testID="check-here">
+              <Button variant="ghost" size="sm" icon="seal-check" loading={checking} disabled={consents.loading} onPress={() => void checkHere()} style={{ alignSelf: "flex-start" }} testID="check-here">
                 I'm here now: add a Visited badge
               </Button>
               {visited ? <Text variant="caption" color="text-2" testID="visited-note">{visited}</Text> : null}

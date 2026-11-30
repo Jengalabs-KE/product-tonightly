@@ -12,6 +12,8 @@ export const PLACE = "8aae4e99-d26a-5382-8c56-7474b0ac7af4";
 export const TAKE = "c92f13e5-b18c-552b-993d-5f8804c69ada";
 export const MY_TAKE = "d54ec9ce-7154-5dc0-a3ce-23cdbc73061f";
 export const NOTICE = "11111111-2222-4333-8444-000000000001";
+export const CREW_A = "66666666-6666-4666-8666-000000000001";
+export const CREW_B = "66666666-6666-4666-8666-000000000002";
 
 const iso = (minsAgo: number) => new Date(Date.now() - minsAgo * 60_000).toISOString();
 let seq = 0;
@@ -46,8 +48,8 @@ export function b17World() {
     { id: "33333333-3333-4333-8333-000000000002", type: "take_comment", title: "Wanjiru commented on your Take.", body: "", url: `tonightly://take/${MY_TAKE}`, at: iso(60 * 30), opened: true },
   ];
   let settings: NotificationSettings = {
-    all: { push: true, whatsapp: false, quietHours: null },
-    types: [{ type: "plan_invite", label: "Invites to a plan", group: "plans", push: true, whatsapp: false }, { type: "thursday_plan", label: "Thursday weekend ideas", group: "ideas", push: true, whatsapp: false }],
+    all: { push: true, whatsapp: true, quietHours: null },
+    types: [{ type: "plan_invite", label: "Invites to a plan", group: "plans", push: true, whatsapp: true }, { type: "thursday_plan", label: "Thursday weekend ideas", group: "ideas", push: true, whatsapp: false }],
     mutedCrews: [],
   };
   const dataRequests: Array<Record<string, unknown>> = [];
@@ -133,13 +135,25 @@ export function b17World() {
     if (method === "POST" && /^\/me\/notifications\/[^/]+\/opened$/.test(path)) return json(200, { ok: true });
     if (method === "GET" && path === "/me/notification-settings") return json(200, settings);
     if (method === "PUT" && (m = /^\/me\/notification-settings\/([a-z_]+)$/.exec(path))) {
-      if (m[1] === "all") settings = { ...settings, all: { ...settings.all, ...(body as object) } };
-      else settings = { ...settings, types: settings.types.map((t) => (t.type === m![1] ? { ...t, ...(body as object) } : t)) };
+      // B24's rule (services/notify/src/api.ts): push off also turns WhatsApp off; push on alone leaves it.
+      const b = body as { push?: boolean; whatsapp?: boolean; quietHours?: unknown };
+      const wa = b.whatsapp ?? (b.push === false ? false : undefined);
+      const apply = <T extends { push: boolean; whatsapp: boolean }>(x: T): T => ({ ...x, ...(b.push !== undefined ? { push: b.push } : {}), ...(wa !== undefined ? { whatsapp: wa } : {}) });
+      if (m[1] === "all") settings = { ...settings, all: { ...apply(settings.all), ...(b.quietHours !== undefined ? { quietHours: b.quietHours as null } : {}) } };
+      else settings = { ...settings, types: settings.types.map((t) => (t.type === m![1] ? apply(t) : t)) };
       return json(200, settings);
     }
     if (method === "GET" && path === "/me/saves") return json(200, { saves });
     if (method === "GET" && (path === "/me/following" || path === "/me/followers")) return json(200, { users: [{ id: FRIEND, handle: "wanjiru.ke", firstName: "Wanjiru", photoPath: null, cityId: null, kind: "member", bio: null, favouriteCuisine: null, persona: null }] });
     if (method === "GET" && path === "/plans") return json(200, { plans: [] });
+    if (method === "GET" && path === "/crews") return json(200, { crews: [{ id: CREW_A, name: "Friday crew", memberCount: 2, myRole: "owner" }, { id: CREW_B, name: "Book club", memberCount: 2, myRole: "member" }] });
+    if (method === "GET" && (m = /^\/crews\/([^/]+)$/.exec(path))) {
+      const a = m[1] === CREW_A;
+      // Crew B answers slowly, so a stale Crew A would show meanwhile if the loader kept old data.
+      if (!a) await new Promise((r) => setTimeout(r, 150));
+      return json(200, { crew: { id: m[1], name: a ? "Friday crew" : "Book club", cityId: null, myRole: a ? "owner" : "member", createdAt: iso(500),
+        members: [{ userId: ME, role: a ? "owner" : "member", firstName: "Asha", photoPath: null, joinedAt: iso(500) }, { userId: FRIEND, role: "member", firstName: a ? "Wanjiru" : "Zawadi", photoPath: null, joinedAt: iso(400) }] } });
+    }
     if (method === "GET" && path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: "student", privacy: { visits: "friends", takes: "everyone", plans: "friends", hideFromSearch: false } });
     if (method === "PATCH" && path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: "student", privacy: { visits: "friends", takes: "everyone", plans: "friends", hideFromSearch: false, ...((body!.privacy as object) ?? {}) } });
     if (method === "GET" && path === "/me/data-requests") return json(200, { requests: dataRequests });

@@ -17,7 +17,7 @@ import { setLowData, useLowData } from "./lowData";
 export function SettingsHome() {
   const router = useRouter();
   const session = useSession();
-  const { session: store, kv } = useShell();
+  const { session: store } = useShell();
   const lowData = useLowData();
   const [leaving, setLeaving] = useState(false);
   const me = session.status === "signedIn" ? session.user : null;
@@ -42,7 +42,7 @@ export function SettingsHome() {
             <Row icon="bell" label="Notifications" detail="What we send, and when" onPress={go("notifications")} testID="settings-notifications" />
             <Row icon="compass" label="Language" detail="English" onPress={go("language")} />
             <View style={{ paddingVertical: 6 }}>
-              <Toggle checked={lowData} onChange={(v) => void setLowData(v, kv)} label="Low-data mode" description="No photos in feeds; pictures load only when you open them." />
+              <Toggle checked={lowData} onChange={(v) => void setLowData(v)} label="Low-data mode" description="No photos in feeds; pictures load only when you open them." />
             </View>
           </Section>
           <Section title="Privacy">
@@ -53,7 +53,7 @@ export function SettingsHome() {
           </Section>
           <Section title="Your data">
             <Row icon="arrow-clockwise" label="Download my data" onPress={go("data")} testID="settings-data" />
-            <Row icon="pencil-simple-line" label="Correct my details" detail="Name, profile and food details" onPress={go("account")} />
+            <Row icon="pencil-simple-line" label="Correct my details" detail="Name and profile (food details are under Privacy)" onPress={go("account")} />
             <Row icon="device-mobile" label="Signed-in phones" onPress={go("sessions")} />
             <Row icon="warning-circle" label="Delete my account" danger onPress={go("delete")} last testID="settings-delete" />
           </Section>
@@ -66,7 +66,7 @@ export function SettingsHome() {
         <>
           <Section title="App">
             <View style={{ paddingVertical: 6 }}>
-              <Toggle checked={lowData} onChange={(v) => void setLowData(v, kv)} label="Low-data mode" description="No photos in feeds; pictures load only when you open them." />
+              <Toggle checked={lowData} onChange={(v) => void setLowData(v)} label="Low-data mode" description="No photos in feeds; pictures load only when you open them." />
             </View>
           </Section>
           <Button full onPress={() => router.push("/welcome")} style={{ marginTop: 18 }} testID="sign-in">Sign in</Button>

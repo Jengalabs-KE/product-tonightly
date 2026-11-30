@@ -29,6 +29,7 @@ import { connect } from "../../../../../api/src/lib/db.ts";
 import { JoseIdTokenVerifier, MemoryStorage, MockSmsProvider, jsonLogger } from "../../../../../api/src/lib/providers.ts";
 import { makeDeps } from "../../../../../api/src/deps.ts";
 import { verifyAccessToken } from "../../../../../api/src/modules/auth/tokens.ts";
+import { endSessions } from "../../../../../api/src/modules/auth/sessions.ts";
 import { mountTakes } from "../../../../../api/src/modules/takes/index.ts";
 import { connect as notifyConnect, getSettings, listActivity, markOpened, updateSetting } from "../../../../../../services/notify/src/index.ts";
 import { seedDemo } from "./seed.ts";
@@ -192,7 +193,7 @@ async function extra(req, res, path, search) {
     if (!need()) return true;
     const b = JSON.parse((await body(req)).toString() || "{}");
     if (b.confirm !== "DELETE") return err(res, 400, "bad_request", "Type DELETE to confirm.");
-    const out = await requestDeletion(db, user.sub, !!b.keepTakes);
+    const out = await requestDeletion(db, endSessions, user.sub, !!b.keepTakes);
     return json(res, 200, { request: request(out), deletesBy: dateOnly(out.dueDate) });
   }
 

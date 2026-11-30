@@ -13,9 +13,9 @@ import { TakeBlock } from "../../takes/TakeBlock";
 import { TakeView } from "../../takes/TakeView";
 import { SeenFeedScreen } from "../../seen/Feed";
 import { nav } from "../nav";
-import { UserProfile } from "../People";
+import { CrewsList, UserProfile } from "../People";
 import { MeProfile } from "../Profile";
-import { FRIEND, MY_TAKE, NOTICE, PLACE, TAKE, take } from "./b17Fake";
+import { CREW_A, CREW_B, FRIEND, MY_TAKE, NOTICE, PLACE, TAKE, take } from "./b17Fake";
 import { b17Harness } from "./harness";
 
 vi.mock("expo-audio", () => ({
@@ -121,13 +121,38 @@ describe("Take composer", () => {
     expect(screen.queryByTestId("transcript")).toBeNull();
   });
 
+  it("Visited: one yes to C-LOC goes straight to the phone's pop-up and the check", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    await waitFor(() => expect(disabled(tid("check-here"))).toBe(false));
+    press(tid("check-here"));
+    press(await screen.findByTestId("ask-location-yes"));
+    await waitFor(() => expect(h.media.here).toHaveBeenCalledTimes(1));
+    expect(h.media.locationPermission).toHaveBeenCalledTimes(1);
+    expect(h.api.callsTo("/me/consents").map((c) => (c.body as { type: string }).type)).toEqual(["location"]);
+    expect(screen.queryByTestId("ask-location")).toBeNull();
+  });
+
+  it("with C-MIC already yes, the phone is still asked before recording (new phone, reinstall)", async () => {
+    const h = await b17Harness({ media: { micPermission: vi.fn(async () => false) } });
+    await h.deps.api.call("recordConsent", { body: { type: "microphone", granted: true, wordingVersion: "c-mic-1", surface: "ios.take" } });
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    await waitFor(() => expect(disabled(tid("voice"))).toBe(false));
+    press(tid("voice"));
+    expect(await screen.findByText(/Your phone said no/)).toBeTruthy();
+    expect(h.media.micPermission).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Recording/)).toBeNull();
+  });
+
   it("says photo uploads open soon when the upload route is not there, and still posts", async () => {
     const h = await b17Harness();
     h.world.notServed.add("POST /me/uploads");
     render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
     await screen.findByText("How was Saffron Yard?");
     press(tid("add-photos"));
-    expect(await screen.findByText(/Photo uploads opens soon/)).toBeTruthy();
+    expect(await screen.findByText(/Photo uploads open soon/)).toBeTruthy();
     expect(h.media.upload).not.toHaveBeenCalled();
     press(tid("star-5"));
     expect(disabled(tid("post-take"))).toBe(false);
@@ -189,17 +214,20 @@ describe("a Take and its comments", () => {
     const h = await b17Harness();
     h.world.notServed.add("GET /takes/:id");
     render(h.wrap(<TakeView takeId={TAKE} />));
-    expect(await screen.findByText("Takes opens soon.")).toBeTruthy();
+    expect(await screen.findByText("Takes open soon.")).toBeTruthy();
   });
 
-  it("low-data mode shows no photos", async () => {
+  it("low-data mode shows no photos in lists, but a Take's own page does", async () => {
     const h = await b17Harness();
     const t = take({ id: TAKE, photos: [{ id: "44444444-4444-4444-8444-444444444444", path: "file:///p.jpg", dishTag: null }] });
-    const { rerender } = render(h.wrap(<TakeBlock take={t} />));
+    const { rerender } = render(h.wrap(<TakeBlock take={t} onOpen={() => undefined} />));
     expect(screen.getAllByLabelText("Photo from the Take")).toHaveLength(1);
     await act(async () => setLowData(true, h.kv));
-    rerender(h.wrap(<TakeBlock take={t} />));
+    rerender(h.wrap(<TakeBlock take={t} onOpen={() => undefined} />));
     expect(screen.queryAllByLabelText("Photo from the Take")).toHaveLength(0);
+    // The Take's own page (no onOpen) still shows its photos.
+    rerender(h.wrap(<TakeBlock take={t} />));
+    expect(screen.getAllByLabelText("Photo from the Take")).toHaveLength(1);
   });
 });
 
@@ -227,6 +255,21 @@ describe("Seen, Me and people", () => {
     expect(await screen.findByText("Saffron Yard")).toBeTruthy();
     press(tid("open-seen"));
     expect(router.push).toHaveBeenCalledWith(nav.seen());
+  });
+
+  it("opening a second Crew never shows the first one's members, and you are You", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<CrewsList />));
+    press(await screen.findByTestId(`crew-${CREW_A}`));
+    expect(await screen.findByText("Wanjiru")).toBeTruthy();
+    expect(screen.getByText("You")).toBeTruthy();
+    press(screen.getAllByLabelText("Close")[0]!);
+    press(tid(`crew-${CREW_B}`));
+    // While B loads: nothing of A.
+    await waitFor(() => expect(screen.queryByText("Wanjiru")).toBeNull());
+    expect(await screen.findByText("Zawadi")).toBeTruthy();
+    press(screen.getByText("Start a plan with this crew"));
+    expect(router.push).toHaveBeenCalledWith(nav.crewPlan(CREW_B));
   });
 
   it("blocking hides the person's Takes at once", async () => {
@@ -300,11 +343,18 @@ describe("Settings and privacy", () => {
     expect(await screen.findAllByText("None saved")).toHaveLength(2);
   });
 
-  it("a notification type switched off is off on every channel", async () => {
+  it("off then on brings WhatsApp back too, for one type and for all", async () => {
     const h = await b17Harness();
     render(h.wrap(<SettingsScreen page="notifications" />));
     press(await screen.findByLabelText("Invites to a plan"));
-    await waitFor(() => expect(h.world.callsTo("PUT", "/me/notification-settings/plan_invite")[0]?.body).toEqual({ push: false, whatsapp: false }));
+    await waitFor(() => expect(h.world.settings.types[0]).toMatchObject({ push: false, whatsapp: false }));
+    press(await screen.findByLabelText("Invites to a plan"));
+    await waitFor(() => expect(h.world.settings.types[0]).toMatchObject({ push: true, whatsapp: true }));
+    expect(h.world.callsTo("PUT", "/me/notification-settings/plan_invite").map((c) => c.body)).toEqual([{ push: false }, { push: true, whatsapp: true }]);
+    press(screen.getByLabelText("Notifications"));
+    await waitFor(() => expect(h.world.settings.all).toMatchObject({ push: false, whatsapp: false }));
+    press(await screen.findByLabelText("Notifications"));
+    await waitFor(() => expect(h.world.settings.all).toMatchObject({ push: true, whatsapp: true }));
   });
 
   it("deleting the account needs the word DELETE, then signs the phone out", async () => {
@@ -320,6 +370,18 @@ describe("Settings and privacy", () => {
     expect(h.deps.session.getState().status).toBe("signedOut");
     expect(await h.kv.get("tonightly.session")).toBeNull();
     expect(byText(/except your Takes/)).toBeTruthy();
+  });
+
+  it("the typed DELETE is cleared when the sheet is closed", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsScreen page="delete" />));
+    press(await screen.findByTestId("delete-start"));
+    fireEvent.change(await screen.findByTestId("delete-word"), { target: { value: "DELETE" } });
+    press(screen.getByText("Keep my account"));
+    press(tid("delete-start"));
+    expect((await screen.findByTestId("delete-word") as HTMLInputElement).value).toBe("");
+    expect(disabled(tid("delete-confirm"))).toBe(true);
+    expect(h.world.deleted).toBeNull();
   });
 
   it("deleting says what to do when the route is not there yet, and keeps you signed in", async () => {

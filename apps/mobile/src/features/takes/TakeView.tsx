@@ -6,9 +6,9 @@
  */
 import { Avatar, Button, Card, Chip, IconButton, Notice, Sheet, Text, TextField, useTheme } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { View } from "react-native";
-import { messageFor } from "@/src/shell/api";
+import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { useB17 } from "../me/data/client";
@@ -30,7 +30,7 @@ export function TakeView({ takeId }: { takeId: string }) {
   const me = session.status === "signedIn" ? session.user : null;
   const follows = useFollows();
 
-  const take = useLoad(() => b17.call("getTake", { params: { takeId } }), `take:${takeId}`);
+  const take = useLoad(() => b17.call("getTake", { params: { takeId } }), `take:${takeId}`, true, { onFocus: true });
   const t = take.data?.take ?? null;
   const where = useLoad(async () => {
     if (!t) return null;
@@ -41,7 +41,21 @@ export function TakeView({ takeId }: { takeId: string }) {
     const { event } = await api.call("getEvent", { params: { eventId: t.target.eventId } });
     return { name: event.title, art: artFor(event.category), href: nav.event(event.id) };
   }, `where:${t?.id ?? ""}`, !!t);
-  const comments = useLoad(() => b17.call("listTakeComments", { params: { takeId }, query: { limit: 100 } }), `comments:${takeId}`, !!t && !t.commentsOff);
+  const comments = useLoad(() => b17.call("listTakeComments", { params: { takeId }, query: { limit: 100 } }), `comments:${takeId}:${t ? (t.commentsOff ? "off" : "on") : "-"}`, !!t && !t.commentsOff);
+  const [moreComments, setMoreComments] = useState(false);
+  const loadMoreComments = async () => {
+    const after = comments.data?.nextAfter;
+    if (!after) return;
+    setMoreComments(true);
+    try {
+      const next = await b17.call("listTakeComments", { params: { takeId }, query: { after, limit: 100 } });
+      comments.setData((d) => (d ? { comments: [...d.comments, ...next.comments.filter((c) => !d.comments.some((x) => x.id === c.id))], nextAfter: next.nextAfter } : next));
+    } catch (e) {
+      setError(messageFor(e));
+    } finally {
+      setMoreComments(false);
+    }
+  };
 
   const [menu, setMenu] = useState(false);
   const [report, setReport] = useState<{ type: ReportTargetType; id: string } | null>(null);
@@ -65,9 +79,12 @@ export function TakeView({ takeId }: { takeId: string }) {
     }
   };
 
+  const sending = useRef(false);
   const send = async () => {
     const body = text.trim();
-    if (!body || busy || !t) return;
+    // A ref, not state: two taps in one frame must not send twice.
+    if (!body || sending.current || !t) return;
+    sending.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -80,6 +97,7 @@ export function TakeView({ takeId }: { takeId: string }) {
     } catch (e) {
       setError(messageFor(e));
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -131,7 +149,7 @@ export function TakeView({ takeId }: { takeId: string }) {
   };
 
   if (take.loading) return <Screen><PageHeader title="Take" /><Loading /></Screen>;
-  if (take.notServed) return <Screen><PageHeader title="Take" /><OpensSoon what="Takes" /></Screen>;
+  if (take.notServed) return <Screen><PageHeader title="Take" /><OpensSoon plural what="Takes" /></Screen>;
   if (take.error || !t) return <Screen><PageHeader title="Take" /><LoadError message={take.error ?? "This Take isn't available."} onRetry={() => void take.reload()} /></Screen>;
 
   const byParent = new Map<string | null, Comment[]>();
@@ -191,7 +209,10 @@ export function TakeView({ takeId }: { takeId: string }) {
         <Card flat style={{ padding: 14, marginTop: 12, gap: 6 }}>
           <Text variant="overline" color="muted" heading>Reply from the venue</Text>
           <Text variant="body">{t.reply.body}</Text>
-          <Text variant="caption" color="muted">{ago(t.reply.updatedAt)}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <Text variant="caption" color="muted">{ago(t.reply.updatedAt)}</Text>
+            {me ? <Button variant="ghost" size="xs" onPress={() => setReport({ type: "reply", id: t.reply!.id })}>Report</Button> : null}
+          </View>
         </Card>
       ) : null}
 
@@ -201,7 +222,7 @@ export function TakeView({ takeId }: { takeId: string }) {
         <Text variant="title-3" heading>Comments</Text>
         <Text variant="caption" color="muted" style={{ marginTop: 2 }}>Only the author replies to comments. Everyone can vote them up or down.</Text>
         {t.commentsOff ? <Text variant="body" color="text-2" style={{ marginTop: 10 }}>{t.mine ? "You turned comments off." : "Comments are off for this Take."}</Text> :
-          comments.loading ? <Loading /> : comments.notServed ? <OpensSoon what="Comments" /> : comments.error ? <LoadError message={comments.error} onRetry={() => void comments.reload()} /> : (
+          comments.loading ? <Loading /> : comments.notServed ? <OpensSoon plural what="Comments" /> : comments.error ? <LoadError message={comments.error} onRetry={() => void comments.reload()} /> : (
             <View style={{ marginTop: 6 }}>
               {(byParent.get(null) ?? []).length === 0 ? <Text variant="body" color="text-2" style={{ marginTop: 6 }}>No comments yet.</Text> : null}
               {(byParent.get(null) ?? []).map((cm) => (
@@ -210,6 +231,7 @@ export function TakeView({ takeId }: { takeId: string }) {
                   {(byParent.get(cm.id) ?? []).map((r) => commentRow(r, 1))}
                 </View>
               ))}
+              {comments.data?.nextAfter ? <Button variant="secondary" size="sm" loading={moreComments} onPress={() => void loadMoreComments()} style={{ marginTop: 10, alignSelf: "flex-start" }}>More comments</Button> : null}
             </View>
           )}
         {!me ? <Button variant="secondary" size="sm" style={{ marginTop: 12, alignSelf: "flex-start" }} onPress={() => router.push("/welcome")}>Sign in to comment</Button> : null}

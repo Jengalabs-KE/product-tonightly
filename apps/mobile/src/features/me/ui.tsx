@@ -68,9 +68,9 @@ export function Row({ label, detail, icon, right, onPress, danger, testID, last 
 }
 
 /** A route another workstream has not switched on yet. Says what still works. */
-export function OpensSoon({ what, still }: { what: string; still?: string }) {
+export function OpensSoon({ what, still, plural }: { what: string; still?: string; plural?: boolean }) {
   return (
-    <Notice tone="plain" icon="clock">{`${what} opens soon.${still ? ` ${still}` : ""}`}</Notice>
+    <Notice tone="plain" icon="clock">{`${what} ${plural ? "open" : "opens"} soon.${still ? ` ${still}` : ""}`}</Notice>
   );
 }
 

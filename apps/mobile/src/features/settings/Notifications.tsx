@@ -7,7 +7,7 @@
 import { Chip, Notice, Text, Toggle } from "@tonightly/ui-native";
 import { useState } from "react";
 import { View } from "react-native";
-import { messageFor } from "@/src/shell/api";
+import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
@@ -54,19 +54,21 @@ export function NotificationsPage() {
   return (
     <Screen testID="settings-notifications-page">
       <PageHeader title="Notifications" />
-      {s.loading ? <Loading /> : s.notServed ? <OpensSoon what="Notification settings" still="Your phone's own Settings can turn Plansy notifications off." /> : s.error || !data ? <LoadError message={s.error ?? ""} onRetry={() => void s.reload()} /> : (
+      {s.loading ? <Loading /> : s.notServed ? <OpensSoon plural what="Notification settings" still="Your phone's own Settings can turn Plansy notifications off." /> : s.error || !data ? <LoadError message={s.error ?? ""} onRetry={() => void s.reload()} /> : (
         <View>
           <Section>
             <View style={{ paddingVertical: 6 }}>
-              <Toggle checked={data.all.push} disabled={busy !== null} onChange={(v) => void update("all", { push: v })}
-                label="Push notifications" description={data.all.push ? "On. Choose below what you get." : "Off. Everything still shows in Activity."} />
+              {/* Off stops every channel (B24 also turns WhatsApp off); on turns both back on, as there is
+                  no separate WhatsApp switch here (WhatsApp still needs its own consent per plan). */}
+              <Toggle checked={data.all.push} disabled={busy !== null} onChange={(v) => void update("all", v ? { push: true, whatsapp: true } : { push: false })}
+                label="Notifications" description={data.all.push ? "On. Choose below what you get." : "Off. We won't send you plan updates, reminders or ideas. Sign-in codes still come by text message."} />
             </View>
           </Section>
           <Section title="Quiet hours" footer="We never send ideas or alerts between 11pm and 9am. Plan updates for tonight still come through.">
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingVertical: 10 }} role="radiogroup" aria-label="Quiet hours">
               {QUIET.map((q) => {
                 const on = JSON.stringify(q.value) === JSON.stringify(data.all.quietHours);
-                return <Chip key={q.label} size="sm" selected={on} onPress={() => void update("all", { quietHours: q.value })}>{q.label}</Chip>;
+                return <Chip key={q.label} size="sm" selected={on} onPress={busy !== null ? undefined : () => void update("all", { quietHours: q.value })}>{q.label}</Chip>;
               })}
             </View>
           </Section>
@@ -77,14 +79,14 @@ export function NotificationsPage() {
               <Section key={g.key} title={g.title} footer={g.note}>
                 {types.map((t) => (
                   <View key={t.type} style={{ paddingVertical: 4 }}>
-                    <Toggle checked={t.push} disabled={busy !== null} label={t.label} onChange={(v) => void update(t.type, { push: v, whatsapp: v ? t.whatsapp : false })} />
+                    <Toggle checked={t.push} disabled={busy !== null} label={t.label} onChange={(v) => void update(t.type, v ? { push: true, whatsapp: true } : { push: false })} />
                   </View>
                 ))}
               </Section>
             );
           }) : null}
           {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}
-          <Text variant="caption" color="muted" style={{ marginTop: 14 }}>WhatsApp reminders are set per plan, when you join one.</Text>
+          <Text variant="caption" color="muted" style={{ marginTop: 14 }}>WhatsApp reminders go only to plans where you said yes to them.</Text>
         </View>
       )}
     </Screen>

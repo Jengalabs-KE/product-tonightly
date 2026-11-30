@@ -3,10 +3,10 @@
  * your visits, Takes and plans; every consent with one-tap withdrawal; allergies, diet and faith
  * (edit or delete all at once); blocked people; signed-in phones.
  */
-import { Button, Chip, Notice, Sheet, Text } from "@tonightly/ui-native";
+import { Button, Chip, Notice, Sheet, Text, Toggle } from "@tonightly/ui-native";
 import { useState } from "react";
 import { View } from "react-native";
-import { messageFor } from "@/src/shell/api";
+import { sayError as messageFor } from "@/src/features/me/data/say";
 import { PLATFORM } from "@/src/shell/config";
 import { answerConsent } from "@/src/shell/consent";
 import { C_SEN } from "@/src/shell/consents";
@@ -68,8 +68,10 @@ export function PrivacyPage() {
             </Section>
           ))}
           <Section title="Finding me">
-            <Row label="Show me in search and friend suggestions" detail={p.hideFromSearch ? "Hidden" : "Shown"}
-              right={<Chip size="sm" selected={!p.hideFromSearch} onPress={busy ? undefined : () => void set({ hideFromSearch: !p.hideFromSearch })}>{p.hideFromSearch ? "Off" : "On"}</Chip>} last />
+            <View style={{ paddingVertical: 6 }}>
+              <Toggle checked={!p.hideFromSearch} disabled={busy} onChange={(v) => void set({ hideFromSearch: !v })}
+                label="Show me in search and friend suggestions" description={p.hideFromSearch ? "Hidden: people find you only by a plan link." : "People can find you by name."} />
+            </View>
           </Section>
           {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}
         </View>
@@ -83,6 +85,7 @@ export function PermissionsPage() {
   const analytics = useAnalytics();
   const consents = useLoad(() => api.call("listConsents"), "consents");
   const [ask, setAsk] = useState<ConsentType | null>(null);
+  const [askNote, setAskNote] = useState<{ tone: "plain" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const latest = latestConsents(consents.data?.consents ?? []);
@@ -107,12 +110,15 @@ export function PermissionsPage() {
     const words = ask ? ASKS[ask] : undefined;
     if (!words) return;
     setBusy(words.type);
+    setAskNote(null);
     try {
       await recordAnswer({ api, analytics }, words, yes, "settings");
-      setAsk(null);
       await consents.reload();
+      // After a No, say what still works (rule 4); after a Yes, close.
+      if (yes || !words.ifNo) setAsk(null);
+      else setAskNote({ tone: "plain", text: words.ifNo });
     } catch (e) {
-      setError(messageFor(e));
+      setAskNote({ tone: "error", text: messageFor(e) });
     } finally {
       setBusy(null);
     }
@@ -132,9 +138,9 @@ export function PermissionsPage() {
               return (
                 <Row key={l.type} label={l.label} detail={on && l.offNote ? `${l.line} ${l.offNote}` : l.line} last={i === SETTINGS_LINES.length - 1} testID={`perm-${l.type}`}
                   right={on ? (
-                    <Button size="xs" variant="secondary" loading={busy === l.type} onPress={() => void turnOff(l.type)} testID={`perm-${l.type}-off`}>Turn off</Button>
+                    <Button size="xs" variant="secondary" loading={busy === l.type} label={`Turn off ${l.label}`} onPress={() => void turnOff(l.type)} testID={`perm-${l.type}-off`}>Turn off</Button>
                   ) : canAsk ? (
-                    <Button size="xs" variant="secondary" onPress={() => setAsk(l.type)} testID={`perm-${l.type}-on`}>Turn on</Button>
+                    <Button size="xs" variant="secondary" label={`Turn on ${l.label}`} onPress={() => { setAskNote(null); setAsk(l.type); }} testID={`perm-${l.type}-on`}>Turn on</Button>
                   ) : <Text variant="caption" color="muted">Off</Text>} />
               );
             })}
@@ -146,7 +152,8 @@ export function PermissionsPage() {
         </View>
       )}
       <Sheet open={!!ask} title="Turn on" onClose={() => setAsk(null)}>
-        {ask && ASKS[ask] ? <ConsentAsk words={ASKS[ask]!} icon={ask === "location" ? "navigation-arrow" : ask === "contacts" ? "users" : ask === "microphone" ? "microphone" : "sparkle"} busy={busy !== null} onAnswer={(y) => void answer(y)} /> : null}
+        {askNote ? <View style={{ marginBottom: 12 }}><Notice tone={askNote.tone}>{askNote.text}</Notice></View> : null}
+        {ask && ASKS[ask] && !(askNote && askNote.tone === "plain") ? <ConsentAsk words={ASKS[ask]!} icon={ask === "location" ? "navigation-arrow" : ask === "contacts" ? "users" : ask === "microphone" ? "microphone" : "sparkle"} busy={busy !== null} onAnswer={(y) => void answer(y)} /> : null}
       </Sheet>
     </Screen>
   );
@@ -159,7 +166,8 @@ export function FoodPage() {
   const sen = plansy(C_SEN);
   const sensitive = useLoad(() => api.call("getMySensitive"), "sensitive");
   const consents = useLoad(() => api.call("listConsents"), "consents");
-  const agreed = latestConsents(consents.data?.consents ?? []).get("sensitive_profile")?.granted === true;
+  const senRow = latestConsents(consents.data?.consents ?? []).get("sensitive_profile");
+  const agreed = senRow?.granted === true;
   const [edit, setEdit] = useState<{ diet: string[]; allergies: string[] } | null>(null);
   const [tick, setTick] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -191,7 +199,9 @@ export function FoodPage() {
     setBusy(true);
     try {
       // Withdrawing C-SEN deletes the saved details at once (B09).
-      await answerConsent({ api, analytics, surface: `${PLATFORM}.settings` }, C_SEN, false);
+      // The withdrawal is recorded against the words that were agreed to (rule 7).
+      await api.call("recordConsent", { body: { type: "sensitive_profile", granted: false, wordingVersion: senRow?.wordingVersion ?? C_SEN.version, surface: `${PLATFORM}.settings` } });
+      analytics.track("consent_declined", { type: "sensitive_profile" });
       setConfirm(false);
       await Promise.all([sensitive.reload(), consents.reload()]);
       setNote({ tone: "success", text: "Deleted. Nothing about your food is kept." });
@@ -206,7 +216,7 @@ export function FoodPage() {
   return (
     <Screen testID="settings-food-page" bottom={edit ? <Button full loading={busy} disabled={!agreed && !tick} onPress={() => void save()} testID="food-save">Save</Button> : undefined}>
       <PageHeader title="Allergies, diet and faith" />
-      {loading ? <Loading /> : sensitive.error ? <LoadError message={sensitive.error} onRetry={() => void sensitive.reload()} /> : edit ? (
+      {loading ? <Loading /> : sensitive.error || consents.error ? <LoadError message={(sensitive.error ?? consents.error)!} onRetry={() => void Promise.all([sensitive.reload(), consents.reload()])} /> : edit ? (
         <View style={{ gap: 14 }}>
           <Text variant="body" color="text-2">{sen.body}</Text>
           <Text variant="label">Diet and faith</Text>
@@ -249,12 +259,17 @@ export function BlockedPage() {
   const b17 = useB17();
   const list = useLoad(() => b17.call("listBlocks"), "blocks");
   const [error, setError] = useState<string | null>(null);
+  const [working, setWorking] = useState<string | null>(null);
   const unblock = async (id: string) => {
+    if (working) return;
+    setWorking(id);
     try {
       await b17.call("unblockUser", { params: { userId: id } });
       list.setData((d) => (d ? { blocked: d.blocked.filter((b) => b.id !== id) } : d));
     } catch (e) {
       setError(isNotServed(e) ? "Unblocking opens soon." : messageFor(e));
+    } finally {
+      setWorking(null);
     }
   };
   const people = list.data?.blocked ?? [];
@@ -266,7 +281,7 @@ export function BlockedPage() {
           <Section>
             {people.map((p, i) => (
               <Row key={p.id} label={nameOf(p)} detail={`Blocked ${ago(p.blockedAt)}`} last={i === people.length - 1}
-                right={<Button size="xs" variant="secondary" onPress={() => void unblock(p.id)}>Unblock</Button>} />
+                right={<Button size="xs" variant="secondary" label={`Unblock ${nameOf(p)}`} disabled={working === p.id} onPress={() => void unblock(p.id)}>Unblock</Button>} />
             ))}
           </Section>
         )}
@@ -281,12 +296,17 @@ export function SessionsPage() {
   const api = useApi();
   const list = useLoad(() => api.call("listSessions"), "sessions");
   const [error, setError] = useState<string | null>(null);
+  const [working, setWorking] = useState<string | null>(null);
   const end = async (id: string) => {
+    if (working) return;
+    setWorking(id);
     try {
       await api.call("endSession", { params: { sessionId: id } });
       list.setData((d) => (d ? { sessions: d.sessions.filter((s) => s.id !== id) } : d));
     } catch (e) {
       setError(messageFor(e));
+    } finally {
+      setWorking(null);
     }
   };
   const sessions = list.data?.sessions ?? [];
@@ -299,7 +319,7 @@ export function SessionsPage() {
             <Row key={s.id} label={`${PLATFORM_NAME[s.platform ?? ""] ?? "A device"}${s.current ? " (this one)" : ""}`}
               detail={`Signed in with ${s.method === "phone" ? "a phone code" : s.method === "google" ? "Google" : "Apple"} · used ${ago(s.lastUsedAt)}`}
               last={i === sessions.length - 1}
-              right={s.current ? undefined : <Button size="xs" variant="secondary" onPress={() => void end(s.id)}>Sign out</Button>} />
+              right={s.current ? undefined : <Button size="xs" variant="secondary" label={`Sign out ${PLATFORM_NAME[s.platform ?? ""] ?? "this device"}`} disabled={working === s.id} onPress={() => void end(s.id)}>Sign out</Button>} />
           ))}
         </Section>
       )}

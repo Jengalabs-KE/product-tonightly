@@ -5,7 +5,7 @@
 import { Button, Chip, Notice, Sheet, Text, TextField } from "@tonightly/ui-native";
 import { useState } from "react";
 import { View } from "react-native";
-import { messageFor } from "@/src/shell/api";
+import { sayError as messageFor } from "@/src/features/me/data/say";
 import { useAnalytics } from "@/src/shell/Shell";
 import { isNotServed, useB17 } from "../me/data/client";
 import type { ReportReason, ReportTargetType } from "../me/data/types";

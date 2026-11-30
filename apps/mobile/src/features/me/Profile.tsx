@@ -7,7 +7,7 @@ import { Avatar, Button, Card, Chip, EmptyState, IconButton, Illustration, Notic
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { messageFor } from "@/src/shell/api";
+import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { useB17 } from "./data/client";
@@ -125,11 +125,11 @@ function Stat({ n, label, onPress }: { n: string; label: string; onPress?: () =>
 function MyTakes() {
   const router = useRouter();
   const b17 = useB17();
-  const list = useLoad(() => b17.call("listMyTakes", { query: { limit: 30 } }), "my-takes");
+  const list = useLoad(() => b17.call("listMyTakes", { query: { limit: 30 } }), "my-takes", true, { onFocus: true });
   const takes = list.data?.takes ?? [];
   const names = useTargetNames(takes.map(targetOf));
   if (list.loading) return <Loading />;
-  if (list.notServed) return <OpensSoon what="Takes" />;
+  if (list.notServed) return <OpensSoon plural what="Takes" />;
   if (list.error) return <LoadError message={list.error} onRetry={() => void list.reload()} />;
   if (!takes.length) {
     return <EmptyState kind="quiet-feed" title="No Takes yet." body="After a night out, tell your friends how it was. It takes 20 seconds." action="Find a place" onAction={() => router.push("/explore")} />;
@@ -159,7 +159,7 @@ function Spots({ asLists }: { asLists?: boolean }) {
   const router = useRouter();
   const api = useApi();
   const analytics = useAnalytics();
-  const saves = useLoad(() => api.call("listSaves"), "saves");
+  const saves = useLoad(() => api.call("listSaves"), "saves", true, { onFocus: true });
   const all = saves.data?.saves ?? [];
   const refs: TargetRef[] = all.map((s) => (s.placeId ? { kind: "place", id: s.placeId } : { kind: "event", id: s.eventId! }));
   const names = useTargetNames(refs);

@@ -1,3 +1,4 @@
+import { ApiCallError } from "@tonightly/contracts";
 import { useEffect, useState } from "react";
 import { useApi } from "@/src/shell/Shell";
 import { artFor } from "../ui";
@@ -6,8 +7,10 @@ import type { ArtKind } from "@tonightly/ui-native";
 export type TargetRef = { kind: "place" | "event"; id: string };
 export type TargetInfo = { name: string; art: ArtKind; meta: string | null };
 
-/** Names already looked up in this app session (places and events change rarely). */
+/** Names already looked up in this app session (places and events change rarely); null = gone (404). */
 const cache = new Map<string, TargetInfo | null>();
+/** Lookups under way, so a re-render never fetches the same one twice. */
+const inFlight = new Set<string>();
 const key = (t: TargetRef) => `${t.kind}:${t.id}`;
 
 /**
@@ -17,11 +20,12 @@ const key = (t: TargetRef) => `${t.kind}:${t.id}`;
 export function useTargetNames(targets: TargetRef[]): Map<string, TargetInfo | null> {
   const api = useApi();
   const [, setTick] = useState(0);
-  const want = [...new Set(targets.map(key))].filter((k) => !cache.has(k)).join(",");
+  const want = [...new Set(targets.map(key))].filter((k) => !cache.has(k) && !inFlight.has(k)).join(",");
   useEffect(() => {
     if (!want) return;
     let live = true;
     const todo = want.split(",");
+    for (const k of todo) inFlight.add(k);
     void (async () => {
       for (let i = 0; i < todo.length; i += 8) {
         await Promise.all(todo.slice(i, i + 8).map(async (k) => {
@@ -34,8 +38,11 @@ export function useTargetNames(targets: TargetRef[]): Map<string, TargetInfo | n
               const { event } = await api.call("getEvent", { params: { eventId: id } });
               cache.set(k, { name: event.title, art: artFor(event.category), meta: event.venueText });
             }
-          } catch {
-            cache.set(k, null);
+          } catch (e) {
+            // Only a place that is really gone is remembered as gone; a network error tries again later.
+            if (e instanceof ApiCallError && e.status === 404) cache.set(k, null);
+          } finally {
+            inFlight.delete(k);
           }
         }));
         if (live) setTick((n) => n + 1);
@@ -55,4 +62,5 @@ export function targetOf(t: { target: { kind: "place"; placeId: string } | { kin
 /** Forget cached names (tests). */
 export function clearNameCache(): void {
   cache.clear();
+  inFlight.clear();
 }

@@ -7,7 +7,7 @@ import { Avatar, Button, Card, EmptyState, IconButton, Illustration, Notice, Tex
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { messageFor } from "@/src/shell/api";
+import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useSession } from "@/src/shell/Shell";
 import { useB17 } from "../me/data/client";
@@ -25,7 +25,7 @@ export function SeenFeedScreen() {
   const session = useSession();
   const follows = useFollows();
   const signedIn = session.status === "signedIn";
-  const feed = useLoad(() => b17.call("getSeenFeed", { query: { page: 0 } }), "seen", signedIn);
+  const feed = useLoad(() => b17.call("getSeenFeed", { query: { page: 0 } }), "seen", signedIn, { onFocus: true });
   const [more, setMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

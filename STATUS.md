@@ -36,6 +36,23 @@ user-facing name is now Plansy (founder, 30 Nov); code names stay `@tonightly/*`
   take, notifs, settings): `walk-b17.mjs` signs up, seeds, visits every screen and deletes the account to
   the end (phone signed out, API answers 401). Preview server on 127.0.0.1:5186 only, own PID, stopped.
 - Shared Supabase stack never reset. Own databases: `tonightly_b17` (preview), `tonightly_b17_it` (tests).
+- **Review round 1** (two Opus reviewers, one per half): no blocker, 13 majors, 25 minors. All majors
+  fixed with tests: a first "yes" to the location ask asked again; with C-MIC already yes the phone's
+  own microphone permission was never asked (new phone, reinstall); loads kept the previous key's or
+  previous account's data (another Crew's members, another person's Activity) until the new answer;
+  lists did not refresh after an edit, post or delete on a screen above them; screen readers heard
+  only "Wanjiru's Take, 4 stars" and could not reach the author link; offline errors said Tonightly;
+  turning a notification off and on left WhatsApp off for good (B24's rule); the master switch promised
+  Activity would keep everything; low-data mode hid photos even on the Take's own page; quick taps on
+  quiet hours raced; Interests promised changed suggestions while the picks stay on the phone.
+  Minors fixed: double posts and comments, letting go while the recorder starts, voice hidden when
+  editing, edit-mode thumbnails, friends-only reactions tappable by others, name lookups repeated and
+  failures cached, more than 100 comments, reporting the venue's reply, PlaceTakes retry and paging
+  across tabs, "opens soon" grammar, the integration test's database guard, the typed DELETE surviving
+  a cancel, errors and the "if no" line inside the Turn on sheet, C-SEN withdrawal against the agreed
+  version, failed consent loads, Activity's Mark all read, closed and expired appeals, a failed appeal
+  closing its sheet, "Finding me" as a real switch, item names on repeated buttons, Correct my details
+  wording, username and first-name edge cases, low-data storage, double taps on Sessions and Blocked.
 
 ### Requests to other workstreams (one line each)
 
@@ -57,6 +74,10 @@ user-facing name is now Plansy (founder, 30 Nov); code names stay `@tonightly/*`
 - B10: icons gear-six, trash, camera, image, chat-circle, download-simple, share-network, prohibit, flag, user-plus, sign-out, dots-three (nearest kit icons used now); `testID` on Chip; a rating input (B17 drew stars and dots from `Icon`).
 - B36: `app.json` microphone purpose text from C-MIC (iOS NSMicrophoneUsageDescription, Android RECORD_AUDIO), photo library text for expo-image-picker, `EXPO_PUBLIC_TAKES_PHOTO_BASE` per build profile.
 - B33: Maestro F-7 and F-9 on the real ids (README "Checks"; composer `star-4`, `details-toggle`, `dot-Food-5`, `take-text`, `voice`, `ask-microphone-yes`, `add-photos`, `post-take`; profile `me-name`, Spots/Lists/About tabs, `open-seen`, Settings › `settings-privacy`, `settings-data`, `export-ask`, `settings-delete`, `delete-start`, `delete-word`, `delete-confirm`, `account-deleted`).
+- B37 (release blocker): docs/legal/07 v1 still says Tonightly while the app shows Plansy under the same versions (`c-loc-1`, `c-con-1`, `c-per-1`, `c-mic-1`); change v1 to Plansy before any release (it is still a draft), or issue 1.1 versions.
+- B37 with B25 and B14: C-CON's "turning it off deletes your matches" and C-PER's "deletes your taste profile within 24 hours" are shown in Settings, but nothing deletes them on withdrawal yet (only sensitive_profile and location have effects in B09).
+- B37: C-NOT has no Settings line and C-MKT's words have placeholders; B17 adds both rows once the words are final.
+- B10: a radio-style Chip (`role="radio"`, `aria-checked`) for one-of-many choices (who sees what, quiet hours, persona, budget); B17 uses the kit's Chip, announced as selected buttons.
 - Integrator: three new Expo modules in `apps/mobile/package.json` (expo-audio, expo-image-picker, expo-image-manipulator, SDK 58, free); regenerate the lock file; drop databases `tonightly_b17` and `tonightly_b17_it` after the merge.
 
 ### Choices made without asking (please check)

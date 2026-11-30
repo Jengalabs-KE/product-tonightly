@@ -4,10 +4,10 @@
  * team hid or removed of yours, with the reason and one appeal (docs/product/06 G13).
  */
 import { Button, EmptyState, Icon, IconButton, Notice, Sheet, Text, TextField, useTheme, type IconName } from "@tonightly/ui-native";
-import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useRouter } from "expo-router";
+import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { messageFor } from "@/src/shell/api";
+import { sayError as messageFor } from "@/src/features/me/data/say";
 import { pathFromLink } from "@/src/shell/links";
 import { Screen } from "@/src/shell/Screen";
 import { useSession } from "@/src/shell/Shell";
@@ -60,29 +60,14 @@ export function ActivityScreen() {
   const c = useTheme().colors;
   const session = useSession();
   const signedIn = session.status === "signedIn";
-  const feed = useLoad(() => b17.call("listActivity", { query: { limit: 30 } }), "activity", signedIn);
-  const notices = useLoad(() => b17.call("listMyNotices"), "notices", signedIn);
+  const feed = useLoad(() => b17.call("listActivity", { query: { limit: 30 } }), "activity", signedIn, { onFocus: true });
+  const notices = useLoad(() => b17.call("listMyNotices"), "notices", signedIn, { onFocus: true });
   const [more, setMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [appeal, setAppeal] = useState<ModNotice | null>(null);
   const [appealText, setAppealText] = useState("");
   const [sending, setSending] = useState(false);
-
-  // Fresh each time the tab is shown (not on the first mount: useLoad already loaded).
-  const seen = useRef(false);
-  useFocusEffect(
-    useCallback(() => {
-      if (!seen.current) {
-        seen.current = true;
-        return;
-      }
-      if (signedIn) {
-        void feed.reload();
-        void notices.reload();
-      }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [signedIn]),
-  );
+  const [appealError, setAppealError] = useState<string | null>(null);
 
   const open = async (item: ActivityItem) => {
     const href = hrefFor(item.url);
@@ -115,9 +100,10 @@ export function ActivityScreen() {
       notices.setData((d) => (d ? { notices: d.notices.map((n) => (n.id === notice.id ? notice : n)) } : d));
       setAppeal(null);
       setAppealText("");
+      setAppealError(null);
     } catch (e) {
-      setError(messageFor(e));
-      setAppeal(null);
+      // Keep the sheet and the words; say what went wrong where the person is looking.
+      setAppealError(messageFor(e));
     } finally {
       setSending(false);
     }
@@ -141,9 +127,12 @@ export function ActivityScreen() {
     else groups.push([b, [it]]);
   }
   const unread = items.filter((i) => !i.opened);
-  const markAll = () => {
-    for (const i of unread) void b17.call("markNotificationOpened", { params: { notificationId: i.id } }).catch(() => undefined);
-    feed.setData((d) => (d ? { ...d, items: d.items.map((x) => ({ ...x, opened: true })) } : d));
+  const markAll = async () => {
+    const done = new Set<string>();
+    await Promise.all(unread.map((i) => b17.call("markNotificationOpened", { params: { notificationId: i.id } }).then(() => done.add(i.id), () => undefined)));
+    // Only what the API took is shown as read; anything that failed stays unread.
+    feed.setData((d) => (d ? { ...d, items: d.items.map((x) => (done.has(x.id) ? { ...x, opened: true } : x)) } : d));
+    if (done.size < unread.length) setError("Some couldn't be marked read. Try again in a moment.");
   };
   const openNotices = (notices.data?.notices ?? []).filter((n) => n.appeal.state !== "overturned");
 
@@ -151,7 +140,7 @@ export function ActivityScreen() {
     <Screen testID="activity">
       <View style={{ flexDirection: "row", alignItems: "center", marginTop: 10 }}>
         <Text variant="title-1" heading style={{ flex: 1 }}>Activity</Text>
-        {unread.length ? <Button variant="ghost" size="sm" onPress={markAll} testID="mark-read">Mark all read</Button> : null}
+        {unread.length ? <Button variant="ghost" size="sm" onPress={() => void markAll()} testID="mark-read">Mark all read</Button> : null}
         <IconButton icon="sliders-horizontal" label="Notification settings" onPress={() => router.push(nav.settings("notifications") as never)} />
       </View>
 
@@ -164,6 +153,8 @@ export function ActivityScreen() {
               <Text variant="caption" color="muted">{ago(n.createdAt)}</Text>
               {n.appeal.state === "requested" ? <Text variant="caption" color="text-2">You appealed. A different person on our team will look again.</Text> : null}
               {n.appeal.state === "upheld" ? <Text variant="caption" color="text-2">We looked again and kept our decision.</Text> : null}
+              {n.appeal.state === "closed" ? <Text variant="caption" color="text-2">This appeal is closed: a later decision replaced this one.</Text> : null}
+              {n.appeal.state === "none" && !n.appeal.canAppeal ? <Text variant="caption" color="text-2">The time to appeal this has passed.</Text> : null}
               {n.appeal.canAppeal ? (
                 <Button variant="secondary" size="sm" style={{ alignSelf: "flex-start" }} onPress={() => setAppeal(n)} testID={`appeal-${n.id}`}>Appeal</Button>
               ) : null}
@@ -180,7 +171,7 @@ export function ActivityScreen() {
             <View key={label} style={{ marginBottom: 8 }}>
               <Text variant="overline" color="muted" heading style={{ marginTop: 8, marginBottom: 2 }}>{label}</Text>
               {rows.map((it) => (
-                <Pressable key={it.id} role="link" onPress={() => void open(it)} testID={`activity-${it.id}`}
+                <Pressable key={it.id} role={hrefFor(it.url) ? "link" : undefined} onPress={() => void open(it)} testID={`activity-${it.id}`}
                   aria-label={`${it.opened ? "" : "New. "}${it.title}. ${it.body}`}
                   style={({ pressed }) => [{ flexDirection: "row", gap: 12, paddingVertical: 12, alignItems: "flex-start", borderBottomWidth: 1, borderBottomColor: c.line }, pressed && { opacity: 0.7 }]}>
                   <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c["primary-soft"], alignItems: "center", justifyContent: "center" }}>
@@ -200,8 +191,9 @@ export function ActivityScreen() {
         {error ? <View style={{ marginTop: 10 }}><Notice tone="error">{error}</Notice></View> : null}
       </View>
 
-      <Sheet open={!!appeal} title="Appeal this decision" onClose={() => setAppeal(null)}>
+      <Sheet open={!!appeal} title="Appeal this decision" onClose={() => { setAppeal(null); setAppealError(null); }}>
         <View style={{ gap: 12 }}>
+          {appealError ? <Notice tone="error">{appealError}</Notice> : null}
           <Text variant="body" color="text-2">Tell us why you think we got it wrong. You can appeal once; a different person decides.</Text>
           <TextField label="Your appeal" value={appealText} onChangeText={setAppealText} multiline maxLength={1000} testID="appeal-text" />
           <Button full disabled={appealText.trim().length < 3} loading={sending} onPress={() => void sendAppeal()} testID="appeal-send">Send appeal</Button>

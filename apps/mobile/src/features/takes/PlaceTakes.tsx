@@ -2,11 +2,11 @@
  * The Takes on a place or event (docs/product/11 screen 18): a network view (people you follow)
  * and a public view (everyone), newest first, with verification badges. Write your own from here.
  */
-import { Button, EmptyState, SegmentedControl } from "@tonightly/ui-native";
+import { Button, EmptyState, Notice, SegmentedControl } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { messageFor } from "@/src/shell/api";
+import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useSession } from "@/src/shell/Shell";
 import { useB17 } from "../me/data/client";
@@ -32,15 +32,22 @@ export function PlaceTakes({ target }: { target: TakeTarget }) {
     target.kind === "place"
       ? b17.call("listPlaceTakes", { params: { placeId: target.id }, query: { view, limit: 20, before } })
       : b17.call("listEventTakes", { params: { eventId: target.id }, query: { view, limit: 20, before } });
-  const list = useLoad(() => page(), `${target.id}:${view}`);
+  const list = useLoad(() => page(), `${target.id}:${view}`, true, { onFocus: true });
 
+  const viewNow = useRef(view);
+  useEffect(() => {
+    viewNow.current = view;
+  }, [view]);
   const loadMore = async () => {
     const before = list.data?.nextBefore;
     if (!before) return;
+    const asked = view;
     setMore(true);
     try {
       const next = await page(before);
-      list.setData((d) => (d ? { takes: [...d.takes, ...next.takes], nextBefore: next.nextBefore } : next));
+      // The person switched tabs meanwhile: this page belongs to the other list.
+      if (viewNow.current !== asked) return;
+      list.setData((d) => (d ? { takes: [...d.takes, ...next.takes.filter((x) => !d.takes.some((y) => y.id === x.id))], nextBefore: next.nextBefore } : next));
     } catch (e) {
       setError(messageFor(e));
     } finally {
@@ -68,7 +75,7 @@ export function PlaceTakes({ target }: { target: TakeTarget }) {
           options={[{ value: "network", label: "People you follow" }, { value: "all", label: "Everyone" }]} />
       ) : null}
       <View style={{ gap: 14, marginTop: 16 }}>
-        {list.loading ? <Loading /> : list.notServed ? <OpensSoon what="Takes" /> : list.error ? <LoadError message={list.error} onRetry={() => void list.reload()} /> :
+        {list.loading ? <Loading /> : list.notServed ? <OpensSoon plural what="Takes" /> : list.error ? <LoadError message={list.error} onRetry={() => void list.reload()} /> :
           takes.length === 0 ? (
             view === "network"
               ? <EmptyState kind="quiet-feed" title="None of your people yet." body="Nobody you follow has a Take here. See everyone's, or be the first." action="See everyone's" onAction={() => setView("all")} />
@@ -80,7 +87,7 @@ export function PlaceTakes({ target }: { target: TakeTarget }) {
               onReact={(k, on) => void react(t, k, on)} />
           ))}
         {list.data?.nextBefore ? <Button variant="secondary" loading={more} onPress={() => void loadMore()}>Show more</Button> : null}
-        {error ? <LoadError message={error} onRetry={() => setError(null)} /> : null}
+        {error ? <Notice tone="error">{error}</Notice> : null}
       </View>
     </Screen>
   );

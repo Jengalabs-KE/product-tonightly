@@ -7,7 +7,7 @@ import { Avatar, Button, Card, EmptyState, IconButton, Notice, Sheet, Text } fro
 import { Redirect, useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { messageFor } from "@/src/shell/api";
+import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { ReportSheet } from "../takes/Report";
@@ -98,7 +98,7 @@ export function UserProfile({ userId }: { userId: string }) {
               </Section>
             ) : null}
             <Text variant="title-3" heading style={{ marginTop: 20, marginBottom: 10 }}>Takes</Text>
-            {takes.loading ? <Loading /> : takes.notServed ? <OpensSoon what="Takes" /> : takes.error ? <LoadError message={takes.error} onRetry={() => void takes.reload()} /> :
+            {takes.loading ? <Loading /> : takes.notServed ? <OpensSoon plural what="Takes" /> : takes.error ? <LoadError message={takes.error} onRetry={() => void takes.reload()} /> :
               (takes.data?.takes ?? []).length === 0 ? <Text variant="body" color="text-2">{`No Takes you can see. ${name} may share them with friends only.`}</Text> : (
                 <View style={{ gap: 14 }}>
                   {takes.data!.takes.map((t) => {

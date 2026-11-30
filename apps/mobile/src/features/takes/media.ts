@@ -101,7 +101,14 @@ export function useVoice(onDone: (r: VoiceResult) => void): { state: VoiceState;
     timer.current = null;
   };
 
+  // Let go while the recorder is still starting: stop as soon as it has started.
+  const starting = useRef(false);
+  const stopWhenStarted = useRef(false);
   const stop = useCallback(async () => {
+    if (starting.current) {
+      stopWhenStarted.current = true;
+      return;
+    }
     if (started.current === null) return;
     const seconds = Math.min(MAX_VOICE_SECONDS, Math.round((Date.now() - started.current) / 1000));
     started.current = null;
@@ -122,13 +129,18 @@ export function useVoice(onDone: (r: VoiceResult) => void): { state: VoiceState;
   }, [stop]);
 
   const start = useCallback(async () => {
+    if (starting.current || started.current !== null) return true;
+    starting.current = true;
+    stopWhenStarted.current = false;
     try {
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
       recorder.record();
     } catch {
+      starting.current = false;
       return false;
     }
+    starting.current = false;
     started.current = Date.now();
     setState({ recording: true, seconds: 0 });
     clear();
@@ -138,6 +150,10 @@ export function useVoice(onDone: (r: VoiceResult) => void): { state: VoiceState;
       setState({ recording: true, seconds: s });
       if (s >= MAX_VOICE_SECONDS) void stopRef.current();
     }, 250);
+    if (stopWhenStarted.current) {
+      stopWhenStarted.current = false;
+      void stopRef.current();
+    }
     return true;
   }, [recorder]);
 

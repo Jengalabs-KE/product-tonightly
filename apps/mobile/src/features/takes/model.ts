@@ -3,6 +3,7 @@
  * overall 1 to 5 in half steps, criteria by venue type (optional), tags (shared list, plus up to 5
  * typed ones), up to 2,000 characters, up to 6 photos, a voice draft, a safety-report mark.
  */
+import { photoUrl } from "./photos";
 import type { CreateTakeBody, CriterionKey, Take, TakeDraft, UpdateTakeBody } from "../me/data/types";
 
 export const MAX_TEXT = 2000;
@@ -92,7 +93,8 @@ export function fromTake(t: Take): TakeDraftState {
     tags: t.tags,
     customTags: t.customTags,
     text: t.text ?? "",
-    photos: t.photos.map((p) => ({ localUri: p.path, path: p.path, state: "ready" as const })),
+    // localUri is what the thumbnail shows: the stored photo's address, or its path when none is set.
+    photos: t.photos.map((p) => ({ localUri: photoUrl(p.path) ?? p.path, path: p.path, state: "ready" as const })),
     isSafetyReport: t.isSafetyReport,
     voice: null,
     language: t.language,

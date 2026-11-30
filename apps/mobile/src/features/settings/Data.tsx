@@ -9,7 +9,7 @@ import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { messageFor } from "@/src/shell/api";
+import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useShell } from "@/src/shell/Shell";
 import { isNotServed, useB17 } from "../me/data/client";
@@ -124,15 +124,15 @@ export function DeletePage() {
         </Text>
         <Notice tone="plain" icon="info">Want a copy first? Download your data before you delete.</Notice>
         <Toggle checked={keepTakes} onChange={setKeepTakes} label="Keep my Takes public" description={"They stay as “Former user”, with no name or photo. Off: they are deleted too."} />
-        <Button variant="danger" full onPress={() => setConfirm(true)} testID="delete-start">Delete my account</Button>
+        <Button variant="danger" full onPress={() => { setWord(""); setConfirm(true); }} testID="delete-start">Delete my account</Button>
         {error ? <Notice tone="error">{error}</Notice> : null}
       </View>
-      <Sheet open={confirm} title="Are you sure?" onClose={() => setConfirm(false)}>
+      <Sheet open={confirm} title="Are you sure?" onClose={() => { setConfirm(false); setWord(""); }}>
         <View style={{ gap: 12 }}>
           <Text variant="body" color="text-2">This can't be undone. Type DELETE to confirm.</Text>
           <TextField label="Type DELETE" value={word} onChangeText={setWord} autoCapitalize="characters" autoCorrect={false} testID="delete-word" />
           <Button variant="danger" full loading={busy} disabled={word.trim().toUpperCase() !== "DELETE"} onPress={() => void remove()} testID="delete-confirm">Delete my account</Button>
-          <Button variant="ghost" full onPress={() => setConfirm(false)}>Keep my account</Button>
+          <Button variant="ghost" full onPress={() => { setConfirm(false); setWord(""); }}>Keep my account</Button>
         </View>
       </Sheet>
     </Screen>

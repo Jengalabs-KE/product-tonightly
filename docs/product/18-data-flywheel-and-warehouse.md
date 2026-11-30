@@ -1,6 +1,6 @@
 # 18. Data flywheel and warehouse
 
-Everything the discovery agents (`16`) and the finder (`17`) collect, and everything people do in the app, feeds one loop. This is why Tonightly gets better every day.
+Everything the discovery agents (`16`) and the finder (`17`) collect, and everything people do in the app, feeds one loop. This is why Plansy gets better every day.
 
 ## The loop, in words
 

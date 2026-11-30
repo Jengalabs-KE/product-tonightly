@@ -1,4 +1,4 @@
-# Tonightly legal and privacy pack (B37 drafts)
+# Plansy legal and privacy pack (B37 drafts)
 
 > **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 30 Nov 2026 (review pass; first draft 29 Nov 2026).
 
@@ -79,7 +79,7 @@ Review pass on 30 Nov 2026 against the Data Protection Act 2019 and its 2021 reg
 | F4 | Major | C-CON consent said "we never see your contacts". Hashed phone numbers can be guessed (`dpia/02`), so this was a promise we could not keep. | Body rewritten (still draft v1, never live); change logged in `07`. |
 | F5 | Major | The "60 days before processing" DPIA rule was treated as a filing deadline. Reg. 51 gives the ODPC 60 days to answer a prior consultation. | `00` K9 and `dpia/README` corrected; the 31 Jan 2027 target stays. |
 | F6 | Major | Paid plans, venue tools and deposits are "internet agreements" under the Consumer Protection Act ss.31–33 (disclosure, copy, cancellation); nothing covered this. | `00` O3a; `02` s.10 now promises a copy of the agreement. |
-| F7 | Major | The privacy notice and the terms did not say that paying Tonightly never changes reviews or ratings; only the venue terms did. | Added to `01` s.6 and `02` s.5. |
+| F7 | Major | The privacy notice and the terms did not say that paying Plansy never changes reviews or ratings; only the venue terms did. | Added to `01` s.6 and `02` s.5. |
 | F8 | Major | Rights were missing from the notice: restriction (Act s.34) and portability to another service (reg. 11, 30 days). | Added to `01` s.8 and `08` s.4. |
 | F9 | Major | The cybercrime amendments were described as "reportedly struck down". | `00` O1: the High Court ruling of 2 Jul 2026 struck down two provisions; the rest stand. |
 

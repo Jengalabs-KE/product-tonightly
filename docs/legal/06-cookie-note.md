@@ -6,11 +6,11 @@ Kenya's Act has no cookie-specific section. The consent and notice rules (ss.25,
 
 ---
 
-## Tonightly cookie note
+## Plansy cookie note
 
 **Last updated:** [date]. **Version:** [CK-1].
 
-Cookies are small files a website puts on your device. Tonightly's website and web app use as few as possible.
+Cookies are small files a website puts on your device. Plansy's website and web app use as few as possible.
 
 ### Cookies we use
 

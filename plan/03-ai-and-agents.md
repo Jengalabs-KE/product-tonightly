@@ -243,11 +243,11 @@ Buttons first: the request template carries **Yes**, **No** and **Another time**
 | **NO** | Clear refusal or "fully booked" with no offer | `declined`, then re-plan |
 | **OTHER_TIME** | Any yes that names a different time, date or size, even inside the agreed window | `counter_offered`. **Always the organiser's tap.** On accept: send the acceptance; `confirmed` when it is delivered. |
 | **NEEDS_INFO** | A question | Answer alone only from the approved details and shared Plan facts (name, size, time, occasion, diet needs as counts with no names). Anything else goes to the organiser. At most 2 rounds. |
-| **DEPOSIT** | The venue asks for money | `deposit_info`. At MVP Tilly shows the amount, the payee and the venue's own instructions, says clearly that Tonightly does not handle this payment yet, and the organiser pays the venue directly and taps "I've paid". The booking is confirmed only when the venue says so. |
+| **DEPOSIT** | The venue asks for money | `deposit_info`. At MVP Tilly shows the amount, the payee and the venue's own instructions, says clearly that Plansy does not handle this payment yet, and the organiser pays the venue directly and taps "I've paid". The booking is confirmed only when the venue says so. |
 | **STOP** | "Stop", "don't message", "remove us", in English or Swahili | `venue_opted_out` at once. Opt-out recorded. No further messages. Ops told. |
 | Unclear | None of the above | `clarifying` once, then `human_review`. |
 
-A booking is **confirmed** only by a venue's clear yes or a person on the desk. A user's own report ("they said yes") is stored as `confirmed_by: user_reported`, shown as "Confirmed by you", and does not earn the "Booked with Tonightly" mark on a Take.
+A booking is **confirmed** only by a venue's clear yes or a person on the desk. A user's own report ("they said yes") is stored as `confirmed_by: user_reported`, shown as "Confirmed by you", and does not earn the "Booked with Plansy" mark on a Take.
 
 ### 8.6 After confirmation
 
@@ -277,16 +277,16 @@ Every transition writes `booking_events`. Every send writes `booking_messages` a
 
 | Phase | What ships | Money flow |
 | --- | --- | --- |
-| **MVP (now)** | Square up calculator: even or custom split, each person's share, reminders (max 2). "Pay the organiser": the app shows the amount and the organiser's number to copy; the payer sends it in their own M-Pesa and taps "I've paid"; the organiser confirms. Deposits: the venue's own instructions are shown; the organiser pays the venue directly. | Person to person or person to venue, outside Tonightly. **No payment API in production.** |
+| **MVP (now)** | Square up calculator: even or custom split, each person's share, reminders (max 2). "Pay the organiser": the app shows the amount and the organiser's number to copy; the payer sends it in their own M-Pesa and taps "I've paid"; the organiser confirms. Deposits: the venue's own instructions are shown; the organiser pays the venue directly. | Person to person or person to venue, outside Plansy. **No payment API in production.** |
 | **Build now, sandbox only (B23)** | The provider interface, a Daraja sandbox adapter (STK Push, callback, status query, reversal), `payment_intents`, reconciliation, the refund states, the screens behind a flag. | Sandbox money only. |
-| **V1 (after launch)** | STK Push for deposits and bill shares to partner venues' tills through a licensed partner. Each payer taps and enters their own PIN. | Payer to venue, settled by the partner. Tonightly's fee is taken by the partner from the venue side. |
-| **Tonightly's own income (July 2027)** | Venue subscriptions paid to Tonightly's own till. | This is our own money; our own shortcode is fine. |
+| **V1 (after launch)** | STK Push for deposits and bill shares to partner venues' tills through a licensed partner. Each payer taps and enters their own PIN. | Payer to venue, settled by the partner. Plansy's fee is taken by the partner from the venue side. |
+| **Plansy's own income (July 2027)** | Venue subscriptions paid to Plansy's own till. | This is our own money; our own shortcode is fine. |
 
 ### 9.3 Rules for a deposit (V1; built and tested in the sandbox now)
 
 | # | Rule |
 | --- | --- |
-| D1 | **We never hold customer money.** The payee is the venue's till, through a licensed partner or the venue's own credentials. A Tonightly account never receives a deposit, a bill share or a chip-in. |
+| D1 | **We never hold customer money.** The payee is the venue's till, through a licensed partner or the venue's own credentials. A Plansy account never receives a deposit, a bill share or a chip-in. |
 | D2 | **The screen before the tap** shows: the amount in KSh, the payee's registered name, what it is for (venue, date, time, party size), the refund rule in plain words, any fee, and which phone will get the PIN prompt. The button says "Pay KSh 3,000". |
 | D3 | **The tap creates an approval** (10 minutes, single use). The payment tool refuses without it. No agent, timer or staff member can start a payment. |
 | D4 | **Who pays.** At V1 launch the organiser pays the whole deposit. Splitting a deposit across members comes later, and only with a partner that can refund reliably: if the total is short at the deadline, the organiser is asked to top up within 15 minutes, or every paid share is refunded in full and the table released. |
@@ -305,7 +305,7 @@ The venue chooses its rule within these bounds. The exact rule is shown before t
 
 | Situation | Default refund | Who starts it | When |
 | --- | --- | --- | --- |
-| The venue declines, cancels, or cannot seat the group within 30 minutes of the booked time | **100%, always.** A venue may not choose less. | Tonightly raises it automatically; the partner or the venue pays it | Raised within 1 hour; back in the payer's M-Pesa within 24 hours (limit 72) |
+| The venue declines, cancels, or cannot seat the group within 30 minutes of the booked time | **100%, always.** A venue may not choose less. | Plansy raises it automatically; the partner or the venue pays it | Raised within 1 hour; back in the payer's M-Pesa within 24 hours (limit 72) |
 | The guest cancels 24 hours or more before | 100% | Organiser's tap | Same |
 | The guest cancels between 24 and 4 hours before | 50% | Organiser's tap | Same |
 | The guest cancels under 4 hours before, or does not show | None | — | — |
@@ -377,8 +377,8 @@ confidence = 0.30 × source reliability + 0.20 × field completeness
 | Finder label | From our verified data | Verified |
 | | Live find | Found or Unconfirmed, never Verified, until a second independent source, the venue's confirmation, a match to a verified record, or a human check |
 | Venue reply | 0.90 | Section 8.5 |
-| Vendor rating as a prior in the Huddle quality score | Weight 1.0 at 0 Tonightly Takes, falling in a straight line to 0 at 30 | Never blended into the Tonightly rating |
-| Tonightly rating shown as a number | 5 Takes or more | Below that: "New on Tonightly" |
+| Vendor rating as a prior in the Huddle quality score | Weight 1.0 at 0 Plansy Takes, falling in a straight line to 0 at 30 | Never blended into the Plansy rating |
+| Plansy rating shown as a number | 5 Takes or more | Below that: "New on Plansy" |
 | Take weight | Unverified 1×; location 2×; booking 3× | New accounts weigh little for 30 days |
 | Custom tag joins the shared list | 10 different users and a moderator's yes | |
 

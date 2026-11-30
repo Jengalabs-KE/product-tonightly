@@ -1,6 +1,6 @@
 # 08. Places data plan
 
-Goal: every place in the world is in Tonightly, with fresh ratings and reviews, at a cost a free consumer app can carry. Nairobi first.
+Goal: every place in the world is in Plansy, with fresh ratings and reviews, at a cost a free consumer app can carry. Nairobi first.
 
 Inputs: `knowledge/research/2026-11-29-market-data-booking-research.md` (section 2) and `knowledge/research/2026-11-29-review-data-vendors.md` (vendor prices as seen 29 Nov 2026). Prices below are list prices from those notes, not quotes. Nothing has been bought or signed up for.
 
@@ -28,9 +28,9 @@ The whole data decision has three parts: (1) the paid vendor for Google Maps pla
 
 ## Risks of option B, stated plainly
 
-1. **Google's terms.** Vendors collect this data by scraping Google Maps, which Google's terms forbid. Google sued SerpApi over scraping in Dec 2025 (parts of the claim were dismissed in 2026; the case status is unclear). Buying from a vendor does not make the data licensed. If Tonightly also holds a Google Maps Platform account (option A), Google's platform terms forbid using Google Maps content obtained outside its services, so Google could **suspend our API key** and our maps.
+1. **Google's terms.** Vendors collect this data by scraping Google Maps, which Google's terms forbid. Google sued SerpApi over scraping in Dec 2025 (parts of the claim were dismissed in 2026; the case status is unclear). Buying from a vendor does not make the data licensed. If Plansy also holds a Google Maps Platform account (option A), Google's platform terms forbid using Google Maps content obtained outside its services, so Google could **suspend our API key** and our maps.
 2. **Review text copyright.** Each review's text belongs to its author (licensed to Google). Copying and showing review text without permission is a copyright risk, separate from Google's terms. Ratings, review counts, hours and other facts carry much less risk than text.
-3. **Personal data.** Reviewer names and photos are personal data under the Kenya Data Protection Act 2019 and GDPR. Those people never agreed to be in Tonightly. **We do not store reviewer names, photos or profile links from vendors.** Reviews are shown as "A Google Maps reviewer".
+3. **Personal data.** Reviewer names and photos are personal data under the Kenya Data Protection Act 2019 and GDPR. Those people never agreed to be in Plansy. **We do not store reviewer names, photos or profile links from vendors.** Reviews are shown as "A Google Maps reviewer".
 4. **Takedown risk.** Google, a reviewer or a venue can send a legal notice. Apple and Google Play can remove an app for using content without rights; Google runs Play. A forced removal of all vendor data must not break the app.
 5. **Vendor risk.** Vendors change prices, break, or are shut down by lawsuits. Data quality is not guaranteed.
 6. **Trust.** Our promise is honest data. Showing copied reviews as if they were ours would break that.
@@ -45,8 +45,8 @@ The whole data decision has three parts: (1) the paid vendor for Google Maps pla
 | Facts preferred | Always keep: Google place ID, rating, review count, rating spread, hours, price level, categories, "permanently closed" flag. Treat photos as links only, never re-host; recommended off (Google photo links expire and hotlinking is risky). |
 | No reviewer identity | Strip names, photos, profile links and reviewer IDs on import. |
 | Short excerpts only | If text is on: show at most 300 characters per review, at most 5 reviews per place, with "Read more on Google Maps" link. |
-| Clear label | "Google rating 4.4 (1,210), via third-party data, checked 12 Nov". Never called a Tonightly rating. |
-| Never blended | Vendor ratings never enter our own Tonightly score. In group scoring (`04`), Q may use the vendor rating only as a weak prior that fades as our own reviews grow (weight 1.0 at 0 Tonightly reviews, 0 at 30). |
+| Clear label | "Google rating 4.4 (1,210), via third-party data, checked 12 Nov". Never called a Plansy rating. |
+| Never blended | Vendor ratings never enter our own Plansy score. In group scoring (`04`), Q may use the vendor rating only as a weak prior that fades as our own reviews grow (weight 1.0 at 0 Plansy reviews, 0 at 30). |
 | Takedown in 24 hours | Any notice from Google, a reviewer or a venue: remove the item within 24 hours; whole-source purge ready within 24 hours. |
 | Fade out | Plan to replace vendor review text with our own reviews and venue data within 12 months. |
 | Record | Keep the purchase record, vendor terms and dates in the company files, not in git. |
@@ -72,7 +72,7 @@ One `place` record with many `sources`. Our own ID is permanent; others are cros
 | allergens and diet per dish | Venue claim only | | Yes | Never inferred as safe by AI; AI may only say "may contain" |
 | tags | Our reviews | AI from venue's site | Yes | |
 | photos | Venue uploads, our users | Venue site (with consent), Overture links | Yes (ours) | No re-hosting of Google photos |
-| Tonightly rating and criteria | Our reviews | | Yes | Ours |
+| Plansy rating and criteria | Our reviews | | Yes | Ours |
 | Google rating, count | Google live (A) | Vendor (B) | Vendor copy only under B rules | Label the source |
 | Google reviews and review summary | Google live (A) | Vendor text (B, per-market switch) | A: never; B: excerpts only | Attribution required for live |
 | TripAdvisor rating | Partner API (C) | | As licence allows | |

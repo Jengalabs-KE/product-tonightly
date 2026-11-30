@@ -84,7 +84,7 @@ Each question has options and a recommendation. Decisions already made on 29 Nov
 
 | # | Decision |
 | --- | --- |
-| D-A | Name: Tonightly (working name; trademark and domain checks owed). |
+| D-A | Name: Plansy (working name; trademark and domain checks owed). |
 | D-B | Two core promises: always-fresh hub and ask-anything finder (`01`, `16`, `17`). |
 | D-C | Bulk-fill places and Google reviews from a paid third-party vendor, at the founder's own risk, swappable, with review text switchable per market; lawful base alongside (`08`). Apify first (about $75 for 10,000 venues with 20 reviews each; about $15 a month refresh). |
 | D-D | Discovery agents use Google Maps data only through the paid vendor (D-C), read Instagram and Facebook public pages logged out (through a vendor), and read venue sites, event pages and ticketing sites politely (robots.txt respected); the founder accepts the risk; we never build our own scraper that bypasses bot protection, never log in, never read private groups (`16`). |

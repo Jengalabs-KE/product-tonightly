@@ -1,6 +1,6 @@
 # 04. Group decision
 
-The core of Tonightly. This builds on the Respia 2020 group spec (`App_Specs_` item 10 and section 2, `Changes_to_wireframe`, `Final_changes`, `Features`) and the 2026 research ideas RS-1, 2, 3, 5, 11, 28 and 32.
+The core of Plansy. This builds on the Respia 2020 group spec (`App_Specs_` item 10 and section 2, `Changes_to_wireframe`, `Final_changes`, `Features`) and the 2026 research ideas RS-1, 2, 3, 5, 11, 28 and 32.
 
 ## Goals
 
@@ -53,7 +53,7 @@ Nobody sees anyone else's private settings. The group only sees the effect: "Som
 ### Step 5. Suggest (D8, D9, D10)
 - Members add places (or events) from search, feeds, favourites, collections, Right Now, events, or by pasting a Google Maps or Instagram link (the app matches it to a place).
 - **Suggestion limit:** each member can add up to **L** places, where L = 3 for groups up to 4 people, 2 for 5–8, 1 for 9 or more. The organiser can raise it to 5. The counter always shows "2 of 3 suggestions left", as the 2020 final notes asked.
-- **Concierge picks:** as soon as the time is set, the concierge adds up to 3 picks marked "Tonightly pick", each with a one-line reason ("Fits everyone's budget, has vegetarian and halal options, 20 min max travel for all"). The organiser can turn concierge picks off.
+- **Concierge picks:** as soon as the time is set, the concierge adds up to 3 picks marked "Plansy pick", each with a one-line reason ("Fits everyone's budget, has vegetarian and halal options, 20 min max travel for all"). The organiser can turn concierge picks off.
 - **Hard limits filter every suggestion.** If a member suggests a place that breaks someone's allergy, diet or faith rule, or is closed at the time, the app warns the suggester privately ("This place may not work for someone in the group: no vegetarian mains") and lets them keep or swap it. Places that break hard limits are shown at the bottom with a flag, and cannot win.
 - Suggestions are **anonymous by default** (D13). The group can turn on "show who suggested".
 - Pool cap: 12 places. When full, new suggestions replace the suggester's own oldest pick.
@@ -144,7 +144,7 @@ S(p) = 0.45 × mean_i u(i,p)
 **Veto rule:** if more than one third of "in" members vote No on a place, it cannot win.
 
 ### Fairness memory (V1, D18)
-Each member carries a fairness credit *f* between 0 and 0.2. When a plan locks on a place that member voted No or Fine on (or that scored in their bottom third), *f* rises by 0.05. When a plan locks on a place they loved, *f* resets to 0. In scoring, their u(i,p) is weighted by (1 + f) in the mean. The credit is per group, not global, and is never shown as a number ("Tonightly keeps it fair over time").
+Each member carries a fairness credit *f* between 0 and 0.2. When a plan locks on a place that member voted No or Fine on (or that scored in their bottom third), *f* rises by 0.05. When a plan locks on a place they loved, *f* resets to 0. In scoring, their u(i,p) is weighted by (1 + f) in the mean. The credit is per group, not global, and is never shown as a number ("Plansy keeps it fair over time").
 
 ### Tie-breaks
 When the top two scores are within 0.02:

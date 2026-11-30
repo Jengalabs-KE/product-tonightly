@@ -1,4 +1,4 @@
-# apps/api: the Tonightly API and worker (B09)
+# apps/api: the Plansy API and worker (B09)
 
 One service for every write that carries a rule, sign-in, and the worker that runs jobs and timers.
 Apps read simple data straight from Postgres under row-level security; anything with a rule goes

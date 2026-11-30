@@ -1,6 +1,6 @@
 # @tonightly/ui-native
 
-Tonightly's design system for React Native (iOS and Android through Expo). Built from `brand/tokens.json`, `brand/BRAND.md` and the clickable prototype in `design/prototype/`. Workstream B10.
+Plansy's design system for React Native (iOS and Android through Expo). Built from `brand/tokens.json`, `brand/BRAND.md` and the clickable prototype in `design/prototype/`. Workstream B10.
 
 It is in the pnpm workspace and reads `brand/tokens.json` directly. TODO: move onto `@tonightly/tokens` (the kit also needs its `extra.json` colours, so it is not a straight swap). It ships TypeScript source (`src/index.ts`); Metro and Expo compile it, so there is no build step.
 

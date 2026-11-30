@@ -8,7 +8,7 @@ For the designer. Screens are listed per platform, then the main flows step by s
 | --- | --- | --- |
 | iOS and Android apps | Consumers | One shared code base. Must run well on low-end Android with patchy data (A18). |
 | Web app | Consumers, web guests from links, venues (light page), ops | Same consumer screens, responsive. The plan link and party link open here without install. |
-| WhatsApp (Tonightly number) | Consumers | Not screens: message flows with buttons and lists (O10). |
+| WhatsApp (Plansy number) | Consumers | Not screens: message flows with buttons and lists (O10). |
 | Admin console (web) | Ops team | Internal. |
 
 ## Navigation (consumer app)
@@ -90,7 +90,7 @@ Bottom bar with 5 tabs:
 | V3 | Venue terms | Plain-language terms including "ads never change reviews" and booking opt-in |
 | V4 | Listing editor | Hours, contact, booking method, photos, tags |
 | V5 | Menu and allergens | Upload, AI extraction review, allergens per dish |
-| V6 | Bookings from Tonightly | Read-only list |
+| V6 | Bookings from Plansy | Read-only list |
 | V7 | Reviews | List, reply |
 | V8 | Remove or correct | Takedown requests |
 
@@ -148,7 +148,7 @@ Bottom bar with 5 tabs:
 
 ### F-5. Booking (organiser)
 1. Decided screen → "Book this".
-2. Booking sheet: date, time inside the window, party size, name, notes (occasion, high chair, diets). Shows route: "Tonightly will WhatsApp the venue" or "This venue hasn't joined yet: message them from your WhatsApp" (wa.me link) or "Call them".
+2. Booking sheet: date, time inside the window, party size, name, notes (occasion, high chair, diets). Shows route: "Plansy will WhatsApp the venue" or "This venue hasn't joined yet: message them from your WhatsApp" (wa.me link) or "Call them".
 3. Tap Send request.
 4. Tracker: Sent → Seen → Confirmed. Timer shows "Usually replies in 15 min".
 5. Confirmation card in the plan; calendar add.
@@ -186,7 +186,7 @@ Profile header (photo, name, area, followers, following, Follow) → tabs: Revie
 3. Approve, edit, merge with an existing item, or reject with a reason; "Message organiser" when unsure.
 4. Takedowns (X6) have a visible 24-hour countdown.
 
-### F-12. WhatsApp (Tonightly number)
+### F-12. WhatsApp (Plansy number)
 1. User taps "Plan on WhatsApp" or a venue QR → chat opens with a greeting and buttons: Start a plan, What's on this weekend, My plans.
 2. Start a plan → occasion and day buttons → "Here's your plan link to share" (web app) → reminders arrive as messages.
 3. Forward a poster → "Thanks, we'll check it; here's what we read" with the extracted fields.

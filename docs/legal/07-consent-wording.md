@@ -42,7 +42,7 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 
 - **Drafted:** 29 Nov 2026. **Live from:** [app release]. **Status:** draft.
 - **Title:** Use your location?
-- **Body:** Tonightly uses your location while the app is open to show what's near you and to find places that are fair for everyone in your plan. We don't keep a history of where you've been. Friends never see your location unless you share it for a night.
+- **Body:** Plansy uses your location while the app is open to show what's near you and to find places that are fair for everyone in your plan. We don't keep a history of where you've been. Friends never see your location unless you share it for a night.
 - **Buttons:** [Allow while using the app] [Not now]
 - **If No:** You can type an area instead, like "Westlands".
 - **Then:** phone's own pop-up ("While using the app" only; never "Always").
@@ -61,16 +61,16 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
 - **Title:** Find friends from your contacts?
-- **Body:** Your phone scrambles each number before anything leaves it, and we throw away every number that doesn't match a Tonightly user. We never see names or other details. We only learn which of your contacts already use Tonightly. We never message anyone unless you pick them and tap Send.
+- **Body:** Your phone scrambles each number before anything leaves it, and we throw away every number that doesn't match a Plansy user. We never see names or other details. We only learn which of your contacts already use Plansy. We never message anyone unless you pick them and tap Send.
 - **Buttons:** [Find my friends] [Invite by link instead]
 - **If No:** Share a plan link on WhatsApp or anywhere else.
-- **Settings line:** Contacts: used to find friends already on Tonightly. [On/Off]. Turning it off deletes your matches.
+- **Settings line:** Contacts: used to find friends already on Plansy. [On/Off]. Turning it off deletes your matches.
 
 ## C-MIC v1: microphone (voice notes)
 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
 - **Title:** Use your microphone?
-- **Body:** Hold to talk for up to 60 seconds. Tonightly turns your voice note into text for your review or search. The recording is deleted once your review is posted, or after 7 days if you don't post it. It's never used to train AI.
+- **Body:** Hold to talk for up to 60 seconds. Plansy turns your voice note into text for your review or search. The recording is deleted once your review is posted, or after 7 days if you don't post it. It's never used to train AI.
 - **Buttons:** [Allow microphone] [Type instead]
 - **Note:** "never used to train AI" must be true in the speech provider's contract (`dpia/05`).
 
@@ -86,7 +86,7 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
 - **Title:** Allergies, diet and faith
 - **Body:** Tell us about allergies or food rules so we can filter places and flag dishes. This can be sensitive information about your health or beliefs. It is used **only** to filter places. It is never shown to friends or venues, and never used for ads. Allergen information comes from venues; always tell staff about allergies when you order.
-- **Checkbox (unticked):** ☐ I agree that Tonightly can use this information to filter places for me.
+- **Checkbox (unticked):** ☐ I agree that Plansy can use this information to filter places for me.
 - **Buttons:** [Save] [Skip]
 - **If No:** You can still search and filter by diet each time, without saving it.
 - **Settings line:** Allergies, diet and faith: [Edit] [Delete all]. Deleting clears it at once.
@@ -96,14 +96,14 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
 - **Title:** Picks made for you?
-- **Body:** Tonightly can learn what you like from what you open, save, vote for and book, and use it to suggest places and events. Turn this off and you'll see what's popular in your city instead.
+- **Body:** Plansy can learn what you like from what you open, save, vote for and book, and use it to suggest places and events. Turn this off and you'll see what's popular in your city instead.
 - **Buttons:** [Personalise for me] [Show popular picks]
 - **Settings line:** Personalised picks [On/Off]. Off stops new learning and deletes your taste profile within 24 hours.
 
 ## C-MKT v1: marketing
 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
-- **Title:** News and offers from Tonightly?
+- **Title:** News and offers from Plansy?
 - **Body:** Occasional messages about new features and deals, by [push / email / WhatsApp]. At most [2] a week. Stop any time by replying STOP or in Settings.
 - **Buttons:** [Yes, send me offers] [No thanks]
 - **Default:** off. One channel per tick if more than one channel is offered.
@@ -117,7 +117,7 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 ## C-POS v1: poster reuse (submissions)
 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
-- **Body (to promoter or venue):** Can Tonightly show this poster on the event's page? You confirm you own it or have the right to share it. You can ask us to take it down at any time.
+- **Body (to promoter or venue):** Can Plansy show this poster on the event's page? You confirm you own it or have the right to share it. You can ask us to take it down at any time.
 - **Buttons:** [Yes, show it] [No, just use the details]
 - **Body (to a user forwarding someone else's poster):** Thanks! We'll use the details to list the event. We won't show the poster unless the organiser agrees.
 - **Note:** no question to the forwarding user; the poster is deleted 30 days after a decision unless the owner agreed (`plan/02`).
@@ -125,7 +125,7 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 ## C-WL v1: waitlist (landing site)
 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
-- **Body:** We'll use your [phone/email] to tell you when Tonightly opens in your area. We delete it 90 days after launch if you don't join. [Privacy notice]
+- **Body:** We'll use your [phone/email] to tell you when Plansy opens in your area. We delete it 90 days after launch if you don't join. [Privacy notice]
 - **Checkbox (unticked):** ☐ Also send me launch news and offers. (This is C-MKT and is stored as a separate consent.)
 - **Button:** [Join the waitlist]
 - **Note:** B05 should store `C-WL-1` with the sign-up.
@@ -133,7 +133,7 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 ## V-OPT v1: venue WhatsApp booking opt-in
 
 - **Drafted:** 29 Nov 2026. **Status:** draft.
-- **Question (claim flow):** May Tonightly send booking requests to this WhatsApp number: [number]?
+- **Question (claim flow):** May Plansy send booking requests to this WhatsApp number: [number]?
 - **Body:** Each request comes from a guest who tapped "Request a table". You reply yes, no or another time. No marketing. Reply STOP any time.
 - **Buttons:** [Yes, send booking requests] [No, not now]
 - **Other ways to opt in:** the venue messages our number first and says yes to the same words; or staff agree on a recorded call where the same words are read out. Each records the method and evidence.

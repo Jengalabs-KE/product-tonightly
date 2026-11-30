@@ -2,7 +2,7 @@
 
 **Status (30 Nov 2026): built and tested on `oracle/tonightly-parties`; in review.** Anyone signed in
 can send us an event or a missing place: by form, link, pasted text, or (events) a poster photo.
-Tonightly reads what it can, the person checks the fields, and a person on our team checks it
+Plansy reads what it can, the person checks the fields, and a person on our team checks it
 before anyone sees it.
 
 ## The flow (screen 46)

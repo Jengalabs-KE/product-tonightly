@@ -4,7 +4,7 @@
 
 ## 1. What and why
 
-Tonightly's first promise is "everything on tonight, always fresh". To keep it, AI agents and a human team find places and events from many sources (`16`, sources S1–S19), and the map is filled with Google Maps places, ratings and short review excerpts bought from a third-party data vendor (`08`, option B).
+Plansy's first promise is "everything on tonight, always fresh". To keep it, AI agents and a human team find places and events from many sources (`16`, sources S1–S19), and the map is filled with Google Maps places, ratings and short review excerpts bought from a third-party data vendor (`08`, option B).
 
 **The founder decided on 29 Nov 2026 to use vendor data and logged-out public pages at his own risk** (hard rule 1 in the repo rules file). The risk acceptance is signed separately (`16-risk-acceptance-template.md`).
 
@@ -29,7 +29,7 @@ Our line, which does not move: we never log in to collect; never get around capt
 
 | Risk to people | L | S | Measures |
 | --- | --- | --- | --- |
-| Reviewers' names and photos copied into Tonightly without their knowledge | M without stripping; L with it | M | Strip names, photos, profile links and reviewer IDs in the vendor adapter; test that no such field is stored (B33); excerpts never attributed to a person |
+| Reviewers' names and photos copied into Plansy without their knowledge | M without stripping; L with it | M | Strip names, photos, profile links and reviewer IDs in the vendor adapter; test that no such field is stored (B33); excerpts never attributed to a person |
 | Review excerpts reveal personal data about others (a named waiter, a guest) | M | M | Excerpts screened for names, phone numbers and personal details; hidden automatically where found; excerpts off at public launch |
 | Promoters' or staff personal numbers stored and shown | M | M | Keep business contacts only; auto-hide phone numbers in extracted text until a human checks; "Remove or correct this" on every listing |
 | Faces in posters or photos re-hosted | M | M | Posters and photos stored as links only unless the owner supplied them; no face images kept (lesson from the ODPC's Feb 2026 compensation order, `00` s.5) |
@@ -39,7 +39,7 @@ Our line, which does not move: we never log in to collect; never get around capt
 | Wrong listing harms a venue (for example, a false closure) | M | M | Two independent signals and a human check for closures and "opening soon"; venue can correct at once |
 | Personal data used to train AI | L | M | We do not train models on collected data; model provider contract forbids training on our inputs (draft AI guidance note, `00` G1) |
 
-## 4. Risks to Tonightly the founder has accepted (not personal-data risks, recorded here for completeness)
+## 4. Risks to Plansy the founder has accepted (not personal-data risks, recorded here for completeness)
 
 | Risk | Summary | Measures that limit it |
 | --- | --- | --- |

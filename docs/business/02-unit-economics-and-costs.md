@@ -1,4 +1,4 @@
-# Tonightly: unit economics and running costs
+# Plansy: unit economics and running costs
 
 Version 1, 29 Nov 2026. Marks: **[S]** sourced, **[A]** assumed, **[C]** calculated. KES 129 = $1 [A]. MAU = monthly active user.
 
@@ -19,7 +19,7 @@ All [A]. These drive both cost (this file) and fees (file 03). Replace them with
 | AI concierge turns (suggest, re-plan, review drafting) answered from our own database | 15 | 15,000 |
 | "Find me anything" requests that need a live web search | 3 | 3,000 |
 | Group plans made or joined | 0.6, average 4 people | 600 plans |
-| Table bookings through Tonightly | 0.15 | 150 |
+| Table bookings through Plansy | 0.15 | 150 |
 | Of which: WhatsApp to venue / AI phone call / link-out to a partner booking system (earns the booking affiliate fee) | 55% / 10% / 35% | 83 / 15 / 52 |
 | Note | AI calls and partner booking systems are V1 (from Jul 2027, `docs/product/14`); before then the 45% share goes to WhatsApp, "call it yourself" and the human desk. The mix above is the V1 mix. | |
 | Seated (not cancelled, not no-show) | 80% of bookings | 120 |
@@ -27,7 +27,7 @@ All [A]. These drive both cost (this file) and fees (file 03). Replace them with
 | Ticket buyers via link-out | 0.03, 2.5 tickets each, average KES 1,500 a ticket | 30 buyers |
 | Hotel or staycation bookings via link-out | 0.01, average KES 15,000 | 10 |
 | Experience bookings via link-out (spa, tour, getaway) | 0.01, average KES 5,000 | 10 |
-| WhatsApp messages Tonightly sends: reminders to plan members (opt-in) + booking messages to venues | 2.4 + 0.25 | 2,650 |
+| WhatsApp messages Plansy sends: reminders to plan members (opt-in) + booking messages to venues | 2.4 + 0.25 | 2,650 |
 | SMS (login codes, fallback reminders) | 0.7 | 700 |
 
 ## 2. Unit prices
@@ -65,7 +65,7 @@ All [A]. These drive both cost (this file) and fees (file 03). Replace them with
 | SMS | 700 × KES 0.8 | 4.34 | 560 | [C] |
 | Voice minutes | 15 calls × 3 min × $0.20 | 9.00 | 1,161 | [C] |
 | M-Pesa fees | Deposits and splits go straight to the venue's till; the venue pays its own tariff | 0.00 | 0 | [A] design choice |
-| (M-Pesa if Tonightly collected the money instead) | 50 × KES 2,500 × 0.55% | (5.33) | (688) | [C] not in total |
+| (M-Pesa if Plansy collected the money instead) | 50 × KES 2,500 × 0.55% | (5.33) | (688) | [C] not in total |
 | Push notifications | free | 0.00 | 0 | [A] |
 | **Total** | | **115.81** | **14,940** | [C] |
 | **Per MAU per month** | | **$0.116** | **KES 14.9** | [C] |

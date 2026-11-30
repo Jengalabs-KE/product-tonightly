@@ -43,7 +43,7 @@ The 2020 "spatial rating" is shown as a small four-point shape on the review car
 | --- | --- | --- | --- |
 | V0 Unverified | None | none | 1× |
 | V1 Location | The phone was at the venue (location check with consent) during opening hours in the last 7 days. | "Visited" | 2× |
-| V2 Booking | A Tonightly booking or ticket at this venue was confirmed and not cancelled. | "Booked with Tonightly" | 3× |
+| V2 Booking | A Plansy booking or ticket at this venue was confirmed and not cancelled. | "Booked with Plansy" | 3× |
 | V3 Receipt | An M-Pesa message or card receipt matched to the venue (V1). | "Verified receipt" | 3× |
 
 ### M-Pesa and receipt match (V1)
@@ -52,7 +52,7 @@ The 2020 "spatial rating" is shown as a small four-point shape on the review car
 - The app reads only: the transaction code, the merchant name or till, the date and time, and the amount. It checks the merchant matches the venue and the date fits.
 - We store a hash of the transaction code (to stop reuse), the match result and the date. We do **not** store the amount, the phone number or the message text.
 - Android may let the app read SMS only with special permission; we do **not** ask for SMS access. The user shares the message themselves.
-- Bill split payments through Tonightly (E6) verify automatically.
+- Bill split payments through Plansy (E6) verify automatically.
 
 ## Fake review defence (G12)
 
@@ -117,6 +117,6 @@ None of these badges can be bought.
 
 ## Display rules
 
-- The place page shows **separate** rating rows: Friends (if any), Tonightly (with count and share verified), and third-party ratings as the data plan allows (`08`), each with its source. We never mix them into one invented number.
-- Ratings with fewer than 5 Tonightly reviews show "New on Tonightly" instead of a number, with the reviews listed.
+- The place page shows **separate** rating rows: Friends (if any), Plansy (with count and share verified), and third-party ratings as the data plan allows (`08`), each with its source. We never mix them into one invented number.
+- Ratings with fewer than 5 Plansy reviews show "New on Plansy" instead of a number, with the reviews listed.
 - The 2020 whiteboard asked "Rating looks bad but is it really?" So each rating shows its count and spread on tap.

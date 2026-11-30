@@ -1,4 +1,4 @@
-# Tonightly: business plan
+# Plansy: business plan
 
 Version 1, 29 Nov 2026. Number marks: **[S]** sourced, **[A]** assumed, **[C]** calculated (see `00-INDEX.md`). KES 129 = $1 [A].
 
@@ -6,9 +6,9 @@ Version 1, 29 Nov 2026. Number marks: **[S]** sourced, **[A]** assumed, **[C]** 
 
 ## 1. Executive summary
 
-**The headline: one hub for everything on tonight, and it keeps itself up to date.** Open Tonightly and see every restaurant, bar, club, gig, party, pop-up and deal on tonight in your city, checked today. It also covers new restaurant openings, hospitality (hotel brunches, day passes, spas at partner hotels, staycations; weekend getaways from V1) and business events (expos, conferences, networking nights). AI agents find events and venue news from bought Google Maps data (a paid third-party vendor), public Instagram and Facebook pages read logged out, event pages, ticket sites and venue submissions. AI and a small human team verify each item. The app then links you straight to the ticket page or the venue, or books the table for you.
+**The headline: one hub for everything on tonight, and it keeps itself up to date.** Open Plansy and see every restaurant, bar, club, gig, party, pop-up and deal on tonight in your city, checked today. It also covers new restaurant openings, hospitality (hotel brunches, day passes, spas at partner hotels, staycations; weekend getaways from V1) and business events (expos, conferences, networking nights). AI agents find events and venue news from bought Google Maps data (a paid third-party vendor), public Instagram and Facebook pages read logged out, event pages, ticket sites and venue submissions. AI and a small human team verify each item. The app then links you straight to the ticket page or the venue, or books the table for you.
 
-**Ask for anything.** Type or send a voice note ("Afrobeats party this Saturday", "venue for a 30th for 25 people") and the finder searches our database, then the live web and public social pages, and answers with checked options and a Book or Get tickets button (`docs/product/17-ask-anything-finder.md`). It works in the app and, as a narrow plans-and-bookings service, on a Tonightly WhatsApp number. Every new find goes to the verification queue, so the hub grows with every search.
+**Ask for anything.** Type or send a voice note ("Afrobeats party this Saturday", "venue for a 30th for 25 people") and the finder searches our database, then the live web and public social pages, and answers with checked options and a Book or Get tickets button (`docs/product/17-ask-anything-finder.md`). It works in the app and, as a narrow plans-and-bookings service, on a Plansy WhatsApp number. Every new find goes to the verification queue, so the hub grows with every search.
 
 **Then it does the group part.** Friends suggest, vote and swipe until the group agrees. A feed shows where friends went and what they thought. An AI concierge books the table by WhatsApp, links out for tickets, and runs the night: reminders, M-Pesa deposits and bill split, the ride home, and a review afterwards.
 
@@ -97,7 +97,7 @@ No clean figure exists for Nairobi's going-out market [S, research 5]. So we bui
 | Of those, bookable mid- to upper-market venues (the venue-tool target) | about 1,500 | [A] | |
 | Public events, parties, openings, hospitality offers and business events listed per month | about 1,500 | [A] | ticketing is crowded: Mookh 1,000+ merchants [S], Ticketsasa, Quicket (Ticketmaster, Aug 2026) [S] |
 
-**What Tonightly can earn in Nairobi** (serviceable, at maturity) [C]:
+**What Plansy can earn in Nairobi** (serviceable, at maturity) [C]:
 
 | Pool | Formula | KES per year | USD |
 | --- | --- | --- | --- |
@@ -132,7 +132,7 @@ A proof point that a going-out app can be big in an emerging market: Zomato's Di
 | Mookh, Ticketsasa, Quicket | Ticketing | One seller's events each; not the whole night | [S] research 1.4. Affiliate partners. |
 | Glovo / Uber Eats / Bolt Food | Food delivery habit, venue relationships | Delivery, not going out | [S] research 1.4 |
 
-**State plainly: AI booking alone is no moat.** Google, OpenAI, Perplexity and Yelp already have it and will get better. AI extraction alone is no moat either: anyone can point a model at Instagram. If Tonightly is only "an AI that books" or "an AI that scrapes", it loses.
+**State plainly: AI booking alone is no moat.** Google, OpenAI, Perplexity and Yelp already have it and will get better. AI extraction alone is no moat either: anyone can point a model at Instagram. If Plansy is only "an AI that books" or "an AI that scrapes", it loses.
 
 Our edge, honestly rated (full version in `07-defensibility.md`):
 
@@ -201,11 +201,11 @@ What we should not claim: better AI than Google or OpenAI; a unique feature set;
 The full 12-week playbook is in `04-go-to-market-nairobi.md`. The parts:
 
 1. **Fill the hub before launch.** Load the open place base (Overture + OpenStreetMap) and the founder's vendor pull of about 10,000 Nairobi venues (section 12). AI agents collect two weeks of events ahead from Instagram, event pages and ticket sites, plus hotel offers, new openings and business events. The verification team checks the top 500 venues by visit or call and every event in the first two weeks' feed.
-2. **Sign venues for WhatsApp booking.** Target 100 claimed venue pages and 50 venues agreeing to take Tonightly bookings by WhatsApp by launch week: Westlands, Kilimani, Karen, CBD, Lavington, Kileleshwa, Gigiri, Parklands, South B/C.
+2. **Sign venues for WhatsApp booking.** Target 100 claimed venue pages and 50 venues agreeing to take Plansy bookings by WhatsApp by launch week: Westlands, Kilimani, Karen, CBD, Lavington, Kileleshwa, Gigiri, Parklands, South B/C.
 3. **Campus and office groups.** Ambassadors at Strathmore, USIU-Africa, University of Nairobi, KU, JKUAT [A, no partnership agreed]. Office "Friday plan" pilots with 10 companies; corporate outings feed the Corporate tier.
 4. **Creators and promoters.** 20 Nairobi food, nightlife and lifestyle creators publish lists in the app. Promoters submit events directly (faster than our agents find them). Creators are paid in perks, small fees and affiliate share, never for reviews.
 5. **WhatsApp loops.** Every plan creates a WhatsApp link; friends vote without the app; the "tonight in Nairobi" card and the result card are made to be shared. Target: each plan brings 1.5 new people [A].
-6. **Launch events.** "Tonightly Tuesdays" with partner venues (quiet-night deals), one launch party, Nairobi Restaurant Week tie-in if EatOut agrees [A].
+6. **Launch events.** "Plansy Tuesdays" with partner venues (quiet-night deals), one launch party, Nairobi Restaurant Week tie-in if EatOut agrees [A].
 
 ## 9. Operations
 
@@ -215,7 +215,7 @@ The full 12-week playbook is in `04-go-to-market-nairobi.md`. The parts:
 | Verification team | Two verifiers in year 1 (Nairobi): a daily day shift plus Thu–Sat evenings. Human work needed: about 31 hours a week at launch, rising to about 47 by month 6, for venues, openings, hospitality and business events, of which about 8–15 hours is partner outreach [S, hospitality research estimate]; plus about 15–20 hours for events [S, hub research estimate]. With some overlap, plan for about 45 hours a week at launch and about 60 by month 6. They check items the AI marks new, unclear or popular (confidence 0.6–0.9, `docs/product/16`), by call, WhatsApp or visit, and handle "this is wrong" reports. Target: queued items for events in the next 48 hours checked within 2 hours during shifts, otherwise the same day | [A] |
 | Venue supply | Venue lead signs venues for WhatsApp booking and, from month 7, the paid dashboard; venues self-serve on their claim page | [A] |
 | Booking desk | AI agent handles WhatsApp bookings; a person on shift Thu–Sat 5pm–midnight catches failed or slow confirmations (first year). In the steady case the verifiers share this shift | [A] |
-| Payments | M-Pesa STK Push goes straight to the venue's till where possible, so Tonightly does not hold diners' money; our fees are invoiced to venues monthly. A licensed gateway (Pesapal, Flutterwave) for cards | [A]; payments rules in section 12 |
+| Payments | M-Pesa STK Push goes straight to the venue's till where possible, so Plansy does not hold diners' money; our fees are invoiced to venues monthly. A licensed gateway (Pesapal, Flutterwave) for cards | [A]; payments rules in section 12 |
 | Support | In-app chat and WhatsApp; AI first line; ops lead second | [A] |
 | Trust and safety | Review moderation (AI flag + human decision), fake review checks (booking or M-Pesa receipt match), takedown process, private party locations shown only after RSVP | [A] |
 | Tech | Small cloud footprint, open map tiles, Google Places only on tap, small AI models by default (file 02) | [A] |

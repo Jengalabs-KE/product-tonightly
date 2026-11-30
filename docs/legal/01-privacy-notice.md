@@ -4,24 +4,24 @@
 
 ---
 
-## Tonightly privacy notice
+## Plansy privacy notice
 
 **Last updated:** [date of publication]. **Version:** [PN-1].
 
-Tonightly helps you and your friends decide what to do tonight. To do that we need some information about you. This notice says what we collect, why, who sees it, how long we keep it and how you stay in control.
+Plansy helps you and your friends decide what to do tonight. To do that we need some information about you. This notice says what we collect, why, who sees it, how long we keep it and how you stay in control.
 
 **The short version**
 
 - We ask before we use your location, contacts, microphone or anything sensitive, at the moment you need the feature. You can say no and still use the app.
 - We never sell your data.
-- Your contacts never leave your phone in readable form. We only learn which of your contacts already use Tonightly.
+- Your contacts never leave your phone in readable form. We only learn which of your contacts already use Plansy.
 - Your allergies, diet and faith are used only to filter places. They are never shown to friends or venues.
 - Tilly, our AI helper, never books or pays without your tap.
 - You can download, correct or delete your data at any time in **Settings → Privacy**, or ask for deletion on the web at [domain]/delete-account.
 
 ### 1. Who we are
 
-Tonightly is run by **[Company name]**, a company registered in Kenya (number [number]), [address] ("we", "us"). We are the **data controller** for your data. We are registered with the Office of the Data Protection Commissioner (ODPC) as a data controller, certificate number [number].
+Plansy is run by **[Company name]**, a company registered in Kenya (number [number]), [address] ("we", "us"). We are the **data controller** for your data. We are registered with the Office of the Data Protection Commissioner (ODPC) as a data controller, certificate number [number].
 
 Our data protection officer: **[name or firm]**, privacy@[domain], [phone].
 
@@ -35,24 +35,24 @@ Our data protection officer: **[name or firm]**, privacy@[domain], [phone].
 | **Allergies, diet and faith** | Peanut allergy, halal, vegetarian, Jain | To filter places and flag dishes. This can be **sensitive data** (health, religion) | **Your explicit consent** | Yes |
 | **Location while using the app** | "Near me", travel fairness, verified visit checks | To show what is close and fair for the group | **Your consent** | Yes; type an area instead |
 | **Live location for one night** | "Share my plan" with a trusted contact | To help you get home safe | **Your consent, each time** | Yes |
-| **Contacts** | Phone numbers in your address book | To show which friends use Tonightly and help you invite them | **Your consent** | Yes; invite by link instead |
+| **Contacts** | Phone numbers in your address book | To show which friends use Plansy and help you invite them | **Your consent** | Yes; invite by link instead |
 | **Voice notes** | A 60-second voice review or a spoken Ask | To turn speech into a draft review or a search | **Your consent** (microphone) | Yes; type instead |
 | **Reviews ("Takes"), photos and saves** | Stars, text, tags, photos you post | To share your view with friends and others, and improve rankings | Contract; your choice to post | Yes; you choose what to post |
 | **Asks to Tilly** | "Afrobeats party Saturday under 1,500" | To find answers in our database and, if needed, on the public web | Contract | Yes; browse instead |
 | **Taste and use of the app** | What you open, save, vote for, book | To personalise your feed and suggestions | **Your consent** (personalisation switch) | Yes; you get city-wide popular picks |
 | **Bookings** | Venue, time, party size, name for the booking, the venue's reply | To request a table on your behalf, after your tap | Contract | Yes; call or walk in |
 | **Payments and bill splits** | Amounts, who owes whom, payment status, a scrambled copy of the M-Pesa receipt code | To split the bill and show receipts. We never see your PIN or card number. | Contract; legal duty to keep financial records | Yes; settle outside the app |
-| **WhatsApp messages with Tonightly** | Your number, messages you send to our number, posters you forward | To run plans, reminders and bookings by WhatsApp | Contract; your choice to message us | Yes |
+| **WhatsApp messages with Plansy** | Your number, messages you send to our number, posters you forward | To run plans, reminders and bookings by WhatsApp | Contract; your choice to message us | Yes |
 | **Notifications** | Push token, which plan updates you get | To tell you about votes, locked plans and reminders | **Your consent** (phone's notification prompt) | Yes; turn off in Settings |
 | **Device and security data** | Device type, app version, push token, IP address, crash logs | To keep the app working and secure, stop fraud and abuse | Our legitimate interest in a safe, working service | No, while you use the app |
-| **Marketing** | News and offers from Tonightly | To tell you about new features and deals | **Your consent, separate from everything else** | Yes; off by default |
+| **Marketing** | News and offers from Plansy | To tell you about new features and deals | **Your consent, separate from everything else** | Yes; off by default |
 
 **We do not collect:** your M-Pesa PIN, your card number, your private WhatsApp groups, or your exact location history.
 
 ### 3. Data about people who are not users
 
 - **Your contacts.** When you allow it, your phone turns each number into a one-way code (a "hash") before anything leaves your phone. We compare the codes with codes of existing users and keep only the matches. Codes that do not match are thrown away at once. We never message your contacts unless you pick them and tap Send. If you do not want friends to find you this way, turn off **Let people find me by phone number** in Settings.
-- **People in public listings.** Tonightly lists places and events from public sources and data we buy (see section 6). We keep business facts only: names of venues and promoters' business names, dates, prices, links. We do not keep reviewers' names or photos, people's faces, or personal phone numbers. If you find your personal data in a listing, tell us at takedown@[domain] and we will remove it within 24 hours.
+- **People in public listings.** Plansy lists places and events from public sources and data we buy (see section 6). We keep business facts only: names of venues and promoters' business names, dates, prices, links. We do not keep reviewers' names or photos, people's faces, or personal phone numbers. If you find your personal data in a listing, tell us at takedown@[domain] and we will remove it within 24 hours.
 - **Guests you add to a booking or party.** Only the names or numbers you choose to share, used only for that booking or party.
 
 ### 4. Tilly and other AI features
@@ -80,7 +80,7 @@ We **never sell** your personal data. We never share it with advertisers. Venues
 
 ### 6. Where place and review data comes from
 
-Places and events come from: venues and promoters themselves; open data (Overture Maps, OpenStreetMap); public web pages, ticketing pages and business social pages read without logging in; and data we buy from a third-party data vendor, including Google Maps ratings. During the closed beta only, some listings also show short review excerpts from that data, with no reviewer's name or photo; they are switched off and deleted at public launch, leaving only the rating, the number of reviews and their dates. We never log in to collect data and never get around a site's blocks. Every listing says where its data came from and when we last checked it. Ratings from other services are labelled with their source and never mixed into Tonightly ratings. Paying Tonightly or buying a promoted spot never changes a venue's reviews or ratings.
+Places and events come from: venues and promoters themselves; open data (Overture Maps, OpenStreetMap); public web pages, ticketing pages and business social pages read without logging in; and data we buy from a third-party data vendor, including Google Maps ratings. During the closed beta only, some listings also show short review excerpts from that data, with no reviewer's name or photo; they are switched off and deleted at public launch, leaving only the rating, the number of reviews and their dates. We never log in to collect data and never get around a site's blocks. Every listing says where its data came from and when we last checked it. Ratings from other services are labelled with their source and never mixed into Plansy ratings. Paying Plansy or buying a promoted spot never changes a venue's reviews or ratings.
 
 ### 7. Where your data is stored
 
@@ -129,7 +129,7 @@ We may ask you to confirm who you are before we act on a request. We do not char
 
 ### 10. Age
 
-Tonightly is for people aged **18 and over**. We ask for your date of birth at sign-up. If we learn that a user is under 18, we close the account and delete its data. Parents or guardians can contact privacy@[domain].
+Plansy is for people aged **18 and over**. We ask for your date of birth at sign-up. If we learn that a user is under 18, we close the account and delete its data. Parents or guardians can contact privacy@[domain].
 
 ### 11. Security
 

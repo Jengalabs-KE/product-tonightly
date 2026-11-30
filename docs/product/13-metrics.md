@@ -4,7 +4,7 @@ Event names are defined in the tracking plan in `18`. Targets are first guesses 
 
 ## North star
 
-**Nights out confirmed through Tonightly per month.** A night out counts when a plan (group or solo) ends in a confirmed booking, a ticket click-out followed by "we went", a waitlist seat, or a "we went" check-in.
+**Nights out confirmed through Plansy per month.** A night out counts when a plan (group or solo) ends in a confirmed booking, a ticket click-out followed by "we went", a waitlist seat, or a "we went" check-in.
 
 Why: it captures all the promises at once. The hub and the finder must surface something worth doing, the group must decide, the concierge must book, and people must actually go.
 

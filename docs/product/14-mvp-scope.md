@@ -5,7 +5,7 @@ A fun, working MVP in Nairobi. The founder's brief: build it for fun and see wha
 ## The MVP in three lines
 
 1. **Everything on in Nairobi, always fresh:** food, drinks, nightlife and events, plus food openings, 20–30 partner hotels (brunch, day passes, staycations) and a curated business feed, kept fresh by discovery agents and a human check, each listing linking to its ticket or venue page.
-2. **Ask for anything:** an Ask bar (text or voice) that searches our database and the live web and answers with verified cards; a narrow Tonightly WhatsApp number for plans, votes, reminders and forwarded posters.
+2. **Ask for anything:** an Ask bar (text or voice) that searches our database and the live web and answers with verified cards; a narrow Plansy WhatsApp number for plans, votes, reminders and forwarded posters.
 3. **Decide and go together:** a WhatsApp-shareable group plan that works without install (suggest, vote or swipe, fair auto-lock), a concierge that books by WhatsApp message to opted-in venues, and the night handled (reminders, directions, ride home, bill split calculator, voice-note review).
 
 ## In the MVP
@@ -26,7 +26,7 @@ A fun, working MVP in Nairobi. The founder's brief: build it for fun and see wha
 | The night | Plan card, reminders and calendar, share my plan, ride link and home-safe check, bill split calculator (pay the organiser), offline plan card, review nudge | E1, E2, E4, E5, E6 (basic), E9, E12 |
 | Reviews | Quick review, multi-criteria, custom tags, voice-note review, photos, verified by booking or location, reactions, comment rules, venue replies, fake-review basics, moderation | G1–G5, G8 (partial), G9–G14, G16 |
 | Parties | Basic private party page, RSVP without app, hidden address until RSVP, age gate | J4, J10 |
-| Venue side | Light venue page: claim, fix hours, menu, photos, allergens, see Tonightly bookings, reply to reviews, WhatsApp booking opt-in | K0–K3, K8 |
+| Venue side | Light venue page: claim, fix hours, menu, photos, allergens, see Plansy bookings, reply to reviews, WhatsApp booking opt-in | K0–K3, K8 |
 | Data and retention | Overture + OSM base, vendor bulk fill with per-market review-text switch and kill switch, Google live on tap (if Q2 says yes), warehouse with history, tracking plan, basic taste profiles, demand signals to discovery; alerts for favourite places and new openings, Thursday weekend plan, notification limits | `08`, `18`, Q1–Q6, Q8, Q10 |
 | Safety and privacy | Consents, privacy settings, data rights, block and report, age gates, payment rules | L1–L4, L6, `12` |
 | Ops | Admin console, agent log and pause, data quality and cost dashboards, support inbox | M1–M5 |
@@ -62,7 +62,7 @@ Venue AI agent, promoted placement, story reels, venue stories, own ticketing, s
 | --- | --- |
 | Weeks −8 to −4 | Load Overture, OSM and vendor data; verify the top venues (300 by week −4, 500 by about 3 weeks after launch, `docs/business/04` week 12); fieldwork list of top 150 venues and 50 promoters and their channels; sign 20–30 partner hotels; set up the recurring-events table and business sources. |
 | Weeks −4 to 0 | Closed beta with about 300 testers (friend groups, a few offices); 60 to 100 venues on WhatsApp booking; human queue running daily. |
-| Launch | Public launch in Nairobi on the weekend of Fri 2 Apr 2027 (Easter; `docs/business/04`, week 9), with creators' lists, a launch party and "You're on Tonightly, claim it free" messages to every listed venue. The weeks above map to Feb–Mar 2027 in the business playbook. |
+| Launch | Public launch in Nairobi on the weekend of Fri 2 Apr 2027 (Easter; `docs/business/04`, week 9), with creators' lists, a launch party and "You're on Plansy, claim it free" messages to every listed venue. The weeks above map to Feb–Mar 2027 in the business playbook. |
 
 ## Assumptions to test
 

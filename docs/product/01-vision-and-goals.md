@@ -5,10 +5,10 @@ Date: 29 Nov 2026. Status: draft for the founder's review.
 ## The two promises (the centre of the product)
 
 **1. Everything on tonight, in one place, always fresh.**
-Tonightly is the one hub for what is on: every restaurant, bar, café, club, event, night out and party in the city, kept up to date by itself. AI discovery agents keep finding new venues and events from Google Maps data bought from a paid third-party vendor, public Instagram and Facebook pages read logged out, venue websites, event pages, ticketing sites and open data (`08`, `16`). An AI check plus a small human team verify each one before it goes live. The app shows the facts, credits the source, and links people to the original ticket or venue page. At first we sell no tickets; we link out, with affiliate links where they exist. Spec: `16-discovery-and-freshness-agents.md`.
+Plansy is the one hub for what is on: every restaurant, bar, café, club, event, night out and party in the city, kept up to date by itself. AI discovery agents keep finding new venues and events from Google Maps data bought from a paid third-party vendor, public Instagram and Facebook pages read logged out, venue websites, event pages, ticketing sites and open data (`08`, `16`). An AI check plus a small human team verify each one before it goes live. The app shows the facts, credits the source, and links people to the original ticket or venue page. At first we sell no tickets; we link out, with affiliate links where they exist. Spec: `16-discovery-and-freshness-agents.md`.
 
 **2. Ask for anything, and the agent finds it.**
-Type or send a voice note: "Afrobeats party this Saturday", "best biryani near Parklands", "a venue for a 30th for 25 people with a DJ", "events in Kenya over Christmas". The finder agent searches our database first, then the live web and public social media pages, and returns verified options with links and a Book or Get tickets button. Every new place or event it finds goes into the verification queue, so the database grows with every search. It works in the app and web; on a Tonightly WhatsApp number it is a narrow plans-and-bookings service that also takes forwarded posters (Meta's terms bar open AI assistants there). We never read private WhatsApp groups, and read WhatsApp Channels only through an official route or a partnership (`17`). Spec: `17-ask-anything-finder.md`.
+Type or send a voice note: "Afrobeats party this Saturday", "best biryani near Parklands", "a venue for a 30th for 25 people with a DJ", "events in Kenya over Christmas". The finder agent searches our database first, then the live web and public social media pages, and returns verified options with links and a Book or Get tickets button. Every new place or event it finds goes into the verification queue, so the database grows with every search. It works in the app and web; on a Plansy WhatsApp number it is a narrow plans-and-bookings service that also takes forwarded posters (Meta's terms bar open AI assistants there). We never read private WhatsApp groups, and read WhatsApp Channels only through an official route or a partnership (`17`). Spec: `17-ask-anything-finder.md`.
 
 **Why it gets better every day: the data flywheel.** Everything the agents find and everything people search, save, vote, book and review lands in a warehouse we own, trains our taste and ranking models, steers what the agents look for next, and drives alerts that bring people back ("a new rooftop opened near you", "3 ideas for Saturday"). Spec: `18-data-flywheel-and-warehouse.md`.
 
@@ -35,7 +35,7 @@ First: friend groups of 2 to 12 people in Nairobi, aged about 20 to 40, who go o
 
 ## The promise
 
-**Tonightly knows everything on tonight, finds anything you ask for, gets your group from "what are we doing?" to a booked plan in minutes, fairly, and runs the night for you.**
+**Plansy knows everything on tonight, finds anything you ask for, gets your group from "what are we doing?" to a booked plan in minutes, fairly, and runs the night for you.**
 
 In practice (the group loop):
 
@@ -52,14 +52,14 @@ In practice (the group loop):
 | Horizon | Winning means |
 | --- | --- |
 | 3 months after launch | 95% of venues and 90% of public events on tonight in central Nairobi are in the app (checked against a weekly hand sample), with listings no older than 7 days; 60% of "ask anything" requests get at least one good answer; 1,000 groups have made a plan; 40% of plans end with a confirmed booking or a "we went" check-in; 100 claimed venues. |
-| 12 months | Tonightly is the default answer in a Nairobi friend group's WhatsApp ("just make a Tonightly"). Steady case in the business plan (`docs/business/03`): 30,000 monthly active users and 140 paying venues by Dec 2027, 120,000 and 600 by Dec 2028 (launch is April 2027), and a second city (Mombasa first) from Dec 2027. |
+| 12 months | Plansy is the default answer in a Nairobi friend group's WhatsApp ("just make a Plansy"). Steady case in the business plan (`docs/business/03`): 30,000 monthly active users and 140 paying venues by Dec 2027, 120,000 and 600 by Dec 2028 (launch is April 2027), and a second city (Mombasa first) from Dec 2027. |
 | 3 years | The going-out app for groups in African cities and a credible player worldwide; a review base that people trust more than anonymous star ratings. |
 
-The north star metric is **nights out planned and confirmed through Tonightly per month**. See `13-metrics.md`.
+The north star metric is **nights out planned and confirmed through Plansy per month**. See `13-metrics.md`.
 
 ## Principles
 
-0. **Fresh and complete beats pretty and stale.** If it is on tonight, it should be in Tonightly, with a date that says when we last checked it. Every listing credits and links to its source; any venue, promoter or creator can ask us to remove their content and we do it within 24 hours.
+0. **Fresh and complete beats pretty and stale.** If it is on tonight, it should be in Plansy, with a date that says when we last checked it. Every listing credits and links to its source; any venue, promoter or creator can ask us to remove their content and we do it within 24 hours.
 1. **The group is the unit.** Every screen asks "does this help the group decide and enjoy the night?" Solo search exists, but the group is the reason to come.
 2. **Fair by design.** No one person carries the blame. Suggestions and votes are anonymous by default. The scoring rule is public and simple. Nobody's needs are quietly outvoted (allergies, diet, faith and budget are hard limits, not votes).
 3. **Ads never change reviews.** From the 2020 Yelp critique: "advertising and reviews ... are 2 independent variables." Paying us never hides a review, moves a review, changes a rating or removes a bad review. Promoted places are always labelled. This is written into the venue terms.

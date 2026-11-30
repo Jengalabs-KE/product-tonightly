@@ -166,7 +166,7 @@ Total: about **134 agent-days** of building, about **180** with reviews and fixe
 ## B20. Venue web page
 
 - **Goal:** a venue claims its page and keeps it right, on a phone.
-- **Scope:** V1–V8: claim landing, verify (code, site link, documents upload), venue terms including the WhatsApp booking opt-in, listing editor with a checklist, menu upload and extraction review with allergens per dish, read-only bookings from Tonightly, Takes with one reply each, remove or correct.
+- **Scope:** V1–V8: claim landing, verify (code, site link, documents upload), venue terms including the WhatsApp booking opt-in, listing editor with a checklist, menu upload and extraction review with allergens per dish, read-only bookings from Plansy, Takes with one reply each, remove or correct.
 - **Owns:** `apps/web/app/(venue)/`.
 - **Needs:** B09, B10; the claim and opt-in endpoints in B09 and B22.
 - **Done:** Playwright flow F-10; an edit publishes at once and resets the freshness date; the opt-in writes `venue_messaging_optins` with evidence.
@@ -249,7 +249,7 @@ Total: about **134 agent-days** of building, about **180** with reviews and fixe
 - **Scope:** Take create, edit and delete with the limits (5 a day, 1 per venue per 30 days); criteria by venue type; tags and custom tags; photos; verification levels (booking, location check storing only the result); weights and `place_stats`; reactions; comments rule; venue replies; trust score v0; fake-review patterns v0; reports, the moderation queue, auto-hide for phone numbers, notices and one appeal.
 - **Owns:** `apps/api/src/modules/takes/`, `services/trust/`.
 - **Needs:** B09.
-- **Done:** tests for every limit and weight; owners and staff cannot review their own venue; ratings under 5 Takes show "New on Tonightly".
+- **Done:** tests for every limit and weight; owners and staff cannot review their own venue; ratings under 5 Takes show "New on Plansy".
 
 ## B31. Parties and event submission
 
@@ -310,7 +310,7 @@ Total: about **134 agent-days** of building, about **180** with reviews and fixe
 ## B38. Seed content and ops set-up
 
 - **Goal:** the hub looks alive on day one of the beta.
-- **Scope:** tools and data files for: the 12 curated collections, the recurring-events table, the source list with risk tiers and schedules, the curated account list (business handles only), partner hotel offers, business-event sources, the top-500 venue checklist with progress tracking, "You're on Tonightly, claim it free" message drafts. The curator does the checking; the agent builds the tools and first drafts.
+- **Scope:** tools and data files for: the 12 curated collections, the recurring-events table, the source list with risk tiers and schedules, the curated account list (business handles only), partner hotel offers, business-event sources, the top-500 venue checklist with progress tracking, "You're on Plansy, claim it free" message drafts. The curator does the checking; the agent builds the tools and first drafts.
 - **Owns:** `ops/`.
 - **Needs:** B21, B26.
 - **Done:** by 28 Feb: 500 venues hand-checked, 12 collections live, the recurring table filled for 2027, 20 venues opted in (founder and venue lead).

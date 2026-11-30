@@ -1,8 +1,8 @@
-# Tonightly business plan: index
+# Plansy business plan: index
 
-Written 29 Nov 2026. Working name: Tonightly. Launch city: Nairobi.
+Written 29 Nov 2026. Working name: Plansy. Launch city: Nairobi.
 
-Tonightly is one hub for everything on tonight in a city, kept fresh every day by AI agents and a small verification team: restaurants, bars, events, parties, new openings, hospitality and business events. Friends decide together, see where their friends go, and an AI concierge books the table or links out to tickets, and runs the night: reminders, M-Pesa deposits and bill split, the ride home, the review afterwards.
+Plansy is one hub for everything on tonight in a city, kept fresh every day by AI agents and a small verification team: restaurants, bars, events, parties, new openings, hospitality and business events. Friends decide together, see where their friends go, and an AI concierge books the table or links out to tickets, and runs the night: reminders, M-Pesa deposits and bill split, the ride home, the review afterwards.
 
 The founder is building it for fun and to see what happens. So this plan is lean and honest: get a working app and real users cheaply first, then earn money from venues, then scale.
 

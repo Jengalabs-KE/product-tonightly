@@ -13,7 +13,7 @@ Inputs: `knowledge/research/2026-11-29-always-fresh-hub-research.md`, `knowledge
   - We honour robots.txt and "no bots" notices on venue and ticketing sites.
   - We never read private WhatsApp groups, Communities or Status, and never read WhatsApp Channels without an official route.
   - We store facts, not copies: no re-hosted posters, photos of people, captions or comments without permission.
-  - Scraping infrastructure is kept separate from the official Meta developer app and the Tonightly WhatsApp number.
+  - Scraping infrastructure is kept separate from the official Meta developer app and the Plansy WhatsApp number.
 
 ## What the hub covers (category taxonomy)
 
@@ -44,7 +44,7 @@ Ordered by risk, lowest first. Each source has a risk tier, a schedule and an ow
 
 | # | Source | What we get | How | Risk tier |
 | --- | --- | --- | --- | --- |
-| S1 | Promoter, venue and creator submissions | Events, openings, deals | "Submit" form (J2), email intake, posters forwarded to the Tonightly WhatsApp number | Low (consented) |
+| S1 | Promoter, venue and creator submissions | Events, openings, deals | "Submit" form (J2), email intake, posters forwarded to the Plansy WhatsApp number | Low (consented) |
 | S2 | Claimed venues and connected Instagram accounts | Posts, events, hours, menus | Venue portal (K0); Instagram Graph API with the account's permission | Low |
 | S3 | Instagram Business Discovery (official API) | Public posts and captions of known business and creator accounts | From our connected business account; rate limited | Low |
 | S4 | Structured event markup on venue and ticketing pages | Title, date, venue, price, ticket URL | Read schema.org Event JSON-LD; robots.txt respected | Low to medium |

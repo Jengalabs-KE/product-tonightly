@@ -1,6 +1,6 @@
 # 09. Events and parties
 
-Tonightly covers two very different things: **public events** anyone can go to, and **private parties** that only invited people should see. They share the plan and RSVP tools but never mix in discovery.
+Plansy covers two very different things: **public events** anyone can go to, and **private parties** that only invited people should see. They share the plan and RSVP tools but never mix in discovery.
 
 ## Public events
 
@@ -14,7 +14,7 @@ All sources, schedules and checks are in `16-discovery-and-freshness-agents.md`.
 | --- | --- |
 | Discovery agents | Ticketing pages, venue sites, structured event markup, curated Instagram and Facebook public pages read logged out through a vendor (founder's risk), Luma iCal, newsletters, press. |
 | Promoter and venue submissions (J2) | A "Submit an event" form on web and in the app: upload a poster or paste a link; AI fills the fields; the promoter checks and submits; human approval for new promoters. |
-| Forwarded posters | Anyone can forward a poster to the Tonightly WhatsApp number or upload it in the app (O16). |
+| Forwarded posters | Anyone can forward a poster to the Plansy WhatsApp number or upload it in the app (O16). |
 | Partnerships | Feeds or tracked links with Quicket, Mookh, Ticketsasa, Hustlesasa, EatOut (Nairobi Restaurant Week), the tourism board, festival organisers. Pursued from month one. |
 | Recurring events table | Annual events shown as "expected" early (O18). |
 
@@ -47,7 +47,7 @@ The Partiful-style flow, adapted for WhatsApp and M-Pesa.
 ### Create (J4)
 1. Tap **Host a party**. Pick a type (birthday, house party, dinner party, baby shower, graduation, braai or nyama choma, office party).
 2. Name, date and time, cover image (from a set, or upload).
-3. Location: a venue in Tonightly (and the concierge can book it) or a private address. **Private addresses are hidden until a guest's RSVP is accepted.**
+3. Location: a venue in Plansy (and the concierge can book it) or a private address. **Private addresses are hidden until a guest's RSVP is accepted.**
 4. Visibility: **Invite only** (default), **Friends of guests** (V1), or **Public** (becomes a public event and goes through the checks in `16`).
 5. Options: plus-ones allowed or not, guest approval on or off, max guests, RSVP deadline, questions for guests (dietary needs, song requests, T-shirt size).
 6. Share the invite link to WhatsApp.
@@ -65,7 +65,7 @@ The Partiful-style flow, adapted for WhatsApp and M-Pesa.
 ### Chip-in (J6, V1)
 - The host sets a chip-in: an amount per guest or a target ("KES 15,000 for cake and deposit"), what it is for, and a deadline.
 - Guests pay with M-Pesa STK Push or card, each with their own tap and PIN.
-- Money goes **directly to the host's own M-Pesa or to the venue's till through a licensed payment partner**; Tonightly does not hold the money (see payment rules in `12`).
+- Money goes **directly to the host's own M-Pesa or to the venue's till through a licensed payment partner**; Plansy does not hold the money (see payment rules in `12`).
 - Hosts see who has paid; reminders go to those who have not (max 2).
 - Refund rules are set by the host and shown before paying.
 
@@ -80,4 +80,4 @@ Cake, drinks delivery, decor and DJ partners, offered to hosts with clear labels
 - After the party, the guest list is deleted after 90 days unless the host saves it as a crew.
 
 ## Metrics
-Events live tonight; click-outs to tickets per active user; plans that include an event; ticket conversions reported by partners; parties created; RSVP rate; chip-in completion; share of parties created by first-time users (a growth loop: every guest sees Tonightly).
+Events live tonight; click-outs to tickets per active user; plans that include an event; ticket conversions reported by partners; parties created; RSVP rate; chip-in completion; share of parties created by first-time users (a growth loop: every guest sees Plansy).

@@ -12,7 +12,7 @@ numbers and templates by 4 Jan 2027, the first template approved by M4 (1 Feb 20
 
 | You need | Why | Cost |
 | --- | --- | --- |
-| The legal entity that owns Tonightly's accounts (plan/00, account 1) | Meta verifies a business, not a person | — |
+| The legal entity that owns Plansy's accounts (plan/00, account 1) | Meta verifies a business, not a person | — |
 | The company's domain with a live page and an email on it (`brand/NAME.md`: not chosen yet) | Meta checks the website during verification | About $15–40 a year (check) |
 | Certificate of incorporation, KRA PIN certificate, a document with the business address | Business verification | — |
 | Three new SIM cards never used on WhatsApp: people number, venue number, spare | Two lines, one spare (plan/03 section 5) | About KSh 100 each [A] |
@@ -50,10 +50,10 @@ Done when: the portfolio shows "Verified".
 ## 3. The two real numbers (after verification)
 
 1. WhatsApp Manager > Phone numbers > Add. Use the **people** SIM first. Verify by SMS or call.
-2. Display name "Tonightly" (Meta reviews it; it must match the website and brand).
-3. Repeat for the **venue** SIM. Display name "Tonightly Bookings" or similar (check the display name rules).
+2. Display name "Plansy" (Meta reviews it; it must match the website and brand).
+3. Repeat for the **venue** SIM. Display name "Plansy Bookings" or similar (check the display name rules).
 4. Keep the spare SIM unused and topped up.
-5. Business profile for both: short description ("Plans, votes and bookings for nights out" / "Booking requests from Tonightly"), website, privacy notice link (`docs/legal/`).
+5. Business profile for both: short description ("Plans, votes and bookings for nights out" / "Booking requests from Plansy"), website, privacy notice link (`docs/legal/`).
 6. Put the production values in the production secret store: `WA_PHONE_NUMBER_ID`, `WA_DISPLAY_NUMBER` (people), `WA_VENUE_PHONE_NUMBER_ID`, `WA_VENUE_DISPLAY_NUMBER` (venue), new keys from step 2.5, and the real `PLAN_LINK_BASE` and `APP_LINK_BASE`. Production refuses to start without the venue number or with example links.
 7. Add the payment method in WhatsApp Manager.
 
@@ -117,7 +117,7 @@ Provider if we use one.
 
 Send them this, in your words:
 
-> Tonightly is a group-planning app in Kenya. Our WhatsApp numbers do seven things only: (1) join a
+> Plansy is a group-planning app in Kenya. Our WhatsApp numbers do seven things only: (1) join a
 > plan from a friend's invite link, (2) vote on the places in that plan with buttons, (3) reminders
 > and results for plans the person is in, and short replies such as "can't make it" or "running
 > late" for those plans, (4) booking requests to restaurants and bars that opted in,

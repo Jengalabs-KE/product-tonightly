@@ -1,4 +1,4 @@
-# Tonightly logo
+# Plansy logo
 
 ## The idea: the moon bubble
 

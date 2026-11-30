@@ -1,4 +1,4 @@
-# Tonightly tests
+# Plansy tests
 
 End-to-end flows and the fake providers every workstream tests against. The data comes from `packages/fixtures` (one made-up Nairobi).
 

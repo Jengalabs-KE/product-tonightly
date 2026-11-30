@@ -1,6 +1,6 @@
-# Tonightly discovery pipeline
+# Plansy discovery pipeline
 
-This service keeps Tonightly fresh. It reads places and events from public sources, turns each one into one clean record, merges duplicates, scores how sure we are, and decides: publish, send to a person, or reject.
+This service keeps Plansy fresh. It reads places and events from public sources, turns each one into one clean record, merges duplicates, scores how sure we are, and decides: publish, send to a person, or reject.
 
 Brief: `briefs/B02-discovery-pipeline.md`. Product rules: `docs/product/16-discovery-and-freshness-agents.md`, `08-places-data-plan.md`, `18-data-flywheel-and-warehouse.md`.
 

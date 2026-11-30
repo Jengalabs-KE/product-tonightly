@@ -4,10 +4,10 @@
 
 ## 1. What and why
 
-"Invite from contacts" shows which of a user's contacts already use Tonightly, so they can add them to a plan.
+"Invite from contacts" shows which of a user's contacts already use Plansy, so they can add them to a plan.
 
 - **Data:** phone numbers in the user's address book.
-- **People:** the user, and their contacts, most of whom **never agreed** and may not use Tonightly.
+- **People:** the user, and their contacts, most of whom **never agreed** and may not use Plansy.
 - **How:** on the phone, each number is normalised (+254 format) and turned into a one-way hash with a secret key that rotates [every 90 days]. Only hashes leave the phone. The server compares them with hashes of users' own numbers. Matches are stored as user-to-user links. **Unmatched hashes are discarded in the same request** and never written to disk or logs.
 
 ## 2. Necessary and proportionate?
@@ -23,7 +23,7 @@
 | --- | --- | --- | --- |
 | Non-users' numbers are kept without consent | L | M | Hashes only; unmatched discarded at once; test that no unmatched hash is stored or logged (B33) |
 | Hashes of phone numbers can be reversed by guessing (numbers are a small space) | M | M | Keyed hash (secret server-side pepper, rotated); rate-limit matching per user and per day; refuse uploads above [2,000] numbers; matching endpoint not public |
-| A user learns that someone is on Tonightly who did not want to be found | M | L | Setting "Let people find me by phone number" (default on, can be turned off); matches show only display name and photo |
+| A user learns that someone is on Plansy who did not want to be found | M | L | Setting "Let people find me by phone number" (default on, can be turned off); matches show only display name and photo |
 | Spam invites to contacts | L | M | Invites only on the user's tap; daily cap; WhatsApp invites sent from the user's own phone (share sheet), not our number |
 | Breach of match table | L | L | Only user-to-user links; deleted with either account |
 

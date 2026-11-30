@@ -1,4 +1,4 @@
-# Tonightly: three-year financial projection
+# Plansy: three-year financial projection
 
 Version 1, 29 Nov 2026. Marks: **[S]** sourced, **[A]** assumed, **[C]** calculated. KES 129 = $1 [A]. Tables are in KES thousands unless marked "KES M" (millions). MAU = monthly active users. Year 1 = calendar 2027.
 

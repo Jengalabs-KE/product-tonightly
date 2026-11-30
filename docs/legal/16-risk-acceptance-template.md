@@ -9,13 +9,13 @@
 ## Risk acceptance: third-party data vendor and logged-out public sources
 
 **Company:** [Company name], [registration number]
-**Product:** Tonightly
+**Product:** Plansy
 **Decision owner:** [name], [title]
 **Reference:** RA-[number]   **Version:** [1]
 
 ### 1. The decision
 
-I have decided that Tonightly will:
+I have decided that Plansy will:
 
 1. Buy places, ratings and Google Maps review data from a paid third-party data vendor ([vendor name]), as a one-off fill of about [10,000] Nairobi venues and a monthly refresh, at a cost of about [USD 75] once and [USD 15] a month.
 2. Show vendor review excerpts in [Kenya]: ☐ during the closed beta only (the product decision of 29 Nov 2026) ☐ not at all. Excerpts are off and deleted at public launch; showing them after launch needs a new decision and a new signature.
@@ -36,13 +36,13 @@ I have read `docs/product/08`, `docs/product/16`, `docs/product/12` section 3 an
 | 5 | **Data protection** | Reviewers' and promoters' personal data is protected by the Kenya Data Protection Act 2019. We strip it on import, but a failure could lead to complaints and ODPC orders. |
 | 6 | **Takedown, platform and store action** | Google, Meta, a reviewer, a venue or a ticketer may demand removal, sue, block our access, or ask Apple or Google Play to remove the app. |
 | 7 | **Vendor risk** | The vendor may change prices, stop, or be shut down; data quality is not guaranteed. |
-| 8 | **Trust** | If users think copied reviews are ours, trust in Tonightly suffers. |
+| 8 | **Trust** | If users think copied reviews are ours, trust in Plansy suffers. |
 | 9 | **Later markets** | In the EU and UK the risk is higher (database right, GDPR); there we will use partner feeds only and switch review text off. |
 
 ### 3. The limits I require (these do not change)
 
 - We never build our own scraper that gets around bot protection, captchas, logins or rate limits, and never collect logged in.
-- We store facts and links, credit every source, and never blend vendor ratings into Tonightly ratings.
+- We store facts and links, credit every source, and never blend vendor ratings into Plansy ratings.
 - We strip reviewer names, photos and IDs on import.
 - Excerpts: at most 300 characters, at most 5 per place, labelled, linked to the original, switchable per market, off and deleted at public launch in Kenya.
 - Every source can be purged in one step within 24 hours, without breaking the app.

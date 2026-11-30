@@ -80,7 +80,7 @@ Nairobi first. The personas below are composites built from the Respia 2020 thin
 ## Key scenarios
 
 ### S1. Friday night, six friends (the core loop)
-1. Wanjiru opens Tonightly at 2pm, taps **New plan**, picks "Dinner + drinks", Friday, time range 7:30–10pm.
+1. Wanjiru opens Plansy at 2pm, taps **New plan**, picks "Dinner + drinks", Friday, time range 7:30–10pm.
 2. She shares the link to the crew's WhatsApp group. Four friends tap the link and answer in the browser; one installs the app.
 3. Each person sets "works for me", picks a budget privately, and the concierge adds three suggestions that fit everyone (one vegetarian, one non-drinker, budget cap KES 3,000, fair travel from Ruaka, South B and Kileleshwa).
 4. Friends add two picks each, then swipe. Brian says "can't make it" at 5pm; the app removes his picks and votes.

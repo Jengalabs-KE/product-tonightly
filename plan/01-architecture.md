@@ -115,7 +115,7 @@ Nairobi is about 10,000 places and a few thousand events. Postgres with a full-t
 
 ### 3.5 Square up
 
-MVP: the app works out each share. Each person pays the organiser from their own M-Pesa and taps "I've paid"; the organiser confirms. No money moves through Tonightly and no payment API is called in production. V1: STK Push to a partner venue's till through a licensed partner, under the rules in `03`, section 9.
+MVP: the app works out each share. Each person pays the organiser from their own M-Pesa and taps "I've paid"; the organiser confirms. No money moves through Plansy and no payment API is called in production. V1: STK Push to a partner venue's till through a licensed partner, under the rules in `03`, section 9.
 
 ### 3.6 Signals to the warehouse
 

@@ -1,6 +1,6 @@
 # @tonightly/geo
 
-Maps, areas and travel time for Tonightly (workstream B11). It answers three questions without a paid API:
+Maps, areas and travel time for Plansy (workstream B11). It answers three questions without a paid API:
 
 1. **Which area is this point in?** "Westlands", "Kilimani", "South B/C", or a Nairobi ward.
 2. **How long will it take to get there tonight?** `estimateMinutes(from, to, at)`, with road and time-of-day factors.

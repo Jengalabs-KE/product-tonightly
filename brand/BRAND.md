@@ -1,10 +1,10 @@
-# Tonightly brand
+# Plansy brand
 
 Version 1, 29 Nov 2026. Logo: `brand/logo/LOGO.md`. Tokens: `brand/tokens.json`. Visual overview: open `brand/brand-sheet.html` in a browser.
 
 ## Positioning
 
-**For friends who can never decide, Tonightly turns "what are we doing tonight?" into a plan everyone said yes to, booked and sorted.**
+**For friends who can never decide, Plansy turns "what are we doing tonight?" into a plan everyone said yes to, booked and sorted.**
 
 Tagline: **Tonight, sorted.** Second line for longer spaces: *Suggest. Vote. Go.*
 
@@ -132,7 +132,7 @@ Writing rules: sentence case everywhere (never Title Case buttons). Contractions
 
 - **Bricolage Grotesque** (Google Fonts, OFL) for headlines, big numbers and stamps. Weights 700–800, tight tracking.
 - **Plus Jakarta Sans** (Google Fonts, OFL) for all UI and body text. Weights 400–700.
-- The wordmark is custom drawn; never typeset "Tonightly" in a font as a logo.
+- The wordmark is custom drawn; never typeset "Plansy" in a font as a logo.
 - Scale (size/line height, px): display-xl 48/52, display 36/40, title-1 28/32, title-2 22/28, title-3 18/24, body-lg 17/24, body 15/22, label 14/18, caption 12/16, overline 11/14 caps. Full values in `tokens.json`.
 
 ## Colour

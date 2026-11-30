@@ -1,4 +1,4 @@
-# Tonightly: tiers and pricing
+# Plansy: tiers and pricing
 
 Version 1, 29 Nov 2026. Marks: **[S]** sourced, **[A]** assumed, **[C]** calculated. KES 129 = $1 [A]. Every price here is [A]: a starting point to test with real users and venues, not a decision.
 
@@ -40,13 +40,13 @@ Principles behind every tier:
 | | **Free claim** | **Pro** | **Premium** |
 | --- | --- | --- | --- |
 | Price a month | KES 0 | **KES 2,500 ($19)** | **KES 7,500 ($58)** |
-| Per-booking fee | KES 100 ($0.78) per seated booking from Tonightly | None | None |
+| Per-booking fee | KES 100 ($0.78) per seated booking from Plansy | None | None |
 | Deposit fee | 3% of deposits and prepaid packages (min KES 10) | 3% | 2% |
 | Who it is for | Any venue; small places; trying us out | Restaurants, bars, lounges, clubs taking 25+ bookings a month from us | Busy venues, hotels, venues with events and big groups |
 | Light web page to claim and edit the listing (hours, menu, photos, diet info, parking, safety and vibe tags) | Yes | Yes | Yes |
 | Receive bookings as clear WhatsApp messages | Yes | Yes | Yes |
 | Reply to reviews; report fakes | Yes | Yes | Yes |
-| Booking inbox (all Tonightly bookings in one list, confirm in one tap) | No | Yes | Yes |
+| Booking inbox (all Plansy bookings in one list, confirm in one tap) | No | Yes | Yes |
 | Waitlist with live wait time for party size (from the ETA idea) | No | Yes | Yes |
 | Deposits and no-show protection | Per-booking only | Yes | Yes |
 | Deals for quiet nights | KES 50 per redeemed deal | Unlimited | Unlimited |

@@ -1,4 +1,4 @@
-# Tonightly: the "always fresh hub" model, research brief
+# Plansy: the "always fresh hub" model, research brief
 
 Date: 29 Nov 2026. Status: research for the founder's decision. Not legal advice; a Kenyan lawyer should review the final design before launch.
 
@@ -23,7 +23,7 @@ Honesty note on evidence. I could verify court status, Claude prices, Quicket's 
 | Kenya: Quicket | Ticketmaster-owned; [launched in Kenya and Uganda in Aug 2026](https://allafrica.com/stories/202608260457.html) with M-Pesa and Airtel Money; organisers get event-discovery tools and distribution to Google, Meta, Spotify, Bandsintown ([Live Nation release](https://news.livenationentertainment.com/news/ticketmaster-enters-east-africa-as-quicket-launches-in-uganda-and-kenya)) | Ticket fees. A new, well-funded competitor and potential partner |
 | Nairobi Instagram listing accounts, EatOut Kenya | Hand-curated by admins from DMs, flyers and venue posts | Paid posts and promotions |
 
-Pattern. Nearly every established discovery product sources from consenting promoters or its own ticketing. The "AI agents crawl everything" model is what Google does and what a few aggregators attempt. That is the gap Tonightly aims at, and also the part with the most legal exposure.
+Pattern. Nearly every established discovery product sources from consenting promoters or its own ticketing. The "AI agents crawl everything" model is what Google does and what a few aggregators attempt. That is the gap Plansy aims at, and also the part with the most legal exposure.
 
 Scraper vendors already sell RA, Dice, Luma, Eventbrite, Songkick and Bandsintown scrapers ([example](https://apify.com/fkhhb/eventcollator.md)), so the data is technically obtainable. That says nothing about whether it is permitted.
 
@@ -69,7 +69,7 @@ Short version: logged-out reading of public pages is in a grey-to-defensible zon
 |---|---|---|---|
 | IP block / rate limit from a source | High | Low (lose that source) | Polite crawl rate, rotate nothing, logged-out only, many sources |
 | Cease-and-desist letter | Low-medium (rises when you list a big ticketer's whole catalogue or grow visible) | Medium | Facts only, link back with credit, 24h takedown, partner offer in reply |
-| Instagram/Meta account ban | High if you use a logged-in account, low otherwise | Medium | Never log in with a Tonightly account to scrape; use official APIs/uploads |
+| Instagram/Meta account ban | High if you use a logged-in account, low otherwise | Medium | Never log in with a Plansy account to scrape; use official APIs/uploads |
 | Copyright complaint (poster) | Medium | Low-medium | No stored/copied posters without consent |
 | App-store takedown | Low, but a single complaint can pull an app | High | Clean intake, DMCA/takedown email, listed contact, no scraped images or reviews |
 | Kenya regulator (ODPC) | Low-medium | Medium (fines, orders) | Minimise personal data, register, privacy page |
@@ -166,7 +166,7 @@ Keep "the app is the one hub for tonight and keeps updating itself". Change wher
 4. Logged-out only. No fake accounts, no captcha bypass, no circumvention of blocks, polite rates, honour robots.txt and venue "no bots" notices.
 5. Clear takedown and opt-out: a visible "remove or correct my event/venue" link, a monitored email, removal within 24 hours, venues can claim and edit their page.
 6. Minimise personal data: business contacts only, no photos of people, a privacy notice, and check ODPC registration with a lawyer.
-7. Convert fast. Every venue and promoter you list gets a message: "you are on Tonightly, claim it free". Partner conversion turns your biggest legal risk into your distribution.
+7. Convert fast. Every venue and promoter you list gets a message: "you are on Plansy, claim it free". Partner conversion turns your biggest legal risk into your distribution.
 
 ### Month one in Nairobi
 - Week 1: build 150-300 venues (clubs, lounges, restaurants with live nights, theatres, event spaces) from Google Places API and venue sites; claim intake through WhatsApp and a simple form; build the pipeline for Tier A and B only; set up deep links with UTM.
@@ -176,7 +176,7 @@ Keep "the app is the one hub for tonight and keeps updating itself". Change wher
 - Metrics: events live tonight, share auto-published, correction rate per 100 events, click-outs per active user, takedown requests per week, number of claimed venues.
 
 ### What to avoid entirely
-- Logging into Instagram, Facebook or any ticketing site with a Tonightly (or burner) account to collect data.
+- Logging into Instagram, Facebook or any ticketing site with a Plansy (or burner) account to collect data.
 - Bypassing captchas, login walls, rate limits or IP blocks, or buying proxy-rotation "unblocker" services. This is what Google is suing SerpApi over and what turns a grey area into a clear breach.
 - Scraping Google Maps or Google Search pages directly, or caching Places content beyond `place_id`; or using Places data on a non-Google map.
 - Republishing posters, photos, reviews or full descriptions without permission.

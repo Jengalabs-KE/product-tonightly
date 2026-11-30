@@ -1,6 +1,6 @@
-# Tonightly WhatsApp gateway
+# Plansy WhatsApp gateway
 
-The service that connects Tonightly to the WhatsApp Business Platform (Cloud API). It lets people join and vote on plans, get reminders and booking news, forward event posters, and lets Tilly ask opted-in venues for a table. Brief: `briefs/B06-whatsapp-gateway.md`.
+The service that connects Plansy to the WhatsApp Business Platform (Cloud API). It lets people join and vote on plans, get reminders and booking news, forward event posters, and lets Tilly ask opted-in venues for a table. Brief: `briefs/B06-whatsapp-gateway.md`.
 
 The number is a **narrow business service**, not a chatbot. Since 15 Jan 2026 Meta's WhatsApp Business Solution Terms bar general-purpose AI assistants. Every reply comes from fixed copy or an approved template. Anything outside plans, votes, bookings and posters gets one short line pointing to the app.
 
@@ -156,7 +156,7 @@ every outbound message ─▶ Sender: STOP list → contact → shape → window
 - **Duplicates never double-act.** Inbound webhooks are de-duplicated by message id; events older than the 7-day de-duplication window are ignored. Every outbound message has an idempotency key (booking, step and sequence; plan, slot and person; or the inbound message it answers), and a repeat is refused as `duplicate`. `requestBooking` is idempotent by booking id, and only one request per plan is handled at a time.
 - **Template values are checked by kind** (name, place, day, time, amount, count, code, link) before sending. Links may point only to our own sites and Google Maps. A guest name or place that is not a plain name is refused (`bad_details`).
 - **The organiser's tap comes first.** A booking request without a recent `approvedAt` (in the last 15 minutes) is refused. Accepting another time needs the organiser's tap on "Take it".
-- **Every message to a venue says it is from Tilly, Tonightly's AI booking assistant.**
+- **Every message to a venue says it is from Tilly, Plansy's AI booking assistant.**
 - **Only a tap on Yes confirms a booking.** Typed replies are read to spot a no, another time, a "let me check" or something for a human. A typed yes gets one message restating the booking (size, day, time, guest name) with Yes / No / Another time buttons. A second typed reply instead of a tap goes to a human. Every message with a Yes button records the exact time it asks about, and a Yes confirms only if that is the time now on offer; otherwise the booking is restated or handed to a human. Free text in English, Swahili and Sheng is too varied to trust for a confirmation.
 - **A counter-offer less than 2 hours away goes to a human**, and the hard stop follows the accepted new time.
 - **Timers:** follow-up after 20 minutes (30 outside peak), give up at 45 minutes, hard stop 2 hours before the booking. At most 6 messages to a venue per booking and 3 attempts per plan, then a human.

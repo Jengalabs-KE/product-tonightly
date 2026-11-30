@@ -156,7 +156,7 @@ requests above, and the founder's decisions on the opt-in and terms wording.
   lint and types clean. No server was started. The database `tonightly_b30` is kept for the merge
   check; drop it after the merge. Review databases were dropped by the reviewers.
 - Done criteria: a test for every limit and weight; owners and staff cannot review their own venue
-  (and competitors within 1 km); fewer than 5 Takes show "New on Tonightly" (API and `place_stats`).
+  (and competitors within 1 km); fewer than 5 Takes show "New on Plansy" (API and `place_stats`).
 
 ### Running
 
@@ -309,7 +309,7 @@ fixed too). Not yet run on a simulator or phone: that needs the Mac (see "What i
 - B10: on web, `TextField` shows the browser's focus outline inside the field (a dark box in dark mode); add `outlineStyle: "none"` to the inner `TextInput`.
 - B36: in `app.json`, configure the `expo-location` plugin (while-in-use only, no "Always" keys, purpose text from C-LOC) and `expo-contacts` (read only, no WRITE_CONTACTS, purpose text from C-CON); set `EXPO_PUBLIC_API_URL` and `EXPO_PUBLIC_PRIVACY_URL` per build profile.
 - B33: update `tests/e2e/mobile/flows/f01-onboarding.yaml` to the real screens: testIDs `continue-phone`, `phone-input`, `send-code`, `code-input`, `persona-<key>`, `next`, `allergen-<Label>`, `sen-consent`, `sen-save`, `sen-skip`, `consent-<type>-yes|no`, `finish`; budget chips read "KSh 1,000 – 2,500"; the code comes from the API's mock SMS (the preview server has `GET /__dev/last-code`).
-- B37: publish the terms of use page; confirm the sign-up line ("Tonightly is for people 18 and over" + privacy notice link) is enough at collection (s.29), or give the words.
+- B37: publish the terms of use page; confirm the sign-up line ("Plansy is for people 18 and over" + privacy notice link) is enough at collection (s.29), or give the words.
 - B13: ask C-LOC in context with `src/shell/ConsentCard.tsx` + `answerConsent()`; B14: ask the phone for contacts (after the C-CON yes already recorded) on the first "Invite from contacts", and ask C-NOT when someone creates or joins a Plan.
 - B13 or B17: the O19 "Notify me" button on Opening soon must create a save (B24's request; not in B12's folders).
 
@@ -613,7 +613,7 @@ security headers and CSP), `app/layout.tsx` (kit styles, fonts, theme script, de
 - **Submissions** (`apps/api/src/modules/submissions/`, hand-over in its README): 7 routes (one for
   staff: a 10-minute poster link). Send an
   event or a missing place by form, link, pasted text or poster (one-time upload link to a private
-  bucket). Tonightly reads what it can, the person checks the fields, and it goes to the verification
+  bucket). Plansy reads what it can, the person checks the fields, and it goes to the verification
   queue as a candidate with its reason codes; a person checks every one. The decision comes back with
   a notification. Drafts go after 7 days, unsent posters the next day.
 - **Migrations** `20261201130000_b31_01_parties.sql` and `20261201130100_b31_02_submissions.sql`: the
@@ -1868,7 +1868,7 @@ pnpm check             # lint, type-check, tests
 - Starting reliability for types doc 16 does not name: organiser calendar 0.8, vendor 0.8, venue form 0.75, promoter form 0.7, forwarded poster 0.4.
 - Organiser names are kept only when they look like a business or group, or come from the venue or promoter. Names that may be a person are withheld. Business events with no named organiser then go to a person.
 - Vendor places are not forced to a person as "new venues" (it is a bulk base load), but they usually score 0.6 to 0.9 until a second source agrees. Agreement with B01's Overture places should lift most to publish.
-- Online-only events are rejected (Tonightly lists places to go).
+- Online-only events are rejected (Plansy lists places to go).
 - "Busy venue" (weekly re-check) means 200 or more reviews until we have our own usage data.
 - Fixtures are synthetic: fictional venues and organisers in the same formats as the real feeds, no personal data.
 

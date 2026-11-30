@@ -1,4 +1,4 @@
-# Tonightly: Nairobi launch playbook, 12 weeks
+# Plansy: Nairobi launch playbook, 12 weeks
 
 Version 1, 29 Nov 2026. Marks: **[S]** sourced, **[A]** assumed. All targets are [A] and are for the steady case; halve them for the fun-project case.
 
@@ -28,10 +28,10 @@ Version 1, 29 Nov 2026. Marks: **[S]** sourced, **[A]** assumed. All targets are
 | **5** | 1–7 Mar | Closed beta opens | Invite 300 beta users in friend groups (an ambassador brings 4–6 friends); each group gets a "first plan" challenge for the weekend; booking desk on Thu–Sat 5pm–midnight | 300 beta users; 60 plans; 40 WhatsApp bookings confirmed |
 | **6** | 8–14 Mar | Learn from the beta | Five interviews a day; watch where groups get stuck (voting, booking wait, bill split); measure WhatsApp booking confirm time; fix the top 3 problems | 40% of beta users open the tonight feed 2+ times; median booking confirm under 30 min |
 | **7** | 15–21 Mar | Content and creators | Creators publish 20 lists in the app ("Westlands rooftops", "halal dinner under KES 1,500", "Sunday brunch with a pool", "networking nights this month"); first event organiser featured listings offered (paid from week 13, free in beta) | 20 creator lists; 30 organisers submitting directly |
-| **8** | 22–28 Mar | Launch prep | App Store and Play Store listings; web link tested on low-end Android; press kit; partner venues agree "Tonightly Tuesdays" quiet-night deals; plan the launch party; apply to Booking.com via CJ and ask for the rate in writing (hospitality research next step) | 25 venues with launch deals; store listings approved |
-| **9** | 29 Mar–4 Apr | **Public launch** | Launch weekend: launch party at a partner venue (invite-only for beta users and creators, each brings friends via a plan link); creators post the same weekend; campus ambassadors run "plan your Friday" stalls; every plan's result card carries the Tonightly link | 1,500 monthly users; 300 plans; 150 bookings |
+| **8** | 22–28 Mar | Launch prep | App Store and Play Store listings; web link tested on low-end Android; press kit; partner venues agree "Plansy Tuesdays" quiet-night deals; plan the launch party; apply to Booking.com via CJ and ask for the rate in writing (hospitality research next step) | 25 venues with launch deals; store listings approved |
+| **9** | 29 Mar–4 Apr | **Public launch** | Launch weekend: launch party at a partner venue (invite-only for beta users and creators, each brings friends via a plan link); creators post the same weekend; campus ambassadors run "plan your Friday" stalls; every plan's result card carries the Plansy link | 1,500 monthly users; 300 plans; 150 bookings |
 | **10** | 5–11 Apr | Campus and office push | Ambassadors run one group challenge per campus (the group with most plans wins a dinner from a partner venue); office champions run a team lunch or after-work plan; first corporate outing conversations | 2,500 users; 5 companies planning team outings |
-| **11** | 12–18 Apr | Venue follow-up | Thank-you visits to venues with the most bookings, with their numbers ("you got 32 bookings, 140 guests from Tonightly"); sign the next 100 venues for WhatsApp booking; collect venue feedback for the Pro dashboard (July) | 150 WhatsApp-booking venues; 20 venues say they would pay for Pro |
+| **11** | 12–18 Apr | Venue follow-up | Thank-you visits to venues with the most bookings, with their numbers ("you got 32 bookings, 140 guests from Plansy"); sign the next 100 venues for WhatsApp booking; collect venue feedback for the Pro dashboard (July) | 150 WhatsApp-booking venues; 20 venues say they would pay for Pro |
 | **12** | 19–25 Apr | Review and decide the next 12 weeks | Look at the numbers below; decide what to double, what to stop; plan the May campus term push and the first paid organiser listings | Report against the scorecard; next 12-week plan written |
 
 ## Scorecard (check every Monday)

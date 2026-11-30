@@ -81,7 +81,7 @@ export function estimateTokens(text: string): number {
 export class ModelError extends Error {
   constructor(
     message: string,
-    readonly code: 'missing_fixture' | 'http' | 'bad_json' | 'config',
+    readonly code: 'missing_fixture' | 'http' | 'bad_json' | 'config' | 'budget',
   ) {
     super(message);
     this.name = 'ModelError';

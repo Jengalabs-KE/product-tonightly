@@ -80,6 +80,9 @@ export { TapRegistry, type TapVerifier, type Approval, type TapAction } from './
 export { AuditLog, type AuditEntry } from './audit/log.js';
 export { FixtureProvider, RecordingProvider } from './model/fixture-provider.js';
 export { HttpChatProvider } from './model/http-provider.js';
-export { providerFromEnv } from './model/config.js';
+export { providerFromEnv, compatFromEnv } from './model/config.js';
+export { OpenAICompatProvider } from './model/openai-compat.js';
+export type { CompatEndpoint, OpenAICompatConfig } from './model/openai-compat.js';
+export { replayFetch, recordingFetch } from './model/http-cassette.js';
 export type { ModelProvider, ModelRequest, ModelResponse, ModelTier } from './model/provider.js';
 export type * from './tools/interfaces.js';

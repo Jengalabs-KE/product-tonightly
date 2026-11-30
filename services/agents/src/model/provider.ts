@@ -15,7 +15,9 @@ export type ModelTask =
   | 'finder.extract'
   | 'booking.read_reply'
   | 'plan.read_message'
-  | 'review.draft';
+  | 'review.draft'
+  /** Poster or menu photo to event fields (vision). Used by the bake-off and, later, discovery. */
+  | 'discovery.read_poster';
 
 export interface ModelRequest {
   task: ModelTask;
@@ -27,11 +29,21 @@ export interface ModelRequest {
   json: boolean;
   maxOutputTokens?: number;
   /**
+   * Images for vision tasks (posters, menus): https URLs or data URLs.
+   * Providers that cannot take images must throw a ModelError with code "config".
+   */
+  images?: ModelImage[];
+  /**
    * A stable, readable key for this call (for example "finder.classify:best biryani near parklands").
    * Real providers ignore it. The fixture provider uses it to find the recorded answer,
    * and the recording provider stores answers under it.
    */
   recordKey: string;
+}
+
+export interface ModelImage {
+  /** https URL or a data URL ("data:image/jpeg;base64,..."). */
+  url: string;
 }
 
 export interface ModelUsage {
@@ -77,7 +89,7 @@ export function estimateTokens(text: string): number {
 export class ModelError extends Error {
   constructor(
     message: string,
-    readonly code: 'missing_fixture' | 'http' | 'bad_json' | 'config',
+    readonly code: 'missing_fixture' | 'http' | 'bad_json' | 'config' | 'budget',
   ) {
     super(message);
     this.name = 'ModelError';

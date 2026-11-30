@@ -1,0 +1,47 @@
+{
+  "name": "vision-content-parts",
+  "note": "Hand-written in the response shape the host documents for /chat/completions (no key existed on 30 Nov 2026). Replace with a live recording (recordingFetch) once the founder has a key. OpenRouter-style; content returned as an array of parts.",
+  "exchanges": [
+    {
+      "request": {
+        "url": "https://openrouter.ai/api/v1/chat/completions"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "chatcmpl-rec",
+          "object": "chat.completion",
+          "created": 1764500000,
+          "model": "google/gemma-4-31b-it",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "{\"title\":\"Amapiano Sundays\","
+                  },
+                  {
+                    "type": "text",
+                    "text": "\"date\":\"2026-12-06\",\"venue\":\"Rooftop 44\"}"
+                  }
+                ]
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 1650,
+            "completion_tokens": 40,
+            "total_tokens": 1690
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "name": "always-500",
+  "note": "Hand-written in the response shape the host documents for /chat/completions (no key existed on 30 Nov 2026). Replace with a live recording (recordingFetch) once the founder has a key.",
+  "exchanges": [
+    {
+      "request": {
+        "url": "https://api.deepinfra.com/v1/openai/chat/completions"
+      },
+      "response": {
+        "status": 500,
+        "body": "boom"
+      }
+    },
+    {
+      "request": {
+        "url": "https://api.deepinfra.com/v1/openai/chat/completions"
+      },
+      "response": {
+        "status": 500,
+        "body": "boom"
+      }
+    },
+    {
+      "request": {
+        "url": "https://api.deepinfra.com/v1/openai/chat/completions"
+      },
+      "response": {
+        "status": 500,
+        "body": "boom"
+      }
+    }
+  ]
+}

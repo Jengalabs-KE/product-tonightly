@@ -1,0 +1,70 @@
+{
+  "name": "split-hosts",
+  "note": "Hand-written in the response shape the host documents for /chat/completions (no key existed on 30 Nov 2026). Replace with a live recording (recordingFetch) once the founder has a key. Tier S on our own server, tier L on a hosted API.",
+  "exchanges": [
+    {
+      "request": {
+        "url": "http://127.0.0.1:8080/v1/chat/completions"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "chatcmpl-rec",
+          "object": "chat.completion",
+          "created": 1764500000,
+          "model": "gemma-4-e4b-it",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "{\"ok\":true}"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 100,
+            "completion_tokens": 5,
+            "total_tokens": 105
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://api.deepinfra.com/v1/openai/chat/completions"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "chatcmpl-rec",
+          "object": "chat.completion",
+          "created": 1764500000,
+          "model": "deepseek-ai/DeepSeek-V4-Flash",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "{\"ok\":true}"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 100,
+            "completion_tokens": 5,
+            "total_tokens": 105
+          }
+        }
+      }
+    }
+  ]
+}

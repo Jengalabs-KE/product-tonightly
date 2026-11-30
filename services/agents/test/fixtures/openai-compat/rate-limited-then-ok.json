@@ -1,0 +1,63 @@
+{
+  "name": "rate-limited-then-ok",
+  "note": "Hand-written in the response shape the host documents for /chat/completions (no key existed on 30 Nov 2026). Replace with a live recording (recordingFetch) once the founder has a key. 429 with Retry-After, then a 503, then success.",
+  "exchanges": [
+    {
+      "request": {
+        "url": "https://api.deepinfra.com/v1/openai/chat/completions"
+      },
+      "response": {
+        "status": 429,
+        "headers": {
+          "retry-after": "2"
+        },
+        "body": {
+          "error": {
+            "message": "rate limited"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "url": "https://api.deepinfra.com/v1/openai/chat/completions"
+      },
+      "response": {
+        "status": 503,
+        "body": "upstream unavailable"
+      }
+    },
+    {
+      "request": {
+        "url": "https://api.deepinfra.com/v1/openai/chat/completions"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "chatcmpl-rec",
+          "object": "chat.completion",
+          "created": 1764500000,
+          "model": "google/gemma-4-26b-a4b-it",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "{\"items\":[]}"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 900,
+            "completion_tokens": 12,
+            "total_tokens": 912
+          }
+        }
+      }
+    }
+  ]
+}

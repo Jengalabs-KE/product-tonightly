@@ -1,0 +1,38 @@
+{
+  "name": "hosted-json-object",
+  "note": "Hand-written in the response shape the host documents for /chat/completions (no key existed on 30 Nov 2026). Replace with a live recording (recordingFetch) once the founder has a key. Host: DeepInfra-style, tier S open model.",
+  "exchanges": [
+    {
+      "request": {
+        "url": "https://api.deepinfra.com/v1/openai/chat/completions"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "chatcmpl-rec",
+          "object": "chat.completion",
+          "created": 1764500000,
+          "model": "google/gemma-4-26b-a4b-it",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "{\"topic\": \"going_out\", \"intent\": \"food\", \"categories\": [\"food\"], \"tags\": [\"sushi\"], \"area\": \"Westlands\", \"near\": true, \"when\": {\"kind\": \"tonight\"}, \"budgetMaxKes\": 2000, \"partySize\": 4, \"diet\": [], \"forGroup\": true, \"language\": \"en\"}"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 412,
+            "completion_tokens": 88,
+            "total_tokens": 500
+          }
+        }
+      }
+    }
+  ]
+}

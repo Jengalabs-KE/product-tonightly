@@ -1,0 +1,39 @@
+{
+  "name": "reasoning-think-block",
+  "note": "Hand-written in the response shape the host documents for /chat/completions (no key existed on 30 Nov 2026). Replace with a live recording (recordingFetch) once the founder has a key. Reasoning models put <think> text before the answer.",
+  "exchanges": [
+    {
+      "request": {
+        "url": "https://api.groq.com/openai/v1/chat/completions"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "body": {
+          "id": "chatcmpl-rec",
+          "object": "chat.completion",
+          "created": 1764500000,
+          "model": "qwen/qwen3-32b",
+          "choices": [
+            {
+              "index": 0,
+              "message": {
+                "role": "assistant",
+                "content": "<think>The venue says they can only do 9pm, so this is a counter-offer.</think>\n{\"kind\":\"counter\",\"confidence\":0.93,\"time\":\"21:00\"}",
+                "reasoning_content": "ignored"
+              },
+              "finish_reason": "stop"
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 380,
+            "completion_tokens": 61,
+            "total_tokens": 441
+          }
+        }
+      }
+    }
+  ]
+}

@@ -45,20 +45,40 @@ def two_places(tmp_path):
     return f
 
 
-def test_pause_stops_reads_at_once_and_resume_needs_the_founder(db, db_url, tmp_path):
+def test_off_stops_reads_at_once_and_on_needs_the_founder(db, db_url, tmp_path):
     pid = open_place(db, "Sample Rooftop Social", LAT, LNG)
     importer.run(db_url, two_places(tmp_path), "apify-google-maps")
     assert one(db, "select website from places where id = %s", pid)[0] == "https://rooftop-social.example"
-    rep = switches.pause(db_url, "vendor.apify")
-    assert rep["paused"] and rep["values_still_winning"] == 0
+    rep = switches.off(db_url, "vendor.apify")
+    assert rep["paused"] and rep["values_still_winning"] == 0 and not rep["vendor_source_on"]
     # The vendor's website was the only one: it is no longer shown. The open-data name stays.
     assert one(db, "select website, name from places where id = %s", pid) == (None, "Sample Rooftop Social")
     assert one(db, "select private.place_vendor_ratings(%s)", pid)[0] == []
     assert importer.run(db_url, two_places(tmp_path), "apify-google-maps").state == "stopped"
     with pytest.raises(SystemExit):
-        switches.resume(db_url, "vendor.apify", "")
-    switches.resume(db_url, "vendor.apify", "30 Nov 2026: test, founder said resume")
+        switches.on(db_url, "vendor.apify", "")
+    assert switches.on(db_url, "vendor.apify", "30 Nov 2026: test, founder said on")["vendor_source_on"]
     assert one(db, "select website from places where id = %s", pid)[0] == "https://rooftop-social.example"
+
+
+def test_never_the_vendor_and_a_google_places_key_together(db, db_url, monkeypatch):
+    monkeypatch.setenv("GOOGLE_PLACES_API_KEY", "made-up-test-key")
+    # Vendor on (the tests' clean state) and a key: every command that brings vendor data in refuses.
+    with pytest.raises(SystemExit, match="Google Places key"):
+        importer.run(db_url, FIX, "apify-google-maps")
+    with pytest.raises(SystemExit, match="Pick one"):
+        switches.text_switch(db_url, "KE", True)
+    assert one(db, "select count(*) from places")[0] == 0
+    # Switching off still works with the key present, and then nothing conflicts.
+    switches.off(db_url, "vendor.apify")
+    assert switches.status(db_url, "vendor.apify")["google_key_configured"] == ["GOOGLE_PLACES_API_KEY"]
+    assert importer.run(db_url, FIX, "apify-google-maps").state == "stopped"
+    # Switching on with a key configured is refused before anything changes.
+    with pytest.raises(SystemExit, match="Google Places key"):
+        switches.on(db_url, "vendor.apify", "30 Nov 2026: test, founder said on")
+    assert one(db, "select private.vendor_source_on()")[0] is False
+    monkeypatch.delenv("GOOGLE_PLACES_API_KEY")
+    assert switches.on(db_url, "vendor.apify", "30 Nov 2026: test, no key now")["vendor_source_on"]
 
 
 def test_text_switch_off_hides_and_deletes_every_excerpt(db, db_url):

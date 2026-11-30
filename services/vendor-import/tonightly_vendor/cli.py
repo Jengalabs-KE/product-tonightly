@@ -60,10 +60,10 @@ def cmd_decisions(args) -> int:
 def cmd_source(args) -> int:
     if args.action == "status":
         _print(switches.status(_url(args), args.source))
-    elif args.action == "pause":
-        _print(switches.pause(_url(args), args.source))
+    elif args.action == "off":
+        _print(switches.off(_url(args), args.source))
     else:
-        _print(switches.resume(_url(args), args.source, args.founder_decided or ""))
+        _print(switches.on(_url(args), args.source, args.founder_decided or ""))
     return 0
 
 
@@ -132,10 +132,10 @@ def build() -> argparse.ArgumentParser:
     p.add_argument("--market", default="KE")
     p.set_defaults(fn=cmd_decisions)
 
-    p = sub.add_parser("source", help="the kill switch: status, pause (stops reads and writes at once), resume")
-    p.add_argument("action", choices=["status", "pause", "resume"])
+    p = sub.add_parser("source", help="vendor data: status, off (stops reads and writes at once), on (founder only)")
+    p.add_argument("action", choices=["status", "off", "on"])
     p.add_argument("--source", default="vendor.apify")
-    p.add_argument("--founder-decided", help="resume only: the founder's decision, with its date and reason")
+    p.add_argument("--founder-decided", help="on only: the founder's decision, with its date and reason")
     p.set_defaults(fn=cmd_source)
 
     p = sub.add_parser("text-switch", help="vendor review text per market: KE on|off, or --apply-plan")

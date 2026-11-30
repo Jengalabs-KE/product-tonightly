@@ -29,8 +29,18 @@ if docker ps --format '{{.Names}}' | grep -qx "$DB_CONTAINER"; then
   db_url="${db_url:-postgresql://postgres:postgres@${DB_CONTAINER}:5432/${VENDOR_DB:-tonightly_b27}}"
 fi
 
+# A Google Places key configured for this environment (the shell, or the repo's .env) is passed in,
+# so the start-up check can refuse to run the vendor source alongside it (plan/10 section 12).
+repo="$(cd "$here/../.." && pwd)"
+for v in GOOGLE_PLACES_API_KEY GOOGLE_MAPS_API_KEY; do
+  if [ -z "${!v:-}" ] && [ -f "$repo/.env" ]; then
+    val=$(grep -E "^$v=" "$repo/.env" | tail -1 | cut -d= -f2- || true)
+    if [ -n "$val" ]; then export "$v=$val"; fi
+  fi
+done
+
 run=(docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$here:/app" -w /app
-  -e DATABASE_URL="$db_url" -e VENDOR_TEST_DB_URL="${db_url}" "${net_args[@]}")
+  -e DATABASE_URL="$db_url" -e VENDOR_TEST_DB_URL="${db_url}" -e GOOGLE_PLACES_API_KEY -e GOOGLE_MAPS_API_KEY "${net_args[@]}")
 
 case "${1:-}" in
   --pytest) shift; exec "${run[@]}" --entrypoint python "$IMAGE" -m pytest -q -p no:cacheprovider -rs "$@" ;;

@@ -8,6 +8,7 @@ error 55000 on any write, and the importer treats that as "stop", never as bad d
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 from typing import Any
 
@@ -69,12 +70,47 @@ def vendor_sources_on(conn: psycopg.Connection) -> bool:
         return bool(cur.fetchone()[0])
 
 
+# Names under which a Google Places (Maps Platform) key may be configured in this environment.
+GOOGLE_KEY_VARS = ("GOOGLE_PLACES_API_KEY", "GOOGLE_MAPS_API_KEY")
+
+BOTH_ON = (
+    "Refusing to run: {what} and a Google Places key is configured ({vars}). "
+    "Google's platform terms bar using Google Maps content obtained outside Google (the vendor's "
+    "data) alongside a Maps key, and Google could suspend the key and our maps (plan/10 section 7, "
+    "docs/product/08). Pick one: switch the vendor off (vendor-import source off) or remove the key."
+)
+
+
+def google_key_vars(env: dict | None = None) -> list[str]:
+    env = os.environ if env is None else env
+    return [v for v in GOOGLE_KEY_VARS if (env.get(v) or "").strip()]
+
+
+def vendor_source_on(conn: psycopg.Connection) -> bool:
+    with conn.cursor() as cur:
+        cur.execute("select private.vendor_source_on()")
+        return bool(cur.fetchone()[0])
+
+
+def guard_google_key(conn: psycopg.Connection, *, turning_on: bool = False, env: dict | None = None) -> None:
+    """Start-up check (plan/10 section 12): never the vendor source and a Google Places key together.
+    `turning_on`: the command is about to switch the vendor on, so a key alone is enough to refuse."""
+    keys = google_key_vars(env)
+    if keys and (turning_on or vendor_source_on(conn)):
+        what = "this would switch the vendor source on" if turning_on else "the vendor source is on"
+        raise SystemExit(BOTH_ON.format(what=what, vars=", ".join(keys)))
+
+
 def check_can_write(conn: psycopg.Connection, src: Source) -> None:
+    guard_google_key(conn)
     if src.paused or src.opted_out:
         state = "opted out" if src.opted_out else "paused (kill switch)"
         raise Stopped(f"Source {src.key} is {state}. Nothing was imported. Unpausing is the founder's decision.")
     if not vendor_sources_on(conn):
-        raise Stopped("Vendor sources are switched off (app_config vendor_sources). Nothing was imported.")
+        raise Stopped(
+            "Vendor sources are switched off (app_config vendor_sources; off by default, plan/10). "
+            "Nothing was imported. Switching on is the founder's decision: vendor-import source on."
+        )
 
 
 def config(conn: psycopg.Connection, key: str, default: Any = None) -> Any:

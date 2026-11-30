@@ -48,7 +48,17 @@ select is((select value -> 'KE' -> 1 ->> 'on' from public.app_config where key =
 select is((select value from public.app_config where scope = 'country:KE' and key = 'vendor_review_text'), 'false'::jsonb,
           'until then it stays off');
 
--- 3. The API's read -----------------------------------------------------------------------------
+select is((select value from public.app_config where scope = 'global' and key = 'vendor_sources'), 'false'::jsonb,
+          'vendor data is off by default (plan/10)');
+select is(private.vendor_source_on(), false, 'so start-up checks see the vendor source off');
+select is(private.place_vendor_ratings(pg_temp.id('P1')), '[]'::jsonb, 'off: no Google tile is served');
+select ok(has_function_privilege('service_role', 'private.vendor_source_on()', 'EXECUTE')
+          and not has_function_privilege('authenticated', 'private.vendor_source_on()', 'EXECUTE'),
+          'the start-up check is for the service key');
+
+-- 3. The API's read (vendor data switched on, as the founder may after the coverage test) ---------
+update public.app_config set value = 'true' where scope = 'global' and key = 'vendor_sources';
+select is(private.vendor_source_on(), true, 'switched on: start-up checks see it');
 select is((private.place_vendor_ratings(pg_temp.id('P1')) -> 0 ->> 'line'),
           'Google rating 4.4 (1,210), via third-party data, checked 12 Nov', 'the data plan''s label');
 select is((private.place_vendor_ratings(pg_temp.id('P1')) -> 0 ->> 'moreUrl'),

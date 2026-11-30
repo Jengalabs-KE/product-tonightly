@@ -13,8 +13,9 @@
 --   6. the review-text plan from DECISIONS 25 and the jump thresholds, in app_config.
 
 -- 1. The vendor source ---------------------------------------------------------------------------
--- One row per vendor, so each can be stopped and purged alone. Not paused: the founder decided to
--- bulk-fill (29 Nov 2026). The importer creates rows for other plug-ins the same way.
+-- One row per vendor, so each can be stopped and purged alone. The importer creates rows for other
+-- plug-ins the same way. Whether vendor data is used at all is the `vendor_sources` switch (part 6):
+-- off by default (plan/10, 30 Nov 2026).
 insert into public.sources (key, type, name, url_or_handle, licence_class, risk_tier, reliability, schedule)
 values ('vendor.apify', 'vendor', 'Apify Google Maps export (bought data, founder''s risk)',
         'https://apify.com/compass/crawler-google-places', 'vendor', 4, 0.75, 'monthly ratings refresh')
@@ -145,6 +146,23 @@ returns jsonb language sql stable security definer set search_path = '' as $$
 $$;
 
 -- 6. Settings ------------------------------------------------------------------------------------
+-- plan/10 (30 Nov 2026): the vendor import stays built but off by default. The founder decides after
+-- the coverage test on 10 Jan: either the vendor path or a Google Places key, never both (Google's
+-- platform terms bar using Google Maps content obtained outside Google alongside a Maps key).
+update public.app_config
+   set value = 'false',
+       note = 'Off by default (plan/10, 30 Nov 2026). The founder may switch it on after the 10 Jan coverage test, '
+              'and only where no Google Places key is configured (vendor-import refuses both).'
+ where scope = 'global' and key = 'vendor_sources';
+
+-- Is vendor data switched on anywhere? Start-up checks call this: a service that holds a Google
+-- Places key must refuse to start while it is true (plan/10 section 12).
+create or replace function private.vendor_source_on() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.app_config where key = 'vendor_sources' and value = 'true'::jsonb)
+     and exists (select 1 from public.sources where type = 'vendor' and not paused and not opted_out)
+$$;
+
 insert into public.app_config (scope, key, value, is_public, note) values
   ('global', 'vendor_review_text.plan',
    '{"KE": [{"from": "2027-03-01", "on": true, "why": "closed beta starts"},
@@ -172,6 +190,6 @@ revoke all on public.vendor_import_runs, public.vendor_rating_holds from anon, a
 grant select on public.vendor_import_runs, public.vendor_rating_holds to authenticated;
 grant all on public.vendor_import_runs, public.vendor_rating_holds to service_role;
 
-revoke execute on function private.b27_on_purge_started(), private.place_vendor_ratings(uuid, char)
-  from public, anon, authenticated, service_role;
-grant execute on function private.place_vendor_ratings(uuid, char) to service_role;
+revoke execute on function private.b27_on_purge_started(), private.place_vendor_ratings(uuid, char),
+  private.vendor_source_on() from public, anon, authenticated, service_role;
+grant execute on function private.place_vendor_ratings(uuid, char), private.vendor_source_on() to service_role;

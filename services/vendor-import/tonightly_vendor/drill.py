@@ -19,6 +19,7 @@ def run(url: str, file: Path, *, market: str = "KE", source_key: str = "vendor.a
         raise SystemExit("The drill purges the vendor and flips the review-text switch. Run it on a copy: --on-a-copy.")
     t0 = time.monotonic()
     out: dict = {"file": file.name, "market": market}
+    switches.on(url, source_key, "drill on a copy (no founder decision needed for a copy)")
     switches.text_switch(url, market, True)
     rep = importer.run(url, file, "apify-google-maps", market=market, source_key=source_key)
     out["import"] = rep.as_dict()

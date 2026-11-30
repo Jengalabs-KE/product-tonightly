@@ -66,45 +66,62 @@ def status(url: str, key: str) -> dict:
             "source": key,
             "paused": src.paused,
             "opted_out": src.opted_out,
-            "vendor_sources_on": db.vendor_sources_on(conn),
+            "vendor_sources_flag_on": db.vendor_sources_on(conn),
+            "vendor_source_on": db.vendor_source_on(conn),
+            "google_key_configured": db.google_key_vars(),
             "review_text": {s: v for s, v in texts},
             "rows": source_counts(conn, src),
         }
 
 
-def pause(url: str, key: str) -> dict:
+def off(url: str, key: str) -> dict:
+    """Vendor data off at once: the `vendor_sources` switch off everywhere and the source paused
+    (stops its values being served and refuses new rows from it, 55000)."""
     t0 = time.monotonic()
     with db.connect(url) as conn, conn.transaction():
         conn.execute("set local lock_timeout = '120s'")
         src = db.get_source(conn, key)
         conn.execute("update public.sources set paused = true where id = %s and not paused", (src.id,))
+        conn.execute(
+            "update public.app_config set value = 'false' where key = 'vendor_sources' and value <> 'false'::jsonb"
+        )
     with db.connect(url) as conn:
         served = conn.execute(
-            """select count(*) from public.place_field_values v
-               where v.source_id = %s and v.is_current""",
-            (src.id,),
+            "select count(*) from public.place_field_values v where v.source_id = %s and v.is_current", (src.id,)
         ).fetchone()[0]
         src = db.get_source(conn, key)
+        still_on = db.vendor_source_on(conn)
     rep = {
         "source": key,
+        "vendor_source_on": still_on,
         "paused": src.paused,
         "values_still_winning": served,
         "seconds": round(time.monotonic() - t0, 2),
     }
-    _log(url, src, "source_switch", {"action": "pause", **rep})
+    _log(url, src, "source_switch", {"action": "off", **rep})
     return rep
 
 
-def resume(url: str, key: str, founder_decided: str) -> dict:
+def on(url: str, key: str, founder_decided: str) -> dict:
+    """Vendor data on: the founder's decision, never with a Google Places key in this environment."""
     if not founder_decided or len(founder_decided.strip()) < 10:
         raise SystemExit(
-            'Resuming a stopped source is the founder\'s decision: pass --founder-decided "<date and why>".'
+            'Switching vendor data on is the founder\'s decision: pass --founder-decided "<date and why>".'
         )
-    with db.connect(url) as conn, conn.transaction():
-        src = db.get_source(conn, key)
-        conn.execute("update public.sources set paused = false where id = %s and paused", (src.id,))
-    rep = {"source": key, "paused": False, "founder_decided": founder_decided.strip()[:300]}
-    _log(url, src, "source_switch", {"action": "resume", **rep})
+    with db.connect(url) as conn:
+        db.guard_google_key(conn, turning_on=True)
+        with conn.transaction():
+            src = db.get_source(conn, key)
+            conn.execute("update public.sources set paused = false where id = %s and paused", (src.id,))
+            conn.execute(
+                """insert into public.app_config (scope, key, value, is_public, note)
+                   values ('global', 'vendor_sources', 'true', true, %s)
+                   on conflict (scope, key) do update set value = excluded.value, note = excluded.note""",
+                (f"Switched on by vendor-import: {founder_decided.strip()[:200]}",),
+            )
+        on_now = db.vendor_source_on(conn)
+    rep = {"source": key, "vendor_source_on": on_now, "founder_decided": founder_decided.strip()[:300]}
+    _log(url, src, "source_switch", {"action": "on", **rep})
     return rep
 
 
@@ -125,6 +142,8 @@ def text_switch(url: str, market: str, on: bool, *, plan_step: str | None = None
     with db.connect(url) as conn:
         conn.autocommit = True
         src = db.get_source(conn, "vendor.apify")
+        if on:
+            db.guard_google_key(conn)
         with conn.transaction():
             conn.execute(
                 """insert into public.app_config (scope, key, value, is_public, note)

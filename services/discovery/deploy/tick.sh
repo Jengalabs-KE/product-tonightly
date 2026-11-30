@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# One scheduled discovery tick (cron runs this every 15 minutes; see install-cron.sh).
+# Settings come from an env file outside the repo (default ~/.config/plansy/discovery-<city>.env):
+#   DISCOVERY_DATABASE_URL=postgresql://...      the database the writer works in (required)
+#   DISCOVERY_ALERT_WEBHOOK=https://...          optional: where alerts are POSTed as JSON
+# Logs: var/log/tick-<city>-<date>.log, kept 14 days.
+set -euo pipefail
+CITY="${1:-nairobi}"
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+ENV_FILE="${DISCOVERY_ENV_FILE:-$HOME/.config/plansy/discovery-$CITY.env}"
+[[ -f "$ENV_FILE" ]] || { echo "missing $ENV_FILE" >&2; exit 1; }
+set -a; source "$ENV_FILE"; set +a
+mkdir -p "$HERE/var/log"
+LOG="$HERE/var/log/tick-$CITY-$(date +%F).log"
+cd "$HERE"
+status=0
+{
+  echo "=== $(date -Iseconds)"
+  timeout 6h "$HERE/.venv/bin/discovery" tick --city "$CITY" ${DISCOVERY_EXTRA_ARGS:-}
+} >>"$LOG" 2>&1 || status=$?
+if [[ $status -ne 0 ]]; then
+  echo "$(date -Iseconds) tick failed (exit $status)" >>"$LOG"
+  # The tick could not even record an alert: say so where ops will see it.
+  if [[ -n "${DISCOVERY_ALERT_WEBHOOK:-}" ]]; then
+    curl -fsS -m 10 -H 'Content-Type: application/json' \
+      -d "{\"service\":\"Plansy discovery\",\"severity\":\"critical\",\"key\":\"tick_crashed:$CITY\",\"message\":\"The discovery tick for $CITY exited with $status; see $LOG\"}" \
+      "$DISCOVERY_ALERT_WEBHOOK" >/dev/null 2>&1 || true
+  fi
+fi
+find "$HERE/var/log" -name "tick-$CITY-*.log" -mtime +14 -delete 2>/dev/null || true

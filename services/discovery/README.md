@@ -1,6 +1,54 @@
 # Plansy discovery pipeline
 
-This service keeps Plansy fresh. It reads places and events from public sources, turns each one into one clean record, merges duplicates, scores how sure we are, and decides: publish, send to a person, or reject.
+This service keeps Plansy fresh. Every night it reads places and events from public sources, turns each one into one clean record, merges duplicates, scores how sure we are, and decides: publish, send to a person, or reject. What it publishes appears in the app as listings with their source; what it is unsure of waits in the admin console's queue.
+
+**Status (30 Nov 2026, B26 go-live):** built and tested on `oracle/tonightly-discovery-live`. The nightly schedule, the live source list, the writer into the real database and queue, monitoring and alerts all work against a database built from `supabase/migrations`. There is no model key yet: pages that rules cannot read wait for one. The 7-night staging report needs the schedule switched on (below). Status and open items: the B26 section of the root `STATUS.md`.
+
+(Code names stay `tonightly_*` and `discovery` until the rename pass.)
+
+## The nightly go-live in one picture
+
+```
+cron, every 15 min ─► discovery tick
+   00:00-06:00 server time: every source due tonight, one run, each source with its own page/time/model budget
+   every tick:               console decisions back ─► re-checks due (soonest events first) ─► live writer ─► alerts
+   first tick after 06:00:   the night report (found, auto-published, queued, held, errors, cost)
+
+per page:  change check (sitemap date, ETag/Last-Modified, main-text hash) ─► rules (iCal, schema.org,
+           per-site parsers) ─► keyword pre-filter ─► model, in one nightly batch, only if rules could not read it
+```
+
+| Part | File | What it does |
+| --- | --- | --- |
+| Schedule | `schedule.py` | Night window, cadences (nightly, weekly, monthly), per-source budgets, run rows in `discovery_runs`, heartbeat, night report |
+| Live writer | `writer.py` | Auto-published items become live `events`, `places` (our values in `place_field_values`) or `venue_changes`, with one sighting per source; queued items become `candidates` + `verification_queue` rows (the console's queue); curator decisions come back; takedowns, opt-outs, paused and human-only sources honoured; forwarded WhatsApp posters queued |
+| Change detection | `pages.py` | Unchanged pages are not parsed again and never reach a model (`discovery_page_state`) |
+| Ticketing rules | `adapters/ticketing.py` | Ticketsasa, Mookh, Quicket; each site's quirks fixed by rules |
+| Pre-filter | `prefilter.py` | A caption or page goes to a model only if it has a date word and a time, price or ticket word |
+| Model extraction | `extract.py` | Tool-less, fixed output shape, batched, tier S then L; stub provider until there is a key |
+| Budgets | `budget.py` | Per source per night; company per day from `app_config` (70% alert, 100% pause) |
+| Monitoring | `monitor.py` | Alerts in `discovery_alerts` (blocked or empty source, budget, breakers, unfinished night, schedule stopped, opt-out violation, queue overdue, writer errors), to a log and an optional webhook |
+| robots.txt | `robots.py` | Read by the standard (RFC 9309, longest match), not Python's first-match parser |
+| Personal-data scan | `pii.py` | `discovery pii-scan` proves nothing personal is stored |
+
+### Switch the schedule on (staging)
+
+1. `uv sync` in `services/discovery`.
+2. Put the database URL in `~/.config/plansy/discovery-nairobi.env` (never in git): `DISCOVERY_DATABASE_URL=postgresql://...`. Optional: `DISCOVERY_ALERT_WEBHOOK=https://...` (any JSON endpoint ops chooses).
+3. `bash deploy/install-cron.sh nairobi` (every 15 minutes; `--remove` takes it out; `--print` shows it).
+4. After a week: `discovery report --nights 7`. Anytime: `discovery health` (exit 1 when the schedule stopped or a critical alert is open), `discovery alerts`, `discovery pii-scan`.
+
+The database role: the writer runs as `tonightly_discovery` (migration `b26_01`): it can write the discovery store, listings, sightings, candidates and the queue, and it cannot read users, Plans, bookings, payments or messages. Deployment gives the role a login, or the service connection runs `set role tonightly_discovery` (the writer does this itself when the role exists).
+
+### Tests
+
+```bash
+uv run pytest                                               # offline, SQLite
+bash ../../apps/api/scripts/test-db.sh                       # or TEST_DB_NAME=tonightly_b26 ...
+DISCOVERY_TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54422/tonightly_b26 uv run pytest
+```
+
+The Postgres tests run as the writer's role inside one transaction each and roll back.
 
 Brief: `briefs/B02-discovery-pipeline.md`. Product rules: `docs/product/16-discovery-and-freshness-agents.md`, `08-places-data-plan.md`, `18-data-flywheel-and-warehouse.md`.
 
@@ -59,14 +107,19 @@ sources -> adapters -> opt-out filter -> normaliser -> venue match -> de-duplica
 | `jsonld` | schema.org `Event`, `LocalBusiness`, `Restaurant` and similar on pages in a seed list | robots.txt obeyed, rate-limited, logged out. A `Person` organiser is never kept. |
 | `vendor` | Google Maps places and reviews from a data vendor (Apify format), read from a JSON export | No vendor key yet. Reviewer names, photos and IDs are dropped. Review text only when the city's `vendor_review_text` switch is on: at most 5 excerpts of 300 characters, shown as "A Google Maps reviewer". |
 | `poster` | Posters forwarded with consent, read by a vision model | Interface plus a stub reader (no AI key yet). The model's output is checked against an allowed list of fields. A second pass runs when the first is unsure. Images are never stored, only a hash. |
-| `submissions` | The Submit form: users, venues, promoters | The submitter's own contact details are never read. Phone numbers are kept only on a place sent by the venue itself. |
+| `submissions` | The Submit form: users, venues, promoters | The submitter's own contact details are never read. Phone numbers are kept only on a place sent by the venue itself. In production B31 writes form submissions to the queue itself; this adapter is not crawled by the schedule. |
+| `ticketing` | Ticketsasa, Mookh, Quicket public pages | Per-site rules (B26). Event links from a public listing page or the sitemap; every event page through change detection. |
+| `whatsapp_posters` | Posters forwarded to the WhatsApp number (B22) | The live writer queues each for the curator; with a model key the reader fills the fields first. |
 
 ### Rules every adapter follows
 
 - Logged-out access only. No cookies, no login, no proxies.
-- robots.txt is read for every host, including `Crawl-delay`. If robots.txt cannot be read, nothing on that host is fetched.
+- Social platforms (Instagram, Facebook, TikTok, X, Threads, LinkedIn, WhatsApp links) are never fetched, whatever link leads there; they come in through their official APIs only.
+- robots.txt is read for every host, including `Crawl-delay`, by RFC 9309 (the longest matching rule wins). If robots.txt cannot be read (a server error, a login wall, a bot check, a redirect to a web page), nothing on that host is fetched.
+- Private, loopback and link-local addresses are never fetched, even when a page links to one.
+- The user agent says who we are: `PlansyDiscoveryBot/0.2 (public pages only; honours robots.txt and opt-outs)`.
 - At least 5 seconds between requests to one host (`--min-interval`).
-- A 401, 403 or 429, a captcha or bot-check page, or a redirect to a login page stops that host for the rest of the run. We never work around it.
+- A 401, 403 or 429, a captcha or bot-check page, or a redirect to a login page stops that host for the rest of the run. We never work around it. Three server errors in a row also stop a host for the run.
 - Facts and links only. No posters, photos, captions or long text are copied.
 - Phone numbers and emails are removed from all free text. Organiser names that may be a private person are withheld.
 
@@ -126,7 +179,7 @@ Always sent to a person whatever the score: the first 20 items from a new source
 ## Storage
 
 - Local: SQLite at `var/discovery.db` (not in git).
-- Production: Postgres. The SQL is in `sql/001_discovery_queue_and_history.sql` (sources, items, item sources, merges, queue, history, opt-outs, takedowns, re-checks). It moves into `supabase/migrations` when B01 is merged. Table and column names match the SQLite store. Tested on Postgres 17 with PostGIS.
+- Production: Postgres, the tables from `supabase/migrations` (`b08_12` folded B02's SQL in; `b26_01` adds the listing and candidate links, run numbers, alerts, night reports, page state and the model queue). Set `DISCOVERY_DATABASE_URL` or pass `--database-url`; every command then works on the real store and the live writer runs after it. The same `Store` class speaks both databases (`db.py`).
 - History is kept: every change writes a row to `discovery_history`; merges, takedowns and re-checks are append-only.
 
 ## Add a source
@@ -142,6 +195,7 @@ Always sent to a person whatever the score: the first 20 items from a new source
 
 ## What is stubbed
 
+- **Model:** no key. `extract.Extractor` queues what rules cannot read and sends nothing (`waiting_for_key` in each tick's output); `StubProvider` answers from recorded readings in tests. A real provider implements `ModelProvider` (`submit_batch`, `poll_batch`); there is no tools parameter anywhere.
 - **Poster reader:** `StubPosterReader` reads a saved reading next to each poster. Plug a real vision model in by implementing `PosterReader.read()`.
 - **Vendor import:** reads an Apify export file. There is no vendor key or account.
 - **Known venues:** comes from published places in the store, plus a state file (`--state`). B01's verified places will feed this.

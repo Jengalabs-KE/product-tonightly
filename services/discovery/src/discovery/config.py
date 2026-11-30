@@ -51,6 +51,7 @@ class CityConfig:
     areas: list[str] = field(default_factory=list)
     sources: list[SourceConfig] = field(default_factory=list)
     rules: Rules = field(default_factory=Rules)
+    schedule: dict[str, Any] = field(default_factory=dict)  # [schedule] section: night window, budgets
 
     @property
     def tz(self) -> ZoneInfo:
@@ -106,4 +107,5 @@ def load_city(city: str, config_dir: Path | None = None) -> CityConfig:
         areas=list(c.get("areas", [])),
         sources=sources,
         rules=rules,
+        schedule=dict(data.get("schedule", {})),
     )

@@ -4,11 +4,10 @@ from datetime import datetime, timedelta
 from discovery.dedupe import dedupe
 from discovery.fetch import PoliteFetcher, Response
 from discovery.freshness import detect_event_status, is_stale, next_check_at, run_rechecks, weekend_prewarm_due
-from discovery.models import Decision, Event, EventStatus, ItemKind, Place, SourceLink, SourceType
+from discovery.models import Decision, Event, EventStatus, Place, SourceLink, SourceType
 from discovery.optout import OptOutList
 from discovery.pipeline import load_state, run
 from discovery.scoring import Verdict
-from discovery.store import Store
 
 from helpers import FIXTURES, fixture_ctx
 
@@ -21,15 +20,15 @@ def full_run(now, store, source="all", dry_run=False, optout=None):
                dry_run=dry_run, known_venues=venues)
 
 
-def test_dry_run_writes_nothing(now):
-    store = Store()
+def test_dry_run_writes_nothing(make_store, now):
+    store = make_store()
     report = full_run(now, store, dry_run=True)
     assert report.counts()["publish"] >= 1
     assert store.db.execute("select count(*) from discovery_items").fetchone()[0] == 0
 
 
-def test_saved_run_fills_queue_history_merges_and_is_repeatable(now):
-    store = Store()
+def test_saved_run_fills_queue_history_merges_and_is_repeatable(make_store, now):
+    store = make_store()
     first = full_run(now, store)
     n_items = store.db.execute("select count(*) from discovery_items").fetchone()[0]
     assert n_items == len(first.rows)
@@ -44,13 +43,13 @@ def test_saved_run_fills_queue_history_merges_and_is_repeatable(now):
     # second run: same IDs, no duplicates, no second open queue row per item
     second = full_run(now + timedelta(hours=1), store)
     assert store.db.execute("select count(*) from discovery_items").fetchone()[0] == n_items
-    open_rows = store.db.execute("select item_id, count(*) c from discovery_queue where resolved_at is null group by item_id having c > 1").fetchall()
+    open_rows = store.db.execute("select item_id, count(*) c from discovery_queue where resolved_at is null group by item_id having count(*) > 1").fetchall()
     assert open_rows == []
     assert {r.id for r in second.rows} == {r.id for r in first.rows}
 
 
-def test_human_decision_stands_on_rerun_and_trains_source(now):
-    store = Store()
+def test_human_decision_stands_on_rerun_and_trains_source(make_store, now):
+    store = make_store()
     first = full_run(now, store)
     jazz = [r for r in first.rows if r.decision == "queue" and r.title == "Jazz Thursdays"][0]
     before = store.source_history()["luma:nairobi"].checks
@@ -61,8 +60,8 @@ def test_human_decision_stands_on_rerun_and_trains_source(now):
     assert store.get(jazz.id)["visibility"] == "live" and store.get(jazz.id)["human_resolved"] == 1
 
 
-def test_takedown_by_item_hides_item_and_sources_and_stays_down(now, tmp_path):
-    store = Store()
+def test_takedown_by_item_hides_item_and_sources_and_stays_down(make_store, now, tmp_path):
+    store = make_store()
     optout = OptOutList.load(FIXTURES / "optout.json")
     optout.path = tmp_path / "optout.json"
     first = full_run(now, store, optout=optout)
@@ -78,8 +77,8 @@ def test_takedown_by_item_hides_item_and_sources_and_stays_down(now, tmp_path):
     assert all(r.title != "Amapiano Rooftop Party" for r in again.rows)
 
 
-def test_takedown_by_domain_and_venue(now, tmp_path):
-    store = Store()
+def test_takedown_by_domain_and_venue(make_store, now, tmp_path):
+    store = make_store()
     optout = OptOutList()
     optout.path = tmp_path / "o.json"
     full_run(now, store, optout=optout)
@@ -93,8 +92,8 @@ def test_takedown_by_domain_and_venue(now, tmp_path):
     assert any("opted-out venue" in why for _, why in report.dropped)
 
 
-def test_purge_source_keeps_items_that_have_other_sources(now):
-    store = Store()
+def test_purge_source_keeps_items_that_have_other_sources(make_store, now):
+    store = make_store()
     first = full_run(now, store)
     jiko = [r for r in first.rows if r.title == "Jiko Collective Kitchen" and r.kind == "place"][0]
     res = store.purge_source("vendor:apify", now, "vendor data switched off")
@@ -139,8 +138,8 @@ def test_detect_status():
     assert detect_event_status(200, ld) == EventStatus.POSTPONED
 
 
-def test_recheck_job_cancel_sold_out_and_moved(now):
-    store = Store()
+def test_recheck_job_cancel_sold_out_and_moved(make_store, now):
+    store = make_store()
     pages = {
         "https://t.test/robots.txt": (200, "", "text/plain"),
         "https://t.test/a": (200, "<p>Sold out</p>", "text/html"),
@@ -155,6 +154,7 @@ def test_recheck_job_cancel_sold_out_and_moved(now):
 
     fetcher = PoliteFetcher(transport=transport, min_interval=0, sleep=lambda s: None)
     link = SourceLink("luma:nairobi", SourceType.TICKETING, "https://t.test/feed.ics", "t", now - timedelta(days=1))
+    store.seed_source_checks({"luma:nairobi": 0}, now)  # Postgres checks the source exists
     for k in "abcd":
         ev = Event(id=f"evt_{k}", title=f"Show {k}", start=now + timedelta(days=2), end=None, timezone="Africa/Nairobi",
                    category="events", ticket_url=f"https://t.test/{k}", sources=[link], first_seen=now, last_checked=now - timedelta(days=1))
@@ -168,8 +168,8 @@ def test_recheck_job_cancel_sold_out_and_moved(now):
     assert store.db.execute("select count(*) from discovery_rechecks").fetchone()[0] == 4
 
 
-def test_place_closure_on_recheck_goes_to_a_person(now):
-    store = Store()
+def test_place_closure_on_recheck_goes_to_a_person(make_store, now):
+    store = make_store()
 
     def transport(url, headers, timeout):
         if url.endswith("robots.txt"):
@@ -177,9 +177,19 @@ def test_place_closure_on_recheck_goes_to_a_person(now):
         return Response(url=url, status=200, text="<p>We are permanently closed. Thank you!</p>", content_type="text/html", final_url=url)
 
     link = SourceLink("jsonld:seeds", SourceType.STRUCTURED_MARKUP, "https://v.test/", "t", now)
+    store.seed_source_checks({"jsonld:seeds": 0}, now)
     pl = Place(id="plc_v", name="Venue V", category="food", website="https://v.test/", sources=[link], first_seen=now, last_checked=now)
     store.save(dedupe([pl], now).clusters[0], Verdict(Decision.PUBLISH, 0.95, {}, {}, []), now, now - timedelta(minutes=1))
     res = run_rechecks(store, PoliteFetcher(transport=transport, min_interval=0, sleep=lambda s: None), OptOutList(), now)
     assert res[0].action == "queued"
     assert store.item("plc_v").status.value == "open"  # never auto-closed
     assert store.get("plc_v")["visibility"] == "pending"
+
+
+def test_pii_scan_on_the_offline_store(make_store, now):
+    from discovery.pii import scan
+
+    store = make_store()
+    full_run(now, store)
+    rep = scan(store.db)
+    assert rep.rows > 20 and rep.clean, rep.findings[:5]

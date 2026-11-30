@@ -74,6 +74,7 @@ class ScoringContext:
     venues: VenueRegistry = field(default_factory=VenueRegistry)
     history: dict[str, SourceHistory] = field(default_factory=dict)
     link_checker: LinkChecker | None = None
+    human_only: set[str] = field(default_factory=set)  # sources the breaker sent to people
 
 
 @dataclass
@@ -242,7 +243,7 @@ def hard_rejects(item: Item, ctx: ScoringContext) -> list[str]:
             if ends < ctx.now:
                 out.append("already over")
         if item.online:
-            out.append("online only (Tonightly lists places to go)")
+            out.append("online only (Plansy lists places to go)")
         if item.status == EventStatus.CANCELLED:
             out.append("already cancelled at the source")
     return out
@@ -257,6 +258,8 @@ def always_human(cluster: Cluster, ctx: ScoringContext) -> list[str]:
         checks = ctx.history.get(link.source, SourceHistory()).checks
         if not (src and src.onboarded) and checks < rules.new_source_checks:
             out.append(f"new source {link.source} ({checks} of {rules.new_source_checks} checks)")
+        if link.source in ctx.human_only:
+            out.append(f"source breaker: a person checks everything from {link.source}")
     flags = item.flags
     if "personal_mpesa" in flags:
         out.append("asks for payment to a personal M-Pesa number")
@@ -266,6 +269,11 @@ def always_human(cluster: Cluster, ctx: ScoringContext) -> list[str]:
         out.append("aimed at children")
     if "reader_output_cleaned" in flags:
         out.append("poster reader returned unexpected fields")
+    if "model_read" in flags:
+        # Until the extraction suite has passed on a real model (plan/03 section 6), a person checks.
+        out.append("read by a model, not by rules")
+    if "location_unconfirmed" in flags:
+        out.append("the location is not confirmed to be in the city")
     if "recurrence_unsupported" in flags:
         out.append("repeat rule not understood; only the first date was read")
     if "claims_partnership" in flags:

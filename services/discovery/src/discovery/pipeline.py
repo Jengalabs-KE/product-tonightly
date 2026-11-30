@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .adapters import REGISTRY, AdapterContext
-from .config import CityConfig
+from .config import CityConfig, SourceConfig
 from .dedupe import Cluster, KnownVenue, VenueRegistry, dedupe
 from .fetch import Blocked, Fetcher, FetchError
 from .freshness import next_check_at
@@ -56,6 +56,7 @@ class RunReport:
     dropped: list[tuple[str, str]] = field(default_factory=list)
     new_venues: list[str] = field(default_factory=list)
     raw_count: int = 0
+    per_source: dict[str, dict[str, Any]] = field(default_factory=dict)  # found, dropped, errors, skipped
 
     def counts(self) -> dict[str, int]:
         out = {"publish": 0, "queue": 0, "reject": 0}
@@ -116,6 +117,32 @@ def load_state(path: Path | None) -> tuple[list[KnownVenue], dict[str, int]]:
     return venues, {k: int(v) for k, v in data.get("source_checks", {}).items()}
 
 
+def _keep_item_ids(clusters: list[Cluster], store: Store, fresh_ids: set[str]) -> None:
+    """An item keeps its id while its records stay together, even when the record that gave it the id is
+    missing tonight (its source paused or purged). Otherwise the same event would come back as a new item
+    and a second listing. Among stored items the records belong to: the one with a listing, then a live
+    one, then the oldest."""
+    owner: dict[str, str] = {}
+    for iid, m in store.stored_members():
+        owner[m.id] = iid
+    for row in store.db.execute("select item_id, member_id from discovery_item_sources").fetchall():
+        owner.setdefault(row[1], row[0])
+    for cl in clusters:
+        if not any(m.id in fresh_ids for m in cl.members):
+            continue
+        ids = {owner[m.id] for m in cl.members if m.id in owner}
+        if not ids or cl.item.id in ids:
+            continue
+        rows = [store.get(i) for i in ids]
+        rows = [r for r in rows if r and r["visibility"] != "taken_down"]
+        if not rows:
+            continue
+        best = sorted(rows, key=lambda r: (r.get("listing_id") is None, r["visibility"] != "live", str(r["first_seen"])))[0]
+        cl.item.id = best["id"]
+        if cl.merge:
+            cl.merge.canonical_id = best["id"]
+
+
 def _when(item: Item) -> str:
     if isinstance(item, Event):
         return item.start.strftime("%a %d %b %H:%M") if item.start else "no date"
@@ -136,27 +163,49 @@ def run(
     dry_run: bool = True,
     link_check: bool = True,
     known_venues: list[KnownVenue] | None = None,
+    stopped: set[str] | None = None,
+    human_only: set[str] | None = None,
+    only: set[str] | None = None,
+    fetcher_for: Callable[[SourceConfig], Fetcher] | None = None,
+    before_source: Callable[[SourceConfig], bool] | None = None,
+    extractor: Any = None,
 ) -> RunReport:
+    """One run. `stopped`: sources staff paused or opted out (never read). `human_only`: sources the
+    source breaker sent to people (plan/03 10.2): everything they find is queued."""
     purged = store.purged_sources()
-    sources = [s for s in city.select(source_name) if s.id not in purged]
+    stopped = set(stopped or ())
+    sources = [s for s in city.select(source_name)
+               if s.id not in purged and s.id not in stopped and (only is None or s.id in only)]
     report = RunReport(city=city.id, sources=[s.id for s in sources], now=now, dry_run=dry_run)
     report.errors.extend(f"{sid}: purged by the kill switch; not read" for sid in sorted(purged) if city.source(sid))
+    report.errors.extend(f"{sid}: paused or opted out by staff; not read" for sid in sorted(stopped - purged)
+                         if city.source(sid) and city.source(sid) in city.select(source_name))
     if not sources:
         report.errors.append(f"no enabled source matches {source_name!r} in {city.id}")
         return report
     if not dry_run:
         store.ensure_sources(city, now)
     store.load_optouts_into(optout)
-    ctx = AdapterContext(city=city, fetcher=fetcher, optout=optout, now=now, data_dir=data_dir)
+    from .pages import PageStates
 
-    # 1. Collect
+    pages = None if dry_run else PageStates(store, extractor=extractor)
+    ctx = AdapterContext(city=city, fetcher=fetcher, optout=optout, now=now, data_dir=data_dir, pages=pages,
+                         extractor=extractor)
+
+    # 1. Collect (each source with its own fetcher when the schedule gives it a budget)
     raws = []
     for src in sources:
-        adapter = REGISTRY[src.adapter](src, ctx)
+        if before_source is not None and not before_source(src):
+            report.per_source[src.id] = {"found": 0, "dropped": 0, "errors": [], "skipped": True}
+            continue
+        src_ctx = ctx if fetcher_for is None else replace(ctx, fetcher=fetcher_for(src))
+        adapter = REGISTRY[src.adapter](src, src_ctx)
         res = adapter.collect()
         raws.extend(res.items)
         report.errors.extend(res.errors)
         report.dropped.extend(res.dropped)
+        report.per_source[src.id] = {"found": len(res.items), "dropped": len(res.dropped), "errors": list(res.errors),
+                                     "skipped": False, "pages": (pages.counts.get(src.id) if pages else None) or {}}
     report.raw_count = len(raws)
 
     # 2. Normalise, skipping anything taken down before
@@ -185,7 +234,9 @@ def run(
 
     # 4. De-duplicate against what is stored
     fresh_ids = {i.id for i in fresh}
-    stored = [(iid, m) for iid, m in store.stored_members() if m.id not in fresh_ids]
+    # A paused or opted-out source's facts are not served (B08): they stay out of tonight's merges too.
+    stored = [(iid, m) for iid, m in store.stored_members()
+              if m.id not in fresh_ids and not (m.sources and m.sources[0].source in stopped)]
     vis_rank = {"live": 0, "pending": 1, "held": 2, "off": 3}
     existing_ids = {
         # a person's approval wins: approved live items rank ahead of auto-published ones
@@ -194,6 +245,7 @@ def run(
     }
     keep_apart, same = store.merge_rules()
     result = dedupe(fresh + [m for _, m in stored], now, existing_ids=existing_ids, keep_apart=keep_apart, same=same)
+    _keep_item_ids(result.clusters, store, fresh_ids)
     checked = store.checked_statuses()
 
     # 5. Score, decide, save
@@ -204,6 +256,7 @@ def run(
         venues=registry,
         history=history,
         link_checker=PageLinkChecker(fetcher) if link_check else None,
+        human_only=set(human_only or ()),
     )
     for cl in result.clusters:
         if not any(m.id in fresh_ids for m in cl.members):

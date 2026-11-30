@@ -71,22 +71,65 @@ class KnownVenue:
     verified: bool = False
 
 
+CELL = 0.01  # degrees, about 1.1 km: a venue more than 1,000 m away never matches
+
+
 @dataclass
 class VenueRegistry:
+    """Known venues, indexed by map cell and by name word, so a city of 60,000 places matches fast."""
+
     venues: list[KnownVenue] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self._grid: dict[tuple[int, int], list[KnownVenue]] = {}
+        self._words: dict[str, list[KnownVenue]] = {}
+        self._nowhere: list[KnownVenue] = []
+        for v in self.venues:
+            if v.lat is None or v.lng is None:
+                self._nowhere.append(v)
+            else:
+                self._grid.setdefault(_cell(v.lat, v.lng), []).append(v)
+            for w in _keys(v.name):
+                self._words.setdefault(w, []).append(v)
+
+    def _candidates(self, name: str | None, lat: float | None, lng: float | None) -> list[KnownVenue]:
+        if lat is not None and lng is not None:
+            cx, cy = _cell(lat, lng)
+            near = [v for dx in (-1, 0, 1) for dy in (-1, 0, 1) for v in self._grid.get((cx + dx, cy + dy), [])]
+            return near + self._nowhere
+        # No map point: only a name match can count (similarity 0.8 or more), so the names share a word.
+        seen: dict[int, KnownVenue] = {}
+        for w in _keys(name):
+            for v in self._words.get(w, []):
+                seen[id(v)] = v
+        return list(seen.values())
 
     def match(self, name: str | None, lat: float | None, lng: float | None) -> KnownVenue | None:
         best, best_score = None, 0.0
-        for v in self.venues:
-            sim = similarity(name, v.name, PLACE_STOPWORDS) if name else 0.0
+        for v in self._candidates(name, lat, lng):
             d = distance_m(lat, lng, v.lat, v.lng)
-            if d is not None and d > 1000:
-                continue
+            if d is not None and d > 150:
+                continue  # nothing beyond 150 m can match (rules below); skip the costly name comparison
+            sim = similarity(name, v.name, PLACE_STOPWORDS) if name else 0.0
             ok = (sim >= 0.8 and (d is None or d <= 150)) or (d is not None and d <= 50 and sim >= 0.6)
             score = sim + (0.2 if d is not None and d <= 150 else 0)
             if ok and score > best_score:
                 best, best_score = v, score
         return best
+
+
+def _cell(lat: float, lng: float) -> tuple[int, int]:
+    return (math.floor(lat / CELL), math.floor(lng / CELL))
+
+
+def _keys(name: str | None) -> set[str]:
+    """Index words: each name word (stopwords out) and its first four letters (catches small typos)."""
+    out: set[str] = set()
+    for t in _tokens(name, PLACE_STOPWORDS):
+        out.add(t)
+        if len(t) > 4:
+            out.add(t[:4])
+    return out
 
 
 # ---------------------------------------------------------------- merge records
@@ -140,6 +183,8 @@ STICKY_FLAGS = {
     "personal_mpesa", "looks_private", "aimed_at_children", "adult", "model_disagreed",
     "reader_output_cleaned", "claims_partnership", "bulk_base_load", "closure_reported",
     "recurrence_unsupported", "contact_link_removed",
+    # Kept through merges so "a person checks" survives: read by a model, unsure date, unconfirmed location.
+    "model_read", "date_ambiguous", "location_unconfirmed",
 }
 
 

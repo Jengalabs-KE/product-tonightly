@@ -13,7 +13,10 @@ CLI run the same rules against saved fixtures.
 
 from __future__ import annotations
 
+import ipaddress
 import json
+from datetime import datetime, timedelta, timezone
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -21,12 +24,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Protocol
 from urllib.parse import urljoin, urlsplit
-from urllib.robotparser import RobotFileParser
+from .robots import Robots as RobotFileParser  # RFC 9309 longest match, not first match
 
 from .optout import OptOutList, host_of
 
-USER_AGENT = "TonightlyDiscoveryBot/0.1 (public pages only; honours robots.txt and opt-outs)"
-ROBOTS_AGENT = "TonightlyDiscoveryBot"
+USER_AGENT = "PlansyDiscoveryBot/0.2 (public pages only; honours robots.txt and opt-outs)"
+ROBOTS_AGENT = "PlansyDiscoveryBot"
 
 CAPTCHA_MARKERS = (
     "captcha",
@@ -38,6 +41,16 @@ CAPTCHA_MARKERS = (
     "unusual traffic",
 )
 LOGIN_MARKERS = ("/login", "/signin", "/sign-in", "/accounts/login", "/auth/")
+# Social platforms come in through their official APIs only (plan/10 section 4), never by fetching their
+# pages, whatever link leads there (a seed, a ticket or website link the link check follows, a redirect).
+SOCIAL_HOSTS = ("instagram.com", "facebook.com", "fb.com", "fb.me", "tiktok.com", "x.com", "twitter.com",
+                "threads.net", "threads.com", "linkedin.com", "snapchat.com", "whatsapp.com", "wa.me")
+SERVER_ERRORS_TO_REST = 3  # this many 5xx answers in a row from one host stop it for the rest of the run
+
+
+def is_social_host(host: str) -> bool:
+    h = (host or "").strip("[]").lower().rstrip(".")
+    return any(h == s or h.endswith("." + s) for s in SOCIAL_HOSTS)
 
 
 class FetchError(Exception):
@@ -52,6 +65,14 @@ class SourceBlocked(FetchError):
     """The site pushed back (403, 429, captcha, login wall). Stop the source; never work around it."""
 
 
+class PageRefused(SourceBlocked):
+    """This page itself sent us to a login page or answered 401 or 403."""
+
+
+class HostResting(SourceBlocked):
+    """Not asked: the host pushed back earlier (this run, or within its rest). Nothing about the page is known."""
+
+
 @dataclass
 class Response:
     url: str
@@ -60,6 +81,11 @@ class Response:
     content_type: str = ""
     final_url: str = ""
     location: str = ""  # redirect target for 3xx answers
+    headers: dict[str, str] = field(default_factory=dict)  # etag and last-modified, lower-case keys
+
+    @property
+    def not_modified(self) -> bool:
+        return self.status == 304
 
 
 Transport = Callable[[str, dict[str, str], float], Response]
@@ -89,10 +115,48 @@ def _http_only_opener() -> urllib.request.OpenerDirector:
 _OPENER = _http_only_opener()
 
 
+KEEP_HEADERS = ("etag", "last-modified", "retry-after")
+MAX_CRAWL_DELAY = 60.0  # seconds; a host asking for longer is skipped for the run, not waited on
+HOST_REST = timedelta(hours=24)  # a host that pushed back rests at least this long (longer if it says so)
+
+
+def _kept(h) -> dict[str, str]:
+    return {k: h.get(k) for k in KEEP_HEADERS if h is not None and h.get(k)}
+
+
+def _login_path(path: str) -> bool:
+    """A login page by whole path segments ("/login", "/accounts/login", "/auth/..."), not an event slug
+    that happens to start with "login"."""
+    p = "/" + "/".join(x for x in path.lower().split("/") if x) + "/"
+    return any(p.startswith(m.rstrip("/") + "/") or f"{m.rstrip('/')}/" in p for m in LOGIN_MARKERS)
+
+
+def is_private_host(host: str) -> bool:
+    """Loopback, private, link-local or reserved addresses and local names are never fetched."""
+    h = (host or "").strip("[]").lower().rstrip(".")
+    if not h or h == "localhost" or h.endswith((".localhost", ".local", ".internal")):
+        return True
+    try:
+        ip = ipaddress.ip_address(h)
+    except ValueError:
+        return False
+    return not ip.is_global or ip.is_multicast  # private, loopback, link-local, shared (100.64/10), reserved...
+
+
+def _resolves_private(host: str) -> bool:
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return False  # the request itself will fail
+    return any(is_private_host(i[4][0]) for i in infos)
+
+
 def urllib_transport(url: str, headers: dict[str, str], timeout: float) -> Response:
     """Plain urllib GET, no redirects followed. No cookie jar, so nothing logged-in is ever sent."""
     if urlsplit(url).scheme not in ("http", "https"):
         raise Blocked(f"{url}: only http and https are fetched")
+    if _resolves_private(urlsplit(url).hostname or ""):
+        raise Blocked(f"{url}: points at a private address; never fetched")
     req = urllib.request.Request(url, headers=headers, method="GET")
     try:
         with _OPENER.open(req, timeout=timeout) as resp:  # noqa: S310 (http/https only, checked)
@@ -104,11 +168,12 @@ def urllib_transport(url: str, headers: dict[str, str], timeout: float) -> Respo
                 text=body.decode(charset, errors="replace"),
                 content_type=resp.headers.get("Content-Type", ""),
                 final_url=resp.geturl(),
+                headers=_kept(resp.headers),
             )
     except urllib.error.HTTPError as e:
         body = e.read(200_000).decode("utf-8", errors="replace") if e.fp else ""
         location = e.headers.get("Location", "") if e.headers else ""
-        return Response(url=url, status=e.code, text=body, final_url=url, location=location)
+        return Response(url=url, status=e.code, text=body, final_url=url, location=location, headers=_kept(e.headers))
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise FetchError(f"{url}: {e}") from e
 
@@ -130,18 +195,27 @@ class PoliteFetcher:
     _last: dict[str, float] = field(default_factory=dict)
     _blocked_hosts: set[str] = field(default_factory=set)
     _pages: dict[str, Response] = field(default_factory=dict)
+    _server_errors: dict[str, int] = field(default_factory=dict)
     log: list[str] = field(default_factory=list)
+    #: hosts resting after a pushback, from earlier runs: {host: until (aware datetime)}
+    cooldowns: dict[str, datetime] = field(default_factory=dict)
+    #: called as on_block(host, reason, until) so the rest outlives this process (store.block_host)
+    on_block: Callable[[str, str, datetime], None] | None = None
     #: keep good responses for the rest of the run, so each page is fetched once per run
     cache: bool = True
 
     max_redirects: int = 5
 
-    def get(self, url: str) -> Response:
+    def get(self, url: str, headers: dict[str, str] | None = None) -> Response:
+        """GET with every rule applied. `headers` may carry If-None-Match / If-Modified-Since; a 304
+        answer to those comes back as a Response whose `not_modified` is true."""
         start = url
         if self.cache and url in self._pages:
             return self._pages[url]
         for _ in range(self.max_redirects + 1):
-            resp = self._get_one(url)
+            resp = self._get_one(url, headers)
+            if resp.status == 304 and headers:
+                return resp
             if resp.status in (301, 302, 303, 307, 308) and resp.location:
                 url = urljoin(url, resp.location)  # the next hop gets every check again
                 continue
@@ -155,23 +229,43 @@ class PoliteFetcher:
             return resp
         raise FetchError(f"{start}: more than {self.max_redirects} redirects")
 
-    def _get_one(self, url: str) -> Response:
+    def _get_one(self, url: str, extra: dict[str, str] | None = None) -> Response:
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https"):
             raise Blocked(f"{url}: only http and https are fetched")
+        if is_private_host(parts.hostname or ""):
+            raise Blocked(f"{url}: points at a private address; never fetched")
+        if is_social_host(parts.hostname or ""):
+            raise Blocked(f"{url}: a social platform; read through its official API only, never fetched")
         if self.optout.url_blocked(url):
             raise Blocked(f"{url}: opted out")
         host = host_of(url)
         if host in self._blocked_hosts:
-            raise SourceBlocked(f"{url}: {host} pushed back earlier in this run; not retrying")
+            raise HostResting(f"{url}: {host} pushed back earlier in this run; not retrying")
+        until = self.cooldowns.get(host)
+        if until is not None and datetime.now(timezone.utc) < until:
+            raise HostResting(f"{url}: {host} pushed back before; resting until {until.isoformat()}")
         robots = self._robots_for(parts.scheme, parts.netloc)
         if robots is not None and not robots.can_fetch(ROBOTS_AGENT, url):
             raise Blocked(f"{url}: disallowed by robots.txt")
-        resp = self._timed(parts.netloc, robots, url)
+        delay = robots.crawl_delay(ROBOTS_AGENT) if robots is not None else None
+        if delay and delay > MAX_CRAWL_DELAY:
+            raise Blocked(f"{url}: robots.txt asks for {delay:.0f} s between requests; skipped this run")
+        resp = self._timed(parts.netloc, robots, url, extra)
         self._check_pushback(host, resp)
+        self._note_server_error(host, resp)
         return resp
 
-    def _timed(self, netloc: str, robots: RobotFileParser | None, url: str) -> Response:
+    def _note_server_error(self, host: str, resp: Response) -> None:
+        """Back off from a struggling host: after a few 5xx answers in a row, nothing more this run."""
+        if resp.status >= 500:
+            self._server_errors[host] = self._server_errors.get(host, 0) + 1
+            if self._server_errors[host] >= SERVER_ERRORS_TO_REST:
+                self._blocked_hosts.add(host)
+        else:
+            self._server_errors.pop(host, None)
+
+    def _timed(self, netloc: str, robots: RobotFileParser | None, url: str, extra: dict[str, str] | None = None) -> Response:
         interval = self.min_interval
         if robots is not None:
             delay = robots.crawl_delay(ROBOTS_AGENT)
@@ -182,7 +276,7 @@ class PoliteFetcher:
             wait = interval - (self.clock() - last)
             if wait > 0:
                 self.sleep(wait)
-        headers = {"User-Agent": self.user_agent, "Accept": "*/*"}
+        headers = {"User-Agent": self.user_agent, "Accept": "*/*", **(extra or {})}
         try:
             resp = self.transport(url, headers, self.timeout)
         finally:
@@ -198,15 +292,26 @@ class PoliteFetcher:
             reason = f"HTTP {resp.status}"
         elif resp.status == 503 and any(m in low for m in CAPTCHA_MARKERS):
             reason = "challenge page"
-        elif any(m in urlsplit(final).path for m in LOGIN_MARKERS) or (
-            resp.location and any(m in urlsplit(resp.location).path.lower() for m in LOGIN_MARKERS)
+        elif _login_path(urlsplit(final).path) or (resp.location and _login_path(urlsplit(resp.location).path)
         ):
             reason = "redirected to a login page"
         elif resp.status == 200 and "html" in resp.content_type and _looks_like_challenge(low):
             reason = "captcha or bot check"
         if reason:
             self._blocked_hosts.add(host)
-            raise SourceBlocked(f"{resp.url}: {reason}. Source stopped; we do not work around blocks.")
+            rest = HOST_REST
+            ra = resp.headers.get("retry-after", "")
+            if ra.isdigit():
+                rest = max(rest, timedelta(seconds=int(ra)))
+            until = datetime.now(timezone.utc) + rest
+            self.cooldowns[host] = until
+            if self.on_block is not None:
+                try:
+                    self.on_block(host, reason, until)
+                except Exception:  # noqa: BLE001 (the run still stops for this host)
+                    pass
+            kind = PageRefused if resp.status in (401, 403) or "login" in reason else SourceBlocked
+            raise kind(f"{resp.url}: {reason}. Source stopped; we do not work around blocks.")
 
     def _robots_for(self, scheme: str, netloc: str) -> RobotFileParser | None:
         key = f"{scheme}://{netloc}"
@@ -220,12 +325,20 @@ class PoliteFetcher:
             while resp.status in (301, 302, 303, 307, 308) and resp.location and hops < 5:
                 nxt = urljoin(robots_url, resp.location)
                 np = urlsplit(nxt)
-                if np.scheme not in ("http", "https") or self.optout.url_blocked(nxt) or host_of(nxt) in self._blocked_hosts:
+                if (np.scheme not in ("http", "https") or self.optout.url_blocked(nxt) or host_of(nxt) in self._blocked_hosts
+                        or is_private_host(np.hostname or "") or is_social_host(np.hostname or "")):
                     raise Blocked(f"{robots_url}: redirects somewhere we do not fetch")
+                if _login_path(np.path):
+                    raise Blocked(f"{robots_url}: redirects to a login page; robots.txt cannot be read")
                 resp = self._timed(np.netloc, None, nxt)
                 hops += 1
             if 300 <= resp.status < 400:
                 resp.status = 503  # could not reach a robots.txt: treat as "fetch nothing"
+            final = urlsplit(resp.final_url or "").path
+            low = (resp.text or "")[:20_000].lower()
+            if resp.status == 200 and (_login_path(final) or _looks_like_challenge(low) or (hops and "<html" in low[:2000])):
+                # A login wall, a bot check, or a redirect to a web page: robots.txt cannot be read.
+                raise Blocked(f"{robots_url}: not a robots.txt (login wall, bot check or a redirect to a web page)")
         except (FetchError, Blocked):
             # Cannot read robots.txt: be careful and fetch nothing from this host.
             rp.parse(["User-agent: *", "Disallow: /"])
@@ -268,6 +381,9 @@ def fixture_transport(fixtures_dir: Path | str) -> Transport:
         if isinstance(entry, str):
             entry = {"file": entry}
         text = (root / "web" / entry["file"]).read_text() if entry.get("file") else entry.get("text", "")
+        etag = entry.get("etag")
+        if etag and headers.get("If-None-Match") == etag:
+            return Response(url=url, status=304, text="", final_url=url, headers={"etag": etag})
         return Response(
             url=url,
             status=int(entry.get("status", 200)),
@@ -275,6 +391,7 @@ def fixture_transport(fixtures_dir: Path | str) -> Transport:
             content_type=entry.get("content_type", _guess_type(entry.get("file", ""))),
             final_url=entry.get("final_url", url),
             location=entry.get("location", ""),
+            headers={"etag": etag} if etag else {},
         )
 
     return transport

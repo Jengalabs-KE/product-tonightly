@@ -4,8 +4,12 @@ version = "0.1.0"
 description = "Tonightly discovery pipeline: finds places and events, cleans, de-duplicates, scores and queues them."
 readme = "README.md"
 requires-python = ">=3.12"
-# Runtime uses the standard library only, plus tzdata so time zones work on any OS.
-dependencies = ["tzdata>=2024.1"]
+# Runtime: the standard library, tzdata (time zones on any OS) and psycopg (the Postgres writer).
+dependencies = [
+    "tzdata>=2024.1",
+    "psycopg[binary]==3.3.9",
+    "trafilatura==2.4.0",
+]
 
 [project.scripts]
 discovery = "discovery.cli:main"
@@ -23,3 +27,4 @@ module-name = "discovery"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = ["postgres: needs DISCOVERY_TEST_DATABASE_URL (a database built from supabase/migrations)"]

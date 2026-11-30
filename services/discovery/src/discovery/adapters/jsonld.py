@@ -157,20 +157,26 @@ class JsonLdAdapter(BaseAdapter):
         items: list[RawItem] = []
         for url in self.seeds():
             try:
-                resp = self.ctx.fetcher.get(url)
+                items.extend(self.read(url, lambda resp, url=url: self.parse_page(url, resp.text)))
             except Exception as e:  # noqa: BLE001
                 self.errors.append(f"{self.source.id}: {e}")
+        return items
+
+    def parse_page(self, url: str, html: str) -> list[RawItem]:
+        """Rules first: schema.org markup. A page with none goes to the model reader when one is set."""
+        items: list[RawItem] = []
+        for node in extract_jsonld(html):
+            types = types_of(node)
+            if set(types) & taxonomy.EVENT_TYPES:
+                item = self._event(url, node, types)
+            elif set(types) & taxonomy.PLACE_TYPES:
+                item = self._place(url, node, types)
+            else:
                 continue
-            for node in extract_jsonld(resp.text):
-                types = types_of(node)
-                if set(types) & taxonomy.EVENT_TYPES:
-                    item = self._event(url, node, types)
-                elif set(types) & taxonomy.PLACE_TYPES:
-                    item = self._place(url, node, types)
-                else:
-                    continue
-                if item:
-                    items.append(item)
+            if item:
+                items.append(item)
+        if not items and self.ctx.extractor is not None and self.opt.get("model_fallback", True):
+            items.extend(self.ctx.extractor.read_page(self.source, url, html, self.ctx.now))
         return items
 
     def _event(self, page: str, node: dict[str, Any], types: list[str]) -> RawItem | None:

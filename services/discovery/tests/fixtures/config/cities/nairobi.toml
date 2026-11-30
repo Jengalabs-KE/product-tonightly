@@ -100,3 +100,11 @@ licence = "submitted-with-consent"
 risk_tier = "low"
 onboarded = false
 dir = "inbox/submissions"
+
+[[sources]]
+id = "poster:whatsapp"
+adapter = "whatsapp_posters"
+source_type = "poster"
+licence = "submitted-with-consent"
+risk_tier = "low"
+onboarded = false

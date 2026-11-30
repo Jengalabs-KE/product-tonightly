@@ -7,6 +7,8 @@ import * as P from "./people";
 import * as Pl from "./places";
 import * as Pn from "./plans";
 import * as S from "./system";
+import { partyRoutes } from "./parties";
+import { submissionRoutes } from "./submissions";
 
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -254,6 +256,10 @@ export const routes = {
   createApproval: r({ method: "POST", path: "/approvals", access: "user", limit: "approval",
     body: Ap.CreateApprovalBody, response: Ap.ApprovalResponse, status: 201,
     summary: "Record your tap on Send request, Accept, Cancel or Pay, with exactly what you saw." }),
+
+  // Parties and submissions (B31: packages/contracts/src/parties.ts, submissions.ts) ---------------
+  ...partyRoutes,
+  ...submissionRoutes,
 } as const;
 
 export type Routes = typeof routes;

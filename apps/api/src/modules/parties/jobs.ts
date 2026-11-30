@@ -1,0 +1,65 @@
+/**
+ * Party reminders: the day before and 3 hours before, to the host and every accepted guest who is
+ * going or maybe (docs/product/09 "RSVP without the app"). Each reminder is a job queued for its
+ * time; it carries the Plan's state_version, so a reminder for an old time does nothing.
+ * The notifications rows are sent by the notification service (B24) under its consent, quiet-hour
+ * and weekly limits; the payload holds IDs only.
+ */
+import type { Deps } from "../../deps";
+import type { Tx } from "../../lib/db";
+import type { JobHandler } from "../../worker/handlers";
+import { enqueue } from "../../worker/queue";
+
+export const REMINDERS = [
+  { which: "day_before", hoursBefore: 24 },
+  { which: "three_hours", hoursBefore: 3 },
+] as const;
+
+/** Queues the two reminders for the party's current start and version (past times are skipped). */
+export async function scheduleReminders(tx: Tx, planId: string): Promise<number> {
+  const [p] = await tx<{ start: Date; version: number; now: Date }[]>`
+    select lower(proposed_window) as start, state_version as version, now() as now from public.plans
+     where id = ${planId} and kind = 'party' and status = 'gathering'`;
+  if (!p) return 0;
+  let n = 0;
+  for (const r of REMINDERS) {
+    const at = new Date(p.start.getTime() - r.hoursBefore * 3600_000);
+    if (at.getTime() <= p.now.getTime()) continue;
+    const id = await enqueue(tx, "party.reminder", { planId, which: r.which, expectedVersion: p.version },
+      { runAt: at, dedupeKey: `party.reminder:${planId}:${r.which}:${p.version}`, maxAttempts: 3 });
+    if (id) n++;
+  }
+  return n;
+}
+
+/** People who hear about the party: the host and co-hosts, and accepted guests going or maybe. */
+export async function partyAudience(tx: Tx, planId: string, opts: { hosts: boolean; waiting?: boolean }): Promise<string[]> {
+  const rows = await tx<{ userId: string }[]>`
+    select r.user_id from public.party_rsvps r join public.users u on u.id = r.user_id
+     where r.plan_id = ${planId} and r.answer in ('going', 'maybe') and not r.declined
+       and (r.accepted or ${opts.waiting ?? false}) and u.deleted_at is null
+    union
+    select m.user_id from public.plan_members m
+     where ${opts.hosts} and m.plan_id = ${planId} and m.role in ('organiser', 'cohost')`;
+  return rows.map((r) => r.userId);
+}
+
+export async function notifyAll(tx: Tx, userIds: string[], type: string, payload: Record<string, unknown>): Promise<void> {
+  if (!userIds.length) return;
+  await tx`insert into public.notifications (user_id, type, payload)
+           select u, ${type}, ${tx.json(payload as never)} from unnest(${userIds}::uuid[]) as u`;
+}
+
+export const partyJobHandlers: Record<string, JobHandler> = {
+  "party.reminder": (deps: Deps, job) =>
+    deps.db.service(null, async (tx) => {
+      const planId = String(job.payload.planId ?? "");
+      const which = String(job.payload.which ?? "");
+      const [p] = await tx<{ status: string; version: number }[]>`
+        select status, state_version as version from public.plans where id = ${planId} and kind = 'party' for update`;
+      if (!p || p.status !== "gathering" || p.version !== job.payload.expectedVersion) return { skipped: true };
+      const to = await partyAudience(tx, planId, { hosts: true });
+      await notifyAll(tx, to, "party_reminder", { planId, which });
+      return { sent: to.length };
+    }),
+};

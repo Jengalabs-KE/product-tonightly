@@ -97,6 +97,16 @@ Three rounds, each with three fresh Opus reviewers (money rules, API module, ada
   - Raw IPs in the in-memory audit.
 - **A deeper review is owed.** Caps and breakers are money rules, and round 3's fixes had no fresh round. If the founder approves, run one more Opus review of the money rules, takedowns and the voice path before any key is used.
 
+- **Independent review (Mac integrator, 30 Nov):** one fresh round on the money rules, the stream, voice, takedowns, the reader and round 3's fixes. **0 blockers, 3 majors, 7 minors.** All majors fixed with tests:
+  - Voice length could be faked. An M4A whose timing table says 1 s can hold an hour of AAC frames, and a WAV could claim a huge byte rate or a data size of 0. Hosts bill what they decode, and a timeout settled at the tiny estimate. Now M4A counts frames at the AAC core rate (non-AAC refused) and WAV uses the decoder's own rate.
+  - "Message the venue" made dead wa.me links from local numbers (0712 ...). Numbers now go to international form, or the card offers walk-in.
+  - The new `ask_voice_uploads` table failed pgTAP `001_coverage` (service-only list); added there. All supabase tests and B25's ranking tests (check 14 included) pass.
+  - Also fixed (minor): a model reply that is not JSON and has no usage is booked at the worst case, so B47's adapter (which calls it `bad_json`) books it too.
+  - Checks: services/agents 253 tests, API Ask module 33 tests on `tonightly_b28_rev` (dropped after), typecheck and lint clean.
+  - `runId`: answers already carry `runId` and `requestId`; B15 reads `answer.runId` (and the `run` event's `runId`). A test now covers every answer kind.
+  - Minors left open: the visitor day is a UTC day (resets 03:00 Nairobi); the STT estimate ignores a host's minimum billed seconds; B47's adapter retries up to 3 times while the finder books one call (set retries to 0 for finder steps, or book 3 calls, when `openai-compat` is turned on); URL opt-outs match lower-cased paths with unescaped LIKE (only ever over-matches); a settle error in `paidStep` hides the step's own error; the round 3 minors above still stand.
+  - No second round needed.
+
 ### Waiting on keys (exact steps)
 
 1. **Model host key (founder, by 14 Dec).** On staging set:

@@ -1,6 +1,79 @@
-# takes (owned by B30)
+# takes (owned by B30): Takes, trust and moderation
 
-Empty on purpose. B30 (Takes, trust and moderation) puts Takes, reactions, comments and reports here.
+People post Takes (reviews) that others can trust. This module holds every rule-carrying write for
+Takes, reactions, comments, venue replies, reports, the moderation queue, notices and appeals, and
+custom tags. The rules themselves (limits, criteria, weights, trust score, fake-review patterns,
+phone-number checks) live in `services/trust`, a pure TypeScript package with its own tests.
 
-- One Take per author and target per 30 days is enforced in the API (plan/02 section 8).
-- Use `deps.db.asUser` for reads so `private.take_visible` and the audience rules apply.
+Specs: `docs/product/06-reviews-and-trust.md`, `plan/02-data-model.md` section 8,
+`plan/03-ai-and-agents.md` section 10.3, `docs/product/12` (privacy).
+
+## Run the tests
+
+```bash
+cd apps/api
+npx vitest run --config src/modules/takes/vitest.config.ts        # 83 tests, own database tonightly_b30 (built first, about 20 s)
+TEST_DB_REUSE=1 npx vitest run --config src/modules/takes/vitest.config.ts   # reuse it
+pnpm --filter @tonightly/trust test                               # 59 rule tests, no database
+supabase test db --db-url postgresql://postgres:postgres@127.0.0.1:54422/tonightly_b30   # pgTAP, incl. b30_takes_test.sql
+```
+
+`TAKES_DEBUG=1` prints server errors the tests hit. The shared `postgres` database is never touched.
+
+## What it does
+
+| Rule (docs/product/06) | Where | How |
+| --- | --- | --- |
+| 5 Takes a day | `takes.ts` createTake | Rolling 24 hours, deleted Takes counted, the author's row locked so two posts at once cannot slip past. 429 with the wait in `retryAfterSeconds`. Live value: `app_config` `takes.limits`. |
+| 1 per place or event per 30 days, edits allowed | createTake | 409 "Edit that one, or post a new one from <date>". Deleting does not reset the clock. |
+| Criteria by venue type | `services/trust` criteria | Restaurant: Food, Service, Vibe, Value. Bar, lounge, club: Drinks, Service, Vibe, Value. Event: Performance, Crowd, Venue, Value. Anything else: Experience, Service, Vibe, Value (assumption). Authenticity optional for all. Half steps 1 to 5. `GET /criteria` tells the composer. |
+| Owners and staff cannot review their own venue or close competitors within 1 km | `shared.ts` venueConflict | `venue_staff`, the claimant (`places.claimed_by`), a verified `venue_claims` row. Competitor: same top-level category within 1 km. Events at their venue count too. |
+| Verification V1 location, V2 booking | `takes.ts` bestEvidence | V2: a booking at the venue confirmed by the venue or the desk (never "confirmed by you"), not cancelled, its time passed, in the last 30 days, made by the author or by a Plan they joined and said "in" to before the booked time, and backing no more Takes than the party had seats. V1: a passed location check at the venue in the last 7 days (for an event: during the event), while the location consent stands. Evidence holds the booking ID or the check result only. An edit can lift the level, never lower it. V3 (receipt) is V1 scope. |
+| Location check stores only the result | `POST /location-checks` | Needs the location consent. Within 150 m plus the phone's accuracy (at most 100 m), while open. Unknown hours pass (most listings have none yet; `takes.location_check.unknown_hours_pass`). Only a passed result is kept, for 7 days; a failed one is not stored; the position never is. |
+| Weights | `services/trust` weight | Stored on the Take: unverified 1×, location 2×, booking 3×, receipt 3×; × 0.25 for accounts under 30 days. Trust is never stored on a public Take (Takes are public; the trust score is internal): the rating applies a trust share instead, 1 at trust 0.5 or more, less below, 0 under the trust line (0.2, `ranking.quality.min_author_trust`), so a Take counts at most 3×. Low-trust Takes still show. |
+| Place stats | migration trigger | `place_stats` refreshes on every Take write, whichever path writes: weighted rating (null under 5 live Takes = "New on Tonightly"), criteria averages, counts by level, the 1–5 spread, tags from Takes into `place_tags`, removals for fraud in 90 days. |
+| Ratings shown | `GET /places/:id/ratings` | Separate rows: Friends (people you follow) and Tonightly with count, verified share, spread and criteria. "New on Tonightly" under 5. "We removed X reviews for breaking our rules" for 90 days. Never mixed with outside ratings (those are B25's). |
+| Tags and custom tags | `takes.ts` resolveTags | Shared slugs must be on the list. Typed tags are cleaned (no digits runs, emails or odd characters); one matching a shared tag counts as it; the rest wait in `takes.custom_tags`. A moderator can add one to the shared list once 10 different people used it; it then moves into `takes.tags` everywhere. Rejected ones are dropped. |
+| Photos | createTake, updateTake | Paths must be in the author's own folder of the `takes` bucket (`<user id>/<file>.jpg|png|webp`). Up to 6. |
+| Reactions | `social.ts` | Yummy, Helpful, Found it for anyone; Want to go, Happy you went, Love your writing for mutual follows. Not on your own Take. |
+| Comments | `social.ts` | Anyone may comment; only the Take's author replies, one level deep. Up and down votes by others (counts kept by a trigger). The author can switch comments off. |
+| Venue replies | `social.ts` | The claimed venue's owner or manager, one per Take, editable for 48 hours from the first reply (deleting and posting again keeps that window; `takes.venue_reply_until`). No phone numbers or emails, nothing offered for a changed review. The author is notified. |
+| Phone numbers hidden until checked | `shared.ts` autoHide | A Take or comment with a phone number (also spaced out digit by digit, or with o, l or I for 0 and 1) is `hidden_pending` at once, with a system report and a notice. The author edits the number out and it comes back. A moderator who dismisses the report brings it back too. Emails are reported, not hidden. |
+| Fake-review patterns v0 | `services/trust` patterns | Bursts from new accounts, two accounts on one device, three on one network, copied text, mentions of rewards. A flag files one report for a person; it never hides. Device and network are stored only as keyed hashes in `take_signals`, 90 days. |
+| Reports and the queue | `moderation.ts` | Report a Take, comment, reply or person. Category and due time from the reason: harm 24 h with a first look within 1 h, fraud 72 h, spam 48 h, venue disputes 7 days, safety 24 h, legal 24 h (founder only). One open report per person and item. |
+| Decisions | staffDecideReport | Moderator or founder. A removal or suspension settles every open report on the item except legal, safety and phone-number ones; a dismissal or warning settles only reports of the same kind. A hide is not the end of a case: its reports stay in the queue as "reviewing" (and the author cannot delete the Take) until someone removes, restores or dismisses. Nothing is put back live while its text holds a phone number, unless a person ruled on the phone-number report itself. A moderator cannot decide a report they filed, or judge the appeal on it. A dismissal brings a hidden item back once no case holds it. A removal supersedes an earlier hide (its appeal closes; the author appeals the removal). A hide is refused on a removed Take. Removed comments, and comments under review, cannot be deleted by their author. Every decision keeps whose post it was about (`moderation_actions.target_author`, no foreign key so it stays out of the person's data export; cleared when the account is deleted), so the trust record survives a deleted comment or reply. Nothing is put back on its own while a moderator holds it: a hide under review, or a hide or removal decided (also in the admin console) and not undone (`private.b30_held`). Legal reports are the founder's, also when a moderator tries another category. Reports on a deleted item close by dismissing them. A moderator cannot decide about their own post; only the founder suspends staff or lifts a staff suspension. Removed Takes cannot be deleted by their author. Logged in `moderation_actions` and `audit_log`. Fraud removals, warnings and suspensions lower the author's trust at once. |
+| Notices and one appeal | migration trigger, appealNotice | Every hide, removal, warning or suspension tells the author why in plain words and offers one appeal for 30 days. Notices come from a trigger on `moderation_actions`, so a decision made in the admin console (B21) tells the author too, and is linked to its report so the appeal reaches it. Suspended people can still read their notices and appeal. Another moderator judges the appeal (the founder may judge any). Overturned puts the item back unless a later decision stands against it. The author never sees which staff member judged. |
+| Trust score v0 | `trust-sweep.ts` | Account age, verified Takes, history, helpful marks from others, upheld reports, fraud removals, open pattern flags, report accuracy. Nightly for everyone (`runTakesNightly`), and at once after a decision. Weights follow. |
+| Safety reports | createTake | `isSafetyReport` keeps the Take live, marked, and queues a 24-hour check. |
+
+## Hand-over to B09 (one line each)
+
+1. **Route table** (`src/app.ts`): until the routes move, add `mountTakes(app, deps)` from
+   `./modules/takes` in `buildApp`, after `mountRoutes(...)`. Or, the final form: move `contract.ts`
+   to `packages/contracts/src/takes.ts` unchanged, spread `takeRoutes` into `routes`, add the five
+   limit classes in `TakeLimitClass` to `LimitClass` and `TAKE_CLASS_LIMITS` to `CLASS_LIMITS`,
+   spread `takeHandlers` into `allHandlers` (replace `takeHandler` with `handler`), and delete
+   `binder.ts` and `test/helpers.ts`'s client in favour of the typed client.
+2. **Dependency** (`apps/api/package.json`): `"@tonightly/trust": "workspace:*"`; then the imports
+   `../../../../../services/trust/src` become `@tonightly/trust`.
+3. **Worker schedule**: run `runTakesNightly(deps)` (exported from `./modules/takes`) once a night,
+   after the retention sweep (03:30 Nairobi).
+4. **Tests**: add `src/modules/*/test/**/*.test.ts` to the API's vitest `include`, or keep this
+   folder's own config; B09's `coverage.test.ts` then needs the Takes routes in `routes` (step 1).
+
+## Decisions made here (for review)
+
+1. Rolling 24 hours for "5 a day", not the calendar day: simpler and fair across midnight.
+2. Unknown opening hours pass the location check (a switch in `app_config`), because most listings
+   have no hours yet. Closed hours fail.
+3. The "general" criteria set (Experience, Service, Vibe, Value) for places that are not food,
+   drinks or nightlife.
+4. Fraud removals count in the trust score once (not also as an upheld report).
+5. A removed venue reply is deleted; the venue may post again inside the first reply's 48 hours.
+   An overturned appeal cannot bring the old text back.
+8. Under the trust line (0.2) a Take counts for nothing in the rating, as in B25's ranking; above it,
+   less than full weight up to trust 0.5.
+9. A report again by the same person with a more urgent reason moves the report up the queue.
+6. Comments go one level deep: the author replies to a comment; nobody replies to a reply.
+7. "Reviews from people with no location history near the venue" is not checked in v0: we keep no
+   location history by design.

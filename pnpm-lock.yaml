@@ -586,6 +586,8 @@ importers:
         specifier: ^3.23.1
         version: 3.23.2
 
+  services/trust: {}
+
   services/warehouse: {}
 
   services/whatsapp:

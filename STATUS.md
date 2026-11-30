@@ -1,5 +1,130 @@
 # Status
 
+## 30 Nov 2026: B30 Takes, trust and moderation (on `oracle/tonightly-takes`)
+
+### Done
+
+- `services/trust` (new package `@tonightly/trust`, pure TypeScript): criteria by venue type, limits,
+  weights, trust score v0, fake-review patterns v0, phone-number and offer checks, moderation
+  categories and due times, custom-tag cleaning, the location check. 59 tests (4 run over the
+  `packages/fixtures` world's Takes).
+- `apps/api/src/modules/takes`: 29 routes in a contract written in B09's shape (`contract.ts`), mounted
+  by a binder with B09's rules (`binder.ts`). Takes (create, edit, delete, read, lists, ratings,
+  criteria, tags, location checks), reactions, comments and votes, venue replies, reports, the
+  moderation queue and decisions, notices and one appeal, custom tags, the nightly trust sweep.
+  How each rule works: `apps/api/src/modules/takes/README.md`.
+- Migration `20261202150000_b30_01_takes_trust.sql` (renamed on merge from 20261202100000 so it sorts after B22): location-check
+  results (no position), comment votes, custom-tag uses, moderation notices, per-Take device and
+  network hashes, report category and due times, `place_stats` kept by trigger from any write path,
+  notices from a trigger on `moderation_actions` (so the admin console's decisions tell authors too).
+- Tests on the module's own database `tonightly_b30` (the shared one untouched): 83 API tests, 52 new
+  pgTAP checks (all 1,909 pass), B09's 104 API tests still pass with the migration. Lint and types clean.
+- Review round 1 (Opus): 1 blocker, 11 majors, 13 minors. All fixed except the minors listed under
+  "What is left". Blocker: one decision closed every report on an item and a dismissal could bring a
+  phone number back live. Majors: legal reports decidable by changing the category; reports on deleted
+  items stuck; suspended people could not appeal; overturning an old appeal undid a later removal;
+  the 48-hour reply window reopened by delete and repost; removed Takes deletable (erasing the fraud
+  record); the stored weight let anyone work out a person's trust score; the staff member who judged
+  an appeal visible to the author; console decisions' appeals not reaching their report; the booking
+  badge too easy (maybe members, late joiners, future slots, no seat cap); staff seeing friends-only
+  Takes on app routes. Each has a test.
+- Review round 2 (Opus): 1 blocker, 4 majors, 10 minors. Blocker: a restore or an overturned appeal
+  could publish a phone number nobody had ruled on. Majors: the booking badge for people who said "in"
+  only after the night; dismissing a deleted item closed legal and safety reports; a hide closed the
+  case (nothing left in the queue, and the author could delete the Take to escape); suspended people
+  can appeal only while their last access token lasts (needs B09, request 11). Minors fixed: event
+  location checks only inside the event's window, no visit date in the evidence, staff past privacy in
+  the Friends row, a misleading notice, console appeals settling the wrong notice, the rating stored
+  at one decimal, masked phone numbers (spaced digits, o/l/I), a clear 400 for replies on event Takes,
+  moderators deciding their own reports, the 7-day retention test. All with tests.
+- Review round 3 (Opus, the cap): no blocker, 2 majors, 9 minors. Majors: dismissing the report behind
+  a moderator's hide left the Take hidden for good; removed comments and venue replies dropped out of
+  the trust record once deleted (decisions now keep the author). Minors fixed: a removal supersedes an
+  earlier hide's appeal; a restore that cannot publish tells the author; reporters cannot judge the
+  appeal; a hide counts as the first look; lifting a suspension restores trust at once; no hide on a
+  removed Take; item-gone dismissals no longer count against reporters; the test name. One minor is
+  for B21 (request 13). The reviewer briefly pointed B09's own test run at `tonightly_api_test` (B09's
+  rebuilt-per-run test database, not the shared one) and stopped it.
+- Verification pass on the round-3 fixes (Opus): 4 majors, 3 minors, all fixed with tests. A console
+  hide no longer comes undone when another report is dismissed or a number is edited out (one shared
+  "held by a moderator" rule, `private.b30_held`); a removal also closes the superseded hide's appeal on
+  its reports; decisions (staff ID, internal reason) no longer reach the person's data export, and
+  notices no longer store who judged; an upheld automatic hide gets no second appeal; a comment cannot
+  be deleted while a removed reply hangs under it; a flaky custom-tag test fixed.
+- Second verification pass (Opus): 2 majors, fixed with tests: the hold rule read `reports.updated_at`,
+  so any later write to an old report (a reporter deleting their account) turned a hold back on; it
+  now reads `reports.decided_at`, set only when the decision changes, and a restore also clears the
+  pending appeals on its reports. Deleting a comment follows the Take rule again (blocked only when
+  removed or under review), so a commenter can delete a comment whose automatic hide was upheld.
+- Final check (Opus): no blocker, no major; one minor (a restore blocked by a phone number left the old
+  hide's appeal open), fixed with a test. The review loop ends clean.
+- Last full run: 59 rule tests, 83 module tests, B09's 104 API tests and 1,909 pgTAP checks pass;
+  lint and types clean. No server was started. The database `tonightly_b30` is kept for the merge
+  check; drop it after the merge. Review databases were dropped by the reviewers.
+- Done criteria: a test for every limit and weight; owners and staff cannot review their own venue
+  (and competitors within 1 km); fewer than 5 Takes show "New on Tonightly" (API and `place_stats`).
+
+### Running
+
+- Nothing.
+
+### Requests to other workstreams (one line each)
+
+1. **B09, route table:** add `mountTakes(app, deps)` from `./modules/takes` in `buildApp` (or move
+   `contract.ts` into `packages/contracts` and spread the routes and handlers; steps in the module README).
+2. **B09, `apps/api/package.json`:** add `"@tonightly/trust": "workspace:*"` (imports are by path until then).
+3. **B09, worker:** schedule `runTakesNightly(deps)` nightly after the retention sweep.
+4. **B09, tests:** include `src/modules/*/test/**/*.test.ts` in the API's vitest run (or run the module's config).
+5. **Integrator:** add `services/trust` to the workspace checks (it is already under `services/*`);
+   regenerate the lock file.
+6. **B21 (admin console):** its `admin_report_decide` and this module's `staffDecideReport` both decide
+   reports. Either works with this migration (notices, stats and trust follow); pick one for the console.
+   Venue replies can now be reported (`reports.target_table` allows `venue_replies`).
+9. **B08 (and B21):** a reporter can read `reports.decided_by` (the moderator's user ID) through
+   PostgREST under `reports_read`, and their data export (`export_user_data`) carries it too. The admin console reads that column as staff, so a column revoke
+   would break it; a staff-only view or column for decisions would close it.
+10. **B25 (ranking):** `takes.weight` no longer carries trust (it is level × new-account share).
+   Ranking already drops authors under 0.2; to match the place stats, multiply by
+   `private.b30_trust_share(trust, min_trust)` (or read `place_stats.tonightly_rating`).
+11. **B09 (sessions):** a suspended account cannot refresh or sign in (`sessions.ts`, `otp.ts`), so it
+   can read and appeal its notice only until its access token expires (15 minutes). Let a suspended
+   account get a session limited to routes marked `allowSuspended` (contract flag in the Takes module).
+12. **B08:** `takes.weight` and `takes.verification_evidence` are readable by anyone through
+   PostgREST (table-wide grant). The weight shows an account is under 30 days old; the evidence holds a
+   booking ID. Suggest column grants on `takes` without those two (the API does not need them public).
+13. **B21 (admin console):** `admin_report_decide` sets a hide to `actioned` (B30 keeps it `reviewing`
+   until a final decision, and blocks the author's delete meanwhile), and its restore, dismiss and
+   appeal overturn set items live without the phone-number check. Either call `staffDecideReport` /
+   `staffDecideAppeal`, or the same rules in SQL: refuse `live` while an automatic phone-number report
+   is open, and keep hidden items' reports in `reviewing`.
+7. **B17 (mobile Takes):** compose against `GET /criteria` and `GET /tags`; upload photos to
+   `takes/<user id>/<file>` and strip location data before upload; send `x-device-id`.
+8. **B24 (notifications):** this module queues `notifications` rows of type `moderation_notice`,
+   `moderation_appeal`, `take_comment`, `take_comment_reply` and `take_reply` (channel `in_app`, IDs only).
+
+### What is left (status: done, with these open)
+
+1. Merge: B09's one-line mount (request 1), the `@tonightly/trust` dependency (2), the nightly
+   schedule (3) and the test include (4); the integrator regenerates the lock file (5). Until request 1
+   lands, the Takes routes are mounted only in this module's tests.
+2. Founder: is "1 Take per venue per 30 days" per place and per event separately (as built), or should
+   a Take on an event at a venue count against that venue? (`docs/product/06` says venue; `plan/02`
+   says target.)
+3. Founder: once an appeal on an automatic phone-number hide is upheld, editing the number out does
+   not bring the Take back (a person ruled it hidden). Keep, or let a clean edit release it?
+4. Other owners: suspended people's sessions (B09, request 11); column grants on `takes` and the
+   reporter's view of `reports.decided_by` (B08, requests 9 and 12); B25 trust share (10); B21 using the
+   same rules for hides, restores and appeals (13).
+5. Known limits, by design for v0: no check for "no location history near the venue" (we keep none);
+   V3 receipt verification and badges are V1 scope; the Take helper (voice drafts) is B28's; photos are
+   not re-encoded server-side (the app strips location data before upload, request 7).
+
+### Founder said
+
+- 30 Nov: carry out B30 fully in its own folders; new migrations only; ask for changes elsewhere in
+  STATUS.md; use `packages/contracts` shapes and `packages/fixtures`; own test database; review with
+  Opus until clean; no mention of the AI vendor anywhere.
+
 ## 30 Nov 2026: B18 consumer web app (on `oracle/tonightly-web`)
 
 ### Status

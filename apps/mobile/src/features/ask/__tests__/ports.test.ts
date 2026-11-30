@@ -11,6 +11,8 @@ import { lineReader, liveTilly } from "../model/liveTilly";
 import { fixturePosters, livePosters } from "../poster/posterPort";
 import { checkImage } from "../poster/pick.types";
 import { C_POS } from "../poster/PosterSheet";
+import { tillyMode } from "../model/useTilly";
+import { mimeForUri, speechOptions } from "../voice/audioFormat";
 import { C_MIC, answerMic, micAnswer } from "../voice/micConsent";
 
 const W = world as unknown as World;
@@ -101,10 +103,40 @@ describe("the live Ask client (proposed routes)", () => {
     expect(got).toEqual([{ type: "heard", text: "comedy" }]);
   });
 
+  it("an answer built the B04 way (requestId, no follow-ups) is shown, not dropped", () => {
+    const got: AskStreamEvent[] = [];
+    const r = lineReader((e) => got.push(e));
+    const quota = { asksLeft: 19, asksPerDay: 20, liveLeft: 5, livePerDay: 5 };
+    r.push(JSON.stringify({ type: "answer", quota, answer: { kind: "options", requestId: "req-1", levelReached: 1, cached: false, intro: "Here you go.", options: [], feedback: "Wrong or missing? Tell us" } }) + "\n");
+    r.push(JSON.stringify({ type: "answer", quota, answer: { kind: "no_results", requestId: "req-2", levelReached: 1, cached: false, message: "None.", closest: [], offerAlert: true } }) + "\n");
+    r.end();
+    expect(got).toHaveLength(2);
+    const [a, b] = got.map((e) => (e as Extract<AskStreamEvent, { type: "answer" }>).answer);
+    expect(a).toMatchObject({ runId: "req-1", notes: [], followUps: [] });
+    expect(b).toMatchObject({ runId: "req-2", notes: [], followUps: [], feedback: "Wrong or missing? Tell us" });
+  });
+
+  it("a release build never uses the made-up Tilly unless asked to", () => {
+    expect(tillyMode(undefined, false)).toBe("live");
+    expect(tillyMode("fixture", false)).toBe("fixture");
+    expect(tillyMode(undefined, true)).toBe("fixture");
+  });
+
   it("an API error becomes a plain message", async () => {
     const fetchFn = vi.fn(async () => ({ ok: false, status: 429, json: async () => ({ error: { message: "Too many Asks. Try again in a minute." } }) }) as unknown as Response);
     const t = liveTilly({ baseUrl: "https://api.test", getToken: async () => null, deviceId: "d", fetch: fetchFn as unknown as typeof fetch });
     await expect(t.quota()).rejects.toThrow("Too many Asks. Try again in a minute.");
+  });
+});
+
+describe("voice notes on phones", () => {
+  it("record speech as mono AAC and say what the file is", () => {
+    // expo-audio's HIGH_QUALITY preset (AAC in .m4a on both phones), cut down for speech.
+    const high = { extension: ".m4a", sampleRate: 44100, numberOfChannels: 2, bitRate: 128000, android: { outputFormat: "mpeg4", audioEncoder: "aac" } };
+    expect(speechOptions(high)).toEqual({ ...high, numberOfChannels: 1, bitRate: 48000 });
+    expect(mimeForUri("file:///cache/rec-1.m4a")).toBe("audio/mp4");
+    expect(mimeForUri("file:///cache/rec-1.3gp")).toBe("audio/3gpp");
+    expect(mimeForUri("file:///cache/rec-1.WEBM?x=1")).toBe("audio/webm");
   });
 });
 

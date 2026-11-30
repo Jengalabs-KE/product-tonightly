@@ -6,13 +6,14 @@
  */
 import { useMemo } from "react";
 import type { VoiceNote } from "../model/contract";
+import { mimeForUri, speechOptions } from "./audioFormat";
 import type { Recorder } from "./recorder.types";
 
 // Metro treats a require inside try/catch as optional: a missing module throws here, at run time.
 declare const require: (id: string) => unknown;
 interface ExpoAudio {
   useAudioRecorder(options: unknown): { prepareToRecordAsync(): Promise<void>; record(): void; stop(): Promise<void>; uri: string | null };
-  RecordingPresets: { LOW_QUALITY: unknown };
+  RecordingPresets: { HIGH_QUALITY: Record<string, unknown> };
   AudioModule: { requestRecordingPermissionsAsync(): Promise<{ granted: boolean }> };
   setAudioModeAsync(mode: { allowsRecording: boolean; playsInSilentMode: boolean }): Promise<void>;
 }
@@ -59,7 +60,7 @@ function expoRecorder(a: ExpoAudio, rec: ExpoRec): Recorder {
         on = false;
         await rec.stop();
         await a.setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true }).catch(() => undefined);
-        return rec.uri ? { uri: rec.uri, mimeType: "audio/mp4", seconds: (Date.now() - started) / 1000 } : null;
+        return rec.uri ? { uri: rec.uri, mimeType: mimeForUri(rec.uri), seconds: (Date.now() - started) / 1000 } : null;
       },
       async cancel() {
         if (on) await rec.stop().catch(() => undefined);
@@ -74,8 +75,9 @@ function expoRecorder(a: ExpoAudio, rec: ExpoRec): Recorder {
 
 function useExpoAudioRecorder(): Recorder {
   const a = audio!;
-  // Speech, not music: the small preset keeps a 60-second note quick to send on a slow connection.
-  const rec = a.useAudioRecorder(a.RecordingPresets.LOW_QUALITY);
+  // Speech, not music: mono AAC keeps a 60-second note quick to send on a slow connection.
+  const options = useMemo(() => speechOptions(a.RecordingPresets.HIGH_QUALITY), [a]);
+  const rec = a.useAudioRecorder(options);
   return useMemo(() => expoRecorder(a, rec), [a, rec]);
 }
 

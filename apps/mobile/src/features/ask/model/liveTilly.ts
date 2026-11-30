@@ -11,7 +11,7 @@
  * (C-MIC: at most 7 days).
  */
 import type { AskFeedback, AskQuota, AskRequest, AskStreamEvent } from "./contract";
-import type { TillyPort } from "./port";
+import { COPY, type TillyPort } from "./port";
 
 export interface LiveDeps {
   baseUrl: string;
@@ -42,6 +42,22 @@ function wellFormed(e: AskStreamEvent): boolean {
   }
 }
 
+/**
+ * B04's finder answer calls its ID `requestId` and may leave out the lists the screens read. Fill
+ * those in, so an answer passed through as B04 builds it is shown, not dropped or crashed on.
+ */
+function normalise(e: AskStreamEvent): AskStreamEvent {
+  if (e.type !== "answer" || !e.answer || typeof e.answer !== "object") return e;
+  const a = { ...(e.answer as unknown as Record<string, unknown>) };
+  if (typeof a.runId !== "string" && typeof a.requestId === "string") a.runId = a.requestId;
+  if (a.kind === "options" || a.kind === "no_results") {
+    if (!Array.isArray(a.notes)) a.notes = [];
+    if (typeof a.feedback !== "string") a.feedback = COPY.feedback;
+    if (!Array.isArray(a.followUps)) a.followUps = [];
+  }
+  return { ...e, answer: a as unknown as Extract<AskStreamEvent, { type: "answer" }>["answer"] };
+}
+
 /** Splits a byte stream into lines and hands each parsed event on. Unknown lines are skipped. */
 export function lineReader(onEvent: (e: AskStreamEvent) => void) {
   let buf = "";
@@ -49,8 +65,10 @@ export function lineReader(onEvent: (e: AskStreamEvent) => void) {
     const s = line.trim();
     if (!s) return;
     try {
-      const e = JSON.parse(s) as AskStreamEvent;
-      if (e && typeof e === "object" && EVENT_TYPES.has((e as { type?: string }).type ?? "") && wellFormed(e)) onEvent(e);
+      const raw = JSON.parse(s) as AskStreamEvent;
+      if (!raw || typeof raw !== "object" || !EVENT_TYPES.has((raw as { type?: string }).type ?? "")) return;
+      const e = normalise(raw);
+      if (wellFormed(e)) onEvent(e);
     } catch {
       // A half line or a proxy's noise: not an event.
     }

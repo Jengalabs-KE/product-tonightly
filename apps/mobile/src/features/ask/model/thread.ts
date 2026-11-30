@@ -43,6 +43,11 @@ function patch(t: Thread, id: string, f: (turn: Turn) => Turn): Thread {
   return { ...t, turns: t.turns.map((x) => (x.id === id ? f(x) : x)) };
 }
 
+/** A quota line is shown only from whole numbers; anything else keeps the last good one. */
+function goodQuota(q: AskQuota | undefined): q is AskQuota {
+  return Boolean(q) && [q!.asksLeft, q!.asksPerDay, q!.liveLeft, q!.livePerDay].every((n) => typeof n === "number" && Number.isFinite(n) && n >= 0);
+}
+
 /** A live find is never shown as Verified, whatever a server sends (plan/03 G8). */
 function honest(o: AskOption): AskOption {
   return o.origin === "live" && o.trust === "verified" ? { ...o, trust: "found" } : o;
@@ -66,7 +71,7 @@ export function threadReducer(t: Thread, a: ThreadAction): Thread {
     case "reset":
       return { turns: [], quota: t.quota };
     case "quota":
-      return { ...t, quota: a.quota };
+      return goodQuota(a.quota) ? { ...t, quota: a.quota } : t;
     case "start":
       return { ...t, turns: [...t.turns, { id: a.id, text: a.text, mode: a.mode, status: "streaming", understood: [], searching: null, usedWeb: false, options: [] }] };
     case "fail":
@@ -82,13 +87,13 @@ export function threadReducer(t: Thread, a: ThreadAction): Thread {
       return patch(t, a.id, (x) => (x.status === "streaming" ? { ...x, status: "stopped", searching: null } : x));
     case "event": {
       const e = a.event;
-      if (e.type === "run") return { ...patch(t, a.id, (x) => ({ ...x, runId: e.runId })), quota: e.quota ?? t.quota };
+      if (e.type === "run") return { ...patch(t, a.id, (x) => ({ ...x, runId: e.runId })), quota: goodQuota(e.quota) ? e.quota : t.quota };
       if (e.type === "answer") {
         const answer = e.answer;
         // The final answer is the record: its options replace what streamed (same records, final order).
         const final = answer.kind === "options" ? answer.options : answer.kind === "no_results" ? answer.closest : null;
         if (t.turns.find((x) => x.id === a.id)?.status !== "streaming") return t;
-        return { ...patch(t, a.id, (x) => ({ ...x, status: "done", searching: null, answer: final ? { ...answer, followUps: (answer as { followUps?: string[] }).followUps ?? [] } as AskAnswer : answer, options: final ? merge([], final) : x.options })), quota: e.quota ?? t.quota };
+        return { ...patch(t, a.id, (x) => ({ ...x, status: "done", searching: null, answer: final ? { ...answer, followUps: (answer as { followUps?: string[] }).followUps ?? [] } as AskAnswer : answer, options: final ? merge([], final) : x.options })), quota: goodQuota(e.quota) ? e.quota : t.quota };
       }
       return patch(t, a.id, (x) => {
         if (x.status !== "streaming") return x;

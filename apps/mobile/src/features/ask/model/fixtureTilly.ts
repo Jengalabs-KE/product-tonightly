@@ -281,6 +281,8 @@ export function fixtureTilly(o: FixtureOptions): TillyPort {
       for (const p of o.world.places) {
         const inPool = live ? p.listing === "candidate" : p.listing === "live" && p.status === "open";
         if (!inPool || q.exclude.includes(p.id) || q.exclude.includes(`live:${p.id}`)) continue;
+        // A diet we cannot confirm from a web page counts as not met (B04 router: live finds and diet).
+        if (live && q.diet.length) continue;
         if (q.venueName && p.name !== q.venueName) continue;
         if (q.area && p.area !== q.area) continue;
         const m = q.venueName ? 1 : placeMatches(p, q);
@@ -299,6 +301,7 @@ export function fixtureTilly(o: FixtureOptions): TillyPort {
       for (const e of o.world.events) {
         const inPool = live ? e.label === "unconfirmed" : e.label !== "unconfirmed";
         if (!inPool || q.exclude.includes(e.id) || q.exclude.includes(`live:${e.id}`)) continue;
+        if (live && q.diet.length) continue;
         if (e.status === "cancelled" || e.status === "postponed" || e.status === "moved" || e.status === "expected") continue;
         const start = at(e.start)!;
         if (start < w.from || start > w.to) continue;

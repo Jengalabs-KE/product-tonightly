@@ -83,7 +83,7 @@ describe("time windows (Nairobi)", () => {
 describe("the fixture Tilly (B04's finder rules)", () => {
   it("streams in order: run, understood, our records, the web, then the answer", async () => {
     const { t } = tilly();
-    const { events } = await run(t, "Rooftop for 6 on Friday, halal, under 2k");
+    const { events } = await run(t, "Rooftop in Kilimani for 6");
     const kinds = events.map((e) => (e.type === "searching" ? `searching:${e.step}` : e.type === "options" ? `options:${e.level}` : e.type));
     expect(kinds).toEqual(["run", "understood", "searching:ours", "options:1", "searching:web", "options:2", "answer"]);
   });
@@ -108,7 +108,7 @@ describe("the fixture Tilly (B04's finder rules)", () => {
 
   it("a live find is never Verified and cannot start a Plan until it is a record (G8)", async () => {
     const { t } = tilly();
-    const { answer } = await run(t, "Rooftop for 6 on Friday, halal, under 2k");
+    const { answer } = await run(t, "Rooftop in Westlands for 6 on Friday");
     const live = opts(answer).filter((o) => o.origin === "live");
     expect(live.length).toBeGreaterThan(0);
     for (const o of live) {
@@ -117,6 +117,18 @@ describe("the fixture Tilly (B04's finder rules)", () => {
       expect(o.cautions.join(" ")).toMatch(/Check the link before you go/);
     }
     expect(plannable(opts(answer)).every((o) => o.origin === "database")).toBe(true);
+  });
+
+  it("a diet the web cannot confirm leaves out live finds: no unchecked place reads 'Halal' (B04, G3)", async () => {
+    const { t } = tilly();
+    const { events, answer } = await run(t, "Rooftop for 6 on Friday, halal, under 2k");
+    // The web was still searched (fewer than 3 good records), but nothing from it is shown.
+    expect(events.some((e) => e.type === "searching" && e.step === "web")).toBe(true);
+    expect(events.some((e) => e.type === "options" && e.level === 2)).toBe(false);
+    expect(opts(answer).length).toBeGreaterThan(0);
+    expect(opts(answer).every((o) => o.origin === "database")).toBe(true);
+    const { answer: vegan } = await run(t, "vegan dinner tonight", undefined, "c2");
+    expect(opts(vegan).every((o) => o.origin === "database")).toBe(true);
   });
 
   it("allows 5 live web searches a day (founder decision 18), then answers from our data and says so", async () => {
@@ -227,6 +239,15 @@ describe("the conversation reducer", () => {
     expect(e.turns[0]).toMatchObject({ status: "failed", error: "too long" });
     e = threadReducer(e, { type: "event", id: "t2", event: { type: "answer", answer: { kind: "off_topic", runId: "r", levelReached: 0, cached: false, message: "m" }, quota } });
     expect(e.turns[0]!.status).toBe("failed");
+  });
+
+  it("a broken quota never replaces a good one", () => {
+    const quota = { asksLeft: 19, asksPerDay: 20, liveLeft: 4, livePerDay: 5 };
+    let s = threadReducer(EMPTY_THREAD, { type: "quota", quota });
+    s = threadReducer(s, { type: "start", id: "t1", text: "x", mode: "text" });
+    s = threadReducer(s, { type: "event", id: "t1", event: { type: "run", runId: "r1", quota: { asksLeft: "lots" } as never } });
+    s = threadReducer(s, { type: "quota", quota: {} as never });
+    expect(s.quota).toEqual(quota);
   });
 
   it("a replaced Ask stops; a live find is never shown as Verified", () => {

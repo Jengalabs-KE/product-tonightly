@@ -84,14 +84,16 @@ describe("Ask screen", () => {
     expect((await screen.findByTestId("quota-line")).textContent).toBe("5 of 5 live web searches left today.");
   });
 
-  it("answers an Ask from the Ask bar: pick card, live finds labelled, plan with these, tracked without the text", async () => {
+  it("answers an Ask from the Ask bar: pick card, plan with these, tracked without the text", async () => {
     params.q = "Rooftop for 6 on Friday, halal, under 2k";
     const { wrap, analytics, transport } = await setup();
     render(wrap(<AskScreen />));
     await screen.findByTestId("turn-done");
     expect(screen.getByTestId("ask-question").textContent).toContain("Rooftop for 6 on Friday");
     expect(screen.getByText("My pick")).toBeTruthy();
-    expect(screen.getAllByText("Unconfirmed").length + screen.queryAllByText(/^Found$/).length).toBeGreaterThan(0);
+    // Halal can't be confirmed from a web page, so no live find is shown for it (B04, G3).
+    expect(screen.getAllByTestId(/^option-/).length).toBeGreaterThan(0);
+    expect(screen.queryAllByTestId(/^option-live:/)).toHaveLength(0);
     expect(screen.getByText(/Left out \d+ places? that don't serve halal/)).toBeTruthy();
     expect(screen.getByTestId("quota-line").textContent).toBe("4 of 5 live web searches left today.");
 
@@ -104,6 +106,17 @@ describe("Ask screen", () => {
     expect(submitted.properties).toEqual({ mode: "text", run_id: expect.stringMatching(/^[0-9a-f-]{36}$/) });
     expect(JSON.stringify(events)).not.toContain("Rooftop");
     expect(events.find((e) => e.name === "ask_results_shown")!.properties).toMatchObject({ level: 2 });
+  });
+
+  it("labels live finds Unconfirmed, says they are not checked, and links their source", async () => {
+    params.q = "Rooftop in Westlands for 6 on Friday";
+    const { wrap } = await setup();
+    render(wrap(<AskScreen />));
+    await screen.findByTestId("turn-done");
+    const live = screen.getAllByTestId(/^option-live:/);
+    expect(live.length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Unconfirmed").length).toBeGreaterThanOrEqual(live.length);
+    expect(screen.getAllByText("Not checked by our team yet. Check the link before you go.").length).toBeGreaterThanOrEqual(live.length);
   });
 
   it("opens a record's own page, and a live find's source", async () => {
@@ -212,9 +225,7 @@ describe("voice Ask and the microphone consent (C-MIC)", () => {
     fireEvent.mouseDown(hold);
     fireEvent.pointerDown(hold);
     await new Promise((r) => setTimeout(r, 50)); // pressed; the microphone is still getting ready
-    console.log("DBG", fake.started, fake.asked, fake.cancelled);
-    await new Promise((r) => setTimeout(r, 400));
-    console.log("DBG2", fake.started, fake.asked, fake.cancelled);
+    expect(fake.started).toBe(0);
     fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1)!);
     await waitFor(() => expect(fake.started).toBe(1));
     // Released after it started, so it is not left recording with the sheet gone.

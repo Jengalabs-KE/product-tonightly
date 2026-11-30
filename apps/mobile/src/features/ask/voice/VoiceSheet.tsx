@@ -132,6 +132,11 @@ function VoiceBody({ onClose, recorder, consent, onConsent, onNote }: Props) {
     tap.current = false;
     setTapMode(false);
     if (!ok) return;
+    // Closed (Cancel or the sheet's X) while the note was being finished: nothing is sent.
+    if (closed.current) {
+      if (note) recorder.discard(note);
+      return;
+    }
     if (!note || note.seconds < 0.8) {
       if (note) recorder.discard(note);
       setStep("too-short");

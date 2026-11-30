@@ -60,7 +60,8 @@ export function PickCard({ o, now, h }: { o: AskOption; now: number; h: CardHand
         <Text variant="caption" color="muted">{metaLine(o, now)}</Text>
         {o.why ? (
           <View style={{ flexDirection: "row", gap: 6, alignItems: "flex-start" }}>
-            <Icon name="check-circle" weight="fill" size={16} color={c.success} />
+            {/* A tick only for our own records: a web find's facts are not checked yet (G4, G8). */}
+            <Icon name={o.origin === "database" ? "check-circle" : "info"} weight="fill" size={16} color={o.origin === "database" ? c.success : c["text-muted"]} />
             <Text variant="caption" weight={500} style={{ flex: 1, fontSize: 13, lineHeight: 18 }}>{o.why}</Text>
           </View>
         ) : null}
@@ -89,7 +90,7 @@ export function OptionRow({ o, now, h, compact }: { o: AskOption; now: number; h
           <View style={{ flex: 1, gap: 4 }}>
             <Text variant="label" heading style={{ fontSize: 15 }} truncate>{o.title}</Text>
             <Text variant="caption" color="muted">{metaLine(o, now)}</Text>
-            {compact && o.why ? <Text variant="caption" color="success" weight={700} truncate>{o.why}</Text> : null}
+            {compact && o.why ? <Text variant="caption" color={o.origin === "database" ? "success" : "text-2"} weight={700} truncate>{o.why}</Text> : null}
             <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
               <TrustLabel kind={o.trust} />
               {o.cautions.filter((t) => /^\d+\+$/.test(t) || t === "Sold out").map((t) => <Badge key={t} tone="warning">{t}</Badge>)}

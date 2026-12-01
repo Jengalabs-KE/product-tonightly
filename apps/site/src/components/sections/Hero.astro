@@ -8,7 +8,7 @@ import ScreenItsOn from '../mock/ScreenItsOn.astro';
   <div class="container copy">
     <p class="sticker eyebrow" style="--tilt:-2deg"><span class="dot" aria-hidden="true"></span>Coming to Nairobi first</p>
     <h1 id="hero-title" class="display-xl">Everyone's in.</h1>
-    <p class="lead">Pitch a spot, vote with your crew, and Tilly books it.</p>
+    <p class="lead">Plansy turns “anyone free tonight?” into a booked table. Pitch a spot, vote with your crew, and Tilly, our planning assistant, books it. Free for people going out, starting in Nairobi.</p>
     <div class="btn-row">
       <a class="btn btn-glow" href="#join">Join the waitlist</a>
       <a class="btn btn-outline" href="#how">See how it works</a>
@@ -22,7 +22,7 @@ import ScreenItsOn from '../mock/ScreenItsOn.astro';
       <Phone class="p-right" scale={0.9} label="Plansy app sample: the plan is booked, It's on"><ScreenItsOn /></Phone>
       <Phone class="p-mid" scale={1} label="Plansy app sample: the crew votes In, Maybe or Pass"><ScreenHuddle /></Phone>
     </div>
-    <span class="sticker s1" style="--tilt:-7deg">No app needed</span>
+    <span class="sticker s1" style="--tilt:-7deg">Friends vote, no app</span>
     <span class="sticker s2 is-violet" style="--tilt:6deg">Free for friends</span>
     <p class="cap">Illustration, sample data</p>
   </div>
@@ -33,7 +33,7 @@ import ScreenItsOn from '../mock/ScreenItsOn.astro';
   .copy { display: grid; justify-items: center; gap: 22px; }
   .eyebrow { margin-bottom: 4px; }
   h1 { max-width: 12ch; }
-  .lead { max-width: 40ch; margin: 0; font-size: clamp(1.1875rem, 2.2vw, 1.4rem); }
+  .lead { max-width: 46ch; margin: 0; font-size: clamp(1.1875rem, 2.2vw, 1.4rem); }
   .btn-row { justify-content: center; margin-top: 6px; }
 
   .stage { position: relative; height: clamp(440px, 46vw, 664px); margin-top: clamp(28px, 5vw, 56px); overflow: clip; }
@@ -56,11 +56,23 @@ import ScreenItsOn from '../mock/ScreenItsOn.astro';
   .sticker.s2 { position: absolute; z-index: 3; right: max(16px, calc(50% - 600px)); top: 150px; }
   .cap { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); bottom: 10px; margin: 0; padding: 4px 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-sm); white-space: nowrap; font-size: 0.8125rem; color: var(--text-2); }
 
+  /* Tablet widths: stickers sit above the phones, and the side phones tuck in so nothing runs off the edge. */
+  @media (min-width: 720px) and (max-width: 1099px) {
+    .stage { height: clamp(560px, 64vw, 680px); }
+    .row :global(.phone) { top: 64px; }
+    .row :global(.p-mid) { --s: 0.95 !important; }
+    .row :global(.p-left), .row :global(.p-right) { --s: 0.8 !important; }
+    .row :global(.p-left) { transform: translateX(-82%) rotate(-6deg) translateY(2.4em); }
+    .row :global(.p-right) { transform: translateX(82%) rotate(6deg) translateY(2.4em); }
+    .sticker.s1 { left: calc(50% - 300px); top: 6px; }
+    .sticker.s2 { right: calc(50% - 300px); left: auto; top: 10px; }
+  }
+
   @media (max-width: 719px) {
-    .stage { height: 470px; }
-    .row :global(.phone) { top: 22px; }
+    .stage { height: 500px; }
+    .row :global(.phone) { top: 56px; }
     .row :global(.p-left), .row :global(.p-right) { display: none; }
     .sticker.s1 { left: 10px; top: 6px; }
-    .sticker.s2 { right: 8px; top: 112px; }
+    .sticker.s2 { right: 8px; top: 12px; }
   }
 </style>

@@ -1,0 +1,80 @@
+---
+// Why group plans stall today. The chat is made up; the names are invented.
+const chat = [
+  { who: 'Wanjiru', text: 'Anyone free tonight?', c: 'a' },
+  { who: 'Brian', text: "I'm in. Where though?", c: 'b' },
+  { who: 'You', text: 'Anywhere is fine', me: true },
+  { who: 'Kamau', text: 'You choose', c: 'c' },
+  { who: 'Aisha', text: 'Not the same place as last week', c: 'b' },
+];
+const pains = [
+  'Nobody wants to pick, because whoever picks gets the blame if the night is a flop.',
+  "What's on is spread across flyers, WhatsApp groups and old menus, and half of it is out of date.",
+  'Someone still has to call the venue, chase a reply, tell everyone and split the bill.',
+];
+---
+<section class="problem section" aria-labelledby="problem-title">
+  <div class="container wrap">
+    <div class="chat-panel reveal">
+      <div class="chat" role="img" aria-label="Illustration: a group chat where five friends go round in circles and nobody picks a place">
+        <div aria-hidden="true">
+          <p class="chat-top"><b>Friday crew</b><span>5 people</span></p>
+          {chat.map((m) => (
+            <div class:list={['msg', { me: m.me }]}>
+              {!m.me && <span class:list={['av', m.c]}>{m.who[0]}</span>}
+              <span class="bubble">{!m.me && <b>{m.who}</b>}{m.text}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <span class="sticker is-violet stuck" style="--tilt:5deg" aria-hidden="true">Lots of messages. No plan.</span>
+      <p class="cap">Illustration, sample data</p>
+    </div>
+
+    <div class="copy reveal">
+      <p class="sticker" style="--tilt:-3deg">The problem</p>
+      <h2 id="problem-title" class="display">Group plans stall in the chat.</h2>
+      <ol class="pains">
+        {pains.map((t, i) => (
+          <li><span class="n" aria-hidden="true">{i + 1}</span><p>{t}</p></li>
+        ))}
+      </ol>
+    </div>
+  </div>
+</section>
+
+<style>
+  .problem { padding-top: clamp(56px, 8vw, 104px); }
+  .wrap { display: grid; gap: 40px; align-items: center; }
+  @media (min-width: 900px) { .wrap { grid-template-columns: 1fr 1.1fr; gap: 72px; } }
+
+  .chat-panel {
+    position: relative; display: grid; place-items: center; padding: clamp(28px, 5vw, 48px) 20px 64px;
+    border-radius: 40px; background: var(--tint-violet); border: 1px solid var(--line);
+  }
+  .chat { width: min(100%, 360px); padding: 16px; border-radius: 28px; background: var(--surface); box-shadow: var(--shadow-lg); font-size: 0.9375rem; }
+  .chat-top { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .chat-top b { font-family: var(--font-display); font-weight: 800; }
+  .chat-top span { font-size: 0.8125rem; color: var(--text-muted); }
+  .msg { display: flex; align-items: flex-end; gap: 8px; margin-top: 8px; }
+  .msg.me { justify-content: flex-end; }
+  .av { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; font-size: 0.75rem; font-weight: 700; color: #FFFFFF; background: var(--c-cobalt); }
+  .av.b { background: var(--c-jacaranda); }
+  .av.c { background: var(--c-ink-2); }
+  .bubble { display: grid; gap: 2px; max-width: 78%; padding: 8px 12px; border-radius: 18px 18px 18px 6px; background: var(--surface-2); line-height: 1.3; }
+  .bubble b { font-size: 0.75rem; color: var(--text-muted); }
+  .me .bubble { border-radius: 18px 18px 6px 18px; background: var(--primary); color: var(--on-primary); }
+  .stuck { position: absolute; right: clamp(12px, 4vw, 32px); top: -14px; }
+  .cap { position: absolute; left: 50%; transform: translateX(-50%); bottom: 14px; margin: 0; padding: 4px 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-sm); white-space: nowrap; font-size: 0.8125rem; color: var(--text-2); }
+
+  .copy { display: grid; gap: 20px; justify-items: start; }
+  .copy h2 { max-width: 13ch; }
+  .pains { list-style: none; display: grid; gap: 18px; margin-top: 8px; }
+  .pains li { display: grid; grid-template-columns: 40px 1fr; gap: 16px; align-items: start; }
+  .n {
+    display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+    background: var(--sticker-bg); color: var(--sticker-ink); border: 2px solid var(--sticker-ink); box-shadow: 2px 2px 0 var(--sticker-shadow);
+    font-family: var(--font-display); font-weight: 800;
+  }
+  .pains p { margin: 6px 0 0; font-size: 1.125rem; color: var(--text-2); }
+</style>

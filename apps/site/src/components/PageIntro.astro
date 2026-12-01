@@ -1,6 +1,6 @@
 ---
 // The top of the smaller pages: a sticker label, a big title and a cobalt circle, like the home page.
-// An optional "art" slot puts a phone mockup on the right (large screens).
+// An optional "art" slot puts a phone mockup on the right (large screens) or under the button, cropped (small screens).
 interface Props { overline: string; title: string; lead?: string }
 const { overline, title, lead } = Astro.props;
 const hasArt = Astro.slots.has('art');
@@ -14,7 +14,7 @@ const hasArt = Astro.slots.has('art');
       {lead && <p class="lead">{lead}</p>}
       <slot />
     </div>
-    {hasArt && <div class="art"><slot name="art" /></div>}
+    {hasArt && <div class="art"><slot name="art" /><p class="cap">Illustration, sample data</p></div>}
   </div>
 </section>
 
@@ -25,10 +25,12 @@ const hasArt = Astro.slots.has('art');
   .copy { display: grid; justify-items: start; gap: 18px; align-content: center; }
   h1 { max-width: 16ch; }
   .lead { max-width: 52ch; margin: 0; }
-  .art { display: none; }
-  .art :global(.phone) { box-shadow: 0 0 0 1px var(--phone-ring); }
+  .art { position: relative; display: flex; justify-content: center; height: 330px; overflow: hidden; margin-bottom: calc(-1 * clamp(32px, 5vw, 56px)); }
+  .art :global(.phone) { --s: 0.9 !important; box-shadow: 0 0 0 1px var(--phone-ring); }
+  .cap { position: absolute; z-index: 5; left: 50%; transform: translateX(-50%); bottom: 14px; margin: 0; padding: 4px 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-sm); white-space: nowrap; font-size: 0.8125rem; color: var(--text-2); }
   @media (min-width: 900px) {
     .with-art { grid-template-columns: 1.2fr 1fr; align-items: center; }
-    .art { display: flex; justify-content: center; height: 400px; overflow: hidden; margin-block: -40px -56px; }
+    .art { height: 400px; margin-block: -40px -56px; }
+    .art :global(.phone) { --s: 1 !important; }
   }
 </style>

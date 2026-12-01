@@ -14,7 +14,7 @@ import ScreenPlace from '../mock/ScreenPlace.astro';
     <div class="text">
       <p class="sticker" style="--tilt:-3deg">Invite</p>
       <h2 class="title-1 big">One link. No app.</h2>
-      <p class="lead">Friends vote from a WhatsApp link.</p>
+      <p class="lead">Share one plan link in your WhatsApp group. Friends open it in any phone browser and vote, so nobody has to download anything.</p>
     </div>
   </article>
 
@@ -26,7 +26,11 @@ import ScreenPlace from '../mock/ScreenPlace.astro';
     <div class="text">
       <p class="sticker is-violet" style="--tilt:2deg">Book</p>
       <h2 class="title-1 big">Tilly does the asking.</h2>
-      <p class="lead">She messages the venue and books your table.</p>
+      <p class="lead">Tilly is Plansy’s planning assistant: software, not a person. It messages the venue on WhatsApp, asks for your table and shows you the reply.</p>
+      <ul class="ticks">
+        <li>Asks you before anything is booked or paid</li>
+        <li>Treats diet, faith and budget limits as hard rules</li>
+      </ul>
     </div>
   </article>
 
@@ -37,8 +41,8 @@ import ScreenPlace from '../mock/ScreenPlace.astro';
     </div>
     <div class="text">
       <p class="sticker" style="--tilt:-2deg">Go</p>
-      <h2 class="title-1 big">Then she runs the night.</h2>
-      <p class="lead">Reminders, directions and the bill split.</p>
+      <h2 class="title-1 big">Then Tilly runs the night.</h2>
+      <p class="lead">On the day, Tilly sends everyone reminders and directions. Afterwards it helps you split the bill, so nobody chases payments.</p>
     </div>
   </article>
 
@@ -50,7 +54,7 @@ import ScreenPlace from '../mock/ScreenPlace.astro';
     <div class="text">
       <p class="sticker" style="--tilt:3deg">Find</p>
       <h2 class="title-1 big">Places that stay fresh.</h2>
-      <p class="lead">Hours, menus and reviews, checked often.</p>
+      <p class="lead">Plansy will show restaurants, bars, gigs and events in one place, and each listing says when someone last checked it.</p>
     </div>
   </article>
 </section>
@@ -72,9 +76,21 @@ import ScreenPlace from '../mock/ScreenPlace.astro';
   .tint-violet { background: var(--tint-violet); }
   .tint-green { background: var(--tint-green); }
   .shot-panel.strong { background: var(--blob); border-color: transparent; }
+  /* Tablet: one column, so the panel is wide; give the phone room so the caption sits below its content. */
+  @media (min-width: 720px) and (max-width: 899px) { .shot-panel { height: 580px; } }
   @media (max-width: 719px) { .shot-panel :global(.phone) { --s: 0.95 !important; } .shot-panel { height: 470px; } }
   .cap { position: absolute; left: 50%; transform: translateX(-50%); bottom: 14px; z-index: 5; margin: 0; padding: 4px 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-sm); white-space: nowrap; font-size: 0.8125rem; color: var(--text-2); }
   .text { display: grid; gap: 16px; justify-items: start; align-content: center; }
   .big { max-width: 12ch; font-size: clamp(2.25rem, 5vw, 3.5rem); line-height: 1; letter-spacing: -0.04em; }
-  .text .lead { max-width: 24ch; margin: 0; }
+  .text .lead { max-width: 34ch; margin: 0; }
+  .ticks { list-style: none; display: grid; gap: 10px; }
+  .ticks li { position: relative; padding-left: 30px; font-weight: 600; color: var(--text); }
+  .ticks li::before {
+    content: ''; position: absolute; left: 0; top: 0.2em; width: 20px; height: 20px; border-radius: 50%;
+    background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent);
+  }
+  .ticks li::after {
+    content: ''; position: absolute; left: 7px; top: calc(0.2em + 4px); width: 5px; height: 9px;
+    border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent); rotate: 45deg;
+  }
 </style>

@@ -7,6 +7,7 @@ import '../../styles/mock.css';
     <div class="head reveal">
       <p class="sticker" style="--tilt:-3deg">How it works</p>
       <h2 id="how-title" class="display">From maybe to it's on.</h2>
+      <p class="lead">Three steps from a loose idea to a confirmed booking, and most of the work is done for you.</p>
     </div>
     <ol class="grid">
       <li class="step reveal" style="--d:0ms">
@@ -18,7 +19,7 @@ import '../../styles/mock.css';
           </div>
         </div>
         <h3 class="title-2">Pitch a spot</h3>
-        <p>Drop a place in the crew chat.</p>
+        <p>Drop a place in your crew chat, or ask Tilly for ideas that suit everyone’s budget and area.</p>
       </li>
       <li class="step reveal" style="--d:120ms">
         <div class="illus-step tint-violet" role="img" aria-label="Sample: friends vote In, Maybe or Pass">
@@ -29,7 +30,7 @@ import '../../styles/mock.css';
           </div>
         </div>
         <h3 class="title-2">Vote together</h3>
-        <p>No app needed.</p>
+        <p>Friends tap In, Maybe or Pass from a WhatsApp link. When the vote closes, the top pick wins.</p>
       </li>
       <li class="step reveal" style="--d:240ms">
         <div class="illus-step tint-green" role="img" aria-label="Sample: Tilly confirms the booking">
@@ -39,7 +40,7 @@ import '../../styles/mock.css';
           </div>
         </div>
         <h3 class="title-2">Tilly books it</h3>
-        <p>She asks the venue and confirms.</p>
+        <p>Tilly asks the venue for a table and tells the crew when it is confirmed. Nothing is booked without your tap.</p>
       </li>
     </ol>
   </div>
@@ -48,6 +49,7 @@ import '../../styles/mock.css';
 <style>
   .head { display: grid; justify-items: start; gap: 18px; margin-bottom: clamp(36px, 6vw, 64px); }
   .head h2 { max-width: 14ch; }
+  .head .lead { max-width: 52ch; margin: 0; }
   .grid { list-style: none; display: grid; gap: 40px 24px; }
   @media (min-width: 860px) { .grid { grid-template-columns: repeat(3, 1fr); } }
   .step { display: grid; gap: 6px; align-content: start; }

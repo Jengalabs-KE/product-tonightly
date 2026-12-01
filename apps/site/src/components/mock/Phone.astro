@@ -1,7 +1,7 @@
 ---
-// A phone frame. Everything inside is made-up sample data, so it carries a short caption below.
+// A phone frame. Everything inside is made-up sample data, so the page puts an "Illustration, sample data" caption near it.
 import '../../styles/mock.css';
-interface Props { label: string; scale?: number; class?: string; caption?: boolean; blue?: boolean }
+interface Props { label: string; scale?: number; class?: string; blue?: boolean }
 const { label, scale = 1, class: className = '', blue = false } = Astro.props;
 ---
 <div class:list={['device', 'phone', className]} role="img" aria-label={label} style={`--s:${scale}`}>

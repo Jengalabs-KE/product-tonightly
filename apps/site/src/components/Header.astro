@@ -33,10 +33,10 @@ import Icon from './Icon.astro';
     -webkit-backdrop-filter: saturate(1.6) blur(18px); backdrop-filter: saturate(1.6) blur(18px);
   }
   .bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 68px; }
-  .brand { display: inline-flex; padding: 6px 0; }
+  .brand { display: inline-flex; align-items: center; min-height: 44px; }
   .brand :global(.brand-logo) { height: 36px; width: auto; }
   nav ul { list-style: none; display: flex; align-items: center; gap: clamp(12px, 2.4vw, 28px); }
-  nav a:not(.btn) { color: var(--text); text-decoration: none; font-weight: 600; font-size: 0.9375rem; padding: 10px 0; display: inline-block; }
+  nav a:not(.btn) { color: var(--text); text-decoration: none; font-weight: 600; font-size: 0.9375rem; min-height: 44px; display: inline-flex; align-items: center; }
   nav a:not(.btn):hover { text-decoration: underline; }
   .btn-sm { min-height: 44px; padding: 0 20px; font-size: 0.9375rem; white-space: nowrap; }
   .hide-sm { display: none; }

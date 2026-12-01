@@ -65,3 +65,6 @@ Total: 88 / 100.
 
 ## Part-Token check
 The check printed four commits without a token: 9a9dc0c, 1fc6616, fd86f12 and 5d21efa. All four are Nilay's Mac commits on website/2026-12-01-content-pass, brought in by the Step 1 merge, so I left them as they are. Every commit I made carries the token, including the merge commit. I ran the check in the same command as the push, so the push was not gated by it; the result is the same.
+
+## Identity check (Step 3)
+`git diff --stat FETCH_HEAD -- apps/site pnpm-lock.yaml` printed nothing: the files are identical to claude/sites-pl-fix2-a1-w6psk7.

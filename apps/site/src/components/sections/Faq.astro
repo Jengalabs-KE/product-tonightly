@@ -1,0 +1,70 @@
+---
+// Questions people ask before they join. Plain, honest answers for the waitlist stage.
+const faqs = [
+  {
+    q: 'Is it free?',
+    a: 'Yes. Finding places, voting and booking with your friends are free. We may add optional extras later, but planning together stays free, and venues pay nothing.',
+  },
+  {
+    q: 'Do my friends need the app?',
+    a: 'No. You share one plan link in your WhatsApp group, and friends vote in any phone browser. Nobody installs anything.',
+  },
+  {
+    q: 'Who is Tilly?',
+    a: "Tilly is Plansy's planning assistant: software, not a person. It suggests places, asks venues for a table and sends reminders, and checks with you before booking or paying.",
+  },
+  {
+    q: 'What do you do with my details?',
+    a: 'We use them only to invite you and tell you when your area opens. We never sell them, and you can ask us to delete them at any time.',
+    link: { href: '/privacy/', text: 'How we handle your data' },
+  },
+  {
+    q: 'What happens after I join the waitlist?',
+    a: 'You see your place in line and get a code; each friend who joins with it moves you up. We only contact you about Plansy opening.',
+  },
+];
+---
+<section class="faq section" aria-labelledby="faq-title">
+  <div class="container wrap">
+    <div class="head reveal">
+      <p class="sticker" style="--tilt:-3deg">Questions</p>
+      <h2 id="faq-title" class="display">Good questions.</h2>
+    </div>
+    <div class="list reveal">
+      {faqs.map((f) => (
+        <details>
+          <summary><span>{f.q}</span><span class="chev" aria-hidden="true"></span></summary>
+          <p class="answer">{f.a}{f.link && <> <a href={f.link.href}>{f.link.text}</a>.</>}</p>
+        </details>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .faq { padding-top: 0; }
+  .wrap { display: grid; gap: 32px; }
+  @media (min-width: 960px) { .wrap { grid-template-columns: 0.8fr 1.2fr; gap: 64px; align-items: start; } .head { position: sticky; top: 104px; } }
+  .head { display: grid; justify-items: start; gap: 18px; }
+  .head h2 { max-width: 10ch; }
+  .list { display: grid; gap: 12px; }
+  details {
+    border-radius: 24px; background: var(--surface); border: 2px solid var(--line);
+    transition: border-color var(--dur-fast) var(--ease-standard);
+  }
+  details[open] { border-color: var(--sticker-ink); box-shadow: 3px 3px 0 var(--sticker-shadow); }
+  summary {
+    list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    min-height: 64px; padding: 14px 20px 14px 24px; font-family: var(--font-display); font-weight: 800; font-size: 1.1875rem; letter-spacing: -0.01em; line-height: 1.25;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary:focus-visible { outline-offset: -3px; border-radius: 22px; }
+  .chev { flex: none; position: relative; width: 36px; height: 36px; border-radius: 50%; background: var(--primary-soft); transition: background-color var(--dur-fast) var(--ease-standard); }
+  .chev::before, .chev::after { content: ''; position: absolute; left: 50%; top: 50%; width: 14px; height: 2.5px; border-radius: 2px; background: var(--primary-text); translate: -50% -50%; transition: background-color var(--dur-fast) var(--ease-standard); }
+  details:not([open]):hover { border-color: var(--text-muted); }
+  summary:hover .chev { background: var(--primary); }
+  summary:hover .chev::before, summary:hover .chev::after { background: var(--on-primary); }
+  .chev::after { rotate: 90deg; transition: rotate var(--dur-base) var(--ease-standard); }
+  details[open] .chev::after { rotate: 0deg; }
+  .answer { margin: 0; padding: 0 24px 22px; color: var(--text-2); max-width: 60ch; }
+</style>

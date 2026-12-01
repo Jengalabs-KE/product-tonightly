@@ -142,7 +142,7 @@ Or drag the `dist/` folder onto the Netlify dashboard.
 
 - **Astro, not Next.js:** the site is mostly reading. Astro sends plain HTML and CSS and no framework, so it reads without JavaScript and loads fast on low-end Android phones.
 - **Brand tokens** are copied from `brand/v2/tokens.json` (Plansy v2) into `src/styles/tokens.css` as CSS variables by `pnpm tokens`. The light/dark button sets `data-theme` on `<html>`; the script writes those selectors too. TODO (B10 or later): swap to `@tonightly/tokens`; not a simple swap because the shared package names variables `--color-brand-*` and the site uses `--c-*`.
-- **Fonts:** v2 type: the system face for text, Figtree for headings when the device has it, otherwise the system face. Figtree is not bundled yet (it would be a new package, `@fontsource/figtree`). The share card uses Plus Jakarta Sans until then. No requests to other sites; no cookies; no trackers.
+- **Fonts:** v2 type: the system face for body text and form labels; Figtree (OFL, vendored in `public/fonts`, static weights for the share card in `scripts/fonts`) for headings, stickers and buttons only. No font packages, no requests to other sites; no cookies; no trackers.
 - **Icons:** Phosphor (MIT), regular weight, as the brand spec asks.
 - **Illustrations:** the phone mock-up and small icon tiles (`src/components/art/`). The v1 moon, skyline, crew, storefront and ticket art were removed for v2. Venues, people and events shown are made up.
 - **Light and dark** follow the device setting, and the header button switches them (remembered in this browser).

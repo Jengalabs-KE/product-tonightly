@@ -78,7 +78,7 @@ const readBody = (req: IncomingMessage, max = 20_000): Promise<string> =>
 /** Vite plugin: serves the dev store under /api/dev/forms/<kind> while `npm run dev` runs. */
 export function devFormStore(): Plugin {
   return {
-    name: 'tonightly-dev-form-store',
+    name: 'plansy-dev-form-store',
     apply: 'serve',
     configureServer(server) {
       const store = createDevStore(resolve(server.config.root, '.data'));

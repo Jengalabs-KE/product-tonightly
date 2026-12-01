@@ -20,7 +20,13 @@ html {
   scroll-behavior: smooth;
   scroll-padding-top: 88px;
   color-scheme: light dark;
+  accent-color: var(--primary);
+  scrollbar-color: var(--text-muted) var(--bg);
 }
+/* Browser surfaces carry the brand too: selection, caret, numbers in the waitlist result. */
+::selection { background: var(--primary-soft); color: var(--text); }
+input, textarea { caret-color: var(--primary); }
+[data-position], .code { font-variant-numeric: tabular-nums; }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
 @media (prefers-reduced-motion: reduce) {
@@ -35,11 +41,10 @@ html {
   --tint-blue: var(--c-cobalt-100);
   --tint-violet: var(--c-jacaranda-100);
   --tint-green: var(--c-success-100);
-  --vote-in: #1A7F46;
-  --pill-green: #11643A;
+  --vote-in: var(--c-success);
   --vote-in-text: #FFFFFF;
-  --phone-frame: #17181C;
-  --phone-ring: #D3D6DC;
+  --phone-frame: var(--c-grey-950);
+  --phone-ring: var(--c-grey-200);
   --sticker-bg: #FFFFFF;
   --sticker-ink: #17181C;
   --sticker-shadow: #17181C;
@@ -48,33 +53,31 @@ html {
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --blob: var(--c-cobalt-800);
-    --tint-blue: #1D2747;
-    --tint-violet: #2E2240;
-    --tint-green: #16301F;
-    --vote-in: #4CD483;
-    --pill-green: #4CD483;
-    --vote-in-text: #17181C;
-    --phone-frame: #0E0F12;
-    --phone-ring: #5A5E68;
-    --sticker-bg: #2A2C32;
-    --sticker-ink: #F3F4F6;
-    --sticker-shadow: #93B2FF;
+    --tint-blue: var(--primary-soft);
+    --tint-violet: var(--accent-soft);
+    --tint-green: color-mix(in srgb, var(--c-success-300) 12%, var(--c-grey-950));
+    --vote-in: var(--c-success-300);
+    --vote-in-text: var(--c-grey-950);
+    --phone-frame: var(--c-grey-800);
+    --phone-ring: color-mix(in srgb, var(--c-grey-300) 55%, var(--c-grey-800));
+    --sticker-bg: var(--c-grey-800);
+    --sticker-ink: var(--c-grey-50);
+    --sticker-shadow: var(--c-cobalt-300);
     --nav-bg: rgb(23 24 28 / 0.78);
   }
 }
 :root[data-theme="dark"] {
   --blob: var(--c-cobalt-800);
-  --tint-blue: #1D2747;
-  --tint-violet: #2E2240;
-  --tint-green: #16301F;
-  --vote-in: #4CD483;
-  --pill-green: #4CD483;
-  --vote-in-text: #17181C;
-  --phone-frame: #0E0F12;
-  --phone-ring: #5A5E68;
-  --sticker-bg: #2A2C32;
-  --sticker-ink: #F3F4F6;
-  --sticker-shadow: #93B2FF;
+  --tint-blue: var(--primary-soft);
+  --tint-violet: var(--accent-soft);
+  --tint-green: color-mix(in srgb, var(--c-success-300) 12%, var(--c-grey-950));
+  --vote-in: var(--c-success-300);
+  --vote-in-text: var(--c-grey-950);
+  --phone-frame: var(--c-grey-800);
+  --phone-ring: color-mix(in srgb, var(--c-grey-300) 55%, var(--c-grey-800));
+  --sticker-bg: var(--c-grey-800);
+  --sticker-ink: var(--c-grey-50);
+  --sticker-shadow: var(--c-cobalt-300);
   --nav-bg: rgb(23 24 28 / 0.78);
 }
 
@@ -155,8 +158,10 @@ h1, h2, h3, h4 { margin: 0; color: inherit; font-family: var(--font-display); fo
 .btn-glow, .btn-primary { background: var(--primary); color: var(--on-primary); }
 .btn-glow:hover, .btn-primary:hover { filter: brightness(1.08); }
 .btn-outline { color: var(--on-secondary); background: var(--secondary); }
-.btn-outline:hover { filter: brightness(0.96); }
+.btn-outline { transition: transform var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard); }
+.btn-outline:hover { background: var(--line); }
 .btn-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+@media (max-width: 479px) { .hero .btn-row { flex-direction: column; align-items: stretch; width: min(100%, 320px); } }
 
 /* ---------- cards ---------- */
 .card {

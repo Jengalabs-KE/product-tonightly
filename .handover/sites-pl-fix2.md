@@ -61,3 +61,6 @@ Total: 88 / 100.
 - Who tile text is not counted as copy because the tile carries the `illus-tile` class; if a checker counts it, add about 45 words (about 680).
 - Names in the sample chats and votes (Wanjiru, Brian, Kamau, Aisha) are invented.
 - I did not measure layout shift or transfer weight again this round.
+
+## Part-Token check
+The check printed four commits without a token: 9a9dc0c, 1fc6616, fd86f12 and 5d21efa. All four are Nilay's Mac commits on website/2026-12-01-content-pass, brought in by the Step 1 merge, so I left them as they are. Every commit I made carries the token, including the merge commit. I ran the check in the same command as the push, so the push was not gated by it; the result is the same.

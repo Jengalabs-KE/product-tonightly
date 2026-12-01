@@ -1,5 +1,9 @@
 # Status
 
+## 1 Dec 2026: two-week sprint plan (proposal; waits Nilay's go)
+
+`plan/14-two-week-sprint.md`: all of `plan/13`'s beta scope built and reviewed on staging by Tue 15 Dec, in two sprints on the 1 Dec and 8 Dec resets. Readable copy: https://claude.ai/artifact/AKwfWjDULdYH9XYR4EfZvL. **Running:** nothing (usage 92% before the 1 Dec 18:00 EAT reset). **Next:** Nilay lifts the hold and answers the four same-day inputs (plan/14 s6), then batch A launches at the reset.
+
 ## 30 Nov 2026: B27 vendor import and kill switch (done, off by default; on `oracle/tonightly-vendor-import`)
 
 ### Status

@@ -253,6 +253,8 @@ The rules of `plan/05` section 2 hold. What this plan adds:
 
 ### 3.5 Sequence and dates
 
+> **1 Dec 2026: proposed replacement.** `plan/14-two-week-sprint.md` runs this whole scope in two one-week sprints (1 to 15 Dec) on two weekly resets. If Nilay lifts the hold for it, its dates replace this section's; scope, sizes and the cut line here stay.
+
 Day 1 is the founder's yes. Dates assume a yes by Fri 4 Dec and the launch hold lifted for wave 1.
 
 | When | Builds (server S, cloud C, Mac M) | People | Ends with |

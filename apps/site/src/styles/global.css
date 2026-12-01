@@ -59,7 +59,7 @@ input, textarea { caret-color: var(--primary); }
     --vote-in: var(--c-success-300);
     --vote-in-text: var(--c-grey-950);
     --phone-frame: var(--c-grey-800);
-    --phone-ring: var(--c-grey-700);
+    --phone-ring: color-mix(in srgb, var(--c-grey-300) 55%, var(--c-grey-800));
     --sticker-bg: var(--c-grey-800);
     --sticker-ink: var(--c-grey-50);
     --sticker-shadow: var(--c-cobalt-300);
@@ -74,7 +74,7 @@ input, textarea { caret-color: var(--primary); }
   --vote-in: var(--c-success-300);
   --vote-in-text: var(--c-grey-950);
   --phone-frame: var(--c-grey-800);
-  --phone-ring: var(--c-grey-700);
+  --phone-ring: color-mix(in srgb, var(--c-grey-300) 55%, var(--c-grey-800));
   --sticker-bg: var(--c-grey-800);
   --sticker-ink: var(--c-grey-50);
   --sticker-shadow: var(--c-cobalt-300);

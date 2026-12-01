@@ -7,19 +7,20 @@ const faqs = [
   },
   {
     q: 'Do my friends need the app?',
-    a: 'No. You share one plan link in your WhatsApp group, and friends open it in any phone browser to see the options and vote. Nobody installs anything.',
+    a: 'No. You share one plan link in your WhatsApp group, and friends vote in any phone browser. Nobody installs anything.',
   },
   {
     q: 'Who is Tilly?',
-    a: "Tilly is Plansy's planning assistant, a piece of software rather than a person. It suggests places, asks venues for a table and sends reminders. It checks with you before booking or paying.",
+    a: "Tilly is Plansy's planning assistant: software, not a person. It suggests places, asks venues for a table and sends reminders, and checks with you before booking or paying.",
   },
   {
-    q: 'Which areas first?',
-    a: 'Nairobi comes first, area by area. The waitlist shows us where people go out most, so pick your area when you join and we will tell you when it opens.',
+    q: 'What do you do with my details?',
+    a: 'We use them only to invite you and tell you when your area opens. We never sell them, and you can ask us to delete them at any time.',
+    link: { href: '/privacy/', text: 'How we handle your data' },
   },
   {
     q: 'What happens after I join the waitlist?',
-    a: 'You see your place in line and get a code; each friend who joins with it moves you up. We only contact you about Plansy opening, and you can ask us to delete your details.',
+    a: 'You see your place in line and get a code; each friend who joins with it moves you up. We only contact you about Plansy opening.',
   },
 ];
 ---
@@ -33,7 +34,7 @@ const faqs = [
       {faqs.map((f) => (
         <details>
           <summary><span>{f.q}</span><span class="chev" aria-hidden="true"></span></summary>
-          <p class="answer">{f.a}</p>
+          <p class="answer">{f.a}{f.link && <> <a href={f.link.href}>{f.link.text}</a>.</>}</p>
         </details>
       ))}
     </div>

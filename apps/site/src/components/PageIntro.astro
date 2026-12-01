@@ -25,7 +25,7 @@ const hasArt = Astro.slots.has('art');
   .copy { display: grid; justify-items: start; gap: 18px; align-content: center; }
   h1 { max-width: 16ch; }
   .lead { max-width: 52ch; margin: 0; }
-  .art { position: relative; display: flex; justify-content: center; height: 330px; overflow: hidden; margin-bottom: calc(-1 * clamp(32px, 5vw, 56px)); }
+  .art { position: relative; display: flex; justify-content: center; height: 366px; overflow: hidden; margin-bottom: calc(-1 * clamp(32px, 5vw, 56px)); }
   .art :global(.phone) { --s: 0.9 !important; box-shadow: 0 0 0 1px var(--phone-ring); }
   .cap { position: absolute; z-index: 5; left: 50%; transform: translateX(-50%); bottom: 14px; margin: 0; padding: 4px 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-sm); white-space: nowrap; font-size: 0.8125rem; color: var(--text-2); }
   @media (min-width: 900px) {

@@ -7,37 +7,49 @@ import '../../styles/mock.css';
     <div class="head reveal">
       <p class="sticker" style="--tilt:-3deg">How it works</p>
       <h2 id="how-title" class="display">From maybe to it's on.</h2>
-      <p class="lead">Three steps from a loose idea to a confirmed booking, and most of the work is done for you.</p>
+      <p class="lead">Three steps, and Tilly does most of the work.</p>
     </div>
     <ol class="grid">
       <li class="step reveal" style="--d:0ms">
-        <div class="illus-step tint-blue" role="img" aria-label="Sample: a place card with a Pitch button">
-          <div class="mini-card">
-            <span class="mini-tile"><Icon name="fork-knife" /></span>
-            <b>Saffron Yard</b>
-            <span class="m-pill pop-pill">Pitch</span>
+        <div class="illus-step tint-blue" role="img" aria-label="Illustration, sample data: a place screen with a Pitch button">
+          <div class="mini-screen" aria-hidden="true">
+            <p class="ms-bar"><b>Friday crew</b><span>5 people</span></p>
+            <div class="mini-card">
+              <span class="mini-tile"><Icon name="fork-knife" /></span>
+              <span class="mc-text"><b>Saffron Yard</b><i>Italian, Westlands</i></span>
+              <span class="m-pill pop-pill">Pitch</span>
+            </div>
+            <div class="mini-card ghost"><span class="mini-tile"><Icon name="fork-knife" /></span><span class="mc-text"><b>Lantern Bar</b><i>Rooftop, Kilimani</i></span></div>
           </div>
+          <p class="cap">Illustration, sample data</p>
         </div>
         <h3 class="title-2">Pitch a spot</h3>
         <p>Drop a place in your crew chat, or ask Tilly for ideas that suit everyone’s budget and area.</p>
       </li>
       <li class="step reveal" style="--d:120ms">
-        <div class="illus-step tint-violet" role="img" aria-label="Sample: friends vote In, Maybe or Pass">
-          <div class="vote-stack">
-            <div class="vote-line"><span class="dotav a"></span><span class="chip yes">In</span></div>
-            <div class="vote-line"><span class="dotav b"></span><span class="chip maybe">Maybe</span></div>
-            <div class="vote-line"><span class="dotav c"></span><span class="chip">Pass</span></div>
+        <div class="illus-step tint-violet" role="img" aria-label="Illustration, sample data: friends vote In, Maybe or Pass">
+          <div class="mini-screen" aria-hidden="true">
+            <p class="ms-bar"><b>Saffron Yard, 8pm?</b><span>Vote</span></p>
+            <div class="vote-line"><span class="dotav a"></span><span class="who">Wanjiru</span><span class="chip yes">In</span></div>
+            <div class="vote-line"><span class="dotav b"></span><span class="who">Brian</span><span class="chip maybe">Maybe</span></div>
+            <div class="vote-line"><span class="dotav c"></span><span class="who">Kamau</span><span class="chip">Pass</span></div>
           </div>
+          <p class="cap">Illustration, sample data</p>
         </div>
         <h3 class="title-2">Vote together</h3>
         <p>Friends tap In, Maybe or Pass from a WhatsApp link. When the vote closes, the top pick wins.</p>
       </li>
       <li class="step reveal" style="--d:240ms">
-        <div class="illus-step tint-green" role="img" aria-label="Sample: Tilly confirms the booking">
-          <div class="bubble-demo">
-            <span class="b-tilly"><Icon name="sparkle" weight="fill" />Tilly</span>
-            <span class="b-ok"><Icon name="check-circle" weight="fill" />Booked</span>
+        <div class="illus-step tint-green" role="img" aria-label="Illustration, sample data: Tilly confirms the booking">
+          <div class="mini-screen" aria-hidden="true">
+            <p class="ms-bar"><b>Tilly</b><span>Planning assistant</span></p>
+            <div class="bubble-demo">
+              <span class="b-tilly"><Icon name="sparkle" weight="fill" />Table for 5 at 8pm?</span>
+              <span class="b-venue">Yes, we have you down.</span>
+              <span class="b-ok"><Icon name="check-circle" weight="fill" />Booked</span>
+            </div>
           </div>
+          <p class="cap">Illustration, sample data</p>
         </div>
         <h3 class="title-2">Tilly books it</h3>
         <p>Tilly asks the venue for a table and tells the crew when it is confirmed. Nothing is booked without your tap.</p>
@@ -57,23 +69,35 @@ import '../../styles/mock.css';
   .step p { margin: 0; color: var(--text-2); }
 
   .illus-step {
-    position: relative; display: grid; place-items: center; min-height: 240px; border-radius: 32px; overflow: hidden;
+    position: relative; display: grid; justify-items: center; align-items: start; height: 340px; padding-top: 28px; border-radius: 32px; overflow: hidden;
     border: 1px solid var(--line);
   }
   .tint-blue { background: var(--tint-blue); }
   .tint-violet { background: var(--tint-violet); }
   .tint-green { background: var(--tint-green); }
+  .cap { position: absolute; left: 50%; transform: translateX(-50%); bottom: 12px; z-index: 5; margin: 0; padding: 4px 12px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-sm); white-space: nowrap; font-size: 0.8125rem; color: var(--text-2); }
 
-  .mini-card { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 20px; background: var(--surface); box-shadow: var(--shadow-md); font-size: 1rem; }
-  .mini-card b { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.02em; }
-  .mini-tile { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--tint-blue); color: var(--primary-text); }
-  .mini-tile :global(.icon) { width: 24px; height: 24px; }
-  .pop-pill { font-size: 0.875rem; animation: pulse 2.4s var(--ease-standard) 1s infinite; }
+  /* A cropped app screen: it fills most of the box and runs off the bottom edge, like the phones above. */
+  .mini-screen {
+    display: grid; gap: 12px; align-content: start; width: min(310px, calc(100% - 40px)); height: 340px; padding: 16px 16px 0;
+    border-radius: 28px 28px 0 0; background: var(--bg); border: 1px solid var(--line); border-bottom: 0; box-shadow: var(--shadow-lg);
+  }
+  .ms-bar { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 2px 2px; padding-bottom: 10px; border-bottom: 1px solid var(--line); font-size: 0.8125rem; color: var(--text-muted); }
+  .ms-bar b { font-family: var(--font-display); font-weight: 800; font-size: 1.0625rem; letter-spacing: -0.02em; color: var(--text); }
+
+  .mini-card { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
+  .mini-card.ghost { background: var(--surface-2); box-shadow: none; }
+  .mc-text { display: grid; gap: 2px; line-height: 1.2; }
+  .mc-text b { font-family: var(--font-display); font-weight: 800; font-size: 1.0625rem; letter-spacing: -0.02em; }
+  .mc-text i { font-style: normal; font-size: 0.8125rem; color: var(--text-muted); }
+  .mini-tile { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 14px; background: var(--tint-blue); color: var(--primary-text); }
+  .mini-tile :global(.icon) { width: 26px; height: 26px; }
+  .pop-pill { margin-left: auto; font-size: 0.875rem; animation: pulse 2.4s var(--ease-standard) 1s infinite; }
   @keyframes pulse { 0%, 70%, 100% { transform: none; } 80% { transform: scale(1.15); } }
 
-  .vote-stack { display: grid; gap: 10px; width: min(260px, 80%); }
-  .vote-line { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 20px; background: var(--surface); box-shadow: var(--shadow-sm); }
-  .dotav { width: 28px; height: 28px; border-radius: 50%; background: var(--c-cobalt-500); flex: none; }
+  .vote-line { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
+  .vote-line .who { font-weight: 700; }
+  .dotav { width: 32px; height: 32px; border-radius: 50%; background: var(--c-cobalt-500); flex: none; }
   .dotav.b { background: var(--c-jacaranda); }
   .dotav.c { background: var(--c-grey-300); }
   .chip { margin-left: auto; padding: 6px 16px; border-radius: 999px; font-family: var(--font-display); font-weight: 800; font-size: 0.9375rem; background: var(--surface-2); color: var(--text-2); }
@@ -81,9 +105,10 @@ import '../../styles/mock.css';
   .chip.maybe { background: var(--accent-soft); color: var(--accent-text); }
   html.js .step:not(.in) .chip.yes { transform: scale(0.8); }
 
-  .bubble-demo { display: grid; gap: 10px; justify-items: start; width: min(260px, 80%); }
-  .b-tilly, .b-ok { display: inline-flex; align-items: center; gap: 8px; padding: 12px 18px; border-radius: 22px; font-weight: 700; box-shadow: var(--shadow-sm); }
+  .bubble-demo { display: grid; gap: 10px; justify-items: start; }
+  .b-tilly, .b-venue, .b-ok { display: inline-flex; align-items: center; gap: 8px; max-width: 90%; padding: 12px 16px; border-radius: 22px; font-weight: 700; box-shadow: var(--shadow-sm); }
   .b-tilly { background: var(--c-jacaranda); color: #FFFFFF; border-bottom-left-radius: 6px; }
-  .b-ok { background: var(--surface); color: var(--success); justify-self: end; border-bottom-right-radius: 6px; font-family: var(--font-display); font-size: 1.125rem; font-weight: 800; }
-  .b-tilly :global(.icon), .b-ok :global(.icon) { width: 22px; height: 22px; }
+  .b-venue { background: var(--surface); border: 1px solid var(--line); justify-self: end; border-bottom-right-radius: 6px; font-weight: 600; }
+  .b-ok { background: var(--surface); border: 1px solid var(--line); color: var(--success); font-family: var(--font-display); font-size: 1.125rem; font-weight: 800; }
+  .b-tilly :global(.icon), .b-ok :global(.icon) { width: 22px; height: 22px; flex: none; }
 </style>

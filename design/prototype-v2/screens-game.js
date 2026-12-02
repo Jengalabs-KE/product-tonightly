@@ -17,10 +17,9 @@ const gmMedal = icon => `<div class="gm-medal">${IF(icon)}</div>`;
 /* confetti frozen mid-fall in shots, falls once live; brand colours, no Jacaranda; seeded so shots are stable */
 function gmConfetti(n = 30, seed = 11) {
   let x = seed; const rnd = () => (x = (x * 9301 + 49297) % 233280) / 233280;
-  const cols = ['var(--primary)', 'var(--success)', 'var(--warning)'];
   return `<div class="gm-confetti">${Array.from({ length: n }, (_, i) => {
     const l = Math.round(rnd() * 100), t = Math.round(rnd() * 100), r = Math.round(rnd() * 360);
-    return `<i class="k${i % 3}" style="left:${l}%;top:${t}%;rotate:${r}deg;background:${cols[i % 3]};--d:${(rnd() * .5).toFixed(2)}s"></i>`;
+    return `<i class="k${i % 3} c${(i + (i >> 2)) % 3}" style="left:${l}%;top:${t}%;rotate:${r}deg;--d:${(rnd() * .5).toFixed(2)}s"></i>`;
   }).join('')}</div>`;
 }
 /* the wrapped drop (before 5pm): Cobalt paper, white ribbon */
@@ -188,7 +187,7 @@ ${sbar()}${nav({ title: homeTitle(), right: `<div class="row gap-2">${chip(`${gm
     <div class="row gap-3">${av('Zara', 40)}<div class="grow"><div class="hl">Zara <span class="mu gm-reg">at Kanzi Rooftop</span></div><div class="fn mu">12m · ${statusText('Visited', { tone: 'ok', icon: 'map-pin' })}</div></div>${tag('New', 'pri')}</div>
     ${ph('kanzi', { w: 329, h: 200, cls: 'r-md mt-3 gm-feedph' })}
     <div class="sb mt-3">The passion fruit mojito is the move. Get there by 6 for the rail.</div>
-    <div class="row gap-2 mt-3">${gmReact('Yummy', 'heart', 13, true, false, 'sm')}${gmReact('Helpful', 'thumbs-up', 4, false, false, 'sm')}<span class="grow"></span>${gb('bookmark-simple', 'saves', { size: 'sm' })}</div>`, { go: 'reactions' })}</div>
+    <div class="row gap-2 mt-3">${gmReact('Yummy', 'heart', 13, true, false, 'sm')}${gmReact('Helpful', 'thumbs-up', 4, false, false, 'sm')}<span class="grow"></span>${gmReact('', 'bookmark-simple', '', false, false, 'sm')}</div>`, { go: 'reactions' })}</div>
   <div class="pad mt-3">${kitCard(`<div class="row gap-3">${withBadge(av('Wanjiru', 40), 'fire', 'var(--warning)')}<div class="grow"><div class="hl">Wanjiru's crew hit 5 Fridays</div><div class="fn mu">Lantern House last Friday</div></div>${gmReact('', 'hands-clapping', 8, false, false, 'sm')}</div>`)}</div>
   <div class="pad mt-3">${kitCard(`<div class="row gap-3">${ringProgress(.34, { size: 48, stroke: 5, inner: `<span class="gm-ricon">${I('buildings')}</span>` })}<div class="grow"><div class="fn mu">December challenge · 1 of 3</div><div class="hl">3 new rooftops</div><div class="fn t-2">Kanzi Rooftop is 12 min away and new to you.</div></div>${I('caret-right', 'mu')}</div>`, { go: 'challenges' })}</div>
   <div class="mt-3">${grp([

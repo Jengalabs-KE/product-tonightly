@@ -56,6 +56,7 @@ body:not(.shoot) .gm-medal::before{animation:gm-shine .9s var(--ease-standard) v
 .gm-confetti i{position:absolute;width:7px;height:12px;border-radius:var(--space-0-5);opacity:.85}
 .gm-confetti i.k1{width:8px;height:8px;border-radius:50%}
 .gm-confetti i.k2{width:12px;height:5px}
+.gm-confetti .c0{background:var(--primary)} .gm-confetti .c1{background:var(--success)} .gm-confetti .c2{background:var(--gm-warm)}
 body:not(.shoot) .gm-confetti i{animation:gm-fall 1.8s var(--ease-enter) var(--d) both}
 @keyframes gm-fall{from{translate:0 -200px;opacity:0}15%{opacity:.9}80%{opacity:.9}to{translate:0 0;opacity:0}}
 

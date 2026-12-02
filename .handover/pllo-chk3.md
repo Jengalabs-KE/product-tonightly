@@ -12,7 +12,7 @@ Result:
 - Attacks tried in a temporary probe file (deleted): flag flip, parts moved between formats, a made-up cookie with someone else's `v`, a shared `v` link, Bearer second tap and sign-out, one `v` across IPs and listings. None got round the cap or inflated a count. Round 2 minors 2 and 3 still hold.
 - New: 1 minor (someone with a guest cookie from an earlier plain tap stays capped for 24 hours even with their own `v`; 25 such people on one IP count 21; a trade-off with round 2 minor 2, Nilay's call) and 3 low (dead upgrade branch, a forged-cookie test that no longer tests the signature, one day of double counts when old cookies stop parsing).
 
-Tests: apps/api linkouts.test.ts in memory 25/25 pass (33/33 with my probes); apps/api tsc pass (after building packages/geo and packages/huddle-engine); eslint on the linkouts module and both test files pass. linkouts-db.test.ts: being tried (Docker started, local Supabase pulling); this line is updated when it ends.
+Tests: apps/api linkouts.test.ts in memory 25/25 pass (33/33 with my probes); apps/api tsc pass (after building packages/geo and packages/huddle-engine); eslint on the linkouts module and both test files pass. linkouts-db.test.ts ran against a local Supabase database I started in Docker (TEST_DATABASE_URL, which pointed at another project, unset): both linkouts files together, 33/33 pass, including "30 signed-in people on one IP count 30; 30 cookie-less taps count 21" through the database store. I stopped the stack afterwards.
 
 Self-check against the brief: I read only the fix3 diff and its tests. I touched no code. I committed only .review/pllo-c2.md and this file. The temporary vitest config and probe file are not committed. No main changes, no personal data, no spend, no CI.
 

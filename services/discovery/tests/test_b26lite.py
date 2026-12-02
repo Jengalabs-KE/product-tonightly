@@ -690,3 +690,51 @@ def test_waiting_readings_count_against_the_cap_at_queue_time_and_collected_cost
     ex2 = Extractor(store2, None, source_room=lambda sid: 600)
     ex2.read_text(src, "https://tsasa.example/events/z", "Rhumba Sunday this Sunday 4pm at Bustani Gardens. Tickets KES 2,500.", NIGHT)
     assert ex2.counts.get(src.id, {}).get("queued", 0) == 0
+
+
+# ------------------------------------------------------------------ review round 2, fixes 1 and 2
+
+
+def test_held_ticket_links_do_not_use_the_recheck_budget_and_leave_the_queue(make_store, now):
+    from discovery.freshness import run_rechecks
+    from discovery.models import Event
+    from test_store_freshness_takedown import full_run as _full_run
+
+    store = make_store()
+    _full_run(now, store)
+    rec = Recording()
+    _, f = _held_fetcher(rec)
+    budget = SourceBudget(max_fetches=1)  # one page for the tick; the held event sorts first
+    bf = BudgetedFetcher(f, budget)
+    held = [it for it in store.items(["live", "pending"]) if isinstance(it, Event)]
+    normal = [it for it in store.items(["live", "pending"]) if not isinstance(it, Event) and it.website]
+    assert held and normal
+    for it in held:
+        it.ticket_url = "https://mookh.com/fx-show/"
+        store.update_item(it, now)
+    for it in held + normal:
+        store.db.execute("update discovery_items set next_check_at=? where id=?", ("2000-01-01T00:00:00+00:00", it.id))
+    store.db.commit()
+    run_rechecks(store, bf, OptOutList(), now)
+    assert rec.urls and all("mookh.com" not in u for u in rec.urls)  # the normal item was fetched, not the held one
+    assert budget.fetches == 1  # held links charged nothing
+    due = {i.id for i in store.due_for_recheck(now)}
+    assert not (due & {it.id for it in held})  # held items left the queue
+
+
+def test_second_pass_readings_in_flight_count_at_the_large_estimate(city):
+    store = Store()
+    store.ensure_sources(city, NIGHT)
+    src = city.source("ticketing:tsasa")
+    for i in range(6):
+        store.db.execute("""insert into discovery_extractions (key, source_id, url, tier, status, input, created_at, updated_at)
+                            values (?, ?, ?, 'L', 'pending', 'Gengetone Friday 8pm Kilele Hub', ?, ?)""",
+                         (f"l{i}", src.id, f"https://tsasa.example/events/l{i}", NIGHT.isoformat(), NIGHT.isoformat()))
+    store.db.commit()
+    stub = NeverFinishes()
+    for tick in range(4):
+        now = NIGHT + timedelta(hours=tick)
+        ex = Extractor(store, stub, CompanyBudget(NIGHT.date(), 50_000_000), source_room=lambda sid: 7_000)
+        ex.flush(now, NAIROBI)
+    # Room 7,000 holds one L reading (6,000); before the fix 4 were sent (24,000 estimated).
+    assert len(stub.seen) == 1

@@ -163,7 +163,7 @@ Since 15 Jan 2026, Meta's WhatsApp Business terms bar general-purpose AI assista
 
 | Rule | Detail |
 | --- | --- |
-| Two numbers | **People number:** start a Plan, vote, reminders, booking status, forwarded posters, short going-out finds that end in a Plan or a link. **Venue number:** booking requests and replies only. A problem on one does not stop the other. A third, unused number is kept ready. |
+| Two numbers | **People number:** start a Plan, pick or vote (one tap in Simple mode; In / Maybe / Pass in the open vote), reminders, booking status, forwarded posters, short going-out finds that end in a Plan or a link. **Venue number:** booking requests and replies only. A problem on one does not stop the other. A third, unused number is kept ready. |
 | Users write first | Entry by click-to-WhatsApp links and QR codes. Replies inside the 24-hour window are service messages. Outside it, only approved utility templates, and only for a Plan the user created or joined, to people who opted in. |
 | Scope guard | Buttons and lists first. Free text is classed as plan, vote, booking, poster, find, help or other. "Other" gets one polite line and the buttons, with no model answer. A "find" answer is always cards from our data ending in "Plan this" or a link; no essays, no general knowledge. |
 | No marketing | No marketing templates without a separate opt-in. None are planned for MVP. |

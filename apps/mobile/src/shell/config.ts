@@ -30,19 +30,26 @@ export const APP_VERSION: string = Constants.expoConfig?.version ?? "0.0.0";
 export const ANALYTICS_ON = process.env.EXPO_PUBLIC_ANALYTICS !== "off";
 
 /** The privacy notice (docs/legal/01), on the landing site (B05). Set per build. */
-export const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL ?? "http://127.0.0.1:5184/privacy";
+export const LOCAL_PRIVACY_URL = "http://127.0.0.1:5184/privacy";
+/** Blank counts as unset, the same as the API address. */
+export function privacyUrlFrom(value: string | undefined): string {
+  return value?.trim() || LOCAL_PRIVACY_URL;
+}
+export const PRIVACY_URL = privacyUrlFrom(process.env.EXPO_PUBLIC_PRIVACY_URL);
 
 /**
  * Settings a release build must have (B36 sets them per build profile). Without them the app would
  * talk to this computer's localhost. Listed by RootLayout in release builds, never silently ignored.
  */
-export function missingReleaseSettings(env: { EXPO_PUBLIC_API_URL?: string; EXPO_PUBLIC_PRIVACY_URL?: string }): string[] {
+export function missingReleaseSettings(env: { EXPO_PUBLIC_API_URL?: string; EXPO_PUBLIC_PRIVACY_URL?: string; EXPO_PUBLIC_WEB_URL?: string }): string[] {
   return [
     ...(env.EXPO_PUBLIC_API_URL?.trim() ? [] : ["EXPO_PUBLIC_API_URL"]),
     ...(env.EXPO_PUBLIC_PRIVACY_URL?.trim() ? [] : ["EXPO_PUBLIC_PRIVACY_URL"]),
+    ...(env.EXPO_PUBLIC_WEB_URL?.trim() ? [] : ["EXPO_PUBLIC_WEB_URL"]),
   ];
 }
 export const MISSING_RELEASE_SETTINGS: string[] = missingReleaseSettings({
   EXPO_PUBLIC_API_URL: process.env.EXPO_PUBLIC_API_URL,
   EXPO_PUBLIC_PRIVACY_URL: process.env.EXPO_PUBLIC_PRIVACY_URL,
+  EXPO_PUBLIC_WEB_URL: process.env.EXPO_PUBLIC_WEB_URL,
 });

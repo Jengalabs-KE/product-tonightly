@@ -45,7 +45,8 @@ Set these in the shell (or in EAS) when you build. They are read at build time a
 | --- | --- | --- |
 | `EXPO_PUBLIC_API_URL` | The API: staging (`https://...`), or a tunnel to a laptop. | The local API, `http://127.0.0.1:5185`; a release build logs that it is missing. |
 | `EXPO_PUBLIC_PRIVACY_URL` | The privacy notice on the landing site. | `http://127.0.0.1:5184/privacy`; logged as missing. |
-| `EXPO_PUBLIC_WEB_URL`, `EXPO_PUBLIC_TAKES_PHOTO_BASE` | Share links and Take photos. | Those features stay off. |
+| `EXPO_PUBLIC_WEB_URL` | The public site: the vote link in plan invites (`<site>/p/<code>`) and place and event sharing. | Invites carry `http://127.0.0.1:5180/p/...`, which only works on the sender's phone; logged as missing. Place and event sharing turn off. |
+| `EXPO_PUBLIC_TAKES_PHOTO_BASE` | Take photos. | That feature stays off. |
 
 A release APK only talks to `https://` addresses (Android blocks plain HTTP in release builds). For the
 local API on an emulator, use the dev build instead: `pnpm --filter @tonightly/mobile android`.
@@ -58,7 +59,7 @@ Needs Android Studio (free) with its SDK, and Java 17 or 21. Accept the SDK lice
 pnpm install
 pnpm --filter "@tonightly/mobile^..." build          # packages the app imports
 cd apps/mobile
-EXPO_PUBLIC_API_URL=https://<staging-api> EXPO_PUBLIC_PRIVACY_URL=https://<site>/privacy \
+EXPO_PUBLIC_API_URL=https://<staging-api> EXPO_PUBLIC_PRIVACY_URL=https://<site>/privacy EXPO_PUBLIC_WEB_URL=https://<site> \
   pnpm build:android:apk
 adb install -r android/app/build/outputs/apk/release/app-release.apk
 ```
@@ -79,6 +80,7 @@ cd apps/mobile
 npx eas-cli@latest login
 npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_API_URL --value https://<staging-api> --visibility plaintext
 npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_PRIVACY_URL --value https://<site>/privacy --visibility plaintext
+npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_WEB_URL --value https://<site> --visibility plaintext
 npx eas-cli@latest build --platform android --profile preview
 ```
 

@@ -177,6 +177,12 @@ export class PeopleService {
         await this.run(current, action);
         return true;
       }
+      // The decision prompt may not have reached them (their 24-hour window was closed at the cutoff, and there is
+      // no template for it yet): anything they write while the plan waits for them gets the prompt now.
+      if (current.status === 'deciding' && current.winnerId && (r.kind === 'other' || r.kind === 'status')) {
+        await this.run(current, { type: 'ask_status', from: who }, 'decide');
+        return true;
+      }
       return this.friendLike(current, who, r as FriendReading);
     }
     return this.friendLike(current, who, readFriendText(text));

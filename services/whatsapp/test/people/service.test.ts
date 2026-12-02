@@ -170,6 +170,19 @@ describe('time', () => {
     await d.say(W.phone, 'book it');
     expect(d.booking.requests).toHaveLength(1);
   });
+
+  it('the organiser who writes anything while the plan waits for them gets the decision prompt they missed', async () => {
+    const d = createPeopleDemo();
+    await openPlan(d);
+    await d.advanceTo(CUTOFF);
+    expect(d.session().status).toBe('deciding');
+    await d.say(W.phone, 'hi');
+    const last = d.texts(W.phone).at(-1)!;
+    expect(last).toContain('Saffron Yard');
+    expect(last).toContain("[Book] [Pick another] [We'll walk in]");
+    await tapAs(d, W.phone, { action: 'book', sessionId: d.session().id });
+    expect(d.booking.requests).toHaveLength(1);
+  });
 });
 
 describe('state, retention and deletion', () => {

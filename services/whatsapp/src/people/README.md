@@ -134,7 +134,7 @@ await gw.tick();                          // every minute: ideas close, the cuto
 1. **The organiser's decision prompt needs a template.** Free text is allowed only inside the 24-hour window.
    A plan made a day ahead reaches its cutoff more than 24 hours after the organiser last wrote, so the
    prompt ("X won. Book?") cannot go; the leader is locked 15 minutes later, "It's on" goes (template) and the
-   organiser can type "book" or "walk in" (which opens the window). The fix is one utility template,
+   organiser can type "book" or "walk in" (which opens the window). Anything the organiser writes while the plan waits for them also gets the prompt they missed (tested). The fix is one utility template,
    `plan_decision`, with three quick-reply buttons. `messages.templateFor` already uses it as soon as it is in
    `TEMPLATES`. Proposed wording (utility; `meta/` is not in this part's folders):
    `Your {{1}} plan: {{2}} leads with {{3}} of {{4}} in. Tap to book, pick another or walk in. I lock it at {{5}} if I don't hear from you.`

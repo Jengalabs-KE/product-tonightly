@@ -196,6 +196,7 @@ describe("the breaker demo: trip it, see data-only answers", () => {
 
   it("no model key at all: every Ask is read by rules and answered from our data", async () => {
     await reset({});
+    await env.rebuild({ recordings: {}, noModelKey: true });
     const m = await member(env);
     const r = await ask(env, { token: m.token }, { text: ROOFTOP });
     const a = (r.lines.at(-1) as { answer: { kind: string; notes: string[] } }).answer;

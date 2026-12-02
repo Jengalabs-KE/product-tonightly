@@ -17,6 +17,21 @@ import { MemoryVoiceStore } from "../voice";
 
 export { BudgetBreaker };
 
+/** noModelKey: no model host is switched on, so Ask takes the rules route. */
+export interface AskEnvOptions {
+  recordings?: RecordingSet;
+  liveWeb?: boolean;
+  noModelKey?: boolean;
+}
+
+/** A made-up model host. The fixture model replaces it, so nothing is called. */
+const MODEL_HOST_ON = {
+  TILLY_MODEL_PROVIDER: "http",
+  TILLY_MODEL_SMALL: "made-up",
+  TILLY_MODEL_BASE_URL: "http://model.invalid/v1",
+  TILLY_MODEL_API_KEY: "made-up",
+};
+
 export interface AskEnv extends TestEnv {
   rt: AskRuntime;
   model: FixtureProvider;
@@ -26,10 +41,10 @@ export interface AskEnv extends TestEnv {
   alerts: BudgetAlert[];
   /** Today in Nairobi, as the meters count it. */
   today(): string;
-  rebuild(o?: { recordings?: RecordingSet; liveWeb?: boolean }): Promise<void>;
+  rebuild(o?: AskEnvOptions): Promise<void>;
 }
 
-export async function askEnv(o: { recordings?: RecordingSet; liveWeb?: boolean } = {}): Promise<AskEnv> {
+export async function askEnv(o: AskEnvOptions = {}): Promise<AskEnv> {
   const env = (await testEnv()) as AskEnv;
   mountAsk(env.app, env.deps);
   env.alerts = [];
@@ -42,7 +57,7 @@ export async function askEnv(o: { recordings?: RecordingSet; liveWeb?: boolean }
     env.voice = new MemoryVoiceStore();
     env.web = mock.web;
     env.rt = await setAskRuntime(env.deps, {
-      env: {},
+      env: r.noModelKey ? {} : { ...MODEL_HOST_ON },
       model: env.model,
       stt: env.stt,
       voice: env.voice,

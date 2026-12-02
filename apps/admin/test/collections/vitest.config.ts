@@ -17,6 +17,8 @@ const admin = (rel: string) => fileURLToPath(new URL(rel, new URL("../../", impo
 
 export default defineConfig({
   root: admin("."),
+  // The console's tsconfig keeps JSX for Next; the screen tests render it, so turn it into calls here.
+  esbuild: { jsx: "automatic" },
   resolve: {
     alias: {
       "@": admin("."),
@@ -26,7 +28,7 @@ export default defineConfig({
   },
   test: {
     projects: [
-      { extends: true, test: { name: "unit", include: ["test/collections/**/*.unit.test.ts"] } },
+      { extends: true, test: { name: "unit", include: ["test/collections/**/*.unit.test.{ts,tsx}"] } },
       {
         extends: true,
         test: {

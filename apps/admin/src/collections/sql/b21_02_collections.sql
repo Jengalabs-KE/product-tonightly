@@ -286,7 +286,9 @@ begin
   if not found then
     raise exception 'collection not found' using errcode = 'P0002';
   end if;
-  d := private.admin_collection_def(c.slug);
+  -- Taking a bad venue out must work even if the rules were never loaded or were lost.
+  select value into d from public.app_config
+   where scope = 'global' and key = 'collections.def.' || replace(coalesce(c.slug, ''), '-', '_');
   if not (p_place = any (private.admin_collection_member_ids(c.items))) then
     raise exception 'that venue is not in this collection' using errcode = 'P0002';
   end if;
@@ -300,10 +302,12 @@ begin
     jsonb_build_object('slug', c.slug, 'place_id', p_place, 'reason', reason, 'items_left', v_left));
   -- A bad venue goes the same day, even when that leaves too few: then the collection comes down
   -- until it is full again, rather than staying live below its minimum.
-  if c.published and v_left < (d ->> 'min_items')::int then
+  if c.published and (d is null or v_left < (d ->> 'min_items')::int) then
     update public.curated_collections set published = false, published_at = null, updated_at = now() where id = p_collection;
     perform private.admin_log('collection.unpublish', 'curated_collections', p_collection::text, v_role,
-      jsonb_build_object('slug', c.slug, 'automatic', true, 'reason', 'fell below the minimum of ' || (d ->> 'min_items') || ' venues', 'items_left', v_left));
+      jsonb_build_object('slug', c.slug, 'automatic', true, 'items_left', v_left,
+        'reason', case when d is null then 'the collection rules are not loaded, so the minimum cannot be checked'
+                       else 'fell below the minimum of ' || (d ->> 'min_items') || ' venues' end));
     v_unpublished := true;
   end if;
   return jsonb_build_object('id', p_collection, 'items', v_left, 'unpublished', v_unpublished);

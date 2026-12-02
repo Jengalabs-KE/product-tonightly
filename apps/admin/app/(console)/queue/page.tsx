@@ -4,6 +4,8 @@ import { requireStaff } from "@/src/server/session.ts";
 import { REASON_LABELS, isUrgent } from "@/src/lib/queue.ts";
 import { formatTime, relative } from "@/src/lib/format.ts";
 import { ActionForm } from "@/src/components/ActionForm.tsx";
+import { canUseCollections } from "@/src/collections/contract.ts";
+import { DiscoveryPanel } from "./DiscoveryPanel.tsx";
 
 export const metadata = { title: "Verification queue" };
 
@@ -19,11 +21,18 @@ export default async function Queue({ searchParams }: { searchParams: Promise<Re
     <>
       <div className="spread">
         <h1>Verification queue</h1>
-        {first ? (
-          <Link className="button primary" href={`/queue/${first.id}`} data-testid="start">
-            Start with the most urgent →
-          </Link>
-        ) : null}
+        <div className="row">
+          {canUseCollections(staff.roles) ? (
+            <Link className="button" href="/collections" data-testid="to-collections">
+              Collections →
+            </Link>
+          ) : null}
+          {first ? (
+            <Link className="button primary" href={`/queue/${first.id}`} data-testid="start">
+              Start with the most urgent →
+            </Link>
+          ) : null}
+        </div>
       </div>
       <p className="muted small">
         Events in the next 48 hours first. Open an item and use the keys: <kbd>a</kbd> approve, <kbd>e</kbd> edit, <kbd>m</kbd> merge, <kbd>r</kbd> reject,{" "}
@@ -146,6 +155,8 @@ export default async function Queue({ searchParams }: { searchParams: Promise<Re
           </tbody>
         </table>
       )}
+
+      <DiscoveryPanel staff={staff} />
     </>
   );
 }

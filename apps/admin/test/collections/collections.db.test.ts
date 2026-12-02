@@ -304,6 +304,17 @@ describe("removing a venue", () => {
     expect(await db.asUser("member", `select id from public.curated_collections where published and id = $1`, [c])).toHaveLength(0);
   });
 
+  it("a venue can still be taken out when the rules are missing; a live collection then comes down", async () => {
+    const c = await db.start("new-this-month");
+    const ids = await db.fill(c, "new-this-month", 5);
+    await db.okc("curator", "collection.publish", { collectionId: c });
+    await db.q(`delete from public.app_config where key = 'collections.def.new_this_month'`);
+    const out = await db.okc("curator", "collection.remove", { collectionId: c, placeId: ids[0]!, reason: "Opted out" });
+    expect(out).toMatchObject({ items: 4, unpublished: true });
+    expect(await db.row(c)).toMatchObject({ published: false, published_at: null });
+    expect((await db.audit("admin.collection.unpublish", c))[0]!.detail).toMatchObject({ automatic: true });
+  });
+
   it("a collection stays published when the removal leaves it at or above the minimum", async () => {
     const c = await db.start("new-this-month");
     const ids = await db.fill(c, "new-this-month", 6);

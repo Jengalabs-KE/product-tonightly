@@ -199,8 +199,8 @@ function areaFromText(lower: string, vocab: RuleVocabulary): string | undefined 
   if (direct) return direct;
   for (const [alias, name] of Object.entries(AREA_ALIASES)) {
     if (!hasWord(lower, alias) || !vocab.areas.includes(name)) continue;
-    // "out of town" and "outside town" mean a trip away, not the city centre.
-    if (alias === 'town' && /\b(?:out\s+of|outside|away\s+from)\s+(?:the\s+)?town\b/.test(lower)) continue;
+    // "out of town", "outside (of) town" and "nje ya town" mean a trip away, not the city centre.
+    if ((alias === 'town' || alias === 'mjini') && /\b(?:out\s+of|outside(?:\s+of)?|away\s+from|nje\s+ya)\s+(?:the\s+)?(?:town|mjini|mji)\b/.test(lower)) continue;
     return name;
   }
   return undefined;

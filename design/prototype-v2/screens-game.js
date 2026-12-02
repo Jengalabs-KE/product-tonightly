@@ -71,7 +71,7 @@ ${sbar()}${nav({ back: 'crews', title: 'Crew streak', right: gb('export') })}
 screen('stamp-earned', { group: 'game', name: 'Stamp earned: Rooftop regular', cls: 'plain' }, () => `
 <div class="ambient"><img src="${photoURL('lantern2', 200, 300)}" alt=""></div>
 ${sbar()}${nav({ back: 'profile', close: true, collapses: false, right: gb('export') })}
-<div class="main no-tabs layer">
+<div class="main no-tabs">
   ${NAV_SPACE}
   <div class="gm-moment">
     ${gmConfetti()}
@@ -86,6 +86,7 @@ ${sbar()}${nav({ back: 'profile', close: true, collapses: false, right: gb('expo
     li({ lead: avStack(['Kamau', 'Zara'], 28, { ring: 'var(--surface-alt)' }), title: 'Kamau and Zara have it too', right: btn('Plan a rooftop', { kind: 'plain', size: 'sm', full: false, go: 'new-plan' }) }),
   ], { cls: 'ico-rows' })}</div>
   <div class="grp-f mt-2">Stamps come from places you went (Visited, or Booked with Plansy). None can be bought.</div>
+  <div class="gm-docksp"></div>
 </div>
 ${dock(btn('Share your Stamp', { icon: 'export' }) + btn('See all Stamps · 7 of 24', { kind: 'plain', go: 'profile' }))}${hbar()}`);
 
@@ -134,7 +135,7 @@ screen('crew-board', { group: 'game', name: 'Crew board: this month' }, () => {
 screen('drop', { group: 'game', name: "Tonight's drop: unwrapped at 5pm", cls: 'plain' }, () => `
 <div class="ambient"><img src="${photoURL('jazz', 200, 300)}" alt=""></div>
 ${sbar()}${nav({ back: 'tonight', close: true, collapses: false, right: gb('dots-three') })}
-<div class="main no-tabs layer">
+<div class="main no-tabs">
   ${NAV_SPACE}
   <div class="pad row between gm-end"><div><div class="fn mu">Tue 2 Dec · opened 5:02pm</div><div class="t1">Tonight's drop</div></div>${tag('6 days in a row', { icon: 'gift' })}</div>
   <div class="pad mt-4">${kitCard(`${ph('jazz', { w: 361, h: 240, cls: 'gm-dropph', scrim: true, inner: `<div class="ov"><div class="t2">Jazz on the Terrace</div><div class="fn gm-onph">Mercato Verde · Kilimani · 7:30pm · Free · 14 min</div></div>` })}
@@ -149,6 +150,7 @@ ${sbar()}${nav({ back: 'tonight', close: true, collapses: false, right: gb('dots
   <div class="pad mt-6"><div class="row between"><span class="fn-em mu">Your last drops</span><span class="fn mu">2 of 6 you went to</span></div>
     <div class="gm-hist mt-2">${[['saffronDish', 'Biryani night', 'Mon', 0], ['bar', 'Copper Pot', 'Sun · went', 1], ['thornhill', 'Garden brunch', 'Sat · went', 1], ['openmic', 'Open mic', 'Fri', 0]].map(([p, t, d, w]) => gmProof(p, t, d, w)).join('')}</div></div>
   <div class="grp-f mt-4">One drop a day at 5pm: a real place or event with hours checked today. The 5pm alert is off unless you turn it on, and it uses your 1 alert for the day. Not for you? Tap ••• and Tilly learns.</div>
+  <div class="gm-docksp"></div>
 </div>
 ${dock(btn('Add to a plan', { go: 'new-plan' }) + btn('Send to crew', { kind: 'plain', icon: 'paper-plane-tilt', go: 'plan-chat' }))}${hbar()}`);
 
@@ -166,9 +168,9 @@ ${sbar()}${nav({ back: 'tonight', title: "Zara's Take", right: gb('export') })}
     <div class="row gap-2 mt-3">${avStack(['Wanjiru', 'Kamau', 'Nia', 'Dev'], 24, { ring: 'var(--bg)' })}<span class="fn t-2 grow"><b class="strong">You, Wanjiru</b> and 11 others found this yummy</span></div></div>
   <div class="pad mt-4">${callout({ icon: 'map-trifold', title: 'This Take helped 2 people pick Kanzi', body: 'Zara gets a "Found it" each time.' })}</div>
   <div class="mt-6">${grp([
-    li({ lead: av('Dev', 32), top: true, title: '<b class="semi">Dev</b> <span class="mu">· 20h</span>', sub: `Can confirm the mojito. Ask for the corner sofa.<div class="row gap-4 mt-1 cp-em mu"><span>${I('heart')} 3</span><span>Reply</span></div>` }),
-    li({ lead: av('Zara', 28), top: true, cls: 'gm-reply', title: `<b class="semi">Zara</b> ${tag('Author', { size: 'sm' })} <span class="mu">· 19h</span>`, sub: 'Corner sofa is the best seat in the house.' }),
-    li({ lead: av('Wanjiru', 32), top: true, title: '<b class="semi">Wanjiru</b> <span class="mu">· 2h</span>', sub: 'Adding this to Friday options.' }),
+    li({ lead: av('Dev', 32), cls: 'gm-ctop', title: '<b class="semi">Dev</b> <span class="mu">· 20h</span>', sub: `Can confirm the mojito. Ask for the corner sofa.<div class="row gap-4 mt-1 cp-em mu"><span>${I('heart')} 3</span><span>Reply</span></div>` }),
+    li({ lead: av('Zara', 28), cls: 'gm-ctop gm-reply', title: `<b class="semi">Zara</b> ${tag('Author', { size: 'sm' })} <span class="mu">· 19h</span>`, sub: 'Corner sofa is the best seat in the house.' }),
+    li({ lead: av('Wanjiru', 32), cls: 'gm-ctop', title: '<b class="semi">Wanjiru</b> <span class="mu">· 2h</span>', sub: 'Adding this to Friday options.' }),
   ], { head: 'Comments · 3', cls: 'av-rows', foot: 'Reactions help Zara\'s trust score, never the place\'s rating.' })}</div>
 </div>
 ${composer({ placeholder: 'Add a comment', plus: false })}`);
@@ -233,7 +235,7 @@ const GM_STATES = {
     loading: `<div class="pad mt-4">${kitCard(`${skeleton('text')}<div class="gm-skweeks mt-4">${Array.from({ length: 7 }, () => '<span class="skel"></span>').join('')}</div>`, { hero: true })}</div><div class="mt-6">${skeleton('row', { n: 3 })}</div>`,
     error: { title: "Couldn't load your streak", body: 'Your flame is safe. Nothing is lost while you\'re offline.' } },
   challenges: { name: 'Challenges', tab: 'home', shell: b => `${nav({ back: 'tonight', title: 'Challenges' })}<div class="main"><div class="sb-space"></div>${largeTitle('Challenges', '<div class="subt">December in Nairobi</div>')}${b}</div>`,
-    empty: { icon: 'flag-banner', title: 'December\'s challenges start tomorrow', body: 'Four new ones on the 1st, all about going out. Nothing to join: they count on their own.', action: btn('See last month', { kind: 'tinted', size: 'md', full: false }) },
+    empty: { icon: 'flag-banner', title: 'New challenges on the 1st', body: 'Four a month, all about going out. Nothing to join: places you go count on their own.', action: btn('Find somewhere new', { kind: 'tinted', size: 'md', full: false, go: 'explore' }) },
     loading: `<div class="pad mt-4"><span class="skel ph gm-skhero"></span></div><div class="mt-6">${skeleton('row', { n: 4 })}</div>`,
     error: { title: "Couldn't load challenges", body: 'Your progress is saved. Places you went today still count.' } },
   'crew-board': { name: 'Crew board', tab: 'plan', shell: b => `${nav({ back: 'streak', title: 'Crew board' })}<div class="main"><div class="sb-space"></div>${largeTitle('Crew board', '<div class="subt">Amani\'s crew · <b>December</b></div>')}${b}</div>`,
@@ -256,7 +258,7 @@ const GM_STATES = {
 /* gmState(id, kind) → [meta, render] for screen(); ids are written out so shoot.py finds them */
 function gmState(id, kind) {
   const s = GM_STATES[id], frame = body => `${sbar()}${s.shell(body)}${s.tab ? tabbar(s.tab) : ''}${hbar()}`;
-  const body = kind === 'empty' ? `<div class="gm-state">${emptyState(s.empty)}</div>` : kind === 'error' ? `<div class="gm-state">${errorState(s.error)}</div>` : s.loading;
+  const body = kind === 'empty' ? `<div class="gm-state">${emptyState(s.empty)}</div>` : kind === 'error' ? `<div class="gm-state" data-go="${id}">${errorState(s.error)}</div>` : s.loading;
   return [{ group: 'game', cls: s.plain ? 'plain' : '', name: `${s.name}: ${kind}` }, () => frame(body)];
 }
 screen('streak-empty', ...gmState('streak', 'empty'));

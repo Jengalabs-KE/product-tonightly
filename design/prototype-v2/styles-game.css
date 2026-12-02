@@ -16,6 +16,8 @@
 .gm-measure-c{text-align:center}
 .gm-composer-pad{padding-bottom:120px}
 .gm-reply{padding-left:60px}
+.gm-ctop{align-items:flex-start}
+.gm-docksp{height:56px}
 
 /* ---------- warm marks: derived from the status roles (light mode lifts the text-safe amber to a flame) ---------- */
 .theme-light{--gm-warm:oklch(from var(--warning) calc(l + .2) calc(c + .04) h);--gm-warm-2:oklch(from var(--error) calc(l + .06) c h)}
@@ -92,7 +94,7 @@ body:not(.shoot) .gm-confetti i{animation:gm-fall 1.8s var(--ease-enter) var(--d
 .gm-wrap .bow i{background:var(--primary-fill);border-radius:50%}
 .gm-wrap.xs .bow{font-size:var(--space-3)}
 .gm-wrap.lg .bow{font-size:var(--space-12)}
-.gm-wrap .lbl{position:absolute;bottom:var(--space-4);left:0;right:0;text-align:center;font:var(--t-title-1);letter-spacing:var(--ls-title-1);font-family:var(--font-display)}
+.gm-wrap .lbl{position:absolute;bottom:var(--space-4);left:50%;transform:translateX(-50%);padding:var(--space-1) var(--space-3);border-radius:var(--radius-pill);background:var(--primary-fill);font:var(--t-headline);letter-spacing:var(--ls-headline);white-space:nowrap}
 .gm-wrapstage{display:grid;place-items:center;padding:var(--space-8) 0 var(--space-6)}
 body:not(.shoot) .gm-wrapstage .gm-wrap{animation:gm-wiggle .3s var(--ease-standard) 1s 2}
 @keyframes gm-wiggle{0%,100%{transform:none}35%{transform:rotate(-3deg)}70%{transform:rotate(3deg)}}

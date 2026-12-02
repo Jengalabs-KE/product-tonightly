@@ -2,8 +2,8 @@
  * Delete my account and download my data (B37r, docs/product/12 "Data rights").
  *
  * Deletion: the request marks the account (`users.deleted_at`, DELETION_GRACE_DAYS ahead), records a
- * `data_requests` row and signs the person out everywhere. Until that time they can sign in again and
- * cancel. The nightly `system.retention_sweep` job then runs `private.delete_account` (B08), which
+ * `data_requests` row and signs the person out on every other device; the asking session can undo for
+ * UNDO_MINUTES. Until the date they can sign in again and cancel. The nightly `system.retention_sweep` job then runs `private.delete_account` (B08), which
  * removes the account and everything that names it, keeps Takes only as "former user" if the person
  * asked, and leaves no raw identifier behind.
  *
@@ -15,10 +15,12 @@
 import type { Tx } from "../../lib/db";
 import { iso } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
-import { endSessions } from "../auth/sessions";
 import { DELETION_GRACE_DAYS, type DeletionStatus, type PrivacyRouteName } from "./contract";
 import type { PrivacyCtx } from "./binder";
 import { buildZip } from "./zip";
+
+/** How long the session that asked for deletion can still undo it. */
+export const UNDO_MINUTES = 30;
 
 export type PrivacyHandler = (ctx: PrivacyCtx) => Promise<unknown>;
 export type PrivacyHandlers = Record<PrivacyRouteName, PrivacyHandler>;
@@ -108,7 +110,12 @@ export const privacyHandlers: PrivacyHandlers = {
         values (${user.userId}, 'delete', 'received',
                 ${tx.json({ keep_takes: keepTakes, grace_days: DELETION_GRACE_DAYS, delete_at: iso(d!.deleteAt) })},
                 (${d!.deleteAt}::timestamptz)::date + 1)`;
-      await endSessions(tx, { userId: user.userId }, "account");
+      // Signed out everywhere else at once. This session stays for UNDO_MINUTES so "Keep my account"
+      // works on the spot (the rest of the API already treats it as signed out); then it ends too.
+      await tx`update public.api_sessions set revoked_at = now(), revoked_reason = 'account', updated_at = now()
+                where user_id = ${user.userId} and id <> ${user.sessionId} and revoked_at is null`;
+      await tx`update public.api_sessions set expires_at = least(expires_at, now() + make_interval(mins => ${UNDO_MINUTES})), updated_at = now()
+                where id = ${user.sessionId}`;
       await tx`select private.log('account_deletion_requested', 'users', ${user.userId}, ${tx.json({ keep_takes: keepTakes })})`;
       return readStatus(tx, user.userId);
     });

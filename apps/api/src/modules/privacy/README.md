@@ -5,8 +5,8 @@ Data rights from docs/product/12: **delete my account** and **download my data**
 | Route | What it does |
 | --- | --- |
 | `GET /me/account-deletion` | Is my account set to be deleted, and when. |
-| `POST /me/account-deletion` `{ confirm: "DELETE", keepTakes }` | Sets `users.deleted_at` 7 days ahead (`DELETION_GRACE_DAYS`), records a `data_requests` row (due within 14 days, reg. 12), signs the person out everywhere. Asking twice keeps the first date. |
-| `DELETE /me/account-deletion` | Cancels a pending deletion. The person signs in again first; these routes accept an account whose deletion is pending (every other route treats it as signed out). |
+| `POST /me/account-deletion` `{ confirm: "DELETE", keepTakes }` | Sets `users.deleted_at` 7 days ahead (`DELETION_GRACE_DAYS`), records a `data_requests` row (due within 14 days, reg. 12), signs the person out on every other device; the asking session can still undo for 30 minutes (`UNDO_MINUTES`), then ends. Asking twice keeps the first date. |
+| `DELETE /me/account-deletion` | Cancels a pending deletion, from the asking session or after signing in again; these routes accept an account whose deletion is pending (every other route treats it as signed out). |
 | `GET /me/data-export` | A zip: `plansy-data/README.txt` and `plansy-data/data.json` from `private.export_user_data` (only rows that are the caller's own). Hashed and encrypted values show as "stored sealed". 3 an hour, 10 a day. |
 
 After the grace period the worker's nightly `system.retention_sweep` runs `private.delete_due_accounts()`, which calls `private.delete_account` (B08): the account, sessions, profile, sensitive rows, votes, messages and memberships go; Takes are deleted or kept as "former user" (no author) as the person chose; files are queued for Storage deletion; the warehouse gets a tombstone by pseudonymous ID. Only proof records listed as `kept_after_deletion` in `private.user_columns()` keep a bare ID that now links to nothing.

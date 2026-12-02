@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DELETION_GRACE_DAYS, mountPrivacy } from "../../src/modules/privacy";
+import { UNDO_MINUTES } from "../../src/modules/privacy/routes";
 import { signAccessToken } from "../../src/modules/auth/tokens";
 import { mountTakes } from "../../src/modules/takes";
 import { buildZip, crc32 } from "../../src/modules/privacy/zip";
@@ -193,10 +194,15 @@ describe("delete my account", () => {
     // Within the 14 days of reg. 12.
     expect(Date.parse(st.dueBy) - before).toBeLessThanOrEqual(14 * 86_400_000);
 
-    // Signed out on every device.
+    // Signed out on every other device at once; the rest of the API treats this one as signed out too.
     await expectApiError(a.client.call("getMe"), 401);
     await expectApiError(second.client.call("getMe"), 401);
-    expect((await a.raw("GET", "/me/account-deletion")).status).toBe(401);
+    expect((await second.raw("GET", "/me/account-deletion")).status).toBe(401);
+    // The asking session may still see the date (to undo on the spot) for UNDO_MINUTES, then it ends.
+    expect(await json(await a.raw("GET", "/me/account-deletion"))).toMatchObject({ scheduled: true, deleteAt: st.deleteAt });
+    const [sess] = await env.admin.sql<{ minutes: number }[]>`
+      select extract(epoch from expires_at - now()) / 60 as minutes from public.api_sessions where id = ${a.session!.sessionId}`;
+    expect(Number(sess!.minutes)).toBeLessThanOrEqual(UNDO_MINUTES);
 
     // Signing in again: the rest of the app treats the account as gone, but the privacy routes
     // show the date and let the person keep the account. Today's sign-in answers "No such account"
@@ -221,6 +227,13 @@ describe("delete my account", () => {
       select status, (detail ->> 'cancelled_by_user')::boolean as cancelled from public.data_requests
        where user_id = ${a.userId} and type = 'delete'`;
     expect(req).toEqual({ status: "rejected", cancelled: true });
+  });
+
+  it("can be undone on the spot from the session that asked", async () => {
+    const a = await signIn(env);
+    expect((await a.raw("POST", "/me/account-deletion", { confirm: "DELETE" })).status).toBe(202);
+    expect(await json(await a.raw("DELETE", "/me/account-deletion"))).toEqual({ scheduled: false, deleteAt: null, keepTakes: false, dueBy: null });
+    expect((await a.client.call("getMe")).id).toBe(a.userId);
   });
 
   it("after the grace period removes the personal data and keeps no raw identifier; kept Takes are anonymous", async () => {

@@ -84,6 +84,8 @@ export function DataRights() {
     setActionError(null);
     try {
       setLoad({ kind: "ready", status: await rights.cancelDeletion(await token()) });
+      setJustScheduled(false);
+      setActionError(null);
     } catch (e) {
       setActionError(errorText(e));
     } finally {
@@ -123,19 +125,18 @@ export function DataRights() {
             <Notice tone="warning">
               <b>Your account will be deleted on {deletionDay(load.status.deleteAt)}.</b>{" "}
               {justScheduled
-                ? "You've been signed out on every device. Changed your mind? Sign in again before then and come back here."
+                ? "You've been signed out on your other devices. Changed your mind? Tap Keep my account now, or sign in again before then and come back here."
                 : "Until then you can keep it."}
               {load.status.keepTakes ? " Your Takes stay public as \"former user\", with no name." : " Your Takes will be deleted too."}
             </Notice>
-            {justScheduled ? (
-              <Button variant="secondary" size="sm" onClick={() => void leave()}>OK</Button>
-            ) : (
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
               <Button variant="primary" size="sm" loading={busy} onClick={() => void cancelDeletion()}>Keep my account</Button>
-            )}
+              {justScheduled ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => void leave()}>Sign me out</Button> : null}
+            </div>
           </div>
         ) : confirming ? (
           <div className="c-stack" style={{ marginTop: "0.5rem", gap: "0.75rem" }}>
-            <Text variant="body" as="p">We sign you out everywhere now and delete your account, plans you alone are in, votes, messages and profile after 7 days. Until then, sign in again to keep it.</Text>
+            <Text variant="body" as="p">We sign you out on your other devices now and delete your account, plans you alone are in, votes, messages and profile after 7 days. Until then, sign in again to keep it.</Text>
             <Toggle checked={keepTakes} onChange={setKeepTakes} label="Keep my Takes public" description="They stay as &quot;former user&quot;, with no name, photo or link to you. Off: they are deleted." />
             <TextField label="Type DELETE to confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="characters" maxLength={6} />
             {actionError ? <Notice tone="error">{actionError}</Notice> : null}

@@ -129,19 +129,21 @@ export type SheetProps = {
 /** Form sheet with grabber: Esc and the dimmed area close it; focus moves in and goes back on close. */
 export function Sheet({ open, title, onClose, detent = "medium", grouped, loading, emptyText = "Nothing here yet.", children, inline }: SheetProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
     if (!open) return;
     const before = typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null);
     ref.current?.focus();
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
     };
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
       before?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   const hasContent = Children.count(children) > 0;
   return (

@@ -167,7 +167,7 @@ export function TakeCard({ author, place, when, kind, photo, rating, criteria, t
   }
   return (
     <View style={box}>
-      <Pressable role="button" aria-label={`${author.name} at ${place}. ${when}`} onPress={onPress}>
+      <Pressable role="button" onPress={onPress}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <Avatar person={author} size={36} />
           <View style={{ flex: 1 }}>

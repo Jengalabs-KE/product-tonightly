@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import {
-  HapticsProvider, LARGE_TITLE_COLLAPSE_AT, SAMPLE_FEED, Sheet, TABS, TODAY_SECTIONS, TabBar, TodayFeed, ThemeProvider, emptyFeed, loadingFeed,
+  HapticsProvider, LARGE_TITLE_COLLAPSE_AT, SAMPLE_FEED, Sheet, TakeCard, TABS, TODAY_SECTIONS, TabBar, TodayFeed, ThemeProvider, emptyFeed, loadingFeed,
   tokens, themeColors, type TabKey,
 } from "../src/v2";
 import { StoryFrame, stories, storyBuzz } from "../src/v2/stories";
@@ -172,5 +172,15 @@ describe("v2 Today feed (decision 42)", () => {
 describe("v2 large title", () => {
   it("collapses after the prototype's 52pt", () => {
     expect(LARGE_TITLE_COLLAPSE_AT).toBe(52);
+  });
+});
+
+describe("v2 Take card accessible name (review p5kit-r1 major 2)", () => {
+  it("the button's name holds the author, place, rating and review text", () => {
+    render(<ThemeProvider theme="light"><TakeCard author={{ name: "Wanjiru" }} place="Lantern House" when="2h · with 3 friends" kind="Visit" rating={4.5} criteria="Drinks 5 · Vibe 5" text="Best cocktails in town." onPress={() => undefined} /></ThemeProvider>);
+    const btn = screen.getAllByRole("button")[0]!;
+    for (const part of ["Wanjiru", "Lantern House", "2h", "4.5 out of 5 stars", "Drinks 5", "Best cocktails in town."]) {
+      expect(screen.getByRole("button", { name: new RegExp(part.replace(/[.]/g, "\\.")) })).toBe(btn);
+    }
   });
 });

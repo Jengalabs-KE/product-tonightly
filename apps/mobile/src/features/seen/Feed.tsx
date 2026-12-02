@@ -3,7 +3,7 @@
  * Takes and shared visits from people you follow, newest and closest first, at most 3 per person in
  * every 10. Follow nobody yet and it shows "people with your taste" and a nudge to start a plan.
  */
-import { Avatar, Button, Card, EmptyState, IconButton, Illustration, Notice, Text } from "@tonightly/ui-native";
+import { Avatar, Button, Card, EmptyState, IconButton, Notice, space, TAP, Text, Thumb } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
@@ -15,7 +15,7 @@ import { useLoad } from "../me/data/load";
 import { useFollows } from "../me/data/social";
 import type { ReactionKind, SeenFeed, SeenItem, Take } from "../me/data/types";
 import { nav } from "../me/nav";
-import { ago, artFor, LoadError, Loading, nameOf, OpensSoon, PageHeader, variantFor } from "../me/ui";
+import { ago, artFor, LoadError, Loading, nameOf, OpensSoon, PageHeader } from "../me/ui";
 import { TakeBlock } from "../takes/TakeBlock";
 
 export function SeenFeedScreen() {
@@ -56,12 +56,12 @@ export function SeenFeedScreen() {
   const card = (i: SeenItem) => {
     if (i.kind === "take") {
       return (
-        <View key={i.id} style={{ gap: 4 }}>
+        <View key={i.id} style={{ gap: space[1] }}>
           <TakeBlock take={i.take} where={i.name} art={artFor(i.category)} testID={`seen-${i.id}`} mutual={follows.isMutual(i.take.author?.id)}
             onOpen={() => router.push(nav.take(i.take.id) as never)}
             onAuthor={i.take.author && !i.take.mine ? () => router.push(nav.user(i.take.author!.id) as never) : undefined}
             onReact={(k, on) => void react(i.take, k, on)} />
-          {i.why ? <Text variant="caption" color="muted" style={{ paddingHorizontal: 4 }}>{i.why}</Text> : null}
+          {i.why ? <Text variant="caption" color="muted" style={{ paddingHorizontal: space[1] }}>{i.why}</Text> : null}
         </View>
       );
     }
@@ -69,17 +69,17 @@ export function SeenFeedScreen() {
     const others = i.withCount > 0 ? ` with ${i.withCount === 1 ? "1 other" : `${i.withCount} others`}` : "";
     const open = () => router.push((i.target.kind === "place" ? nav.place(i.target.placeId) : nav.event(i.target.eventId)) as never);
     return (
-      <Card key={i.id} flat style={{ padding: 14, flexDirection: "row", gap: 12, alignItems: "center" }}>
+      <Card key={i.id} flat style={{ padding: space[4], flexDirection: "row", gap: space[3], alignItems: "center" }}>
         {/* The profile link and the place link are siblings, so screen readers reach both. */}
-        <Pressable onPress={() => router.push(nav.user(i.who.id) as never)} role="link" aria-label={`Open ${who}'s profile`}>
-          <Avatar name={who} size={38} decorative />
+        <Pressable onPress={() => router.push(nav.user(i.who.id) as never)} role="link" aria-label={`Open ${who}'s profile`} style={{ minHeight: TAP, justifyContent: "center" }}>
+          <Avatar name={who} size={space[10]} decorative />
         </Pressable>
-        <Pressable role="link" aria-label={`${who} went to ${i.name}${others}`} onPress={open} testID={`seen-${i.id}`} style={{ flex: 1, flexDirection: "row", gap: 12, alignItems: "center" }}>
+        <Pressable role="link" aria-label={`${who} went to ${i.name}${others}`} onPress={open} testID={`seen-${i.id}`} style={{ flex: 1, flexDirection: "row", gap: space[3], alignItems: "center" }}>
           <View style={{ flex: 1 }}>
-            <Text variant="body"><Text variant="body" weight={700}>{who}</Text>{` went to `}<Text variant="body" weight={700}>{i.name}</Text>{others}</Text>
+            <Text variant="body-lg"><Text variant="body-lg" weight={600}>{who}</Text>{` went to `}<Text variant="body-lg" weight={600}>{i.name}</Text>{others}</Text>
             <Text variant="caption" color="muted">{[ago(i.at), i.meta].filter(Boolean).join(" · ")}</Text>
           </View>
-          <Illustration kind={artFor(i.category)} variant={variantFor(i.id)} style={{ width: 52, height: 52, borderRadius: 12 }} />
+          <Thumb />
         </Pressable>
       </Card>
     );
@@ -99,7 +99,7 @@ export function SeenFeedScreen() {
     <Screen testID="seen">
       <PageHeader title="Seen" sub="Where your people have been" right={<IconButton icon="users" label="People you follow" onPress={() => router.push(nav.people("following") as never)} />} />
       {feed.loading ? <Loading /> : feed.notServed ? <OpensSoon what="Seen" still="Your own Takes are on your profile." /> : feed.error ? <LoadError message={feed.error} onRetry={() => void feed.reload()} /> : (
-        <View style={{ gap: 14 }}>
+        <View style={{ gap: space[4] }}>
           {feed.data?.coldStart ? (
             <Notice tone="dusk" icon="sparkle">You don't follow anyone yet, so here are people with your taste. Start a plan: it's the fastest way to bring friends in.</Notice>
           ) : null}

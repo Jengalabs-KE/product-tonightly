@@ -37,7 +37,7 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean } =
   const hits: string[] = [];
   const feedState: Record<string, FeedState> = {};
   // Friends: nobody followed (the route's cold start) unless a test says the person has friends.
-  const friends = { follows: false, trusted: false };
+  const friends = { follows: false, trusted: false, followsError: false };
   // What the route would leak for a collection that should be hidden (the app drops these too).
   const leaks = { unpublished: false, empty: false };
   let n = 0;
@@ -133,7 +133,11 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean } =
         : feed === "friends" ? (friends.trusted ? [takeRow(1)] : [])
           : feed === "right_now" ? places.slice(0, 5).map((p) => placeRow(p, ["no_live_info"]))
           : places.slice(0, 8).map((p, i) => placeRow(p, i === 0 ? ["unconfirmed:allergy:peanut"] : i === 1 ? ["adults_only", "hours_unknown"] : []));
-      return json(200, { feed, items, page: 0, hasMore: false, tookMs: 3, ...(feed === "friends" ? { coldStart: "no_follows", prompt: "start_plan" } : {}) });
+      return json(200, { feed, items, page: 0, hasMore: false, tookMs: 3, ...(feed === "friends" && friends.trusted ? { coldStart: "no_follows", prompt: "start_plan" } : {}) });
+    }
+    if (path === "/me/following" && method === "GET") {
+      if (friends.followsError) return json(503, { error: { code: "unavailable", message: "Down for a moment." } });
+      return json(200, { users: friends.follows ? [{ id: "6f0e2c1a-0000-4000-8000-0000000000f1", handle: "made.up", firstName: "Made-up", photoPath: null, cityId: null, kind: "member", bio: null, favouriteCuisine: null, persona: null }] : [] });
     }
     if (path === "/search") {
       if (!mount.feeds) return missing();

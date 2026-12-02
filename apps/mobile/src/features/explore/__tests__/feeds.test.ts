@@ -66,9 +66,28 @@ describe("feeds", () => {
   });
 
   it("the friends feed with nobody followed carries its cold start", async () => {
-    const { src } = source();
+    const { src, fake } = source();
+    fake.friends.trusted = true; // the route's own cold start comes with trusted locals' Takes
     const r = await loadFeed(src, "friends", {});
     expect(r).toMatchObject({ mode: "ranked", coldStart: "no_follows", prompt: "start_plan" });
+  });
+
+  it("follows nobody and no trusted Takes: the route sends no cold start, and the phone asks who is followed", async () => {
+    const { src, fake } = source();
+    const r = await loadFeed(src, "friends", {});
+    expect(r.items).toEqual([]);
+    expect(r.coldStart).toBe("no_follows");
+    expect(fake.hits.some((h) => h.startsWith("GET /me/following"))).toBe(true);
+  });
+
+  it("follows someone but nothing is posted: no cold start; and a failed follow check is not read as nobody", async () => {
+    const a = source();
+    a.fake.friends.follows = true;
+    a.fake.feedState.friends = "empty";
+    expect((await loadFeed(a.src, "friends", {})).coldStart).toBeUndefined();
+    const b = source();
+    b.fake.friends.followsError = true;
+    expect((await loadFeed(b.src, "friends", {})).coldStart).toBeUndefined();
   });
 
   it("leaves out a collection the route marks unpublished or empty", async () => {

@@ -130,7 +130,7 @@ export function SearchView({ load, initial, where = {}, view: startView = "list"
 
       {state.rightNow ? (
         <Text variant="caption" color="muted" testID="right-now-note">
-          Open now, within about 30 minutes. No live space info yet: call ahead for big groups.
+          Open now, within about 30 minutes of {where.lat !== undefined && where.lng !== undefined ? "you" : "the city centre"}. No live space info yet: call ahead for big groups.
         </Text>
       ) : null}
       {understood.length ? <Text variant="caption" color="muted" testID="understood">{`Read as: ${understood.join(", ")}`}</Text> : null}

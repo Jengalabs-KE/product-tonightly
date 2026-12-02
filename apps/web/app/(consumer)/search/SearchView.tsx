@@ -77,7 +77,7 @@ export function SearchView({ s, data, base = "/search" }: { s: SearchState; data
           </form>
         </details>
 
-        {s.rightNow ? <div data-testid="right-now-note"><Text variant="caption" color="muted" as="p">Open now, within about 30 minutes. No live space info yet: call ahead for big groups.</Text></div> : null}
+        {s.rightNow ? <div data-testid="right-now-note"><Text variant="caption" color="muted" as="p">Open now, within about 30 minutes of the {s.area ? s.area : "city centre"}. No live space info yet: call ahead for big groups.</Text></div> : null}
         {data.status === "ready" && data.understood.length ? <div data-testid="understood"><Text variant="caption" color="muted" as="p">Read as: {data.understood.join(", ")}</Text></div> : null}
 
         <div className="c-row-between">

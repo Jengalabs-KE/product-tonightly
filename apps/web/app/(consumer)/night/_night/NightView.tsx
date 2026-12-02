@@ -90,7 +90,7 @@ export function NightView(p: NightViewProps) {
                   <ButtonLink href={directionsUrl(v)} external variant="secondary" size="sm" icon="navigation-arrow">Google Maps</ButtonLink>
                   <ButtonLink href={directionsUrl(v, "apple")} external variant="secondary" size="sm" icon="map-pin">Apple Maps</ButtonLink>
                   {rideLinks(v).map((r) => (
-                    <ButtonLink key={r.key} href={r.url} external variant={r.key === "uber" ? "primary" : "secondary"} size="sm" icon="car-simple">
+                    <ButtonLink key={r.key} href={r.url} external variant={r.key === "uber" ? "primary" : "secondary"} size="sm" icon="car-simple" className={r.key === "uber" ? "nt-wide" : undefined}>
                       {r.fillsDropOff ? `${r.label} to ${v.name}` : `Open ${r.label}`}
                     </ButtonLink>
                   ))}

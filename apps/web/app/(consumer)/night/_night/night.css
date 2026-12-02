@@ -18,3 +18,4 @@
 .nt-item { display: grid; gap: 0.5rem; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 5rem; align-items: end; }
 @media (max-width: 520px) { .nt-item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .nt-item > :first-child { grid-column: 1 / -1; } }
 .nt-state { padding-top: 2.5rem; max-width: 30rem; margin: 0 auto; text-align: center; display: flex; flex-direction: column; gap: var(--space-3); align-items: center; }
+.nt-wide { grid-column: 1 / -1; }

@@ -6,7 +6,7 @@
  */
 import { useState, type ComponentType, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, ScrollView, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
-import { EMPTY_COPY, ERROR_COPY, PHOSPHOR, type EmptyKind, type ErrorKind } from "@tonightly/ui-native";
+import { EMPTY_COPY, ERROR_COPY, PHOSPHOR, trustText, type EmptyKind, type ErrorKind, type TrustKind } from "@tonightly/ui-native";
 import { EmptyState as KitEmptyState, ICONS, Text, tokens, typeStyle, useTheme, type IconName as KitIconName } from "@tonightly/ui-native/v2";
 
 export * from "@tonightly/ui-native/v2";
@@ -267,6 +267,29 @@ export function ProofLine({ text, stale, source, neutral }: { text: string; stal
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space[1] }}>
       <Text variant="caption" color={stale && !neutral ? "warning" : "text-muted"}>{text}</Text>
       {source ? <Text variant="caption" color="text-muted">{`· ${source}`}</Text> : null}
+    </View>
+  );
+}
+
+export { formatCountdown, trustText, type EmptyKind, type ErrorKind, type TrustKind } from "@tonightly/ui-native";
+
+const TRUST_LOOK: Record<TrustKind, { icon: IconName; tone: "success" | "primary-text" | "warning" | "text-muted" }> = {
+  verified: { icon: "seal-check", tone: "success" },
+  found: { icon: "magnifying-glass", tone: "text-muted" },
+  unconfirmed: { icon: "warning", tone: "warning" },
+  claimed: { icon: "storefront", tone: "primary-text" },
+  "not-claimed": { icon: "storefront", tone: "text-muted" },
+  "verified-visit": { icon: "seal-check", tone: "success" },
+};
+
+/** Verified, Found, Unconfirmed, Claimed...: always the word, never colour alone. The kind word leads. */
+export function TrustMark({ kind, detail }: { kind: TrustKind; detail?: string }) {
+  const c = useTheme().colors;
+  const look = TRUST_LOOK[kind];
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: space[1] }}>
+      <Icon name={look.icon} size={14} fill={kind !== "found" && kind !== "not-claimed"} color={c[look.tone]} />
+      <Text variant="footnote" color={look.tone === "success" || look.tone === "warning" ? look.tone : "text-muted"} weight={look.tone === "warning" ? 600 : 400}>{trustText(kind, detail)}</Text>
     </View>
   );
 }

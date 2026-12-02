@@ -133,12 +133,12 @@ screen('crew-board', { group: 'game', name: 'Crew board: this month' }, () => {
 
 /* ================= Tonight's drop (5pm, unwrapped) ================= */
 screen('drop', { group: 'game', name: "Tonight's drop: unwrapped at 5pm", cls: 'plain' }, () => `
-<div class="ambient"><img src="${photoURL('kanzi', 200, 300)}" alt=""></div>
+<div class="ambient"><img src="${photoURL('jazz', 200, 300)}" alt=""></div>
 ${sbar()}${nav({ back: 'tonight', close: true, collapses: false, right: gb('dots-three') })}
 <div class="main no-tabs">
   ${NAV_SPACE}
   <div class="pad row between gm-end"><div><div class="fn mu">Tue 2 Dec · opened 5:02pm</div><div class="t1">Tonight's drop</div></div>${tag('6 days in a row', { icon: 'gift' })}</div>
-  <div class="pad mt-4">${kitCard(`${ph('sundowner', { w: 361, h: 240, cls: 'gm-dropph', scrim: true, inner: `<div class="ov"><div class="t2">Jazz on the Terrace</div><div class="fn gm-onph">Mercato Verde · Kilimani · 7:30pm · Free · 14 min away</div></div>` })}
+  <div class="pad mt-4">${kitCard(`${ph('jazz', { w: 361, h: 240, cls: 'gm-dropph', scrim: true, inner: `<div class="ov"><div class="t2">Jazz on the Terrace</div><div class="fn gm-onph">Mercato Verde · Kilimani · 7:30pm · Free · 14 min away</div></div>` })}
     <div class="gm-in">
       ${tillyLine('You saved 2 live music spots this month and haven\'t been to Mercato Verde. <b>Achieng is going.</b>')}
       <div class="mt-3">${statusText('Hours checked today · no booking needed', { tone: 'ok', icon: 'seal-check' })}</div>

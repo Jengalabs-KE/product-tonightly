@@ -1,92 +1,178 @@
-/* Plansy prototype v2: web at 1440 (desktop) and 390 (phone browser). Same structure as the app.
-   The guest link at 390 is the core "guest" screen. Content is made up. */
+/* Plansy prototype v2: web at 1440 (desktop) and 390 (phone browser). Same structure as the app:
+   the Today feed, the place page, and the guest link that needs no app. Content is made up.
+   desk(id, meta, fn) and webNav(on) keep their signatures: other files call them. */
 function desk(id, meta, fn) { SCREENS.push({ id, kind: 'desk', group: 'web', ...meta, fn }); }
-const webNav = (on = 'home') => `<div class="dnav">${wordmark(28)}<div class="row" style="gap:26px;margin-left:12px">${ACTIVE_TABS.tabs.filter(t => !t.avatar).map(t => `<span class="nl ${on === t.key ? 'on' : ''}">${t.label}</span>`).join('')}</div><span class="grow"></span><div class="search" style="width:360px">${I('magnifying-glass')}Ask Plansy</div>${av('Amani', 36)}</div>`;
+const webNav = (on = 'home') => `<div class="dnav">${wordmark(28)}<div class="row gap-6 mt-0">${ACTIVE_TABS.tabs.filter(t => !t.avatar).map(t => `<span class="nl ${on === t.key ? 'on' : ''}">${t.label}</span>`).join('')}</div><span class="grow"></span><div style="width:360px;flex:none">${searchField({ placeholder: 'Ask Plansy', go: 'ask' })}</div>${av('Amani', 36)}</div>`;
 
+/* ---------- shared web content ---------- */
+const webPlanCopy = (big = true) => `
+  <div class="${big ? 'sb' : 'fn'} g2-sub2">${FRIDAY.crewName} · ${FRIDAY.dayShort} ${FRIDAY.time}</div>
+  <div class="${big ? 'lt' : 't1'}">${FRIDAY.title}</div>
+  <div class="${big ? 'bd' : 'sb'} g2-sub2">${FRIDAY.placeName} leads 3 to 1</div>
+  <div class="row gap-3 mt-3">${avStack(FRIDAY.stages.picks.in, big ? 32 : 26, { ring: 'transparent' })}<span class="${big ? 'bd' : 'sb'} semi">${crewCounts('picks')} · closes ${FRIDAY.picksClose}${big ? ` (${FRIDAY.timeLeft})` : ''}</span></div>`;
+const TRENDING = [
+  { p: 'sundowner', name: 'Afro House Sundowner', meta: 'Lantern House · tonight 6pm', tagHtml: tag('Live', 'live'), sub: freshLine('Mookh, 41 tickets today', '', { icon: 'trend-up' }) },
+  { p: 'kanzi', name: 'Kanzi Rooftop', meta: 'Cocktails · Kilimani', sub: freshLine('Instagram, 60+ posts this week', '', { icon: 'trend-up' }) },
+  { p: 'kiko', name: "Kiko's Kitchen", meta: 'Street food · Westlands', sub: freshLine('Plansy, 23 plans this week', '', { icon: 'trend-up' }) },
+  { p: 'copper', name: 'The Copper Pot', meta: 'Bar · Lavington · new', sub: freshLine('Google, 120 new reviews', '', { icon: 'trend-up' }) },
+];
+const WEEKEND = [
+  { p: 'jazz', name: 'Jazz on the Terrace', meta: 'Fri 5 Dec · 7:30pm · Mercato Verde', sub: '<div class="fn t-2">Free entry · Achieng going</div>' },
+  { p: 'salsa', name: 'Salsa Social', meta: 'Fri 5 Dec · 8pm · Kilimani', sub: '<div class="fn t-2">KSh 800 · Kamau going</div>' },
+  { p: 'openmic', name: 'Open Mic Westlands', meta: 'Sat 6 Dec · 7pm · The Copper Pot', sub: '<div class="fn t-2">KSh 500</div>' },
+  { p: 'thornhill', name: 'Garden brunch', meta: 'Sun 7 Dec · 11am · Thornhill', sub: `<div class="fn t-2">${srcRating('4.6', 'Plansy')}</div>` },
+];
+const COLLS = [['lantern2', 'Rooftops', 24], ['ember', 'Late-night food', 19], ['bar', 'Cocktail bars', 31], ['saffronRoom', 'Date night', 27]];
+const collTile = ([p, t, n], h = 140) => `<div data-go="collection">${ph(p, { w: 280, h, cls: 'r-lg', scrim: 'full', style: `height:${h}px`, inner: `<div class="ov"><div class="hl">${t}</div><div class="fn g2-sub2">${n} places</div></div>` })}</div>`;
+const webGrid = (cards, ratio = 1) => `<div class="g2-grid g2-cols-4 mt-3">${cards.map(c => `<div>${pcard({ ...c, w: 260, ratio })}</div>`).join('')}</div>`;
+
+/* ---------- web home at 1440: the hero plan, friends, then the Today feed ----------
+   motion: cards lift 2px on hover (200ms standard); the feed never moves under the pointer. */
 desk('web-home', { name: 'Web home at 1440', url: 'plansy.app', audit: [1, 20] }, () => `${webNav('home')}
-<div class="dwrap" style="padding-top:32px;padding-bottom:40px">
-  <div class="row between" style="align-items:flex-end"><div><div class="lt">${homeTitle()}</div><div class="sb mu" style="margin-top:2px">${I('navigation-arrow')} <b style="color:var(--text);font-weight:600">Westlands</b>, Friday 5 Dec</div></div></div>
-  <div style="display:grid;grid-template-columns:1.6fr 1fr;gap:24px;margin-top:22px">
-    ${ph('saffron', { w: 700, h: 400, cls: 'r-xl', style: 'height:400px', scrim: true, inner: `<div class="ov" style="left:28px;right:28px;bottom:26px"><div class="sb" style="color:var(--on-photo-2)">Amani's crew · Friday 8:00pm · Saffron Yard is leading</div><div class="lt" style="margin-top:2px">Friday dinner</div><div class="row" style="margin-top:12px;gap:12px">${avStack(CREW, 32, { out: ['Brian'], ring: 'transparent' })}<span class="bd">4 in · picks close in 2h 18m</span><span class="grow"></span>${btn('Pick your spot', { full: false })}</div></div>` })}
-    <div class="col" style="gap:12px">
-      <div class="t2">Friends went</div>
-      ${grp([['Wanjiru', 'Lantern House', '"Best sunset in Westlands."', 'lantern'], ['Brian', "Kiko's Kitchen", 'with Kamau and Otieno', 'kiko'], ['Achieng', 'Mercato Verde', '"Ask for the garden table."', 'mercato'], ['Zara', 'Bean & Bloom', '"Vegan brunch done right."', 'bean']].map(([n, p, q, img], i) => li({ avatar: n, title: `<span class="semi">${n}</span> · ${p}`, sub: `${q} · <span class="ok">${IF('seal-check')} ${['Booked with Plansy', 'Visited', 'Visited', 'Verified receipt'][i]}</span>`, right: ph(img, { w: 44, h: 44, cls: 'thumb r-md', style: 'width:44px;height:44px' }) })), { cls: 'av-rows' }).replace('class="grp av-rows"', 'class="grp av-rows" style="margin:0"')}
-    </div>
+<div class="dwrap" style="padding-top:28px;padding-bottom:48px">
+  <div><div class="lt">${homeTitle()}</div><div class="sb t-2 row gap-1">${I('navigation-arrow')}<b class="strong">Westlands</b>${I('caret-down')}<span class="mu">· Friday 5 Dec</span></div></div>
+  <div class="g2-home-grid mt-5">
+    <div data-go="plan-home">${ph('saffron', { w: 760, h: 380, cls: 'r-xl', style: 'height:380px', scrim: 'side', both: true, pos: 'center 30%', inner: `<div class="ov g2-hero-copy" style="left:32px;bottom:28px">${webPlanCopy()}<div class="mt-5">${btn('Pick your spot', { full: false, go: 'plan-home' })}</div></div>` })}</div>
+    <div class="g2-fill">${secHead('Friends went', { level: 'group' })}
+      ${grp([['Wanjiru', 'Lantern House', '"Best sunset in Westlands."', 'lantern'], ['Brian', "Kiko's Kitchen", 'Last night', 'kiko'], ['Achieng', 'Mercato Verde', '"Ask for the garden table."', 'mercato'], ['Zara', 'Bean & Bloom', '"Vegan brunch done right."', 'bean'], ['Kamau', 'Skyline Terrace', 'Sunday', 'skyline']].map(([n, p, q, img]) => li({ avatar: n, title: `<span class="semi">${n}</span> · ${p}`, sub: q, right: thumb(img), go: 'seen' })), { cls: 'av-rows' })}</div>
   </div>
-  <div class="row between" style="margin-top:36px"><span class="t2">Tonight near you</span><span class="bd pt">See all</span></div>
-  <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:20px;margin-top:14px">${[{ p: 'sundowner', name: 'Afro House Sundowner', meta: 'Lantern House · till 11pm', tagHtml: tag('Live', 'live'), sub: `<div class="fn t-2">KSh 1,500 · 9 min · 18+</div>${freshLine('Mookh', '2h ago', { icon: 'ticket' })}` }, { p: 'jazz', name: 'Jazz on the Terrace', meta: 'Mercato Verde · Free', sub: `<div class="fn t-2">Free · Achieng going</div>${freshLine('The venue', 'today', { icon: 'seal-check' })}` }, { p: 'kanzi', name: 'Kanzi Rooftop', meta: 'Cocktails · 12 min', sub: `<div class="fn t-2">${srcRating('4.7', 'Plansy')} · KSh 2k · 18+</div>${freshLine('Hours by venue', '3d ago', { icon: 'seal-check' })}` }, { p: 'kiko', name: "Kiko's Kitchen", meta: 'Walk in now · 8 min', sub: `<div class="fn t-2">${srcRating('4.5', 'Google')} · KSh 900</div>${freshLine('Google live', 'now', { icon: 'globe-simple' })}` }, { p: 'copper', name: 'The Copper Pot', meta: 'Bar · Lavington', sub: `<div class="fn t-2">${vLabel('verified')} · KSh 1,500 · 18+</div>${freshLine('Venue', 'today', { icon: 'seal-check' })}` }].map(c => pcard({ ...c, w: 205, ratio: 1 })).join('')}</div>
+  <div class="sec">${secHead('Trending in Nairobi', { sub: 'What people are talking about this week', see: 'See all', go: 'explore' })}${webGrid(TRENDING, .75)}</div>
+  <div class="sec">${secHead('This weekend', { see: 'See all', go: 'weekend' })}${webGrid(WEEKEND, .75)}</div>
+  <div class="sec">${secHead('Collections', { see: 'See all', go: 'collection' })}<div class="g2-grid g2-cols-4 mt-3">${COLLS.map(c => collTile(c)).join('')}</div></div>
 </div>`);
 
+desk('web-home-loading', { name: 'Web home at 1440: loading', url: 'plansy.app', audit: [1] }, () => `${webNav('home')}
+<div class="dwrap" style="padding-top:28px;padding-bottom:48px">
+  <div><div class="lt">${homeTitle()}</div><div class="sb t-2 row gap-1">${I('navigation-arrow')}<b class="strong">Westlands</b>${I('caret-down')}</div></div>
+  <div class="g2-home-grid mt-5"><span class="skel ph g2-skel-hero" style="height:380px"></span><div>${secHead('Friends went', { level: 'group' })}${skeleton('row', { n: 5 })}</div></div>
+  <div class="sec">${secHead('Trending in Nairobi')}<div class="g2-grid g2-cols-4 mt-3">${Array.from({ length: 4 }, () => `<div><span class="skel ph" style="display:block;height:195px"></span><div class="mt-2">${skeleton('text')}</div></div>`).join('')}</div></div>
+</div>`);
+
+/* ---------- web place at 1440 ---------- */
 desk('web-place', { name: 'Web place page at 1440', url: 'plansy.app/nairobi/saffron-yard', audit: [2, 8] }, () => `${webNav('explore')}
-<div class="dwrap" style="padding-top:24px;padding-bottom:40px">
-  <div class="fn mu">Nairobi › Westlands › Restaurants</div>
-  <div class="row between" style="margin-top:6px;align-items:flex-end"><div><div class="row gap12"><span class="lt">Saffron Yard ${seal()}</span><span data-go="buzz">${buzz('90+ mentions this week', false)}</span></div><div class="bd mu" style="margin-top:2px">Indian grill · Westlands · KSh 2,400 a head · Woodvale Grove · 9 min drive</div>
-    ${factBadges([factBadge('Claimed', { icon: 'seal-check', k: 'pri' }), factBadge('Open till 11pm', { icon: 'clock', k: 'ok' }), factBadge('Halal', { icon: 'check-circle' }), factBadge('Walk-in friendly', { icon: 'door-open', fill: false }), factBadge('Night Safe', { icon: 'shield-check', fill: false })], 'margin-top:10px')}</div>
-    <div class="row gap8">${btn('Save', { kind: 'tinted sm', full: false, icon: 'bookmark-simple' })}${btn('Write a Take', { kind: 'tinted sm', full: false, icon: 'pencil-simple-line' })}${btn('Directions', { kind: 'tinted sm', full: false, icon: 'navigation-arrow' })}${gb('export')}</div></div>
-  <div style="display:grid;grid-template-columns:2fr 1fr 1fr;grid-template-rows:150px 150px;gap:8px;margin-top:18px;border-radius:var(--radius-xl);overflow:hidden">${ph('saffron', { w: 560, h: 308, cls: '', style: 'grid-row:span 2', inner: `<div class="tl" style="top:auto;bottom:12px">${tag(`${IF('camera')} By the venue · 24 photos`, 'glass')}</div>` })}${ph('saffronFood', { w: 280, h: 150, cls: '' })}${ph('saffronDish', { w: 280, h: 150, cls: '' })}${ph('saffronRoom', { w: 280, h: 150, cls: '' })}${ph('cocktail', { w: 280, h: 150, cls: '' })}</div>
-  <div style="display:grid;grid-template-columns:1fr 380px;gap:48px;margin-top:22px">
+<div class="dwrap" style="padding-top:24px;padding-bottom:48px">
+  <div class="fn mu">Nairobi · Westlands · Restaurants</div>
+  <div class="row between mt-2" style="align-items:flex-end">
+    <div><div class="row gap-3"><span class="lt">Saffron Yard ${seal()}</span></div>
+      <div class="bd t-2 mt-1"><span class="ok semi">Open till 11pm</span> · Indian grill · Westlands · KSh 2,400 a head</div>
+      <div class="mt-3">${tags([tag('90+ mentions this week', { tone: 'pri', icon: 'trend-up' }), tag('Halal', { icon: 'check-circle' }), tag('Night Safe', { icon: 'shield-check' })])}</div></div>
+    <div class="row gap-2">${btn('Save', { kind: 'tinted', size: 'sm', full: false, icon: 'bookmark-simple' })}${btn('Write a Take', { kind: 'tinted', size: 'sm', full: false, icon: 'pencil-simple-line', go: 'take' })}${btn('Share', { kind: 'tinted', size: 'sm', full: false, icon: 'export' })}</div>
+  </div>
+  <div class="g2-gallery mt-5">${ph('saffron', { w: 560, h: 308, cls: 'g2-span2', inner: `<div class="tl" style="top:auto;bottom:12px">${tag('24 photos', { glass: true, icon: 'camera' })}</div>` })}${ph('saffronFood', { w: 280, h: 150, cls: '' })}${ph('saffronDish', { w: 280, h: 150, cls: '' })}${ph('saffronRoom', { w: 280, h: 150, cls: '' })}${ph('cocktail', { w: 280, h: 150, cls: '' })}</div>
+  <div class="g2-place-grid mt-6">
     <div>
-      ${pageTabs([['Overview'], ['Menu', 42], ['Takes', 32], ['Events', 2]], 0, 'padding:0')}
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:18px">
+      ${pageTabs([['Overview'], ['Menu', 42], ['Takes', 32], ['Events', 2]], 0)}
+      <div class="g2-grid g2-cols-2 mt-5">
         <div>
-          ${ratingCells([['4.6', 'Friends', '4 went'], ['4.8', 'Plansy', '32 Takes'], ['4.5', 'Google', '1.2k']], 'margin:0')}
-          <div style="margin-top:8px">${freshLine('Hours confirmed by the venue 3 days ago', 'Google rating live', { icon: 'seal-check' })}</div>
-          <div class="row gap12" style="margin-top:18px">${avStack(['Wanjiru', 'Brian', 'Kamau'], 32, { ring: 'var(--bg)' })}<span class="sb t-2"><b class="semi" style="color:var(--text)">Wanjiru, Brian</b> and 2 friends went</span></div>
-          <div class="sb" style="margin-top:8px">"The lamb chops are unreal. Ask for the window table." <span class="mu">Wanjiru · ${starRow(5, 11)} · <span class="ok">${IF('seal-check')} Booked with Plansy</span></span></div>
-          <div class="hl" style="margin-top:18px">What Takes say</div>
-          <div class="tk-chips" style="margin-top:8px">${[['Lamb chops', 14], ['Live band', 9], ['Good for groups', 8], ['Great value', 6], ['Slow at first', 3]].map(([t, n]) => `<span>${t} <b>${n}</b></span>`).join('')}</div>
+          ${ratingCells([['4.6', 'Friends', '4 went'], ['4.8', 'Plansy', '32 Takes'], ['4.5', 'Google', '1.2k']])}
+          <div class="mt-2">${freshLine('Hours confirmed by the venue 3 days ago', 'Google rating live', { icon: 'seal-check' })}</div>
+          <div class="mt-5">${kitCard(`<div class="row gap-3">${avStack(['Wanjiru', 'Brian', 'Kamau'], 28, { ring: 'var(--card)' })}<span class="fn t-2"><b class="strong">Wanjiru, Brian</b> and 2 friends went</span></div><div class="co mt-3">"The lamb chops are unreal. Ask for the window table."</div><div class="fn mu mt-2">Wanjiru · ${starRow(5, 13)} · Booked with Plansy</div>`)}</div>
+          ${secHead('What Takes say', { level: 'group' })}
+          <div class="mt-2">${chips([['Lamb chops', 14], ['Live band', 9], ['Good for groups', 8], ['Great value', 6], ['Slow at first', 3]].map(([t, n]) => chip(t, { size: 'sm', count: n })), { wrap: true })}</div>
         </div>
         <div>
           ${grp([
-            li({ plainIcon: 'clock', title: '<span class="ok semi">Open now</span> · till 11pm', sub: 'Fri – Sat till 11pm · Sun till 9pm', chev: true }),
-            li({ plainIcon: 'warning-circle', title: '18 nut-free dishes', sub: '6 with peanuts · venue, 24 Nov', chev: true }),
+            li({ plainIcon: 'clock', title: 'Open now · till 11pm', sub: 'Fri to Sat till 11pm · Sun till 9pm', chev: true }),
+            li({ plainIcon: 'warning-circle', title: '18 nut-free dishes', sub: '6 with peanuts · venue, 24 Nov', chev: true, go: 'menu' }),
             li({ plainIcon: 'shield-check', title: 'Night Safe', sub: 'Door security · lit parking', chev: true }),
             li({ plainIcon: 'wheelchair', title: 'Step-free entrance', sub: 'Parking for 20 cars' }),
-          ], { cls: 'ico-rows' }).replace('class="grp ico-rows"', 'class="grp ico-rows" style="margin:0"')}
-          <div class="row between" style="margin-top:12px"><span class="fn mu">${I('flag')} <span class="pt semi">Report a problem</span></span><span class="fn mu">Facts: venue (claimed 12 Oct), Overture, OSM</span></div>
+          ], { cls: 'ico-rows', style: 'margin:0' })}
+          <div class="stack-1 mt-3"><div class="cp mu">Facts: the venue (claimed 12 Oct), Overture Maps, OpenStreetMap</div><div>${btn('Report a problem', { kind: 'plain', size: 'sm', full: false, icon: 'flag', go: 'report' })}</div></div>
         </div>
       </div>
     </div>
-    <div class="grp" style="margin:0;padding:22px;align-self:start;box-shadow:var(--shadow-md)">
-      <div class="t3">Friday dinner is on</div><div class="sb mu" style="margin-top:2px">Pitch it to Amani's crew, or book just for you.</div>
-      <div class="row" style="margin-top:12px;gap:8px">${avStack(CREW, 26, { out: ['Brian'], ring: 'var(--surface)' })}<span class="fn t-2">4 in · picks close 6pm</span></div>
-      <div style="margin-top:16px">${btn('Pitch to Friday dinner')}</div>
-      <div class="center">${btn('Book a table for me', { kind: 'plain', full: false })}</div>
-      <div class="row gap8" style="margin-top:8px;padding-top:12px;box-shadow:inset 0 .5px 0 var(--hair)">${IF('whatsapp-logo', 'ok')}<span class="fn t-2 grow">Books on WhatsApp · usually replies in 15 min · no deposit</span></div>
-      <div class="minimap" style="margin-top:12px;height:110px">${mapArt()}<div class="pin on" style="left:50%;top:62%"><div class="pb"><img src="${photoURL('saffron', 22, 22)}" alt="">Saffron Yard</div></div></div>
-      <div class="fn mu" style="margin-top:6px">Woodvale Grove, Westlands · Bolt · Uber · Maps</div>
-    </div>
+    <div class="g2-sticky-r">${kitCard(`
+      <div class="t3">Add to Friday dinner?</div><div class="sb t-2 mt-1">Picks for ${FRIDAY.crewName} close at ${FRIDAY.picksClose}. Pitch it, or book a table just for you.</div>
+      <div class="mt-3">${crewIn('picks', { size: 26, ring: 'var(--card)', names: false })}</div>
+      <div class="mt-4">${btn('Pitch to Friday dinner', { go: 'plan-home' })}</div>
+      <div class="g2-center mt-1">${btn('Book a table for me', { kind: 'plain', full: false, go: 'booking' })}</div>
+      ${hr()}
+      <div class="row gap-2 mt-3">${IF('whatsapp-logo', 'g2-wa')}<span class="fn t-2 grow">Books on WhatsApp · replies in about 15 min · no deposit</span></div>
+      <div class="minimap mt-3">${mapArt()}<div class="pin on" style="left:50%;top:62%"><div class="pb"><img src="${photoURL('saffron', 22, 22)}" alt="">Saffron Yard</div></div></div>
+      <div class="fn mu mt-2">Woodvale Grove, Westlands · 9 min drive</div>`, { raised: true })}</div>
   </div>
 </div>`);
 
-desk('web-guest', { name: 'Web guest link at 1440 (one tap)', url: 'plansy.app/p/fri-dinner', audit: [19] }, () => `
-<div class="row between" style="padding:18px 48px">${wordmark(26)}<span class="fn mu">No app needed</span></div>
-<div class="dcol" style="padding-top:6px;padding-bottom:40px">
-  ${ph('saffron', { w: 680, h: 330, cls: 'r-xl', style: 'height:320px', scrim: true, inner: `<div class="ov" style="left:24px;bottom:22px"><div class="row gap8">${av('Amani', 28)}<span class="sb" style="color:var(--on-photo-2)">Amani's plan</span></div><div class="lt" style="margin-top:6px">Dinner, Friday 8pm</div><div class="bd" style="color:var(--on-photo-2)">Westlands · 4 in so far</div></div>` })}
-  <div class="t2" style="margin-top:28px">Which works for you?</div><div class="bd mu" style="margin-top:2px">One tap. You're in, and that's your pick.</div>
-  <div class="col gap12" style="margin-top:16px">${OPTS.slice(0, 2).map(([p, n, m, c], i) => `<div class="row soft-row" style="gap:16px;padding:12px;border-radius:var(--radius-lg)">${ph(p, { w: 80, h: 80, cls: 'r-md', style: 'width:80px;height:80px' })}<div class="grow"><div class="hl">${String.fromCharCode(65 + i)}) ${n}</div><div class="sb mu">${m} · ${c} in</div></div>${btn("I'm in", { kind: 'tinted', full: false })}</div>`).join('')}</div>
-  <div class="center" style="margin-top:12px">${btn("I can't make it", { kind: 'plain', full: false })}</div>
+desk('web-place-error', { name: "Web place at 1440: error (couldn't load)", url: 'plansy.app/nairobi/saffron-yard', audit: [8] }, () => `${webNav('explore')}
+<div class="dwrap" style="padding-top:96px;padding-bottom:48px">
+  ${errorState({ title: "This page didn't load", body: "Saffron Yard is still there. Our side had a hiccup; it's usually back in a few seconds." })}
+  <div class="g2-center">${btn('Back to Today', { kind: 'plain', full: false, go: 'web-home' })}</div>
+</div>`);
+
+/* ---------- guest link at 1440 (spec W1): one tap is In and the pick; deadline and "None of these work" ---------- */
+const guestOpts = () => OPTS.slice(0, 2).map(([p, n, m], i) => {
+  const ins = i === 0 ? FRIDAY.stages.picks.picks.saffron : FRIDAY.stages.picks.picks.lantern;
+  return kitCard(`<div class="g2-opt">${ph(p, { w: 80, h: 80, cls: 'r-md', style: 'width:80px;height:80px' })}<div class="grow"><div class="row gap-2"><span class="g2-letter">${String.fromCharCode(65 + i)}</span><span class="hl">${n}</span></div><div class="sb mu mt-1">${m}</div><div class="fn t-2 mt-1 row gap-2">${avStack(ins, 20, { ring: 'var(--card)' })}${ins.length} in</div></div>${btn("I'm in", { kind: 'tinted', size: 'md', full: false, go: 'web-guest-done' })}</div>`, { pad: 'dense' });
+}).join('');
+const guestHead = () => `<div class="row between pad" style="padding-top:18px;padding-bottom:18px">${wordmark(26)}<span class="fn mu">No app needed</span></div>`;
+desk('web-guest', { name: 'Web guest link at 1440 (one tap)', url: 'plansy.app/p/fri-dinner', audit: [19] }, () => `${guestHead()}
+<div class="dcol" style="padding-bottom:48px">
+  ${ph('saffronRoom', { w: 680, h: 320, cls: 'r-xl', style: 'height:300px', scrim: 'side', both: true, pos: 'center 30%', inner: `<div class="ov"><div class="row gap-2">${av('Amani', 28)}<span class="sb g2-sub2">Amani's plan</span></div><div class="lt mt-1">Dinner, Friday 8pm</div><div class="bd g2-sub2">Westlands · ${crewCounts('picks')}</div></div>` })}
+  <div class="t2 mt-6">Which works for you?</div>
+  <div class="bd t-2 mt-1">One tap. You're in, and that's your pick.</div>
+  <div class="mt-2">${countdown(`Picks close Fri ${FRIDAY.picksClose}`, `${FRIDAY.timeLeft} left`)}</div>
+  <div class="stack-3 mt-4">${guestOpts()}</div>
+  <div class="row gap-4 g2-center mt-4">${btn('None of these work for me', { kind: 'plain', full: false, go: 'web-guest-done' })}${btn("I can't make it", { kind: 'plain', full: false, go: 'web-guest-done' })}</div>
+  <div class="cp mu center mt-4">Only people who say In are shown by name. Your phone number is never shown to the group.</div>
+</div>`);
+
+/* guest done (spec W2): "Get updates on WhatsApp" is the main action; Done is plain. Success: the tick pops once. */
+desk('web-guest-done', { name: "Web guest link at 1440: you're in", url: 'plansy.app/p/fri-dinner', audit: [19] }, () => `${guestHead()}
+<div class="dcol" style="padding-top:40px;padding-bottom:48px">
+  <div class="stack-2" style="align-items:center;text-align:center"><span class="g2-done-disc">${IB('check')}</span><div class="dsp mt-2">You're in.</div><div class="bd t-2">Your pick: Saffron Yard. ${FRIDAY.stages.itsOn.in.length - 1} others are in too.</div></div>
+  <div class="mt-8">${field({ label: 'Your name (optional)', placeholder: 'So the crew knows it is you', helper: 'Shown to the 5 people in this plan only.' })}</div>
+  <div class="mt-6">${btn('Get updates on WhatsApp', { icon: 'whatsapp-logo', go: 'whatsapp' })}</div>
+  <div class="cp mu center mt-2">The winner at 6pm, the booking, and a reminder on the day. Nothing else. Stop any time.</div>
+  <div class="g2-center mt-3">${btn('Done', { kind: 'plain', full: false, go: 'web-guest' })}</div>
+</div>`);
+
+/* guest after the deadline: the link still works and says what happened */
+desk('web-guest-closed', { name: 'Web guest link at 1440: picks closed', url: 'plansy.app/p/fri-dinner', audit: [19] }, () => `${guestHead()}
+<div class="dcol" style="padding-bottom:48px">
+  ${ph('saffron', { w: 680, h: 320, cls: 'r-xl', style: 'height:260px', scrim: 'side', both: true, pos: 'center 30%', inner: `<div class="ov"><div class="sb g2-sub2">Picks closed at 6pm</div><div class="lt mt-1">It's Saffron Yard</div><div class="bd g2-sub2">Friday 8:00pm · Woodvale Grove, Westlands</div></div>` })}
+  <div class="mt-6">${crewIn('itsOn', { size: 32, ring: 'var(--bg)' })}</div>
+  <div class="mt-6">${callout({ icon: 'info', title: 'You missed the vote, not the dinner', body: 'Ask Amani to add you. The table is for 5, so Tilly will check if the venue can fit one more.' })}</div>
+  <div class="mt-6">${btn('Ask Amani to add me', { icon: 'whatsapp-logo', go: 'whatsapp' })}</div>
+  <div class="g2-center mt-2">${btn("I can't make it", { kind: 'plain', full: false, go: 'web-guest-done' })}</div>
 </div>`);
 
 /* ---------- 390: phone browser ---------- */
-const mwebTop = () => `<div style="position:absolute;top:54px;left:0;right:0;height:52px;display:flex;align-items:center;gap:10px;padding:0 16px;z-index:60;background:var(--bg)">${wordmark(22)}<span class="grow"></span>${gb('magnifying-glass')}${meBtn()}</div>`;
+const mwebTop = (signedIn = true) => `<div class="g2-mweb-top">${wordmark(22)}<span class="grow"></span>${gb('magnifying-glass', 'ask')}${signedIn ? meBtn() : btn('Get the app', { kind: 'tinted', size: 'sm', full: false, go: 'welcome' })}</div>`;
+const safari = url => `<div class="safari"><div class="url">${I('lock-simple')}${url}</div></div>${hbar()}`;
 screen('web-home-390', { group: 'web', name: 'Web home at 390', audit: [1, 20] }, () => `
 ${sbar()}${mwebTop()}
-<div class="main" style="padding-bottom:110px">
-  <div class="sb-space"></div><div style="height:52px"></div>
-  <div class="pad" style="margin-top:8px"><div class="t1">${homeTitle()}</div><div class="sb mu">Westlands, Friday 5 Dec</div></div>
-  <div class="pad" style="margin-top:14px">${ph('saffron', { w: 361, h: 400, cls: 'r-xl', style: 'height:390px', scrim: true, inner: `<div class="ov" style="bottom:16px"><div class="fn" style="color:var(--on-photo-2)">Amani's crew · Friday 8:00pm</div><div class="t1">Friday dinner</div><div class="sb" style="color:var(--on-photo-2)">Saffron Yard is leading</div><div class="row" style="margin-top:10px;gap:10px">${avStack(CREW, 26, { out: ['Brian'], ring: 'transparent' })}<span class="sb semi">4 in · picks close 6pm</span></div>${btn('Pick your spot', { style: 'margin-top:14px' })}</div>` })}</div>
-  ${shelfHead('Tonight near you')}
-  <div class="hs">${[{ p: 'sundowner', name: 'Afro House Sundowner', meta: 'Lantern House · till 11pm', tagHtml: tag('Live', 'live'), sub: `<div class="fn t-2">KSh 1,500 · 9 min · 18+</div>${freshLine('Mookh', '2h ago', { icon: 'ticket' })}` }, { p: 'jazz', name: 'Jazz on the Terrace', meta: 'Mercato Verde · Free', sub: `<div class="fn t-2">Free · Achieng going</div>${freshLine('The venue', 'today', { icon: 'seal-check' })}` }, { p: 'kanzi', name: 'Kanzi Rooftop', meta: 'Cocktails', sub: `<div class="fn t-2">${srcRating('4.7', 'Plansy')} · KSh 2k · 18+</div>${freshLine('Hours by venue', '3d ago', { icon: 'seal-check' })}` }].map(c => pcard({ ...c, w: 156 })).join('')}</div>
+<div class="main">
+  ${underNav()}
+  <div class="pad"><div class="t1">${homeTitle()}</div><div class="sb t-2 row gap-1">${I('navigation-arrow')}<b class="strong">Westlands</b>${I('caret-down')}<span class="mu">· Fri 5 Dec</span></div></div>
+  <div class="pad mt-4" data-go="plan-home">${ph('saffron', { w: 361, h: 400, cls: 'r-xl', style: 'height:380px', scrim: 'strong', pos: 'center 25%', inner: `<div class="ov">${webPlanCopy(false)}<div class="mt-4">${btn('Pick your spot', { go: 'plan-home' })}</div></div>` })}</div>
+  ${shelfHead('Trending in Nairobi', 'See all', 'explore')}
+  <div class="hs">${TRENDING.slice(0, 3).map(c => pcard({ ...c, w: 164 })).join('')}</div>
+  ${shelfHead('This weekend', 'See all', 'weekend')}
+  <div class="hs">${WEEKEND.map(c => pcard({ ...c, w: 164 })).join('')}</div>
+  <div class="g2-under-nav"></div>
 </div>
-<div class="safari"><div class="url">${I('lock-simple')}plansy.app</div></div>${hbar()}`);
+${safari('plansy.app')}`);
 
-screen('web-place-390', { group: 'web', name: 'Web place page at 390', cls: 'plain', audit: [8] }, () => `
-${sbar()}${mwebTop()}
-<div class="main" style="padding-bottom:220px">
-  <div class="sb-space"></div><div style="height:52px"></div>
-  ${ph('saffron', { w: 393, h: 260, cls: '', style: 'height:230px', inner: `<div class="ov" style="bottom:14px"><div class="dots"><span class="on"></span><span></span><span></span><span></span></div></div><div class="tr" style="top:auto;bottom:10px">${tag('1 of 24', 'glass')}</div>` })}
-  ${placeBody()}
+/* public place page at 390, signed out: the main action is "Plan this with friends" */
+screen('web-place-390', { group: 'web', name: 'Web place page at 390 (signed out)', cls: 'plain', audit: [8] }, () => `
+${sbar()}${mwebTop(false)}
+<div class="main">
+  ${underNav()}
+  ${ph('saffron', { w: 393, h: 260, cls: '', style: 'height:230px', inner: '<div class="ov"><div class="dots"><span class="on"></span><span></span><span></span><span></span></div></div>' })}
+  <div class="pad mt-4">
+    <div class="t1">Saffron Yard ${seal()}</div>
+    <div class="sb t-2 mt-1"><span class="ok semi">Open till 11pm</span> · Indian grill · KSh 2,400</div>
+    <div class="sb t-2 mt-1">${srcRating('4.8', 'Plansy', '32')} · ${srcRating('4.5', 'Google', '1.2k')}</div>
+    <div class="mt-3">${tags([tag('90+ mentions this week', { tone: 'pri', icon: 'trend-up' }), tag('Halal', { icon: 'check-circle' })], 2)}</div>
+  </div>
+  <div class="pad mt-4">${actionRow([['bookmark-simple', 'Save', 'welcome'], ['export', 'Share'], ['navigation-arrow', 'Directions']])}</div>
+  <div class="pad mt-5">${kitCard(`<div class="co">"The lamb chops are unreal. Ask for the window table."</div><div class="fn mu mt-2">${starRow(5, 13)} · a verified Take, booked with Plansy</div>`)}</div>
+  <div class="mt-5">${grp([
+    li({ plainIcon: 'clock', title: 'Open now · till 11pm', sub: 'Fri to Sat till 11pm · Sun till 9pm' }),
+    li({ plainIcon: 'whatsapp-logo', title: 'Books on WhatsApp', sub: 'Replies in about 15 min · no deposit' }),
+    li({ plainIcon: 'map-pin', title: 'Woodvale Grove, Westlands', sub: 'Bolt · Uber · Maps', chev: true }),
+  ], { cls: 'ico-rows', head: 'Details' })}</div>
+  <div class="g2-under-nav"></div><div class="g2-under-nav"></div><div class="g2-under-nav"></div>
 </div>
-<div class="dock on-surface" style="bottom:86px;padding-bottom:10px">${btn('Pitch to Friday dinner')}</div>
-<div class="safari"><div class="url">${I('lock-simple')}plansy.app/nairobi/saffron-yard</div></div>${hbar()}`);
+<div class="dock" style="bottom:86px">${btn('Plan this with friends', { icon: 'users-three', go: 'welcome' })}</div>
+${safari('plansy.app/nairobi/saffron-yard')}`);

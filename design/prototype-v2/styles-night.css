@@ -5,6 +5,7 @@
 
 /* layout rhythm */
 .n-navspace{height:52px}
+.n-done{text-align:left}
 .n-end{height:var(--space-6)}
 .n-center{padding-top:var(--space-6)}
 .n-hero{width:100%}

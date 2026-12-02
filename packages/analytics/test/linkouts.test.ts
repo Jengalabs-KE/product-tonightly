@@ -25,7 +25,7 @@ describe("link-out counts", () => {
       { day: "2026-12-02", target: "directions", clicks: 1 },
       { day: "2026-12-02", target: "ticket", clicks: 3 },
     ]);
-    expect(linkoutTotals(rows)).toEqual({ ticket: 3, venue_site: 0, directions: 1 });
+    expect(linkoutTotals(rows)).toEqual({ ticket: 3, venue_site: 0, directions: 1, ride: 0 });
   });
 
   it("drops visitor keys after two days but keeps the counts", async () => {

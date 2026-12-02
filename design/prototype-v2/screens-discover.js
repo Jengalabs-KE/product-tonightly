@@ -37,6 +37,10 @@
     sub: `<span class="dz-l ell">${meta}</span><span class="dz-l ell">${status}</span>${extra ? `<span class="dz-l">${extra}</span>` : ''}`,
     right,
   });
+  /* spacer as tall as the dock so the last line scrolls clear of it (KIT REQUEST: .main.has-dock padding) */
+  const dpad = (two = false) => `<div class="dz-dockpad${two ? ' two' : ''}"></div>`;
+  /* one saved state per place, read by search, collection and saves */
+  const SAVED = { lantern: false, kanzi: true, nightjar: true, skyline: false };
   const list = (rows, o = {}) => grp(rows, { cls: 'thumb-rows', ...o });
 
   /* made-up venues (Nairobi) */
@@ -67,6 +71,7 @@ ${tuneNav('me', 'allergies')}
   ${secHead('Where you go out most', { sub: 'Pick up to three' })}
   ${chips(['Westlands', 'Kilimani', 'Lavington', 'CBD', 'Karen', 'Kileleshwa'].map((t, i) => chip(t, { on: i < 2, check: true })), { wrap: true }).replace('chips wrap', 'chips dz-wrap')}
   <div class="pad mt-3"><span class="sb pt" data-go="search">Somewhere else? Search an area</span></div>
+  ${dpad()}
 </div>
 ${dock(btn('Next: allergies', { go: 'allergies' }), `${I('lock-simple')} Only you see this. Tilly uses it to rank, never to share.`)}${hbar()}`);
 
@@ -82,6 +87,7 @@ ${tuneNav('persona', 'diet')}
     li({ lead: `<span class="ico plain">${allergenIcon('peanut')}</span>`, title: 'Peanuts <span class="er semi">· Severe</span>', sub: 'Hide places that can’t confirm, even traces', right: seg(['Avoid', 'Severe'], 1, { size: 'sm', inline: true }), cls: 'dz-top' }),
     li({ lead: `<span class="ico plain">${allergenIcon('shellfish')}</span>`, title: 'Shellfish', sub: 'Hide dishes with it, still show the place', right: seg(['Avoid', 'Severe'], 0, { size: 'sm', inline: true }), cls: 'dz-top' }),
   ], { head: 'How careful should Tilly be?', cls: 'ico-rows dz-sev' })}
+  ${dpad()}
 </div>
 ${dock(btn('Next: diet and faith', { go: 'diet' }), `${I('lock-simple')} Kept on your account only. Your crew sees “someone avoids nuts”, never who.`)}${hbar()}`);
 
@@ -99,7 +105,8 @@ ${tuneNav('allergies', 'taste')}
   ${chips(['Vegetarian', 'Vegan', 'Pescatarian', 'Gluten-free', 'Mild spice'].map(t => chip(t)), { wrap: true }).replace('chips wrap', 'chips dz-wrap')}
   ${secHead('Drinks')}
   ${chips([chip('No alcohol', { on: true, check: true }), chip('Fresh juice bars')], { wrap: true }).replace('chips wrap', 'chips dz-wrap')}
-  ${follow('Places that serve alcohol?', ['Fine for me', 'Alcohol-free only'], 0, 'Fine for me: Tilly shows them and picks your drinks for you.')}
+  ${follow('Places that serve alcohol?', ['Fine for me', 'Alcohol-free only'], 0, 'Fine for me: Tilly shows them and points out the alcohol-free drinks.')}
+  ${dpad()}
 </div>
 ${dock(btn('Next: what you love', { go: 'taste' }), 'Your crew sees “someone eats halal”, not who.')}${hbar()}`);
 
@@ -112,9 +119,10 @@ ${tuneNav('diet', 'tonight')}
   ${tuneHead('Taste', 'What do you love?', 'Pick three or more. Your Today feed starts here.')}
   <div class="pad mt-2">${statusText('4 picked', { tone: 'pri', icon: 'check-circle' })}</div>
   ${secHead('Food')}
-  <div class="pad">${tiles([['ember', 'Nyama', 1], ['saffronFood', 'Indian'], ['kiko', 'Street food', 1], ['thornhill', 'Brunch'], ['bean', 'Coffee'], ['saffronDish', 'Fine dining']].map(ptile), 3)}</div>
+  <div class="pad">${tiles([['ember', 'Nyama', 1], ['saffronFood', 'Indian'], ['crew3', 'Street food', 1], ['thornhill', 'Brunch'], ['bean', 'Coffee'], ['saffronDish', 'Fine dining']].map(ptile), 3)}</div>
   ${secHead('Going out')}
   <div class="pad">${tiles([['kanzi', 'Rooftops', 1], ['cocktail', 'Cocktails'], ['jazz', 'Live music', 1], ['salsa', 'Dancing'], ['openmic', 'Comedy'], ['copper', 'Bars']].map(ptile), 3)}</div>
+  ${dpad()}
 </div>
 ${dock(btn('Save and see tonight', { go: 'tonight' }), 'Tilly also learns from what you save and rate. Edit in Me › Preferences.')}${hbar()}`);
 
@@ -135,6 +143,7 @@ ${sbar()}${nav({ back: 'explore', close: true, collapses: false })}
     li({ plainIcon: 'eye-slash', title: 'Friends never see it', sub: 'Unless you share your live spot on a plan night.', cls: 'dz-top' }),
     li({ plainIcon: 'clock-counter-clockwise', title: 'No history kept', sub: 'Where you are now, not a trail of where you went.', cls: 'dz-top' }),
   ], { cls: 'ico-rows' })}</div>
+  ${dpad()}
 </div>
 ${dock(btn('Allow while using the app', { go: 'right-now' }) + btn('Not now, pick an area', { kind: 'plain', go: 'search' }), 'Your phone asks next. Kenya Data Protection Act: switch it off any time in Me › Privacy.')}${hbar()}`);
 
@@ -147,7 +156,7 @@ ${dock(btn('Allow while using the app', { go: 'right-now' }) + btn('Not now, pic
   const searchPage = body => `${sbar()}<div class="main">${body}</div>${tabbar('explore')}${hbar()}`;
 screen('search', { group: 'discover', name: 'Search results: 4-line rows, one tag, list or map' }, () => searchPage(`
   ${searchTop()}${searchMeta('24 places')}
-  <div class="mt-3">${list([richRow({ ...V.lantern, saved: false }), richRow({ ...V.kanzi, saved: true }), richRow({ ...V.nightjar, saved: false }), richRow({ ...V.skyline, saved: false })])}</div>
+  <div class="mt-3">${list([richRow({ ...V.lantern, saved: SAVED.lantern }), richRow({ ...V.kanzi, saved: SAVED.kanzi }), richRow({ ...V.nightjar, saved: SAVED.nightjar }), richRow({ ...V.skyline, saved: SAVED.skyline })])}</div>
   <div class="grp-f">Ratings show their source. Places we can’t confirm are open come last.</div>`));
 screen('search-empty', { group: 'discover', name: 'Search: no results (filters too tight)' }, () => searchPage(`
   ${searchTop('rooftop halal brunch')}${searchMeta('0 places')}
@@ -182,13 +191,13 @@ screen('filters', { group: 'discover', name: 'Filters sheet: one header style, e
 </div>${hbar()}`);
 
   /* ================= collection feed page ================= */
-  const ccard = (v, why, tg = '') => `<div class="dz-cc">${pcard({ p: v.p, name: `${v.name}${v.claimed ? ' ' + seal() : ''}`, meta: v.cmeta, w: 361, ratio: 0.56, tagHtml: tg, sub: `<div class="fn t-2 ell">${why}</div>` })}<div class="dz-ccsave">${gb('bookmark-simple', '', { onPhoto: true, size: 'sm' })}</div></div>`;
+  const ccard = (v, why, tg = '', photo = '') => `<div class="dz-cc">${pcard({ p: photo || v.p, name: `${v.name}${v.claimed ? ' ' + seal() : ''}`, meta: v.cmeta, w: 361, ratio: 0.56, tagHtml: tg, sub: `<div class="fn t-2 ell">${why}</div>` })}<div class="dz-ccsave">${gb('bookmark-simple', '', { onPhoto: true, size: 'sm', fill: !!SAVED[v.key] })}</div></div>`;
   const C = {
-    lantern: { ...V.lantern, cmeta: `Rooftop grill · Westlands · KSh 1,800 · ${srcRating('4.6', 'Google')}` },
-    kanzi: { ...V.kanzi, cmeta: `Cocktails · Kilimani · KSh 2,000 · ${srcRating('4.5', 'Plansy')}` },
-    skyline: { ...V.skyline, cmeta: `Grill and shisha · Westlands · KSh 1,600 · ${srcRating('4.1', 'Google')}` },
+    lantern: { ...V.lantern, key: 'lantern', cmeta: `Rooftop grill · Westlands · KSh 1,800 · ${srcRating('4.6', 'Google')}` },
+    kanzi: { ...V.kanzi, key: 'kanzi', cmeta: `Cocktails · Kilimani · KSh 2,000 · ${srcRating('4.5', 'Plansy')}` },
+    skyline: { ...V.skyline, key: 'skyline', cmeta: `Grill and shisha · Westlands · KSh 1,600 · ${srcRating('4.1', 'Google')}` },
   };
-  const collHero = () => ph('lantern2', { w: 786, h: 600, cls: '', style: 'height:300px', scrim: 'strong', top: true, inner: `<div class="ov">
+  const collHero = () => ph('kanzi', { w: 786, h: 600, cls: '', style: 'height:300px', scrim: 'strong', top: true, inner: `<div class="ov">
     <div class="t1">Rooftops in Nairobi</div>
     <div class="fn dz-onp mt-1">24 places · picked by the Plansy team · updated Mon 1 Dec</div>
     <div class="row gap-2 mt-3">${avStack(['Wanjiru', 'Zara', 'Dev'], 24, { ring: 'var(--photo-chip)' })}<span class="fn dz-onp">1.2k saves · Wanjiru follows this</span></div></div>` });
@@ -199,12 +208,13 @@ screen('filters', { group: 'discover', name: 'Filters sheet: one header style, e
 </div>${tabbar('home')}${hbar()}`;
 screen('collection', { group: 'discover', name: 'Collection: Rooftops in Nairobi (full-width photo cards)' }, () => collPage(`
   <div class="pad stack-4 mt-4 dz-cards">
-    ${ccard(C.lantern, '“Best sunset seat in Westlands. Go before 6.”', tag('Sunset 6:41pm', { glass: true, icon: 'sun-horizon' }))}
-    ${ccard(C.kanzi, '“Cocktails with a view of the whole city.”', tag('DJ from 9pm', { glass: true, live: true }))}
-    ${ccard(C.skyline, '“Shisha, grill and the Westlands lights.”')}
-  </div>`));
+    ${ccard(C.lantern, '“Best sunset seat. Go before 6.” <span class="mu">Plansy team</span>', tag('Sunset 6:41pm', { glass: true, icon: 'sun-horizon' }))}
+    ${ccard(C.kanzi, '“Cocktails with the whole city below.” <span class="mu">Plansy team</span>', tag('DJ from 9pm', { glass: true, live: true }), 'cocktail')}
+    ${ccard(C.skyline, '“Shisha, grill and the Westlands lights.” <span class="mu">Plansy team</span>')}
+  </div>
+  <div class="mt-4">${grp([li({ plainIcon: 'list-bullets', title: 'See all 24 rooftops', sub: '21 more, sorted by top rated', chev: true, go: 'search' })], { cls: 'ico-rows' })}</div>`));
 screen('collection-empty', { group: 'discover', name: 'Collection: filters leave nothing' }, () => collPage(`
-  ${emptyState({ icon: 'sun-horizon', title: 'No halal rooftops open now', body: 'Lantern House opens at 5pm and is halal certified. Turn off “Open now” to see it.', action: btn('Show all 24 rooftops', { kind: 'tinted', size: 'md', full: false, go: 'collection' }) })}`).replace(chip('Open now'), chip('Open now', { on: true })).replace(chip('Halal'), chip('Halal', { on: true })));
+  ${emptyState({ icon: 'sun-horizon', title: 'No halal rooftops open now', body: 'Skyline Terrace opens at 8pm and is halal certified. Turn off “Open now” to see it.', action: btn('Show all 24 rooftops', { kind: 'tinted', size: 'md', full: false, go: 'collection' }) })}`).replace(chip('Open now'), chip('Open now', { on: true })).replace(chip('Halal'), chip('Halal', { on: true })));
 screen('collection-loading', { group: 'discover', name: 'Collection: loading' }, () => collPage(`<div class="pad stack-4 mt-4">${skeleton('card', { w: 361 }).replace('height:451px', 'height:202px')}${skeleton('card', { w: 361 }).replace('height:451px', 'height:202px')}</div>`));
 screen('collection-error', { group: 'discover', name: 'Collection: could not load' }, () => collPage(`<div class="mt-4">${errorState({ title: 'This list didn’t load', body: 'The cover came from your last visit. The places need a connection.' })}</div>`));
 
@@ -280,6 +290,7 @@ screen('right-now-error', { group: 'discover', name: 'Right now: location off' }
   <div class="pad mt-2">${statusText('Halal certified kitchen', { tone: 'ok', icon: 'certificate' })}</div>
   <div class="pad mt-3">${searchField({ placeholder: 'Search 42 dishes', value: q, clear: !!q })}</div>
   <div class="mt-3">${chips([chip('Safe for my allergies', { on: true, icon: 'shield-check' }), chip('Safe for my crew', { icon: 'users-three' }), chip('Vegetarian'), chip('Spicy'), chip('Under KSh 1k')], {})}</div>
+  <div class="mt-2">${chips([chip('Grill', { on: true }), chip('Curries'), chip('Breads'), chip('Sides'), chip('Drinks')], {})}</div>
   ${body}
 </div>${hbar()}`;
 screen('menu', { group: 'discover', name: 'Menu: allergens per dish; unconfirmed dishes show no allergen chips' }, () => menuPage(`
@@ -289,9 +300,13 @@ screen('menu', { group: 'discover', name: 'Menu: allergens per dish; unconfirmed
     dish({ img: 'saffronFood', name: 'Tandoori lamb chops', desc: 'Four chops, mint chutney, onion salad', price: 'KSh 1,850', al: ['dairy'], st: safe, note: 'most ordered' }),
     dish({ img: 'saffronDish', name: 'Paneer tikka', desc: 'Charred paneer, peppers, green chutney. Vegetarian.', price: 'KSh 1,100', al: ['dairy'], st: safe }),
     dish({ name: 'Chicken malai kebab', desc: 'Cream and cardamom marinade', price: 'KSh 1,350', confirmed: false, st: `${statusText('Allergens not confirmed', { tone: 'wn', icon: 'warning' })} <span class="pt fn semi">Ask the venue</span>` }),
+  ], { head: 'From the grill · 12 dishes', bigHead: true, foot: '<span class="pt semi" data-go="menu">See all 12 grill dishes</span>' })}
+  ${grp([
     dish({ name: 'Garlic naan', desc: 'From the clay oven, butter on top', price: 'KSh 350', al: ['gluten', 'dairy', 'sesame'], st: safe }),
+  ], { head: 'Breads · 5 dishes', bigHead: true, foot: '<span class="pt semi" data-go="menu">See all 5 breads</span>' })}
+  ${grp([
     dish({ name: 'Kachumbari', desc: 'Tomato, onion, coriander, lime', price: 'KSh 400', st: safe }),
-  ], { head: 'From the grill · 12 dishes', bigHead: true, foot: 'Menu and prices from the venue, 24 Nov. Prices may change. <span class="pt">Report a wrong item</span>' })}`));
+  ], { head: 'Sides · 8 dishes', bigHead: true, foot: 'Menu and prices from the venue, 24 Nov. Prices may change. <span class="pt">Report a wrong item</span>' })}`));
 screen('menu-empty', { group: 'discover', name: 'Menu: no dish matches' }, () => menuPage(`
   <div class="mt-4">${emptyState({ icon: 'bowl-food', title: 'No safe dish matches “prawn”', body: 'Prawn dishes are hidden because you avoid shellfish. Kachumbari and the paneer are safe picks.', action: btn('Clear search', { kind: 'tinted', size: 'md', full: false, go: 'menu' }) })}</div>`, 'prawn'));
 screen('menu-loading', { group: 'discover', name: 'Menu: loading' }, () => menuPage(`<div class="grp-h big">From the grill</div>${skeleton('row', { n: 4 })}`));
@@ -331,7 +346,7 @@ screen('reviews-error', { group: 'discover', name: 'Reviews: could not load' }, 
 
   /* ================= event page ================= */
   const evHero = () => ph('sundowner', { w: 786, h: 720, cls: '', style: 'height:340px', top: true, scrim: 'strong', inner: `<div class="dz-topscrim"></div><div class="ov"><div class="fn-em dz-onp">Sat 6 Dec · 4pm – 11pm</div><div class="t1 mt-1">Afro House Sundowner</div></div>` });
-  const evNav = () => `${sbar(true)}${nav({ back: 'weekend', title: 'Afro House Sundowner', onPhoto: true, right: `<div class="row gap-2">${gb('export', '', { onPhoto: true })}${gb('bookmark-simple', '', { onPhoto: true })}</div>` })}`;
+  const evNav = () => `${sbar(true)}${nav({ back: 'weekend', title: '', onPhoto: true, right: `<div class="row gap-2">${gb('export', '', { onPhoto: true })}${gb('bookmark-simple', '', { onPhoto: true })}</div>` })}`;
 screen('event', { group: 'discover', name: 'Event: poster, one tag, friends going, tickets with source, 18+' }, () => `
 ${evNav()}
 <div class="main no-tabs">
@@ -347,6 +362,7 @@ ${evNav()}
     li({ plainIcon: 'map-pin', title: 'Lantern House, Westlands', sub: '9 min drive · parking on site', chev: true, go: 'place' }),
     li({ plainIcon: 'identification-card', title: '18+ · ID at the door', sub: 'Halal grill menu, alcohol served' }),
   ], { cls: 'ico-rows', foot: `Tickets on Mookh, price checked 2h ago. Details from @lanternhouse on Instagram. Plansy doesn’t sell these tickets. <span class="pt">Report a problem</span>` })}</div>
+  ${dpad(true)}
 </div>
 ${dock(btn('Plan this with friends', { go: 'new-plan', icon: 'users-three' }) + btn('Get tickets on Mookh', { kind: 'plain', icon: 'arrow-square-out' }))}${hbar()}`);
 screen('event-empty', { group: 'discover', name: 'Event: sold out (waitlist)' }, () => `
@@ -354,6 +370,7 @@ ${evNav()}
 <div class="main no-tabs">${evHero()}
   <div class="mt-2">${emptyState({ icon: 'ticket', title: 'Sold out on Mookh', body: 'Checked 10 min ago. Mookh sometimes releases returns on the day. Lantern House is still open for dinner.', action: '' })}</div>
   ${grp([li({ plainIcon: 'bell-simple', title: 'Tell me if tickets come back', sw: true }), li({ plainIcon: 'calendar-plus', title: 'Next Sundowner', sub: 'Sat 20 Dec · tickets from Mon', chev: true, go: 'weekend' })], { cls: 'ico-rows' })}
+  ${dpad()}
 </div>
 ${dock(btn('Plan dinner at Lantern House instead', { go: 'new-plan' }))}${hbar()}`);
 screen('event-loading', { group: 'discover', name: 'Event: loading' }, () => `
@@ -362,8 +379,9 @@ ${sbar()}${nav({ back: 'weekend', collapses: false })}
 screen('event-error', { group: 'discover', name: 'Event: cancelled by the organiser' }, () => `
 ${evNav()}
 <div class="main no-tabs">${evHero()}
-  <div class="pad mt-4">${callout({ icon: 'calendar-x', tone: 'er', title: 'Cancelled by the organiser', body: 'Posted by @lanternhouse, 2 Dec, 9:14am. Mookh refunds tickets within 5 working days.' })}</div>
+  <div class="pad mt-4">${callout({ icon: 'calendar-x', tone: 'er', title: 'Cancelled by the organiser', body: 'Posted by @lanternhouse, 2 Dec, 9:14am. Refunds are handled by Mookh.' })}</div>
   <div class="mt-5">${grp([li({ plainIcon: 'calendar-blank', title: 'Other events this weekend', sub: '7 in Nairobi · 2 with friends going', chev: true, go: 'weekend' })], { cls: 'ico-rows' })}</div>
+  ${dpad()}
 </div>
 ${dock(btn('See this weekend', { go: 'weekend' }))}${hbar()}`);
 
@@ -382,9 +400,9 @@ screen('saves', { group: 'discover', name: 'Saved: your lists as tiles, Want to 
   ].map(coll).join('')}</div>
   ${secHead('Want to go', { see: 'Map', go: 'search' })}
   ${list([
-    richRow({ ...V.kanzi, saved: true, extra: `<span class="fn t-2">${I('bookmark-simple')} Saved 3 days ago · Zara loved it</span>` }),
+    richRow({ ...V.kanzi, saved: SAVED.kanzi, extra: `<span class="fn t-2">${I('bookmark-simple')} Saved 3 days ago · Zara loved it</span>` }),
     richRow({ ...EV.sundowner, go: 'event', saved: true, extra: `<span class="fn t-2">${I('bookmark-simple')} Saved yesterday · 80% sold</span>` }),
-    richRow({ ...V.nightjar, saved: true, extra: `<span class="fn t-2">${I('bookmark-simple')} Saved from Brian’s Take</span>` }),
+    richRow({ ...V.nightjar, saved: SAVED.nightjar, extra: `<span class="fn t-2">${I('bookmark-simple')} Saved from Brian’s Take</span>` }),
   ])}`));
 screen('saves-empty', { group: 'discover', name: 'Saved: nothing saved yet' }, () => svPage(`
   <div class="mt-6">${emptyState({ icon: 'bookmark-simple', title: 'Nothing saved. Yet.', body: 'Tap the bookmark on any place or event. Tilly uses your saves to suggest the next night out.', action: btn('Explore Nairobi', { kind: 'tinted', size: 'md', full: false, go: 'explore' }) })}</div>`, 'No saves yet'));

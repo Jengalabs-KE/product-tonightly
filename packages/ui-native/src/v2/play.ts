@@ -155,7 +155,8 @@ export function clamp01(n: number): number {
 export function reactionLine(first: string | undefined, count: number, key: ReactionKey = "yummy"): string {
   const spoken = REACTIONS.find((r) => r.key === key)!.spoken;
   if (count <= 0) return "";
-  if (!first || count === 1) return first ? `${first} ${spoken}` : `1 person ${spoken}`;
+  if (!first) return count === 1 ? `1 person ${spoken}` : `${count} people ${spoken}`;
+  if (count === 1) return `${first} ${spoken}`;
   const others = count - 1;
   return `${first} and ${others} ${others === 1 ? "other" : "others"} ${spoken}`;
 }

@@ -117,7 +117,7 @@ export function ActivityScreen() {
   if (!signedIn) {
     return (
       <Screen testID="activity">
-        <Text variant="title-1" heading style={{ marginTop: 10 }}>Activity</Text>
+        <Text variant="title-1" heading style={{ marginTop: space[3] }}>Activity</Text>
         <EmptyState kind="no-plans" title="Nothing here yet." body="Sign in to see votes, plan updates and replies to your Takes." action="Sign in" onAction={() => router.push("/welcome")} />
       </Screen>
     );
@@ -143,7 +143,7 @@ export function ActivityScreen() {
 
   return (
     <Screen testID="activity">
-      <View style={{ flexDirection: "row", alignItems: "center", marginTop: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", marginTop: space[3] }}>
         <Text variant="title-1" heading style={{ flex: 1 }}>Activity</Text>
         {unread.length ? <Button variant="ghost" size="sm" onPress={() => void markAll()} testID="mark-read">Mark all read</Button> : null}
         <IconButton icon="sliders-horizontal" label="Notification settings" onPress={() => router.push(nav.settings("notifications") as never)} />
@@ -168,7 +168,7 @@ export function ActivityScreen() {
         </View>
       ) : null}
 
-      <View style={{ marginTop: 14 }}>
+      <View style={{ marginTop: space[4] }}>
         {feed.loading ? <Loading /> : feed.notServed ? <OpensSoon what="Activity" still="Plan updates still reach you as notifications." /> : feed.error ? <LoadError message={feed.error} onRetry={() => void feed.reload()} /> :
           items.length === 0 ? (
             <EmptyState kind="no-plans" title="All quiet." body="Votes, plan updates and replies to your Takes show up here." action="Start a plan" onAction={() => router.push("/plans")} />
@@ -185,7 +185,7 @@ export function ActivityScreen() {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text variant="body-lg"><Text variant="body-lg" weight={600}>{it.title}</Text>{it.body ? ` ${it.body}` : ""}</Text>
-                    <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{ago(it.at)}</Text>
+                    <Text variant="caption" color="muted" style={{ marginTop: space[1] }}>{ago(it.at)}</Text>
                   </View>
                   {!it.opened ? <View aria-hidden style={{ width: space[2], height: space[2], borderRadius: radius.pill, backgroundColor: c.primary, marginTop: space[2] }} /> : null}
                 </Pressable>
@@ -193,13 +193,13 @@ export function ActivityScreen() {
               </Card>
             </View>
           ))}
-        {feed.data?.nextBefore ? <Button variant="secondary" loading={more} onPress={() => void loadMore()} style={{ marginTop: 8 }}>Show more</Button> : null}
-        {notices.error ? <View style={{ marginTop: 10 }}><Notice tone="error">{notices.error}</Notice></View> : null}
-        {error ? <View style={{ marginTop: 10 }}><Notice tone="error">{error}</Notice></View> : null}
+        {feed.data?.nextBefore ? <Button variant="secondary" loading={more} onPress={() => void loadMore()} style={{ marginTop: space[2] }}>Show more</Button> : null}
+        {notices.error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{notices.error}</Notice></View> : null}
+        {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
       </View>
 
       <Sheet open={!!appeal} title="Appeal this decision" onClose={() => { setAppeal(null); setAppealError(null); }}>
-        <View style={{ gap: 12 }}>
+        <View style={{ gap: space[3] }}>
           {appealError ? <Notice tone="error">{appealError}</Notice> : null}
           <Text variant="body" color="text-2">Tell us why you think we got it wrong. You can appeal once; a different person decides.</Text>
           <TextField label="Your appeal" value={appealText} onChangeText={setAppealText} multiline maxLength={1000} testID="appeal-text" />

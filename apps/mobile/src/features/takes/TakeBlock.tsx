@@ -3,7 +3,7 @@
  * badge, stars and the details line, the words, photos, reactions and the comment count. Built from
  * the UI kit's Card, Avatar, Badge, Stars and Chip.
  */
-import { Avatar, Badge, Card, Chip, Icon, Stars, Text, useTheme, type IconName } from "../me/kit";
+import { Avatar, Badge, Card, Chip, Icon, type IconName, space, Stars, TAP, Text, useTheme } from "../me/kit";
 import type { ReactNode } from "react";
 import { Image, Pressable, View } from "react-native";
 import type { ReactionKind, Take } from "../me/data/types";
@@ -66,12 +66,12 @@ export function TakeBlock({ take, where, onOpen, onAuthor, onReact, showReaction
     <View testID={testID}>
     <Card>
       {/* The author link sits outside the body, so screen readers reach both. */}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingTop: 14, paddingBottom: 10 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space[3], paddingHorizontal: space[4], paddingTop: space[4], paddingBottom: space[3] }}>
         {onAuthor && take.author ? (
-          <Pressable onPress={onAuthor} aria-label={`Open ${who}'s profile`} role="link">
-            <Avatar name={who} size={38} decorative />
+          <Pressable onPress={onAuthor} aria-label={`Open ${who}'s profile`} role="link" style={{ minHeight: TAP, justifyContent: "center" }}>
+            <Avatar name={who} size={space[10]} decorative />
           </Pressable>
-        ) : <Avatar name={who} size={38} decorative />}
+        ) : <Avatar name={who} size={space[10]} decorative />}
         <View style={{ flex: 1 }}>
           <Text variant="label" heading>{take.mine ? "You" : who} <Text variant="label" color="muted" weight={400} heading={false}>wrote a Take</Text></Text>
           <Text variant="caption" color="muted" truncate>{context}</Text>
@@ -79,31 +79,31 @@ export function TakeBlock({ take, where, onOpen, onAuthor, onReact, showReaction
       </View>
       <Body onOpen={onOpen} testID={`take-open-${take.id}`}>
         {photos.length ? (
-          <View style={{ flexDirection: "row", gap: 2 }}>
+          <View style={{ flexDirection: "row", gap: space[1] }}>
             {photos.slice(0, 3).map((p) => <Image key={p.id} source={{ uri: p.url! }} style={{ flex: 1, height: 150 }} accessibilityLabel="Photo from the Take" />)}
           </View>
         ) : null}
-        <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: showReactions ? 4 : 14 }}>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <View style={{ paddingHorizontal: space[4], paddingTop: space[3], paddingBottom: showReactions ? 4 : 14 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: space[2] }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space[2] }}>
               <Stars value={take.overall} />
               <Text variant="label">{take.overall}</Text>
             </View>
             {badge ? <Badge tone="success" icon="seal-check" iconWeight="fill">{badge}</Badge> : null}
           </View>
-          {crit ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{crit}</Text> : null}
-          {take.isSafetyReport ? <View style={{ marginTop: 8 }}><Badge tone="warning" icon="warning">Safety report</Badge></View> : null}
+          {crit ? <Text variant="caption" color="muted" style={{ marginTop: space[2] }}>{crit}</Text> : null}
+          {take.isSafetyReport ? <View style={{ marginTop: space[2] }}><Badge tone="warning" icon="warning">Safety report</Badge></View> : null}
           {take.status !== "live" ? (
-            <View style={{ marginTop: 8 }}><Badge tone="error" icon="eyes">{take.status === "removed" ? "Removed: only you see this" : "Hidden while we check it"}</Badge></View>
+            <View style={{ marginTop: space[2] }}><Badge tone="error" icon="eyes">{take.status === "removed" ? "Removed: only you see this" : "Hidden while we check it"}</Badge></View>
           ) : null}
-          {take.text ? <Text variant="body" style={{ marginTop: 8 }} lines={onOpen ? 5 : undefined}>{take.text}</Text> : null}
+          {take.text ? <Text variant="body" style={{ marginTop: space[2] }} lines={onOpen ? 5 : undefined}>{take.text}</Text> : null}
           {take.tags.length + take.customTags.length ? (
-            <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{[...take.tags, ...take.customTags].map((t) => t.replace(/-/g, " ")).join(" · ")}</Text>
+            <Text variant="caption" color="muted" style={{ marginTop: space[2] }}>{[...take.tags, ...take.customTags].map((t) => t.replace(/-/g, " ")).join(" · ")}</Text>
           ) : null}
         </View>
       </Body>
       {showReactions ? (
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 14, paddingTop: 8, paddingBottom: 14, alignItems: "center" }} role="group" aria-label="React to this Take">
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], paddingHorizontal: space[4], paddingTop: space[2], paddingBottom: space[4], alignItems: "center" }} role="group" aria-label="React to this Take">
           {reactions.map((r) => {
             const n = take.reactions.counts[r.kind] ?? 0;
             const on = take.reactions.mine.includes(r.kind);
@@ -115,7 +115,7 @@ export function TakeBlock({ take, where, onOpen, onAuthor, onReact, showReaction
             );
           })}
           {!take.commentsOff ? (
-            <Pressable onPress={onOpen} disabled={!onOpen} role="link" aria-label={`${take.commentCount} comments`} style={{ flexDirection: "row", alignItems: "center", gap: 4, minHeight: 32, paddingHorizontal: 4 }}>
+            <Pressable onPress={onOpen} disabled={!onOpen} role="link" aria-label={`${take.commentCount} comments`} style={{ flexDirection: "row", alignItems: "center", gap: space[1], minHeight: TAP, paddingHorizontal: space[1] }}>
               <Icon name="list-bullets" size={16} color={c["text-muted"]} />
               <Text variant="caption" color="muted">{take.commentCount === 1 ? "1 comment" : `${take.commentCount} comments`}</Text>
             </Pressable>

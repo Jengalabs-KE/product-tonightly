@@ -1,9 +1,9 @@
 import { configure } from "@testing-library/react";
 import { createAnalytics, memoryTransport } from "@tonightly/analytics";
-import { ThemeProvider } from "@tonightly/ui-native";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { vi } from "vitest";
+import { AppTheme } from "@/src/shell/AppTheme";
 import { makeClient, sessionClient } from "@/src/shell/api";
 import { memoryKv } from "@/src/shell/kv.web";
 import { makePrefs } from "@/src/shell/prefs";
@@ -61,11 +61,11 @@ export async function b17Harness(o: { signedIn?: boolean; theme?: "light" | "dar
   };
   const wrap = (ui: ReactNode) => (
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-      <ThemeProvider theme={o.theme ?? "light"} fonts="system">
+      <AppTheme theme={o.theme ?? "light"} fonts="system">
         <ShellProvider deps={deps}>
           <MediaProvider value={media}>{ui}</MediaProvider>
         </ShellProvider>
-      </ThemeProvider>
+      </AppTheme>
     </SafeAreaProvider>
   );
   const events = async () => {

@@ -2,7 +2,7 @@
  * "How was it?" from a Plan (B24's link `plan/<id>/take`, B12's route `app/plan/[planId]/take.tsx`):
  * finds the place or event the Plan chose and opens the composer for it, linked to the Plan.
  */
-import { Button, Text } from "../me/kit";
+import { Button, space, Text } from "../me/kit";
 import { useRouter } from "expo-router";
 import { Screen } from "@/src/shell/Screen";
 import { useApi } from "@/src/shell/Shell";
@@ -30,7 +30,7 @@ export function PlanTake({ planId }: { planId: string }) {
       <Screen testID="plan-take-none">
         <PageHeader title="Your Take" />
         <Text variant="body" color="text-2">This plan didn't settle on a place, so there's nothing to review from it. Find the place you went to and write a Take there.</Text>
-        <Button variant="secondary" style={{ marginTop: 16 }} onPress={() => router.replace(`/plan/${planId}` as never)}>Open the plan</Button>
+        <Button variant="secondary" style={{ marginTop: space[4] }} onPress={() => router.replace(`/plan/${planId}` as never)}>Open the plan</Button>
       </Screen>
     );
   }

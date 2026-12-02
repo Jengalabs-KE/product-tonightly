@@ -177,8 +177,8 @@ export function Toggle({ checked, onChange, label, description, disabled }: { ch
         <Text variant="body-lg">{label}</Text>
         {description ? <Text variant="footnote" color="muted">{description}</Text> : null}
       </View>
-      <View aria-hidden style={{ width: space[10] + space[3], height: space[8], borderRadius: radius.pill, backgroundColor: checked ? c.success : c["text-muted"], justifyContent: "center", paddingHorizontal: space[0], alignItems: checked ? "flex-end" : "flex-start" }}>
-        <View style={{ width: space[8] - 4, height: space[8] - 4, margin: 2, borderRadius: radius.pill, backgroundColor: c["on-photo"] }} />
+      <View aria-hidden style={{ width: space[12] + space[1], height: space[8], borderRadius: radius.pill, backgroundColor: checked ? c.success : c["text-muted"], justifyContent: "center", padding: space[1], alignItems: checked ? "flex-end" : "flex-start" }}>
+        <View style={{ width: space[6], height: space[6], borderRadius: radius.pill, backgroundColor: c["on-photo"] }} />
       </View>
     </Pressable>
   );

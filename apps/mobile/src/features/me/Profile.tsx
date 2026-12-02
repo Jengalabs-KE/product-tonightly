@@ -3,7 +3,7 @@
  * are, your numbers, Seen and Crews, then tabs for your Takes, Spots (saves), Lists (saves in
  * folders) and About. Settings and privacy sit behind the top-right button.
  */
-import { Avatar, Button, Card, Chip, EmptyState, IconButton, Notice, SegmentedControl, Sheet, space, Stars, Text, TextField, Thumb } from "./kit";
+import { Avatar, Button, Card, Chip, EmptyState, IconButton, Notice, SegmentedControl, Sheet, space, Stars, TAP, Text, TextField, Thumb } from "./kit";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
@@ -45,7 +45,7 @@ export function MeProfile() {
   if (!me) {
     return (
       <Screen testID="me">
-        <Text variant="title-1" heading style={{ marginTop: 10 }}>Me</Text>
+        <Text variant="title-1" heading style={{ marginTop: space[3] }}>Me</Text>
         <EmptyState kind="quiet-feed" title="Your nights, in one place." body="Sign in to keep your Takes, saved spots, crews and settings." action="Sign in" onAction={() => router.push("/welcome")} />
         <Button variant="ghost" onPress={() => router.push(nav.settings())} style={{ alignSelf: "center" }}>Settings</Button>
       </Screen>
@@ -59,22 +59,22 @@ export function MeProfile() {
 
   return (
     <Screen testID="me">
-      <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+      <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: space[2], marginTop: space[1] }}>
         <IconButton icon="sliders-horizontal" label="Settings and privacy" onPress={() => router.push(nav.settings())} />
       </View>
-      <View style={{ alignItems: "center", marginTop: -6 }}>
+      <View style={{ alignItems: "center", marginTop: -space[2] }}>
         <Avatar name={name} size={space[16] + space[4]} decorative />
-        <Text variant="title-1" heading style={{ marginTop: 10 }} testID="me-name">{name}</Text>
+        <Text variant="title-1" heading style={{ marginTop: space[3] }} testID="me-name">{name}</Text>
         {!me.firstName ? <Button variant="ghost" size="xs" icon="pencil-simple-line" onPress={() => router.push(nav.settings("account") as never)}>Add your name</Button> : null}
         <Text variant="caption" color="muted">{[me.handle ? `@${me.handle}` : null, persona, `Joined ${joined}`].filter(Boolean).join(" · ")}</Text>
-        <View style={{ flexDirection: "row", gap: 28, marginTop: 14 }}>
+        <View style={{ flexDirection: "row", gap: space[6], marginTop: space[4] }}>
           <Stat n={follows.lists.followers.data ? String(follows.followers.size) : "–"} label="Followers" onPress={member ? () => router.push(nav.people("followers") as never) : undefined} />
           <Stat n={follows.lists.following.data ? String(follows.following.size) : "–"} label="Following" onPress={member ? () => router.push(nav.people("following") as never) : undefined} />
           <Stat n={plansCount === undefined ? "–" : String(plansCount)} label="Plans" onPress={() => router.push("/plans")} />
         </View>
       </View>
 
-      <View style={{ flexDirection: "row", gap: 10, marginTop: 18 }}>
+      <View style={{ flexDirection: "row", gap: space[3], marginTop: space[5] }}>
         <View style={{ flex: 1 }}>
           <Button variant="secondary" size="sm" full icon="eyes" onPress={() => router.push(nav.seen())} testID="open-seen">Seen</Button>
         </View>
@@ -83,11 +83,11 @@ export function MeProfile() {
         </View>
       </View>
 
-      <View style={{ marginTop: 20 }}>
+      <View style={{ marginTop: space[5] }}>
         <SegmentedControl label="Your profile" value={tab} onChange={(v) => setTab(v as Tab)}
           options={[{ value: "takes", label: "Takes" }, { value: "spots", label: "Spots" }, { value: "lists", label: "Lists" }, { value: "about", label: "About" }]} />
       </View>
-      <View style={{ marginTop: 12 }}>
+      <View style={{ marginTop: space[3] }}>
         {tab === "takes" ? <MyTakes /> : null}
         {tab === "spots" ? <Spots /> : null}
         {tab === "lists" ? <Spots asLists /> : null}
@@ -99,8 +99,8 @@ export function MeProfile() {
                 <Row label="Favourite food" detail={profile.data?.favouriteCuisine ?? "Not set"} />
                 <Row label="I'm mostly" detail={persona ?? "Not set"} last />
               </Section>
-              <Button variant="ghost" size="sm" icon="pencil-simple-line" style={{ marginTop: 10, alignSelf: "flex-start" }} onPress={() => router.push(nav.settings("account") as never)}>Edit profile</Button>
-              <Text variant="caption" color="muted" style={{ marginTop: 6 }}>Stamps and your year in nights out come later.</Text>
+              <Button variant="ghost" size="sm" icon="pencil-simple-line" style={{ marginTop: space[3], alignSelf: "flex-start" }} onPress={() => router.push(nav.settings("account") as never)}>Edit profile</Button>
+              <Text variant="caption" color="muted" style={{ marginTop: space[2] }}>Stamps and your year in nights out come later.</Text>
             </View>
           )
         ) : null}
@@ -111,7 +111,7 @@ export function MeProfile() {
 
 function Stat({ n, label, onPress }: { n: string; label: string; onPress?: () => void }) {
   return (
-    <Pressable onPress={onPress} disabled={!onPress} role={onPress ? "link" : undefined} aria-label={`${n} ${label}`} style={{ alignItems: "center", minWidth: 64, minHeight: 44 }}>
+    <Pressable onPress={onPress} disabled={!onPress} role={onPress ? "link" : undefined} aria-label={`${n} ${label}`} style={{ alignItems: "center", minWidth: space[16], minHeight: TAP }}>
       <Text variant="title-2" heading>{n}</Text>
       <Text variant="caption" color="muted">{label}</Text>
     </Pressable>
@@ -132,12 +132,12 @@ function MyTakes() {
     return <EmptyState kind="quiet-feed" title="No Takes yet." body="After a night out, tell your friends how it was. It takes 20 seconds." action="Find a place" onAction={() => router.push("/explore")} />;
   }
   return (
-    <Card flat style={{ paddingHorizontal: 14 }}>
+    <Card flat style={{ paddingHorizontal: space[4] }}>
       {takes.map((t) => {
         const info = names.get(`${targetOf(t).kind}:${targetOf(t).id}`);
         return (
           <Pressable key={t.id} role="link" onPress={() => router.push(nav.take(t.id) as never)} aria-label={`${info?.name ?? "Your Take"}, ${t.overall} stars`} testID={`my-take-${t.id}`}
-            style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 12, borderBottomWidth: 0 }}>
+            style={{ flexDirection: "row", gap: space[3], alignItems: "center", paddingVertical: space[3], borderBottomWidth: 0 }}>
             <Thumb />
             <View style={{ flex: 1 }}>
               <Text variant="label" truncate>{info?.name ?? (t.target.kind === "place" ? "A place" : "An event")}</Text>
@@ -199,7 +199,7 @@ function Spots({ asLists }: { asLists?: boolean }) {
   const ordered = [...groups.entries()].sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)));
   const folders = [...new Set(all.map((s) => s.folder).filter((f): f is string => !!f))];
   return (
-    <View style={{ gap: 4 }}>
+    <View style={{ gap: space[1] }}>
       {asLists && !folders.length ? <Notice tone="plain" icon="list-bullets">Make a list: tap a saved spot and give its list a name, like “Date night” or “Sunday brunch”.</Notice> : null}
       {ordered.map(([f, rows]) => (
         <Section key={f || "none"} title={asLists ? (f || "Not in a list") : undefined}>
@@ -211,7 +211,7 @@ function Spots({ asLists }: { asLists?: boolean }) {
                 last={i === rows.length - 1} testID={`save-${s.id}`}
                 onPress={() => router.push((ref.kind === "place" ? nav.place(ref.id) : nav.event(ref.id)) as never)}
                 right={
-                  <View style={{ flexDirection: "row", gap: 6 }}>
+                  <View style={{ flexDirection: "row", gap: space[2] }}>
                     <IconButton icon="list-bullets" size={36} label="Move to a list" onPress={() => { setMoving(s); setFolder(s.folder ?? ""); }} />
                     <IconButton icon="bookmark-simple" iconWeight="fill" size={36} label="Remove from saved" onPress={() => void unsave(s.id)} />
                   </View>
@@ -222,9 +222,9 @@ function Spots({ asLists }: { asLists?: boolean }) {
       ))}
       {error ? <Notice tone="error">{error}</Notice> : null}
       <Sheet open={!!moving} title="Move to a list" onClose={() => setMoving(null)}>
-        <View style={{ gap: 12 }}>
+        <View style={{ gap: space[3] }}>
           {folders.length ? (
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
               {folders.map((f) => <Chip key={f} size="sm" selected={folder === f} onPress={() => setFolder(f)}>{f}</Chip>)}
             </View>
           ) : null}

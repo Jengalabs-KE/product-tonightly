@@ -170,6 +170,31 @@ create unique index votes_one_pick_per_member on public.votes (plan_id, user_id)
 create unique index votes_one_pick_per_guest on public.votes (plan_id, guest_id) where kind = 'pick' and guest_id is not null;
 create index votes_guest_idx on public.votes (guest_id) where guest_id is not null;
 
+-- The live totals on Realtime (B09) count guests among the voters too.
+create or replace function private.plan_totals_payload(p uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object(
+    'planId', p,
+    'pitches', coalesce(jsonb_agg(jsonb_build_object(
+        'pitchId', t.pitch_id, 'love', t.love, 'in', t.in_count, 'maybe', t.maybe, 'pass', t.pass,
+        'total', t.total) order by t.created_at, t.pitch_id), '[]'::jsonb),
+    'voters', (select count(distinct coalesce(v.user_id, v.guest_id)) from public.votes v
+                 join public.pitches pp on pp.id = v.pitch_id
+                where v.plan_id = p and pp.status = 'active'))
+  from (
+    select pi.id as pitch_id, pi.created_at,
+           count(v.value) filter (where v.value = 'love')  as love,
+           count(v.value) filter (where v.value = 'in')    as in_count,
+           count(v.value) filter (where v.value = 'maybe') as maybe,
+           count(v.value) filter (where v.value = 'pass')  as pass,
+           count(v.value)                                  as total
+    from public.pitches pi
+    left join public.votes v on v.pitch_id = pi.id
+    where pi.plan_id = p and pi.status = 'active'
+    group by pi.id, pi.created_at
+  ) t
+$$;
+
 -- 7. Can't (1.5) --------------------------------------------------------------------------------
 -- One per person per plan, with a private reason only its author reads. A member's removes the
 -- place; a guest's does not. The organiser sees counts (plan_cant_counts), never who or why, and

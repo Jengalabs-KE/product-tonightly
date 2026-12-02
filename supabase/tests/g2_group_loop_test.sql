@@ -108,6 +108,7 @@ select is(pg_temp.try('service', format($$insert into public.votes (pitch_id, va
   '23514', 'a vote belongs to someone');
 select is(pg_temp.rows('bob', format('select 1 from public.plan_vote_totals where pitch_id = %L and in_count = 3', pg_temp.g('A'))), 1::bigint,
   'a guest''s vote counts in the totals members read');
+select is((private.plan_totals_payload(pg_temp.g('plan')) ->> 'voters')::int, 3, 'the live totals count the guest among the voters');
 
 -- 3. Guest access: only through a valid link or token ------------------------------------------
 select is(pg_temp.rows('anon', format('select 1 from public.%I', t)), -1::bigint, format('signed out, %s is closed', t))

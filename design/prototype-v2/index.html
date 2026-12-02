@@ -12,6 +12,10 @@
 <script src="https://unpkg.com/@phosphor-icons/web@2.1.1"></script>
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles-discover.css">
+<link rel="stylesheet" href="styles-plan.css">
+<link rel="stylesheet" href="styles-night.css">
+<link rel="stylesheet" href="styles-ops.css">
 <style>
   html,body{margin:0}
   body{background:var(--bg);color:var(--text);font:var(--t-body-lg);-webkit-font-smoothing:antialiased}
@@ -61,7 +65,7 @@
   <span id="hdrMark"></span>
   <b style="font:var(--t-headline)">Prototype v2</b>
   <span class="meta" id="count"></span>
-  <nav><a href="#g-core">Core 12</a><a href="#g-android">Android</a><a href="#g-rest">The rest</a><a href="#g-web">Web</a><a href="tabs-compare.html">Tabs compare</a><a href="#photos">Photo stand-ins</a></nav>
+  <nav><a href="#g-core">Core 12</a><a href="#g-android">Android</a><a href="#g-rest">The rest</a><a href="#g-web">Web</a><a href="#g-discover">Discover</a><a href="#g-plan">Group plan</a><a href="#g-night">Night and more</a><a href="#g-ops">Venue and admin</a><a href="tabs-compare.html">Tabs compare</a><a href="#photos">Photo stand-ins</a></nav>
   <span style="flex:1"></span>
   <div class="tgl"><button data-bt="both" class="on">Light + dark</button><button data-bt="light">Light</button><button data-bt="dark">Dark</button></div>
   <button class="btn sm" data-play="main" style="width:auto">Play the main flow</button>
@@ -93,6 +97,10 @@
 <script src="screens-rest.js"></script>
 <script src="screens-android.js"></script>
 <script src="screens-web.js"></script>
+<script src="screens-discover.js"></script>
+<script src="screens-plan.js"></script>
+<script src="screens-night.js"></script>
+<script src="screens-ops.js"></script>
 <script src="gallery.js"></script>
 <script>
   document.getElementById('hdrMark').innerHTML = appIcon(28);

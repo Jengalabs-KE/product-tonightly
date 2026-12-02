@@ -6,7 +6,7 @@ import concurrent.futures as cf, pathlib, re, subprocess, sys
 HERE = pathlib.Path(__file__).resolve().parent
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 SIZES = {"phone": (457, 916), "droid": (472, 952), "desk": (1480, 1000)}
-src = "".join((HERE / f).read_text() for f in ["screens-ios.js", "screens-rest.js", "screens-android.js", "screens-web.js"])
+src = "".join(f.read_text() for f in sorted(HERE.glob("screens-*.js")))
 found = re.findall(r"^(screen|droid|desk)\('([\w-]+)'", src, re.M)
 kinds = {"screen": "phone", "droid": "droid", "desk": "desk"}
 items = [(i, kinds[k]) for k, i in found]

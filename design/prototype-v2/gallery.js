@@ -3,6 +3,10 @@ const GROUPS = [
   ['core', 'Core 12 screens · iOS 26', 'The group loop from home to paying up. Large titles, a floating glass tab bar, sheets with detents, inset grouped lists and one main action per screen. Every screen in light and dark.'],
   ['android', 'Android · Material 3', 'The same structure with platform controls: navigation bar with a pill indicator, large top app bar, Material Symbols, Roboto Flex.'],
   ['rest', 'Onboarding and the rest', 'Onboarding cut to welcome, phone and code. Ask, Tilly, Take, Seen, profile and settings as grouped lists. A first-run home with no plan.'],
+  ['discover', 'Onboarding extras and discovery', 'Onboarding extras and discovery: taste, allergies, permissions, search, filters, feed pages, Right Now, menu, reviews, event page, saves.'],
+  ['plan', 'The full group plan', 'The full group plan: invite, availability, private needs, suggest, vote list, deciding, booking tracker, re-plan, crews.'],
+  ['night', 'The night, parties and the rest', 'The night and after, parties and the rest: plan card, running late, home safe, review with voice draft, parties, submit, report, privacy.'],
+  ['ops', 'Venue page and admin console', 'Venue page (web) and the admin console: claim, listing, menu and allergens, bookings, verification queue, takedowns, bookings desk.'],
   ['web', 'Web · 1440 and 390', 'Same structure as the app: calm home, place and the guest link. A centred column for plans and guests.'],
 ];
 const MAIN_FLOW = ['plans', 'new-plan', 'plan-share', 'plan-home', 'its-on', 'booked', 'guest', 'guest-done', 'square-up', 'take'];

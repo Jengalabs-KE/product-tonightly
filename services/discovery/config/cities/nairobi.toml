@@ -36,10 +36,27 @@ finish_margin_minutes = 10      # a source is not started this close to the end 
 recheck_pages_per_tick = 60     # re-check pages per tick, soonest events first
 tick_gap_minutes = 60           # no tick for longer than this raises an alert
 
-[schedule.budget]               # per source per night (plan/03 section 7); a source may set its own
+[schedule.budget]               # per source (plan/03 section 7); a source may set its own
 max_fetches = 300
 max_minutes = 45
-max_cost_usd = 0.50
+# Zero spend (Nilay, 2 Dec 2026): every money cap is zero. A source stops when its cap is reached;
+# fetching and rules cost nothing and still run, model readings never do.
+max_cost_usd = 0                # model spend per source per night
+monthly_cap_usd = 0             # model spend per source per calendar month (cost from discovery_runs)
+
+[schedule.top_recheck]          # re-check the most-viewed places through the change checks
+limit = 300                     # never more than 300
+every_days = 7
+weeks_of_views = 4
+
+[spend]
+# While on, nothing is paid for: the company cap is zero whatever app_config says, and no model is
+# called even if a key is set. Only Nilay switches this off.
+zero_spend = true
+
+[render]
+# Hosts whose pages may be opened in a headless browser (Playwright). Empty: none is.
+browser_allow = []
 
 # Each source: id, adapter, source_type (sets starting reliability), licence class, risk tier,
 # onboarded (true once a person has checked its first 20 items), cadence (nightly, weekly, monthly).
@@ -66,6 +83,8 @@ licence = "public-page-facts"
 risk_tier = "medium"
 onboarded = false
 cadence = "nightly"
+# Off until Nilay says yes for this site after its terms are read (due Thu 3 Dec 2026).
+enabled = false
 site = "ticketsasa"
 # robots.txt (30 Nov 2026): everything allowed. Event links from the public listing page.
 listing_urls = ["https://www.ticketsasa.com/events"]
@@ -80,6 +99,8 @@ licence = "public-page-facts"
 risk_tier = "medium"
 onboarded = false
 cadence = "nightly"
+# Off until Nilay says yes for this site after its terms are read (due Thu 3 Dec 2026).
+enabled = false
 site = "mookh"
 # robots.txt (30 Nov 2026): public pages allowed; /api/, /ticket/, /checkout/, /embed/, /showcase/ and
 # others disallowed and never fetched. Event pages from the public sitemap; site pages left out.
@@ -95,6 +116,8 @@ licence = "public-page-facts"
 risk_tier = "medium"
 onboarded = false
 cadence = "nightly"
+# Off until Nilay says yes for this site after its terms are read (due Thu 3 Dec 2026).
+enabled = false
 site = "quicket"
 # robots.txt (30 Nov 2026): named bad bots blocked, no rule for other crawlers. The Kenya listing
 # carries every event's facts; event pages are not read.

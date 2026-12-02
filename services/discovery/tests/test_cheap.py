@@ -91,7 +91,8 @@ def test_ticketsasa_rules_fix_dates_links_and_prices(city):
     sunset = by["Sunset Sessions: Rooftop Jazz"]
     assert sunset.fields["start"] == datetime(2026, 12, 12, 17, 30, tzinfo=NAIROBI)
     assert sunset.fields["ticket_url"] == "https://tsasa.example/events/fx-sunset-sessions"  # never 127.0.0.1
-    assert sunset.fields["price_min"] is None and not sunset.fields.get("organiser")
+    # The markup's offer is a placeholder (0); the page's own text says "Tickets KES 1,500" (B26b-lite).
+    assert sunset.fields["price_min"] == 1500 and not sunset.fields.get("organiser")
     assert "0700" not in json.dumps(sunset.fields, default=str)  # phone numbers never kept
     assert "outside_city" in by["Coast Weekender"].flags
     assert not any("127.0.0.1" in line for line in ctx.fetcher.log)

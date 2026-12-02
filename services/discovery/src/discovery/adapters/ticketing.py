@@ -64,6 +64,10 @@ def _has_word(text: str, names, skip_roads: bool = False) -> bool:
     return False
 
 
+_VISIBLE_DROP = re.compile(r"<(script|style|head|footer|nav)\b.*?</\1>", re.S | re.I)
+_KES_AMOUNT = re.compile(r"\b(?:KES|KSh|Kshs?)\.?\s?(\d{1,3}(?:,\d{3})+|\d{2,6})(?![\d,])", re.I)
+
+
 def _when_ticketsasa(value: str, tz) -> datetime | None:
     for fmt in ("%a %d %b %Y %I:%M %p", "%d %b %Y %I:%M %p", "%a %d %b %Y"):
         try:
@@ -75,7 +79,7 @@ def _when_ticketsasa(value: str, tz) -> datetime | None:
 
 class TicketingAdapter(JsonLdAdapter):
     name = "ticketing"
-    parser_version = "5"  # organisers judged by name (merge review)
+    parser_version = "6"  # Ticketsasa prices from the page text (B26b-lite)
 
     @property
     def site(self) -> str:
@@ -201,10 +205,32 @@ class TicketingAdapter(JsonLdAdapter):
             if item is None:
                 continue
             self._fix_fields(item, node, page)
+            if self.site == "ticketsasa" and not listing_page:
+                self._ticketsasa_price(item, html)
             items.append(item)
         if not items and not listing_page and self.ctx.extractor is not None:
             items.extend(self.ctx.extractor.read_page(self.source, url, html, self.ctx.now))
         return items
+
+    def _ticketsasa_price(self, item: RawItem, html: str) -> None:
+        """Ticketsasa's markup offer is a placeholder, so the price comes from the event page's own visible
+        text: every "KES 1,000" / "KSh 1,500" in it gives the lowest and highest ticket price. The
+        markup's description (the organiser's words) is not read; amounts outside 50 to 300,000 are ignored."""
+        if item.fields.get("price_min") is not None:
+            return
+        text = _VISIBLE_DROP.sub(" ", html)
+        text = re.sub(r"<[^>]+>", " ", text)
+        amounts = []
+        for m in _KES_AMOUNT.finditer(text):
+            try:
+                v = float(m.group(1).replace(",", ""))
+            except ValueError:
+                continue
+            if 50 <= v <= 300_000:
+                amounts.append(v)
+        if amounts:
+            item.fields.update(price_min=min(amounts), price_max=max(amounts), currency="KES")
+            item.evidence["price_min"] = "ticketsasa:page text"
 
     def _fix_node(self, node: dict[str, Any]) -> dict[str, Any]:
         tz = self.ctx.city.tz

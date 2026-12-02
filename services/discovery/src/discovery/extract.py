@@ -27,7 +27,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Callable, Mapping, Protocol
 from urllib.parse import urlsplit
 
 from . import privacy, taxonomy
@@ -140,6 +140,20 @@ class StubProvider:
         return out
 
 
+MODEL_KEY_ENV = "DISCOVERY_MODEL_API_KEY"  # read by name only; the value is never logged or stored
+
+
+def provider_from_env(env: Mapping[str, str], zero_spend: bool = True) -> tuple[ModelProvider | None, str]:
+    """The batch reader to use, and why. No key: none (texts wait in the queue, nothing is sent).
+    Zero spend on: none, even with a key. There is no paid provider in this code yet; adding one is a
+    founder decision (a key with a hard monthly limit, plan/10 section 13 step 6)."""
+    if not env.get(MODEL_KEY_ENV):
+        return None, f"no model key ({MODEL_KEY_ENV} not set): texts wait, nothing is sent"
+    if zero_spend:
+        return None, "zero spend is on: no model is called, even with a key"
+    return None, "no paid model provider is built yet: texts wait, nothing is sent"
+
+
 def text_key(text: str) -> str:
     return hashlib.sha256(f"{PROMPT_VERSION}\n{text}".encode()).hexdigest()
 
@@ -240,10 +254,13 @@ class Extractor:
     """Queues texts rules could not read; turns finished readings into raw items on the next read."""
 
     def __init__(self, store, provider: ModelProvider | None, company=None, max_per_source: int = 50,
-                 max_cost_micro_usd: int | None = None):
+                 max_cost_micro_usd: int | None = None, source_room: Callable[[str], int] | None = None):
         """`provider` None: no model key yet. Requests wait (pending) and nothing is sent.
-        `max_cost_micro_usd`: the per-source nightly model budget (plan/03 section 7)."""
+        `max_cost_micro_usd`: the per-source nightly model budget (plan/03 section 7).
+        `source_room(source_id)`: what that source may still spend (its nightly budget and monthly cap,
+        B26b-lite); a source with no room queues nothing new and has nothing sent."""
         self.max_cost = max_cost_micro_usd
+        self.source_room = source_room
         self.db = store.db
         self.provider = provider
         self.company = company
@@ -304,7 +321,10 @@ class Extractor:
         return items
 
     def _over_source_budget(self, source_id: str, now: datetime) -> bool:
-        """Spent in the last day plus what is waiting (estimated) reaches the source's nightly model budget."""
+        """Spent in the last day plus what is waiting (estimated) reaches the source's nightly model budget,
+        or the source has no room left under its own caps (zero by default: zero spend)."""
+        if self.source_room is not None and self.source_room(source_id) < ESTIMATE_MICRO_USD["S"]:
+            return True
         if self.max_cost is None:
             return False
         since = (now - timedelta(hours=24)).isoformat()
@@ -337,6 +357,19 @@ class Extractor:
                 out["held_by_budget"] = len(pending)
             else:
                 reqs = [ExtractionRequest(r["key"], r["tier"], r["source_id"], r["url"], r["input"] or "") for r in pending]
+                if self.source_room is not None:
+                    # Each source's own caps (nightly budget, monthly cap): what does not fit waits.
+                    left: dict[str, int] = {}
+                    fit_src = []
+                    for q in reqs:
+                        if q.source_id not in left:
+                            left[q.source_id] = self.source_room(q.source_id)
+                        cost = ESTIMATE_MICRO_USD.get(q.tier, 300)
+                        if cost <= left[q.source_id]:
+                            left[q.source_id] -= cost
+                            fit_src.append(q)
+                    out["held_by_source_cap"] = len(reqs) - len(fit_src)
+                    reqs = fit_src
                 if self.company is not None:
                     # Never send more than what is left of today's cap could pay for.
                     room = max(0, self.company.cap_micro_usd - self.company.spend_micro_usd)

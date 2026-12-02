@@ -52,6 +52,11 @@ class CityConfig:
     sources: list[SourceConfig] = field(default_factory=list)
     rules: Rules = field(default_factory=Rules)
     schedule: dict[str, Any] = field(default_factory=dict)  # [schedule] section: night window, budgets
+    # Zero spend (Nilay, 2 Dec 2026): no money is spent on anything while this is on. It forces the company
+    # cap to zero whatever app_config holds, and no model provider is built even if a key is present.
+    zero_spend: bool = True
+    # Hosts whose pages may be opened in a headless browser (Playwright). Empty by default: nothing is.
+    browser_allow: list[str] = field(default_factory=list)
 
     @property
     def tz(self) -> ZoneInfo:
@@ -108,4 +113,6 @@ def load_city(city: str, config_dir: Path | None = None) -> CityConfig:
         sources=sources,
         rules=rules,
         schedule=dict(data.get("schedule", {})),
+        zero_spend=bool((data.get("spend") or {}).get("zero_spend", True)),
+        browser_allow=[str(h).lower() for h in (data.get("render") or {}).get("browser_allow", [])],
     )

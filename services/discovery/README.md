@@ -4,6 +4,8 @@ This service keeps Plansy fresh. Every night it reads places and events from pub
 
 **Status (30 Nov 2026, B26 go-live):** built and tested on `oracle/tonightly-discovery-live`. The nightly schedule, the live source list, the writer into the real database and queue, monitoring and alerts all work against a database built from `supabase/migrations`. There is no model key yet: pages that rules cannot read wait for one. The 7-night staging report needs the schedule switched on (below). Status and open items: the B26 section of the root `STATUS.md`.
 
+**B26b-lite (2 Dec 2026, plan/10 section 12):** zero spend everywhere (every money cap is zero, `[spend] zero_spend = true`), a per-source monthly cap, the three ticket sites switched **off** until Nilay says yes per site, Ticketsasa prices read from the page text, the browser allow-list (empty), unchanged pages counted in the night report, and a weekly re-check of the 300 most-viewed places through the change checks.
+
 (Code names stay `tonightly_*` and `discovery` until the rename pass.)
 
 ## The nightly go-live in one picture
@@ -26,7 +28,9 @@ per page:  change check (sitemap date, ETag/Last-Modified, main-text hash) â”€â–
 | Ticketing rules | `adapters/ticketing.py` | Ticketsasa, Mookh, Quicket; each site's quirks fixed by rules |
 | Pre-filter | `prefilter.py` | A caption or page goes to a model only if it has a date word and a time, price or ticket word |
 | Model extraction | `extract.py` | Tool-less, fixed output shape, batched, tier S then L; stub provider until there is a key |
-| Budgets | `budget.py` | Per source per night; company per day from `app_config` (70% alert, 100% pause) |
+| Budgets | `budget.py` | Per source per night and per calendar month (from `discovery_runs` cost); company per day from `app_config` (70% alert, 100% pause). All zero by default (zero spend): free work runs, nothing paid does, and a source that spends anything at its cap stops |
+| Top-300 re-check | `toprecheck.py` | Weekly, after the night's sources: the 300 most-viewed places (`mart_place_momentum.views`, `sql/002`) re-checked through the change checks; unchanged pages stop there, a closure goes to a person |
+| Browser pages | `render.py` | A headless browser only for hosts in `[render] browser_allow` (empty: none). No browser is installed |
 | Monitoring | `monitor.py` | Alerts in `discovery_alerts` (blocked or empty source, budget, breakers, unfinished night, schedule stopped, opt-out violation, queue overdue, writer errors), to a log and an optional webhook |
 | robots.txt | `robots.py` | Read by the standard (RFC 9309, longest match), not Python's first-match parser |
 | Personal-data scan | `pii.py` | `discovery pii-scan` proves nothing personal is stored |
@@ -108,7 +112,7 @@ sources -> adapters -> opt-out filter -> normaliser -> venue match -> de-duplica
 | `vendor` | Google Maps places and reviews from a data vendor (Apify format), read from a JSON export | No vendor key yet. Reviewer names, photos and IDs are dropped. Review text only when the city's `vendor_review_text` switch is on: at most 5 excerpts of 300 characters, shown as "A Google Maps reviewer". |
 | `poster` | Posters forwarded with consent, read by a vision model | Interface plus a stub reader (no AI key yet). The model's output is checked against an allowed list of fields. A second pass runs when the first is unsure. Images are never stored, only a hash. |
 | `submissions` | The Submit form: users, venues, promoters | The submitter's own contact details are never read. Phone numbers are kept only on a place sent by the venue itself. In production B31 writes form submissions to the queue itself; this adapter is not crawled by the schedule. |
-| `ticketing` | Ticketsasa, Mookh, Quicket public pages | Per-site rules (B26). Event links from a public listing page or the sitemap; every event page through change detection. |
+| `ticketing` | Ticketsasa, Mookh, Quicket public pages | Per-site rules (B26). Event links from a public listing page or the sitemap; every event page through change detection. Ticketsasa's markup price is a placeholder, so its price comes from the event page's visible text. **Each site is off (`enabled = false`) until Nilay says yes for it after its terms are read.** Mookh: public pages only, never `/api/`. |
 | `whatsapp_posters` | Posters forwarded to the WhatsApp number (B22) | The live writer queues each for the curator; with a model key the reader fills the fields first. |
 
 ### Rules every adapter follows
@@ -195,7 +199,7 @@ Always sent to a person whatever the score: the first 20 items from a new source
 
 ## What is stubbed
 
-- **Model:** no key. `extract.Extractor` queues what rules cannot read and sends nothing (`waiting_for_key` in each tick's output); `StubProvider` answers from recorded readings in tests. A real provider implements `ModelProvider` (`submit_batch`, `poll_batch`); there is no tools parameter anywhere.
+- **Model:** no key. `extract.Extractor` queues what rules cannot read and sends nothing (`waiting_for_key` in each tick's output); `StubProvider` answers from recorded readings in tests. A real provider implements `ModelProvider` (`submit_batch`, `poll_batch`); there is no tools parameter anywhere. `provider_from_env` gives none without `DISCOVERY_MODEL_API_KEY`, none while zero spend is on, and none at all today (no paid provider is built). With zero spend on, the schedule drops any provider it was given.
 - **Poster reader:** `StubPosterReader` reads a saved reading next to each poster. Plug a real vision model in by implementing `PosterReader.read()`.
 - **Vendor import:** reads an Apify export file. There is no vendor key or account.
 - **Known venues:** comes from published places in the store, plus a state file (`--state`). B01's verified places will feed this.
@@ -206,7 +210,7 @@ Always sent to a person whatever the score: the first 20 items from a new source
 config/cities/nairobi.toml   sources and rules for Nairobi
 config/seeds/                seed pages for the JSON-LD adapter
 config/optout.json           opt-out list
-sql/                         Postgres tables (to merge into supabase/migrations)
+sql/                         Postgres tables and grants (to merge into supabase/migrations; 002: top-300 views)
 src/discovery/
   adapters/                  one file per kind of source
   fetch.py                   polite, logged-out fetching

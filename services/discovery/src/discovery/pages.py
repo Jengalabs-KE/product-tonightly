@@ -74,6 +74,15 @@ def _as_dt(v) -> datetime:
     return v if isinstance(v, datetime) else datetime.fromisoformat(str(v))
 
 
+RECHECK_PREFIX = "recheck:"
+RECHECK_PARSER = "recheck"
+
+
+def recheck_key(url: str) -> str:
+    """The key a re-check's page state is kept under (apart from the adapters' state for the same URL)."""
+    return RECHECK_PREFIX + url.strip()
+
+
 def url_key(url: str) -> str:
     """The full URL (query included, fragment dropped, host in lower case): two pages, two states."""
     p = urlsplit(url.strip())
@@ -195,6 +204,7 @@ class PageState:
     items: list[dict[str, Any]] = field(default_factory=list)
     parser_version: str | None = None
     body: str | None = None
+    state_key: str | None = None  # the key its row is stored under, when it is not the URL itself
 
     def replay(self, now: datetime) -> list[RawItem]:
         return [_raw_from_json(d, now) for d in self.items]
@@ -215,16 +225,16 @@ class PageStates:
         c = self.counts.setdefault(source_id, {k: 0 for k in self.COUNTERS})
         c[what] += 1
 
-    def get(self, url: str) -> PageState | None:
+    def get(self, url: str, state_key: str | None = None) -> PageState | None:
         r = self.db.execute(
             """select url, source_id, etag, last_modified, sitemap_lastmod, content_hash, items, parser_version, body
-                 from discovery_page_state where url_hash = ?""", (url_key(url),)).fetchone()
+                 from discovery_page_state where url_hash = ?""", (url_key(state_key or url),)).fetchone()
         if not r:
             return None
         items = r["items"]
         return PageState(r["url"], r["source_id"], r["etag"], r["last_modified"], r["sitemap_lastmod"],
                          r["content_hash"], json.loads(items) if isinstance(items, str) else (items or []),
-                         r["parser_version"], r["body"])
+                         r["parser_version"], r["body"], state_key)
 
     def save(self, st: PageState, now: datetime, changed: bool) -> None:
         if not self.write:
@@ -240,8 +250,36 @@ class PageStates:
                  body = excluded.body, checked_at = excluded.checked_at,
                  changed_at = case when ? then excluded.changed_at else discovery_page_state.changed_at end,
                  updated_at = excluded.updated_at""",
-            (url_key(st.url), st.url, st.source_id, st.etag, st.last_modified, st.sitemap_lastmod, st.content_hash,
+            (url_key(st.state_key or st.url), st.url, st.source_id, st.etag, st.last_modified, st.sitemap_lastmod, st.content_hash,
              json.dumps(st.items), st.parser_version, st.body, iso, iso, iso, iso, changed))
+
+    def check(self, fetcher, source_id: str, url: str, now: datetime) -> tuple[str, Response | None]:
+        """A re-check's change check (top-300 places): has the page changed since this job last saw it?
+
+        Kept apart from the adapters' memory of the same URL (its own key, `recheck_key`), so a re-check
+        never makes an adapter replay old items for a page that changed. Returns "not_modified" (a 304, no
+        body), "same_text" (the main-text hash did not move) or "changed" (first look, or new text), with the
+        answer when there was a body. Fetch errors propagate."""
+        key = recheck_key(url)
+        st = self.get(url, state_key=key)
+        headers = {}
+        if st is not None and st.content_hash:
+            if st.etag:
+                headers["If-None-Match"] = st.etag
+            if st.last_modified:
+                headers["If-Modified-Since"] = st.last_modified
+        resp = fetcher.get(url, headers=headers) if headers else fetcher.get(url)
+        self.count(source_id, "fetched")
+        if st is not None and st.content_hash and resp.not_modified:
+            self.count(source_id, "not_modified")
+            self.save(st, now, changed=False)
+            return "not_modified", None
+        h = content_hash(resp)
+        same = st is not None and st.content_hash == h
+        self.count(source_id, "same_text" if same else "changed")
+        self.save(PageState(url, source_id, resp.headers.get("etag"), resp.headers.get("last-modified"), None, h, [],
+                            RECHECK_PARSER, None, key), now, changed=not same)
+        return ("same_text" if same else "changed"), resp
 
     def note_failure(self, source_id: str, url: str, now: datetime, refused: bool) -> None:
         """A page that failed goes to the back of the line; one that sent us to a login page or refused us is

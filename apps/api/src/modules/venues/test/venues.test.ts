@@ -155,6 +155,18 @@ describe("PATCH /venues/:placeId/listing", () => {
     expect(p!.phone).toBe("+254 000 100 200");
   });
 
+  // Regression guard: the freshness-date update must not be read as a load (b08_18 skips it today).
+  it("on a place loaded from one source, the venue's value is never credited to that source", async () => {
+    const p = await venueWithTeam(e);
+    await e.admin.sql`update public.places set source_ids = '{"osm": "node/b44v-test"}'::jsonb where id = ${p.placeId}`;
+    const r = await call(p.owner, "PATCH", L(p.placeId), { phone: "+254 000 222 333" });
+    expect(r.status).toBe(200);
+    const rows = await e.admin.sql<{ key: string; current: boolean }[]>`
+      select s.key, v.is_current as current from public.place_field_values v join public.sources s on s.id = v.source_id
+       where v.place_id = ${p.placeId} and v.field = 'phone' and v.value = '"+254 000 222 333"'::jsonb`;
+    expect(rows).toEqual([{ key: "venue", current: true }]);
+  });
+
   it("a temporary closure keeps the reopening day and records a venue change; opening again clears it", async () => {
     const day = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
     const r = await call(v.owner, "PATCH", L(v.placeId), { status: "closed_temporarily", reopensOn: day });

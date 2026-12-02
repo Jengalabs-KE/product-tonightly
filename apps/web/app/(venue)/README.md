@@ -83,7 +83,7 @@ Own database and port 5184 only; never the shared `postgres` database.
 cd apps/web
 WEB_TEST_DB=tonightly_b20 ./node_modules/.bin/tsx src/consumer/e2e/setup/build-db.ts      # made-up Nairobi (B18's builder)
 NEXT_PUBLIC_API_URL=http://127.0.0.1:5184/__api npx next build                              # or HARNESS_DEV=1 below
-NEXT_PUBLIC_API_URL=http://127.0.0.1:5184/__api API_URL=http://127.0.0.1:5184/__api TONIGHTLY_ENV=local SUPABASE_URL=http://127.0.0.1:54421 SUPABASE_SERVICE_ROLE_KEY=<local key> \
+NEXT_PUBLIC_API_URL=http://127.0.0.1:5184/__api API_URL=http://127.0.0.1:5184/__api TONIGHTLY_ENV=local SUPABASE_URL=<local stack URL> SUPABASE_SERVICE_ROLE_KEY=<local key> \
   DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54422/tonightly_b20 \
   ./node_modules/.bin/tsx "app/(venue)/_e2e/harness.ts" > /tmp/venue-harness.log 2>&1 &   # http://127.0.0.1:5184/venues
 node "app/(venue)/_e2e/f10.mjs" --web http://127.0.0.1:5184 --db tonightly_b20 --log /tmp/venue-harness.log --out "app/(venue)/_e2e/shots"

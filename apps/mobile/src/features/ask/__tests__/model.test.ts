@@ -250,6 +250,34 @@ describe("the conversation reducer", () => {
     expect(s.quota).toEqual(quota);
   });
 
+  it("a slow read of the quota never replaces the quota an Ask's own stream already sent", () => {
+    const fresh = { asksLeft: 0, asksPerDay: 20, liveLeft: 0, livePerDay: 5 };
+    let s = threadReducer(EMPTY_THREAD, { type: "start", id: "t1", text: "x", mode: "text" });
+    s = threadReducer(s, { type: "event", id: "t1", event: { type: "run", runId: "r1", quota: fresh } });
+    // The GET /ask/quota the screen made when it opened lands late, with the old number.
+    s = threadReducer(s, { type: "quota", quota: { asksLeft: 19, asksPerDay: 20, liveLeft: 5, livePerDay: 5 } });
+    expect(s.quota).toEqual(fresh);
+    // A new Ask clears the page but keeps that rule.
+    s = threadReducer(s, { type: "reset" });
+    s = threadReducer(s, { type: "quota", quota: { asksLeft: 19, asksPerDay: 20, liveLeft: 5, livePerDay: 5 } });
+    expect(s.quota).toEqual(fresh);
+  });
+
+  it("'too many' ends the turn as the cap-reached answer; offline and error fail it with their reason", () => {
+    let s = threadReducer(EMPTY_THREAD, { type: "start", id: "t1", text: "x", mode: "text" });
+    s = threadReducer(s, { type: "capped", id: "t1", message: "Too many tries. Try again in 20 seconds." });
+    expect(s.turns[0]).toMatchObject({ status: "done", answer: { kind: "rate_limited", message: "Too many tries. Try again in 20 seconds." } });
+    s = threadReducer(s, { type: "start", id: "t2", text: "y", mode: "text" });
+    s = threadReducer(s, { type: "fail", id: "t2", message: "off", kind: "offline" });
+    expect(s.turns[1]).toMatchObject({ status: "failed", failure: "offline" });
+    s = threadReducer(s, { type: "start", id: "t3", text: "z", mode: "text" });
+    s = threadReducer(s, { type: "event", id: "t3", event: { type: "error", message: "busy" } });
+    expect(s.turns[2]).toMatchObject({ status: "failed", failure: "error", error: "busy" });
+    // A turn that already ended is not changed by a late failure.
+    s = threadReducer(s, { type: "fail", id: "t1", message: "late", kind: "offline" });
+    expect(s.turns[0]!.status).toBe("done");
+  });
+
   it("a replaced Ask stops; a live find is never shown as Verified", () => {
     let s = threadReducer(EMPTY_THREAD, { type: "start", id: "t1", text: "x", mode: "text" });
     s = threadReducer(s, { type: "stop", id: "t1" });

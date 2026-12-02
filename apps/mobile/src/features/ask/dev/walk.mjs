@@ -1,7 +1,7 @@
 /**
  * Walks the Ask and Tilly chat screens in a phone-sized browser (393 × 852) against the preview server
  * with the fixture Tilly, in light and dark, and saves a screenshot of each screen. Also the flow F-6
- * check on the web: ask → results (level 1, then the web) → follow-up → chat → voice → poster.
+ * check on the web: ask → results (level 1, then the web) → follow-up → chat → voice (coming soon) → poster.
  *
  *   EXPO_PUBLIC_TILLY=fixture npx expo export --platform web --output-dir dist     (from apps/mobile)
  *   PREVIEW_PORT=5183 PREVIEW_DB=<own db> pnpm preview
@@ -23,7 +23,7 @@ function today() {
 
 async function run(scheme, idx) {
   const browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
-  const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, colorScheme: scheme, isMobile: true, hasTouch: true, permissions: ["microphone"] });
+  const ctx = await browser.newContext({ viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, colorScheme: scheme, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -87,30 +87,15 @@ async function run(scheme, idx) {
   await tid("turn-done").waitFor({ timeout: 10000 });
   await shot("chat-vegan");
 
-  // 7. Voice: our C-MIC ask first, then the browser's microphone, then hold to talk.
+  // 7. Voice: no free speech-to-text on the phone yet, so the button records nothing and says so.
   await page.goto(BASE + "/ask");
   await tid("ask-empty").waitFor();
   await page.getByRole("button", { name: "Ask by voice" }).click();
-  await tid("mic-consent").waitFor();
-  await shot("voice-consent");
-  check("C-MIC words shown", await page.getByText("Hold to talk for up to 60 seconds. Plansy turns your voice note").count() > 0);
-  await tid("consent-microphone-yes").click();
-  const hold = tid("voice-hold");
-  await hold.waitFor({ timeout: 10000 });
-  await shot("voice-ready");
-  const box = await hold.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.waitForTimeout(1800);
-  await shot("voice-recording");
-  await page.mouse.up();
-  await tid("turn-done").waitFor({ timeout: 10000 });
-  await shot("voice-answer");
-  // Asked once: the next voice Ask goes straight to talking.
-  await page.getByRole("button", { name: "Ask by voice" }).click();
-  await hold.waitFor({ timeout: 10000 });
-  check("C-MIC is asked only once", (await page.getByTestId("mic-consent").count()) === 0);
-  await page.getByRole("button", { name: "Close" }).last().click();
+  await tid("voice-soon").waitFor();
+  await shot("voice-coming-soon");
+  check("voice says it is coming soon", await page.getByText("Voice is coming soon").count() > 0);
+  check("no consent question and no hold-to-talk button", (await page.getByTestId("mic-consent").count()) === 0 && (await page.getByTestId("voice-hold").count()) === 0);
+  await tid("voice-type-instead").click();
 
   // 8. Caps: today's 5 live web searches used (founder decision 18), then the 20 a day.
   await page.evaluate((day) => localStorage.setItem("tonightly.ask.caps.device", JSON.stringify({ day, asks: 6, live: 5 })), today());

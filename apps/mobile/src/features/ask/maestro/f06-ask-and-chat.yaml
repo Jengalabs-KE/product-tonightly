@@ -3,11 +3,10 @@
 # Tilly). Run on the Mac: maestro test apps/mobile/src/features/ask/maestro/f06-ask-and-chat.yaml
 # Checks: Ask bar → results with a pick card; "Searching the web" row; live finds labelled;
 # follow-up chip → chat; off-topic refused; chat starters; a booking ask points at the tap;
-# microphone consent (C-MIC) asked at the first voice Ask only, before the phone's pop-up.
+# the voice button says "Voice is coming soon" (nothing is recorded, no permission is asked).
 # B33: tests/e2e/mobile/flows/f06-concierge-chat.yaml can run this file (request in STATUS.md).
 # Needs first (requests in STATUS.md): B12 lets the links "tonightly://ask" and "tonightly://ask?chat=1"
-# through src/shell/links.ts; the integrator adds expo-audio (until then the voice step shows
-# "Voice Asks aren't switched on in this version" and the last three steps fail).
+# through src/shell/links.ts.
 appId: app.tonightly.dev
 name: "F-6 Ask and Tilly chat (fixture Tilly)"
 tags:
@@ -72,29 +71,14 @@ tags:
     timeout: 15000
 - assertVisible: "Plan this"
 
-# Voice: our ask first, only once.
+# Voice: nothing is recorded and no permission is asked.
 - tapOn: "Ask by voice"
 - assertVisible:
-    id: "mic-consent"
-- assertVisible: "Use your microphone?"
-- tapOn:
-    id: "consent-microphone-no"
+    id: "voice-soon"
+- assertVisible: "Voice is coming soon"
 - assertNotVisible:
     id: "mic-consent"
-- tapOn: "Ask by voice"
-- assertVisible:
-    id: "mic-consent"
-- tapOn:
-    id: "consent-microphone-yes"
-# The phone's own pop-up comes after our yes.
-- tapOn:
-    text: "Allow"
-    optional: true
-- assertVisible:
+- assertNotVisible:
     id: "voice-hold"
-- longPressOn:
-    id: "voice-hold"
-- extendedWaitUntil:
-    visible:
-      id: "turn-done"
-    timeout: 15000
+- tapOn:
+    id: "voice-type-instead"

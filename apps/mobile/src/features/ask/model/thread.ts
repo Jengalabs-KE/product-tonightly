@@ -28,6 +28,8 @@ export interface Turn {
 export interface Thread {
   turns: Turn[];
   quota?: AskQuota;
+  /** True once a quota came from an Ask's own stream: a slower read of `/ask/quota` must not replace it. */
+  quotaFromStream?: boolean;
 }
 
 export type ThreadAction =
@@ -74,9 +76,9 @@ function merge(a: AskOption[], b: AskOption[]): AskOption[] {
 export function threadReducer(t: Thread, a: ThreadAction): Thread {
   switch (a.type) {
     case "reset":
-      return { turns: [], quota: t.quota };
+      return { turns: [], quota: t.quota, quotaFromStream: t.quotaFromStream };
     case "quota":
-      return goodQuota(a.quota) ? { ...t, quota: a.quota } : t;
+      return goodQuota(a.quota) && !t.quotaFromStream ? { ...t, quota: a.quota } : t;
     case "start":
       return { ...t, turns: [...t.turns, { id: a.id, text: a.text, mode: a.mode, status: "streaming", understood: [], searching: null, usedWeb: false, options: [] }] };
     case "fail":
@@ -94,13 +96,13 @@ export function threadReducer(t: Thread, a: ThreadAction): Thread {
       return patch(t, a.id, (x) => (x.status === "streaming" ? { ...x, status: "stopped", searching: null } : x));
     case "event": {
       const e = a.event;
-      if (e.type === "run") return { ...patch(t, a.id, (x) => ({ ...x, runId: e.runId })), quota: goodQuota(e.quota) ? e.quota : t.quota };
+      if (e.type === "run") return { ...patch(t, a.id, (x) => ({ ...x, runId: e.runId })), ...(goodQuota(e.quota) ? { quota: e.quota, quotaFromStream: true } : {}) };
       if (e.type === "answer") {
         const answer = e.answer;
         // The final answer is the record: its options replace what streamed (same records, final order).
         const final = answer.kind === "options" ? answer.options : answer.kind === "no_results" ? answer.closest : null;
         if (t.turns.find((x) => x.id === a.id)?.status !== "streaming") return t;
-        return { ...patch(t, a.id, (x) => ({ ...x, status: "done", searching: null, answer: final ? { ...answer, followUps: (answer as { followUps?: string[] }).followUps ?? [] } as AskAnswer : answer, options: final ? merge([], final) : x.options })), quota: goodQuota(e.quota) ? e.quota : t.quota };
+        return { ...patch(t, a.id, (x) => ({ ...x, status: "done", searching: null, answer: final ? { ...answer, followUps: (answer as { followUps?: string[] }).followUps ?? [] } as AskAnswer : answer, options: final ? merge([], final) : x.options })), ...(goodQuota(e.quota) ? { quota: e.quota, quotaFromStream: true } : {}) };
       }
       return patch(t, a.id, (x) => {
         if (x.status !== "streaming") return x;

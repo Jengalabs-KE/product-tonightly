@@ -1,8 +1,11 @@
 # Ask and Tilly chat (B15)
 
-Status, 30 Nov 2026: **built and tested on the fixture Tilly; waiting for B28's Ask routes and the Mac
-device check.** Branch `oracle/tonightly-m-ask`. The app is now called Plansy on every screen; code
-names (`@tonightly/*`, `tonightly.*` keys) stay until the rename pass.
+Status, 2 Dec 2026 (plask-mobile): **the screen talks to the real Ask route by default** (`POST /ask` of
+`apps/api`, B28), streams the cards as they arrive, and shows every state: thinking, answer, nothing
+found, cap reached, offline, error. **Voice is off:** the button says "Voice is coming soon" (see
+Voice below). The fixture Tilly stays for tests, flow F-6 and screenshots, and is used only when
+`EXPO_PUBLIC_TILLY=fixture` is set. Still to do on the Mac: the device check. The app is now called
+Plansy on every screen; code names (`@tonightly/*`, `tonightly.*` keys) stay until the rename pass.
 
 ## What a person can do
 
@@ -19,9 +22,13 @@ names (`@tonightly/*`, `tonightly.*` keys) stay until the rename pass.
   else") or typing turns the page into a **chat with Tilly** (prototype "Tilly chat"): your bubble,
   Tilly's answer with compact cards and buttons. `/ask?chat=1` opens the chat with starters ("Plan
   Friday with my crew", "Something new this weekend").
-- **Voice:** the microphone button asks **C-MIC** first (exact words of `docs/legal/07`, with the new
-  name), once, at first use only; "Type instead" never triggers the phone's pop-up. Then hold to talk
-  (up to 60 s), or tap to start and tap again to send. Tilly shows what it heard as your question.
+- **Voice:** not yet. The microphone button opens a small sheet that says **"Voice is coming soon"** and
+  offers "Type instead". It records nothing, asks the phone for no permission, asks no C-MIC question
+  and calls no route. Reason: the rule is no paid speech service (Nilay, 2 Dec 2026), and `apps/mobile`
+  has no free on-device speech-to-text module (`expo-audio` records sound but does not turn it into
+  words; the server's speech route uses a paid host). When a free on-device module is added, the
+  recorder, the hold-to-talk sheet and the C-MIC question come back from git history (the commit
+  before "voice says coming soon"); `voice/micConsent.ts` still holds the C-MIC words.
 - **Posters, links and forwarded invites:** the "+" button (or `/ask?poster=1`). Choose a photo or
   paste a link or message; Tilly reads it (B31's submission routes), you check the name, day, time and
   venue, tick "I made this, or it's public", and send it to our team. Organisers get the C-POS
@@ -31,10 +38,19 @@ names (`@tonightly/*`, `tonightly.*` keys) stay until the rename pass.
   what we already know"; at 20 Asks, "You have reached today's limit of finder requests. Come back
   tomorrow, or browse the feeds" with Tonight and Explore buttons; with the company breaker on, "Live
   search is busy right now; here is what we already know."
-- **When things fail:** off-topic and unsafe Asks get Tilly's fixed lines; a vague Ask gets one
-  question with buttons; with Tilly down, "I can't answer right now. You can still search our places
-  and events." with Try again and Search instead; a booking Ask never books ("To book, tap Plan this
-  or open the place...", plan/03 G2).
+- **The states of an Ask** (each has its own test id, used by the tests and the Mac walk):
+  | State | Looks like | Test id |
+  | --- | --- | --- |
+  | Thinking | "Tilly is thinking…" before anything arrives | `state-thinking` |
+  | Searching | "Searching our places and events…", then "Searching the web…"; cards appear as they stream | `searching-ours`, `searching-web` |
+  | Answer | Tilly's intro, the cards, "Wrong or missing? Tell us" | `turn-done` |
+  | Nothing found | The server's line ("Nothing on our list yet for ...") and the closest real places | `state-nothing` |
+  | Cap reached | The daily cap's line, or "Too many tries. Try again in 20 seconds." for the per-minute limit (HTTP 429), with Browse tonight and Explore | `state-capped` |
+  | Offline | "We can't reach Tilly right now. Check your connection and try again." with Try again | `state-offline` |
+  | Error | The server's plain line, or "That didn't work on our side. Try again in a moment.", with Try again and Search instead | `state-error` |
+  Off-topic and unsafe Asks get Tilly's fixed lines; a vague Ask gets one question with buttons; a
+  booking Ask never books ("To book, tap Plan this or open the place...", plan/03 G2). A cut stream
+  keeps the cards already shown, and says it could not finish.
 
 ## How it is built
 
@@ -42,12 +58,13 @@ names (`@tonightly/*`, `tonightly.*` keys) stay until the rename pass.
 | --- | --- | --- |
 | Screen | `AskScreen.tsx` | Route `/ask` (B12's `app/ask.tsx`). Params `q`, `chat=1`, `voice=1`, `poster=1`. |
 | Shapes | `model/contract.ts` | Mirror of B04's `FinderAnswer`, `FinderOption`, `OptionAction`, plus the stream events. The proposal for `packages/contracts`. |
-| Which Tilly | `model/useTilly.ts` | `EXPO_PUBLIC_TILLY=fixture|live`; unset: live once contracts has `askStream`, else the fixture. |
+| Which Tilly | `model/useTilly.ts` | Live (the real route) unless `EXPO_PUBLIC_TILLY=fixture`. Never the made-up Tilly by accident. |
 | Fixture Tilly | `model/fixtureTilly.ts`, `model/parse.ts`, `fixture/world.json` | B04's finder rules on the phone over a slim copy of `packages/fixtures` (297 places, 150 events, 8 posters; `fixture/build-world.mjs` rebuilds it). Hard limits filter before ranking (G3); cards are records (G1); live finds never Verified (G8); 20 Asks and 5 live searches a day per account, reset at midnight in Nairobi. |
-| Live Tilly | `model/liveTilly.ts` | The proposed routes below, newline-delimited JSON over `expo/fetch` (streams on phones). |
+| Live Tilly | `model/liveTilly.ts` | The real routes below, newline-delimited JSON over `expo/fetch` (streams on phones). Failures are thrown as `ApiCallError`, the shared typed client's error. |
+| Why an Ask failed | `model/failure.ts` | `classify`: offline, capped (HTTP 429) or error; one set of plain sentences. |
 | Conversation | `model/thread.ts` | A reducer: each Ask is a turn that fills in as its stream arrives. |
 | Cards | `components/OptionCard.tsx`, `TurnView.tsx` | UI kit only: `Card`, `Illustration`, `Badge`, `TrustLabel`, `Freshness`, `SourceLine`, `TillyBubble`, `MyBubble`, `Chip`. |
-| Voice | `voice/` | C-MIC words and record (`micConsent.ts`); recorder: MediaRecorder on the web, `expo-audio` on phones once it is a dependency (loaded as an optional module until then). |
+| Voice | `voice/VoiceSheet.tsx` | "Voice is coming soon" (above). `micConsent.ts` keeps the C-MIC words for later. |
 | Posters | `poster/` | B31's `startPosterUpload` → PUT → `createSubmission` → `confirmSubmission`; the fixture reads `packages/fixtures` posters by file name. Picker: file input on the web, `expo-image-picker` on phones once it is a dependency (EXIF off). |
 | Feedback | `components/FeedbackSheet.tsx` | Missing or wrong, with the card it is about; no personal details. |
 
@@ -55,24 +72,27 @@ Analytics (packages/analytics): `ask_submitted` (mode, run), `ask_results_shown`
 `ask_result_tapped` (run, position, label), `ask_clarified`, `ask_report_wrong`, `consent_given` /
 `consent_declined` (type microphone). The Ask text is never an event property.
 
-## Routes for B28 and B09 (proposed; add to `packages/contracts`)
+## The routes it calls (apps/api `src/modules/ask`, B28)
 
 | Name | Route | Body → answer |
 | --- | --- | --- |
-| `askStream` | `POST /ask` (public; caps by account, device and IP) | `{ text?, voicePath?, mode, conversationId, followUpOf?, channel: "app" }` → `application/x-ndjson`, one `AskStreamEvent` per line: `run` (runId, quota) → `heard` (voice only) → `understood` → `searching` (ours) → `options` (level 1) → `searching` (web) → `options` (level 2) → `answer` (the final `AskAnswer` and quota), or `error`. |
-| `startVoiceUpload` | `POST /ask/voice-uploads` | `{ contentType, bytes, seconds ≤ 60 }` → `{ voicePath, uploadUrl, expiresAt }` (one-time, like posters). Delete the note once transcribed, 7 days at most (C-MIC). |
-| `askFeedback` | `POST /ask/:runId/feedback` | `{ kind: "missing" | "wrong", refId?, note ≤ 300 }` → `{ ok: true }`. Missing → demand signals; wrong → verification queue. |
-| `askQuota` | `GET /ask/quota` | → `{ asksLeft, asksPerDay: 20, liveLeft, livePerDay: 5 }` (founder decision 18). |
+| `askStream` | `POST /ask` (public; caps by account, device and IP) | `{ text, mode: "text", conversationId, followUpOf?, channel: "app" }` → `application/x-ndjson`, one event per line: `run` (runId, quota) → `understood` → `searching` (ours) → `options` (level 1) → `searching` (web) → `options` (level 2) → `answer` (the final answer and quota), or `error`. |
+| `askFeedback` | `POST /ask/:runId/feedback` | `{ kind: "missing" or "wrong", refId?, note ≤ 300 }` → `{ ok: true }`. |
+| `askQuota` | `GET /ask/quota` | → `{ asksLeft, asksPerDay, liveLeft, livePerDay }`. |
 
-Fields added to B04's option shape: `category`, `subtitle`, `venueName` (for the illustration and the
-meta line). Added to the answer: `searched`, `leftOut`, `followUps`. B04's `why` and `intro` must stay
-built from record fields (G1); the fixture shows the style ("My pick: Sundowner Sky Deck in Karen,
-about KSh 1,900 a head.").
+Not called: `POST /ask/voice-uploads` and `voicePath` (they lead to a paid speech host; see Voice).
+
+The routes are not in `packages/contracts` yet (the API lists them in its own route table), and `POST
+/ask` answers with a stream, not one JSON body, so `liveTilly` makes these three calls itself with the
+same headers as the typed client (access token, `x-device-id`) and throws the typed client's
+`ApiCallError`. When contracts has them, quota and feedback can move to `client.call`; the stream
+stays a streaming fetch. The answer is read as the real route builds it: `requestId` is accepted for
+`runId`, and missing lists (`notes`, `followUps`) are filled in, so nothing is dropped.
 
 ## Run and check
 
 ```bash
-pnpm --filter @tonightly/mobile test           # 55 Ask tests (model, ports, screen) among the app's tests
+pnpm --filter @tonightly/mobile test           # 70 Ask tests (model, failure, ports, fixture screen, live-route screen) among the app's tests
 EXPO_PUBLIC_TILLY=fixture EXPO_PUBLIC_API_URL=/api EXPO_PUBLIC_PRIVACY_URL=http://127.0.0.1:5184/privacy \
   npx expo export --platform web --output-dir dist                       # from apps/mobile
 TEST_DB_NAME=tonightly_b15_test bash apps/api/scripts/test-db.sh         # own database, never the shared one
@@ -87,8 +107,13 @@ Flow F-6 for the phone: `maestro/f06-ask-and-chat.yaml` (Mac, after the two requ
 
 ## Not done here
 
-- Phones: recording needs `expo-audio`, choosing photos `expo-image-picker` (dependency requests);
-  the purpose texts for the microphone and photos are B36's. Not run on a simulator (Mac check).
-- B28 must build the routes above; until then the app runs on the fixture Tilly, which ships in the
-  bundle (about 240 KB of made-up data): drop `fixture/world.json` from release builds then.
+- Voice (above): needs a free on-device speech-to-text module first.
+- Phones: the purpose text for photos is B36's. Not run on a simulator (Mac check). The screenshots in
+  `dev/shots/` and `walk.json` predate this change (the voice ones show the removed recording sheet):
+  run the walk again on the Mac.
+- The fixture Tilly (`fixture/world.json`, about 240 KB of made-up data) still ships in the bundle,
+  because the Ask screen and the poster flow import it for `EXPO_PUBLIC_TILLY=fixture`. Drop it from
+  release builds in the re-skin or release pass.
+- Level 1 on the API without a model key (plask-agent's `askLevel1`) still needs its one-line wiring in
+  `apps/api/src/modules/ask/stream.ts`; until then the stream says "answering from our listings only".
 - "Tell me if one shows up" (alerts, V1) is not offered on "no results"; nothing would send it yet.

@@ -63,6 +63,35 @@ language sql immutable set search_path = '' as $$
   end
 $$;
 
+-- Is the venue on the discovery or source opt-out lists? Follows the vendor importer's `_opted_out`:
+-- a venue opt-out may name our id, an outside id (the Google place id the discovery takedown writes)
+-- or the name (same key as `venue_key`); a domain, url or handle opt-out may sit inside the venue's
+-- own website or Instagram.
+create extension if not exists unaccent with schema extensions;
+
+create or replace function private.admin_venue_key(t text) returns text
+language sql immutable set search_path = '' as $$
+  select btrim(regexp_replace(lower(extensions.unaccent('extensions.unaccent'::regdictionary, coalesce(t, ''))), '[^a-z0-9]+', ' ', 'g'))
+$$;
+
+create or replace function private.admin_venue_opted_out(p_place uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  with p as (select id, name, lower(coalesce(website, '')) as web, lower(coalesce(instagram, '')) as ig from public.places where id = p_place),
+  ids as (select p_place::text as v union select lower(e.external_id) from public.place_external_ids e where e.place_id = p_place)
+  select exists (
+    select 1 from p, public.discovery_optouts d
+     where (d.kind = 'place_ids' and lower(d.value) in (select v from ids))
+        or (d.kind = 'venues' and private.admin_venue_key(d.value) <> '' and private.admin_venue_key(d.value) = private.admin_venue_key(p.name))
+        or (d.kind in ('domains', 'urls') and d.value <> '' and position(lower(d.value) in p.web) > 0)
+  ) or exists (
+    select 1 from p, public.source_optouts s
+     where (s.scope = 'venue' and (lower(s.pattern) in (select v from ids)
+              or (private.admin_venue_key(s.pattern) <> '' and private.admin_venue_key(s.pattern) = private.admin_venue_key(p.name))))
+        or (s.scope in ('domain', 'url', 'handle') and s.pattern <> ''
+              and (position(lower(s.pattern) in p.web) > 0 or position(lower(s.pattern) in p.ig) > 0))
+  )
+$$;
+
 -- Why a venue may not be in this collection, as plain sentences. Empty means it may. The console
 -- computes the same sentences for its preview (src/collections/rules.ts); a test keeps the two equal.
 create or replace function private.admin_collection_problems(p_def jsonb, p_place uuid, p_city uuid) returns text[]
@@ -87,11 +116,7 @@ begin
   end if;
   -- The venue opted out: it said STOP or paused messages, or it is on the opt-out lists (never featured).
   if exists (select 1 from public.venue_messaging_optins o where o.place_id = p_place and (o.opted_out_at is not null or o.paused))
-     or exists (select 1 from public.discovery_optouts d
-                 where (d.kind = 'place_ids' and d.value = p_place::text)
-                    or (d.kind = 'venues' and lower(d.value) = lower(p.name)))
-     or exists (select 1 from public.source_optouts s
-                 where s.scope = 'venue' and (s.pattern = p_place::text or lower(s.pattern) = lower(p.name))) then
+     or private.admin_venue_opted_out(p_place) then
     found_out := found_out || 'the venue opted out'::text;
   end if;
   if p.status in ('closed_temporarily', 'closed_permanently') then

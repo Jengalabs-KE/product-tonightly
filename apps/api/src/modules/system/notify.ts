@@ -55,7 +55,7 @@ export const notifyHandlers: Handlers = {
       select id from public.users where id = ${query.userId} and deleted_at is null`);
     if (!u) throw notFound("No such person.");
     await deps.db.service(user.userId, (tx) => tx`
-      select private.log('notify.dry_run', 'users', ${query.userId}::uuid, ${tx.json({ reason: query.reason })})`);
+      select private.log('notify.dry_run', 'users', ${query.userId}, ${tx.json({ reason: query.reason })})`);
     const config = await new Notifier({ db: deps.db, push: new MockPush() }).config();
     return dryRunWeek(deps.db, query.userId, { from: query.from ? new Date(query.from) : undefined, days: query.days, config });
   }),

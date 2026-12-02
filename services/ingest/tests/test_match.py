@@ -105,3 +105,58 @@ def test_closed_venues():
 def test_unrelated_neighbours_stay_apart():
     r = match([om(1, "Fixture Sushi", category="food")], [ov("o1", "Fixture Barbershop", category="other")])
     assert r.counts() == {"matched": 0, "new": 1, "unsure": 0}
+
+
+def test_different_type_word_is_review_not_merge():
+    """Review round 1, finding 2: a hotel's bar and its restaurant can be two places."""
+    r = match([om(1, "Sky Bar", 0.0004, category="drinks")], [ov("o1", "Sky Restaurant", category="food")])
+    assert r.counts() == {"matched": 0, "new": 0, "unsure": 1}
+    assert r.unsure[0].type_clash
+    assert name_similarity("Sky Bar", "Sky Restaurant") <= 0.85
+    for a, b in (("Galileo Lounge", "Galileo Restaurant"), ("Mercury Lounge", "Mercury Bar")):
+        assert name_similarity(a, b) < 0.92
+
+
+def test_type_word_in_one_name_only_still_matches():
+    assert name_similarity("Que Pasa", "Que Pasa Bar") == 0.97
+    r = match([om(1, "Que Pasa", 0.0004)], [ov("o1", "Que Pasa Bar")])
+    assert r.counts() == {"matched": 1, "new": 0, "unsure": 0}
+    # Names that share a type word are not a clash.
+    assert name_similarity("Sky Bar & Grill", "Sky Grill") == 0.97
+
+
+def test_chain_website_is_not_proof_of_same_branch():
+    """Review round 1, finding 3: two branches 220 m apart with the brand website go to review."""
+    site = "https://www.kfc.co.ke"
+    r = match([om(1, "KFC", 0.0, category="food", website=site)],
+              [ov("o1", "KFC", 0.002, category="food", website=site)])  # ~220 m north
+    assert r.counts() == {"matched": 0, "new": 0, "unsure": 1}
+    assert r.unsure[0].reason == "weak_match"  # same name, 220 m: a person decides
+
+
+def test_chain_website_on_two_other_branches_is_ignored():
+    site = "kfc.co.ke"
+    r = match([om(1, "KFC", 0.0, category="food", website=site)],
+              [ov("o1", "KFC", 0.002, category="food", website=site),
+               ov("o2", "KFC", -0.002, category="food", website=site)])
+    assert r.counts() == {"matched": 0, "new": 0, "unsure": 1}
+    assert r.unsure[0].reason == "weak_match"
+
+
+def test_chain_website_on_two_osm_branches_is_ignored():
+    site = "kfc.co.ke"
+    r = match([om(1, "KFC", 0.0, category="food", website=site), om(2, "KFC", 0.0015, category="food", website=site)],
+              [ov("o1", "KFC", 0.002, category="food", website=site)])
+    # The far branch (220 m) is not folded in on the website; only the 55 m one matches, on its name.
+    assert [(p.osm.key, p.contact) for p in r.matched] == [("node/2", False)]
+    assert [p.osm.key for p in r.unsure] == ["node/1"]
+
+
+def test_unique_contact_still_proves_the_same_venue():
+    # Different spelling of the name, 200 m apart, one phone shared by exactly one place each side.
+    a = om(1, "Fixture Roof", 0.0, phone="+254 20 000 0001")
+    b = ov("o1", "Fixture Roof Terrace", 0.0018, phone="020 000 0001")
+    assert 0.6 <= name_similarity(a.name, b.name) < 0.92
+    r = match([a], [b])
+    assert r.counts() == {"matched": 1, "new": 0, "unsure": 0}
+    assert r.matched[0].contact

@@ -1,14 +1,19 @@
 /**
  * B17 Seen, and the host for B17's other social pages until B12 adds their own routes
- * (see ../me/nav.ts): `/seen?view=take|write|takes|user|crews|people`.
+ * (see ../me/nav.ts): `/seen?view=take|write|takes|user|crews|people`, plus this folder's own
+ * `/seen?view=find` (find friends) and `/seen?view=invite&token=…` (a friend's invite link; links.ts).
  */
 import { useLocalSearchParams } from "expo-router";
 import { CrewsScreen, PeopleScreen, UserScreen } from "../me";
 import { param } from "../me/nav";
 import { NewTakeScreen, PlaceTakesScreen, TakeScreen } from "../takes";
 import { SeenFeedScreen } from "./Feed";
+import { FindFriendsScreen } from "./FindFriends";
+import { InviteScreen } from "./Invite";
 
 export { SeenFeedScreen } from "./Feed";
+export { FindFriendsScreen } from "./FindFriends";
+export { InviteScreen } from "./Invite";
 
 type P = Record<string, string | string[] | undefined>;
 
@@ -27,6 +32,10 @@ export function SeenScreen() {
       return <CrewsScreen />;
     case "people":
       return <PeopleScreen params={params} />;
+    case "find":
+      return <FindFriendsScreen />;
+    case "invite":
+      return <InviteScreen token={param(params.token) ?? ""} />;
     default:
       return <SeenFeedScreen />;
   }

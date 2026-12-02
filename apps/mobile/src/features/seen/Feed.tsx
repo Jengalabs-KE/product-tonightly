@@ -1,7 +1,7 @@
 /**
- * Seen (prototype "Seen feed"; docs/product/05 Friends feed; founder decision: Seen sits under Me):
- * Takes and shared visits from people you follow, newest and closest first, at most 3 per person in
- * every 10. Follow nobody yet and it shows "people with your taste" and a nudge to start a plan.
+ * Seen (prototype "Seen feed"; docs/product/05 Friends feed; plan/13 V13): Takes and shared visits
+ * from people you follow or share a crew with, newest first. Nobody else: follow nobody and share no
+ * crew yet, and it offers Find friends (crews and an invite link), never strangers. No contacts read.
  */
 import { Avatar, Button, Card, EmptyState, IconButton, Illustration, Notice, Text } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
@@ -15,8 +15,14 @@ import { useLoad } from "../me/data/load";
 import { useFollows } from "../me/data/social";
 import type { ReactionKind, SeenFeed, SeenItem, Take } from "../me/data/types";
 import { nav } from "../me/nav";
+import { seenLinks } from "./links";
 import { ago, artFor, LoadError, Loading, nameOf, OpensSoon, PageHeader, variantFor } from "../me/ui";
 import { TakeBlock } from "../takes/TakeBlock";
+
+/** "In your crew X" on a visit from a crew-mate you don't follow (the API adds it; older answers lack it). */
+function whyOf(i: SeenItem): string | null {
+  return (i as { why?: string | null }).why ?? null;
+}
 
 export function SeenFeedScreen() {
   const router = useRouter();
@@ -77,7 +83,7 @@ export function SeenFeedScreen() {
         <Pressable role="link" aria-label={`${who} went to ${i.name}${others}`} onPress={open} testID={`seen-${i.id}`} style={{ flex: 1, flexDirection: "row", gap: 12, alignItems: "center" }}>
           <View style={{ flex: 1 }}>
             <Text variant="body"><Text variant="body" weight={700}>{who}</Text>{` went to `}<Text variant="body" weight={700}>{i.name}</Text>{others}</Text>
-            <Text variant="caption" color="muted">{[ago(i.at), i.meta].filter(Boolean).join(" · ")}</Text>
+            <Text variant="caption" color="muted">{[ago(i.at), i.meta, whyOf(i)].filter(Boolean).join(" · ")}</Text>
           </View>
           <Illustration kind={artFor(i.category)} variant={variantFor(i.id)} style={{ width: 52, height: 52, borderRadius: 12 }} />
         </Pressable>
@@ -97,14 +103,20 @@ export function SeenFeedScreen() {
   const items = feed.data?.items ?? [];
   return (
     <Screen testID="seen">
-      <PageHeader title="Seen" sub="Where your people have been" right={<IconButton icon="users" label="People you follow" onPress={() => router.push(nav.people("following") as never)} />} />
+      <PageHeader title="Seen" sub="Where your people have been" right={
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <IconButton icon="plus" label="Find friends" onPress={() => router.push(seenLinks.findFriends() as never)} />
+          <IconButton icon="users" label="People you follow" onPress={() => router.push(nav.people("following") as never)} />
+        </View>
+      } />
       {feed.loading ? <Loading /> : feed.notServed ? <OpensSoon what="Seen" still="Your own Takes are on your profile." /> : feed.error ? <LoadError message={feed.error} onRetry={() => void feed.reload()} /> : (
         <View style={{ gap: 14 }}>
           {feed.data?.coldStart ? (
-            <Notice tone="dusk" icon="sparkle">You don't follow anyone yet, so here are people with your taste. Start a plan: it's the fastest way to bring friends in.</Notice>
-          ) : null}
-          {items.length === 0 ? (
-            <EmptyState kind="quiet-feed" onAction={() => router.push("/plans")} action="Start a plan" />
+            <View testID="seen-cold-start">
+              <EmptyState kind="quiet-feed" title="Seen starts with your people." body="Follow friends from your crews, or send them your invite link. Plansy never reads your contacts." action="Find friends" onAction={() => router.push(seenLinks.findFriends() as never)} />
+            </View>
+          ) : items.length === 0 ? (
+            <EmptyState kind="quiet-feed" title="Nothing new from your people yet." body="When friends post a Take or share a night out, it shows here." onAction={() => router.push("/plans")} action="Start a plan" />
           ) : items.map(card)}
           {feed.data?.nextPage !== null && items.length ? <Button variant="secondary" loading={more} onPress={() => void loadMore()}>Show more</Button> : null}
           {error ? <Notice tone="error">{error}</Notice> : null}

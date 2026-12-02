@@ -1,22 +1,16 @@
 /**
- * Which Square up, STK and device ports the night screens use. Today: the Square up stand-in on this
- * phone, the STK sandbox (only when the flag is on) and the phone's own tools. When the routes are in
- * packages/contracts, live ports replace them here and nowhere else.
+ * Which Square up and device ports the night screens use. By default: the live Square up routes
+ * through the app's typed client and the phone's own tools. Screen tests hand in their own.
  */
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { Kv } from "@/src/shell/kv";
 import { useShell } from "@/src/shell/Shell";
 import { phoneDevice, type NightDevice } from "./device";
-import { localSquareUps, type SquareUp, type SquareUpPort } from "./squareUp";
-import { STK_FLAG, sandboxStk, type StkPort } from "./stk";
+import { liveSquareUps } from "./liveSquareUp";
+import type { SquareUp, SquareUpPort } from "./squareUp";
 
 export interface NightPorts {
   squareUps?: SquareUpPort;
-  /** Null: the STK screens are off (the launch default). */
-  stk?: StkPort | null;
   device?: NightDevice;
-  /** A partner venue's till for STK (V1). Null for every venue until a partner is signed. */
-  venueTill?: (placeId: string) => Promise<{ registeredName: string; till: string } | null>;
   now?: () => number;
 }
 
@@ -26,43 +20,59 @@ export function NightPortsProvider({ ports, children }: { ports: NightPorts; chi
   return <Ctx.Provider value={ports}>{children}</Ctx.Provider>;
 }
 
-const byKv = new WeakMap<Kv, SquareUpPort>();
-const stkDefault = STK_FLAG ? sandboxStk() : null;
-const noTill = async () => null;
-
 export function useNightPorts(): Required<NightPorts> {
   const given = useContext(Ctx);
-  const { kv } = useShell();
-  return useMemo(() => {
-    let squareUps = given.squareUps;
-    if (!squareUps) {
-      squareUps = byKv.get(kv) ?? localSquareUps({ kv });
-      byKv.set(kv, squareUps);
-    }
-    return {
-      squareUps,
-      stk: given.stk === undefined ? stkDefault : given.stk,
+  const { api } = useShell();
+  return useMemo(
+    () => ({
+      squareUps: given.squareUps ?? liveSquareUps(api),
       device: given.device ?? phoneDevice,
-      venueTill: given.venueTill ?? noTill,
       now: given.now ?? Date.now,
-    };
-  }, [given, kv]);
+    }),
+    [given, api],
+  );
 }
 
-/** The plan's Square up for this account, kept current. `undefined` while loading. */
-export function useSquareUp(planId: string, viewerId: string | null): { su: SquareUp | null | undefined; reload(): void } {
+/** How often the open Square up is read again, so a payer's "I paid" shows to the organiser. */
+export const SQUARE_UP_POLL_MS = 15_000;
+
+/**
+ * The plan's Square up, kept current. `su` is `undefined` while loading, `null` when there isn't
+ * one yet, and `error` is set when the routes can't be reached: that is never read as "none", so
+ * the person is never offered a second Square up on top of one they can't see.
+ */
+export function useSquareUp(
+  planId: string,
+  viewerId: string | null,
+  names: Record<string, string>,
+): { su: SquareUp | null | undefined; error: boolean; reload(): void } {
   const { squareUps } = useNightPorts();
   const [su, setSu] = useState<SquareUp | null | undefined>(undefined);
+  const [error, setError] = useState(false);
   const [n, setN] = useState(0);
+  // The names only label lines: a new object each render must not restart the reads.
+  const namesKey = JSON.stringify(names);
   useEffect(() => {
     if (!viewerId) return;
     let live = true;
-    squareUps.get(planId, viewerId).then((x) => live && setSu(x)).catch(() => live && setSu(null));
-    const off = squareUps.subscribe(planId, viewerId, (x) => live && setSu(x));
+    const given = JSON.parse(namesKey) as Record<string, string>;
+    const read = () =>
+      squareUps
+        .get(planId, viewerId, given)
+        .then((x) => {
+          if (!live) return;
+          setSu(x);
+          setError(false);
+        })
+        .catch(() => live && setError(true));
+    void read();
+    const off = squareUps.subscribe(planId, viewerId, (x) => live && (setSu(x), setError(false)));
+    const timer = setInterval(() => void read(), SQUARE_UP_POLL_MS);
     return () => {
       live = false;
       off();
+      clearInterval(timer);
     };
-  }, [squareUps, planId, viewerId, n]);
-  return { su, reload: () => setN((x) => x + 1) };
+  }, [squareUps, planId, viewerId, namesKey, n]);
+  return { su, error, reload: () => setN((x) => x + 1) };
 }

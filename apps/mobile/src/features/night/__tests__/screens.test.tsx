@@ -1,3 +1,7 @@
+import { ThemeProvider } from "@tonightly/ui-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { ShellProvider } from "@/src/shell/Shell";
+import { BookingPortProvider } from "../../plan/data/bookingPort";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,12 +10,12 @@ import { localBookings } from "../../plan/data/booking";
 import { forgetPlanMemory } from "../../plan/data/usePlan";
 import { addDays, dayOf, isoAt } from "../../plan/logic/time";
 import { CREW_ID, ME, OTIENO, PLACES, WANJIRU } from "../../plan/__tests__/fakePlanApi";
+import { fakeNightApi } from "./fakeNightApi";
 import { planHarness } from "../../plan/__tests__/harness";
 import { fakeDevice } from "../data/device";
 import { stopHomeSafeRetries } from "../data/homeSafeTell";
 import { NightPortsProvider, type NightPorts } from "../data/ports";
 import { localSquareUps } from "../data/squareUp";
-import { sandboxStk } from "../data/stk";
 import { HomeSafeScreen } from "../screens/HomeSafe";
 import { PlanDirectionsScreen } from "../screens/Night";
 import { SquareUpScreen } from "../screens/SquareUp";
@@ -65,11 +69,29 @@ async function decidedPlan(o: { book?: boolean } = {}) {
     bookings.preview(planId, "confirmed");
   }
   const start = Date.parse(isoAt(day, 20 * 60));
-  return { h, planId, day, start, bookings, venue: PLACES[0]!.name };
+  const night = fakeNightApi({ members: [ME, WANJIRU, OTIENO] });
+  nights.set(h, night);
+  return { h, planId, day, start, bookings, venue: PLACES[0]!.name, night };
 }
 
-function withPorts(h: Awaited<ReturnType<typeof planHarness>>, ports: NightPorts) {
-  return (ui: ReactNode) => h.wrap(<NightPortsProvider ports={ports}>{ui}</NightPortsProvider>);
+type Harness = Awaited<ReturnType<typeof planHarness>>;
+const nights = new WeakMap<Harness, ReturnType<typeof fakeNightApi>>();
+
+/** The app around a night screen: the Plan fake for plan routes, the night fake for the night and Square up routes. */
+function withPorts(h: Harness, ports: NightPorts) {
+  const night = nights.get(h);
+  const deps = night ? { ...h.deps, api: night.routed(h.client, ME) } : h.deps;
+  return (ui: ReactNode) => (
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+      <ThemeProvider theme="light" fonts="system">
+        <ShellProvider deps={deps}>
+          <BookingPortProvider port={h.bookings}>
+            <NightPortsProvider ports={ports}>{ui}</NightPortsProvider>
+          </BookingPortProvider>
+        </ShellProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
 }
 
 beforeEach(() => {
@@ -272,50 +294,8 @@ describe("Square up", () => {
     fireEvent.click(id("ive-paid-confirm"));
     await waitFor(() => expect(id("pay-over").textContent).toBe("Waiting for Wanjiru"));
     expect((await squareUps.get(planId, WANJIRU))!.shares.find((s) => s.memberId === me)!.state).toBe("marked_paid");
-    // On the stand-in, Wanjiru learns it from the plan chat.
-    await waitFor(() => expect((h.api.writes(`/plans/${planId}/messages`)[0]!.body as { body: string }).body).toBe("I've sent my KSh 3,000 to Wanjiru on M-Pesa."));
   });
 
-  it("STK Push (flag on, partner till): the pay screen shows amount, payee, fee and the PIN phone before the tap, then waits for M-Pesa", async () => {
-    const { h, planId, start } = await decidedPlan();
-        const squareUps = localSquareUps({ kv: h.kv, shared: true });
-    await squareUps.create(planId, WANJIRU, [me, WANJIRU], {
-      collectorName: "Wanjiru", names: { [WANJIRU]: "Wanjiru", [me]: "Amani" }, venue: "Saffron Yard",
-      payTo: { kind: "till", registeredName: "SAFFRON YARD LTD", till: "123456" }, draft: { mode: "even", total: "6,000", tip: 0, members: [WANJIRU, me], fixed: {}, items: [] },
-    });
-    const stk = sandboxStk({ answerAfterMs: 0, now: () => start + 4 * H });
-    env.params = { planId };
-    render(withPorts(h, { device: fakeDevice(), squareUps, stk, now: () => start + 4 * H })(<SquareUpScreen />));
-    fireEvent.click(await find("stk-pay"));
-    const sheet = await find("stk-sheet");
-    expect(sheet.textContent).toContain("KSh 3,000");
-    expect(sheet.textContent).toContain("SAFFRON YARD LTD, till 123456");
-    expect(sheet.textContent).toContain("No fee");
-    expect(stk.prompts).toBe(0);
-    fireEvent.change(id("stk-phone"), { target: { value: "0000345678" } });
-    await waitFor(() => expect(sheet.textContent).toContain("+254 0•• ••• 678"));
-    expect(sheet.textContent).toMatch(/Your share of Dinner at .+, \w{3} \d+ \w{3}, 8:00pm, table for 3/);
-    fireEvent.click(id("stk-confirm"));
-    expect((await find("stk-waiting")).textContent).toContain("Check your phone.");
-    expect(stk.prompts).toBe(1);
-    // The screen asks M-Pesa every 2 seconds.
-    expect(await screen.findByTestId("stk-done", {}, { timeout: 10_000 })).toBeTruthy();
-    await waitFor(async () => expect((await squareUps.get(planId, me))!.shares.find((s) => s.memberId === me)!.state).toBe("confirmed"));
-    expect(id("pay-over").textContent).toBe("All squared up");
-  });
-
-  it("with the flag off (the launch default) there is no M-Pesa prompt anywhere", async () => {
-    const { h, planId, start } = await decidedPlan();
-        const squareUps = localSquareUps({ kv: h.kv, shared: true });
-    await squareUps.create(planId, WANJIRU, [me, WANJIRU], {
-      collectorName: "Wanjiru", names: {}, venue: null, payTo: { kind: "till", registeredName: "SAFFRON YARD LTD", till: "123456" },
-      draft: { mode: "even", total: "6,000", tip: 0, members: [WANJIRU, me], fixed: {}, items: [] },
-    });
-    env.params = { planId };
-    render(withPorts(h, { device: fakeDevice(), squareUps, stk: null, now: () => start + 4 * H })(<SquareUpScreen />));
-    await find("pay-box");
-    expect(screen.queryByTestId("stk-pay")).toBeNull();
-  });
 });
 
 describe("Square up: what can go wrong", () => {
@@ -332,45 +312,6 @@ describe("Square up: what can go wrong", () => {
     fireEvent.click(id("post-again"));
     await waitFor(() => expect(screen.queryByTestId("not-posted")).toBeNull());
     expect((h.api.writes(`/plans/${planId}/messages`)[0]!.body as { body: string }).body).toContain("KSh 3,000");
-  });
-
-  it("the launch build has no STK Push at all (the flag's default is off)", async () => {
-    const { h, planId, start } = await decidedPlan();
-    const squareUps = localSquareUps({ kv: h.kv, shared: true });
-    await squareUps.create(planId, WANJIRU, [me, WANJIRU], {
-      collectorName: "Wanjiru", names: {}, venue: null, payTo: { kind: "till", registeredName: "SAFFRON YARD LTD", till: "123456" },
-      draft: { mode: "even", total: "6,000", tip: 0, members: [WANJIRU, me], fixed: {}, items: [] },
-    });
-    env.params = { planId };
-    // No `stk` given: the screens use the build's default.
-    render(withPorts(h, { device: fakeDevice(), squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
-    await find("pay-box");
-    expect(screen.queryByTestId("stk-pay")).toBeNull();
-  });
-
-  it("a success that arrives while the screen is closed settles the share when it opens again", async () => {
-    const { h, planId, start } = await decidedPlan();
-    const squareUps = localSquareUps({ kv: h.kv, shared: true });
-    await squareUps.create(planId, WANJIRU, [me, WANJIRU], {
-      collectorName: "Wanjiru", names: {}, venue: null, payTo: { kind: "till", registeredName: "SAFFRON YARD LTD", till: "123456" },
-      draft: { mode: "even", total: "6,000", tip: 0, members: [WANJIRU, me], fixed: {}, items: [] },
-    });
-    let t = start + 4 * H;
-    const stk = sandboxStk({ answerAfterMs: 60_000, now: () => t });
-    env.params = { planId };
-    const wrap = withPorts(h, { device: fakeDevice(), squareUps, stk, now: () => t });
-    render(wrap(<SquareUpScreen />));
-    fireEvent.click(await find("stk-pay"));
-    fireEvent.change(await find("stk-phone"), { target: { value: "0000345678" } });
-    fireEvent.click(id("stk-confirm"));
-    await find("stk-waiting");
-    cleanup();
-    t += 120_000; // M-Pesa answers while the screen is closed
-    render(wrap(<SquareUpScreen />));
-    await waitFor(async () => expect((await squareUps.get(planId, me))!.shares.find((s) => s.memberId === me)!.state).toBe("confirmed"), { timeout: 10000 });
-    expect(await find("pay-over")).toBeTruthy();
-    expect(screen.queryByTestId("stk-pay")).toBeNull();
-    expect(stk.prompts).toBe(1);
   });
 
   it("a double tap on Send a reminder sends one reminder, not two", async () => {
@@ -393,63 +334,11 @@ describe("Square up: what can go wrong", () => {
     expect(device.opened).toHaveLength(1);
   });
 
-  it("a payment made before the collector started over never settles the new split", async () => {
-    const { h, planId, start } = await decidedPlan();
-    const squareUps = localSquareUps({ kv: h.kv, shared: true });
-    const till = { kind: "till", registeredName: "SAFFRON YARD LTD", till: "123456" } as const;
-    await squareUps.create(planId, WANJIRU, [me, WANJIRU], {
-      collectorName: "Wanjiru", names: {}, venue: null, payTo: till,
-      draft: { mode: "even", total: "6,000", tip: 0, members: [WANJIRU, me], fixed: {}, items: [] },
-    });
-    let t = start + 4 * H;
-    const stk = sandboxStk({ answerAfterMs: 60_000, now: () => t });
-    env.params = { planId };
-    const wrap = withPorts(h, { device: fakeDevice(), squareUps, stk, now: () => t });
-    render(wrap(<SquareUpScreen />));
-    fireEvent.click(await find("stk-pay"));
-    fireEvent.change(await find("stk-phone"), { target: { value: "0000345678" } });
-    fireEvent.click(id("stk-confirm"));
-    await find("stk-waiting");
-    cleanup();
-    // While M-Pesa is still answering, Wanjiru starts over with a bigger bill: I now owe 4,000.
-    await squareUps.discard(planId, WANJIRU);
-    await squareUps.create(planId, WANJIRU, [me, WANJIRU], {
-      collectorName: "Wanjiru", names: {}, venue: null, payTo: till,
-      draft: { mode: "even", total: "8,000", tip: 0, members: [WANJIRU, me], fixed: {}, items: [] },
-    });
-    t += 120_000; // the old 3,000 payment succeeds
-    render(wrap(<SquareUpScreen />));
-    expect((await find("stk-earlier-split")).textContent).toContain("KSh 3,000 for an earlier split");
-    await new Promise((r) => setTimeout(r, 300));
-    expect((await squareUps.get(planId, me))!.shares.find((s) => s.memberId === me)!.state).toBe("owed");
-    expect(id("pay-amount").textContent).toBe("KSh 4,000");
-    expect(screen.queryByTestId("stk-paid-unsettled")).toBeNull();
-  });
-
-  it("closing the M-Pesa sheet while it waits never offers Pay again", async () => {
-    const { h, planId, start } = await decidedPlan();
-    const squareUps = localSquareUps({ kv: h.kv, shared: true });
-    await squareUps.create(planId, WANJIRU, [me, WANJIRU], {
-      collectorName: "Wanjiru", names: {}, venue: null, payTo: { kind: "till", registeredName: "SAFFRON YARD LTD", till: "123456" },
-      draft: { mode: "even", total: "6,000", tip: 0, members: [WANJIRU, me], fixed: {}, items: [] },
-    });
-    const stk = sandboxStk({ answerAfterMs: 60_000, now: () => start + 4 * H });
-    env.params = { planId };
-    render(withPorts(h, { device: fakeDevice(), squareUps, stk, now: () => start + 4 * H })(<SquareUpScreen />));
-    fireEvent.click(await find("stk-pay"));
-    fireEvent.change(await find("stk-phone"), { target: { value: "0000345678" } });
-    fireEvent.click(id("stk-confirm"));
-    await find("stk-waiting");
-    fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1)!);
-    expect(await find("stk-in-progress")).toBeTruthy();
-    expect(screen.queryByTestId("stk-pay")).toBeNull();
-    expect(stk.prompts).toBe(1);
-  });
 });
 
 describe("home safe", () => {
-  it("'I'm home' with no connection is kept, says the crew wasn't told, and posts once Plansy can be reached", async () => {
-    const { h, planId, start } = await decidedPlan();
+  it("'I'm home' with no connection is kept, says the crew wasn't told, and is sent once Plansy can be reached", async () => {
+    const { h, planId, start, night } = await decidedPlan();
     const device = fakeDevice();
     env.params = { planId };
     const wrap = withPorts(h, { device, now: () => start + 2 * H });
@@ -457,24 +346,43 @@ describe("home safe", () => {
     await find("home-safe");
     fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
     await waitFor(() => expect(device.alerts.get(planId)).toBeTruthy());
-    h.api.setOffline(true);
+    night.setOffline(true);
     fireEvent.click(await find("im-home"));
     expect((await find("home-note")).textContent).toContain("hasn't been told yet");
     expect(id("home-done").textContent).toContain("hasn't been told yet");
-    expect(h.api.writes(`/plans/${planId}/messages`)).toHaveLength(0);
+    expect(night.callsTo("nightHomeSafe").length).toBeGreaterThan(0);
+    expect(night.squareUpNow()).toBeNull();
     cleanup();
 
     // The app restarts with a connection: the waiting "I'm home" goes out as soon as a night screen opens.
     stopHomeSafeRetries();
-    h.api.setOffline(false);
+    night.setOffline(false);
+    const before = night.callsTo("nightHomeSafe").length;
     render(wrap(<HomeSafeScreen />));
-    await waitFor(() => expect(h.api.writes(`/plans/${planId}/messages`)).toHaveLength(1));
+    await waitFor(() => expect(night.callsTo("nightHomeSafe").length).toBe(before + 1));
     expect((await find("home-done")).textContent).toContain("Your crew can see it");
+    expect(night.as(ME).call("getNight", { params: { planId } })).toMatchObject({ homeSafe: [{ userId: ME }] });
   });
 
+  it("a failed 'I'm home' shows the error and 'Try again now' sends it, once", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    night.failNext("nightHomeSafe", undefined, 1);
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 2 * H })(<HomeSafeScreen />));
+    fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
+    fireEvent.click(await find("im-home"));
+    expect((await find("home-note")).textContent).toContain("hasn't been told yet");
+    fireEvent.click(await find("tell-again"));
+    await waitFor(() => expect(id("home-note").textContent).toContain("Your crew knows you're home"));
+    expect(night.callsTo("nightHomeSafe")).toHaveLength(2); // the failed one, then the retry
+    expect(screen.queryByTestId("tell-again")).toBeNull();
+    // Nothing more goes out once told.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(night.callsTo("nightHomeSafe")).toHaveLength(2);
+  });
 
-  it("turns the check on, sets two alerts, and 'I'm home' tells the crew in words only", async () => {
-    const { h, planId, start } = await decidedPlan();
+  it("turns the check on, sets two alerts, and 'I'm home' tells the crew with one route call and words only", async () => {
+    const { h, planId, start, night } = await decidedPlan();
     const device = fakeDevice();
     let now = start + H;
     env.params = { planId };
@@ -488,7 +396,9 @@ describe("home safe", () => {
     render(withPorts(h, { device, now: () => now })(<HomeSafeScreen />));
     fireEvent.click(await find("im-home"));
     await waitFor(() => expect(id("home-done")).toBeTruthy());
-    expect((h.api.writes(`/plans/${planId}/messages`)[0]!.body as { body: string }).body).toBe("I'm home safe.");
+    expect(night.callsTo("nightHomeSafe")).toHaveLength(1);
+    expect(night.callsTo("nightHomeSafe")[0]!.req).toEqual({ params: { planId } }); // no body, no place
+    expect(h.api.writes(`/plans/${planId}/messages`)).toHaveLength(0);
     expect(device.alerts.has(planId)).toBe(false);
     await h.analytics.flush();
     expect(h.transport.sent.map((e) => e.name)).toContain("home_safe_confirmed");

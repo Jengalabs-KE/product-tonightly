@@ -111,6 +111,8 @@ export type TodayScreenProps = TodayFeedProps & {
   activeTab?: TabKey;
   onTab?: (key: TabKey) => void;
   onAsk?: () => void;
+  /** Ask by voice (the mic in the Ask Plansy field). */
+  onVoice?: () => void;
   onArea?: () => void;
   onPlan?: () => void;
   onPlanAction?: () => void;
@@ -120,14 +122,14 @@ export type TodayScreenProps = TodayFeedProps & {
 };
 
 /** Today, composed: large title with the area, Ask Plansy, the live plan, the feed, the tab bar. */
-export function TodayScreen({ area, areaLoading, plan, planAction = "Pick your spot", me, activeTab = "today", onTab, onAsk, onArea, onPlan, onPlanAction, onStartPlan, topInset = 0, bottomInset = 0, ...feed }: TodayScreenProps) {
+export function TodayScreen({ area, areaLoading, plan, planAction = "Pick your spot", me, activeTab = "today", onTab, onAsk, onVoice, onArea, onPlan, onPlanAction, onStartPlan, topInset = 0, bottomInset = 0, ...feed }: TodayScreenProps) {
   const theme = useTheme();
   const { collapsed, onScroll } = useCollapsingTitle();
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <ScrollView onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: topInset + 52, paddingBottom: 128 + bottomInset }}>
         <LargeTitleHeader title="Today" part="title" subtitle={area} loading={areaLoading} onSubtitlePress={onArea} />
-        <View style={{ paddingHorizontal: tokens.space.gutter, marginTop: 12 }}><SearchField onPress={onAsk} /></View>
+        <View style={{ paddingHorizontal: tokens.space.gutter, marginTop: 12 }}><SearchField onPress={onAsk} onMic={onVoice} /></View>
         <View style={{ marginTop: 20 }}>
           <PlanCard plan={plan ?? null} loading={plan === undefined} action={planAction} onAction={onPlanAction} onPress={onPlan} onStart={onStartPlan} />
         </View>

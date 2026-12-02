@@ -91,7 +91,7 @@ export const stories: Story[] = [
   s("TodayFeed", "default", () => <TodayFeed data={SAMPLE_FEED} renderBuzz={storyBuzz} onSeeAll={noop} onWantToGo={noop} />),
   s("TodayFeed", "empty", () => <TodayFeed data={emptyFeed()} />),
   s("TodayFeed", "loading", () => <TodayFeed data={loadingFeed()} />),
-  s("TodayScreen", "default", () => <TodayScreen area="Westlands" plan={SAMPLE_PLAN} me={{ name: "Amani" }} data={SAMPLE_FEED} renderBuzz={storyBuzz} />),
+  s("TodayScreen", "default", () => <TodayScreen area="Westlands" plan={SAMPLE_PLAN} me={{ name: "Amani" }} data={SAMPLE_FEED} renderBuzz={storyBuzz} onVoice={noop} />),
   s("TodayScreen", "empty", () => <TodayScreen area="Westlands" plan={null} data={emptyFeed()} onStartPlan={noop} />),
   s("TodayScreen", "loading", () => <TodayScreen areaLoading plan={undefined} data={loadingFeed()} />),
 ];

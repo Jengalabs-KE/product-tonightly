@@ -89,6 +89,8 @@ export type TodayScreenProps = TodayFeedProps & {
   activeTab?: TabKey;
   onTab?: (key: TabKey) => void;
   onAsk?: () => void;
+  /** Ask by voice (the mic in the Ask Plansy field). */
+  onVoice?: () => void;
   onArea?: () => void;
   onPlan?: () => void;
   onPlanAction?: () => void;
@@ -98,13 +100,13 @@ export type TodayScreenProps = TodayFeedProps & {
 };
 
 /** Today at phone width: large title with the area, Ask Plansy, the live plan, the feed, the tab bar. */
-export function TodayScreen({ area, areaLoading, plan, planAction = "Pick your spot", me, activeTab = "today", onTab, onAsk, onArea, onPlan, onPlanAction, onStartPlan, tabBar = true, ...feed }: TodayScreenProps) {
+export function TodayScreen({ area, areaLoading, plan, planAction = "Pick your spot", me, activeTab = "today", onTab, onAsk, onVoice, onArea, onPlan, onPlanAction, onStartPlan, tabBar = true, ...feed }: TodayScreenProps) {
   const collapsed = useCollapsingTitle();
   return (
     <main className="today">
       <div className="topbar"><LargeTitleHeader title="Today" part="bar" collapsed={collapsed} right={me ? <Avatar person={me} size={36} /> : undefined} /></div>
       <LargeTitleHeader title="Today" part="title" subtitle={area} loading={areaLoading} onSubtitleClick={onArea} />
-      <div style={{ padding: "0 var(--gutter)", marginTop: 12 }}><SearchField onClick={onAsk} /></div>
+      <div style={{ padding: "0 var(--gutter)", marginTop: 12 }}><SearchField onClick={onAsk} onMic={onVoice} /></div>
       <div style={{ marginTop: 20 }}><PlanCard plan={plan ?? null} loading={plan === undefined} action={planAction} onAction={onPlanAction} onClick={onPlan} onStart={onStartPlan} /></div>
       <TodayFeed {...feed} />
       {tabBar ? <div className="dockbar"><TabBar active={activeTab} onChange={onTab} dots={["plans"]} mePhoto={me?.photo} /></div> : null}

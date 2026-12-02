@@ -178,3 +178,18 @@ describe("v2 large title", () => {
     expect(LARGE_TITLE_COLLAPSE_AT).toBe(52);
   });
 });
+
+describe("v2 accessibility", () => {
+  it("every button, tab and image in every story has a name", () => {
+    for (const story of stories) {
+      const { container, unmount } = render(<StoryFrame story={story} theme="light" />);
+      for (const el of container.querySelectorAll("button, [role=tab], [role=img], [role=progressbar], [role=dialog]")) {
+        const name = (el.getAttribute("aria-label") ?? el.textContent ?? "").trim();
+        expect({ story: story.id, el: el.outerHTML.slice(0, 80), named: name.length > 0 }).toMatchObject({ named: true });
+      }
+      for (const img of container.querySelectorAll("img")) expect(img.hasAttribute("alt")).toBe(true);
+      for (const svg of container.querySelectorAll("svg")) expect(svg.closest("[aria-hidden=true]") ?? svg.getAttribute("aria-hidden")).toBeTruthy();
+      unmount();
+    }
+  });
+});

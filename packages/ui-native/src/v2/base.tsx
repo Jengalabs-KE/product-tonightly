@@ -198,7 +198,7 @@ export function Photo({ uri, width = "100%", height, radius = tokens.radius.lg, 
 export function Avatar({ person, size = 32, ring }: { person: Person; size?: number; ring?: string }) {
   const theme = useTheme();
   const c = theme.colors;
-  const base: ViewStyle = { width: size, height: size, borderRadius: size / 2, overflow: "hidden", backgroundColor: c["fill-2"], alignItems: "center", justifyContent: "center", opacity: person.out ? 0.6 : 1 };
+  const base: ViewStyle = { width: size, height: size, borderRadius: size / 2, overflow: "hidden", backgroundColor: c["surface-2"], alignItems: "center", justifyContent: "center", opacity: person.out ? 0.6 : 1 };
   const ringStyle: ViewStyle | null = ring ? { borderWidth: 2, borderColor: ring } : null;
   return (
     <View aria-hidden style={[base, ringStyle]}>

@@ -62,7 +62,7 @@
 .dz-crit .tnum{text-align:right}
 
 /* bright posters: a firmer top scrim under the glass buttons (KIT REQUEST: scrim:'top-strong') */
-.dz-topscrim{position:absolute;left:0;right:0;top:0;height:45%;background:linear-gradient(180deg,var(--photo-chip),transparent);pointer-events:none;z-index:1}
+.dz-topscrim{position:absolute;left:0;right:0;top:0;height:60%;background:linear-gradient(180deg,var(--photo-chip),transparent),linear-gradient(180deg,var(--photo-chip) 25%,transparent);pointer-events:none;z-index:1}
 
 /* text on photos */
 .dz-onp{color:var(--on-photo-2)}
@@ -74,3 +74,7 @@
 /* loading blocks */
 .dz-skhero{height:340px;border-radius:0}
 .dz-sktile{height:118px}
+
+/* spacer as tall as the dock (button + note + padding) so the last line clears the fade; two = two-button dock */
+.dz-dockpad{height:calc(var(--space-16) * 2 + var(--space-6))}
+.dz-dockpad.two{height:calc(var(--space-16) * 3 + var(--space-2))}

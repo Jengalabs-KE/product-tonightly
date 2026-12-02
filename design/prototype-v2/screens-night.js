@@ -102,7 +102,7 @@ ${nBehind('saffron', '7:49')}
   <div class="pad fn mu center mt-2">You arrive about <b class="strong">8:20pm</b>. The others are on time.</div>
   ${grp([
     li({ img: 'saffron', title: NF.placeName, sub: 'Hold the table till 8:25pm', sw: true }),
-    li({ lead: avStack(['Wanjiru', 'Kamau'], 22, { more: 2, ring: 'var(--card-raised)' }), title: 'Your crew', sub: 'In the plan, and on WhatsApp for 2', sw: true }),
+    li({ lead: avStack(['Wanjiru', 'Kamau'], 22, { more: 2, ring: 'var(--card-raised)' }), title: 'Your crew', sub: 'In the app, and 2 on WhatsApp', sw: true }),
   ], { head: 'Tilly tells', cls: 'img-rows' })}
   <div class="grp-h">What ${NF.placeName} reads</div>
   <div class="pad">${callout({ icon: 'whatsapp-logo', body: `Hi ${NF.placeName}, this is Tilly from Plansy. Table for 5 at 8:00pm, booking ${codeText(NF.code)}: Amani is running 20 min late. The others are on time. Please hold the table until 8:25pm. Thank you.` })}</div>
@@ -148,7 +148,7 @@ screen('take-voice', { group: 'night', name: 'Your Take with a voice draft (book
 ${sbar(false, '10:14')}${nNav({ back: 'activity', close: true, title: 'Your Take', right: btn('Save draft', { kind: 'plain', full: false }) })}
 <div class="main no-tabs">
   <div class="sb-space"></div><div class="n-navspace"></div>
-  ${grp([li({ img: 'saffron', title: NF.placeName, sub: `${NF.day} · with ${NF.crewName}`, right: statusText('Booked with Plansy', { tone: 'ok', icon: 'seal-check' }) })], { cls: 'img-rows', foot: 'Your Take counts more because you booked with Plansy.' })}
+  ${grp([li({ img: 'saffron', title: NF.placeName, sub: NF.day, right: statusText('Booked with Plansy', { tone: 'ok', icon: 'seal-check' }) })], { cls: 'img-rows', foot: 'Your Take counts more because you booked with Plansy.' })}
   <div class="pad mt-4">${kitCard(`<div class="row between"><span class="hl">Overall</span><span class="sb mu"><b class="hl strong tnum">4</b> · Really good</span></div><div class="mt-3 center">${starInput(4)}</div><div class="cp mu center mt-2">Tap a star, or slide for halves</div>`)}</div>
   <div class="pad mt-3">${kitCard(`
     <div class="row gap-3">${gb('play', '', { fill: true })}<div class="grow"><div class="wave">${[8, 14, 22, 18, 26, 12, 20, 28, 16, 24, 10, 18, 26, 22, 14, 20, 12, 8, 16, 22, 10, 14, 18, 12].map((h, i) => `<span class="${i < 9 ? 'p' : ''}" style="height:${h}px"></span>`).join('')}</div><div class="cp mu mt-1 tnum">0:14 of 0:38 · English and Sheng</div></div></div>

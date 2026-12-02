@@ -117,7 +117,7 @@ def _when_ticketsasa(value: str, tz) -> datetime | None:
 
 class TicketingAdapter(JsonLdAdapter):
     name = "ticketing"
-    parser_version = "6"  # Ticketsasa prices from the page text (B26b-lite)
+    parser_version = "7"  # listing pages through the change checks too (plb26b)
 
     @property
     def site(self) -> str:
@@ -128,12 +128,15 @@ class TicketingAdapter(JsonLdAdapter):
         pages: list[tuple[str, str | None]] = []
         for listing in self.opt.get("listing_urls", []):
             try:
-                resp = self.ctx.fetcher.get(listing)
+                found, links = self.read_listing(listing)
+            except SourceBlocked as e:
+                self.errors.append(f"{self.source.id}: {e}")
+                return items  # the site pushed back: stop this source for tonight
             except Exception as e:  # noqa: BLE001
                 self.errors.append(f"{self.source.id}: {e}")
                 continue
-            items.extend(self.parse_page(listing, resp.text, listing_page=True))
-            pages.extend((u, None) for u in self.event_links(listing, resp.text))
+            items.extend(found)
+            pages.extend((u, None) for u in links)
         if self.opt.get("sitemap_url"):
             pages.extend(self.from_sitemap(self.opt["sitemap_url"]))
         limit = int(self.opt.get("max_pages", 150))
@@ -157,6 +160,22 @@ class TicketingAdapter(JsonLdAdapter):
         if left:
             self.errors.append(f"{self.source.id}: {left} event pages left for the next run (read in turn)")
         return items
+
+    def read_listing(self, listing: str) -> tuple[list[RawItem], list[str]]:
+        """A listing page through the change checks: unchanged (a 304) gives last time's events and event
+        links from memory, with no body fetched or parsed; changed gives fresh ones, and the links are kept."""
+        seen: dict[str, list[str]] = {}
+
+        def parse(resp) -> list[RawItem]:
+            seen["links"] = self.event_links(listing, resp.text)
+            return self.parse_page(listing, resp.text, listing_page=True)
+
+        found = self.read(listing, parse)
+        if "links" in seen:
+            if self.ctx.pages is not None:
+                self.ctx.pages.remember_links(self.source.id, listing, seen["links"], self.ctx.now)
+            return found, seen["links"]
+        return found, (self.ctx.pages.links(listing) if self.ctx.pages is not None else [])
 
     def _fetch_count(self) -> int:
         pages = self.ctx.pages

@@ -141,7 +141,8 @@ def test_a_304_page_is_not_fetched_or_parsed_again(city, monkeypatch):
     pages2 = PageStates(store)
     second, _ = collect(city, "ticketing:tsasa", pages=pages2)
     c = pages2.counts["ticketing:tsasa"]
-    assert c["not_modified"] == 1 and c["same_text"] == 1 and c["changed"] == 0  # ETag, then text hash
+    # ETag for one event page; text hash for the other and for the listing (it now goes through the checks too).
+    assert c["not_modified"] == 1 and c["same_text"] == 2 and c["changed"] == 0
     # The 304 page is not fetched or parsed; a fetched body is parsed again (rules are free, the model is not asked again).
     assert calls == ["https://tsasa.example/events", "https://tsasa.example/events/fx-coast-weekender"]
     assert sorted(i.fields["title"] for i in second.items) == sorted(i.fields["title"] for i in first.items)

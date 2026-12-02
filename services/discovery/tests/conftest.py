@@ -66,3 +66,42 @@ def make_store(request):
         if s.db.is_pg:
             s.db.raw.rollback()
         s.db.close()
+
+
+# ---------------------------------------------------------------- no network in tests
+#
+# Every test runs with the network shut: a name lookup or a connection to anything but this machine
+# fails at once with NetworkInTest. Saved fixture pages stand in for the web (fetch.fixture_transport).
+# The Postgres tests reach a local database through libpq, which this guard does not touch.
+import socket as _socket  # noqa: E402
+
+
+class NetworkInTest(RuntimeError):
+    """A test tried to reach the network."""
+
+
+_LOCAL = ("localhost", "127.0.0.1", "::1", "", None)
+
+
+def _is_local(host) -> bool:
+    return host in _LOCAL or (isinstance(host, str) and host.startswith("127."))
+
+
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    real_getaddrinfo = _socket.getaddrinfo
+    real_connect = _socket.socket.connect
+
+    def getaddrinfo(host, *a, **k):
+        if not _is_local(host):
+            raise NetworkInTest(f"name lookup of {host!r} in a test")
+        return real_getaddrinfo(host, *a, **k)
+
+    def connect(self, address):
+        if self.family in (_socket.AF_INET, _socket.AF_INET6) and not _is_local(address[0]):
+            raise NetworkInTest(f"connection to {address!r} in a test")
+        return real_connect(self, address)
+
+    monkeypatch.setattr(_socket, "getaddrinfo", getaddrinfo)
+    monkeypatch.setattr(_socket.socket, "connect", connect)
+    yield

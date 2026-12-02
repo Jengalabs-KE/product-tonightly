@@ -100,12 +100,14 @@ describe("Did you go?", () => {
     expect((await guest.api.call("getDidYouGo")).ask).toBeNull();
   });
 
-  it("stays away once you answered, posted a Take from the Plan, or opened the push about it", async () => {
+  it("stays away once you answered, posted a Take from the Plan, or were sent the push about it", async () => {
     const organiser = await env.person();
     const a = await env.person();
     const b = await env.person();
     const c = await env.person();
-    const { planId, place } = await planNight(organiser, [a, b, c]);
+    const d = await env.person();
+    const e = await env.person();
+    const { planId, place } = await planNight(organiser, [a, b, c, d, e]);
 
     await went(a, planId, false);
     expect((await a.api.call("getDidYouGo")).ask).toBeNull();
@@ -116,6 +118,16 @@ describe("Did you go?", () => {
     await env.admin.sql`insert into public.notifications (user_id, type, payload, dedupe_key, state, channel, opened_at)
                         values (${c.userId}, 'review_nudge', ${env.admin.sql.json({ planId })}, ${"review_nudge:" + planId}, 'opened', 'push', now())`;
     expect((await c.api.call("getDidYouGo")).ask).toBeNull();
+
+    // Sent but not opened: still the one ask.
+    await env.admin.sql`insert into public.notifications (user_id, type, payload, dedupe_key, state, channel, sent_at)
+                        values (${d.userId}, 'review_nudge', ${env.admin.sql.json({ planId })}, ${"review_nudge:" + planId}, 'sent', 'push', now())`;
+    expect((await d.api.call("getDidYouGo")).ask).toBeNull();
+
+    // Queued, or held back (quiet hours, turned off): never reached the person, so the app asks.
+    await env.admin.sql`insert into public.notifications (user_id, type, payload, dedupe_key, state, suppression_reason)
+                        values (${e.userId}, 'review_nudge', ${env.admin.sql.json({ planId })}, ${"review_nudge:" + planId}, 'suppressed', 'type_off')`;
+    expect((await e.api.call("getDidYouGo")).ask?.planId).toBe(planId);
   });
 
   it("asks about the most recent night first, then the next one", async () => {

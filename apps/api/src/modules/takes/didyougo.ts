@@ -11,7 +11,7 @@
  *   the proposed time, the same order the push nudge uses (services/notify produceReviewNudges).
  * - Asked once per person and Plan. Once the app has shown it (`POST .../seen`), it never comes
  *   back. It also stays away once the person answered "Did you go?", posted a Take from the Plan,
- *   or opened the push "How was it?" for that Plan (that was the ask).
+ *   or was sent the push "How was it?" for that Plan (that was the ask).
  * - One at a time: the most recent Plan first.
  *
  * "Shown" is kept as an in-app row in `notifications` (key `did_you_go:<plan>`, state `opened`, no
@@ -64,7 +64,8 @@ export const takeDidYouGoHandlers: TakeHandlers = {
          and not exists (select 1 from public.takes t where t.plan_id = p.id and t.author_id = ${user.userId})
          and not exists (select 1 from public.notifications x where x.user_id = ${user.userId}
                           and (x.dedupe_key = 'did_you_go:' || p.id::text
-                               or (x.dedupe_key = 'review_nudge:' || p.id::text and x.opened_at is not null)))
+                               or (x.dedupe_key = 'review_nudge:' || p.id::text
+                                   and (x.opened_at is not null or x.state in ('sent', 'delivered', 'opened', 'whatsapp_queued')))))
        order by s.started_at desc, p.id
        limit 1`);
     const r = rows[0];

@@ -77,3 +77,50 @@ export async function mayApprove(tx: Tx, userId: string, table: string, targetId
   return !!r?.ok;
 }
 
+
+/**
+ * Standing approvals for holds and swaps (plan/12 2.4; G2 stores them in user_approvals with
+ * `standing`). The hold agent (G8) calls this with what it is about to send; the database checks the
+ * range instead of an exact hash (hold_confirm: place and slot exact, head count N - 1 to N + 1),
+ * that the plan and the hold are still alive, and spends the approval once. The person must still
+ * be the organiser (the co-organiser too, for a swap cancel). Refusals are logged like single taps.
+ */
+export type StandingAction = "hold_send" | "hold_confirm" | "hold_release" | "hold_extend" | "booking_cancel_on_swap";
+
+export interface UseStandingApproval {
+  approvalId: string | null | undefined;
+  userId: string;
+  action: StandingAction;
+  bookingId: string;
+  details: Record<string, string | number | boolean | null>;
+}
+
+export async function useStandingApproval(tx: Tx, a: UseStandingApproval): Promise<GateResult> {
+  const asSingle = { approvalId: a.approvalId, userId: a.userId, action: a.action as unknown as ApprovalAction, targetTable: "bookings" as const, targetId: a.bookingId, details: a.details };
+  if (!a.approvalId) {
+    await logRefusal(tx, asSingle, "no_approval");
+    return { ok: false, reason: "no_approval" };
+  }
+  // Still the organiser (or, for a swap cancel, still the co-organiser) of the booking's plan.
+  const [still] = await tx<{ ok: boolean }[]>`
+    select exists (select 1 from public.bookings b join public.plans p on p.id = b.plan_id
+                    where b.id = ${a.bookingId}
+                      and (p.organiser_id = ${a.userId}
+                           or (${a.action === "booking_cancel_on_swap"} and p.co_organiser_id = ${a.userId}))) as ok`;
+  if (!still?.ok) {
+    await logRefusal(tx, asSingle, "not_theirs");
+    return { ok: false, reason: "refused" };
+  }
+  const [r] = await tx<{ ok: boolean }[]>`
+    select private.use_standing_approval(${a.approvalId}::uuid, ${a.userId}::uuid, ${a.action}, ${a.bookingId}::uuid,
+                                         ${tx.json(a.details as never)}) as ok`;
+  if (r?.ok) return { ok: true };
+  await logRefusal(tx, asSingle, "refused");
+  return { ok: false, reason: "refused" };
+}
+
+/** The organiser's "Stop" on a hold or swap sheet: ends their unused standing approvals on that booking. */
+export async function stopStandingApprovals(tx: Tx, userId: string, bookingId: string): Promise<number> {
+  const [r] = await tx<{ n: number }[]>`select private.stop_standing_approvals(${userId}::uuid, ${bookingId}::uuid) as n`;
+  return r?.n ?? 0;
+}

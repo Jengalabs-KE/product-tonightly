@@ -704,6 +704,12 @@ importers:
       '@playwright/test':
         specifier: 1.63.0
         version: 1.63.0
+      '@tonightly/fixtures':
+        specifier: workspace:*
+        version: link:../packages/fixtures
+      '@tonightly/huddle-engine':
+        specifier: workspace:*
+        version: link:../packages/huddle-engine
 
 packages:
 

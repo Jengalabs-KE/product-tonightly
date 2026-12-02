@@ -265,8 +265,9 @@ export const takeCoreHandlers: TakeHandlers = {
                 ${level}, ${tx.json(evidence)}, ${weight}, ${body.isSafetyReport ?? false}, current_date)
         returning id`;
       const id = row!.id;
+      // clock_timestamp(): each photo gets its own time, so they show in the order the author chose.
       for (const p of body.photos ?? []) {
-        await tx`insert into public.take_media (take_id, storage_path, dish_tag) values (${id}, ${p.path}, ${p.dishTag ?? null})`;
+        await tx`insert into public.take_media (take_id, storage_path, dish_tag, created_at) values (${id}, ${p.path}, ${p.dishTag ?? null}, clock_timestamp())`;
       }
       const sig = signalHashes(deps, deviceId, ip);
       await tx`insert into public.take_signals (take_id, device_hash, network_hash) values (${id}, ${sig.device}, ${sig.network})`;
@@ -313,8 +314,10 @@ export const takeCoreHandlers: TakeHandlers = {
         const keep = body.photos.map((p) => p.path);
         await tx`delete from public.take_media where take_id = ${params.takeId} and not (storage_path = any (${keep}::text[]))`;
         for (const p of body.photos) {
-          const [has] = await tx`update public.take_media set dish_tag = ${p.dishTag ?? null} where take_id = ${params.takeId} and storage_path = ${p.path} returning id`;
-          if (!has) await tx`insert into public.take_media (take_id, storage_path, dish_tag) values (${params.takeId}, ${p.path}, ${p.dishTag ?? null})`;
+          // The new order is the order sent (see createTake).
+          const [has] = await tx`update public.take_media set dish_tag = ${p.dishTag ?? null}, created_at = clock_timestamp()
+                                  where take_id = ${params.takeId} and storage_path = ${p.path} returning id`;
+          if (!has) await tx`insert into public.take_media (take_id, storage_path, dish_tag, created_at) values (${params.takeId}, ${p.path}, ${p.dishTag ?? null}, clock_timestamp())`;
         }
       }
       // Content changes are dated; switching comments off is not an edit.

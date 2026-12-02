@@ -12,7 +12,12 @@
       "import": "./dist/index.js"
     },
     "./styles.css": "./dist/styles.css",
-    "./tokens.css": "./dist/tokens.css"
+    "./tokens.css": "./dist/tokens.css",
+    "./v2": {
+      "types": "./dist/v2/index.d.ts",
+      "import": "./dist/v2/index.js"
+    },
+    "./v2.css": "./dist/v2.css"
   },
   "sideEffects": [
     "*.css"
@@ -23,7 +28,7 @@
   "scripts": {
     "tokens": "node scripts/sync-tokens.mjs",
     "tokens:check": "node scripts/sync-tokens.mjs --check",
-    "build": "node scripts/sync-tokens.mjs --check && tsc -p tsconfig.build.json && node scripts/copy-css.mjs",
+    "build": "node scripts/sync-tokens.mjs --check && node scripts/sync-v2-tokens.mjs --check && tsc -p tsconfig.build.json && node scripts/copy-css.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -31,7 +36,8 @@
     "contrast": "node scripts/contrast-report.mjs",
     "gallery": "node scripts/build-gallery.mjs",
     "gallery:serve": "node scripts/build-gallery.mjs && node scripts/serve.mjs",
-    "gallery:shots": "node scripts/build-gallery.mjs && node scripts/shots.mjs"
+    "gallery:shots": "node scripts/build-gallery.mjs && node scripts/shots.mjs",
+    "tokens:v2": "node scripts/sync-v2-tokens.mjs"
   },
   "engines": {
     "node": ">=20"

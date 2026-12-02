@@ -40,7 +40,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
       if (e.code === "plan_closed") void guestClient.card(code).then(apply, () => undefined);
       return;
     }
-    setError("That didn’t work on our side. Try again in a moment.");
+    setError("That didn't work on our side. Try again in a moment.");
   }, [code, apply]);
 
   /** Runs one change: joins first when this browser has not joined, and keeps taps from overlapping. */
@@ -76,7 +76,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
       const wasIn = prev.you?.state === "in";
       if (!wasIn && next.you?.state === "in") {
         if (next.mode === "simple") setCelebrate(true);
-        else setNotice("You’re in. Vote on the rest if you like.");
+        else setNotice("You're in. Vote on the rest if you like.");
       }
     });
 
@@ -167,7 +167,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
           <>
             <h2 className="pg-h2">Which works for you?</h2>
             <p className="pg-sub">
-              {isIn ? "You’re in. Tap another place to change your pick." : "One tap. You’re in, and that’s your pick."}
+              {isIn ? "You're in. Tap another place to change your pick." : "One tap. You're in, and that's your pick."}
             </p>
             <SimpleOptions options={card.options} busy={busy} onVote={vote} />
             {card.you?.state === "out" ? (
@@ -206,7 +206,7 @@ function ItsOn({ card, busy, error, name, setName, onAnswer, onSaveName }: {
     <Frame>
       <section className="pg-done" data-testid="its-on" aria-live="polite">
         <span className="pg-tick"><CheckIcon size={30} /></span>
-        <h1 className="pg-display">{rsvp ? "You’re invited." : "It’s on."}</h1>
+        <h1 className="pg-display">{rsvp ? "You're invited." : "It's on."}</h1>
         <p className="pg-lead">{rsvp ? `${card.organiser ?? "A friend"} has it sorted.` : `${card.organiser ?? "The organiser"} locked the plan.`}</p>
       </section>
       <div className="pg-section pg-pad">

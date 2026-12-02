@@ -78,7 +78,7 @@ export function SimpleOptions({ options, busy, onVote }: OptionsProps) {
             disabled={busy !== null}
             onClick={() => (o.picked ? undefined : onVote(o.pitchId, "in"))}
           >
-            {o.picked ? <><CheckIcon size={18} /> Your pick</> : "I’m in"}
+            {o.picked ? <><CheckIcon size={18} /> Picked</> : "I'm in"}
           </button>
         </li>
       ))}
@@ -128,7 +128,7 @@ export function ComingPanel({ card, busy, onAnswer, heading = "Are you coming?" 
   return (
     <div className="pg-panel" data-testid="coming">
       <p className="pg-label" role="status" aria-live="polite">
-        {state === "in" ? "You’re coming" : state === "out" ? "You can’t make it" : heading}
+        {state === "in" ? "You're coming" : state === "out" ? "You can't make it" : heading}
       </p>
       {state === "in" ? (
         <div className="pg-center"><button type="button" className="pg-btn pg-btn--plain" disabled={busy !== null} onClick={() => onAnswer("out")}>I can&apos;t make it</button></div>
@@ -170,6 +170,7 @@ export function Nudge({ planId }: { planId: string }) {
   useEffect(() => {
     // Storage is read after load, so the server and the first browser render agree (nothing shown).
     if (!promptSeen(planId, browserStore())) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- storage lives in the browser, outside React; the server render cannot know it
       setShow(true);
       markPromptSeen(planId, browserStore());
     }

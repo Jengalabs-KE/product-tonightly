@@ -32,14 +32,14 @@ const hash = (t: string) => createHash("sha256").update(t, "utf8").digest("hex")
 const SAFFRON = { id: "p-saffron", name: "Saffron Yard", meta: "Indian grill · KSh 2,400" };
 const LANTERN = { id: "p-lantern", name: "Lantern House", meta: "Rooftop grill · KSh 1,800" };
 const KIKO = { id: "p-kiko", name: "Kiko's Kitchen", meta: "Street food · KSh 900" };
-const FRI = { start: "2026-12-05T17:00:00Z", end: "2026-12-05T20:00:00Z" }; // 8pm to 11pm in Nairobi
+const FRI = { start: "2026-12-04T17:00:00Z", end: "2026-12-04T20:00:00Z" }; // 8pm to 11pm in Nairobi
 
 function seedWorld(): Map<string, Plan> {
   const mk = (p: Omit<Plan, "guests" | "planId">): Plan => ({ ...p, planId: `plan-${p.code.toLowerCase()}`, guests: new Map() });
   const plans = [
-    mk({ code: "FRIDINNER", status: "voting", mode: "simple", shape: "pick_place", title: "Dinner", area: "Westlands", organiser: "Amani", window: FRI, cutoff: "2026-12-05T15:00:00Z",
+    mk({ code: "FRIDINNER", status: "voting", mode: "simple", shape: "pick_place", title: "Dinner", area: "Westlands", organiser: "Amani", window: FRI, cutoff: "2026-12-04T15:00:00Z",
       places: [SAFFRON, LANTERN], seeds: { [SAFFRON.id]: { in: 3, maybe: 0, pass: 0 }, [LANTERN.id]: { in: 1, maybe: 0, pass: 0 } }, members: ["Wanjiru", "Kamau", "Amani", "Zara"], winnerId: null }),
-    mk({ code: "OPENVOTE1", status: "voting", mode: "open", shape: "pick_place", title: "Birthday drinks", area: "Kilimani", organiser: "Wanjiru", window: FRI, cutoff: "2026-12-05T15:00:00Z",
+    mk({ code: "OPENVOTE1", status: "voting", mode: "open", shape: "pick_place", title: "Birthday drinks", area: "Kilimani", organiser: "Wanjiru", window: FRI, cutoff: "2026-12-04T15:00:00Z",
       places: [SAFFRON, LANTERN, KIKO], seeds: { [SAFFRON.id]: { in: 2, maybe: 1, pass: 0 }, [LANTERN.id]: { in: 1, maybe: 1, pass: 1 }, [KIKO.id]: { in: 0, maybe: 0, pass: 2 } }, members: ["Wanjiru", "Brian", "Achieng"], winnerId: null }),
     mk({ code: "LOCKEDPLAN", status: "locked", mode: "simple", shape: "pick_place", title: "Dinner", area: "Westlands", organiser: "Amani", window: FRI, cutoff: null,
       places: [SAFFRON, LANTERN], seeds: { [SAFFRON.id]: { in: 4, maybe: 0, pass: 0 }, [LANTERN.id]: { in: 1, maybe: 0, pass: 0 } }, members: ["Wanjiru", "Kamau", "Amani", "Zara"], winnerId: SAFFRON.id }),

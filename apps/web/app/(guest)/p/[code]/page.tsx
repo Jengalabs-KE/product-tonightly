@@ -42,7 +42,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const title = `${who} invited you: ${heroTitle(c)}`;
     const description = `${c.inCount} in so far. Say if you’re in. No app needed.`;
     return {
-      metadataBase: base, title, description,
+      metadataBase: base, title: { absolute: title }, description,
       openGraph: { type: "website", siteName: "Plansy", title, description, url: `/p/${code}`, locale: "en_KE" },
       twitter: { card: "summary_large_image", title, description },
     };
@@ -54,11 +54,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       const title = `${pv.organiserFirstName ?? "A friend"} invited you: ${planTitle(pv.title, pv.occasion)}`;
       const description = `${formatWhen(pv.planDate, pv.proposedWindow)} · ${people(pv.memberCount)}. Say if you're in and vote. No app needed.`;
       return {
-        metadataBase: base, title, description,
+        metadataBase: base, title: { absolute: title }, description,
         openGraph: { type: "website", siteName: "Plansy", title, description, url: `/p/${code}`, locale: "en_KE" },
         twitter: { card: "summary_large_image", title, description },
       };
     }
   }
-  return { metadataBase: base, title: "Plansy", description: "A plan on Plansy." };
+  return { metadataBase: base, title: { absolute: "Plansy" }, description: "A plan on Plansy." };
 }

@@ -657,8 +657,10 @@ class Store:
                 h = host_of(r[0])
                 if (kind == "domain" and (h == d or h.endswith("." + d))) or (kind == "url" and norm_url(r[0]) == norm_url(target)):
                     urls.add(r[0])
+        from .pages import recheck_key
+
         for u in urls:
-            self.db.execute("delete from discovery_page_state where url_hash = ?", (url_key(u),))
+            self.db.execute("delete from discovery_page_state where url_hash in (?, ?)", (url_key(u), url_key(recheck_key(u))))
             self.db.execute("delete from discovery_extractions where url = ?", (u,))
 
     def _optout(self, optout: OptOutList, kind: str, value: str, reason: str, now: datetime) -> None:

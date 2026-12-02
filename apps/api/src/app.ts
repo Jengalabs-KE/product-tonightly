@@ -12,18 +12,22 @@ import { crewHandlers } from "./modules/crews/routes";
 import { followHandlers } from "./modules/follows/routes";
 import { partyHandlers } from "./modules/parties/routes";
 import { pitchHandlers } from "./modules/pitches/routes";
+import { discoveryHandlers } from "./modules/places/discovery";
 import { placeHandlers } from "./modules/places/routes";
 import { planHandlers } from "./modules/plans/routes";
 import { saveHandlers } from "./modules/saves/routes";
 import { submissionHandlers } from "./modules/submissions/routes";
 import { systemHandlers } from "./modules/system/routes";
+import { mountTakes, takeRoutes } from "./modules/takes";
 import { userHandlers } from "./modules/users/routes";
 import { voteHandlers } from "./modules/votes/routes";
 
 /**
  * The route table. One line per module. Modules owned by other workstreams (whatsapp B22,
  * ask B28, bookings B29, takes B30, parties and submissions B31, privacy B37) add their
- * handlers here with a one-line change through B09's owner.
+ * handlers here with a one-line change through B09's owner (after B42: the integrator).
+ * `test/route-table.test.ts` fails on a duplicate route or a module with routes that is neither
+ * mounted here nor listed in `PENDING_MODULES`.
  */
 export const allHandlers: Handlers = {
   ...systemHandlers,
@@ -38,9 +42,27 @@ export const allHandlers: Handlers = {
   ...saveHandlers,
   ...followHandlers,
   ...placeHandlers,
+  ...discoveryHandlers, // B25 search and feeds, wired in B42
   ...approvalHandlers,
   ...partyHandlers, // B31
   ...submissionHandlers, // B31
+};
+
+/**
+ * Modules mounted with their own contract table, until their routes move into packages/contracts
+ * (each module's README, "Hand-over to B09"). They use the same rules as `mountRoutes`.
+ */
+export const extraRouteTables = {
+  takes: takeRoutes, // B30
+} as const;
+
+/**
+ * Module folders with routes that `buildApp` does not mount yet, and why. Anything here is a gap the
+ * route-table test allows on purpose; everything else under src/modules with routes must be mounted.
+ */
+export const PENDING_MODULES: Record<string, string> = {
+  ask: "B28's Tilly routes and the /ask stream: B42 step 2 (Ask mounted)",
+  whatsapp: "B22's venue claims, WhatsApp settings and the Meta webhook need WhatsApp config at start-up; mounted by modules/whatsapp/server-main.ts until the integrator adds mountWhatsapp to buildApp",
 };
 
 export interface AppOptions {
@@ -66,6 +88,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
   );
   app.use("*", bodyLimit({ maxSize: 64 * 1024, onError: (c) => errorResponse(deps, c, new ApiError(413 as 400, "bad_request", "That request is too big.")) }));
   mountRoutes(app, deps, allHandlers);
+  mountTakes(app, deps); // B30's table (extraRouteTables.takes)
   app.notFound((c) => errorResponse(deps, c, new ApiError(404, "not_found", "No such endpoint.")));
   app.onError((e, c) => errorResponse(deps, c, e));
   return app;

@@ -1,0 +1,119 @@
+import type { Deps } from "../../deps";
+import { notFound, unauthorised } from "../../lib/errors";
+import { handler, type Handlers } from "../../lib/http";
+import type { Limit } from "../../lib/limits";
+// B25's package, read from source (as takes reads services/trust): apps/api/package.json is not B42's.
+import { createRanking, HashingEmbedder, type Queryable, type Ranking } from "../../../../../packages/ranking/src/index";
+
+/**
+ * Search and feeds: `GET /search` and `GET /feeds/:feed`, on B25's ranking SQL. The database applies
+ * the caller's hard limits (allergies, diet, age, "not tonight") itself from the viewer ID we pass, so
+ * the viewer is only ever the checked session's user, or null when signed out.
+ *
+ * Embeddings: the free local hashing embedder only (zero spend, 2 Dec). A hosted model plugs in
+ * through `HttpEmbeddingProvider` later, by config, once Nilay says yes.
+ */
+
+/** The ranking schema is granted to service_role only, so every ranking call runs as the service key. */
+export function rankingDb(deps: Deps): Queryable {
+  return {
+    query: <R>(text: string, values: unknown[] = []) =>
+      deps.db.service(null, async (tx) => ({ rows: (await tx.unsafe(text, values as never[])) as unknown as R[] })),
+  };
+}
+
+const cache = new WeakMap<Deps, Ranking>();
+/** One ranking client per API process (it caches the city's vocabulary and mix settings). */
+export function rankingFor(deps: Deps): Ranking {
+  let r = cache.get(deps);
+  if (!r) {
+    r = createRanking({ db: rankingDb(deps), embedder: new HashingEmbedder() });
+    cache.set(deps, r);
+  }
+  return r;
+}
+
+/**
+ * Comparing results with and without a Plan can hint at the group's private needs (B25 README), so
+ * Plan searches have their own, tighter limit on top of the route's read class.
+ */
+const PLAN_LIMIT: Limit[] = [{ name: "ranking.plan.minute", windowSeconds: 60, max: 30 }];
+
+/** A Plan context needs a signed-in, approved member who is not out (the ranking SQL's own rule). */
+async function checkPlan(deps: Deps, userId: string | null, planId: string | undefined): Promise<void> {
+  if (!planId) return;
+  if (!userId) throw unauthorised("Sign in to search for a Plan.");
+  await deps.limiter.hit(PLAN_LIMIT, `user:${userId}`);
+  const [m] = await deps.db.service(userId, (tx) => tx<{ ok: number }[]>`
+    select 1 as ok from public.plan_members
+     where plan_id = ${planId} and user_id = ${userId} and join_approved and state <> 'out'`);
+  // Same answer for "no such Plan" and "not yours", so a Plan's ID tells a stranger nothing.
+  if (!m) throw notFound("No such Plan.");
+}
+
+/** The ranking SQL's own refusals, as caller errors (a race with leaving the Plan, say). */
+function fromRanking(e: unknown): never {
+  const code = (e as { code?: string } | null)?.code;
+  if (code === "P0002" || code === "42501") throw notFound("No such Plan.");
+  if (e instanceof RangeError) throw Object.assign(new Error(e.message), { code: "22023" });
+  throw e;
+}
+
+export const discoveryHandlers: Handlers = {
+  search: handler("search", async ({ deps, auth, query: q }) => {
+    const viewer = auth?.userId ?? null;
+    await checkPlan(deps, viewer, q.planId);
+    const r = await rankingFor(deps)
+      .search(viewer, {
+        q: q.q,
+        city: q.city,
+        lat: q.lat,
+        lng: q.lng,
+        planId: q.planId,
+        at: q.at,
+        kinds: q.kinds,
+        filters: {
+          categories: q.categories,
+          subcategories: q.subcategories,
+          tagsAll: q.tags,
+          areaIds: q.areaIds,
+          radiusKm: q.radiusKm,
+          maxTravelMin: q.maxTravelMin,
+          openNow: q.openNow,
+          minRating: q.minRating,
+          maxPriceMinor: q.maxPriceMinor,
+          maxPriceBand: q.maxPriceBand as 1 | 2 | 3 | 4 | undefined,
+          diets: q.diets,
+          allergenFree: q.allergenFree,
+          bookable: q.bookable,
+          from: q.from,
+          to: q.to,
+        },
+        limit: q.limit,
+        offset: q.offset,
+      })
+      .catch(fromRanking);
+    return r;
+  }),
+
+  getFeed: handler("getFeed", async ({ deps, auth, params, query: q }) => {
+    const viewer = auth?.userId ?? null;
+    await checkPlan(deps, viewer, q.planId);
+    return rankingFor(deps)
+      .feed(viewer, params.feed, {
+        city: q.city,
+        lat: q.lat,
+        lng: q.lng,
+        planId: q.planId,
+        at: q.at,
+        page: q.page,
+        pageSize: q.pageSize,
+        radiusKm: q.radiusKm,
+        maxTravelMin: q.maxTravelMin,
+        includeWeekend: q.includeWeekend,
+        collectionId: q.collectionId,
+        occasion: q.occasion,
+      })
+      .catch(fromRanking);
+  }),
+};

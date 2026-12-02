@@ -145,7 +145,7 @@ export function TakeCard({ author, place, when, kind, photo, rating, criteria, t
   }
   return (
     <article className="fcard" aria-label={`${author.name} at ${place}`}>
-      <button type="button" style={{ width: "100%" }} aria-label={`${author.name} at ${place}. ${when}`} onClick={onClick}>
+      <button type="button" style={{ width: "100%" }} onClick={onClick}>
         <div className="head">
           <Avatar person={author} size={36} />
           <div className="grow">

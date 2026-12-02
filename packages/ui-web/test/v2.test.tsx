@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import {
-  LARGE_TITLE_COLLAPSE_AT, SAMPLE_FEED, Sheet, TABS, TODAY_SECTIONS, TabBar, TodayFeed, ThemeProvider, emptyFeed, loadingFeed,
+  LARGE_TITLE_COLLAPSE_AT, SAMPLE_FEED, Sheet, TakeCard, TABS, TODAY_SECTIONS, TabBar, TodayFeed, ThemeProvider, emptyFeed, loadingFeed,
   tokens, type TabKey,
 } from "../src/v2";
 import { StoryFrame, stories, storyBuzz } from "../src/v2/stories";
@@ -191,5 +191,40 @@ describe("v2 accessibility", () => {
       for (const svg of container.querySelectorAll("svg")) expect(svg.closest("[aria-hidden=true]") ?? svg.getAttribute("aria-hidden")).toBeTruthy();
       unmount();
     }
+  });
+});
+
+describe("v2 Take card accessible name (review p5kit-r1 major 2)", () => {
+  it("the button's name holds the author, place, rating and review text", () => {
+    render(<ThemeProvider theme="light"><TakeCard author={{ name: "Wanjiru" }} place="Lantern House" when="2h · with 3 friends" kind="Visit" rating={4.5} criteria="Drinks 5 · Vibe 5" text="Best cocktails in town." onClick={() => undefined} /></ThemeProvider>);
+    const btn = screen.getAllByRole("button")[0]!;
+    for (const part of ["Wanjiru", "Lantern House", "2h", "4.5 out of 5 stars", "Drinks 5", "Best cocktails in town."]) {
+      expect(screen.getByRole("button", { name: new RegExp(part.replace(/[.]/g, "\\.")) })).toBe(btn);
+    }
+  });
+});
+
+describe("v2 sheet focus (review p5kit-r1 major 1)", () => {
+  it("keeps focus in a field when the parent re-renders with a new onClose", () => {
+    function Host() {
+      const [v, setV] = useState("");
+      return <Sheet inline open title="New plan" onClose={() => setV("")}><input aria-label="Name" value={v} onChange={(e) => setV(e.target.value)} /></Sheet>;
+    }
+    render(<Host />);
+    const input = screen.getByLabelText("Name") as HTMLInputElement;
+    input.focus();
+    fireEvent.change(input, { target: { value: "a" } });
+    fireEvent.change(input, { target: { value: "ab" } });
+    expect(input.value).toBe("ab");
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("Esc calls the latest onClose", () => {
+    const first = vi.fn(), second = vi.fn();
+    const { rerender } = render(<Sheet inline open title="x" onClose={first}><p>a</p></Sheet>);
+    rerender(<Sheet inline open title="x" onClose={second}><p>a</p></Sheet>);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
   });
 });

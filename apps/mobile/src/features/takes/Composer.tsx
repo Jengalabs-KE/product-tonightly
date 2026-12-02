@@ -183,13 +183,14 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     setDrafting(true);
     try {
       const bytes = await media.size(r.uri);
-      // The shared contract only takes images, so the API answers this with a 400 and the catch below shows it.
+      // The shared upload contract takes images only for now (voice drafts go through Ask), so the API answers 400;
+      // the catch below shows the same "open soon" line as before rather than the raw error.
       const up = await api.call("createUploadLink", { body: { purpose: "take_voice", contentType: "audio/m4a", bytes } as never });
       await media.upload(up, r.uri, "audio/m4a");
       const { draft } = await b17.call("createTakeDraft", { body: { ...query, audioPath: up.path, seconds: r.seconds } });
       applyDraft(draft);
     } catch (e) {
-      if (isNotServed(e)) setVoiceOff("Voice notes open soon. Type your Take for now; nothing was sent.");
+      if (isNotServed(e) || (e instanceof ApiCallError && e.status === 400)) setVoiceOff("Voice notes open soon. Type your Take for now; nothing was sent.");
       else setNote(messageFor(e));
     } finally {
       // The recording never stays on the phone: sent or not, it is deleted here (C-MIC).

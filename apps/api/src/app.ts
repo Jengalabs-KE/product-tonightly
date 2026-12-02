@@ -10,6 +10,7 @@ import { chatHandlers } from "./modules/chat/routes";
 import { consentHandlers } from "./modules/consents/routes";
 import { crewHandlers } from "./modules/crews/routes";
 import { followHandlers } from "./modules/follows/routes";
+import { guestHandlers } from "./modules/guests/routes";
 import { partyHandlers } from "./modules/parties/routes";
 import { pitchHandlers } from "./modules/pitches/routes";
 import { placeHandlers } from "./modules/places/routes";
@@ -39,6 +40,7 @@ export const allHandlers: Handlers = {
   ...followHandlers,
   ...placeHandlers,
   ...approvalHandlers,
+  ...guestHandlers, // guest page v2
   ...partyHandlers, // B31
   ...submissionHandlers, // B31
 };

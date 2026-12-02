@@ -48,7 +48,7 @@
   };
 
   /* ---------- Tune Tilly: optional, opened from Me › Preferences or Tilly's "Tune me" card. No step counter. ---------- */
-  const tuneNav = (back, skipTo) => `${sbar()}${nav({ back, close: back === 'me', title: 'Tune Tilly', collapses: false, right: `<span class="dz-skip" data-go="${skipTo}">Skip</span>` })}`;
+  const tuneNav = (back, skipTo) => `${sbar()}${nav({ back, close: back === 'me', title: 'Tune Tilly', right: `<span class="dz-skip" data-go="${skipTo}">Skip</span>` })}`;
   const tuneHead = (eyebrow, title, sub) => `<div class="sb-space"></div><div class="pad dz-tune"><div class="fn-em pt">${eyebrow}</div><div class="t1 mt-1">${title}</div><div class="sb t-2 mt-1">${sub}</div></div>`;
 
 screen('persona', { group: 'discover', name: 'Tune Tilly: how you go out, spend and where (optional, from Me)', cls: 'plain' }, () => `
@@ -230,7 +230,7 @@ screen('weekend', { group: 'discover', name: 'This weekend: events by day, 4-lin
   ${grp([erow(EV.brunch)], { head: 'Sunday 7 Dec · 1 event', bigHead: true, cls: 'thumb-rows' })}
   <div class="grp-f mt-6 dz-end">Plansy doesn’t sell tickets. Each event links to its seller and says when we last checked.</div>`));
 screen('weekend-empty', { group: 'discover', name: 'This weekend: nothing with friends going yet' }, () => wkPage(`
-  <div class="mt-6">${emptyState({ icon: 'users-three', title: 'No friends going yet', body: 'Be the first: start a plan for Saturday and your crew picks the event.', action: btn('Plan Saturday with the crew', { kind: 'tinted', size: 'md', full: false, go: 'new-plan' }) })}</div>`, 6));
+  <div class="mt-6">${emptyState({ icon: 'users-three', title: 'No friends going yet', body: '“Friends going” is on, and nobody has picked an event this weekend. Start a plan and your crew picks one.', action: btn('Plan Saturday with the crew', { kind: 'tinted', size: 'md', full: false, go: 'new-plan' }) })}</div>`, 6));
 screen('weekend-loading', { group: 'discover', name: 'This weekend: loading' }, () => wkPage(`<div class="grp-h big">Friday 5 Dec</div>${skeleton('row', { n: 2 }).replace(/width:44px;height:44px/g, 'width:72px;height:72px')}<div class="grp-h big">Saturday 6 Dec</div>${skeleton('row', { n: 3 }).replace(/width:44px;height:44px/g, 'width:72px;height:72px')}`));
 screen('weekend-error', { group: 'discover', name: 'This weekend: could not load' }, () => wkPage(`<div class="mt-8">${errorState({ title: 'Events didn’t load', body: 'Event listings need a connection. Plans you made still work offline.' })}</div>`));
 
@@ -258,7 +258,7 @@ screen('right-now', { group: 'discover', name: 'Right now: open, walk-in, travel
     nrow({ p: 'skyline', name: 'Skyline Terrace', meta: 'Grill and shisha · KSh 1,600', st: `${open('May be open', 'wn')} · 8 min · hours 41 days old`, sig: statusText('18+', { icon: 'identification-card' }), right: `<span class="dz-call">${gb('phone', '', { size: 'sm' })}</span>` }),
   ], { head: 'Hours not confirmed · call before you go', cls: 'thumb-rows', foot: 'We ask venues to confirm hours every week. Unconfirmed places always come last.' })}`));
 screen('right-now-empty', { group: 'discover', name: 'Right now: nothing open nearby' }, () => rnPage(`
-  <div class="mt-6">${emptyState({ icon: 'moon-stars', title: 'Nothing walk-in open within 15 min', body: 'It’s late on a Monday. 4 places are open within 25 min by car.', action: btn('Show 25 min by car', { kind: 'tinted', size: 'md', full: false, go: 'right-now' }) })}</div>`));
+  <div class="mt-6">${emptyState({ icon: 'moon-stars', title: 'No walk-in space within 15 min', body: 'The places near you are full right now. 4 take walk-ins within 25 min by car.', action: btn('Show 25 min by car', { kind: 'tinted', size: 'md', full: false, go: 'right-now' }) })}</div>`));
 screen('right-now-loading', { group: 'discover', name: 'Right now: finding what’s open' }, () => rnPage(`<div class="grp-h">Checking what’s open near you…</div>${skeleton('row', { n: 4 }).replace(/width:44px;height:44px/g, 'width:72px;height:72px')}`));
 screen('right-now-error', { group: 'discover', name: 'Right now: location off' }, () => rnPage(`
   <div class="mt-6">${emptyState({ icon: 'navigation-arrow', title: 'Location is off for Plansy', body: 'Right now needs where you are to show travel times. Or pick an area by hand.', action: btn('Turn on in Settings', { kind: 'tinted', size: 'md', full: false, go: 'perm-location' }) })}</div>
@@ -307,14 +307,14 @@ screen('menu-error', { group: 'discover', name: 'Menu: no menu yet' }, () => men
     ${imgs.length ? `<div class="row gap-2 mt-3">${imgs.map(p => ph(p, { w: 168, h: 168, cls: 'r-md', style: 'width:84px;height:84px' })).join('')}</div>` : ''}
     <div class="row gap-2 mt-3">${chip('Yummy', { react: true, icon: 'fork-knife', count: y, size: 'sm' })}${chip('Helpful', { react: true, on: h > 5, icon: 'thumbs-up', count: h, size: 'sm' })}</div>
     ${reply ? `<div class="mt-3">${callout({ icon: 'storefront', title: `Reply from Saffron Yard`, body: `${reply} <span class="mu">· 1 day later</span>` })}</div>` : ''}`);
-  const revPage = (body, scope = 0) => `${sbar()}${nav({ back: 'place', title: 'Reviews', right: btn('Write a Take', { kind: 'tinted', size: 'sm', icon: 'note-pencil', full: false, go: 'take' }) })}
+  const revPage = (body, net = 9) => `${sbar()}${nav({ back: 'place', title: 'Reviews', right: btn('Write a Take', { kind: 'tinted', size: 'sm', icon: 'note-pencil', full: false, go: 'take' }) })}
 <div class="main no-tabs">
   <div class="sb-space"></div>
   ${largeTitle('Reviews', `<div class="subt"><b>Saffron Yard</b>&nbsp;${seal()} · Indian grill · Westlands</div>`)}
-  <div class="mt-4">${ratingCells([['4.6', 'Friends', '4'], ['4.4', 'Plansy', '212'], ['4.5', 'Google', '1.2k']])}</div>
+  <div class="mt-4">${ratingCells([[net ? '4.6' : '–', 'Friends', net ? '4' : ''], ['4.4', 'Plansy', '212'], ['4.5', 'Google', '1.2k']])}</div>
   <div class="grp-f">Each source shown as given, never mixed. Google via our data partner, 12 Nov.</div>
   <div class="pad dz-crit mt-4">${[['Food', 4.6], ['Service', 4.1], ['Value', 3.9], ['Vibe', 4.5]].map(([t, v]) => `<div><span class="fn t-2">${t}</span>${barProgress(v / 5)}<span class="fn semi tnum">${v}</span></div>`).join('')}</div>
-  <div class="mt-5">${seg(['Your network · 9', 'Everyone · 212'], scope)}</div>
+  <div class="mt-5">${seg([`Your network · ${net}`, 'Everyone · 212'], 0)}</div>
   <div class="row gap-2 mt-3 dz-sortrow"><span class="pad dz-sort">${menuBtn('Most helpful')}</span>${chips([chip('Verified visits'), chip('With photos')], {})}</div>
   ${body}
 </div>${hbar()}`;
@@ -325,7 +325,7 @@ screen('reviews', { group: 'discover', name: 'Reviews: one scope control, source
   </div>
   <div class="grp-f mt-3">Verified visit: booked or paid through Plansy, or checked in at the place.</div>`));
 screen('reviews-empty', { group: 'discover', name: 'Reviews: no one in your network yet' }, () => revPage(`
-  <div class="mt-4">${emptyState({ icon: 'chat-circle-text', title: 'None of your friends have been', body: 'Be the first in your network. 212 people reviewed it on Plansy.', action: btn('Write the first Take', { kind: 'tinted', size: 'md', full: false, go: 'take' }) })}</div>`));
+  <div class="mt-4">${emptyState({ icon: 'chat-circle-text', title: 'None of your friends have been', body: 'Be the first in your network. 212 people reviewed it on Plansy.', action: btn('Write the first Take', { kind: 'tinted', size: 'md', full: false, go: 'take' }) })}</div>`, 0));
 screen('reviews-loading', { group: 'discover', name: 'Reviews: loading' }, () => revPage(`<div class="pad stack-3 mt-4">${kitCard(skeleton('text'))}${kitCard(skeleton('text'))}</div>`));
 screen('reviews-error', { group: 'discover', name: 'Reviews: could not load' }, () => revPage(`<div class="mt-4">${errorState({ title: 'Reviews didn’t load', body: 'Ratings above are from your last visit, 2h ago.' })}</div>`));
 
@@ -369,10 +369,10 @@ ${dock(btn('See this weekend', { go: 'weekend' }))}${hbar()}`);
 
   /* ================= saves and collections ================= */
   const coll = ([p, t, s, people]) => `<div data-go="search">${ph(p, { w: 348, h: 236, cls: 'r-lg', scrim: 'full', style: 'height:118px', inner: `${people ? `<div class="tr">${avStack(people, 24, { ring: 'var(--photo-chip)' })}</div>` : ''}<div class="ov"><div class="hl">${t}</div><div class="fn dz-onp">${s}</div></div>` })}</div>`;
-  const svPage = body => `${sbar()}${nav({ back: 'me', title: 'Saved', right: gb('plus') })}
+  const svPage = (body, subt = '42 places · 6 events · 4 lists') => `${sbar()}${nav({ back: 'me', title: 'Saved', right: gb('plus') })}
 <div class="main">
   <div class="sb-space"></div>
-  ${largeTitle('Saved', `<div class="subt">42 places · 6 events · 4 lists</div>`)}
+  ${largeTitle('Saved', `<div class="subt">${subt}</div>`)}
   ${body}
 </div>${tabbar('me')}${hbar()}`;
 screen('saves', { group: 'discover', name: 'Saved: your lists as tiles, Want to go as compact rows' }, () => svPage(`
@@ -387,7 +387,7 @@ screen('saves', { group: 'discover', name: 'Saved: your lists as tiles, Want to 
     richRow({ ...V.nightjar, saved: true, extra: `<span class="fn t-2">${I('bookmark-simple')} Saved from Brian’s Take</span>` }),
   ])}`));
 screen('saves-empty', { group: 'discover', name: 'Saved: nothing saved yet' }, () => svPage(`
-  <div class="mt-6">${emptyState({ icon: 'bookmark-simple', title: 'Nothing saved. Yet.', body: 'Tap the bookmark on any place or event. Tilly uses your saves to suggest the next night out.', action: btn('Explore Nairobi', { kind: 'tinted', size: 'md', full: false, go: 'explore' }) })}</div>`));
+  <div class="mt-6">${emptyState({ icon: 'bookmark-simple', title: 'Nothing saved. Yet.', body: 'Tap the bookmark on any place or event. Tilly uses your saves to suggest the next night out.', action: btn('Explore Nairobi', { kind: 'tinted', size: 'md', full: false, go: 'explore' }) })}</div>`, 'No saves yet'));
 screen('saves-loading', { group: 'discover', name: 'Saved: loading' }, () => svPage(`<div class="coll pad mt-4">${[0, 1, 2, 3].map(() => '<span class="skel ph dz-sktile"></span>').join('')}</div><div class="grp-h big">Want to go</div>${skeleton('row', { n: 2 })}`));
 screen('saves-error', { group: 'discover', name: 'Saved: offline' }, () => svPage(`
   <div class="mt-4">${offlineBar('You’re offline. Showing what was saved at 6:12pm.')}</div>

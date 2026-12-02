@@ -94,6 +94,10 @@ describe("create: Simple mode by preset", () => {
     await expectApiError(vote(org, plan.id, pitches[0]!.id, "in"), 409, "plan_closed");
     const r = await org.client.call("getResult", { params: { planId: plan.id } });
     expect(r.result).toMatchObject({ winningPitchId: pitches[0]!.id, lockReason: "organiser_pick" });
+    // Friends still say "I'm in" by the link: the plan is locked, not closed.
+    const f = await signIn(env);
+    expect((await f.client.call("joinPlan", { body: { linkCode: plan.linkCode! } })).state).toBe("in");
+    await expectApiError(vote(f, plan.id, pitches[0]!.id, "in"), 409, "plan_closed");
   });
 });
 
@@ -103,7 +107,8 @@ describe("options and slots", () => {
     const { org, friends, plan } = await loopPlan({ friends: 1, places: 2 });
     const [b] = friends;
     await expectApiError(b!.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[0]! } }), 403);
-    await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[0]! } });
+    const third = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[0]! } });
+    expect(third.allowance).toEqual({ limit: 3, used: 3, left: 0 });
     await expectApiError(org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[0]! } }), 409, "already_pitched");
     await expectApiError(org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[1]! } }), 409, "pool_full");
   });
@@ -114,6 +119,7 @@ describe("options and slots", () => {
     const [b] = friends;
     const s = await b!.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: extra[0]! } });
     expect(s.pitch.mine).toBe(true);
+    expect(s.allowance).toEqual({ limit: 1, used: 1, left: 0 });
     await expectApiError(b!.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: extra[1]! } }), 409, "pitch_limit");
     for (const id of extra.slice(1, 4)) await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: id } });
     await expectApiError(org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: extra[4]! } }), 409, "pool_full");

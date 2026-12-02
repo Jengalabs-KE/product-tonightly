@@ -276,7 +276,8 @@ export const planHandlers: Handlers = {
       organiserFirstName: p.organiserFirstName,
       memberCount: p.memberCount,
       status: p.status as never,
-      joinable: linkOn && isOpen(p.status) && p.memberCount < p.maxMembers,
+      joinable: linkOn && (isOpen(p.status) || (isLoop(p) && ["locked", "booking", "booked"].includes(p.status))) &&
+        p.memberCount < p.maxMembers,
       approvalNeeded: p.settings.approval_needed === true,
     };
   }),
@@ -293,7 +294,10 @@ export const planHandlers: Handlers = {
       const row = await lockPlanRow(tx, found.id, true);
       const existing = await membership(tx, row.id, user.userId);
       if (existing) return { planId: row.id, joinApproved: existing.joinApproved, state: existing.state };
-      if (!isOpen(row.status)) throw new ApiError(409, "plan_closed", "This Plan is already decided. Ask the organiser.");
+      // Group loop: a late joiner lands on the decided card with one tap in, and an RSVP plan is
+      // locked from the start (04 step 8, plan/12 1.1). The vote stays closed.
+      const joinable = isOpen(row.status) || (isLoop(row) && ["locked", "booking", "booked"].includes(row.status));
+      if (!joinable) throw new ApiError(409, "plan_closed", "This Plan is already decided. Ask the organiser.");
       if (row.settings.anyone_with_link === false) throw forbidden("This Plan's link is switched off. Ask the organiser to add you.");
       const [removed] = await tx`select 1 from public.plan_removals where plan_id = ${row.id} and user_id = ${user.userId}`;
       if (removed) throw forbidden("The organiser took you off this Plan. Ask them to add you again.");

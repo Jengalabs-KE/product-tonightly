@@ -28,7 +28,7 @@ Decide:
 | The database is gone | Case 3 |
 | You only want to know the backups work | "Backups and the drill" below |
 
-Backups are taken by `deploy.sh deploy` (before it applies new migrations) and by `nightly-backup.sh` (every night, 7 kept). There is no point-in-time recovery on staging: you get back the state at the time of the backup you choose, and lose what came after.
+Backups are taken by `deploy.sh deploy` (before it applies new migrations, in `infra/staging/backups/`) and by `nightly-backup.sh` (every night, 7 kept, in its own folder `infra/staging/backups/nightly/`, so it never counts as the pre-deploy backup and never prunes it). There is no point-in-time recovery on staging: you get back the state at the time of the backup you choose, and lose what came after.
 
 ## Fix
 
@@ -51,7 +51,7 @@ Pick the newest backup whose time is **before** the damage. Keep the set-aside f
 **Case 3. The database is gone.**
 ```bash
 bash infra/staging/deploy.sh init --apply     # builds an empty tonightly_staging from every migration
-docker compose -f infra/staging/compose.yaml --project-directory infra/staging stop api worker
+docker stop plansy-staging-api-1 plansy-staging-worker-1
 docker exec -i supabase_db_tonightly pg_restore -U postgres --clean --if-exists --no-owner -d tonightly_staging < infra/staging/backups/<chosen>.dump
 bash infra/staging/deploy.sh deploy --apply   # starts the containers again and applies any newer migrations
 ```

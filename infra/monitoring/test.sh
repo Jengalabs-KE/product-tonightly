@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# Tests for the monitoring scripts. No server, no Docker, no network, no spend, nothing is installed.
+#
+#   bash infra/monitoring/test.sh
+#
+# Part 1 (always): crontab lines, health check against fixtures, dry runs with failing tools, alert routes,
+#                  the "skipped too long" warning, alert state.
+# Part 2 (only if Postgres server binaries are found, otherwise "SKIP"): a throwaway Postgres on a unix
+#                  socket in a temporary folder (never a TCP port) is used to run the nightly backup and the drill
+#                  with a writer running at the same time, and with a cut-off backup.
+# Exit 0 if every test passed, 1 otherwise. Skipped tests are printed and do not fail the run.
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(cd "$HERE/../.." && pwd)
+T=$(mktemp -d); PASS=0; FAIL=0; SKIPPED=0
+PGDIR=""; WRITER=""
+run_pg_user() { if [ "$(id -u)" = 0 ]; then runuser -u nobody -- "$@"; else "$@"; fi; }
+cleanup() {
+  [ -z "$WRITER" ] || kill "$WRITER" 2>/dev/null || true
+  if [ -n "$PGDIR" ] && [ -d "$PGDIR/data" ]; then run_pg_user "$PGBIN/pg_ctl" -D "$PGDIR/data" -m immediate stop >/dev/null 2>&1 || true; fi
+  [ -z "$PGDIR" ] || rm -rf "${PGDIR:?}"
+  rm -rf "${T:?}"
+}
+trap cleanup EXIT
+export MONITORING_ENV_FILE=/nonexistent   # never read a real settings file
+pass() { PASS=$((PASS + 1)); printf '  ok    %s\n' "$1"; }
+fail() { FAIL=$((FAIL + 1)); printf '  FAIL  %s\n' "$1"; [ -z "${2:-}" ] || printf '        %s\n' "$2" | head -6; }
+has() { grep -Fq -- "$2" <<<"$1"; }
+
+echo "Part 1: no database needed"
+# --- crontab: every line that must change something carries --apply
+cron_bad=$(grep -v '^[[:space:]]*#' "$HERE/crontab.example" | grep -E 'nightly-backup\.sh|backup-drill\.sh' | grep -v -- '--apply' || true)
+[ -z "$cron_bad" ] && pass "crontab: nightly backup and drill lines both have --apply" || fail "crontab: a line without --apply" "$cron_bad"
+grep -v '^[[:space:]]*#' "$HERE/crontab.example" | grep -q 'nightly-backup.sh --apply' && pass "crontab: the nightly backup line exists" || fail "crontab: no nightly backup line"
+
+# --- health check against fixtures
+bash "$HERE/healthcheck.sh" --fixture "$HERE/fixtures/healthy" >"$T/h.out" 2>&1; rc=$?
+[ $rc = 0 ] && ! grep -Eq '^ +(FAIL|WARN)' "$T/h.out" && pass "healthcheck: healthy fixture, exit 0, no WARN or FAIL" || fail "healthcheck: healthy fixture (exit $rc)" "$(cat "$T/h.out")"
+bash "$HERE/healthcheck.sh" --fixture "$HERE/fixtures/broken" >"$T/b.out" 2>&1; rc=$?
+[ $rc = 1 ] && [ "$(grep -c '^  FAIL' "$T/b.out")" -ge 8 ] && pass "healthcheck: broken fixture, exit 1, 8 or more FAIL" || fail "healthcheck: broken fixture (exit $rc)" "$(cat "$T/b.out")"
+bash "$HERE/healthcheck.sh" --fixture "$HERE/fixtures/healthy" --alert >"$T/fa.out" 2>&1; rc=$?
+[ $rc = 2 ] && pass "healthcheck: --fixture with --alert is refused (exit 2)" || fail "healthcheck: --fixture --alert should exit 2, got $rc" "$(cat "$T/fa.out")"
+# new states: a cut-off newest backup is FAIL, a drill that could not start is WARN, Docker's disk counts
+cp -r "$HERE/fixtures/healthy" "$T/fx"; echo "unreadable 3" >"$T/fx/backup.age_hours"; echo notrun >"$T/fx/drill.age_days"; printf '30\n95\n' >"$T/fx/disk.pct"
+out=$(bash "$HERE/healthcheck.sh" --fixture "$T/fx" 2>&1 || true)
+has "$out" "FAIL  backup" && has "$out" "WARN  drill" && has "$out" "FAIL  disk" && pass "healthcheck: unreadable backup = FAIL, notrun drill = WARN, full Docker disk = FAIL" || fail "healthcheck: new states" "$out"
+
+# --- shims: docker and curl fail loudly and leave a mark if they are ever called
+mkdir -p "$T/shim"
+printf '#!/bin/sh\necho "docker $*" >>"%s/called"\nexit 1\n' "$T" >"$T/shim/docker"; chmod +x "$T/shim/docker"
+printf '#!/bin/sh\necho "curl $*" >>"%s/called"\nexit 1\n' "$T" >"$T/shim/curl"; chmod +x "$T/shim/curl"
+out=$(PATH="$T/shim:$PATH" HEARTBEAT_PING_URL=http://x.invalid/ ALERT_ROUTES=ntfy NTFY_TOPIC=t bash "$HERE/healthcheck.sh" --dry-run --alert 2>&1); rc=$?
+[ $rc = 0 ] && [ ! -e "$T/called" ] && has "$out" "12 checks listed" && pass "healthcheck: --dry-run calls no docker and no curl" || fail "healthcheck: dry run called a tool or failed" "$out $(cat "$T/called" 2>/dev/null)"
+out=$(PATH="$T/shim:$PATH" bash "$HERE/backup-drill.sh" 2>&1); rc=$?
+[ $rc = 0 ] && [ ! -e "$T/called" ] && has "$out" "nothing touched" && pass "drill: dry run touches nothing" || fail "drill: dry run" "$out"
+out=$(PATH="$T/shim:$PATH" STAGING_BACKUPS="$T/bk" bash "$HERE/nightly-backup.sh" 2>&1); rc=$?
+[ $rc = 0 ] && [ ! -e "$T/called" ] && [ ! -e "$T/bk" ] && has "$out" "nothing touched" && pass "nightly backup: dry run touches nothing" || fail "nightly backup: dry run" "$out"
+
+# --- alert.sh
+export MONITORING_STATE_DIR="$T/state" ALERT_LOG="$T/state/alerts.log"
+echo "details" | bash "$HERE/alert.sh" FAIL "subject one" >/dev/null 2>&1; rc=$?
+[ $rc = 0 ] && grep -q 'FAIL subject one' "$T/state/alerts.log" && pass "alert: log route writes a line, exit 0" || fail "alert: log route (exit $rc)"
+echo "ok now" | bash "$HERE/alert.sh" RECOVERED "back" >/dev/null 2>&1; grep -q 'RECOVERED back' "$T/state/alerts.log" && pass "alert: recovered line written" || fail "alert: recovered line"
+# shim curl that records its arguments and its standard input
+printf '#!/bin/sh\necho "ARGV: $*" >>"%s/curl.argv"\ncat >>"%s/curl.stdin"\nexit ${CURL_RC:-0}\n' "$T" "$T" >"$T/shim/curl"
+out=$(echo body | PATH="$T/shim:$PATH" ALERT_ROUTES=log,ntfy NTFY_TOPIC=SECRETTOPIC123 CURL_RC=1 bash "$HERE/alert.sh" FAIL "s" 2>&1); rc=$?
+[ $rc = 1 ] && has "$out" "alert[ntfy]: FAILED" && pass "alert: ntfy failed, log written: exit 1 (so the next run tries again)" || fail "alert: failed paging route must give exit 1 (got $rc)" "$out"
+rm -f "$T/curl.argv" "$T/curl.stdin"
+out=$(echo body | PATH="$T/shim:$PATH" ALERT_ROUTES=log,ntfy NTFY_TOPIC=SECRETTOPIC123 bash "$HERE/alert.sh" FAIL "s" 2>&1); rc=$?
+[ $rc = 0 ] && pass "alert: ntfy delivered: exit 0" || fail "alert: ntfy delivered should exit 0" "$out"
+! grep -q SECRETTOPIC123 "$T/curl.argv" && grep -q SECRETTOPIC123 "$T/curl.stdin" && pass "alert: the ntfy topic is on curl's stdin, not in its command line" || fail "alert: ntfy topic leaked into argv" "$(cat "$T/curl.argv")"
+rm -f "$T/curl.argv" "$T/curl.stdin"
+msg_pass='pa"ss\w'
+echo body | PATH="$T/shim:$PATH" ALERT_ROUTES=email ALERT_SMTP_URL=smtps://x.invalid ALERT_SMTP_USER=me ALERT_SMTP_PASS="$msg_pass" ALERT_EMAIL_FROM=a@x.invalid ALERT_EMAIL_TO=b@x.invalid bash "$HERE/alert.sh" FAIL "s" >/dev/null 2>&1
+has "$(cat "$T/curl.stdin")" 'user = "me:pa\"ss\\w"' && ! grep -q 'pa"ss' "$T/curl.argv" && pass "alert: a password with a quote and a backslash is escaped, and not in argv" || fail "alert: smtp escaping" "$(cat "$T/curl.stdin")"
+
+# --- healthcheck --alert with nothing reachable: alert once, then hold; a check stuck on SKIP becomes a WARN
+rm -f "$T/curl.argv" "$T/curl.stdin" "$T/called"; rm -rf "${T:?}/state"
+run_hc() { PATH="$T/shim:$PATH" CURL_RC=1 PG_PREFIX=false STAGING_BACKUPS="$T/nobk" SKIP_WARN_RUNS=3 ALERT_ROUTES=log bash "$HERE/healthcheck.sh" --alert 2>&1 || true; }
+o1=$(run_hc); o2=$(run_hc)
+[ "$(grep -c 'Plansy staging: FAIL' "$T/state/alerts.log")" = 1 ] && has "$o2" "Alert already sent" && pass "healthcheck --alert: one alert per problem, then 'already sent'" || fail "healthcheck --alert: repeat logic" "$o2"
+o3=$(run_hc)
+has "$o1" "SKIP  errors" && has "$o3" "WARN  errors" && has "$o3" "skipped 3 runs in a row" && pass "healthcheck: a check that stays SKIP for 3 runs becomes WARN" || fail "healthcheck: SKIP streak" "$o1 --- $o3"
+# a failed paging route: the state file is not written, so the next run sends again
+rm -rf "${T:?}/state"
+PATH="$T/shim:$PATH" CURL_RC=1 PG_PREFIX=false STAGING_BACKUPS="$T/nobk" ALERT_ROUTES=log,ntfy NTFY_TOPIC=zzz bash "$HERE/healthcheck.sh" --alert >/dev/null 2>&1 || true
+[ ! -f "$T/state/last-alert" ] && pass "healthcheck --alert: log-only delivery does not count when a paging route failed (no state written)" || fail "healthcheck --alert: state written although ntfy failed"
+# the errors check reads docker logs of the app containers, not docker compose
+out=$(grep -n 'docker compose' "$HERE/healthcheck.sh" | grep -v '^[0-9]*: *#' || true)
+[ -z "$out" ] && pass "healthcheck: no 'docker compose' call (needs no staging variables)" || fail "healthcheck: still calls docker compose" "$out"
+# runbooks: no hand-run docker compose except the subshell pattern that loads .env.staging
+bad=$(grep -n 'docker compose' "$ROOT"/docs/runbooks/*.md | grep -v 'rotate-a-key.md' || true)
+[ -z "$bad" ] && pass "runbooks: no hand-run docker compose outside rotate-a-key.md (which loads .env.staging first)" || fail "runbooks: docker compose line without the settings loaded" "$bad"
+
+echo "Part 2: throwaway Postgres"
+PGBIN=${PGBIN:-$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)}
+if [ -z "$PGBIN" ] || [ ! -x "$PGBIN/initdb" ] || ! command -v psql >/dev/null; then
+  SKIPPED=1; echo "  SKIP  no Postgres server binaries here: part 2 not run"
+else
+  PGDIR=$(mktemp -d /tmp/plmon-test-XXXXXX); chmod 755 "$PGDIR"; [ "$(id -u)" != 0 ] || chown nobody "$PGDIR"
+  export PGHOST="$PGDIR" PGPORT=5186 PG_PREFIX=env
+  if run_pg_user "$PGBIN/initdb" -D "$PGDIR/data" -U postgres --auth=trust >/dev/null 2>&1 \
+     && run_pg_user "$PGBIN/pg_ctl" -D "$PGDIR/data" -o "-c listen_addresses='' -c unix_socket_directories=$PGDIR -p $PGPORT" -l "$PGDIR/log" -w start >/dev/null 2>&1; then
+    P="psql -X -q -U postgres"
+    $P -c "create role supabase_admin superuser login" -c "create database tonightly_staging"
+    $P -d tonightly_staging <<'SQL'
+create schema ranking; create schema pseudo; create schema staging_ops;
+create table public.jobs(id serial primary key, k text); insert into public.jobs(k) select 'x' from generate_series(1,100000);
+create table public.places(id serial primary key, n text); insert into public.places(n) select 'p' from generate_series(1,50);
+create table ranking.scores(id serial primary key, v int); insert into ranking.scores(v) select g from generate_series(1,100) g;
+create table pseudo.pseudonym_keys(id serial primary key, k text); insert into pseudo.pseudonym_keys(k) select 'k' from generate_series(1,5);
+SQL
+    BK="$T/backups"; export STAGING_BACKUPS="$BK" STAGING_DB=tonightly_staging
+
+    # nightly backup: own folder, prunes only itself
+    mkdir -p "$BK"; echo "pre-deploy dump" >"$BK/tonightly_staging-20200101T000000Z.dump"
+    for i in 1 2 3 4; do KEEP_BACKUPS=3 bash "$HERE/nightly-backup.sh" --apply >/dev/null 2>&1; sleep 1; done
+    n=$(ls "$BK"/nightly/*.dump 2>/dev/null | wc -l)
+    [ "$n" = 3 ] && [ -f "$BK/tonightly_staging-20200101T000000Z.dump" ] && pass "nightly backup: 4 runs keep 3 in backups/nightly/, the deploy.sh dump is untouched" || fail "nightly backup: kept $n nightly dumps"
+    [ "$(ls "$BK"/*.dump | wc -l)" = 1 ] && pass "nightly backup: nothing written to the folder deploy.sh reads" || fail "nightly backup wrote into the deploy.sh folder"
+    rm -f "${BK:?}/tonightly_staging-20200101T000000Z.dump"
+
+    # drill with a writer that inserts all the time (the worker does this every minute)
+    ( while :; do $P -d tonightly_staging -c "insert into public.jobs(k) values ('w')" 2>/dev/null; sleep 0.02; done ) & WRITER=$!
+    out=$(bash "$HERE/backup-drill.sh" --apply 2>&1); rc=$?
+    kill $WRITER 2>/dev/null; wait $WRITER 2>/dev/null; WRITER=""
+    last=$(tail -n 1 "$BK/drill-log.tsv" 2>/dev/null | cut -f2)
+    [ $rc = 0 ] && [ "$last" = PASS ] && pass "drill: fresh drill PASSES while a writer inserts into staging (same snapshot)" || fail "drill: fresh drill with a concurrent writer (exit $rc, log $last)" "$out"
+    has "$out" "tables: 4 in staging, 4 in the restore" && pass "drill: the ranking and pseudo schemas are counted too (4 tables)" || fail "drill: schema coverage" "$out"
+    [ -z "$(ls -A "$BK/drill" 2>/dev/null)" ] && [ -z "$($P -d postgres -tA -c "select 1 from pg_database where datname='tonightly_staging_drill'")" ] && pass "drill: drill dump deleted and scratch database dropped" || fail "drill: left something behind"
+
+    # a pg_dump that fails: nothing left in backups/drill (the cleanup trap is set before the dump)
+    mkdir -p "$T/shim2"; printf '#!/bin/sh\necho partial\nexit 1\n' >"$T/shim2/pg_dump"; chmod +x "$T/shim2/pg_dump"
+    out=$(PATH="$T/shim2:$PATH" bash "$HERE/backup-drill.sh" --apply 2>&1); rc=$?
+    [ $rc = 1 ] && [ -z "$(ls -A "$BK/drill" 2>/dev/null)" ] && pass "drill: a failed pg_dump leaves no file in backups/drill" || fail "drill: failed dump left a file (exit $rc)" "$(ls -A "$BK/drill")"
+
+    # --from-latest: a good newest backup passes, a cut-off one fails
+    bash "$HERE/nightly-backup.sh" --apply >/dev/null 2>&1; good=$(ls -1t "$BK"/nightly/*.dump | head -1)
+    out=$(bash "$HERE/backup-drill.sh" --apply --from-latest 2>&1); rc=$?
+    [ $rc = 0 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = PASS ] && pass "drill --from-latest: a good newest backup (nightly folder) PASSES" || fail "drill --from-latest good backup (exit $rc)" "$out"
+    n=$(stat -c %s "$good"); cp "$good" "$T/good.dump"; rm -f "${BK:?}"/nightly/*.dump
+    head -c $((n * 85 / 100)) "$T/good.dump" >"$BK/tonightly_staging-20300101T000000Z.dump"
+    out=$(bash "$HERE/backup-drill.sh" --apply --from-latest 2>&1); rc=$?
+    [ $rc = 1 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = FAIL ] && pass "drill --from-latest: a backup cut to 85% FAILS" || fail "drill --from-latest cut-off backup passed (exit $rc)" "$out"
+    out=$(PATH="$T/shim:$PATH" CURL_RC=1 bash "$HERE/healthcheck.sh" 2>&1 || true)
+    has "$out" "FAIL  backup" && pass "healthcheck: the same cut-off backup shows FAIL on the backup line" || fail "healthcheck: cut-off backup not flagged" "$(grep ' backup' <<<"$out")"
+    rm -f "${BK:?}"/*.dump
+
+    # a table with rows in staging that is missing in the restore
+    cp "$T/good.dump" "$BK/tonightly_staging-20300102T000000Z.dump"
+    $P -d tonightly_staging -c "create table public.added_after(id int); insert into public.added_after values (1)"
+    out=$(bash "$HERE/backup-drill.sh" --apply --from-latest 2>&1); rc=$?
+    [ $rc = 1 ] && has "$out" "public.added_after" && pass "drill --from-latest: a table with rows in staging that is missing in the restore FAILS" || fail "drill --from-latest missing table (exit $rc)" "$out"
+    $P -d tonightly_staging -c "drop table public.added_after"
+
+    # a drill that could not start is NOTRUN, not FAIL
+    out=$(STAGING_DB=no_such_db bash "$HERE/backup-drill.sh" --apply 2>&1); rc=$?
+    [ $rc = 1 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = NOTRUN ] && pass "drill: staging database not reachable is logged NOTRUN (a warning, not a red week)" || fail "drill: NOTRUN (exit $rc)" "$out"
+    out=$(PATH="$T/shim:$PATH" CURL_RC=1 bash "$HERE/healthcheck.sh" 2>&1 || true)
+    has "$out" "WARN  drill" && pass "healthcheck: the drill line is WARN after a NOTRUN" || fail "healthcheck: drill after NOTRUN" "$(grep ' drill' <<<"$out")"
+  else
+    SKIPPED=1; echo "  SKIP  could not start a throwaway Postgres here: part 2 not run"
+  fi
+fi
+
+echo
+echo "Result: $PASS passed, $FAIL failed$([ "$SKIPPED" = 1 ] && echo ", part 2 skipped")"
+[ "$FAIL" = 0 ]

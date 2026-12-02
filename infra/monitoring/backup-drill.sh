@@ -7,11 +7,17 @@
 #
 #   (no flag)      dry run: list the steps
 #   --apply        run the drill
-#   --from-latest  restore the newest real backup in infra/staging/backups (made by deploy.sh) instead of
-#                  a fresh dump. Row counts may differ from live staging then, so they are shown, not failed.
+#   --from-latest  restore the newest real backup (the newest .dump in infra/staging/backups, made by deploy.sh,
+#                  or in infra/staging/backups/nightly, made by nightly-backup.sh) instead of a fresh dump.
+#                  Row counts may differ from live staging then, so they are shown, not failed. It still FAILS on a
+#                  pg_restore error that is not on the allow-list, and when a table with rows in staging is missing
+#                  or empty in the restore (a cut-off backup).
 #
 # What it does: dump staging -> restore into a scratch database -> compare the row count of every table
-# -> drop the scratch database -> write a PASS or FAIL line to infra/staging/backups/drill-log.tsv.
+# -> drop the scratch database -> write a PASS, FAIL or NOTRUN line to infra/staging/backups/drill-log.tsv.
+# The fresh dump and the "before" row counts are taken from ONE snapshot, so a write to staging while the
+# drill runs (the worker writes every minute) can not cause a false FAIL.
+# NOTRUN means the drill could not start (stack down, scratch database already there): not a failed restore.
 # Staging itself is only ever READ. The scratch database is the only thing created or dropped.
 # The healthcheck reads drill-log.tsv and warns if the last PASS is older than 30 days (plan/06).
 set -euo pipefail
@@ -26,7 +32,7 @@ for a in "$@"; do
   case "$a" in
     --apply) APPLY=1 ;;
     --from-latest) FROM_LATEST=1 ;;
-    -h|--help) sed -n 2,17p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,23p "$0"; exit 0 ;;
     *) echo "Unknown argument: $a (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -37,9 +43,13 @@ DB_CONTAINER=${SUPABASE_DB_CONTAINER:-supabase_db_tonightly}
 # How commands reach Postgres. Default: inside the Supabase container. A test can set PG_PREFIX=env.
 PG_PREFIX=${PG_PREFIX:-docker exec -i $DB_CONTAINER}
 BACKUPS=${STAGING_BACKUPS:-$ROOT/infra/staging/backups}
+NIGHTLY="$BACKUPS/nightly"
 WORK=${DRILL_WORK_DIR:-$BACKUPS/drill}
 LOG="$BACKUPS/drill-log.tsv"
 ADMIN_USER=${DRILL_ADMIN_USER:-supabase_admin}
+# pg_restore errors that do not fail the drill (extensions and objects the owner role may not create in a scratch database).
+# Anything else fails it. A regular expression; can be changed in monitoring.env.
+ALLOWED_ERRORS=${DRILL_ALLOWED_ERRORS:-'extension|already exists|must be owner of|role .* does not exist|permission denied to (create|set)'}
 
 # Guards: the scratch database can never be staging, the main database or any other real database.
 [[ "$SCRATCH" =~ ^[a-z_][a-z0-9_]{2,40}_drill$ ]] || { echo "STOP: DRILL_DB must be a plain name ending in _drill." >&2; exit 2; }
@@ -51,13 +61,18 @@ step() { step_no=$((step_no + 1)); printf '\n[%d] %s\n' "$step_no" "$1"; }
 show() { printf '    $ %s\n' "$*"; }
 note_dry() { [ "$APPLY" = 1 ] || printf '    (dry run: not run)\n'; }
 die() { echo "STOP: $*" >&2; FAILED=1; finish FAIL "$*"; exit 1; }
+# The drill could not start, so nothing was proved either way: logged as NOTRUN, which the health check shows as a warning, not a failed drill.
+die_norun() { echo "STOP: $*" >&2; FAILED=1; finish NOTRUN "$*"; exit 1; }
 
 pg_admin() { $PG_PREFIX psql -X -q -tA -v ON_ERROR_STOP=1 -U "$ADMIN_USER" "$@"; }
 pg_owner() { $PG_PREFIX psql -X -q -tA -v ON_ERROR_STOP=1 -U postgres "$@"; }
-# One line per table: schema.table|row count. Exact counts, public and private schemas of ours.
+# One line per table: schema.table|row count. Exact counts, every schema except the system ones and the ones Supabase manages itself
+# (auth, storage, realtime ... are Supabase's own, and are not ours to compare). Our schemas: public, private, staging_ops, ranking, pseudo and any later one.
 COUNT_SQL="select table_schema || '.' || table_name || '|' ||
   (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text
-  from information_schema.tables where table_type = 'BASE TABLE' and table_schema in ('public', 'private', 'staging_ops')
+  from information_schema.tables where table_type = 'BASE TABLE'
+  and table_schema not in ('information_schema', 'auth', 'storage', 'realtime', 'extensions', 'graphql', 'graphql_public', 'vault', 'pgsodium', 'pgsodium_masks', 'supabase_functions', 'supabase_migrations', '_realtime', '_analytics', 'net', 'pgbouncer', 'cron', 'pgtle', 'topology', 'tiger', 'tiger_data')
+  and table_schema !~ '^pg_'
   order by 1"
 
 T0=$(date +%s); LAST=$T0
@@ -81,56 +96,21 @@ echo "Plansy backup and restore drill   Mode: $mode_txt   Source: $src_txt   Scr
 step "Check the Supabase container and the staging database are there (read-only)"
 show "$PG_PREFIX psql -U $ADMIN_USER -d postgres -c \"select 1 from pg_database where datname = '$DB'\""
 if [ "$APPLY" = 1 ]; then
-  [ "$(pg_admin -d postgres -c "select 1 from pg_database where datname = '$DB'" 2>/dev/null || true)" = 1 ] || die "database $DB not found (is the Supabase stack up? has staging been set up?)"
+  [ "$(pg_admin -d postgres -c "select 1 from pg_database where datname = '$DB'" 2>/dev/null || true)" = 1 ] || die_norun "database $DB not found (is the Supabase stack up? has staging been set up?)"
 else note_dry; fi
 
 step "Refuse if the scratch database $SCRATCH already exists (a drill never reuses or overwrites one)"
 show "$PG_PREFIX psql -U $ADMIN_USER -d postgres -c \"select 1 from pg_database where datname = '$SCRATCH'\""
 if [ "$APPLY" = 1 ]; then
-  [ -z "$(pg_admin -d postgres -c "select 1 from pg_database where datname = '$SCRATCH'")" ] || die "$SCRATCH already exists. A person must look at it and drop it by hand: it is not ours to delete blind."
+  [ -z "$(pg_admin -d postgres -c "select 1 from pg_database where datname = '$SCRATCH'")" ] || die_norun "$SCRATCH already exists. A person must look at it and drop it by hand: it is not ours to delete blind."
 else note_dry; fi
 
-DUMP=""
-if [ "$FROM_LATEST" = 1 ]; then
-  step "Pick the newest real backup (read-only)"
-  show "ls -1t ${BACKUPS#"$ROOT"/}/*.dump | head -1"
-  if [ "$APPLY" = 1 ]; then
-    DUMP=$(ls -1t "$BACKUPS"/*.dump 2>/dev/null | head -1 || true)
-    [ -n "$DUMP" ] || die "no backup in ${BACKUPS#"$ROOT"/}"
-    echo "    using ${DUMP#"$ROOT"/}"
-  else note_dry; fi
-else
-  step "Dump $DB to a drill file (custom format, same command deploy.sh uses; the dump file is deleted at the end)"
-  show "mkdir -p ${WORK#"$ROOT"/}"
-  show "$PG_PREFIX pg_dump -U postgres -Fc -d $DB > ${WORK#"$ROOT"/}/drill-<UTC time>.dump"
-  if [ "$APPLY" = 1 ]; then
-    mkdir -p "$WORK"; chmod 700 "$WORK"
-    DUMP="$WORK/drill-$(date -u +%Y%m%dT%H%M%SZ).dump"
-    $PG_PREFIX pg_dump -U postgres -Fc -d "$DB" >"$DUMP" || die "pg_dump failed"
-  else note_dry; fi
-fi
-if [ "$APPLY" = 1 ]; then
-  DUMP_BYTES=$(stat -c %s "$DUMP"); [ "$DUMP_BYTES" -gt 0 ] || die "the dump file is empty"
-  echo "    dump: $DUMP_BYTES bytes, sha256 $(sha256sum "$DUMP" | cut -c1-16)…"
-  lap "dump/pick"
-fi
-
-step "Read the staging row counts before the restore (read-only)"
-show "$PG_PREFIX psql -U postgres -d $DB -c \"<one exact count(*) per table in public, private, staging_ops>\""
-if [ "$APPLY" = 1 ]; then
-  BEFORE=$(pg_owner -d "$DB" -c "$COUNT_SQL") || die "could not count rows in $DB"
-  echo "    $(grep -c . <<<"$BEFORE" || true) tables counted"; lap "count-before"
-else note_dry; fi
-
-step "Create the scratch database $SCRATCH"
-show "$PG_PREFIX psql -U $ADMIN_USER -d postgres -c \"create database $SCRATCH owner postgres\""
-if [ "$APPLY" = 1 ]; then
-  CREATED=1; pg_admin -d postgres -c "create database $SCRATCH owner postgres" >/dev/null || die "could not create $SCRATCH"
-  lap "create-scratch"
-else note_dry; fi
-
-# From here on, always try to drop the scratch database and the dump, even on failure.
+DUMP=""; CREATED=0; SW=""; SR=""; SNAPID=""
+# Close the snapshot session (if open), drop the scratch database, delete the drill dump. Runs on every exit, so a failed
+# dump or count never leaves a drill file in backups/drill/ or a scratch database behind.
+snap_close() { if [ -n "$SW" ]; then { printf 'commit;\n' >&"$SW"; } 2>/dev/null || true; eval "exec $SW>&-"; SW=""; fi; }
 cleanup() {
+  snap_close
   if [ "$APPLY" = 1 ] && [ "${CREATED:-0}" = 1 ]; then
     pg_admin -d postgres -c "drop database if exists $SCRATCH with (force)" >/dev/null 2>&1 && echo "    scratch database $SCRATCH dropped" || echo "    WARNING: could not drop $SCRATCH; drop it by hand" >&2
     CREATED=0
@@ -140,35 +120,100 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# One psql session that stays open: it opens a repeatable-read transaction and exports its snapshot. The dump and the
+# "before" row counts both use that snapshot, so they describe exactly the same moment.
+snap_open() {
+  coproc SNAPC { $PG_PREFIX psql -X -q -tA -v ON_ERROR_STOP=1 -U postgres -d "$DB"; }
+  SR=${SNAPC[0]}; SW=${SNAPC[1]}
+  printf "begin isolation level repeatable read;\nselect 'SNAP=' || pg_export_snapshot();\n" >&"$SW"
+  local line
+  while read -r -t 30 -u "$SR" line; do case "$line" in SNAP=*) SNAPID=${line#SNAP=}; return 0 ;; esac; done
+  return 1
+}
+snap_counts() { # read the row counts inside the open snapshot session
+  printf '%s;\nselect %s;\n' "$(tr '\n' ' ' <<<"$COUNT_SQL")" "'END'" >&"$SW"
+  local line out=""
+  while read -r -t 300 -u "$SR" line; do [ "$line" = END ] && { printf '%s' "$out"; return 0; }; out+="${out:+$'\n'}$line"; done
+  return 1
+}
+
+if [ "$FROM_LATEST" = 1 ]; then
+  step "Pick the newest real backup, from infra/staging/backups or its nightly folder (read-only)"
+  show "ls -1t ${BACKUPS#"$ROOT"/}/*.dump ${NIGHTLY#"$ROOT"/}/*.dump | head -1"
+  if [ "$APPLY" = 1 ]; then
+    DUMP=$(ls -1t "$BACKUPS"/*.dump "$NIGHTLY"/*.dump 2>/dev/null | head -1 || true)
+    [ -n "$DUMP" ] || die_norun "no backup in ${BACKUPS#"$ROOT"/} or its nightly folder"
+    echo "    using ${DUMP#"$ROOT"/}"
+  else note_dry; fi
+else
+  step "Open a repeatable-read snapshot of $DB, then dump from it (custom format, same command deploy.sh uses, plus --snapshot; the dump file is deleted at the end)"
+  show "$PG_PREFIX psql -U postgres -d $DB   # begin isolation level repeatable read; select pg_export_snapshot();  (stays open until the counts are read)"
+  show "mkdir -p ${WORK#"$ROOT"/}"
+  show "$PG_PREFIX pg_dump -U postgres -Fc --snapshot=<id> -d $DB > ${WORK#"$ROOT"/}/drill-<UTC time>.dump"
+  if [ "$APPLY" = 1 ]; then
+    mkdir -p "$WORK"; chmod 700 "$WORK"
+    DUMP="$WORK/drill-$(date -u +%Y%m%dT%H%M%SZ).dump"
+    snap_open || die_norun "could not open a snapshot on $DB"
+    $PG_PREFIX pg_dump -U postgres -Fc --snapshot="$SNAPID" -d "$DB" >"$DUMP" || die "pg_dump failed"
+  else note_dry; fi
+fi
+if [ "$APPLY" = 1 ]; then
+  DUMP_BYTES=$(stat -c %s "$DUMP"); [ "$DUMP_BYTES" -gt 0 ] || die "the dump file is empty"
+  echo "    dump: $DUMP_BYTES bytes, sha256 $(sha256sum "$DUMP" | cut -c1-16)…"
+  lap "dump/pick"
+fi
+
+step "Read the staging row counts ($([ "$FROM_LATEST" = 1 ] && echo "live, read-only" || echo "inside the same snapshot as the dump"))"
+show "$PG_PREFIX psql -U postgres -d $DB -c \"<one exact count(*) per table in every schema except the system and Supabase-managed ones>\""
+if [ "$APPLY" = 1 ]; then
+  if [ "$FROM_LATEST" = 1 ]; then BEFORE=$(pg_owner -d "$DB" -c "$COUNT_SQL") || die "could not count rows in $DB"
+  else BEFORE=$(snap_counts) || die "could not count rows in $DB (snapshot)"; snap_close; fi
+  echo "    $(grep -c . <<<"$BEFORE" || true) tables counted"; lap "count-before"
+else note_dry; fi
+
+step "Create the scratch database $SCRATCH"
+show "$PG_PREFIX psql -U $ADMIN_USER -d postgres -c \"create database $SCRATCH owner postgres\""
+if [ "$APPLY" = 1 ]; then
+  pg_admin -d postgres -c "create database $SCRATCH owner postgres" >/dev/null || die_norun "could not create $SCRATCH"
+  CREATED=1
+  lap "create-scratch"
+else note_dry; fi
+
 step "Restore the dump into $SCRATCH (the timed step: this is how long a real restore takes)"
 show "$PG_PREFIX pg_restore -U postgres --no-owner -d $SCRATCH < <dump>"
 if [ "$APPLY" = 1 ]; then
-  rs=$(date +%s); rlog=$(mktemp)
-  # pg_restore may report harmless errors (for example about extensions the owner cannot create); count them, then judge by the row counts.
-  $PG_PREFIX pg_restore -U postgres --no-owner -d "$SCRATCH" <"$DUMP" 2>"$rlog" || true
-  RESTORE_SECS=$(( $(date +%s) - rs )); errs=$(grep -c 'error' "$rlog" || true)
-  echo "    restore took ${RESTORE_SECS}s, pg_restore reported ${errs} error line(s)"
-  [ "$errs" = 0 ] || { echo "    first errors:"; grep 'error' "$rlog" | head -3 | sed 's/^/      /'; }
+  rs=$(date +%s); rlog=$(mktemp); rc=0
+  $PG_PREFIX pg_restore -U postgres --no-owner -d "$SCRATCH" <"$DUMP" 2>"$rlog" || rc=$?
+  RESTORE_SECS=$(( $(date +%s) - rs ))
+  errs=$(grep -c '^pg_restore: error:' "$rlog" || true)
+  # Harmless errors (see DRILL_ALLOWED_ERRORS) are counted; any other error, or a non-zero exit with no error line, fails the drill.
+  bad_errs=$(grep '^pg_restore: error:' "$rlog" | grep -Eiv "$ALLOWED_ERRORS" || true)
+  [ "$rc" = 0 ] || [ "$errs" != 0 ] || bad_errs="pg_restore exited with code $rc and printed no error line"
+  echo "    restore took ${RESTORE_SECS}s, pg_restore exit code $rc, ${errs} error line(s)"
+  [ "$errs" = 0 ] || { echo "    first errors:"; grep '^pg_restore: error:' "$rlog" | head -3 | sed 's/^/      /'; }
   rm -f "$rlog"; lap "restore"
+  [ -z "$bad_errs" ] || die "pg_restore failed: $(head -1 <<<"$bad_errs" | cut -c1-200)"
 else note_dry; fi
 
 step "Read the restored row counts and compare table by table"
 show "$PG_PREFIX psql -U postgres -d $SCRATCH -c \"<the same count query>\""
-show "diff <counts of $DB before> <counts of $SCRATCH>"
+show "diff <counts of $DB before> <counts of $SCRATCH>; fail if a table with rows in $DB is missing or empty in the restore"
 if [ "$APPLY" = 1 ]; then
   AFTER=$(pg_owner -d "$SCRATCH" -c "$COUNT_SQL") || die "could not count rows in $SCRATCH"
   tables_before=$(grep -c . <<<"$BEFORE" || true); tables_after=$(grep -c . <<<"$AFTER" || true)
   echo "    tables: $tables_before in staging, $tables_after in the restore"
   diff_out=$(diff <(echo "$BEFORE") <(echo "$AFTER") || true)
+  # A table that has rows in staging but is missing or empty in the restore means the backup is cut off or damaged, even for an older backup.
+  lost=$(awk -F'|' 'NR==FNR {a[$1]=$2; next} $2+0 > 0 && !(($1 in a) && a[$1]+0 > 0) {print $1 ": staging " $2 ", restore " (($1 in a) ? a[$1] : "missing")}' <(echo "$AFTER") <(echo "$BEFORE"))
   lap "compare"
+  [ "$tables_after" -gt 0 ] || die "the restore has no tables"
+  [ -z "$lost" ] || { echo "    LOST:"; echo "$lost" | head -10 | sed 's/^/      /'; die "$(grep -c . <<<"$lost") table(s) with rows in staging are missing or empty in the restore"; }
   if [ "$FROM_LATEST" = 1 ]; then
-    [ "$tables_after" -gt 0 ] || die "the restore has no tables"
     if [ -n "$diff_out" ]; then echo "    row counts differ from live staging (expected: the backup is older):"; echo "$diff_out" | head -10 | sed 's/^/      /'; else echo "    row counts match live staging exactly"; fi
-    RESULT=PASS; NOTE="restored newest backup; $tables_after tables; $errs pg_restore error line(s)"
+    RESULT=PASS; NOTE="restored newest backup ${DUMP##*/}; $tables_after tables; $errs allowed pg_restore error line(s)"
   else
     if [ -n "$diff_out" ]; then echo "    MISMATCH:"; echo "$diff_out" | head -10 | sed 's/^/      /'; die "restored row counts differ from staging ($(grep -c '^[<>]' <<<"$diff_out") lines)"; fi
-    [ "$tables_after" -gt 0 ] || die "no tables to compare"
-    echo "    every table has the same row count"; RESULT=PASS; NOTE="fresh dump restored; $tables_after tables identical; $errs pg_restore error line(s)"
+    echo "    every table has the same row count (same snapshot)"; RESULT=PASS; NOTE="fresh dump restored; $tables_after tables identical; $errs allowed pg_restore error line(s)"
   fi
 else note_dry; fi
 

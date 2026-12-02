@@ -12,7 +12,9 @@
 #   ntfy       free push to a phone through ntfy.sh, no account. Names: NTFY_TOPIC (long and random), optional NTFY_URL.
 #
 # ALERT_DRY_RUN=1 prints what would be sent and sends nothing. A route that is not fully set up is
-# reported as "skipped", never as sent. Exit 0 if at least one route delivered (or dry run), else 1.
+# reported as "skipped", never as sent. Exit 0 if at least one route delivered (or dry run), else 1. When a paging
+# route (email, whatsapp, ntfy) is in ALERT_ROUTES, only a paging route counts: the log alone gives exit 1, so the
+# health check tries again on the next run instead of waiting for ALERT_REPEAT_MINUTES.
 # Secrets are read from the environment by name and never printed. Alerts carry check names and counts only,
 # never user data.
 set -uo pipefail
@@ -30,8 +32,11 @@ stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 STATE_DIR=${MONITORING_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/plansy-monitoring}
 ALERT_LOG=${ALERT_LOG:-$STATE_DIR/alerts.log}
 DRYRUN=${ALERT_DRY_RUN:-0}
-delivered=0
+delivered=0   # any route delivered (the log counts)
+paged=0       # a paging route (email, whatsapp, ntfy) delivered
 
+# Values go into a curl config file inside "..." : escape backslash and double quote so a password can not break the line.
+cfg_escape() { sed 's/[\\"]/\\&/g' <<<"$1"; }
 say() { printf 'alert[%s]: %s\n' "$1" "$2"; }
 
 route_log() {
@@ -53,7 +58,7 @@ route_email() {
   IFS=',' read -ra rcpt <<<"$ALERT_EMAIL_TO"
   for r in "${rcpt[@]}"; do args+=(--mail-rcpt "$r"); done
   # The login goes in on stdin as a curl config, so it never shows in the process list.
-  if printf 'user = "%s:%s"\n' "$ALERT_SMTP_USER" "$ALERT_SMTP_PASS" | curl -K - "${args[@]}"; then say email "sent"; delivered=1; else say email "FAILED"; fi
+  if printf 'user = "%s:%s"\n' "$(cfg_escape "$ALERT_SMTP_USER")" "$(cfg_escape "$ALERT_SMTP_PASS")" | curl -K - "${args[@]}"; then say email "sent"; delivered=1; paged=1; else say email "FAILED"; fi
 }
 
 route_whatsapp() {
@@ -72,15 +77,16 @@ route_whatsapp() {
           "https://graph.facebook.com/${WHATSAPP_GRAPH_VERSION:-v21.0}/$WHATSAPP_TEST_PHONE_NUMBER_ID/messages"; then ok=$((ok + 1)); fi
   done
   say whatsapp "$ok of $n delivered (free text only reaches a number that wrote to the test number in the last 24 hours)"
-  [ "$ok" -gt 0 ] && delivered=1
+  [ "$ok" -gt 0 ] && { delivered=1; paged=1; }
 }
 
 route_ntfy() {
   if [ -z "${NTFY_TOPIC:-}" ]; then say ntfy "skipped, not set: NTFY_TOPIC"; return; fi
   if [ "$DRYRUN" = 1 ]; then say ntfy "would post to ${NTFY_URL:-https://ntfy.sh} on the topic in NTFY_TOPIC"; delivered=1; return; fi
   local prio=default; [ "$level" = FAIL ] && prio=high
-  if curl -fsS --max-time 15 -o /dev/null -H "Title: [$level] $subject" -H "Priority: $prio" -H "Tags: $([ "$level" = RECOVERED ] && echo white_check_mark || echo rotating_light)" \
-       -d "$body" "${NTFY_URL:-https://ntfy.sh}/$NTFY_TOPIC"; then say ntfy "sent"; delivered=1; else say ntfy "FAILED"; fi
+  # The topic is the secret: the URL goes in on stdin as a curl config, so it never shows in the process list.
+  if printf 'url = "%s"\n' "$(cfg_escape "${NTFY_URL:-https://ntfy.sh}/$NTFY_TOPIC")" | curl -K - -fsS --max-time 15 -o /dev/null -H "Title: [$level] $subject" -H "Priority: $prio" -H "Tags: $([ "$level" = RECOVERED ] && echo white_check_mark || echo rotating_light)" \
+       -d "$body"; then say ntfy "sent"; delivered=1; paged=1; else say ntfy "FAILED"; fi
 }
 
 [ "$DRYRUN" = 1 ] && say dry-run "[$level] $subject (nothing is sent)"
@@ -91,4 +97,6 @@ for r in "${routes[@]}"; do
     *) say "${r// /}" "unknown route, ignored" ;;
   esac
 done
-[ "$delivered" = 1 ]
+# If a paging route is named in ALERT_ROUTES, only a paging route that delivered counts as "sent": the log alone must not
+# stop the next run from trying again. In a dry run nothing is sent, so the check is skipped.
+if [ "$DRYRUN" != 1 ] && grep -Eq '(^|,) *(email|whatsapp|ntfy) *(,|$)' <<<"${ALERT_ROUTES:-log}"; then [ "$paged" = 1 ]; else [ "$delivered" = 1 ]; fi

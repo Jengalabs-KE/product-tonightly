@@ -73,7 +73,7 @@ export function cssValue(value, type) {
 }
 
 /** Build the CSS variables file. Themes become --bg, --text, ... with a dark override. */
-export function buildCss(tree) {
+export function buildCss(tree, source = "brand/tokens.json") {
   const flat = flatten(tree);
   const base = [];
   const light = [];
@@ -90,7 +90,7 @@ export function buildCss(tree) {
     }
   }
   return [
-    "/* Generated from brand/tokens.json by packages/tokens/scripts/build.mjs. Do not edit. */",
+    `/* Generated from ${source} by packages/tokens/scripts/build.mjs. Do not edit. */`,
     ":root {",
     ...base,
     ...light,
@@ -109,9 +109,15 @@ export function buildCss(tree) {
 }
 
 /** Build the TypeScript module used by React Native and shared code. */
-export function buildTs(tree) {
+export function buildTs(tree, { source = "brand/tokens.json", systemFont = false } = {}) {
   const r = resolveTree(tree);
-  const first = (list) => (Array.isArray(list) ? list[0] : list);
+  // A stack that starts with a system alias means "the phone's own font": React Native gets null
+  // (leave fontFamily unset: San Francisco on iOS, Roboto on Android). Only used for v2.
+  const SYSTEM = new Set(["-apple-system", "system-ui", "BlinkMacSystemFont"]);
+  const first = (list) => {
+    const name = Array.isArray(list) ? list[0] : list;
+    return systemFont && SYSTEM.has(name) ? null : name;
+  };
   // React Native wants one font name, not a CSS stack.
   const typography = Object.fromEntries(
     Object.entries(r.typography).map(([k, v]) => [k, { ...v, fontFamily: first(v.fontFamily) }]),
@@ -127,7 +133,7 @@ export function buildTs(tree) {
     motion: r.motion,
   };
   return [
-    "// Generated from brand/tokens.json by packages/tokens/scripts/build.mjs. Do not edit.",
+    `// Generated from ${source} by packages/tokens/scripts/build.mjs. Do not edit.`,
     `export const tokens = ${JSON.stringify(data, null, 2)} as const;`,
     "",
   ].join("\n");

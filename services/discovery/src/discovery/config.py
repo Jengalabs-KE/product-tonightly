@@ -9,6 +9,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from .models import SourceType
+from .sites import check_source
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = PACKAGE_ROOT / "config"
@@ -103,6 +104,8 @@ def load_city(city: str, config_dir: Path | None = None) -> CityConfig:
     sources = []
     for s in data.get("sources", []):
         known = {"id", "adapter", "source_type", "licence", "risk_tier", "onboarded", "enabled"}
+        options = {k: v for k, v in s.items() if k not in known}
+        check_source(s["id"], s["adapter"], options)  # a site with no parser is refused before any fetch
         sources.append(
             SourceConfig(
                 id=s["id"],
@@ -112,7 +115,7 @@ def load_city(city: str, config_dir: Path | None = None) -> CityConfig:
                 risk_tier=s.get("risk_tier", "low"),
                 onboarded=bool(s.get("onboarded", False)),
                 enabled=bool(s.get("enabled", True)),
-                options={k: v for k, v in s.items() if k not in known},
+                options=options,
             )
         )
     rules = Rules(**data.get("rules", {}))

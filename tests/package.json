@@ -17,6 +17,8 @@
   },
   "license": "UNLICENSED",
   "devDependencies": {
-    "@playwright/test": "1.63.0"
+    "@playwright/test": "1.63.0",
+    "@tonightly/fixtures": "workspace:*",
+    "@tonightly/huddle-engine": "workspace:*"
   }
 }

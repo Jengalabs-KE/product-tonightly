@@ -96,7 +96,7 @@ describe("Search screen on GET /search", () => {
     const off = resultIds("offmap-");
     expect([...pins, ...off].sort()).toEqual(list);
     // Places with a point are pins; the event with no point is listed under the map.
-    expect(off).toEqual([ROWS[5].id]);
+    expect(off).toEqual([ROWS[5]!.id]);
     expect(pins).toHaveLength(5);
   });
 
@@ -113,13 +113,13 @@ describe("Search screen on GET /search", () => {
     render(wrap(<SearchView load={load} initial={{ rightNow: true }} onOpen={() => {}} />));
     await waitFor(() => expect(screen.getAllByRole("button", { name: /Try again/ }).length).toBeGreaterThan(0));
     down = false;
-    fireEvent.click(screen.getAllByRole("button", { name: /Try again/ })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: /Try again/ })[0]!);
     await waitFor(() => expect(resultIds().length).toBeGreaterThan(0));
   });
 
   it("Show more asks for the next page and keeps the first", async () => {
     const load = fakeLoader();
-    const many = Array.from({ length: 25 }, (_, i) => ({ ...ROWS[0], id: `00000000-0000-4000-8000-1${String(i).padStart(11, "0")}` }));
+    const many = Array.from({ length: 25 }, (_, i) => ({ ...ROWS[0]!, id: `00000000-0000-4000-8000-1${String(i).padStart(11, "0")}` }));
     ROWS.push(...many);
     try {
       render(wrap(<SearchView load={load} onOpen={() => {}} />));
@@ -137,7 +137,7 @@ describe("Search screen on GET /search", () => {
     const opened: string[] = [];
     render(wrap(<SearchView load={fakeLoader()} onOpen={(it, i) => opened.push(`${it.id}@${i}`)} />));
     await typeWords("skyline");
-    fireEvent.click(screen.getByTestId(`result-${ROWS[0].id}`));
-    expect(opened).toEqual([`${ROWS[0].id}@0`]);
+    fireEvent.click(screen.getByTestId(`result-${ROWS[0]!.id}`));
+    expect(opened).toEqual([`${ROWS[0]!.id}@0`]);
   });
 });

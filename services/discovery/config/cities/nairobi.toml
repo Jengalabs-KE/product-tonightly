@@ -125,6 +125,42 @@ listing_urls = ["https://www.quicket.co.ke/events/kenya/"]
 include = "^$"
 
 [[sources]]
+id = "ig:business_discovery"
+adapter = "ig_business_discovery"
+source_type = "curated_social"
+licence = "instagram-business-discovery-facts"
+risk_tier = "medium"
+onboarded = false
+cadence = "nightly"
+# OFF until Nilay has Meta App Review approval (plan/10 section 13, steps 1 to 4). Official Business
+# Discovery API only; public business and creator accounts we name; never a page fetch.
+enabled = false
+# Names of environment variables, never the values. The token is never kept in this file or in git.
+token_env = "PLANSY_IG_DISCOVERY_TOKEN"        # long-lived token of our own Instagram professional account
+user_id_env = "PLANSY_IG_DISCOVERY_USER_ID"    # that account's Instagram user id
+accounts_file = "config/seeds/nairobi-ig-accounts.txt"
+posts_per_call = 12
+max_age_days = 21
+max_calls_per_run = 400          # plan/10 section 4: about 2,600 calls a day for 1,000 accounts, under 4,800
+stop_at_percent = 90             # stop the run when X-App-Usage or X-Business-Use-Case-Usage reaches this
+
+[[sources]]
+id = "ig:connected"
+adapter = "ig_connected"
+source_type = "claimed_venue"
+licence = "venue-connected-instagram-facts"
+risk_tier = "low"
+onboarded = false
+cadence = "nightly"
+# OFF until a venue connects its own Instagram after the claim (B20) and Meta approves instagram_business_basic.
+enabled = false
+venues_file = "config/seeds/nairobi-ig-connected.txt"   # handle | venue name | TOKEN_ENV_NAME
+posts_per_call = 12
+max_age_days = 21
+max_calls_per_run = 400
+stop_at_percent = 90
+
+[[sources]]
 id = "ical:venues"
 adapter = "ical"
 source_type = "calendar_feed"

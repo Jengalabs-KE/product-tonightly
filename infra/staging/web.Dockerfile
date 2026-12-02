@@ -9,13 +9,13 @@ ENV CI=1 PNPM_HOME=/pnpm PATH=/pnpm:$PATH NEXT_TELEMETRY_DISABLED=1 \
 RUN corepack enable
 WORKDIR /repo
 COPY . .
-RUN pnpm install --frozen-lockfile --filter "@tonightly/web..." \
- && pnpm --filter @tonightly/web build
+RUN pnpm install --frozen-lockfile --config.strict-dep-builds=false --filter "@tonightly/web..." \
+ && pnpm --filter "@tonightly/web..." build
 
 FROM node:22.23-slim
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 WORKDIR /repo
-COPY --from=build /repo /repo
+COPY --from=build --chown=node:node /repo /repo
 USER node
 WORKDIR /repo/apps/web
 EXPOSE 3000

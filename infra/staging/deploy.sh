@@ -19,6 +19,10 @@ HERE="$ROOT/infra/staging"
 ENV_FILE="${STAGING_ENV_FILE:-$HERE/.env.staging}"
 DB=tonightly_staging
 DB_CONTAINER=${SUPABASE_DB_CONTAINER:-supabase_db_tonightly}
+# Only our own schemas are backed up and restored. The Supabase-owned ones (auth, storage, realtime,
+# vault) belong to other roles, so a restore as postgres would stop on "must be owner".
+APP_SCHEMAS=(public private pseudo ranking wh_export staging_ops)
+SCHEMA_ARGS=(); for s in "${APP_SCHEMAS[@]}"; do SCHEMA_ARGS+=(-n "$s"); done
 BACKUPS="$HERE/backups"
 KEEP_BACKUPS=${KEEP_BACKUPS:-7}
 
@@ -94,9 +98,12 @@ backup() {
   local f
   f="$BACKUPS/$DB-$(date -u +%Y%m%dT%H%M%SZ).dump"
   run mkdir -p "$BACKUPS"
-  printf '    $ docker exec %s pg_dump -U postgres -Fc -d %s > %s\n' "$DB_CONTAINER" "$DB" "${f#"$ROOT"/}"
+  printf '    $ docker exec %s pg_dump -U postgres -Fc %s -d %s > %s (written as .partial, renamed on success)\n' "$DB_CONTAINER" "${SCHEMA_ARGS[*]}" "$DB" "${f#"$ROOT"/}"
   if [ "$APPLY" = 1 ]; then
-    docker exec "$DB_CONTAINER" pg_dump -U postgres -Fc -d "$DB" > "$f"
+    if ! docker exec "$DB_CONTAINER" pg_dump -U postgres -Fc "${SCHEMA_ARGS[@]}" -d "$DB" > "$f.partial"; then
+      rm -f "$f.partial"; die "backup failed; nothing was changed."
+    fi
+    mv "$f.partial" "$f"
     ls -1t "$BACKUPS"/*.dump 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm --
   else printf '    (dry run: not run)\n'; fi
 }
@@ -179,10 +186,12 @@ case "$CMD" in
       last=$(ls -1t "$BACKUPS"/*.dump 2>/dev/null | head -1 || true)
       step "Restore $DB from the newest backup (${last:+${last#"$ROOT"/}}${last:-none found})"
       [ "$APPLY" = 1 ] && [ -z "$last" ] && die "no backup in infra/staging/backups"
-      printf '    $ docker exec -i %s pg_restore -U postgres --clean --if-exists -d %s < newest backup\n' "$DB_CONTAINER" "$DB"
+      printf '    $ docker exec -i %s pg_restore -U postgres --clean --if-exists --no-owner %s -d %s < newest backup\n' "$DB_CONTAINER" "${SCHEMA_ARGS[*]}" "$DB"
       if [ "$APPLY" = 1 ]; then
         compose stop api worker
-        docker exec -i "$DB_CONTAINER" pg_restore -U postgres --clean --if-exists --no-owner -d "$DB" < "$last"
+        # A failed restore must not leave api and worker stopped: say so, then carry on to the restart.
+        docker exec -i "$DB_CONTAINER" pg_restore -U postgres --clean --if-exists --no-owner "${SCHEMA_ARGS[@]}" -d "$DB" < "$last" \
+          || echo "WARNING: pg_restore exited non-zero. A few \"cannot drop\" lines are normal with --clean (checked on a throwaway copy); read the output above for anything else." >&2
       else printf '    (dry run: not run)\n'; fi
     fi
     step "Restart the containers on the previous images (no rebuild)"

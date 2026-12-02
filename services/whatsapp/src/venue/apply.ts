@@ -96,6 +96,16 @@ function currentProposal(b: BookingRequest): Date | undefined {
   return undefined;
 }
 
+/**
+ * Set when the venue has cancelled a confirmed booking and the desk has it. The booking stays `confirmed`
+ * (not `needs_human`) so the plan guard in flows/venue.ts does not count it as open: the organiser can book
+ * the next place at once (plan 03, 8.6). Later taps and words check this marker and go to the desk.
+ */
+export type VenueCancelMarker = { venueCancelled?: boolean };
+export function isVenueCancelled(b: BookingRequest): boolean {
+  return b.state === 'confirmed' && (b as BookingRequest & VenueCancelMarker).venueCancelled === true;
+}
+
 function clone(b: BookingRequest): BookingRequest {
   return { ...b, messageIds: [...b.messageIds], asked: { ...b.asked }, offeredToOrganiser: { ...b.offeredToOrganiser } };
 }
@@ -177,6 +187,9 @@ export function applyVenueReply(booking: BookingRequest, reading: VenueReading, 
     // The STOP itself (opt-out record, consent, closing every open booking) is flows/venue.ts's job.
     return out({ kind: 'stop' });
   }
+
+  // A venue cancel is with the desk already: any later tap or word goes there, with no second notice.
+  if (isVenueCancelled(b) && reading.context !== 'cancel') return withDeskAlready();
 
   switch (reading.context) {
     case 'request':
@@ -355,8 +368,8 @@ export function applyVenueReply(booking: BookingRequest, reading: VenueReading, 
         if (reading.source !== 'button') return toDesk('typed "no" after confirming; a person confirms before the organiser is told', 'urgent');
         // A tap on No after its yes: the organiser and the desk hear at once (plan 03, 8.6).
         events.push({ type: 'needs_human', bookingId: b.bookingId, at: now, reason: 'venue cancelled after confirming' });
-        // The cancel is with the desk now: later taps and typed words go to the desk, with no second notice.
-        b.state = 'needs_human';
+        // The cancel is with the desk now: later taps and typed words go to the desk, with no second notice. The booking stays confirmed so the plan can book another place.
+        (b as BookingRequest & VenueCancelMarker).venueCancelled = true;
         return out(
           { kind: 'venue_cancelled' },
           { desk: deskItem('venue cancelled after confirming', 'urgent'), notify: { kind: 'venue_cancelled' }, ...(capped(false) ? {} : { venueMessage: handed() }) },

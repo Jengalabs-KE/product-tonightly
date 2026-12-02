@@ -119,9 +119,6 @@ const SW_WORDS: Array<[RegExp, string]> = [
   // "No, it's fine" / "no it is ok" is a friendly yes, not a refusal. Only when it ends the reply (or is followed
   // by thanks), so "no, it's ok we will close early" still goes to a person.
   [/\bno,? (it'?s|its|it is|that'?s|thats|that is|all|everything'?s|everything is) (fine|ok|okay|good|all good|alright|all right)(?=[\s.!,]*(?:$|thanks|thank you|asante|see you))/g, 'no problem'],
-  // Plainly positive replies that would otherwise read as "wait" or unclear. Not after a negation:
-  // "not all good" and "not still on" must never read as a yes.
-  [/(?<!\b(?:not|never|no longer|isn'?t|aren'?t|wasn'?t|si|sio|siyo) |n't )\b(can'?t wait to (host|see|have) (you|them)|all good|still on|we'?re good|we are good)\b/g, 'no problem'],
   [/\b(hatuna|hakuna|hamna) (nafasi|meza)\b/g, 'no space'],
   [/\b(tuna|tunayo|zipo|ipo) (nafasi|meza)\b|\b(nafasi|meza) (ipo|zipo)\b|\b(tuko|tupo) tayari\b/g, 'we have a table'],
   [/\b(do not|don't|dont|didn't|cannot|can't|cant) have (any |a |enough )?(space|table|tables|room|seats?|availability)\b|\bnot enough (space|room|seats?)\b|\bno (room|availability)\b/g, 'no space'],
@@ -129,6 +126,23 @@ const SW_WORDS: Array<[RegExp, string]> = [
   [/\b(tumefunga|tumefungwa)\b/g, 'we are closed'],
   [/\btunaweza\b/g, 'we can do'],
 ];
+
+/** Plainly positive replies that would otherwise read as "wait" or unclear. See friendlyPhrases(). */
+const FRIENDLY = /\b(can'?t wait to (host|see|have) (you|them)|all good|still on|we'?re good|we are good)\b/g;
+/** A negation word anywhere in a reply (English and Swahili: si, sio, siyo, hatu-, hamu-, hapana). */
+const NEGATION = /\b(not|never|no|nothing|nobody|none|nope|nor|cannot|without|si|sio|siyo|hapana|hatu\w*|hamu\w*|haiko|hakuna)\b|n't\b|\bno longer\b/;
+
+/**
+ * "all good" and "still on" read as a yes, but only when nothing else in the reply is negative. One negation word
+ * anywhere ("not quite all good", "it's not really all good", "doesn't look all good", "hatuko still on",
+ * "not, all good") leaves the phrase alone, so the reply stays unclear and a person reads it.
+ */
+function friendlyPhrases(t: string): string {
+  if (!FRIENDLY.test(t)) return t;
+  FRIENDLY.lastIndex = 0;
+  const rest = t.replace(FRIENDLY, ' ').replace(/\bno problem\b/g, ' ');
+  return NEGATION.test(rest) ? t : t.replace(FRIENDLY, 'no problem');
+}
 
 const QUESTION = /\?|^(what|how|which|when|where|who|why|do you|can you|could you|will you|would you|is it|are you|is there|are there|does|did|kuna|je|vipi|nini|gani|lini|wapi|nani|ngapi|wangapi)\b/;
 const DEPOSIT =
@@ -167,6 +181,7 @@ function readText(raw: string, input: ReadInput): VenueReading {
 
   let t = swahiliTimes(t0);
   for (const [re, to] of SW_WORDS) t = t.replace(re, to);
+  t = friendlyPhrases(t);
 
   // Money first: the agent never agrees to a deposit, whatever else the reply says.
   if (DEPOSIT.test(t.replace(/-/g, ' '))) return { ...base, answer: 'deposit', confidence: 0.95 };

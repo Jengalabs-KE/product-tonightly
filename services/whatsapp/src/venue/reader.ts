@@ -124,6 +124,10 @@ const SW_WORDS: Array<[RegExp, string]> = [
 const QUESTION = /\?|^(what|how|which|when|where|who|why|do you|can you|could you|will you|would you|is it|are you|is there|are there|does|did|kuna|je|vipi|nini|gani|lini|wapi|nani|ngapi|wangapi)\b/;
 const DEPOSIT =
   /\b(deposit|prepay|pre pay|advance payment|pay (upfront|first|in advance|before|a)|payment|mpesa|m pesa|paybill|pay bill|till (number|no)|card|minimum spend|min spend|pre order|preorder|amana|malipo|lipa kwanza|tuma pesa|tuma mpesa)\b/;
+/** A time that is a limit or opening hours ("until 10", "we close at 11"), not a table time on offer. */
+const LIMIT_OR_HOURS = /\b(until|till|by|before|close|closes|closing|closed at|kitchen|last orders?|open|opens|opening|tunafunga|funga)\b/;
+const POSITIVE_SHORT = /\b(works|work|is fine|is good|is ok|is okay|will do)\b/;
+const NEGATIVE = /\b(not|no|never|n't|doesn't|don't|won't|cannot|can't)\b|n't\b/;
 const THANKS = /^(thanks|thank you|thankyou|thx|asante( sana)?|shukrani|got it)[\s.!]*$/;
 const OK_WORDS = /^(ok|okay|k|alright|fine|good|sure|noted|done|booked|confirm|confirmed|ndio|sawa|poa|[\u{1F44D}\u{1F44C}\u{2705}\u{1F64F}\s]+)[\s.!]*$/u;
 
@@ -158,6 +162,8 @@ function readText(raw: string, input: ReadInput): VenueReading {
   const asks = QUESTION.test(t);
   switch (parsed.kind) {
     case 'counter':
+      // "yes but only until 10" and "we close at 11" are limits, not another table time: a person reads them.
+      if (LIMIT_OR_HOURS.test(t)) return unclear('condition');
       return { ...base, answer: 'other_time', confidence: parsed.confidence, time: parsed.time };
     case 'wait':
       return { ...base, answer: 'wait', confidence: 0.9 };
@@ -170,6 +176,12 @@ function readText(raw: string, input: ReadInput): VenueReading {
       return OK_WORDS.test(bare) ? { ...base, answer: 'yes_unsure', confidence: parsed.confidence } : unclear('condition');
     case 'unclear':
       if (parsed.reason === 'no_signal') {
+        // "8pm works": a short, positive reply that names our own time is a yes (the time check is the parser's).
+        if (bare.split(' ').length <= 6 && POSITIVE_SHORT.test(bare) && !NEGATIVE.test(bare) && !asks) {
+          const again = parseVenueReply(bare.replace(POSITIVE_SHORT, 'yes'), input.slot, tz, input.partySize);
+          if (again.kind === 'yes' && again.confidence >= 0.9) return { ...base, answer: 'yes', confidence: 0.9 };
+          if (again.kind === 'counter') return { ...base, answer: 'other_time', confidence: again.confidence, time: again.time };
+        }
         if (OK_WORDS.test(bare)) return { ...base, answer: 'yes_unsure', confidence: 0.8 };
         if (asks) return { ...base, answer: 'question', confidence: 0.7, topic: topicOf(t) };
       }

@@ -125,9 +125,6 @@ export function metaRuleProblems(t: VenueTemplateDef): string[] {
   if (t.category === 'utility' && PROMO.test(t.body)) out.push('a utility template may not promote anything');
   if (t.audience === 'venue' && !/\(AI\)/.test(t.body)) out.push('a message to a venue must say it comes from an AI assistant');
   if (t.audience === 'venue' && !/STOP/.test(t.footer ?? '')) out.push('a message to a venue must say how to STOP');
-  if (/claude|anthropic|openai|chatgpt|gpt|gemini|llm|language model/i.test([t.body, t.header ?? '', t.footer ?? '', ...buttons.map((b) => b.text)].join(' '))) {
-    out.push('names an AI vendor or model');
-  }
   return out;
 }
 

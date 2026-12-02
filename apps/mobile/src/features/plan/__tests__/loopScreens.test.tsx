@@ -318,6 +318,38 @@ describe("hold sheet, booking words and the night (with the clock set)", () => {
     expect(has("hold-open")).toBe(false);
   });
 
+  it("a held table can be stopped from the plan home, and the card says it was released", async () => {
+    const { h, desk, planId } = await holdPlan();
+    render(h.wrap(<PlanScreen />));
+    fireEvent.click(await find("hold-open"));
+    fireEvent.click(id("hold-ask"));
+    await waitFor(() => expect(desk.holds).toHaveLength(1));
+    desk.set(planId, { state: "held", intent: "hold" });
+    fireEvent.click(await find("card-held-stop_hold"));
+    expect((await find("card-released")).textContent).toContain("Table released");
+  });
+
+  it("too few people at the cutoff: go anyway, move or call off, and calling off asks first", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(THU);
+    const h = await planHarness();
+    const { plan } = await h.client.call("createPlan", {
+      body: { preset: "simple", occasion: "dinner", planDate: "2026-12-11", proposedWindow: { start: "2026-12-11T19:30:00+03:00", end: "2026-12-11T22:00:00+03:00" }, options: PLACES.slice(0, 2).map((p) => p.id) },
+    });
+    env.params = { planId: plan.id };
+    // The cutoff (13:00) has passed, with only the organiser in.
+    vi.setSystemTime(new Date("2026-12-10T10:30:00Z"));
+    render(h.wrap(<PlanScreen />));
+    expect((await find("card-too_few")).textContent).toContain("Only 1 in. Go anyway, move it, or call it off?");
+    expect(has("card-too_few-go_anyway")).toBe(true);
+    // Calling off asks first; nothing is cancelled by the first tap.
+    fireEvent.click(id("card-too_few-cancel"));
+    expect(h.api.writes(`/plans/${plan.id}/cancel`)).toHaveLength(0);
+    fireEvent.click(await find("call-off-yes"));
+    await waitFor(() => expect(h.api.writes(`/plans/${plan.id}/cancel`)).toHaveLength(1));
+    expect((await find("card-cancelled")).textContent).toContain("Called off");
+  });
+
   it("the booking screen reads held, lost and confirmed in plain words", async () => {
     const { h, desk, planId } = await holdPlan();
     h.api.lock(planId);

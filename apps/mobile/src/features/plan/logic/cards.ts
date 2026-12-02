@@ -13,7 +13,7 @@ import type { AvailabilityList, BookingView, Pitch, Plan, Result, Totals } from 
 export type ActionKey =
   | "lock_leader" | "just_pick" | "book" | "next_place" | "call_script" | "walk_ins" | "take_over" | "approve" | "yes" | "no" | "another_time"
   | "still_waiting" | "wrong_number" | "im_in" | "go_anyway" | "move" | "cancel" | "keep_table" | "set_head_count" | "send_new_count"
-  | "self_route" | "ask_repick" | "see_options" | "give_final_number" | "went" | "didnt_go" | "leave_take" | "same_again" | "open_vote";
+  | "self_route" | "ask_repick" | "see_options" | "give_final_number" | "went" | "didnt_go" | "leave_take" | "same_again" | "open_vote" | "stop_hold";
 
 export interface CardState {
   /** Rows of plan/12 section 4 this state serves. */
@@ -140,6 +140,8 @@ export function cardsFor(i: CardInput): CardState[] {
       } else {
         add({ rows: [], kind: "booked", tone: w.tone, title: w.title, line: w.line, actions: [] });
       }
+    } else if (b.state === "held") {
+      add({ rows: [], kind: "held", tone: w.tone, title: w.title, line: w.line, actions: i.iOrganise ? ["stop_hold"] : [] });
     } else {
       add({ rows: [], kind: "booking_status", tone: w.tone, title: w.title, line: w.line, actions: [] });
     }

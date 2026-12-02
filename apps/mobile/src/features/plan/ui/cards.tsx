@@ -9,7 +9,7 @@ export const ACTION_LABEL: Record<ActionKey, string> = {
   take_over: "Take over", approve: "Confirm the table", yes: "Yes", no: "No", another_time: "Another time", still_waiting: "Still waiting", wrong_number: "Wrong number",
   im_in: "I'm in", go_anyway: "Go anyway", move: "Move it", cancel: "Call it off", keep_table: "Keep it", set_head_count: "Set the head count",
   send_new_count: "Send the new number", self_route: "Message or call them", ask_repick: "Ask for another place", see_options: "See 2 new options",
-  give_final_number: "Give them the number", went: "Yes, we went", didnt_go: "No, we didn't", leave_take: "Leave a Take", same_again: "Same again", open_vote: "More options",
+  give_final_number: "Give them the number", went: "Yes, we went", didnt_go: "No, we didn't", leave_take: "Leave a Take", same_again: "Same again", open_vote: "More options", stop_hold: "Stop holding",
 };
 
 /** One card of the plan. Only the actions this screen can really do are shown (`can`). */

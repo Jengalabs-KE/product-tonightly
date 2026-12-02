@@ -55,6 +55,7 @@ export function LoopSection({ q, d }: { q: UsePlan; d: PlanBundle }) {
   const [holdBusy, setHoldBusy] = useState(false);
   const [pickFor, setPickFor] = useState<string | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [cancelAsk, setCancelAsk] = useState(false);
   const [headOpen, setHeadOpen] = useState(false);
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const [answeredWent, setAnsweredWent] = useState<null | "went" | "no">(null);
@@ -85,7 +86,9 @@ export function LoopSection({ q, d }: { q: UsePlan; d: PlanBundle }) {
     venue, walkIns: stand.slice(1, 3).map((s) => s.pitch.target?.name ?? "").filter(Boolean), answeredWent: answeredWent !== null,
   }).filter((c) => !dismissed.has(c.kind));
 
-  const can = new Set<ActionKey>(["lock_leader", "just_pick", "book", "next_place", "self_route", "walk_ins", "call_script", "take_over", "im_in", "cancel", "keep_table", "go_anyway", "went", "didnt_go", "leave_take", "same_again", "set_head_count"]);
+  const can = new Set<ActionKey>(["lock_leader", "just_pick", "book", "next_place", "self_route", "walk_ins", "call_script", "take_over", "im_in", "keep_table", "go_anyway", "went", "didnt_go", "leave_take", "same_again", "set_head_count"]);
+  if (!booking) can.add("cancel");
+  if (booking?.state === "held" && desk.available) can.add("stop_hold");
   if (booking && desk.available && booking.state === "handed_off") ["yes", "no"].forEach((a) => can.add(a as ActionKey));
 
   const lock = async () => {
@@ -104,7 +107,8 @@ export function LoopSection({ q, d }: { q: UsePlan; d: PlanBundle }) {
         case "self_route": case "walk_ins": case "call_script": router.push(`/plan/${plan.id}/booking?self=1` as never); break;
         case "take_over": await desk.stopHold(plan.id).catch(() => null); router.push(`/plan/${plan.id}/booking?self=1` as never); break;
         case "im_in": await api.call("setMyState", { params: { planId: plan.id }, body: { state: "in" } }); await q.refresh(); break;
-        case "cancel": await api.call("cancelPlan", { params: { planId: plan.id } }).then((r) => q.patch((b) => ({ ...b, plan: r.plan }))); break;
+        case "cancel": setCancelAsk(true); break;
+        case "stop_hold": await desk.stopHold(plan.id); break;
         case "keep_table": case "go_anyway": setDismissed((s) => new Set(s).add(card.kind)); break;
         case "yes": case "no": await desk.answer(plan.id, a); break;
         case "went": await desk.checkIn(plan.id).catch(() => undefined); setAnsweredWent("went"); break;
@@ -143,6 +147,16 @@ export function LoopSection({ q, d }: { q: UsePlan; d: PlanBundle }) {
     } catch (e) {
       setErr(messageFor(e));
       setMoreOpen(false);
+    }
+  };
+  const callOff = async () => {
+    try {
+      const r = await api.call("cancelPlan", { params: { planId: plan.id } });
+      q.patch((b) => ({ ...b, plan: r.plan }));
+      setCancelAsk(false);
+    } catch (e) {
+      setErr(messageFor(e));
+      setCancelAsk(false);
     }
   };
   const setHead = async (n: number | null) => {
@@ -235,6 +249,13 @@ export function LoopSection({ q, d }: { q: UsePlan; d: PlanBundle }) {
           <Text variant="body">{COPY.moreOptionsHint} This can't be undone.</Text>
           <Button onPress={() => void openVote()} testID="open-vote-yes">Open the vote</Button>
           <Button variant="ghost" onPress={() => setMoreOpen(false)}>Not now</Button>
+        </Card></View>
+      ) : null}
+      {cancelAsk ? (
+        <View testID="call-off-ask"><Card flat style={{ padding: 14, gap: 8 }}>
+          <Text variant="body">Everyone in the plan is told. This can't be undone.</Text>
+          <Button variant="danger" onPress={() => void callOff()} testID="call-off-yes">Call it off</Button>
+          <Button variant="ghost" onPress={() => setCancelAsk(false)}>Keep the plan</Button>
         </Card></View>
       ) : null}
       {headOpen ? (

@@ -1,6 +1,15 @@
 > **Orchestrator note, 30 Nov 2026, after this status was written:** the founder kept Maybe: the open vote is **In / Maybe / Pass** (decision 17 in force; #38 amended). Ignore any instruction to drop Maybe. Simple mode stays one tap "I'm in".
 
-# Prototype v2: status (30 Nov 2026, stopped because the Mac closed)
+# Prototype v2: status
+
+## 2 Dec 2026 (Plansy Mac, P4)
+
+- Maybe is back in the full Huddle on iOS and Android (In / Maybe / Pass, decision 17; Jacaranda for Tilly and Maybe). Hint text shortened to one line.
+- Re-shot and looked at: huddle, huddle-android, booking, plan-share, plan-options, tabs-compare. The booking sheet scrolls cleanly with GD-18's "How the ask is sent".
+- README: GD-18 on the booking sheet.
+- Next: private preview link to Nilay; his yes on the look starts P5 (UI-1 kit).
+
+# 30 Nov 2026 (stopped because the Mac closed)
 
 ## Where it stopped
 

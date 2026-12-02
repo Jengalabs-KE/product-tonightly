@@ -52,6 +52,6 @@ ${asbar()}
   <div class="row" style="justify-content:center;gap:10px">${avStack(CREW, 24, { out: ['Brian', 'Achieng'], ring: 'var(--bg)' })}<span style="${RF(14, 20)};color:var(--text-muted)">3 of 5 voted · closes 6pm</span></div>
   <div style="margin:16px 20px 0">${ph('lantern', { w: 372, h: 470, cls: 'r-xl', style: 'height:470px;box-shadow:var(--elev-lg)', scrim: true, inner: `<div class="tl">${tag("Tilly's pick", 'tilly')}</div><div class="ov" style="bottom:18px"><div style="${RF(28, 36, 500)}">Lantern House</div><div style="${RF(14, 20)};color:var(--on-photo-2)">Rooftop grill · Westlands · KSh 1,800</div><div style="${RF(14, 20)};margin-top:8px">Halal grill fits everyone · 9 – 22 min for all</div></div>` })}</div>
   <div class="dots ink" style="margin-top:18px"><span></span><span class="on"></span><span></span><span></span></div>
-  <div class="m3-vote" style="margin:18px 20px 0"><div>${MS('close')}Pass</div><div class="in" data-go="its-on">${MS('check', true)}In</div></div>
-  <div class="center" style="margin-top:12px;${RF(14, 20)};color:var(--text-muted)">Swipe right for In, left for Pass. <span class="pt" style="font-weight:600">Can't make it?</span></div>
+  <div class="m3-vote" style="margin:18px 20px 0"><div>${MS('close')}Pass</div><div class="maybe">${MS('help')}Maybe</div><div class="in" data-go="its-on">${MS('check', true)}In</div></div>
+  <div class="center" style="margin-top:12px;${RF(14, 20)};color:var(--text-muted)">Swipe right for In, left for Pass, up for Maybe. <span class="pt" style="font-weight:600">Can't make it?</span></div>
 </div>`);

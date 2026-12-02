@@ -2,5 +2,5 @@
   "extends": "./tsconfig.json",
   "compilerOptions": { "noEmit": false, "rootDir": "src", "outDir": "dist" },
   "include": ["src"],
-  "exclude": ["src/gallery", "src/v2/stories.tsx"]
+  "exclude": ["src/gallery", "src/v2/stories.tsx", "src/v2/playStories.tsx"]
 }

@@ -150,7 +150,7 @@ export function ProgressBar({ value, label }: { value: number; label?: string })
   const c = useTheme().colors;
   const f = clamp01(value);
   return (
-    <View role="progressbar" aria-label={label} aria-valuenow={Math.round(f * 100)} aria-valuemin={0} aria-valuemax={100}
+    <View role="progressbar" aria-label={label ?? `${Math.round(f * 100)}%`} aria-valuenow={Math.round(f * 100)} aria-valuemin={0} aria-valuemax={100}
       style={{ height: 6, borderRadius: 3, backgroundColor: c["fill-2"], overflow: "hidden" }}>
       <View style={{ width: `${Math.max(2, f * 100)}%`, height: 6, borderRadius: 3, backgroundColor: c.primary }} />
     </View>
@@ -401,7 +401,7 @@ export function ChallengeList({ challenges, done = [], loading, onPress }: Chall
                   <Text variant="footnote" color="text-muted">{ch.done} of {ch.of}</Text>
                 </View>
                 <Text variant="footnote" color="text-muted" lines={1}>{ch.sub}</Text>
-                <ProgressBar value={ch.done / ch.of} />
+                <ProgressBar value={ch.done / ch.of} label={`${ch.title}: ${ch.done} of ${ch.of}`} />
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
                     <Icon name={ch.reward.icon} size={14} fill color={c["accent-text"]} />

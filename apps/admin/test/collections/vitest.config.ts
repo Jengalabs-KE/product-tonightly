@@ -1,0 +1,42 @@
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vitest/config";
+
+/**
+ * Tests for the collections screen (apps/admin/src/collections). The console's own vitest config
+ * is not this part's to change, so these have their own:
+ *
+ *   pnpm --filter @tonightly/admin exec vitest run -c test/collections/vitest.config.ts
+ *   pnpm --filter @tonightly/admin exec vitest run -c test/collections/vitest.config.ts --project unit
+ *   pnpm --filter @tonightly/admin exec vitest run -c test/collections/vitest.config.ts --project db
+ *
+ * `unit` needs nothing. `db` needs the local database (127.0.0.1:54422, or ADMIN_TEST_DB_URL) and,
+ * like the console's own database tests, runs every file inside one rolled-back transaction with
+ * the collections SQL applied inside it.
+ */
+const admin = (rel: string) => fileURLToPath(new URL(rel, new URL("../../", import.meta.url)));
+
+export default defineConfig({
+  root: admin("."),
+  resolve: {
+    alias: {
+      "@": admin("."),
+      "@tonightly/fixtures": admin("../../packages/fixtures/src/index.ts"),
+      "server-only": admin("./test/server-only-stub.ts"),
+    },
+  },
+  test: {
+    projects: [
+      { extends: true, test: { name: "unit", include: ["test/collections/**/*.unit.test.ts"] } },
+      {
+        extends: true,
+        test: {
+          name: "db",
+          include: ["test/collections/**/*.db.test.ts"],
+          fileParallelism: false,
+          testTimeout: 30_000,
+          hookTimeout: 60_000,
+        },
+      },
+    ],
+  },
+});

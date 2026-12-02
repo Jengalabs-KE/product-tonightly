@@ -116,7 +116,7 @@ describe("route table", () => {
       "GET /plans/:planId/night", "POST /plans/:planId/night/here", "POST /plans/:planId/night/home-safe", "PUT /plans/:planId/night/went",
       "GET /plans/:planId/square-up", "POST /plans/:planId/square-up", "POST /plans/:planId/square-up/shares/:userId",
       "POST /plans/:planId/square-up/posted", "DELETE /plans/:planId/square-up",
-      "POST /uploads", "GET /me/planned-with",
+      "POST /me/uploads", "GET /me/planned-with",
       "POST /ask", "GET /ask/quota", "POST /ask/:runId/feedback", "POST /ask/voice-uploads", "POST /ask/take-drafts", "POST /plans/:planId/tilly-picks",
     ]) expect(mounted.has(r), r).toBe(true);
   });

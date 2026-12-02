@@ -36,6 +36,8 @@ export const Author = z.object({
   handle: z.string().nullable(),
   firstName: z.string().nullable(),
   photoPath: z.string().nullable(),
+  /** A short-lived signed link to the profile photo (the bucket is private); null if none or not signable. */
+  photoUrl: z.string().nullable().optional(),
 });
 
 export const TakeTarget = z.discriminatedUnion("kind", [
@@ -73,7 +75,8 @@ export const Take = z.object({
   tags: z.array(z.string()),
   /** Typed tags not on the shared list yet. */
   customTags: z.array(z.string()),
-  photos: z.array(z.object({ id: Uuid, path: z.string(), dishTag: z.string().nullable() })),
+  /** `url` is a short-lived signed read link (the bucket is private); null when Storage is not set up. */
+  photos: z.array(z.object({ id: Uuid, path: z.string(), url: z.string().nullable().optional(), dishTag: z.string().nullable() })),
   verification: z.object({ level: VerificationLevel, badge: z.string().nullable() }),
   isSafetyReport: z.boolean(),
   /** Others only ever see `live`. Authors see their own hidden or removed Takes. */

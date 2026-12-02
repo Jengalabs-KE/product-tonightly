@@ -5,6 +5,8 @@ function desk(id, meta, fn) { SCREENS.push({ id, kind: 'desk', group: 'web', ...
 const webNav = (on = 'home') => `<div class="dnav">${wordmark(28)}<div class="row gap-6 mt-0">${ACTIVE_TABS.tabs.filter(t => !t.avatar).map(t => `<span class="nl ${on === t.key ? 'on' : ''}">${t.label}</span>`).join('')}</div><span class="grow"></span><div style="width:360px;flex:none">${searchField({ placeholder: 'Ask Plansy', go: 'ask' })}</div>${av('Amani', 36)}</div>`;
 
 /* ---------- shared web content ---------- */
+const webFoot = () => `<div class="g2-foot fn mu"><span class="semi t-2">Plansy</span><span>About</span><span>Privacy</span><span>Terms</span><span>Get the app</span><span class="grow"></span><span class="row gap-1">${I('navigation-arrow')}Nairobi · English</span></div>`;
+const webTakes = (n = 3) => [['Wanjiru', 'The lamb chops are unreal. Ask for the window table.'], ['Brian', 'Loud on Fridays, but the staff keep it moving. Book ahead.'], ['Kamau', 'Good for a group of six. Share the platter.']].slice(0, n).map(([n, t]) => kitCard(`<div class="row gap-2">${av(n, 28)}<b class="strong sb">${n}</b><span class="fn mu">${starRow(5, 12)}</span></div><div class="co mt-2">"${t}"</div>`)).join('');
 const webPlanCopy = (big = true) => `
   <div class="${big ? 'sb' : 'fn'} g2-sub2">${FRIDAY.crewName} · ${FRIDAY.dayShort} ${FRIDAY.time}</div>
   <div class="${big ? 'lt' : 't1'}">${FRIDAY.title}</div>
@@ -39,7 +41,7 @@ desk('web-home', { name: 'Web home at 1440', url: 'plansy.app', audit: [1, 20] }
   <div class="sec">${secHead('Trending in Nairobi', { sub: 'What people are talking about this week', see: 'See all', go: 'explore' })}${webGrid(TRENDING, .75)}</div>
   <div class="sec">${secHead('This weekend', { see: 'See all', go: 'weekend' })}${webGrid(WEEKEND, .75)}</div>
   <div class="sec">${secHead('Collections', { see: 'See all', go: 'collection' })}<div class="g2-grid g2-cols-4 mt-3">${COLLS.map(c => collTile(c)).join('')}</div></div>
-  <div class="g2-foot fn mu"><span class="semi t-2">Plansy</span><span>About</span><span>Privacy</span><span>Terms</span><span>Get the app</span><span class="grow"></span><span class="row gap-1">${I('navigation-arrow')}Nairobi · English</span></div>
+  ${webFoot()}
 </div>`);
 
 desk('web-home-loading', { name: 'Web home at 1440: loading', url: 'plansy.app', audit: [1] }, () => `${webNav('home')}
@@ -65,11 +67,14 @@ desk('web-place', { name: 'Web place page at 1440', url: 'plansy.app/nairobi/saf
       ${pageTabs([['Overview'], ['Menu', 42], ['Takes', 32], ['Events', 2]], 0)}
       <div class="g2-grid g2-cols-2 mt-5">
         <div>
-          ${ratingCells([['4.6', 'Friends', '4 went'], ['4.8', 'Plansy', '32 Takes'], ['4.5', 'Google', '1.2k']])}
+          ${ratingCells([['4.6', 'Friends', '4&nbsp;went'], ['4.8', 'Plansy', '32&nbsp;Takes'], ['4.5', 'Google', '1.2k&nbsp;reviews']])}
           <div class="mt-2">${freshLine('Hours confirmed by the venue 3 days ago', 'Google rating live', { icon: 'seal-check' })}</div>
           <div class="mt-5">${kitCard(`<div class="row gap-3">${avStack(['Wanjiru', 'Brian', 'Kamau'], 28, { ring: 'var(--card)' })}<span class="fn t-2"><b class="strong">Wanjiru, Brian</b> and 2 friends went</span></div><div class="co mt-3">"The lamb chops are unreal. Ask for the window table."</div><div class="fn mu mt-2">Wanjiru · ${starRow(5, 13)} · Booked with Plansy</div>`)}</div>
           ${secHead('What Takes say', { level: 'group' })}
           <div class="mt-2">${wrapChips([['Lamb chops', 14], ['Live band', 9], ['Good for groups', 8], ['Great value', 6], ['Slow at first', 3]].map(([t, n]) => chip(t, { size: 'sm', count: n })))}</div>
+          ${secHead('Takes', { level: 'group' })}
+          <div class="stack-3 mt-2">${webTakes()}</div>
+          <div class="mt-2">${btn('See all 32 Takes', { kind: 'plain', size: 'sm', full: false, go: 'take' })}</div>
         </div>
         <div>
           ${grp([
@@ -92,6 +97,7 @@ desk('web-place', { name: 'Web place page at 1440', url: 'plansy.app/nairobi/saf
       <div class="minimap mt-3">${mapArt()}<div class="pin on" style="left:50%;top:62%"><div class="pb"><img src="${photoURL('saffron', 22, 22)}" alt="">Saffron Yard</div></div></div>
       <div class="fn mu mt-2">Woodvale Grove, Westlands · 9 min drive</div>`, { raised: true })}</div>
   </div>
+  ${webFoot()}
 </div>`);
 
 desk('web-place-error', { name: "Web place at 1440: error (couldn't load)", url: 'plansy.app/nairobi/saffron-yard', audit: [8] }, () => `${webNav('explore')}
@@ -187,12 +193,14 @@ ${sbar()}${mwebTop(false)}
   </div>
   <div class="pad mt-4">${actionRow([['bookmark-simple', 'Save', 'welcome'], ['export', 'Share'], ['navigation-arrow', 'Directions']])}</div>
   <div class="pad mt-5">${kitCard(`<div class="co">"The lamb chops are unreal. Ask for the window table."</div><div class="fn mu mt-2">${starRow(5, 13)} · a verified Take, booked with Plansy</div>`)}</div>
+  <div class="pad mt-5"><div class="t3">Takes <span class="mu">32</span></div><div class="stack-3 mt-2">${webTakes(2)}</div><div class="g2-center mt-2">${btn('See all 32 Takes', { kind: 'plain', full: false, go: 'take' })}</div></div>
   <div class="mt-5">${grp([
     li({ plainIcon: 'clock', title: 'Open now · till 11pm', sub: 'Fri to Sat till 11pm · Sun till 9pm' }),
     li({ plainIcon: 'whatsapp-logo', title: 'Books on WhatsApp', sub: 'Replies in about 15 min · no deposit' }),
     li({ plainIcon: 'map-pin', title: 'Woodvale Grove, Westlands', sub: 'Bolt · Uber · Maps', chev: true }),
   ], { cls: 'ico-rows', head: 'Details' })}</div>
-  <div class="g2-under-nav"></div><div class="g2-under-nav"></div><div class="g2-under-nav"></div>
+  <div class="pad">${webFoot()}</div>
+  <div class="g2-under-nav"></div><div class="g2-under-nav"></div>
 </div>
 <div class="dock" style="bottom:86px">${btn('Plan this with friends', { icon: 'users-three', go: 'welcome' })}</div>
 ${safari('plansy.app/nairobi/saffron-yard')}`);

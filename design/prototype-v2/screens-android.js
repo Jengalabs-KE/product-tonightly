@@ -74,9 +74,9 @@ droid('place-android', { name: 'Android: Place page', audit: [8] }, () => {
   const row = (ic, t, sub, go = '') => `<div class="g2-m3-row"${go ? ` data-go="${go}"` : ''}>${MS(ic)}<div class="grow"><div class="bd">${t}</div><div class="fn mu">${sub}</div></div>${go ? MS('chevron_right', false, 'mu') : ''}</div>`;
   return `
 ${asbar(true).replace('sbar on-photo', 'sbar on-photo g2-sb-ph')}
-<div class="m3-top"><div class="g2-m3-barbg"></div><div class="m3-ib g2-m3-ph-ib" data-go="tonight-android">${MS('arrow_back')}</div><span class="grow t2 g2-m3-ttl">Saffron Yard</span><div class="m3-ib g2-m3-ph-ib">${MS('more_vert')}</div></div>
+<div class="m3-top"><div class="g2-m3-barbg"></div><div class="m3-ib on-photo g2-m3-ib" data-go="tonight-android">${MS('arrow_back')}</div><span class="grow t2 g2-m3-ttl">Saffron Yard</span><div class="m3-ib on-photo g2-m3-ib">${MS('more_vert')}</div></div>
 <div class="main">
-  ${ph('saffron', { w: 412, h: 300, cls: '', style: 'height:280px', top: true, pos: 'center 70%', inner: '<div class="ov"><div class="dots"><span class="on"></span><span></span><span></span><span></span><span></span></div></div>' })}
+  ${ph('saffron', { w: 560, h: 300, cls: '', style: 'height:280px', top: true, pos: 'left 90%', inner: '<div class="scrim top"></div><div class="g2-m3-dotpill"><div class="dots"><span class="on"></span><span></span><span></span><span></span><span></span></div></div>' })}
   <div class="pad mt-4">
     <div class="row gap-2"><span class="t1">Saffron Yard</span>${MS('verified', true, 'pt')}</div>
     <div class="sb t-2 mt-1"><span class="ok semi">Open till 11pm</span> · Indian grill · Westlands · KSh 2,400</div>

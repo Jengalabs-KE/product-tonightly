@@ -3,7 +3,7 @@ import type { Tx } from "../db";
 import type { ProducerEnv } from "../producers";
 import { queueNotification } from "../service";
 import { addDays, DEFAULT_TZ, localParts, zoned } from "../time";
-import { loadSwitches } from "./people";
+import { loadSwitches, type PersonSwitches } from "./people";
 import { optOutReason, pickSavedPlaceAlerts, takenKey, type SavedPlaceCandidate } from "./rules";
 
 const H = 3_600_000;
@@ -104,18 +104,21 @@ export async function produceSavedPlaceAlerts(tx: Tx, env: ProducerEnv): Promise
 
   for (const pick of pickSavedPlaceAlerts(candidates, today, taken)) {
     const isEvent = pick.kind === "event";
-    const s = (isEvent ? eventSwitches : offerSwitches).get(pick.userId);
-    const why = s
-      ? optOutReason({
-          notificationsGranted: s.notificationsGranted,
-          notificationsWording: s.notificationsWording,
-          alertWordings: env.cfg.alertWordings,
-          all: s.all,
-          own: s.own,
-          marketingNeeded: !isEvent,
-          marketingGranted: s.marketingGranted,
-        })
-      : "unknown person";
+    // Settings shows one switch for saved-place alerts (events), so an offer obeys both its own
+    // row and the event row: switching event alerts off stops offer alerts too.
+    const reasonFor = (s: PersonSwitches | undefined) =>
+      s
+        ? optOutReason({
+            notificationsGranted: s.notificationsGranted,
+            notificationsWording: s.notificationsWording,
+            alertWordings: env.cfg.alertWordings,
+            all: s.all,
+            own: s.own,
+            marketingNeeded: !isEvent,
+            marketingGranted: s.marketingGranted,
+          })
+        : "unknown person";
+    const why = reasonFor(eventSwitches.get(pick.userId)) ?? (isEvent ? null : reasonFor(offerSwitches.get(pick.userId)));
     if (why) {
       skip(why);
       continue;

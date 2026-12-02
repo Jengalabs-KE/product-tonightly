@@ -218,6 +218,16 @@ describe("saved-place alerts: a new event or offer at a saved place", () => {
     }
   });
 
+  it("event alerts switched off means no offer alert either", async () => {
+    const amani = await person("Amani", { marketing: true });
+    await owner()`insert into public.notification_prefs (user_id, type, push) values (${amani.id}, 'favourite_place_event', false)`;
+    const venue = await place("Saffron Yard");
+    await save(amani, venue);
+    await offer(venue, at("08:00"));
+    expect((await saved(ALERTS, amani)).queued).toBe(0);
+    expect(await rows(amani.id)).toEqual([]);
+  });
+
   it("quiet hours: an alert made at 23:30 waits until 09:00", async () => {
     const amani = await person("Amani");
     const venue = await place("Hornbill Taproom");

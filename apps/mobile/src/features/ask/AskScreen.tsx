@@ -112,7 +112,7 @@ export function AskScreen() {
         timedOut = true;
         ctrl.abort();
         // Cards already shown stay usable: the turn ends with what it has.
-        dispatch({ type: "slow", id, message: FAIL_COPY.slow, reason: "slow" });
+        dispatch({ type: "slow", id, message: FAIL_COPY.slow });
       }, TIME_LIMIT_MS);
     };
     arm();

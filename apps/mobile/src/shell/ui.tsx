@@ -120,7 +120,7 @@ export function Segmented<T extends string>({ value, onChange, options, label }:
         const on = o.value === value;
         return (
           <Pressable key={o.value} role="tab" aria-selected={on} aria-label={o.label} onPress={() => onChange(o.value)}
-            style={{ flex: 1, minHeight: TAP - 4, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: on ? c.surface : "transparent" }}>
+            style={{ flex: 1, minHeight: TAP, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: on ? c.surface : "transparent" }}>
             <Text variant="label" color="inherit" style={{ color: on ? c.text : c["text-2"] }}>{o.label}</Text>
           </Pressable>
         );
@@ -301,6 +301,43 @@ export function Credential({ children, icon = "seal-check" }: { children: string
     <View style={{ flexDirection: "row", alignItems: "center", gap: space[1] }}>
       <Icon name={icon} size={14} fill color={c["primary-text"]} />
       <Text variant="footnote" color="text-muted">{children}</Text>
+    </View>
+  );
+}
+
+/* ---------------- kit parts with a tap area under 44 points: same look, 44-point targets ---------------- */
+
+/** The Ask bar (kit v2's is 40 points high and its microphone about 34). */
+export function SearchField({ placeholder = "Ask Plansy", onPress, onMic }: { placeholder?: string; onPress?: () => void; onMic?: () => void }) {
+  const c = useTheme().colors;
+  return (
+    <View style={{ minHeight: TAP, borderRadius: radius.pill, backgroundColor: c.fill, flexDirection: "row", alignItems: "center", paddingLeft: space[3], gap: space[2] }}>
+      <Pressable role="button" aria-label={placeholder} onPress={onPress} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: space[2], minHeight: TAP }}>
+        <Icon name="magnifying-glass" size={18} color={c["text-muted"]} />
+        <Text variant="body-lg" color="text-muted">{placeholder}</Text>
+      </Pressable>
+      {onMic ? (
+        <Pressable role="button" aria-label="Ask by voice" onPress={onMic} style={{ width: TAP, height: TAP, alignItems: "center", justifyContent: "center" }}>
+          <Icon name="microphone" size={18} color={c["text-muted"]} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** A shelf title with its "See all" link (kit v2's link is about 42 points tall). */
+export function SectionHeader({ title, onSeeAll, seeAllLabel = "See all", subtitle }: { title: string; onSeeAll?: () => void; seeAllLabel?: string; subtitle?: string }) {
+  return (
+    <View style={{ marginTop: space.section, marginBottom: space[3], paddingHorizontal: space.gutter }}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space[3] }}>
+        <Text variant="title-2" style={{ flexShrink: 1 }}>{title}</Text>
+        {onSeeAll ? (
+          <Pressable role="link" aria-label={`${seeAllLabel}: ${title}`} onPress={onSeeAll} style={{ minHeight: TAP, justifyContent: "center" }}>
+            <Text variant="body-lg" color="primary-text">{seeAllLabel}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {subtitle ? <Text variant="footnote" color="text-muted" style={{ marginTop: space[1] }}>{subtitle}</Text> : null}
     </View>
   );
 }

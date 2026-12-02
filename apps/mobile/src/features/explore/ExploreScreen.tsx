@@ -144,7 +144,6 @@ function ExploreHome() {
 
 /** The feeds list: one carousel per feed, each with See all. */
 function Browse() {
-  const insets = useSafeAreaInsets();
   const router = useRouter();
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: space[8] }} testID="explore-browse">
@@ -232,7 +231,6 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
   const analytics = useAnalytics();
   const saves = useSaves();
   const lowData = useLowData();
-  const insets = useSafeAreaInsets();
   // Search answers carry the asker's own limits (allergy flags): they belong to that person.
   const who = useWho();
   const key = JSON.stringify([who, q, filters, loc.where.lat, loc.where.lng]);

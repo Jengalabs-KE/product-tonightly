@@ -54,9 +54,7 @@ export const AreaMap = memo(function AreaMap({ pins, me, selected, onSelect, wid
   /** A picture only (the place page's own pin): nothing to tap. */
   still?: boolean;
 }) {
-  const theme = useTheme();
-  const c = theme.colors;
-  const dark = theme.name === "dark";
+  const c = useTheme().colors;
   const f = useMemo(() => frame([...pins, ...(me ? [me] : [])]), [pins, me]);
   // Equirectangular is fine at this scale (a few km on the equator); keep the aspect ratio square.
   const scale = Math.min(width / (f.maxLng - f.minLng), height / (f.maxLat - f.minLat));

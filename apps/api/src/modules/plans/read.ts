@@ -4,7 +4,8 @@ import { effectiveDeadline, pitchesLeft } from "@tonightly/huddle-engine";
 import type { Deps } from "../../deps";
 import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, forbidden, notFound } from "../../lib/errors";
-import { isOpen, loadPlanState, type PlanRow } from "./engine";
+import { isLoop, isOpen, loadPlanState, type PlanRow } from "./engine";
+import { loopView } from "./loop";
 
 type PlanT = z.infer<typeof Plan>;
 type SettingsT = z.infer<typeof PlanSettings>;
@@ -43,7 +44,7 @@ const range = (a: Date | null, b: Date | null) => (a && b ? { start: isoReq(a), 
 
 /** The caller's membership, checked with the service key. */
 export async function membership(tx: Tx, planId: string, userId: string) {
-  const [m] = await tx<{ role: "organiser" | "cohost" | "member"; state: "invited" | "in" | "maybe" | "out"; joinApproved: boolean }[]>`
+  const [m] = await tx<{ role: "organiser" | "co_organiser" | "cohost" | "member"; state: "invited" | "in" | "maybe" | "out"; joinApproved: boolean }[]>`
     select role, state, join_approved from public.plan_members where plan_id = ${planId} and user_id = ${userId}`;
   return m ?? null;
 }
@@ -111,6 +112,7 @@ export async function readPlanView(deps: Deps, planId: string, userId: string): 
         pitchAllowance: allowance,
         version: r.stateVersion,
         createdAt: isoReq(r.createdAt),
+        loop: isLoop(r) ? await loopView(tx, planId) : null,
       },
     };
   });

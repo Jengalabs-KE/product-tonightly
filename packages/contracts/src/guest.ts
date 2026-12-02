@@ -27,7 +27,9 @@ import type { RouteDef } from "./routes";
  *    reset is 401 `guest_token_invalid`.
  *  - While the plan is open (gathering, voting) a guest can change their answer. Once it is locked,
  *    booking or booked the card still reads (it shows the winner) and every change is
- *    409 `plan_closed`.
+ *    409 `plan_closed`. One exception: an RSVP plan (shape D) is locked from the moment it is
+ *    shared and its whole job is the in or out, so join, answer and name keep working on it while
+ *    it is decided (votes stay closed there, as they do for members).
  *  - Joining is one tap: the first name is optional ("Guest" if left out). A plan holds at most its
  *    `max_members` people (members and guests together): 409 `plan_full`. If the organiser asks to
  *    approve joins, the guest is held: their answers are kept but do not count, and they see no

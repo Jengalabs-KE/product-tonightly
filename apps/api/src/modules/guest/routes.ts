@@ -11,7 +11,7 @@ import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { ipKey } from "../../lib/limits";
-import { badToken, buildCard, closed, gone, loadGuest, loadPlan, OPEN, type GuestRow, type PlanRow } from "./card";
+import { badToken, buildCard, closed, loadGuest, loadPlan, OPEN, takesAnswers, type GuestRow, type PlanRow } from "./card";
 
 /** A first name when the guest taps "I'm in" without typing one. */
 const DEFAULT_NAME = "Guest";
@@ -19,12 +19,18 @@ const DEFAULT_NAME = "Guest";
 /** Joins per address per hour: a link in a group chat is shared, a script filling a plan is not. */
 const JOIN_LIMIT = [{ name: "guest.join.ip.hour", windowSeconds: 3600, max: 20 }] as const;
 
-/** A change: the link works, the token is a guest of this plan, and the plan is still open. */
-async function asGuest(tx: Tx, code: string, header: string | undefined): Promise<{ p: PlanRow; g: GuestRow }> {
+/**
+ * A change: the link works, the token is a guest of this plan, and the plan still takes it. A vote
+ * needs the plan open; an answer or a name also works on a decided RSVP plan (see `takesAnswers`).
+ */
+async function asGuest(tx: Tx, code: string, header: string | undefined, what: "vote" | "answer"): Promise<{ p: PlanRow; g: GuestRow }> {
   const p = await loadPlan(tx, code, true);
   const g = await loadGuest(tx, p, header);
   if (!g) throw badToken();
-  if (!OPEN.includes(p.status)) throw closed();
+  if (what === "vote") {
+    if (p.shape === "rsvp" || p.shape === "pick_time") throw conflict("conflict", "This plan has one place: just say you're in.");
+    if (!OPEN.includes(p.status)) throw closed();
+  } else if (!takesAnswers(p)) throw closed();
   return { p, g };
 }
 
@@ -47,7 +53,7 @@ export const guestPlanHandlers: Handlers = {
     await deps.limiter.hit(JOIN_LIMIT, `ip:${ipKey(ip)}`);
     return deps.db.service(null, async (tx) => {
       const p = await loadPlan(tx, params.linkCode, true);
-      if (!OPEN.includes(p.status)) throw closed();
+      if (!takesAnswers(p)) throw closed();
       const [c] = await tx<{ n: number }[]>`
         select (select count(*) from public.plan_members where plan_id = ${p.id})::int
              + (select count(*) from public.plan_guests where plan_id = ${p.id})::int as n`;
@@ -64,9 +70,8 @@ export const guestPlanHandlers: Handlers = {
 
   guestPlanVote: handler("guestPlanVote", (ctx) =>
     ctx.deps.db.service(null, async (tx) => {
-      const { p, g } = await asGuest(tx, ctx.params.linkCode, tokenOf(ctx));
+      const { p, g } = await asGuest(tx, ctx.params.linkCode, tokenOf(ctx), "vote");
       const { pitchId, value } = ctx.body;
-      if (p.shape === "rsvp" || p.shape === "pick_time") throw conflict("conflict", "This plan has one place: just say you're in.");
       const [pitch] = await tx`select 1 from public.pitches where id = ${pitchId} and plan_id = ${p.id} and status = 'active'`;
       if (!pitch) throw bad("That option is not on this plan.");
       // An out guest comes back with In, and only In: Maybe or Pass would be a vote that does not count.
@@ -90,7 +95,7 @@ export const guestPlanHandlers: Handlers = {
 
   guestPlanAnswer: handler("guestPlanAnswer", (ctx) =>
     ctx.deps.db.service(null, async (tx) => {
-      const { p, g } = await asGuest(tx, ctx.params.linkCode, tokenOf(ctx));
+      const { p, g } = await asGuest(tx, ctx.params.linkCode, tokenOf(ctx), "answer");
       // "Out" clears the pick; the card and the engine leave an out guest's votes out of every count.
       if (ctx.body.state === "out") await tx`delete from public.votes where plan_id = ${p.id} and guest_id = ${g.id} and kind = 'pick'`;
       await setState(tx, g, ctx.body.state);
@@ -99,7 +104,7 @@ export const guestPlanHandlers: Handlers = {
 
   guestPlanName: handler("guestPlanName", (ctx) =>
     ctx.deps.db.service(null, async (tx) => {
-      const { p, g } = await asGuest(tx, ctx.params.linkCode, tokenOf(ctx));
+      const { p, g } = await asGuest(tx, ctx.params.linkCode, tokenOf(ctx), "answer");
       await tx`update public.plan_guests set first_name = ${ctx.body.firstName}, updated_at = now() where id = ${g.id}`;
       g.firstName = ctx.body.firstName;
       return buildCard(tx, p, g);

@@ -60,6 +60,14 @@ const DECIDED = ["locked", "booking", "booked"];
 const READABLE = [...OPEN, ...DECIDED];
 
 /**
+ * Can this plan still take a guest's join, answer or name? Open plans can. An RSVP plan (shape D)
+ * is locked from the moment it is shared and its whole job is the in or out, so it keeps taking
+ * those while it is decided. Every other decided plan is read-only. Votes are open on OPEN only.
+ */
+export const takesAnswers = (p: Pick<PlanRow, "status" | "shape">): boolean =>
+  OPEN.includes(p.status) || (p.shape === "rsvp" && DECIDED.includes(p.status));
+
+/**
  * The plan a link names. Not a valid code, no such plan, a party, a draft, cancelled, expired or
  * over, or the link switched off: all the same 404. `forUpdate` locks the plan row, so a change
  * cannot slip in beside a lock.

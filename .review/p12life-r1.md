@@ -13,5 +13,5 @@ Majors: 2
 9. [minor] apps/api/src/modules/pitches/routes.ts:127 When the open-vote list is full, a friend's place gets `pool_full`. 1.5 says it replaces the lowest concierge pick that has no In, else the friend's own oldest, else the organiser is asked. Suggestions also do not close at K3. Fix: build the replace rule and K3, or list both as known limits in the hand-over.
 10. [minor] apps/api/test/contract/plans-lifecycle.test.ts:1 The Done-when says "each lifecycle route has a contract test", but some route paths have none: the head count (`headCount` on create, and `PATCH { headCount }` including null), the co-organiser (may lock, "Just pick" and swap; may not use "decided in the chat" or open the vote), and the preview's `joinable` on a locked group-loop Plan. Fix: add these tests.
 11. [low] apps/api/src/modules/plans/routes.ts:519 `preset: "simple"` together with `mode: "open"` is accepted, and the preset is silently ignored. Fix: refuse the clash with 400, or say in the contract which one wins.
-Tests: fail
+Tests: fail (the full API suite could not run in this cloud session: no Docker, and pgvector 0.8 is missing for migration b25_02; API tsc, contracts typecheck, eslint on the changed files and the huddle-engine tests (174) pass)
 Verdict: fix needed

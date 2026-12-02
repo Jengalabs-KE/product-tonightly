@@ -1,7 +1,7 @@
 Check: 2
 Fixed: 0
 Still open: 1
-Tests: pending
+Tests: pass
 
 Scope: one targeted check of the fix3 fix only (`git diff ed72061 459a85d -- services/whatsapp`: reader.ts,
 apply.ts, handler.ts, test/venue/replies.test.ts; .handover/plwa-fix3.md). Checked on oracle/plwa at 459a85d.
@@ -66,4 +66,17 @@ as the builder says.
   sharp), the same warning earlier checks saw.
 - Probe: a throwaway test (deleted, not committed) ran 40 negative and 17 friendly replies through the venue
   handler in reminder and request context, plus the rebook paths above.
-- Targeted run: pending, see the next commit.
+- Targeted run (each in `timeout 900`, on the branch as it is, probe removed first):
+  ```
+  pnpm exec vitest run test/venue
+   Test Files  5 passed (5)
+        Tests  343 passed (343)
+  pnpm exec tsc --noEmit      exit 0, no output
+  pnpm exec eslint .          exit 0, no output
+  pnpm sim                    full: 11 checks PASS; fallback: deepLinkOffered PASS, nothingSentToVenue PASS;
+                              All checks passed.
+  ```
+  The round 2 tests for findings 2 to 6 (repeat No taps, Yes after a cancel, "no, it is fine", "no change"
+  wording) are in test/venue/replies.test.ts and pass, so the fix broke none of them. The full package run
+  (the builder's 26 files / 818 tests) was not repeated; the brief limits this check to test/venue.
+- Turbo and CI were not run (CLAUDE.md rule 11).

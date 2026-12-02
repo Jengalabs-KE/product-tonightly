@@ -325,3 +325,41 @@ def test_no_network_call_can_happen_in_a_test():
             s.connect(("93.184.216.34", 80))
     finally:
         s.close()
+
+
+# ------------------------------------------------------------------ review round 1 fix: country domains, trailing dot
+
+
+@pytest.mark.parametrize("url", [
+    "https://www.google.co.ke/maps/place/Jiko", "https://maps.google.co.ke/?cid=1", "https://www.google.co.uk/maps/x",
+    "https://google.com.au/maps", "https://maps.google.de/", "https://g.page/jiko", "https://goo.gl/maps/abc",
+    "https://www.eventbrite.co.uk/e/1", "https://www.eventbrite.com.au/e/1", "https://eventbrite.ie/e/1",
+    "https://eventbrite.com./e/1", "https://hustlesasa.com./", "https://www.meetup.com./x",
+    "https://www.google.co.ke./maps/place/Jiko",
+])
+def test_never_read_sites_are_matched_on_any_country_domain_and_with_a_trailing_dot(url):
+    assert no_parser_site(url) is not None, url
+
+
+@pytest.mark.parametrize("url", [
+    "https://www.google.co.ke/mapsfoo", "https://calendar.google.co.ke/calendar/ical/x/public/basic.ics",
+    "https://www.google.co.ke/search?q=x", "https://notgoogle.co.ke/maps", "https://myeventbrite.com/e/1",
+])
+def test_country_domain_matching_does_not_catch_other_pages(url):
+    assert no_parser_site(url) is None, url
+
+
+def test_the_top_300_job_never_fetches_a_place_whose_website_is_google_maps_on_a_country_domain(make_store):
+    from discovery.toprecheck import run_top_recheck, select_top
+    from conftest import NOW
+    from test_b26lite import Recording, _many_places
+
+    store = make_store()
+    ranking = _many_places(store, 2)
+    places = select_top(store, ranking)
+    places[0].website = "https://www.google.co.ke/maps/place/Jiko"
+    places[1].website = "https://maps.google.co.ke/?cid=1"
+    rec = Recording()
+    f = PoliteFetcher(transport=rec, min_interval=0, sleep=lambda s: None)
+    rep = run_top_recheck(store, f, PageStates(store), OptOutList(), NOW, places)
+    assert rec.urls == [] and all(r.action.startswith("error") for r in rep.results)

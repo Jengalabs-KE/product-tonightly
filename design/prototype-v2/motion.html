@@ -86,8 +86,9 @@
   .feedbox .gm-newpill{top:12px;animation:none!important}
   .feedbox .gm-newpill .btn{pointer-events:none}
   .rank-box{width:260px;position:relative;height:150px}
-  .rank-box .li{position:absolute;left:0;right:0;background:var(--surface);border-radius:var(--radius-md);box-shadow:var(--elev)}
-  .theme-dark .rank-box .li{background:var(--surface-2)}
+  .rank-box .pod{position:absolute;width:64px;display:flex;flex-direction:column;align-items:center;text-align:center}
+  .rank-box .a{position:relative;display:inline-block;line-height:0}
+  .rank-box .rk{position:absolute;bottom:-10px;left:50%;transform:translateX(-50%);min-width:24px;height:24px;border-radius:var(--radius-pill);display:grid;place-items:center;background:var(--text);color:var(--bg);font:var(--t-caption-em)}
   footer{max-width:1320px;margin:0 auto;padding:0 24px 60px;font:var(--t-footnote);color:var(--text-muted)}
   @media (max-width:520px){.top{padding:10px 16px}.intro,.grid,footer{padding-left:16px;padding-right:16px}}
 </style>
@@ -345,19 +346,22 @@ const M = [
       [p, ...faces].forEach(e => e.getAnimations().forEach(a => a.cancel()));
     } },
   { id: 'rank', name: 'Rank up on the crew board', when: 'You open the crew board after your XP passed someone. Plays once; nobody else gets a notice that they dropped.',
-    dur: '450 ms swap; arrow 200 ms', ease: '--ease-enter (no overshoot: it\'s friendly, not a fight)', hap: 'iOS <code>impact(.light)</code> · Android <code>CLOCK_TICK</code>', rmx: 'Rows cross-fade to the new order.',
-    html: () => `<div class="rank-box"><div class="li" data-a style="top:10px"><span class="hl tnum" style="width:16px">1</span>${av('Wanjiru', 34)}<div class="grow fn semi">Wanjiru</div><span class="hl tnum">640</span></div><div class="li" data-b style="top:78px;box-shadow:var(--elev),inset 0 0 0 1.5px var(--primary)"><span class="hl tnum" style="width:16px" data-r>2</span>${av('Amani', 34)}<div class="grow fn semi">You <span data-u style="opacity:0">${statusText('Up 1', { tone: 'ok', icon: 'arrow-up' })}</span></div><span class="hl tnum" data-x>590</span></div></div>`,
+    dur: '450 ms swap; arrow 200 ms', ease: '--ease-enter (no overshoot: it\'s friendly, not a fight)', hap: 'iOS <code>impact(.light)</code> · Android <code>CLOCK_TICK</code>', rmx: 'Faces cross-fade to the new order.',
+    html: () => `<div class="rank-box">${[['Amani', 2, 'a'], ['Wanjiru', 1, 'b'], ['Kamau', 3, 'c']].map(([n, r, k]) => `<div class="pod" data-${k} style="left:${[30, 130, 230][r === 2 ? 0 : r === 1 ? 1 : 2]}px;top:${r === 1 ? 14 : 34}px"><span class="a">${av(n, r === 1 ? 56 : 44)}<span class="rk tnum" data-r>${r}</span></span><div class="fn-em mt-2">${n === 'Amani' ? 'You' : n}</div>${n === 'Amani' ? `<div data-u style="opacity:0">${statusText('Up 1', { tone: 'ok', icon: 'arrow-up' })}</div>` : ''}</div>`).join('')}</div>`,
     async play(s) {
-      const a = s.querySelector('[data-a]'), b = s.querySelector('[data-b]'), u = s.querySelector('[data-u]');
-      s.querySelector('[data-x]').textContent = '650'; s.querySelector('[data-r]').textContent = '1'; a.querySelector('.hl').textContent = '2';
-      if (rm()) { a.style.top = '78px'; b.style.top = '10px'; fade(a, 1, 200); fade(b, 1, 200); fade(u, 1, 200); }
+      /* podium swap: you (left, 2nd) and Wanjiru (middle, 1st) trade places; Kamau stays */
+      const me = s.querySelector('[data-a]'), w = s.querySelector('[data-b]'), u = s.querySelector('[data-u]');
+      const rk = e => e.querySelector('[data-r]');
+      rk(me).textContent = '1'; rk(w).textContent = '2';
+      if (rm()) { me.style.left = '130px'; me.style.top = '14px'; w.style.left = '30px'; w.style.top = '34px'; fade(me, 1, 200); fade(w, 1, 200); fade(u, 1, 200); }
       else {
-        A(b, [{ transform: 'translateY(0)' }, { transform: 'translateY(-68px) scale(1.03)', offset: .6 }, { transform: 'translateY(-68px)' }], { duration: 450, easing: EASE.enter });
-        await A(a, [{ transform: 'translateY(0)' }, { transform: 'translateY(68px)' }], { duration: 450, easing: EASE.enter }).finished;
-        A(u, [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: EASE.enter });
+        A(me, [{ transform: 'translate(0,0)' }, { transform: 'translate(100px,-20px) scale(1.06)', offset: .6 }, { transform: 'translate(100px,-20px)' }], { duration: 450, easing: EASE.enter, fill: 'forwards' });
+        await A(w, [{ transform: 'translate(0,0)' }, { transform: 'translate(-100px,20px)' }], { duration: 450, easing: EASE.enter, fill: 'forwards' }).finished;
+        A(u, [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: EASE.enter, fill: 'forwards' });
       }
-      await wait(1800); [a, b, u].forEach(e => e.getAnimations().forEach(x => x.cancel())); a.style.top = '10px'; b.style.top = '78px';
-      s.querySelector('[data-x]').textContent = '590'; s.querySelector('[data-r]').textContent = '2'; a.querySelector('.hl').textContent = '1';
+      await wait(1800); [me, w, u].forEach(e => e.getAnimations().forEach(x => x.cancel()));
+      me.style.left = '30px'; me.style.top = '34px'; w.style.left = '130px'; w.style.top = '14px'; u.style.opacity = 0;
+      rk(me).textContent = '2'; rk(w).textContent = '1';
     } },
 ];
 

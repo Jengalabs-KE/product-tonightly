@@ -1,7 +1,8 @@
 /**
- * "I'm home safe." for the crew, delivered even when the tap happened with no connection.
+ * "I'm home safe." for the crew, through the night route (`nightHomeSafe`: words and a time, never a
+ * place), delivered even when the tap happened with no connection.
  *
- * One place posts it, with one guard per plan, so the button and the retries never post twice.
+ * One place sends it, with one guard per plan, so the button and the retries never post twice.
  * Retries: on the tap, whenever the app comes back to the front, and every minute while something
  * is still waiting, until it gets through. They run from the moment a night screen has been open in
  * this run of the app (an "I'm home" tap always happens on one). A cold start with something still
@@ -11,10 +12,37 @@
 import type { Client } from "@tonightly/contracts";
 import { AppState } from "react-native";
 import type { Kv } from "@/src/shell/kv";
-import { homeMessage } from "../logic/homeSafe";
 import { loadHomeSafe, nightKeys, saveHomeSafe } from "./store";
 
-const inFlight = new Map<string, Promise<boolean>>();
+/** How one try ended. "waiting" is the only one that retries: Plansy couldn't be reached. */
+export type TellOutcome = "told" | "waiting" | "called-off" | "left";
+
+/** What to show when the route refuses ("called-off" and "left" never retry). */
+export const HOME_SAFE_REFUSED_TEXT: Record<"called-off" | "left", string> = {
+  "called-off": "This plan was called off.",
+  left: "You're no longer on this plan.",
+};
+
+/** The words to show for a refusal, or null when the outcome isn't one. */
+export function refusedText(o: TellOutcome): string | null {
+  return o === "called-off" || o === "left" ? HOME_SAFE_REFUSED_TEXT[o] : null;
+}
+
+/**
+ * The route's own answers, read from the HTTP status: 409 = the plan was called off, 403 or 404 = the
+ * person is no longer on it. Everything else (no connection, 5xx, 429, 401) is "couldn't reach", so it
+ * retries. Reads `status` by shape, so it works whichever copy of the client class threw it.
+ */
+export function outcomeOfError(e: unknown): TellOutcome {
+  const status = typeof e === "object" && e !== null ? (e as { status?: unknown }).status : undefined;
+  if (status === 409) return "called-off";
+  if (status === 403 || status === 404) return "left";
+  return "waiting";
+}
+
+const inFlight = new Map<string, Promise<TellOutcome>>();
+/** Plans the route refused this run. Background retries skip them; a tap on the button asks again. */
+const refused = new Map<string, "called-off" | "left">();
 const listeners = new Set<() => void>();
 
 /** Screens listen so they show "told" the moment a retry gets through. */
@@ -23,33 +51,49 @@ export function onHomeSafeTold(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
+/** Why the route refused this plan earlier in this run, or null. */
+export function homeSafeRefusal(userId: string, planId: string): "called-off" | "left" | null {
+  return refused.get(`${userId}:${planId}`) ?? null;
+}
+
 /**
- * Posts "I'm home safe." for one plan if it is waiting. True when the crew has been told.
- * `isCurrent` says whether `userId` is still the account signed in: the API client always speaks
- * for whoever is signed in now, so nothing is ever posted for one account under another's name.
+ * Sends "I'm home safe." for one plan if it is waiting, and says how it ended: "told", "waiting"
+ * (couldn't reach Plansy: retries), or "called-off" / "left" (the route refused: no retry, show
+ * `refusedText`). The route call goes out once per plan (one guard, and `told` is kept), and the route
+ * itself keeps the first tap. `isCurrent` says whether `userId` is still the account signed in: the API
+ * client always speaks for whoever is signed in now, so nothing is ever sent for one account under
+ * another's name.
  */
-export function tellCrew(api: Client, kv: Kv, userId: string, planId: string, isCurrent: () => boolean = () => true): Promise<boolean> {
+export function tellCrewOutcome(api: Client, kv: Kv, userId: string, planId: string, isCurrent: () => boolean = () => true): Promise<TellOutcome> {
   const key = `${userId}:${planId}`;
   const running = inFlight.get(key);
   if (running) return running;
-  const p = (async () => {
+  const p = (async (): Promise<TellOutcome> => {
     const s = await loadHomeSafe(kv, userId, planId);
-    if (s.homeAt === null) return false;
-    if (s.told) return true;
-    if (!isCurrent()) return false;
+    if (s.homeAt === null) return "waiting";
+    if (s.told) return "told";
+    if (!isCurrent()) return "waiting";
     try {
-      await api.call("postMessage", { params: { planId }, body: { body: homeMessage() } });
-    } catch {
-      return false;
+      await api.call("nightHomeSafe", { params: { planId } });
+    } catch (e) {
+      const o = outcomeOfError(e);
+      if (o === "called-off" || o === "left") refused.set(key, o);
+      return o;
     }
+    refused.delete(key);
     // Read again: the person may have changed something while the post was on its way.
     const now = await loadHomeSafe(kv, userId, planId);
     await saveHomeSafe(kv, userId, planId, { ...now, told: true });
     listeners.forEach((fn) => fn());
-    return true;
+    return "told";
   })().finally(() => inFlight.delete(key));
   inFlight.set(key, p);
   return p;
+}
+
+/** True when the crew has been told (the yes/no form of `tellCrewOutcome`). */
+export async function tellCrew(api: Client, kv: Kv, userId: string, planId: string, isCurrent: () => boolean = () => true): Promise<boolean> {
+  return (await tellCrewOutcome(api, kv, userId, planId, isCurrent)) === "told";
 }
 
 async function waitingPlans(kv: Kv, userId: string): Promise<string[]> {
@@ -63,23 +107,24 @@ async function waitingPlans(kv: Kv, userId: string): Promise<string[]> {
   const out: string[] = [];
   for (const id of ids) {
     const s = await loadHomeSafe(kv, userId, id);
-    if (s.homeAt !== null && !s.told) out.push(id);
+    // A plan the route refused is not waiting for a connection: asking again would get the same answer.
+    if (s.homeAt !== null && !s.told && !refused.has(`${userId}:${id}`)) out.push(id);
   }
   return out;
 }
 
-/** Tries every waiting "I'm home" for this account. True when nothing is left waiting. */
+/** Tries every waiting "I'm home" for this account. True when nothing is left to retry (refused plans don't retry). */
 export async function retryHomeSafe(api: Client, kv: Kv, userId: string, isCurrent: () => boolean = () => true): Promise<boolean> {
   if (!isCurrent()) return true;
   const ids = await waitingPlans(kv, userId);
-  const done = await Promise.all(ids.map((id) => tellCrew(api, kv, userId, id, isCurrent)));
-  return done.every(Boolean);
+  const done = await Promise.all(ids.map((id) => tellCrewOutcome(api, kv, userId, id, isCurrent)));
+  return done.every((o) => o !== "waiting");
 }
 
 let started: { userId: string; isCurrent: () => boolean; stop: () => void } | null = null;
 
 /** Starts the retries for this account (once per run; a new account replaces the old one). */
-export function startHomeSafeRetries(api: Client, kv: Kv, userId: string, isCurrent: () => boolean, everyMs = 60_000): void {
+export function startHomeSafeRetries(api: Client, kv: Kv, userId: string, isCurrent: () => boolean, everyMs = 60_000, immediate = true): void {
   if (started?.userId === userId) return;
   started?.stop();
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -113,17 +158,19 @@ export function startHomeSafeRetries(api: Client, kv: Kv, userId: string, isCurr
     if (st === "active") void run();
   });
   started = { userId, isCurrent, stop };
-  void run();
+  // Right after a tap that just failed there is nothing new to try: wait for the first tick.
+  if (immediate) void run();
+  else timer = setInterval(() => void run(), everyMs);
 }
 
-/** Kicks the retries now (after a tap that couldn't get through). */
+/** Starts the minute-by-minute retries (after a tap that couldn't get through). */
 export function homeSafeWaiting(api: Client, kv: Kv, userId: string, isCurrent: () => boolean): void {
   // Restart so the minute timer runs from now.
   if (started?.userId === userId) {
     started.stop();
     started = null;
   }
-  startHomeSafeRetries(api, kv, userId, isCurrent);
+  startHomeSafeRetries(api, kv, userId, isCurrent, 60_000, false);
 }
 
 /** For tests. */
@@ -131,6 +178,7 @@ export function stopHomeSafeRetries(): void {
   started?.stop();
   started = null;
   inFlight.clear();
+  refused.clear();
 }
 
 /** "Is `userId` still the account signed in?" from B12's session store. */

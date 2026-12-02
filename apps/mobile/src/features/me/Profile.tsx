@@ -3,7 +3,7 @@
  * are, your numbers, Seen and Crews, then tabs for your Takes, Spots (saves), Lists (saves in
  * folders) and About. Settings and privacy sit behind the top-right button.
  */
-import { Avatar, Button, Card, Chip, EmptyState, IconButton, Illustration, Notice, SegmentedControl, Sheet, Stars, Text, TextField, useTheme } from "@tonightly/ui-native";
+import { Avatar, Button, Card, Chip, EmptyState, IconButton, Notice, SegmentedControl, Sheet, space, Stars, Text, TextField, Thumb } from "./kit";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
@@ -15,7 +15,7 @@ import { useLoad } from "./data/load";
 import { targetOf, useTargetNames, type TargetRef } from "./data/names";
 import { useFollows } from "./data/social";
 import { nav } from "./nav";
-import { ago, LoadError, Loading, OpensSoon, Row, Section, variantFor } from "./ui";
+import { ago, LoadError, Loading, OpensSoon, Row, Section } from "./ui";
 
 export const PERSONA_LABEL: Record<string, string> = {
   student: "Student", young_professional: "Professional", founder_exec: "Founder", family: "Family", visitor: "Visiting Nairobi",
@@ -34,7 +34,6 @@ export function MeProfile() {
   const router = useRouter();
   const api = useApi();
   const session = useSession();
-  const c = useTheme().colors;
   const me = session.status === "signedIn" ? session.user : null;
   const member = me?.kind === "member";
   const [tab, setTab] = useState<Tab>("takes");
@@ -64,9 +63,7 @@ export function MeProfile() {
         <IconButton icon="sliders-horizontal" label="Settings and privacy" onPress={() => router.push(nav.settings())} />
       </View>
       <View style={{ alignItems: "center", marginTop: -6 }}>
-        <View style={{ padding: 4, borderRadius: 60, backgroundColor: c["glow-soft"] }}>
-          <Avatar name={name} size={88} decorative />
-        </View>
+        <Avatar name={name} size={space[16] + space[4]} decorative />
         <Text variant="title-1" heading style={{ marginTop: 10 }} testID="me-name">{name}</Text>
         {!me.firstName ? <Button variant="ghost" size="xs" icon="pencil-simple-line" onPress={() => router.push(nav.settings("account") as never)}>Add your name</Button> : null}
         <Text variant="caption" color="muted">{[me.handle ? `@${me.handle}` : null, persona, `Joined ${joined}`].filter(Boolean).join(" · ")}</Text>
@@ -136,12 +133,12 @@ function MyTakes() {
   }
   return (
     <Card flat style={{ paddingHorizontal: 14 }}>
-      {takes.map((t, i) => {
+      {takes.map((t) => {
         const info = names.get(`${targetOf(t).kind}:${targetOf(t).id}`);
         return (
           <Pressable key={t.id} role="link" onPress={() => router.push(nav.take(t.id) as never)} aria-label={`${info?.name ?? "Your Take"}, ${t.overall} stars`} testID={`my-take-${t.id}`}
-            style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 12, borderBottomWidth: i === takes.length - 1 ? 0 : 1, borderBottomColor: "transparent" }}>
-            <Illustration kind={info?.art ?? "dinner"} variant={variantFor(t.id)} style={{ width: 48, height: 48, borderRadius: 12 }} />
+            style={{ flexDirection: "row", gap: 12, alignItems: "center", paddingVertical: 12, borderBottomWidth: 0 }}>
+            <Thumb />
             <View style={{ flex: 1 }}>
               <Text variant="label" truncate>{info?.name ?? (t.target.kind === "place" ? "A place" : "An event")}</Text>
               <Text variant="caption" color="muted">{[ago(t.createdAt), t.status !== "live" ? (t.status === "removed" ? "Removed" : "Hidden while we check it") : null].filter(Boolean).join(" · ")}</Text>

@@ -3,7 +3,7 @@
  * people you follow and who follow you, and your Crews (screen 42). Report and block live on a
  * person's profile (docs/product/12 L4).
  */
-import { Avatar, Button, Card, EmptyState, IconButton, Notice, Sheet, Text } from "@tonightly/ui-native";
+import { Avatar, Button, Card, EmptyState, IconButton, Notice, Sheet, Text } from "./kit";
 import { Redirect, useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";

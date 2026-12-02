@@ -9,7 +9,8 @@ ENV CI=1 PNPM_HOME=/pnpm PATH=/pnpm:$PATH NEXT_TELEMETRY_DISABLED=1 \
 RUN corepack enable
 WORKDIR /repo
 COPY . .
-RUN pnpm install --frozen-lockfile --config.strict-dep-builds=false --filter "@tonightly/web..." \
+# The API is installed too: the web app type-checks against contract files in apps/api/src.
+RUN pnpm install --frozen-lockfile --config.strict-dep-builds=false --filter "@tonightly/web..." --filter "@tonightly/api..." \
  && pnpm --filter "@tonightly/web..." build
 
 FROM node:22.23-slim

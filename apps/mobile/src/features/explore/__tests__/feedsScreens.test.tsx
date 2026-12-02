@@ -141,6 +141,7 @@ describe("a feed that returns nothing", () => {
     const s = await setup();
     restore = s.restore;
     s.api.feedState[feed] = "empty";
+    s.api.friends.follows = true; // a person who follows someone; follows nobody is its own test below
     params.value = { feed };
     render(s.wrap(<ExploreScreen />));
     await screen.findByText("Nothing here right now.");
@@ -228,6 +229,26 @@ describe("Friends' picks with no friends", () => {
     await screen.findByText("Follow your crew");
     await screen.findByText(/here's what trusted locals say/);
     expect(screen.queryByText("Try again")).toBeNull();
+  });
+
+  it("follows nobody and the route sends no trusted Takes and no cold start: still Follow your crew, on both screens", async () => {
+    const s = await setup();
+    restore = s.restore;
+    params.value = { feed: "friends" };
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByText("Follow your crew");
+    expect(screen.queryByText("Nothing here right now.")).toBeNull();
+  });
+
+  it("follows someone, nothing posted yet: the quiet text, not Follow your crew", async () => {
+    const s = await setup();
+    restore = s.restore;
+    s.api.friends.follows = true;
+    s.api.feedState.friends = "empty";
+    params.value = { feed: "friends" };
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByText("Nothing here right now.");
+    expect(screen.queryByText("Follow your crew")).toBeNull();
   });
 
   it("with friends followed, the picks show and there is no Follow your crew", async () => {

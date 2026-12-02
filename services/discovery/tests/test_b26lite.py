@@ -715,7 +715,7 @@ def test_held_ticket_links_do_not_use_the_recheck_budget_and_leave_the_queue(mak
     for it in held + normal:
         store.db.execute("update discovery_items set next_check_at=? where id=?", ("2000-01-01T00:00:00+00:00", it.id))
     store.db.commit()
-    res = run_rechecks(store, bf, OptOutList(), now)
+    run_rechecks(store, bf, OptOutList(), now)
     assert rec.urls and all("mookh.com" not in u for u in rec.urls)  # the normal item was fetched, not the held one
     assert budget.fetches == 1  # held links charged nothing
     due = {i.id for i in store.due_for_recheck(now)}

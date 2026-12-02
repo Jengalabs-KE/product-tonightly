@@ -143,6 +143,36 @@ describe("adding a venue: opt-outs", () => {
     expect(msg(await add(c, d))).toBe("venue refused: the venue opted out");
   });
 
+  it("refuses a venue opted out by an outside id (the Google place id the discovery takedown writes)", async () => {
+    const c = await db.start("big-table");
+    const a = await db.venue();
+    await db.q(`insert into public.place_external_ids (place_id, system, external_id) values ($1, 'google', 'ChIJfixtureOutsideA')`, [a]);
+    await db.q(`insert into public.discovery_optouts (kind, value) values ('place_ids', 'ChIJfixtureOutsideA')`);
+    expect(msg(await add(c, a))).toBe("venue refused: the venue opted out");
+    const b = await db.venue();
+    await db.q(`insert into public.place_external_ids (place_id, system, external_id) values ($1, 'google', 'ChIJfixtureOutsideB')`, [b]);
+    await db.q(`insert into public.source_optouts (pattern, scope) values ('ChIJfixtureOutsideB', 'venue')`);
+    expect(msg(await add(c, b))).toBe("venue refused: the venue opted out");
+  });
+
+  it("matches names the way the importer does (accents, punctuation, spaces) and a domain or handle of the venue's own", async () => {
+    const c = await db.start("big-table");
+    const a = await db.venue({ name: "Café Deli Fixture " });
+    await db.q(`insert into public.discovery_optouts (kind, value) values ('venues', 'cafe deli fixture')`);
+    expect(msg(await add(c, a))).toBe("venue refused: the venue opted out");
+    const b = await db.venue({ name: "Mama Fixture's Restaurant" });
+    await db.q(`insert into public.source_optouts (pattern, scope) values ('Mama Fixture’s Restaurant', 'venue')`);
+    expect(msg(await add(c, b))).toBe("venue refused: the venue opted out");
+    const d = await db.venue();
+    await db.q(`update public.places set website = 'https://optout-fixture.example/menu', instagram = '@optoutfixture' where id = $1`, [d]);
+    await db.q(`insert into public.source_optouts (pattern, scope) values ('optout-fixture.example', 'domain')`);
+    expect(msg(await add(c, d))).toBe("venue refused: the venue opted out");
+    const e = await db.venue();
+    await db.q(`update public.places set instagram = '@handlefixture' where id = $1`, [e]);
+    await db.q(`insert into public.source_optouts (pattern, scope) values ('@handlefixture', 'handle')`);
+    expect(msg(await add(c, e))).toBe("venue refused: the venue opted out");
+  });
+
   it("publish refuses a member that opted out after it was added, by name", async () => {
     const c = await db.start("big-table");
     const ids = await db.fill(c, "big-table", defOf("big-table").min_items);

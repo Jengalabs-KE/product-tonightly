@@ -48,9 +48,9 @@
 .ops .o-dl .o-lab{font:var(--t-footnote-em);letter-spacing:var(--ls-footnote-em);color:var(--text-muted)}
 
 /* allergen marks: contains = filled disc with the allergen's letter; may contain (our guess) = dashed ring; none = dash */
-.o-al{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;font:var(--t-caption-em);letter-spacing:0}
+.o-al{display:inline-grid;place-items:center;width:24px;height:24px;line-height:1;border-radius:50%;font:var(--t-caption-em);letter-spacing:0}
 .o-al.c{background:var(--error-soft);color:var(--error-text)}
-.o-al.s{outline:1.5px dashed var(--control-edge);outline-offset:-1.5px;color:var(--text-2)}
+.o-al.s{padding-top:3px;box-sizing:border-box;outline:1.5px dashed var(--control-edge);outline-offset:-1.5px;color:var(--text-2)}
 .o-al.n{color:var(--text-muted)}
 .o-alg-col{text-align:center;padding-left:var(--space-1);padding-right:var(--space-1)}
 .o-div{box-shadow:inset .5px 0 0 var(--hair)}
@@ -68,13 +68,16 @@
 .ops .o-val>.o-pen{opacity:0;margin-left:auto;color:var(--text-muted)}
 .ops .o-val.weak{color:var(--error-text)}
 
+/* pin a block to the bottom of a column (desk venue contact) */
+.ops .o-pin{margin-top:auto}
+
 /* timeline: colour on the dot only */
 .o-tl{display:flex;flex-direction:column}
 .o-tl .o-e{display:grid;grid-template-columns:48px 12px 1fr;gap:var(--space-3);align-items:start;font:var(--t-footnote);letter-spacing:var(--ls-footnote);padding-bottom:var(--space-3);position:relative}
 .o-tl .o-at{color:var(--text-muted);font-variant-numeric:tabular-nums;text-align:right}
 .o-tl .o-pt{width:10px;height:10px;border-radius:50%;background:var(--control-edge);margin-top:4px;position:relative;z-index:1}
 .o-tl .o-e:not(:last-child)::after{content:"";position:absolute;left:64px;top:16px;bottom:0;width:1.5px;background:var(--fill-2)}
-.o-tl .ok .o-pt{background:var(--success)} .o-tl .wn .o-pt{background:var(--warning)} .o-tl .er .o-pt{background:var(--error)} .o-tl .pri .o-pt{background:var(--primary)}
+.o-tl .k-ok .o-pt{background:var(--success)} .o-tl .k-wn .o-pt{background:var(--warning)} .o-tl .k-er .o-pt{background:var(--error)} .o-tl .k-pri .o-pt{background:var(--primary)}
 
 /* takedown clock: elapsed time fills the bar, so the most urgent row is the fullest */
 .o-clock{display:flex;flex-direction:column;gap:6px;min-width:132px}

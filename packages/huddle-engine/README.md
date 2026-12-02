@@ -6,9 +6,37 @@ The huddle engine decides a group plan fairly. It is a pure TypeScript package w
 
 It covers the whole decision in `docs/product/04-group-decision.md`: finding the time that works for most people, pitch limits, hard filters (diet, faith, allergies, budget, hours, capacity, age), the scoring formula with every part exposed, the veto rule, tie-breaks, fairness memory, deadline, quorum and auto-lock, and re-planning when the winner is full.
 
-- `pnpm test`: 98 tests pass, including 9 property tests for fairness and 18 regression tests from the code review.
+- `pnpm test`: 169 tests pass: 98 for v1 (including 9 property tests and 18 review regressions) and 71 for v2 (`test/v2/`).
 - `pnpm typecheck`: clean.
 - It stands alone (own `package.json`, `tsconfig.json`, vitest), so it can move into the monorepo as it is.
+
+## Engine v2 (G1, B50): the group loop of 2 Dec
+
+v2 follows the G0 spec: `docs/product/04-group-decision.md` (G0, 2 Dec) and `plan/12` sections 1.0 to 1.9. It lives in `src/v2/` and is exported as a namespace: `import { v2 } from "@tonightly/huddle-engine"`. The v1 API below stays as it is, because `apps/api`, `services/whatsapp` and `packages/fixtures` still call it. G3 moves the API over.
+
+| Rule | Function | File |
+| --- | --- | --- |
+| Every time and wait, by K number (K1 to K24); counts such as the floor of 2 | `K`, `LIMITS`, `k1Cutoff` ... `k24InsideDeskHours` | `src/v2/ktable.ts` (the only file with time values) |
+| Simple mode (default): most picks; a tie to the organiser's pick, then the fit score; nobody picked: the first option stands and the organiser is asked | `decideSimple` | `src/v2/decide.ts` |
+| "Let Tilly pick": a locked RSVP plan | `conciergePickWhy`, `stateAtShare("rsvp")` | `decide.ts`, `plan.ts` |
+| The open vote: step 1 (limits, Can't, keep/remove, floor of 2), most In, fewest Pass, most Maybe, shorter trip, fit score, organiser or a seeded coin flip at K2; the guard | `applyStep1`, `decideOpen` | `decide.ts` |
+| Shapes A to D, slots (most people in, a tie to the earlier slot), set-up checks, who may do what | `checkSetup`, `canAct`, `decideSlot`, `decidePlan` | `src/v2/plan.ts` |
+| Cutoff K1, prompt at K1, lock at K2 (`deadline` or `default_pick`), K5 and "everyone voted" are prompts only, "Just pick", "Decided in the chat" | `cutoffOf`, `lockStep`, `justPick`, `decidedInChat`, `confirmLeader` | `plan.ts` |
+| Venue says no: the next place that passed step 1; re-pick asks until K16; quick re-pick to K18, a tie keeps the current place; helper among reachable members; the head-count rule | `nextAfterDecline`, `repickEligibility`, `canStartQuickRepick`, `quickRepick`, `helperCandidates`, `headCountChange` | `src/v2/repick.ts` |
+| Fit score without stand-in votes (a stored Love scores as In) | `V2_FIT_CONFIG` with v1 `scorePlace` (new config flag `standInVote`, default true for v1) | `src/v2/index.ts`, `src/scoring.ts` |
+
+Every decision returns a `why`: a `code` (the step that decided), the counts of the winner and runner-up, and one plain `line` for the decided card, for example "Place B won. 2 of 5 picked it." or "1 In each. Place B won because fewer people passed."
+
+**Choices where the spec is silent**
+
+1. The fit score is an input on each option (`Option.fit`). The caller computes it, for example with v1 `scorePlace` and `V2_FIT_CONFIG`, and marks options that break a profile limit, the hours or the head count with `breaksLimit` (v1 `checkPlace`).
+2. Simple mode, a tie with no organiser pick and equal fit scores: the option shown first wins.
+3. The guard "while another place is still in": when every place left is guarded, the guard is lifted and the normal steps decide.
+4. The shorter-trip step uses only people who are in and gave a start area, and only when 2 or more of them have a travel time for both places.
+5. A quick re-pick tie that does not include the current place goes on through the open vote's steps (fewest Pass, most Maybe, ...).
+6. Can'ts are applied in the order the first Can't on each place arrived; the floor of 2 counts places not already removed by a limit.
+7. K1 for a plan made late the evening before a morning plan: the 20-minute floor after creation applies to every case, not only same-day plans.
+8. Shapes B and C: `Plan.tableTime` is the earliest slot, used for K1.
 
 ## Status
 

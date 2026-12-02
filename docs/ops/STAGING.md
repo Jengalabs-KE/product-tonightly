@@ -111,7 +111,7 @@ The script does this, in order:
 1. Checks that the Supabase stack is up.
 2. Keeps the running images as `:previous`.
 3. Builds the new images. If the build fails, staging is left exactly as it was.
-4. Backs up the database to `infra/staging/backups/`.
+4. Backs up the app schemas of the database to `infra/staging/backups/` (written as `.partial`, renamed only on success).
 5. Applies only the new migrations, each in its own transaction.
 6. Starts or replaces the containers.
 
@@ -121,11 +121,9 @@ The script does this, in order:
 ssh -N -L 5188:127.0.0.1:5188 jenga-cloud
 ```
 
-Then open `http://127.0.0.1:5188` on the Mac. Sign in with a fake number `+254 000 ...`. Read the code in the API log on the server:
+Then open `http://127.0.0.1:5188` on the Mac.
 
-```bash
-docker compose -f infra/staging/compose.yaml logs --tail 50 api
-```
+**Sign-in does not work on staging yet.** The API shows mock sign-in codes only when `TONIGHTLY_ENV=local` (`apps/api/src/runtime.ts:13`). Staging runs as `staging`, and Google and Apple sign-in are off. So nobody can sign in, and plans, votes and crews cannot be reached. Do not switch staging to `local`: that switches off the demo-secret refusal in `config.ts`. This needs Nilay's call and a change in the API, which is outside this set-up. Options: (a) a staging-only way to read codes for the fake `+254 000` range; (b) a seeded test sign-in. Until one is chosen, only the signed-out pages can be tried.
 
 Check health with `bash infra/staging/deploy.sh status`, and the API at `http://127.0.0.1:5188/_api/health`.
 
@@ -134,8 +132,8 @@ Check health with `bash infra/staging/deploy.sh status`, and the API at `http://
 This puts staging on the public internet behind a random link. It uses test data only, and nothing else on the server is exposed.
 
 ```bash
-COMPOSE_PROFILES=public docker compose -f infra/staging/compose.yaml --project-directory infra/staging up -d tunnel
-docker compose -f infra/staging/compose.yaml logs tunnel | grep trycloudflare.com
+COMPOSE_PROFILES=public docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging up -d tunnel
+docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging logs tunnel | grep trycloudflare.com
 ```
 
 Then rebuild the web app for that link, because the browser needs the API's public address:

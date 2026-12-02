@@ -232,6 +232,38 @@ describe("Seen feed: visits", () => {
   });
 });
 
+describe("Seen feed: takedowns", () => {
+  it("a removed or hidden place, and a removed event, drop out of Takes and visits", async () => {
+    const me = await env.person();
+    const them = await env.person();
+    await follow(me, them);
+    const livePlace = await env.place();
+    const goneTake = await take(them, await env.place());
+    const keepTake = await take(them, livePlace);
+    const removedPlace = await env.place();
+    const removedPlaceTake = await take(them, removedPlace);
+    const hiddenPlace = await env.place();
+    const [hv] = await env.admin.sql<{ id: string }[]>`
+      insert into public.visits (user_id, place_id, visit_date, evidence, shared)
+      values (${them.userId}, ${hiddenPlace}, current_date, 'self', true) returning id`;
+    const evPlace = await env.place();
+    const ev = await env.event(evPlace, 5);
+    const [et] = await env.admin.sql<{ id: string }[]>`
+      insert into public.takes (author_id, event_id, overall, body) values (${them.userId}, ${ev}, 4, 'Great gig') returning id`;
+    const before = ids(await seen(me).call("getSeenFeed"));
+    expect(before).toEqual(expect.arrayContaining([removedPlaceTake, hv!.id, et!.id, keepTake, goneTake]));
+
+    await env.admin.sql`update public.places set listing_status = 'removed' where id = ${removedPlace}`;
+    await env.admin.sql`update public.places set listing_status = 'hidden' where id = ${hiddenPlace}`;
+    await env.admin.sql`update public.events set listing_status = 'removed' where id = ${ev}`;
+    const after = ids(await seen(me).call("getSeenFeed"));
+    expect(after).not.toContain(removedPlaceTake);
+    expect(after).not.toContain(hv!.id);
+    expect(after).not.toContain(et!.id);
+    expect(after).toContain(keepTake);
+  });
+});
+
 describe("Seen feed: paging and access", () => {
   it("pages 20 at a time, newest first, with no repeats", async () => {
     const me = await env.person();

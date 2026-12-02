@@ -2,6 +2,9 @@ import type { ComponentType, CSSProperties, ReactNode } from "react";
 import {
   Bell, BookmarkSimple, CaretDown, CaretLeft, CaretRight, Compass, ForkKnife, House, Image as ImageIcon, Info, MagnifyingGlass,
   Microphone, NavigationArrow, Plus, SealCheck, Sparkle, Star, StarHalf, ThumbsUp, TrendUp, UserCircle, UsersThree, X,
+  // play and rewards (decision 43)
+  ArrowUp, BowlFood, Export, Buildings, CalendarCheck, Camera, CaretUp, ChatCircleText, Check, CrownSimple, Fire, FlagBanner, Gift, GlobeHemisphereEast,
+  HandsClapping, HourglassMedium, Lightning, LockSimple, MapPin, MapTrifold, Minus, MoonStars, MusicNotes, PaperPlaneTilt, PencilSimpleLine, Snowflake, SunHorizon,
 } from "@phosphor-icons/react/ssr";
 import type { Person } from "./feed";
 import type { tokens } from "./tokens";
@@ -14,6 +17,11 @@ export const ICONS = {
   compass: Compass, "fork-knife": ForkKnife, house: House, image: ImageIcon, info: Info, "magnifying-glass": MagnifyingGlass,
   microphone: Microphone, "navigation-arrow": NavigationArrow, plus: Plus, "seal-check": SealCheck, sparkle: Sparkle, star: Star,
   "star-half": StarHalf, "thumbs-up": ThumbsUp, "trend-up": TrendUp, "user-circle": UserCircle, "users-three": UsersThree, x: X,
+  "arrow-up": ArrowUp, "bowl-food": BowlFood, export: Export, buildings: Buildings, "calendar-check": CalendarCheck, camera: Camera, "caret-up": CaretUp,
+  "chat-circle-text": ChatCircleText, check: Check, "crown-simple": CrownSimple, fire: Fire, "flag-banner": FlagBanner, gift: Gift,
+  "globe-hemisphere-east": GlobeHemisphereEast, "hands-clapping": HandsClapping, "hourglass-medium": HourglassMedium, lightning: Lightning,
+  "lock-simple": LockSimple, "map-pin": MapPin, "map-trifold": MapTrifold, minus: Minus, "moon-stars": MoonStars, "music-notes": MusicNotes,
+  "paper-plane-tilt": PaperPlaneTilt, "pencil-simple-line": PencilSimpleLine, snowflake: Snowflake, "sun-horizon": SunHorizon,
 } as const satisfies Record<string, ComponentType<PhosphorProps>>;
 export type IconName = keyof typeof ICONS;
 

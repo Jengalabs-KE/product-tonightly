@@ -31,7 +31,7 @@ const Slug = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/, "a lower-case word")
 const Word = z.string().trim().min(1).max(40);
 
 /** "a,b,c" → ["a","b","c"], each checked; at most `max` items. */
-const csv = <T extends z.ZodType>(item: T, max = 12) =>
+const csv = <T extends z.ZodType<unknown, string>>(item: T, max = 12) =>
   z
     .string()
     .max(600)
@@ -136,7 +136,18 @@ export const SearchResponse = z.object({
   tookMs: z.number(),
 });
 
-export const FeedItem = RankedRow.extend({ reason: Bag, mix: Bag });
+/** Facts the mix rules used (B25 MixFacts). */
+const MixFacts = z.object({
+  category: z.string().optional(),
+  new_to_viewer: z.boolean().optional(),
+  new_place: z.boolean().optional(),
+  curated: z.boolean().optional(),
+  outside_top3: z.boolean().optional(),
+  author: z.string().nullable().optional(),
+  sold_out: z.boolean().optional(),
+});
+
+export const FeedItem = RankedRow.extend({ reason: Bag, mix: MixFacts });
 
 export const FeedResponse = z.object({
   feed: FeedName,

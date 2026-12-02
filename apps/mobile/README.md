@@ -31,6 +31,74 @@ walks first open → sign-in → onboarding → Tonight → tabs → sign out an
 393 × 852, saving a screenshot of every screen; `WALK_MODE=human` times it at a person's pace instead.
 The latest screenshots are in `src/shell/dev/shots/`.
 
+## Android test build (free)
+
+The app shows the name **Plansy** (home screen, store text, first-open screen, messages). Code names stay
+as they are: package `app.tonightly.dev`, links `tonightly://...`. Renaming either would break the links
+already sent in notifications and WhatsApp messages and the store listing; that is a separate decision.
+
+### Settings for a build
+
+Set these in the shell (or in EAS) when you build. They are read at build time and never stored in the repo.
+
+| Variable | What | Unset |
+| --- | --- | --- |
+| `EXPO_PUBLIC_API_URL` | The API: staging (`https://...`), or a tunnel to a laptop. | The local API, `http://127.0.0.1:5185`; a release build logs that it is missing. |
+| `EXPO_PUBLIC_PRIVACY_URL` | The privacy notice on the landing site. | `http://127.0.0.1:5184/privacy`; logged as missing. |
+| `EXPO_PUBLIC_WEB_URL`, `EXPO_PUBLIC_TAKES_PHOTO_BASE` | Share links and Take photos. | Those features stay off. |
+
+A release APK only talks to `https://` addresses (Android blocks plain HTTP in release builds). For the
+local API on an emulator, use the dev build instead: `pnpm --filter @tonightly/mobile android`.
+
+### Path A: local Gradle build on the Mac (no account, no cost)
+
+Needs Android Studio (free) with its SDK, and Java 17 or 21. Accept the SDK licences yourself in Android Studio.
+
+```bash
+pnpm install
+pnpm --filter "@tonightly/mobile^..." build          # packages the app imports
+cd apps/mobile
+EXPO_PUBLIC_API_URL=https://<staging-api> EXPO_PUBLIC_PRIVACY_URL=https://<site>/privacy \
+  pnpm build:android:apk
+adb install -r android/app/build/outputs/apk/release/app-release.apk
+```
+
+`build:android:apk` runs `expo prebuild --platform android --clean` (writes `apps/mobile/android/`, a
+generated folder: never commit it) and then `./gradlew assembleRelease`. The APK is signed with the
+debug key: fine for testers, not for the Play Store. `pnpm build:android:aab` makes an AAB
+(`android/app/build/outputs/bundle/release/app-release.aab`) the same way; a Play upload needs a real
+upload key and is a later step on the Mac.
+
+### Path B: EAS free plan (needs a free Expo account: Nilay's decision)
+
+`eas.json` has a `preview` profile (installable APK, internal sharing) and `preview-aab`. It holds no
+addresses or keys: they live in the EAS `preview` environment.
+
+```bash
+cd apps/mobile
+npx eas-cli@latest login
+npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_API_URL --value https://<staging-api> --visibility plaintext
+npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_PRIVACY_URL --value https://<site>/privacy --visibility plaintext
+npx eas-cli@latest build --platform android --profile preview
+```
+
+The free plan has a monthly build allowance and a queue. Add `--local` to build on the Mac instead of on
+Expo's machines (still needs the login, uses no build allowance).
+
+### Check the config without building
+
+```bash
+cd apps/mobile
+npx expo config --type public --json                  # name Plansy, scheme tonightly, package app.tonightly.dev
+npx expo prebuild --platform android --no-install     # then read android/app/src/main/AndroidManifest.xml
+                                                      # and res/values/strings.xml (app_name Plansy); delete android/
+EXPO_PUBLIC_API_URL=https://staging-api.example.invalid npx expo export --platform android --output-dir /tmp/b36
+grep -l staging-api.example.invalid -r /tmp/b36        # the address is in the bundle
+```
+
+`src/shell/__tests__/plansy-build.test.tsx` checks the name, the address from env, the profiles and the
+link scheme on every test run.
+
 ## How it is built
 
 | Part | Where | Notes |

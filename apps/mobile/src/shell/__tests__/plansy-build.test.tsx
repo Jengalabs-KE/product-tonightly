@@ -9,7 +9,7 @@ import { ApiCallError } from "@tonightly/contracts";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { messageFor } from "../api";
 import { APP_NAME, PlansyWordmark } from "../brand";
-import { apiUrlFrom, LOCAL_API_URL, missingReleaseSettings } from "../config";
+import { apiUrlFrom, LOCAL_API_URL, LOCAL_PRIVACY_URL, missingReleaseSettings, privacyUrlFrom } from "../config";
 import { pathFromLink, safeSystemPath, SCHEME } from "../links";
 
 const ROOT = process.cwd(); // apps/mobile, where the package tests run
@@ -18,7 +18,7 @@ const easJson = JSON.parse(readFileSync(join(ROOT, "eas.json"), "utf8")) as EasJ
 const OLD = /tonightly/i;
 
 interface AppJson {
-  expo: { name: string; description?: string; scheme: string; ios: { bundleIdentifier: string }; android: { package: string; versionCode?: number } };
+  expo: { name: string; description?: string; scheme: string; ios: { bundleIdentifier: string }; android: { package: string; versionCode?: number; blockedPermissions?: string[] }; plugins: (string | [string, Record<string, unknown>])[] };
 }
 interface EasProfile {
   extends?: string;
@@ -128,9 +128,23 @@ describe("the API address comes from the build's environment", () => {
   });
 
   it("a release build names the settings it is missing, blank counts as missing", () => {
-    expect(missingReleaseSettings({})).toEqual(["EXPO_PUBLIC_API_URL", "EXPO_PUBLIC_PRIVACY_URL"]);
-    expect(missingReleaseSettings({ EXPO_PUBLIC_API_URL: " ", EXPO_PUBLIC_PRIVACY_URL: "https://example.invalid/privacy" })).toEqual(["EXPO_PUBLIC_API_URL"]);
-    expect(missingReleaseSettings({ EXPO_PUBLIC_API_URL: "https://a.example.invalid", EXPO_PUBLIC_PRIVACY_URL: "https://example.invalid/privacy" })).toEqual([]);
+    const ok = { EXPO_PUBLIC_API_URL: "https://a.example.invalid", EXPO_PUBLIC_PRIVACY_URL: "https://example.invalid/privacy", EXPO_PUBLIC_WEB_URL: "https://example.invalid" };
+    expect(missingReleaseSettings({})).toEqual(["EXPO_PUBLIC_API_URL", "EXPO_PUBLIC_PRIVACY_URL", "EXPO_PUBLIC_WEB_URL"]);
+    expect(missingReleaseSettings({ ...ok, EXPO_PUBLIC_API_URL: " " })).toEqual(["EXPO_PUBLIC_API_URL"]);
+    expect(missingReleaseSettings({ ...ok, EXPO_PUBLIC_WEB_URL: undefined })).toEqual(["EXPO_PUBLIC_WEB_URL"]);
+    expect(missingReleaseSettings({ ...ok, EXPO_PUBLIC_WEB_URL: "  " })).toEqual(["EXPO_PUBLIC_WEB_URL"]);
+    expect(missingReleaseSettings(ok)).toEqual([]);
+  });
+
+  it("a blank privacy address falls back to the local one, not an empty link", () => {
+    for (const v of [undefined, "", "   "]) expect(privacyUrlFrom(v)).toBe(LOCAL_PRIVACY_URL);
+    expect(privacyUrlFrom(" https://example.invalid/privacy ")).toBe("https://example.invalid/privacy");
+  });
+
+  it("the README tells testers to set the web address in the Mac and EAS commands", () => {
+    const readme = readFileSync(join(ROOT, "README.md"), "utf8");
+    expect(readme).toMatch(/EXPO_PUBLIC_WEB_URL=https:\/\/<site> \\/);
+    expect(readme).toMatch(/env:create[^\n]*--name EXPO_PUBLIC_WEB_URL/);
   });
 });
 
@@ -144,6 +158,22 @@ describe("the Android test build", () => {
   it("keeps addresses and keys out of the repo: no env values in eas.json", () => {
     for (const profile of Object.values(easJson.build)) expect(profile.env ?? {}).toEqual({});
     expect(JSON.stringify(easJson)).not.toMatch(/https?:\/\/|key|secret|token|password/i);
+  });
+
+  it("asks for no permission the app does not use: contacts read only, no camera, no overlay", () => {
+    expect(appJson.expo.android.blockedPermissions).toEqual(
+      expect.arrayContaining(["android.permission.WRITE_CONTACTS", "android.permission.CAMERA", "android.permission.SYSTEM_ALERT_WINDOW"]),
+    );
+    const plugin = (name: string) => {
+      const e = appJson.expo.plugins.find((x) => (Array.isArray(x) ? x[0] : x) === name);
+      return Array.isArray(e) ? e[1] : undefined;
+    };
+    expect(plugin("expo-contacts")?.contactsPermission).toMatch(/Plansy/);
+    expect(plugin("expo-location")).toMatchObject({ isAndroidBackgroundLocationEnabled: false });
+    expect(plugin("expo-location")?.locationWhenInUsePermission).toMatch(/while the app is open/);
+    expect(plugin("expo-audio")?.microphonePermission).toMatch(/Hold to talk for up to 60 seconds/);
+    expect(plugin("expo-image-picker")).toMatchObject({ cameraPermission: false, microphonePermission: false });
+    expect(plugin("expo-image-picker")?.photosPermission).toMatch(/Plansy/);
   });
 
   it("keeps the Android package and iOS bundle id that sign-in and the stores already use", () => {

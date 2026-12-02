@@ -124,6 +124,20 @@ describe("the morning after", () => {
   });
 });
 
+describe("the morning after, already asked in the app", () => {
+  it("queues nothing for a person who answered, was shown the in-app ask, or wrote a Take", async () => {
+    const g = await group();
+    const p = await plan(g.amani, { start: at("20:00"), status: "booked", members: [{ person: g.otieno }, { person: g.kevin }], placeName: "Hornbill Taproom" });
+    // Otieno answered "No" in the app; Kevin was shown the in-app ask; Amani is asked as before.
+    await owner()`insert into public.plan_night (plan_id, user_id, went, went_at) values (${p.id}, ${g.otieno.id}, false, now())`;
+    await owner()`insert into public.notifications (user_id, type, state, dedupe_key) values (${g.kevin.id}, 'review_nudge', 'opened', ${"did_you_go:" + p.id})`;
+    await run((e) => (tx) => produceReviewNudges(tx, e), { now: at("10:00", "2027-02-06") });
+    expect(await types(g.otieno)).toEqual([]);
+    expect(await types(g.kevin)).toEqual([]);
+    expect(await types(g.amani)).toEqual(["review_nudge"]);
+  });
+});
+
 describe("Thursday weekend ideas", () => {
   const ideas: IdeasSource = {
     async forUser() {

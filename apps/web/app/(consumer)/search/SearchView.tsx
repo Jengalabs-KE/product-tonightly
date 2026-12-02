@@ -7,7 +7,7 @@ import { ExploreMapLoader } from "@/src/consumer/components/ExploreMapLoader";
 import { ChipLink } from "@/src/consumer/components/links";
 import { launchAreas } from "@/src/consumer/lib/areas";
 import {
-  CATEGORY_CHIPS, PRICE_BANDS, RATINGS, TAG_CHIPS, centreFor, filterCount, href, isBlank, splitForMap, toggle,
+  CATEGORY_CHIPS, PRICE_BANDS, RATINGS, TAG_CHIPS, centreFor, filterCount, href, splitForMap, toggle,
   type Card, type SearchState,
 } from "./model";
 
@@ -77,13 +77,13 @@ export function SearchView({ s, data, base = "/search" }: { s: SearchState; data
           </form>
         </details>
 
-        {s.rightNow ? <Text variant="caption" color="muted" as="p" data-testid="right-now-note">Open now, within about 30 minutes. No live space info yet: call ahead for big groups.</Text> : null}
-        {data.status === "ready" && data.understood.length ? <Text variant="caption" color="muted" as="p" data-testid="understood">Read as: {data.understood.join(", ")}</Text> : null}
+        {s.rightNow ? <div data-testid="right-now-note"><Text variant="caption" color="muted" as="p">Open now, within about 30 minutes. No live space info yet: call ahead for big groups.</Text></div> : null}
+        {data.status === "ready" && data.understood.length ? <div data-testid="understood"><Text variant="caption" color="muted" as="p">Read as: {data.understood.join(", ")}</Text></div> : null}
 
         <div className="c-row-between">
-          <Text variant="caption" color="muted" as="p" data-testid="search-count">
-            {data.status === "ready" && data.cards.length ? `${data.cards.length}${data.hasMore ? "+" : ""} results` : ""}
-          </Text>
+          <div data-testid="search-count">
+            <Text variant="caption" color="muted" as="p">{data.status === "ready" && data.cards.length ? `${data.cards.length}${data.hasMore ? "+" : ""} results` : ""}</Text>
+          </div>
           <nav className="c-view" aria-label="View">
             <Link href={href(s, { view: "list" }, "/search")} aria-current={s.view === "list" ? "page" : undefined}>List</Link>
             <Link href={href(s, { view: "map" }, base === "/map" ? "/map" : "/search")} aria-current={s.view === "map" ? "page" : undefined}>Map</Link>
@@ -178,4 +178,3 @@ function Hidden({ s, skip, base }: { s: SearchState; skip: Field[]; base: string
   return <>{keep.map(([n, v]) => <input key={n} type="hidden" name={n} value={v} />)}</>;
 }
 
-export { isBlank };

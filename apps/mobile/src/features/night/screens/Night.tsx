@@ -132,7 +132,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
     void saveTravel(kv, card.myId, card.planId, min).catch(() => undefined);
   };
   // Who is here and who is home safe: only once the plan is decided, and not from the saved copy.
-  const marks = useNightMarks(card.planId, phase !== "not_decided" && phase !== "called_off" && !n.fromCache);
+  const marks = useNightMarks(card.planId, ["soon", "on", "after", "morning", "past"].includes(phase) && !n.fromCache);
   const v = card.venue;
   const b = card.booking;
   const me = card.people.find((p) => p.me);

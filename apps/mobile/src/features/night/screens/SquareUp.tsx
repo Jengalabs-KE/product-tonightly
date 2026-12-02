@@ -8,6 +8,7 @@
  * no bounce and no confetti (DESIGN-NOTES principle 4). Nothing on these screens starts a payment,
  * and none asks for a card or an M-Pesa PIN.
  */
+import { ApiCallError } from "@tonightly/contracts";
 import { Button, Card, Chip, ErrorState, Icon, Notice, SegmentedControl, Sheet, Text, TextField, Toggle, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams } from "expo-router";
 import { useMemo, useRef, useState } from "react";
@@ -157,6 +158,8 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
       if (posted) await squareUps.notePosted(card.planId, card.myId).catch(() => undefined);
     } catch (e) {
       setErr(e instanceof SquareUpRefused ? e.message : messageFor(e));
+      // "Already has a Square up": it was made (a reply got lost, or on another phone). Show it.
+      if (e instanceof ApiCallError && e.status === 409) void squareUps.get(card.planId, card.myId, realNames).catch(() => undefined);
     } finally {
       sharing.current = false;
       setBusy(false);

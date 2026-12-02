@@ -85,7 +85,8 @@ export function liveSquareUps(api: Client): SquareUpPort {
     async get(planId, _viewerId, names) {
       namesFor(planId, names);
       const { squareUp } = await api.call("getSquareUp", { params: { planId } });
-      return squareUp ? fromView(squareUp, namesFor(planId)) : null;
+      // Every screen part showing this Square up gets what was just read.
+      return show(planId, squareUp);
     },
     async create(planId, viewerId, members, s: NewSquareUp) {
       if (s.payTo.kind !== "mpesa") throw new SquareUpRefused("Pay the organiser from your own M-Pesa.");

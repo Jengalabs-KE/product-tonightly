@@ -745,6 +745,22 @@ describe("Square up on the routes", () => {
     expect(screen.queryByTestId("square-up-error")).toBeNull();
   });
 
+  it("when one was already made (a lost reply, or another phone) the refusal is shown and the existing Square up opens", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    fireEvent.change(await find("bill-total"), { target: { value: "9000" } });
+    fireEvent.change(id("pay-number"), { target: { value: "0000 345 678" } });
+    fireEvent.click(screen.getByRole("switch", { name: "Post this number in the plan chat" }));
+    // It gets made on the other phone before this one shares.
+    night.as(ME).call("createSquareUp", { params: { planId }, body: { split: { mode: "even", members: [ME, WANJIRU, OTIENO], totalCents: 900_000 }, payToNumber: "+254000345678", shareNumber: true } });
+    fireEvent.click(id("review-split"));
+    fireEvent.click(await find("share-split"));
+    expect(await find("owed")).toBeTruthy();
+    expect(night.callsTo("createSquareUp")).toHaveLength(2); // the other phone's, then this refused one
+    expect(h.api.writes(`/plans/${planId}/messages`)).toHaveLength(0); // nothing was posted for the refused one
+  });
+
   it("with no Square up yet (empty) it opens the calculator", async () => {
     const { h, planId, start } = await decidedPlan();
     env.params = { planId };

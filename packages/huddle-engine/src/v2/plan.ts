@@ -4,7 +4,7 @@
  */
 
 import type { EpochMs, PlaceId } from "../types.js";
-import { decideOpen, decideSimple, latestPicks, latestVotes, voters } from "./decide.js";
+import { decideOpen, decideSimple, latestPicks, voters, votesWithPicks } from "./decide.js";
 import { K, LIMITS, localParts, k1Cutoff, k2LockAt, k4RsvpBy, k5EarlyAgreement, k8LatestCutoffWithHold } from "./ktable.js";
 import type {
   Cant,
@@ -293,6 +293,8 @@ export function lockStep(input: PlanInput, decision: Decision = decidePlan(input
   if (cutoff === undefined) return { action: "none" };
   const placeId = decision.placeId;
   const leader = placeId !== undefined ? { placeId } : {};
+  // Nothing passes (everyone passed, or no place left): never lock on its own.
+  if (decision.status === "nothing_passes") return now >= cutoff ? { action: "prompt", prompt: "cutoff" } : { action: "none" };
   if (now >= k2LockAt(cutoff)) {
     const replied = new Set(
       [...input.votes.map((v) => v.personId), ...(input.slotAnswers ?? []).map((a) => a.personId)].filter(
@@ -330,7 +332,7 @@ export function everyoneVoted(input: PlanInput): boolean {
     const picks = latestPicks(input.votes, people, ids);
     return who.every((p) => picks.has(p.id));
   }
-  const votes = latestVotes(input.votes, "vote", people, ids);
+  const votes = votesWithPicks(input.votes, people, ids);
   const have = new Set(votes.map((v) => `${v.personId}\u0000${v.placeId}`));
   return who.every((p) => ids.every((id) => have.has(`${p.id}\u0000${id}`)));
 }

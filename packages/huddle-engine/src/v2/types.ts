@@ -145,6 +145,7 @@ export type WhyCode =
   | "coin_flip"
   | "guard"
   | "no_votes"
+  | "everyone_passed"
   // Locks that are not a count
   | "organiser_pick"
   | "outside"

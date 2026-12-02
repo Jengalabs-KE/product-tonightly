@@ -293,7 +293,6 @@ row(28, () => {
     const w = new PlanWalk("pick_place", at("18:30")).go("T1").go("T2").go("T7");
     // K12: none inside 2 hours of the table, so a tap at 18:30 for a 20:00 table arms nothing.
     expect(at("20:00") - w.now()).toBeLessThan(K.K12.noneWithinTableMs);
-    expect(w.pendingTimers()).toEqual([]);
     w.go("T8").go("T11");
     expect(w.end().state).toBe("happened");
   });

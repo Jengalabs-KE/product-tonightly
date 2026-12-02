@@ -124,4 +124,36 @@ describe("the plan walk", () => {
     w.go("T12");
     expect(() => w.arm("K2", at("17:45"))).toThrow(IllegalStep);
   });
+
+  it("a move ends the hold, and a new hold can be asked after it (plan/12 2.5)", () => {
+    const w = new PlanWalk("pick_place", at("16:00")).go("T1").go("T22").go("T13");
+    expect(() => w.go("T22")).not.toThrow();
+  });
+
+  it("a re-open ends the hold, and a new hold can be asked once the vote is open (T10, 2.3)", () => {
+    const w = new PlanWalk("pick_place", at("16:00")).go("T1").go("T22").go("T2").go("T10", "open");
+    expect(() => w.go("T22")).not.toThrow();
+  });
+
+  it("a swap or a quick re-pick ends the hold, so a stale hold cannot confirm (T20, T21)", () => {
+    for (const swap of ["T20", "T21"] as const) {
+      const w = new PlanWalk("pick_place", at("16:00")).go("T1").go("T22").go("T2").go(swap);
+      expect(() => w.go("T23", "booked")).toThrow(/needs a hold/);
+    }
+  });
+
+  it("a hold released by a move frees the crew-night register for another plan", () => {
+    const holds = new HoldRegister();
+    new PlanWalk("pick_place", at("16:00"), { holds, crewNight: "n", planId: "a" }).go("T1").go("T22").go("T13");
+    expect(() => new PlanWalk("pick_place", at("16:00"), { holds, crewNight: "n", planId: "b" }).go("T1").go("T22")).not.toThrow();
+  });
+
+  it("the clock cannot pass a pending timer: fire or cancel it first", () => {
+    const w = new PlanWalk("pick_place", at("10:00")).go("T1").go("T2").go("T7").go("T8").arm("K14", at("17:00"));
+    expect(() => w.to(at("18:30"))).toThrow(/pending timers K14/);
+    w.fire("K14");
+    expect(() => w.to(at("18:30"))).not.toThrow();
+    const c = new PlanWalk("pick_place", at("10:00")).go("T1").arm("K2", at("11:00")).cancel("K2");
+    expect(() => c.to(at("18:30"))).not.toThrow();
+  });
 });

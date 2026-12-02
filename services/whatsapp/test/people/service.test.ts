@@ -185,16 +185,28 @@ describe('state, retention and deletion', () => {
     expect(copy.get(s.id)).toEqual(d.session());
   });
 
-  it('first names go 30 days after the plan and the plan itself after 12 months; no message text was ever kept', async () => {
+  it("a friend's name is never kept; the organiser's first name goes 30 days after the plan; the plan itself after 12 months; no message text was ever kept", async () => {
     const d = createPeopleDemo();
     const s = await openPlan(d);
     await friendJoins(d, B.phone, B.name, s.code, s.id);
-    expect(d.session().participants[d.hash(B.phone)]!.firstName).toBe('Brian');
+    expect(d.session().participants[d.hash(B.phone)]!.firstName).toBeUndefined();
+    expect(JSON.stringify(d.session())).not.toMatch(/Brian/);
+    expect(d.session().participants[d.hash(W.phone)]!.firstName).toBe('Wanjiru');
     expect(JSON.stringify(d.session())).not.toMatch(/JOIN|Yes, let's plan/);
     d.people.store.sweep(new Date('2027-01-10T00:00:00Z'));
-    expect(d.session().participants[d.hash(B.phone)]!.firstName).toBeUndefined();
+    expect(d.session().participants[d.hash(W.phone)]!.firstName).toBeUndefined();
     expect(d.people.store.sweep(new Date('2028-01-10T00:00:00Z')).plans).toBe(1);
     expect(d.sessions()).toHaveLength(0);
+  });
+
+  it("the organiser is told how many are in, not who: names of friends are not in the status message", async () => {
+    const d = createPeopleDemo();
+    const s = await openPlan(d);
+    await friendJoins(d, B.phone, B.name, s.code, s.id);
+    await d.say(W.phone, "who's in");
+    const t = d.texts(W.phone).at(-1)!;
+    expect(t).toMatch(/^2 in\./);
+    expect(t).not.toContain('Brian');
   });
 
   it('forgetting a person removes them from every plan; if they organised one it ends and the names go', async () => {
@@ -205,7 +217,7 @@ describe('state, retention and deletion', () => {
     expect(d.session().participants[d.hash(B.phone)]).toBeUndefined();
     await d.people.forget(d.hash(W.phone));
     expect(d.session().status).toBe('cancelled');
-    expect(Object.values(d.session().participants).every((p) => !p.firstName)).toBe(true);
+    expect(Object.values(d.session().participants).every((p) => !p.firstName)).toBe(true); // the organiser's own name goes too
   });
 
   it('the consent is written to the consent log with the notice version, and withdrawn by STOP', async () => {

@@ -129,7 +129,8 @@ export class PeopleService {
     if (intent.kind === 'join') {
       const s = this.store.byCode(intent.code);
       if (!s) return false; // the gateway's own plans (Huddle codes) and wrong codes
-      await this.run(s, { type: 'join', from: who, ...(plainFirstName(ev.profileName) ? { name: plainFirstName(ev.profileName)! } : {}), hasChatConsent: this.hasChatConsent(who) });
+      // A friend's name is not kept: the organiser sees counts, not who. Only the organiser's own first name is kept (for "Wanjiru's dinner").
+      await this.run(s, { type: 'join', from: who, hasChatConsent: this.hasChatConsent(who) });
       this.store.touch(who, s.id);
       return true;
     }

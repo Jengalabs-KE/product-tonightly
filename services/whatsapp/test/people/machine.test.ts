@@ -25,7 +25,7 @@ function step(s: Session, input: Input, now: string) {
 }
 
 function join(s: Session, who: PhoneHash, now = '2026-12-03T06:01:00Z', withConsent = false): Session {
-  let r = step(s, { type: 'join', from: who, name: 'Friend', hasChatConsent: withConsent }, now);
+  let r = step(s, { type: 'join', from: who, hasChatConsent: withConsent }, now);
   if (!withConsent) r = step(r.session, { type: 'consent', from: who, answer: 'yes' }, now);
   return r.session;
 }
@@ -213,6 +213,13 @@ describe('the cutoff by the huddle rules (plan/12 Simple mode, GD-2)', () => {
   it('"let Tilly pick" takes the best fit whatever the votes', () => {
     const p = Object.fromEntries([person('o', 'organiser', 'a'), person('f1', 'friend', 'a')]);
     expect(pickWinner(options, p, 'o', true)).toMatchObject({ winner: { id: 'b' }, reason: 'tilly_pick' });
+  });
+
+  it("the organiser's own pick breaks a tie only while the organiser is counted", () => {
+    const p = Object.fromEntries([person('o', 'organiser', 'a', { rsvp: 'out' }), person('f1', 'friend', 'a'), person('f2', 'friend', 'b')]);
+    expect(pickWinner(options, p, 'o', false)).toMatchObject({ winner: { id: 'b' }, reason: 'best_fit' }); // b fits better than a
+    const stopped = Object.fromEntries([person('o', 'organiser', 'a', { stopped: true }), person('f1', 'friend', 'a'), person('f2', 'friend', 'b')]);
+    expect(pickWinner(options, stopped, 'o', false)).toMatchObject({ winner: { id: 'b' }, reason: 'best_fit' });
   });
 
   it('no options: no winner', () => {

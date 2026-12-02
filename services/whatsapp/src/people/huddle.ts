@@ -45,7 +45,8 @@ export function pickWinner(options: PlanOption[], participants: Record<string, P
   const top = options.filter((o) => counts[o.id] === max);
   if (top.length === 1) return { winner: top[0]!, reason: 'most_picks', counts, runnersUp: rest(top[0]!) };
 
-  const orgVote = participants[organiser]?.vote;
+  // The organiser's own pick breaks a tie only while they are counted (in, and said yes to the notice).
+  const orgVote = countedParticipants(participants).find((p) => p.hash === organiser)?.vote;
   const orgPick = orgVote ? top.find((o) => o.id === orgVote) : undefined;
   if (orgPick) return { winner: orgPick, reason: 'organiser_pick', counts, runnersUp: rest(orgPick) };
   const w = [...top].sort(byFit)[0]!;

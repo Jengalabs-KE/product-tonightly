@@ -63,7 +63,7 @@ export class PeopleStore {
 
   /**
    * Retention (docs/legal C-WAC): the plan is kept 12 months after it ends, the chat 30 days. No text is kept,
-   * so what ages out at 30 days is the first names. Returns how many plans and names were removed.
+   * so what ages out at 30 days is the organiser's first name. Returns how many plans and names were removed.
    */
   sweep(now: Date): { plans: number; names: number } {
     let plans = 0;

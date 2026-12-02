@@ -61,7 +61,7 @@ export type MessageKind =
 export interface Participant {
   hash: PhoneHash;
   role: 'organiser' | 'friend';
-  /** First name from the WhatsApp profile, if it was a plain name. Shown only to the organiser. */
+  /** The organiser's first name from the WhatsApp profile (a plain name), for "Wanjiru's dinner". Friends' names are never kept. */
   firstName?: string;
   consent: ConsentState;
   /** After consent: still in, or "can't make it". */
@@ -161,7 +161,7 @@ export const DEFAULT_PEOPLE_CONFIG: PeopleConfig = {
 
 /** What can happen to a session. The service turns a WhatsApp message into one of these. */
 export type Input =
-  | { type: 'join'; from: PhoneHash; name?: string; hasChatConsent: boolean }
+  | { type: 'join'; from: PhoneHash; hasChatConsent: boolean }
   | { type: 'consent'; from: PhoneHash; answer: 'yes' | 'no' }
   | { type: 'time'; from: PhoneHash; startsAt?: string; dayHint?: string; problem?: 'past' | 'unreadable' }
   | { type: 'rsvp'; from: PhoneHash; answer: 'in' | 'out' }

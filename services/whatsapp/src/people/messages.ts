@@ -216,9 +216,9 @@ export function render(kind: MessageKind, v: View): OutboundMessage {
       return { type: 'text', body: `${org}'s ${occ} plan was called off. Thanks for being in.` };
     case 'status': {
       if (!isOrg) return { type: 'text', body: `${n} in so far for ${org}'s ${occ}, ${when}.` };
-      const names = Object.values(s.participants).filter((p) => p.consent === 'yes' && p.rsvp === 'in' && !p.stopped && p.role === 'friend' && p.firstName).map((p) => p.firstName!);
-      const picks = s.options.map((o) => `${o.name} ${Object.values(s.participants).filter((p) => p.vote === o.id && p.consent === 'yes' && p.rsvp === 'in').length}`).join(', ');
-      return { type: 'text', body: `${n} in${names.length ? ` (you, ${names.slice(0, 8).join(', ')}${names.length > 8 ? ' and more' : ''})` : ''}. Picks: ${picks || 'none yet'}.` };
+      const picks = s.options.map((o) => `${o.name} ${Object.values(s.participants).filter((p) => p.vote === o.id && p.consent === 'yes' && p.rsvp === 'in' && !p.stopped).length}`).join(', ');
+      const waiting = Object.values(s.participants).filter((p) => p.consent === 'pending' && !p.stopped).length;
+      return { type: 'text', body: `${n} in${waiting ? `, ${waiting} yet to answer` : ''}. Picks: ${picks || 'none yet'}.` };
     }
     case 'ended':
       return { type: 'text', body: vars.reason === 'full' ? 'That plan is full. Ask the organiser to start another one.' : `That plan has ended. You can start your own any time: send me a message like "plan dinner Friday at 8".` };

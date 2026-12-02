@@ -355,7 +355,7 @@ function join(s: Session, input: Extract<Input, { type: 'join' }>, env: MachineE
     out.send(input.from, 'ended', { reason: 'full' });
     return { session: s, effects: out.effects };
   }
-  const p = newParticipant(input.from, 'friend', env.now, input.name);
+  const p = newParticipant(input.from, 'friend', env.now);
   s.participants[input.from] = p;
   if (input.hasChatConsent) {
     // Said yes to Plansy's notice for an earlier plan: not asked again for the same words (docs/legal/07, C-WAC).

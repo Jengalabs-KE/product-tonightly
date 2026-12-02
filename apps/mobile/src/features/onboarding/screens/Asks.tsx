@@ -1,4 +1,4 @@
-import { Button, Notice } from "@tonightly/ui-native";
+import { Button, Notice } from "../../me/kit";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";

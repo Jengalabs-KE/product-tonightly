@@ -1,4 +1,4 @@
-import { Badge, Button, Chip, ChipRow, Notice, Text, useTheme } from "@tonightly/ui-native";
+import { Badge, Button, Chip, ChipRow, Notice, radius, space, Text, useTheme } from "../../me/kit";
 import { View } from "react-native";
 import { AREAS, BUDGET_BANDS, MAX_AREAS, TASTES, toggle } from "../model";
 import { useOnboarding } from "../Onboarding";
@@ -22,12 +22,12 @@ export function NightScreen() {
       onSkip={skipAll}
       bottom={<Button full loading={busy} disabled={busy} onPress={() => go((d) => saveNight(d, draft))} testID="next">Next</Button>}
     >
-      <View style={{ padding: 18, borderRadius: 20, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line }}>
+      <View style={{ padding: space[4], borderRadius: radius.lg, backgroundColor: c.card, borderWidth: 1, borderColor: c.hair }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           <Text variant="label">Spend a head</Text>
           <Badge tone="dusk" icon="eyes">Private</Badge>
         </View>
-        <Text variant="display" color={band ? "text" : "muted"} style={{ marginTop: 12, marginBottom: 12, fontSize: 30, lineHeight: 36 }} testID="budget-value">
+        <Text variant="title-1" color={band ? "text" : "muted"} style={{ marginTop: space[3], marginBottom: space[3] }} testID="budget-value">
           {band ? band.label : "Pick one"}
         </Text>
         <ChipRow label="Spend a head">

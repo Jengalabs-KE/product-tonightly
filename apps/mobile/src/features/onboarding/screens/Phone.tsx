@@ -1,4 +1,4 @@
-import { Button, IconButton, Notice, Text, TextField } from "@tonightly/ui-native";
+import { Button, IconButton, Notice, Text, TextField } from "../../me/kit";
 import { Redirect, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { Linking, Pressable, View } from "react-native";

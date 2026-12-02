@@ -1,4 +1,4 @@
-import { Button, Notice } from "@tonightly/ui-native";
+import { Button, Notice } from "../../me/kit";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef } from "react";
 import { BackHandler, Platform, View } from "react-native";

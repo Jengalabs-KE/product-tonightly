@@ -1,4 +1,4 @@
-import { Button, Chip, ChipRow, Notice, Text, useTheme } from "@tonightly/ui-native";
+import { Button, Chip, ChipRow, Notice, radius, Text, useTheme } from "../../me/kit";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import { View } from "react-native";
@@ -131,10 +131,10 @@ export function DietScreen() {
             onPress={() => pick((cur) => ({ allergies: toggle(cur.allergies, a.key) }))} />
         ))}
       </View>
-      <View style={{ marginTop: 16, padding: 14, borderRadius: 16, backgroundColor: c["surface-2"], gap: 6 }} testID="sen-words">
+      <View style={{ marginTop: 16, padding: 14, borderRadius: radius.lg, backgroundColor: c.fill, gap: 6 }} testID="sen-words">
         <Text variant="label" heading>{C_SEN.title}</Text>
-        <Text variant="caption" color="text-2" style={{ fontSize: 13, lineHeight: 18 }}>{C_SEN.body}</Text>
-        <Text variant="caption" color="muted" style={{ fontSize: 13, lineHeight: 18 }}>{`If you skip: ${C_SEN.ifNo}`}</Text>
+        <Text variant="footnote" color="text-2">{C_SEN.body}</Text>
+        <Text variant="footnote" color="muted">{`If you skip: ${C_SEN.ifNo}`}</Text>
         <View style={{ marginTop: 6 }}>
           <Checkbox checked={agreed} onChange={(v) => {
             update({ sensitiveConsent: v ? true : null });

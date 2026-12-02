@@ -5,7 +5,7 @@
  * When kit v3 adds these, delete them here and the screens keep working (same names).
  */
 import { useState, type ComponentType, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, ScrollView, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
+import { ActivityIndicator, Linking, Pressable, ScrollView, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
 import { EMPTY_COPY, ERROR_COPY, PHOSPHOR, trustText, type EmptyKind, type ErrorKind, type TrustKind } from "@tonightly/ui-native";
 import { EmptyState as KitEmptyState, ICONS, Text, tokens, typeStyle, useTheme, type IconName as KitIconName } from "@tonightly/ui-native/v2";
 
@@ -78,12 +78,12 @@ export function Button({ children, onPress, kind = "filled", size = "md", icon, 
 }
 
 /** A round glass icon button (nav bar, over a photo). 44 points. */
-export function IconButton({ icon, label, onPress, onPhoto, selected, testID, size = TAP }: { icon: IconName; label: string; onPress?: () => void; onPhoto?: boolean; selected?: boolean; testID?: string; size?: number }) {
+export function IconButton({ icon, label, onPress, onPhoto, selected, filled, testID, size = TAP }: { icon: IconName; label: string; onPress?: () => void; onPhoto?: boolean; selected?: boolean; /** The screen's one main action, in Cobalt. */ filled?: boolean; testID?: string; size?: number }) {
   const c = useTheme().colors;
   return (
     <Pressable role="button" testID={testID} aria-label={label} aria-pressed={selected} onPress={onPress}
-      style={{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", backgroundColor: selected ? c["primary-soft"] : onPhoto ? c["photo-glass"] : c.glass, borderWidth: onPhoto ? 0 : 0.5, borderColor: c["glass-edge"] }}>
-      <Icon name={icon} size={21} fill={selected} color={selected ? c["primary-text"] : onPhoto ? c["on-photo"] : c.text} />
+      style={{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", backgroundColor: filled ? c.primary : selected ? c["primary-soft"] : onPhoto ? c["photo-glass"] : c.glass, borderWidth: onPhoto || filled ? 0 : 0.5, borderColor: c["glass-edge"] }}>
+      <Icon name={icon} size={21} fill={selected || filled} color={filled ? c["on-primary"] : selected ? c["primary-text"] : onPhoto ? c["on-photo"] : c.text} />
     </Pressable>
   );
 }
@@ -301,6 +301,56 @@ export function Credential({ children, icon = "seal-check" }: { children: string
     <View style={{ flexDirection: "row", alignItems: "center", gap: space[1] }}>
       <Icon name={icon} size={14} fill color={c["primary-text"]} />
       <Text variant="footnote" color="text-muted">{children}</Text>
+    </View>
+  );
+}
+
+/* ---------------- Tilly's chat: avatar, her bubble, the person's bubble, and a source line ---------------- */
+
+/** Tilly's face: a violet circle (the accent is hers) with a sparkle. */
+export function TillyAvatar({ size = space[8] }: { size?: number }) {
+  const c = useTheme().colors;
+  return (
+    <View aria-hidden style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: c["accent-soft"], alignItems: "center", justifyContent: "center" }}>
+      <Icon name="sparkle" size={Math.round(size * 0.55)} fill color={c["accent-text"]} />
+    </View>
+  );
+}
+
+/** Tilly speaking: a card with a square top-left corner where the avatar sits. */
+export function TillyBubble({ children, showName = true }: { children: ReactNode; showName?: boolean }) {
+  const c = useTheme().colors;
+  return (
+    <View style={{ flexDirection: "row", gap: space[2], alignItems: "flex-start" }}>
+      <TillyAvatar />
+      <View style={{ flex: 1, backgroundColor: c.card, borderRadius: radius.lg, borderTopLeftRadius: radius.xs, paddingVertical: space[3], paddingHorizontal: space[4], gap: space[1] }}>
+        {showName ? <Text variant="footnote" color="accent-text" weight={600}>Tilly</Text> : null}
+        {typeof children === "string" ? <Text variant="body">{children}</Text> : children}
+      </View>
+    </View>
+  );
+}
+
+/** The person's own message: Cobalt, right-aligned, with a square bottom-right corner. */
+export function MyBubble({ children }: { children: ReactNode }) {
+  const c = useTheme().colors;
+  return (
+    <View style={{ alignSelf: "flex-end", maxWidth: "80%", backgroundColor: c.primary, borderRadius: radius.lg, borderBottomRightRadius: radius.xs, paddingVertical: space[3], paddingHorizontal: space[4] }}>
+      <Text variant="body" color="on-primary">{children}</Text>
+    </View>
+  );
+}
+
+/** "Found on their Instagram · checked 1 day ago", with a link to the source. */
+export function SourceLine({ source, checked, href, verb = "Found on" }: { source: string; checked?: string; href?: string; verb?: string }) {
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space[2] }}>
+      <Text variant="caption" color="text-muted">{`${verb} ${source}${checked ? ` · checked ${checked}` : ""}`}</Text>
+      {href ? (
+        <Pressable role="link" aria-label={`Open source: ${source}`} onPress={() => void Linking.openURL(href)} hitSlop={space[3]} style={{ minHeight: TAP, justifyContent: "center" }}>
+          <Text variant="caption" color="primary-text" weight={600}>Open source</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

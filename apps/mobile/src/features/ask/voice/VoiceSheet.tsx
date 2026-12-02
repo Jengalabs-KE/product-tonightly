@@ -1,11 +1,14 @@
-import { Button, Icon, Notice, Sheet, Text, useTheme } from "@tonightly/ui-native";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Pressable, View } from "react-native";
 import { ConsentCard } from "@/src/shell/ConsentCard";
 import type { ConsentWords } from "@/src/shell/consents";
+import { Button, Icon, Notice, Sheet, Text, radius, space, useReducedMotion, useTheme } from "@/src/shell/ui";
 import type { VoiceNote } from "../model/contract";
 import { C_MIC, MAX_SECONDS, type MicAnswer } from "./micConsent";
 import type { Recorder } from "./recorder.types";
+
+/** The hold-to-talk button: the biggest spacing steps, so it is easy to find and hold. */
+const HOLD = space[16] + space[8];
 
 type Step = "consent" | "asking-phone" | "ready" | "recording" | "blocked" | "unavailable" | "too-short";
 
@@ -28,8 +31,8 @@ export function VoiceSheet(p: Props) {
 }
 
 function VoiceBody({ onClose, recorder, consent, onConsent, onNote }: Props) {
-  const theme = useTheme();
-  const c = theme.colors;
+  const c = useTheme().colors;
+  const reduceMotion = useReducedMotion();
   const [step, setStep] = useState<Step>(() => (!recorder.available ? "unavailable" : consent === "yes" ? "asking-phone" : "consent"));
   const [secs, setSecs] = useState(0);
   const [tapMode, setTapMode] = useState(false);
@@ -72,14 +75,14 @@ function VoiceBody({ onClose, recorder, consent, onConsent, onNote }: Props) {
   }, []);
 
   useEffect(() => {
-    if (step !== "recording" || theme.reduceMotion) return;
+    if (step !== "recording" || reduceMotion) return;
     const loop = Animated.loop(Animated.sequence([
       Animated.timing(pulse, { toValue: 1.12, duration: 600, useNativeDriver: true }),
       Animated.timing(pulse, { toValue: 1, duration: 600, useNativeDriver: true }),
     ]));
     loop.start();
     return () => loop.stop();
-  }, [step, theme.reduceMotion, pulse]);
+  }, [step, reduceMotion, pulse]);
 
   const clearTimer = () => {
     if (timer.current) clearInterval(timer.current);
@@ -178,26 +181,26 @@ function VoiceBody({ onClose, recorder, consent, onConsent, onNote }: Props) {
   return (
     <Sheet open title="Ask by voice" onClose={() => void close()}>
       {step === "consent" ? (
-        <View style={{ gap: 12 }} testID="mic-consent">
+        <View style={{ gap: space[3], padding: space.gutter }} testID="mic-consent">
           {/* The shared card: same look and equal buttons as every other consent (docs/legal/07 rule 3). */}
           <ConsentCard words={C_MIC as unknown as ConsentWords} icon="microphone" answer={null} busy={busy} onAnswer={(yes) => void answer(yes)} />
         </View>
       ) : null}
-      {step === "asking-phone" ? <Text variant="body" color="text-2">Waiting for your phone to allow the microphone…</Text> : null}
+      {step === "asking-phone" ? <Text variant="body" color="text-2" style={{ padding: space.gutter }}>Waiting for your phone to allow the microphone…</Text> : null}
       {step === "blocked" ? (
-        <View style={{ gap: 12 }}>
+        <View style={{ gap: space[3], padding: space.gutter }}>
           <Notice tone="warning" icon="warning-circle">Your phone has the microphone switched off for Plansy. Turn it on in your phone's settings, or type your Ask instead.</Notice>
-          <Button variant="secondary" onPress={() => void close()}>Type instead</Button>
+          <Button kind="tinted" onPress={() => void close()}>Type instead</Button>
         </View>
       ) : null}
       {step === "unavailable" ? (
-        <View style={{ gap: 12 }} testID="voice-unavailable">
+        <View style={{ gap: space[3], padding: space.gutter }} testID="voice-unavailable">
           <Notice tone="plain" icon="info">Voice Asks aren't switched on in this version of the app yet. Type your Ask instead.</Notice>
-          <Button variant="secondary" onPress={() => void close()}>Type instead</Button>
+          <Button kind="tinted" onPress={() => void close()}>Type instead</Button>
         </View>
       ) : null}
       {canTalk ? (
-        <View style={{ alignItems: "center", gap: 14, paddingVertical: 8 }}>
+        <View style={{ alignItems: "center", gap: space[4], padding: space.gutter }}>
           {failed ? <Notice tone="warning" icon="warning-circle">The microphone didn't start. Another app may be using it. Try again, or type instead.</Notice> : null}
           <Text variant="body" color="text-2" style={{ textAlign: "center" }}>
             {step === "recording" ? (tapMode ? "Listening… tap again to send." : "Listening… let go to send.") : step === "too-short" ? "That was too short. Hold the button while you talk." : "Hold to talk. Say what you want, like \"live music tonight under 1,500\"."}
@@ -230,12 +233,12 @@ function VoiceBody({ onClose, recorder, consent, onConsent, onNote }: Props) {
                 }
                 void finish();
               }}
-              style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: step === "recording" ? c.accent : c.primary, alignItems: "center", justifyContent: "center" }}>
-              <Icon name="microphone" weight="fill" size={40} color={step === "recording" ? c["on-accent"] : c["on-primary"]} />
+              style={{ width: HOLD, height: HOLD, borderRadius: radius.icon, backgroundColor: step === "recording" ? c.accent : c.primary, alignItems: "center", justifyContent: "center" }}>
+              <Icon name="microphone" fill size={space[10]} color={c["on-primary"]} />
             </Pressable>
           </Animated.View>
-          <Text variant="label" color="muted" aria-live="off">{`${mm(secs)} / ${mm(MAX_SECONDS)}`}</Text>
-          {step === "recording" ? <View style={{ alignSelf: "center" }}><Button variant="ghost" size="sm" onPress={() => void close()}>Cancel</Button></View> : null}
+          <Text variant="headline" color="text-muted" aria-live="off">{`${mm(secs)} / ${mm(MAX_SECONDS)}`}</Text>
+          {step === "recording" ? <View style={{ alignSelf: "center" }}><Button kind="plain" size="sm" onPress={() => void close()}>Cancel</Button></View> : null}
         </View>
       ) : null}
     </Sheet>

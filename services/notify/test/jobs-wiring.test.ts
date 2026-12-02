@@ -32,7 +32,7 @@ describe("jobs call the new producers", () => {
   });
   it("notify.alerts runs saved-place alerts, not the old producer", async () => {
     calls.length = 0;
-    expect(await jobs()["notify.alerts"]!(null)).toEqual({ favourite_place_event: 2, opening_soon: 1, new_near_you: 4 });
+    expect(await jobs()["notify.alerts"]!(null)).toEqual({ saved_place: 2, opening_soon: 1, new_near_you: 4 });
     expect(calls).toEqual(["saved", "opening", "near"]);
   });
   it("the package exports the new producers", () => {

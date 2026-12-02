@@ -53,10 +53,17 @@ describe("Thursday nudge: the schedule", () => {
 
 describe("saved-place alerts: one per person per place per day", () => {
   const ev = (userId: string, placeId: string, itemId: string, startsAt: Date): SavedPlaceCandidate => ({
-    userId, placeId, kind: "event", itemId, startsAt, expiresAt: startsAt,
+    userId, placeId, kind: "event", via: "saves", itemId, startsAt, expiresAt: startsAt,
   });
   const offer = (userId: string, placeId: string, itemId: string): SavedPlaceCandidate => ({
-    userId, placeId, kind: "offer", itemId, startsAt: null, expiresAt: at("23:59"),
+    userId, placeId, kind: "offer", via: "saves", itemId, startsAt: null, expiresAt: at("23:59"),
+  });
+
+  it("a saved place wins over the same place often visited", () => {
+    const v = { ...ev("u1", "p1", "e1", at("20:00")), via: "visits" };
+    const sv = ev("u1", "p1", "e2", at("20:00"));
+    expect(pickSavedPlaceAlerts([v, sv], "2027-02-04")[0]).toMatchObject({ itemId: "e2", via: "saves" });
+    expect(pickSavedPlaceAlerts([sv, v], "2027-02-04")[0]).toMatchObject({ itemId: "e2", via: "saves" });
   });
 
   it("three new events and an offer at one place: one alert, the soonest event", () => {

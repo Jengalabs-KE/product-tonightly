@@ -4,6 +4,7 @@ import { MockPush } from "../../src/channels/mock";
 import { DEFAULT_CONFIG } from "../../src/config";
 import type { IdeasSource, ProducerEnv } from "../../src/producers";
 import { produceSavedPlaceAlerts, produceThursdayNudge } from "../../src/producers/index";
+import { createNotifyJobs } from "../../src/jobs";
 import { Notifier } from "../../src/service";
 import { zoned } from "../../src/time";
 import { closeAll, crew, nairobi, owner, person, place, rows, service, type Person } from "./world";
@@ -164,6 +165,22 @@ describe("saved-place alerts: a new event or offer at a saved place", () => {
     expect((await saved(at("22:00"), amani)).queued).toBe(0);
     const r = await rows(amani.id);
     expect(r.map((x) => [x.type, x.payload.eventId, x.dedupeKey])).toEqual([["favourite_place_event", soonest, `saved_place:${venue}:2027-02-04`]]);
+  });
+
+  it("a visited, unsaved place with a new event: one alert with via visits, through the job; a single visit gives nothing", async () => {
+    const often = await person("Amani");
+    const once = await person("Otieno");
+    const venue = await place("Hornbill Taproom");
+    const visit = (p: Person, d: string) => owner()`insert into public.visits (user_id, place_id, visit_date, evidence) values (${p.id}, ${venue}, ${d}::date, 'self')`;
+    await visit(often, "2027-01-10");
+    await visit(often, "2027-01-20");
+    await visit(once, "2027-01-20");
+    await event(venue, at("08:00"), at("21:00", "2027-02-06"));
+    const jobs = createNotifyJobs({ db: service(), notifier: { config: async () => cfg } as never, clock: () => ALERTS });
+    await jobs["notify.alerts"]!(null);
+    const r = await rows(often.id);
+    expect(r.map((x) => [x.type, x.payload.via, x.dedupeKey])).toEqual([["favourite_place_event", "visits", `saved_place:${venue}:2027-02-04`]]);
+    expect(await rows(once.id)).toEqual([]);
   });
 
   it("the next day the place may alert again, with something not yet sent", async () => {

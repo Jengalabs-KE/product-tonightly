@@ -65,6 +65,32 @@ select throws_like($$ select wh_export.refresh_buzz_hourly(now() + interval '2 h
   'an hour in the future is refused');
 select throws_like($$ select wh_export.refresh_buzz_hourly(null) $$, '%needs an hour%', 'a missing hour is refused');
 
+-- 4b. Seen again after the hour: a retry gives the same rows (review fix 1) ---------------------------------
+select ranking.record_buzz(jsonb_build_array(jsonb_build_object(
+  'kind', 'event', 'item_id', pg_temp.pid('6801'), 'source_id', pg_temp.pid('6001'), 'family', 'ticketing',
+  'channel', 'ticket_signal', 'voice_key', 'few_left', 'ticket_signal', 'few_left', 'observed_at', pg_temp.h0() + interval '20 minutes')));
+select ranking.record_buzz(jsonb_build_array(jsonb_build_object(
+  'kind', 'place', 'item_id', pg_temp.pid('6701'), 'source_id', pg_temp.pid('6002'), 'family', 'press', 'channel', 'mention',
+  'voice_key', md5('first-seen-after-the-hour'), 'observed_at', pg_temp.h0() + interval '25 minutes')));
+select ok((select observed_at from ranking.buzz_observations where item_id = pg_temp.pid('6801') and channel = 'ticket_signal') > pg_temp.h0(),
+  'the ticket signal was seen again after the start of the hour');
+select is((select first_observed_at from ranking.buzz_observations where item_id = pg_temp.pid('6801') and channel = 'ticket_signal'),
+  pg_temp.h0() - interval '2 hours', 'its first-seen time did not move');
+select wh_export.refresh_buzz_hourly(pg_temp.h0());
+select is((select label from ranking.buzz where kind = 'event' and id = pg_temp.pid('6801')), 'selling_fast',
+  'a signal seen again after the hour still gives Selling fast when the hour is re-run');
+-- Only the "last seen" times may differ (the signal was seen again); labels, scores and counts are the same.
+create or replace function pg_temp.snap_core(j jsonb) returns jsonb language sql immutable as $$
+  select coalesce(jsonb_agg(x - 'newest_at' - 'ticket' order by x ->> 'kind', x ->> 'id'), '[]') from jsonb_array_elements(j) x $$;
+select is(pg_temp.snap_core(pg_temp.snap()), pg_temp.snap_core((select s from b46h_first)),
+  'and the hour re-run leaves the same labels, scores and counts (a signal first seen after the hour is not counted)');
+select is((select count(*)::int from ranking.buzz_sources('event', pg_temp.pid('6801'))), 1, 'and the buzz sheet is not empty');
+
+-- 4c. The run log is read through a function, not a table right ------------------------------------------
+select ok(not has_table_privilege('service_role', 'ranking.buzz_runs', 'select'), 'the service key holds no right on buzz_runs');
+select is((select runs from ranking.buzz_run_log(5) where hour = pg_temp.h0()), 3, 'ranking.buzz_run_log shows the hour and how often it ran');
+select ok(not has_function_privilege('authenticated', 'ranking.buzz_run_log(integer)', 'execute'), 'the app roles cannot read the log');
+
 -- 5. The next hour picks up new signals -------------------------------------------------------------------
 update public.events set status = 'sold_out' where id = pg_temp.pid('6801');
 select is((wh_export.refresh_buzz_hourly(pg_temp.h0() + interval '1 hour') ->> 'runs')::int, 1, 'the next hour runs');

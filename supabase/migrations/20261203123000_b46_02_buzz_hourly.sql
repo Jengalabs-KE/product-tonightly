@@ -23,7 +23,6 @@ create table ranking.buzz_runs (
 );
 alter table ranking.buzz_runs enable row level security;
 revoke all on ranking.buzz_runs from public, anon, authenticated, service_role;
-grant select on ranking.buzz_runs to service_role;
 
 create or replace function wh_export.refresh_buzz_hourly(p_hour timestamptz default now())
 returns jsonb language plpgsql security definer set search_path = '' as $$

@@ -85,11 +85,21 @@ export async function seenFeed(deps: Deps, viewer: string, page: number): Promis
         from public.takes k
        where k.author_id = any (${ids}::uuid[]) and k.deleted_at is null and k.status = 'live'
          and private.audience_allows(k.author_id, 'takes')
+         and (
+           exists (select 1 from public.places lp where lp.id = k.place_id and lp.listing_status = 'live')
+           or exists (select 1 from public.events le
+                       join public.places lv on lv.id = le.place_id
+                      where le.id = k.event_id and le.listing_status = 'live' and lv.listing_status = 'live'))
       union all
       select 'visit'::text, v.id, v.created_at
         from public.visits v
        where v.user_id = any (${ids}::uuid[]) and v.shared
          and private.audience_allows(v.user_id, 'visits')
+         and (
+           exists (select 1 from public.places lp where lp.id = v.place_id and lp.listing_status = 'live')
+           or exists (select 1 from public.events le
+                       join public.places lv on lv.id = le.place_id
+                      where le.id = v.event_id and le.listing_status = 'live' and lv.listing_status = 'live'))
     ) x
     order by x.at desc, x.id desc
     limit ${SEEN_PAGE + 1} offset ${page * SEEN_PAGE}`);

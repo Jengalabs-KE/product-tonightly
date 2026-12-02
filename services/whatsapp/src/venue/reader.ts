@@ -130,7 +130,7 @@ const SW_WORDS: Array<[RegExp, string]> = [
 /** Plainly positive replies that would otherwise read as "wait" or unclear. See friendlyPhrases(). */
 const FRIENDLY = /\b(can'?t wait to (host|see|have) (you|them)|all good|still on|we'?re good|we are good)\b/g;
 /** A negation word anywhere in a reply (English and Swahili: si, sio, siyo, hatu-, hamu-, hapana). */
-const NEGATION = /\b(not|never|no|nothing|nobody|none|nope|nor|cannot|without|si|sio|siyo|hapana|hatu\w*|hamu\w*|haiko|hakuna)\b|n't\b|\bno longer\b/;
+const NEGATION = /\b(not|never|no|nothing|nobody|none|nope|nor|cannot|without|unable|aint|nt|si|sio|siyo|hapana|hatu\w*|hamu\w*|haiko|haitakuwa|haitawezekana|haiwezi|haiwezekani|hakuna)\b|n'?t\b|\bno longer\b/;
 
 /**
  * "all good" and "still on" read as a yes, but only when nothing else in the reply is negative. One negation word
@@ -150,7 +150,7 @@ const DEPOSIT =
 /** A time that is a limit or opening hours ("until 10", "we close at 11"), not a table time on offer. */
 const LIMIT_OR_HOURS = /\b(until|till|by|before|close|closes|closing|closed at|kitchen|last orders?|open|opens|opening|tunafunga|funga)\b/;
 const POSITIVE_SHORT = /\b(works|work|is fine|is good|is ok|is okay|will do)\b/;
-const NEGATIVE = /\b(not|no|never|n't|doesn't|don't|won't|cannot|can't)\b|n't\b/;
+const NEGATIVE = /\b(not|no|never|unable|aint|nt|cannot)\b|n'?t\b/;
 /** A cancel word next to a yes ("yes please cancel") means the reply is about something else: a person reads it. */
 const CANCEL = /\b(cancel|cancelled|canceled|cancelling|ghairi|futa)\b/;
 const THANKS = /^(thanks|thank you|thankyou|thx|asante( sana)?|shukrani|got it)[\s.!]*$/;
@@ -173,7 +173,7 @@ function readText(raw: string, input: ReadInput): VenueReading {
   const quote = quoteOf(raw);
   const base = { source: 'text' as const, context: input.context, quote };
   const unclear = (reason: UnclearReason): VenueReading => ({ ...base, answer: 'unclear', confidence: 0, reason });
-  const t0 = raw.toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, ' ').trim();
+  const t0 = raw.toLowerCase().replace(/[\u2018\u2019\u02BC\u00B4\u2032\u0060]/g, "'").replace(/\s+/g, ' ').trim();
   if (!t0) return unclear('no_signal');
 
   // STOP in booking talk: only a clear STOP word or opt-out phrase (see scope-guard).

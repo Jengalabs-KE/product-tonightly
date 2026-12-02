@@ -517,6 +517,9 @@ describe('round 2 fixes: a venue cancel with the desk is not repeated', () => {
 
 describe('round 2 check fixes', () => {
   const WORDING = [
+    'we wont be still on', 'dont think we are still on', 'it doesnt look all good', 'isnt all good', 'we arent still on',
+    'aint all good', 'couldnt keep it, all good otherwise', 'we won\u2018t be still on', 'we won\u02BCt be still on', 'nt still on',
+    'unable to host, all good otherwise', 'haitakuwa still on',
     'not quite all good', 'not really still on', "it's not really all good", 'not exactly still on', "we won't be still on",
     "doesn't look all good", 'nothing is all good', 'hatuko still on', 'not, all good', 'not.. all good',
   ];

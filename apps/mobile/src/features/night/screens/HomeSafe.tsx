@@ -154,7 +154,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
         <Card style={{ padding: 18 }}>
           <View style={{ gap: 6 }} testID="home-done">
             <Text variant="title-2" heading>You're home.</Text>
-            <Text variant="body" color="text-2">{s?.told ? "Your crew can see it in the plan chat. Sleep well." : "Your crew hasn't been told yet. We'll keep trying while Plansy is open, or message them yourself."}</Text>
+            <Text variant="body" color="text-2">{s?.told ? "Your crew can see it on the night card. Sleep well." : "Your crew hasn't been told yet. We'll keep trying while Plansy is open, or message them yourself."}</Text>
             {!s?.told ? <Button variant="secondary" size="sm" loading={busy} onPress={() => void tellAgain()} testID="tell-again">Try again now</Button> : null}
           </View>
         </Card>
@@ -162,7 +162,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
         <Card style={{ padding: 18 }}>
           <View style={{ gap: 12 }} testID="home-check">
             <Text variant="title-2" heading>Did you get home?</Text>
-            <Text variant="body" color="text-2">Tap once and your crew sees "I'm home safe." in the plan chat.</Text>
+            <Text variant="body" color="text-2">Tap once and your crew sees you're home safe on the night card.</Text>
             <Button full loading={busy} onPress={() => void imHome()} testID="im-home">I'm home</Button>
             <Button full variant="secondary" onPress={() => void notYet()} testID="not-yet">Not yet</Button>
             {state === "missed" ? <Notice tone="warning">You didn't answer the check. If you're OK, tap I'm home.</Notice> : null}

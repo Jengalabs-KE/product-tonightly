@@ -10,7 +10,7 @@ import { Pressable, View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { pathFromLink } from "@/src/shell/links";
 import { Screen } from "@/src/shell/Screen";
-import { useSession } from "@/src/shell/Shell";
+import { useApi, useSession } from "@/src/shell/Shell";
 import { useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
 import { useOnce } from "../me/data/once";
@@ -58,10 +58,11 @@ const NOTICE_TITLE: Record<ModNotice["action"], string> = {
 export function ActivityScreen() {
   const router = useRouter();
   const b17 = useB17();
+  const api = useApi();
   const c = useTheme().colors;
   const session = useSession();
   const signedIn = session.status === "signedIn";
-  const feed = useLoad(() => b17.call("listActivity", { query: { limit: 30 } }), "activity", signedIn, { onFocus: true });
+  const feed = useLoad(() => api.call("listActivity", { query: { limit: 30 } }), "activity", signedIn, { onFocus: true });
   const notices = useLoad(() => b17.call("listMyNotices"), "notices", signedIn, { onFocus: true });
   const [more, setMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,7 +78,7 @@ export function ActivityScreen() {
       const mark = (opened: boolean) => feed.setData((d) => (d ? { ...d, items: d.items.map((x) => (x.id === item.id ? { ...x, opened } : x)) } : d));
       mark(true);
       // Shown read at once; back to unread if the API did not take it.
-      void b17.call("markNotificationOpened", { params: { notificationId: item.id } }).catch(() => mark(false));
+      void api.call("markNotificationOpened", { params: { notificationId: item.id } }).catch(() => mark(false));
     }
     if (href) router.push(href as never);
   };
@@ -87,7 +88,7 @@ export function ActivityScreen() {
     if (!before) return;
     setMore(true);
     try {
-      const next = await b17.call("listActivity", { query: { before, limit: 30 } });
+      const next = await api.call("listActivity", { query: { before, limit: 30 } });
       feed.setData((d) => (d ? { items: [...d.items, ...next.items.filter((x) => !d.items.some((y) => y.id === x.id))], nextBefore: next.nextBefore } : next));
     } catch (e) {
       setError(messageFor(e));
@@ -133,7 +134,7 @@ export function ActivityScreen() {
   const unread = items.filter((i) => !i.opened);
   const markAll = async () => {
     const done = new Set<string>();
-    await Promise.all(unread.map((i) => b17.call("markNotificationOpened", { params: { notificationId: i.id } }).then(() => done.add(i.id), () => undefined)));
+    await Promise.all(unread.map((i) => api.call("markNotificationOpened", { params: { notificationId: i.id } }).then(() => done.add(i.id), () => undefined)));
     // Only what the API took is shown as read; anything that failed stays unread.
     feed.setData((d) => (d ? { ...d, items: d.items.map((x) => (done.has(x.id) ? { ...x, opened: true } : x)) } : d));
     if (done.size < unread.length) setError("Some couldn't be marked read. Try again in a moment.");

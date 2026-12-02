@@ -11,6 +11,7 @@ import { PlanTake } from "./PlanTake";
 import { TakeView } from "./TakeView";
 
 export { Composer } from "./Composer";
+export { DidYouGoCard } from "./DidYouGo";
 export { PlaceTakes } from "./PlaceTakes";
 export { TakeView } from "./TakeView";
 

@@ -36,6 +36,8 @@ export const Author = z.object({
   handle: z.string().nullable(),
   firstName: z.string().nullable(),
   photoPath: z.string().nullable(),
+  /** A short-lived signed link to the profile photo (the bucket is private); null if none or not signable. */
+  photoUrl: z.string().nullable().optional(),
 });
 
 export const TakeTarget = z.discriminatedUnion("kind", [
@@ -73,7 +75,8 @@ export const Take = z.object({
   tags: z.array(z.string()),
   /** Typed tags not on the shared list yet. */
   customTags: z.array(z.string()),
-  photos: z.array(z.object({ id: Uuid, path: z.string(), dishTag: z.string().nullable() })),
+  /** `url` is a short-lived signed read link (the bucket is private); null when Storage is not set up. */
+  photos: z.array(z.object({ id: Uuid, path: z.string(), url: z.string().nullable().optional(), dishTag: z.string().nullable() })),
   verification: z.object({ level: VerificationLevel, badge: z.string().nullable() }),
   isSafetyReport: z.boolean(),
   /** Others only ever see `live`. Authors see their own hidden or removed Takes. */
@@ -334,6 +337,20 @@ export const TagDecisionBody = z.strictObject({
 });
 export const TagDecisionResponse = z.object({ id: Uuid, status: z.enum(["shared", "rejected"]), takesUpdated: z.number().int() });
 
+// "Did you go?" -------------------------------------------------------------------------------------
+
+/** One Plan to ask about (didyougo.ts has the rules). */
+export const DidYouGoAsk = z.object({
+  planId: Uuid,
+  title: z.string().nullable(),
+  occasion: z.string().nullable(),
+  /** When the night started (booking slot, else agreed time, else proposed time). */
+  startedAt: IsoTime,
+  /** What the Plan chose; null when it settled on nothing to review. */
+  target: z.object({ kind: z.enum(["place", "event"]), id: Uuid, name: z.string() }).nullable(),
+});
+export const DidYouGoResponse = z.object({ ask: DidYouGoAsk.nullable() });
+
 // Routes -----------------------------------------------------------------------------------------------
 
 /** Rate-limit classes this module adds. B09 adds them to `LimitClass` and `CLASS_LIMITS` on merge. */
@@ -383,6 +400,13 @@ export const takeRoutes = {
   createLocationCheck: r({ method: "POST", path: "/location-checks", access: "member", limit: "location_check",
     body: LocationCheckBody, response: LocationCheckResponse, status: 201,
     summary: "Check you are at a venue while it is open (location consent). Only the result is kept, never the position." }),
+
+  // "Did you go?" after a Plan, asked once ---------------------------------------------------------------
+  getDidYouGo: r({ method: "GET", path: "/me/did-you-go", access: "member", limit: "read", response: DidYouGoResponse,
+    status: 200, summary: "The one Plan to ask \"Did you go?\" about now, or null. Asked once per Plan." }),
+  seenDidYouGo: r({ method: "POST", path: "/me/did-you-go/:planId/seen", access: "member", limit: "write",
+    params: z.strictObject({ planId: Uuid }), response: Ok, status: 200,
+    summary: "The app showed \"Did you go?\" for this Plan; it is not asked again." }),
 
   // Reactions, comments, replies --------------------------------------------------------------------------
   reactToTake: r({ method: "PUT", path: "/takes/:takeId/reactions/:kind", access: "member", limit: "react",

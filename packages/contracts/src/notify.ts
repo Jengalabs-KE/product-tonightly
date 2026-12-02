@@ -80,7 +80,7 @@ export const DryRunQuery = z.strictObject({
 export const DryRunItem = z.object({
   at: IsoTime,
   type: NotificationType,
-  result: z.enum(["sent", "deferred", "suppressed", "retry", "failed", "duplicate", "skipped"]),
+  result: z.enum(["sent", "queued", "deferred", "suppressed", "retry", "failed", "duplicate", "skipped"]),
   channel: z.string().nullable(),
   class: z.string().nullable(),
   /** Why it was held back or waited, in plain words. */

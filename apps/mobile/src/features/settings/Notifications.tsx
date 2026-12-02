@@ -9,7 +9,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
-import { useB17 } from "../me/data/client";
+import { useApi } from "@/src/shell/Shell";
 import { useLoad } from "../me/data/load";
 import type { NotificationSettings, UpdateNotificationSettingBody } from "../me/data/types";
 import { LoadError, Loading, OpensSoon, PageHeader, Section } from "../me/ui";
@@ -32,8 +32,8 @@ export const QUIET: Array<{ label: string; value: { from: number; to: number } |
 ];
 
 export function NotificationsPage() {
-  const b17 = useB17();
-  const s = useLoad(() => b17.call("getNotificationSettings"), "notify-settings");
+  const api = useApi();
+  const s = useLoad(() => api.call("getNotificationSettings"), "notify-settings");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,7 +41,7 @@ export function NotificationsPage() {
     setBusy(type);
     setError(null);
     try {
-      const next = await b17.call("updateNotificationSetting", { params: { type }, body });
+      const next = await api.call("updateNotificationSetting", { params: { type }, body });
       s.setData(() => next);
     } catch (e) {
       setError(messageFor(e));

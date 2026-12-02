@@ -3,14 +3,17 @@
  * server with the other Ask database tests. No model recording is given: the rules path answers.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { classifyKey } from "../../../../../../services/agents/src/finder/classify";
 import { fakeIp } from "../../../../test/helpers";
-import { ask, askEnv, call, seedTagged, type AskEnv } from "./helpers";
+import { FixtureProvider } from "../agents";
+import { setAskRuntime } from "../runtime";
+import { ask, askEnv, call, member, parse, seedTagged, type AskEnv } from "./helpers";
 
 let env: AskEnv;
 const ROOFTOP = "rooftop bar in Westlands";
 
 beforeAll(async () => {
-  env = await askEnv({ liveWeb: false });
+  env = await askEnv({ liveWeb: false, noModelKey: true });
   await seedTagged(env, { area: "Westlands", tag: "rooftop", category: "drinks", n: 3 });
   await env.admin.sql`delete from public.budget_days`;
 });
@@ -45,5 +48,25 @@ describe("POST /ask goes through askLevel1 (no model key)", () => {
     expect(a.kind).toBe("rate_limited");
     expect(a.message).toMatch(/10/);
     expect(a.message).not.toMatch(/20/);
+  });
+});
+
+describe("POST /ask with a model host switched on (settings only)", () => {
+  it("takes the model path: one model call for the Ask, booked on the run", async () => {
+    // Made-up settings: the host is never called, because the fixture model below replaces it.
+    const model = new FixtureProvider({
+      [classifyKey(ROOFTOP)]: parse({ intent: "venue", categories: ["drinks"], tags: ["rooftop"], area: "Westlands" }),
+    });
+    await setAskRuntime(env.deps, {
+      env: { TILLY_MODEL_PROVIDER: "http", TILLY_MODEL_SMALL: "made-up", TILLY_MODEL_BASE_URL: "http://model.invalid/v1", TILLY_MODEL_API_KEY: "made-up" },
+      model,
+    });
+    const m = await member(env);
+    const r = await ask(env, { token: m.token }, { text: ROOFTOP });
+    const runId = (r.lines[0] as { runId: string }).runId;
+    expect(model.calls).toHaveLength(1);
+    const [row] = await env.admin.sql<{ outcome: string; costMicroUsd: number }[]>`select outcome, cost_micro_usd from public.agent_runs where id = ${runId}`;
+    expect(row!.outcome).toBe("options:model");
+    expect(row!.costMicroUsd).toBeGreaterThan(0);
   });
 });

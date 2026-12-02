@@ -53,15 +53,15 @@ describe("major 3: the bookings list shows only requests Plansy sent to the venu
   it("leaves out failed, sending, opted-out and self routes", async () => {
     const code = () => `TNL-${Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, "X")}`;
     await e.admin.sql`
-      insert into public.bookings (place_id, attempt, route, state, requested_slot, party_size, table_name, code) values
-        (${v.placeId}, 1, 'whatsapp', 'confirmed', now() + interval '1 day', 2, 'Okay', ${code()}),
-        (${v.placeId}, 1, 'human', 'sent', now() + interval '1 day', 2, 'Human', ${code()}),
-        (${v.placeId}, 1, 'whatsapp', 'send_failed', now() + interval '1 day', 2, 'Failedsend', ${code()}),
-        (${v.placeId}, 1, 'whatsapp', 'sending', now() + interval '1 day', 2, 'Sending', ${code()}),
-        (${v.placeId}, 1, 'whatsapp', 'venue_opted_out', now() + interval '1 day', 2, 'Optedout', ${code()}),
-        (${v.placeId}, 1, 'walk_in', 'sent', now() + interval '1 day', 2, 'Walkin', ${code()}),
-        (${v.placeId}, 1, 'call_self', 'sent', now() + interval '1 day', 2, 'Callself', ${code()}),
-        (${v.placeId}, 1, 'self_whatsapp', 'sent', now() + interval '1 day', 2, 'Selfwa', ${code()})`;
+      insert into public.bookings (place_id, attempt, route, state, confirmed_by, requested_slot, party_size, table_name, code) values
+        (${v.placeId}, 1, 'whatsapp', 'confirmed', 'venue', now() + interval '1 day', 2, 'Okay', ${code()}),
+        (${v.placeId}, 1, 'human', 'sent', null, now() + interval '1 day', 2, 'Human', ${code()}),
+        (${v.placeId}, 1, 'whatsapp', 'send_failed', null, now() + interval '1 day', 2, 'Failedsend', ${code()}),
+        (${v.placeId}, 1, 'whatsapp', 'sending', null, now() + interval '1 day', 2, 'Sending', ${code()}),
+        (${v.placeId}, 1, 'whatsapp', 'venue_opted_out', null, now() + interval '1 day', 2, 'Optedout', ${code()}),
+        (${v.placeId}, 1, 'walk_in', 'sent', null, now() + interval '1 day', 2, 'Walkin', ${code()}),
+        (${v.placeId}, 1, 'call_self', 'sent', null, now() + interval '1 day', 2, 'Callself', ${code()}),
+        (${v.placeId}, 1, 'self_whatsapp', 'sent', null, now() + interval '1 day', 2, 'Selfwa', ${code()})`;
     const r = await call(v.host, "GET", `/venues/${v.placeId}/bookings?when=upcoming`);
     expect(r.json.bookings.map((b: { tableName: string }) => b.tableName).sort()).toEqual(["Human", "Okay"]);
   });

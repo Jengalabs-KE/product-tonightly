@@ -33,7 +33,7 @@ Tests run and result (cloud container: no Docker, no Supabase stack; see Known l
   Test Files  16 passed (16)
        Tests  186 passed (186)
   ```
-  (164 before plus my 21 plus 1 other file's count; the new file alone: `Tests 21 passed (21)`.)
+  (The new file alone: `Tests 21 passed (21)`; the other 165 were already there.)
 - Typecheck of other packages that use contracts: `services/notify` passes. `apps/web` and `apps/mobile` fail on "Cannot find module '@tonightly/analytics' / '@tonightly/fixtures'" and the implicit-any errors that follow (those workspace packages are not built here; turbo cannot start processes in this container: "Exec format error"). No error mentions contracts or the new routes. Base problem, not counted.
 - No CI run (rule 11).
 

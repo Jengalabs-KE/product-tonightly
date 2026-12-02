@@ -69,6 +69,9 @@ test.describe("guest plan page v2", () => {
     await expect(page.getByRole("button", { name: "Your pick: Saffron Yard" })).toHaveCount(0);
     await page.getByRole("button", { name: /I.m in, Saffron Yard/ }).click();
     await expect(page.getByTestId("you-cant")).toHaveCount(0);
+    await expect(page.getByTestId("you-are-in")).toBeVisible();
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByRole("button", { name: "Your pick: Saffron Yard" })).toBeVisible();
   });
 
   test("the open vote: In, Maybe and Pass with no sign-up, saved on each tap", async ({ page }) => {

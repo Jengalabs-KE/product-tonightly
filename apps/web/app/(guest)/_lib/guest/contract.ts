@@ -5,8 +5,8 @@
  * "I'm in" (a light guest, G2: `plan_guests` with a hashed token). The token lives in an httpOnly
  * cookie set by this site; this site's own routes (`/guest-api/<code>/...`) pass it on to the API.
  *
- * The API's routes are PROPOSED here (the contracts package has none yet; G3 builds them). The shape
- * of the card is `private.guest_plan_card` of the G2 schema (supabase migration 20261203140000),
+ * The API's routes are in `packages/contracts/src/guests.ts` (built in `apps/api/src/modules/guests`).
+ * The shape of the card is `private.guest_plan_card` of the G2 schema (supabase migration 20261203140000),
  * widened with the few fields the v2 screens need (title, area, option details, the winner).
  *
  *   GET  /guest/plans/:linkCode                 header x-guest-token (optional)  -> GuestCard
@@ -23,7 +23,8 @@
  * Rules the API keeps (and the local mock copies): a vote of In also marks the guest as in; in Simple
  * mode "In" on an option is the guest's pick and moves it from any other option; a guest's vote is
  * In, Maybe or Pass only; totals per option are shown only after the guest's own vote; names appear
- * only for a guest who is in.
+ * only for a guest who is in; answer "out" clears the guest's pick and their votes stop counting (in
+ * the option totals, "N in" and the winner) while they are out.
  */
 
 export type VoteValue = "in" | "maybe" | "pass";

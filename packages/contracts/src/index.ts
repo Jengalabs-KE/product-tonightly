@@ -6,6 +6,7 @@ export * from "./plans";
 export * from "./places";
 export * from "./approvals";
 export * from "./system";
+export * from "./guests";
 export * from "./parties";
 export * from "./submissions";
 export * from "./routes";

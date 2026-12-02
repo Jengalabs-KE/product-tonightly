@@ -1,4 +1,4 @@
-import { defaultDeadline, timeOptions } from "@tonightly/huddle-engine";
+import { defaultDeadline, timeOptions, v2 } from "@tonightly/huddle-engine";
 import type { Deps } from "../../deps";
 import { keycode, linkCode } from "../../lib/crypto";
 import { iso, isoReq, type Tx } from "../../lib/db";
@@ -8,7 +8,9 @@ import { enqueue } from "../../worker/queue";
 import { extendGuestSessions } from "../auth/sessions";
 import { latestConsent } from "../consents/routes";
 import { canInvite } from "../crews/routes";
-import { enginePlan, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
+import { addLoopPitch } from "../pitches/routes";
+import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
+import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
 
@@ -46,6 +48,7 @@ export async function queueLockCheck(tx: Tx, planId: string): Promise<void> {
 /** Sets the deadline the engine's rule gives, unless the organiser chose one. Then the timers. */
 async function settleDeadline(tx: Tx, planId: string): Promise<void> {
   const state = await loadPlanState(tx, planId, { forUpdate: true });
+  if (isLoop(state.row)) return settleLoop(tx, planId);
   if (state.row.settings.custom_deadline !== true) {
     const d = defaultDeadline({ ...state.plan, deadline: undefined } as typeof state.plan);
     await tx`update public.plans set deadline = ${new Date(d)}, updated_at = now() where id = ${planId}`;
@@ -90,6 +93,12 @@ async function nairobiId(tx: Tx): Promise<string | null> {
 
 export const planHandlers: Handlers = {
   createPlan: handler("createPlan", async ({ deps, user, body }) => {
+    const loop = body.preset !== undefined || body.mode !== undefined || body.shape !== undefined || body.options !== undefined ||
+      body.slots !== undefined || body.headCount !== undefined;
+    if (loop) {
+      const id = await deps.db.service(user.userId, (tx) => createLoopPlan(tx, user.userId, body));
+      return readPlanView(deps, id, user.userId);
+    }
     const planId = await deps.db.service(user.userId, async (tx) => {
       const now = await dbNow(tx);
       checkWindow(body.proposedWindow, now);
@@ -147,8 +156,30 @@ export const planHandlers: Handlers = {
   updatePlan: handler("updatePlan", async ({ deps, user, params, body }) => {
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
+      const loopOnly = body.mode !== undefined || body.slots !== undefined || body.headCount !== undefined || body.lock || body.repick;
+      if (loopOnly && !isLoop(row)) {
+        await requireMember(tx, row.id, user.userId);
+        throw bad("Modes, slots, the head count, \"Just pick\" and re-pick are for group-loop Plans only.");
+      }
+      // Lock and re-pick are for the organiser or co-organiser (checked by the engine's rules).
+      if (body.lock) {
+        await requireMember(tx, row.id, user.userId);
+        await lockOnPlace(tx, row.id, user.userId, body.lock.pitchId, body.lock.how);
+        return;
+      }
+      if (body.repick) {
+        await requireMember(tx, row.id, user.userId);
+        await repickLoop(tx, row.id, user.userId, body.repick.pitchId);
+        return;
+      }
       await requireOrganiser(tx, row, user.userId);
       requireOpen(row);
+      if (body.slots) await setSlots(tx, row, body.slots, await dbNow(tx));
+      if (body.headCount !== undefined) {
+        await tx`update public.plans set head_count = ${body.headCount}, updated_at = now() where id = ${row.id}`;
+        await tx`insert into public.plan_changes (plan_id, what, by_user, summary)
+                 values (${row.id}, 'head_count', ${user.userId}, ${body.headCount === null ? "Head count: everyone who is in." : `Head count: ${body.headCount}.`})`;
+      }
       const now = await dbNow(tx);
       if (body.proposedWindow) checkWindow(body.proposedWindow, now);
       if (body.deadline) {
@@ -183,10 +214,11 @@ export const planHandlers: Handlers = {
                  settings = ${tx.json(settings as never)},
                  updated_at = now()
                where id = ${row.id}`;
-      if (body.deadline || body.proposedWindow || body.settings) {
+      if (body.deadline || body.proposedWindow || body.settings || body.slots || body.headCount !== undefined) {
         await bumpVersion(tx, row.id);
         await settleDeadline(tx, row.id);
       }
+      if (body.mode === "open") await openVote(tx, row.id, user.userId);
     });
     return readPlanView(deps, params.planId, user.userId);
   }),
@@ -471,6 +503,93 @@ export const planHandlers: Handlers = {
     return { ok: true as const };
   }),
 };
+
+type CreateBody = Parameters<NonNullable<typeof planHandlers.createPlan>>[0]["body"];
+
+/**
+ * A group-loop Plan (plan/12 T1). Simple mode and shape A unless asked otherwise. The options,
+ * slots and head count may come with it ("use these 3"); a shape D Plan is locked at once on its
+ * one place (`organiser_pick`). The cutoff is K1 unless the organiser set one.
+ */
+async function createLoopPlan(tx: Tx, userId: string, body: CreateBody): Promise<string> {
+  const mode = body.mode ?? "simple";
+  const shape = body.shape ?? "pick_place";
+  const now = await dbNow(tx);
+  checkWindow(body.proposedWindow, now);
+  if (body.deadline) {
+    if (shape === "rsvp") throw bad("An RSVP plan has no cutoff.");
+    if (Date.parse(body.deadline) <= now) throw bad("The deadline is already over.");
+    if (Date.parse(body.deadline) > Date.parse(body.proposedWindow.start)) throw bad("The deadline must be before the time starts.");
+  }
+  const options = [...new Set(body.options ?? [])];
+  const slots = [...new Set(body.slots ?? [])];
+  const fake = options.map((id) => ({ placeId: id, name: "", fit: 0 }));
+  const problems = v2.checkSetup({ mode, shape }, fake, slots.map((s, i) => ({ id: String(i), start: Date.parse(s) })))
+    // Options can be added after the start; too few is checked when the vote needs them.
+    .filter((p) => !(p === "too_few_options" || (p === "rsvp_needs_one_place" && options.length === 0 && shape !== "rsvp")));
+  if (problems.length > 0) throw bad(SETUP_WORDS[problems[0]!]);
+  let invitees = [...new Set(body.memberIds ?? [])];
+  if (body.crewId) {
+    const crew = await tx<{ userId: string }[]>`
+      select m.user_id from public.crew_members m join public.crews c on c.id = m.crew_id
+       where m.crew_id = ${body.crewId} and c.deleted_at is null`;
+    if (!crew.some((m) => m.userId === userId)) throw notFound("No such Crew.");
+    invitees = [...new Set([...invitees, ...crew.map((m) => m.userId)])];
+  }
+  const [me] = await tx<{ cityId: string | null }[]>`select city_id from public.users where id = ${userId}`;
+  const settings = settingsIn({ anonymous_pitches: false, open_voting: false, show_pitched_by: false, tilly_picks: true,
+    anyone_with_link: true, approval_needed: false, custom_deadline: !!body.deadline, loop: "v2" }, body.settings ?? {});
+  const [p] = await tx<{ id: string }[]>`
+    insert into public.plans (title, crew_id, organiser_id, occasion, city_id, area_id, plan_date, proposed_window,
+                              deadline, settings, link_code, keycode, status, mode, shape, head_count)
+    values (${body.title ?? null}, ${body.crewId ?? null}, ${userId}, ${body.occasion},
+            ${body.cityId ?? me?.cityId ?? (await nairobiId(tx))}, ${body.areaId ?? null}, ${body.planDate},
+            tstzrange(${body.proposedWindow.start}::timestamptz, ${body.proposedWindow.end}::timestamptz, '[)'),
+            ${body.deadline ?? null}, ${tx.json(settings as never)}, ${linkCode()}, ${await freeKeycode(tx)}, 'gathering',
+            ${mode}, ${shape}, ${body.headCount ?? null})
+    returning id`;
+  const planId = p!.id;
+  const row = await lockPlanRow(tx, planId, true);
+  await insertInvites(tx, row, userId, invitees.filter((i) => i !== userId));
+  for (const placeId of options) await addLoopPitch(tx, planId, userId, { placeId, source: "search" });
+  if (slots.length > 0) await setSlots(tx, row, slots, now);
+  await tx`insert into public.plan_changes (plan_id, what, by_user, summary)
+           values (${planId}, 'mode', ${userId}, ${mode === "simple" ? "Started in Simple mode." : "Started with the open vote."})`;
+  if (shape === "rsvp") {
+    // T1: shape D is locked the moment it is shared, on its one place.
+    const loop = await loadLoop(tx, planId, { forUpdate: true });
+    const { place } = decideLoop(loop);
+    const at = v2.stateAtShare(shape);
+    if (place.placeId === undefined || !at.lockReason) throw bad("An RSVP plan needs its one place.");
+    if (loop.input.options[0]?.breaksLimit) throw new ApiError(409, "conflict", "That place doesn't fit everyone's needs.");
+    await lockLoop(tx, loop, { pitchId: place.placeId, reason: at.lockReason, why: place.why, by: userId }, place);
+  }
+  await settleLoop(tx, planId);
+  return planId;
+}
+
+const SETUP_WORDS: Record<v2.SetupProblem, string> = {
+  shape_needs_more_options: "Time slots and \"when?\" plans are under \"More options\" (the open vote) only.",
+  too_few_options: "Simple mode offers 2 or 3 places.",
+  too_many_options: "Too many places: Simple mode offers 2 or 3, the open vote up to 6.",
+  too_many_slots: "At most 3 time slots.",
+  slots_not_on_this_shape: "Time slots are for \"when?\" plans only.",
+  needs_slots: "A \"when?\" plan needs at least one time slot.",
+  rsvp_needs_one_place: "This kind of plan has exactly one place.",
+};
+
+/** Shapes B and C: replace the slots (up to 3, in the future, before the window ends). */
+async function setSlots(tx: Tx, row: PlanRow, slots: string[], nowMs: number): Promise<void> {
+  if (row.shape !== "pick_time" && row.shape !== "pick_both") throw bad(SETUP_WORDS.slots_not_on_this_shape);
+  const times = [...new Set(slots.map((s) => Date.parse(s)))].sort((a, b) => a - b);
+  if (times.length > 3) throw bad(SETUP_WORDS.too_many_slots);
+  if (times.some((t) => t <= nowMs)) throw bad("A time slot is already over.");
+  await tx`delete from public.plan_slots where plan_id = ${row.id}`;
+  let position = 1;
+  for (const t of times) {
+    await tx`insert into public.plan_slots (plan_id, position, starts_at) values (${row.id}, ${position++}, ${new Date(t)})`;
+  }
+}
 
 /** Only ever the caller's own row: read as the caller, under the owner-only policy. */
 async function readOwnNeeds(deps: Deps, planId: string, userId: string) {

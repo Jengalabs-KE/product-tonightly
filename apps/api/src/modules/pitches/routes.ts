@@ -1,8 +1,8 @@
-import { addPitch, checkPlace, inMemberIds, pitchesLeft, type Pitch as EnginePitch } from "@tonightly/huddle-engine";
+import { addPitch, checkPlace, inMemberIds, pitchesLeft, v2, type Pitch as EnginePitch } from "@tonightly/huddle-engine";
 import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
-import { flagsOf, loadPlanState } from "../plans/engine";
+import { flagsOf, isLoop, isOpen, loadPlanState } from "../plans/engine";
 import { requireMember, requireOpen } from "../plans/read";
 import { queueLockCheck } from "../plans/routes";
 
@@ -88,8 +88,65 @@ const REJECTIONS: Record<string, ApiError> = {
   bad_source: new ApiError(400, "bad_request", "That pitch source is not allowed."),
 };
 
+/**
+ * Adds a place or event to a group-loop Plan (plan/12 1.0, 04 step 5). Simple mode: the organiser
+ * or co-organiser offers 2 or 3 options (members only when "Suggest another" is on, one each). The
+ * open vote: up to 6 places; members suggest 1 each, the organiser fills the rest. Shapes B and D
+ * have one place. New places join the list and earlier votes stay. Service key only.
+ */
+export async function addLoopPitch(
+  tx: Tx,
+  planId: string,
+  userId: string,
+  body: { placeId?: string; eventId?: string; source: "search" | "feed" | "saved" | "right_now" | "link_paste"; note?: string },
+): Promise<string> {
+  const target = body.placeId ?? body.eventId!;
+  const [live] = body.placeId
+    ? await tx<{ ok: boolean }[]>`select private.place_is_live(${target}::uuid) as ok`
+    : await tx<{ ok: boolean }[]>`select private.event_is_live(${target}::uuid) as ok`;
+  if (!live?.ok) throw new ApiError(404, "not_listed", "That place or event isn't listed.");
+  const state = await loadPlanState(tx, planId, { forUpdate: true, withProfiles: true, placesFor: [target] });
+  const m = await requireMember(tx, planId, userId);
+  const row = state.row;
+  // An RSVP plan takes its one place while it is being set up (before the lock at share).
+  if (!isOpen(row.status)) throw new ApiError(409, "plan_closed", "This Plan is decided or closed. Changes are off.");
+  if (m.state === "out") throw REJECTIONS.cant_make_it!;
+  const host = userId === row.organiserId || userId === row.coOrganiserId;
+  const max = row.shape === "rsvp" || row.shape === "pick_time" ? 1 : row.mode === "simple" ? v2.LIMITS.simpleOptionsMax : v2.LIMITS.openListMax;
+  if (!host) {
+    if (row.shape === "rsvp" || row.shape === "pick_time") throw new ApiError(409, "conflict", "This plan's place is set by the organiser.");
+    if (row.mode === "simple" && row.settings.suggest_another !== true)
+      throw new ApiError(403, "forbidden", "In Simple mode the organiser offers the places. Pick one of them.");
+    const [mine] = await tx<{ n: number }[]>`
+      select count(*)::int as n from public.pitches where plan_id = ${planId} and pitched_by = ${userId} and status = 'active'`;
+    if (mine!.n >= 1) throw new ApiError(409, "pitch_limit", "You can suggest one place.");
+  }
+  if (state.poolRows.some((p) => p.targetId === target)) throw REJECTIONS.duplicate!;
+  if (state.poolRows.length >= max)
+    throw new ApiError(409, "pool_full", max === 1 ? "This plan has its one place already." : `The list is full (${max} places).`);
+  const place = state.places!.find((p) => p.id === target);
+  const ins = new Set(inMemberIds(state.plan));
+  const members = state.profiles!.filter((p) => ins.has(p.id));
+  const window = state.plan.agreedWindow ?? state.plan.suggestedWindow;
+  const filter = place ? checkPlace(place, { members, window }) : { failures: [], unknowns: [] };
+  const [created] = await tx<{ id: string }[]>`
+    insert into public.pitches (plan_id, place_id, event_id, pitched_by, by_tilly, note, source, hard_limit_flags)
+    values (${planId}, ${body.placeId ?? null}, ${body.eventId ?? null}, ${userId}, false, ${body.note ?? null},
+            ${body.source}, ${tx.json({ flags: flagsOf(filter.failures, filter.unknowns) })})
+    returning id`;
+  if (row.status === "gathering") await tx`update public.plans set status = 'voting', updated_at = now() where id = ${planId}`;
+  return created!.id;
+}
+
 export const pitchHandlers: Handlers = {
   createPitch: handler("createPitch", async ({ deps, user, params, body }) => {
+    const loopRow = await deps.db.service(user.userId, (tx) => tx<{ settings: Record<string, unknown> }[]>`
+      select settings from public.plans where id = ${params.planId}`);
+    if (loopRow[0] && isLoop(loopRow[0])) {
+      const id = await deps.db.service(user.userId, (tx) => addLoopPitch(tx, params.planId, user.userId, body));
+      const [p] = await deps.db.asUser(user.userId, (tx) => readPitches(tx, params.planId, [id]));
+      return { pitch: toPitch(p!, new Set([id])), warning: null, replacedPitchId: null, allowance: { limit: 0, used: 0, left: 0 } };
+    }
     const out = await deps.db.service(user.userId, async (tx) => {
       const target = body.placeId ?? body.eventId!;
       const [live] = body.placeId

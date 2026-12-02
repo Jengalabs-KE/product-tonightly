@@ -1,11 +1,10 @@
 import { defineConfig } from "vitest/config";
 
-// The 45 scenario tests (G10) live in tests/scenarios. They run here too, so
-// `pnpm test` and the lean merge check (turbo, fixtures and its dependents)
-// run them. They import the scenario fixtures and the huddle engine by path.
+// The 45 scenario tests (G10) run from the tests package (tests/vitest.config.ts),
+// which depends on this package and on the huddle engine.
 export default defineConfig({
   test: {
-    include: ["test/**/*.test.ts", "../../tests/scenarios/**/*.test.ts"],
+    include: ["test/**/*.test.ts"],
     environment: "node",
   },
 });

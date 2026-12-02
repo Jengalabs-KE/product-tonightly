@@ -11,6 +11,7 @@ import { consentHandlers } from "./modules/consents/routes";
 import { askRoutes, askStreamRoutes, mountAsk } from "./modules/ask";
 import { crewHandlers, plannedWithHandlers } from "./modules/crews/routes";
 import { followHandlers } from "./modules/follows/routes";
+import { guestPlanHandlers } from "./modules/guest/routes";
 import { nightHandlers } from "./modules/night/routes";
 import { partyHandlers } from "./modules/parties/routes";
 import { pitchHandlers } from "./modules/pitches/routes";
@@ -54,6 +55,7 @@ export const allHandlers: Handlers = {
   ...squareUpHandlers, // B16 and B23 Square up (B42 step 2)
   ...uploadHandlers, // private buckets, one-time upload links (B42 step 2)
   ...plannedWithHandlers, // "people you planned with" (B42 step 2)
+  ...guestPlanHandlers, // plg3g guest: /guest/plans/:linkCode with guest tokens
 };
 
 /**
@@ -90,7 +92,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
     "*",
     cors({
       origin: opts.corsOrigins ?? Array.from({ length: 10 }, (_, i) => `http://127.0.0.1:${5180 + i}`),
-      allowHeaders: ["authorization", "content-type", "x-device-id"],
+      allowHeaders: ["authorization", "content-type", "x-device-id", "x-guest-token"],
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
       maxAge: 600,
     }),

@@ -199,6 +199,7 @@ The G0 spec (`plan/12` sections 1 and 2, `plan/02` section 5) as two new migrati
 |---|---|
 | `…140000_g2_01_group_loop.sql` | `plans.mode` (`simple` default, `open`), `shape` (`pick_place` default, `pick_time`, `pick_both`, `rsvp`), co-organiser, fork and repeat links, head count, lock reason, re-pick close (K16), "then:" line, link reset; crew link and usual day; `plan_guests` (light and named guests); vote `kind` (`pick`, `vote`, `repick`) and guest votes; `plan_cants`; `plan_slots` and `plan_slot_answers`; `plan_repick_asks`; `plan_changes`; `plan_results.why`, `counts`, `lock_reason`; `private.guest_plan_card` |
 | `…140100_g2_02_holds_approvals.sql` | `bookings.intent` (`request`, `hold`), `confirm_by` (K7), swap link, "Deposit paid", states `handed_off`, `held`, `released`, `confirmed_by` `walk_in`; the one-hold indexes; standing approvals on `user_approvals` and their gate; the K timer names; the desk-confirmed venue number (GD-18) |
+| `…140200_g2_03_swap_cancel_gate.sql` | the swap-cancel approval is good only once the replacement table is confirmed (review round 1 fix) |
 
 Rules the database holds:
 
@@ -235,6 +236,9 @@ Rules the database holds:
   `hold_send`; the chosen time for `hold_extend`), not after expiry, not after "Stop"
   (`private.stop_standing_approvals(user, booking)`), and never once the plan or the hold has ended.
   `private.use_approval` no longer accepts a standing approval.
+  `booking_cancel_on_swap` is true only while a booking with `replaces_booking_id` = the old booking is
+  `confirmed` (`…140200_g2_03_swap_cancel_gate.sql`): no replacement, or one declined, unanswered or
+  still waiting, leaves the old table in place.
 
 Left for G3 and G4: totals only after your own vote (GD-10), hold counts per venue, the contact's name
 in the venue note (it needs the deletion and export jobs first), and the logging of each standing use.

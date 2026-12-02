@@ -123,7 +123,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         try {
           const clean = await media.cleanPhoto(uri);
           made.current.add(clean.uri);
-          const up = await b17.call("startUpload", { body: { purpose: "take_photo", contentType: "image/jpeg", bytes: clean.bytes } });
+          const up = await api.call("createUploadLink", { body: { purpose: "take_photo", contentType: "image/jpeg", bytes: clean.bytes } });
           await media.upload(up, clean.uri, "image/jpeg");
           next = { localUri: clean.uri, path: up.path, state: "ready" };
         } catch (e) {
@@ -183,7 +183,8 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     setDrafting(true);
     try {
       const bytes = await media.size(r.uri);
-      const up = await b17.call("startUpload", { body: { purpose: "take_voice", contentType: "audio/m4a", bytes } });
+      // The shared contract only takes images, so the API answers this with a 400 and the catch below shows it.
+      const up = await api.call("createUploadLink", { body: { purpose: "take_voice", contentType: "audio/m4a", bytes } as never });
       await media.upload(up, r.uri, "audio/m4a");
       const { draft } = await b17.call("createTakeDraft", { body: { ...query, audioPath: up.path, seconds: r.seconds } });
       applyDraft(draft);

@@ -1,0 +1,4 @@
+# Server-only settings and state: never in git.
+monitoring.env
+.env*
+state/

@@ -1,0 +1,250 @@
+#!/usr/bin/env bash
+# Plansy staging health check. Read-only: it looks, it never changes anything.
+# A person (or the server's cron, once the Mac switches it on) runs it on jenga-cloud.
+#
+#   bash infra/monitoring/healthcheck.sh [--dry-run] [--alert] [--fixture DIR] [--json]
+#
+#   (no flag)     run every check against staging and print one line each
+#   --dry-run     list every check and the command it would run; call nothing (no network, no docker)
+#   --alert       also send an alert if a check is WARN or FAIL (routes: infra/monitoring/alert.sh).
+#                 Sends once, repeats after ALERT_REPEAT_MINUTES, and says "recovered" once.
+#   --fixture DIR read canned answers from DIR instead of staging (used to test this script)
+#   --json        print the result as one JSON line (for other tools)
+#
+# Exit code: 0 all OK (SKIP and WARN are allowed), 1 any FAIL, 2 bad usage.
+# Settings: names only, in infra/monitoring/monitoring.env (server only, git-ignored). See the example.
+set -euo pipefail
+
+HERE=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(cd "$HERE/../.." && pwd)
+ENV_FILE="${MONITORING_ENV_FILE:-$HERE/monitoring.env}"
+
+DRY=0; ALERT=0; JSON=0; FIXTURE=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY=1 ;;
+    --alert) ALERT=1 ;;
+    --json) JSON=1 ;;
+    --fixture) FIXTURE=${2:?--fixture needs a folder}; shift ;;
+    -h|--help) sed -n 2,16p "$0"; exit 0 ;;
+    *) echo "Unknown argument: $1 (see --help)" >&2; exit 2 ;;
+  esac
+  shift
+done
+[ -z "$FIXTURE" ] || [ -d "$FIXTURE" ] || { echo "Fixture folder not found: $FIXTURE" >&2; exit 2; }
+
+# Settings file: read only if present. Values are never printed.
+if [ -f "$ENV_FILE" ]; then set -a; . "$ENV_FILE"; set +a; fi
+
+PORT=${STAGING_PORT:-5188}
+[[ "$PORT" =~ ^518[0-9]$ ]] || { echo "STAGING_PORT must be 5180-5189 (repo rule 6)." >&2; exit 2; }
+BASE=${HC_BASE_URL:-http://127.0.0.1:$PORT}
+DB=${STAGING_DB:-tonightly_staging}
+DB_CONTAINER=${SUPABASE_DB_CONTAINER:-supabase_db_tonightly}
+# Prefix for psql. Default runs it inside the Supabase container. A test can set PG_PREFIX=env.
+PG_PREFIX=${PG_PREFIX:-docker exec -i $DB_CONTAINER}
+COMPOSE_FILE=${STAGING_COMPOSE_FILE:-$ROOT/infra/staging/compose.yaml}
+BACKUPS=${STAGING_BACKUPS:-$ROOT/infra/staging/backups}
+STATE_DIR=${MONITORING_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/plansy-monitoring}
+
+# Thresholds (all can be changed in monitoring.env)
+WORKER_STALE_SECONDS=${WORKER_STALE_SECONDS:-120}      # no heartbeat for this long = worker down
+QUEUE_LAG_WARN_SECONDS=${QUEUE_LAG_WARN_SECONDS:-300}  # oldest ready job waiting this long = WARN
+QUEUE_LAG_FAIL_SECONDS=${QUEUE_LAG_FAIL_SECONDS:-900}  # ... FAIL
+JOB_STUCK_MINUTES=${JOB_STUCK_MINUTES:-10}             # the worker itself frees locks after 10
+FAILED_JOBS_WARN=${FAILED_JOBS_WARN:-1}                # failed jobs in the last hour
+FAILED_JOBS_FAIL=${FAILED_JOBS_FAIL:-10}
+ERRORS_WARN=${ERRORS_WARN:-5}                          # "error" log lines in the last LOG_MINUTES
+ERRORS_FAIL=${ERRORS_FAIL:-50}
+LOG_MINUTES=${LOG_MINUTES:-10}
+TAKEDOWN_WARN_HOURS=${TAKEDOWN_WARN_HOURS:-6}          # open takedown due within this many hours = WARN
+DISK_WARN_PCT=${DISK_WARN_PCT:-80}
+DISK_FAIL_PCT=${DISK_FAIL_PCT:-90}
+BACKUP_MAX_AGE_HOURS=${BACKUP_MAX_AGE_HOURS:-48}
+DRILL_MAX_AGE_DAYS=${DRILL_MAX_AGE_DAYS:-30}           # plan/06: a restore drill in the last 30 days
+ALERT_REPEAT_MINUTES=${ALERT_REPEAT_MINUTES:-60}
+
+RESULTS=()   # "name|STATUS|detail"
+add() { RESULTS+=("$1|$2|$3"); }
+
+# ---- Data sources: each one reads staging, or a fixture file. Only these touch the outside. ----
+sh_psql() { $PG_PREFIX psql -X -q -tA -F '|' -v ON_ERROR_STOP=1 -U postgres -d "$DB" -c "$1"; }
+src() { # src <name> <command...>: print the fixture file if there is one, else run the command
+  local name=$1; shift
+  if [ -n "$FIXTURE" ]; then
+    [ -f "$FIXTURE/$name" ] || return 3
+    cat "$FIXTURE/$name"
+  else "$@"; fi
+}
+src_api_health() { src api-health.json curl -fsS --max-time 8 "$BASE/_api/health"; }
+src_api_version() { src api-version.json curl -fsS --max-time 8 "$BASE/_api/version"; }
+src_web_status() { src web.status curl -s -o /dev/null --max-time 10 -w '%{http_code}' "$BASE/"; }
+src_db_ping() { src db.ping sh_psql "select 1"; }
+src_worker_age() { src worker.age_seconds sh_psql "select coalesce(extract(epoch from now() - max(seen_at))::bigint::text, 'none') from public.worker_heartbeats"; }
+src_jobs() { src jobs.tsv sh_psql "select
+    count(*) filter (where state='queued' and run_at <= now()),
+    coalesce(extract(epoch from now() - min(run_at) filter (where state='queued' and run_at <= now()))::bigint, 0),
+    count(*) filter (where state='running' and locked_at < now() - interval '$JOB_STUCK_MINUTES minutes'),
+    count(*) filter (where state='failed' and finished_at > now() - interval '1 hour'),
+    coalesce((select string_agg(kind || ' x' || n, ', ') from (select kind, count(*) n from public.jobs
+       where state='failed' and finished_at > now() - interval '1 hour' group by kind order by 2 desc limit 3) k), '')
+  from public.jobs where state in ('queued','running','failed')"; }
+src_takedowns() { src takedowns.tsv sh_psql "select
+    count(*) filter (where due_at < now()),
+    count(*) filter (where due_at >= now() and due_at < now() + interval '$TAKEDOWN_WARN_HOURS hours')
+  from public.takedown_requests where state in ('received','escalated')"; }
+src_budget() { src budget.tsv sh_psql "select service, breaker_state from public.budget_days
+  where day = (now() at time zone 'Africa/Nairobi')::date and breaker_state <> 'ok' order by service"; }
+src_errors() { src errors.count bash -c "out=\$(docker compose -f '$COMPOSE_FILE' --project-directory '$(dirname "$COMPOSE_FILE")' logs --no-log-prefix --since ${LOG_MINUTES}m api worker 2>/dev/null) || exit 1; grep -c '\"level\":\"error\"' <<<\"\$out\" || true"; }
+src_disk() { src disk.pct bash -c "df -P '$ROOT' | awk 'NR==2 {gsub(\"%\",\"\",\$5); print \$5}'"; }
+src_backup_age() { src backup.age_hours bash -c "f=\$(ls -1t '$BACKUPS'/*.dump 2>/dev/null | head -1); [ -n \"\$f\" ] && echo \$(( (\$(date +%s) - \$(stat -c %Y \"\$f\")) / 3600 )) || echo none"; }
+src_drill_age() { src drill.age_days bash -c "f='$BACKUPS/drill-log.tsv'; [ -f \"\$f\" ] || { echo none; exit 0; }; [ \"\$(tail -n 1 \"\$f\" | cut -f2)\" = FAIL ] && { echo failed; exit 0; }; ts=\$(awk -F'\t' '\$2==\"PASS\" {t=\$1} END {print t}' \"\$f\"); [ -n \"\$ts\" ] && echo \$(( (\$(date +%s) - \$(date -u -d \"\$ts\" +%s)) / 86400 )) || echo none"; }
+src_heartbeat_ping() { curl -fsS --max-time 8 -o /dev/null "$HEARTBEAT_PING_URL"; }
+
+# Checks, in the order shown. Name, what it reads, the rule.
+CHECKS=(
+ "api|GET \$BASE/_api/health through the front door|OK if HTTP 200 and ok=true"
+ "web|GET \$BASE/ through the front door|OK if HTTP 200"
+ "database|select 1 on $DB (inside $DB_CONTAINER), and the API's own database field|OK if both say up"
+ "worker|public.worker_heartbeats: seconds since the newest heartbeat (read in the database, so it works with the API down)|FAIL if no heartbeat for ${WORKER_STALE_SECONDS}s"
+ "queue|public.jobs: ready jobs waiting, stuck running jobs|WARN at ${QUEUE_LAG_WARN_SECONDS}s lag, FAIL at ${QUEUE_LAG_FAIL_SECONDS}s or a job stuck over ${JOB_STUCK_MINUTES} min"
+ "failed_jobs|public.jobs failed in the last hour, by kind|WARN at ${FAILED_JOBS_WARN}, FAIL at ${FAILED_JOBS_FAIL}"
+ "errors|\"level\":\"error\" lines in the API and worker logs, last ${LOG_MINUTES} min|WARN at ${ERRORS_WARN}, FAIL at ${ERRORS_FAIL}"
+ "takedowns|public.takedown_requests open past due_at (the 24-hour promise)|FAIL if any is overdue, WARN if one is due within ${TAKEDOWN_WARN_HOURS}h"
+ "budget|public.budget_days breaker for today (Nairobi)|WARN at warn_70, FAIL if tripped"
+ "disk|df of the repo folder|WARN at ${DISK_WARN_PCT}%, FAIL at ${DISK_FAIL_PCT}%"
+ "backup|age of the newest dump in infra/staging/backups|WARN if older than ${BACKUP_MAX_AGE_HOURS}h or none"
+ "drill|infra/staging/backups/drill-log.tsv (written by backup-drill.sh)|FAIL if the latest drill failed, WARN if the last PASS is older than ${DRILL_MAX_AGE_DAYS} days or none"
+)
+
+if [ "$DRY" = 1 ]; then
+  echo "Plansy staging health check: DRY RUN. Nothing is called: no network, no docker, no database."
+  echo "Front door: $BASE   Database: $DB in $DB_CONTAINER"
+  n=0
+  for c in "${CHECKS[@]}"; do
+    n=$((n + 1)); IFS='|' read -r name what rule <<<"$c"
+    printf '[%d] %-10s reads: %s\n               rule: %s\n' "$n" "$name" "${what//\\\$BASE/$BASE}" "$rule"
+  done
+  if [ "$ALERT" = 1 ]; then
+    echo "[+] alert     routes (names only): ${ALERT_ROUTES:-log}   repeat after ${ALERT_REPEAT_MINUTES} min"
+    echo "              would run: bash infra/monitoring/alert.sh <WARN|FAIL|RECOVERED> <subject> (dry run: not run)"
+  fi
+  [ -z "${HEARTBEAT_PING_URL:-}" ] || echo "[+] heartbeat ping to the URL named HEARTBEAT_PING_URL after a clean run (dry run: not run)"
+  echo "Dry run finished: ${#CHECKS[@]} checks listed, nothing changed."
+  exit 0
+fi
+
+# ---- Run the checks ----
+num() { [[ "${1:-}" =~ ^[0-9]+$ ]]; }
+FIX_NOTE=""; [ -z "$FIXTURE" ] || FIX_NOTE=" (fixture)"
+
+api_json=""; api_err=""
+if api_json=$(src_api_health 2>&1); then
+  if jq -e . >/dev/null 2>&1 <<<"$api_json"; then
+    ok=$(jq -r '.ok' <<<"$api_json")
+    if [ "$ok" = true ]; then
+      ver=$(src_api_version 2>/dev/null | jq -r '"v" + .version + " " + ((.commit // "no-commit")[0:8])' 2>/dev/null || true)
+      add api OK "HTTP 200, ok=true${ver:+, $ver}"
+    else add api FAIL "answered but ok=$ok"; fi
+  else add api FAIL "answered something that is not JSON"; api_json=""; fi
+else add api FAIL "no answer from $BASE/_api/health"; api_json=""; fi
+
+code=$(src_web_status 2>/dev/null || true); code=${code: -3}; [[ "$code" =~ ^[0-9]{3}$ ]] || code=000
+if [ "$code" = 200 ]; then add web OK "HTTP 200"; else add web FAIL "HTTP $code from $BASE/"; fi
+
+dbping=$(src_db_ping 2>/dev/null || true)
+api_db=$([ -n "$api_json" ] && jq -r '.database' <<<"$api_json" || echo unknown)
+if [ "$dbping" = 1 ] && [ "$api_db" = ok ]; then add database OK "$DB answers; the API reaches it"
+elif [ "$dbping" = 1 ] && [ "$api_db" = unknown ]; then add database WARN "$DB answers; the API gave no answer to confirm it"
+elif [ "$dbping" = 1 ]; then add database FAIL "$DB answers, but the API says database=$api_db"
+else add database FAIL "$DB does not answer select 1${api_db:+ (API says database=$api_db)}"; fi
+
+# The worker says it is alive in the database (public.worker_heartbeats); read it there, so this still works when the API is down.
+wage=$(src_worker_age 2>/dev/null || true)
+if [ "$wage" = none ]; then add worker FAIL "no worker has ever said it is alive"
+elif num "$wage"; then
+  if [ "$wage" -gt "$WORKER_STALE_SECONDS" ]; then add worker FAIL "last heartbeat ${wage}s ago (limit ${WORKER_STALE_SECONDS}s)"
+  else add worker OK "last heartbeat ${wage}s ago"; fi
+else add worker FAIL "could not read public.worker_heartbeats"; fi
+
+if jobs=$(src_jobs 2>/dev/null) && IFS='|' read -r ready lag stuck failed kinds <<<"$jobs" && num "${ready:-}" && num "${lag:-}" && num "${stuck:-}" && num "${failed:-}"; then
+  st=OK; msg="$ready ready, oldest waiting ${lag}s, $stuck stuck"
+  if [ "$stuck" -gt 0 ] || [ "$lag" -ge "$QUEUE_LAG_FAIL_SECONDS" ]; then st=FAIL
+  elif [ "$lag" -ge "$QUEUE_LAG_WARN_SECONDS" ]; then st=WARN; fi
+  add queue "$st" "$msg"
+  st=OK; [ "$failed" -ge "$FAILED_JOBS_WARN" ] && st=WARN; [ "$failed" -ge "$FAILED_JOBS_FAIL" ] && st=FAIL
+  add failed_jobs "$st" "$failed in the last hour${kinds:+ ($kinds)}"
+else add queue FAIL "could not read public.jobs"; add failed_jobs SKIP "could not read public.jobs"; fi
+
+if errs=$(src_errors 2>/dev/null) && num "$errs"; then
+  st=OK; [ "$errs" -ge "$ERRORS_WARN" ] && st=WARN; [ "$errs" -ge "$ERRORS_FAIL" ] && st=FAIL
+  add errors "$st" "$errs error lines in the last ${LOG_MINUTES} min"
+else add errors SKIP "could not read the container logs"; fi
+
+if td=$(src_takedowns 2>/dev/null) && IFS='|' read -r over soon <<<"$td" && num "${over:-}" && num "${soon:-}"; then
+  if [ "$over" -gt 0 ]; then add takedowns FAIL "$over open past the 24-hour clock, $soon more due within ${TAKEDOWN_WARN_HOURS}h"
+  elif [ "$soon" -gt 0 ]; then add takedowns WARN "$soon due within ${TAKEDOWN_WARN_HOURS}h"
+  else add takedowns OK "none overdue or due soon"; fi
+else add takedowns FAIL "could not read public.takedown_requests"; fi
+
+if bud=$(src_budget 2>/dev/null); then
+  if grep -q '|tripped' <<<"$bud"; then add budget FAIL "tripped: $(grep '|tripped' <<<"$bud" | cut -d'|' -f1 | paste -sd, -)"
+  elif [ -n "$bud" ]; then add budget WARN "70% reached: $(cut -d'|' -f1 <<<"$bud" | paste -sd, -)"
+  else add budget OK "no breaker raised today"; fi
+else add budget FAIL "could not read public.budget_days"; fi
+
+if pct=$(src_disk 2>/dev/null) && num "$pct"; then
+  st=OK; [ "$pct" -ge "$DISK_WARN_PCT" ] && st=WARN; [ "$pct" -ge "$DISK_FAIL_PCT" ] && st=FAIL
+  add disk "$st" "${pct}% used"
+else add disk SKIP "could not read df"; fi
+
+bk=$(src_backup_age 2>/dev/null || echo none)
+if num "$bk"; then
+  if [ "$bk" -gt "$BACKUP_MAX_AGE_HOURS" ]; then add backup WARN "newest dump is ${bk}h old (limit ${BACKUP_MAX_AGE_HOURS}h)"
+  else add backup OK "newest dump is ${bk}h old"; fi
+else add backup WARN "no dump found in infra/staging/backups"; fi
+
+dr=$(src_drill_age 2>/dev/null || echo none)
+if num "$dr"; then
+  if [ "$dr" -gt "$DRILL_MAX_AGE_DAYS" ]; then add drill WARN "last passing restore drill ${dr} days ago (limit ${DRILL_MAX_AGE_DAYS})"
+  else add drill OK "last passing restore drill ${dr} days ago"; fi
+elif [ "$dr" = failed ]; then add drill FAIL "the latest restore drill FAILED: read the last line of infra/staging/backups/drill-log.tsv"
+else add drill WARN "no passing restore drill on record"; fi
+
+# ---- Report ----
+worst=OK; bad=""
+for r in "${RESULTS[@]}"; do
+  IFS='|' read -r name status detail <<<"$r"
+  case "$status" in FAIL) worst=FAIL; bad+="$name($status) " ;; WARN) [ "$worst" = FAIL ] || worst=WARN; bad+="$name($status) " ;; esac
+done
+if [ "$JSON" = 1 ]; then
+  printf '%s\n' "${RESULTS[@]}" | jq -Rn --arg w "$worst" '{overall:$w, checks:[inputs|split("|")|{name:.[0],status:.[1],detail:(.[2:]|join("|"))}]}' -c
+else
+  echo "Plansy staging health$FIX_NOTE: $worst   ($BASE, $(date -u +%Y-%m-%dT%H:%M:%SZ))"
+  for r in "${RESULTS[@]}"; do IFS='|' read -r name status detail <<<"$r"; printf '  %-5s %-11s %s\n' "$status" "$name" "$detail"; done
+fi
+
+# ---- Alert (once per problem, repeat later, say when it is over) ----
+if [ "$ALERT" = 1 ]; then
+  mkdir -p "$STATE_DIR"
+  sf="$STATE_DIR/last-alert"
+  body=$(for r in "${RESULTS[@]}"; do IFS='|' read -r name status detail <<<"$r"; [ "$status" = OK ] || [ "$status" = SKIP ] || printf '%s %s: %s\n' "$status" "$name" "$detail"; done)
+  sig=$(printf '%s' "$bad" | sha256sum | cut -c1-16)
+  now_s=$(date +%s)
+  if [ "$worst" = OK ]; then
+    if [ -f "$sf" ]; then
+      bash "$HERE/alert.sh" RECOVERED "Plansy staging is healthy again" <<<"All checks are OK now." && rm -f "$sf"
+    fi
+  else
+    last_sig=""; last_t=0
+    [ -f "$sf" ] && IFS=' ' read -r last_sig last_t <"$sf" || true
+    if [ "$sig" != "$last_sig" ] || [ $(( now_s - ${last_t:-0} )) -ge $(( ALERT_REPEAT_MINUTES * 60 )) ]; then
+      bash "$HERE/alert.sh" "$worst" "Plansy staging: $worst ${bad}" <<<"$body" && echo "$sig $now_s" >"$sf"
+    else echo "Alert already sent for this problem; next repeat after ${ALERT_REPEAT_MINUTES} min."; fi
+  fi
+fi
+
+# Dead-man's switch: tell an outside watcher we ran and nothing FAILed. If this stops, it alerts us.
+if [ -n "${HEARTBEAT_PING_URL:-}" ] && [ "$worst" != FAIL ] && [ -z "$FIXTURE" ]; then src_heartbeat_ping || echo "Heartbeat ping failed (non-fatal)." >&2; fi
+
+[ "$worst" != FAIL ]

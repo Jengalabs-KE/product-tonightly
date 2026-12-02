@@ -174,11 +174,38 @@ describe("check-in", () => {
     await expect(env.admin.sql`update public.bookings set arrived_at = now() + interval '1 hour' where id = ${r.booking.id}`).rejects.toThrow(/already checked in/);
   });
 
-  it("only a confirmed table can be checked in", async () => {
+  it("a self booking nobody answered can still be checked in: it ends as completed, user_reported", async () => {
     const c = await lockedPlan(env);
     const r = await ok(c.org, "POST", `${base(c.planId)}/self`, record(c, { route: "message" }), 201);
-    await refused(c.org, "POST", `${base(c.planId)}/${r.booking.id}/check-in`, 409, "conflict");
-    expect(await logCount(env, r.booking.id)).toBe(1);
+    expect(r.booking.state).toBe("handed_off");
+    const x = await ok(c.member, "POST", `${base(c.planId)}/${r.booking.id}/check-in`);
+    expect(x.booking).toMatchObject({ state: "completed", label: "Checked in" });
+    expect(x.booking.arrivedAt).not.toBeNull();
+    const [row] = await env.admin.sql<{ confirmedBy: string; confirmedSlot: Date; requestedSlot: Date }[]>`
+      select confirmed_by, confirmed_slot, requested_slot from public.bookings where id = ${r.booking.id}`;
+    expect(row!.confirmedBy).toBe("user_reported");
+    expect(row!.confirmedSlot.getTime()).toBe(row!.requestedSlot.getTime());
+    const [open] = await env.admin.sql<{ n: number }[]>`
+      select count(*)::int as n from public.job_timers where target_id = ${r.booking.id} and kind = 'booking_selfcheck' and fired_at is null`;
+    expect(open!.n).toBe(0);
+    expect(await planStatus(env, c.planId)).toBe("happened");
+    expect(await logCount(env, r.booking.id)).toBe(2);
+  });
+
+  it("a draft waiting for the organiser's OK and an ended booking cannot be checked in", async () => {
+    const c = await lockedPlan(env, { priceMinor: 200_000 });
+    await ok(c.org, "PUT", `/plans/${c.planId}/standing-approval`, {
+      maxPartySize: 2, maxSpendPerHeadMinor: 250_000, currency: "KES",
+      earliest: new Date(Date.parse(c.slot) - 3600_000).toISOString(), latest: new Date(Date.parse(c.slot) + 7200_000).toISOString() });
+    const d = await ok(c.org, "POST", `${base(c.planId)}/self`, record(c, { saidYes: true }), 201);
+    expect(d.booking.state).toBe("draft");
+    await refused(c.org, "POST", `${base(c.planId)}/${d.booking.id}/check-in`, 409, "conflict");
+    expect(await logCount(env, d.booking.id)).toBe(1);
+
+    const e = await lockedPlan(env);
+    const r = await ok(e.org, "POST", `${base(e.planId)}/self`, record(e, { route: "message" }), 201);
+    await ok(e.org, "POST", `${base(e.planId)}/${r.booking.id}/cancel`);
+    await refused(e.org, "POST", `${base(e.planId)}/${r.booking.id}/check-in`, 409, "conflict");
   });
 });
 

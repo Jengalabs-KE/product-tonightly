@@ -35,6 +35,8 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
   let offline = false;
   /** Votes get "busy" (503) while every other route works. */
   let votesBusy = false;
+  /** The next pitch replaces the pitcher's oldest one (the list is full). */
+  let listFull = false;
   const consents = new Map<string, { type: string; granted: boolean; wordingVersion: string; surface: string; at: string }>();
   const crews = [{ id: CREW_ID, name: "Friday crew", cityId: null, myRole: "owner" as const, members: [ME, WANJIRU, OTIENO], createdAt: iso() }];
   const names: Record<string, string> = { [ME]: "Amani", [WANJIRU]: first("wanjiru"), [OTIENO]: first("otieno") };
@@ -46,6 +48,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     needs: Map<string, { budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: null; startPoint: null }>;
     messages: Array<{ id: string; authorId: string | null; authorKind: "user" | "tilly" | "system"; kind: string; body: string | null; createdAt: string }>;
     result: Record<string, unknown> | null; version: number; createdAt: string;
+    loop: { mode: "simple" | "open"; shape: string; headCount: number | null; cutoff: string | null; lockAt: string | null; rsvpBy: string | null; lockReason: string | null; decidedPitchId: string | null; slots: [] } | null;
   }
   const plans = new Map<string, PlanRow>();
 
@@ -66,7 +69,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       proposedWindow: p.proposedWindow, agreedWindow: p.agreedWindow, deadline: p.deadline, extended: false,
       settings: { anonymousPitches: true, openVoting: false, showPitchedBy: true, tillyPicks: true, pitchLimit: null, anyoneWithLink: true, approvalNeeded: false, ...p.settings },
       linkCode: p.linkCode, keycode: p.keycode, organiserId: p.members[0]!.userId, myRole: mine.role, myState: mine.state,
-      members: p.members.map((m) => memberOut(m, p)), pitchAllowance: allowance(p, me), version: p.version, createdAt: p.createdAt,
+      members: p.members.map((m) => memberOut(m, p)), pitchAllowance: allowance(p, me), version: p.version, createdAt: p.createdAt, loop: p.loop,
     };
   };
   const placeById = (id: string) => PLACES.find((x) => x.id === id) ?? null;
@@ -93,7 +96,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     });
     return { planId: p.id, pitches, voters: voters.size };
   };
-  const decide = (p: PlanRow, how: string) => {
+  const decide = (p: PlanRow, how: string, force?: string) => {
     const t = totals(p).pitches.sort((a, b) => (b.love + b.in) * 2 + b.maybe - b.pass - ((a.love + a.in) * 2 + a.maybe - a.pass));
     p.status = "locked";
     p.version++;
@@ -103,7 +106,12 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       lockedHow: how, tieBreak: null, tieMessage: null, canPickOther: false, needsOrganiserConfirm: false, organiserConfirmed: false,
       scores: t.map((x, i) => ({ pitchId: x.pitchId, rank: i + 1, eligible: true, vetoed: false, canWin: true, parts: { quality: 0.8, freshness: 0.9, bookability: 0.85 }, votes: { love: x.love, in: x.in, maybe: x.maybe, pass: x.pass, none: 0 }, flags: [] })),
       engineVersion: "test", lockedAt: iso(),
+      lockReason: p.loop?.lockReason ?? null, why: null,
     };
+    if (force) {
+      const win = p.pitches.find((x) => x.id === force)!;
+      p.result = { ...p.result, status: "decided", winningPitchId: force, why: { code: "organiser_pick", line: `${names[win.by] ?? "The organiser"} picked this.` } };
+    }
   };
 
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -147,8 +155,19 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
         deadline: (b.deadline as string) ?? new Date(Math.min(Date.parse((b.proposedWindow as { start: string }).start) - 7200_000, now() + 3 * 3600_000)).toISOString(),
         settings: (b.settings as Record<string, unknown>) ?? {}, linkCode: `lnk${id.slice(-6)}`, keycode: "KPTRWZ",
         members: ids.map((u, i) => ({ userId: u, firstName: names[u] ?? null, role: i ? "member" : "organiser", state: i ? "invited" : "in", joinApproved: true, joinedVia: "app", joinedAt: iso() })),
-        pitches: [], votes: new Map(), availability: new Map(), needs: new Map(), messages: [], result: null, version: 1, createdAt: iso(),
+        pitches: [], votes: new Map(), availability: new Map(), needs: new Map(), messages: [], result: null, version: 1, createdAt: iso(), loop: null,
       };
+      if (b.preset !== undefined || b.mode !== undefined || b.shape !== undefined || b.options !== undefined || b.headCount !== undefined) {
+        const shape = (b.shape as string | undefined) ?? "pick_place";
+        p.loop = { mode: (b.mode as "simple" | "open" | undefined) ?? "simple", shape, headCount: (b.headCount as number | undefined) ?? null, cutoff: shape === "rsvp" ? null : new Date(now() + 2 * 3600_000).toISOString(), lockAt: null, rsvpBy: null, lockReason: null, decidedPitchId: null, slots: [] };
+        if (shape !== "rsvp" && !b.deadline) p.deadline = p.loop.cutoff!;
+        for (const placeId of (b.options as string[] | undefined) ?? []) p.pitches.push({ id: uuid(), placeId, by: me, byTilly: false, status: "active", createdAt: iso(), reason: null, flags: [] });
+        if (shape === "rsvp" && p.pitches[0]) {
+          p.loop.lockReason = "organiser_pick";
+          p.loop.decidedPitchId = p.pitches[0].id;
+          decide(p, "organiser_pick", p.pitches[0].id);
+        }
+      }
       plans.set(id, p);
       return json(201, { plan: planOut(p, me) });
     }
@@ -164,6 +183,19 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     const open = ["gathering", "voting", "draft"].includes(p.status);
     const member = p.members.find((m) => m.userId === me)!;
     if (sub === "" && method === "GET") return json(200, { plan: planOut(p, me) });
+    if (sub === "" && method === "PATCH") {
+      if (member.role !== "organiser") return err(403, "forbidden", "Only the organiser can change the plan.");
+      if (body!.mode === "open" && p.loop) { p.loop.mode = "open"; p.version++; }
+      if (body!.headCount !== undefined && p.loop) p.loop.headCount = body!.headCount as number | null;
+      const lk = body!.lock as { pitchId: string; how: string } | undefined;
+      if (lk && p.loop) {
+        if (!open) return err(409, "plan_closed", "This plan is decided.");
+        p.loop.lockReason = lk.how === "outside" ? "outside" : "organiser_pick";
+        p.loop.decidedPitchId = lk.pitchId;
+        decide(p, p.loop.lockReason, lk.pitchId);
+      }
+      return json(200, { plan: planOut(p, me) });
+    }
     if (sub === "members" && method === "POST") {
       for (const u of body!.userIds as string[]) if (!p.members.some((m) => m.userId === u)) p.members.push({ userId: u, firstName: names[u] ?? null, role: "member", state: "invited", joinApproved: true, joinedVia: "app", joinedAt: iso() });
       return json(201, { plan: planOut(p, me) });
@@ -210,7 +242,10 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       p.pitches.push(x);
       if (p.status === "gathering") p.status = "voting";
       const warning = PLACES.indexOf(placeById(x.placeId)!) === 1 ? "This place may not work for someone in the group: no vegetarian mains." : null;
-      return json(201, { pitch: pitchOut(x, me), warning, replacedPitchId: null, allowance: allowance(p, me) });
+      const replaced = listFull ? p.pitches.find((y) => y.by === me && y.id !== x.id && y.status === "active")?.id ?? null : null;
+      if (replaced) p.pitches.find((y) => y.id === replaced)!.status = "replaced";
+      listFull = false;
+      return json(201, { pitch: pitchOut(x, me), warning, replacedPitchId: replaced, allowance: allowance(p, me) });
     }
     if (seg[2] === "pitches" && seg[3] && seg.length === 4 && method === "DELETE") {
       const x = p.pitches.find((y) => y.id === seg[3] && y.by === me);
@@ -300,6 +335,9 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     as,
     setOffline(v: boolean) {
       offline = v;
+    },
+    setListFull(v: boolean) {
+      listFull = v;
     },
     setVotesBusy(v: boolean) {
       votesBusy = v;

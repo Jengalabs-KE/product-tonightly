@@ -15,6 +15,9 @@ tags:
 - tapOn: "Plan"
 - tapOn:
     id: "start-plan"
+# Simple mode is first; the open vote's set-up is one tap away.
+- tapOn:
+    id: "more-options"
 - tapOn:
     id: "occasion-dinner"
 - tapOn: "Tomorrow"

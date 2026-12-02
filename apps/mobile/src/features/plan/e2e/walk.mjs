@@ -100,6 +100,9 @@ async function run(scheme, idx) {
   // New plan.
   await tid("start-plan").click();
   await tid("new-plan").waitFor();
+  await shot("new-plan-simple");
+  // Simple mode is first (plan/12 1.0); the open vote's set-up is one tap away under "More options".
+  await tid("more-options").click();
   await page.getByRole("button", { name: "Tomorrow" }).click();
   await shot("new-plan");
   await tid("pick-crew").click();

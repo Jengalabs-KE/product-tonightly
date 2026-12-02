@@ -61,12 +61,14 @@ describe("F-4: group plan with three members", () => {
     env.params = { crewId: CREW_ID };
     render(h.wrap(<NewPlanScreen now={new Date("2027-02-05T06:00:00Z")} />));
     await waitFor(() => expect(id("pick-crew").textContent).toContain("Friday crew"));
+    // Simple mode is first; "More options" is the one tap to the open vote's set-up.
+    fireEvent.click(id("more-options"));
     expect(id("pitch-limit").textContent).toBe("3");
     fireEvent.click(id("occasion-drinks"));
     fireEvent.click(id("new-plan-next"));
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
     const body = h.api.writes("/plans")[0]!.body as Record<string, unknown>;
-    expect(body).toMatchObject({ occasion: "drinks", crewId: CREW_ID, planDate: "2027-02-05", proposedWindow: { start: "2027-02-05T18:30:00+03:00", end: "2027-02-05T21:00:00+03:00" }, settings: { tillyPicks: true } });
+    expect(body).toMatchObject({ mode: "open", occasion: "drinks", crewId: CREW_ID, planDate: "2027-02-05", proposedWindow: { start: "2027-02-05T18:30:00+03:00", end: "2027-02-05T21:00:00+03:00" }, settings: { tillyPicks: true } });
     expect(body.memberIds).toEqual([WANJIRU, OTIENO]);
     const planId = [...h.api.plans.keys()][0]!;
     expect(router.replace).toHaveBeenCalledWith(`/plan/${planId}/members?new=1`);
@@ -234,7 +236,7 @@ describe("F-5: booking by the organiser", () => {
     expect((await find("replan")).textContent).toContain(PLACES[2]!.name);
     cleanup();
     render(h.wrap(<PlanResultScreen />));
-    expect(await screen.findByText(/couldn't take it/)).toBeTruthy();
+    expect(await screen.findByText(/They said no\./)).toBeTruthy();
     expect(screen.queryByTestId("book-tilly")).toBeNull();
   });
 

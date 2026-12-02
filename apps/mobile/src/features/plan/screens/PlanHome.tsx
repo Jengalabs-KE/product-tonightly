@@ -18,6 +18,7 @@ import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { CantMakeIt, IconTile, PlanFrame, PlanHeader, QueueNotice, Row, SectionLabel, StatusSteps, nameOf, useBack } from "../ui/parts";
 import { NotifyAsk } from "../ui/NotifyAsk";
 import { planTitle } from "./Plans";
+import { LoopSection } from "./LoopSection";
 
 export function PlanScreen() {
   const { planId, joined } = useLocalSearchParams<{ planId: string; joined?: string }>();
@@ -59,7 +60,8 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
     }
   };
 
-  const bottom = open ? (
+  const simpleOpen = plan.loop?.mode === "simple" && open;
+  const bottom = simpleOpen ? undefined : open ? (
     <View style={{ flexDirection: "row", gap: 8 }}>
       <Button variant="secondary" style={{ flex: 1 }} icon="plus" iconWeight="bold" onPress={() => router.push(`/plan/${plan.id}/pitch` as never)} testID="go-pitch">Pitch</Button>
       <Button style={{ flex: 1.4 }} icon="hand-fist" disabled={pitchCount === 0} onPress={() => router.push(`/plan/${plan.id}/vote` as never)} testID="go-huddle">
@@ -78,8 +80,9 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
       {plan.status === "expired" ? <View style={{ marginTop: 14 }}><Notice tone="warning">This plan ended without a decision.</Notice></View> : null}
       {joined ? <NotifyAsk surface="plan_join" /> : null}
       <View style={{ marginTop: 14 }}><QueueNotice q={q} /></View>
+      {plan.loop ? <LoopSection q={q} d={d} /> : null}
 
-      {open && day && plan.proposedWindow ? (
+      {open && day && plan.proposedWindow && !plan.loop ? (
         <>
           <Text variant="title-3" heading style={{ marginTop: 18 }} testID="time-question">{plan.agreedWindow ? "The time is set" : openingMessage(plan.occasion, day, window)}</Text>
           <TimeAnswer q={q} d={d} />
@@ -98,7 +101,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
         </Card>
       </Pressable>
 
-      {open ? <NeedsCard planId={plan.id} /> : null}
+      {open && plan.loop?.mode !== "simple" ? <NeedsCard planId={plan.id} /> : null}
 
       <SectionLabel>Chat</SectionLabel>
       <Chat q={q} d={d} />

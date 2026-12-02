@@ -16,6 +16,9 @@ import type { Pitch } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { CantMakeIt, PlanFrame, PlanHeader, QueueNotice, SmallPlanNotice, TotalsLine, nameOf, useBack } from "../ui/parts";
 import { planTitle } from "./Plans";
+import { yourSayLine } from "../logic/copy";
+import { JustPickSheet } from "../ui/cards";
+import { leader as leaderOf } from "../logic/loop";
 
 export function PlanVoteScreen() {
   const { planId, mode } = useLocalSearchParams<{ planId: string; mode?: string }>();
@@ -38,6 +41,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   const [err, setErr] = useState<string | null>(null);
   const [lockOpen, setLockOpen] = useState(false);
   const [locking, setLocking] = useState(false);
+  const [pickFor, setPickFor] = useState<string | null>(null);
   const pool = activePitches(d.pitches);
   const queue = swipeQueue(d.pitches, d.votes);
   const voters = d.totals?.voters ?? 0;
@@ -83,6 +87,22 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
     }
   };
 
+  const justPick = async (pitchId: string) => {
+    setLocking(true);
+    setErr(null);
+    try {
+      if ((await q.flush()) > 0) throw new Error("Your own votes haven't sent yet. Try again in a moment.");
+      await api.call("updatePlan", { params: { planId: plan.id }, body: { lock: { pitchId, how: "pick" } } });
+      setPickFor(null);
+      router.replace(`/plan/${plan.id}/result?deciding=1` as never);
+    } catch (e) {
+      setErr(messageFor(e));
+      setPickFor(null);
+    } finally {
+      setLocking(false);
+    }
+  };
+  const lead = leaderOf(d.pitches, d.totals);
   const by = (p: Pitch) => (p.byTilly ? null : p.pitchedBy ? names.get(p.pitchedBy) ?? null : null);
   const voted = pool.filter((p) => d.votes.has(p.id)).length;
   const bottom = !open ? (
@@ -113,6 +133,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
         <SmallPlanNotice voters={voters} status={plan.status} />
         <QueueNotice q={q} />
         {err ? <Notice tone="error">{err}</Notice> : null}
+        {open && voted > 0 ? <Text variant="caption" color="text-2" testID="your-say">{yourSayLine({ place: lead?.pitch.target?.name ?? null, picks: lead?.picks ?? 0, people: Math.max(inMembers, 1), leading: voters >= 3 ? lead?.pitch.target?.name ?? null : null, simple: false })}</Text> : null}
         {!open ? <Notice tone="plain">Voting has closed.</Notice> : null}
       </View>
 
@@ -170,6 +191,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
                 {open ? (
                   <View style={{ marginTop: 12 }}>
                     <HuddleVote value={d.votes.get(p.id) ?? null} placeName={p.target?.name ?? "this place"} onChange={(v) => void cast(p, d.votes.get(p.id) === v ? null : v, "list")} />
+                    {plan.myRole === "organiser" && plan.loop ? <Button size="sm" variant="ghost" onPress={() => setPickFor(p.id)} testID={`just-pick-${p.id}`}>Just pick</Button> : null}
                   </View>
                 ) : null}
               </Card>
@@ -178,6 +200,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
         </View>
       )}
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
+      <JustPickSheet open={!!pickFor} onClose={() => setPickFor(null)} leader={lead?.pitch.target?.name ?? null} leaderIn={lead?.picks ?? 0} pick={d.pitches.find((p) => p.id === pickFor)?.target?.name ?? "this place"} busy={locking} onConfirm={() => pickFor && void justPick(pickFor)} />
       <Sheet open={lockOpen} title="Lock it now?" onClose={() => setLockOpen(false)}>
         <View style={{ gap: 12 }}>
           <Text variant="body" color="text-2">{`${voters} of ${inMembers} have voted. The votes so far decide, and nobody can vote after this.`}</Text>

@@ -139,7 +139,11 @@ case "$CMD" in
     [ "$CMD" = plan ] && echo "Steps of a deploy (nothing is changed):"
     ensure_stack
     step "Check the staging database exists (if not: run 'init' first)"
-    run docker exec "$DB_CONTAINER" psql -X -U supabase_admin -tA -d postgres -c "select 1 from pg_database where datname = '$DB'"
+    printf '    $ psql: select 1 from pg_database where datname = %s\n' "'$DB'"
+    if [ "$APPLY" = 1 ]; then
+      [ -n "$(psql_admin -tA -d postgres -c "select 1 from pg_database where datname = '$DB'")" ] \
+        || die "$DB does not exist. Run: bash infra/staging/deploy.sh init --apply"
+    else printf '    (dry run: not run)\n'; fi
     tag_images
     # Build before touching the database: a failed build leaves staging exactly as it was.
     step "Build the API and web images from this checkout ($(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown))"

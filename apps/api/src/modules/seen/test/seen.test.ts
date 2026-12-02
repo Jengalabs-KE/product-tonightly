@@ -26,7 +26,7 @@ function seenClient(env: TakesEnv, token: string | null) {
       const def = seenRoutes[name];
       const r = (req ?? {}) as { params?: Record<string, string>; query?: Record<string, unknown> };
       let url = "http://api.test" + fillPath(def.path, r.params);
-      if (r.query) url += `?${new URLSearchParams(Object.entries(r.query).map(([k, v]) => [k, String(v)]))}`;
+      if (r.query) url += `?${new URLSearchParams(Object.entries(r.query).map(([k, v]): [string, string] => [k, String(v)]))}`;
       const res = await env.app.request(url, {
         method: def.method,
         headers: { "x-forwarded-for": ip, ...(token ? { authorization: `Bearer ${token}` } : {}) },
@@ -327,7 +327,9 @@ describe("no contacts", () => {
     const checked: string[] = [];
     for (const d of DIRS) {
       for (const f of files(join(ROOT, d))) {
-        if (f.endsWith("seen.test.ts") && f.includes("modules/seen/test")) continue; // this file names the patterns
+        // Test files are left out: they name these patterns to prove they are never used (the mobile
+        // test asserts the contacts permission is never asked for).
+        if (/[/\\](test|__tests__)[/\\]/.test(f) || /\.test\.tsx?$/.test(f)) continue;
         const text = readFileSync(f, "utf8");
         for (const b of BANNED) expect(b.test(text), `${f} matches ${b}`).toBe(false);
         checked.push(f);

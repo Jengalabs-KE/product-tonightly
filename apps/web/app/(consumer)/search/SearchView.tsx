@@ -1,0 +1,180 @@
+// The search page body, shared by /search and /map: search bar, Right Now, category and tag chips,
+// the filters form, then the results as a list or on the map. Chips are links and the filters a plain
+// GET form, so it all works before (or without) JavaScript.
+import Link from "next/link";
+import { Button, EmptyState, Notice, Text, TextField } from "@tonightly/ui-web";
+import { ExploreMapLoader } from "@/src/consumer/components/ExploreMapLoader";
+import { ChipLink } from "@/src/consumer/components/links";
+import { launchAreas } from "@/src/consumer/lib/areas";
+import {
+  CATEGORY_CHIPS, PRICE_BANDS, RATINGS, TAG_CHIPS, centreFor, filterCount, href, splitForMap, toggle,
+  type Card, type SearchState,
+} from "./model";
+
+export type Loaded =
+  | { status: "blank" }
+  | { status: "ready"; cards: Card[]; hasMore: boolean; understood: string[]; wordsNotMatched: boolean }
+  | { status: "failed" };
+
+export function SearchView({ s, data, base = "/search" }: { s: SearchState; data: Loaded; base?: "/search" | "/map" }) {
+  const go = (change: Partial<SearchState>) => href(s, change, base);
+  const count = filterCount(s);
+  return (
+    <div className="c-wrap" data-testid="search-page">
+      <div className="c-toolbar">
+        <Text variant="title-1" as="h1">{base === "/map" ? "Map" : s.q ? `"${s.q}"` : "Search"}</Text>
+        <form action={base} method="get" className="c-searchrow" role="search">
+          <TextField label="Search places and events" hideLabel icon="magnifying-glass" name="q" defaultValue={s.q} placeholder="Rooftop in Westlands, live music tonight..." maxLength={120} />
+          <Hidden s={s} skip={["q"]} base={base} />
+          <Button type="submit" size="sm" style={{ minHeight: 52 }}>Search</Button>
+        </form>
+
+        <nav className="tn-chips tn-chips-scroll" aria-label="Right now and kinds of place" data-testid="chips-category">
+          <ChipLink href={go({ rightNow: !s.rightNow })} selected={s.rightNow} size="sm" icon="timer">Right Now</ChipLink>
+          {CATEGORY_CHIPS.map((c) => (
+            <ChipLink key={c.key} href={go({ categories: toggle(s.categories, c.key) })} selected={s.categories.includes(c.key)} size="sm">{c.label}</ChipLink>
+          ))}
+        </nav>
+        <nav className="tn-chips tn-chips-scroll" aria-label="Tags" data-testid="chips-tags">
+          {TAG_CHIPS.map((t) => (
+            <ChipLink key={t.key} href={go({ tags: toggle(s.tags, t.key) })} selected={s.tags.includes(t.key)} size="sm">{t.label}</ChipLink>
+          ))}
+        </nav>
+        <nav className="tn-chips tn-chips-scroll" aria-label="Area">
+          <ChipLink href={go({ area: null })} selected={!s.area} size="sm" icon="map-pin">All of Nairobi</ChipLink>
+          {launchAreas().map((a) => <ChipLink key={a.name} href={go({ area: a.name })} selected={s.area === a.name} size="sm">{a.name}</ChipLink>)}
+        </nav>
+
+        <details className="c-filters" data-testid="filters" open={count > 0 || undefined}>
+          <summary>{count ? `Filters (${count})` : "Filters"}</summary>
+          <form action={base} method="get" style={{ display: "grid", gap: "0.75rem", marginTop: "0.75rem" }}>
+            <Hidden s={s} skip={["kind", "openNow", "maxPriceBand", "minRating", "bookable"]} base={base} />
+            <label>Show{" "}
+              <select name="kind" defaultValue={s.kind ?? ""}>
+                <option value="">Everything</option>
+                <option value="place">Places</option>
+                <option value="event">Events</option>
+              </select>
+            </label>
+            <label><input type="checkbox" name="open" value="1" defaultChecked={s.openNow} /> Open now</label>
+            <label><input type="checkbox" name="book" value="1" defaultChecked={s.bookable} /> Can book on Plansy</label>
+            <label>Price up to{" "}
+              <select name="price" defaultValue={s.maxPriceBand ? String(s.maxPriceBand) : ""}>
+                <option value="">Any</option>
+                {PRICE_BANDS.map((p) => <option key={p.band} value={p.band}>{p.label}</option>)}
+              </select>
+            </label>
+            <label>Plansy rating{" "}
+              <select name="rating" defaultValue={s.minRating ? String(s.minRating) : ""}>
+                <option value="">Any</option>
+                {RATINGS.map((r) => <option key={r.min} value={r.min}>{r.label}</option>)}
+              </select>
+            </label>
+            <div style={{ display: "flex", gap: "0.5rem" }}>
+              <Button type="submit" size="sm">Show results</Button>
+              <Link className="tn-btn tn-btn-ghost tn-btn-sm" href={go({ kind: null, openNow: false, maxPriceBand: 0, minRating: 0, bookable: false })}>Clear filters</Link>
+            </div>
+          </form>
+        </details>
+
+        {s.rightNow ? <div data-testid="right-now-note"><Text variant="caption" color="muted" as="p">Open now, within about 30 minutes. No live space info yet: call ahead for big groups.</Text></div> : null}
+        {data.status === "ready" && data.understood.length ? <div data-testid="understood"><Text variant="caption" color="muted" as="p">Read as: {data.understood.join(", ")}</Text></div> : null}
+
+        <div className="c-row-between">
+          <div data-testid="search-count">
+            <Text variant="caption" color="muted" as="p">{data.status === "ready" && data.cards.length ? `${data.cards.length}${data.hasMore ? "+" : ""} results` : ""}</Text>
+          </div>
+          <nav className="c-view" aria-label="View">
+            <Link href={href(s, { view: "list" }, "/search")} aria-current={s.view === "list" ? "page" : undefined}>List</Link>
+            <Link href={href(s, { view: "map" }, base === "/map" ? "/map" : "/search")} aria-current={s.view === "map" ? "page" : undefined}>Map</Link>
+          </nav>
+        </div>
+      </div>
+
+      <div style={{ marginTop: "1rem" }}>
+        <h2 className="tn-sr">Results</h2>
+        <Results s={s} data={data} reset={base} />
+      </div>
+    </div>
+  );
+}
+
+function Results({ s, data, reset }: { s: SearchState; data: Loaded; reset: string }) {
+  if (data.status === "blank") {
+    return <EmptyState kind="quiet-feed" title="What are you after?" body="Type a place, a dish or a vibe, or pick Right Now or a chip." />;
+  }
+  if (data.status === "failed") {
+    return <div data-testid="search-error"><Notice tone="warning">We can&apos;t reach search right now. Try again in a moment.</Notice><p><Link href={href(s, {}, reset)}>Try again</Link></p></div>;
+  }
+  if (!data.cards.length) {
+    return <div data-testid="search-empty"><EmptyState kind="no-results" body="Try fewer chips or filters, or other words." /><p><Link href={reset}>Clear all</Link></p></div>;
+  }
+  return (
+    <>
+      {data.wordsNotMatched ? <Notice tone="plain">Your words didn&apos;t match anything, so these fit your chips and filters.</Notice> : null}
+      {s.view === "map" ? <ResultsMap s={s} cards={data.cards} /> : (
+        <ul className="c-list" data-testid="results-list" style={{ listStyle: "none", padding: 0, display: "grid", gap: "0.75rem" }}>
+          {data.cards.map((c) => <ResultCard key={c.id} c={c} />)}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** The map view: the same results as the list, as pins; anything with no exact spot is listed under it. */
+export function ResultsMap({ s, cards }: { s: SearchState; cards: Card[] }) {
+  const { pinned, offMap } = splitForMap(cards);
+  const pins = pinned.map((c) => ({ id: c.id, name: c.title, href: c.href, meta: c.meta, lat: c.lat, lng: c.lng }));
+  return (
+    <div data-testid="results-map">
+      <ExploreMapLoader pins={pins} centre={centreFor(s)} />
+      <h3 className="tn-sr">On the map</h3>
+      <ul data-testid="map-pins" className="tn-sr">
+        {pinned.map((c) => <li key={c.id} data-pin={c.id}><Link href={c.href}>{c.title}</Link></li>)}
+      </ul>
+      {offMap.length ? (
+        <>
+          <Text variant="caption" color="muted" as="p">Not on the map (no exact spot yet)</Text>
+          <ul data-testid="off-map" style={{ listStyle: "none", padding: 0, display: "grid", gap: "0.75rem" }}>
+            {offMap.map((c) => <ResultCard key={c.id} c={c} />)}
+          </ul>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function ResultCard({ c }: { c: Card }) {
+  return (
+    <li data-result={c.id} className="tn-card" style={{ padding: "0.75rem 1rem" }}>
+      <Text variant="overline" color="muted" as="p">{c.kind === "event" ? "Event" : "Place"}{c.status ? ` · ${c.status}` : ""}</Text>
+      <Link href={c.href}><Text variant="title-3" as="h3">{c.title}</Text></Link>
+      {c.meta ? <Text variant="caption" color="muted" as="p">{c.meta}</Text> : null}
+      {c.flags.length ? <Text variant="caption" as="p">{c.flags.join(" · ")}</Text> : null}
+      <Text variant="caption" color="muted" as="p">{c.proof}</Text>
+    </li>
+  );
+}
+
+type Field = "q" | "kind" | "openNow" | "maxPriceBand" | "minRating" | "bookable";
+
+/** The rest of the search, carried by a form that changes only some of it. */
+function Hidden({ s, skip, base }: { s: SearchState; skip: Field[]; base: string }) {
+  const keep: Array<[string, string]> = [];
+  const add = (field: Field | null, name: string, v: string | false | null | undefined) => {
+    if (v && !(field && skip.includes(field))) keep.push([name, v]);
+  };
+  add("q", "q", s.q);
+  add(null, "now", s.rightNow && "1");
+  add(null, "cat", s.categories.join(","));
+  add(null, "tags", s.tags.join(","));
+  add("kind", "kind", s.kind);
+  add("openNow", "open", s.openNow && "1");
+  add("maxPriceBand", "price", s.maxPriceBand ? String(s.maxPriceBand) : null);
+  add("minRating", "rating", s.minRating ? String(s.minRating) : null);
+  add("bookable", "book", s.bookable && "1");
+  add(null, "area", s.area);
+  add(null, "view", base === "/search" && s.view === "map" && "map");
+  return <>{keep.map(([n, v]) => <input key={n} type="hidden" name={n} value={v} />)}</>;
+}
+

@@ -1,0 +1,219 @@
+import type { Client } from "@tonightly/contracts";
+import { SearchQuery } from "@tonightly/contracts";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+// The map itself is MapLibre in the browser; here its pins are checked as data.
+const mapPins = vi.hoisted(() => ({ last: [] as Array<{ id: string }> }));
+vi.mock("@/src/consumer/components/ExploreMapLoader", () => ({
+  ExploreMapLoader: ({ pins }: { pins: Array<{ id: string }> }) => {
+    mapPins.last = pins;
+    return null;
+  },
+}));
+
+const { EMPTY, RIGHT_NOW_TRAVEL_MIN, filterCount, flagWords, href, isBlank, parse, splitForMap, toCard, toQuery } = await import("./model");
+const { loadSearch } = await import("./load");
+const { SearchView } = await import("./SearchView");
+const { default: MapPage } = await import("../map/page");
+const { default: SearchLoading } = await import("./loading");
+type SearchState = import("./model").SearchState;
+
+// A made-up Nairobi (no real places or people) and the same filters the ranking SQL applies.
+type Row = { id: string; kind: "place" | "event"; name: string; category: string; tags: string[]; open: boolean; band: number; rating: number | null; book: boolean; travel: number; lat: number | null; lng: number | null };
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const ROWS: Row[] = [
+  { id: id(1), kind: "place", name: "Skyline Test Bar", category: "drinks", tags: ["rooftop", "good-cocktails"], open: true, band: 3, rating: 4.6, book: true, travel: 12, lat: -1.268, lng: 36.81 },
+  { id: id(2), kind: "place", name: "Mama Test Kitchen", category: "food", tags: ["with-friends"], open: true, band: 1, rating: 4.2, book: false, travel: 8, lat: -1.29, lng: 36.79 },
+  { id: id(3), kind: "place", name: "Late Test Lounge", category: "nightlife", tags: ["live-music"], open: false, band: 2, rating: null, book: true, travel: 40, lat: -1.3, lng: 36.78 },
+  { id: id(4), kind: "place", name: "Garden Test Cafe", category: "food", tags: ["outdoor"], open: true, band: 2, rating: 4.8, book: true, travel: 45, lat: -1.26, lng: 36.8 },
+  { id: id(5), kind: "place", name: "Rooftop Test Grill", category: "food", tags: ["rooftop"], open: false, band: 4, rating: 3.9, book: false, travel: 20, lat: -1.28, lng: 36.82 },
+  { id: id(6), kind: "event", name: "Test Jazz Night", category: "nightlife", tags: ["live-music"], open: true, band: 2, rating: null, book: false, travel: 15, lat: null, lng: null },
+];
+
+function fakeApi(o: { down?: boolean } = {}) {
+  const calls: Array<Record<string, unknown>> = [];
+  const api: Pick<Client, "call"> = {
+    call: (async (name: string, req: { query: Record<string, unknown> }) => {
+      if (name !== "search") throw new Error(`unexpected route ${name}`);
+      const parsed = SearchQuery.parse(req.query); // the route's own contract
+      calls.push(req.query);
+      if (o.down) throw new Error("unavailable");
+      const words = parsed.q?.toLowerCase() ?? "";
+      const rows = ROWS.filter((r) => (!words || r.name.toLowerCase().includes(words))
+        && (!parsed.kinds || parsed.kinds.includes(r.kind))
+        && (!parsed.categories || parsed.categories.includes(r.category))
+        && (parsed.tags ?? []).every((t) => r.tags.includes(t))
+        && (!parsed.openNow || r.open)
+        && (parsed.maxTravelMin === undefined || r.travel <= parsed.maxTravelMin)
+        && (parsed.maxPriceBand === undefined || r.band <= parsed.maxPriceBand)
+        && (parsed.minRating === undefined || (r.rating ?? 0) >= parsed.minRating)
+        && (!parsed.bookable || r.book));
+      const checked = new Date(Date.now() - 2 * 86_400_000).toISOString();
+      return {
+        results: rows.map((r) => ({
+          kind: r.kind, id: r.id, score: 1, relevance: null, parts: {}, flags: r.kind === "event" ? ["18+"] : [],
+          display: r.kind === "place"
+            ? { name: r.name, category: r.category, area: "Westlands", lat: r.lat, lng: r.lng, travel_min: r.travel, price_band: r.band, open_now: r.open, checked_at: checked, source: "Plansy checks" }
+            : { title: r.name, starts_at: new Date(Date.now() + 3_600_000).toISOString(), venue: "Test Venue", area: "Westlands", checked_at: checked, organiser: "Made-up Events (fixture)" },
+        })),
+        understood: { text: words, areaIds: [], areas: [], categories: [], boostCategories: [], subcategories: [], tags: words.includes("rooftop") ? ["rooftop"] : [], diets: [], corrections: [] },
+        hasMore: false,
+        tookMs: 1,
+      };
+    }) as unknown as Client["call"],
+  };
+  return { api, calls };
+}
+
+const s = (patch: Partial<SearchState>): SearchState => ({ ...EMPTY, ...patch });
+const ids = (html: string, attr: string) => [...html.matchAll(new RegExp(`${attr}="([^"]+)"`, "g"))].map((m) => m[1]!);
+
+async function page(state: SearchState, o: { down?: boolean } = {}) {
+  const { api, calls } = fakeApi(o);
+  const data = await loadSearch(api, state);
+  return { html: renderToStaticMarkup(<SearchView s={state} data={data} />), data, calls };
+}
+
+describe("search address and query", () => {
+  it("reads the address, drops unknown chips and odd values", () => {
+    const st = parse({ q: " rooftop ", now: "1", cat: "food,bogus,food", tags: "rooftop,nope", kind: "event", open: "1", price: "2", rating: "4.5", book: "true", area: "Westlands", view: "map" });
+    expect(st).toMatchObject({ q: "rooftop", rightNow: true, categories: ["food"], tags: ["rooftop"], kind: "event", openNow: true, maxPriceBand: 2, minRating: 4.5, bookable: true, area: "Westlands", view: "map" });
+    expect(parse({ price: "9", rating: "2", kind: "x", area: "Atlantis" })).toMatchObject({ maxPriceBand: 0, minRating: 0, kind: null, area: null });
+  });
+
+  it("the address and the state go both ways", () => {
+    const st = s({ q: "jazz", rightNow: true, categories: ["food", "drinks"], tags: ["rooftop"], kind: "place", openNow: true, maxPriceBand: 2, minRating: 4, bookable: true, area: "Westlands", view: "map" });
+    const back = parse(Object.fromEntries(new URL(href(st), "http://x").searchParams));
+    expect(back).toEqual(st);
+    expect(href(st, {}, "/map")).not.toContain("view=");
+  });
+
+  it("every query passes the route's contract, and each chip and filter adds a condition", () => {
+    const st = s({ q: "x", categories: ["food", "drinks"], tags: ["rooftop", "live-music"], kind: "event", openNow: true, maxPriceBand: 2, minRating: 4.5, bookable: true, area: "Westlands" });
+    const q = toQuery(st);
+    expect(SearchQuery.safeParse(q).success).toBe(true);
+    expect(q).toMatchObject({ city: "nairobi", categories: "food,drinks", tags: "rooftop,live-music", kinds: "event", openNow: "true", maxPriceBand: 2, minRating: 4.5, bookable: "true", radiusKm: 3 });
+    expect(q.lat).toBeTypeOf("number");
+  });
+
+  it("Right Now asks for places open now within 30 minutes", () => {
+    expect(toQuery(s({ rightNow: true, kind: "event" }))).toMatchObject({ kinds: "place", openNow: "true", maxTravelMin: RIGHT_NOW_TRAVEL_MIN });
+  });
+
+  it("blank and the filter count", () => {
+    expect(isBlank(EMPTY)).toBe(true);
+    expect(isBlank(s({ tags: ["rooftop"] }))).toBe(false);
+    expect(filterCount(s({ kind: "place", openNow: true, maxPriceBand: 1, minRating: 4, bookable: true }))).toBe(5);
+  });
+
+  it("cards carry source and checked; flags are in words, unknown ones kept", () => {
+    const c = toCard({ kind: "place", id: id(1), score: 1, relevance: null, parts: {}, flags: ["hours_unknown", "mystery_flag"], display: { name: "A", category: "food" } });
+    expect(c.proof).toBe("Not checked yet · Source not recorded");
+    expect(c.flags).toEqual(["Hours not checked yet", "Mystery flag"]);
+    expect(flagWords("unconfirmed:diet:vegetarian")).toBe("Not confirmed vegetarian");
+  });
+});
+
+describe("search page on GET /search", () => {
+  it("chips and filters narrow results", async () => {
+    const all = await page(s({ q: "test" }));
+    const food = await page(s({ q: "test", categories: ["food"] }));
+    const rooftop = await page(s({ q: "test", categories: ["food"], tags: ["rooftop"] }));
+    const open = await page(s({ q: "test", categories: ["food"], openNow: true }));
+    const filtered = await page(s({ q: "test", kind: "place", bookable: true, minRating: 4.5 }));
+    const n = (h: string) => ids(h, "data-result").length;
+    expect(n(all.html)).toBe(6);
+    expect(n(food.html)).toBe(3);
+    expect(n(rooftop.html)).toBe(1);
+    expect(n(open.html)).toBe(2);
+    expect(ids(filtered.html, "data-result").sort()).toEqual([id(1), id(4)]);
+    expect(food.calls[0]).toMatchObject({ categories: "food" });
+    expect(rooftop.calls[0]).toMatchObject({ categories: "food", tags: "rooftop" });
+  });
+
+  it("Right Now narrows to open places nearby and says there is no live space info", async () => {
+    const r = await page(s({ rightNow: true }));
+    expect(ids(r.html, "data-result").sort()).toEqual([id(1), id(2)]);
+    expect(r.html).toContain('data-testid="right-now-note"');
+    expect(r.calls[0]).toMatchObject({ kinds: "place", openNow: "true", maxTravelMin: 30 });
+  });
+
+  it("selected chips link to the search without them, and other chips add to it", async () => {
+    const r = await page(s({ q: "test", categories: ["food"] }));
+    expect(r.html).toContain('href="/search?q=test"');
+    expect(r.html).toContain('href="/search?q=test&amp;cat=food%2Cdrinks"');
+    expect(r.html).toContain('href="/search?q=test&amp;cat=food&amp;tags=rooftop"');
+  });
+
+  it("the map shows the same results as the list", async () => {
+    const list = await page(s({ q: "test" }));
+    const map = await page(s({ q: "test", view: "map" }));
+    const listIds = ids(list.html, "data-result").sort();
+    const pinIds = ids(map.html, "data-pin");
+    const offMap = ids(map.html, "data-result");
+    expect([...pinIds, ...offMap].sort()).toEqual(listIds);
+    expect(mapPins.last.map((p) => p.id)).toEqual(pinIds);
+    expect(offMap).toEqual([id(6)]);
+    expect(map.html).toContain("Not on the map");
+  });
+
+  it("the map follows chips too: narrowed list, narrowed pins", async () => {
+    const map = await page(s({ q: "test", categories: ["food"], view: "map" }));
+    expect(ids(map.html, "data-pin").sort()).toEqual([id(2), id(4), id(5)]);
+  });
+
+  it("/map with no address shows Right Now on the map", async () => {
+    // The page calls the real client; point it at the fake for this render.
+    vi.resetModules();
+    const { api, calls } = fakeApi();
+    vi.doMock("@/src/consumer/lib/server-api", () => ({ serverApi: () => api }));
+    const { default: Map2 } = await import("../map/page");
+    const html = renderToStaticMarkup(await Map2({ searchParams: Promise.resolve({}) }));
+    expect(calls[0]).toMatchObject({ openNow: "true", kinds: "place" });
+    expect(html).toContain('data-testid="results-map"');
+    vi.doUnmock("@/src/consumer/lib/server-api");
+    expect(MapPage).toBeTypeOf("function");
+  });
+
+  it("blank state: no call, an invitation", async () => {
+    const r = await page(EMPTY);
+    expect(r.calls).toHaveLength(0);
+    expect(r.html).toContain("What are you after?");
+  });
+
+  it("empty state: nothing matches, offers to clear", async () => {
+    const r = await page(s({ q: "nothing like this" }));
+    expect(r.html).toContain('data-testid="search-empty"');
+    expect(r.html).toContain("Clear all");
+  });
+
+  it("error state: the route is down, the page says so and offers to try again", async () => {
+    const r = await page(s({ q: "test" }), { down: true });
+    expect(r.data.status).toBe("failed");
+    expect(r.html).toContain('data-testid="search-error"');
+    expect(r.html).toContain("Try again");
+  });
+
+  it("loading state", () => {
+    expect(renderToStaticMarkup(<SearchLoading />)).toContain('aria-busy="true"');
+  });
+
+  it("shows what the words were read as and every card's proof line", async () => {
+    const r = await page(s({ q: "rooftop" }));
+    expect(r.html).toContain("Read as: Rooftop");
+    expect(r.html).toContain("Plansy checks");
+  });
+
+  it("filters form keeps the rest of the search in hidden fields", async () => {
+    const r = await page(s({ q: "test", categories: ["food"], tags: ["rooftop"], openNow: true }));
+    expect(r.html).toContain('<input type="hidden" name="cat" value="food"/>');
+    expect(r.html).toContain('<input type="hidden" name="tags" value="rooftop"/>');
+    expect(r.html).toContain("Filters (1)");
+  });
+
+  it("splitForMap keeps every result", () => {
+    const { pinned, offMap } = splitForMap([{ lat: 1, lng: 1 }, { lat: null, lng: null }]);
+    expect(pinned.length + offMap.length).toBe(2);
+  });
+});

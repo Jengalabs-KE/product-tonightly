@@ -64,4 +64,26 @@ describe("v2 tokens (Cobalt, prototype v2)", () => {
     for (const [k, v] of protoDark) expect({ k, v: oursDark.get(k) }).toEqual({ k, v });
     expect(protoDark.size).toBeGreaterThan(15);
   });
+
+  // Play and rewards (decision 43, MOTION-AND-PLAY.md) times every motion with the prototype's --dur-* and --ease-*.
+  it("every motion duration and easing equals design/prototype-v2/tokens.css", () => {
+    const protoRoot = vars(block(readFileSync(resolve(root, "design/prototype-v2/tokens.css"), "utf8"), ":root{"));
+    const ours = vars(block(css, ":root {"));
+    const durs = [...protoRoot.keys()].filter((k) => k.startsWith("dur-"));
+    const eases = [...protoRoot.keys()].filter((k) => k.startsWith("ease-"));
+    expect(durs.sort()).toEqual(["dur-base", "dur-celebrate", "dur-fast", "dur-instant", "dur-slow"]);
+    expect(eases.sort()).toEqual(["ease-bounce", "ease-enter", "ease-exit", "ease-standard"]);
+    for (const k of durs) expect({ k, v: ours.get(`motion-duration-${k.slice(4)}`) }).toEqual({ k, v: protoRoot.get(k) });
+    for (const k of eases) expect({ k, v: ours.get(`motion-easing-${k.slice(5)}`) }).toEqual({ k, v: protoRoot.get(k) });
+    expect(tokens.motion.easing.bounce).toEqual([0.34, 1.36, 0.64, 1]);
+    expect(tokens.motion.duration.celebrate).toBe("700ms");
+  });
+
+  // The streak flame and confetti take their colours from status and brand tokens (styles-game.css); they must exist.
+  it("has the colours the play screens use", () => {
+    const ours = vars(block(css, ":root {"));
+    for (const k of ["color-status-warning-300", "color-status-error-300", "color-brand-cobalt-300", "color-gradient-cobalt", "color-neutral-grey-950"]) {
+      expect(ours.has(k)).toBe(true);
+    }
+  });
 });

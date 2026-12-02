@@ -15,3 +15,14 @@ export {
 export * from "./feed";
 export { TodayFeed, TodayScreen, type TodayFeedProps, type TodayScreenProps } from "./today";
 export { SAMPLE_CREW, SAMPLE_FEED, SAMPLE_PHOTOS, SAMPLE_PLAN } from "./sample";
+export * from "./play";
+export {
+  ChallengeCard, ChallengeFeedCard, ChallengeList, Confetti, CrewBoard, DropCard, DropStreak, Flame, FriendStreakCard, FriendsOutCard, LevelCard, LevelChip,
+  NewFromFriendsPill, PlayTip, Pop, ProgressBar, ProgressRing, ReactionBar, ReactionSummary, StampBadge, StampEarned, StreakCard, WeekDots, WrappedDrop, XPChip,
+  useReducedMotion, type ChallengeCardProps, type ChallengeListProps, type CrewBoardProps, type DropCardProps, type ProgressRingProps, type ReactionBarProps,
+  type StampEarnedProps, type StreakCardProps,
+} from "./playParts";
+export {
+  SAMPLE_BIG_CHALLENGE, SAMPLE_BOARD, SAMPLE_CHALLENGES, SAMPLE_CHALLENGES_DONE, SAMPLE_DROP_OPEN, SAMPLE_DROP_WRAPPED, SAMPLE_FRIENDS_OUT, SAMPLE_LEVEL,
+  SAMPLE_REACTIONS, SAMPLE_STAMP, SAMPLE_STREAK,
+} from "./playSample";

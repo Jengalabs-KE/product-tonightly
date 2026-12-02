@@ -7,6 +7,7 @@ import { EmptyState, GroupedList, LargeTitleHeader, LoadingState, SearchField, S
 import { TodayFeed, TodayScreen } from "./today";
 import { emptyFeed, loadingFeed, type TrendingItem } from "./feed";
 import { SAMPLE_CREW, SAMPLE_FEED, SAMPLE_PLAN } from "./sample";
+import { playStories } from "./playStories";
 
 export type StoryState = "default" | "empty" | "loading" | string;
 export type Story = { id: string; component: string; state: StoryState; render: () => ReactNode };
@@ -95,6 +96,8 @@ export const stories: Story[] = [
   s("TodayScreen", "default", () => <TodayScreen area="Westlands" plan={SAMPLE_PLAN} me={{ name: "Amani" }} data={SAMPLE_FEED} renderBuzz={storyBuzz} onVoice={noop} />),
   s("TodayScreen", "empty", () => <TodayScreen area="Westlands" plan={null} data={emptyFeed()} onStartPlan={noop} />),
   s("TodayScreen", "loading", () => <TodayScreen areaLoading plan={undefined} data={loadingFeed()} />),
+  // play and rewards (decision 43)
+  ...playStories,
 ];
 
 function Frame({ children }: { children: ReactNode }) {

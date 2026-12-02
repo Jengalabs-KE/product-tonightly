@@ -97,7 +97,9 @@ describe("feeds", () => {
     const r = await loadFeed(src, "collections", {});
     expect(r.items.map((i) => i.kind === "list" && i.title)).not.toContain("Not published yet");
     expect(r.items.map((i) => i.kind === "list" && i.title)).not.toContain("Emptied collection");
-    expect(r.items.length).toBe(4);
+    // The four place collections and the event one (places: 0, events: 4).
+    expect(r.items.length).toBe(5);
+    expect(r.items.find((i) => i.kind === "list" && i.title === "Live music this week")).toMatchObject({ count: 0, events: 4 });
   });
 
   it("passes other errors on", async () => {

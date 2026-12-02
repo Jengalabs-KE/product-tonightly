@@ -264,7 +264,7 @@ describe("Friends' picks with no friends", () => {
 });
 
 describe("collections", () => {
-  it("Explore lists only the published collections that have places", async () => {
+  it("Explore lists only the published collections that have places or events", async () => {
     const s = await setup();
     restore = s.restore;
     // Even if the route sent an unpublished or emptied collection, the phone would not show it.
@@ -273,11 +273,13 @@ describe("collections", () => {
     params.value = { feed: "collections" };
     render(s.wrap(<ExploreScreen />));
     await screen.findByTestId("feed-item-0");
-    for (const c of COLLECTIONS.filter((x) => x.kind === "places")) expect(screen.getAllByText(c.title).length).toBeGreaterThan(0);
+    for (const c of COLLECTIONS) expect(screen.getAllByText(c.title).length).toBeGreaterThan(0);
+    // The event collection counts events, not places.
+    expect(screen.getByText("4 events · Plansy collection")).toBeTruthy();
     expect(screen.queryByText("Not published yet")).toBeNull();
     expect(screen.queryByText("Emptied collection")).toBeNull();
     // No placeholder venues either: every card on this screen is a collection.
-    expect(screen.getAllByTestId(/^feed-item-/).length).toBe(COLLECTIONS.filter((x) => x.kind === "places").length);
+    expect(screen.getAllByTestId(/^feed-item-/).length).toBe(COLLECTIONS.length);
   });
 
   it("opening a collection asks the route for that collection and lists its places", async () => {

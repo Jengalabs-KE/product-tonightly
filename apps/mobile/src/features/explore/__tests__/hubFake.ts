@@ -12,7 +12,7 @@ export type Mount = { feeds?: boolean; takes?: boolean; menu?: boolean; reports?
 /** What one feed answers: its list, nothing, or a failure (503). Tests change it between calls. */
 export type FeedState = "ok" | "empty" | "error";
 
-/** Made-up collections (the route's own rule is that only published ones with places come back). */
+/** Made-up collections (the route's own rule is that only published, non-empty ones come back). */
 const cid = (n: number) => `5c0ffee0-0000-4000-8000-${String(n).padStart(12, "0")}`;
 export const COLLECTIONS = [
   { id: cid(1), slug: "friday-westlands", title: "Friday night in Westlands", kind: "places" },
@@ -123,7 +123,8 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean } =
         return json(200, { feed, items, page: 0, hasMore: false, tookMs: 2 });
       }
       if (feed === "collections") {
-        const items = [...COLLECTIONS.filter((c) => c.kind === "places").map((c) => listRow(c, 10)),
+        // As the route does: a collection of events says places: 0 and how many events.
+        const items = [...COLLECTIONS.map((c) => (c.kind === "events" ? listRow(c, 0, { events: 4 }) : listRow(c, 10))),
           ...(leaks.unpublished ? [listRow({ id: cid(90), title: "Not published yet" }, 8, { published: false })] : []),
           ...(leaks.empty ? [listRow({ id: cid(91), title: "Emptied collection" }, 0)] : [])];
         return json(200, { feed, items, page: 0, hasMore: false, tookMs: 2 });

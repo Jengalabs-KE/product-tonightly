@@ -115,6 +115,15 @@ describe("search address and query", () => {
   });
 });
 
+describe("travel wording", () => {
+  const row = (from: string) => ({ kind: "place" as const, id: id(1), score: 1, relevance: null, parts: {}, flags: [], display: { name: "A", category: "food", travel_min: 8, from } });
+  it("says where travel is measured from", () => {
+    expect(toCard(row("city")).meta).toContain("8 min from the city centre");
+    expect(toCard(row("city")).meta).not.toContain("away");
+    expect(toCard(row("device"), new Date(), "Westlands").meta).toContain("8 min from Westlands");
+  });
+});
+
 describe("search page on GET /search", () => {
   it("chips and filters narrow results", async () => {
     const all = await page(s({ q: "test" }));

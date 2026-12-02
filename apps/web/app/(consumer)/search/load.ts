@@ -9,7 +9,7 @@ export async function loadSearch(api: Pick<Client, "call">, s: SearchState, now:
     const r = await api.call("search", { query: toQuery(s) });
     return {
       status: "ready",
-      cards: r.results.map((row) => toCard(row, now)),
+      cards: r.results.map((row) => toCard(row, now, s.area)),
       hasMore: r.hasMore,
       understood: understoodWords(r.understood),
       wordsNotMatched: r.results.some((row) => row.flags.includes("words_not_matched")),

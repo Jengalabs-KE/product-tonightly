@@ -84,3 +84,9 @@
 .wa-in-bar{position:absolute;left:0;right:0;bottom:0;height:84px;padding:8px 10px 34px;background:var(--wa-bar);display:flex;align-items:center;gap:10px;z-index:20}
 .wa-in-bar>i{font-size:25px;color:var(--wa-link)}
 .wa-in-bar .f{flex:1;height:36px;border-radius:18px;background:var(--wa-in);box-shadow:inset 0 0 0 .5px #0000001F;display:flex;align-items:center;padding:0 12px;color:var(--wa-meta);font:16px/1 var(--font-body)}
+
+/* party new: the name is the first row of the Details group */
+.n-name{width:100%;min-height:44px;border:0;background:transparent;color:var(--text);font:inherit;font-size:var(--fs-title-3,1.25em);font-weight:600;outline:none}
+.n-name::placeholder{color:var(--text-muted);font-weight:400}
+/* flow-end tick sized with its title */
+.n-tick{font-size:3em;line-height:1}

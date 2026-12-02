@@ -21,28 +21,47 @@ ${asbar()}
     <div style="${RF(28, 36, 500)}">Friday dinner</div>
     <div style="${RF(14, 20)};color:var(--on-photo-2)">Saffron Yard is leading</div>
     <div class="row" style="margin-top:12px;gap:10px">${avStack(CREW, 28, { out: ['Brian'], ring: 'transparent' })}<span style="${RF(14, 20, 500)}">4 in · picks close 6pm</span></div>
+    <div style="${RF(12, 16)};color:var(--on-photo-2);margin-top:8px" class="row gap4">${MS('timer', true)}Closes in 2h 18m · Saffron Yard 3, Lantern House 1</div>
     <button class="m3-btn" style="width:100%;margin-top:16px" data-go="plan-home">Pick your spot</button></div>` })}</div>
   <div class="shelf-h" style="margin-top:28px"><span style="${RF(22, 28)}">Tonight near you</span><span class="pt" style="${RF(14, 20, 500)}">See all</span></div>
-  <div class="hs">${[{ p: 'sundowner', name: 'Afro House Sundowner', meta: 'Lantern House · till 11pm', tagHtml: tag('Live', 'live') }, { p: 'jazz', name: 'Jazz on the Terrace', meta: 'Mercato Verde · Free' }, { p: 'kanzi', name: 'Kanzi Rooftop', meta: 'Cocktails · 12 min' }].map(c => pcard({ ...c, w: 160, go: 'place-android' })).join('')}</div>
+  <div class="hs">${[{ p: 'sundowner', name: 'Afro House Sundowner', meta: 'Lantern House · till 11pm', tagHtml: tag('Live', 'live'), sub: `<div class="fn t-2">KSh 1,500 · 9 min · 18+</div>${freshLine('Mookh', '2h ago', { icon: 'ticket' })}` }, { p: 'jazz', name: 'Jazz on the Terrace', meta: 'Mercato Verde · Free', sub: `<div class="fn t-2">Free · Achieng going</div>${freshLine('The venue', 'today', { icon: 'seal-check' })}` }, { p: 'kanzi', name: 'Kanzi Rooftop', meta: 'Cocktails · 12 min', sub: `<div class="fn t-2">${srcRating('4.7', 'Plansy')} · KSh 2k · 18+</div>${freshLine('Hours by venue', '3d ago', { icon: 'seal-check' })}` }].map(c => pcard({ ...c, w: 160, go: 'place-android' })).join('')}</div>
 </div>
 ${m3nav('home')}`);
 
-droid('place-android', { name: 'Android: Place page', audit: [8] }, () => `
+droid('place-android', { name: 'Android: Place page', audit: [8] }, () => {
+  const row = (ic, t, sub, chev = true) => `<div class="row" style="padding:12px 16px;gap:16px;min-height:72px">${MS(ic, false, 't-2')}<div class="grow"><div style="${RF(16, 24)}">${t}</div><div style="${RF(14, 20)};color:var(--text-muted)">${sub}</div></div>${chev ? MS('chevron_right', false, 'mu') : ''}</div>`;
+  const chip = (ic, t, k = '') => `<span class="m3-chip" style="${k}">${MS(ic, true)}${t}</span>`;
+  const head = t => `<div style="${RF(14, 20, 500)};color:var(--primary-text);padding:20px 16px 4px">${t}</div>`;
+  return `
 ${asbar(true)}
 <div class="m3-top" style="padding:0 8px"><div class="m3-ib on-photo" data-go="tonight-android">${MS('arrow_back')}</div><span class="grow"></span><div class="m3-ib on-photo">${MS('share')}</div><div class="m3-ib on-photo">${MS('favorite')}</div></div>
-<div class="main" style="padding-bottom:150px">
-  ${ph('saffron', { w: 412, h: 400, cls: '', style: 'height:390px', top: true, inner: `<div class="ov" style="bottom:14px"><div class="dots"><span class="on"></span><span></span><span></span><span></span><span></span></div></div>` })}
-  <div style="padding:18px 16px 0">
-    <div style="${RF(28, 36)}" class="row gap6">Saffron Yard <span class="ms f" style="color:var(--primary-text);font-size:22px">verified</span></div>
+<div class="main" style="padding-bottom:120px">
+  ${ph('saffron', { w: 412, h: 300, cls: '', style: 'height:280px', top: true, inner: `<div class="ov" style="bottom:14px"><div class="dots"><span class="on"></span><span></span><span></span><span></span><span></span></div></div><div class="tr" style="top:auto;bottom:10px">${tag('1 of 24', 'glass')}</div>` })}
+  <div style="padding:16px 16px 0">
+    <div class="row between"><div style="${RF(28, 36)}" class="row gap6">Saffron Yard <span class="ms f" style="color:var(--primary-text);font-size:22px">verified</span></div><span data-go="buzz">${buzz('90+ mentions', false)}</span></div>
     <div style="${RF(14, 20)};color:var(--text-2);margin-top:2px">Indian grill · Westlands · KSh 2,400 a head</div>
-    <div style="${RF(14, 20)};margin-top:2px"><span class="ok" style="font-weight:600">Open</span> <span class="mu">till 11pm · 9 min away</span></div>
-    <div class="row" style="margin-top:16px;gap:10px">${avStack(['Wanjiru', 'Brian', 'Kamau'], 30, { ring: 'var(--bg)' })}<span style="${RF(14, 20)};color:var(--text-2)" class="grow"><b style="font-weight:600;color:var(--text)">Wanjiru, Brian</b> and 2 friends have been.</span></div>
+    <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px">${chip('verified', 'Claimed', 'color:var(--primary-text)')}${chip('schedule', 'Open till 11pm', 'color:var(--success)')}${chip('check_circle', 'Halal')}${chip('door_open', 'Walk-in friendly')}${chip('shield', 'Night Safe')}</div>
   </div>
-  <div style="margin-top:12px">${[['star', '4.6 friends · 4.4 Plansy · 4.5 Google', '4 friends, 212 takes, Google live'], ['warning', 'Peanuts: 18 nut-free dishes', '6 contain nuts · from the venue'], ['chat', 'Books by WhatsApp', 'Replies in about 20 min · no deposit']].map(([ic, t, s]) => `<div class="row" style="padding:12px 16px;gap:16px;min-height:72px">${MS(ic, false, 't-2')}<div class="grow"><div style="${RF(16, 24)}">${t}</div><div style="${RF(14, 20)};color:var(--text-muted)">${s}</div></div>${MS('chevron_right', false, 'mu')}</div>`).join('')}</div>
+  <div class="m3-card" style="margin:14px 16px 0;display:grid;grid-template-columns:repeat(3,1fr);padding:10px 0">${[['4.6', 'Friends', '4 went'], ['4.8', 'Plansy', '32 Takes'], ['4.5', 'Google', '1.2k']].map(([v, s2, c], i) => `<div style="padding:0 14px;${i ? 'border-left:1px solid var(--hair)' : ''}"><div class="row gap4" style="${RF(22, 28, 500)}">${MS('star', true, 'pt')}${v}</div><div style="${RF(12, 16)};color:var(--text-muted)"><b style="font-weight:500;color:var(--text-2)">${s2}</b> · ${c}</div></div>`).join('')}</div>
+  <div style="padding:8px 16px 0;${RF(12, 16)};color:var(--text-muted)" class="row gap4">${MS('verified', false)}Hours confirmed by the venue 3 days ago · Google rating live</div>
+  <div class="row" style="justify-content:space-between;padding:16px 16px 0">${[['event_available', 'Book', 'booking'], ['group_add', 'Suggest', 'plan-home'], ['bookmark', 'Save'], ['rate_review', 'Take', 'take'], ['directions', 'Directions']].map(([ic, t, go]) => `<div class="col" style="align-items:center;gap:6px;width:64px" ${go ? `data-go="${go}"` : ''}><span style="width:56px;height:40px;border-radius:20px;display:grid;place-items:center;background:var(--primary-soft);color:var(--primary-text)">${MS(ic)}</span><span style="${RF(12, 16, 500)}">${t}</span></div>`).join('')}</div>
+  <div class="m3-tabs" style="margin-top:14px"><span class="on">Overview</span><span>Menu</span><span>Takes</span><span>Events</span></div>
+  <div class="row" style="margin-top:14px;gap:10px;padding:0 16px">${avStack(['Wanjiru', 'Brian', 'Kamau'], 30, { ring: 'var(--bg)' })}<span style="${RF(14, 20)};color:var(--text-2)" class="grow"><b style="font-weight:600;color:var(--text)">Wanjiru, Brian</b> and 2 friends went. "The lamb chops are unreal."</span></div>
+  ${head('Details')}
+  ${row('schedule', '<span class="ok" style="font-weight:600">Open now</span> · till 11pm', 'Fri – Sat 12 – 11pm · Sun 12 – 9pm')}
+  ${row('chat', 'Books on WhatsApp', 'Usually replies in 15 min · no deposit')}
+  ${row('warning', 'Peanuts: 18 nut-free dishes', '6 contain nuts · from the venue, 24 Nov')}
+  ${head('Safety and comfort')}
+  ${row('shield', 'Night Safe', 'Door security · lit parking · staff code')}
+  ${row('accessible', 'Step-free entrance', 'Accessible toilet', false)}
+  ${row('local_parking', 'Parking for 20 cars', 'Free · guarded until midnight', false)}
+  ${row('flag', 'Report a problem', 'Closed, moved, wrong hours or price, safety')}
+  <div style="padding:8px 16px 0;${RF(12, 16)};color:var(--text-muted)">Facts from the venue (claimed 12 Oct), Overture Maps and OpenStreetMap. Google rating shown live.</div>
 </div>
 <div style="position:absolute;left:0;right:0;bottom:0;padding:12px 16px 28px;background:var(--bg);box-shadow:0 -1px 0 var(--hair);z-index:60;display:flex;gap:8px">
-  <button class="m3-btn text" style="height:56px" data-go="booking">Book for me</button><button class="m3-btn" style="flex:1" data-go="plan-home">Pitch to Friday dinner</button>
-</div>`);
+  <button class="m3-btn" style="flex:1" data-go="plan-home">Pitch to Friday dinner</button>
+</div>`;
+});
 
 droid('huddle-android', { name: 'Android: Full Huddle (More options)', audit: [7] }, () => `
 <div class="ambient"><img src="${photoURL('lantern', 200, 300)}" alt=""></div>

@@ -6,6 +6,7 @@ const GROUPS = [
   ['discover', 'Onboarding extras and discovery', 'Onboarding extras and discovery: taste, allergies, permissions, search, filters, feed pages, Right Now, menu, reviews, event page, saves.'],
   ['plan', 'The full group plan', 'The full group plan: invite, availability, private needs, suggest, vote list, deciding, booking tracker, re-plan, crews.'],
   ['night', 'The night, parties and the rest', 'The night and after, parties and the rest: plan card, running late, home safe, review with voice draft, parties, submit, report, privacy.'],
+  ['game', 'Play and rewards', 'Why people come back: streaks with your crew, Stamps, challenges, reactions, the 5pm drop and the big moments. Motion lives in motion.html.'],
   ['ops', 'Venue page and admin console', 'Venue page (web) and the admin console: claim, listing, menu and allergens, bookings, verification queue, takedowns, bookings desk.'],
   ['web', 'Web · 1440 and 390', 'Same structure as the app: calm home, place and the guest link. A centred column for plans and guests.'],
 ];

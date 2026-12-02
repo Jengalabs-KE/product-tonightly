@@ -57,10 +57,11 @@ const grp = (rows, { head = '', foot = '', cls = '', bigHead = false } = {}) => 
 const shelfHead = (t, see = 'See all', go = '') => `<div class="shelf-h"><span class="t2">${t}</span>${see ? `<span class="see" ${go ? `data-go="${go}"` : ''}>${see}</span>` : ''}</div>`;
 
 /* ---------- the one photo card (places and events) ---------- */
-function pcard({ p, name, meta, w = 220, ratio = 5 / 4, go = 'place', tagHtml = '', onPhoto = false }) {
+/* optional `sub`: extra small lines under the meta (rating with source, freshness line, friends). Added 2 Dec; old calls unchanged. */
+function pcard({ p, name, meta, w = 220, ratio = 5 / 4, go = 'place', tagHtml = '', onPhoto = false, sub = '' }) {
   const h = Math.round(w * ratio);
-  if (onPhoto) return `<div class="pcard" data-go="${go}" style="width:${w}px">${ph(p, { w, h, scrim: true, style: `width:${w}px;height:${h}px`, inner: `${tagHtml ? `<div class="tl">${tagHtml}</div>` : ''}<div class="ov"><div class="hl">${name}</div><div class="fn" style="color:var(--on-photo-2)">${meta}</div></div>` })}</div>`;
-  return `<div class="pcard" data-go="${go}" style="width:${w}px">${ph(p, { w, h, style: `width:${w}px;height:${h}px`, inner: tagHtml ? `<div class="tl">${tagHtml}</div>` : '' })}<div class="nm ell">${name}</div><div class="mt ell">${meta}</div></div>`;
+  if (onPhoto) return `<div class="pcard" data-go="${go}" style="width:${w}px">${ph(p, { w, h, scrim: true, style: `width:${w}px;height:${h}px`, inner: `${tagHtml ? `<div class="tl">${tagHtml}</div>` : ''}<div class="ov"><div class="hl">${name}</div><div class="fn" style="color:var(--on-photo-2)">${meta}</div></div>` })}${sub ? `<div class="pc-sub">${sub}</div>` : ''}</div>`;
+  return `<div class="pcard" data-go="${go}" style="width:${w}px">${ph(p, { w, h, style: `width:${w}px;height:${h}px`, inner: tagHtml ? `<div class="tl">${tagHtml}</div>` : '' })}<div class="nm ell">${name}</div><div class="mt ell">${meta}</div>${sub ? `<div class="pc-sub">${sub}</div>` : ''}</div>`;
 }
 
 /* ---------- stylised Nairobi map (made up), drawn from theme variables ---------- */
@@ -88,3 +89,32 @@ const PLACES = {
   skyline: { name: 'Skyline Terrace', meta: 'Grill and shisha · Westlands · KSh 1,600', short: 'Grill · Westlands' },
   bean: { name: 'Bean & Bloom', meta: 'Café · Kilimani · KSh 1,200', short: 'Café · Kilimani' },
 };
+
+/* ---------- detail parts (2 Dec: "show all the details, badges etc.") ----------
+   Small type, chips and meta lines; never a wall of text. Use these in any screen file. */
+/* freshness and source in one small line (docs/product/08: every listing card fits freshness and source in one small line) */
+const freshLine = (when, src = '', { icon = 'clock-counter-clockwise', onPhoto = false, cls = '' } = {}) => `<div class="fresh ${onPhoto ? 'on-photo' : ''} ${cls}">${I(icon)}<span class="ell">${when}${src ? ` · ${src}` : ''}</span></div>`;
+/* small fact badge on a page (not on cards: cards keep one tag). k: pri, ok, wn, tilly, age, line */
+const factBadge = (t, { icon = '', k = '', fill = true } = {}) => `<span class="bdg ${k}">${icon ? (fill ? IF(icon) : I(icon)) : ''}${t}</span>`;
+const factBadges = (items, style = '') => `<div class="bdgs" style="${style}">${items.join('')}</div>`;
+/* stars, with halves: starRow(4.5) */
+const starRow = (n, size = 13) => `<span class="pstars" style="font-size:${size}px">${[1, 2, 3, 4, 5].map(i => i <= n ? IF('star') : (i - .5 <= n ? IF('star-half') : `<span class="off">${IF('star')}</span>`)).join('')}</span>`;
+/* one rating with its source, inline: "★ 4.6 Google (1.2k)". Never blended (docs/product/06). */
+const srcRating = (val, src, count = '') => `<span class="srcr">${IF('star')}<b>${val}</b> ${src}${count ? ` <span class="mu">(${count})</span>` : ''}</span>`;
+/* ratings by source as separate cells: [[val, source, count], ...] */
+const ratingCells = (cells, style = '') => `<div class="rsrc" style="${style}">${cells.map(([v, s, c]) => `<div><div class="v">${IF('star')}${v}</div><div class="s ell"><b>${s}</b>${c ? ` · ${c}` : ''}</div></div>`).join('')}</div>`;
+/* Ask labels (docs/product/17): verified, found, unconfirmed */
+const vLabel = k => ({ verified: `<span class="vl v">${IF('seal-check')}Verified</span>`, found: `<span class="vl f">${IF('globe-simple')}Found</span>`, unconfirmed: `<span class="vl u">${IF('question')}Unconfirmed</span>` })[k];
+const unreadDot = () => '<span class="udot"></span>';
+/* avatar with a status ring and a word under it. state: in, maybe, wait, out. No private reasons, ever. */
+const ringAv = (name, state = 'in', s = 44, label = '') => `<div class="rav ${state}"><span class="r">${av(name, s)}</span><span class="n ell">${name}</span><span class="st">${label || { in: 'In', maybe: 'Maybe', wait: 'Waiting', out: "Can't come" }[state]}</span></div>`;
+/* plan step indicator: planSteps(['Time','Suggest','Vote','Decided','Booked'], 2) */
+const planSteps = (steps, cur, style = '') => `<div class="steps" style="${style}">${steps.map((t, i) => `<div class="s ${i < cur ? 'done' : i === cur ? 'now' : ''}"><span class="d">${i < cur ? IB('check') : ''}</span>${t}</div>`).join('')}</div>`;
+/* round action buttons with labels (place page): [[icon, label, go], ...] */
+const actionRow = (items, style = '') => `<div class="acts" style="${style}">${items.map(([ic, t, go]) => `<div class="act" ${go ? `data-go="${go}"` : ''}><span class="c">${I(ic)}</span>${t}</div>`).join('')}</div>`;
+/* page tabs with an underline: pageTabs([['Overview'], ['Menu', 42], ['Takes', 32], ['Events', 2]], 0) */
+const pageTabs = (tabs, on = 0, style = '') => `<div class="ptabs" style="${style}">${tabs.map(([t, n], i) => `<span class="${i === on ? 'on' : ''}">${t}${n ? `<span class="n">${n}</span>` : ''}</span>`).join('')}</div>`;
+/* small icon on the corner of an avatar or tile (activity type) */
+const withBadge = (lead, icon, bg = 'var(--primary)') => `<span class="av-wrap">${lead}<span class="st" style="background:${bg}">${IF(icon)}</span></span>`;
+/* a thin progress bar: barProgress(6/24) */
+const barProgress = (f, style = '') => `<div class="bar" style="${style}"><span style="width:${Math.round(f * 100)}%"></span></div>`;

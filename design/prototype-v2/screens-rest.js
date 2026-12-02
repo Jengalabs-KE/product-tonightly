@@ -44,22 +44,38 @@ ${sbar()}${nav({ title: homeTitle(), right: meBtn() })}
   <div class="pad" style="margin-top:20px">${ph('crew3', { w: 361, h: 380, cls: 'r-xl', style: 'height:360px', scrim: true, inner: `<div class="ov" style="bottom:16px"><div class="t1">Nothing planned. Yet.</div><div class="sb" style="color:var(--on-photo-2);margin-top:2px">Pick a time, share one link, and your crew taps in.</div><button class="btn full" data-go="new-plan" style="margin-top:16px">Start a plan</button></div>` })}</div>
   <div style="margin-top:16px">${grp([`<div class="li" style="padding:14px 16px">${tillyAv(36)}<div class="grow"><div class="hl">What do you never eat?</div><div class="fn mu">So Tilly never suggests the wrong place. Only you see it.</div></div><span class="sb pt semi">Add</span><span class="mu" style="font-size:18px;margin-left:6px">${I('x')}</span></div>`])}</div>
   ${shelfHead('Tonight near you', 'See all', 'explore')}
-  <div class="hs">${[{ p: 'sundowner', name: 'Afro House Sundowner', meta: 'Lantern House · till 11pm', tagHtml: tag('Live', 'live') }, { p: 'jazz', name: 'Jazz on the Terrace', meta: 'Mercato Verde · Free' }, { p: null, name: 'Nyama Corner', meta: 'New · Kilimani · 10 min' }, { p: 'kanzi', name: 'Kanzi Rooftop', meta: 'Cocktails · 12 min' }].map(c => pcard({ ...c, w: 156 })).join('')}</div>
+  <div class="hs">${[{ p: 'sundowner', name: 'Afro House Sundowner', meta: 'Lantern House · till 11pm', tagHtml: tag('Live', 'live'), sub: `<div class="fn t-2">KSh 1,500 · 9 min · 18+</div>${freshLine('Mookh', '2h ago', { icon: 'ticket' })}` }, { p: 'jazz', name: 'Jazz on the Terrace', meta: 'Mercato Verde · Free', sub: `<div class="fn t-2">Free · Achieng going</div>${freshLine('The venue', 'today', { icon: 'seal-check' })}` }, { p: null, name: 'Nyama Corner', meta: 'New · Kilimani · 10 min', sub: `<div class="fn t-2">${vLabel('unconfirmed')} · hours unknown</div>${freshLine('Instagram', '5h ago', { icon: 'instagram-logo' })}` }, { p: 'kanzi', name: 'Kanzi Rooftop', meta: 'Cocktails · 12 min', sub: `<div class="fn t-2">${srcRating('4.7', 'Plansy')} · KSh 2k · 18+</div>${freshLine('Hours by venue', '3d ago', { icon: 'seal-check' })}` }].map(c => pcard({ ...c, w: 156 })).join('')}</div>
 </div>${tabbar('home')}${hbar()}`);
 
-/* ---------- Ask results ---------- */
-screen('ask', { group: 'rest', name: 'Ask results (Tilly answers)', audit: [5, 9] }, () => `
-${sbar()}
-<div class="nav" style="gap:8px">${gb('caret-left', 'tonight')}<div class="search filled grow" style="height:44px">${I('magnifying-glass')}<span class="ell">Rooftop for 6 on Friday, halal, under 2k</span></div></div>
+/* ---------- Ask results (docs/product/17: Verified / Found / Unconfirmed, still searching, follow-ups) ---------- */
+screen('ask', { group: 'rest', name: 'Ask results (Tilly answers)', audit: [5, 9] }, () => {
+  const acts = `<div class="row" style="gap:8px;margin-top:10px">${btn('Plan this', { kind: 'tinted sm', full: false, icon: 'users-three', go: 'new-plan' })}${btn('Book', { kind: 'tinted sm', full: false, icon: 'calendar-check', go: 'booking' })}<span class="grow"></span>${gb('bookmark-simple')}${gb('navigation-arrow')}</div>`;
+  const row = (img, n, m, lab, r, fr, extra = '') => `<div class="li" data-go="place" style="align-items:flex-start;padding:11px 16px">${ph(img, { w: 56, h: 56, cls: 'r-md', style: 'width:56px;height:56px' })}<div class="grow"><div class="row between"><span class="hl ell">${n}</span>${vLabel(lab)}</div><div class="fn mu ell">${m}</div><div class="fn t-2 ell">${r}</div>${freshLine(fr)}${extra}</div></div>`;
+  return `
+${sbar()}<div class="sbar-bg"></div>
+<div class="nav collapses" style="gap:8px">${gb('caret-left', 'tonight')}<div class="search filled grow" style="height:44px">${I('magnifying-glass')}<span class="ell">Rooftop for 6 on Friday, halal, under 2k</span></div></div>
 <div class="main no-tabs" style="padding-bottom:40px">
-  <div class="sb-space"></div><div style="height:60px"></div>
-  <div class="pad tilly-line">${tillyAv(28)}<div><div class="hl" style="padding-top:3px">My pick is Lantern House: halal grill, about KSh 1,800 a head, and room for 6 on Friday.</div><div class="fn pt semi" style="margin-top:6px">How I searched</div></div></div>
-  <div class="pad" style="margin-top:18px">${pcard({ p: 'lantern', name: 'Lantern House', meta: 'Rooftop grill · Westlands · Fits all 6 · Wanjiru loved it', w: 361, ratio: 2 / 3 })}</div>
+  <div class="sb-space"></div><div style="height:58px"></div>
+  <div class="pad tilly-line">${tillyAv(28)}<div><div class="hl" style="padding-top:3px">My pick is Lantern House: halal grill, about KSh 1,800 a head, and room for 6 on Friday.</div><div class="fn mu" style="margin-top:6px"><span class="pt semi">How I searched</span> · 4 found · 2 left out</div></div></div>
+  <div class="pad" style="margin-top:14px">
+    ${ph('lantern', { w: 361, h: 200, cls: 'r-lg', style: 'height:190px', inner: `<div class="tl">${tag(`${IF('seal-check')} Verified`, 'glass')}</div><div class="tr">${tag('Fits all 6', 'glass')}</div>` })}
+    <div class="row between" style="margin-top:10px"><span class="t3">Lantern House ${seal()}</span><span class="fn mu">9 min</span></div>
+    <div class="fn mu"><span class="ok semi">Open Fri till midnight</span> · Rooftop grill · KSh 1,800 · halal</div>
+    <div class="fn t-2" style="margin-top:2px">${srcRating('4.6', 'Plansy', '58 Takes')} · ${srcRating('4.5', 'Google', '1.2k')} · Wanjiru went</div>
+    <div style="margin-top:2px">${freshLine('Hours and halal confirmed by the venue', '2h ago', { icon: 'seal-check' })}</div>
+    ${acts}
+  </div>
   <div style="margin-top:16px">${grp([
-    li({ img: 'kanzi', title: 'Kanzi Rooftop', sub: 'Cocktails · KSh 2,000', go: 'place', right: tag('Unconfirmed', 'wn') }),
-    li({ img: 'skyline', title: 'Skyline Terrace', sub: 'Grill · Westlands · KSh 1,600 · halal certified', go: 'place' }),
-  ], { cls: 'img-rows', foot: "Left out 2 places that don't serve halal. Kanzi's Friday hours come from their Instagram; check before you go." })}</div>
-</div>${hbar()}`);
+    row('skyline', 'Skyline Terrace', 'Grill and shisha · Westlands · KSh 1,600', 'verified', `${srcRating('4.3', 'Google', '640')} · room for 8 · 18+`, 'From the venue · checked yesterday'),
+    row('kanzi', 'Kanzi Rooftop', 'Cocktails · Kilimani · KSh 2,000 · halal menu', 'found', `${srcRating('4.7', 'Plansy', '41')} · Friday hours not confirmed`, 'Instagram post · Tue 2 Dec', ),
+    row(null, 'The Sky Deck', 'Rooftop · Upper Hill · about KSh 1,500', 'unconfirmed', 'New, not checked yet · check before you go', 'Found on a blog · 3 weeks ago'),
+    `<div class="li" style="padding:12px 16px"><span class="sp-dot"></span><div class="grow"><div class="sb t-2">Still searching the web…</div><div class="fn mu">Ticket sites and venue pages · a few seconds</div></div></div>`,
+  ], { cls: 'img-rows', head: 'Also fits', foot: "Left out 2 places that don't serve halal. Found and Unconfirmed results come from outside sources: check the link before you go." })}</div>
+  <div class="grp-h" style="margin-top:22px">Ask more</div>
+  <div class="chips">${['Cheaper options', 'Closer to Kilimani', 'With live music', 'Saturday instead'].map(t => `<span class="chip">${t}</span>`).join('')}</div>
+  <div class="center" style="margin-top:18px"><span class="fn mu">${I('flag')} <span class="pt semi">Wrong or missing?</span> Tell us and we'll check it.</span></div>
+</div>${hbar()}`;
+});
 
 /* ---------- Tilly chat (iMessage-like) ---------- */
 screen('tilly', { group: 'rest', name: 'Tilly chat', cls: 'plain', audit: [16] }, () => `
@@ -69,8 +85,8 @@ ${sbar()}
   <div class="cp mu center" style="margin-bottom:6px">Today 6:31pm</div>
   <div class="bub-out">Something fun on Saturday with my sister. She's vegan, nothing too loud, Kilimani-ish</div>
   <div class="bub-in">Two good fits, both with proper vegan menus and quiet enough to talk:</div>
-  <div style="align-self:flex-start;width:78%;border-radius:20px;overflow:hidden;background:var(--fill)" data-go="place">${ph('bean', { w: 300, h: 150, cls: "", style: "height:104px" })}<div style="padding:8px 14px 10px"><div class="hl">Bean & Bloom</div><div class="fn mu">Vegan brunch · Kilimani · KSh 1,200</div></div></div>
-  <div style="align-self:flex-start;width:78%;border-radius:20px;overflow:hidden;background:var(--fill)" data-go="place">${ph('jazz', { w: 300, h: 150, cls: "", style: "height:104px" })}<div style="padding:8px 14px 10px"><div class="hl">Jazz on the Terrace</div><div class="fn mu">Mercato Verde · 7:30pm · free entry</div></div></div>
+  <div style="align-self:flex-start;width:78%;border-radius:20px;overflow:hidden;background:var(--fill)" data-go="place">${ph('bean', { w: 300, h: 150, cls: "", style: "height:104px" })}<div style="padding:8px 14px 10px"><div class="hl">Bean & Bloom</div><div class="fn mu">Vegan brunch · Kilimani · KSh 1,200</div><div class="fn t-2">${srcRating('4.4', 'Google', '310')} · quiet before noon</div>${freshLine('Menu from the venue', '2d ago')}</div></div>
+  <div style="align-self:flex-start;width:78%;border-radius:20px;overflow:hidden;background:var(--fill)" data-go="place">${ph('jazz', { w: 300, h: 150, cls: "", style: "height:104px" })}<div style="padding:8px 14px 10px"><div class="hl">Jazz on the Terrace</div><div class="fn mu">Mercato Verde · 7:30pm · free entry</div><div class="fn t-2">${vLabel('verified')} · vegan menu</div>${freshLine('The venue', 'today')}</div></div>
   <div class="bub-out">The jazz one. Can you save us seats?</div>
   <div class="bub-in">It's free entry, no booking. I can ask them on WhatsApp to hold a table for 2 at 7:30pm. Want me to?</div>
 </div>
@@ -94,34 +110,49 @@ ${sheetBehind('saffron')}
   ${dock(btn('Post take', { go: 'seen' }))}
 </div>${hbar()}`);
 
-/* ---------- Seen (under Me) ---------- */
-screen('seen', { group: 'rest', name: 'Seen (friends\' visits, under Me)', audit: [5, 10] }, () => `
+/* ---------- Seen (under Me): mixed posts, verified visit badges ---------- */
+screen('seen', { group: 'rest', name: 'Seen (friends\' visits, under Me)', audit: [5, 10] }, () => {
+  const thumb = k => ph(k, { w: 44, h: 44, cls: 'thumb r-md', style: 'width:44px;height:44px' });
+  return `
 ${sbar()}${nav({ back: 'me', title: 'Seen', right: gb('user-plus') })}
 <div class="main">
   <div class="sb-space"></div>
   ${largeTitle('Seen')}
   <div style="margin-top:12px"><div class="seg"><div class="on">Friends</div><div>For you</div><div>Nearby</div></div></div>
   <div class="pad" style="margin-top:18px">
-    <div class="row gap12">${av('Wanjiru', 40)}<div class="grow"><div class="hl">Wanjiru</div><div class="fn mu">Lantern House · 2h · with 3 friends</div></div><span class="fn mu">${seal()} Visit</span></div>
-    ${ph('lantern', { w: 361, h: 300, cls: 'r-lg', style: 'height:280px;margin-top:12px' })}
-    <div class="row gap4" style="margin-top:12px;color:var(--primary);font-size:16px">${[1, 2, 3, 4].map(() => IF('star')).join('')}${IF('star-half')}<span class="fn mu" style="margin-left:6px">Drinks 5 · Vibe 5 · Value 4</span></div>
-    <div class="bd" style="margin-top:6px">Best sunset in Westlands, hands down. Get the lamb skewers and go before 6 for a rail seat.</div>
-    <div class="row" style="gap:22px;margin-top:12px;color:var(--text-2)" class="sb"><span class="sb">${I('fork-knife')} Yummy 12</span><span class="sb">${I('thumbs-up')} Helpful 4</span><span class="sb pt">${I('bookmark-simple')} Want to go</span></div>
+    <div class="row gap12">${av('Wanjiru', 40)}<div class="grow"><div class="hl ell">Wanjiru <span class="mu" style="font-weight:400">at Lantern House</span></div><div class="fn mu row gap6" style="margin-top:2px">${factBadge('Booked with Plansy', { icon: 'seal-check', k: 'ok sm' })}<span class="ell">2h · Trusted Taster · with 3</span></div></div></div>
+    ${ph('lantern', { w: 361, h: 260, cls: 'r-lg', style: 'height:230px;margin-top:12px', inner: `<div class="tr">${tag('1 of 3', 'glass')}</div>` })}
+    <div class="row gap4" style="margin-top:10px">${starRow(4.5, 16)}<span class="fn mu" style="margin-left:6px">Drinks 5 · Vibe 5 · Value 4</span></div>
+    <div class="sb" style="margin-top:6px">Best sunset in Westlands, hands down. Get the lamb skewers and go before 6 for a rail seat.</div>
+    <div class="tk-chips" style="margin-top:8px"><span>Sunset views</span><span>Lamb skewers</span><span>Good for groups</span></div>
+    <div class="fn mu" style="margin-top:8px">Rooftop grill · KSh 1,800 · ${srcRating('4.6', 'Plansy', '58')} · 9 min</div>
+    <div class="row" style="gap:20px;margin-top:10px;color:var(--text-2)"><span class="sb">${I('fork-knife')} Yummy 12</span><span class="sb">${I('thumbs-up')} Helpful 4</span><span class="sb pt">${I('bookmark-simple')} Want to go</span></div>
   </div>
-  <div style="margin-top:22px">${grp([li({ avatar: 'Brian', title: '<b class="semi">Brian</b> went to Kiko\'s Kitchen', sub: 'Last night · with Kamau and Otieno', right: ph('kiko', { w: 44, h: 44, cls: 'thumb r-md', style: 'width:44px;height:44px' }) })], { cls: 'av-rows' })}</div>
-</div>${tabbar('me')}${hbar()}`);
+  <div style="margin-top:22px">${grp([
+    li({ avatar: 'Brian', title: '<b class="semi">Brian</b> went to Kiko\'s Kitchen', sub: `Last night · with Kamau and Otieno · ${vLabel('verified').replace('Verified', 'Visited')}`, right: thumb('kiko') }),
+    li({ avatar: 'Achieng', title: '<b class="semi">Achieng</b> saved Mercato Verde to <b class="semi">Date night</b>', sub: '"Ask for the garden table." · Sat', right: thumb('mercato') }),
+    li({ avatar: 'Kamau', title: '<b class="semi">Kamau</b> is going to Salsa Social', sub: 'Thu 8pm · tickets on Mookh · Nia going too', right: thumb('salsa') }),
+    li({ avatar: 'Zara', title: '<b class="semi">Zara</b> was first to review The Copper Pot', sub: `Fri · ${starRow(4, 11)} · <span class="ok">${IF('seal-check')} Verified receipt</span>`, right: thumb('copper') }),
+    li({ avatar: 'Dev', title: '<b class="semi">Dev</b> earned the <b class="semi">Night owl</b> Stamp', sub: 'Thu · 6 late plans this month', right: `<span class="stamp ink" style="width:40px;height:40px;font-size:17px">${IF('moon-stars')}</span>` }),
+    li({ avatar: 'Halima', title: '<b class="semi">Halima</b> made a list: <b class="semi">Quiet dinners</b>', sub: 'Wed · 7 places · 3 followers', right: thumb('saffronRoom') }),
+  ], { cls: 'av-rows' })}</div>
+</div>${tabbar('me')}${hbar()}`;
+});
 
 /* ---------- Profile (Stamps one tap away) ---------- */
 screen('profile', { group: 'rest', name: 'Profile and Stamps', audit: [17] }, () => `
 ${sbar()}${nav({ back: 'me', title: 'Amani K.', right: gb('export') })}
 <div class="main">
-  <div class="sb-space"></div><div style="height:52px"></div>
-  <div class="col center" style="align-items:center">${av('Amani', 96)}<div class="t1" style="margin-top:12px">Amani K.</div><div class="fn mu">Westlands · joined Nov 2026</div>
-    <div class="row" style="gap:36px;margin-top:16px">${[['48', 'Takes'], ['212', 'Friends'], ['14', 'Plans']].map(([n, l]) => `<div><div class="t2 tnum">${n}</div><div class="fn mu">${l}</div></div>`).join('')}</div></div>
+  <div class="sb-space"></div><div style="height:44px"></div>
+  <div class="col center" style="align-items:center">${av('Amani', 84)}<div class="t1" style="margin-top:10px">Amani K.</div><div class="fn mu">Westlands · joined Nov 2026 · loves Indian and rooftops</div>
+    ${factBadges([factBadge('Trusted Taster', { icon: 'seal-check', k: 'pri sm' }), factBadge('Local: Westlands', { icon: 'map-pin', k: 'sm' }), factBadge('First to review ×3', { icon: 'flag', k: 'sm' })], 'margin-top:8px;justify-content:center')}
+  </div>
+  <div class="statbar pad" style="margin-top:16px">${[['48', 'Takes'], ['212', 'Followers'], ['180', 'Following'], ['14', 'Plans']].map(([n, l]) => `<div><div class="t3">${n}</div><div class="cp mu">${l}</div></div>`).join('')}</div>
+  <div class="row pad" style="gap:8px;margin-top:14px">${btn('Edit profile', { kind: 'tinted sm', style: 'flex:1' })}${btn('Share profile', { kind: 'tinted sm', style: 'flex:1' })}</div>
   ${shelfHead('Stamps', '6 of 24')}
-  <div class="hs" style="gap:18px">${[['prim', 'pencil-simple-line', 'First take'], ['out', 'buildings', 'Nairobi'], ['ink', 'crown-simple', 'Crew captain'], ['out', 'moon-stars', 'Night owl'], ['lock', 'sun-horizon', 'Early bird']].map(([k, ic, t]) => `<div class="col" style="align-items:center;gap:6px;flex:none;width:64px"><div class="stamp ${k}">${IF(ic)}</div><span class="cp semi center">${t}</span></div>`).join('')}</div>
-  <div style="margin-top:24px"><div class="seg"><div class="on">Takes</div><div>Spots</div></div></div>
-  <div style="margin-top:12px">${grp([['saffron', 'Saffron Yard', 'Last night', 5], ['bean', 'Bean & Bloom', '3 days ago', 4]].map(([p, n, t, r]) => li({ img: p, title: n, sub: t, right: `<span style="color:var(--primary);font-size:13px">${[1, 2, 3, 4, 5].map(i => i <= r ? IF('star') : `<span style="color:var(--fill-2)">${IF('star')}</span>`).join('')}</span>` })), { cls: 'img-rows' })}</div>
+  <div class="hs" style="gap:16px">${[['prim', 'pencil-simple-line', 'First Take', 'Done'], ['prim', 'buildings', 'Westlands', 'Today'], ['ink', 'crown-simple', 'Captain', 'Done'], ['out', 'moon-stars', 'Night owl', '4 of 6'], ['lock', 'sun-horizon', 'Early bird', '0 of 3'], ['lock', 'map-trifold', 'Kilimani', '2 of 5']].map(([k, ic, t, st]) => `<div class="col" style="align-items:center;gap:4px;flex:none;width:64px"><div class="stamp ${k}">${IF(ic)}</div><span class="cp semi center ell" style="max-width:64px">${t}</span><span class="cp mu">${st}</span></div>`).join('')}</div>
+  ${pageTabs([['Takes', 48], ['Spots', 31], ['Lists', 3], ['About']], 0, 'margin-top:20px')}
+  <div style="margin-top:12px">${grp([['saffron', 'Saffron Yard', 'Last night', 5, 'Booked with Plansy', '12 Yummy · 4 Helpful'], ['bean', 'Bean & Bloom', '3 days ago', 4, 'Visited', '5 Yummy · 2 Helpful'], ['lantern', 'Lantern House', '2 weeks ago', 4.5, 'Verified receipt', '21 Yummy · 9 Helpful']].map(([p, n, t, r, v, re]) => li({ img: p, title: n, sub: `${starRow(r, 11)} · ${t} · <span class="ok">${IF('seal-check')} ${v}</span><br>${re}` })), { cls: 'img-rows' })}</div>
 </div>${tabbar('me')}${hbar()}`);
 
 /* ---------- Settings as grouped lists ---------- */
@@ -131,22 +162,22 @@ ${sbar()}${nav({ back: 'me', title: 'Settings' })}
   <div class="sb-space"></div>
   ${largeTitle('Settings')}
   ${grp([
-    li({ title: 'Who sees my visits', value: 'Friends', chev: true }),
+    li({ title: 'Who sees my visits', value: 'Friends', chev: true, go: 'privacy' }),
     li({ title: 'Show me in friend suggestions', sw: true }),
     li({ title: 'Private profile', sw: false }),
   ], { head: 'Privacy', foot: 'In small plans, everyone sees who picked what. Allergies and budgets are never shown.' })}
   ${grp([
     li({ icon: 'navigation-arrow', iconBg: 'var(--primary)', title: 'Location', value: 'While using', chev: true }),
     li({ icon: 'address-book', iconBg: 'var(--success)', title: 'Contacts', value: 'Not allowed', chev: true }),
-    li({ icon: 'bell', iconBg: 'var(--error)', title: 'Notifications', value: 'On', chev: true }),
+    li({ icon: 'bell', iconBg: 'var(--error)', title: 'Notifications', value: 'On', chev: true, go: 'notif-settings' }),
   ], { head: 'Permissions', cls: 'ico-rows', foot: 'Each is asked the first time you need it, never before.' })}
   ${grp([
     li({ title: 'Diet and allergies', value: 'Halal · peanuts', chev: true }),
     li({ title: 'Low-data mode', sw: false }),
   ], { head: 'Food and data' })}
   ${grp([
-    li({ title: 'Download my data', chev: true }),
-    li({ title: 'Withdraw a consent', chev: true }),
+    li({ title: 'Download my data', chev: true, go: 'privacy' }),
+    li({ title: 'Withdraw a consent', chev: true, go: 'privacy' }),
     li({ title: 'Delete my account', cls: 'danger' }),
   ], { head: 'Your data', foot: "We follow Kenya's Data Protection Act 2019. You can say no, change your mind, get a copy or delete it at any time." })}
 </div>${hbar()}`);

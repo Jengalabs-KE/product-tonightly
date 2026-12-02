@@ -10,6 +10,14 @@
 - Private preview for Nilay (2 Dec): https://claude.ai/artifact/P2vNSPnETGF3QNkzfi5YTu (every screen, light and dark). **Approved by Nilay on 2 Dec** (DECISIONS #41); merged to main. P5 (UI-1 kit) builds from it. Tabs decided the same day: Today · Explore · Plans · Activity · Me (`config.js` TAB_SET 'recommended'); every screen re-shot.
 - Feed added the same day (DECISIONS #42): Today now carries Trending in Nairobi (buzz labels), This weekend, From your friends, New this week and Collections (`shots/tonight-feed1..4-*`); new screens `explore-up` and `buzz`. Open for him: tabs (#32 or Today · Explore · Plans · Activity · Me).
 
+## 2 Dec 2026, later: the full screen set (founder: "show all the details, badges etc.")
+
+- 90 screens, each light and dark (was 37). New groups: Discover (14), Group plan (10), Night and more (12), Play and rewards (8), Venue and admin (9). Existing screens deepened: badges, ratings by source, freshness and source lines, place page tabs and actions, Ask labels, plan steps and countdowns, richer Activity, Me and profile.
+- `motion.html` (14 live motions with timing and haptics) and `MOTION-AND-PLAY.md` (decision 43).
+- Times aligned: the crew picks 8:00pm everywhere; Saffron Yard offers 9:00pm in re-plan.
+- Admin queue example no longer uses the vendor source (off, decision 40).
+- Known: some long screens keep lower rows below the first view; allergen tiles use emoji stand-ins; V8 and admin X2–X5, X7, X9, X10 exist only in the sidebars.
+
 # 30 Nov 2026 (stopped because the Mac closed)
 
 ## Where it stopped

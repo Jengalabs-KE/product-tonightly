@@ -1,6 +1,7 @@
 {
   "expo": {
-    "name": "Tonightly",
+    "name": "Plansy",
+    "description": "Plansy: decide what your group is doing tonight. Suggest, vote, book and go.",
     "slug": "tonightly",
     "scheme": "tonightly",
     "version": "0.0.1",
@@ -14,7 +15,10 @@
     },
     "android": {
       "package": "app.tonightly.dev",
-      "adaptiveIcon": { "backgroundColor": "#2A2140" }
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#2A2140"
+      }
     },
     "web": {
       "bundler": "metro",
@@ -24,8 +28,17 @@
     "plugins": [
       "expo-router",
       "expo-font",
-      ["expo-splash-screen", { "backgroundColor": "#2A2140", "image": "./assets/splash-icon.png", "imageWidth": 160 }]
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#2A2140",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160
+        }
+      ]
     ],
-    "experiments": { "typedRoutes": false }
+    "experiments": {
+      "typedRoutes": false
+    }
   }
 }

@@ -312,7 +312,7 @@ describe("after the round-2 review", () => {
   it("the sign-up screen links the privacy notice and says 18 and over", async () => {
     const h = await harness({ signedIn: false });
     render(h.wrap(<PhoneScreen />));
-    expect(byTestId("privacy-line").textContent).toContain("Tonightly is for people 18 and over.");
+    expect(byTestId("privacy-line").textContent).toContain("Plansy is for people 18 and over.");
     expect(screen.getByRole("link", { name: /Privacy notice/ })).toBeTruthy();
   });
 });

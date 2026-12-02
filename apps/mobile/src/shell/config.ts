@@ -5,12 +5,24 @@ export type AppPlatform = "ios" | "android" | "web";
 
 export const PLATFORM: AppPlatform = Platform.OS === "ios" ? "ios" : Platform.OS === "android" ? "android" : "web";
 
+/** The local API for a simulator or emulator on this machine (apps/api, port 5185). */
+export const LOCAL_API_URL = "http://127.0.0.1:5185";
+
 /**
- * The API's address. Set EXPO_PUBLIC_API_URL per build. Defaults: the local API on 5185 for a
- * simulator on this machine, and "/api" on the web, where the preview server (port 5181) serves
- * the app and the API from one address.
+ * The API's address for a build, from EXPO_PUBLIC_API_URL (read at build time; never a secret).
+ * Staging, a laptop on the same Wi-Fi or a tunnel: set the variable when you build (README,
+ * "Android test build"). Unset or blank: the local API for a simulator on this machine, and "/api"
+ * on the web, where the preview server (port 5181) serves the app and the API from one address.
+ * A trailing slash is dropped so paths join cleanly.
  */
-export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? (PLATFORM === "web" ? "/api" : "http://127.0.0.1:5185");
+export function apiUrlFrom(value: string | undefined, platform: AppPlatform): string {
+  const v = value?.trim();
+  if (v) return v.replace(/\/+$/, "") || "/";
+  return platform === "web" ? "/api" : LOCAL_API_URL;
+}
+
+// Read with the full name so Expo inlines it at build time.
+export const API_URL = apiUrlFrom(process.env.EXPO_PUBLIC_API_URL, PLATFORM);
 
 export const APP_VERSION: string = Constants.expoConfig?.version ?? "0.0.0";
 
@@ -24,7 +36,13 @@ export const PRIVACY_URL = process.env.EXPO_PUBLIC_PRIVACY_URL ?? "http://127.0.
  * Settings a release build must have (B36 sets them per build profile). Without them the app would
  * talk to this computer's localhost. Listed by RootLayout in release builds, never silently ignored.
  */
-export const MISSING_RELEASE_SETTINGS: string[] = [
-  ...(process.env.EXPO_PUBLIC_API_URL ? [] : ["EXPO_PUBLIC_API_URL"]),
-  ...(process.env.EXPO_PUBLIC_PRIVACY_URL ? [] : ["EXPO_PUBLIC_PRIVACY_URL"]),
-];
+export function missingReleaseSettings(env: { EXPO_PUBLIC_API_URL?: string; EXPO_PUBLIC_PRIVACY_URL?: string }): string[] {
+  return [
+    ...(env.EXPO_PUBLIC_API_URL?.trim() ? [] : ["EXPO_PUBLIC_API_URL"]),
+    ...(env.EXPO_PUBLIC_PRIVACY_URL?.trim() ? [] : ["EXPO_PUBLIC_PRIVACY_URL"]),
+  ];
+}
+export const MISSING_RELEASE_SETTINGS: string[] = missingReleaseSettings({
+  EXPO_PUBLIC_API_URL: process.env.EXPO_PUBLIC_API_URL,
+  EXPO_PUBLIC_PRIVACY_URL: process.env.EXPO_PUBLIC_PRIVACY_URL,
+});

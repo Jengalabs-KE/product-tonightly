@@ -35,6 +35,8 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
   let offline = false;
   /** Votes get "busy" (503) while every other route works. */
   let votesBusy = false;
+  /** The next pitch replaces the pitcher's oldest one (the list is full). */
+  let listFull = false;
   const consents = new Map<string, { type: string; granted: boolean; wordingVersion: string; surface: string; at: string }>();
   const crews = [{ id: CREW_ID, name: "Friday crew", cityId: null, myRole: "owner" as const, members: [ME, WANJIRU, OTIENO], createdAt: iso() }];
   const names: Record<string, string> = { [ME]: "Amani", [WANJIRU]: first("wanjiru"), [OTIENO]: first("otieno") };
@@ -240,7 +242,10 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       p.pitches.push(x);
       if (p.status === "gathering") p.status = "voting";
       const warning = PLACES.indexOf(placeById(x.placeId)!) === 1 ? "This place may not work for someone in the group: no vegetarian mains." : null;
-      return json(201, { pitch: pitchOut(x, me), warning, replacedPitchId: null, allowance: allowance(p, me) });
+      const replaced = listFull ? p.pitches.find((y) => y.by === me && y.id !== x.id && y.status === "active")?.id ?? null : null;
+      if (replaced) p.pitches.find((y) => y.id === replaced)!.status = "replaced";
+      listFull = false;
+      return json(201, { pitch: pitchOut(x, me), warning, replacedPitchId: replaced, allowance: allowance(p, me) });
     }
     if (seg[2] === "pitches" && seg[3] && seg.length === 4 && method === "DELETE") {
       const x = p.pitches.find((y) => y.id === seg[3] && y.by === me);
@@ -330,6 +335,9 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     as,
     setOffline(v: boolean) {
       offline = v;
+    },
+    setListFull(v: boolean) {
+      listFull = v;
     },
     setVotesBusy(v: boolean) {
       votesBusy = v;

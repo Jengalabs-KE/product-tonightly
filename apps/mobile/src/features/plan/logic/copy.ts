@@ -29,6 +29,8 @@ export const COPY = {
   cantMakeIt: "Can't make it",
   yourPickIn: "Your pick is in.",
   silentCounted: "Friends who don't answer are counted in by the organiser.",
+  /** Row 27: the list is full (plan/12 1.5): the place replaces the lowest concierge pick, else the person's own oldest. */
+  listFull: "The list is full, so your place replaced an older one. Your earlier votes stay.",
 } as const;
 
 /** "3:20pm" in Nairobi time. */

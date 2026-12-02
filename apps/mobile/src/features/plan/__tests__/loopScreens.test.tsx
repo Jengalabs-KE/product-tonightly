@@ -13,6 +13,7 @@ import { PlanScreen } from "../screens/PlanHome";
 import { PlanResultScreen } from "../screens/Result";
 import { PlanBookingScreen } from "../screens/Booking";
 import { PlanVoteScreen } from "../screens/Vote";
+import { PlanPitchScreen } from "../screens/Pitch";
 import { CREW_ID, ME, OTIENO, PLACES, WANJIRU } from "./fakePlanApi";
 import { planHarness } from "./harness";
 
@@ -263,6 +264,21 @@ describe("the open vote, re-skinned (screens 27 and 28)", () => {
     fireEvent.click(screen.getAllByRole("radio", { name: "In" })[0]!);
     expect((await find("your-say")).textContent).toContain("Your vote is in.");
     await waitFor(() => expect(h.api.writes(`/plans/${plan.id}/pitches/${p}/vote`)[0]!.body).toEqual({ value: "in", via: "list" }));
+  });
+});
+
+describe("row 27: the list is full", () => {
+  it("a new place replaces an older one and says so", async () => {
+    const h = await planHarness();
+    const day = addDays(dayOf(new Date()), 7);
+    const { plan } = await h.client.call("createPlan", { body: { mode: "open", occasion: "dinner", planDate: day, proposedWindow: { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) } } });
+    await h.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: PLACES[0]!.id, source: "search" } });
+    h.api.setListFull(true);
+    env.params = { planId: plan.id };
+    render(h.wrap(<PlanPitchScreen />));
+    fireEvent.change(await find("pitch-search"), { target: { value: PLACES[2]!.name.slice(0, 5) } });
+    fireEvent.click(await screen.findByRole("button", { name: `Pitch ${PLACES[2]!.name}` }));
+    expect(await screen.findByText("The list is full, so your place replaced an older one. Your earlier votes stay.")).toBeTruthy();
   });
 });
 

@@ -112,7 +112,8 @@ export function lockPrompt(i: { plan: Plan; pitches: readonly Pitch[]; totals: T
   if (!open) return null;
   const head = headCountOf(i.plan);
   const wholeGroup = inCount(i.plan.members) >= 2 && (i.totals?.voters ?? 0) >= inCount(i.plan.members) && inCount(i.plan.members) === head;
-  const early = l.picks >= 2 && l.pass === 0 && l.picks * 2 > head;
+  // K5: 2 or more In on the leader, nobody passed, and more than half the head count in, or 2 hours since sharing.
+  const early = l.picks >= 2 && l.pass === 0 && (l.picks * 2 > head || i.now - Date.parse(i.plan.createdAt) >= 2 * HOUR);
   return early || wholeGroup ? l : null;
 }
 

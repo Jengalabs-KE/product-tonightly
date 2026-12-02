@@ -1,4 +1,5 @@
 /** Pitch (screen 26): the counter, search inside the plan, Tilly's picks, and what's pitched so far. */
+import { COPY } from "../logic/copy";
 import { Badge, Button, Card, Countdown, Illustration, Notice, PitchCounter, Text, TextField, TillyAvatar } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -73,7 +74,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
     try {
       const r = await api.call("createPitch", { params: { planId: plan.id }, body: { placeId: p.id, source } });
       setWarning(r.warning);
-      if (r.replacedPitchId) setInfo("The pool was full, so this replaced your oldest pitch.");
+      if (r.replacedPitchId) setInfo(COPY.listFull);
       setQuery("");
       setLinked(null);
       await q.refresh();

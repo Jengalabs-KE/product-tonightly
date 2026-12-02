@@ -54,6 +54,14 @@ describe("plan/12 section 4: a screen state for every row that reaches the phone
     expect(c?.actions).toContain("lock_leader");
     expect(c?.actions).toContain("just_pick");
   });
+  it("row 1 (K5): with most of a bigger head count still out, the prompt waits for 2 hours since sharing", () => {
+    const big = plan({}, { headCount: 6 });
+    const t = totals([["a", 2, 0], ["bb", 0, 0]], 2);
+    const created = Date.parse(big.createdAt);
+    expect(forRow(cardsFor(input({ plan: big, totals: t, now: created + HOUR })), 1)).toBeUndefined();
+    expect(forRow(cardsFor(input({ plan: big, totals: t, now: created + 3 * HOUR })), 1)?.kind).toBe("lock_prompt");
+    expect(forRow(cardsFor(input({ plan: big, totals: totals([["a", 2, 1], ["bb", 0, 0]], 3), now: created + 3 * HOUR })), 1)).toBeUndefined();
+  });
   row(2, "a place added while voting: the change line says so, votes stay", () => {
     const before = snapshotOf({ plan: plan(), pitches: [A], totals: null });
     const after = snapshotOf({ plan: plan(), pitches: [A, B], totals: null });
@@ -239,11 +247,12 @@ describe("plan/12 section 4: a screen state for every row that reaches the phone
   it("every row 1 to 45 has a state test here or a stated reason in NOT_ON_THIS_PART", () => {
     const stated = Object.keys(NOT_ON_THIS_PART).map(Number);
     const all = Array.from({ length: 45 }, (_, i) => i + 1);
-    const missing = all.filter((n) => !COVERED.includes(n) && !stated.includes(n) && n !== 27 && n !== 11);
+    // Row 27 is tested on the pitch screen (loopScreens.test.tsx, "row 27").
+    const missing = all.filter((n) => !COVERED.includes(n) && !stated.includes(n) && n !== 27);
     expect(missing).toEqual([]);
     expect(COVERED.filter((n) => stated.includes(n))).toEqual([]);
   });
-  it("row 27 (the list is full) is told on the pitch screen; rows 11 and 36 to 37, 43, 7, 14, 25 are not on this part", () => {
+  it("rows 7, 11, 14, 25, 36, 37 and 43 are not on this part, each with a stated reason", () => {
     expect(Object.keys(NOT_ON_THIS_PART).map(Number).sort((a, b) => a - b)).toEqual([7, 11, 14, 25, 36, 37, 43]);
   });
 });

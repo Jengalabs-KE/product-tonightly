@@ -14,11 +14,20 @@ import { createRanking, HashingEmbedder, type Queryable, type Ranking } from "..
  * through `HttpEmbeddingProvider` later, by config, once Nilay says yes.
  */
 
+/**
+ * The ranking client speaks `pg` (`query(text, values)`, JSON sent as a string to `$n::jsonb`). The
+ * API's driver (postgres.js) would encode that string as JSON a second time for a jsonb parameter,
+ * so the SQL would get a JSON string, not the object: `$n::jsonb` becomes `($n::text)::jsonb`.
+ */
+export function pgText(text: string): string {
+  return text.replace(/\$(\d+)::jsonb\b/g, "($$$1::text)::jsonb");
+}
+
 /** The ranking schema is granted to service_role only, so every ranking call runs as the service key. */
 export function rankingDb(deps: Deps): Queryable {
   return {
     query: <R>(text: string, values: unknown[] = []) =>
-      deps.db.service(null, async (tx) => ({ rows: (await tx.unsafe(text, values as never[])) as unknown as R[] })),
+      deps.db.service(null, async (tx) => ({ rows: (await tx.unsafe(pgText(text), values as never[])) as unknown as R[] })),
   };
 }
 

@@ -113,6 +113,47 @@ describe("adding a venue: the check date", () => {
   });
 });
 
+describe("adding a venue: opt-outs", () => {
+  const add = (c: string, v: string) => db.run("curator", "collection.add", { collectionId: c, placeId: v, confirmed: db.confirmAll("big-table") });
+
+  it("refuses a venue that said STOP, and one that paused messages", async () => {
+    const c = await db.start("big-table");
+    for (const col of ["opted_out_at = now(), paused = false", "opted_out_at = null, paused = true"]) {
+      const v = await db.venue();
+      await db.q(
+        `insert into public.venue_messaging_optins (place_id, whatsapp_number, opted_in_at, how, evidence_ref) values ($1, '+254700000000', now(), 'claim_flow', 'fixture')`,
+        [v],
+      );
+      await db.q(`update public.venue_messaging_optins set ${col} where place_id = $1`, [v]);
+      expect(msg(await add(c, v))).toBe("venue refused: the venue opted out");
+      await db.q(`delete from public.venue_messaging_optins where place_id = $1`, [v]);
+    }
+  });
+
+  it("refuses a venue on the discovery opt-out list (by id, and by name) and the source opt-out list", async () => {
+    const c = await db.start("big-table");
+    const a = await db.venue();
+    await db.q(`insert into public.discovery_optouts (kind, value) values ('place_ids', $1)`, [a]);
+    expect(msg(await add(c, a))).toBe("venue refused: the venue opted out");
+    const b = await db.venue({ name: "Fixture Optout Name" });
+    await db.q(`insert into public.discovery_optouts (kind, value) values ('venues', 'fixture optout name')`);
+    expect(msg(await add(c, b))).toBe("venue refused: the venue opted out");
+    const d = await db.venue();
+    await db.q(`insert into public.source_optouts (pattern, scope) values ($1, 'venue')`, [d]);
+    expect(msg(await add(c, d))).toBe("venue refused: the venue opted out");
+  });
+
+  it("publish refuses a member that opted out after it was added, by name", async () => {
+    const c = await db.start("big-table");
+    const ids = await db.fill(c, "big-table", defOf("big-table").min_items);
+    const name = (await db.one<{ name: string }>(`select name from public.places where id = $1`, [ids[0]])).name;
+    await db.q(`insert into public.discovery_optouts (kind, value) values ('place_ids', $1)`, [ids[0]]);
+    const r = await db.run("curator", "collection.publish", { collectionId: c });
+    expect(msg(r)).toContain(name);
+    expect(msg(r)).toContain("the venue opted out");
+  });
+});
+
 describe("adding a venue: the 'never' rules", () => {
   it("big-table never takes a walk-in-only venue", async () => {
     const c = await db.start("big-table");

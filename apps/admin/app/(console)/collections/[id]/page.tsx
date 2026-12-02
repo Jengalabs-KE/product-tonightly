@@ -263,7 +263,7 @@ export default async function CollectionPage({
           </table>
           <p className="muted small">
             The console already refuses an unchecked or stale venue, a closed or hidden one and any &ldquo;never&rdquo; rule it can read; the database checks
-            again when you add.
+            again when you add, and also refuses a venue that opted out (it said STOP, paused messages or is on an opt-out list) and one a takedown request covers.
           </p>
         </>
       )}

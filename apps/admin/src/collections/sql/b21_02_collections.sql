@@ -85,6 +85,15 @@ begin
   if private.admin_takedown_hold('places', p_place) is not null then
     found_out := found_out || 'a takedown request covers it'::text;
   end if;
+  -- The venue opted out: it said STOP or paused messages, or it is on the opt-out lists (never featured).
+  if exists (select 1 from public.venue_messaging_optins o where o.place_id = p_place and (o.opted_out_at is not null or o.paused))
+     or exists (select 1 from public.discovery_optouts d
+                 where (d.kind = 'place_ids' and d.value = p_place::text)
+                    or (d.kind = 'venues' and lower(d.value) = lower(p.name)))
+     or exists (select 1 from public.source_optouts s
+                 where s.scope = 'venue' and (s.pattern = p_place::text or lower(s.pattern) = lower(p.name))) then
+    found_out := found_out || 'the venue opted out'::text;
+  end if;
   if p.status in ('closed_temporarily', 'closed_permanently') then
     found_out := found_out || format('it is %s', replace(p.status, '_', ' '));
   end if;

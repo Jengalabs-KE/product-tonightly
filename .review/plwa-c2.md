@@ -1,69 +1,69 @@
 Check: 2
-Fixed: 5
-Still open: 2
-Tests: pass
+Fixed: 0
+Still open: 1
+Tests: pending
 
-Scope: one targeted check of the round 2 fix only (.handover/plwa-fix2.md, commit f795d65, diff 5dd8053..f795d65 in
-services/whatsapp: reader.ts, apply.ts, README.md, test/venue/replies.test.ts). Checked on oracle/plwa at 46c10f8.
+Scope: one targeted check of the fix3 fix only (`git diff ed72061 459a85d -- services/whatsapp`: reader.ts,
+apply.ts, handler.ts, test/venue/replies.test.ts; .handover/plwa-fix3.md). Checked on oracle/plwa at 459a85d.
+The earlier check text (at 46c10f8) is in git history.
 
-"Fixed" counts the round 2 findings now fixed with a test (2, 3, 4, 5, 6). "Still open" counts majors left after
-this check: round 2's major 1 (only partly fixed) and one new major that the fix for finding 2 caused.
+Round 2 had one major. The check before this one left two majors open (items 1 and 2 below). Item 2 is now fixed.
+Item 1 is still open: the fix covers words with a straight apostrophe only, and WhatsApp replies often have none.
+So round 2's major stays open.
 
-## Still open
+## The two open items
 
-1. [major] services/whatsapp/src/venue/reader.ts:124 Round 2 major 1 is fixed only when the negation sits right
-   before the phrase. One word in between and the "not" is lost again. On a reminder each of these reads `yes` at
-   0.95, gives `still_on`, makes no desk item and leaves the booking confirmed: "not quite all good", "not really
-   still on", "it's not really all good", "not exactly still on", "we won't be still on", "doesn't look all good",
-   "nothing is all good", "hatuko still on" (Swahili "we are not"), and "not, all good" / "not.. all good". These are
-   normal ways to say it, so the group can still turn up at a venue that said it can't host them. The lookbehind
-   only sees the one word before. Fix: take the other route round 2 gave. After the rewrite, if the reply still
-   holds a negation word anywhere (not, never, n't, no longer, nothing, si/sio/siyo, hatu-/hatuko, ...) outside the
-   rewritten phrase, read it as `unclear`. Or rewrite only when the phrase is the whole reply or starts it. Add
-   tests for the phrases above, in request and reminder context, expecting desk on a reminder and never `yes`.
+1. OPEN. [major] services/whatsapp/src/venue/reader.ts:133 (with :176) Negation is still lost when a reply leaves
+   the apostrophe out, or uses a different apostrophe. `NEGATION` matches `n't` only with a straight `'`, and the
+   normaliser at :176 maps only `’` and a backtick. The 10 phrases in the earlier check are fixed (test "round 2 check
+   fixes", 20 cases). But on a reminder each of these still reads `yes` at 0.95, gives `still_on`, makes no desk item
+   and leaves the booking confirmed: "we wont be still on", "dont think we are still on", "it doesnt look all good",
+   "isnt all good", "we arent still on", "aint all good", "couldnt keep it, all good otherwise", "we won‘t be still
+   on" (U+2018), "we wonʼt be still on" (U+02BC), "nt still on", "unable to host, all good otherwise" and "haitakuwa
+   still on" (Swahili "it will not be"). On a request they read `yes` (asked to tap; typed text never confirms, so
+   that path is safe). Typing without apostrophes is normal on phones, so the group can still turn up at a venue
+   that said it can't host them. The rule the brief set was "never `yes` in request or reminder context; a desk item
+   on a reminder". Shown by a throwaway probe (below); no committed test covers these words.
+   Fix: in `NEGATION` accept `n'?t\b` forms with or without an apostrophe (wont, dont, doesnt, isnt, arent, aint,
+   wasnt, werent, couldnt, wouldnt, shouldnt, didnt, havent, hasnt, cant) and add `unable`, `hai\w*` (or at least
+   haitakuwa, haitawezekana, haiwezi). At :176 map every apostrophe-like character (‘ ’ ʼ ´ ` ′) to `'`. Add these
+   phrases to the "round 2 check fixes" tests in both contexts.
 
-2. [major] services/whatsapp/src/venue/apply.ts:359 (with flows/venue.ts:190) New, caused by the fix for round 2
-   finding 2. A No tap after the venue's yes now sets the booking to `needs_human`. `requestBooking` refuses any new
-   request for a plan that has a `needs_human` booking (`already_open`). Nothing sets the booking back:
-   `DeskQueue.resolve` only marks the desk item. So after "the venue cancelled" goes to the group, booking the next
-   place fails. Plan 03 8.6 says the plan goes back to `locked` and the organiser gets the next place at once.
-   Checked on the simulator: confirm by Yes tap, then a No tap, then `requestBooking` for another venue on the same
-   plan gives `{"route":"refused","reason":"already_open"}`. The same request while the booking is still confirmed
-   (the control) goes out on WhatsApp. Before this fix the booking stayed `confirmed` and the rebook worked. The
-   builder flagged this as a risk for the integrator but added no test. Fix: mark the venue cancel without blocking
-   the plan. Either use a state or flag the plan guard does not count (for example a `venueCancelPending` field on
-   BookingRequest, or a `cancelled_by_venue` state as plan 03 8.6 names it). The later-tap routing in apply.ts
-   should check that marker. Add a test: after a No tap, a request for another venue on the same plan goes out.
+2. FIXED. services/whatsapp/src/venue/apply.ts:372 A No tap after the venue's yes now keeps the booking `confirmed`
+   and sets `venueCancelled`. The plan guard at flows/venue.ts:190 does not count `confirmed`, so the rebook goes
+   out. Test: "after a venue cancel (No tap), the plan can book another place at once" (route `whatsapp`). Also
+   checked by probe: No on a reminder, then `requestBooking` for another venue on the same plan gives
+   `{"route":"whatsapp","bookingId":"bk_2"}`; a repeat No tap gives `sent_to_desk` with no notice and no message
+   to the venue; a later Yes tap, a change-context Yes and a cancel-context No on the flagged booking all go to the
+   desk with no notice; the second venue's typed reply goes to its own booking (bk_2), not the cancelled one.
 
-## Fixed (with the test that shows it)
+## The flows/ limit (builder's known limit)
 
-- R2 finding 2 (repeat No taps): fixed. Repeat taps on either button set give `sent_to_desk` with no notice, no
-  Tilly event and no venue message. Test: "a repeat No tap goes to the desk with no new notice...". The way it was
-  fixed is the cause of still-open major 2 above.
-- R2 finding 3 (Yes tap after a cancel got "closed"): fixed. Test: "a later Yes tap after the cancel reaches the
-  desk". A typed reply after the cancel also reaches the desk (state `needs_human` gives request context, which
-  goes to the needs_human branch). That path's desk item is `normal`, while tap repeats are `urgent`, which is a
-  small mismatch.
-- R2 finding 4 (README rule line): fixed. README.md:27 matches apply.ts.
-- R2 finding 5 ("no, it is fine"): fixed. Tests: "no, it is fine", "No, that is ok", "no everything is good".
-- R2 finding 6 ("no changes possible tonight", "no, it's ok we will close early"): fixed. Both go to the desk on a
-  reminder. Test: round 2 fixes, "goes to the desk, not still_on".
-- R2 major 1: the five listed phrases ("not still on", "not all good", the two longer ones, "we're not good
-  tonight") never read `yes` and go to the desk on a reminder (test "round 2 fixes: a negation..."). The pattern is
-  still open for nearby wording (still-open 1).
+No wrong result today. Nothing in `src/flows/` sends reminders, change or cancel messages to a venue yet.
+`bookingTick`, `venueOptOut` and `bookingDeliveryFailed` act only on open states, so a flagged `confirmed` booking
+is left alone; nothing in this service tells the group a flagged booking stands. The flag survives a snapshot
+(`exportRows` copies every field). When the reminder sender is built it must skip `isVenueCancelled()` bookings,
+as the builder says.
 
-## Checks run (cloud session, services/whatsapp at 46c10f8)
+## New findings
 
-- `pnpm install --frozen-lockfile`: ok (ignored-build-scripts warning only).
-- `vitest run`, whole package: Test Files 26 passed (26), Tests 792 passed (792).
-- `tsc --noEmit`: pass. `eslint .`: pass. `pnpm sim`: All checks passed (`nothingSentToVenue` PASS).
-- The two still-open majors were reproduced with a throwaway probe test on the simulator. It was deleted and not
-  committed.
-- Turbo was not run (round 1 found it cannot spawn in this container). The apps/api suite was not run because the
-  fix did not touch it.
-- Rules: the fix diff has no AI-vendor names, personal data, secrets or hard-coded paths. Only the four listed files
-  and the hand-over changed. No change to main.
-- Attempt 2 (this commit) took this report over from attempt 1 and checked it again at 46c10f8: vitest 26 files /
-  792 tests passed, tsc --noEmit pass, eslint pass. Both still-open majors were confirmed by reading the code
-  (reader.ts:124 lookbehind sees one word only; apply.ts:359 sets `needs_human`, which flows/venue.ts:190 counts as
-  `already_open`).
+1. [minor] services/whatsapp/src/venue/handler.ts:130 A typed reply that names no message is sent to the venue's
+   cancelled booking before any confirmed one, with no time limit. Probe: the venue cancels bk_1 (No tap), the
+   organiser rebooks the same venue (bk_3, confirmed), then the venue types "sorry we have to cancel tonight, power
+   is out": it is filed as "venue wrote again" on bk_1, with no Tilly event for bk_3. The same happens for any later
+   booking at that venue until retention deletes the old one. The desk still gets the venue's words, so a person
+   can act, but the item names the wrong booking. This lookup already worked this way for `needs_human` before
+   fix3. Fix: only use a cancelled or desk booking whose slot is still ahead (or within the same window as the
+   confirmed one); otherwise fall through to the confirmed lookup, and call it ambiguous when both exist.
+2. [low] services/whatsapp/src/venue/reader.ts:133 Some friendly replies now go to the desk because of a harmless
+   "no" or "n't" elsewhere: "no stress, all good", "still on, no changes", "still on, don't worry", "all good,
+   nothing changes". Safe, but extra desk work. Fix: rewrite these common friendly pairs ("no stress", "no
+   changes", "don't worry", "nothing changes") to "no problem" before the negation check, with tests.
+
+## Checks run (cloud session, services/whatsapp at 459a85d)
+
+- `pnpm install --frozen-lockfile`: all 1192 packages added; pnpm exits 1 on ignored build scripts (esbuild,
+  sharp), the same warning earlier checks saw.
+- Probe: a throwaway test (deleted, not committed) ran 40 negative and 17 friendly replies through the venue
+  handler in reminder and request context, plus the rebook paths above.
+- Targeted run: pending, see the next commit.

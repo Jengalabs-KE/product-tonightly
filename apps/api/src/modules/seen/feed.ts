@@ -88,8 +88,9 @@ export async function seenFeed(deps: Deps, viewer: string, page: number): Promis
          and (
            exists (select 1 from public.places lp where lp.id = k.place_id and lp.listing_status = 'live')
            or exists (select 1 from public.events le
-                       join public.places lv on lv.id = le.place_id
-                      where le.id = k.event_id and le.listing_status = 'live' and lv.listing_status = 'live'))
+                      where le.id = k.event_id and le.listing_status = 'live'
+                        and (le.place_id is null
+                             or exists (select 1 from public.places lv where lv.id = le.place_id and lv.listing_status = 'live'))))
       union all
       select 'visit'::text, v.id, v.created_at
         from public.visits v
@@ -98,8 +99,9 @@ export async function seenFeed(deps: Deps, viewer: string, page: number): Promis
          and (
            exists (select 1 from public.places lp where lp.id = v.place_id and lp.listing_status = 'live')
            or exists (select 1 from public.events le
-                       join public.places lv on lv.id = le.place_id
-                      where le.id = v.event_id and le.listing_status = 'live' and lv.listing_status = 'live'))
+                      where le.id = v.event_id and le.listing_status = 'live'
+                        and (le.place_id is null
+                             or exists (select 1 from public.places lv where lv.id = le.place_id and lv.listing_status = 'live'))))
     ) x
     order by x.at desc, x.id desc
     limit ${SEEN_PAGE + 1} offset ${page * SEEN_PAGE}`);

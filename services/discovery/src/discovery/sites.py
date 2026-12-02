@@ -13,6 +13,7 @@ Checked: robots.txt on 30 Nov 2026 (plan/10 section 6); terms pages, logged out,
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -43,7 +44,7 @@ SITES: dict[str, Site] = {s.name: s for s in (
          terms="merchant terms read 2 Dec 2026: no robots clause; section 3.5 bars exploiting the service without "
                "written permission",
          why_not="robots.txt cannot be read, so by the B02 rule nothing is fetched until a partner deal"),
-    Site("eventbrite", ("eventbrite.com", "eventbrite.co.ke"), False,
+    Site("eventbrite", ("eventbrite.*",), False,
          robots="allows most event pages; disallows its RSS and Atom feeds",
          terms="not readable logged out on 2 Dec 2026 (help pages redirect to a sign-in)",
          why_not="terms could not be read logged out, public search closed since 2019, few Nairobi events: "
@@ -64,7 +65,7 @@ SITES: dict[str, Site] = {s.name: s for s in (
          robots="allows profile and video pages; blocks named AI crawlers",
          terms="forbid automated collection",
          why_not="terms forbid automated collection; connected accounts and shared links only"),
-    Site("google", ("google.com/maps", "maps.google.com", "maps.app.goo.gl", "goo.gl/maps"), False,
+    Site("google", ("google.*/maps", "maps.google.*", "g.page", "maps.app.goo.gl", "goo.gl/maps"), False,
          robots="allows /maps/place/ for general crawlers",
          terms="Google Maps terms forbid scraping",
          why_not="never our own scraper of Google (sprint plan P3); free Places key only (decision 2)"),
@@ -74,15 +75,20 @@ PARSER_SITES = frozenset(n for n, s in SITES.items() if s.parser)
 
 
 def _host(url: str) -> str:
-    return (urlsplit(url.strip()).hostname or "").lower().removeprefix("www.")
+    return (urlsplit(url.strip()).hostname or "").lower().rstrip(".").removeprefix("www.")
 
 
 def _matches(url: str, entry: str) -> bool:
     """`entry` is a host (any subdomain counts) or a host and path prefix ("google.com/maps": a public
-    Google Calendar feed on calendar.google.com is not Google Maps)."""
+    Google Calendar feed on calendar.google.com is not Google Maps). A host ending in ".*" matches on
+    any country domain ("google.*" is google.com, google.co.ke, google.co.uk ...)."""
     h = _host(url)
-    d, _, path = entry.partition("/")
-    if not (h == d or h.endswith("." + d)):
+    d, _, path = entry.rstrip(".").partition("/")
+    d = d.rstrip(".")
+    if d.endswith(".*"):
+        if not re.search(r"(^|\.)" + re.escape(d[:-2]) + r"\.[a-z]{2,}(\.[a-z]{2,})?$", h):
+            return False
+    elif not (h == d or h.endswith("." + d)):
         return False
     return not path or (urlsplit(url.strip()).path.lower() + "/").startswith(f"/{path}/")
 

@@ -317,6 +317,94 @@ describe("bad stored data never breaks a feed", () => {
   });
 });
 
+describe("collections of events", () => {
+  const nairobi = "(select id from public.cities where slug = 'nairobi')";
+
+  /** A made-up event, `days` after AT (negative: in the past). */
+  async function event(title: string, days: number, opts: { age?: number; status?: string; listing?: string } = {}) {
+    return (await db.query<{ id: string }>(
+      `insert into public.events (title, category, starts_at, venue_text, venue_location, city_id, listing_status, label, status, age_limit, last_checked)
+       values ($1, 'nightlife',$2::timestamptz + make_interval(days => $3), 'A made-up hall', extensions.st_setsrid(extensions.st_makepoint(36.82, -1.28), 4326)::extensions.geography,
+               ${nairobi}, $4, 'verified', $5, $6, $2) returning id`,
+      [title, AT, days, opts.listing ?? "live", opts.status ?? "scheduled", opts.age ?? null])).rows[0]!.id;
+  }
+  async function collection(title: string, items: Record<string, string>[], published = true) {
+    return (await db.query<{ id: string }>(
+      `insert into public.curated_collections (city_id, occasion, title, items, published) values (${nairobi}, 'made-up', $1, $2::jsonb, $3) returning id`,
+      [title, JSON.stringify(items), published])).rows[0]!.id;
+  }
+  const onePlace = async () => (await db.query<{ id: string }>(
+    "select id from public.places where listing_status = 'live' and status = 'open' and age_limit is null order by id limit 1")).rows[0]!.id;
+
+  it("an event collection is listed and opens to its upcoming events only", async () => {
+    await inTx(db, async () => {
+      const r = ranking(db);
+      const soon = await event("Made-up gig", 2);
+      const later = await event("Made-up big date", 90);
+      const past = await event("Made-up last month", -30);
+      const off = await event("Made-up cancelled", 3, { status: "cancelled" });
+      const hidden = await event("Made-up hidden", 3, { listing: "hidden" });
+      const id = await collection("Made-up live music", [soon, later, past, off, hidden, soon].map((event_id) => ({ event_id })));
+      const card = (await r.feed(null, "collections", { at: AT, pageSize: 50 })).items.find((i) => i.id === id);
+      expect(card?.kind).toBe("list");
+      expect(card?.display).toMatchObject({ title: "Made-up live music", places: 0, events: 2, kind: "curated" });
+      const open = await r.feed(null, "collections", { at: AT, collectionId: id });
+      expect(open.items.map((i) => i.id).sort()).toEqual([soon, later].sort());
+      expect(open.items.every((i) => i.kind === "event" && typeof i.display.title === "string")).toBe(true);
+    });
+  });
+
+  it("a mixed collection counts and opens both; a place collection is as before", async () => {
+    await inTx(db, async () => {
+      const r = ranking(db);
+      const place = await onePlace();
+      const gig = await event("Made-up gig", 2);
+      const mixed = await collection("Made-up mixed", [{ place_id: place }, { event_id: gig }]);
+      const places = await collection("Made-up places only", [{ place_id: place }]);
+      const list = (await r.feed(null, "collections", { at: AT, pageSize: 50 })).items;
+      expect(list.find((i) => i.id === mixed)?.display).toMatchObject({ places: 1, events: 1 });
+      const plain = list.find((i) => i.id === places)!;
+      expect(plain.display.places).toBe(1);
+      expect(plain.display.events).toBeUndefined();
+      expect(plain.parts).toEqual({ places: 1 });
+      const open = await r.feed(null, "collections", { at: AT, collectionId: mixed });
+      expect(open.items.map((i) => `${i.kind}:${i.id}`).sort()).toEqual([`event:${gig}`, `place:${place}`]);
+      expect((await r.feed(null, "collections", { at: AT, collectionId: places })).items.map((i) => i.id)).toEqual([place]);
+    });
+  });
+
+  it("unpublished, empty and all-past event collections stay hidden", async () => {
+    await inTx(db, async () => {
+      const r = ranking(db);
+      const gig = await event("Made-up gig", 2);
+      const past = await event("Made-up last month", -30);
+      const draft = await collection("Made-up draft", [{ event_id: gig }], false);
+      const over = await collection("Made-up over", [{ event_id: past }]);
+      const empty = await collection("Made-up empty", []);
+      const list = (await r.feed(null, "collections", { at: AT, pageSize: 50 })).items.map((i) => i.id);
+      for (const id of [draft, over, empty]) {
+        expect(list).not.toContain(id);
+        expect((await r.feed(null, "collections", { at: AT, collectionId: id })).items).toEqual([]);
+      }
+    });
+  });
+
+  it("the hard limits apply to events: an 18+ event is not shown to someone under 18", async () => {
+    await inTx(db, async () => {
+      const r = ranking(db);
+      const minor = await newPerson(db, { adult: false });
+      const adults = await event("Made-up adults night", 2, { age: 18 });
+      const id = await collection("Made-up late", [{ event_id: adults }]);
+      const allowed = (await db.query<{ breaks: boolean }>("select ranking.event_id_breaks($1, ranking.context($2, $3::jsonb)) as breaks", [adults, minor, JSON.stringify({ at: AT })])).rows[0]!;
+      expect(allowed.breaks).toBe(true);
+      expect((await r.feed(minor, "collections", { at: AT, pageSize: 50 })).items.some((i) => i.id === id)).toBe(false);
+      expect((await r.feed(minor, "collections", { at: AT, collectionId: id })).items).toEqual([]);
+      const adult = await newPerson(db);
+      expect((await r.feed(adult, "collections", { at: AT, collectionId: id })).items.map((i) => i.id)).toEqual([adults]);
+    });
+  });
+});
+
 describe("listings that change", () => {
   it("a takedown hides a place from search and feeds at once", async () => {
     await inTx(db, async () => {

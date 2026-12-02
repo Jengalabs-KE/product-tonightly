@@ -1,0 +1,55 @@
+"use client";
+
+import { useState } from "react";
+import { guestClient } from "../../_lib/guest/client";
+import { Frame } from "./Frame";
+import { LinkOffIcon } from "./Icons";
+
+export type MessageKind = "gone" | "bad_token" | "unavailable" | "ended" | "called_off";
+
+const COPY: Record<MessageKind, { title: string; text: string }> = {
+  gone: { title: "This link has expired", text: "Links stop working when the plan ends, or when the organiser switches them off. Ask them for a new one." },
+  bad_token: {
+    title: "Your spot on this plan has ended",
+    text: "The organiser may have reset the link or removed you. Ask them for the new link. If the link still works, you can start again as a new guest.",
+  },
+  unavailable: { title: "We can't open this right now", text: "That didn't work on our side. Try again in a moment." },
+  ended: { title: "This plan has ended", text: "It's over, so there's nothing left to answer." },
+  called_off: { title: "This plan was called off", text: "The organiser called it off. They'll tell you if there's a new one." },
+};
+
+/** One calm message with no plan data in it: an expired link, a wrong token, an outage, an ended plan. */
+export function Message({ kind, code }: { kind: MessageKind; code: string }) {
+  const { title, text } = COPY[kind];
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function startAgain() {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await guestClient.forget(code);
+      window.location.reload();
+    } catch {
+      setBusy(false);
+      setProblem("That didn't work. Check your connection and try again.");
+    }
+  }
+
+  return (
+    <Frame>
+      <section className="pg-msg" role={kind === "unavailable" ? "alert" : "status"} data-testid={`msg-${kind}`}>
+        <span className="pg-msg-icon"><LinkOffIcon /></span>
+        <h1 className="pg-h2">{title}</h1>
+        <p className="pg-lead">{text}</p>
+        {kind === "bad_token" ? (
+          <button type="button" className="pg-btn pg-btn--tinted" onClick={() => void startAgain()} disabled={busy}>Start again as a new guest</button>
+        ) : null}
+        {kind === "unavailable" ? (
+          <button type="button" className="pg-btn pg-btn--tinted" onClick={() => window.location.reload()}>Try again</button>
+        ) : null}
+        {problem ? <p className="pg-error" role="alert">{problem}</p> : null}
+      </section>
+    </Frame>
+  );
+}

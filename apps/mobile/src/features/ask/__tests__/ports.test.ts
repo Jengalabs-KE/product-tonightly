@@ -116,10 +116,11 @@ describe("the live Ask client (proposed routes)", () => {
     expect(b).toMatchObject({ runId: "req-2", notes: [], followUps: [], feedback: "Wrong or missing? Tell us" });
   });
 
-  it("a release build never uses the made-up Tilly unless asked to", () => {
-    expect(tillyMode(undefined, false)).toBe("live");
-    expect(tillyMode("fixture", false)).toBe("fixture");
-    expect(tillyMode(undefined, true)).toBe("fixture");
+  it("the app uses the live Ask route; the made-up Tilly only when asked to", () => {
+    expect(tillyMode(undefined)).toBe("live");
+    expect(tillyMode("live")).toBe("live");
+    expect(tillyMode("anything else")).toBe("live");
+    expect(tillyMode("fixture")).toBe("fixture");
   });
 
   it("an API error becomes a plain message", async () => {

@@ -1,0 +1,62 @@
+// A Take on the web (public Takes only): stars, details, words, photos, tags and the venue's reply.
+// Takes are written in the app; this page lets anyone with a link read one.
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { ErrorState, Text } from "@tonightly/ui-web";
+import { ButtonLink } from "@/src/consumer/components/links";
+import { API_URL_SERVER } from "@/src/consumer/lib/config";
+import { loadTake, takeView } from "../_lib/takes";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "A Take on Plansy", robots: { index: false } };
+
+export default async function TakePage({ params }: { params: Promise<{ takeId: string }> }) {
+  const { takeId } = await params;
+  const r = await loadTake(takeId, API_URL_SERVER);
+  if (r.kind === "not_found") notFound();
+  if (r.kind === "error") {
+    return (
+      <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "2rem" }} data-testid="take-error">
+        <Text variant="title-2" as="h1">We can&apos;t load this Take right now</Text>
+        <ErrorState kind="broke" />
+        <ButtonLink href={`/takes/${takeId}`} variant="secondary">Try again</ButtonLink>
+      </div>
+    );
+  }
+  const t = r.take;
+  const v = takeView(t);
+  return (
+    <article className="c-wrap c-narrow c-stack" style={{ paddingTop: "1.5rem", maxWidth: 640 }} data-testid="take-page">
+      <div className="c-stack" style={{ gap: "0.25rem" }}>
+        <Text variant="caption" color="muted" as="p">{v.who} wrote a Take{v.edited ? " · edited" : ""}</Text>
+        <Text variant="title-1" as="h1" aria-label={`${v.stars} stars`}>{"★".repeat(Math.floor(t.overall))}{t.overall % 1 ? "½" : ""} <span className="tn-t-label">{t.overall}/5</span></Text>
+        {v.badge ? <Text variant="label" color="text-2" as="p">{v.badge}</Text> : null}
+        {v.criteria ? <Text variant="body" color="text-2" as="p">{v.criteria}</Text> : null}
+      </div>
+      {t.text ? <Text variant="body" as="p" style={{ whiteSpace: "pre-wrap" }}>{t.text}</Text> : null}
+      {v.photos.length ? (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: "0.5rem" }} data-testid="take-photos">
+          {v.photos.map((p) => (
+            <figure key={p.id} style={{ margin: 0 }}>
+              {/* A plain img: served by our own photo route, sized by the grid. */}
+              <img src={p.src} alt={p.alt} loading="lazy" style={{ width: "100%", aspectRatio: "1 / 1", objectFit: "cover", borderRadius: "var(--radius-md)", display: "block" }} />
+              {p.dishTag ? <figcaption className="tn-t-caption" style={{ marginTop: 4 }}>{p.dishTag}</figcaption> : null}
+            </figure>
+          ))}
+        </div>
+      ) : null}
+      {v.tags.length ? <Text variant="caption" color="muted" as="p">{v.tags.join(" · ")}</Text> : null}
+      {v.reactions ? <Text variant="caption" color="muted" as="p">{v.reactions} {v.reactions === 1 ? "reaction" : "reactions"}</Text> : null}
+      {t.reply ? (
+        <div className="c-soft">
+          <Text variant="label" as="p">The venue replied</Text>
+          <Text variant="body" color="text-2" as="p">{t.reply.body}</Text>
+        </div>
+      ) : null}
+      <div className="c-wrap-row">
+        <ButtonLink href={v.placeHref} variant="secondary" size="sm">See the {t.target.kind === "place" ? "place" : "event"}</ButtonLink>
+        <ButtonLink href="/get-the-app#takes" variant="ghost" size="sm" icon="pencil-simple-line">Write a Take in the app</ButtonLink>
+      </div>
+    </article>
+  );
+}

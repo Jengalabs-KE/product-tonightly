@@ -15,6 +15,7 @@ Python 3.12 and DuckDB in Docker, like `services/ingest`. Nothing to install on 
 ```bash
 bash services/warehouse/bin/rebuild-fixtures.sh   # tonightly_b32 from zero, with the made-up Nairobi and six weeks of activity
 bash services/warehouse/bin/run.sh nightly        # the nightly job (also --weekly to force the reliability update)
+bash services/warehouse/bin/run.sh buzz-hourly    # B46: rebuild the buzz labels for this hour (safe to repeat)
 bash services/warehouse/bin/run.sh build --from-zero   # rebuild the model from the landing files alone (no database)
 bash services/warehouse/bin/run.sh check-privacy --names-file services/warehouse/.cache/names.txt
 bash services/warehouse/bin/scorecard-preview.sh  # the scorecard on http://127.0.0.1:5188/ (prints the PID to stop)
@@ -164,7 +165,11 @@ phones), so the privacy test has something real to catch. Events from the last 7
   rate-limited by account and IP, and re-export the types in `packages/analytics/src/contract.ts` from
   `packages/contracts`. Server events (plan locked, booking confirmed, review posted…) call the same function
   from the API and worker with the subject's account.
-- **B09 (worker)**: schedule `bin/run.sh nightly` after the retention sweep, 00:00–06:00 server time.
+- **B09 (worker)**: schedule `bin/run.sh nightly` after the retention sweep, 00:00–06:00 server time, and
+  `bin/run.sh buzz-hourly` at a few minutes past every hour (B46, docs/product/19). The hourly job calls
+  `wh_export.refresh_buzz_hourly`: one run at a time, pinned to its hour, a late run for an older hour is
+  skipped, and each hour is logged in `ranking.buzz_runs`. Exit 0 for a run or a safe skip, 3 when another
+  run holds the lock, 1 on an error. On jenga-cloud a plain cron line is enough (no paid scheduler).
 - **B34 (environments)**: the warehouse login role, the object-storage lake, and `WAREHOUSE_DATABASE_URL`,
   `WAREHOUSE_LAKE` in the worker's environment file. The turbo task for this package should not be cached
   (like `@tonightly/ingest#test`), since its tests read the database.

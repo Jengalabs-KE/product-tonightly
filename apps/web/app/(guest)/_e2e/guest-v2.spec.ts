@@ -59,6 +59,18 @@ test.describe("guest plan page v2", () => {
     await expect(page.getByTestId("you-cant")).toBeVisible();
   });
 
+  test("can't, then in again on the same place", async ({ page }) => {
+    await page.goto(SIMPLE);
+    await page.getByRole("button", { name: /I.m in, Saffron Yard/ }).click();
+    await page.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("button", { name: "I can't make it" }).click();
+    await expect(page.getByTestId("you-cant")).toBeVisible();
+    // The place is no longer shown as picked, and a tap on it brings the guest back in.
+    await expect(page.getByRole("button", { name: "Your pick: Saffron Yard" })).toHaveCount(0);
+    await page.getByRole("button", { name: /I.m in, Saffron Yard/ }).click();
+    await expect(page.getByTestId("you-cant")).toHaveCount(0);
+  });
+
   test("the open vote: In, Maybe and Pass with no sign-up, saved on each tap", async ({ page }) => {
     await page.goto(OPEN);
     await expect(page.getByRole("heading", { name: "Which places work?" })).toBeVisible();

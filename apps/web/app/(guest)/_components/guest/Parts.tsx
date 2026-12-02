@@ -58,13 +58,17 @@ type OptionsProps = {
   options: readonly GuestOption[];
   busy: string | null;
   onVote: (pitchId: string, value: VoteValue) => void;
+  /** The guest said they can't make it: no place counts as picked, so any tap brings them back in. */
+  out?: boolean;
 };
 
 /** Simple mode: one tap on a place is both "I'm in" and the pick. */
-export function SimpleOptions({ options, busy, onVote }: OptionsProps) {
+export function SimpleOptions({ options, busy, onVote, out = false }: OptionsProps) {
   return (
     <ul className="pg-stack" style={{ listStyle: "none", padding: 0 }} aria-label="Places">
-      {options.map((o, i) => (
+      {options.map((raw, i) => {
+        const o = { ...raw, picked: raw.picked && !out };
+        return (
         <li key={o.pitchId} className={o.picked ? "pg-opt pg-opt--picked" : "pg-opt"}>
           <Thumb url={o.photoUrl} />
           <div className="pg-opt-body">
@@ -83,7 +87,8 @@ export function SimpleOptions({ options, busy, onVote }: OptionsProps) {
             {o.picked ? <><CheckIcon size={18} /> Picked</> : "I'm in"}
           </button>
         </li>
-      ))}
+        );
+      })}
     </ul>
   );
 }

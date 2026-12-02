@@ -2,7 +2,7 @@
 
 Source register: [DECISIONS.md](../../DECISIONS.md) (the full text, with the founder's own words). Where this index and the register differ, the register wins.
 
-Decisions 1 to 38 were walked through by the founder on 30 Nov 2026. Where the founder answered, the register says "Nilay"; for the rest he said "do all recommended decisions for now". Decisions 39 to 43 are dated 2 Dec 2026. Any decision can be changed later; the change is written in the register.
+Decisions 1 to 38 were walked through by the founder on 30 Nov 2026. Where the founder answered, the register names him in its Source column; for the rest he said "do all recommended decisions for now". Decisions 39 to 43 are dated 2 Dec 2026. Any decision can be changed later; the change is written in the register.
 
 Two numbers are changed by a later row: #24 is changed by #35, and #32's tab labels are changed by #41. Decisions 142, 144, 146 and 148 cited in `CLAUDE.md` belong to the Jenga agency register and are not in this repo.
 

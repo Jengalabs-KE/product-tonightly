@@ -268,6 +268,31 @@ describe('the cutoff time (plan/12 K1, K2, K3 and its worked table)', () => {
   });
 });
 
+describe('who can be sent what (the budget, as the second line of defence)', () => {
+  const base = openPlan();
+  const mkp = (over: Partial<Participant>): Participant => ({ hash: F1, role: 'friend', consent: 'yes', rsvp: 'in', ideas: 0, sent: 0, sentKinds: [], joinedAt: '', ...over });
+  const kinds = ['consent', 'consent_no', 'welcome', 'vote', 'ack', 'its_on', 'reminder', 'cancelled', 'status', 'ended', 'help'] as const;
+  const allowed = (p: Participant) => kinds.filter((k) => canSend(base, p, k, DEFAULT_PEOPLE_CONFIG));
+
+  it('someone who has not answered the notice can be sent the notice (and a line that the plan is over), nothing else', () => {
+    expect(allowed(mkp({ consent: 'pending' }))).toEqual(['consent', 'ended']);
+  });
+  it('someone who said no can be sent the one line that says so, nothing else', () => {
+    expect(allowed(mkp({ consent: 'no' }))).toEqual(['consent_no']);
+  });
+  it('someone who sent STOP can be sent nothing', () => {
+    expect(allowed(mkp({ stopped: true }))).toEqual([]);
+    expect(allowed(mkp({ stopped: true, role: 'organiser' }))).toEqual([]);
+  });
+  it('someone at the cap can be sent nothing, whatever it is', () => {
+    expect(allowed(mkp({ sent: 4 }))).toEqual([]);
+    // One slot left: only what the plan cannot do without; the optional kinds (welcome, vote, thanks, status, help) are refused.
+    const left = allowed(mkp({ sent: 3 }));
+    for (const k of ['welcome', 'vote', 'ack', 'status', 'help'] as const) expect(left).not.toContain(k);
+    for (const k of ['its_on', 'reminder', 'cancelled', 'ended'] as const) expect(left).toContain(k);
+  });
+});
+
 describe('the message cap, as a rule on the machine', () => {
   it('a random run of 400 mixed inputs never sends a friend more than 4', () => {
     let seed = 7;

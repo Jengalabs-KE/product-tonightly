@@ -1,488 +1,580 @@
-/* Plansy prototype v2: the light venue page (web, venues.plansy.app) and the admin console (admin.plansy.app).
-   Group 'ops'. Desktop at 1440. Specs: docs/product/10, 11 (V1 to V8, X1 to X11, flows F-10 and F-11), 08, 16, 06.
+/* Plansy prototype v2: the venue page (web, venues.plansy.app) and the admin console (admin.plansy.app).
+   Group 'ops'. Desktop at 1440. Specs: docs/product/10, 11 (V1 to V8, X1 to X11, flows F-10 and F-11), 08, 16, 06; plan/12 (K7, K24).
    Decisions used: #27 staff two-factor, #30 claim by replying from the listed number, #37 venues pay nothing, #40 nothing paid.
-   All venues, staff and guests are made up. Phone numbers are masked placeholders. */
+   Built from the kit v3 (KIT.md): btn, tag, statusText, chip, searchField, kbd, kitCard, callout, stats, table, check, toggle,
+   barProgress, starRow, srcRating, field, choice, seg, emptyState, errorState, skeleton.
+   One storyline for every ops screen: today is Fri 5 Dec 2026. Saffron Yard was claimed on 22 Nov, its menu read on 23 Nov,
+   and 36 of 42 dishes had allergens confirmed on 24 Nov (the consumer place and menu pages say the same).
+   All venues, staff and guests are made up. Phone numbers are masked placeholders.
+   Motion (MOTION-AND-PLAY.md, desktop rules; all off under Reduce Motion):
+   - Approve, Reject, Confirm dishes: the row slides out left (--dur-base, --ease-exit) and the next row takes focus; the list count ticks down.
+   - Inline edit (queue values): the hover outline fades in over --dur-fast; Enter saves with a one-frame tick, Esc restores.
+   - Hold alarm (desk): at 15 minutes the hold row's alarm icon rings once (scale 1 → 1.15 → 1) and a toast slides in; no looping pulse.
+   - Takedown clock: the bar grows once a minute with no animation; it never flashes.
+   - Purge dialog: scales in from 0.96 with the console blurring behind (--dur-base, --ease-enter); the danger button stays disabled until the typed text matches.
+   - Claim: while waiting for the YES the spinner turns; on the reply the step dots fill green one by one (60 ms apart), then the done card.
+   Phones (venue owners often use the venue page on a phone): Confirm, Post reply and Send request give a light haptic tap; Purge has no phone path. */
 { // block scope: these helpers stay private to this file
-const oc = (t, k = '', icon = '') => `<span class="o-oc ${k}">${icon ? I(icon) : ''}${t}</span>`;
-const ob = (t, { kind = '', icon = '', k = '', style = '' } = {}) => `<button class="btn ${kind}" style="${style}">${icon ? I(icon) : ''}${t}${k ? `<span class="o-kbd">${k}</span>` : ''}</button>`;
-const card = (head, body, { style = '', bodyStyle = '', right = '' } = {}) => `<div class="o-card" style="${style}">${head ? `<div class="o-ch"><span class="o-tt">${head}</span><span class="grow"></span>${right}</div>` : ''}<div class="o-cb" style="${bodyStyle}">${body}</div></div>`;
-const stars = (n) => `<span class="o-stars">${[1, 2, 3, 4, 5].map(i => IF('star', i <= n ? '' : 'off')).join('')}</span>`;
-const src = (t, k = '') => `<span class="o-src ${k}">${I({ you: 'storefront', ai: 'sparkle', vend: 'warning-diamond', osm: 'globe-hemisphere-east', agent: 'robot', take: 'chat-circle-text' }[k] || 'database')}${t}</span>`;
-const meter = (v, k = '') => `<span class="o-meter"><span class="o-bar ${k}"><span style="width:${Math.round(v * 100)}%"></span></span>${v.toFixed(2)}</span>`;
-const cdown = (txt, frac, k) => `<div class="o-cd"><span class="o-tm ${k === 'er' ? 'er' : k === 'wn' ? 'wn' : ''}">${I('timer')}${txt}</span><span class="o-bar ${k}"><span style="width:${Math.round(frac * 100)}%"></span></span></div>`;
+
+/* ---------- shared facts (one source, so screens agree) ---------- */
+const OPS_TODAY = new Date(2026, 11, 5);
+const MON = { Oct: 9, Nov: 10, Dec: 11 };
+const daysAgo = d => { const [dd, mm] = d.split(' '); return Math.round((OPS_TODAY - new Date(2026, MON[mm], +dd)) / 864e5); };
+const MENU = { dishes: 42, confirmed: 36, toCheck: 6, nutFree: 18, peanut: 6, treeNut: 12, read: '23 Nov', confirmedOn: '24 Nov' };
+const PHONE = '+254 7•• ••• 412';
+/* staff have no portraits of their own in photos.js: they borrow a stand-in face, and keep their own name */
+const STAND = { Ravi: 'Sami', Faith: 'Imani', Wambui: 'Halima' };
+const staffAv = (name, s = 32) => `<img class="av" src="${faceURL(STAND[name], s)}" style="width:${s}px;height:${s}px" alt="${name}">`;
+const sm = (t, o = {}) => btn(t, { size: 'sm', full: false, ...o });
+const ghost = (t, o = {}) => sm(t, { kind: 'ghost', ...o });
+const plain = (t, o = {}) => sm(t, { kind: 'plain', ...o });
+const thumb = (k, cls = 'o-thumb') => ph(k, { w: 64, h: 64, cls });
+const head = (title, right = '', sub = '') => `<div class="o-ch"><div class="grow"><div class="hl ell">${title}</div>${sub ? `<div class="fn mu ell">${sub}</div>` : ''}</div>${right}</div>`;
+const foot = inner => `<div class="o-cf">${inner}</div>`;
+const flush = (inner, style = '') => kitCard(inner, { pad: 'flush', style });
+const two = (a, b) => `<div><div>${a}</div><span class="s">${b}</span></div>`;
+/* desk table with day or section group rows; same markup and classes as the kit table() */
+const groupTable = ({ cols, groups, sel = '' }) => `<table class="tbl"><thead><tr>${cols.map(([t, k]) => `<th class="${k || ''}">${t}</th>`).join('')}</tr></thead><tbody>${groups.map(([label, rows]) => `${label ? `<tr class="o-gr"><td colspan="${cols.length}" class="fn-em t-2">${label}</td></tr>` : ''}${rows.map(r => `<tr class="${r.id && r.id === sel ? 'sel' : ''}">${r.cells.map((c, j) => `<td class="${(cols[j] || [])[1] || ''}">${c}</td>`).join('')}</tr>`).join('')}`).join('')}</tbody></table>`;
+/* kit table() with column widths */
+const widths = (w, html) => html.replace('<table class="tbl">', `<table class="tbl"><colgroup>${w.map(x => `<col${x ? ` style="width:${x}px"` : ''}>`).join('')}</colgroup>`);
 
 /* ---------- venue page shell ---------- */
-const VNAV = [['listing', 'storefront', 'Listing'], ['menu', 'book-open-text', 'Menu and allergens'], ['bookings', 'calendar-check', 'Bookings from Plansy'], ['reviews', 'chat-circle-text', 'Reviews'], ['remove', 'flag', 'Remove or correct']];
-const vSide = (on, counts = {}) => `<aside class="o-side">
+const VNAV = [['venue-listing', 'storefront', 'Listing'], ['venue-menu', 'book-open-text', 'Menu and allergens', MENU.toCheck], ['venue-bookings', 'calendar-check', 'Bookings', 1], ['venue-reviews', 'chat-circle-text', 'Reviews', 2], ['venue-remove', 'flag', 'Remove or correct']];
+const vSide = on => `<aside class="o-side">
   <div class="o-brand">${wordmark(24)}<span class="o-for">for venues</span></div>
-  <div class="o-venue">${ph('saffron', { w: 40, h: 40, cls: '' })}<div class="grow"><div class="lb ell">Saffron Yard</div><div class="row gap4" style="margin-top:2px">${oc('Claimed', 'ok', 'seal-check')}</div></div>${I('caret-up-down', 'mu')}</div>
-  ${VNAV.map(([k, ic, l]) => `<div class="o-it ${on === k ? 'on' : ''}">${on === k ? IF(ic) : I(ic)}${l}${counts[k] ? `<span class="o-n ${counts[k].hot ? 'hot' : ''}">${counts[k].n}</span>` : ''}</div>`).join('')}
+  <div class="o-venue">${thumb('saffron', 'o-thumb')}<div class="grow"><div class="lb ell">Saffron Yard</div>${statusText('Claimed', { tone: 'pri', icon: 'seal-check' })}</div>${I('caret-up-down', 'mu')}</div>
+  ${VNAV.map(([k, ic, l, n]) => `<div class="o-it ${on === k ? 'on' : ''}" data-go="${k}">${on === k ? IF(ic) : I(ic)}${l}${n ? `<span class="grow"></span>${countBadge(n, 'neutral')}` : ''}</div>`).join('')}
   <div class="o-sec">Help</div>
   <div class="o-it">${I('whatsapp-logo')}Talk to our venue team</div>
   <div class="o-it">${I('scroll')}Venue terms</div>
-  <div class="o-foot"><div class="row gap6" style="color:var(--text-2);font-weight:600">${I('hand-heart')}Free for every venue</div><div style="margin-top:3px">Plansy charges venues nothing: no fees, no tiers, no deposits.</div><div class="row gap8" style="margin-top:12px">${av('Ravi', 26)}<div><div class="fn semi" style="color:var(--text)">Ravi</div><div class="cp">Owner · signed in by WhatsApp</div></div></div></div>
+  <div class="o-foot stack-3"><div><div class="fn-em t-2">Free for every venue</div><div class="cp mu mt-1">No fees, no tiers, no deposits.</div></div><div class="row gap-3">${staffAv('Ravi', 32)}<div class="grow"><div class="fn-em">Ravi</div><div class="cp mu">Owner · signed in by WhatsApp</div></div></div></div>
 </aside>`;
-const VCOUNTS = { menu: { n: 6, hot: true }, bookings: { n: 1 }, reviews: { n: 6 } };
-const topBar = (h, s, right = '') => `<div class="o-top"><div><div class="o-h">${h}</div>${s ? `<div class="o-s">${s}</div>` : ''}</div><span class="grow"></span>${right}</div>`;
+const topBar = (h, s, right = '') => `<div class="o-top"><div class="grow"><div class="o-h">${h}</div>${s ? `<div class="o-s">${s}</div>` : ''}</div>${right}</div>`;
+const vPage = (on, title, sub, right, body, grid = '') => `<div class="ops">${vSide(on)}<div class="o-mainc">${topBar(title, sub, right)}<div class="o-body"${grid ? ` style="display:grid;${grid}"` : ''}>${body}</div></div></div>`;
 
 /* ---------- admin shell ---------- */
 const ANAV = [
-  ['Verify', [['queue', 'check-square-offset', 'Verification queue', { n: 38, hot: true }], ['places', 'map-pin-area', 'Places and merges'], ['events', 'calendar-star', 'Events'], ['claims', 'seal-check', 'Venue claims', { n: 6 }]]],
-  ['Trust', [['takedowns', 'flag', 'Takedowns', { n: 5, hot: true }], ['moderation', 'shield-warning', 'Moderation', { n: 11 }]]],
-  ['Run', [['desk', 'headset', 'Bookings desk', { n: 4, hot: true }], ['agents', 'robot', 'Agents and pauses'], ['sources', 'plugs-connected', 'Sources and switches'], ['quality', 'chart-line-up', 'Data quality'], ['costs', 'coins', 'Costs and caps']]],
+  ['Verify', [['admin-queue', 'check-square-offset', 'Verification queue', [38, 'neutral']], ['', 'map-pin-area', 'Places and merges'], ['', 'calendar-star', 'Events'], ['', 'seal-check', 'Venue claims', [6, 'neutral']]]],
+  ['Trust', [['admin-takedowns', 'flag', 'Takedowns', [5, '']], ['', 'shield-warning', 'Moderation', [11, 'neutral']]]],
+  ['Run', [['admin-desk', 'headset', 'Bookings desk', [4, '']], ['', 'robot', 'Agents and pauses'], ['admin-sources', 'plugs-connected', 'Sources and switches'], ['', 'chart-line-up', 'Data quality'], ['', 'coins', 'Costs and caps']]],
 ];
-const aSide = (on) => `<aside class="o-side">
+const aSide = (on, who = 'Faith') => `<aside class="o-side">
   <div class="o-brand">${wordmark(24)}<span class="o-for">Ops</span></div>
-  ${ANAV.map(([sec, items]) => `<div class="o-sec">${sec}</div>${items.map(([k, ic, l, c]) => `<div class="o-it ${on === k ? 'on' : ''}">${on === k ? IF(ic) : I(ic)}${l}${c ? `<span class="o-n ${c.hot ? 'hot' : ''}">${c.n}</span>` : ''}</div>`).join('')}`).join('')}
-  <div class="o-foot"><div class="row gap6" style="color:var(--text-2);font-weight:600">${I('clock')}Day shift · 08:00–17:00</div><div style="margin-top:3px">Evening cover Thu–Sat till 23:00. Nairobi time.</div></div>
+  ${ANAV.map(([sec, items]) => `<div class="o-sec">${sec}</div>${items.map(([k, ic, l, c]) => `<div class="o-it ${on === k ? 'on' : ''}"${goAttr(k)}>${on === k ? IF(ic) : I(ic)}${l}${c ? `<span class="grow"></span>${countBadge(...c)}` : ''}</div>`).join('')}`).join('')}
+  <div class="o-foot"><div class="fn-em t-2">Desk open Thu–Sun, 10:00–21:00</div><div class="cp mu mt-1">Red counts are late: a takedown under 4 hours, a booking stuck over 30 minutes.</div></div>
 </aside>`;
-const staff = () => `<div class="row gap8"><span class="o-oc ok">${IF('shield-check')}Two-factor on</span>${av('Faith', 32)}<div><div class="fn semi">Faith</div><div class="cp mu">Verifier · signed in 08:04</div></div></div>`;
-const aTop = (h, s, mid = '') => topBar(h, s, `${mid}<div class="o-in-f" style="width:200px">${I('magnifying-glass')}Search<span class="grow"></span><span class="o-kbd">/</span></div>${staff()}`);
+const ROLE = { Faith: 'Verifier · since 08:04', Wambui: 'Data lead · since 09:30' };
+const staff = (who = 'Faith') => `<div class="row gap-3">${tag('Two-factor on', { tone: 'ok', icon: 'shield-check' })}${staffAv(who, 36)}<div><div class="fn-em">${who}</div><div class="cp mu">${ROLE[who]}</div></div></div>`;
+const aSearch = () => `<div style="width:260px">${searchField({ placeholder: 'Search places, events, people' }).replace(/<\/div>$/, `${kbd('/')}</div>`)}</div>`;
+const aPage = (on, title, sub, body, grid = '', { who = 'Faith', overlay = '' } = {}) => `<div class="ops o-rel">${aSide(on, who)}<div class="o-mainc">${topBar(title, sub, `${aSearch()}${staff(who)}`)}<div class="o-body tight"${grid ? ` style="display:grid;${grid}"` : ''}>${body}</div></div>${overlay}</div>`;
+
+/* ---------- states: one look for empty, loading and error in both products ---------- */
+const skelTable = (n = 6, title = '') => flush(`${title ? head(title) : `<div class="o-ch"><span class="skel h" style="width:180px"></span></div>`}${skeleton('row', { n })}`);
+const skelSide = () => `<div class="stack-4">${kitCard(skeleton('text'))}${kitCard(skeleton('text'))}</div>`;
+const emptyCard = o => kitCard(emptyState(o), { style: 'align-self:start' });
+const errorCard = o => kitCard(errorState(o), { style: 'align-self:start' });
 
 /* =====================================================================
-   V1 + V2 + V3: claim landing. Claim by replying from the listed number (#30).
+   V1 to V3: claim landing. Claim by replying from the listed number (#30). Booking requests are a separate, unticked yes (Kenya DPA).
    ===================================================================== */
-desk('venue-claim', { group: 'ops', name: 'Venue: claim your page (V1 to V3)', url: 'venues.plansy.app/claim/saffron-yard' }, () => `<div class="ops solo">
-<div class="o-ctop">${wordmark(26)}<span class="o-for fn semi mu" style="padding-top:3px">for venues</span><span class="grow"></span><span class="fn mu">Free for every venue</span>${ob('Help on WhatsApp', { kind: 'ghost', icon: 'whatsapp-logo' })}</div>
-<div class="o-cwrap">
-  <div style="display:grid;grid-template-columns:1fr 470px;gap:40px;align-items:start">
-    <div>
-      <div class="fn semi pt">You're on Plansy</div>
-      <div class="lt" style="margin-top:2px">Is this Saffron Yard?</div>
-      <div class="co mu" style="margin-top:4px">People in Nairobi already find, plan and book your place on Plansy. Claim the page to keep it right. It's free.</div>
-      <div class="o-card" style="margin-top:18px;overflow:hidden;display:grid;grid-template-columns:220px 1fr">
-        ${ph('saffron', { w: 220, h: 236, cls: '', style: 'height:100%;min-height:236px' })}
-        <div style="padding:16px 18px">
-          <div class="row gap8"><span class="t3 bold">Saffron Yard</span>${oc('Not claimed yet', '', 'seal-question')}</div>
-          <div class="sb mu" style="margin-top:2px">Indian grill · KSh 2,400 a head</div>
-          <div class="col gap6" style="margin-top:12px">
-            <div class="row gap8 fn">${I('map-pin', 'mu')}Woodvale Grove, Westlands, Nairobi</div>
-            <div class="row gap8 fn">${I('whatsapp-logo', 'mu')}<span class="tnum">+254 7•• ••• 412</span><span class="mu">· the number on your listing</span></div>
-            <div class="row gap8 fn">${I('clock', 'mu')}Hours 12:00–23:00 <span class="wn semi">· 34 days since checked</span></div>
-            <div class="row gap8 fn">${I('book-open-text', 'mu')}No menu yet · allergy info not confirmed</div>
-          </div>
-          <div class="o-hr"></div>
-          <div class="row" style="gap:20px">
-            <div><div class="hl tnum">1,240</div><div class="cp mu">saw your page in Nov</div></div>
-            <div><div class="hl tnum">38</div><div class="cp mu">group plans picked you</div></div>
-            <div><div class="hl tnum">14</div><div class="cp mu">booking requests</div></div>
-          </div>
-          <div class="cp mu" style="margin-top:10px">Facts from OpenStreetMap, Overture Maps and a data partner. Checked 28 Oct.</div>
-        </div>
+const claimTop = () => `<div class="o-ctop">${wordmark(26)}<span class="o-for">for venues</span><span class="grow"></span><span class="fn mu">Free for every venue</span>${ghost('Help on WhatsApp', { icon: 'whatsapp-logo' })}</div>`;
+const claimLeft = () => `<div>
+  <div class="fn-em pt">You're on Plansy</div>
+  <div class="lt mt-1">Is this Saffron Yard?</div>
+  <div class="co t-2 mt-2">People in Nairobi already find, plan and book your place on Plansy. Claim the page to keep it right. It's free.</div>
+  <div class="mt-5">${flush(`<div style="display:grid;grid-template-columns:240px 1fr">${ph('saffron', { w: 240, h: 280, cls: '', style: 'height:100%;min-height:280px' })}
+    <div class="o-cb">
+      <div class="row gap-2"><span class="t3">Saffron Yard</span><span class="grow"></span>${tag('Not claimed yet', { icon: 'seal-question' })}</div>
+      <div class="sb mu">Indian grill · Westlands · KSh 2,400 a head</div>
+      <div class="stack-2 mt-3 fn">
+        <div class="row gap-2">${I('map-pin', 'mu')}Woodvale Grove, Westlands, Nairobi</div>
+        <div class="row gap-2">${I('whatsapp-logo', 'mu')}<span class="tnum">${PHONE}</span><span class="mu">· the number on your listing</span></div>
+        <div class="row gap-2">${I('clock', 'mu')}Hours 12:00–23:00 ${statusText('last checked 28 Oct', { tone: 'wn' })}</div>
+        <div class="row gap-2">${I('book-open-text', 'mu')}No menu yet ${statusText('allergens not confirmed', { tone: 'wn' })}</div>
       </div>
-      <div class="row between" style="margin-top:8px"><span class="fn mu">Not your place?</span><span class="fn pt semi">Find your venue ${I('arrow-right')}</span></div>
-      <div class="hl" style="margin-top:16px">What you get, free</div>
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:8px">
-        ${[['seal-check', 'Claimed badge', 'Guests see the facts come from you.'], ['pencil-simple-line', 'Fix it yourself', 'Hours, booking method, photos, menu, allergens.'], ['calendar-check', 'See Plansy bookings', 'Every request we send you, in one list.'], ['chat-circle-text', 'Reply to reviews', 'One public reply per review.']].map(([ic, t, s]) => `<div class="o-card" style="padding:12px"><span class="pt" style="font-size:20px">${I(ic)}</span><div class="lb" style="margin-top:4px">${t}</div><div class="cp mu" style="margin-top:2px">${s}</div></div>`).join('')}
-      </div>
-    </div>
-    <div class="o-card" style="padding:20px 22px;box-shadow:var(--shadow-lg),0 0 0 .5px var(--hair)">
-      <div class="t3 bold">Claim it in one reply</div>
-      <div class="sb mu" style="margin-top:2px">No password, no forms. We check it's you by WhatsApp.</div>
-      <div class="col gap12" style="margin-top:16px">
-        <div class="o-step"><span class="o-no">1</span><div class="sb">We send a WhatsApp to <b class="tnum">+254 7•• ••• 412</b>, the number already on your listing.</div></div>
-        <div class="o-step"><span class="o-no">2</span><div class="sb">Reply <b>YES</b> from that phone.</div></div>
-        <div class="o-step"><span class="o-no">3</span><div class="sb">The page is yours. This browser is signed in, and the Claimed badge goes live.</div></div>
-      </div>
-      <div class="o-wa" style="margin-top:14px">
-        <div class="o-b"><div class="o-who">Plansy</div>Hi from Plansy. Someone asked to manage <b>Saffron Yard</b> on Plansy. Reply YES to claim it, or NO if this wasn't you.<span class="o-tm">14:02</span></div>
-        <div class="o-b me">YES<span class="o-tm">14:03 ✓✓</span></div>
-      </div>
-      <div class="row" style="gap:10px;margin-top:14px;align-items:flex-start"><span class="o-cbx">${IB('check')}</span><div class="fn"><b>Plansy may send booking requests to this WhatsApp number.</b><div class="mu">Your staff reply yes, no or another time. You can stop this any time.</div></div></div>
-      <div style="margin-top:16px">${ob('Send the WhatsApp to ••• 412', { icon: 'whatsapp-logo', style: 'width:100%;height:48px;border-radius:12px;font:var(--t-headline)' })}</div>
-      <div class="o-hr"></div>
-      <div class="fn semi">Number changed, or no WhatsApp?</div>
-      <div class="col gap6" style="margin-top:6px">
-        <div class="row gap8 fn">${I('instagram-logo', 'mu')}Add a link to your Instagram bio or website<span class="grow"></span><span class="mu">minutes</span></div>
-        <div class="row gap8 fn">${I('file-text', 'mu')}Upload a business permit or liquor licence<span class="grow"></span><span class="mu">1 working day</span></div>
-      </div>
-    </div>
+      ${hr()}
+      ${stats([['1,240', 'views in 30 days'], ['38', 'group picks'], ['14', 'booking requests']])}
+      <div class="cp mu mt-3">Facts from OpenStreetMap, Overture Maps and a data partner.</div>
+    </div></div>`)}</div>
+  <div class="row between mt-2"><span class="fn mu">Not your place?</span>${plain('Find your venue', { iconAfter: 'arrow-right' })}</div>
+  <div class="mt-5">${secHead('What you get, free')}</div>
+  <div class="mt-3" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+    ${[['seal-check', 'A Claimed badge', 'Guests see the facts come from you.'], ['pencil-simple-line', 'Fix it yourself', 'Hours, booking method, photos, menu.'], ['calendar-check', 'Every Plansy booking', 'Each request we send you, in one list.'], ['chat-circle-text', 'Reply to reviews', 'One public reply per review.']].map(([ic, t, s]) => kitCard(`<div class="o-gain">${I(ic)}<div class="grow"><div class="hl ell">${t}</div><div class="fn mu">${s}</div></div></div>`, { pad: 'dense' })).join('')}
   </div>
-  <div class="o-terms" style="margin-top:20px">
-    <span class="o-big">Ads never change reviews.</span>
-    <div class="fn t-2 grow" style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px 22px">
-      <span>${I('check', 'pt')} You may ask guests for reviews, never reward them for one.</span>
-      <span>${I('check', 'pt')} Listing facts must be true. False hours or deals lose the badge.</span>
-      <span>${I('check', 'pt')} Guest details from bookings are used only for that booking.</span>
-    </div>
-    <span class="fn pt semi" style="white-space:nowrap">Read the terms</span>
+</div>`;
+const fairPlay = () => kitCard(`<div class="row between"><span class="hl">Fair-play rules</span>${plain('Venue terms', { iconAfter: 'arrow-right' })}</div><div class="stack-2 mt-2 fn t-2">${['Ask guests for reviews, but never reward one.', 'Listing facts must be true. False hours lose the badge.', 'Booking details are used only for that booking.'].map(t => `<div class="row gap-2" style="align-items:flex-start">${I('check', 'pt')}<span>${t}</span></div>`).join('')}</div>`);
+const claimShell = right => `<div class="ops solo">${claimTop()}<div class="o-cwrap"><div style="display:grid;grid-template-columns:1fr 440px;gap:48px;align-items:start">${claimLeft()}<div class="stack-4">${kitCard(right, { raised: true, style: 'padding:24px' })}${fairPlay()}</div></div></div></div>`;
+const claimSteps = (done = 0) => `<div class="stack-3 mt-4">${[[`We send a WhatsApp to <b class="tnum">${PHONE}</b>, the number already on your listing.`], ['You reply <b>YES</b> from that phone.'], ['The page is yours, and this browser stays signed in.']].map(([t], i) => `<div class="row gap-3" style="align-items:flex-start"><span class="o-num ${i < done ? 'done' : ''}">${i < done ? IB('check') : i + 1}</span><div class="sb">${t}</div></div>`).join('')}</div>`;
+
+desk('venue-claim', { group: 'ops', name: 'Venue: claim your page (V1 to V3)', url: 'venues.plansy.app/claim/saffron-yard' }, () => claimShell(`
+  <div class="t3">Claim it in one reply</div>
+  <div class="sb mu mt-1">No password, no forms. We check it's you on WhatsApp.</div>
+  ${claimSteps(0)}
+  <div class="cp mu mt-4">The message you'll get</div>
+  <div class="o-wa mt-2"><div class="o-b"><div class="o-who">Plansy</div>Someone asked to manage <b>Saffron Yard</b> on Plansy. Reply YES to claim it, or NO if this wasn't you.<span class="o-tm">now</span></div></div>
+  <div class="row gap-3 mt-4" style="align-items:flex-start">${check(false, { shape: 'square' })}<div class="fn"><div class="fn-em">Also send booking requests to this number</div><div class="mu">Optional. Staff reply yes, no or another time. Stop any time.</div></div></div>
+  <div class="mt-4">${btn('Send the WhatsApp to ••• 412', { icon: 'whatsapp-logo', go: 'venue-claim-loading' })}</div>
+  ${hr()}
+  <div class="fn-em">Number changed, or no WhatsApp?</div>
+  <div class="stack-2 mt-2 fn">
+    <div class="row gap-2">${I('instagram-logo', 'mu')}<span class="grow">Put a code in your Instagram bio</span><span class="mu">a few minutes</span></div>
+    <div class="row gap-2">${I('file-text', 'mu')}<span class="grow">Upload a business permit or liquor licence</span><span class="mu">1 working day</span></div>
+  </div>`));
+
+/* claim, waiting for the YES (loading) */
+desk('venue-claim-loading', { group: 'ops', name: 'Venue: claim, waiting for YES (loading)', url: 'venues.plansy.app/claim/saffron-yard' }, () => claimShell(`
+  <div class="row gap-3">${spinner(22)}<div class="t3">Waiting for your YES</div></div>
+  <div class="sb mu mt-1">Sent to <span class="tnum">${PHONE}</span> at 14:02. Reply from that phone; this page updates by itself.</div>
+  ${claimSteps(1)}
+  <div class="o-wa mt-4"><div class="o-b"><div class="o-who">Plansy</div>Someone asked to manage <b>Saffron Yard</b> on Plansy. Reply YES to claim it, or NO if this wasn't you.<span class="o-tm">14:02 · delivered</span></div></div>
+  <div class="mt-3">${countdown('The request works for', '9 min 41 s')}</div>
+  <div class="row gap-2 mt-4">${btn('Send again in 0:45', { kind: 'tinted', size: 'md', disabled: true })}</div>
+  ${hr()}
+  <div class="row gap-2">${plain('Use Instagram instead', { icon: 'instagram-logo', go: 'venue-claim-error' })}<span class="grow"></span>${plain('Cancel', { go: 'venue-claim' })}</div>`));
+
+/* claim, the number can't get WhatsApp (error) */
+desk('venue-claim-error', { group: 'ops', name: 'Venue: claim, number not on WhatsApp (error)', url: 'venues.plansy.app/claim/saffron-yard' }, () => claimShell(`
+  ${callout({ icon: 'warning-circle', tone: 'wn', title: "This number isn't on WhatsApp", body: `We couldn't deliver to <span class="tnum">${PHONE}</span>. If your number changed, claim another way and update it after.` })}
+  <div class="hl mt-5">Claim another way</div>
+  <div class="stack-2 mt-3">
+    ${choice({ title: 'Put a code in your Instagram bio', sub: '@saffronyard.nbi · checked in a few minutes', lead: I('instagram-logo', 'pt'), on: true })}
+    ${choice({ title: 'Upload a business permit or licence', sub: 'Checked by our team in 1 working day', lead: I('file-text', 'mu') })}
   </div>
-</div></div>`);
+  <div class="mt-5">${btn('Show my Instagram code', { icon: 'instagram-logo', go: 'venue-claim-done' })}</div>
+  <div class="row mt-2">${plain('Try WhatsApp again', { go: 'venue-claim-loading' })}</div>`));
+
+/* claim, done (the flow ends on the listing) */
+desk('venue-claim-done', { group: 'ops', name: 'Venue: claim, done', url: 'venues.plansy.app/claim/saffron-yard' }, () => claimShell(`
+  <div class="row gap-3"><span class="o-num done">${IB('check')}</span><div class="t3">Saffron Yard is yours</div></div>
+  <div class="sb mu mt-1">You replied YES at 14:03. The Claimed badge is live, and this browser stays signed in.</div>
+  ${claimSteps(3)}
+  ${hr()}
+  <div class="stack-2 fn">
+    <div class="row gap-2">${statusText('Claimed badge on', { tone: 'ok', icon: 'seal-check' })}</div>
+    <div class="row gap-2">${statusText('Booking requests off', { icon: 'prohibit' })}<span class="mu">· you didn't tick it. Turn on in Listing.</span></div>
+  </div>
+  <div class="mt-5">${btn('Set up your page', { iconAfter: 'arrow-right', go: 'venue-listing' })}</div>
+  <div class="cp mu mt-2">About 10 minutes: hours, booking method, photos, menu.</div>`));
 
 /* =====================================================================
    V4: listing editor with checklist and per-field source and last-checked.
    ===================================================================== */
+const tillyText = (t, icon = 'sparkle') => `<span class="stx at">${IF(icon)}${t}</span>`;
+const SRCICON = { you: ['storefront', 'ok'], osm: ['globe-hemisphere-east', ''], take: ['chat-circle-text', ''], ai: ['sparkle', 'tilly'], vend: ['database', 'wn'] };
+const srcCell = (k, t, sub = '') => `${k === 'ai' ? tillyText(t) : statusText(t, { tone: SRCICON[k][1], icon: SRCICON[k][0] })}${sub ? `<span class="s">${sub}</span>` : ''}`;
 const LFIELDS = [
-  ['Name', 'Saffron Yard', src('You', 'you'), '28 Nov', ''],
-  ['Address', 'Woodvale Grove, Westlands, Nairobi · pin checked', src('OpenStreetMap, confirmed by you', 'osm'), '28 Nov', ''],
-  ['Opening hours', 'Mon–Thu 12:00–23:00 · Fri–Sat 12:00–00:30 · Sun 12:00–22:00', src('You', 'you'), 'Today 14:06', 'new'],
-  ['Special hours', 'Closed 25 Dec · 31 Dec open till 02:00', src('You', 'you'), 'Today 14:06', 'new'],
-  ['WhatsApp and phone', '<span class="tnum">+254 7•• ••• 412</span> · booking requests on', src('You (claim reply)', 'you'), '28 Nov', ''],
-  ['Booking method', 'WhatsApp request · walk-ins welcome · groups over 10 call', src('You', 'you'), '28 Nov', ''],
-  ['Price per head', 'KSh 2,000–2,800', src('Plansy takes (212)', 'take'), '1 Dec', ''],
-  ['Tags', 'Indian grill · Groups · Halal options · Garden seating', src('AI from your menu', 'ai'), '29 Nov', 'check'],
-  ['Instagram and website', '@saffronyard.nbi · saffronyard.co.ke', src('Overture Maps', 'osm'), '3 Nov', ''],
-  ['Parking and security', 'No details yet', src('Data partner', 'vend'), '28 Oct', 'stale'],
+  ['Name', 'Saffron Yard', srcCell('you', 'You'), '22 Nov', 'Edit'],
+  ['Address', 'Woodvale Grove, Westlands · pin checked', srcCell('osm', 'OpenStreetMap', 'confirmed by you'), '22 Nov', 'Edit'],
+  ['Opening hours', 'Mon–Thu 12:00–23:00 · Fri–Sat to 00:30 · Sun to 22:00', srcCell('you', 'You'), 'Today', 'Edit'],
+  ['Special hours', 'Closed 25 Dec · 31 Dec open till 02:00', srcCell('you', 'You'), 'Today', 'Edit'],
+  ['WhatsApp', `<span class="tnum">${PHONE}</span> · booking requests on`, srcCell('you', 'You', 'turned on 22 Nov'), '22 Nov', 'Edit'],
+  ['Booking method', 'WhatsApp request · walk-ins · groups over 10 call', srcCell('you', 'You'), '22 Nov', 'Edit'],
+  ['Price per head', 'KSh 2,000–2,800', srcCell('take', 'Plansy takes', '212 takes'), '1 Dec', 'Edit'],
+  ['Tags', 'Indian grill · Groups · Halal options · Garden', srcCell('ai', 'From your menu', 'Tilly suggested'), '23 Nov', 'Review'],
+  ['Instagram, website', '@saffronyard.nbi · saffronyard.co.ke', srcCell('osm', 'Overture Maps'), '18 Nov', 'Edit'],
+  ['Parking, security', '<span class="mu">No details yet</span>', srcCell('vend', 'Data partner'), '28 Oct', 'Add'],
 ];
-desk('venue-listing', { group: 'ops', name: 'Venue: listing editor (V4)', url: 'venues.plansy.app/saffron-yard/listing' }, () => `<div class="ops">${vSide('listing', VCOUNTS)}
-<div class="o-mainc">${topBar('Listing', 'Every edit goes live at once, is logged, and resets the “checked” date guests see.', `<span class="fn mu">${I('check-circle', 'ok')} Saved 2 min ago</span>${ob('View public page', { kind: 'ghost', icon: 'arrow-square-out' })}`)}
-<div class="o-body" style="display:grid;grid-template-columns:1fr 330px;gap:20px">
-  <div class="o-card" style="overflow:hidden;align-self:start">
-    <div class="o-ch"><span class="o-tt">Your facts</span><span class="fn mu">Source and last check for every field</span><span class="grow"></span>${oc('1 out of date', 'wn', 'clock-countdown')}${oc('1 to check', 'ti', 'sparkle')}</div>
-    <table class="o-otb">
-      <thead><tr><th>Field</th><th>What guests see</th><th>Source</th><th>Last checked</th><th></th></tr></thead>
-      <tbody>${LFIELDS.map(([f, v, s, d, k]) => `<tr class="${k === 'stale' ? 'flag' : ''}"><td class="semi" style="white-space:nowrap">${f}</td><td style="max-width:330px">${v}${k === 'check' ? `<div class="o-subl o-at">Suggested from your menu. Keep or change.</div>` : ''}</td><td style="white-space:nowrap">${s}</td><td style="white-space:nowrap" class="${k === 'stale' ? 'wn semi' : k === 'new' ? 'ok semi' : 'mu'}">${d}${k === 'stale' ? '<div class="o-subl">35 days</div>' : ''}</td><td style="text-align:right">${k === 'stale' ? ob('Add', { kind: 'tinted' }) : k === 'check' ? ob('Review', { kind: 'tinted' }) : `<span class="fn pt semi">Edit</span>`}</td></tr>`).join('')}</tbody>
-    </table>
-    <div class="row" style="padding:12px 16px;border-top:.5px solid var(--hair);gap:14px">
-      <span class="fn semi">Photos</span>
-      ${['saffron', 'saffronFood', 'saffronDish', 'saffronRoom'].map(p => ph(p, { w: 64, h: 48, cls: '', style: 'width:64px;height:48px;border-radius:8px' })).join('')}
-      <div style="width:64px;height:48px;border-radius:8px;box-shadow:inset 0 0 0 1.5px var(--fill-2);display:grid;place-items:center" class="mu">${I('plus')}</div>
-      <span class="cp mu grow">4 of 6 suggested · yours, uploaded 28 Nov. We never use Google photos.</span>
-    </div>
-  </div>
-  <div class="col gap16">
-    ${card('Get your page ready', `
-      <div class="row between"><span class="sb"><b>3 of 5</b> done</span><span class="fn mu">About 10 minutes left</span></div>
-      <div class="o-bar ok" style="margin:8px 0 6px"><span style="width:60%"></span></div>
-      <div class="o-ck done"><span class="o-bx">${IB('check')}</span><div class="grow sb">Hours<div class="cp mu">Checked today</div></div></div>
-      <div class="o-ck done"><span class="o-bx">${IB('check')}</span><div class="grow sb">Booking method<div class="cp mu">WhatsApp request</div></div></div>
-      <div class="o-ck done"><span class="o-bx">${IB('check')}</span><div class="grow sb">Photos<div class="cp mu">4 uploaded</div></div></div>
-      <div class="o-ck part"><span class="o-bx">${IB('minus')}</span><div class="grow sb">Menu<div class="cp mu">42 dishes found · 6 to check</div></div><span class="fn pt semi">Check</span></div>
-      <div class="o-ck"><span class="o-bx"></span><div class="grow sb">Allergens<div class="cp mu">0 of 42 dishes confirmed</div></div><span class="fn pt semi">Start</span></div>`)}
-    ${card('How guests see you', `
-      <div class="row gap12">${ph('saffron', { w: 64, h: 64, cls: '', style: 'width:64px;height:64px;border-radius:12px' })}<div class="grow"><div class="hl">Saffron Yard ${seal()}</div><div class="fn mu">Indian grill · Westlands · KSh 2,400</div><div class="row gap6" style="margin-top:4px">${oc('Claimed', 'in', 'seal-check')}<span class="cp mu">Hours checked today</span></div></div></div>
-      <div class="o-note" style="margin-top:12px">${I('info')}<span>The badge shows once you claim. It goes if facts are found false more than once.</span></div>`)}
-    <div class="o-muted-box fn"><div class="semi">Temporarily closed?</div><div class="mu" style="margin-top:2px">Set it here and we stop sending bookings until the date you choose.</div><div class="pt semi" style="margin-top:6px">Set a closure</div></div>
-  </div>
-</div></div></div>`);
+const listingRows = () => LFIELDS.map(([f, v, s, d, a]) => {
+  f = `<span style="white-space:nowrap">${f}</span>`;
+  const stale = daysAgo(d === 'Today' ? '5 Dec' : d) > 30;
+  return [f, v, s, stale ? `${statusText(d, { tone: 'wn' })}<span class="s" style="white-space:nowrap">${daysAgo(d)} days ago</span>` : `<span class="${d === 'Today' ? 'ok semi' : 'mu'}">${d}</span>`, plain(a)];
+});
+const readyCard = () => kitCard(`<div class="row between"><span class="hl">Get your page ready</span><span class="fn mu tnum">4 of 5 done</span></div>
+  <div class="mt-3">${barProgress(.8, '', { tone: 'ok', size: 'md' })}</div>
+  <div class="mt-2">${[['Hours', 'Checked today', true], ['Booking method', 'WhatsApp request', true], ['Photos', '4 of yours', true], ['Menu', `${MENU.dishes} dishes read ${MENU.read}`, true]].map(([t, s, d]) => `<div class="o-dl" style="grid-template-columns:24px 1fr auto">${check(d, { done: true })}<div><div class="sb">${t}</div><div class="cp mu">${s}</div></div><span></span></div>`).join('')}
+  <div class="o-dl" style="grid-template-columns:24px 1fr auto">${check(false)}<div><div class="sb">Allergens</div><div class="cp mu">${MENU.confirmed} of ${MENU.dishes} confirmed · ${MENU.toCheck} to check</div></div>${sm(`Check ${MENU.toCheck}`, { kind: 'tinted', go: 'venue-menu' })}</div></div>`);
+
+desk('venue-listing', { group: 'ops', name: 'Venue: listing editor (V4)', url: 'venues.plansy.app/saffron-yard/listing' }, () => vPage('venue-listing', 'Listing', 'Edits go live at once, are logged, and reset the “checked” date guests see.',
+  `${statusText('Saved 2 min ago', { tone: 'ok', icon: 'check-circle' })}${ghost('View public page', { icon: 'arrow-square-out', go: 'web-place' })}`,
+  `${flush(`${head('Your facts', tag('1 to update', 'wn'), 'Where each fact came from, and when it was last checked')}
+    ${widths([140, 0, 160, 104, 84], table({ cols: [['Field'], ['What guests see'], ['Source'], ['Checked'], ['', 'n']], rows: listingRows() })).replace('<table class="tbl">', '<table class="tbl" style="table-layout:fixed">')}
+    ${foot(`<span class="fn-em">Photos</span>${['saffron', 'saffronFood', 'saffronDish', 'saffronRoom'].map(p => ph(p, { w: 96, h: 72, cls: 'o-shot' })).join('')}<span class="o-add">${I('plus')}</span><span class="fn mu grow">4 photos, all yours (22 Nov). Add 2 more for a fuller page.</span>`)}`, 'align-self:start')}
+  <div class="stack-4">
+    ${readyCard()}
+    ${kitCard(`<div class="hl">How guests see you</div>
+      <div class="row gap-3 mt-3">${thumb('saffron', 'o-thumb lg')}<div class="grow"><div class="hl">Saffron Yard ${seal()}</div><div class="fn mu">Indian grill · Westlands · KSh 2,400</div><div class="mt-1">${statusText('Claimed', { tone: 'pri', icon: 'seal-check' })}</div></div></div>
+      <div class="cp mu mt-3">The badge stays while your facts stay true. It goes if facts are found false twice.</div>`)}
+    ${kitCard(`<div class="hl">Temporarily closed?</div><div class="fn mu mt-1">We stop sending bookings until the date you choose.</div><div class="mt-3">${ghost('Set a closure', { icon: 'calendar-x' })}</div>`)}
+  </div>`, 'grid-template-columns:1fr 340px;gap:24px'));
+
+desk('venue-listing-loading', { group: 'ops', name: 'Venue: listing (loading)', url: 'venues.plansy.app/saffron-yard/listing' }, () => vPage('venue-listing', 'Listing', 'Edits go live at once, are logged, and reset the “checked” date guests see.', '',
+  `${skelTable(9, 'Your facts')}${skelSide()}`, 'grid-template-columns:1fr 340px;gap:24px;align-items:start'));
+desk('venue-listing-empty', { group: 'ops', name: 'Venue: listing, just claimed (empty)', url: 'venues.plansy.app/saffron-yard/listing' }, () => vPage('venue-listing', 'Listing', 'Edits go live at once, are logged, and reset the “checked” date guests see.', '',
+  `${emptyCard({ icon: 'storefront', title: 'Start with your hours', body: 'Your page has a name and an address so far. Hours and a booking method put you into group plans.', action: btn('Add your hours', { size: 'md', full: false, icon: 'clock' }) })}<div class="stack-4">${kitCard(`<div class="row between"><span class="hl">Get your page ready</span><span class="fn mu tnum">0 of 5 done</span></div><div class="mt-3">${barProgress(0, '', { tone: 'ok', size: 'md' })}</div><div class="fn mu mt-3">Hours, booking method, photos, menu, allergens. About 10 minutes.</div>`)}</div>`, 'grid-template-columns:1fr 340px;gap:24px;align-items:start'));
+desk('venue-listing-error', { group: 'ops', name: 'Venue: listing, save failed (error)', url: 'venues.plansy.app/saffron-yard/listing' }, () => vPage('venue-listing', 'Listing', 'Edits go live at once, are logged, and reset the “checked” date guests see.', statusText('Not saved', { tone: 'er', icon: 'warning-circle' }),
+  `<div class="stack-4">${callout({ icon: 'wifi-slash', tone: 'wn', title: 'Your new hours are not saved yet', body: "We couldn't reach Plansy at 14:06. Your changes stay on this page; guests still see the old hours.", action: sm('Try again', { kind: 'tinted', icon: 'arrow-clockwise' }) })}
+    ${kitCard(`<div class="hl">Opening hours</div><div class="mt-3" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">${field({ label: 'Mon–Thu', value: '12:00–23:00', size: 'sm' })}${field({ label: 'Fri–Sat', value: '12:00–00:30', size: 'sm', error: 'Not saved' })}${field({ label: 'Sun', value: '12:00–22:00', size: 'sm' })}</div>`)}</div>
+  <div class="stack-4">${readyCard()}</div>`, 'grid-template-columns:1fr 340px;gap:24px;align-items:start'));
 
 /* =====================================================================
-   V5: menu and allergens. AI-extracted dishes, venue confirms allergens.
+   V5: menu and allergens. Dishes read from the PDF; the venue confirms allergens.
+   Marks: a filled disc with the allergen's letter = contains (you confirmed) · dashed ring = our guess · dash = none.
    ===================================================================== */
-// allergens: c = contains (confirmed), s = AI suggests (not confirmed), n = none
-const DISHES = [
-  ['Lamb chops, tandoori', 'Grill', '1,850', 'n n n c n n n', 'Halal', .97, 'ok'],
-  ['Chicken malai kebab', 'Grill', '1,450', 'n s n c n n n', 'Halal', .93, 'sel'],
-  ['Paneer tikka', 'Grill', '1,200', 'n n n c n n n', 'Veg · Jain', .95, 'ok'],
-  ['Prawn koliwada', 'Grill', '1,900', 'n n s n n c n', '', .88, 'todo'],
-  ['Butter chicken', 'Curries', '1,600', 'n s n c n n n', 'Halal', .91, 'todo'],
-  ['Dal makhani', 'Curries', '950', 'n n n c n n n', 'Veg', .96, 'todo'],
-  ['Kashmiri korma', 'Curries', '1,500', 'n c n c n n n', 'Halal', .74, 'low'],
-  ['Garlic naan', 'Breads', '250', 'n n c c n n n', 'Veg', .98, 'todo'],
-  ['Samosa chaat', 'Small plates', '550', 'n n c c n n s', 'Veg', .81, 'todo'],
-  ['Pistachio kulfi', 'Dessert', '600', 'n c n c n n n', 'Veg', .69, 'low'],
+const ALG = [['Peanut', 'P'], ['Tree nut', 'T'], ['Gluten', 'G'], ['Dairy', 'D'], ['Egg', 'E'], ['Shellfish', 'S'], ['Sesame', 'Se']];
+/* the 6 dishes still to check (all marks are guesses until the venue confirms) */
+const TOCHECK = [
+  ['Chicken malai kebab', 'Grill', '1,350', '- s - s - - -', 'Halal', 'Cashew in the marinade?', true],
+  ['Butter chicken', 'Curries', '1,600', '- s - s - - -', 'Halal', 'Sauce may use cashew', true],
+  ['Kashmiri korma', 'Curries', '1,500', '- s - s - - -', 'Halal', 'Price unclear on page 2', false],
+  ['Prawn koliwada', 'Grill', '1,900', '- - s - - s -', '', 'Gram flour, or wheat too?', false],
+  ['Samosa chaat', 'Small plates', '550', '- - s s - - s', 'Veg', 'Chutney not listed', false],
+  ['Pistachio kulfi', 'Dessert', '600', '- s - s - - -', 'Veg', 'Ingredients not listed', false],
 ];
-const ALG = ['Peanut', 'Tree nut', 'Gluten', 'Dairy', 'Egg', 'Shellfish', 'Sesame'];
-desk('venue-menu', { group: 'ops', name: 'Venue: menu and allergens (V5)', url: 'venues.plansy.app/saffron-yard/menu' }, () => `<div class="ops">${vSide('menu', VCOUNTS)}
-<div class="o-mainc">${topBar('Menu and allergens', 'Only allergens you confirm show as facts. Anything else shows “not confirmed” to guests.', `${ob('Upload a new menu', { kind: 'ghost', icon: 'upload-simple' })}`)}
-<div class="o-body" style="display:grid;grid-template-columns:300px 1fr;gap:20px">
-  <div class="col gap12">
-    <div class="o-card" style="padding:12px">
-      <div class="row gap8">${I('file-pdf', 'er')}<div class="grow"><div class="fn semi ell">Saffron-Yard-menu-Nov.pdf</div><div class="cp mu">4 pages · uploaded 28 Nov by Ravi</div></div></div>
-      <div class="o-menu-pg" style="margin-top:10px">
-        <div class="o-mh">Saffron Yard</div><div class="o-ms2">from the tandoor and the grill</div>
-        <div class="o-sec2">Grill</div>
-        <div class="o-di"><span>Lamb chops, tandoori</span><span>1850</span></div><div class="o-dd">yoghurt, Kashmiri chilli, ginger</div>
-        <div class="o-di hit"><span>Chicken malai kebab</span><span>1450</span></div><div class="o-dd">cream, cheese, cashew paste, cardamom</div>
-        <div class="o-di"><span>Paneer tikka</span><span>1200</span></div><div class="o-dd">paneer, peppers, mint chutney</div>
-        <div class="o-di"><span>Prawn koliwada</span><span>1900</span></div><div class="o-dd">gram flour, carom, lime</div>
-        <div class="o-sec2">Curries</div>
-        <div class="o-di"><span>Butter chicken</span><span>1600</span></div>
-        <div class="o-di"><span>Dal makhani</span><span>950</span></div>
-      </div>
-      <div class="row between" style="margin-top:10px"><div class="o-pgs"><span class="on">1</span><span>2</span><span>3</span><span>4</span></div><span class="cp mu">Page 1 of 4</span></div>
+const alMark = (v, i) => v === 'c' ? `<span class="o-al c">${ALG[i][1]}</span>` : v === 's' ? '<span class="o-al s">?</span>' : '<span class="o-al n">–</span>';
+const menuTable = (rows, selIdx = 0) => `<table class="tbl" style="table-layout:fixed"><colgroup><col style="width:48px"><col><col style="width:72px">${ALG.map(() => '<col style="width:60px">').join('')}<col style="width:96px"></colgroup>
+  <thead><tr><th></th><th></th><th></th><th colspan="7" class="o-grp-h">Allergens</th><th class="o-div"></th></tr>
+  <tr><th></th><th>Dish</th><th class="n">KSh</th>${ALG.map(([a]) => `<th class="o-alg-col">${a}</th>`).join('')}<th class="o-div">Diet</th></tr></thead>
+  <tbody>${rows.map(([n, sec, p, al, diet, need, ticked], r) => `<tr class="${r === selIdx ? 'sel' : ''}"><td>${check(ticked, { shape: 'square' })}</td>
+    <td><div class="semi ell">${n}</div><span class="s ell">${need ? statusText(need, { tone: 'wn', icon: 'warning' }) : sec}</span></td>
+    <td class="n">${p}</td>${al.split(' ').map((a, i) => `<td class="o-alg-col">${alMark(a, i)}</td>`).join('')}
+    <td class="o-div">${diet ? tag(diet, { size: 'sm' }) : '<span class="mu">–</span>'}</td></tr>`).join('')}</tbody></table>`;
+const menuLeft = (page = 0) => `<div class="stack-3">
+  ${kitCard(`<div class="row gap-2">${I('file-pdf', 'mu')}<div class="grow"><div class="fn-em ell">Saffron-Yard-menu-Nov.pdf</div><div class="cp mu">4 pages · uploaded ${MENU.read} by Ravi</div></div></div>
+    <div class="o-menu-pg mt-3">
+      <div class="o-mh">Saffron Yard</div><div class="o-ms2">from the tandoor and the grill</div>
+      <div class="o-sec2">Grill</div>
+      <div class="o-di"><span>Lamb chops, tandoori</span><span>1850</span></div><div class="o-dd">yoghurt, Kashmiri chilli, ginger</div>
+      <div class="o-di hit"><span>Chicken malai kebab</span><span>1350</span></div><div class="o-dd">cream, cheese, cashew paste, cardamom</div>
+      <div class="o-di"><span>Paneer tikka</span><span>1200</span></div><div class="o-dd">paneer, peppers, mint chutney</div>
+      <div class="o-di"><span>Prawn koliwada</span><span>1900</span></div><div class="o-dd">gram flour, carom, lime</div>
+      <div class="o-sec2">Curries</div>
+      <div class="o-di"><span>Butter chicken</span><span>1600</span></div>
+      <div class="o-di"><span>Dal makhani</span><span>950</span></div>
     </div>
-    ${card('', `<div class="row gap8"><span class="tilly" style="width:28px;height:28px;font-size:28px">${IF('sparkle')}</span><div class="grow fn"><b>42 dishes found</b> · 36 sure, 6 to check</div></div>
-      <div class="o-bar" style="margin:10px 0 6px"><span style="width:86%;background:var(--accent)"></span></div>
-      <div class="cp mu">Read from your PDF on 28 Nov. Allergens are only a suggestion until you tick them.</div>`, { bodyStyle: 'padding:12px' })}
-  </div>
-  <div class="o-card" style="overflow:hidden;align-self:start">
-    <div class="o-ch">
-      <span class="o-fchip on">All <b>42</b></span><span class="o-fchip">To check <b>6</b></span><span class="o-fchip">Allergens not confirmed <b>42</b></span><span class="o-fchip">Confirmed <b>0</b></span>
-      <span class="grow"></span>
-      <span class="row gap6 cp mu o-legend"><span class="o-alg c">✓</span>Confirmed</span>
-      <span class="row gap6 cp mu o-legend"><span class="o-alg s">?</span>Suggested</span>
-    </div>
-    <table class="o-otb">
-      <thead><tr><th style="width:28px"></th><th>Dish</th><th class="o-num">KSh</th>${ALG.map(a => `<th class="o-ctr" style="padding:9px 4px">${a}</th>`).join('')}<th>Diet</th><th>Read</th></tr></thead>
-      <tbody>${DISHES.map(([n, sec, p, al, diet, conf, st]) => `<tr class="${st === 'sel' ? 'sel' : st === 'low' ? 'flag' : ''}">
-        <td><span class="o-cbx" style="${st === 'sel' || st === 'ok' ? '' : 'background:transparent;box-shadow:inset 0 0 0 1.5px var(--fill-2);color:transparent'}">${IB('check')}</span></td>
-        <td><div class="o-mn">${n}</div><div class="o-subl">${sec}${st === 'low' ? ` · <span class="er semi">${n.startsWith('Kashmiri') ? 'Price unclear on page 2' : 'Ingredients not on the menu'}</span>` : ''}</div></td>
-        <td class="o-num">${p}</td>
-        ${al.split(' ').map(a => `<td class="o-ctr" style="padding:9px 4px">${a === 'n' ? '<span class="o-alg n">–</span>' : a === 'c' ? (st === 'ok' || st === 'sel' ? '<span class="o-alg c">✓</span>' : '<span class="o-alg s">?</span>') : '<span class="o-alg s">?</span>'}</td>`).join('')}
-        <td>${diet ? diet.split(' · ').map(d => oc(d)).join(' ') : '<span class="mu">–</span>'}</td>
-        <td>${meter(conf, conf < .8 ? 'er' : conf < .9 ? 'wn' : 'ok')}</td></tr>`).join('')}</tbody>
-    </table>
-    <div class="row" style="padding:12px 16px;border-top:.5px solid var(--hair)">
-      <span class="fn mu grow">Showing 10 of 42 · 3 ticked. Ticking a row confirms its allergens and diet labels as true.</span>
-      ${ob('Edit dish', { kind: 'ghost', icon: 'pencil-simple' })}${ob('Confirm 3 dishes', { icon: 'check' })}
-    </div>
-  </div>
-</div></div></div>`);
+    <div class="row between mt-3">${seg(['1', '2', '3', '4'], page, { size: 'sm', inline: true })}<span class="cp mu">Page ${page + 1} of 4</span></div>`)}
+  ${kitCard(tillyLine(`<b>${MENU.dishes} dishes read</b> on ${MENU.read}. You confirmed ${MENU.confirmed} on ${MENU.confirmedOn}; ${MENU.toCheck} still need you.`))}
+</div>`;
+const menuChips = (on = 1) => [chip('All', { size: 'sm', count: MENU.dishes, on: on === 0 }), chip('To check', { size: 'sm', count: MENU.toCheck, on: on === 1 }), chip('Confirmed', { size: 'sm', count: MENU.confirmed, on: on === 2 })].join('');
+const legend = () => `<div class="row gap-4 cp t-2"><span class="row gap-1"><span class="o-al c">P</span>Contains</span><span class="row gap-1"><span class="o-al s">?</span>Our guess</span><span class="row gap-1"><span class="o-al n">–</span>None</span></div>`;
+const MENU_SUB = 'Only allergens you confirm show to guests as facts. Our guesses show as “not confirmed”.';
+
+desk('venue-menu', { group: 'ops', name: 'Venue: menu and allergens (V5)', url: 'venues.plansy.app/saffron-yard/menu' }, () => vPage('venue-menu', 'Menu and allergens', MENU_SUB, ghost('Upload a new menu', { icon: 'upload-simple' }),
+  `${menuLeft()}
+  ${flush(`<div class="o-ch"><div class="row gap-2">${menuChips(1)}</div><span class="grow"></span>${legend()}</div>
+    ${menuTable(TOCHECK)}
+    ${foot(`<span class="fn mu grow">${MENU.toCheck} of ${MENU.dishes} dishes · 2 selected. Confirming saves the marks as shown; guests then see them as facts.</span>${ghost('Edit dish', { icon: 'pencil-simple' })}${sm('Confirm 2 dishes', { icon: 'check' })}`)}`, 'align-self:start')}`, 'grid-template-columns:280px 1fr;gap:24px'));
+
+/* the confirmed view: what the venue said on 24 Nov (contains marks are letters, never ticks) */
+const CONFIRMED = [
+  ['Lamb chops, tandoori', 'Grill', '1,850', '- - - c - - -', 'Halal'],
+  ['Paneer tikka', 'Grill', '1,200', '- - - c - - -', 'Veg, Jain'],
+  ['Dal makhani', 'Curries', '950', '- - - c - - -', 'Veg'],
+  ['Garlic naan', 'Breads', '250', '- - c c - - -', 'Veg'],
+  ['Peanut chikki sundae', 'Dessert', '650', 'c - - c - - -', 'Veg'],
+  ['Badam lassi', 'Drinks', '400', '- c - c - - -', 'Veg'],
+].map(([n, s, p, a, d]) => [n, s, p, a, d, '', false]);
+desk('venue-menu-loading', { group: 'ops', name: 'Venue: menu, reading a new PDF (loading)', url: 'venues.plansy.app/saffron-yard/menu' }, () => vPage('venue-menu', 'Menu and allergens', MENU_SUB, '',
+  `<div class="stack-3">${kitCard(`<div class="row gap-2">${spinner(18)}<div class="grow"><div class="fn-em">Reading Saffron-Yard-menu-Dec.pdf</div><div class="cp mu">Page 2 of 4 · about a minute</div></div></div><div class="mt-3">${barProgress(.5, '', { size: 'md' })}</div><div class="cp mu mt-3">You can leave this page. Your current menu stays live until you confirm the new one.</div>`)}</div>
+  ${flush(`<div class="o-ch"><div class="row gap-2">${menuChips(0)}</div></div>${skeleton('row', { n: 7 })}`, 'align-self:start')}`, 'grid-template-columns:280px 1fr;gap:24px'));
+desk('venue-menu-empty', { group: 'ops', name: 'Venue: menu, none yet (empty)', url: 'venues.plansy.app/saffron-yard/menu' }, () => vPage('venue-menu', 'Menu and allergens', MENU_SUB, '',
+  emptyCard({ icon: 'book-open-text', title: 'No menu yet', body: 'Upload a PDF or a few photos. We read the dishes and prices; you confirm the allergens. Guests with allergies filter on this.', action: btn('Upload your menu', { size: 'md', full: false, icon: 'upload-simple' }) }), 'grid-template-columns:1fr 340px;gap:24px'));
+desk('venue-menu-error', { group: 'ops', name: 'Venue: menu, page unreadable (error)', url: 'venues.plansy.app/saffron-yard/menu' }, () => vPage('venue-menu', 'Menu and allergens', MENU_SUB, '',
+  `${menuLeft(2)}${flush(`<div class="o-ch"><div class="row gap-2">${menuChips(2)}</div><span class="grow"></span>${legend()}</div>
+    <div class="o-cb">${callout({ icon: 'image-broken', tone: 'wn', title: "We couldn't read page 3", body: 'The photo is blurred, so Desserts and Drinks are missing. Pages 1, 2 and 4 are in.', action: sm('Upload page 3 again', { kind: 'tinted', icon: 'upload-simple' }) })}</div>
+    ${menuTable(CONFIRMED, -1)}${foot(`<span class="fn mu grow">6 of ${MENU.confirmed} confirmed dishes · confirmed by you on ${MENU.confirmedOn}. Letters mean the dish contains it.</span>${plain('Show all 36')}`)}`, 'align-self:start')}`, 'grid-template-columns:280px 1fr;gap:24px'));
 
 /* =====================================================================
    V6: bookings from Plansy. Read-only. Staff reply on WhatsApp.
    ===================================================================== */
-const BKS = [
-  ['Fri 5 Dec', '8:00pm', 5, 'Amani K.', 'Birthday · 1 peanut allergy', 'Tilly, WhatsApp', 'Waiting for you', 'wn', 'Sent 12 min ago', 'sel'],
-  ['Fri 5 Dec', '7:30pm', 2, 'Zara M.', 'Window table if free', 'Tilly, WhatsApp', 'Confirmed', 'ok', 'Replied in 9 min'],
-  ['Sat 6 Dec', '1:00pm', 8, 'Otieno W.', 'Team lunch · 2 vegetarian', 'Tilly, WhatsApp', 'Another time offered', 'in', '1:30pm offered · accepted'],
-  ['Sat 6 Dec', '8:30pm', 4, 'Halima A.', 'Halal only', "Guest's own WhatsApp", 'Confirmed', 'ok', 'Replied in 22 min'],
-  ['Sat 6 Dec', '9:00pm', 12, 'Dev P.', 'Office party', 'Tilly, WhatsApp', 'Declined', 'er', '“Full that night”'],
-  ['Sun 7 Dec', '12:30pm', 3, 'Nia O.', 'High chair', 'Tilly, WhatsApp', 'Confirmed', 'ok', 'Replied in 4 min'],
-  ['Thu 4 Dec', '8:00pm', 6, 'Kamau N.', '–', 'Tilly, WhatsApp', 'Cancelled by guest', '', '3 hours before'],
-  ['Wed 3 Dec', '7:00pm', 2, 'Imani T.', 'Anniversary', "Guest's own WhatsApp", 'Confirmed', 'ok', 'Replied in 15 min'],
-];
-desk('venue-bookings', { group: 'ops', name: 'Venue: bookings from Plansy (V6)', url: 'venues.plansy.app/saffron-yard/bookings' }, () => `<div class="ops">${vSide('bookings', VCOUNTS)}
-<div class="o-mainc">${topBar('Bookings from Plansy', 'Read-only. Your staff reply on WhatsApp as they do today. Nothing to install.', `<span class="o-oc in">${I('whatsapp-logo')}Requests go to +254 7•• ••• 412</span>`)}
-<div class="o-body" style="display:grid;grid-template-columns:1fr 360px;gap:20px">
-  <div class="col gap16" style="min-width:0">
-    <div class="o-stats" style="grid-template-columns:repeat(4,1fr)">
-      ${[['Requests this week', '14', '+5 on last week'], ['Confirmed', '11', '2 declined · 1 waiting'], ['Typical reply time', '14 min', 'Guests are told “about 20 min”'], ['Guests from Plansy', '52', 'Since you claimed, 28 Nov']].map(([k, v, d]) => `<div class="o-card o-stat"><div class="o-k">${k}</div><div class="o-v">${v}</div><div class="o-d">${d}</div></div>`).join('')}
-    </div>
-    <div class="o-card" style="overflow:hidden">
-      <div class="o-ch"><span class="o-fchip on">Upcoming <b>6</b></span><span class="o-fchip">Past <b>31</b></span><span class="o-fchip">Waiting for you <b>1</b></span><span class="grow"></span><span class="fn mu">${I('download-simple')} Export CSV</span></div>
-      <table class="o-otb">
-        <thead><tr><th>When</th><th class="o-num">Party</th><th>Name</th><th>Notes</th><th>How it came</th><th>Status</th></tr></thead>
-        <tbody>${BKS.map(([d, t, p, n, note, how, st, k, rep, sel]) => `<tr class="${sel || ''}"><td><div class="o-mn tnum">${t}</div><div class="o-subl">${d}</div></td><td class="o-num semi">${p}</td><td>${n}</td><td class="${note === '–' ? 'mu' : ''}" style="max-width:190px">${note}</td><td><span class="o-src">${I(how.startsWith('Tilly') ? 'whatsapp-logo' : 'user')}${how}</span></td><td>${oc(st, k, k === 'wn' ? 'hourglass-medium' : '')}<div class="o-subl">${rep}</div></td></tr>`).join('')}</tbody>
-      </table>
-    </div>
-  </div>
-  <div class="o-card" style="align-self:start;overflow:hidden">
-    <div class="o-ch"><span class="o-tt">Fri 5 Dec, 8pm · 5 people</span><span class="grow"></span>${oc('Waiting for you', 'wn')}</div>
+const ST = { ok: ['Confirmed', 'ok'], wait: ['Waiting for you', 'wn'], alt: ['New time accepted', 'pri'] };
+const bk = (t, p, n, note, how, st, sub, id = '') => ({ id, cells: [`<span class="tnum">${t}</span>`, p, `<span style="white-space:nowrap">${n}</span>`, note === '' ? '<span class="mu">–</span>' : `<div class="ell" style="max-width:220px">${note}</div>`, statusText(how, { icon: how.startsWith('Tilly') ? 'sparkle' : 'user' }), `${tag(ST[st][0], ST[st][1])}<span class="s">${sub}</span>`] });
+const BOOK_SUB = 'Read-only. Your staff reply on WhatsApp as they do today. Nothing to install.';
+const bookRight = () => `<span class="fn mu">Requests go to <span class="tnum">${PHONE}</span></span>${plain('Change', { go: 'venue-listing' })}`;
+const bookStats = () => stats([['14', 'requests this week'], ['11', 'confirmed'], ['14 min', 'your typical reply'], ['52', 'guests since 22 Nov']], { tiles: true });
+
+desk('venue-bookings', { group: 'ops', name: 'Venue: bookings from Plansy (V6)', url: 'venues.plansy.app/saffron-yard/bookings' }, () => vPage('venue-bookings', 'Bookings from Plansy', BOOK_SUB, bookRight(),
+  `<div class="stack-4" style="min-width:0">${bookStats()}
+    ${flush(`<div class="o-ch"><div class="row gap-2">${chip('Upcoming', { size: 'sm', count: 6, on: true })}${chip('Waiting for you', { size: 'sm', count: 1 })}${chip('Past', { size: 'sm', count: 31 })}</div><span class="grow"></span>${ghost('Export CSV', { icon: 'download-simple' })}</div>
+      ${groupTable({ cols: [['Time'], ['Party', 'n'], ['Name'], ['Notes'], ['Came by'], ['Status']], sel: 'amani', groups: [
+        ['Friday 5 December · tonight', [bk('7:30pm', 2, 'Zara M.', 'Window table if free', 'Tilly, WhatsApp', 'ok', 'Replied in 9 min'), bk('8:00pm', 5, 'Amani K.', 'Birthday · 1 peanut allergy', 'Tilly, WhatsApp', 'wait', 'Sent 12 min ago', 'amani')]],
+        ['Saturday 6 December', [bk('1:30pm', 8, 'Otieno W.', 'Team lunch · 2 vegetarian', 'Tilly, WhatsApp', 'alt', 'You offered 1:30pm'), bk('7:00pm', 2, 'Imani T.', 'Anniversary', "Guest's own", 'ok', 'Replied in 15 min'), bk('8:30pm', 4, 'Halima A.', 'Halal only', "Guest's own", 'ok', 'Replied in 22 min')]],
+        ['Sunday 7 December', [bk('12:30pm', 3, 'Nia O.', 'High chair', 'Tilly, WhatsApp', 'ok', 'Replied in 4 min')]],
+      ] })}`)}</div>
+  ${flush(`${head('Tonight, 8:00pm · 5 people', tag('Waiting for you', 'wn'), 'Amani K. · birthday · Fri 5 Dec')}
     <div class="o-cb">
-      <div class="fn mu">The request your WhatsApp received</div>
-      <div class="o-wa" style="margin-top:8px">
-        <div class="o-b"><div class="o-who">Plansy bookings</div>New booking request from Plansy.<br><b>Fri 5 Dec, 8:00pm, 5 people.</b> Name: Amani.<br>Notes: birthday, one guest has a peanut allergy.<br>Reply <b>YES</b>, <b>NO</b> or another time, like “8:30”.<span class="o-tm">13:54</span></div>
-        <div class="o-b"><div class="o-who">Plansy bookings</div>Reminder: Amani's group is waiting for your reply.<span class="o-tm">14:04</span></div>
+      <div class="cp mu">What your WhatsApp received</div>
+      <div class="o-wa mt-2">
+        <div class="o-b"><div class="o-who">Plansy bookings</div>New booking request from Plansy.<br><b>Fri 5 Dec, 8:00pm, 5 people.</b> Name: Amani.<br>Notes: birthday, one guest has a peanut allergy.<br>Reply <b>YES</b>, <b>NO</b> or another time, like “8:30”.<span class="o-tm">18:02</span></div>
+        <div class="o-b"><div class="o-who">Plansy bookings</div>Reminder: Amani's group is waiting for your reply.<span class="o-tm">18:12</span></div>
       </div>
-      <div class="col gap8" style="margin-top:14px">
-        <div class="row gap8 fn">${I('users', 'mu')}<span>Amani's crew · picked you in a group vote, 4 of 5</span></div>
-        <div class="row gap8 fn">${I('warning-circle', 'mu')}<span>Peanut allergy: 18 of your dishes are not yet confirmed nut-free</span></div>
-        <div class="row gap8 fn">${I('hand-coins', 'mu')}<span>No deposit. Plansy charges you nothing.</span></div>
+      <div class="stack-2 mt-4 fn">
+        <div class="row gap-2" style="align-items:flex-start">${I('users', 'mu')}<span>Amani's crew picked you: 3 of 4 picks</span></div>
+        <div class="row gap-2" style="align-items:flex-start">${I('warning-circle', 'mu')}<span class="grow">Peanut allergy: ${MENU.nutFree} dishes confirmed nut-free, ${MENU.peanut} contain peanut, ${MENU.toCheck} not checked yet</span>${plain(`Check ${MENU.toCheck}`, { go: 'venue-menu' })}</div>
+        <div class="row gap-2" style="align-items:flex-start">${I('hand-coins', 'mu')}<span>No deposit. Plansy charges you nothing.</span></div>
       </div>
-      <div class="o-hr"></div>
-      <div class="o-note">${I('lock-simple')}<span>Guest details are used only for this booking and leave this page 90 days after the visit.</span></div>
-      <div style="margin-top:12px">${ob('Open in WhatsApp', { icon: 'whatsapp-logo', style: 'width:100%' })}</div>
-    </div>
-  </div>
-</div></div></div>`);
+      <div class="mt-4">${callout({ icon: 'lock-simple', body: 'Guest details are used only for this booking and leave this page 90 days after the visit.' })}</div>
+      <div class="mt-4">${btn('Reply in WhatsApp', { icon: 'whatsapp-logo', size: 'md' })}</div>
+    </div>`, 'align-self:start')}`, 'grid-template-columns:1fr 360px;gap:24px'));
+
+desk('venue-bookings-loading', { group: 'ops', name: 'Venue: bookings (loading)', url: 'venues.plansy.app/saffron-yard/bookings' }, () => vPage('venue-bookings', 'Bookings from Plansy', BOOK_SUB, bookRight(),
+  `<div class="stack-4"><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">${[1, 2, 3, 4].map(() => kitCard(skeleton('text'), { pad: 'dense' })).join('')}</div>${skelTable(6)}</div>${skelSide()}`, 'grid-template-columns:1fr 360px;gap:24px;align-items:start'));
+desk('venue-bookings-empty', { group: 'ops', name: 'Venue: bookings, none yet (empty)', url: 'venues.plansy.app/saffron-yard/bookings' }, () => vPage('venue-bookings', 'Bookings from Plansy', BOOK_SUB, bookRight(),
+  `${emptyCard({ icon: 'calendar-blank', title: 'No Plansy bookings yet', body: 'When a group picks you, the request comes to your WhatsApp and shows here. Most venues get their first within a week of claiming.', action: ghost('See your public page', { icon: 'arrow-square-out', go: 'web-place' }) })}${kitCard(`<div class="hl">Ready for requests</div><div class="stack-2 mt-3 fn"><div>${statusText('Booking requests on', { tone: 'ok', icon: 'check-circle' })}</div><div>${statusText('Hours checked today', { tone: 'ok', icon: 'check-circle' })}</div><div>${statusText(`${MENU.toCheck} dishes to check`, { tone: 'wn', icon: 'warning' })}</div></div>`, { style: 'align-self:start' })}`, 'grid-template-columns:1fr 360px;gap:24px'));
+desk('venue-bookings-error', { group: 'ops', name: 'Venue: bookings, WhatsApp number bounced (error)', url: 'venues.plansy.app/saffron-yard/bookings' }, () => vPage('venue-bookings', 'Bookings from Plansy', BOOK_SUB, bookRight(),
+  `<div class="stack-4">${callout({ icon: 'warning-circle', tone: 'er', title: 'Requests to your WhatsApp are bouncing', body: `Since 16:40, messages to <span class="tnum">${PHONE}</span> fail. We've paused new requests and our desk is calling you. Guests already booked are not affected.`, action: sm('Change the number', { kind: 'tinted', go: 'venue-listing' }) })}
+    ${bookStats()}${kitCard(errorState({ title: "Couldn't load your bookings", body: 'The list will be back in a moment. Nothing you confirmed is lost.' }))}</div>${skelSide()}`, 'grid-template-columns:1fr 360px;gap:24px;align-items:start'));
 
 /* =====================================================================
    V7: reviews. Takes with verified-visit badges, one public reply each.
    ===================================================================== */
-const TAKES = [
-  ['Wanjiru', 'Wanjiru M.', 5, 'Booked with Plansy', 'ok', 'calendar-check', '2 days ago', 'Lamb chops were unreal and they sorted a cake for Kamau without fuss. Service slowed down after 9 but the staff kept checking on us.', 'Food 5 · Service 4 · Vibe 5 · Value 4', null, 9],
-  ['Halima', 'Halima A.', 3, 'Verified receipt', 'ok', 'receipt', '3 days ago', 'Food was good but we waited 40 minutes for mains on a Thursday. Asked twice about halal chicken and got two different answers.', 'Food 4 · Service 2 · Vibe 3 · Value 3', 'sel', 4],
-  ['Dev', 'Dev P.', 4, 'Visited', 'in', 'map-pin', '5 days ago', 'Great garden seating for a group of 8. Pricey cocktails, but the naan basket is worth the trip.', 'Food 4 · Service 4 · Vibe 5 · Value 3', 'Thank you Dev! Come back for our Sunday thali, KSh 1,400 a head. Ravi, Saffron Yard', 6],
-];
-desk('venue-reviews', { group: 'ops', name: 'Venue: reviews and replies (V7)', url: 'venues.plansy.app/saffron-yard/reviews' }, () => `<div class="ops">${vSide('reviews', VCOUNTS)}
-<div class="o-mainc">${topBar('Reviews', 'Takes from Plansy guests. You can post one public reply per review.', `<span class="fn mu">Google 4.5 (1,180) is shown on its own, never mixed into these</span>`)}
-<div class="o-body" style="display:grid;grid-template-columns:1fr 320px;gap:20px">
-  <div class="o-card" style="overflow:hidden;align-self:start">
-    <div class="o-ch"><span class="o-fchip">All <b>212</b></span><span class="o-fchip on">Needs a reply <b>6</b></span><span class="o-fchip">Verified visits <b>148</b></span><span class="o-fchip">3 stars or less <b>19</b></span><span class="grow"></span><span class="fn mu">Newest first ${I('caret-down')}</span></div>
-    ${TAKES.map(([p, nm, s, badge, bk, bi, when, tx, crit, rep, help]) => `<div class="o-rv ${rep === 'sel' ? 'sel' : ''}">
-      <div class="row gap8">${av(p, 34)}<div class="grow"><div class="row gap8"><span class="lb">${nm}</span>${stars(s)}${oc(badge, bk, bi)}</div><div class="cp mu">${when} · ${crit}</div></div><span class="cp mu">${help} found helpful</span></div>
-      <div class="o-tx">${tx}</div>
-      ${rep === 'sel' ? `<div style="margin-top:12px"><div class="row between" style="margin-bottom:6px"><span class="fn semi">Your public reply</span><span class="cp o-at">${IF('sparkle')} Tilly drafted this. Edit it before posting.</span></div>
-        <textarea class="o-ta">Thank you Halima, and sorry about the wait. Thursday was short-staffed in the kitchen. All our chicken is halal, and we have now briefed every waiter so you get one clear answer. Ravi, Saffron Yard</textarea>
-        <div class="row" style="margin-top:8px"><span class="cp mu grow">Public, under your venue name. You can edit it for 48 hours. Halima may update her take after you reply.</span>${ob('Not now', { kind: 'plain' })}${ob('Post reply')}</div></div>`
-        : rep ? `<div class="o-rp"><div class="semi" style="margin-bottom:2px">${I('storefront')} Your reply · 4 days ago</div>${rep}</div>` : `<div style="margin-top:8px"><span class="fn pt semi">${I('arrow-bend-up-left')} Reply</span></div>`}
-    </div>`).join('')}
-  </div>
-  <div class="col gap16">
-    ${card('Your Plansy rating', `<div class="row gap12"><div class="dsp tnum" style="font-size:40px;line-height:44px">4.4</div><div>${stars(4)}<div class="cp mu">212 takes · 148 verified visits</div></div></div>
-      <div class="col gap8" style="margin-top:12px">${[['Food', 4.6], ['Service', 4.1], ['Vibe', 4.5], ['Value', 4.0]].map(([k, v]) => `<div class="row gap8 fn"><span style="width:56px">${k}</span><span class="o-bar grow"><span style="width:${v / 5 * 100}%"></span></span><span class="semi tnum">${v.toFixed(1)}</span></div>`).join('')}</div>
-      <div class="cp mu" style="margin-top:10px">Verified visits count up to 3 times more than unverified ones.</div>`)}
-    ${card('What the badges mean', `<div class="col gap8 fn">
-      <div class="row gap8">${oc('Visited', 'in', 'map-pin')}<span class="mu">Phone was here, with consent</span></div>
-      <div class="row gap8">${oc('Booked with Plansy', 'ok', 'calendar-check')}<span class="mu">A confirmed booking</span></div>
-      <div class="row gap8">${oc('Verified receipt', 'ok', 'receipt')}<span class="mu">M-Pesa or receipt matched</span></div></div>`)}
-    <div class="o-muted-box fn"><div class="semi">${I('scales')} The rule</div><div class="mu" style="margin-top:2px">You can ask guests for a review. You can't offer anything for one, or for a star level. Breaking this removes the reviews and the Claimed badge.</div></div>
-  </div>
-</div></div></div>`);
+const BADGE = { booked: ['Booked with Plansy', 'ok', 'calendar-check'], receipt: ['Verified receipt', 'ok', 'receipt'], visited: ['Visited', 'pri', 'map-pin'] };
+const take = ({ who, nm, s, b, when, tx, crit, help, body = '', sel = false }) => `<div class="o-take ${sel ? 'on' : ''}">
+  <div class="row gap-3">${av(who, 40)}<div class="grow"><div class="row gap-2"><span class="hl">${nm}</span>${starRow(s, 13)}${tag(BADGE[b][0], { tone: BADGE[b][1], icon: BADGE[b][2], size: 'sm' })}</div><div class="cp mu">${when} · ${crit}</div></div><span class="cp mu">${help} found helpful</span></div>
+  <div class="sb mt-2">${tx}</div>${body}</div>`;
+const REV_SUB = 'Takes from Plansy guests. You can post one public reply per review.';
+const ratingCard = () => kitCard(`<div class="hl">Your Plansy rating</div>
+  <div class="row gap-3 mt-2"><span class="num-lg">4.4</span><div>${starRow(4.4, 15)}<div class="cp mu">212 takes · 148 verified visits</div></div></div>
+  <div class="stack-2 mt-3">${[['Food', 4.6], ['Service', 4.1], ['Vibe', 4.5], ['Value', 4.0]].map(([k, v]) => `<div class="o-score"><span>${k}</span>${barProgress(v / 5, '', { tone: 'ink' })}<span class="semi tnum">${v.toFixed(1)}</span></div>`).join('')}</div>
+  ${hr()}<div class="row between fn">${srcRating('4.5', 'Google', '1,180')}<span class="cp mu">shown separately, never mixed</span></div>
+  <div class="cp mu mt-2">Verified visits count up to 3 times more than unverified ones.</div>`);
+const badgeCard = () => kitCard(`<div class="hl">What the badges mean</div><div class="stack-3 mt-3 fn">${[['visited', 'Phone was here, with consent'], ['booked', 'A confirmed Plansy booking'], ['receipt', 'M-Pesa or receipt matched']].map(([k, t]) => `<div style="display:grid;grid-template-columns:160px 1fr;gap:8px;align-items:center"><div>${tag(BADGE[k][0], { tone: BADGE[k][1], icon: BADGE[k][2], size: 'sm' })}</div><span class="mu">${t}</span></div>`).join('')}</div>`);
+const revChips = (on = 1, n = 2) => `<div class="row gap-2">${chip('All', { size: 'sm', count: 212, on: on === 0 })}${chip('Needs a reply', { size: 'sm', count: n, on: on === 1 })}${chip('Verified', { size: 'sm', count: 148 })}${chip('3 stars or less', { size: 'sm', count: 19 })}</div><span class="grow"></span>${menuBtn('Newest first')}`;
+
+desk('venue-reviews', { group: 'ops', name: 'Venue: reviews and replies (V7)', url: 'venues.plansy.app/saffron-yard/reviews' }, () => vPage('venue-reviews', 'Reviews', REV_SUB, '',
+  `${flush(`<div class="o-ch">${revChips(1, 2)}</div>
+    ${take({ who: 'Halima', nm: 'Halima A.', s: 3, b: 'receipt', when: '3 days ago', crit: 'Food 4 · Service 2 · Vibe 3 · Value 3', help: 4, sel: true, tx: 'Food was good but we waited 40 minutes for mains on a Thursday. Asked twice about halal chicken and got two different answers.',
+      body: `<div class="mt-4">${field({ label: 'Your public reply', multiline: true, focus: true, value: '<span class="o-wrap">Thank you Halima, and sorry about the wait. Thursday was short-staffed in the kitchen. All our chicken is halal, and every waiter now gives the same answer. Ravi, Saffron Yard</span>' })}
+        <div class="row gap-2 mt-2">${tillyText('Tilly drafted this. Edit it before posting.')}<span class="grow"></span>${plain('Not now')}${sm('Post reply', { icon: 'paper-plane-tilt' })}</div>
+        <div class="cp mu mt-2">Public, under your venue name. You can edit it for 48 hours. Halima may update her take after you reply.</div></div>` })}
+    ${take({ who: 'Otieno', nm: 'Otieno W.', s: 4, b: 'booked', when: '4 days ago', crit: 'Food 5 · Service 3 · Vibe 4 · Value 4', help: 2, tx: 'Team lunch for 8. They moved us to the garden without being asked twice. Starters were slow; the mains and the naan basket were spot on.', body: `<div class="mt-2">${plain('Reply', { icon: 'arrow-bend-up-left' })}</div>` })}
+    ${foot(`<span class="fn mu grow">That's everything waiting for a reply. Answered reviews are under All.</span>${plain('See all 212')}`)}`, 'align-self:start')}
+  <div class="stack-4">${ratingCard()}${badgeCard()}${callout({ icon: 'scales', title: 'The rule', body: "You can ask guests for a review. You can't offer anything for one, or for a star level. Breaking this removes the reviews and the Claimed badge." })}</div>`, 'grid-template-columns:1fr 340px;gap:24px'));
+
+desk('venue-reviews-loading', { group: 'ops', name: 'Venue: reviews (loading)', url: 'venues.plansy.app/saffron-yard/reviews' }, () => vPage('venue-reviews', 'Reviews', REV_SUB, '',
+  `${flush(`<div class="o-ch">${revChips(1, 2)}</div>${[1, 2, 3].map(() => `<div class="o-cb">${skeleton('text')}</div>`).join('')}`)}${skelSide()}`, 'grid-template-columns:1fr 340px;gap:24px;align-items:start'));
+desk('venue-reviews-empty', { group: 'ops', name: 'Venue: reviews, all answered (empty)', url: 'venues.plansy.app/saffron-yard/reviews' }, () => vPage('venue-reviews', 'Reviews', REV_SUB, '',
+  `${flush(`<div class="o-ch">${revChips(1, 0)}</div>${emptyState({ icon: 'check-circle', title: 'All caught up', body: 'Every take has a reply. New ones show here, and we tell you on WhatsApp once a day at most.', action: ghost('See all 212', {}) })}`, 'align-self:start')}<div class="stack-4">${ratingCard()}</div>`, 'grid-template-columns:1fr 340px;gap:24px'));
+desk('venue-reviews-error', { group: 'ops', name: 'Venue: reviews, reply not posted (error)', url: 'venues.plansy.app/saffron-yard/reviews' }, () => vPage('venue-reviews', 'Reviews', REV_SUB, '',
+  `${flush(`<div class="o-ch">${revChips(1, 2)}</div>
+    ${take({ who: 'Halima', nm: 'Halima A.', s: 3, b: 'receipt', when: '3 days ago', crit: 'Food 4 · Service 2 · Vibe 3 · Value 3', help: 4, sel: true, tx: 'Food was good but we waited 40 minutes for mains on a Thursday. Asked twice about halal chicken and got two different answers.',
+      body: `<div class="mt-4">${field({ label: 'Your public reply', multiline: true, value: '<span class="o-wrap">Thank you Halima, and sorry about the wait. Call us on 07•• ••• ••• and we will make it up to you.</span>', error: "Phone numbers can't go in a public reply. Guests can message you from your page." })}
+        <div class="row gap-2 mt-2"><span class="grow"></span>${plain('Not now')}${sm('Post reply', { icon: 'paper-plane-tilt', disabled: true })}</div></div>` })}`, 'align-self:start')}
+  <div class="stack-4">${ratingCard()}</div>`, 'grid-template-columns:1fr 340px;gap:24px'));
 
 /* =====================================================================
-   X1: verification queue. Urgency first, source left, fields right.
+   V8: remove or correct. Takedown and correction requests from the venue, handled within 24 hours (docs/product/16).
+   ===================================================================== */
+const RM_SUB = 'Tell us what is wrong. We fix or remove it within 24 hours and tell you when it is done.';
+const rmForm = () => kitCard(`<div class="hl">New request</div>
+  <div class="stack-2 mt-3">
+    ${choice({ title: 'Remove an event', sub: "It isn't at your venue, or it's off", on: true })}
+    ${choice({ title: 'Remove a photo or review excerpt', sub: 'Not yours, or used without consent' })}
+    ${choice({ title: 'Stop reading a page of yours', sub: 'Your website or Instagram; we keep only what you type here' })}
+    ${choice({ title: "This isn't my venue", sub: "We'll take the claim back and check" })}
+  </div>
+  <div class="stack-3 mt-4">
+    ${field({ label: 'Which event', value: 'Afro Night · Sat 13 Dec · listed at Saffron Yard', trailing: I('caret-up-down'), size: 'sm' })}
+    ${field({ label: "What's wrong", multiline: true, value: '<span class="o-wrap">This is at Lantern House next door, not us. Guests keep calling to book it.</span>' })}
+  </div>
+  <div class="mt-4">${btn('Send request', { size: 'md', icon: 'paper-plane-tilt' })}</div>
+  <div class="cp mu mt-2">Your own facts (hours, phone, price) you can fix yourself in ${`<span class="pt" data-go="venue-listing">Listing</span>`}; they go live at once.</div>`);
+desk('venue-remove', { group: 'ops', name: 'Venue: remove or correct (V8)', url: 'venues.plansy.app/saffron-yard/remove' }, () => vPage('venue-remove', 'Remove or correct', RM_SUB, '',
+  `${rmForm()}
+  ${flush(`${head('Your requests', '', 'Every request gets an answer, logged with its time')}
+    ${widths([0, 120, 170], table({ cols: [['Request'], ['Sent'], ['Status']], sel: 0, rows: [
+      [two('Hours wrong in the data partner feed', 'Sunday shown as closed'), '<span class="tnum">Today 11:40</span>', `${statusText('In progress', { tone: 'pri', dot: true })}<span class="s tnum">21h 20m left</span>`],
+      [two('Remove an old photo', 'Cover photo from 2019'), '<span class="tnum">28 Nov</span>', `${statusText('Removed', { tone: 'ok', icon: 'check-circle' })}<span class="s">in 3h 10m</span>`],
+      [two('Remove “Ladies night” event', "Wasn't ours"), '<span class="tnum">24 Nov</span>', `${statusText('Removed', { tone: 'ok', icon: 'check-circle' })}<span class="s">in 40 min</span>`],
+    ] }))}
+    ${foot(`<span class="fn mu grow">Not happy with an answer? Reply to our WhatsApp and a person reads it the same day.</span>`)}`, 'align-self:start')}`, 'grid-template-columns:1fr 1fr;gap:24px;align-items:start'));
+desk('venue-remove-loading', { group: 'ops', name: 'Venue: remove or correct (loading)', url: 'venues.plansy.app/saffron-yard/remove' }, () => vPage('venue-remove', 'Remove or correct', RM_SUB, '', `${rmForm()}${skelTable(3, 'Your requests')}`, 'grid-template-columns:1fr 1fr;gap:24px;align-items:start'));
+desk('venue-remove-empty', { group: 'ops', name: 'Venue: remove or correct, no requests (empty)', url: 'venues.plansy.app/saffron-yard/remove' }, () => vPage('venue-remove', 'Remove or correct', RM_SUB, '', `${rmForm()}${emptyCard({ icon: 'flag', title: 'No requests yet', body: 'Anything you send shows here with a 24-hour clock, and we tell you on WhatsApp when it is done.' })}`, 'grid-template-columns:1fr 1fr;gap:24px;align-items:start'));
+desk('venue-remove-error', { group: 'ops', name: 'Venue: remove or correct, not sent (error)', url: 'venues.plansy.app/saffron-yard/remove' }, () => vPage('venue-remove', 'Remove or correct', RM_SUB, '', `<div class="stack-4">${callout({ icon: 'wifi-slash', tone: 'wn', title: 'Your request is not sent yet', body: "We couldn't reach Plansy. It is kept on this page; nothing is lost.", action: sm('Send again', { kind: 'tinted', icon: 'arrow-clockwise' }) })}${rmForm()}</div>${errorCard({ title: "Couldn't load your requests", body: 'Requests you sent are safe and still on the 24-hour clock.' })}`, 'grid-template-columns:1fr 1fr;gap:24px;align-items:start'));
+
+/* =====================================================================
+   X1: verification queue. Urgency first, source in the middle, extracted fields on the right.
    ===================================================================== */
 const QUEUE = [
-  ['Afro House Sundowner', 'Event · Lantern House · Sat 6 Dec', 'Claimed venue Instagram', .78, '1h 12m', 'er', 'sel'],
-  ['Comedy Night: Laugh Lab', 'Event · Kanzi Rooftop · Fri 5 Dec', 'Poster on WhatsApp', .71, '1h 40m', 'er'],
-  ['Jazz on the Terrace', 'Event · Mercato Verde · Fri 5 Dec', 'Ticketing page', .84, '2h 05m', 'wn'],
-  ['Salsa social', 'Event · Ember & Ash · Sat 6 Dec', 'Venue website', .66, '3h 30m', 'wn'],
-  ['Kiko’s Kitchen closing?', 'Closure · always human', 'Data partner + user report', .62, 'Today', ''],
-  ['Bean & Bloom, Karen', 'New venue · always human', 'Overture + Instagram', .74, 'Today', ''],
-  ['Nairobi Fintech Summit', 'Business event · new domain', 'Web search', .61, 'Today', ''],
-  ['Ember & Ash new menu', 'Venue change', 'Venue website', .88, 'Today', ''],
+  ['Afro House Sundowner', 'Event · Lantern House · Sat 6 Dec', 'S2 · Claimed venue Instagram', .78, '1h 12m left', 'er', true],
+  ['Comedy Night: Laugh Lab', 'Event · Kanzi Rooftop · tonight', 'S1 · Poster sent on WhatsApp', .71, '1h 40m left', 'er'],
+  ['Jazz on the Terrace', 'Event · Mercato Verde · tonight', 'S5 · Ticketing page', .84, '2h 05m left', 'wn'],
+  ['Salsa social', 'Event · Ember & Ash · Sat 6 Dec', 'S6 · Venue website', .66, '3h 30m left', 'wn'],
+  ["Kiko's Kitchen closing?", 'Closure · always a person', 'S7 + a guest report', .62, 'Today', ''],
+  ['Bean & Bloom, Karen', 'New venue · always a person', 'Overture + Instagram', .74, 'Today', ''],
+  ['Nairobi Fintech Summit', 'Business event · new domain', 'S10 · Web search', .61, 'Today', ''],
+  ['Ember & Ash new menu', 'Venue change', 'S6 · Venue website', .88, 'Today', ''],
 ];
-desk('admin-queue', { group: 'ops', name: 'Admin: verification queue (X1)', url: 'admin.plansy.app/queue' }, () => `<div class="ops">${aSide('queue')}
-<div class="o-mainc">${aTop('Verification queue', '38 waiting · events in the next 48 hours first · target 2 hours')}
-<div class="o-body" style="display:grid;grid-template-columns:290px 1fr 440px;gap:16px;padding:16px 20px">
-  <div class="o-card" style="overflow:hidden;display:flex;flex-direction:column;min-height:0">
-    <div style="padding:12px 14px;border-bottom:.5px solid var(--hair)">
-      <div class="row gap6" style="flex-wrap:wrap"><span class="o-fchip on">All <b>38</b></span><span class="o-fchip">Next 48h <b>9</b></span><span class="o-fchip">New venues <b>7</b></span><span class="o-fchip">Closures <b>4</b></span><span class="o-fchip">Business <b>3</b></span></div>
-      <div class="row" style="margin-top:10px"><span class="fn mu grow">Sort: urgency</span><span class="fn mu">Category: all ${I('caret-down')}</span></div>
+const qList = (rows = QUEUE) => flush(`<div class="o-ch"><div class="row gap-2">${chip('All', { size: 'sm', count: 38, on: true })}${chip('Next 48h', { size: 'sm', count: 9 })}</div><span class="grow"></span>${menuBtn('Type')}</div>
+  <div class="o-scroll grow">${rows.map(([t, m, s, c, due, k, on]) => `<div class="o-row ${on ? 'on' : ''}"><div class="o-t">${t}</div><div class="o-r">${statusText(due, { tone: k, icon: k ? 'timer' : '' })}</div><div class="o-m">${m}</div><div class="o-r cp mu">conf. ${c.toFixed(2)}</div><div class="o-m o-wide">${s}</div></div>`).join('')}</div>
+  ${foot(`<span class="fn mu grow">8 of 38 · urgent first</span>${plain('Load more')}`)}`, 'display:flex;flex-direction:column;min-height:0');
+const QFIELDS = [['Title', 'Afro House Sundowner', 1, .96], ['Venue', `Lantern House ${seal()}`, '', .99], ['Date', 'Sat 6 Dec 2026', 2, .95], ['Starts', '16:00', 3, .93], ['Ends', 'Not stated: “till late”', 4, .41], ['Price', 'KSh 1,500 early · 2,000 gate', 5, .90], ['Tickets', 'quicket.co.ke/events/afro-house…', 6, .92], ['Category', 'Music · Afro house · 18+', '', .82]];
+const QSUB = '38 waiting · events in the next 48 hours first · target 2 hours';
+desk('admin-queue', { group: 'ops', name: 'Admin: verification queue (X1)', url: 'admin.plansy.app/queue' }, () => aPage('admin-queue', 'Verification queue', QSUB,
+  `${qList()}
+  ${flush(`${head('Source', `${tag('S2 · Low risk', 'ok')}${plain('Original', { iconAfter: 'arrow-square-out' })}`)}
+    <div class="o-cb grow o-scroll">
+      <div class="row gap-3">${thumb('lantern')}<div class="grow"><div class="fn-em">lanternhouse.nbi</div><div class="cp mu">Claimed venue · shared through the venue page · today 14:12</div></div></div>
+      <div class="mt-3">${ph('sundowner', { w: 520, h: 280, cls: 'r-lg', style: 'height:240px' })}</div>
+      <div class="sb mt-3"><mark class="o-ev">AFRO HOUSE SUNDOWNER</mark><span class="o-evn">1</span> is back. This <mark class="o-ev">Saturday 6th Dec</mark><span class="o-evn">2</span>, rooftop from <mark class="o-ev">4pm</mark><span class="o-evn">3</span> <mark class="o-ev low">till late</mark><span class="o-evn">4</span> with DJ Kali and friends. <mark class="o-ev">Early bird 1,500 / gate 2,000</mark><span class="o-evn">5</span>. Tickets: <mark class="o-ev">link in bio (Quicket)</mark><span class="o-evn">6</span>.</div>
+      ${hr()}
+      <div class="fn-em">Also seen on</div>
+      <div class="stack-1 mt-2 fn"><div class="row gap-2">${I('ticket', 'mu')}<span class="grow">S5 · Quicket page</span><span class="cp mu tnum">conf. 0.90</span></div><div class="row gap-2">${I('users', 'mu')}<span class="grow">S11 · 3 people asked about it</span></div></div>
+      <div class="mt-3">${callout({ icon: 'copyright', body: 'We store the facts and the link, not the photo or caption. Credit: Lantern House on Instagram.' })}</div>
+    </div>`, 'display:flex;flex-direction:column;min-height:0')}
+  ${flush(`${head('What we extracted', `<span class="cp mu">Overall</span><div style="width:56px">${barProgress(.78, '', { tone: 'wn', size: 'md' })}</div><span class="fn-em tnum">0.78</span>`)}
+    <div class="o-cb grow">
+      ${QFIELDS.map(([l, v, e, c]) => `<div class="o-dl"><span class="o-lab">${l}</span><span class="o-val ${c < .6 ? 'weak' : ''} ${l === 'Ends' ? 'hov' : ''}"><span class="ell">${v}</span>${e ? `<span class="o-evn">${e}</span>` : ''}${I('pencil-simple', 'o-pen')}</span><span class="cp tnum ${c < .6 ? 'er semi' : 'mu'}">${c.toFixed(2)}</span></div>`).join('')}
+      <div class="mt-3">${callout({ icon: 'copy', tone: 'wn', title: 'Possible series', body: 'Afro House Sundowner, Sat 29 Nov, same venue.', action: sm('Merge into the series', { kind: 'tinted' }) })}</div>
+      <div class="cp mu mt-3">A person checks this because the overall score is between 0.60 and 0.90 and the end time is weak. Set an end time, or keep “till late”.</div>
+      <div class="row gap-3 cp mu mt-3">${[['A', 'approve'], ['E', 'edit'], ['M', 'merge'], ['R', 'reject']].map(([k, t]) => `<span class="row gap-1">${kbd(k)}${t}</span>`).join('')}</div>
     </div>
-    ${QUEUE.map(([t, m, s, c, due, k, sel]) => `<div class="o-qi ${sel || ''}"><div class="o-t">${t}</div><div class="o-due ${k}">${due}</div><div class="o-m">${m}</div><div class="cp mu tnum" style="text-align:right">${c.toFixed(2)}</div><div class="o-m" style="grid-column:1/3">${I('link-simple')} ${s}</div></div>`).join('')}
-  </div>
-  <div class="o-card" style="overflow:hidden;display:flex;flex-direction:column;min-height:0">
-    <div class="o-ch"><span class="o-tt">Source</span>${oc('S2 · Claimed venue Instagram', 'wn')}<span class="grow"></span><span class="fn pt semi">${I('arrow-square-out')} Open original</span></div>
-    <div class="o-cb" style="flex:1;overflow:hidden">
-      <div class="row gap8"><span class="av-i" style="width:32px;height:32px;font-size:13px">L</span><div class="grow"><div class="fn semi">lanternhouse.nbi</div><div class="cp mu">Claimed venue · shared through the venue portal · today 14:12</div></div></div>
-      ${ph('sundowner', { w: 520, h: 300, cls: '', style: 'height:250px;border-radius:10px;margin-top:10px' })}
-      <div class="sb" style="margin-top:12px;line-height:22px"><mark class="o-ev">AFRO HOUSE SUNDOWNER<sup>1</sup></mark> is back 🌅 This <mark class="o-ev">Saturday 6th Dec<sup>2</sup></mark>, rooftop from <mark class="o-ev">4pm<sup>3</sup></mark> <mark class="o-ev low">till late<sup>4</sup></mark> with DJ Kali and friends. <mark class="o-ev">Early bird 1,500 / gate 2,000<sup>5</sup></mark>. Tickets: <mark class="o-ev">link in bio (Quicket)<sup>6</sup></mark>. Tag your sundowner crew 🔥</div>
-      <div class="o-hr"></div>
-      <div class="fn semi">Also seen on</div>
-      <div class="row gap8" style="margin-top:6px;flex-wrap:wrap">${oc('S5 · Quicket page · 0.90', 'ok', 'ticket')}${oc('S11 · 3 users asked about it', '', 'users')}</div>
-      <div class="o-note" style="margin-top:10px">${I('copyright')}<span>We store facts and the link, not the photo or caption. Credit: Lantern House on Instagram.</span></div>
-    </div>
-  </div>
-  <div class="o-card" style="overflow:hidden;display:flex;flex-direction:column;min-height:0">
-    <div class="o-ch"><span class="o-tt">What we extracted</span><span class="grow"></span><span class="cp mu">Overall</span>${meter(.78, 'wn')}</div>
-    <div class="o-cb" style="flex:1">
-      ${[['Title', 'Afro House Sundowner', 1, .96], ['Venue', `Lantern House ${seal()} <span class="mu">matched</span>`, '', .99], ['Date', 'Sat 6 Dec 2026', 2, .95], ['Starts', '16:00', 3, .93], ['Ends', 'Not stated: “till late”', 4, .41], ['Price', 'KSh 1,500 early · 2,000 gate', 5, .90], ['Tickets', 'quicket.co.ke/events/afro-house…', 6, .92], ['Category', 'Music · Afro house · 18+', '', .82]].map(([l, v, e, c]) => `<div class="o-fld ${c < .6 ? 'low' : ''}"><span class="o-lab">${l}</span><span class="o-val"><span class="ell">${v}</span>${e ? `<span class="grow"></span><span class="o-evn">${e}</span>` : ''}</span>${meter(c, c < .6 ? 'er' : c < .9 ? 'wn' : 'ok')}</div>`).join('')}
-      <div class="o-muted-box" style="margin-top:10px;display:flex;gap:10px;align-items:center"><span class="wn" style="font-size:18px">${I('copy')}</span><div class="grow fn"><b>Possible series:</b> Afro House Sundowner, Sat 29 Nov, same venue. <span class="mu">Merge into the series?</span></div></div>
-      <div class="o-note" style="margin-top:10px">${I('info')}<span>Human check because overall is 0.60–0.90 and the end time is weak. Set an end time or leave it “till late”.</span></div>
-    </div>
-    <div style="padding:12px 16px;border-top:.5px solid var(--hair)">
-      <div class="row gap8">${ob('Approve', { icon: 'check', k: 'A' })}<span class="grow"></span>${ob('Edit', { kind: 'tinted' })}${ob('Merge', { kind: 'tinted' })}${ob('Reject', { kind: 'danger' })}</div>
-      <div class="row" style="margin-top:6px"><span class="cp mu grow">Keys A, E, M, R. Reject asks for a reason. Each call trains the source's reliability.</span>${ob('Message organiser', { kind: 'plain', icon: 'whatsapp-logo' })}</div>
-    </div>
-  </div>
-</div></div></div>`);
+    ${foot(`${sm('Approve', { icon: 'check' })}${sm('Edit', { kind: 'tinted' })}${sm('Merge', { kind: 'tinted' })}<span class="grow"></span>${sm('Reject', { kind: 'danger' })}`)}`, 'display:flex;flex-direction:column;min-height:0')}`,
+  'grid-template-columns:300px 1fr 440px;gap:16px'));
+
+desk('admin-queue-loading', { group: 'ops', name: 'Admin: verification queue (loading)', url: 'admin.plansy.app/queue' }, () => aPage('admin-queue', 'Verification queue', QSUB,
+  `${flush(`<div class="o-ch"><div class="row gap-2">${chip('All', { size: 'sm', on: true })}${chip('Next 48h', { size: 'sm' })}</div></div>${skeleton('row', { n: 8 })}`, 'align-self:start')}${kitCard(`${skeleton('text')}<span class="skel ph mt-3" style="height:240px"></span>${skeleton('text')}`, { style: 'align-self:start' })}${kitCard(skeleton('text'), { style: 'align-self:start' })}`, 'grid-template-columns:300px 1fr 440px;gap:16px'));
+desk('admin-queue-empty', { group: 'ops', name: 'Admin: verification queue, clear (empty)', url: 'admin.plansy.app/queue' }, () => aPage('admin-queue', 'Verification queue', '0 waiting · target 2 hours',
+  `${emptyCard({ icon: 'check-circle', title: 'Queue clear', body: 'Nothing waits for a person. 46 items checked today, the slowest in 1h 20m. New items land here in urgency order.', action: ghost('See what was approved today', {}) })}
+  ${kitCard(`<div class="hl">While it's quiet</div><div class="stack-2 mt-3 fn"><div class="row gap-2">${I('seal-check', 'mu')}<span class="grow">Venue claims waiting</span>${countBadge(6, 'neutral')}</div><div class="row gap-2">${I('shield-warning', 'mu')}<span class="grow">Moderation reports</span>${countBadge(11, 'neutral')}</div></div>`, { style: 'align-self:start' })}`, 'grid-template-columns:1fr 340px;gap:16px'));
+desk('admin-queue-error', { group: 'ops', name: 'Admin: verification queue, source gone (error)', url: 'admin.plansy.app/queue' }, () => aPage('admin-queue', 'Verification queue', QSUB,
+  `${qList()}${flush(`${head('Source', tag('S2 · Low risk', 'ok'))}<div class="o-cb">${errorState({ icon: 'link-break', title: 'The post is gone', body: 'lanternhouse.nbi removed it at 14:31. We keep only facts we already had, so approve them from another source or reject.', retry: 'Check again' })}</div>`, 'align-self:start')}
+  ${flush(`${head('What we extracted')}<div class="o-cb">${callout({ icon: 'info', body: 'Fields from a removed post stay on hold until another source confirms them. S5 (Quicket) still shows the event.' })}</div>${foot(`${sm('Approve from S5', { icon: 'check' })}${sm('Reject', { kind: 'danger' })}`)}`, 'align-self:start')}`, 'grid-template-columns:300px 1fr 440px;gap:16px'));
 
 /* =====================================================================
-   X6: takedowns with a visible 24-hour countdown each.
+   X6: takedowns. A 24-hour clock each; elapsed time fills the bar. Finish only when every step is done.
    ===================================================================== */
 const TDS = [
-  ['Remove my review text', 'Google Maps reviewer · email', 'Review excerpt on Ember & Ash', 'S7 · data vendor', '21h 48m ago', ['2h 12m left', 2.2 / 24, 'er'], 'Mercy', 'In progress', 'sel'],
-  ['“This isn’t our photo”', 'Kiko’s Kitchen owner · WhatsApp', 'Cover photo on Kiko’s Kitchen', 'S6 · venue website', '17h 20m ago', ['6h 40m left', 6.7 / 24, 'wn'], 'Faith', 'New'],
-  ['Never read my page', 'Kanzi Rooftop · email', 'Source opt-out: 14 items', 'S6 · Venue websites', '9h 05m ago', ['14h 55m left', 14.9 / 24, 'ok'], 'Joseph', 'New'],
-  ['Event cancelled, take it down', 'Promoter · Remove link', 'Jazz on the Terrace, 12 Dec', 'S5 · ticketing page', '3h 30m ago', ['20h 30m left', 20.5 / 24, 'ok'], '–', 'New'],
-  ['Legal notice: listings use', 'Ticketing platform · email', '62 events from their pages', 'S5 · ticketing pages', '1h 10m ago', ['22h 50m left', 22.8 / 24, 'ok'], 'Founder', 'Sent to Nilay'],
+  ['Remove my review text', 'Google Maps reviewer · email', 'Review excerpt on Ember & Ash', 'S7 · data vendor', 21.8, 'Mercy', ['In progress', 'pri'], true],
+  ['This isn’t our photo', "Kiko's Kitchen owner · WhatsApp", "Cover photo on Kiko's Kitchen", 'S6 · venue website', 17.3, 'Faith', ['New', '']],
+  ['Never read my page', 'Kanzi Rooftop · email', 'Opt-out: 14 items', 'S6 · venue websites', 9.1, 'Joseph', ['New', '']],
+  ['Event cancelled, take it down', 'Promoter · Remove link', 'Jazz on the Terrace, 12 Dec', 'S5 · ticketing page', 3.5, '', ['New', '']],
+  ['Legal notice: listings use', 'Ticketing platform · email', '62 events from their pages', 'S5 · ticketing pages', 1.2, 'Founder', ['With the founder', '']],
 ];
-desk('admin-takedowns', { group: 'ops', name: 'Admin: takedowns, 24-hour clock (X6)', url: 'admin.plansy.app/takedowns' }, () => `<div class="ops">${aSide('takedowns')}
-<div class="o-mainc">${aTop('Takedowns', 'Every request is removed or corrected within 24 hours, logged, and answered.')}
-<div class="o-body col gap16">
-  <div class="o-stats" style="grid-template-columns:repeat(5,1fr)">
-    ${[['Open', '5', '1 legal notice'], ['Due in under 4 hours', '1', 'Ember & Ash review', 'er'], ['Closed this week', '11', 'Median 3h 40m'], ['Missed 24 hours', '0', 'Since launch of beta', 'ok'], ['Turned into claims', '3', 'Offered a free page each time']].map(([k, v, d, c]) => `<div class="o-card o-stat"><div class="o-k">${k}</div><div class="o-v ${c || ''}">${v}</div><div class="o-d">${d}</div></div>`).join('')}
-  </div>
-  <div style="display:grid;grid-template-columns:1fr 360px;gap:16px;min-height:0">
-    <div class="o-card" style="overflow:hidden;align-self:start">
-      <div class="o-ch"><span class="o-fchip on">Open <b>5</b></span><span class="o-fchip">Closed <b>48</b></span><span class="o-fchip">Opt-outs <b>9</b></span><span class="grow"></span><span class="fn mu">Sort: time left</span></div>
-      <table class="o-otb">
-        <thead><tr><th>Request</th><th>Item</th><th>Source</th><th>Time left</th><th>Status</th></tr></thead>
-        <tbody>${TDS.map(([r, from, item, s, got, [left, frac, k], own, st, sel]) => `<tr class="${sel || ''}"><td style="min-width:200px"><div class="o-mn">${r}</div><div class="o-subl">${from}</div><div class="o-subl">${got}</div></td><td style="max-width:170px">${item}</td><td style="white-space:nowrap">${src(s, s.includes('vendor') ? 'vend' : '')}</td><td>${cdown(left, frac, k)}</td><td>${oc(st, st === 'In progress' ? 'in' : st.startsWith('Sent') ? 'ti' : '')}<div class="o-subl" style="margin-top:3px">${own === '–' ? 'Unassigned' : own}</div></td></tr>`).join('')}</tbody>
-      </table>
-    </div>
-    <div class="o-card" style="overflow:hidden;align-self:start">
-      <div class="o-ch"><span class="o-tt">Remove my review text</span><span class="grow"></span>${cdown('2h 12m left', 2.2 / 24, 'er')}</div>
-      <div class="o-cb">
-        <div class="o-muted-box fn"><div class="mu cp" style="margin-bottom:2px">From the request, received 16:24 yesterday</div>“A review I wrote on Google Maps shows on your app under Ember & Ash. I didn't agree to this. Please remove it.”</div>
-        <div class="fn semi" style="margin-top:12px">The item</div>
-        <div class="row gap8 fn" style="margin-top:4px">${ph('ember', { w: 40, h: 40, cls: '', style: 'width:40px;height:40px;border-radius:8px' })}<div class="grow">Ember & Ash · 1 excerpt from “A Google Maps reviewer”<div class="cp mu">Vendor pull of 1 Nov · review text on in closed beta</div></div></div>
-        <div class="fn semi" style="margin-top:14px">Steps</div>
-        ${[['done', 'Hide the excerpt now', 'Mercy · 10:02'], ['done', 'Remove from search, feeds and cache', 'Done by the purge job · 10:04'], ['', 'Block this review ID from future vendor pulls', ''], ['', 'Reply to the requester', 'Template: “Removed within 24 hours”'], ['', 'Close and log', '']].map(([d, t, s]) => `<div class="o-ck ${d}"><span class="o-bx">${IB('check')}</span><div class="grow fn">${t}${s ? `<div class="cp mu">${s}</div>` : ''}</div></div>`).join('')}
-        <div class="row gap8" style="margin-top:12px">${ob('Finish and reply', { icon: 'paper-plane-tilt', style: 'flex:1' })}${ob('Escalate', { kind: 'ghost' })}</div>
-        <div class="o-note" style="margin-top:10px">${I('info')}<span>Legal notices go to Nilay the same day. A source-wide purge is ready within 24 hours.</span></div>
-      </div>
-    </div>
-  </div>
-</div></div></div>`);
+const left = h => { const m = Math.round((24 - h) * 60); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m left`; };
+const clock = h => { const k = 24 - h < 4 ? 'er' : 24 - h < 8 ? 'wn' : 'ink'; return `<div class="o-clock">${statusText(left(h), { tone: k === 'ink' ? '' : k, icon: 'timer' })}${barProgress(h / 24, '', { tone: k })}</div>`; };
+const TSUB = 'Every request is removed or corrected within 24 hours, logged, and answered.';
+const tdStats = () => stats([['5', 'open'], ['1', 'due in under 4 hours'], ['11', 'closed this week'], ['3h 40m', 'median time to close'], ['0', 'missed the 24 hours since beta']], { tiles: true });
+const tdList = () => flush(`<div class="o-ch"><div class="row gap-2">${chip('Open', { size: 'sm', count: 5, on: true })}${chip('Closed', { size: 'sm', count: 48 })}${chip('Opt-outs', { size: 'sm', count: 9 })}</div><span class="grow"></span>${menuBtn('Time left')}</div>
+  ${widths([0, 220, 150, 130], table({ cols: [['Request'], ['Item and source'], ['Clock'], ['Status']], sel: 0, rows: TDS.map(([r, from, item, s, h, own, [st, k]]) => [two(`<div class="ell">${r}</div>`, `<span class="ell" style="display:block">${from}</span>`), `<div class="ell" title="${item}">${item}</div><span class="s ell">${s}</span>`, clock(h), `${statusText(st, { tone: k, dot: true })}<span class="s">${own || 'Unassigned'}</span>`]) })).replace('<table class="tbl">', '<table class="tbl" style="table-layout:fixed">')}`, 'align-self:start');
+const STEPS = [['Hide the excerpt now', 'Mercy · 10:02', 'done'], ['Remove from search, feeds and cache', 'Purge job · 10:04', 'done'], ['Block this review ID from future vendor pulls', 'Next', 'now'], ['Reply to the requester', 'Template: “Removed within 24 hours”', ''], ['Close and log', '', '']];
+const tdDetail = (stepErr = false) => flush(`${head('Remove my review text', statusText('2h 12m left', { tone: 'er', icon: 'timer' }))}
+  <div class="o-cb">
+    ${callout({ icon: 'quotes', title: 'From the requester, 16:24 yesterday', body: '“A review I wrote on Google Maps shows on your app under Ember & Ash. I didn\'t agree to this. Please remove it.”' })}
+    <div class="row gap-3 mt-4">${thumb('ember')}<div class="grow"><div class="fn-em">Ember & Ash</div><div class="cp mu">1 Google Maps excerpt · vendor pull of 1 Nov</div></div>${tag('Hidden', { tone: 'ok', icon: 'eye-slash', size: 'sm' })}</div>
+    <div class="row between mt-4"><span class="fn-em">Steps</span><span class="cp mu tnum">2 of 5 done</span></div>
+    ${STEPS.map(([t, s, d], i) => `<div class="o-dl" style="grid-template-columns:24px 1fr auto">${stepErr && i === 1 ? `<span class="er">${IF('warning-circle')}</span>` : check(d === 'done', { done: true })}<div><div class="fn ${d === 'now' ? 'semi' : ''}">${t}</div>${stepErr && i === 1 ? `<div class="cp er">Purge job failed at 10:04: cache node timed out</div>` : s ? `<div class="cp mu">${s}</div>` : ''}</div>${stepErr && i === 1 ? sm('Run again', { kind: 'tinted' }) : ''}</div>`).join('')}
+    <div class="mt-4">${stepErr ? btn('Run the purge again', { size: 'md', icon: 'arrow-clockwise' }) : btn('Block this review ID', { size: 'md', icon: 'prohibit' })}</div>
+    <div class="row gap-2 mt-2">${sm('Finish and reply', { kind: 'tinted', icon: 'paper-plane-tilt', disabled: true })}<span class="grow"></span>${ghost('Escalate', { icon: 'arrow-up-right' })}</div>
+    <div class="cp mu mt-1">Finish and reply unlocks when all 5 steps are done.</div>
+    <div class="cp mu mt-3">Legal notices go to the founder the same day. A source-wide purge is ready within 24 hours.</div>
+  </div>`, 'align-self:start');
+desk('admin-takedowns', { group: 'ops', name: 'Admin: takedowns, 24-hour clock (X6)', url: 'admin.plansy.app/takedowns' }, () => aPage('admin-takedowns', 'Takedowns', TSUB,
+  `<div class="stack-4">${tdStats()}<div style="display:grid;grid-template-columns:1fr 380px;gap:16px">${tdList()}${tdDetail()}</div></div>`));
+desk('admin-takedowns-loading', { group: 'ops', name: 'Admin: takedowns (loading)', url: 'admin.plansy.app/takedowns' }, () => aPage('admin-takedowns', 'Takedowns', TSUB,
+  `<div class="stack-4">${tdStats()}<div style="display:grid;grid-template-columns:1fr 380px;gap:16px;align-items:start">${skelTable(5)}${kitCard(skeleton('text'))}</div></div>`));
+desk('admin-takedowns-empty', { group: 'ops', name: 'Admin: takedowns, none open (empty)', url: 'admin.plansy.app/takedowns' }, () => aPage('admin-takedowns', 'Takedowns', TSUB,
+  `<div class="stack-4">${stats([['0', 'open'], ['0', 'due in under 4 hours'], ['11', 'closed this week'], ['3h 40m', 'median time to close'], ['0', 'missed the 24 hours since beta']], { tiles: true })}${flush(`<div class="o-ch"><div class="row gap-2">${chip('Open', { size: 'sm', count: 0, on: true })}${chip('Closed', { size: 'sm', count: 48 })}</div></div>${emptyState({ icon: 'flag', title: 'No open takedowns', body: 'Every request this week was closed inside 24 hours. New ones arrive here with their clock already running.', action: ghost('See closed requests', {}) })}`)}</div>`));
+desk('admin-takedowns-error', { group: 'ops', name: 'Admin: takedowns, purge failed (error)', url: 'admin.plansy.app/takedowns' }, () => aPage('admin-takedowns', 'Takedowns', TSUB,
+  `<div class="stack-4">${tdStats()}<div style="display:grid;grid-template-columns:1fr 380px;gap:16px">${tdList()}${tdDetail(true)}</div></div>`));
 
 /* =====================================================================
-   X8: bookings desk. Stuck bookings, venue not replying, call script, hand to a human.
+   X8: bookings desk. Every hold with its confirm-by time (K7), alarm 15 minutes before; stuck bookings; call script.
+   Desk hours (K24): Thu–Sun 10:00–21:00. Now: Fri 5 Dec, 19:52.
    ===================================================================== */
-const STUCK = [
-  ['Kanzi Rooftop', 'Tonight 8:00pm · 6 people · Achieng', 'No reply for 47 min', 'er', 'sel'],
-  ['Ember & Ash', 'Tonight 7:30pm · 4 people · Brian', '2 reminders, no reply', 'er'],
-  ['Mercato Verde', 'Sat 1:00pm · 9 people · Otieno', 'Declined, no other time', 'wn'],
-  ['Bean & Bloom', 'Sun 10:30am · 3 people · Zara', 'WhatsApp number not on WhatsApp', 'wn'],
+const HOLDS = [
+  ['Lantern House', "Sat 8:00pm · 8 · Wanjiru's crew", 'Confirm by 20:10 tonight', 'Alarm in 3 min', 'wn'],
+  ['Mercato Verde', 'Sat 1:00pm · 6 · Otieno', 'Confirm by Sat 11:20', 'Alarm Sat 11:05', ''],
+  ['Ember & Ash', 'Sun 7:30pm · 4 · Brian', 'Confirm by Sat 18:00', 'Alarm Sat 17:45', ''],
 ];
-desk('admin-desk', { group: 'ops', name: 'Admin: bookings desk (X8)', url: 'admin.plansy.app/desk' }, () => `<div class="ops">${aSide('desk')}
-<div class="o-mainc">${aTop('Bookings desk', 'Bookings Tilly could not finish. A person takes over, calls the venue, and keeps the group told.')}
-<div class="o-body" style="display:grid;grid-template-columns:280px 1fr 300px;gap:16px;padding:16px 20px">
-  <div class="col gap12" style="min-height:0">
-    <div class="o-stats" style="grid-template-columns:1fr 1fr">${[['Stuck now', '4', '2 for tonight'], ['Sent today', '63', '57 confirmed by venues']].map(([k, v, d]) => `<div class="o-card o-stat"><div class="o-k">${k}</div><div class="o-v">${v}</div><div class="o-d">${d}</div></div>`).join('')}</div>
-    <div class="o-card" style="overflow:hidden">
-      <div class="o-ch"><span class="o-tt">Stuck bookings</span><span class="grow"></span><span class="cp mu">Oldest first</span></div>
-      ${STUCK.map(([v, m, why, k, sel]) => `<div class="o-qi ${sel || ''}"><div class="o-t">${v}</div><div class="o-due ${k}">${oc(k === 'er' ? 'Tonight' : 'Soon', k)}</div><div class="o-m" style="grid-column:1/3">${m}</div><div class="o-m ${k}" style="grid-column:1/3;font-weight:600">${why}</div></div>`).join('')}
-    </div>
-    <div class="o-muted-box cp mu">A booking lands here when a venue hasn't replied in 30 minutes, says no without a time, or the number fails.</div>
-  </div>
-  <div class="o-card" style="overflow:hidden;display:flex;flex-direction:column">
-    <div class="o-ch">${ph('kanzi', { w: 36, h: 36, cls: '', style: 'width:36px;height:36px;border-radius:8px' })}<div><div class="o-tt">Kanzi Rooftop · tonight 8:00pm · 6 people</div><div class="cp mu">For Achieng's group · picked by vote · notes: 2 vegetarian, terrace if possible</div></div><span class="grow"></span><div class="col" style="align-items:flex-end;gap:2px">${oc('Tilly paused', 'ti', 'pause')}<span class="cp pt semi">Give back to Tilly</span></div></div>
-    <div class="o-cb" style="display:grid;grid-template-columns:1fr 1fr;gap:16px;flex:1">
+const STUCK = [
+  ['Kanzi Rooftop', 'Tonight 8:00pm · 6 · Achieng', 'No reply after the request and a reminder', '50 min', 'er', true],
+  ['Ember & Ash', 'Tonight 9:00pm · 4 · Brian', 'Two reminders, no reply', '38 min', 'er'],
+  ['Mercato Verde', 'Sat 1:00pm · 9 · Otieno', 'Said no, offered no other time', '18 min', ''],
+  ['Bean & Bloom', 'Sun 10:30am · 3 · Zara', 'Number is not on WhatsApp', '6 min', ''],
+];
+const DSUB = '4 stuck · 3 holds · 63 sent today, 57 confirmed by venues';
+const holdsCard = () => flush(`${head('Holds', `<span class="cp mu">alarm 15 min before</span>`)}
+  ${HOLDS.map(([v, m, k7, al, k]) => `<div class="o-row"><div class="o-t">${v}</div><div class="o-r">${statusText(al, { tone: k, icon: k ? 'alarm' : '' })}</div><div class="o-m">${m}</div><div class="o-r cp mu tnum">${k7.replace('Confirm by ', 'by ')}</div></div>`).join('')}`);
+const stuckCard = (rows = STUCK) => flush(`${head('Stuck', `<span class="cp mu">longest wait first</span>`)}
+  ${rows.map(([v, m, why, wait, k, on]) => `<div class="o-row ${on ? 'on' : ''}"><div class="o-t">${v}</div><div class="o-r">${statusText(wait, { tone: k, icon: 'hourglass-medium' })}</div><div class="o-m o-wide">${m}</div><div class="o-m o-wide">${why}</div></div>`).join('')}`);
+const deskLeft = () => `<div class="stack-3" style="min-height:0">${holdsCard()}${stuckCard()}<div class="cp mu">${I('voicemail')} Desk line read Wed 10:00 (closed day) · 2 messages, both answered</div></div>`;
+const deskRight = () => `<div class="stack-3">
+  ${kitCard(`<div class="hl">Achieng's group</div><div class="row gap-2 mt-2">${avStack(['Achieng', 'Nia', 'Liam', 'Otieno', 'Dev'], 28)}<span class="fn mu">+1 guest</span></div>
+    <div class="fn mu mt-2">Last told 19:32. Next update due by 20:05.</div>
+    <div class="o-wa mt-3"><div class="o-b me"><div class="o-who">Plansy, to the group</div>Kanzi hasn't replied yet, so someone from our team is calling them now. You'll hear by 20:05.<span class="o-tm">draft</span></div></div>
+    <div class="mt-3">${btn('Send update to group', { kind: 'tinted', size: 'md', icon: 'paper-plane-tilt' })}</div>`)}
+  ${kitCard(`<div class="hl">If Kanzi says no</div><div class="stack-3 mt-3">${[['lantern', 'Lantern House', '2nd in the vote · replies in 10 min'], ['skyline', 'Skyline Terrace', 'Fits 6 at 8pm · walk-in likely']].map(([p, n, m]) => `<div class="row gap-3">${thumb(p)}<div class="grow"><div class="fn-em">${n}</div><div class="cp mu">${m}</div></div>${plain('Ask')}</div>`).join('')}</div>`)}
+  ${kitCard(`<div class="row gap-3"><div class="grow"><div class="fn-em">Angry guest or a dispute?</div><div class="cp mu">Joseph, senior, on until 21:00</div></div>${ghost('Hand over', { icon: 'user-switch' })}</div>`, { pad: 'dense' })}
+</div>`;
+desk('admin-desk', { group: 'ops', name: 'Admin: bookings desk (X8)', url: 'admin.plansy.app/desk' }, () => aPage('admin-desk', 'Bookings desk', DSUB,
+  `${deskLeft()}
+  ${flush(`<div class="o-ch">${thumb('kanzi')}<div class="grow"><div class="hl ell">Kanzi Rooftop · tonight 8:00pm · 6 people</div><div class="fn mu ell">Achieng's group · picked by vote · 2 vegetarian, terrace if possible</div></div>${ghost('Give back to Tilly', { icon: 'sparkle' })}</div>
+    <div class="o-cb grow" style="display:grid;grid-template-columns:1fr 1fr;gap:24px;align-content:start">
       <div>
-        <div class="fn semi" style="margin-bottom:8px">What happened</div>
-        <div class="o-tl2">
-          ${[['18:58', 'in', 'Group vote closed: Kanzi Rooftop, 5 of 6'], ['19:02', 'in', 'Tilly sent the request on WhatsApp'], ['19:17', 'wn', 'Reminder sent. Delivered, not read'], ['19:32', 'wn', 'Group told “still waiting on Kanzi”'], ['19:49', 'er', 'No reply after 47 min · moved to the desk'], ['19:50', 'ok', 'Faith took it over · Tilly paused on this booking']].map(([t, k, s]) => `<div class="o-e ${k}"><span class="o-at">${t}</span><span class="o-pt2"></span><span>${s}</span></div>`).join('')}
-        </div>
-        <div class="fn semi" style="margin:6px 0 8px">Venue contact</div>
-        <div class="col gap6 fn">
-          <div class="row gap8">${I('phone', 'mu')}<span class="tnum" style="white-space:nowrap">+254 7•• ••• 208</span>${oc('Checked 12 Nov', 'ok')}</div>
-          <div class="row gap8">${I('phone', 'mu')}<span class="tnum" style="white-space:nowrap">+254 2•• ••• 650</span><span class="mu">front desk</span></div>
-          <div class="row gap8">${I('chart-bar', 'mu')}<span class="mu">Usually replies in 25 min · 92% of 41 requests answered</span></div>
-        </div>
+        <div class="fn-em mb-2">What happened</div>
+        <div class="o-tl">${[['18:58', 'pri', 'Group vote closed: Kanzi Rooftop, 5 of 6'], ['19:02', 'pri', 'Tilly sent the request on WhatsApp'], ['19:17', 'wn', 'Reminder sent. Delivered, not read'], ['19:32', 'wn', 'Group told “still waiting on Kanzi”'], ['19:49', 'er', 'No reply after 47 min · moved to the desk'], ['19:50', 'ok', 'Faith took it over · Tilly paused here']].map(([t, k, s]) => `<div class="o-e ${k}"><span class="o-at">${t}</span><span class="o-pt"></span><span>${s}</span></div>`).join('')}</div>
+        <div class="fn-em mt-3">Venue contact</div>
+        ${[['Manager', '<span class="tnum">+254 7•• ••• 208</span>', 'checked 12 Nov'], ['Front desk', '<span class="tnum">+254 2•• ••• 650</span>', ''], ['Messages', 'Said yes to WhatsApp requests', '22 Oct']].map(([l, v, s]) => `<div class="o-dl" style="grid-template-columns:80px 1fr"><span class="o-lab">${l}</span><div><div class="fn" style="white-space:nowrap">${v}</div>${s ? `<div class="cp mu">${s}</div>` : ''}</div></div>`).join('')}
+        <div class="cp mu mt-2">Usually replies in 25 min · answered 38 of 41 requests</div>
       </div>
       <div>
-        <div class="row between" style="margin-bottom:8px"><span class="fn semi">Call script</span><span class="cp mu">About 1 minute</span></div>
-        <div class="o-script">
-          <p class="o-say" style="font:var(--t-footnote);font-size:14px;line-height:19px">“Hello, this is Faith from Plansy. We sent you a WhatsApp booking for <b>6 people tonight at 8pm</b>, name <b>Achieng</b>. Can you take them?”</p>
-          <p><span class="o-if">If yes:</span> ask for the table or area, note any terrace seat, then tap Mark confirmed.</p>
-          <p><span class="o-if">If full:</span> ask for the nearest time today (7:30–9:30pm) and tap Offer a new time.</p>
-          <p><span class="o-if">If they ask about money:</span> “Plansy charges you nothing. No deposit.”</p>
-          <p style="margin:0"><span class="o-if">No answer twice:</span> offer the group their second pick.</p>
-        </div>
+        <div class="row between mb-2"><span class="fn-em">Call script</span><span class="cp mu">about 1 minute</span></div>
+        <div class="o-script"><div class="sb">“Hello, this is Faith from Plansy. We sent you a WhatsApp booking for <b>6 people tonight at 8pm</b>, name <b>Achieng</b>. Can you take them?”</div>
+          <div class="stack-2 mt-3 fn t-2"><div><b class="strong">If yes:</b> ask for the table or area, note a terrace seat, then tap Mark confirmed.</div><div><b class="strong">If full:</b> ask for the nearest time tonight (7:30–9:30pm), then tap Offer a new time.</div><div><b class="strong">If they ask about money:</b> “Plansy charges you nothing. No deposit.”</div><div><b class="strong">No answer twice:</b> offer the group their second pick.</div></div></div>
       </div>
     </div>
-    <div class="row gap8" style="padding:12px 16px;border-top:.5px solid var(--hair)">${ob('Call venue', { icon: 'phone-call' })}${ob('Mark confirmed', { kind: 'tinted', icon: 'check' })}${ob('Offer a new time', { kind: 'tinted' })}<span class="grow"></span></div>
-  </div>
-  <div class="col gap12">
-    ${card("Achieng's group", `<div class="row gap8">${avStack(['Achieng', 'Imani', 'Nia', 'Liam', 'Sami'], 28)}<span class="fn mu">+1 guest</span></div>
-      <div class="fn mu" style="margin-top:8px">Last told 19:32. Next update due by 20:05.</div>
-      <div class="o-wa" style="margin-top:10px"><div class="o-b me"><div class="o-who">Plansy, to the group</div>Kanzi hasn't replied yet, so a person from our team is calling them now. You'll hear by 20:05.<span class="o-tm">draft</span></div></div>
-      <div style="margin-top:10px">${ob('Send update to group', { icon: 'paper-plane-tilt', style: 'width:100%' })}</div>`)}
-    ${card('If Kanzi says no', `<div class="col gap8">${[['lantern', 'Lantern House', '2nd in the vote · 4 of 6 · replies in 10 min'], ['skyline', 'Skyline Terrace', 'Fits 6 at 8pm · walk-in table likely']].map(([p, n, m]) => `<div class="row gap8">${ph(p, { w: 40, h: 40, cls: '', style: 'width:40px;height:40px;border-radius:8px' })}<div class="grow"><div class="fn semi">${n}</div><div class="cp mu">${m}</div></div><span class="fn pt semi">Ask</span></div>`).join('')}</div>`)}
-    <div class="o-muted-box fn"><div class="semi">${I('user-switch')} Hand to a senior</div><div class="cp mu" style="margin-top:2px">For angry guests or a venue dispute. Joseph is on until 23:00.</div></div>
-  </div>
-</div></div></div>`);
+    ${foot(`${sm('Call venue', { icon: 'phone-call' })}${sm('Mark confirmed', { kind: 'tinted', icon: 'check' })}${sm('Offer a new time', { kind: 'tinted', icon: 'clock' })}`)}`, 'display:flex;flex-direction:column;min-height:0')}
+  ${deskRight()}`, 'grid-template-columns:280px 1fr 280px;gap:16px'));
+
+desk('admin-desk-loading', { group: 'ops', name: 'Admin: bookings desk (loading)', url: 'admin.plansy.app/desk' }, () => aPage('admin-desk', 'Bookings desk', DSUB,
+  `<div class="stack-3">${skelTable(3, 'Holds')}${skelTable(4, 'Stuck')}</div>${kitCard(`${skeleton('text')}${skeleton('text')}`, { style: 'align-self:start' })}${skelSide()}`, 'grid-template-columns:280px 1fr 280px;gap:16px;align-items:start'));
+desk('admin-desk-empty', { group: 'ops', name: 'Admin: bookings desk, nothing stuck (empty)', url: 'admin.plansy.app/desk' }, () => aPage('admin-desk', 'Bookings desk', '0 stuck · 3 holds · 63 sent today, 61 confirmed by venues',
+  `<div class="stack-3">${holdsCard()}${flush(`${head('Stuck')}${inlineEmpty('Nothing stuck. Venues are replying in about 12 min.', { icon: 'check-circle' })}`)}</div>
+  ${emptyCard({ icon: 'headset', title: 'Nothing needs a person', body: 'Tilly is handling every booking. The next hold alarm rings at 19:55 for Lantern House; it opens here by itself.', action: ghost('Open the agent log', {}) })}<div></div>`, 'grid-template-columns:280px 1fr 280px;gap:16px'));
+desk('admin-desk-error', { group: 'ops', name: 'Admin: bookings desk, call failed (error)', url: 'admin.plansy.app/desk' }, () => aPage('admin-desk', 'Bookings desk', DSUB,
+  `${deskLeft()}
+  ${flush(`<div class="o-ch">${thumb('kanzi')}<div class="grow"><div class="hl ell">Kanzi Rooftop · tonight 8:00pm · 6 people</div><div class="fn mu ell">Achieng's group · 2 vegetarian, terrace if possible</div></div>${tillyText('Tilly paused', 'pause')}</div>
+    <div class="o-cb">${errorState({ icon: 'phone-x', title: "The call didn't connect", body: 'The manager line rang out twice (19:53, 19:55). Try the front desk, or offer the group their second pick.', retry: '' })}
+      <div class="row gap-2" style="justify-content:center">${sm('Call the front desk', { icon: 'phone-call' })}${sm('Offer Lantern House', { kind: 'tinted' })}</div></div>`, 'align-self:start')}
+  ${deskRight()}`, 'grid-template-columns:280px 1fr 280px;gap:16px'));
 
 /* =====================================================================
    X11: sources and switches. Licence class, risk, reliability, opt-outs, vendor and review-text switches.
+   Purge lives in each row's menu: data lead only, with a typed reason and a confirm that names the item count.
    ===================================================================== */
 const SRCS = [
-  ['S1', 'Submissions|Promoters, venues, posters', 'Consented|Sent to us', 'Low', 'ok', 1.0, '1,204', 0, 'Live', true],
-  ['S2', 'Claimed venues|Portal and their Instagram', 'Consented|Venue terms', 'Low', 'ok', 1.0, '312', 0, 'Live', true],
-  ['S4', 'Event markup|Venue and ticket pages', 'Facts only|robots.txt kept', 'Low–med', 'in', .9, '486', 1, '2h ago', true],
-  ['S5', 'Ticketing pages|Quicket, Mookh, Luma…', 'Facts and link|robots.txt kept', 'Medium', 'wn', .9, '742', 2, '40 min', true],
-  ['S6', 'Venue websites|Hours, menus, events', 'Facts only|robots.txt kept', 'Medium', 'wn', .73, '2,960', 3, '1h ago', true],
-  ['OV', 'Overture Maps|Places, 18 Nov release', 'Open data|CDLA 2.0', 'Low', 'ok', .82, '9,812', 0, '18 Nov', true],
-  ['OSM', 'OpenStreetMap|Kenya, daily diff', 'Open data|ODbL, credit shown', 'Low', 'ok', .80, '6,430', 0, '04:00', true],
-  ['S7', 'Google Maps via vendor|Places, ratings, reviews', "Not licensed|Founder's risk", 'Med–high', 'er', .78, '0', 0, 'Never', false],
-  ['S8', 'Social pages via vendor|Instagram, Facebook', "Not licensed|Founder's risk", 'High', 'er', .71, '0', 3, 'Never', false],
-  ['S10', 'Web search|Brave, gaps only', 'Facts only|Link back', 'Low–med', 'in', .5, '118', 0, '6h ago', true],
-  ['S11', 'User signals|Mentions, check-ins', 'Consented|In-app', 'Low', 'ok', .4, '204', 0, 'Live', true],
+  ['S1', 'Submissions', 'Promoters, venues, posters', 'Consented', 'Sent to us', ['Low', 'ok'], 1.0, '1,204', 0, 'Live', true],
+  ['S2', 'Claimed venues', 'Venue page and their Instagram', 'Consented', 'Venue terms', ['Low', 'ok'], 1.0, '312', 0, 'Live', true],
+  ['S4', 'Event markup', 'Venue and ticket pages', 'Facts only', 'robots.txt kept', ['Low–med', 'pri'], .9, '486', 1, '2h ago', true],
+  ['S5', 'Ticketing pages', 'Quicket, Mookh, Luma…', 'Facts and link', 'robots.txt kept', ['Medium', 'wn'], .9, '742', 2, '40 min ago', true],
+  ['S6', 'Venue websites', 'Hours, menus, events', 'Facts only', 'robots.txt kept', ['Medium', 'wn'], .73, '2,960', 3, '1h ago', true],
+  ['OV', 'Overture Maps', 'Places, 18 Nov release', 'Open data', 'CDLA 2.0', ['Low', 'ok'], .82, '9,812', 0, '18 Nov', true],
+  ['OSM', 'OpenStreetMap', 'Kenya, daily diff', 'Open data', 'ODbL, credit shown', ['Low', 'ok'], .80, '6,430', 0, '04:00', true],
+  ['S7', 'Google Maps via vendor', 'Places, ratings, reviews', 'Not licensed', "Founder's risk", ['Med–high', 'er'], .78, '0', 0, 'Never', false],
+  ['S8', 'Social pages via vendor', 'Instagram, Facebook', 'Not licensed', "Founder's risk", ['High', 'er'], .71, '0', 3, 'Never', false],
+  ['S10', 'Web search', 'Gaps only', 'Facts only', 'Link back', ['Low–med', 'pri'], .5, '118', 0, 'FAIL', true],
+  ['S11', 'User signals', 'Mentions, check-ins', 'Consented', 'In-app', ['Low', 'ok'], .4, '204', 0, 'Live', true],
 ];
-desk('admin-sources', { group: 'ops', name: 'Admin: sources and switches (X11)', url: 'admin.plansy.app/sources' }, () => `<div class="ops">${aSide('sources')}
-<div class="o-mainc">${aTop('Sources and switches', 'Where every fact comes from, what we may keep, and one-step off switches.')}
-<div class="o-body" style="display:grid;grid-template-columns:1fr 340px;gap:16px;padding:16px 20px">
-  <div class="o-card" style="overflow:hidden;align-self:start">
-    <div class="o-ch"><span class="o-tt">Sources</span><span class="fn mu">Each field stores its source, fetch date and licence class</span><span class="grow"></span>${ob('Purge a source', { kind: 'danger', icon: 'trash' })}</div>
-    <table class="o-otb">
-      <thead><tr><th>Source</th><th>Licence class</th><th>Risk</th><th>Reliability</th><th class="o-num">Live</th><th class="o-num">Opt-outs</th><th>Last run</th><th>On</th></tr></thead>
-      <tbody>${SRCS.map(([id, n, lic, risk, rk, rel, items, opt, last, on]) => `<tr class="${on ? '' : 'flag'}"><td style="white-space:nowrap"><div class="o-mn" style="font-size:14px">${n.split('|')[0]}</div><div class="o-subl"><b>${id}</b> · ${n.split('|')[1]}</div></td><td style="white-space:nowrap"><div class="${rk === 'er' ? 'er semi' : 'semi'}">${lic.split('|')[0]}</div><div class="o-subl">${lic.split('|')[1]}</div></td><td>${oc(risk, rk)}</td><td>${meter(rel, rel >= .85 ? 'ok' : rel >= .65 ? 'wn' : '')}</td><td class="o-num">${items}</td><td class="o-num ${opt ? 'semi' : 'mu'}">${opt}</td><td class="${on ? 'mu' : 'er semi'}" style="white-space:nowrap">${last}</td><td><span class="o-osw ${on ? 'on' : ''}"></span></td></tr>`).join('')}</tbody>
-    </table>
-    <div class="row" style="padding:10px 16px;border-top:.5px solid var(--hair)"><span class="cp mu grow">Reliability starts from the source type (claimed venue 1.0 to user mention 0.4) and moves with each verifier's corrections. We never bypass logins, CAPTCHAs or rate limits.</span></div>
-  </div>
-  <div class="col gap12">
-    ${card('Paid data vendors', `<div class="col" style="gap:10px">
-      <div class="row gap8"><div class="grow"><div class="fn semi">Google Maps places and ratings (S7)</div><div class="cp mu">Adapter: Apify · swap to DataForSEO or Outscraper</div></div><span class="o-osw"></span></div>
-      <div class="row gap8"><div class="grow"><div class="fn semi">Public social pages (S8)</div><div class="cp mu">Adapter: Apify · 412 accounts listed</div></div><span class="o-osw"></span></div></div>
-      <div class="o-muted-box cp" style="margin-top:12px"><div class="semi" style="color:var(--text)">${I('lock-simple')} Off by default</div><span class="mu">Turning one on spends money and needs Nilay's yes. Nothing paid while Plansy is not live (decision 40).</span></div>`, { right: oc('Off', '', 'power') })}
-    ${card('Review text, per market', `<div class="cp mu" style="margin-bottom:8px">When off we keep only rating, count and dates. Reviewer names and photos are never stored.</div>
-      ${[['Kenya', 'Founder decides · off at public launch', false, false], ['Kenya closed beta', 'Recommended on for beta only', false, false], ['EU and UK', 'Off, locked', false, true], ['United States', 'Off, locked', false, true]].map(([m, s, on, lock]) => `<div class="row gap8" style="padding:7px 0;border-top:.5px solid var(--hair)"><div class="grow"><div class="fn semi">${m}</div><div class="cp mu">${s}</div></div>${lock ? I('lock-simple', 'mu') : ''}<span class="o-osw ${on ? 'on' : ''} ${lock ? 'lock' : ''}"></span></div>`).join('')}`)}
-    ${card('Recent opt-outs', `<div class="col gap8 fn">${[['Kanzi Rooftop', 'Instagram · “never read my page”', 'Today'], ['Thornhill Gardens', 'Website · robots.txt added', '28 Nov'], ['A promoter', 'Ticket pages · by email', '26 Nov']].map(([n, s, d]) => `<div class="row gap8"><span class="er">${I('prohibit')}</span><div class="grow"><div class="semi">${n}</div><div class="cp mu">${s}</div></div><span class="cp mu">${d}</span></div>`).join('')}</div>`)}
-  </div>
-</div></div></div>`);
+const RELI_MIN = .6;
+const reli = v => `<div class="row gap-2" style="justify-content:flex-end"><div style="width:40px">${barProgress(v, '', { tone: v < RELI_MIN ? 'er' : 'ink' })}</div><span class="tnum ${v < RELI_MIN ? 'er semi' : ''}">${v.toFixed(2)}</span></div>`;
+const rowMenu = (who) => `<div class="o-menu">
+  <div class="o-mi">${I('list-bullets')}View items</div><div class="o-mi">${I('pause')}Pause this source</div><div class="o-mi">${I('download-simple')}Export the log</div><div class="o-sep"></div>
+  ${who === 'Wambui' ? `<div class="o-mi danger">${I('trash')}Purge one site's items…</div>` : `<div class="o-mi dis">${I('lock-simple')}<span class="grow">Purge items…</span><span class="cp">Data lead only</span></div>`}</div>`;
+const srcRows = (menuOn = 'S6', who = 'Faith') => SRCS.map(([id, n, d, lic, lic2, [risk, rk], rel, items, opt, last, on]) => [
+  two(`<div class="ell">${n}</div>`, `<span class="ell" style="display:block"><b>${id}</b> · <span class="${rk === 'er' ? 'er semi' : ''}">${lic}</span>, ${lic2}</span>`), tag(risk, { tone: rk, size: 'sm' }), reli(rel), items, `<span class="${opt ? '' : 'mu'}">${opt}</span>`,
+  last === 'FAIL' ? two(statusText('Failed 06:00', { tone: 'er', icon: 'warning-circle' }), '<span class="pt">Retry</span> · timed out') : `<span class="${on ? 'mu' : 'er'}">${last}</span>`,
+  `<div class="row">${toggle(on, { size: 'sm' })}</div>`, `<div class="o-rel">${btn('', { kind: 'plain', size: 'sm', icon: 'dots-three', full: false })}${id === menuOn ? rowMenu(who) : ''}</div>`]);
+const srcTable = (menuOn, who) => flush(`${head('Sources', `<div style="width:220px">${searchField({ placeholder: 'Filter sources' })}</div>`, 'Each field stores its source, fetch date and licence class')}
+  ${widths([0, 96, 104, 72, 76, 120, 60, 52], table({ cols: [['Source and licence'], ['Risk'], ['Reliability', 'n'], ['Items', 'n'], ['Opt-outs', 'n'], ['Last run'], ['On'], ['']], rows: srcRows(menuOn, who) })).replace('<table class="tbl">', '<table class="tbl" style="table-layout:fixed">')}
+  ${foot(`<span class="cp mu grow">Reliability starts from the source type (claimed venue 1.0, user mention 0.4), moves with each verifier's correction, and shows red under ${RELI_MIN.toFixed(2)}. We never get past logins, CAPTCHAs or rate limits.</span>`)}`, 'align-self:start');
+const srcSide = () => `<div class="stack-3">
+  ${kitCard(`<div class="hl">Paid data vendors</div><div class="cp mu mt-1">Turning one on spends money and needs the founder's yes. Nothing paid until launch (decision 40).</div>
+    ${[['Google Maps places and ratings', 'S7 · adapter: Apify, swappable'], ['Public social pages', 'S8 · adapter: Apify · 412 accounts']].map(([t, s]) => `<div class="o-dl" style="grid-template-columns:1fr auto"><div><div class="fn-em">${t}</div><div class="cp mu">${s}</div></div>${toggle(false, { size: 'sm' })}</div>`).join('')}`)}
+  ${kitCard(`<div class="hl">Review text, per market</div><div class="cp mu mt-1">When off we keep only rating, count and dates. Reviewer names and photos are never stored.</div>
+    ${[['Kenya', 'Founder decides · off at public launch', false, false], ['Kenya closed beta', 'Recommended on for beta only', false, false], ['EU and UK', 'Off, locked', false, true], ['United States', 'Off, locked', false, true]].map(([m, s, on, lock]) => `<div class="o-dl" style="grid-template-columns:1fr auto auto"><div><div class="fn-em">${m}</div><div class="cp mu">${s}</div></div>${lock ? I('lock-simple', 'mu') : '<span></span>'}${toggle(on, { size: 'sm', disabled: lock })}</div>`).join('')}`)}
+  ${kitCard(`<div class="hl">Recent opt-outs</div><div class="mt-1">${[['Kanzi Rooftop', 'Website · “never read my page”', 'Today'], ['Thornhill Gardens', 'Website · robots.txt added', '28 Nov'], ['A promoter', 'Ticket pages · by email', '26 Nov']].map(([n, s, d]) => `<div class="o-dl" style="grid-template-columns:1fr auto"><div><div class="fn-em">${n}</div><div class="cp mu">${s}</div></div><span class="cp mu">${d}</span></div>`).join('')}</div>`)}
+</div>`;
+const SSUB = 'Where every fact comes from, what we may keep, and one-step off switches.';
+desk('admin-sources', { group: 'ops', name: 'Admin: sources and switches (X11)', url: 'admin.plansy.app/sources' }, () => aPage('admin-sources', 'Sources and switches', SSUB, `${srcTable('S6', 'Faith')}${srcSide()}`, 'grid-template-columns:1fr 320px;gap:16px'));
+desk('admin-sources-purge', { group: 'ops', name: 'Admin: sources, purge with reason and confirm (data lead)', url: 'admin.plansy.app/sources' }, () => aPage('admin-sources', 'Sources and switches', SSUB, `${srcTable('', 'Wambui')}${srcSide()}`, 'grid-template-columns:1fr 320px;gap:16px', { who: 'Wambui', overlay: `<div class="o-scrim"><div class="o-dlg">
+  <div class="t3">Purge 14 items from Kanzi Rooftop?</div>
+  <div class="sb t-2 mt-2">From S6 Venue websites: hours, 2 menus and 11 events read from kanzirooftop.co.ke. They leave search, feeds and caches now, and S6 stops reading that site. This can't be undone.</div>
+  <div class="stack-3 mt-4">${field({ label: 'Reason (logged with your name)', value: 'Opt-out request: “Never read my page”, takedown of 5 Dec', size: 'sm' })}${field({ label: 'Type PURGE 14 to confirm', value: 'PURGE 14', size: 'sm', focus: true })}</div>
+  <div class="row gap-2 mt-5"><span class="grow"></span>${plain('Cancel', { go: 'admin-sources' })}${btn('Purge 14 items', { kind: 'danger', size: 'md', full: false, icon: 'trash' })}</div>
+  <div class="cp mu mt-3">Only the data lead can purge. The takedown it came from closes its purge step by itself.</div></div></div>` }));
+desk('admin-sources-loading', { group: 'ops', name: 'Admin: sources (loading)', url: 'admin.plansy.app/sources' }, () => aPage('admin-sources', 'Sources and switches', SSUB, `${skelTable(10, 'Sources')}${skelSide()}`, 'grid-template-columns:1fr 320px;gap:16px;align-items:start'));
+desk('admin-sources-empty', { group: 'ops', name: 'Admin: sources, no match (empty)', url: 'admin.plansy.app/sources' }, () => aPage('admin-sources', 'Sources and switches', SSUB,
+  `${flush(`${head('Sources', `<div style="width:220px">${searchField({ value: 'tiktok', clear: true })}</div>`, 'Each field stores its source, fetch date and licence class')}${emptyState({ icon: 'plugs', title: 'No source called “tiktok”', body: 'Adding a source needs a licence check and the founder\'s yes. Write it up in the sources sheet first.', action: ghost('Clear the filter', { go: 'admin-sources' }) })}`, 'align-self:start')}${srcSide()}`, 'grid-template-columns:1fr 320px;gap:16px'));
+desk('admin-sources-error', { group: 'ops', name: 'Admin: sources, list failed (error)', url: 'admin.plansy.app/sources' }, () => aPage('admin-sources', 'Sources and switches', SSUB,
+  `${errorCard({ title: "Couldn't load the sources", body: 'The switches still hold their last setting; nothing was turned on or off. Try again in a moment.' })}${srcSide()}`, 'grid-template-columns:1fr 320px;gap:16px'));
 }

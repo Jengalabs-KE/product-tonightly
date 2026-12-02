@@ -6,6 +6,7 @@ import { directionsUrl, googleCalendarUrl, rideLinks, sharePlanMessage, telUrl, 
 import { loadMarks, loadNight, loadTravel, readSavedCard, saveCard, saveTravel, savedAgo, sendHere, sendHomeSafe } from "../_night/load";
 import { EmptyBlock, LoadingState, NoAccess, ProblemBlock } from "../_night/parts";
 import { NightView, type NightViewProps } from "../_night/NightView";
+import { createTapGuard } from "../_night/tapGuard";
 import { ACHIENG, END, ME, NAMES, OTIENO, PLAN, STRANGER, START, WANJIRU, makeWorld } from "./world";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
@@ -229,6 +230,54 @@ describe("on the night: We're here and home safe, words only", () => {
     expect(text(out)).toContain("I'm home safe");
   });
 
+  it("a double click on We're here sends one call", async () => {
+    const { world } = await card();
+    const guard = createTapGuard();
+    const send = () => guard.run("here", () => sendHere(world.api(ME), PLAN));
+    // Two clicks in the same moment, before the first answer is back.
+    const [first, second] = await Promise.all([send(), send()]);
+    expect(first?.ok).toBe(true);
+    expect(second).toBeNull();
+    expect(world.callsTo("nightHere")).toHaveLength(1);
+  });
+
+  it("a double click on I'm home safe sends one call", async () => {
+    const { world } = await card();
+    const guard = createTapGuard();
+    const send = () => guard.run("homeSafe", () => sendHomeSafe(world.api(WANJIRU), PLAN));
+    const [first, second] = await Promise.all([send(), send()]);
+    expect(first?.ok).toBe(true);
+    expect(second).toBeNull();
+    expect(world.callsTo("nightHomeSafe")).toHaveLength(1);
+  });
+
+  it("after a failed call the button can be tapped again", async () => {
+    const { world } = await card();
+    const guard = createTapGuard();
+    world.failNext("nightHere");
+    const bad = await guard.run("here", () => sendHere(world.api(ME), PLAN));
+    expect(bad?.ok).toBe(false);
+    expect(guard.busy("here")).toBe(false);
+    const again = await guard.run("here", () => sendHere(world.api(ME), PLAN));
+    expect(again?.ok).toBe(true);
+    expect(world.callsTo("nightHere")).toHaveLength(2);
+    // A send that throws also frees the button.
+    await expect(guard.run("here", () => Promise.reject(new Error("boom")))).rejects.toThrow("boom");
+    expect(guard.busy("here")).toBe(false);
+  });
+
+  it("the two buttons do not block each other", async () => {
+    const { world } = await card();
+    const guard = createTapGuard();
+    const [a, b] = await Promise.all([
+      guard.run("here", () => sendHere(world.api(ME), PLAN)),
+      guard.run("homeSafe", () => sendHomeSafe(world.api(ME), PLAN)),
+    ]);
+    expect(a?.ok && b?.ok).toBe(true);
+    expect(world.callsTo("nightHere")).toHaveLength(1);
+    expect(world.callsTo("nightHomeSafe")).toHaveLength(1);
+  });
+
   it("an error from the tap shows in the card and the page is still there", async () => {
     const { card: c } = await card();
     const out = html(<NightView {...props(c, START + 600_000, { tapError: "That didn't work on our side. Try again in a moment." })} />);
@@ -323,6 +372,19 @@ describe("links are plain links to other apps, never a paid service", () => {
     expect(little!.url).toBe("https://little.africa/");
     expect(rideLinks({ ...v, lat: null, lng: null })[0]!.fillsDropOff).toBe(false);
     for (const r of rideLinks(v)) expect(new URL(r.url).protocol).toBe("https:");
+  });
+  it("ride links match the phone's: same links going, a plain open of each app going home", () => {
+    // The phone's rideLinks (apps/mobile/src/features/night/logic/links.ts) gives these exact links.
+    const going = rideLinks(v).map((r) => [r.key, r.label, r.url, r.fillsDropOff]);
+    expect(going).toEqual([
+      ["uber", "Uber", "https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[latitude]=-1.2641&dropoff[longitude]=36.8029&dropoff[nickname]=Saffron%20Yard", true],
+      ["bolt", "Bolt", "https://bolt.eu/", false],
+      ["little", "Little", "https://little.africa/", false],
+    ]);
+    const home = rideLinks(v, { home: true });
+    expect(home[0]!.url).toBe("https://m.uber.com/ul/?action=setPickup&pickup=my_location");
+    expect(home.map((r) => r.fillsDropOff)).toEqual([false, false, false]);
+    expect(rideLinks(null).map((r) => r.key)).toEqual(["uber", "bolt", "little"]);
   });
   it("calls, WhatsApp, calendar", async () => {
     expect(telUrl("+254 (0)00 000 111")).toBe("tel:+254000000111");

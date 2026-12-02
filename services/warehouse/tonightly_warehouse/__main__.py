@@ -7,6 +7,7 @@
                                         deletes model/ first
   check-privacy [--names-file F]        scan every Parquet file in the lake
   scorecard                             write the Monday page from the last build
+  buzz-hourly [--hour ISO]              rebuild the buzz labels for this hour (B46; the worker runs it every hour)
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import audit, build, checks, export, privacy, publish, scorecard, tombstones
+from . import audit, build, buzz_hourly, checks, export, privacy, publish, scorecard, tombstones
 from .db import Config, duck
 from .lake import Lake, new_run_id
 
@@ -128,6 +129,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("check-privacy")
     p.add_argument("--names-file")
     sub.add_parser("scorecard")
+    bz = sub.add_parser("buzz-hourly")
+    bz.add_argument("--hour", help="an ISO time with a zone; default: now")
     a = ap.parse_args(argv)
     lake = Lake.from_env()
     if a.cmd == "nightly":
@@ -156,6 +159,11 @@ def main(argv: list[str] | None = None) -> int:
         f = privacy.scan(lake, _names(a.names_file))
         print(json.dumps(f, indent=2))
         return 0 if not f else 1
+    if a.cmd == "buzz-hourly":
+        hour = datetime.fromisoformat(a.hour.replace("Z", "+00:00")) if a.hour else None
+        code, r = buzz_hourly.run(Config.from_env(), lake, hour)
+        print(json.dumps(r, indent=2, default=str))
+        return code
     if a.cmd == "scorecard":
         con = duck()
         now = datetime.now(UTC)

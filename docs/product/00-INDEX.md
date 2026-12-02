@@ -22,6 +22,6 @@ Date: 29 Nov 2026. Draft for the founder's review. Feature IDs (A1, D12, O9...) 
 | `16-discovery-and-freshness-agents.md` | The always-fresh hub: sources, schedule, extraction, de-dup, confidence, verification queue, cancellations, takedowns, risks. |
 | `17-ask-anything-finder.md` | The finder: flow, search order, depth levels and cost caps, latency, labels, failure answers, WhatsApp limits. |
 | `18-data-flywheel-and-warehouse.md` | The data loop, warehouse tables with history, tracking plan, model training plan, retention actions, privacy. |
-| `19-social-buzz.md` | The social buzz label (H15, B46): lawful sources, how buzz is computed, decays and resists gaming, what shows when data is thin, and the card spec. |
+| `19-social-buzz.md` | The social buzz label (H15, B46): lawful sources, how buzz is computed, decays and resists gaming, what shows when data is thin, the card spec, and what is built (steps 1 to 3). |
 
 Inputs: `knowledge/respia-2020/` (the 2020–21 Respia record) and `knowledge/research/` (2026 research notes, dated 29 Nov 2026).

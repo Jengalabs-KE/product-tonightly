@@ -386,6 +386,21 @@ describe("links are plain links to other apps, never a paid service", () => {
     expect(home.map((r) => r.fillsDropOff)).toEqual([false, false, false]);
     expect(rideLinks(null).map((r) => r.key)).toEqual(["uber", "bolt", "little"]);
   });
+  it("ride links match the phone's: Bolt and Little carry no unpublished parameters, and say so", () => {
+    // Same pins as the phone's ride-links test: no search string, no venue pin, honest fillsDropOff.
+    const [, bolt, little] = rideLinks(v);
+    expect(bolt!.url).toBe("https://bolt.eu/");
+    expect(little!.url).toBe("https://little.africa/");
+    for (const r of [bolt!, little!]) {
+      expect(new URL(r.url).search).toBe("");
+      expect(r.url).not.toContain(String(v.lat));
+      expect(r.url).not.toContain(encodeURIComponent(v.name));
+      expect(r.fillsDropOff).toBe(false);
+    }
+    for (const links of [rideLinks(v), rideLinks(null), rideLinks(v, { home: true }), rideLinks({ ...v, lat: null, lng: null })]) {
+      expect(links.map((r) => r.key)).toEqual(["uber", "bolt", "little"]);
+    }
+  });
   it("calls, WhatsApp, calendar", async () => {
     expect(telUrl("+254 (0)00 000 111")).toBe("tel:+254000000111");
     expect(whatsappToUrl("+254000000222", "Hi there")).toBe("https://wa.me/254000000222?text=Hi%20there");

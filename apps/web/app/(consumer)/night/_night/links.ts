@@ -1,6 +1,10 @@
 // Links the night page opens: maps, ride apps, calls, WhatsApp, calendar. All plain links to another
 // app or site, with the details filled in; nothing here sends anything or calls a paid service.
 // Same links as the phone (apps/mobile/src/features/night/logic/links.ts).
+// Ride apps: Uber publishes a link that takes a drop-off, so it carries the venue. Bolt and Little publish
+// no link or app scheme that takes a destination (the phone part checked this on 2 Dec 2026), so their
+// buttons stay the app makers' home pages with `fillsDropOff: false` and the page shows the address to
+// paste. Do not add guessed parameters; change this file and the phone's together if either publishes one.
 import { clock, dayLabel } from "@/src/consumer/lib/format";
 import { DEFAULT_LENGTH_MIN, type CardVenue, type NightCard } from "./card";
 

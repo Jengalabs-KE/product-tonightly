@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { NightView as Marks } from "@tonightly/contracts";
 import { useSession } from "@/src/consumer/session/SessionProvider";
 import { phaseOf, type NightCard } from "./card";
-import { loadMarks, loadNight, loadTravel, readSavedCard, saveCard, saveTravel, savedAgo, sendHere, sendHomeSafe, type NightLoad } from "./load";
+import { loadMarks, loadNight, loadTravel, readSavedCard, saveCard, saveTravel, savedAgo, sendHere, sendHomeSafe, type MarkResult, type NightLoad } from "./load";
 import { EmptyBlock, LoadingState, NoAccess, ProblemBlock } from "./parts";
 import { NightView } from "./NightView";
 import { createTapGuard, type TapKey } from "./tapGuard";
@@ -103,8 +103,14 @@ export function NightPage({ planId }: { planId: string }) {
     if (guard.current.busy(key)) return;
     busy(true);
     setTapError(null);
-    const r = await guard.current.run(key, () => send(api, planId));
-    busy(false);
+    let r: MarkResult | null;
+    try {
+      r = await guard.current.run(key, () => send(api, planId));
+    } catch {
+      r = { ok: false, message: "That didn't work on our side. Try again in a moment." };
+    } finally {
+      busy(false);
+    }
     if (r === null) return;
     if (r.ok) setMarks(r.view);
     else setTapError(r.message);

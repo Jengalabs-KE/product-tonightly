@@ -1304,7 +1304,7 @@ exports[`each screen renders in light and dark > Take after a plan: a snapshot i
     ink=rgb(147,178,255) "Rate the details (optional)"
     id=phosphor-react-native-caret-right-regular
   bg=rgb(42,44,50)
-    role=button id=voice name="Record a voice note" bg=rgb(147,178,255)
+    role=button id=voice name="Record a voice note" bg=rgb(29,39,71)
       id=phosphor-react-native-microphone-fill
     ink=rgb(243,244,246) "Hold to talk, or tap"
     ink=rgb(158,162,170) "Up to 60 seconds. English, Swahili or Sheng."
@@ -1381,7 +1381,7 @@ exports[`each screen renders in light and dark > Take after a plan: a snapshot i
     ink=rgb(27,70,209) "Rate the details (optional)"
     id=phosphor-react-native-caret-right-regular
   bg=rgb(255,255,255)
-    role=button id=voice name="Record a voice note" bg=rgb(36,87,245)
+    role=button id=voice name="Record a voice note" bg=rgb(223,232,255)
       id=phosphor-react-native-microphone-fill
     ink=rgb(23,24,28) "Hold to talk, or tap"
     ink=rgb(103,106,114) "Up to 60 seconds. English, Swahili or Sheng."
@@ -1458,7 +1458,7 @@ exports[`each screen renders in light and dark > Write a Take: a snapshot in eac
     ink=rgb(147,178,255) "Rate the details (optional)"
     id=phosphor-react-native-caret-right-regular
   bg=rgb(42,44,50)
-    role=button id=voice name="Record a voice note" bg=rgb(147,178,255)
+    role=button id=voice name="Record a voice note" bg=rgb(29,39,71)
       id=phosphor-react-native-microphone-fill
     ink=rgb(243,244,246) "Hold to talk, or tap"
     ink=rgb(158,162,170) "Up to 60 seconds. English, Swahili or Sheng."
@@ -1535,7 +1535,7 @@ exports[`each screen renders in light and dark > Write a Take: a snapshot in eac
     ink=rgb(27,70,209) "Rate the details (optional)"
     id=phosphor-react-native-caret-right-regular
   bg=rgb(255,255,255)
-    role=button id=voice name="Record a voice note" bg=rgb(36,87,245)
+    role=button id=voice name="Record a voice note" bg=rgb(223,232,255)
       id=phosphor-react-native-microphone-fill
     ink=rgb(23,24,28) "Hold to talk, or tap"
     ink=rgb(103,106,114) "Up to 60 seconds. English, Swahili or Sheng."

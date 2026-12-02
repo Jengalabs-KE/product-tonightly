@@ -467,8 +467,8 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
             <Pressable role="button" aria-label={voice.state.recording ? "Stop recording" : "Record a voice note"}
               onPress={onVoiceTap} onLongPress={onVoiceHold} delayLongPress={300} onPressOut={onVoiceRelease} testID="voice"
               disabled={consents.loading} aria-disabled={consents.loading}
-              style={{ width: space[12], height: space[12], borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: voice.state.recording ? c.error : c.primary }}>
-              <Icon name="microphone" size={26} weight="fill" color={c["on-primary"]} />
+              style={{ width: space[12], height: space[12], borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: voice.state.recording ? c.error : c["primary-soft"] }}>
+              <Icon name="microphone" size={26} weight="fill" color={voice.state.recording ? c["on-primary"] : c["primary-text"]} />
             </Pressable>
             <View style={{ flex: 1 }}>
               <Text variant="label">{voice.state.recording ? `Recording… 0:${String(voice.state.seconds).padStart(2, "0")}` : drafting ? "Tilly is tidying your words…" : "Hold to talk, or tap"}</Text>

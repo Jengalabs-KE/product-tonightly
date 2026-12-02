@@ -154,7 +154,7 @@ export function PeopleList({ list }: { list: "followers" | "following" }) {
           {people.map((p, i) => (
             <Row key={p.id} label={nameOf(p)} detail={p.handle ? `@${p.handle}` : null} last={i === people.length - 1} testID={`person-${p.id}`}
               onPress={() => router.push(nav.user(p.id) as never)}
-              right={list === "followers" && !follows.following.has(p.id) ? <Button size="xs" onPress={() => void follow(p.id)}>Follow back</Button> : undefined} />
+              right={list === "followers" && !follows.following.has(p.id) ? <Button size="xs" variant="secondary" onPress={() => void follow(p.id)}>Follow back</Button> : undefined} />
           ))}
         </Card>
       )}

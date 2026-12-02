@@ -65,7 +65,7 @@ export function DataPage() {
                 {exports.map((r, i) => (
                   <Row key={r.id} label={`${STATUS[r.status]} · asked ${ago(r.createdAt)}`} detail={r.status === "done" ? (r.downloadExpiresAt ? `Link works until ${new Date(r.downloadExpiresAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : null) : `Ready by ${dayLabel(r.dueDate)}`}
                     last={i === exports.length - 1} testID={`export-${r.id}`}
-                    right={r.status === "done" && r.downloadUrl ? <Button size="xs" onPress={() => void Linking.openURL(r.downloadUrl!)}>Download</Button> : undefined} />
+                    right={r.status === "done" && r.downloadUrl ? <Button size="xs" variant="secondary" onPress={() => void Linking.openURL(r.downloadUrl!)}>Download</Button> : undefined} />
                 ))}
               </Section>
             ) : null}

@@ -87,8 +87,9 @@ export interface TrendingFeedRow {
 
 /** Published items still on the city's list, best rank first. A cold start gives an empty list. */
 export async function readTrendingFeed(db: Queryable, cityId: string, kind: TrendingKind, limit = 20): Promise<TrendingFeedRow[]> {
-  const { rows } = await db.query<{ kind: TrendingKind; id: string; rank: number; reasons: unknown; is_new: boolean; published_at: string | Date }>(
-    "select kind, id, rank, reasons, is_new, published_at from ranking.trending_feed($1::uuid, $2::text, $3::int)",
+  // One-word column names, so drivers that rename snake_case columns (the API's) read them the same.
+  const { rows } = await db.query<{ kind: TrendingKind; id: string; rank: number; reasons: unknown; fresh: boolean; published: string | Date }>(
+    "select kind, id, rank, reasons, is_new as fresh, published_at as published from ranking.trending_feed($1::uuid, $2::text, $3::int)",
     [cityId, kind, limit],
   );
   return rows.map((r) => ({
@@ -96,7 +97,7 @@ export async function readTrendingFeed(db: Queryable, cityId: string, kind: Tren
     id: r.id,
     rank: r.rank,
     reasons: parseJson<TrendingReason[]>(r.reasons),
-    isNew: r.is_new,
-    publishedAt: r.published_at instanceof Date ? r.published_at.toISOString() : new Date(r.published_at).toISOString(),
+    isNew: r.fresh === true,
+    publishedAt: r.published instanceof Date ? r.published.toISOString() : new Date(r.published).toISOString(),
   }));
 }

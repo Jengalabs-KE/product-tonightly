@@ -24,7 +24,7 @@ Tests I ran (server, through the heavy gate, after `pnpm install --frozen-lockfi
 (`pnpm install` printed the same ERR_PNPM_IGNORED_BUILDS for esbuild/sharp the builder saw; I approved no builds.)
 
 Result: 5 findings, 0 blockers, 0 majors (3 minor, 2 low). Verdict: minors only. Review ends; the minors go to OPEN-ITEMS.md. Report: `.review/plaskm-r1.md`.
-Found 1-3 and 5 are the off-limits files the builder already named under "What is left or risky".
+Findings 1-3 and 5 are the off-limits files the builder already named under "What is left or risky".
 
 ## Founder said
 nothing

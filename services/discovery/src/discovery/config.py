@@ -68,6 +68,21 @@ class CityConfig:
         s, w, n, e = self.bbox
         return s <= lat <= n and w <= lng <= e
 
+    def held_hosts(self) -> set[str]:
+        """Hosts of ticket sites that are switched off (listing and sitemap hosts of every disabled
+        `ticketing` source). Nothing may fetch them, whatever link leads there, until the source is on."""
+        from urllib.parse import urlsplit
+
+        def hosts(src) -> set[str]:
+            urls = list(src.options.get("listing_urls") or []) + [src.options.get("sitemap_url") or ""]
+            return {(urlsplit(u).hostname or "").lower().removeprefix("www.") for u in urls if u} - {""}
+
+        off, on = set(), set()
+        for s in self.sources:
+            if s.adapter == "ticketing":
+                (on if s.enabled else off).update(hosts(s))
+        return off - on
+
     def source(self, source_id: str) -> SourceConfig | None:
         return next((s for s in self.sources if s.id == source_id), None)
 

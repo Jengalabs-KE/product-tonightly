@@ -320,10 +320,25 @@ class Extractor:
         self._count(source.id, "read")
         return items
 
+    def _room(self, source_id: str, now: datetime, with_pending: bool) -> int:
+        """What a source may still send: `source_room` (nightly budget, monthly cap) less what is already
+        committed: readings sent and not yet collected (estimated), readings collected in the last day, and,
+        when queueing, readings waiting to be sent. Counted here because `source_room` sees only the runs."""
+        if self.source_room is None:
+            return 1 << 62
+        since = (now - timedelta(hours=24)).isoformat()
+        states = ("pending", "submitted") if with_pending else ("submitted",)
+        row = self.db.execute(
+            f"""select coalesce(sum(case when status in ({",".join("?" * len(states))}) then 1 else 0 end), 0),
+                       coalesce(sum(case when updated_at >= ? then cost_micro_usd else 0 end), 0)
+                  from discovery_extractions where source_id = ?""", (*states, since, source_id)).fetchone()
+        committed = int(row[0]) * ESTIMATE_MICRO_USD["S"] + int(row[1])
+        return self.source_room(source_id) - committed
+
     def _over_source_budget(self, source_id: str, now: datetime) -> bool:
         """Spent in the last day plus what is waiting (estimated) reaches the source's nightly model budget,
         or the source has no room left under its own caps (zero by default: zero spend)."""
-        if self.source_room is not None and self.source_room(source_id) < ESTIMATE_MICRO_USD["S"]:
+        if self.source_room is not None and self._room(source_id, now, with_pending=True) < ESTIMATE_MICRO_USD["S"]:
             return True
         if self.max_cost is None:
             return False
@@ -363,7 +378,7 @@ class Extractor:
                     fit_src = []
                     for q in reqs:
                         if q.source_id not in left:
-                            left[q.source_id] = self.source_room(q.source_id)
+                            left[q.source_id] = self._room(q.source_id, now, with_pending=False)
                         cost = ESTIMATE_MICRO_USD.get(q.tier, 300)
                         if cost <= left[q.source_id]:
                             left[q.source_id] -= cost

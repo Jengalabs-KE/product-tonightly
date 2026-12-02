@@ -472,3 +472,221 @@ def test_top_recheck_reads_views_from_the_mart_with_the_narrow_grant(tmp_path):
     finally:
         conn.raw.rollback()
         conn.close()
+
+
+# ------------------------------------------------------------------ review round 1, fix 1: switched-off ticket hosts
+
+
+class Recording:
+    """A transport that records every URL asked for and answers every page."""
+
+    def __init__(self):
+        self.urls: list[str] = []
+
+    def __call__(self, url, headers, timeout):
+        self.urls.append(url)
+        return Response(url=url, status=200, text="<html><title>Fx Show</title>Fx Show</html>", content_type="text/html",
+                        final_url=url)
+
+
+HELD_LINKS = ["https://mookh.com/fx-show/", "https://www.ticketsasa.com/events/fx-show",
+              "https://quicket.co.ke/events/9-fx/", "https://www.mookh.com/fx-show/"]
+
+
+def _held_fetcher(rec):
+    real = load_city("nairobi")  # the real config: every ticket site is switched off
+    f = PoliteFetcher(transport=rec, optout=OptOutList(), min_interval=0, sleep=lambda s: None,
+                      held_hosts=real.held_hosts())
+    return real, f
+
+
+def test_held_hosts_come_from_every_switched_off_ticket_source():
+    real = load_city("nairobi")
+    assert {"mookh.com", "ticketsasa.com", "quicket.co.ke"} <= real.held_hosts()
+    assert "luma.com" not in real.held_hosts()
+
+
+def test_the_fetcher_never_asks_a_switched_off_ticket_site_for_anything():
+    from discovery.fetch import Blocked
+
+    rec = Recording()
+    _, f = _held_fetcher(rec)
+    for u in HELD_LINKS:
+        with pytest.raises(Blocked):
+            f.get(u)
+    assert rec.urls == []  # not even robots.txt
+
+
+def test_a_ticket_site_that_is_switched_on_is_fetched(tmp_path):
+    src = (ROOT / "config" / "cities" / "nairobi.toml").read_text()
+    a, b = src.split('id = "ticketing:mookh"')
+    b = b.replace("enabled = false", "enabled = true", 1)
+    (tmp_path / "cities").mkdir()
+    (tmp_path / "cities" / "nairobi.toml").write_text(a + 'id = "ticketing:mookh"' + b)
+    on = load_city("nairobi", tmp_path)
+    assert "mookh.com" not in on.held_hosts() and "ticketsasa.com" in on.held_hosts()
+
+
+def test_a_redirect_into_a_held_ticket_site_is_not_followed():
+    from discovery.fetch import Blocked
+
+    rec = Recording()
+    base = rec
+
+    def transport(url, headers, timeout):
+        if url == "https://venue.example/tickets":
+            return Response(url=url, status=302, text="", location="https://mookh.com/fx-show/", final_url=url)
+        return base(url, headers, timeout)
+
+    real = load_city("nairobi")
+    f = PoliteFetcher(transport=transport, min_interval=0, sleep=lambda s: None, held_hosts=real.held_hosts())
+    with pytest.raises(Blocked):
+        f.get("https://venue.example/tickets")
+    assert not any("mookh.com" in u for u in rec.urls)
+
+
+def test_the_link_check_does_not_fetch_a_held_ticket_link(make_store):
+    from discovery.pipeline import PageLinkChecker
+
+    rec = Recording()
+    real, f = _held_fetcher(rec)
+    checker = PageLinkChecker(f)
+    item = type("I", (), {"display_name": "Fx Show"})()
+    for u in HELD_LINKS:
+        assert checker(u, item) is None
+    assert rec.urls == []
+
+
+def test_the_nightly_recheck_does_not_fetch_a_held_ticket_link(make_store, now):
+    from discovery.freshness import run_rechecks
+    from discovery.models import Event
+    from test_store_freshness_takedown import full_run as _full_run
+
+    store = make_store()
+    _full_run(now, store)
+    rec = Recording()
+    _, f = _held_fetcher(rec)
+    n = 0
+    for it in store.items(["live"]):
+        if isinstance(it, Event):
+            it.ticket_url = "https://mookh.com/fx-show/"
+            store.update_item(it, now)
+            store.db.execute("update discovery_items set next_check_at=? where id=?", ("2000-01-01T00:00:00+00:00", it.id))
+            n += 1
+    store.db.commit()
+    assert n
+    res = run_rechecks(store, f, OptOutList(), now)
+    assert res and rec.urls == []
+    assert all("mookh.com" not in u for u in rec.urls)
+
+
+def test_the_top_300_job_does_not_fetch_a_place_whose_website_is_a_held_ticket_site(make_store):
+    store = make_store()
+    ranking = _many_places(store, 2)
+    places = select_top(store, ranking)
+    places[0].website = "https://www.quicket.co.ke/venues/a"
+    places[1].website = "https://mookh.com/venue/b"
+    rec = Recording()
+    _, f = _held_fetcher(rec)
+    rep = run_top_recheck(store, f, PageStates(store), OptOutList(), NOW, places)
+    assert rec.urls == [] and all(r.action.startswith("error") for r in rep.results)
+
+
+def test_the_scheduler_and_run_put_the_hold_on_the_fetcher(city):
+    from discovery.pipeline import run
+
+    real = load_city("nairobi")
+    f = PoliteFetcher(transport=Recording(), min_interval=0, sleep=lambda s: None)
+    assert f.held_hosts == set()
+    run(real, "luma:nairobi", store=Store(), fetcher=f, optout=OptOutList(), now=NIGHT, data_dir=ROOT, dry_run=True)
+    assert "mookh.com" in f.held_hosts
+
+
+# ------------------------------------------------------------------ review round 1, fixes 4 and 5: Mookh /api/, Ticketsasa prices
+
+
+def test_mookh_api_and_buying_paths_are_never_wanted_even_if_robots_txt_allows_everything(city, tmp_path):
+    # A sitemap full of /api/ links and a robots.txt that allows everything.
+    (tmp_path / "web").mkdir()
+    sm = ('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+          + "".join(f"<url><loc>https://mookh.example/{p}</loc></url>" for p in
+                    ("api/events/1", "fx/api/x", "ticket/9/", "checkout/9", "embed/9/", "fx-rhumba-sunday/"))
+          + "</urlset>")
+    (tmp_path / "web" / "index.json").write_text(json.dumps({
+        "https://mookh.example/robots.txt": {"text": "User-agent: *\nAllow: /\n"},
+        "https://mookh.example/sitemap.xml": {"text": sm, "content_type": "application/xml"},
+        "https://mookh.example/fx-rhumba-sunday/": {"text": (B26LITE / "web" / "pages" / "mookh-rhumba.html").read_text()},
+    }))
+    res, ctx = collect(city, "ticketing:mookh", folder=tmp_path)
+    assert [e.fields["title"] for e in res.items] == ["Rhumba Sunday"]
+    asked = [x for x in ctx.fetcher.log]
+    assert not any(k in x for x in asked for k in ("/api/", "/ticket/", "/checkout/", "/embed/"))
+
+
+def test_the_real_mookh_config_excludes_api_ticket_checkout_and_embed():
+    import re
+
+    exc = load_city("nairobi").source("ticketing:mookh").options["exclude"]
+    for p in ("api/events", "ticket/1/", "checkout/1", "embed/1"):
+        assert re.search(exc, f"https://mookh.com/{p}")
+    assert not re.search(exc, "https://mookh.com/fx-rhumba-sunday/")
+
+
+def test_ticketsasa_price_reads_only_this_events_ticket_block(city):
+    from discovery.adapters.ticketing import TicketingAdapter
+
+    _, ctx = collect(city, "ticketing:tsasa")
+    a = TicketingAdapter(city.source("ticketing:tsasa"), ctx)
+    html = (B26LITE / "web" / "pages" / "tsasa-related.html").read_text()
+    [ev] = a.parse_page("https://tsasa.example/events/fx-gengetone-friday", html)
+    # Not 200 (another event), not 12,000 (a gala strip), not 30,000 (a table), not 400 (a sold-out tier).
+    assert (ev.fields["price_min"], ev.fields["price_max"]) == (1000, 1500)
+
+
+# ------------------------------------------------------------------ review round 1, fix 2: caps count unfinished batches
+
+
+class NeverFinishes(StubProvider):
+    """A batch provider whose batches stay running: poll_batch answers None."""
+
+    def poll_batch(self, batch_id):
+        return None
+
+
+def test_a_source_cap_holds_while_batches_are_sent_and_not_yet_collected(city):
+    store = Store()
+    store.ensure_sources(city, NIGHT)
+    src = city.source("ticketing:tsasa")
+    stub = NeverFinishes()
+    ex_room = 600  # room for two readings (300 each); the real source_room sees only collected spend
+    for tick in range(3):
+        now = NIGHT + timedelta(hours=tick)
+        ex = Extractor(store, stub, CompanyBudget(NIGHT.date(), 50_000_000), source_room=lambda sid: ex_room)
+        for i in range(2):
+            ex.read_text(src, f"https://tsasa.example/events/t{tick}{i}",
+                         f"Gengetone Friday number {tick}{i} this Friday 8pm at Kilele Hub. Tickets KES 1,000 at the gate.", now)
+        ex.flush(now, NAIROBI)
+    sent = len(stub.seen)
+    assert sent == 2  # before the fix: 6 readings over 3 ticks, three times the cap
+    assert store.db.execute("select count(*) from discovery_extractions where status = 'submitted'").fetchone()[0] == 2
+    assert store.db.execute("select count(*) from discovery_extractions").fetchone()[0] == 2  # the rest were never queued
+
+
+def test_waiting_readings_count_against_the_cap_at_queue_time_and_collected_cost_counts_tonight(city):
+    store = Store()
+    store.ensure_sources(city, NIGHT)
+    src = city.source("ticketing:tsasa")
+    ex = Extractor(store, None, source_room=lambda sid: 600)
+    for i in range(4):
+        ex.read_text(src, f"https://tsasa.example/events/w{i}",
+                     f"Rhumba Sunday number {i} this Sunday 4pm at Bustani Gardens. Tickets KES 2,500.", NIGHT)
+    assert ex.counts[src.id]["queued"] == 2
+    # Tonight's collected cost counts too: 500 already spent leaves less than one reading of room.
+    store2 = Store()
+    store2.ensure_sources(city, NIGHT)
+    store2.db.execute("""insert into discovery_extractions (key, source_id, url, tier, status, input, cost_micro_usd, created_at,
+                         updated_at) values ('k1', ?, 'u', 'S', 'done', null, 500, ?, ?)""",
+                      (src.id, NIGHT.isoformat(), NIGHT.isoformat()))
+    ex2 = Extractor(store2, None, source_room=lambda sid: 600)
+    ex2.read_text(src, "https://tsasa.example/events/z", "Rhumba Sunday this Sunday 4pm at Bustani Gardens. Tickets KES 2,500.", NIGHT)
+    assert ex2.counts.get(src.id, {}).get("queued", 0) == 0

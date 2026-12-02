@@ -105,7 +105,7 @@ site = "mookh"
 # robots.txt (30 Nov 2026): public pages allowed; /api/, /ticket/, /checkout/, /embed/, /showcase/ and
 # others disallowed and never fetched. Event pages from the public sitemap; site pages left out.
 sitemap_url = "https://mookh.com/sitemap.xml"
-exclude = "^https://mookh\\.com/(calendar/|about-us/|features/|partners/|legal/.*|blog/.*|careers/|contact[a-z-]*/|pricing/|help/.*|showcase/.*)?$"
+exclude = "^https://mookh\\.com/((api|ticket|checkout|embed)/.*|calendar/|about-us/|features/|partners/|legal/.*|blog/.*|careers/|contact[a-z-]*/|pricing/|help/.*|showcase/.*)?$"
 max_pages = 150
 
 [[sources]]

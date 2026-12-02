@@ -115,11 +115,13 @@ export type WeekHours = Record<"0" | "1" | "2" | "3" | "4" | "5" | "6", string[]
 export type SpecialDay = { date: string; ranges: string[]; note: string | null };
 export type BookingMethod = "whatsapp" | "call" | "walk_in" | "partner" | "tickets";
 export type OpenStatus = "open" | "closed_temporarily";
+/** What a listing can show; only OpenStatus values can be set by the venue. */
+export type ListingStatus = OpenStatus | "opening_soon" | "closed_permanently" | "unverified";
 
 export type ListingFields = {
   hours: WeekHours | null;
   specialDays: SpecialDay[];
-  status: OpenStatus;
+  status: ListingStatus;
   /** With closed_temporarily: the day it opens again, if known. */
   reopensOn: string | null;
   phone: string | null;

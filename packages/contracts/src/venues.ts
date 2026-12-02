@@ -36,7 +36,7 @@ export const VENUE_LIMITS = {
 } as const;
 
 export const UPLOAD_RULES = {
-  photo: { bucket: "venue-photos", types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 8 * 1024 * 1024 },
+  photo: { bucket: "place-photos", types: ["image/jpeg", "image/png", "image/webp"], maxBytes: 8 * 1024 * 1024 },
   menu: { bucket: "venue-menus", types: ["image/jpeg", "image/png", "image/webp", "application/pdf"], maxBytes: 15 * 1024 * 1024 },
   claim_document: { bucket: "venue-claims", types: ["image/jpeg", "image/png", "application/pdf"], maxBytes: 10 * 1024 * 1024 },
 } as const;
@@ -71,6 +71,8 @@ export const SpecialDay = z.strictObject({
 });
 export const BookingMethod = z.enum(["whatsapp", "call", "walk_in", "partner", "tickets"]);
 export const OpenStatus = z.enum(["open", "closed_temporarily"]);
+/** What the listing shows. Only open and closed_temporarily can be set by the venue; the rest are read-only. */
+export const ListingStatus = z.enum(["open", "closed_temporarily", "opening_soon", "closed_permanently", "unverified"]);
 
 const Phone = z.string().trim().regex(/^\+?[0-9 ()-]{9,20}$/, "Check the number, like 0712 345 678 or +254 712 345 678.");
 const HttpsUrl = z.url({ protocol: /^https$/, hostname: /\./ }).max(500);
@@ -80,7 +82,7 @@ const Note = z.string().trim().max(VENUE_LIMITS.note);
 export const ListingFields = z.object({
   hours: WeekHours.nullable(),
   specialDays: z.array(SpecialDay).max(30),
-  status: OpenStatus,
+  status: ListingStatus,
   reopensOn: IsoDate.nullable(),
   phone: z.string().nullable(),
   whatsapp: z.string().nullable(),

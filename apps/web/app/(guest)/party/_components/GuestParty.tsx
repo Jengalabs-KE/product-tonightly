@@ -10,7 +10,7 @@ import { partyTypeLabel, rsvpProblem } from "../../_lib/party";
 import { Hero, Shell } from "../../_components/Shell";
 import { reminderAnswer, remindersConsent, SignIn, type SignInResult } from "../../_components/SignIn";
 import type { PartyPreview } from "../_lib/server";
-import { partyCalls, stageOf, type GuestCall, type PartyView, type RsvpAnswer } from "../_lib/guest";
+import { keepAnswers, partyCalls, stageOf, type GuestCall, type PartyView, type RsvpAnswer } from "../_lib/guest";
 
 const ANSWERS: Array<{ v: RsvpAnswer; label: string; icon: "heart" | "hand-palm" | "x" }> = [
   { v: "going", label: "Going", icon: "heart" },
@@ -173,6 +173,7 @@ export function GuestParty({ code, preview }: { code: string; preview: PartyPrev
             Signed in as {readSession()?.firstName ?? "a guest"}.{" "}
             <Button variant="ghost" size="xs" onClick={() => void signOut()}>Sign out</Button>
           </Text>
+          <Text variant="caption" color="muted" as="p"><a href="/party/new" data-testid="host-your-own">Host your own party</a></Text>
         </footer>
       ) : null}
     </Shell>
@@ -193,7 +194,7 @@ function RsvpForm({ planId, code, view, onSaved, onCancel }: { planId: string; c
     if (!answer) return setError("Pick Going, Maybe or Can't go.");
     const body = {
       answer,
-      answers: Object.fromEntries(Object.entries(answers).map(([q, a]) => [q, a.trim()]).filter(([, a]) => a)),
+      answers: keepAnswers(p.questions, answers),
       plusOnes: answer === "cant" ? 0 : plusOnes,
       confirmed18Plus: adult,
     };

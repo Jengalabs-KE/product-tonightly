@@ -4,7 +4,7 @@ The host makes a party in the app, shares the link, and sees who answered. Guest
 at `/party/<code>` with no app (B19's page, now on B31's routes). Everything here calls B31's real
 routes from `packages/contracts/src/parties.ts`.
 
-| Screen | Route (to add) | File | Route it calls |
+| Screen | Route | File | Route it calls |
 | --- | --- | --- | --- |
 | 37 Host a party | `/party/new` | `screens/NewParty.tsx` | `createParty` |
 | 38 The party | `/party/<planId>` | `screens/Party.tsx` | `getMyParty` |
@@ -12,19 +12,12 @@ routes from `packages/contracts/src/parties.ts`.
 
 Each screen has loading, empty (list) or "can't find" (one party), and error states with Try again.
 
-## Route files still owed (outside this part's files)
+## Routes and entry points
 
-Expo Router finds screens by file under `apps/mobile/app/`. These three one-line files make the
-screens reachable; add them when merging (and a "Host a party" entry on the Plan tab):
-
-```ts
-// apps/mobile/app/party/new.tsx
-export { NewPartyScreen as default } from "@/src/features/party";
-// apps/mobile/app/party/[planId].tsx
-export { PartyScreen as default } from "@/src/features/party";
-// apps/mobile/app/parties.tsx
-export { PartiesScreen as default } from "@/src/features/party";
-```
+The route files are in `apps/mobile/app/`: `party/new.tsx`, `party/[planId].tsx` and `parties.tsx`
+(each one line, re-exporting the screen). The Plan tab (`app/(tabs)/plans.tsx`) has "Host a party" and
+"Your parties". `src/shell/links.ts` accepts `party/new`, `party/<id>` and `parties`.
+`__tests__/routes.test.ts` checks all of it.
 
 ## Rules kept
 

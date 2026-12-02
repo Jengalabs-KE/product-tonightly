@@ -97,3 +97,11 @@ export function partyLink(site: string, linkCode: string): string {
 export function partyInvite(host: string | null, title: string, when: string, link: string): string {
   return `${host ? `${host} invited you to` : "You're invited to"} ${title}, ${when}. RSVP here, no app needed: ${link}`;
 }
+
+/** Add a question to the list: trimmed, up to 5, each once. Returns the new list or a message. */
+export function withQuestion(questions: string[], text: string): { questions: string[] } | { error: string } | null {
+  const q = text.trim();
+  if (!q || questions.length >= 5) return null;
+  if (questions.some((x) => x.toLowerCase() === q.toLowerCase())) return { error: "Ask each question once." };
+  return { questions: [...questions, q] };
+}

@@ -1,0 +1,218 @@
+"use client";
+
+import { useEffect, useState, type CSSProperties } from "react";
+import { markPromptSeen, promptSeen, browserStore } from "../../_lib/prompt";
+import { closesLine, guestPlus, heroMeta, heroTitle, namesLine, optionLetter } from "../../_lib/guest/present";
+import { type GuestCard, type GuestOption, type VoteValue } from "../../_lib/guest/contract";
+import { CheckIcon, CloseIcon, ImageIcon, PhoneIcon } from "./Icons";
+import { Logo } from "./Logo";
+
+const initial = (name: string): string => Array.from(name.trim())[0] ?? "?";
+
+/** A calm avatar: the first letter on grey (the design uses initials only as a fallback). */
+export function Avatar({ name, size = 26, onPhoto = false }: { name: string; size?: number; onPhoto?: boolean }) {
+  return (
+    <span className={onPhoto ? "pg-avatar" : "pg-avatar pg-avatar--plain"} style={{ width: size, height: size, fontSize: Math.round(size * 0.46) }} aria-hidden>
+      {initial(name)}
+    </span>
+  );
+}
+
+const photoStyle = (url: string | null): CSSProperties | undefined =>
+  url ? { backgroundImage: `url("${url.replace(/["\\\n\r]/g, "")}")` } : undefined;
+
+/** The poster: the leading place's photo (or the night colours), the organiser, the plan, who is in. */
+export function Hero({ card, photo }: { card: GuestCard; photo: string | null }) {
+  return (
+    <section className="pg-hero" style={photoStyle(photo)} aria-labelledby="pg-title">
+      <div className="pg-hero-top">
+        <Logo height={22} tone="white" />
+        <span className="pg-bar-note">No app needed</span>
+      </div>
+      {card.organiser ? (
+        <p className="pg-hero-by"><Avatar name={card.organiser} onPhoto /><span>{card.organiser}&apos;s plan</span></p>
+      ) : null}
+      <h1 className="pg-hero-title" id="pg-title">{heroTitle(card)}</h1>
+      <p className="pg-hero-meta">{heroMeta(card)}</p>
+    </section>
+  );
+}
+
+export function Thumb({ url }: { url: string | null }) {
+  return (
+    <span className="pg-thumb" style={photoStyle(url)} role={url ? undefined : "img"} aria-label={url ? undefined : "No photo yet"}>
+      {url ? null : <ImageIcon />}
+    </span>
+  );
+}
+
+function CountLine({ o, simple }: { o: GuestOption; simple: boolean }) {
+  if (!o.counts) return null;
+  if (simple) return <p className="pg-opt-count">{o.counts.in} in</p>;
+  return <p className="pg-tally">{o.counts.in} in · {o.counts.maybe} maybe · {o.counts.pass} pass</p>;
+}
+
+type OptionsProps = {
+  options: readonly GuestOption[];
+  busy: string | null;
+  onVote: (pitchId: string, value: VoteValue) => void;
+};
+
+/** Simple mode: one tap on a place is both "I'm in" and the pick. */
+export function SimpleOptions({ options, busy, onVote }: OptionsProps) {
+  return (
+    <ul className="pg-stack" style={{ listStyle: "none", padding: 0 }} aria-label="Places">
+      {options.map((o, i) => (
+        <li key={o.pitchId} className={o.picked ? "pg-opt pg-opt--picked" : "pg-opt"}>
+          <Thumb url={o.photoUrl} />
+          <div className="pg-opt-body">
+            <p className="pg-opt-name">{optionLetter(i)}) {o.name}</p>
+            {o.meta ? <p className="pg-opt-meta">{o.meta}</p> : null}
+            <CountLine o={o} simple />
+          </div>
+          <button
+            type="button"
+            className={o.picked ? "pg-btn pg-btn--sm pg-btn--done" : "pg-btn pg-btn--sm pg-btn--tinted"}
+            aria-pressed={o.picked}
+            aria-label={o.picked ? `Your pick: ${o.name}` : `I'm in, ${o.name}`}
+            disabled={busy !== null}
+            onClick={() => (o.picked ? undefined : onVote(o.pitchId, "in"))}
+          >
+            {o.picked ? <><CheckIcon size={18} /> Your pick</> : "I’m in"}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const VOTE_LABEL: Record<VoteValue, string> = { in: "In", maybe: "Maybe", pass: "Pass" };
+
+/** The open vote: In, Maybe or Pass on each place. Saved on every tap. */
+export function VoteOptions({ options, busy, onVote }: OptionsProps) {
+  return (
+    <ul className="pg-stack" style={{ listStyle: "none", padding: 0 }} aria-label="Places">
+      {options.map((o, i) => (
+        <li key={o.pitchId} className="pg-opt pg-opt--vote">
+          <Thumb url={o.photoUrl} />
+          <div className="pg-opt-body">
+            <p className="pg-opt-name">{optionLetter(i)}) {o.name}</p>
+            {o.meta ? <p className="pg-opt-meta">{o.meta}</p> : null}
+            <CountLine o={o} simple={false} />
+          </div>
+          <div className="pg-votes" role="group" aria-label={`Your vote on ${o.name}`}>
+            {(["in", "maybe", "pass"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                className="pg-vote"
+                data-v={v}
+                aria-pressed={o.mine === v}
+                aria-label={`${VOTE_LABEL[v]} on ${o.name}`}
+                disabled={busy !== null}
+                onClick={() => (o.mine === v ? undefined : onVote(o.pitchId, v))}
+              >
+                {VOTE_LABEL[v]}
+              </button>
+            ))}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Are you coming? In, or can't. Used for the open vote, RSVP plans and locked plans. */
+export function ComingPanel({ card, busy, onAnswer, heading = "Are you coming?" }: { card: GuestCard; busy: string | null; onAnswer: (s: "in" | "out") => void; heading?: string }) {
+  const state = card.you?.state ?? "invited";
+  return (
+    <div className="pg-panel" data-testid="coming">
+      <p className="pg-label" role="status" aria-live="polite">
+        {state === "in" ? "You’re coming" : state === "out" ? "You can’t make it" : heading}
+      </p>
+      {state === "in" ? (
+        <div className="pg-center"><button type="button" className="pg-btn pg-btn--plain" disabled={busy !== null} onClick={() => onAnswer("out")}>I can&apos;t make it</button></div>
+      ) : state === "out" ? (
+        <div className="pg-center"><button type="button" className="pg-btn pg-btn--plain" disabled={busy !== null} onClick={() => onAnswer("in")}>Actually, I&apos;m coming</button></div>
+      ) : (
+        <div className="pg-ask">
+          <button type="button" className="pg-btn pg-btn--sm" disabled={busy !== null} onClick={() => onAnswer("in")}>I&apos;m coming</button>
+          <button type="button" className="pg-btn pg-btn--sm pg-btn--tinted" disabled={busy !== null} onClick={() => onAnswer("out")}>I can&apos;t make it</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Who is coming: first names, only for a guest who is in. */
+export function WhoIn({ card }: { card: GuestCard }) {
+  if (!card.names || card.names.length === 0) return null;
+  const plus = guestPlus(card.plusGuests);
+  const line = namesLine(card.names);
+  return (
+    <div className="pg-panel" data-testid="who-in">
+      <div className="pg-who">
+        <span className="pg-faces" aria-hidden>
+          {card.names.slice(0, 5).map((n, i) => <Avatar key={`${n}-${i}`} name={n} size={32} />)}
+        </span>
+        <div className="pg-grow">
+          <p className="pg-label">Who&apos;s coming</p>
+          <p className="pg-sub">{line}{plus ? ` · ${plus}` : ""}</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** A light "get the app" nudge, once per plan in this browser, only after the guest is in. */
+export function Nudge({ planId }: { planId: string }) {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    // Storage is read after load, so the server and the first browser render agree (nothing shown).
+    if (!promptSeen(planId, browserStore())) {
+      setShow(true);
+      markPromptSeen(planId, browserStore());
+    }
+  }, [planId]);
+  if (!show) return null;
+  const href = process.env.NEXT_PUBLIC_GET_APP_URL || "/";
+  return (
+    <aside className="pg-nudge" data-testid="nudge" aria-label="Get the app">
+      <PhoneIcon />
+      <p className="pg-nudge-text">Plan your own nights with the Plansy app.</p>
+      <a className="pg-link" href={href}>Get the app</a>
+      <button type="button" className="pg-x" aria-label="Not now" onClick={() => setShow(false)}><CloseIcon /></button>
+    </aside>
+  );
+}
+
+/** Optional name: "So the crew knows it's you". Controlled, so the Done button can save it too. */
+export function NameField({ value, onChange, onSave, saving, inPanel = false }: { value: string; onChange: (v: string) => void; onSave?: () => void; saving?: boolean; inPanel?: boolean }) {
+  const typed = value.trim().length > 0;
+  return (
+    <form
+      className={inPanel ? "pg-panel" : undefined}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (typed && onSave) onSave();
+      }}
+    >
+      <label className="pg-label" htmlFor="pg-name">Add your name? <span>Optional</span></label>
+      <input
+        id="pg-name"
+        className="pg-input"
+        value={value}
+        maxLength={40}
+        autoComplete="given-name"
+        enterKeyHint="done"
+        placeholder="So the crew knows it's you"
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {onSave && typed ? (
+        <div className="pg-center"><button type="submit" className="pg-btn pg-btn--sm pg-btn--tinted" disabled={saving}>Save name</button></div>
+      ) : null}
+    </form>
+  );
+}
+
+export { closesLine };

@@ -116,6 +116,7 @@ const SW_WORDS: Array<[RegExp, string]> = [
   [/\b(hakuna|hamna) (shida|tatizo|wasiwasi)\b/g, 'no problem'],
   [/\b(hatuna|hakuna|hamna) (nafasi|meza)\b/g, 'no space'],
   [/\b(tuna|tunayo|zipo|ipo) (nafasi|meza)\b|\b(nafasi|meza) (ipo|zipo)\b|\b(tuko|tupo) tayari\b/g, 'we have a table'],
+  [/\b(do not|don't|dont|didn't|cannot|can't|cant) have (any |a |enough )?(space|table|tables|room|seats?|availability)\b|\bnot enough (space|room|seats?)\b|\bno (room|availability)\b/g, 'no space'],
   [/\b(hatuwezi|haiwezekani|hatupokei)\b/g, 'we cannot'],
   [/\b(tumefunga|tumefungwa)\b/g, 'we are closed'],
   [/\btunaweza\b/g, 'we can do'],
@@ -128,8 +129,15 @@ const DEPOSIT =
 const LIMIT_OR_HOURS = /\b(until|till|by|before|close|closes|closing|closed at|kitchen|last orders?|open|opens|opening|tunafunga|funga)\b/;
 const POSITIVE_SHORT = /\b(works|work|is fine|is good|is ok|is okay|will do)\b/;
 const NEGATIVE = /\b(not|no|never|n't|doesn't|don't|won't|cannot|can't)\b|n't\b/;
+/** A cancel word next to a yes ("yes please cancel") means the reply is about something else: a person reads it. */
+const CANCEL = /\b(cancel|cancelled|canceled|cancelling|ghairi|futa)\b/;
 const THANKS = /^(thanks|thank you|thankyou|thx|asante( sana)?|shukrani|got it)[\s.!]*$/;
-const OK_WORDS = /^(ok|okay|k|alright|fine|good|sure|noted|done|booked|confirm|confirmed|ndio|sawa|poa|[\u{1F44D}\u{1F44C}\u{2705}\u{1F64F}\s]+)[\s.!]*$/u;
+const OK_WORDS = /^(ok|okay|k|alright|fine|good|sure|noted|done|booked|confirm|confirmed|ndio|sawa|poa|welcome|karibu( sana)?|[\u{1F44D}\u{1F44C}\u{2705}\u{1F64F}\s]+)[\s.!]*$/u;
+
+/** "ok 8pm" is an "ok" that names a time: the time was checked by the parser, so only the "ok" is left to judge. */
+function withoutTimes(bare: string): string {
+  return bare.replace(/\b\d{1,2}([:.h]\d{2})?\s*(am|pm)?\b/g, '').replace(/\s+/g, ' ').trim();
+}
 
 function topicOf(t: string): NonNullable<VenueReading['topic']> {
   if (/\b(how many|party size|number of (people|guests)|how big|ngapi watu|watu wangapi|wangapi)\b/.test(t)) return 'party_size';
@@ -157,6 +165,7 @@ function readText(raw: string, input: ReadInput): VenueReading {
 
   const bare = t.replace(/[.!]+$/, '').trim();
   if (THANKS.test(bare)) return { ...base, answer: 'ack', confidence: 0.9 };
+  if (CANCEL.test(t)) return unclear('mixed');
 
   const parsed = parseVenueReply(t, input.slot, tz, input.partySize);
   const asks = QUESTION.test(t);
@@ -173,7 +182,7 @@ function readText(raw: string, input: ReadInput): VenueReading {
       if (asks) return { ...base, answer: 'question', confidence: 0.7, topic: topicOf(t) };
       if (parsed.confidence >= 0.9) return { ...base, answer: 'yes', confidence: parsed.confidence };
       // 0.8 is either a bare "ok" (might only mean "seen") or a yes with a condition attached.
-      return OK_WORDS.test(bare) ? { ...base, answer: 'yes_unsure', confidence: parsed.confidence } : unclear('condition');
+      return OK_WORDS.test(withoutTimes(bare)) ? { ...base, answer: 'yes_unsure', confidence: parsed.confidence } : unclear('condition');
     case 'unclear':
       if (parsed.reason === 'no_signal') {
         // "8pm works": a short, positive reply that names our own time is a yes (the time check is the parser's).
@@ -182,7 +191,7 @@ function readText(raw: string, input: ReadInput): VenueReading {
           if (again.kind === 'yes' && again.confidence >= 0.9) return { ...base, answer: 'yes', confidence: 0.9 };
           if (again.kind === 'counter') return { ...base, answer: 'other_time', confidence: again.confidence, time: again.time };
         }
-        if (OK_WORDS.test(bare)) return { ...base, answer: 'yes_unsure', confidence: 0.8 };
+        if (OK_WORDS.test(withoutTimes(bare))) return { ...base, answer: 'yes_unsure', confidence: 0.8 };
         if (asks) return { ...base, answer: 'question', confidence: 0.7, topic: topicOf(t) };
       }
       return unclear(parsed.reason);

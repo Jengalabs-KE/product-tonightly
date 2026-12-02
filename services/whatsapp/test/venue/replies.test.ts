@@ -146,6 +146,14 @@ describe('typed replies update the booking', () => {
     expect(desk.open()).toHaveLength(1);
   });
 
+  it('a question answered first does not use up the one restate: a typed yes after it is still asked to tap', async () => {
+    await typed(d, ctx, V, 'how many people?', requestId);
+    const r = await typed(d, ctx, V, 'ndio');
+    expect(r).toMatchObject({ handled: true, update: { kind: 'asked_to_tap' } });
+    expect(booking().state).toBe('awaiting_confirm');
+    expect(await typed(d, ctx, V, 'ndio')).toMatchObject({ update: { kind: 'sent_to_desk' } });
+  });
+
   it('any other question goes to the desk, with the venue words', async () => {
     const r = await typed(d, ctx, V, 'Do you have parking?', requestId);
     expect(r).toMatchObject({ handled: true, update: { kind: 'sent_to_desk' } });

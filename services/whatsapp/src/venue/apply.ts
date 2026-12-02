@@ -267,7 +267,8 @@ export function applyVenueReply(booking: BookingRequest, reading: VenueReading, 
 
   /** Typed text never confirms: restate the exact booking with buttons, once. Then a person. */
   function askToTap(): VenueOutcome {
-    if (b.unclearCount >= 1) return toDesk('venue reply unclear twice');
+    // One restate with buttons per booking; a second typed reply instead of a tap goes to a person.
+    if (b.state === 'awaiting_confirm' && b.unclearCount >= 1) return toDesk('venue reply unclear twice');
     if (b.state === 'awaiting_time' && b.counter) return toDesk('venue moved away from an accepted counter-offer');
     if (capped(false)) return toDesk('message cap per booking reached');
     b.unclearCount++;

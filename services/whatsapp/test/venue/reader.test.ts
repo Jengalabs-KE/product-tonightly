@@ -57,6 +57,8 @@ const TYPED: Array<[string, VenueAnswer]> = [
   ['Okay', 'yes_unsure'],
   ['noted', 'yes_unsure'],
   ['👍', 'yes_unsure'],
+  ['ok 8pm', 'yes_unsure'],
+  ['karibu sana', 'yes_unsure'],
   // thanks
   ['thanks', 'ack'],
   ['asante sana', 'ack'],
@@ -71,6 +73,8 @@ const TYPED: Array<[string, VenueAnswer]> = [
   ['tumefunga leo', 'no'],
   ['We are closed for a private event', 'no'],
   ['no tables left', 'no'],
+  ['we do not have a table', 'no'],
+  ['we dont have space tonight', 'no'],
   // another time, same day
   ['can do 9pm', 'other_time'],
   ['Sorry we are full at 8, we can do 9:30pm', 'other_time'],
@@ -108,6 +112,8 @@ const TYPED: Array<[string, VenueAnswer]> = [
   ['we close at 11', 'unclear'],
   ['saa 9', 'unclear'],
   ['yes no', 'unclear'],
+  ['yes please cancel', 'unclear'],
+  ['yes we do not have space', 'unclear'],
   ['', 'unclear'],
   ['🙂', 'unclear'],
   ['hmm', 'unclear'],

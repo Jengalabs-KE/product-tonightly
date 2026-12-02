@@ -4,7 +4,7 @@
  * (`GET /search`); its rows become the hub's cards, so source and "checked" show on each one.
  */
 import type { ResponseOf } from "@tonightly/contracts";
-import { Button, Chip, ChipRow, SegmentedControl, Sheet, Text, TextField, Toggle, useTheme } from "@tonightly/ui-native";
+import { Button, Chip, ChipRow, SegmentedControl, Sheet, Text, TextField, Toggle } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
@@ -145,7 +145,7 @@ export function SearchView({ load, initial, where = {}, view: startView = "list"
         <Empty title="Nothing matches yet" body="Try fewer chips or filters, or other words." action="Clear all" onAction={reset} />
       ) : (
         <View style={{ gap: 10 }}>
-          <Text variant="caption" color="muted" testID="result-count">{`${items.length}${hasMore ? "+" : ""} results`}</Text>
+          <Text variant="caption" color="muted" testID="search-count">{`${items.length}${hasMore ? "+" : ""} results`}</Text>
           {view === "map" ? <ResultsMap items={items} onOpen={open} /> : (
             <View testID="results-list" style={{ gap: 8 }}>
               {items.map((it, i) => <ItemRow key={it.key} item={it} onPress={() => open(it, i)} testID={`result-${it.id}`} />)}

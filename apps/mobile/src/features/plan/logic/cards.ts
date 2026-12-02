@@ -56,10 +56,8 @@ export const NOT_ON_THIS_PART: Record<number, string> = {
   11: "The helper request (K9) has no read route; it arrives as a push.",
   14: "Move to another day (T13) has no route in packages/contracts yet.",
   25: "A late joiner's private note is not served; the free re-pick ask needs the re-pick route.",
-  26: "\"One limit is hiding places\" has no count in the plan view; the line exists (copy.ts) and shows when the count arrives.",
   36: "The crew chooser and the one-hold-per-crew-night check are the API's (R12); no read route.",
   37: "Leaving or deleting with a table is Settings and the API's; the role hand-over has no route yet.",
-  42: "A guest's Can't (plan_cants) has no route yet; the card exists and shows when the count arrives.",
   43: "The forwarded link is the guest page (pguest), not the app.",
 };
 
@@ -70,9 +68,10 @@ export function whyLine(i: { result: Result | null; reason: string | null; winne
   if (i.result?.why?.line) return i.result.why.line;
   const w = i.winner ?? "this place";
   const org = i.organiser ?? "the organiser";
+  const Org = i.organiser ?? "The organiser";
   switch (i.reason ?? i.result?.lockReason) {
-    case "default_pick": return `Nobody voted, so this is Plansy's best fit for the group. ${org} confirmed it.`;
-    case "organiser_pick": return `${org} picked ${w}.`;
+    case "default_pick": return `Nobody voted, so this is Plansy's best fit for the group. ${Org} confirmed it.`;
+    case "organiser_pick": return `${Org} picked ${w}.`;
     case "concierge_pick": return `Plansy's pick, confirmed by ${org}.`;
     case "outside": return "Decided in the group chat.";
     case "repick_swap": return "Changed after a request.";
@@ -175,7 +174,7 @@ export function cardsFor(i: CardInput): CardState[] {
     if (r && !b) {
       const reason = loop?.lockReason ?? r.lockReason ?? null;
       const rows = reason === "outside" ? [12] : reason === "organiser_pick" ? [6, 24] : reason === "default_pick" ? [5] : reason === "early_agree" ? [1] : reason === "deadline" ? [4] : [];
-      const line = whyLine({ result: r, reason, winner: i.venue, organiser: null });
+      const line = whyLine({ result: r, reason, winner: i.venue, organiser: plan.members.find((m) => m.role === "organiser")?.firstName ?? null });
       if (line) add({ rows, kind: "decided", tone: "success", title: "It's on", line, actions: i.iOrganise ? ["book"] : [] });
     }
   }

@@ -95,9 +95,10 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
 /** A booking the desk or the agent holds (G4, G8): its state in plain words, and what to do next. */
 function DeskStatus({ q, d, view, sub, back }: { q: UsePlan; d: PlanBundle; view: NonNullable<ReturnType<typeof useDeskBooking>>; sub: string; back: () => void }) {
   const router = useRouter();
+  const [now] = useState(() => Date.now());
   const plan = d.plan;
   const words = bookingWords({ state: view.state, venue: view.venue, confirmBy: holdConfirmBy(plan), slot: view.slot, holdLimit: view.holdLimit, label: view.label });
-  const cards = cardsFor({ plan, now: Date.now(), iOrganise: plan.myRole === "organiser", me: { state: plan.myState }, pitches: d.pitches, totals: d.totals, result: d.result, availability: d.availability, booking: view, venue: view.venue })
+  const cards = cardsFor({ plan, now, iOrganise: plan.myRole === "organiser", me: { state: plan.myState }, pitches: d.pitches, totals: d.totals, result: d.result, availability: d.availability, booking: view, venue: view.venue })
     .filter((c) => ["table_lost", "released_by_check", "cant_reach", "hold_limit", "hold_unanswered", "next_place", "money_asked", "confirm_needed", "agent_active", "did_they_say_yes", "no_show", "released"].includes(c.kind));
   const can = new Set(["next_place", "self_route", "walk_ins", "call_script", "take_over", "keep_table"] as const);
   return (

@@ -6,7 +6,7 @@
  */
 import { Button, Card, Notice, Text } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { useApi } from "@/src/shell/Shell";
@@ -59,8 +59,6 @@ export function LoopSection({ q, d }: { q: UsePlan; d: PlanBundle }) {
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const [answeredWent, setAnsweredWent] = useState<null | "went" | "no">(null);
   const key = `${q.myId}:${plan.id}`;
-  const keyRef = useRef(key);
-  keyRef.current = key;
 
   // What changed since this phone last looked.
   useEffect(() => {
@@ -73,7 +71,8 @@ export function LoopSection({ q, d }: { q: UsePlan; d: PlanBundle }) {
       : ch.kind === "time" ? (plan.agreedWindow ?? plan.proposedWindow) && plan.planDate ? windowText((plan.agreedWindow ?? plan.proposedWindow)!, plan.planDate) : null
       : ch.kind === "place_added" ? pitches.filter((p) => p.status === "active").slice(-1)[0]?.target?.name ?? null
       : ch.kind === "head_count" ? String(next.head) : null;
-    setChange(changeLine({ kind: ch.kind, to }));
+    const t = setTimeout(() => setChange(changeLine({ kind: ch.kind, to })), 0);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d.at]);
 

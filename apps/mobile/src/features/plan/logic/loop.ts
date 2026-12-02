@@ -141,9 +141,9 @@ export function snapshotOf(i: { plan: Plan; pitches: readonly Pitch[]; totals: T
 export function firstChange(prev: Snapshot | null, next: Snapshot): { kind: "status" | "winner" | "time" | "place_added" | "head_count" | "mode"; key: string } | null {
   if (!prev) return null;
   if (prev.mode === "simple" && next.mode === "open") return { kind: "mode", key: "mode" };
-  if (prev.status !== next.status) return { kind: "status", key: next.status };
   if (prev.start !== next.start) return { kind: "time", key: next.start ?? "" };
-  if (next.pitches > prev.pitches) return { kind: "place_added", key: "pitch" };
+  if (next.pitches > prev.pitches && prev.status === next.status || (next.pitches > prev.pitches && ["gathering", "voting"].includes(next.status))) return { kind: "place_added", key: "pitch" };
+  if (prev.status !== next.status) return { kind: "status", key: next.status };
   if (prev.winner !== next.winner && next.winner) return { kind: "winner", key: next.winner };
   if (prev.head !== next.head) return { kind: "head_count", key: String(next.head) };
   return null;

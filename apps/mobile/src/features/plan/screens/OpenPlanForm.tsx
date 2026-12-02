@@ -28,7 +28,9 @@ export function suggestWindow(o: Occasion, day: string, now: Date): [number, num
   return [a, Math.min(max, a + len)];
 }
 
-export function OpenPlanForm({ now: nowProp, onBackToSimple }: { now?: Date; onBackToSimple?: () => void } = {}) {
+export interface OpenStart { crew: Crew | null; crewId: string | null; occasion: Occasion; day: string; win: [number, number] }
+
+export function OpenPlanForm({ now: nowProp, onBackToSimple, start }: { now?: Date; onBackToSimple?: () => void; start?: OpenStart } = {}) {
   const api = useApi();
   const router = useRouter();
   const s = useSession();
@@ -40,14 +42,14 @@ export function OpenPlanForm({ now: nowProp, onBackToSimple }: { now?: Date; onB
   const today = dayOf(now);
   const days = useMemo(() => dayChoices(today), [today]);
 
-  const [crewId, setCrewId] = useState<string | null>(params.crewId && UUID.test(params.crewId) ? params.crewId : null);
-  const [loadedCrew, setCrew] = useState<Crew | null>(null);
+  const [crewId, setCrewId] = useState<string | null>(start ? start.crewId : params.crewId && UUID.test(params.crewId) ? params.crewId : null);
+  const [loadedCrew, setCrew] = useState<Crew | null>(start?.crew ?? null);
   const [crews, setCrews] = useState<CrewSummary[] | null>(null);
   const [pickOpen, setPickOpen] = useState(false);
-  const [occasion, setOccasion] = useState<Occasion>("dinner");
+  const [occasion, setOccasion] = useState<Occasion>(start?.occasion ?? "dinner");
   const [moreOccasions, setMoreOccasions] = useState(false);
-  const [day, setDay] = useState(today);
-  const [win, setWin] = useState<[number, number]>(() => suggestWindow("dinner", today, now));
+  const [day, setDay] = useState(start?.day ?? today);
+  const [win, setWin] = useState<[number, number]>(() => start?.win ?? suggestWindow("dinner", today, now));
   const [limit, setLimit] = useState<number | null>(null);
   const [deadlineChoice, setDeadlineChoice] = useState<"default" | "1h" | "before1h">("default");
   const [tilly, setTilly] = useState(true);

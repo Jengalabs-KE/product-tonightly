@@ -18,7 +18,7 @@ import { addDays, clockShort, dayChoices, dayOf, isoAt, minutesOf, windowText } 
 import type { Crew, CrewSummary, PlaceCard, Plan } from "../logic/types";
 import { NotifyAsk } from "../ui/NotifyAsk";
 import { IconTile, PlanHeader, Row, SectionLabel, useBack } from "../ui/parts";
-import { OpenPlanForm } from "./OpenPlanForm";
+import { OpenPlanForm, type OpenStart } from "./OpenPlanForm";
 
 export { suggestWindow } from "./OpenPlanForm";
 import { suggestWindow } from "./OpenPlanForm";
@@ -27,12 +27,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FOOD = new Set<Occasion>(["dinner", "lunch", "breakfast", "brunch", "munchies", "coffee", "date"]);
 
 export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
-  const [more, setMore] = useState(false);
-  if (more) return <OpenPlanForm now={nowProp} onBackToSimple={() => setMore(false)} />;
-  return <SimplePlan now={nowProp} onMore={() => setMore(true)} />;
+  const [more, setMore] = useState<OpenStart | null>(null);
+  if (more) return <OpenPlanForm now={nowProp} start={more} onBackToSimple={() => setMore(null)} />;
+  return <SimplePlan now={nowProp} onMore={setMore} />;
 }
 
-function SimplePlan({ now: nowProp, onMore }: { now?: Date; onMore: () => void }) {
+function SimplePlan({ now: nowProp, onMore }: { now?: Date; onMore: (s: OpenStart) => void }) {
   const api = useApi();
   const router = useRouter();
   const s = useSession();
@@ -254,7 +254,7 @@ function SimplePlan({ now: nowProp, onMore }: { now?: Date; onMore: () => void }
 
       {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
       {step !== 3 ? (
-        <Pressable role="button" onPress={onMore} style={{ minHeight: 44, justifyContent: "center", marginTop: 14 }} testID="more-options">
+        <Pressable role="button" onPress={() => onMore({ crew, crewId, occasion, day, win })} style={{ minHeight: 44, justifyContent: "center", marginTop: 14 }} testID="more-options">
           <Text variant="label" color="primary">{COPY.moreOptions}</Text>
           <Text variant="caption" color="muted">{COPY.moreOptionsHint}</Text>
         </Pressable>

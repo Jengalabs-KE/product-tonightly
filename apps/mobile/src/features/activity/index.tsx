@@ -3,7 +3,7 @@
  * newest first, including what was held back from the lock screen (B24). Above it, anything our
  * team hid or removed of yours, with the reason and one appeal (docs/product/06 G13).
  */
-import { Button, EmptyState, Icon, IconButton, Notice, Sheet, Text, TextField, useTheme, type IconName } from "@tonightly/ui-native";
+import { Button, Card, EmptyState, Icon, IconButton, Notice, radius, Sheet, space, TAP, Text, TextField, useTheme, type IconName } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
@@ -150,9 +150,9 @@ export function ActivityScreen() {
       </View>
 
       {openNotices.length ? (
-        <View style={{ gap: 10, marginTop: 14 }} testID="notices">
+        <View style={{ gap: space[3], marginTop: space[4] }} testID="notices">
           {openNotices.map((n) => (
-            <View key={n.id} style={{ padding: 14, borderRadius: 16, backgroundColor: c["warning-soft"], gap: 6 }} testID={`notice-${n.id}`}>
+            <Card key={n.id} flat style={{ padding: space[4], gap: space[1] }} testID={`notice-${n.id}`}>
               <Text variant="label">{NOTICE_TITLE[n.action]}</Text>
               <Text variant="body" color="text-2">{n.message}</Text>
               <Text variant="caption" color="muted">{ago(n.createdAt)}</Text>
@@ -163,7 +163,7 @@ export function ActivityScreen() {
               {n.appeal.canAppeal ? (
                 <Button variant="secondary" size="sm" style={{ alignSelf: "flex-start" }} onPress={() => setAppeal(n)} testID={`appeal-${n.id}`}>Appeal</Button>
               ) : null}
-            </View>
+            </Card>
           ))}
         </View>
       ) : null}
@@ -173,22 +173,24 @@ export function ActivityScreen() {
           items.length === 0 ? (
             <EmptyState kind="no-plans" title="All quiet." body="Votes, plan updates and replies to your Takes show up here." action="Start a plan" onAction={() => router.push("/plans")} />
           ) : groups.map(([label, rows]) => (
-            <View key={label} style={{ marginBottom: 8 }}>
-              <Text variant="overline" color="muted" heading style={{ marginTop: 8, marginBottom: 2 }}>{label}</Text>
-              {rows.map((it) => (
+            <View key={label} style={{ marginBottom: space[2] }}>
+              <Text variant="footnote" color="muted" weight={600} heading style={{ marginTop: space[3], marginBottom: space[2], marginHorizontal: space[1] }}>{label}</Text>
+              <Card flat style={{ paddingHorizontal: space[4] }}>
+              {rows.map((it, i) => (
                 <Pressable key={it.id} role={hrefFor(it.url) ? "link" : undefined} onPress={() => void open(it)} testID={`activity-${it.id}`}
                   aria-label={`${it.opened ? "" : "New. "}${it.title}. ${it.body}`}
-                  style={({ pressed }) => [{ flexDirection: "row", gap: 12, paddingVertical: 12, alignItems: "flex-start", borderBottomWidth: 1, borderBottomColor: c.line }, pressed && { opacity: 0.7 }]}>
-                  <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c["primary-soft"], alignItems: "center", justifyContent: "center" }}>
+                  style={({ pressed }) => [{ flexDirection: "row", gap: space[3], paddingVertical: space[3], alignItems: "flex-start", minHeight: TAP, borderBottomWidth: i === rows.length - 1 ? 0 : 0.5, borderBottomColor: c.hair }, pressed && { opacity: 0.7 }]}>
+                  <View style={{ width: space[10], height: space[10], borderRadius: radius.pill, backgroundColor: c["primary-soft"], alignItems: "center", justifyContent: "center" }}>
                     <Icon name={iconFor(it.type)} size={20} color={c["primary-text"]} weight="fill" />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text variant="body"><Text variant="body" weight={700}>{it.title}</Text>{it.body ? ` ${it.body}` : ""}</Text>
+                    <Text variant="body-lg"><Text variant="body-lg" weight={600}>{it.title}</Text>{it.body ? ` ${it.body}` : ""}</Text>
                     <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{ago(it.at)}</Text>
                   </View>
-                  {!it.opened ? <View aria-hidden style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: c.accent, marginTop: 6 }} /> : null}
+                  {!it.opened ? <View aria-hidden style={{ width: space[2], height: space[2], borderRadius: radius.pill, backgroundColor: c.primary, marginTop: space[2] }} /> : null}
                 </Pressable>
               ))}
+              </Card>
             </View>
           ))}
         {feed.data?.nextBefore ? <Button variant="secondary" loading={more} onPress={() => void loadMore()} style={{ marginTop: 8 }}>Show more</Button> : null}

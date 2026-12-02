@@ -78,14 +78,20 @@ ${dock(btnRow(btn('Directions', { icon: 'navigation-arrow' }), btn('Running late
 
 /* night, empty: no plan tonight */
 screen('night-empty', { group: 'night', name: "Tonight's plan · nothing tonight" }, () => `
-<div class="ambient n-amb-soft"><img src="${photoURL('lantern', 200, 300)}" alt=""></div>
 ${sbar(false, '7:48')}${nNav({ back: 'plans', title: 'Tonight' })}
 <div class="main no-tabs">
   <div class="sb-space"></div><div class="n-navspace"></div>
-  <div class="n-center">${emptyState({ icon: 'moon-stars', title: 'Nothing on tonight. Yet.', body: 'Kanzi Rooftop has a free table for 4 at 8:30pm, and 3 friends are free.', action: btn('Start a plan', { size: 'md', full: false, icon: 'plus', go: 'new-plan' }) })}</div>
+  <div class="pad n-done mt-4">
+    <div class="t1">Nothing on tonight. Yet.</div>
+    <div class="sb t-2 mt-1">It is 7:48pm. There is still time for a good one.</div>
+  </div>
+  ${grp([
+    li({ img: 'saffron', title: 'Kanzi Rooftop', sub: 'Free table for 4 · 8:30pm · 3 friends free', chev: true, go: 'new-plan' }),
+  ], { head: 'Tilly found one', cls: 'img-rows' })}
+  <div class="pad mt-4">${btn('Start a plan', { icon: 'plus', go: 'new-plan' })}</div>
   ${grp([
     li({ img: 'lantern', title: 'Your next plan', sub: 'Sat brunch · Lantern House · picks open', chev: true, go: 'plans' }),
-  ], { cls: 'img-rows' })}
+  ], { head: 'Coming up', cls: 'img-rows' })}
 </div>${hbar()}`);
 
 /* ================= Running late (sheet) ================= */
@@ -194,8 +200,8 @@ ${sbar()}${nNav({ back: 'plans', close: true, title: 'Host a party' })}
   <div class="pad">${ph('cheers', { w: 393, h: 221, cls: 'r-lg n-cover', top: false, scrim: true, inner: `<div class="tr">${btn('Change cover', { kind: 'tinted on-photo', size: 'sm', icon: 'image', full: false })}</div>` })}</div>
   <div class="pad row mt-3 n-covers"><span class="fn mu grow">Suggested for a birthday</span>${['cheers', 'crew2', 'bar'].map((p, i) => `<span class="${cx('n-cov', i === 0 && 'on')}">${ph(p, { w: 96, h: 96, cls: 'r-md n-cov-ph' })}</span>`).join('')}</div>
   ${grp([`<div class="li"><div class="row n-chipwrap">${[['cake', 'Birthday', 1], ['house-line', 'House party'], ['fork-knife', 'Dinner'], ['graduation-cap', 'Graduation'], ['game-controller', 'Games night']].map(([ic, t, on]) => chip(t, { icon: ic, on: !!on, size: 'sm' })).join('')}</div></div>`], { head: 'Type' })}
-  <div class="pad mt-6">${field({ label: 'Name', value: "Amani's 30th", focus: false })}</div>
   ${grp([
+    `<div class="li"><div class="body"><input class="n-name" value="Amani's 30th" placeholder="Name your party" aria-label="Party name"></div></div>`,
     li({ title: 'When', value: 'Sat 13 Dec · 7pm', chev: true }),
     li({ title: 'RSVP by', value: 'Wed 10 Dec', chev: true }),
   ], { head: 'Details' })}
@@ -210,7 +216,7 @@ ${sbar()}${nNav({ back: 'plans', close: true, title: 'Host a party' })}
     li({ title: 'Keep it a surprise from', value: 'Nobody', chev: true }),
   ], { head: 'Who can come', foot: 'Invite only: people with the link. A public party goes through our checks first.' })}
   ${grp([
-    li({ title: 'Chip-in', sub: 'Cake and drinks · target KSh 25,000', value: 'KSh 1,000', chev: true }),
+    li({ title: 'Chip-in', sub: 'Cake and drinks · goal 25,000', value: 'KSh 1,000', chev: true }),
     li({ title: 'Questions for guests', sub: 'Food needs (only you see) · a song', value: '2', chev: true }),
   ], { head: 'Options' })}
   <div class="n-end"></div>
@@ -398,30 +404,36 @@ screen('report', { group: 'night', name: 'Report a problem with a place' }, () =
   <div class="n-end"></div>
   </div>`, dock(btn('Send report', { go: 'report-sent' }), 'We reply in Activity. Most fixes take under 48 hours.')));
 
-/* report: safety first, 999 before anything else */
-screen('report-safety', { group: 'night', name: 'Report a problem · safety concern' }, () => reportSheet(`
+/* report: safety first, 999 before anything else. No reason is ticked until the reporter picks one. */
+const safetyForm = (picked) => reportSheet(`
   ${sheetHead({ title: 'Safety concern', left: 'back', back: 'report' })}
   <div class="n-sheet-scroll">
   <div class="pad mt-2">${callout({ icon: 'phone-call', tone: 'er', title: 'In danger now? Call 999', body: 'Kenya police, fire and ambulance. Free from any phone.', action: btn('Call 999', { kind: 'danger', size: 'sm', icon: 'phone', full: false }) })}</div>
-  ${grp([['Someone made me feel unsafe', 1], ['Unsafe building or exit'], ['Drink spiking'], ['Something else']].map(([t, on]) => li({ title: t, check: !!on })), { head: 'What happened at Saffron Yard?' })}
+  ${grp(['Someone made me feel unsafe', 'Unsafe building or exit', 'Drink spiking', 'Something else'].map((t) => li({ title: t, check: t === picked, go: 'report-safety-picked' })), { head: 'What happened at Saffron Yard?' })}
   <div class="pad mt-6">${field({ label: 'Tell us more · optional', placeholder: 'What happened, and when', multiline: true })}</div>
   <div class="grp-f">Only our safety team reads this. We never tell the venue who reported.</div>
   <div class="n-end"></div>
-  </div>`, dock(btn('Send to our safety team', { go: 'report-sent' }), 'A person reads it within 2 hours, day or night.')));
+  </div>`, dock(btn('Send to our safety team', picked ? { go: 'report-safety-sent' } : { disabled: true }), picked ? 'A person reads it within 2 hours, day or night.' : 'Pick what happened to send. A person reads it within 2 hours.'));
+screen('report-safety', { group: 'night', name: 'Report a problem · safety concern' }, () => safetyForm(null));
+screen('report-safety-picked', { group: 'night', name: 'Report a problem · safety, reason picked' }, () => safetyForm('Someone made me feel unsafe'));
 
-/* report: sent */
-screen('report-sent', { group: 'night', name: 'Report a problem · sent' }, () => reportSheet(`
+/* report: sent (a listing fix) */
+const reportEnd = (o) => reportSheet(`
   ${sheetHead({ title: '', back: 'place' })}
   <div class="pad n-done mt-2">
-    <div class="t1 ok">${IF('check-circle')}</div>
+    <div class="t1 ok n-tick">${IF('check-circle')}</div>
     <div class="t1 mt-3">Thanks. We have it.</div>
-    <div class="sb t-2 mt-1">We reply in Activity. Most listing fixes take up to 48 hours.</div>
+    <div class="sb t-2 mt-1">${o.line}</div>
   </div>
   ${placeSubject()}
   ${grp([
-    li({ plainIcon: 'clock', title: 'Wrong hours', sub: 'Fridays · listed closes 11pm', value: '12pm – 1am' }),
-    li({ plainIcon: 'bell-simple', title: 'Report #R-2207', sub: 'Sent 6:42pm', value: 'Open', chev: true, go: 'activity' }),
-  ], { cls: 'ico-rows', head: 'What you reported' })}`, dock(btn('Done', { go: 'place' }))));
+    li({ plainIcon: o.icon, title: o.what, sub: o.sub, value: o.value }),
+    li({ plainIcon: 'bell-simple', title: `Report ${o.id}`, sub: 'Sent 6:42pm', value: 'Open', chev: true, go: 'activity' }),
+  ], { cls: 'ico-rows', head: 'What you reported' })}
+  ${o.foot ? `<div class="grp-f">${o.foot}</div>` : ''}`, dock(btn('Done', { go: 'place' }), o.dockNote));
+screen('report-sent', { group: 'night', name: 'Report a problem · sent' }, () => reportEnd({ line: 'We reply in Activity. Most listing fixes take up to 48 hours.', icon: 'clock', what: 'Wrong hours', sub: 'Fridays · listed closes 11pm', value: '12pm – 1am', id: '#R-2207' }));
+/* report: safety sent (its own end: 2 hours, 999 again, the venue is never told) */
+screen('report-safety-sent', { group: 'night', name: 'Report a problem · safety sent' }, () => reportEnd({ line: 'A person on our safety team reads it within 2 hours, day or night.', icon: 'shield-warning', what: 'Someone made me feel unsafe', sub: 'At Saffron Yard', value: '', id: '#R-2208', foot: 'We never tell the venue who reported.', dockNote: 'In danger now? Call 999. Free from any phone.' }));
 
 /* ================= 45. Privacy ================= */
 screen('privacy', { group: 'night', name: 'Privacy and your data' }, () => `

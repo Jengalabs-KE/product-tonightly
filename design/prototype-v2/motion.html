@@ -26,8 +26,8 @@
   .intro p{max-width:860px;color:var(--text-2);margin:8px 0 0;font:var(--t-body-lg)}
   .legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
   .grid{max-width:1320px;margin:0 auto;padding:20px 24px 80px;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px}
-  .tile{background:var(--surface);border-radius:var(--radius-xl);overflow:hidden;box-shadow:var(--elev);display:flex;flex-direction:column}
-  .theme-dark .tile{background:var(--surface)}
+  .mtile{background:var(--surface);border-radius:var(--radius-xl);overflow:hidden;box-shadow:var(--elev);display:flex;flex-direction:column}
+  .theme-dark .mtile{background:var(--surface)}
   .stage{position:relative;height:250px;background:var(--bg);overflow:hidden;cursor:pointer;display:grid;place-items:center;perspective:900px}
   
   .stage .hint{position:absolute;right:10px;bottom:8px;font:var(--t-caption);color:var(--text-muted);display:flex;gap:4px;align-items:center}
@@ -167,7 +167,7 @@ function confetti(stage, n = 46) {
 const M = [
   { id: 'react', name: 'Reaction burst', when: 'Tap Yummy (or any reaction) on a Take. Fires once per tap; un-tapping is a quiet fade.',
     dur: '450 ms pop + 520 ms particles; count roll 300 ms', ease: '--ease-bounce (icon), --ease-enter (particles)', hap: 'iOS <code>impact(.light)</code> · Android <code>CLOCK_TICK</code>', rmx: 'Icon fills and the count changes with a 150 ms fade. No particles.',
-    html: () => `<div class="mini-card"><div class="row gap8">${av('Zara', 28)}<div class="fn"><b class="semi">Zara</b> <span class="mu">at Kanzi Rooftop</span></div></div><div class="fn t-2" style="margin:8px 0 10px">The passion fruit mojito is the move.</div><div class="row gap-2"><span class="chip react" data-r>${I('heart')}Yummy <b class="roll tnum"><span>12</span></b></span>${chip('Helpful', { react: true, icon: 'thumbs-up', count: 4 })}</div></div>`,
+    html: () => `<div class="mini-card"><div class="row gap8">${av('Zara', 28)}<div class="fn"><b class="semi">Zara</b> <span class="mu">at Kanzi Rooftop</span></div></div><div class="fn t-2" style="margin:8px 0 10px">The passion fruit mojito is the move.</div><div class="row gap-2"><span class="chip react sm" data-r>${I('heart')}Yummy <b class="roll tnum"><span>12</span></b></span>${chip('Helpful', { react: true, icon: 'thumbs-up', count: 4, size: 'sm' })}</div></div>`,
     async play(s) {
       const r = s.querySelector('[data-r]'), ic = r.querySelector('i'), num = r.querySelector('.roll');
       r.classList.add('on'); ic.className = 'ph-fill ph-heart';
@@ -365,7 +365,7 @@ const M = [
 const grid = document.getElementById('grid');
 function render() {
   THEME = document.body.classList.contains('theme-dark') ? 'dark' : 'light';
-  grid.innerHTML = M.map((m, i) => `<article class="tile" id="m-${m.id}"><div class="stage" data-id="${m.id}">${m.html()}<span class="hint">${I('play')} Tap to replay</span></div>
+  grid.innerHTML = M.map((m, i) => `<article class="mtile" id="m-${m.id}"><div class="stage" data-id="${m.id}">${m.html()}<span class="hint">${I('play')} Tap to replay</span></div>
     <div class="info"><div class="n"><span class="num">${String(i + 1).padStart(2, '0')}</span><b>${m.name}</b></div><div class="when">${m.when}</div>
     <dl class="specs"><dt>Duration</dt><dd>${m.dur}</dd><dt>Easing</dt><dd>${m.ease}</dd><dt>Haptic</dt><dd>${m.hap}</dd></dl>
     <div class="rm-note"><b>Reduce Motion:</b> ${m.rmx}</div></div></article>`).join('');

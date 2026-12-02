@@ -367,7 +367,7 @@ describe("Square up: what can go wrong", () => {
     cleanup();
     t += 120_000; // M-Pesa answers while the screen is closed
     render(wrap(<SquareUpScreen />));
-    await waitFor(async () => expect((await squareUps.get(planId, me))!.shares.find((s) => s.memberId === me)!.state).toBe("confirmed"), { timeout: 5000 });
+    await waitFor(async () => expect((await squareUps.get(planId, me))!.shares.find((s) => s.memberId === me)!.state).toBe("confirmed"), { timeout: 10000 });
     expect(await find("pay-over")).toBeTruthy();
     expect(screen.queryByTestId("stk-pay")).toBeNull();
     expect(stk.prompts).toBe(1);

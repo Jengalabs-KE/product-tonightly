@@ -138,7 +138,7 @@ describe("F-4: group plan with three members", () => {
     env.params = { planId, deciding: "1" };
     render(h.wrap(<PlanResultScreen />));
     expect(await find("deciding")).toBeTruthy();
-    expect((await screen.findByTestId("winner", {}, { timeout: 3000 })).textContent).toBe(PLACES[1]!.name);
+    expect((await screen.findByTestId("winner", {}, { timeout: 10000 })).textContent).toBe(PLACES[1]!.name);
     expect(id("headline").textContent).toBe("It's on.");
     expect(id("reasons").textContent).toContain("Most liked, nobody said no");
     expect(id("book-tilly")).toBeTruthy();

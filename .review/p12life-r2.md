@@ -1,0 +1,19 @@
+Round: 2
+Findings: 13
+Blockers: 0
+Majors: 0
+1. [minor] .handover/p12life-fix2.md:5 Round 1's major 2 (full tests and lint on the final commit) was not done by the builder: the fix2 hand-over says "NOT possible in this cloud session" and its new test never ran there. The risk is now closed by this review: on the final commit 789d325 (integration copy: this branch + G2 migrations from oracle/p11schema + huddle engine v2 from oracle/p9huddle), the full API suite, API tsc and eslint all pass (output in .handover/p12life-rev2.md). Fix: nothing in the code. Whoever merges re-runs the API suite on main after p9huddle and p11schema land, as the g3a hand-over already says.
+2. [low] apps/api/src/worker/handlers.ts:35 The new `plan.lock_confirm` handler passes `trigger: "deadline"`, so the `lock_confirm` trigger that `evaluateLoop` accepts (loop.ts:354) is never used, and the job result says `how: "deadline"` even for a `default_pick` lock. It works because `lockStep` decides K1 against K2 by the clock, not by the trigger. Fix: widen `evaluatePlan`'s trigger type and pass `"lock_confirm"`, or drop the unused trigger from `evaluateLoop`.
+3. [low] apps/api/test/contract/plans-lifecycle.test.ts:312 The new K1-then-K2 test (which does fail without the fix: checked) covers only `default_pick`. A K2 lock with reason `deadline` (a friend voted) through the `plan_lock_confirm` timer alone is not tested. The older test at :297 still fires every timer at once 20 minutes past the cutoff, so it now adds nothing. Fix: add the friend-voted case expecting `lockReason: "deadline"`; drop or rename the old test.
+4. [low] CLAUDE.md:12 The fix was merged from `claude/p12life-fix2-a1-ebbd9w` (merge commit 789d325 names it), and round 1 the same way. Rule 8 and decision 146: no branch name that names the AI vendor. This comes from the orchestrator's cloud branch names, not the builder. Fix: name cloud part branches `cloud/p12life-<part>`.
+5. [minor] apps/api/src/modules/plans/loop.ts:278 (r1 #3, still open) After the lock the card can keep a line written for the open vote ("Nobody has picked yet ... is asked to confirm.", "A full tie ... picks."). Now that K2 really fires, `default_pick` locks store that line in normal use. Fix: as in r1 #3.
+6. [minor] apps/api/src/modules/votes/routes.ts:213 (r1 #4, still open) `reopenPlan` still runs on group-loop Plans: a 500 on shape D, and `lock_reason` left set on shape A. Fix: as in r1 #4.
+7. [minor] apps/api/src/modules/plans/routes.ts:533 (r1 #5, still open) A Simple plan can be shared, picked and locked with 1 option. Fix: as in r1 #5.
+8. [minor] apps/api/src/modules/plans/loop.ts:238 (r1 #6, still open) Shapes B and C lock with no slot and no agreed time. Fix: as in r1 #6.
+9. [minor] apps/api/src/modules/plans/loop.ts:297 (r1 #7, still open) "Just pick" against the vote locks at once; `askFirst` is dropped. Fix: as in r1 #7.
+10. [minor] apps/api/src/modules/pitches/routes.ts:118 (r1 #8, still open) "Suggest another" cannot be switched on. Fix: as in r1 #8.
+11. [minor] apps/api/src/modules/pitches/routes.ts:127 (r1 #9, still open) A full open-vote list refuses a friend's place (`pool_full`) instead of the 1.5 replace rule; no K3. Fix: as in r1 #9.
+12. [minor] apps/api/test/contract/plans-lifecycle.test.ts:1 (r1 #10, still open) No contract tests for head count, co-organiser rights and the preview's `joinable` on a locked group-loop Plan. Fix: as in r1 #10.
+13. [low] apps/api/src/modules/plans/routes.ts:519 (r1 #11, still open) `preset: "simple"` with `mode: "open"` is accepted and the preset ignored. Fix: as in r1 #11.
+Tests: pass   (full API suite on the final commit, integration copy: Test Files 15 passed (15), Tests 165 passed (165); API tsc --noEmit pass; eslint apps/api and packages/contracts pass)
+Verdict: minors only

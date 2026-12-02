@@ -228,6 +228,42 @@ update public.bookings set state = 'released' where id = pg_temp.k('hold');
 select is(pg_temp.use('00000000-0000-4000-8000-0000000b92a6', 'alice', 'hold_release', pg_temp.k('hold'), d), false,
   '...and with the hold') from rng;
 
+-- 4b. A swap cancel is good only once the replacement table is confirmed (review round 1, finding 1) -
+create or replace function pg_temp.w(name text) returns uuid language sql immutable as $$
+  select case name
+    when 'plan' then '00000000-0000-4000-8000-0000000b9251'::uuid
+    when 'old'  then '00000000-0000-4000-8000-0000000b9252'::uuid
+    when 'new'  then '00000000-0000-4000-8000-0000000b9253'::uuid
+  end
+$$;
+insert into public.plans (id, organiser_id, title, status, plan_date) values
+  (pg_temp.w('plan'), pg_temp.uid('alice'), 'Test swap', 'locked', current_date);
+insert into public.bookings (id, plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code, intent, confirmed_by)
+values (pg_temp.w('old'), pg_temp.w('plan'), pg_temp.id('P1'), pg_temp.uid('alice'), 1, 'whatsapp', 'confirmed', pg_temp.slot(), 6,
+        'TNL-OLD01', 'request', 'venue');
+-- Each case gets its own fresh approval, so a refusal is never just "already used".
+create or replace function pg_temp.swap_try() returns boolean language plpgsql as $$
+declare ap uuid := gen_random_uuid(); d jsonb := (select r.d from rng r);
+begin
+  perform pg_temp.approve('alice', 'booking_cancel_on_swap', pg_temp.w('old'), d, '20 minutes', ap);
+  return pg_temp.use(ap, 'alice', 'booking_cancel_on_swap', pg_temp.w('old'), d);
+end $$;
+select is(pg_temp.swap_try(), false, 'swap cancel: no replacement booking at all, the old table stays');
+insert into public.bookings (id, plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code, intent, replaces_booking_id)
+values (pg_temp.w('new'), pg_temp.w('plan'), pg_temp.id('P2'), pg_temp.uid('alice'), 2, 'whatsapp', 'sent', pg_temp.slot(), 6,
+        'TNL-NEW01', 'request', pg_temp.w('old'));
+select is(pg_temp.swap_try(), false, 'swap cancel: the replacement is still waiting for the venue');
+update public.bookings set state = 'declined' where id = pg_temp.w('new');
+select is(pg_temp.swap_try(), false, 'swap cancel: the replacement was declined, the old table stays');
+update public.bookings set state = 'no_reply' where id = pg_temp.w('new');
+select is(pg_temp.swap_try(), false, 'swap cancel: the replacement got no reply, the old table stays');
+select is((select count(*) from public.user_approvals where target_id = pg_temp.w('old') and used_at is not null), 0::bigint,
+  '...and a refused try does not use up the approval');
+update public.bookings set state = 'confirmed', confirmed_by = 'venue' where id = pg_temp.w('new');
+select is(pg_temp.swap_try(), true, 'swap cancel: once the replacement is confirmed, the old table may be cancelled');
+select is((select count(*) from public.user_approvals where target_id = pg_temp.w('old') and used_at is not null), 1::bigint,
+  '...and that approval is now used');
+
 -- 5. Rights, timers, venue number -----------------------------------------------------------------------
 select is(pg_temp.try(r, $$select private.use_standing_approval(gen_random_uuid(), gen_random_uuid(), 'hold_send', gen_random_uuid(), '{}')$$),
   '42501', format('%s cannot call the standing gate', r)) from unnest(array['anon', 'carol']) r;

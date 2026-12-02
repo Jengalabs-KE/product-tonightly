@@ -161,6 +161,7 @@ describe("check-in", () => {
   it("marks the booking arrived once; a second check-in is refused; the plan has happened", async () => {
     const c = await lockedPlan(env);
     const r = await ok(c.org, "POST", `${base(c.planId)}/self`, record(c, { saidYes: true }), 201);
+    await env.admin.sql`update public.bookings set requested_slot = now(), confirmed_slot = now() where id = ${r.booking.id}`;
     // Any member who is in may check in, not only the organiser.
     const x = await ok(c.member, "POST", `${base(c.planId)}/${r.booking.id}/check-in`);
     expect(x.booking).toMatchObject({ state: "completed", label: "Checked in" });
@@ -178,6 +179,7 @@ describe("check-in", () => {
     const c = await lockedPlan(env);
     const r = await ok(c.org, "POST", `${base(c.planId)}/self`, record(c, { route: "message" }), 201);
     expect(r.booking.state).toBe("handed_off");
+    await env.admin.sql`update public.bookings set requested_slot = now() where id = ${r.booking.id}`;
     const x = await ok(c.member, "POST", `${base(c.planId)}/${r.booking.id}/check-in`);
     expect(x.booking).toMatchObject({ state: "completed", label: "Checked in" });
     expect(x.booking.arrivedAt).not.toBeNull();
@@ -217,6 +219,7 @@ describe("the booking log", () => {
     expect(await logCount(env, id)).toBe(1);
     await ok(c.org, "POST", `${base(c.planId)}/${id}/answer`, { answer: "yes" });
     expect(await logCount(env, id)).toBe(2);
+    await env.admin.sql`update public.bookings set requested_slot = now(), confirmed_slot = now() where id = ${id}`;
     await ok(c.member, "POST", `${base(c.planId)}/${id}/check-in`);
     expect(await logCount(env, id)).toBe(3);
     const rows = await env.admin.sql<{ fromState: string | null; toState: string; detail: { what: string; by: string } }[]>`

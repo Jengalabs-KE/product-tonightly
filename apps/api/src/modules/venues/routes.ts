@@ -279,7 +279,7 @@ async function writeVenueValues(tx: Tx, placeId: string, values: Record<string, 
   for (const col of cols) {
     const v = values[col];
     await tx`insert into public.place_field_values (place_id, field, value, source_id, licence_class, confidence)
-             select ${placeId}, ${col}, ${tx.json((v === undefined ? null : v) as never)}, s.id, 'venue', 1
+             select ${placeId}, ${col}, ${v === undefined || v === null ? tx`'null'::jsonb` : tx`${tx.json(v as never)}::jsonb`}, s.id, 'venue', 1
                from public.sources s where s.key = 'venue'`;
   }
   await tx`select private.recompute_place_fields(${placeId}, ${cols}::text[], false)`;

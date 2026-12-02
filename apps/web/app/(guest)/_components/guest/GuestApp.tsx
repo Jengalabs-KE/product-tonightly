@@ -169,7 +169,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
             <p className="pg-sub">
               {isIn ? "You're in. Tap another place to change your pick." : "One tap. You're in, and that's your pick."}
             </p>
-            <SimpleOptions options={card.options} busy={busy} onVote={vote} />
+            <SimpleOptions options={card.options} busy={busy} onVote={vote} out={card.you?.state === "out"} />
             {card.you?.state === "out" ? (
               <p className="pg-note" role="status" data-testid="you-cant">You told {card.organiser ?? "the organiser"} you can&apos;t make it. Tap a place if that changes.</p>
             ) : (

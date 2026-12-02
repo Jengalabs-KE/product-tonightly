@@ -117,3 +117,52 @@ def test_closed_osm_venue_alone_loads_as_closed(db_conn):
     with db_conn.cursor() as cur:
         cur.execute("SELECT status FROM places WHERE id = %s", (place_of(cur, "node/1005"),))
         assert cur.fetchone()[0] == "closed_permanently"
+
+
+def remove_place(db_conn, place_id):
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT private.admin_remove_listing('places', %s::uuid, 'test_takedown')", (place_id,))
+
+
+def test_takedown_stays_removed_after_next_osm_run(src_con, db_conn):
+    """Review round 1, finding 1: removing a venue must hold across OSM reruns."""
+    load_places(db_conn, transform(src_con, NAIROBI, "fixture-release"), "fixture-release")
+    places, version = osm_places()
+    osm.load_osm(db_conn, places, NAIROBI, version)
+    with db_conn.cursor() as cur:
+        joined, only_osm = place_of(cur, "node/1001"), place_of(cur, "node/1003")
+    remove_place(db_conn, str(joined))
+    remove_place(db_conn, str(only_osm))
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM places")
+        before = cur.fetchone()[0]
+
+    report, _ = osm.load_osm(db_conn, places, NAIROBI, "2026-12-03T00:00:00Z")
+
+    assert (report.new, report.matched, report.skipped_removed) == (0, 0, 2)
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM places")
+        assert cur.fetchone()[0] == before
+        cur.execute("SELECT listing_status FROM places WHERE id = ANY(%s::uuid[])", ([str(joined), str(only_osm)],))
+        assert [r[0] for r in cur.fetchall()] == ["removed", "removed"]
+        cur.execute(
+            "SELECT external_id, place_id::text FROM place_external_ids WHERE system = 'osm' "
+            "AND external_id IN ('node/1001', 'node/1003') ORDER BY 1")
+        assert cur.fetchall() == [("node/1001", str(joined)), ("node/1003", str(only_osm))]
+        cur.execute("SELECT count(*) FROM place_sources WHERE source = 'osm' AND place_id = ANY(%s::uuid[])",
+                    ([str(joined), str(only_osm)],))
+        assert cur.fetchone()[0] == 0  # nothing is filled back in
+
+
+def test_open_takedown_hold_blocks_osm_refresh(db_conn):
+    places, version = osm_places()
+    club = [p for p in places if p.osm_id == "node/1003"]
+    osm.load_osm(db_conn, club, NAIROBI, version)
+    with db_conn.cursor() as cur:
+        place_id = place_of(cur, "node/1003")
+        cur.execute(
+            "INSERT INTO takedown_requests (channel, scope, targets, due_at) VALUES "
+            "('email', 'item', jsonb_build_array(jsonb_build_object('table', 'places', 'id', %s::text)), "
+            "now() + interval '24 hours')", (place_id,))
+    report, _ = osm.load_osm(db_conn, club, NAIROBI, "2026-12-03T00:00:00Z")
+    assert (report.skipped_removed, report.refreshed, report.new) == (1, 0, 0)

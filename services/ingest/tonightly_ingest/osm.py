@@ -454,11 +454,17 @@ def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str) -> tuple[Lo
         if src is None:
             raise RuntimeError("the 'osm' source is missing from public.sources; run the migrations")
         cur.execute(
-            "SELECT ps.source_id, ps.place_id::text, p.listing_status, p.source_ids "
-            "FROM public.place_sources ps JOIN public.places p ON p.id = ps.place_id "
-            "WHERE ps.source = 'osm' AND ps.source_id = ANY(%s)",
+            "SELECT e.external_id, e.place_id::text, "
+            "       CASE WHEN p.listing_status = 'removed' "
+            "              OR private.admin_takedown_hold('places', p.id) IS NOT NULL "
+            "            THEN 'removed' ELSE p.listing_status END, p.source_ids "
+            "FROM public.place_external_ids e JOIN public.places p ON p.id = e.place_id "
+            "WHERE e.system = 'osm' AND e.external_id = ANY(%s)",
             (ids,),
         )
+        # Earlier links come from place_external_ids, not place_sources: a staff removal deletes the
+        # place's sources but keeps its outside IDs, so a removed or held venue is found here and
+        # left alone, never added again as new.
         linked = {r[0]: (r[1], r[2], r[3]) for r in cur.fetchall()}
         cur.execute(
             "SELECT DISTINCT evidence ->> 'osm_id' FROM public.candidates "

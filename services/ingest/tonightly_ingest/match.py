@@ -30,7 +30,7 @@ NAME_STRONG = 0.92  # same name, allowing small spelling differences
 NAME_NEAR = 0.75  # "Java House Westlands" vs "Java House", "K1 Klubhouse" vs "K1 Club House"
 MATCH_STRONG_M = 150  # same name within this distance: same venue
 MATCH_NEAR_M = 60  # near name, same kind of venue, within this distance: same venue
-MATCH_CONTACT_M = 250  # shared phone or website and a related name within this: same venue
+MATCH_CONTACT_M = 250  # shared phone or website and a related (not identical) name within this: same venue
 UNSURE_NEAR_M = 200  # near name within this distance, but not a match: ask a person
 CELL_DEG = 0.005  # grid cell (~550 m at the equator); 3x3 cells cover the search radius
 
@@ -47,6 +47,15 @@ GROUPS = (
     frozenset({"hospitality", "getaways"}),
     frozenset({"family", "culture", "events", "business", "wellness"}),
 )
+# The type words among GENERIC, in one spelling each. "Sky Bar" and "Sky Restaurant" can be two
+# places (a hotel's bar and its restaurant); "Sky" and "Sky Bar" are one.
+TYPE_WORDS = {
+    "restaurant": "restaurant", "restaurants": "restaurant", "resto": "restaurant",
+    "bar": "bar", "bars": "bar", "pub": "pub", "cafe": "cafe", "coffee": "cafe",
+    "lounge": "lounge", "grill": "grill", "grills": "grill", "kitchen": "kitchen",
+    "hotel": "hotel", "hotels": "hotel", "club": "club", "nightclub": "club",
+}
+NAME_TYPE_CLASH = 0.85  # best score for two names whose type words differ
 CLOSED = "closed_permanently"
 
 
@@ -72,6 +81,7 @@ class Pair:
     distance_m: float = 0.0
     category_fit: str = "none"  # same | group | clash | none
     contact: bool = False
+    type_clash: bool = False  # the names' type words differ: never an automatic match
     reason: str = ""
 
     def evidence(self) -> dict:
@@ -105,7 +115,23 @@ def _core(norm: str) -> str:
     return " ".join(words) if words else norm
 
 
+def type_words(name: str) -> frozenset[str]:
+    return frozenset(TYPE_WORDS[w] for w in normalise(name).split() if w in TYPE_WORDS)
+
+
+def type_clash(a: str, b: str) -> bool:
+    """Both names say what the place is, and they share no such word ("Sky Bar" / "Sky Restaurant")."""
+    ta, tb = type_words(a), type_words(b)
+    return bool(ta and tb and not ta & tb)
+
+
 def name_similarity(a: str, b: str) -> float:
+    """Name score capped at NAME_TYPE_CLASH when the type words differ (see _name_similarity)."""
+    score = _name_similarity(a, b)
+    return min(score, NAME_TYPE_CLASH) if score > NAME_TYPE_CLASH and type_clash(a, b) else score
+
+
+def _name_similarity(a: str, b: str) -> float:
     """0..1. Compares names with generic words removed, spaces ignored, and allows one name to
     contain the other ("Java House" in "Java House Westlands")."""
     na, nb = normalise(a), normalise(b)
@@ -167,14 +193,15 @@ def shared_contact(a: Venue, b: Venue) -> bool:
     return bool(sa and sa == sb)
 
 
-def _pair(osm: Venue, other: Venue) -> Pair:
+def _pair(osm: Venue, other: Venue, contact: bool) -> Pair:
     return Pair(
         osm=osm,
         other=other,
         name_score=name_similarity(osm.name, other.name),
         distance_m=distance_m(osm, other),
         category_fit=category_fit(osm.category, other.category),
-        contact=shared_contact(osm, other),
+        contact=contact,
+        type_clash=type_clash(osm.name, other.name),
     )
 
 
@@ -183,10 +210,10 @@ def verdict(p: Pair) -> str:
     n, d, fit = p.name_score, p.distance_m, p.category_fit
     if d > SEARCH_RADIUS_M:
         return "none"
-    if fit != "clash" and (
+    if fit != "clash" and not (p.type_clash and not p.contact) and (
         (n >= NAME_STRONG and d <= MATCH_STRONG_M)
         or (n >= NAME_NEAR and d <= MATCH_NEAR_M)
-        or (p.contact and n >= 0.6 and d <= MATCH_CONTACT_M)
+        or (p.contact and 0.6 <= n < NAME_STRONG and d <= MATCH_CONTACT_M)
     ):
         return "match"
     if n >= NAME_STRONG or (n >= NAME_NEAR and d <= UNSURE_NEAR_M) or (p.contact and n >= 0.5):
@@ -217,12 +244,21 @@ class _Grid:
 
 def match(osm_venues: Iterable[Venue], others: Iterable[Venue]) -> MatchResult:
     """Sort every OSM venue into matched, new or unsure against the other source's venues."""
+    osm_venues = list(osm_venues)
     grid = _Grid(others)
+    osm_grid = _Grid(osm_venues)
     result = MatchResult()
     proposals: list[Pair] = []
 
     for o in osm_venues:
-        scored = [(verdict(p), p) for p in (_pair(o, c) for c in grid.near(o))]
+        near = [c for c in grid.near(o) if distance_m(o, c) <= SEARCH_RADIUS_M]
+        # A phone or website proves the same branch only if it names exactly one place on each
+        # side. A chain's shared website or call-centre number names many.
+        sharing = [c for c in near if shared_contact(o, c)]
+        crowded = any(x is not o and shared_contact(o, x) and distance_m(o, x) <= SEARCH_RADIUS_M
+                      for x in osm_grid.near(o))
+        unique = {id(sharing[0])} if len(sharing) == 1 and not crowded else set()
+        scored = [(verdict(p), p) for p in (_pair(o, c, id(c) in unique) for c in grid.near(o))]
         matches = sorted((p for v, p in scored if v == "match"), key=_rank, reverse=True)
         unsure = sorted((p for v, p in scored if v == "unsure"), key=_rank, reverse=True)
         if matches:

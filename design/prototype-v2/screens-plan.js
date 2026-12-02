@@ -34,10 +34,10 @@ const plThumb = (p, n, s = 72) => `<div class="pl-th">${ph(p, { w: s, h: s, cls:
 const plVote = (mine, [i, m, p]) => `<div class="pl-vote">${[['in', 'check', 'In', i], ['maybe', 'question', 'Maybe', m], ['pass', 'x', 'Pass', p]]
   .map(([k, ic, t, n]) => `<span class="v ${k} ${mine === k ? 'on' : ''}">${IB(ic)}${t}<b class="tnum">${n}</b></span>`).join('')}</div>`;
 /* who is in, by name; Maybe and Pass as counts (GD-10) */
-const plVoters = (inWho, m, p, cant = 0) => {
+const plVoters = (inWho, m, p) => {
   const ns = inWho.map(n => n === PL.me ? 'You' : n);
   const names = ns.length > 1 ? `${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}` : ns[0];
-  const rest = [m && `${m} maybe`, p && `${p} pass`, cant && `${cant} can't`].filter(Boolean).join(' · ');
+  const rest = [m && `${m} maybe`, p && `${p} pass`].filter(Boolean).join(' · ');
   return `<div class="pl-voters">${ns.length ? `${avStack(inWho, 20)}<span><b class="strong">${names}</b> in</span>` : '<span>Nobody in yet</span>'}${rest ? `<span class="mu">· ${rest}</span>` : ''}</div>`;
 };
 /* a sheet behind a sheet. sheetBehind lives in screens-ios.js; fall back to plain paper if it moves */
@@ -177,7 +177,7 @@ ${sbar()}${nav({ back: 'private-needs', title: 'Suggest a place', collapses: fal
 </div>${hbar()}`);
 
 /* ================= Vote list (Amani, organiser) ================= */
-function plVoteCard({ p, name, meta, rating, fit, warn, lead, rank, n, mine, inWho, cant = 0 }) {
+function plVoteCard({ p, name, meta, rating, fit, warn, lead, rank, n, mine, inWho, cantTo }) {
   return kitCard(`
     <div class="row gap-3 pl-top">${plThumb(p, rank)}
       <div class="grow"><div class="hl ell">${name}</div><div class="fn mu ell">${meta}</div>
@@ -185,12 +185,13 @@ function plVoteCard({ p, name, meta, rating, fit, warn, lead, rank, n, mine, inW
         <div class="mt-1">${warn ? statusText(warn, { tone: 'wn', icon: 'warning-circle' }) : statusText(fit, { tone: 'ok', icon: 'check-circle' })}</div></div></div>
     ${plVote(mine, n)}
     <div class="mt-3">${tally(n)}</div>
-    ${plVoters(inWho, n[1], n[2], cant)}
-    <div class="pl-cant">${btn("Can't go here", { kind: 'plain', size: 'sm', full: false, go: 'vote-cant' })}</div>`, { lead });
+    ${plVoters(inWho, n[1], n[2])}
+    <div class="pl-cant">${btn("Can't go here", { kind: 'plain', size: 'sm', full: false, go: cantTo })}</div>`, { lead });
 }
 /* a place a member's Can't removed: dimmed row, one plain way back (spec 04 step 5, line 131) */
 const plRemoved = ({ p, name, cant }) => kitCard(`<div class="row gap-3 pl-rm"><div class="pl-rm-i row gap-3 grow">${ph(p, { w: 40, h: 40, cls: 'pl-th40' })}
-  <div class="grow"><div class="hl ell">${name}</div><div class="fn mu">Removed · ${cant} can't</div></div></div>${btn('Keep it', { kind: 'plain', size: 'sm', full: false, go: 'vote-list' })}</div>`, { pad: 'dense' });
+  <div class="grow"><div class="hl ell">${name}</div><div class="fn mu">Removed · ${cant} can't</div></div></div></div>
+  <div class="pl-rm-n fn mu">${IF('prohibit')}<span>Can't keep: it breaks a diet limit</span></div>`, { pad: 'dense' });
 const plVoteHead = () => `
   <div class="mt-2">${stepBar(2, { steps: PLAN_STEPS_FULL })}</div>
   <div class="pad mt-4">${kitCard(`<div class="row gap-3"><div class="grow"><div class="hl tnum">4 of 5 voted</div><div class="fn mu">1 waiting · closes Fri 6pm</div></div>${btn('Nudge', { kind: 'tinted', size: 'sm', icon: 'hand-waving', full: false })}</div>
@@ -203,10 +204,11 @@ ${sbar()}${nav({ back: 'plan-home', title: 'Vote', collapses: false, right: btn(
   ${plTop()}${plVoteHead()}
   <div class="pad mt-3 row gap-2 fn mu">${I('eye')}<span>Small plans aren't anonymous: your crew sees who's In.</span></div>
   <div class="pad stack-3 mt-3">
-    ${plVoteCard({ p: 'saffron', name: 'Saffron Yard', meta: 'Indian grill · Westlands · KSh 2,400', rating: srcRating('4.5', 'Google', 980), fit: 'Fits 5 of 5 diets · 10 to 21 min', lead: true, rank: 1, n: [o.saffron.in.length, o.saffron.maybe, o.saffron.pass], mine: 'in', inWho: o.saffron.in })}
-    ${plVoteCard({ p: 'lantern', name: 'Lantern House', meta: 'Rooftop grill · Westlands · KSh 1,800', rating: srcRating('4.6', 'Google', '1.2k'), fit: 'Fits 5 of 5 diets · 9 to 22 min', rank: 2, n: [o.lantern.in.length, o.lantern.maybe, o.lantern.pass], mine: 'maybe', inWho: o.lantern.in })}
+    ${plVoteCard({ p: 'saffron', name: 'Saffron Yard', meta: 'Indian grill · Westlands · KSh 2,400', rating: srcRating('4.5', 'Google', 980), fit: 'Fits 5 of 5 diets · 10 to 21 min', lead: true, rank: 1, n: [o.saffron.in.length, o.saffron.maybe, o.saffron.pass], mine: 'in', inWho: o.saffron.in, cantTo: 'vote-cant-saffron' })}
+    ${plVoteCard({ p: 'lantern', name: 'Lantern House', meta: 'Rooftop grill · Westlands · KSh 1,800', rating: srcRating('4.6', 'Google', '1.2k'), fit: 'Fits 5 of 5 diets · 9 to 22 min', rank: 2, n: [o.lantern.in.length, o.lantern.maybe, o.lantern.pass], mine: 'maybe', inWho: o.lantern.in, cantTo: 'vote-cant' })}
     ${plRemoved({ p: 'kiko', name: "Kiko's Kitchen", cant: 1 })}
   </div>
+  <div class="pl-vote-end"></div>
 </div>
 ${dock(btn('Lock Saffron Yard now', { go: 'deciding', icon: 'lock-simple' }), 'Or wait: votes close Fri 6pm · 23h 18m left')}${hbar()}`;
 });
@@ -232,11 +234,12 @@ ${sbar()}${nav({ back: 'plan-home', title: 'Vote', collapses: false })}
 </div>${hbar()}`);
 
 /* ================= Can't go here: a place, a private reason (spec 04 step 5, spec 11 #27) =================
-   One per person per plan, on a place. It removes that place for everyone. The organiser sees a count per place. */
-screen('vote-cant', { group: 'plan', name: "Can't go here: one place, a private reason, only a count shows" }, () => `
-${plBehind('kiko')}
-<div class="sheet grouped">${sheetHead({ title: "Can't go to Kiko's Kitchen?", left: 'close', back: 'vote-list' })}
-  <div class="pad mt-2">${callout({ tone: 'wn', icon: 'minus-circle', title: 'This place is removed', body: 'It leaves the list for everyone. The organiser sees a count, never who or why.' })}</div>
+   One per person per plan, on a place. The list is at the 2-place floor, so a Can't removes nothing: it becomes
+   a private note to the organiser, shown as a count (spec 04 step 5, Floor row). One sheet per place, each names its own. */
+const plCantSheet = (behind, place) => `
+${plBehind(behind)}
+<div class="sheet grouped">${sheetHead({ title: `Can't go to ${place}?`, left: 'close', back: 'vote-list' })}
+  <div class="pad mt-2">${callout({ tone: 'wn', icon: 'info', title: 'The list stays at 2 places', body: `${place} stays on. The organiser sees a count, never who or why.` })}</div>
   ${grp([
     li({ title: 'Allergy or diet', check: true }),
     li({ title: 'Over my budget' }),
@@ -244,14 +247,16 @@ ${plBehind('kiko')}
     li({ title: 'Been there too recently' }),
     li({ title: 'Something else' }),
     `<div class="pl-note">${field({ label: 'Note for Tilly (optional)', placeholder: 'Anything Tilly should know' })}</div>`,
-  ], { head: 'Why? Only Tilly sees this', foot: 'One Can\'t per plan, and the list always keeps 2 places. You can change it until picks close.' })}
+  ], { head: 'Why? Only Tilly sees this', foot: 'One Can\'t per plan. You can change it until picks close.' })}
   <div class="pl-dockpad"></div>
-  ${dock(btn("Can't go here", { go: 'vote-list' }), "Kiko's Kitchen leaves the list.")}
-</div>${hbar()}`);
+  ${dock(btn("Can't go here", { go: 'vote-list' }), `${place} stays on the list. The organiser gets a count.`)}
+</div>${hbar()}`;
+screen('vote-cant', { group: 'plan', name: "Can't go here, Lantern House: a private reason, only a count shows" }, () => plCantSheet('lantern', 'Lantern House'));
+screen('vote-cant-saffron', { group: 'plan', name: "Can't go here, Saffron Yard: a private reason, only a count shows" }, () => plCantSheet('saffron', 'Saffron Yard'));
 
 /* ================= Deciding: the short drumroll (Amani) =================
    One 1.6s shuffle, then the winner lifts (success haptic) and It's on opens at 1.8s. No confetti here
-   (twice-only rule). While counting, the three cards are face-on with names and no counts, so nothing spoils.
+   (twice-only rule). While counting, the cards are face-on with names and no counts, so nothing spoils.
    Most In wins; a tie goes to the fewest Pass, then the most Maybe. The "why" is on It's on. */
 screen('deciding', { group: 'plan', name: 'Deciding: under 2 seconds, no confetti, no spoilers', cls: 'plain' }, () => `
 <div class="pl-glow"><img src="${photoURL('saffron', 200, 300)}" alt=""></div>
@@ -259,8 +264,8 @@ ${sbar()}${nav({ back: 'vote-list', close: true, collapses: false })}
 <div class="main no-tabs layer" data-go="its-on">
   ${plTop()}
   <div class="pad center pl-dtop"><div class="fn t-2 tnum">Counting 4 votes</div><div class="t1 mt-1">Drumroll, please.</div></div>
-  <div class="pl-stage">
-    ${[['lantern', 'Lantern House', 'a'], ['saffron', 'Saffron Yard', 'b w'], ['kiko', "Kiko's Kitchen", 'c']].map(([p, n, k]) => `<div class="pl-c ${k}">${ph(p, { w: 140, h: 196, cls: 'pl-cph', scrim: true, inner: `<div class="ov pl-c-cap"><div class="fn-em">${n}</div></div>` })}</div>`).join('')}
+  <div class="pl-stage two">
+    ${[['lantern', 'Lantern House', 'a'], ['saffron', 'Saffron Yard', 'c w']].map(([p, n, k]) => `<div class="pl-c ${k}">${ph(p, { w: 140, h: 196, cls: 'pl-cph', scrim: true, inner: `<div class="ov pl-c-cap"><div class="fn-em">${n}</div></div>` })}</div>`).join('')}
   </div>
   <div class="pad pl-count-line">${spinner(16)}<span class="sb t-2">Checking a table for 5…</span></div>
 </div>${hbar()}`);

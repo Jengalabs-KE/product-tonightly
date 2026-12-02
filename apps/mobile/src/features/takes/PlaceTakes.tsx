@@ -2,7 +2,7 @@
  * The Takes on a place or event (docs/product/11 screen 18): a network view (people you follow)
  * and a public view (everyone), newest first, with verification badges. Write your own from here.
  */
-import { Button, EmptyState, Notice, SegmentedControl } from "@tonightly/ui-native";
+import { Button, EmptyState, Notice, SegmentedControl } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";

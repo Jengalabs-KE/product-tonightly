@@ -2,7 +2,7 @@
  * "How was it?" from a Plan (B24's link `plan/<id>/take`, B12's route `app/plan/[planId]/take.tsx`):
  * finds the place or event the Plan chose and opens the composer for it, linked to the Plan.
  */
-import { Button, Text } from "@tonightly/ui-native";
+import { Button, Text } from "../me/kit";
 import { useRouter } from "expo-router";
 import { Screen } from "@/src/shell/Screen";
 import { useApi } from "@/src/shell/Shell";

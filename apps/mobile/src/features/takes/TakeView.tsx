@@ -4,7 +4,7 @@
  * replies to a comment; others read and vote comments up or down. The author can edit, delete and
  * turn comments off; anyone can report.
  */
-import { Avatar, Button, Card, Chip, IconButton, Notice, Sheet, Text, TextField, useTheme } from "@tonightly/ui-native";
+import { Avatar, Button, Card, Chip, IconButton, Notice, Sheet, Text, TextField, useTheme } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { View } from "react-native";
@@ -159,7 +159,7 @@ export function TakeView({ takeId }: { takeId: string }) {
   const commentRow = (cm: Comment, depth: number) => {
     const mine = !!me && cm.author?.id === me.id;
     return (
-      <View key={cm.id} style={{ marginLeft: depth * 28, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.line, gap: 6 }} testID={`comment-${cm.id}`}>
+      <View key={cm.id} style={{ marginLeft: depth * 28, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.hair, gap: 6 }} testID={`comment-${cm.id}`}>
         <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
           <Avatar name={nameOf(cm.author)} size={28} decorative />
           <Text variant="label" style={{ flex: 1 }}>{nameOf(cm.author)}{cm.byTakeAuthor ? <Text variant="caption" color="primary"> · author</Text> : null}</Text>

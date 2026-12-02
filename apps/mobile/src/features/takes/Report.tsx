@@ -2,7 +2,7 @@
  * Report a Take, a comment or a person (docs/product/06 G13, 11 screen 47). One tap on a reason,
  * an optional note, Send. The team decides; we never remove a Take only because a venue disagrees.
  */
-import { Button, Chip, Notice, Sheet, Text, TextField } from "@tonightly/ui-native";
+import { Button, Chip, Notice, Sheet, Text, TextField } from "../me/kit";
 import { useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";

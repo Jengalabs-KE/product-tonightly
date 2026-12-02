@@ -5,7 +5,7 @@
  * rest is optional. Tilly tidies words but never picks the stars for you.
  */
 import { ApiCallError } from "@tonightly/contracts";
-import { Button, Chip, Icon, IconButton, Illustration, Notice, Sheet, Text, TextField, TillyAvatar, Toggle, useTheme } from "@tonightly/ui-native";
+import { Button, Chip, Icon, IconButton, Notice, radius, Sheet, Text, TextField, Thumb, TillyAvatar, Toggle, useTheme } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Image, Pressable, View } from "react-native";
@@ -16,7 +16,7 @@ import { isNotServed, useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
 import type { CriterionKey, TakeDraft } from "../me/data/types";
 import { nav, type TakeTarget } from "../me/nav";
-import { artFor, LoadError, Loading, OpensSoon, variantFor } from "../me/ui";
+import { artFor, LoadError, Loading, OpensSoon } from "../me/ui";
 import { ASKS, C_MIC, latestConsents } from "../settings/consents";
 import { ConsentAsk, recordAnswer } from "../settings/ConsentAsk";
 import { DotsInput, StarInput } from "./inputs";
@@ -395,7 +395,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       </View>
 
       <View style={{ flexDirection: "row", gap: 12, alignItems: "center", marginTop: 12 }}>
-        <Illustration kind={head.data?.art ?? "dinner"} variant={variantFor(target.id)} style={{ width: 52, height: 52, borderRadius: 14 }} />
+        <Thumb />
         <View style={{ flex: 1 }}>
           <Text variant="title-3" heading>{`How was ${name}?`}</Text>
           <Text variant="caption" color="muted">{planId ? "From your plan" : target.kind === "event" ? "Event" : "Place"}</Text>
@@ -436,7 +436,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         <Icon name={showDetails ? "caret-left" : "caret-right"} size={16} color={c["text-muted"]} />
       </Pressable>
       {showDetails ? (
-        <View style={{ backgroundColor: c.surface, borderRadius: 16, borderWidth: 1, borderColor: c.line, paddingHorizontal: 14, paddingVertical: 4 }}>
+        <View style={{ backgroundColor: c.card, borderRadius: radius.lg, borderWidth: 1, borderColor: c.hair, paddingHorizontal: 14, paddingVertical: 4 }}>
           {crit ? (
             [...crit.criteria, ...crit.optional].map((k) => (
               <DotsInput key={k.key} label={k.label} value={d.criteria[k.key]}
@@ -463,11 +463,11 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         {voiceOff ? <Notice tone="plain" icon="clock">{voiceOff}</Notice> : null}
         {/* Voice drafts make a new Take; an edit is typed (UpdateTakeBody has no draftId). */}
         {!editId && !micAsk && !voiceOff && micAnswer !== false ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: radius.lg, borderWidth: 1, borderColor: c.hair, backgroundColor: c.surface }}>
             <Pressable role="button" aria-label={voice.state.recording ? "Stop recording" : "Record a voice note"}
               onPress={onVoiceTap} onLongPress={onVoiceHold} delayLongPress={300} onPressOut={onVoiceRelease} testID="voice"
               disabled={consents.loading} aria-disabled={consents.loading}
-              style={{ width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: voice.state.recording ? c.accent : c.primary }}>
+              style={{ width: 52, height: 52, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: voice.state.recording ? c.accent : c.primary }}>
               <Icon name="microphone" size={26} weight="fill" color={voice.state.recording ? c["on-accent"] : c["on-primary"]} />
             </Pressable>
             <View style={{ flex: 1 }}>
@@ -477,7 +477,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
           </View>
         ) : null}
         {d.voice ? (
-          <View style={{ gap: 6, padding: 12, borderRadius: 16, backgroundColor: c["surface-2"] }} testID="transcript">
+          <View style={{ gap: 6, padding: 12, borderRadius: radius.lg, backgroundColor: c.fill }} testID="transcript">
             <Text variant="overline" color="muted" heading>What you said</Text>
             <Text variant="body" color="text-2">{`“${d.voice.transcript}”`}</Text>
           </View>
@@ -490,7 +490,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
           value={d.text} onChangeText={(t) => change((x) => ({ ...x, text: t }))} maxLength={MAX_TEXT + 50} testID="take-text"
           hint={d.text.length > MAX_TEXT - 200 ? `${d.text.length} of ${MAX_TEXT}` : undefined} />
         {tillyOffer ? (
-          <View style={{ gap: 8, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface }} testID="tilly-offer">
+          <View style={{ gap: 8, padding: 12, borderRadius: radius.lg, borderWidth: 1, borderColor: c.hair, backgroundColor: c.surface }} testID="tilly-offer">
             <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
               <TillyAvatar size={18} label={null} />
               <Text variant="label">Tilly's version of your voice note</Text>
@@ -518,7 +518,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       <View style={{ marginTop: 16, gap: 8 }}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {d.photos.map((p) => (
-            <View key={p.localUri} style={{ width: 72, height: 72, borderRadius: 12, overflow: "hidden", backgroundColor: c["surface-2"] }}>
+            <View key={p.localUri} style={{ width: 72, height: 72, borderRadius: radius.md, overflow: "hidden", backgroundColor: c.fill }}>
               {/^(file|blob|data|https?|content|ph):|^\//.test(p.localUri) ? (
                 <Image source={{ uri: p.localUri }} style={{ width: 72, height: 72, opacity: p.state === "ready" ? 1 : 0.5 }} accessibilityLabel={p.state === "failed" ? "Photo, failed to upload" : "Photo"} />
               ) : (

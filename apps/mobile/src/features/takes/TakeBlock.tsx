@@ -3,11 +3,11 @@
  * badge, stars and the details line, the words, photos, reactions and the comment count. Built from
  * the UI kit's Card, Avatar, Badge, Stars and Chip.
  */
-import { Avatar, Badge, Card, Chip, Icon, Illustration, Stars, Text, useTheme, type ArtKind, type IconName } from "@tonightly/ui-native";
+import { Avatar, Badge, Card, Chip, Icon, Stars, Text, useTheme, type IconName } from "../me/kit";
 import type { ReactNode } from "react";
 import { Image, Pressable, View } from "react-native";
 import type { ReactionKind, Take } from "../me/data/types";
-import { ago, nameOf, variantFor } from "../me/ui";
+import { ago, nameOf } from "../me/ui";
 import { useLowData } from "../settings/lowData";
 import { photoUrl } from "./photos";
 
@@ -31,11 +31,12 @@ export function criteriaLine(t: Take, labels?: Map<string, string>): string | nu
   return parts.length ? parts.slice(0, 4).join(" · ") : null;
 }
 
-export function TakeBlock({ take, where, art, onOpen, onAuthor, onReact, showReactions = true, mutual = false, testID }: {
+export function TakeBlock({ take, where, onOpen, onAuthor, onReact, showReactions = true, mutual = false, testID }: {
   take: Take;
   /** The place or event name, when the card is not already on its page. */
   where?: string | null;
-  art?: ArtKind | null;
+  /** The brand illustration this card once showed. Cards now show the Take's own photos or nothing. */
+  art?: string | null;
   onOpen?: () => void;
   onAuthor?: () => void;
   onReact?: (kind: ReactionKind, on: boolean) => void;
@@ -72,7 +73,7 @@ export function TakeBlock({ take, where, art, onOpen, onAuthor, onReact, showRea
           </Pressable>
         ) : <Avatar name={who} size={38} decorative />}
         <View style={{ flex: 1 }}>
-          <Text variant="label" heading>{take.mine ? "You" : who} <Text variant="label" color="muted" weight={500} heading={false}>wrote a Take</Text></Text>
+          <Text variant="label" heading>{take.mine ? "You" : who} <Text variant="label" color="muted" weight={400} heading={false}>wrote a Take</Text></Text>
           <Text variant="caption" color="muted" truncate>{context}</Text>
         </View>
       </View>
@@ -81,12 +82,12 @@ export function TakeBlock({ take, where, art, onOpen, onAuthor, onReact, showRea
           <View style={{ flexDirection: "row", gap: 2 }}>
             {photos.slice(0, 3).map((p) => <Image key={p.id} source={{ uri: p.url! }} style={{ flex: 1, height: 150 }} accessibilityLabel="Photo from the Take" />)}
           </View>
-        ) : art ? <Illustration kind={art} variant={variantFor(take.id)} style={{ height: 130 }} /> : null}
+        ) : null}
         <View style={{ paddingHorizontal: 14, paddingTop: 12, paddingBottom: showReactions ? 4 : 14 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <Stars value={take.overall} />
-              <Text variant="caption" weight={700}>{take.overall}</Text>
+              <Text variant="label">{take.overall}</Text>
             </View>
             {badge ? <Badge tone="success" icon="seal-check" iconWeight="fill">{badge}</Badge> : null}
           </View>

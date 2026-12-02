@@ -10,7 +10,7 @@ From the repo root:
 pnpm vitest run tests/scenarios
 ```
 
-The same files also run in `pnpm test` of `packages/fixtures` (its vitest config includes `tests/scenarios`), so the lean merge check `turbo run test --filter='...[origin/main]'` runs them whenever the fixtures package or anything that depends on it changes. A change to the engine alone does not select that package: see the hand-over for the proper wiring in `tests/vitest.config.ts`.
+The scenarios belong to the `@tonightly/tests` package (`tests/vitest.config.ts` includes `scenarios/**/*.test.ts`). That package depends on `@tonightly/huddle-engine` and `@tonightly/fixtures`, so a change to the engine, the fixtures or the scenarios selects it in the lean merge check `turbo run test --filter='...[origin/main]'`, and the change enters its cache key, so a cached pass is not replayed after it. A change to apps or packages that these two do not depend on does not select it.
 
 Nothing here starts a server, a database or a browser. It runs in about a second.
 

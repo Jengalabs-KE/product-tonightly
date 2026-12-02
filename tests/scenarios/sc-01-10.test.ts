@@ -364,12 +364,13 @@ row(9, () => {
     expect(w.end().state).toBe("cancelled");
   });
 
-  it("walk: a table confirmed early gets its K14 at the engine's time, and cancelling clears it", () => {
+  it("walk: a table confirmed early gets its K14 at the engine's time; it fires (Still on) before the cancel", () => {
     const w = new PlanWalk("pick_place", at("10:00")).go("T1").go("T2").go("T7").go("T8");
     const k14 = k14StillOnAt(at("20:00"), w.now());
     expect(k14).toBe(at("17:00"));
-    w.arm("K14", k14!).to(at("18:30"));
-    w.cancel("K14").go("T12");
+    w.arm("K14", k14!).fire("K14");
+    expect(w.now()).toBe(at("17:00"));
+    w.to(at("18:30")).go("T12");
     expect(w.end().state).toBe("cancelled");
   });
 });

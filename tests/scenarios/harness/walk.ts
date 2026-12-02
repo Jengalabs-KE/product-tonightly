@@ -115,10 +115,14 @@ export class PlanWalk {
     return this.clock.now().getTime();
   }
 
-  /** Move the clock to `t` (never backwards). */
+  /** Move the clock to `t` (never backwards, never past a pending timer). */
   to(t: number): this {
     const now = this.now();
     if (t < now) throw new IllegalStep(`The clock cannot go back (${new Date(t).toISOString()} < ${new Date(now).toISOString()}).`);
+    const passed = [...this.timers].filter(([, when]) => when < t).map(([name]) => name).sort();
+    if (passed.length > 0) {
+      throw new IllegalStep(`The clock cannot pass pending timers ${passed.join(", ")}: fire or cancel them first.`);
+    }
     this.clock.advance(t - now);
     return this;
   }
@@ -160,7 +164,8 @@ export class PlanWalk {
     }
     // Any step that leaves `booking` ends the attempt (T8, T9a, T9b, T10, T12, T17, T20, T21, T25, T11).
     if (this.state === "booking" && next !== "booking") this.attempt = false;
-    if (t === "T23" || t === "T12") this.releaseHold();
+    // plan/12 T10, 2.3, 2.5: a re-open, a move, a swap or a quick re-pick, a hold answer or a cancel ends the hold.
+    if (t === "T23" || t === "T12" || t === "T10" || t === "T13" || t === "T20" || t === "T21") this.releaseHold();
     this.steps.push({ t, from: this.state, to: next, at: this.now() });
     this.state = next;
     return this;

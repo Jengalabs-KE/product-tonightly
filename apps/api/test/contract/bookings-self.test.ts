@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signIn, testEnv, type TestEnv } from "../helpers";
-import { lockedPlan, logCount, ok, planStatus, record, refused, sentCounts, mountG4 } from "./bookings-self-helpers";
+import { lockedPlan, logCount, ok, planStatus, record, refused, sentCounts, mountG4, testCode } from "./bookings-self-helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -69,7 +69,7 @@ describe("record a self booking", () => {
     const c = await lockedPlan(env);
     const [agent] = await env.admin.sql<{ id: string }[]>`
       insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code)
-      values (${c.planId}, ${c.placeId}, ${c.org.userId}, 1, 'whatsapp', 'sent', ${c.slot}, 4, 'TNL-AGNT01') returning id`;
+      values (${c.planId}, ${c.placeId}, ${c.org.userId}, 1, 'whatsapp', 'sent', ${c.slot}, 4, ${testCode()}) returning id`;
     await env.admin.sql`update public.plans set status = 'booking' where id = ${c.planId}`;
     const r = await ok(c.org, "POST", `${base(c.planId)}/self`, record(c, { saidYes: true }), 201);
     expect(r.withdrewBookingId).toBe(agent!.id);

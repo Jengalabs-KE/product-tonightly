@@ -88,7 +88,8 @@ export async function sentCounts(env: TestEnv): Promise<Record<string, number>> 
   return r!;
 }
 
-export const randomId = () => randomUUID();
+/** A booking code no other test row has (TNL- and six letters or digits). */
+export const testCode = () => `TNL-${randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase()}`;
 
 export function record(c: Crew, over: Record<string, unknown> = {}) {
   return { route: "call", placeId: c.placeId, slot: c.slot, partySize: 4, ...over };

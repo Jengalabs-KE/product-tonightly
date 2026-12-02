@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { stopStandingApprovals, useStandingApproval } from "../../src/modules/approvals/gate";
 import { testEnv, type TestEnv } from "../helpers";
-import { lockedPlan, logCount, mountG4, ok, planStatus, record, refused, type Crew } from "./bookings-self-helpers";
+import { lockedPlan, logCount, mountG4, ok, planStatus, record, refused, testCode, type Crew } from "./bookings-self-helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -179,7 +179,7 @@ describe("the gate for G2's hold approvals (plan/12 2.4)", () => {
     const slot = new Date(Date.parse(c.slot));
     const [hold] = await env.admin.sql<{ id: string }[]>`
       insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code, intent, confirm_by)
-      values (${c.planId}, ${c.placeId}, ${c.org.userId}, 1, 'whatsapp', 'held', ${slot}, 6, 'TNL-HOLD01', 'hold', ${new Date(slot.getTime() - 3 * 3600_000)})
+      values (${c.planId}, ${c.placeId}, ${c.org.userId}, 1, 'whatsapp', 'held', ${slot}, 6, ${testCode()}, 'hold', ${new Date(slot.getTime() - 3 * 3600_000)})
       returning id`;
     const tap = async (headCount: number) => {
       const [a] = await env.admin.sql.begin(async (tx) => {

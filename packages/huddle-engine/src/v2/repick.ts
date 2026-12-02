@@ -124,11 +124,19 @@ function groundFor(ctx: AskContext): AskGround | undefined {
   const id = ctx.person!.id;
   if (ctx.lateJoinerLimit) return "late_limit";
   const mine = ctx.votes.filter((v) => v.personId === id);
-  if (ctx.plan.lockReason === "organiser_pick" && mine.some((v) => v.kind === "vote" && (v.value === "in" || v.value === "love") && v.placeId !== ctx.winnerPlaceId)) {
+  const latestOn = (placeId: PlaceId) => mine.filter((v) => v.kind === "vote" && v.placeId === placeId).sort((a, b) => b.at - a.at)[0];
+  const lastPick = mine.filter((v) => v.kind === "pick").sort((a, b) => b.at - a.at)[0];
+  // Their pick counts as an In on that place until they vote on it (04 step 5).
+  const effectiveIn = new Set<PlaceId>();
+  for (const placeId of new Set(mine.filter((v) => v.kind === "vote").map((v) => v.placeId))) {
+    const v = latestOn(placeId);
+    if (v && (v.value === "in" || v.value === "love")) effectiveIn.add(placeId);
+  }
+  if (lastPick && !latestOn(lastPick.placeId)) effectiveIn.add(lastPick.placeId);
+  if (ctx.plan.lockReason === "organiser_pick" && [...effectiveIn].some((p) => p !== ctx.winnerPlaceId)) {
     return "in_overridden";
   }
-  const lastPick = mine.filter((v) => v.kind === "pick").sort((a, b) => b.at - a.at)[0];
-  if (lastPick && lastPick.placeId !== ctx.winnerPlaceId) return "pick_lost";
+  if (lastPick && lastPick.placeId !== ctx.winnerPlaceId && !latestOn(lastPick.placeId)) return "pick_lost";
   const onWinner = mine.filter((v) => v.kind === "vote" && v.placeId === ctx.winnerPlaceId).sort((a, b) => b.at - a.at)[0];
   if (onWinner?.value === "pass") return "passed_on_winner";
   const suggested = ctx.suggested ?? [];

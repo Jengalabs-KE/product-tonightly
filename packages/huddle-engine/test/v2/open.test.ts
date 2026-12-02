@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { canAct, decideOpen, type Cant } from "../../src/v2/index.js";
-import { at, opt, person, plan, vote } from "./helpers.js";
+import { canAct, decideOpen, lockStep, type Cant } from "../../src/v2/index.js";
+import { at, opt, person, pick, plan, vote } from "./helpers.js";
 
 const people = ["org", "amani", "brian", "chebet", "dalia", "eli"].map((id, i) =>
   person(id, { name: i === 0 ? "Wanjiku" : id.charAt(0).toUpperCase() + id.slice(1) }),
@@ -217,5 +217,50 @@ describe("Can't (04 step 5)", () => {
       expect(canAct(p, people[1], { kind: "vote", placeId: "a", value })).toEqual({ ok: true });
     }
     expect(canAct(p, people[1], { kind: "vote", placeId: "a", value: "love" })).toEqual({ ok: false, reason: "love_not_offered" });
+  });
+});
+
+describe("Picks carry into the open vote (04 step 5) and everyone-passes (04 step 10)", () => {
+  const opts = [opt("b"), opt("c")];
+  const picks = [pick("amani", "b"), pick("brian", "b"), pick("chebet", "b")];
+  const tallyOf = (d: ReturnType<typeof decideOpen>, id: string) => d.ranking.find((t) => t.placeId === id)!;
+
+  it("3 pick B, 2 vote In on C: B leads 3 to 2", () => {
+    const d = decideOpen({ ...base, options: opts, votes: [...picks, vote("dalia", "c"), vote("eli", "c")] });
+    expect(d.placeId).toBe("b");
+    expect(tallyOf(d, "b").in).toBe(3);
+    expect(tallyOf(d, "c").in).toBe(2);
+  });
+
+  it("a B picker who votes In on C keeps one In on each; B stays at 3", () => {
+    const d = decideOpen({ ...base, options: opts, votes: [...picks, vote("amani", "c"), vote("dalia", "c")] });
+    expect(tallyOf(d, "b").in).toBe(3);
+    expect(tallyOf(d, "c").in).toBe(2);
+  });
+
+  it("a B picker who votes Pass on B replaces the pick: B drops to 2, no double count", () => {
+    const d = decideOpen({ ...base, options: opts, votes: [...picks, vote("amani", "b", "pass")] });
+    expect(tallyOf(d, "b").in).toBe(2);
+    expect(tallyOf(d, "b").pass).toBe(1);
+    const d2 = decideOpen({ ...base, options: opts, votes: [...picks, vote("amani", "b", "in")] });
+    expect(tallyOf(d2, "b").in).toBe(3);
+  });
+
+  it("the organiser's own pick counts as their In", () => {
+    const d = decideOpen({ ...base, options: opts, votes: [pick("org", "b")] });
+    expect(tallyOf(d, "b").in).toBe(1);
+    expect(d.placeId).toBe("b");
+  });
+
+  it("everyone passes on everything: no winner, and the lock does not fire on its own", () => {
+    const votes = ["org", "amani", "brian"].flatMap((p) => [vote(p, "b", "pass"), vote(p, "c", "pass")]);
+    const d = decideOpen({ ...base, options: opts, votes, atLockConfirm: true });
+    expect(d.status).toBe("nothing_passes");
+    expect(d.placeId).toBeUndefined();
+    expect(d.why.code).toBe("everyone_passed");
+    expect(d.why.line).toMatch(/Everyone passed/);
+    const p = plan({ mode: "open", tableTime: at(20) });
+    const step = lockStep({ plan: p, people, options: opts, votes, now: at(19) }, d);
+    expect(step.action).not.toBe("lock");
   });
 });

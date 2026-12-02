@@ -68,6 +68,24 @@ export function latestPicks(votes: Vote[], people: Person[], placeIds: PlaceId[]
   return new Map([...out].map(([k, v]) => [k, v.placeId]));
 }
 
+/**
+ * The votes the open vote counts (04 step 5, "Picks are never dropped"): each
+ * person's latest `vote`s, plus their Simple-mode pick as one In on that place
+ * until they vote on that place. One In per person per place.
+ */
+export function votesWithPicks(votes: Vote[], people: Person[], placeIds: PlaceId[]): Vote[] {
+  const real = latestVotes(votes, "vote", people, placeIds);
+  const have = new Set(real.map((v) => `${v.personId}\u0000${v.placeId}`));
+  const picks = latestPicks(votes, people, placeIds);
+  const out = [...real];
+  for (const [personId, placeId] of picks) {
+    if (have.has(`${personId}\u0000${placeId}`)) continue;
+    const src = votes.filter((v) => v.kind === "pick" && v.personId === personId && v.placeId === placeId).sort((a, b) => b.at - a.at)[0];
+    out.push({ personId, placeId, value: "in", kind: "vote", at: src?.at ?? 0 });
+  }
+  return out;
+}
+
 function emptyTally(o: Option): PlaceTally {
   return { placeId: o.placeId, name: o.name, in: 0, maybe: 0, pass: 0, voters: 0, picks: 0, cants: 0, guestCants: 0 };
 }
@@ -358,7 +376,9 @@ export function decideOpen(input: OpenInput): Decision {
     };
   }
 
-  const counted = latestVotes(input.votes, input.kind ?? "vote", input.people, list.map((o) => o.placeId));
+  const listIds = list.map((o) => o.placeId);
+  const kind = input.kind ?? "vote";
+  const counted = kind === "vote" ? votesWithPicks(input.votes, input.people, listIds) : latestVotes(input.votes, kind, input.people, listIds);
   const tallies = tally(list, counted);
   for (const [placeId, n] of step1.counts) {
     const t = tallies.get(placeId);
@@ -404,6 +424,20 @@ export function decideOpen(input: OpenInput): Decision {
 
   // The guard: only while another place is still in.
   const free = all.filter((t) => !guarded(t));
+  // Everyone who voted passed on every place: no winner (04 "Everyone passes on everything").
+  if (free.length === 0 && all.every((t) => t.in === 0)) {
+    return {
+      ...base,
+      status: "nothing_passes",
+      why: {
+        code: "everyone_passed",
+        line: "Everyone passed on every place. Plansy will offer 2 new places, or the organiser can just pick.",
+      },
+      ranking: [...all].sort(byRule),
+      organiserNotes: step1.organiserNotes,
+      removed: step1.removed,
+    };
+  }
   const candidates = free.length > 0 ? free : all;
   const ranked = [...candidates].sort(byRule);
   const rest = all.filter((t) => !candidates.includes(t)).sort(byRule);

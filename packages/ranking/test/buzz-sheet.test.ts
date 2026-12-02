@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BuzzLabel, BuzzSource } from "../src/buzz.js";
+import { buzzText } from "../src/buzz.js";
 import { agoText, buzzSheet, familyLine } from "../src/buzzSheet.js";
 
 const NOW = new Date("2027-02-05T16:00:00Z");
@@ -80,5 +81,26 @@ describe("agoText and familyLine", () => {
     expect(familyLine("instagram", { mentions: 0, voices: 0 })).toBeNull();
     expect(familyLine("ticketing", { mentions: 4, voices: 1 })).toBeNull();
     expect(familyLine("plansy", { mentions: 1, voices: 1 })).toBe("Plansy: 1 person saved, reviewed or shared it");
+  });
+});
+
+describe("the UI kits' buzz states use ranking's own words", () => {
+  // packages/ui-web/src/buzz/states.ts and packages/ui-native/src/buzz/states.ts copy these sentences.
+  const t = (b: Partial<BuzzLabel>) => buzzText({ ...talked, ...b });
+  it("hot, rising, Selling fast and Saved on Plansy", () => {
+    expect(t({ families: ["press", "plansy"] })).toEqual({
+      icon: "flame", pill: "120+ this week", line: "120+ mentions this week · news and guides, Plansy",
+      spoken: "120 plus mentions this week on news and guides and Plansy.",
+    });
+    expect(t({ families: ["press", "plansy"], mentions: 47, rising: true })).toEqual({
+      icon: "flame", pill: "40+ this week", line: "40+ mentions this week · news and guides, Plansy · up from last week",
+      spoken: "40 plus mentions this week on news and guides and Plansy, up from last week.",
+    });
+    expect(t({ label: "selling_fast", ticket: { signal: "few_left", source: "Tickets (test)", seenAt: hoursAgo(1) } })).toEqual({
+      icon: "ticket", pill: "Selling fast", line: "Selling fast · Tickets (test)", spoken: "Selling fast: Tickets (test) shows few tickets left.",
+    });
+    expect(t({ label: "saved_on_plansy", plansyPeople: 47 })).toEqual({
+      icon: "bookmark", pill: "Saved by 40+", line: "Saved by 40+ people on Plansy this week", spoken: "Saved by 40 plus people on Plansy this week.",
+    });
   });
 });

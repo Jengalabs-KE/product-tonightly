@@ -216,17 +216,44 @@ describe("counting once per user per target per day", () => {
     expect((await tap(`/out/place/${PLACE}/venue_site`, { authorization: "Bearer not-a-token" })).status).toBe(302);
   });
 
-  it("one network can't make up visitors: after 20 distinct visitors its taps share one count", async () => {
-    for (let i = 0; i < 50; i++) await tap(`/out/place/${PLACE}/venue_site?v=${mintVisitorToken(deps, randomUUID())}`);
+  it("one network can't make up visitors: after 20 cookie-less taps from one IP they share one count", async () => {
+    for (let i = 0; i < 50; i++) await tap(`/out/place/${PLACE}/venue_site`); // each tap is a new visitor
     expect((await counts("places", PLACE)).totals.venue_site).toBe(21); // 20 distinct + the rest counted once
     // Another network is not held back by it.
-    await tap(`/out/place/${PLACE}/venue_site?v=${mintVisitorToken(deps, randomUUID())}`, { "x-forwarded-for": "198.51.100.99" });
+    await tap(`/out/place/${PLACE}/venue_site`, { "x-forwarded-for": "198.51.100.99" });
     expect((await counts("places", PLACE)).totals.venue_site).toBe(22);
     // A visitor already counted from that network still counts once, not as overflow.
-    const known = mintVisitorToken(deps, randomUUID());
-    await tap(`/out/place/${PLACE}/venue_site?v=${known}`, { "x-forwarded-for": "198.51.100.99" });
-    await tap(`/out/place/${PLACE}/venue_site?v=${known}`, { "x-forwarded-for": "198.51.100.99" });
+    const jar = (await tap(`/out/place/${PLACE}/venue_site`, { "x-forwarded-for": "198.51.100.99" })).headers.get("set-cookie")!.split(";")[0]!;
+    await tap(`/out/place/${PLACE}/venue_site`, { "x-forwarded-for": "198.51.100.99", cookie: jar });
     expect((await counts("places", PLACE)).totals.venue_site).toBe(23);
+  });
+
+  it("people who can't be made up are not capped: 30 `v` people and 30 signed-in people on one IP count 30 each", async () => {
+    for (let i = 0; i < 30; i++) await tap(`/out/place/${PLACE}/venue_site?v=${mintVisitorToken(deps, randomUUID())}`);
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(30);
+    for (let i = 0; i < 30; i++) await tap(`/out/event/${EVENT}/ticket`, { authorization: `Bearer ${await tokenFor(randomUUID())}` });
+    expect((await counts("events", EVENT)).totals.ticket).toBe(30);
+  });
+
+  it("friends with their own cookies on a shared `v` link count separately; a `v` tap then a plain tap is one person", async () => {
+    const v = mintVisitorToken(deps, randomUUID());
+    await tap(`/out/event/${EVENT}/ticket?v=${v}`); // the sharer
+    for (let i = 0; i < 3; i++) {
+      const ip = { "x-forwarded-for": `198.51.100.${i + 1}` };
+      const jar = (await tap(`/out/event/${EVENT}/ticket`, ip)).headers.get("set-cookie")!.split(";")[0]!;
+      await tap(`/out/event/${EVENT}/ticket?v=${v}`, { cookie: jar, ...ip });
+    }
+    expect((await counts("events", EVENT)).totals.ticket).toBe(4); // sharer + 3 friends, the repeat taps not counted
+    const w = await tap(`/out/place/${PLACE}/venue_site?v=${mintVisitorToken(deps, randomUUID())}`);
+    const jar = w.headers.get("set-cookie")!.split(";")[0]!;
+    expect(jar).toMatch(/^lo_v=/);
+    await tap(`/out/place/${PLACE}/venue_site`, { cookie: jar });
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(1);
+  });
+
+  it("IPv6 networks are capped per /48, not per /64", async () => {
+    for (let i = 0; i < 30; i++) await tap(`/out/place/${PLACE}/venue_site`, { "x-forwarded-for": `2001:db8:1:${i.toString(16)}::1` });
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(21);
   });
 });
 

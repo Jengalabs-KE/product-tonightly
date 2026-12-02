@@ -9,6 +9,19 @@ import { fakeApi } from "@/src/shell/__tests__/fakeApi";
 
 export type Mount = { feeds?: boolean; takes?: boolean; menu?: boolean; reports?: boolean };
 
+/** What one feed answers: its list, nothing, or a failure (503). Tests change it between calls. */
+export type FeedState = "ok" | "empty" | "error";
+
+/** Made-up collections (the route's own rule is that only published ones with places come back). */
+const cid = (n: number) => `5c0ffee0-0000-4000-8000-${String(n).padStart(12, "0")}`;
+export const COLLECTIONS = [
+  { id: cid(1), slug: "friday-westlands", title: "Friday night in Westlands", kind: "places" },
+  { id: cid(2), slug: "big-table", title: "Tables for 8 or more", kind: "places" },
+  { id: cid(3), slug: "sunday-brunch", title: "Sunday brunch", kind: "places" },
+  { id: cid(4), slug: "rooftops", title: "Rooftops and views", kind: "places" },
+  { id: cid(5), slug: "live-music-week", title: "Live music this week", kind: "events" },
+] as const;
+
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const missing = () => json(404, { error: { code: "not_found", message: "No such endpoint." } });
 
@@ -22,6 +35,11 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean } =
   const events = t.events.filter((e) => places.some((p) => p.id === e.place_id)).slice(0, 30);
   const saves = new Map<string, { id: string; placeId: string | null; eventId: string | null }>();
   const hits: string[] = [];
+  const feedState: Record<string, FeedState> = {};
+  // Friends: nobody followed (the route's cold start) unless a test says the person has friends.
+  const friends = { follows: false, trusted: false };
+  // What the route would leak for a collection that should be hidden (the app drops these too).
+  const leaks = { unpublished: false, empty: false };
   let n = 0;
 
   const card = (p: (typeof places)[number]) => ({
@@ -39,6 +57,15 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean } =
   const eventRow = (e: (typeof events)[number]) => ({
     kind: "event", id: e.id, score: 1, parts: {}, flags: [], reason: {}, mix: {},
     display: { title: e.title, category: e.category, starts_at: e.starts_at, ends_at: e.ends_at, venue: places.find((p) => p.id === e.place_id)?.name, place_id: e.place_id, area: "Westlands", price_from_minor: e.price_from_minor, currency: "KES", status: "scheduled", label: "verified", checked_at: now.toISOString(), organiser: "Made-up Events (fixture)", ticket_url: "https://tickets.example.test/e/1", time_zone: "Africa/Nairobi" },
+  });
+
+  const takeRow = (i: number) => ({
+    kind: "take", id: `7a4e0000-0000-4000-8000-${String(i).padStart(12, "0")}`, score: 1, parts: {}, flags: [], reason: {}, mix: {},
+    display: { author: i === 1 ? "Made-up Friend A" : "Made-up Friend B", author_id: `7a4e1000-0000-4000-8000-${String(i).padStart(12, "0")}`, place: places[i]!.name, place_id: places[i]!.id, overall: 4, text: `Made-up take number ${i}`, verification: "v1", posted_at: new Date(now.getTime() - 3600_000).toISOString() },
+  });
+  const listRow = (c: { id: string; title: string }, n: number, extra: Record<string, unknown> = {}) => ({
+    kind: "list", id: c.id, score: 1, parts: { places: n }, flags: [], reason: {}, mix: {},
+    display: { title: c.title, places: n, kind: "curated", ...extra },
   });
 
   const fetchImpl = (async (url: string, init?: RequestInit) => {
@@ -86,8 +113,25 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean } =
     if ((m = path.match(/^\/feeds\/([a-z_]+)$/))) {
       if (!mount.feeds) return missing();
       const feed = m[1]!;
+      if (feedState[feed] === "error") return json(503, { error: { code: "unavailable", message: "Down for a moment." } });
+      if (feedState[feed] === "empty") return json(200, { feed, items: [], page: 0, hasMore: false, tookMs: 1 });
+      const collectionId = u.searchParams.get("collectionId");
+      if (feed === "collections" && collectionId) {
+        const c = COLLECTIONS.find((x) => x.id === collectionId);
+        // Unknown, unpublished or emptied: the route has nothing to list.
+        const items = !c ? [] : c.kind === "events" ? events.slice(0, 4).map(eventRow) : places.slice(0, 5).map((p) => placeRow(p));
+        return json(200, { feed, items, page: 0, hasMore: false, tookMs: 2 });
+      }
+      if (feed === "collections") {
+        const items = [...COLLECTIONS.filter((c) => c.kind === "places").map((c) => listRow(c, 10)),
+          ...(leaks.unpublished ? [listRow({ id: cid(90), title: "Not published yet" }, 8, { published: false })] : []),
+          ...(leaks.empty ? [listRow({ id: cid(91), title: "Emptied collection" }, 0)] : [])];
+        return json(200, { feed, items, page: 0, hasMore: false, tookMs: 2 });
+      }
+      if (feed === "friends" && friends.follows) return json(200, { feed, items: [takeRow(1), takeRow(2)], page: 0, hasMore: false, tookMs: 2 });
       const items = feed === "events_tonight" || feed === "this_weekend" ? events.slice(0, 6).map(eventRow)
-        : feed === "friends" ? []
+        : feed === "friends" ? (friends.trusted ? [takeRow(1)] : [])
+          : feed === "right_now" ? places.slice(0, 5).map((p) => placeRow(p, ["no_live_info"]))
           : places.slice(0, 8).map((p, i) => placeRow(p, i === 0 ? ["unconfirmed:allergy:peanut"] : i === 1 ? ["adults_only", "hours_unknown"] : []));
       return json(200, { feed, items, page: 0, hasMore: false, tookMs: 3, ...(feed === "friends" ? { coldStart: "no_follows", prompt: "start_plan" } : {}) });
     }
@@ -119,5 +163,5 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean } =
     return base.fetch(url, init);
   }) as typeof fetch;
 
-  return { ...base, fetch: fetchImpl, hits, world, places, events, saves };
+  return { ...base, fetch: fetchImpl, hits, world, places, events, saves, feedState, friends, leaks };
 }

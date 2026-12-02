@@ -29,7 +29,7 @@ rules (current token, one retry after a 401):
 
 | Route | Owner | When it is missing (404 "No such endpoint") |
 | --- | --- | --- |
-| `GET /feeds/:feed` (B25's 12 feeds) | B25, to B09 | A basic version from `GET /events` and `GET /places` for Events tonight, This weekend, Business this month, Near you, Right now and For you ("Sorted by distance and time for now"); the other feeds say they are coming |
+| `GET /feeds/:feed` (B25's 12 feeds) | in `packages/contracts` (`getFeed`), mounted by B42 | The section says "<feed> is coming soon". Nothing is built from `GET /places` or `GET /events` in its place |
 | `GET /search` (B25) | B25, to B09 | Place names (`GET /places?q=`) and event titles in the next 14 days |
 | `GET /places/:id/ratings`, `/places/:id/takes`, `/events/:id/takes` | B30 (merged, not mounted) | Ratings tiles say "Coming soon"; the Takes tab says Takes aren't switched on |
 | `GET /places/:id/menu` | proposed by B13 | The Menu tab says menus aren't on Plansy yet |
@@ -43,6 +43,28 @@ is a `listAreas` route.
 
 Places and events always come from the API; data for tests and previews comes from
 `packages/fixtures` (made-up Nairobi). No real person's data is in this folder.
+
+## Feeds and collections (plfeeds)
+
+The five feeds (Events tonight, This weekend, New this week, Right now, Seen by friends) and the
+curated collections all come from `GET /feeds/:feed` through the shared typed client
+(`hub/feeds.ts` `loadFeed`). Collections are the `collections` feed: the list, then one collection
+by `collectionId`. Only published collections with places come back from the route; a card that says
+it is unpublished or has no places is dropped on the phone too.
+
+| State | What the person sees |
+| --- | --- |
+| Loading | A spinner that keeps the row's height |
+| Nothing came back | A feed screen says "Nothing here right now."; a row on Tonight or Explore says so under its title (Opening soon, Business this month and Deals rows stay hidden when empty) |
+| The route does not have the feed | "<feed> is coming soon" |
+| The call failed | The error words and **Try again** (offline gets the offline state) |
+| Seen by friends, follows nobody | **Follow your crew** with a button to who you follow, not an error; trusted locals' Takes show under it when the route sends them |
+| A collection with nothing to list | "This collection isn't available right now." |
+| Pull down | Tonight, Explore and every feed screen load again in place (`hub/refresh.tsx`). The old list stays until the new one arrives. If it fails, the list stays with "Couldn't refresh" |
+
+Collections open by ID, never by occasion tag (an occasion alone would list every place with the tag).
+The route lists places only: a collection of events (Live music this week, Big dates in Nairobi) has
+nothing to show yet, so it stays hidden until the route can list events.
 
 ## Rules the screens keep
 

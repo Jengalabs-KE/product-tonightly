@@ -47,40 +47,56 @@ describe("feeds", () => {
     expect(r.items[0]!.source).toBe("Plansy checks");
   });
 
-  it("falls back to the contracts routes when the feed route is missing, and asks only once", async () => {
+  it("reads a feed through the typed client from GET /feeds/:feed, with the page and collection in the query", async () => {
+    const { src, fake } = source();
+    await loadFeed(src, "collections", { lat: -1.26, lng: 36.8 }, { page: 1, pageSize: 5, collectionId: "5c0ffee0-0000-4000-8000-000000000001" });
+    const hit = fake.hits.find((h) => h.startsWith("GET /feeds/collections"))!;
+    const q = new URL(hit.slice(4), "http://x").searchParams;
+    expect([q.get("page"), q.get("pageSize"), q.get("collectionId"), q.get("lat")]).toEqual(["1", "5", "5c0ffee0-0000-4000-8000-000000000001", "-1.26"]);
+  });
+
+  it("when the feed route is missing, every feed says none (nothing is built from places or events), and it asks only once", async () => {
     const { src, fake } = source({ feeds: false });
-    const r = await loadFeed(src, "events_tonight", {});
-    expect(r.mode).toBe("basic");
-    expect(r.items.every((i) => i.kind === "event")).toBe(true);
-    r.items.forEach(hasProof);
-    await loadFeed(src, "nearby", {});
-    expect(fake.hits.filter((h) => h.includes("/feeds/")).length).toBe(1);
-    // Nearby with no location measures from the city centre.
-    expect(fake.hits.some((h) => h.startsWith("GET /places?near=-1.28200%2C36.80000"))).toBe(true);
-  });
-
-  it("Right Now's basic list says hours and space are not known", async () => {
-    const { src } = source({ feeds: false });
-    const r = await loadFeed(src, "right_now", { lat: -1.2635, lng: 36.803 });
-    expect(r.items.length).toBeGreaterThan(0);
-    for (const i of r.items) {
-      expect(i.kind === "place" && i.noLiveInfo).toBe(true);
-      expect(i.badges.map((b) => b.text)).toContain("Hours not checked yet");
+    for (const f of ["events_tonight", "right_now", "new_this_week", "this_weekend", "friends", "collections"] as const) {
+      const r = await loadFeed(src, f, { lat: -1.26, lng: 36.8 });
+      expect(r).toMatchObject({ items: [], hasMore: false, mode: "none" });
     }
+    expect(fake.hits.filter((h) => h.includes("/feeds/")).length).toBe(1);
+    expect(fake.hits.some((h) => h.startsWith("GET /places") || h.startsWith("GET /events"))).toBe(false);
   });
 
-  it("feeds with no basic version say so instead of guessing", async () => {
-    const { src } = source({ feeds: false });
-    expect((await loadFeed(src, "new_this_week", {})).mode).toBe("none");
-    expect((await loadFeed(src, "deals", {})).mode).toBe("none");
+  it("the friends feed with nobody followed carries its cold start", async () => {
+    const { src } = source();
+    const r = await loadFeed(src, "friends", {});
+    expect(r).toMatchObject({ mode: "ranked", coldStart: "no_follows", prompt: "start_plan" });
+  });
+
+  it("leaves out a collection the route marks unpublished or empty", async () => {
+    const { src, fake } = source();
+    fake.leaks.unpublished = true;
+    fake.leaks.empty = true;
+    const r = await loadFeed(src, "collections", {});
+    expect(r.items.map((i) => i.kind === "list" && i.title)).not.toContain("Not published yet");
+    expect(r.items.map((i) => i.kind === "list" && i.title)).not.toContain("Emptied collection");
+    expect(r.items.length).toBe(4);
   });
 
   it("passes other errors on", async () => {
     const { src } = source();
-    src.hub = async () => {
-      throw Object.assign(new Error("boom"), { status: 500 });
+    src.api = {
+      call: async () => {
+        throw Object.assign(new Error("boom"), { status: 500 });
+      },
     };
     await expect(loadFeed(src, "for_you", {})).rejects.toThrow("boom");
+  });
+
+  it("a failed feed is thrown, and an outage is not mistaken for a missing route", async () => {
+    const { src, fake } = source();
+    fake.feedState.right_now = "error";
+    await expect(loadFeed(src, "right_now", {})).rejects.toMatchObject({ status: 503 });
+    fake.feedState.right_now = "ok";
+    expect((await loadFeed(src, "right_now", {})).mode).toBe("ranked");
   });
 });
 

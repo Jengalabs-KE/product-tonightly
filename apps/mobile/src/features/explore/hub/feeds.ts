@@ -1,7 +1,8 @@
 /**
- * Loading feeds and search. B25's ranked routes first; when the API has not mounted them yet
- * (404 "No such endpoint"), a basic version built from the contracts routes (GET /places,
- * GET /events), which says so on screen. Feeds with no basic version show an honest empty state.
+ * Loading feeds and search. Feeds come from `GET /feeds/:feed` through the shared typed client (B25's
+ * ranking, mounted by B42), and nowhere else: a feed the route does not have shows its section's empty
+ * state ("coming soon"), never a list built some other way. Search still has a basic version built from
+ * the contracts routes (GET /places, GET /events) for when `GET /search` is not mounted.
  */
 import type { Client } from "@tonightly/contracts";
 import { isMissingRoute, type HubCaller } from "./call";
@@ -41,10 +42,10 @@ export interface HubSource {
 
 export type FeedOptions = { page?: number; pageSize?: number; includeWeekend?: boolean; occasion?: string; collectionId?: string; planId?: string };
 
-/** The proposed query for GET /feeds/:feed (B25's FeedRequest, flattened). */
+/** The query for GET /feeds/:feed (B25's FeedRequest, flattened). The typed client leaves out what is undefined. */
 export function feedQuery(where: Where, o: FeedOptions = {}) {
   return {
-    lat: where.lat, lng: where.lng, page: o.page ?? 0, pageSize: o.pageSize, includeWeekend: o.includeWeekend,
+    lat: where.lat, lng: where.lng, page: o.page ?? 0, pageSize: o.pageSize, includeWeekend: o.includeWeekend ? ("true" as const) : undefined,
     occasion: o.occasion, collectionId: o.collectionId, planId: o.planId,
   };
 }
@@ -54,19 +55,25 @@ const nearText = (p: { lat: number; lng: number }) => `${p.lat.toFixed(5)},${p.l
 
 const missingSet = (s: HubSource) => (s.missing ??= new Set());
 
+/**
+ * One page of a feed. The route being missing (404 "No such endpoint") gives mode "none" so the screen
+ * says the feed is coming; any other failure is thrown for the screen's error state and retry.
+ * A collection that is not published or has no places never comes through: the route leaves those out,
+ * and a card that says so itself (no places, not published) is dropped here too.
+ */
 export async function loadFeed(s: HubSource, feed: FeedName, where: Where, o: FeedOptions = {}): Promise<FeedPage> {
   const now = s.now?.() ?? new Date();
-  if (!missingSet(s).has("getFeed")) {
-    try {
-      const r = await s.hub("getFeed", { params: { feed }, query: feedQuery(where, o) });
-      const items = r.items.map((i) => fromRanking(i, now)).filter((x): x is HubItem => !!x);
-      return { items, hasMore: r.hasMore, mode: "ranked", coldStart: r.coldStart, prompt: r.prompt };
-    } catch (e) {
-      if (!isMissingRoute(e)) throw e;
-      missingSet(s).add("getFeed");
-    }
+  if (missingSet(s).has("getFeed")) return { items: [], hasMore: false, mode: "none" };
+  try {
+    const r = await s.api.call("getFeed", { params: { feed }, query: feedQuery(where, o) });
+    const rows = feed === "collections" ? r.items.filter((i) => !(i.kind === "list" && (i.display.published === false || i.display.places === 0))) : r.items;
+    const items = rows.map((i) => fromRanking(i as never, now)).filter((x): x is HubItem => !!x);
+    return { items, hasMore: r.hasMore, mode: "ranked", coldStart: r.coldStart, prompt: r.prompt };
+  } catch (e) {
+    if (!isMissingRoute(e)) throw e;
+    missingSet(s).add("getFeed");
+    return { items: [], hasMore: false, mode: "none" };
   }
-  return basicFeed(s, feed, where, o, now);
 }
 
 /** Tonight runs until 5am; from 5am it is the next night. */
@@ -93,52 +100,6 @@ async function basicPlaces(s: HubSource, where: Where, radiusM: number, now: Dat
     const item = withDistance(fromContractPlace(p, now), p.distanceM);
     return fromCentre && item.travel ? { ...item, travel: `${item.travel} from the city centre` } : item;
   });
-}
-
-async function basicEvents(s: HubSource, from: Date, to: Date, now: Date, limit = 50): Promise<HubItem[]> {
-  const r = await s.api.call("listEvents", { query: { from: from.toISOString(), to: to.toISOString(), limit } });
-  return r.events.filter((e) => e.status !== "cancelled").map((e) => fromContractEvent(e, now));
-}
-
-async function basicFeed(s: HubSource, feed: FeedName, where: Where, o: FeedOptions, now: Date): Promise<FeedPage> {
-  // The basic feeds have one page each.
-  if ((o.page ?? 0) > 0) return { items: [], hasMore: false, mode: "basic" };
-  switch (feed) {
-    case "events_tonight": {
-      const w = o.includeWeekend ? { from: tonightWindow(now).from, to: weekendWindow(now).to } : tonightWindow(now);
-      return { items: await basicEvents(s, w.from, w.to, now), hasMore: false, mode: "basic" };
-    }
-    case "this_weekend": {
-      const w = weekendWindow(now);
-      return { items: await basicEvents(s, w.from, w.to, now), hasMore: false, mode: "basic" };
-    }
-    case "business_this_month": {
-      const items = await basicEvents(s, now, new Date(now.getTime() + 30 * 86_400_000), now, 100);
-      return { items: items.filter((i) => i.kind === "event" && /business|expo|tech|conference/i.test(i.title + i.art)), hasMore: false, mode: "basic" };
-    }
-    case "nearby":
-      return { items: await basicPlaces(s, where, 3000, now), hasMore: false, mode: "basic" };
-    case "right_now": {
-      // GET /places has no hours: every card says hours and space are not known (B25 rule for unknown hours).
-      const items = await basicPlaces(s, where, 5000, now);
-      return {
-        items: items.map((i) => (i.kind === "place" ? { ...i, noLiveInfo: true, flags: [...i.flags, "hours_unknown"], badges: [...i.badges, { text: "Hours not checked yet", tone: "warning" as const, icon: "clock" as const }] } : i)),
-        hasMore: false,
-        mode: "basic",
-      };
-    }
-    case "for_you": {
-      const [places, events] = await Promise.all([basicPlaces(s, where, 5000, now, 12), basicEvents(s, now, new Date(now.getTime() + 7 * 86_400_000), now, 6)]);
-      const mixed: HubItem[] = [];
-      for (let i = 0; i < Math.max(places.length, events.length); i++) {
-        if (places[i]) mixed.push(places[i]!);
-        if (i % 3 === 1 && events[Math.floor(i / 3)]) mixed.push(events[Math.floor(i / 3)]!);
-      }
-      return { items: mixed, hasMore: false, mode: "basic" };
-    }
-    default:
-      return { items: [], hasMore: false, mode: "none" };
-  }
 }
 
 // Search ---------------------------------------------------------------------------------------------

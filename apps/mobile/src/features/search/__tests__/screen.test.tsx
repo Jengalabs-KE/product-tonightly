@@ -65,7 +65,7 @@ describe("Search screen on GET /search", () => {
     fireEvent.click(chip("Right Now"));
     await waitFor(() => expect(resultIds()).toHaveLength(1));
     expect(load.calls.at(-1)).toMatchObject({ kinds: "place", openNow: "true", maxTravelMin: 30, categories: "food" });
-    expect(screen.getByTestId("right-now-note")).toBeTruthy();
+    expect(screen.getByTestId("right-now-note").textContent).toContain("of the city centre");
     // The screen shows exactly what the route gave for that query.
     expect(resultIds()).toEqual(applyQuery(toQuery({ ...EMPTY, q: "test", categories: ["food"], rightNow: true })).map((r) => r.id));
   });

@@ -190,7 +190,18 @@ export function flagWords(f: string): string {
   return sentence(f.replace(/[:_]/g, " "));
 }
 
-export function toCard(row: SearchResponse["results"][number], now: Date = new Date()): Card {
+/**
+ * Travel is measured from where the search was centred, not from the person: the web never sends
+ * their location. So say where from: the area picked, else the city centre.
+ */
+export function travelText(minutes: number | null, from: unknown, area: string | null = null): string | null {
+  if (minutes === null) return null;
+  if (area) return `${minutes} min from ${area}`;
+  if (from === "city" || from === undefined || from === null || from === "device") return `${minutes} min from the city centre`;
+  return `${minutes} min away`;
+}
+
+export function toCard(row: SearchResponse["results"][number], now: Date = new Date(), area: string | null = null): Card {
   const d = row.display as Record<string, unknown>;
   const checkedAt = str(d.checked_at);
   const checked = checkedAt ? `Checked ${ago(checkedAt, now) ?? "recently"}` : "Not checked yet";
@@ -202,7 +213,7 @@ export function toCard(row: SearchResponse["results"][number], now: Date = new D
     const rating = num(d.rating);
     return {
       id: row.id, kind: "place", title: name, href: placeHref({ id: row.id, name }),
-      meta: joinMeta([str(d.subcategory) ? sentence(str(d.subcategory)!) : str(d.category) ? categoryName(str(d.category)!) : null, str(d.area), price, rating !== null ? `${rating} on Plansy` : null, travel !== null ? `${travel} min away` : null]),
+      meta: joinMeta([str(d.subcategory) ? sentence(str(d.subcategory)!) : str(d.category) ? categoryName(str(d.category)!) : null, str(d.area), price, rating !== null ? `${rating} on Plansy` : null, travelText(travel, d.from, area)]),
       status: d.open_now === true ? "Open now" : d.open_now === false ? "Closed now" : null,
       proof: joinMeta([checked, str(d.source) ?? "Source not recorded"]),
       flags, lat: num(d.lat), lng: num(d.lng),
@@ -212,7 +223,7 @@ export function toCard(row: SearchResponse["results"][number], now: Date = new D
   const startsAt = str(d.starts_at);
   return {
     id: row.id, kind: "event", title, href: eventHref({ id: row.id, title }),
-    meta: joinMeta([str(d.venue), str(d.area), money(num(d.price_from_minor), str(d.currency)) ? `From ${money(num(d.price_from_minor), str(d.currency))}` : null, travel !== null ? `${travel} min away` : null]),
+    meta: joinMeta([str(d.venue), str(d.area), money(num(d.price_from_minor), str(d.currency)) ? `From ${money(num(d.price_from_minor), str(d.currency))}` : null, travelText(travel, d.from, area)]),
     status: startsAt ? whenLabel(startsAt, now) : null,
     proof: joinMeta([checked, str(d.organiser) ?? str(d.label) ?? "Source not recorded"]),
     flags, lat: num(d.lat), lng: num(d.lng),

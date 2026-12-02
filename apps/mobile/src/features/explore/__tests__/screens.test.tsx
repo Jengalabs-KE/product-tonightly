@@ -11,7 +11,7 @@ import { SessionStore } from "@/src/shell/session";
 import { ShellProvider, type ShellDeps } from "@/src/shell/Shell";
 import { router } from "@/src/shell/__tests__/setup";
 import { saveStore } from "../hub/saves";
-import { hubFake, type Mount } from "./hubFake";
+import { hubFake, type Mount, type TrendingFake } from "./hubFake";
 
 const params = vi.hoisted(() => ({ value: {} as Record<string, string> }));
 const os = vi.hoisted(() => ({ asked: 0, granted: false, order: [] as string[], consentSent: null as null | (() => boolean) }));
@@ -39,8 +39,8 @@ const { ExploreScreen } = await import("../ExploreScreen");
 const { PlaceScreen } = await import("../../place/PlaceScreen");
 const { EventScreen } = await import("../../event/EventScreen");
 
-async function setup(o: { signedIn?: boolean; mount?: Mount; theme?: "light" | "dark"; down?: string[] } = {}) {
-  const api = hubFake({ mount: o.mount });
+async function setup(o: { signedIn?: boolean; mount?: Mount; theme?: "light" | "dark"; down?: string[]; trending?: TrendingFake } = {}) {
+  const api = hubFake({ mount: o.mount, trending: o.trending });
   const kv = memoryKv();
   // `down`: paths that answer 503, as when one service is out.
   const fetchOrDown = ((url: string, init?: RequestInit) => (o.down?.some((p) => String(url).includes(p))
@@ -127,6 +127,69 @@ describe("Tonight", () => {
     restore = s.restore;
     render(s.wrap(<TonightScreen />));
     await screen.findByText("Events tonight");
+  });
+});
+
+describe("Trending now (pltrend)", () => {
+  it("a cold start shows an empty Trending list on Explore, never made-up items", async () => {
+    const s = await setup({ trending: { events: 0, places: 0 } });
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByText("Trending now");
+    await screen.findByText("No events are trending yet.");
+    expect(screen.getByText(/We never fill this with made-up picks/)).toBeTruthy();
+    fireEvent.click(screen.getByText("Places"));
+    await screen.findByText("No places are trending yet.");
+    expect(screen.queryByTestId("trending-now-0")).toBeNull();
+    expect(s.api.hits.filter((h) => h.startsWith("GET /trending")).every((h) => h.includes("city=nairobi"))).toBe(true);
+  });
+
+  it("published items show on Explore with their real counts, events and places apart", async () => {
+    const s = await setup({ trending: { events: 2, places: 3 } });
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    const first = await screen.findByTestId("trending-now-0");
+    expect(first.textContent).toContain(s.api.events[0]!.title);
+    expect(screen.getByText("#1 · New · 12 going · 5 saves")).toBeTruthy();
+    expect(screen.getAllByTestId(/^trending-now-\d$/)).toHaveLength(2);
+    fireEvent.click(screen.getByText("Places"));
+    await waitFor(() => expect(screen.getByTestId("trending-now-0").textContent).toContain(s.api.places[0]!.name));
+    expect(screen.getAllByTestId(/^trending-now-\d$/)).toHaveLength(3);
+    fireEvent.click(screen.getByTestId("trending-now-0"));
+    expect(router.push).toHaveBeenCalled();
+  });
+
+  it("shows a load error with a retry when the list can't be fetched", async () => {
+    const s = await setup({ trending: "down" });
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByText("Trending now");
+    await waitFor(() => expect(screen.queryByText("Loading Trending now")).toBeNull());
+    expect(screen.getByTestId("trending-now").textContent).toMatch(/Try again|again/i);
+  });
+
+  it("on Tonight: a published event shows in the strip; with nothing published the strip stays away", async () => {
+    const s = await setup({ trending: { events: 3, places: 0 } });
+    restore = s.restore;
+    render(s.wrap(<TonightScreen />));
+    const row = await screen.findByTestId("tonight-trending-0");
+    expect(row.textContent).toContain(s.api.events[0]!.title);
+    cleanup();
+    restore();
+    const quiet = await setup({ trending: { events: 0, places: 0 } });
+    restore = quiet.restore;
+    render(quiet.wrap(<TonightScreen />));
+    await screen.findByText("Events tonight");
+    await waitFor(() => expect(quiet.api.hits.some((h) => h.startsWith("GET /trending"))).toBe(true));
+    expect(screen.queryByTestId("tonight-trending")).toBeNull();
+  });
+
+  it("without the route on the API, Explore and Tonight say nothing about it", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /trending"))).toBe(true));
+    await waitFor(() => expect(screen.queryByTestId("trending-now")).toBeNull());
   });
 });
 

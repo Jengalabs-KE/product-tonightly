@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { ItemRow } from "../explore/components/ItemCard";
 import { WhereChip } from "../explore/components/LocationParts";
+import { TrendingNow } from "../explore/components/TrendingNow";
 import { Empty, LoadError, Loading, ModeNote, SectionHead } from "../explore/components/Parts";
 import { FeedRow } from "../explore/ExploreScreen";
 import { loadFeed } from "../explore/hub/feeds";
@@ -66,6 +67,7 @@ function Tonight() {
       <LivePlan />
       <FeedRow link={{ feed: "events_tonight" }} testID="tonight-events" />
       <RightNow />
+      <TrendingNow compact testID="tonight-trending" />
       <FeedRow link={{ feed: "new_this_week" }} testID="tonight-new" />
       <View style={{ marginTop: 28 }}>
         <SegmentedControl label="Your feed" value={tab} onChange={(v) => setTab(v as "for_you" | "seen")} options={[{ value: "for_you", label: "For you" }, { value: "seen", label: "Seen" }]} />

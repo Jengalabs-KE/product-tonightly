@@ -13,10 +13,10 @@ For the designer. Screens are listed per platform, then the main flows step by s
 
 ## Navigation (consumer app)
 
-Bottom bar with 5 tabs:
-1. **Home**: the Ask bar at the top, then Tonight (Right Now, Events tonight, plans in progress), then For You and Friends tabs.
+Bottom bar with 5 tabs. Labels follow N-12 (`plan/13` section 6, taken as recommended): Today, Explore, Plans, Activity, Me; the labels are one line of config.
+1. **Today**: the Ask bar at the top, then Tonight (Right Now, Events tonight, plans in progress), then For You and Friends tabs.
 2. **Explore**: search, map, categories, collections, New this week, Opening soon, This weekend, Business this month, Deals and staycations.
-3. **Plan** (centre, big button): start a plan; list of active and past plans and crews.
+3. **Plans** (centre, big button): start a plan (Simple mode); list of active and past plans and crews.
 4. **Activity**: notifications, invites, alerts, reactions.
 5. **Me**: profile, saves and collections, reviews, settings, privacy.
 
@@ -46,18 +46,23 @@ Bottom bar with 5 tabs:
 | 18 | Reviews list | Network view / public view toggle, verification badges | G16 |
 | 19 | Event page | Event details, source and checked time, Get tickets, Plan this | `09` |
 | 20 | Concierge chat | Chat with cards and buttons; voice input | I1 |
-| 21 | New plan | Occasion, day, time slider, who, area, deadline | D1–D5 |
-| 22 | Invite | Recents, crews, contacts, keycode, WhatsApp share | D2 |
-| 23 | Plan home | Status steps (Time, Suggest, Vote, Decided, Booked), chat, members' status (not private answers) | D6, D22 |
-| 24 | Availability | Works for me / different time (slider) / can't make it | D5, D6 |
-| 25 | Private needs | Budget cap, not tonight, start area | D19 |
-| 26 | Suggest | Search within the plan, suggestions left counter, concierge picks | D8–D10 |
-| 27 | Vote list | Cards with Love/Yes/Fine/No | D11 |
-| 28 | Swipe | Card stack | D12 |
+| 21 | New plan (Simple mode) | Step 1 what and when ("same as last time", three presets, five occasions); step 2 three options with "use these 3", pick 2 or 3, add by search or pasted link, or "Let Tilly pick"; "More options" (one tap away, never shown first) opens shapes B, C and D, the open vote, slots, deadline | D1–D5; `04` modes and shapes |
+| 22 | Share and invite | One share message (WhatsApp first); add friends by name (named guests, "they know"); head count; crew link; keycode; contacts only from launch (N-22) | D2; `04` step 3 |
+| 23 | Plan home | Leader and options with picks or votes; who is in by first name; "who's waiting on whom"; countdown to the cutoff (K1); "what happens if no one votes"; "what changed"; the lock prompt; "Just pick"; "We decided in the chat"; "The group said 2" | D6, D22; `04` steps 4 to 6 |
+| 24 | Time slots (shapes B, C) | Up to 3 slots; tap the ones that work; "In, but later" note on shape A | D5, D6 |
+| 25 | Private needs (open vote only) | Budget cap, not tonight, start area | D19 |
+| 26 | Suggest (open vote only) | Search within the plan; "1 suggestion left"; list of 6; Tilly picks (2 at most) | D8–D10 |
+| 27 | Vote list (open vote) | Cards with **In / Maybe / Pass**; one Can't with a private reason; In by name, Maybe, Pass and Can't as counts, totals after your own vote; "small plans are not anonymous" line | D11; `04` step 5 |
+| 28 | Swipe (app only) | Card stack: right In, left Pass, tap Maybe | D12 |
 | 29 | Deciding | Short animation | D16 |
-| 30 | Decided | Winner, reason, runners-up, booking status, can't make it | D16 |
-| 31 | Booking | Request details, Send request, tracker, call yourself, message venue link | F2, F3, F9 |
-| 32 | Re-plan | Options and quick re-vote | D21 |
+| 30 | Decided ("It's on") | Winner, "why this won" line, who decided, time, who is in, runners-up, booking status, the card as an image and a line to post, can't make it | D16; `04` steps 7, 8 |
+| 31 | Booking sheet | Route chosen for the venue: "Tilly books" (agent or desk; only to a desk-confirmed number, inside K6 and desk hours K24, with the reason when not offered), "Message the venue", "Call the venue", walk-in places; the exact message shown before the tap; "Nothing is sent without you"; tracker | F2, F3, F9; `04` step 9 |
+| 31a | Hold sheet | Venue, time, head count, confirm-by time (K7), and word for word the confirm, release and "may we confirm by X instead?" messages; one tap | `04` step 9; `plan/12` 2.3, 2.4 |
+| 31b | "Did they say yes?" | Yes / No / Another time / Still waiting / Wrong number; "Confirmed by you" | `plan/12` section 3 |
+| 31c | Still on | "Still on for 8pm, 6 people?" (K14) | `plan/12` K14 |
+| 32 | Re-pick | Asker: "Ask for another place" with a reason chip and one preferred place. Organiser: Keep, Swap, Quick re-pick (In / Maybe / Pass on at most 3), Pick another; with a confirmed table, "This means cancelling a confirmed table at …" | D21; `04` step 10 |
+| 32a | Helper | "Can you help book?" (K9); "Let Sam help" | `04` step 10 |
+| 32b | Changes | Cancel sheet with the exact venue message; move the day (change request first); table lost (next place, call script, walk-ins together); head-count change of 2 or more | `04` step 10; `plan/12` 2.5 |
 | 33 | Plan card (the night) | Where, when, who, directions, parking, running late, share plan, ride home, split bill | E1–E6 |
 | 34 | Bill split | Scan or enter bill, split mode, each share, pay or request | E6 |
 | 35 | Home safe | "Did you get home?" check | E5 |
@@ -77,10 +82,11 @@ Bottom bar with 5 tabs:
 ### Web guest (no install)
 | # | Screen | Notes |
 | --- | --- | --- |
-| W1 | Plan invite landing | Plan summary, "Join with your phone number" |
-| W2 | Code entry | One-time code |
-| W3 | Plan home (light) | Availability, private needs, suggest, vote or swipe, decided, plan card |
-| W4 | "Get the app" prompt | Shown once, after the plan locks |
+| W1 | Plan landing | Place or options, time and a count ("Wanjiru + 3"), no friends' names. Simple mode: each option is a button, "I'm in, B works" (one tap, RSVP and pick), and "Can't make it"; "None of these work for me" link. A first name or a name chip on a first visit. No phone code, no password. Under 300 KB. |
+| W2 | "Get updates on WhatsApp" | Shown right after "I'm in"; opens the guest's own WhatsApp with a ready message to the Plansy number (WG2) |
+| W3 | Plan home (light) | Who is in (first names, after joining); open vote: In / Maybe / Pass, one Can't, one place added; slots; decided card; plan card; "Ask for another place"; "We're here" |
+| W4 | Crew link | "Join Otieno's crew" until joined once; a chooser with more than one live plan |
+| W5 | "Get the app" prompt | Shown once, after the plan locks |
 
 ### Light venue page (web, MVP)
 | # | Screen | Notes |
@@ -104,7 +110,7 @@ Bottom bar with 5 tabs:
 | X5 | Moderation | Reviews, comments, users, parties reported |
 | X6 | Takedowns | 24-hour clock per request |
 | X7 | Agent log and controls | Per agent, per venue, pause switches |
-| X8 | Bookings desk | Stuck bookings, human concierge |
+| X8 | Bookings desk (desk console, stage B) | Every hold with its K7 on one screen, alarm 15 minutes before; stuck bookings; venue contact notes (who said yes to messages, GD-18); the closed-day 10:00 read of the desk line |
 | X9 | Data quality | Coverage, freshness, duplicates, by area |
 | X10 | Cost dashboard | Spend by service, caps and alerts |
 | X11 | Sources | Source list, risk tier, reliability, opt-outs, vendor switches, review-text switch per market |
@@ -133,25 +139,27 @@ Bottom bar with 5 tabs:
 5. Tabs: Overview (description, tags, hours, safety and comfort tags, booking method, map), Menu, Reviews, Events.
 6. Bottom: "Report a problem".
 
-### F-4. Group plan (full rules in `04`)
-1. Plan tab → New plan (21): occasion, day, time slider, area, deadline (defaults set).
-2. Invite (22) → WhatsApp share.
-3. Plan home (23) shows the opening message and members answering (24).
-4. Each member sets private needs (25) once.
-5. Suggest (26): counter "2 of 3 left"; concierge picks appear marked.
-6. Vote (27) or Swipe (28).
-7. Lock → Deciding (29) → Decided (30).
-8. Organiser taps Book (31) → tracker; confirmation goes to all.
-9. If declined → Re-plan (32).
-10. Night: Plan card (33) → Bill split (34) → Home safe (35).
-11. Morning: review prompt → Review composer (36).
+### F-4. Group plan, Simple mode (default; full rules in `04`)
+1. Plans tab → New plan (21): what and when → three options, or "Let Tilly pick" → share one message (22). About 6 taps; "same as last time" makes it 4.
+2. Friends open the link (W1): one tap "I'm in, B works". Silent friends: the organiser adds them by name and sets the head count.
+3. Plan home (23): picks come in; countdown to the cutoff (K1); the lock prompt at K1 or on early agreement.
+4. Lock → Deciding (29) → Decided (30): "It's on", the "why" line, the card to post.
+5. Book (31) → tracker, or the self routes and "Did they say yes?" (31b). Before the lock, the hold sheet (31a) if the lock would come too late.
+6. Changes: re-pick (32), helper (32a), cancel, move, table lost (32b). Still on (31c).
+7. The night: Plan card (33), "We're here" → Square up (34) → Home safe (35).
+8. Morning: "Did you go?" and the review prompt → Review composer (36).
 
-### F-5. Booking (organiser)
+### F-4a. The open vote ("More options")
+1. From New plan (21) or Plan home (23), "More options": shape, slots (24), deadline.
+2. Friends: "I'm in, Mama Rocks works" on top, then In / Maybe / Pass on up to 6 places (27) or swipe (28, app only); one Can't; one suggestion (26); private needs (25).
+3. Lock and the winner rule as in `04` step 7, then F-4 from step 4.
+
+### F-5. Booking (organiser or co-organiser)
 1. Decided screen → "Book this".
-2. Booking sheet: date, time inside the window, party size, name, notes (occasion, high chair, diets). Shows route: "Plansy will WhatsApp the venue" or "This venue hasn't joined yet: message them from your WhatsApp" (wa.me link) or "Call them".
-3. Tap Send request.
-4. Tracker: Sent → Seen → Confirmed. Timer shows "Usually replies in 15 min".
-5. Confirmation card in the plan; calendar add.
+2. Booking sheet (31): date, time, head count, name, notes (occasion, high chair, diets). Shows the route: "Tilly will ask the venue for you" (only to a number the desk has confirmed, inside K6 and desk hours) or "Message the venue from your WhatsApp" (wa.me link) or "Call them", with the reason when Tilly's route is not offered.
+3. The sheet shows the exact message; tap Send.
+4. Tracker: Sent → Seen → Confirmed ("Booked with Plansy"), or Held until 3:20pm, or No reply (K11) with the self routes and the next place.
+5. Confirmation card in the plan; calendar add. Money asked: the venue's words and "Pay the venue directly"; "Deposit paid".
 
 ### F-6. Concierge chat
 1. Chat opens with suggestions ("Plan Friday with my crew", "Something new this weekend").
@@ -175,7 +183,7 @@ Profile header (photo, name, area, followers, following, Follow) → tabs: Revie
 
 ### F-10. Venue claim (light venue page)
 1. Venue owner opens the claim link → V1 "Is this your venue?" → Claim.
-2. Verify (V2) → Terms (V3), including WhatsApp booking opt-in.
+2. Verify (V2) → Terms (V3), including WhatsApp booking opt-in (a yes that the desk still checks by a call, GD-18). No fees, no tiers (decision 37).
 3. Listing editor (V4) with a checklist: hours, booking method, photos, menu, allergens.
 4. Menu (V5): upload → review extracted dishes → confirm allergens.
 5. Bookings (V6) and Reviews (V7) from then on.
@@ -197,5 +205,6 @@ Profile header (photo, name, area, followers, following, Follow) → tabs: Revie
 - Visual direction comes from `brand/`. The 2020 orange-and-white, rounded cards and bottom tab bar can inform, not bind.
 - Every listing card must fit freshness and source in one small line.
 - Group screens should feel like a game: quick, playful, with a clear countdown to the deadline.
-- Never show a private answer (budget, limits, who voted No) on a shared screen.
+- Never show a private answer (budget, limits, who said Maybe, Pass or Can't, who asked for another place) on a shared screen. Only In is shown by name.
+- Every row of the scenario table in `plan/12` section 4 has a screen state (G6 acceptance).
 - Large tap targets, works one-handed, readable outdoors at night (dark mode first-class).

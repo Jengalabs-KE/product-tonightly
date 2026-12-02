@@ -8,11 +8,10 @@ correct what they cannot change. Screens V1 to V8 (`docs/product/10`, `11`; prot
 
 ## Status (30 Nov 2026, branch `oracle/tonightly-venue`)
 
-**Built and tested.** Real API for sign-in, claims and the WhatsApp opt-in (B22), and Takes and
-replies (B30). The listing editor, photos, menu, bookings list and remove-or-correct requests run on
-a **local mock** because no API route exists for them yet: the routes are proposed below for B09,
-and the mock follows the same rules. With the mock off (staging, production) those parts say
-"opens soon" and the claim, opt-in and Takes still work.
+**Built and tested.** Real API for sign-in, claims and the WhatsApp opt-in (B22), Takes and
+replies (B30), and, since B44v (2 Dec 2026), the listing editor, photos, menu, bookings list,
+remove-or-correct requests and the change log (`apps/api/src/modules/venues`, contract
+`packages/contracts/src/venues.ts`). The local mock that stood in for those routes is gone.
 
 ## Screens
 
@@ -35,7 +34,7 @@ sidebar as in the prototype. Light and dark follow the device.
 ## How it is built
 
 - **Route group `(venue)`** with its own layout (kit styles, `noindex`, no referrer). Everything
-  lives here: `_components/`, `_lib/`, `_mock/`, `_styles/venue.css`, `_tests/`, `_e2e/`.
+  lives here: `_components/`, `_lib/`, `_styles/venue.css`, `_tests/`, `_e2e/`.
 - **Components:** all from `@tonightly/ui-web` (Button, TextField, Chip, Toggle, Badge,
   TrustLabel, CredentialMark, Freshness, Notice, SegmentedControl, TabBar, TrackerSteps,
   TakeCard, Illustration, Wordmark, Icon, Text). The kit has no select, text area, checkbox or
@@ -44,24 +43,23 @@ sidebar as in the prototype. Light and dark follow the device.
 - **API calls:** the shared client from `@tonightly/contracts` for sign-in, places and `updateMe`;
   `_lib/client.ts` for the venue routes, built from the contract's `fillPath`, `ErrorBody` and
   `ApiCallError`, over the table in `_lib/routes.ts`. Each route there names its owner and whether
-  the API serves it (`live`) or not yet (`pending`). Pending routes go to the mock only when it is on.
+  the API serves it (`live`) or not yet (`pending`, shown as "opens soon"; none today).
 - **Shapes:** `_lib/types.ts`. apps/web has no zod, so B22's and B30's shapes are mirrored as
   types; `_tests/contract-drift.test.ts` parses them with B22's and B30's own schemas and checks every
   live route's method, path and access, so a change there fails here.
 - **Session:** `_lib/session.tsx`, the venue page's own (key `tn.venue.session.v1`, refresh under a
   browser lock, one retry after a 401). Own because the consumer provider does not share its token
   getter (request 2).
-- **Mock:** `_mock/` and `venues/mock-api/[...path]/route.ts`. Server only; on only with
-  `VENUE_MOCK=1` and `TONIGHTLY_ENV` local or test. Who is calling comes from the real API
-  (`getMe`); which venues they run comes from their verified claims (`listMyVenueClaims`, B22).
-  Data: the place from the real `getPlace`, menus from `@tonightly/fixtures`, made-up bookings,
-  everything in memory. It serves back venue photos only, never claim documents or menu files.
-  **Delete `_mock/` and `venues/mock-api/` when B09's routes land, and flip the routes to `live`.**
+- **Uploads:** one-time Storage links from the API (`startVenueUpload`, `startClaimUpload`); the page
+  PUTs the file there. Without Storage set on the API the upload routes answer "open soon" (503).
 
-## Proposed routes for B09 (the mock implements each rule)
+## Routes (built by B44v; first proposed here for B09)
 
-All `member`, venue staff only (`private.is_venue_staff`); writes owner or manager only, hosts
-read. 403 for anyone else. Paths and shapes: `_lib/routes.ts` and `_lib/types.ts`.
+All `member`, for the venue's team at a place with a **verified** claim
+(`private.venue_role`); writes owner or manager only (`private.venue_edit_role`), hosts read.
+403 for anyone else, including a pending claimant. Contract: `packages/contracts/src/venues.ts`;
+the page's mirror: `_lib/routes.ts` and `_lib/types.ts` (checked by `_tests/contract-drift.test.ts`).
+B44v added `GET /venues/:placeId/changes` (the change log, shown as "Recent changes").
 
 | Route | Rule |
 | --- | --- |
@@ -85,7 +83,7 @@ Own database and port 5184 only; never the shared `postgres` database.
 cd apps/web
 WEB_TEST_DB=tonightly_b20 ./node_modules/.bin/tsx src/consumer/e2e/setup/build-db.ts      # made-up Nairobi (B18's builder)
 NEXT_PUBLIC_API_URL=http://127.0.0.1:5184/__api npx next build                              # or HARNESS_DEV=1 below
-NEXT_PUBLIC_API_URL=http://127.0.0.1:5184/__api API_URL=http://127.0.0.1:5184/__api TONIGHTLY_ENV=local VENUE_MOCK=1 \
+NEXT_PUBLIC_API_URL=http://127.0.0.1:5184/__api API_URL=http://127.0.0.1:5184/__api TONIGHTLY_ENV=local SUPABASE_URL=http://127.0.0.1:54421 SUPABASE_SERVICE_ROLE_KEY=<local key> \
   DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54422/tonightly_b20 \
   ./node_modules/.bin/tsx "app/(venue)/_e2e/harness.ts" > /tmp/venue-harness.log 2>&1 &   # http://127.0.0.1:5184/venues
 node "app/(venue)/_e2e/f10.mjs" --web http://127.0.0.1:5184 --db tonightly_b20 --log /tmp/venue-harness.log --out "app/(venue)/_e2e/shots"

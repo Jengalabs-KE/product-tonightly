@@ -1,0 +1,32 @@
+Round: 2
+Findings: 6
+Blockers: 1
+Majors: 1
+1. [blocker] infra/staging/web.Dockerfile:12-13 and infra/staging/web.Dockerfile.dockerignore:12 The web image still does not build, so `deploy.sh deploy --apply` stops at the build step. Round 1 finding 2 is fixed for the API, not for the web app. Two causes, both reproduced on a copy of oracle/p2stage pruned exactly as the .dockerignore prunes the Docker context: (a) the .dockerignore drops `brand/`, but `packages/ui-web` builds from `brand/tokens.json` ("ENOENT: no such file or directory, open '.../brand/tokens.json'"); (b) the install `--filter "@tonightly/web..."` leaves out the API's packages, but the web app imports `apps/api/src/modules/takes/contract.ts` and `.../whatsapp/contract.ts`, so `next build` stops at "Running TypeScript" with 11 errors ("Cannot find module '@tonightly/contracts'", "Cannot find module 'zod'"). Cause (b) also fails on a plain clean checkout. Fix: add `!brand/tokens.json` after `brand` in web.Dockerfile.dockerignore, and install with `--filter "@tonightly/web..." --filter "@tonightly/api..."`. With both changes the web build passes here from a fresh `.next` (Compiled, TypeScript finished, 17/17 pages). Test: build from a copy pruned by each .dockerignore (or run `docker compose build web` on the server) and paste the output.
+2. [major] .handover/p2stage-fix1.md:13 Round 1 finding 6 is not fixed. The fix part ran neither shellcheck nor the image install and build commands, and its new tests (infra/staging/test-staging.sh) only grep for strings, so they pass while the web build fails (finding 1). The promised evidence rule (decision 144 (6)) was got round. Fix: the next part runs the install and build of both images from a copy pruned by the .dockerignore files, plus shellcheck, and pastes the output in its hand-over. (This review ran shellcheck 0.11: info notes only, SC2012, SC2015, SC2016, no warnings.)
+3. [minor] infra/staging/deploy.sh:193-194 and :212 A real restore always exits non-zero (fix1 saw 16 "cannot drop" lines on its throwaway copy), so the warning prints every time and the script still ends "Done: rollback." with exit 0, whatever else failed. A person cannot tell a good restore from a bad one, and fix1 never compared the restored rows with the backup. Fix: after the restart, exit non-zero when pg_restore reports errors other than the known "cannot drop" ones (filter its output), and check row counts once against the backup on a throwaway database.
+4. [minor] infra/staging/deploy.sh:24 The schema list is fixed by hand. A future migration that adds a schema is left out of every backup without a word. The restore also does not undo what migrations put in Supabase-owned schemas (auth.users rows made by the API, storage.buckets rows, vault secrets, the realtime.messages policy), while staging_ops.applied is rolled back, so redeploying the same migration after `rollback --restore-db` can fail on "already exists". Fix: build the list from the schemas owned by postgres and stop when one is not covered; say in STAGING.md what a restore does not undo.
+5. [minor] docs/ops/STAGING.md:16 and infra/staging/staging.env.example:16 Both still say the sign-in code "is printed in the API log", which contradicts the new note at STAGING.md:126. Fix: point both at the "Sign-in does not work on staging yet" note.
+6. [low] infra/staging/deploy.sh:103 A backup cut off by Ctrl-C or a killed shell leaves a `.partial` file that nothing removes or rotates. Fix: a `trap` that removes `$f.partial` on exit, or delete stale `.partial` files at the start of `backup`.
+Tests: fail
+Verdict: fix needed
+
+## Round 1 blockers and majors: where each stands
+- 1 (blocker, pnpm install stops on build scripts): fixed. Both installs pass on clean copies (exit 0; esbuild left "awaiting approval", builds still work).
+- 2 (blocker, workspace packages not built): fixed for the API (dist/server.js and dist/worker.js written from a pruned copy). Not fixed for the web app: finding 1 above.
+- 3 (blocker, nobody can sign in on staging): not fixed on this branch. The orchestrator moved it to part p2seed (branch oracle/p2seed exists; not reviewed here). Not counted again above. Until p2seed merges, staging shows only signed-out pages, and the runbook now says so.
+- 4 (major, runbook compose commands miss the settings): fixed. With a placeholder settings file, `COMPOSE_PROFILES=public docker compose --env-file ... -f infra/staging/compose.yaml --project-directory infra/staging config --services` lists api, web, front, tunnel, worker (exit 0); without `--env-file` it still refuses, as expected.
+- 5 (major, backup and restore over Supabase-owned schemas): fixed in scope (schema list, `.partial`, restart after a failed restore). The builder's run on a throwaway database is the only proof; not run here (no Docker daemon). Follow-ups are minors 3 and 4.
+- 6 (major, round 1 not earned): not fixed. Finding 2 above.
+
+## Checks this review ran (cloud container, no Docker daemon)
+- Fix diff read in full: `git diff 86f0438 ef9d957` (the round 1 merge to the fix merge).
+- Clean worktree of ef9d957, API: `pnpm install --frozen-lockfile --config.strict-dep-builds=false --filter "@tonightly/api..."` exit 0; `pnpm --filter "@tonightly/api..." build` exit 0.
+- Clean worktree of ef9d957, web, exactly as web.Dockerfile: install exit 0; build exit 1, 11 TypeScript errors in apps/api/src (finding 1 b).
+- Copy of ef9d957 pruned by the .dockerignore rules (no .git, knowledge, design, brand, docs, plan, briefs, ops, dist, .env): API install and build pass; web build fails on brand/tokens.json (finding 1 a). With `brand/tokens.json` back and the API added to the install filter, the web build passes from a fresh `.next`.
+- `bash infra/staging/test-staging.sh`: 13 ok, 0 FAIL, exit 0 (string checks only).
+- `bash infra/staging/deploy.sh deploy` dry run: exit 0, nothing changed (run inside test-staging.sh).
+- shellcheck 0.11.0 on deploy.sh and test-staging.sh: info notes only (SC2012 x2, SC2016 x3, SC2015 x1), no warnings or errors.
+- Compose validates with a settings file, all five services, `public` profile on.
+- Rules: no file under .github changed; no app, package, service, migration or lockfile changed (so the lean turbo run has no tasks); `main` untouched by this branch; no secret values or absolute paths in the fix diff; ports stay 5180-5189; dry run stays the default.
+- Zero cost: the fix adds no service, key, image or vendor. Nothing paid.

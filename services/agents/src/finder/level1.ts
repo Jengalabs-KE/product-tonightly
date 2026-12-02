@@ -52,6 +52,8 @@ const OFF_TOPIC: RegExp[] = [
  */
 export function ruleTopic(text: string, parsed: StructuredQuery): RuleTopic {
   // Something to search on other than an area: going out.
+  // "party" is a tag, but "which political party won the election" is not a night out.
+  if (parsed.tags.length === 1 && parsed.tags[0] === 'party' && /\b(?:political|election|elections)\b/i.test(text) && OFF_TOPIC.some((re) => re.test(text))) return 'off_topic';
   if (searchable(parsed) && (parsed.tags.length > 0 || parsed.venueName || parsed.categories.length > 0)) return 'going_out';
   // Event, when and venue words: going out, whatever else the Ask says.
   if (GOING_OUT_WORDS.test(text)) return 'going_out';
@@ -60,7 +62,7 @@ export function ruleTopic(text: string, parsed: StructuredQuery): RuleTopic {
 }
 
 /** Words that mean a night out even when an out-of-scope word is in the Ask ("jokes night", "bitcoin meetup"). */
-const GOING_OUT_WORDS = /\b(?:events?|nights?|meet-?ups?|parties|party|gigs?|concerts?|matukio|menu (?:at|of|for the)|usiku wa)\b/i;
+const GOING_OUT_WORDS = /\b(?:events?|night out|(?:jokes?|quiz|trivia|comedy|karaoke|ladies|date|game|movie|music|poetry|bingo|salsa|open mic) nights?|meet-?ups?|parties|party|gigs?|concerts?|matukio|menu (?:at|of|for the)|usiku wa)\b/i;
 
 /** A hub record: a place or event id from our database, never a live find. */
 export function isHubCard(o: FinderOption): boolean {
@@ -108,9 +110,19 @@ export function verifyCards(a: FinderAnswer, opts: { allowLive?: boolean } = {})
     const closest = a.closest.filter((o) => cardPasses(o, allowLive));
     const check = { kept: closest.length, dropped: a.closest.length - closest.length };
     if (check.dropped === 0) return { answer: a, check };
-    return { answer: { ...a, closest, message: closest.length ? a.message : NOTHING_YET }, check };
+    if (!closest.length) return { answer: { ...a, closest, message: NOTHING_YET }, check };
+    return { answer: { ...a, closest, message: closestRebuilt(a, closest) }, check };
   }
   return { answer: a, check: { kept: 0, dropped: 0 } };
+}
+
+/** The "Closest on our list: A, or B." part, rebuilt so it names only the kept cards. */
+function closestRebuilt(a: Extract<FinderAnswer, { kind: 'no_results' }>, kept: FinderOption[]): string {
+  const m = /^([\s\S]*? Closest on our list: )([\s\S]*?)(\. Want me to tell you[\s\S]*)$/.exec(a.message);
+  if (!m) return a.message;
+  const parts = m[2]!.split(', or ');
+  const pieces = parts.length === a.closest.length ? a.closest.map((o, i) => (kept.includes(o) ? parts[i]! : '')).filter(Boolean) : kept.map((o) => `${o.title}${o.area ? ` (${o.area})` : ''}`);
+  return `${m[1]}${pieces.join(', or ')}${m[3]}`;
 }
 
 export const NOTHING_YET = 'Nothing on our list yet for that. Try another area or day, and I can tell you if one shows up.';

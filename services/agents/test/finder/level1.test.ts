@@ -112,6 +112,8 @@ const ASKS: AskCase[] = [
   { lang: 'en', text: 'where is the best hospital in Karen', kind: 'off_topic' },
   { lang: 'en', text: 'translate the menu for me in Westlands', kind: 'off_topic' },
   { lang: 'sheng', text: 'nisaidie na homework ya hesabu', kind: 'off_topic' },
+  { lang: 'en', text: 'what is the weather friday night', kind: 'off_topic' },
+  { lang: 'en', text: 'which political party won the election', kind: 'off_topic' },
 ];
 
 describe('Ask level 1 with no model key', () => {
@@ -374,6 +376,26 @@ describe('Ask level 1 with no model key', () => {
         expect(text, t).not.toMatch(/near CBD|in CBD/);
       }
       expect(ruleParse('lunch in town').area).toBe('CBD');
+    });
+
+    it('"outside of town" and "nje ya town" are not the city centre (round 2 finding 3)', async () => {
+      for (const t of ['outside of town this weekend', 'nje ya town wikendi', 'nje ya mji wikendi']) {
+        expect(ruleParse(t).area, t).toBeUndefined();
+        const a = await setup().finder.ask(user(), t, { rulesOnly: true });
+        expect(JSON.stringify(a), t).not.toMatch(/near CBD|in CBD/);
+      }
+    });
+
+    it('a kept closest card stays and a dropped one leaves the message (round 2 finding 6)', () => {
+      const b = base();
+      const c = { ...base(), refId: '' , title: 'Ghost Bar', area: 'Karen' };
+      const a: FinderAnswer = {
+        requestId: 'r', cost: { totalUsd: 0, lines: [] }, levelReached: 1, cached: false, kind: 'no_results', closest: [b, c],
+        message: 'Nothing on our list yet for sushi. Closest on our list: Skyline 14 (Westlands), or Ghost Bar (Karen). Want me to tell you if one shows up?',
+        notes: [], offerAlert: true, feedback: 'f', followUps: [],
+      } as FinderAnswer;
+      const out = verifyCards(a).answer;
+      expect(out.kind === 'no_results' && out.message).toBe('Nothing on our list yet for sushi. Closest on our list: Skyline 14 (Westlands). Want me to tell you if one shows up?');
     });
 
     it('going-out words win over an off-topic pattern (finding 5)', () => {

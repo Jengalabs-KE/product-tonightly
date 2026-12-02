@@ -50,7 +50,7 @@ docker logs --tail 40 supabase_db_tonightly
 ```
 If it is down, `pnpm db:start`. If its log shows corruption, go to [restore.md](restore.md) and do not restart in a loop. Then restart the app containers so they reconnect:
 ```bash
-docker compose -f infra/staging/compose.yaml --project-directory infra/staging restart api worker
+docker restart plansy-staging-api-1 plansy-staging-worker-1
 ```
 Jobs that failed while the disk was full show up under `failed_jobs`: see [outage.md](outage.md), case F.
 

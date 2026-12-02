@@ -8,7 +8,7 @@
 #   --dry-run     list every check and the command it would run; call nothing (no network, no docker)
 #   --alert       also send an alert if a check is WARN or FAIL (routes: infra/monitoring/alert.sh).
 #                 Sends once, repeats after ALERT_REPEAT_MINUTES, and says "recovered" once.
-#   --fixture DIR read canned answers from DIR instead of staging (used to test this script)
+#   --fixture DIR read canned answers from DIR instead of staging (used to test this script; not allowed with --alert)
 #   --json        print the result as one JSON line (for other tools)
 #
 # Exit code: 0 all OK (SKIP and WARN are allowed), 1 any FAIL, 2 bad usage.
@@ -26,12 +26,14 @@ while [ $# -gt 0 ]; do
     --alert) ALERT=1 ;;
     --json) JSON=1 ;;
     --fixture) FIXTURE=${2:?--fixture needs a folder}; shift ;;
-    -h|--help) sed -n 2,16p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,17p "$0"; exit 0 ;;
     *) echo "Unknown argument: $1 (see --help)" >&2; exit 2 ;;
   esac
   shift
 done
 [ -z "$FIXTURE" ] || [ -d "$FIXTURE" ] || { echo "Fixture folder not found: $FIXTURE" >&2; exit 2; }
+# A fixture run is a test. It must never send real alerts or write the real alert state.
+[ -z "$FIXTURE" ] || [ "$ALERT" = 0 ] || { echo "--alert cannot be used with --fixture (a test must not page the team)." >&2; exit 2; }
 
 # Settings file: read only if present. Values are never printed.
 if [ -f "$ENV_FILE" ]; then set -a; . "$ENV_FILE"; set +a; fi
@@ -43,7 +45,9 @@ DB=${STAGING_DB:-tonightly_staging}
 DB_CONTAINER=${SUPABASE_DB_CONTAINER:-supabase_db_tonightly}
 # Prefix for psql. Default runs it inside the Supabase container. A test can set PG_PREFIX=env.
 PG_PREFIX=${PG_PREFIX:-docker exec -i $DB_CONTAINER}
-COMPOSE_FILE=${STAGING_COMPOSE_FILE:-$ROOT/infra/staging/compose.yaml}
+# Container names of the staging stack (project plansy-staging). Logs are read with `docker logs`, which needs no compose variables.
+API_CONTAINER=${STAGING_API_CONTAINER:-plansy-staging-api-1}
+WORKER_CONTAINER=${STAGING_WORKER_CONTAINER:-plansy-staging-worker-1}
 BACKUPS=${STAGING_BACKUPS:-$ROOT/infra/staging/backups}
 STATE_DIR=${MONITORING_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/plansy-monitoring}
 
@@ -63,6 +67,7 @@ DISK_FAIL_PCT=${DISK_FAIL_PCT:-90}
 BACKUP_MAX_AGE_HOURS=${BACKUP_MAX_AGE_HOURS:-48}
 DRILL_MAX_AGE_DAYS=${DRILL_MAX_AGE_DAYS:-30}           # plan/06: a restore drill in the last 30 days
 ALERT_REPEAT_MINUTES=${ALERT_REPEAT_MINUTES:-60}
+SKIP_WARN_RUNS=${SKIP_WARN_RUNS:-6}                    # a check that is SKIP this many runs in a row becomes a WARN (6 runs = 30 min at */5)
 
 RESULTS=()   # "name|STATUS|detail"
 add() { RESULTS+=("$1|$2|$3"); }
@@ -95,11 +100,39 @@ src_takedowns() { src takedowns.tsv sh_psql "select
   from public.takedown_requests where state in ('received','escalated')"; }
 src_budget() { src budget.tsv sh_psql "select service, breaker_state from public.budget_days
   where day = (now() at time zone 'Africa/Nairobi')::date and breaker_state <> 'ok' order by service"; }
-src_errors() { src errors.count bash -c "out=\$(docker compose -f '$COMPOSE_FILE' --project-directory '$(dirname "$COMPOSE_FILE")' logs --no-log-prefix --since ${LOG_MINUTES}m api worker 2>/dev/null) || exit 1; grep -c '\"level\":\"error\"' <<<\"\$out\" || true"; }
-src_disk() { src disk.pct bash -c "df -P '$ROOT' | awk 'NR==2 {gsub(\"%\",\"\",\$5); print \$5}'"; }
-src_backup_age() { src backup.age_hours bash -c "f=\$(ls -1t '$BACKUPS'/*.dump 2>/dev/null | head -1); [ -n \"\$f\" ] && echo \$(( (\$(date +%s) - \$(stat -c %Y \"\$f\")) / 3600 )) || echo none"; }
-src_drill_age() { src drill.age_days bash -c "f='$BACKUPS/drill-log.tsv'; [ -f \"\$f\" ] || { echo none; exit 0; }; [ \"\$(tail -n 1 \"\$f\" | cut -f2)\" = FAIL ] && { echo failed; exit 0; }; ts=\$(awk -F'\t' '\$2==\"PASS\" {t=\$1} END {print t}' \"\$f\"); [ -n \"\$ts\" ] && echo \$(( (\$(date +%s) - \$(date -u -d \"\$ts\" +%s)) / 86400 )) || echo none"; }
-src_heartbeat_ping() { curl -fsS --max-time 8 -o /dev/null "$HEARTBEAT_PING_URL"; }
+src_errors_cmd() { # count "error" log lines of both app containers; fails if either log can not be read
+  local c n total=0
+  for c in "$API_CONTAINER" "$WORKER_CONTAINER"; do
+    n=$(docker logs --since "${LOG_MINUTES}m" "$c" 2>&1 | grep -c '"level":"error"' || true)
+    docker inspect "$c" >/dev/null 2>&1 || return 1
+    total=$((total + n))
+  done
+  echo "$total"
+}
+src_errors() { src errors.count src_errors_cmd; }
+src_disk_cmd() { # line 1: used % of the repo's filesystem; line 2 (if readable): used % of Docker's data filesystem
+  df -P "$ROOT" | awk 'NR==2 {gsub("%","",$5); print $5}'
+  local droot; droot=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null) || droot=""
+  if [ -n "$droot" ] && df -P "$droot" >/dev/null 2>&1; then df -P "$droot" | awk 'NR==2 {gsub("%","",$5); print $5}'; fi
+}
+src_disk() { src disk.pct src_disk_cmd; }
+src_backup_age_cmd() { # newest .dump in the deploy folder or the nightly folder: "<hours>", "unreadable <hours>" or "none"
+  local f; f=$(ls -1t "$BACKUPS"/*.dump "$BACKUPS"/nightly/*.dump 2>/dev/null | head -1 || true)
+  [ -n "$f" ] || { echo none; return 0; }
+  local h=$(( ($(date +%s) - $(stat -c %Y "$f")) / 3600 ))
+  # Read the whole archive (pg_restore -f /dev/null needs no database). --list is not enough: it only reads the table of contents at the
+  # start, so a dump cut off at 85% still passes it. A file already proved readable (same name, size, time) is not read again.
+  local sig; sig="$f $(stat -c '%s %Y' "$f")"
+  if [ -f "$STATE_DIR/backup-verified" ] && [ "$(cat "$STATE_DIR/backup-verified")" = "$sig" ]; then echo "$h"; return 0; fi
+  if $PG_PREFIX pg_restore -f /dev/null <"$f" >/dev/null 2>&1; then
+    { [ "$ALERT" = 1 ] && mkdir -p "$STATE_DIR" && printf '%s' "$sig" >"$STATE_DIR/backup-verified"; } 2>/dev/null || true
+    echo "$h"
+  else echo "unreadable $h"; fi
+}
+src_backup_age() { src backup.age_hours src_backup_age_cmd; }
+src_drill_age() { src drill.age_days bash -c "f='$BACKUPS/drill-log.tsv'; [ -f \"\$f\" ] || { echo none; exit 0; }; last=\$(tail -n 1 \"\$f\" | cut -f2); [ \"\$last\" = FAIL ] && { echo failed; exit 0; }; [ \"\$last\" = NOTRUN ] && { echo notrun; exit 0; }; ts=\$(awk -F'\t' '\$2==\"PASS\" {t=\$1} END {print t}' \"\$f\"); [ -n \"\$ts\" ] && echo \$(( (\$(date +%s) - \$(date -u -d \"\$ts\" +%s)) / 86400 )) || echo none"; }
+# The URL is a secret: it goes in on stdin as a curl config, so it never shows in the process list.
+src_heartbeat_ping() { printf 'url = "%s"\n' "$(sed 's/[\\"]/\\&/g' <<<"$HEARTBEAT_PING_URL")" | curl -K - -fsS --max-time 8 -o /dev/null; }
 
 # Checks, in the order shown. Name, what it reads, the rule.
 CHECKS=(
@@ -112,9 +145,9 @@ CHECKS=(
  "errors|\"level\":\"error\" lines in the API and worker logs, last ${LOG_MINUTES} min|WARN at ${ERRORS_WARN}, FAIL at ${ERRORS_FAIL}"
  "takedowns|public.takedown_requests open past due_at (the 24-hour promise)|FAIL if any is overdue, WARN if one is due within ${TAKEDOWN_WARN_HOURS}h"
  "budget|public.budget_days breaker for today (Nairobi)|WARN at warn_70, FAIL if tripped"
- "disk|df of the repo folder|WARN at ${DISK_WARN_PCT}%, FAIL at ${DISK_FAIL_PCT}%"
- "backup|age of the newest dump in infra/staging/backups|WARN if older than ${BACKUP_MAX_AGE_HOURS}h or none"
- "drill|infra/staging/backups/drill-log.tsv (written by backup-drill.sh)|FAIL if the latest drill failed, WARN if the last PASS is older than ${DRILL_MAX_AGE_DAYS} days or none"
+ "disk|df of the repo folder and of Docker's data folder (docker info)|WARN at ${DISK_WARN_PCT}%, FAIL at ${DISK_FAIL_PCT}%"
+ "backup|age of the newest dump in infra/staging/backups or backups/nightly, and a full read of it with pg_restore (cut-off check)|WARN if older than ${BACKUP_MAX_AGE_HOURS}h, none, or not a readable archive"
+ "drill|infra/staging/backups/drill-log.tsv (written by backup-drill.sh)|FAIL if the latest drill failed, WARN if it could not run (NOTRUN) or the last PASS is older than ${DRILL_MAX_AGE_DAYS} days or none"
 )
 
 if [ "$DRY" = 1 ]; then
@@ -193,13 +226,19 @@ if bud=$(src_budget 2>/dev/null); then
   else add budget OK "no breaker raised today"; fi
 else add budget FAIL "could not read public.budget_days"; fi
 
-if pct=$(src_disk 2>/dev/null) && num "$pct"; then
+if disk_out=$(src_disk 2>/dev/null) && repo_pct=$(head -n 1 <<<"$disk_out") && num "$repo_pct"; then
+  docker_pct=$(sed -n 2p <<<"$disk_out"); pct=$repo_pct; detail="${repo_pct}% used (repo folder)"
+  if num "$docker_pct"; then
+    [ "$docker_pct" -le "$pct" ] || pct=$docker_pct
+    detail="${repo_pct}% used (repo folder), ${docker_pct}% (Docker data)"
+  else detail="$detail; Docker's own data folder could not be read"; fi
   st=OK; [ "$pct" -ge "$DISK_WARN_PCT" ] && st=WARN; [ "$pct" -ge "$DISK_FAIL_PCT" ] && st=FAIL
-  add disk "$st" "${pct}% used"
+  add disk "$st" "$detail"
 else add disk SKIP "could not read df"; fi
 
 bk=$(src_backup_age 2>/dev/null || echo none)
-if num "$bk"; then
+if [[ "$bk" =~ ^unreadable\ ([0-9]+)$ ]]; then add backup FAIL "the newest dump (${BASH_REMATCH[1]}h old) is not a readable archive (pg_restore could not read it all): it may be cut off"
+elif num "$bk"; then
   if [ "$bk" -gt "$BACKUP_MAX_AGE_HOURS" ]; then add backup WARN "newest dump is ${bk}h old (limit ${BACKUP_MAX_AGE_HOURS}h)"
   else add backup OK "newest dump is ${bk}h old"; fi
 else add backup WARN "no dump found in infra/staging/backups"; fi
@@ -208,8 +247,25 @@ dr=$(src_drill_age 2>/dev/null || echo none)
 if num "$dr"; then
   if [ "$dr" -gt "$DRILL_MAX_AGE_DAYS" ]; then add drill WARN "last passing restore drill ${dr} days ago (limit ${DRILL_MAX_AGE_DAYS})"
   else add drill OK "last passing restore drill ${dr} days ago"; fi
+elif [ "$dr" = notrun ]; then add drill WARN "the latest restore drill could not start (see the last line of infra/staging/backups/drill-log.tsv); run it by hand once the stack is up"
 elif [ "$dr" = failed ]; then add drill FAIL "the latest restore drill FAILED: read the last line of infra/staging/backups/drill-log.tsv"
 else add drill WARN "no passing restore drill on record"; fi
+
+# A check that can not look (SKIP) never alerts by itself. If it stays SKIP for SKIP_WARN_RUNS runs in a row, it becomes a WARN, so a broken check does not hide forever.
+# Counted only for scheduled runs (--alert), in the state folder; a plain run writes nothing.
+if [ "$ALERT" = 1 ] && [ -z "$FIXTURE" ]; then
+  mkdir -p "$STATE_DIR"; skf="$STATE_DIR/skip-counts"; new_skf=$(mktemp "$STATE_DIR/.skip.XXXXXX"); NEW=()
+  for r in "${RESULTS[@]}"; do
+    IFS='|' read -r name status detail <<<"$r"
+    if [ "$status" = SKIP ]; then
+      n=$(awk -v k="$name" '$1==k {print $2}' "$skf" 2>/dev/null || true); n=$(( ${n:-0} + 1 ))
+      echo "$name $n" >>"$new_skf"
+      if [ "$n" -ge "$SKIP_WARN_RUNS" ]; then r="$name|WARN|skipped $n runs in a row, so nobody can see it: $detail"; fi
+    fi
+    NEW+=("$r")
+  done
+  mv -f "$new_skf" "$skf"; RESULTS=("${NEW[@]}")
+fi
 
 # ---- Report ----
 worst=OK; bad=""

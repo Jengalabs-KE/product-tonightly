@@ -32,25 +32,25 @@ Then pick the case:
 
 ## Fix
 
-Change nothing until you know the case. Save the logs first if you might want them: `mkdir -p "$HOME/.local/state/plansy-monitoring" && docker compose -f infra/staging/compose.yaml logs --since 30m > "$HOME/.local/state/plansy-monitoring/incident-logs.txt"` (kept on the server only; it can hold test sign-in codes, so never paste it anywhere).
+Change nothing until you know the case. Save the logs first if you might want them: `mkdir -p "$HOME/.local/state/plansy-monitoring" && for c in api worker web front; do docker logs --since 30m plansy-staging-$c-1; done > "$HOME/.local/state/plansy-monitoring/incident-logs.txt" 2>&1` (kept on the server only; it can hold test sign-in codes, so never paste it anywhere).
 
 **A. The database is down.** The database lives in the server's Supabase stack, shared with the build. Do not drop or recreate anything.
 1. `docker ps -a --filter name=supabase_db_tonightly` shows its state.
 2. Not running: `pnpm db:start` from the repo folder starts the stack. It keeps its data.
 3. Running but not answering: `docker logs --tail 50 supabase_db_tonightly`. If the log says out of disk, go to [full-disk.md](full-disk.md). If the log shows data corruption, go to [restore.md](restore.md) and do not restart in a loop.
-4. When it answers, restart the app containers so they reconnect: `docker compose -f infra/staging/compose.yaml --project-directory infra/staging restart api worker`.
+4. When it answers, restart the app containers so they reconnect: `docker restart plansy-staging-api-1 plansy-staging-worker-1`.
 
 **B. The API is down.**
-1. `docker compose -f infra/staging/compose.yaml logs --tail 80 api`.
+1. `docker logs --tail 80 plansy-staging-api-1`.
 2. If it refuses to start with a message naming a setting (for example `SUPABASE_JWT_SECRET` or `API_HASH_KEY`), fix that setting by name in `infra/staging/.env.staging` on the server. Never print the value.
 3. If it started failing after a deploy, go back: `bash infra/staging/deploy.sh rollback --apply` (previous images, no rebuild). If a migration broke the data too, see [restore.md](restore.md).
-4. Otherwise restart it: `docker compose -f infra/staging/compose.yaml --project-directory infra/staging restart api`.
+4. Otherwise restart it: `docker restart plansy-staging-api-1`.
 
-**C. The web app is down.** `docker compose -f infra/staging/compose.yaml logs --tail 80 web`, then restart `web`. If it keeps dying with "out of memory", the 768 MB cap is too small for what the build served: tell Nilay, do not raise it on the shared server without his yes. A bad deploy: `deploy.sh rollback --apply`.
+**C. The web app is down.** `docker logs --tail 80 plansy-staging-web-1`, then `docker restart plansy-staging-web-1`. If it keeps dying with "out of memory", the 768 MB cap is too small for what the build served: tell Nilay, do not raise it on the shared server without his yes. A bad deploy: `deploy.sh rollback --apply`.
 
-**D. The front door.** `docker compose ... logs --tail 50 front`. Port clash on 5188: `ss -ltn | grep 5188`. Another service holds it: do not kill it. Pick another free port in 5180–5189, set `STAGING_PORT` in `.env.staging` and in `monitoring.env`, then `deploy.sh deploy --apply`.
+**D. The front door.** `docker logs --tail 50 plansy-staging-front-1`. Port clash on 5188: `ss -ltn | grep 5188`. Another service holds it: do not kill it. Pick another free port in 5180–5189, set `STAGING_PORT` in `.env.staging` and in `monitoring.env`, then `deploy.sh deploy --apply`.
 
-**E. The worker is down.** `docker compose ... logs --tail 80 worker`, then restart `worker`. Jobs that were running are freed by the next worker after 10 minutes. Nothing is lost: jobs sit in `public.jobs`.
+**E. The worker is down.** `docker logs --tail 80 plansy-staging-worker-1`, then `docker restart plansy-staging-worker-1`. Jobs that were running are freed by the next worker after 10 minutes. Nothing is lost: jobs sit in `public.jobs`.
 
 **F. Jobs are late or failing.** The failed kinds are in the check line. Look at the errors, which carry IDs only:
 ```bash

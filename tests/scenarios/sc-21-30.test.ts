@@ -246,6 +246,9 @@ row(26, () => {
     expect(d.why.line).not.toBe("");
   });
 
+  // Pending, not checked today: "The person is asked; the organiser sees a count" ("One limit is hiding 5 places").
+  it.todo("the person is asked and the organiser sees the count 'One limit is hiding 5 places' (G6 screen, G1 line)");
+
   it("walk: open vote, K2 lock on what is left, the night happens", () => {
     const w = new PlanWalk("pick_place", at("16:00")).go("T1").arm("K2", at("17:45")).fire("K2").go("T4").go("T11");
     expect(w.end().state).toBe("happened");
@@ -253,13 +256,17 @@ row(26, () => {
 });
 
 row(27, () => {
-  it("the open vote holds 6 places; a 7th is refused by the set-up check", () => {
+  it("set-up check (not the swap rule): the open vote holds 6 places; a 7th is refused at set-up", () => {
     expect(checkSetup({ mode: "open", shape: "pick_place" }, places(6))).toEqual([]);
     expect(checkSetup({ mode: "open", shape: "pick_place" }, places(6, { extra: true }))).toContain("too_many_options");
     expect(checkSetup({ mode: "simple", shape: "pick_place" }, places(4))).toContain("too_many_options");
   });
 
-  it("walk: the 7th place replaces one (the swap rule), the vote goes on and locks", () => {
+  // The row's behaviour is the swap rule of 1.5 (a 7th place replaces the lowest concierge pick with no In,
+  // else the suggester's oldest, else the organiser is asked). Nothing here checks it: it waits for G3 and G5.
+  it.todo("the swap rule of 1.5: a 7th place replaces the lowest concierge pick with no In, else the suggester's oldest, else the organiser is asked (G3, G5)");
+
+  it("walk: the vote closes suggestions at K3, then locks at K2 and the night happens", () => {
     const w = new PlanWalk("pick_place", at("16:00")).go("T1").arm("K3", at("17:00")).to(at("16:40")).fire("K3");
     w.arm("K2", at("17:45")).fire("K2").go("T4").go("T11");
     expect(w.end().state).toBe("happened");
@@ -282,8 +289,11 @@ row(28, () => {
     expect(k6InsideSendingWindow(at("12:00", -4), at("20:00", -4), 180, { deskStandsIn: true })).toBe(false);
   });
 
-  it("walk: rung 5, the organiser's own message (self route), the venue says yes", () => {
-    const w = new PlanWalk("pick_place", at("18:30")).go("T1").go("T2").go("T7").arm("K12", at("18:30") + 45 * MIN).cancel("K12");
+  it("walk: rung 5, the organiser's own message (self route) inside 2 hours of the table: no K12 is armed, the venue says yes", () => {
+    const w = new PlanWalk("pick_place", at("18:30")).go("T1").go("T2").go("T7");
+    // K12: none inside 2 hours of the table, so a tap at 18:30 for a 20:00 table arms nothing.
+    expect(at("20:00") - w.now()).toBeLessThan(K.K12.noneWithinTableMs);
+    expect(w.pendingTimers()).toEqual([]);
     w.go("T8").go("T11");
     expect(w.end().state).toBe("happened");
   });

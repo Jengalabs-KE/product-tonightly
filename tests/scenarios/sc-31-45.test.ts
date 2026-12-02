@@ -19,7 +19,7 @@ import {
   stateAtShare,
 } from "./harness/engine.js";
 import { row } from "./harness/rows.js";
-import { IllegalStep, PlanWalk } from "./harness/walk.js";
+import { HoldRegister, IllegalStep, PlanWalk } from "./harness/walk.js";
 import { A, B, C, at, cant, crew, pick, places, plan, vote, HOUR, MIN } from "./harness/world.js";
 import { scenarioLateJoiner } from "./harness/fixtures.js";
 
@@ -75,6 +75,22 @@ row(34, () => {
     w.go("T8").go("T11");
     expect(w.end().state).toBe("happened");
   });
+
+  it("walk: agent attempt, 'Take over yourself? Yes' withdraws it first, self route, the venue says yes", () => {
+    const w = new PlanWalk("pick_place", at("16:00")).go("T1").go("T2").go("T7");
+    // Book is still refused while the agent's attempt runs; the take-over is the only way in.
+    expect(() => w.go("T7")).toThrow(IllegalStep);
+    w.go("T7t");
+    expect(w.withdrawn).toBe(1);
+    expect(() => w.go("T7")).toThrow(IllegalStep);
+    w.go("T8").go("T11");
+    expect(w.end().state).toBe("happened");
+  });
+
+  it("walk: a take-over with no attempt running is refused", () => {
+    const w = new PlanWalk("pick_place", at("16:00")).go("T1").go("T2");
+    expect(() => w.go("T7t")).toThrow(IllegalStep);
+  });
 });
 
 row(35, () => {
@@ -90,14 +106,28 @@ row(35, () => {
 });
 
 row(36, () => {
-  it("walk: a fork and the first plan both end; only the first holds a table", () => {
-    const first = new PlanWalk("pick_place", at("16:00")).go("T1").go("T22").arm("K7", at("17:50"));
+  // The walk's register is the oracle's copy of the rule; the product rule waits for G2 (schema) and G8 (agent).
+  it("walk: a fork and the first plan both end; the second plan cannot hold while the first does", () => {
+    const holds = new HoldRegister();
+    const night = "sc-crew:2027-02-05";
+    const first = new PlanWalk("pick_place", at("16:00"), { holds, crewNight: night, planId: "first" }).go("T1").go("T22").arm("K7", at("17:50"));
     first.to(at("16:30")).go("T14");
-    const second = new PlanWalk("pick_place", at("16:30")).go("T1").go("T2").go("T7").go("T8").go("T11");
+    const second = new PlanWalk("pick_place", at("16:30"), { holds, crewNight: night, planId: "second" }).go("T1");
+    expect(() => second.go("T22")).toThrow(/Only one plan per crew per night/);
+    second.go("T2").go("T7").go("T8").go("T11");
     first.go("T2").cancel("K7").go("T23", "booked").go("T11");
     expect(first.end().state).toBe("happened");
     expect(second.end().state).toBe("happened");
     expect(second.steps.map((s) => s.t)).not.toContain("T22");
+  });
+
+  it("walk: once the first plan releases its hold, the second may ask", () => {
+    const holds = new HoldRegister();
+    const night = "sc-crew:2027-02-05";
+    const first = new PlanWalk("pick_place", at("16:00"), { holds, crewNight: night, planId: "first" }).go("T1").go("T22").go("T23", "open");
+    const second = new PlanWalk("pick_place", at("16:30"), { holds, crewNight: night, planId: "second" }).go("T1");
+    expect(() => second.go("T22")).not.toThrow();
+    expect(first.state).toBe("open");
   });
 });
 
@@ -109,11 +139,17 @@ row(37, () => {
     expect(w.end().state).toBe("happened");
   });
 
-  it("walk: the organiser deletes their account and nobody accepts in 24 hours: the table is cancelled", () => {
-    const w = new PlanWalk("pick_place", at("10:00")).go("T1").go("T2").go("T7").go("T8").arm("handover-24h", at("10:00") + 24 * HOUR);
+  it("walk: the organiser deletes their account the day before and nobody accepts in 24 hours: the table is cancelled before the night", () => {
+    const w = new PlanWalk("pick_place", at("10:00", -1)).go("T1").go("T2").go("T7").go("T8").arm("handover-24h", at("10:00", -1) + 24 * HOUR);
+    expect(at("10:00", -1) + 24 * HOUR).toBeLessThan(at("20:00"));
     w.fire("handover-24h").go("T12");
     expect(w.end().state).toBe("cancelled");
   });
+
+  // Spec gap for the G0 owner (docs/product/04, 1.4): a deletion on the day of the table (Friday 10:00
+  // for 20:00) gives a 24-hour hand-over that ends on Saturday 10:00, after the night. Which wins:
+  // the 24 hours, or the table time? Until it is answered the test cannot be written.
+  it.todo("G0 owner: when the 24-hour hand-over would outlast the table, does the hand-over end at the table?");
 });
 
 row(38, () => {

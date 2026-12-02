@@ -14,7 +14,7 @@ import type { PlanState, Shape } from "./engine.js";
 
 export type TName =
   | "T1" | "T2" | "T3" | "T4" | "T5" | "T7" | "T8" | "T9a" | "T9b" | "T10" | "T11" | "T12"
-  | "T13" | "T14" | "T15" | "T16" | "T17" | "T18" | "T19" | "T20" | "T21" | "T22" | "T23" | "T25";
+  | "T7t" | "T13" | "T14" | "T15" | "T16" | "T17" | "T18" | "T19" | "T20" | "T21" | "T22" | "T23" | "T25";
 
 const LIVE: PlanState[] = ["open", "locked", "booking", "booked"];
 const AFTER_LOCK: PlanState[] = ["locked", "booking", "booked"];
@@ -28,6 +28,7 @@ const TABLE: Record<TName, { from: PlanState[]; to: PlanState[] | "same"; what: 
   T4: { from: ["open"], to: ["locked"], what: "Cutoff (K1), then K2" },
   T5: { from: ["open"], to: ["locked"], what: "We decided in the chat" },
   T7: { from: ["locked"], to: ["booking"], what: "Book, or a self route" },
+  T7t: { from: ["booking"], to: "same", what: "Take over yourself: withdraws the agent's attempt first, then a self route" },
   T8: { from: ["booking"], to: ["booked"], what: "The venue's yes, They said yes, or We're going anyway" },
   T9a: { from: ["booking"], to: ["locked"], what: "Agent route: no, K11, or send failed" },
   T9b: { from: ["booking"], to: ["locked"], what: "Self route: They said no, Wrong number, No answer" },
@@ -57,6 +58,34 @@ export interface WalkStep {
 
 export class IllegalStep extends Error {}
 
+/**
+ * One hold per crew per night (plan/12 2.6 rule 8, 1.10): the plans of one
+ * crew on one night share a register, so a second plan cannot ask for a table
+ * while the first holds one. The real rule waits for G2 and G8; this is the
+ * oracle's copy of it.
+ */
+export class HoldRegister {
+  private readonly holders = new Map<string, string>();
+
+  claim(crewNight: string, planId: string): void {
+    const holder = this.holders.get(crewNight);
+    if (holder !== undefined && holder !== planId) {
+      throw new IllegalStep(`Only one plan per crew per night holds a table (${holder} holds it).`);
+    }
+    this.holders.set(crewNight, planId);
+  }
+
+  release(crewNight: string, planId: string): void {
+    if (this.holders.get(crewNight) === planId) this.holders.delete(crewNight);
+  }
+}
+
+export interface WalkOptions {
+  holds?: HoldRegister;
+  planId?: string;
+  crewNight?: string;
+}
+
 export class PlanWalk {
   readonly clock: FakeClock;
   state: PlanState = "draft";
@@ -66,10 +95,18 @@ export class PlanWalk {
   private attempt = false;
   /** One hold per plan (T22). */
   private hold = false;
+  /** Attempts withdrawn by a take-over (T7t). */
+  withdrawn = 0;
+
+  private releaseHold(): void {
+    if (this.hold && this.opts.holds && this.opts.crewNight) this.opts.holds.release(this.opts.crewNight, this.opts.planId ?? "plan");
+    this.hold = false;
+  }
 
   constructor(
     readonly shape: Shape,
     start: number,
+    private readonly opts: WalkOptions = {},
   ) {
     this.clock = new FakeClock(start);
   }
@@ -105,13 +142,25 @@ export class PlanWalk {
       if (this.attempt) throw new IllegalStep("One active booking attempt per plan.");
       this.attempt = true;
     }
+    if (t === "T7t") {
+      // The agent's attempt is withdrawn first; the self route is then the one active attempt.
+      if (!this.attempt) throw new IllegalStep("There is no attempt to take over.");
+      this.withdrawn++;
+    }
     if (t === "T22") {
       if (this.state === "locked" && this.shape !== "rsvp") throw new IllegalStep("A locked plan asks for a hold only on shape D.");
       if (this.hold) throw new IllegalStep("One hold per plan.");
+      if (this.opts.holds && this.opts.crewNight) this.opts.holds.claim(this.opts.crewNight, this.opts.planId ?? "plan");
       this.hold = true;
     }
-    if (["T8", "T9a", "T9b"].includes(t)) this.attempt = false;
-    if (t === "T23") this.hold = false;
+    if (t === "T23") {
+      // 1.3: a hold confirms only when the plan locks, so `booked` comes only from `locked`.
+      if (!this.hold) throw new IllegalStep("T23 needs a hold.");
+      if (next === "booked" && this.state !== "locked") throw new IllegalStep("A hold confirms only when the plan has locked.");
+    }
+    // Any step that leaves `booking` ends the attempt (T8, T9a, T9b, T10, T12, T17, T20, T21, T25, T11).
+    if (this.state === "booking" && next !== "booking") this.attempt = false;
+    if (t === "T23" || t === "T12") this.releaseHold();
     this.steps.push({ t, from: this.state, to: next, at: this.now() });
     this.state = next;
     return this;

@@ -222,6 +222,12 @@ row(19, () => {
     expect(lockStep({ ...input, now: at("17:50") })).toEqual({ action: "prompt", prompt: "cutoff" });
   });
 
+  // Finding for G1/G3: 04 says Tilly "says which shared setting to loosen". The engine's line does not.
+  it.fails("the line says which shared setting to loosen (G1 or G3 owns it)", () => {
+    const d = decideSimple({ planId: "p19", organiserId: "sc-wanjiru", people: crew(), options: blocked(), votes: [] });
+    expect(d.why.line).toMatch(/loosen/i);
+  });
+
   it("walk: the organiser loosens the setting, then just picks", () => {
     const w = new PlanWalk("pick_place", at("16:00")).go("T1").arm("K1", at("17:30")).fire("K1").go("T2").go("T7").go("T8").go("T11");
     expect(w.end().state).toBe("happened");
@@ -233,6 +239,24 @@ row(20, () => {
     const people = crew("five-friends", { out: ["sc-brian", "sc-sam", "sc-akinyi", "sc-musa"] });
     expect(headCount(plan(), people)).toBe(1);
     expect(k1Cutoff(plan())).toBe(at("17:30"));
+  });
+
+  const alone = (now: number) => ({
+    plan: plan(),
+    people: crew("five-friends", { out: ["sc-brian", "sc-sam", "sc-akinyi", "sc-musa"] }),
+    options: places(3),
+    votes: [pick("sc-wanjiru", A, at("16:05"))],
+    now,
+  });
+
+  // Finding for G1 or G3: at K1 the row asks "go anyway, move, or cancel?"; the engine raises the plain cutoff prompt.
+  it.fails("at K1 with fewer than 2 in, the prompt is the too-few question, not the plain cutoff prompt (G1 or G3)", () => {
+    expect(lockStep(alone(at("17:30")))).not.toMatchObject({ prompt: "cutoff" });
+  });
+
+  // Finding for G1 or G3: K2 must not lock for the organiser alone; it takes away their choice.
+  it.fails("at K2 with only the organiser in, the plan does not lock on its own (G1 or G3)", () => {
+    expect(lockStep(alone(at("17:45"))).action).not.toBe("lock");
   });
 
   it("walk: go anyway, move, or cancel are all legal from open at K1", () => {

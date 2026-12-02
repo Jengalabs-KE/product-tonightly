@@ -11,6 +11,7 @@ import {
   headCount,
   headCountChange,
   justPick,
+  k14StillOnAt,
   k3SuggestionsClose,
   lockStep,
   nextAfterDecline,
@@ -304,6 +305,12 @@ row(6, () => {
     if (res.ok) expect(res.askFirst).toBeUndefined();
   });
 
+  // Finding for G1 or G3 (README, "Findings for builders"): the row says the lone pick is "shown as their pick".
+  it.fails("the decided line says whose pick it was (G1 or G6 owns it; the engine's line is only '1 of 5 picked it')", () => {
+    const input: PlanInput = { plan: plan(), people: crew(), options: places(3), votes: [pick("sc-wanjiru", B, at("16:05"))], now: at("17:45") };
+    expect(decidePlan(input).place.why.line).toMatch(/Wanjiru|organiser/i);
+  });
+
   it("walk: Just pick, book at once, the night happens", () => {
     const w = new PlanWalk("pick_place", at("16:00")).go("T1").arm("K2", at("17:45"));
     w.to(at("16:06")).go("T2").cancel("K2").go("T7").go("T8").go("T11");
@@ -348,9 +355,21 @@ row(9, () => {
     expect(headCountChange(6, 6).send).toBe("nothing");
   });
 
-  it("walk: under 2 left, the organiser cancels (T12)", () => {
+  it("walk: under 2 left, the organiser cancels (T12); K14 does not apply to a table confirmed after 17:00", () => {
     const w = new PlanWalk("pick_place", at("16:00")).go("T1").arm("K2", at("17:45"));
-    w.fire("K2").go("T4").go("T7").go("T8").arm("K14", at("17:00") + 2 * HOUR).to(at("18:30")).cancel("K14").go("T12");
+    w.fire("K2").go("T4").go("T7").to(at("17:50")).go("T8");
+    // 1.6: K14 is skipped when the confirm came later than 3 hours before the table, so none is armed.
+    expect(k14StillOnAt(at("20:00"), w.now())).toBeUndefined();
+    w.to(at("18:30")).go("T12");
+    expect(w.end().state).toBe("cancelled");
+  });
+
+  it("walk: a table confirmed early gets its K14 at the engine's time, and cancelling clears it", () => {
+    const w = new PlanWalk("pick_place", at("10:00")).go("T1").go("T2").go("T7").go("T8");
+    const k14 = k14StillOnAt(at("20:00"), w.now());
+    expect(k14).toBe(at("17:00"));
+    w.arm("K14", k14!).to(at("18:30"));
+    w.cancel("K14").go("T12");
     expect(w.end().state).toBe("cancelled");
   });
 });

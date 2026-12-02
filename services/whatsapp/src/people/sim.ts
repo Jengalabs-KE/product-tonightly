@@ -4,9 +4,11 @@ import { MockTillyClient } from '../clients/tilly.js';
 import { type GatewayConfig, testConfig } from '../config.js';
 import { memberRefFor } from '../privacy/hash.js';
 import { FakeGraph } from '../send/transport.js';
+import { classify } from '../flows/scope-guard.js';
 import { describe } from '../sim/demo.js';
 import { InboundBuilder } from '../sim/inbound.js';
 import { FakeClock, HOUR, MINUTE } from '../util/clock.js';
+import { parseWebhook } from '../webhook/parse.js';
 import { MemoryLogger } from '../util/logger.js';
 import { MemoryBookingPort } from './booking.js';
 import { PeopleGateway } from './gateway.js';
@@ -57,7 +59,23 @@ export function createPeopleDemo(opts: { cfg?: Partial<GatewayConfig>; start?: s
   const inbound = new InboundBuilder({ appSecret: cfg.appSecret, phoneNumberId: cfg.phoneNumberId, displayNumber: cfg.displayNumber, businessAccountId: cfg.businessAccountId });
   const hash = (phone: string) => gw.ctx.hasher.hash(phone);
   const ref = (phone: string) => memberRefFor(hash(phone));
-  const deliver = (b: { raw: string; signature: string }) => gw.handleWebhook(b.raw, b.signature);
+  /** Numbers that have written to us, and where in the sent list each STOP came (for the "nothing after STOP" check). */
+  const inboundFrom = new Set<string>();
+  const stopAt = new Map<string, number>();
+  const deliver = (b: { raw: string; signature: string }) => {
+    try {
+      for (const ev of parseWebhook(JSON.parse(b.raw))) {
+        if (ev.kind !== 'message') continue;
+        inboundFrom.add(ev.from);
+        if (classify(ev.content).kind === 'stop' && !stopAt.has(ev.from)) stopAt.set(ev.from, graph.sent.length);
+      }
+    } catch {
+      /* a bad body is the gateway's to refuse */
+    }
+    return gw.handleWebhook(b.raw, b.signature);
+  };
+  /** Messages sent to this number since its STOP (the confirmation is one of them). */
+  const afterStop = (phone: string) => (stopAt.has(phone) ? graph.sent.slice(stopAt.get(phone)!).filter((m) => m.to === normalise(phone)).length : 0);
   const say = (phone: string, text: string, name?: string) => deliver(inbound.text(phone, text, clock.now(), name));
   const lastId = (phone: string) => graph.last(phone)?.messageId;
   /** Tap a button or list row we sent. */
@@ -78,7 +96,7 @@ export function createPeopleDemo(opts: { cfg?: Partial<GatewayConfig>; start?: s
     clock.set(iso);
     await gw.tick();
   };
-  return { cfg, clock, graph, tilly, logger, booking, suggestions, gw, people: gw.people, inbound, hash, ref, deliver, say, tap, tapId, pickId, sessions, session, sentTo, texts, advance, advanceTo, normalise, MINUTE, HOUR };
+  return { cfg, clock, graph, tilly, logger, booking, suggestions, gw, people: gw.people, inbound, hash, ref, deliver, say, tap, tapId, pickId, sessions, session, sentTo, texts, advance, advanceTo, normalise, inboundFrom, afterStop, MINUTE, HOUR };
 }
 
 export type PeopleDemo = ReturnType<typeof createPeopleDemo>;

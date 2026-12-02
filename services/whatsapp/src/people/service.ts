@@ -13,7 +13,7 @@ import { decodePeopleTap, isPeopleTap, type PeopleTap } from './payload.js';
 import { readConsentAnswer, readFriendText, readOrganiserText, readStart, type FriendReading } from './reader.js';
 import { type SuggestionProvider } from './suggest.js';
 import { PeopleStore } from './store.js';
-import { dayKey, parseDayKey, resolveWhen } from './time.js';
+import { dayKey, parseDayKey, readWhen, resolveWhen } from './time.js';
 import { DEFAULT_PEOPLE_CONFIG, type Effect, type Input, type MessageKind, type OrganiserAction, type PeopleConfig, type Session } from './types.js';
 
 type MessageEvent = Extract<InboundEvent, { kind: 'message' }>;
@@ -133,7 +133,7 @@ export class PeopleService {
       this.store.touch(who, s.id);
       return true;
     }
-    if (intent.kind === 'claim' || intent.kind === 'help') return false;
+    if (intent.kind === 'claim') return false; // a venue's claim code is the gateway's
 
     const current = this.store.currentFor(who);
     // 2. A typed answer to the consent question.
@@ -147,14 +147,28 @@ export class PeopleService {
     }
     // 3. One message that starts a plan.
     const start = readStart(text, now, this.ctx.cfg.timeZone);
-    if (start.kind === 'start') {
+    // A person already in a plan who writes something like "let's plan the route" is not starting a new plan:
+    // that needs an occasion, a day or a time.
+    const clearStart = start.kind === 'start' && (!current || start.occasionNamed || start.when.day !== undefined || start.when.minutes !== undefined);
+    if (start.kind === 'start' && clearStart) {
       await this.startPlan(who, start, ev, now);
       return true;
     }
     if (!current) return false;
     const p = current.participants[who]!;
     if (p.consent !== 'yes') return true; // asked, not answered: nothing else until they say yes
-    // 4. Typed words inside the plan.
+    // 4. The organiser answers "what day and time?".
+    if (p.role === 'organiser' && current.status === 'needs_time') {
+      const tz = this.ctx.cfg.timeZone;
+      if (readOrganiserText(text, now, tz, current.occasion).kind === 'cancel') {
+        await this.run(current, { type: 'organiser', from: who, action: { kind: 'cancel' } });
+        return true;
+      }
+      const res = resolveWhen(readWhen(text, now, tz, current.occasion), now, tz, current.dayHint ? parseDayKey(current.dayHint) : undefined, this.cfg.minLeadMin);
+      await this.run(current, res.ok ? { type: 'time', from: who, startsAt: res.at.toISOString() } : { type: 'time', from: who, ...(res.day ? { dayHint: dayKey(res.day) } : {}), problem: res.reason === 'past' ? 'past' : 'unreadable' });
+      return true;
+    }
+    // 5. Typed words inside the plan.
     if (p.role === 'organiser') {
       const r = readOrganiserText(text, now, this.ctx.cfg.timeZone, current.occasion);
       const action = this.organiserActionFrom(r, current, who, now);

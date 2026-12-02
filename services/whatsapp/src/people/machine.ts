@@ -318,14 +318,26 @@ function extendLock(s: Session, env: MachineEnv): void {
 function join(s: Session, input: Extract<Input, { type: 'join' }>, env: MachineEnv, out: Out): Result {
   const existing = s.participants[input.from];
   if (existing) {
-    // A second JOIN changes nothing and costs nothing: no reply (the budget would not survive a person typing JOIN ten times).
-    if (existing.consent === 'yes' && existing.rsvp === 'out' && s.status !== 'cancelled' && s.status !== 'closed') {
-      existing.rsvp = 'in';
-      out.push({ type: 'member_event', event: 'back_in', who: existing.hash });
+    const over = s.status === 'cancelled' || s.status === 'closed';
+    if (over) {
+      // One line that the plan has ended, once; more JOINs get nothing.
+      if (existing.sentKinds.includes('ended') || existing.stopped) return refuse(s, 'already_told');
+      out.send(input.from, 'ended');
       return { session: s, effects: out.effects };
     }
-    if (s.status === 'cancelled' || s.status === 'closed') {
-      out.send(input.from, 'ended');
+    if (existing.stopped) {
+      // They sent STOP and then START and wrote JOIN again: they are asking to be in. The notice is asked again.
+      existing.stopped = false;
+      existing.consent = 'pending';
+      existing.rsvp = 'in';
+      delete existing.vote;
+      out.send(existing.hash, 'consent');
+      return { session: s, effects: out.effects };
+    }
+    // A second JOIN changes nothing and costs nothing: no reply (the budget would not survive a person typing JOIN ten times).
+    if (existing.consent === 'yes' && existing.rsvp === 'out') {
+      existing.rsvp = 'in';
+      out.push({ type: 'member_event', event: 'back_in', who: existing.hash });
       return { session: s, effects: out.effects };
     }
     return refuse(s, 'already_joined');
@@ -442,7 +454,10 @@ function organiserAction(s: Session, p: Participant, a: OrganiserAction, env: Ma
       return { session: s, effects: out.effects };
     }
     case 'pick_another': {
-      if (s.status !== 'deciding') return refuse(s, 'nothing_to_change');
+      if (s.status !== 'deciding') {
+        out.send(p.hash, 'ack', { what: 'not_ready' });
+        return { session: s, effects: out.effects, refused: { reason: 'nothing_to_change' } };
+      }
       s.pickingAnother = true;
       out.send(p.hash, 'pick_another');
       return { session: s, effects: out.effects };
@@ -460,7 +475,10 @@ function organiserAction(s: Session, p: Participant, a: OrganiserAction, env: Ma
     }
     case 'book':
     case 'walk_in': {
-      if (s.status !== 'deciding' && s.status !== 'on') return refuse(s, 'not_ready');
+      if (s.status !== 'deciding' && s.status !== 'on') {
+        out.send(p.hash, 'ack', { what: 'not_ready' });
+        return { session: s, effects: out.effects, refused: { reason: 'not_ready' } };
+      }
       if (!s.winnerId) return refuse(s, 'no_winner');
       if (s.handoff) return refuse(s, 'already_handed_off');
       const opt = s.options.find((o) => o.id === s.winnerId)!;

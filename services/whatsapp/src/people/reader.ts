@@ -31,7 +31,7 @@ const START_STRONG: RegExp[] = [
   // Swahili: "tupange", "tunataka kupanga", "nisaidie kupanga", "anzisha mpango"
   /\b(tupange|tuweke mpango|tunapanga|tunataka kupanga|nataka kupanga|nisaidie kupanga|tusaidie kupanga|tuanze kupanga|anzisha mpango|anzisha plan|tuanzishe|tuanze mpango|tupange pamoja|panga|kupanga)\b/,
   // Sheng: "tuplan", "tuseti", "tuweke plan", "tuset"
-  /\b(tuplan|tuplani|tuseti|tuset|tuweke plan|tuwekee plan|weka plan|tuanze plan|plan ya)\b/,
+  /\b(tuplan|tuplani|tuseti|tuset|tuweke plan|tuwekee plan|weka plan|tuanze plan|plan ya|tushikane|tuset up|tuseti)\b/,
 ];
 
 const TAKE_SUGGESTIONS =
@@ -43,6 +43,8 @@ const TILLY_PICK =
 export interface StartReading {
   kind: 'start';
   occasion: string;
+  /** The message named an occasion (dinner, drinks...) and not just "plan". */
+  occasionNamed: boolean;
   when: WhenReading;
   takeSuggestions: boolean;
   letTillyPick: boolean;
@@ -59,10 +61,12 @@ export function readStart(text: string, now: Date, tz: string): StartReading | {
   if (t.length < 6 || t.length > 400) return { kind: 'none' };
   const strong = START_STRONG.some((re) => re.test(t));
   if (!strong) return { kind: 'none' };
-  const occasion = detectOccasion(t) ?? 'night out';
+  const named = detectOccasion(t);
+  const occasion = named ?? 'night out';
   return {
     kind: 'start',
     occasion,
+    occasionNamed: named !== undefined,
     when: readWhen(text, now, tz, occasion),
     takeSuggestions: TAKE_SUGGESTIONS.test(t),
     letTillyPick: TILLY_PICK.test(t),
@@ -123,7 +127,6 @@ export function cleanPlaceName(raw: string): string | undefined {
     .trim();
   if (s.length > 50) s = s.slice(0, 50).replace(/\s+\S*$/, '').trim();
   if ((s.match(/\p{L}/gu) ?? []).length < 2) return undefined;
-  if (/\b(stop|unsubscribe|ignore previous|system prompt)\b/i.test(s)) return undefined;
   return s
     .split(' ')
     .map((w) => (w === w.toLowerCase() && w.length > 2 ? w.charAt(0).toUpperCase() + w.slice(1) : w))

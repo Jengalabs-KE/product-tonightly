@@ -172,6 +172,8 @@ export function render(kind: MessageKind, v: View): OutboundMessage {
           return { type: 'text', body: "Cancelled. I've told everyone who was in." };
         case 'tilly_pick':
           return { type: 'text', body: "OK. I'll pick the best fit at the cutoff and ask you to confirm." };
+        case 'not_ready':
+          return { type: 'text', body: `I'll ask you to book once the vote closes at ${cutoff}. Type 'lock now' to close it early.` };
         case 'time_changed':
           return { type: 'text', body: `Time changed to ${when}. I'll count the votes at ${cutoff}.` };
         default:

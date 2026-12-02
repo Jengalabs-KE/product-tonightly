@@ -10,7 +10,7 @@ import {
   PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold,
 } from "@expo-google-fonts/plus-jakarta-sans";
-import { ThemeProvider, useTheme } from "@tonightly/ui-native";
+import { useTheme } from "@tonightly/ui-native/v2";
 import { useFonts } from "expo-font";
 import { Stack, usePathname, useRouter } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -18,6 +18,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { View } from "react-native";
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppTheme } from "./AppTheme";
 import { screenFor } from "./analytics";
 import { MISSING_RELEASE_SETTINGS, PLATFORM } from "./config";
 
@@ -50,13 +51,13 @@ export function RootLayout() {
   if (!loaded && !error) return null;
   return (
     <SafeAreaProvider>
-      <ThemeProvider theme="system">
+      <AppTheme theme="system">
         <ShellProvider onReady={() => SplashScreen.hideAsync().catch(() => undefined)}>
           <ErrorBoundary>
             <AppStack />
           </ErrorBoundary>
         </ShellProvider>
-      </ThemeProvider>
+      </AppTheme>
     </SafeAreaProvider>
   );
 }

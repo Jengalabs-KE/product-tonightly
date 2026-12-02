@@ -1,7 +1,7 @@
-import { ErrorState } from "@tonightly/ui-native";
 import { router } from "expo-router";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { View } from "react-native";
+import { ErrorState } from "./ui";
 
 type Props = { children: ReactNode; onError?: (error: Error, info: ErrorInfo) => void; fallback?: (reset: () => void) => ReactNode };
 

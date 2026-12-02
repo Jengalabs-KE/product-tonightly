@@ -25,9 +25,27 @@ document.head.insertAdjacentHTML('beforeend', `<style id="g2-css">
 .g2-fail{align-self:flex-end;display:flex;align-items:center;gap:var(--space-1);font:var(--t-caption);letter-spacing:var(--ls-caption);color:var(--error-text)}
 .g2-stars{display:inline-flex;align-items:center}
 .g2-stars .hit{display:inline-grid;place-items:center}
+.g2-stars.lg .hit{min-width:44px;min-height:44px}
+.g2-stars.md .hit{min-height:44px}
 .g2-stars.lg{font-size:40px}.g2-stars.md{font-size:22px}
 .g2-center{display:flex;justify-content:center}
-.g2-react{display:flex;gap:var(--space-2);flex-wrap:wrap}
+.g2-react{display:flex;gap:var(--space-2);flex-wrap:nowrap}
+.g2-react .chip.react.on b{color:var(--primary-text)}
+.g2-wrapchips{flex-wrap:wrap;overflow:visible}
+.g2-flush .shelf-h,.g2-flush .sec-h,.g2-flush .grp-h,.g2-flush .ptabs,.g2-flush .g2-wrapchips{padding-left:0;padding-right:0}
+.g2-flush .rsrc{margin:0}
+.g2-flush .rsrc .s{white-space:normal;overflow:visible;text-overflow:clip}
+.g2-card-h{padding:var(--space-4) var(--space-4) var(--space-2)}
+.g2-foot{display:flex;align-items:center;gap:var(--space-6);flex-wrap:wrap;padding:var(--space-5) 0 var(--space-8);margin-top:var(--space-10);box-shadow:inset 0 .5px 0 var(--hair)}
+.g2-done-disc.off{background:var(--fill);color:var(--text-2)}
+.g2-m3-ph-ib{background:var(--photo-chip);color:var(--on-photo);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--on-photo) 28%,transparent)}
+.g2-m3-ph-ib{width:44px;height:44px;margin:var(--space-1)}
+.g2-m3-barbg{position:absolute;left:0;right:0;top:-40px;bottom:0;background:var(--bg);box-shadow:0 .5px 0 var(--hair);opacity:0;z-index:-1;transition:opacity var(--dur-fast)}
+.g2-m3-ttl{opacity:0;transition:opacity var(--dur-fast)}
+.scrolled .g2-m3-barbg,.scrolled .g2-m3-ttl{opacity:1}
+.scrolled .g2-m3-ph-ib{background:none;box-shadow:none;color:var(--text)}
+.scrolled .g2-sb-ph{color:var(--text)}
+
 .g2-stamps{gap:var(--space-4)}
 .g2-stamp{display:flex;flex-direction:column;align-items:center;gap:var(--space-1);flex:none;width:68px;text-align:center}
 .g2-stamp .cp-em{max-width:68px}
@@ -68,7 +86,7 @@ document.head.insertAdjacentHTML('beforeend', `<style id="g2-css">
 .g2-m3-loc{display:flex;align-items:center;gap:var(--space-1);padding:var(--space-0-5) var(--space-4) 0}
 .g2-m3-poster-top{position:absolute;top:104px;left:16px;right:16px;z-index:2;color:var(--on-photo)}
 .g2-m3-search-photo{background:var(--photo-chip);color:var(--on-photo)}
-.g2-mweb-top{position:absolute;top:54px;left:0;right:0;height:52px;display:flex;align-items:center;gap:var(--space-3);padding:0 var(--space-4);z-index:60;background:var(--bg)}
+.g2-mweb-top{position:absolute;top:0;left:0;right:0;height:106px;display:flex;align-items:center;gap:var(--space-3);padding:54px var(--space-4) 0;z-index:60;background:var(--bg);box-sizing:border-box}
 .g2-m3-av{width:32px;height:32px;border-radius:50%;object-fit:cover;display:block}
 .g2-m3-av.sm{width:24px;height:24px}
 </style>`);
@@ -81,6 +99,7 @@ const takeStars = (n, size = 'lg') => `<span class="pstars input g2-stars ${size
 /* kit phoneField() uses the class 'phone', which is also the device frame class (side button bar). Neutralised with g2-pf: KIT REQUEST */
 const phoneIn = o => phoneField(o).replace('class="field phone', 'class="g2-pf field phone');
 const thumb = (k, s = 44) => ph(k, { w: s, h: s, cls: 'thumb r-md', style: `width:${s}px;height:${s}px` });
+const wrapChips = items => `<div class="chips g2-wrapchips">${items.join('')}</div>`;
 const underNav = () => '<div class="sb-space"></div><div class="g2-under-nav"></div>';
 
 /* ---------- onboarding: welcome, phone, code ----------
@@ -161,7 +180,7 @@ ${sbar()}${nav({ title: homeTitle(), right: meBtn() })}
   <div class="pad mt-4">${dietRow()}</div>
   ${firstShelf()}
   <div class="sec">${secHead('Good for groups', { see: 'See all', go: 'collection' })}<div class="pad coll mt-3">${[['lantern2', 'Rooftops', 24], ['salsa', 'Dance nights', 12]].map(([p, t, n]) => `<div data-go="collection">${ph(p, { w: 174, h: 120, cls: 'r-lg', scrim: 'full', style: 'height:110px', inner: `<div class="ov"><div class="hl">${t}</div><div class="fn g2-sub2">${n} places</div></div>` })}</div>`).join('')}</div></div>
-</div>${tabbar('home')}${hbar()}`);
+</div>${tabbar('home').replace('<span class="tdot"></span>', '')}${hbar()}`);
 
 /* loading: skeleton after 300ms, content rises with a 40ms stagger (motion 9). No haptics. */
 screen('tonight-new-loading', { group: 'rest', name: 'Today, first run: loading', audit: [11] }, () => `
@@ -174,7 +193,7 @@ ${sbar()}${nav({ title: homeTitle(), right: meBtn() })}
   <div class="mt-4">${skeleton('row', { n: 1 })}</div>
   ${shelfHead('Tonight near you', '')}
   ${skeleton('shelf', { n: 3, w: 164 })}
-</div>${tabbar('home')}${hbar()}`);
+</div>${tabbar('home').replace('<span class="tdot"></span>', '')}${hbar()}`);
 
 /* ---------- Ask results (docs/product/17: Verified / Found / Unconfirmed, still searching, follow-ups) ---------- */
 const askNav = (value = 'Rooftop for 6 on Friday, halal, under 2k') => `<div class="sbar-bg"></div><div class="nav g2-ask-nav">${gb('caret-left', 'tonight-new')}${searchField({ value, clear: true })}</div>`;
@@ -218,7 +237,7 @@ screen('ask-empty', { group: 'rest', name: 'Ask: no match (suggests what to loos
 ${sbar()}${askNav('Halal rooftop for 12, Fri, under 800')}
 <div class="main no-tabs">
   ${underNav()}
-  ${emptyState({ icon: 'magnifying-glass', title: 'Nothing fits all of that', body: 'No halal rooftop in Nairobi seats 12 for under KSh 800 a head. One change opens up 9 places.' })}
+  ${emptyState({ icon: 'magnifying-glass', title: 'Nothing fits all of that', body: 'No halal rooftop in Nairobi seats 12 for under KSh 800 a head. One change opens up 6 places.' })}
   ${grp([
     li({ title: 'Raise the budget to KSh 1,500', sub: '6 places, Lantern House first', chev: true, go: 'ask' }),
     li({ title: 'Indoors is fine', sub: "4 places, Kiko's Kitchen first", chev: true, go: 'ask' }),
@@ -256,7 +275,7 @@ ${sbar()}${tillyHead()}
 <div class="main stack-2 g2-chat">
   <div class="cp mu center">Today 6:31pm</div>
   <div class="bub-out">Something fun on Saturday with my sister. She's vegan, nothing too loud, Kilimani-ish</div>
-  <div class="g2-fail">${IF('warning-circle')}Not sent. <span class="semi" data-go="tilly">Tap to try again</span></div>
+  <div class="g2-fail">${IF('warning-circle')}Not sent</div>
   <div class="mt-4">${offlineBar("You're offline. Tilly will answer as soon as you're back.")}</div>
 </div>
 ${composer({ placeholder: 'Message Tilly' })}${hbar()}`);
@@ -295,8 +314,8 @@ ${seenTop()}
     ${ph('lantern', { w: 361, h: 260, cls: 'r-lg mt-3', style: 'height:230px', inner: `<div class="tr">${tag('1 of 3', 'glass')}</div>` })}
     <div class="row gap-2 mt-3">${starRow(4.5, 15)}<span class="fn mu">Drinks 5 · Vibe 5 · Value 4</span></div>
     <div class="sb mt-2">Best sunset in Westlands. Get the lamb skewers and go before 6 for a seat on the rail.</div>
-    <div class="mt-3">${chips(['Sunset views', 'Lamb skewers', 'Good for groups'].map(t => chip(t, { size: 'sm' })), { wrap: true })}</div>
-    <div class="g2-react mt-3">${chip('Yummy', { react: true, icon: 'fork-knife', count: 12, on: true })}${chip('Helpful', { react: true, icon: 'thumbs-up', count: 4 })}${chip('Want to go', { react: true, icon: 'bookmark-simple' })}</div>
+    <div class="mt-3">${wrapChips(['Sunset views', 'Lamb skewers', 'Good for groups'].map(t => chip(t, { size: 'sm' })))}</div>
+    <div class="g2-react mt-3">${chip('Yummy', { react: true, size: 'sm', icon: 'fork-knife', count: 12, on: true })}${chip('Helpful', { react: true, size: 'sm', icon: 'thumbs-up', count: 4 })}${chip('Want to go', { react: true, size: 'sm', icon: 'bookmark-simple' })}</div>
   </div>
   <div class="sec">${grp([
     li({ avatar: 'Brian', title: '<span class="semi">Brian</span> went to Kiko\'s Kitchen', sub: `Last night · ${statusText('Visited', { tone: 'ok', icon: 'seal-check' })}`, right: thumb('kiko'), go: 'place' }),
@@ -314,7 +333,7 @@ ${seenTop()}
   ${largeTitle('Seen')}
   <div class="pad mt-3">${seg(['Friends', 'For you', 'Nearby'], 0)}</div>
   <div class="mt-8">${emptyState({ icon: 'users-three', title: 'Your friends go out. See where.', body: 'Add friends to see their visits and Takes here. You choose who sees yours.', action: btn('Find friends', { size: 'md', full: false, go: 'persona', icon: 'user-plus' }) })}</div>
-  <div class="sec">${grp([li({ avatar: 'Nia', title: 'Nia W.', sub: 'In your contacts · 12 Takes', right: btn('Add', { kind: 'tinted', size: 'sm', full: false }) }), li({ avatar: 'Sami', title: 'Sami O.', sub: 'Also in Westlands · 4 Takes', right: btn('Add', { kind: 'tinted', size: 'sm', full: false }) })], { cls: 'av-rows', head: 'People you may know' })}</div>
+  <div class="sec">${grp([li({ avatar: 'Nia', title: 'Nia W.', sub: 'Also in Westlands · 12 Takes', right: btn('Add', { kind: 'tinted', size: 'sm', full: false }) }), li({ avatar: 'Sami', title: 'Sami O.', sub: 'Also in Westlands · 4 Takes', right: btn('Add', { kind: 'tinted', size: 'sm', full: false }) })], { cls: 'av-rows', head: 'People you may know' })}</div>
 </div>${tabbar('me')}${hbar()}`);
 
 screen('seen-loading', { group: 'rest', name: 'Seen: loading', audit: [10] }, () => `
@@ -344,7 +363,7 @@ ${sbar()}${nav({ back: 'me', title: 'Amani K.', right: gb('dots-three') })}
   <div class="sec">${secHead('Stamps', { sub: '6 of 24 earned', see: 'See all', go: 'stamp-earned' })}
   <div class="hs g2-stamps mt-3">${STAMPS.map(([ic, t, st, on]) => `<div class="g2-stamp"><div class="stamp ${on ? 'prim' : 'lock'}">${on ? IF(ic) : I(ic)}</div><span class="cp-em ell">${t}</span><span class="cp mu tnum">${st}</span></div>`).join('')}</div></div>
   <div class="mt-6">${pageTabs([['Takes', 48], ['Spots', 31], ['Lists', 3], ['About']], 0)}</div>
-  <div class="mt-3">${grp([['saffron', 'Saffron Yard', 'Fri', 5, 'Booked with Plansy', '12 Yummy · 4 Helpful'], ['bean', 'Bean & Bloom', 'Tue', 4, 'Visited', '5 Yummy · 2 Helpful'], ['lantern', 'Lantern House', '18 Nov', 4.5, 'Visited', '21 Yummy · 9 Helpful']].map(([p, n, t, r, v, re]) => li({ img: p, title: n, sub: `${starRow(r, 13)} · ${t} · ${re}`, chev: true, go: 'place' })), { cls: 'img-rows' })}</div>
+  <div class="mt-3">${grp([['saffron', 'Saffron Yard', 'Fri', 4.5, 'Booked with Plansy', '12 Yummy · 4 Helpful'], ['bean', 'Bean & Bloom', 'Tue', 4, 'Visited', '5 Yummy · 2 Helpful'], ['lantern', 'Lantern House', '18 Nov', 4.5, 'Visited', '21 Yummy · 9 Helpful']].map(([p, n, t, r, v, re]) => li({ img: p, title: n, sub: `${starRow(r, 13)} · ${re}`, chev: true, go: 'place' })), { cls: 'img-rows' })}</div>
 </div>${tabbar('me')}${hbar()}`);
 
 screen('profile-empty', { group: 'rest', name: 'Profile: new (no Takes yet)', audit: [17] }, () => `
@@ -371,12 +390,14 @@ ${sbar()}${nav({ back: 'me', title: 'Settings' })}
     li({ icon: 'navigation-arrow', iconNeutral: true, title: 'Location', value: 'While using', chev: true }),
     li({ icon: 'address-book', iconNeutral: true, title: 'Contacts', value: 'Not allowed', chev: true }),
     li({ icon: 'bell', iconNeutral: true, title: 'Notifications', value: 'On', chev: true, go: 'notif-settings' }),
-    li({ icon: 'vibrate', iconNeutral: true, title: 'Haptics', sw: true }),
   ], { head: 'Permissions', cls: 'ico-rows', foot: 'Each is asked the first time you need it, never before.' })}
   ${grp([
     li({ title: 'Diet and allergies', value: 'Halal · peanuts', chev: true, go: 'allergies' }),
+  ], { head: 'Food' })}
+  ${grp([
+    li({ title: 'Haptics', sw: true }),
     li({ title: 'Low-data mode', sw: false }),
-  ], { head: 'Food and data' })}
+  ], { head: 'App' })}
   ${grp([
     li({ title: 'Download my data', chev: true, go: 'privacy' }),
     li({ title: 'Withdraw a consent', chev: true, go: 'privacy' }),

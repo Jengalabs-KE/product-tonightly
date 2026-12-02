@@ -73,14 +73,14 @@ ${m3nav('home')}`);
 droid('place-android', { name: 'Android: Place page', audit: [8] }, () => {
   const row = (ic, t, sub, go = '') => `<div class="g2-m3-row"${go ? ` data-go="${go}"` : ''}>${MS(ic)}<div class="grow"><div class="bd">${t}</div><div class="fn mu">${sub}</div></div>${go ? MS('chevron_right', false, 'mu') : ''}</div>`;
   return `
-${asbar(true)}
-<div class="m3-top"><div class="m3-ib on-photo" data-go="tonight-android">${MS('arrow_back')}</div><span class="grow"></span><div class="m3-ib on-photo">${MS('more_vert')}</div></div>
+${asbar(true).replace('sbar on-photo', 'sbar on-photo g2-sb-ph')}
+<div class="m3-top"><div class="g2-m3-barbg"></div><div class="m3-ib g2-m3-ph-ib" data-go="tonight-android">${MS('arrow_back')}</div><span class="grow t2 g2-m3-ttl">Saffron Yard</span><div class="m3-ib g2-m3-ph-ib">${MS('more_vert')}</div></div>
 <div class="main">
-  ${ph('saffron', { w: 412, h: 300, cls: '', style: 'height:280px', top: true, inner: '<div class="ov"><div class="dots"><span class="on"></span><span></span><span></span><span></span><span></span></div></div>' })}
+  ${ph('saffron', { w: 412, h: 300, cls: '', style: 'height:280px', top: true, pos: 'center 70%', inner: '<div class="ov"><div class="dots"><span class="on"></span><span></span><span></span><span></span><span></span></div></div>' })}
   <div class="pad mt-4">
     <div class="row gap-2"><span class="t1">Saffron Yard</span>${MS('verified', true, 'pt')}</div>
     <div class="sb t-2 mt-1"><span class="ok semi">Open till 11pm</span> · Indian grill · Westlands · KSh 2,400</div>
-    <div class="sb t-2 mt-1 row gap-1">${MS('star', true)}<b class="strong tnum">4.8</b> Plansy · <b class="strong tnum">4.5</b> Google · 4 friends went</div>
+    <div class="sb t-2 mt-1 row gap-1">${MS('star', true)}<b class="strong tnum">4.8</b> Plansy · <b class="strong tnum">4.5</b> Google</div>
     <div class="row gap-2 mt-3">${m3chip('trending_up', '90+ mentions this week', { go: 'buzz' })}${m3chip('check_circle', 'Halal')}</div>
   </div>
   <div class="g2-m3-acts">${[['bookmark', 'Save'], ['share', 'Share'], ['directions', 'Directions']].map(([ic, t]) => `<div class="g2-m3-act"><span class="c">${MS(ic)}</span>${t}</div>`).join('')}</div>
@@ -103,7 +103,7 @@ ${asbar(true)}
 /* Full Huddle: In by name, Maybe and Pass as counts. Swipe past the threshold: GESTURE_THRESHOLD_ACTIVATE,
    then the stamp (motion 3). Tilly's pick is an M3 suggestion chip in the tonal Jacaranda. */
 droid('huddle-android', { name: 'Android: Full Huddle (More options)', audit: [7] }, () => {
-  const h = FRIDAY.stages.huddle, o = h.options.lantern;
+  const h = FRIDAY.stages.huddle;
   return `
 <div class="ambient"><img src="${photoURL('lantern', 200, 300)}" alt=""></div>
 ${asbar()}
@@ -111,7 +111,7 @@ ${asbar()}
 <div class="main layer">
   <div class="g2-under-nav"></div><div class="g2-under-nav"></div>
   <div class="row gap-3 g2-center">${avStack(['Amani', 'Wanjiru', 'Kamau', 'Achieng'], 24, { ring: 'var(--bg)' })}<span class="sb t-2 tnum">${h.voted} of ${h.of} voted · closes ${FRIDAY.picksClose}</span></div>
-  <div class="pad mt-4">${ph('lantern', { w: 380, h: 470, cls: 'r-xl', style: 'height:460px', scrim: 'strong', inner: `<div class="tl">${m3chip('auto_awesome', "Tilly's pick", { tone: 'tilly' })}</div><div class="ov"><div class="t1">Lantern House</div><div class="sb g2-sub2">Rooftop grill · Westlands · KSh 1,800</div><div class="sb mt-2">Halal grill fits everyone · 9 to 22 min for all</div><div class="row gap-2 mt-3">${avStack(o.in, 24, { ring: 'transparent' })}<span class="fn">Achieng is in · ${o.maybe} maybe · ${o.pass} pass</span></div></div>` })}</div>
+  <div class="pad mt-4">${ph('lantern', { w: 380, h: 470, cls: 'r-xl', style: 'height:460px', scrim: 'strong', inner: `<div class="tl">${m3chip('auto_awesome', "Tilly's pick", { tone: 'tilly' })}</div><div class="ov"><div class="t1">Lantern House</div><div class="sb g2-sub2">Rooftop grill · Westlands · KSh 1,800</div><div class="sb mt-2">Halal grill fits everyone · 9 to 22 min for all</div><div class="fn mt-3 g2-sub2">Vote to see where the crew stands.</div></div>` })}</div>
   <div class="dots ink mt-4"><span></span><span class="on"></span><span></span></div>
   <div class="pad m3-vote mt-4"><div>${MS('close')}Pass</div><div class="maybe">${MS('help')}Maybe</div><div class="in" data-go="its-on">${MS('check', true)}In</div></div>
   <div class="sb mu center mt-3">Swipe right for In, left for Pass, up for Maybe.</div>

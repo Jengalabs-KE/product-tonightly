@@ -1,7 +1,7 @@
 # Department: Places data
 
 Owner: Founder (data licensing is one of the "hardest rules"; see `CLAUDE.md` rule 4)
-Data class: amber (business facts about places and events, vendor data under licence; review text can carry a reviewer's name, so it is switchable off per market)
+Data class: red (the highest class of its work: review text can carry a reviewer's name, and a reviewer who is not a user is still a person. Reviews by a named person are red in `factory/knowledge/README.md`, Data class. Place and event facts alone would be amber. Owner to confirm.)
 Interface: ask via a task to the owner. Read this README, `docs/product/08-places-data-plan.md`, `plan/10-cheap-discovery-plan.md` and `ops/sources/README.md`. Switches and purge go through `services/vendor-import/README.md`.
 
 ## What this department does

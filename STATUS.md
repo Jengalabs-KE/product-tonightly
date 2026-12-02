@@ -2,7 +2,7 @@
 
 ## 2 Dec 2026: launch hold lifted for the 2–8 Dec sprint
 
-Nilay lifted the launch hold on 2 Dec for this week's sprint lanes, and N-1 to N-23 are taken as recommended (DECISIONS #39, sprint D5). **Nothing paid this sprint** (DECISIONS #40): staging on free tiers, locally or on jenga-cloud only; no paid keys, vendors or store accounts; the Android test build by a free route. Merges that add a paid dependency are held. **Running:** P4 prototype v2 on the Mac; server lanes P7 (G0 spec) and P1 (B42 API wiring) via the orchestrator. **Next:** P2 staging setup (Thu), then the Mac deploys to staging with Nilay's accounts; merges as branches are handed over.
+Nilay lifted the launch hold on 2 Dec for this week's sprint lanes, and N-1 to N-23 are taken as recommended (DECISIONS #39, sprint D5). **Nothing paid this sprint** (DECISIONS #40): staging on free tiers, locally or on jenga-cloud only; no paid keys, vendors or store accounts; the Android test build by a free route. Merges that add a paid dependency are held. **Done:** P4 prototype v2, approved by Nilay on 2 Dec (DECISIONS #41) and merged; P5 (UI-1 kit) is unblocked. **Running:** server lanes P7 (G0 spec) and P1 (B42 API wiring) via the orchestrator. **Next:** P2 staging setup (Thu), then the Mac deploys to staging with Nilay's accounts; merges as branches are handed over.
 
 ## 1 Dec 2026: two-week sprint plan (proposal; waits Nilay's go)
 

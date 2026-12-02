@@ -25,6 +25,7 @@ document.head.insertAdjacentHTML('beforeend', `<style id="g2-css">
 .g2-fail{align-self:flex-end;display:flex;align-items:center;gap:var(--space-1);font:var(--t-caption);letter-spacing:var(--ls-caption);color:var(--error-text)}
 .g2-stars{display:inline-flex;align-items:center}
 .g2-stars .hit{display:inline-grid;place-items:center}
+.g2-stars.lg{font-size:40px}.g2-stars.md{font-size:22px}
 .g2-center{display:flex;justify-content:center}
 .g2-react{display:flex;gap:var(--space-2);flex-wrap:wrap}
 .g2-stamps{gap:var(--space-4)}
@@ -35,7 +36,6 @@ document.head.insertAdjacentHTML('beforeend', `<style id="g2-css">
 .g2-first .g2-fb{padding:var(--space-5) var(--space-5) var(--space-5)}
 .g2-skel-hero{display:block;height:300px;border-radius:var(--radius-xl)}
 .g2-skel-line{display:block}
-.g2-fade{-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
 .g2-wa{color:var(--success-text)}
 .g2-hero-copy{max-width:520px}
 .g2-sticky-r{position:sticky;top:24px}
@@ -77,7 +77,7 @@ document.head.insertAdjacentHTML('beforeend', `<style id="g2-css">
 const keypad = (go = '') => `<div class="kbd num"${go ? ` data-go="${go}"` : ''}>${[['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9'], ['', '0', 'del']].map(r => `<div class="kr">${r.map(k => k === 'del' ? `<span class="k">${I('backspace')}</span>` : k ? `<span class="k">${k}</span>` : '<span class="k" style="visibility:hidden"></span>').join('')}</div>`).join('')}</div>`;
 /* Take input with half steps (1 to 5 in 0.5). Kit starInput() draws whole stars only: KIT REQUEST in the hand-over.
    Same classes as the kit input (.pstars.input), each star wrapped in a 44pt hit area. */
-const takeStars = (n, size = 40) => `<span class="pstars input g2-stars" style="font-size:${size}px">${[1, 2, 3, 4, 5].map(i => `<span class="hit">${i <= n ? IF('star') : i - .5 <= n ? IF('star-half') : `<span class="off">${IF('star')}</span>`}</span>`).join('')}</span>`;
+const takeStars = (n, size = 'lg') => `<span class="pstars input g2-stars ${size}">${[1, 2, 3, 4, 5].map(i => `<span class="hit">${i <= n ? IF('star') : i - .5 <= n ? IF('star-half') : `<span class="off">${IF('star')}</span>`}</span>`).join('')}</span>`;
 /* kit phoneField() uses the class 'phone', which is also the device frame class (side button bar). Neutralised with g2-pf: KIT REQUEST */
 const phoneIn = o => phoneField(o).replace('class="field phone', 'class="g2-pf field phone');
 const thumb = (k, s = 44) => ph(k, { w: s, h: s, cls: 'thumb r-md', style: `width:${s}px;height:${s}px` });
@@ -272,7 +272,7 @@ ${sheetBehind('saffronRoom')}
   <div class="pad row gap-3 mt-3">${thumb('saffron', 52)}<div class="grow"><div class="hl">How was Saffron Yard?</div><div class="fn mu">Friday with Amani's crew · ${statusText('Booked with Plansy', { tone: 'ok', icon: 'seal-check' })}</div></div></div>
   <div class="g2-center mt-6">${takeStars(n)}</div>
   <div class="hl center mt-2">${n ? `${takeLabel(n)} <span class="mu tnum">${n}</span>` : '<span class="mu">Tap a star to rate. Half stars too.</span>'}</div>
-  <div class="mt-5">${grp(subs.map(([k, v]) => li({ title: k, right: takeStars(v, 22) })), { head: 'Optional' })}</div>
+  <div class="mt-5">${grp(subs.map(([k, v]) => li({ title: k, right: takeStars(v, 'md') })), { head: 'Optional' })}</div>
   ${ready ? `<div class="mt-5">${grp([`<div class="card dense"><div class="row gap-3">${gb('play', '', { fill: true, size: 'sm' })}<div class="wave grow">${[8, 14, 22, 18, 26, 12, 20, 28, 16, 24, 10, 18, 26, 22, 14, 20, 12, 8, 16, 22].map((h, i) => `<span class="${i < 9 ? 'p' : ''}" style="height:${h}px"></span>`).join('')}</div><span class="fn mu tnum">0:24</span></div>
     <div class="co mt-3">"The lamb chops were unreal. Service was slow at first, but the live band made the night."</div>
     <div class="mt-3">${tillyLine('I tidied your voice note. Edit anything.')}</div></div>`])}</div>` : `<div class="mt-5">${grp([li({ plainIcon: 'microphone', title: 'Say it out loud', sub: 'Tilly writes it up. You edit.', chev: true, go: 'take-voice' }), li({ plainIcon: 'camera', title: 'Add photos', chev: true })])}</div>`}
@@ -291,7 +291,7 @@ ${seenTop()}
   ${largeTitle('Seen')}
   <div class="pad mt-3">${seg(['Friends', 'For you', 'Nearby'], 0)}</div>
   <div class="pad mt-5">
-    <div class="row gap-3">${av('Wanjiru', 40)}<div class="grow"><div class="hl ell">Wanjiru <span class="mu">at Lantern House</span></div><div class="fn mu">2h ago · with 3 friends</div></div>${tag('Booked with Plansy', { tone: 'ok', icon: 'seal-check', size: 'sm' })}</div>
+    <div class="row gap-3">${av('Wanjiru', 40)}<div class="grow"><div class="hl ell">Wanjiru <span class="mu">at Lantern House</span></div><div class="fn mu">2h ago · with 3 friends · ${statusText('Booked with Plansy', { tone: 'ok', icon: 'seal-check' })}</div></div></div>
     ${ph('lantern', { w: 361, h: 260, cls: 'r-lg mt-3', style: 'height:230px', inner: `<div class="tr">${tag('1 of 3', 'glass')}</div>` })}
     <div class="row gap-2 mt-3">${starRow(4.5, 15)}<span class="fn mu">Drinks 5 · Vibe 5 · Value 4</span></div>
     <div class="sb mt-2">Best sunset in Westlands. Get the lamb skewers and go before 6 for a seat on the rail.</div>
@@ -352,10 +352,8 @@ ${sbar()}${nav({ back: 'me', title: 'Amani K.', right: gb('dots-three') })}
 <div class="main">
   ${underNav()}
   ${profileTop(false)}
-  <div class="sec">${secHead('Stamps', { sub: '0 of 24 earned' })}
-  <div class="hs g2-stamps mt-3">${STAMPS.slice(0, 5).map(([ic, t]) => `<div class="g2-stamp"><div class="stamp lock">${I(ic)}</div><span class="cp-em ell">${t}</span><span class="cp mu">Not yet</span></div>`).join('')}</div></div>
   <div class="mt-6">${pageTabs([['Takes'], ['Spots'], ['Lists'], ['About']], 0)}</div>
-  ${emptyState({ icon: 'pencil-simple-line', title: 'Your first Take earns a Stamp', body: 'Rate a place you went to. Two lines is plenty; friends trust Takes from people they know.', action: btn('Write a Take', { size: 'md', full: false, go: 'take-empty' }) })}
+  ${emptyState({ icon: 'pencil-simple-line', title: 'Your first Take earns a Stamp', body: 'Rate a place you went to. Two lines is plenty. Your Stamps show here too.', action: btn('Write a Take', { size: 'md', full: false, go: 'take-empty' }) })}
 </div>${tabbar('me')}${hbar()}`);
 
 /* ---------- Settings as grouped lists (one tile style) ---------- */

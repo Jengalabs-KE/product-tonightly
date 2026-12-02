@@ -2,14 +2,14 @@
    the Today feed, the place page, and the guest link that needs no app. Content is made up.
    desk(id, meta, fn) and webNav(on) keep their signatures: other files call them. */
 function desk(id, meta, fn) { SCREENS.push({ id, kind: 'desk', group: 'web', ...meta, fn }); }
-const webNav = (on = 'home') => `<div class="dnav">${wordmark(28)}<div class="row gap-6 mt-0">${ACTIVE_TABS.tabs.filter(t => !t.avatar).map(t => `<span class="nl ${on === t.key ? 'on' : ''}">${t.label}</span>`).join('')}</div><span class="grow"></span><div style="width:360px">${searchField({ placeholder: 'Ask Plansy', size: 'desk', go: 'ask' })}</div>${av('Amani', 36)}</div>`;
+const webNav = (on = 'home') => `<div class="dnav">${wordmark(28)}<div class="row gap-6 mt-0">${ACTIVE_TABS.tabs.filter(t => !t.avatar).map(t => `<span class="nl ${on === t.key ? 'on' : ''}">${t.label}</span>`).join('')}</div><span class="grow"></span><div style="width:360px;flex:none">${searchField({ placeholder: 'Ask Plansy', go: 'ask' })}</div>${av('Amani', 36)}</div>`;
 
 /* ---------- shared web content ---------- */
 const webPlanCopy = (big = true) => `
   <div class="${big ? 'sb' : 'fn'} g2-sub2">${FRIDAY.crewName} · ${FRIDAY.dayShort} ${FRIDAY.time}</div>
   <div class="${big ? 'lt' : 't1'}">${FRIDAY.title}</div>
   <div class="${big ? 'bd' : 'sb'} g2-sub2">${FRIDAY.placeName} leads 3 to 1</div>
-  <div class="row gap-3 mt-3">${avStack(FRIDAY.stages.picks.in, big ? 32 : 26, { ring: 'transparent' })}<span class="${big ? 'bd' : 'sb'} semi">${crewCounts('picks')} · closes ${FRIDAY.picksClose} (${FRIDAY.timeLeft})</span></div>`;
+  <div class="row gap-3 mt-3">${avStack(FRIDAY.stages.picks.in, big ? 32 : 26, { ring: 'transparent' })}<span class="${big ? 'bd' : 'sb'} semi">${crewCounts('picks')} · closes ${FRIDAY.picksClose}${big ? ` (${FRIDAY.timeLeft})` : ''}</span></div>`;
 const TRENDING = [
   { p: 'sundowner', name: 'Afro House Sundowner', meta: 'Lantern House · tonight 6pm', tagHtml: tag('Live', 'live'), sub: freshLine('Mookh, 41 tickets today', '', { icon: 'trend-up' }) },
   { p: 'kanzi', name: 'Kanzi Rooftop', meta: 'Cocktails · Kilimani', sub: freshLine('Instagram, 60+ posts this week', '', { icon: 'trend-up' }) },
@@ -107,7 +107,7 @@ const guestOpts = () => OPTS.slice(0, 2).map(([p, n, m], i) => {
 const guestHead = () => `<div class="row between pad" style="padding-top:18px;padding-bottom:18px">${wordmark(26)}<span class="fn mu">No app needed</span></div>`;
 desk('web-guest', { name: 'Web guest link at 1440 (one tap)', url: 'plansy.app/p/fri-dinner', audit: [19] }, () => `${guestHead()}
 <div class="dcol" style="padding-bottom:48px">
-  ${ph('saffron', { w: 680, h: 320, cls: 'r-xl', style: 'height:300px', scrim: 'side', both: true, pos: 'center 30%', inner: `<div class="ov"><div class="row gap-2">${av('Amani', 28)}<span class="sb g2-sub2">Amani's plan</span></div><div class="lt mt-1">Dinner, Friday 8pm</div><div class="bd g2-sub2">Westlands · ${crewCounts('picks')}</div></div>` })}
+  ${ph('saffronRoom', { w: 680, h: 320, cls: 'r-xl', style: 'height:300px', scrim: 'side', both: true, pos: 'center 30%', inner: `<div class="ov"><div class="row gap-2">${av('Amani', 28)}<span class="sb g2-sub2">Amani's plan</span></div><div class="lt mt-1">Dinner, Friday 8pm</div><div class="bd g2-sub2">Westlands · ${crewCounts('picks')}</div></div>` })}
   <div class="t2 mt-6">Which works for you?</div>
   <div class="bd t-2 mt-1">One tap. You're in, and that's your pick.</div>
   <div class="mt-2">${countdown(`Picks close Fri ${FRIDAY.picksClose}`, `${FRIDAY.timeLeft} left`)}</div>

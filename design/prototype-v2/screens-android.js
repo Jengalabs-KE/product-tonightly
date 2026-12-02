@@ -97,7 +97,7 @@ ${asbar(true)}
   <div class="pad cp mu mt-2">Facts from the venue (claimed 12 Oct), Overture Maps and OpenStreetMap.</div>
   <div class="g2-under-nav"></div><div class="g2-under-nav"></div>
 </div>
-<div class="g2-m3-dock"><button class="m3-btn tonal" data-go="booking">Book a table</button><button class="m3-btn" data-go="plan-home">Pitch to Friday dinner</button></div>`;
+<div class="g2-m3-dock"><button class="m3-btn tonal" style="flex:none" data-go="booking">Book</button><button class="m3-btn" data-go="plan-home">Pitch to Friday dinner</button></div>`;
 });
 
 /* Full Huddle: In by name, Maybe and Pass as counts. Swipe past the threshold: GESTURE_THRESHOLD_ACTIVATE,

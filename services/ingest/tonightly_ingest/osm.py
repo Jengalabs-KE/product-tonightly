@@ -335,16 +335,26 @@ class LoadReport:
 
 
 def as_venue(p: OsmPlace) -> Venue:
-    return Venue(p.osm_id, p.name, p.lng, p.lat, p.category, p.status, p.phone, p.website)
+    # A branded venue's phone and website are the chain's, not the branch's: the matcher ignores them.
+    tags = p.raw_facts.get("tags") or {}
+    branded = bool(tags.get("brand") or tags.get("brand:wikidata"))
+    return Venue(p.osm_id, p.name, p.lng, p.lat, p.category, p.status, p.phone, p.website, brand=branded)
 
 
+# Every place in the box can be a match target, removed and held ones too: a venue we took down must
+# never come back as a new place because its OSM twin was never linked (or has a new OSM ID).
+# Live places are targets only if they came from Overture and no OSM record has joined them yet.
 OVERTURE_VENUES_SQL = """
 SELECT p.id::text, p.name, extensions.st_x(p.location::extensions.geometry),
-       extensions.st_y(p.location::extensions.geometry), p.category, p.status, p.phone, p.website
+       extensions.st_y(p.location::extensions.geometry), p.category, p.status, p.phone, p.website,
+       (p.listing_status = 'removed' OR private.admin_takedown_hold('places', p.id) IS NOT NULL) AS blocked
 FROM public.places p
-WHERE p.source_ids ? 'overture' AND p.listing_status <> 'removed'
-  AND NOT EXISTS (SELECT 1 FROM public.place_sources s WHERE s.place_id = p.id AND s.source = 'osm')
-  AND p.location OPERATOR(extensions.&&) extensions.st_makeenvelope(%s, %s, %s, %s, 4326)::extensions.geography
+WHERE p.location OPERATOR(extensions.&&) extensions.st_makeenvelope(%s, %s, %s, %s, 4326)::extensions.geography
+  AND (
+    p.listing_status = 'removed' OR private.admin_takedown_hold('places', p.id) IS NOT NULL
+    OR (p.source_ids ? 'overture'
+        AND NOT EXISTS (SELECT 1 FROM public.place_sources s WHERE s.place_id = p.id AND s.source = 'osm'))
+  )
 """
 
 POINT = "extensions.st_setsrid(extensions.st_makepoint(%(lng)s, %(lat)s), 4326)::extensions.geography"
@@ -416,10 +426,10 @@ def _params(p: OsmPlace, **extra) -> dict:
 
 
 def overture_venues(conn, bbox: BBox) -> list[Venue]:
-    """Overture places in the box that no OSM record has joined yet."""
+    """Overture places in the box that no OSM record has joined yet, plus every removed or held place."""
     with conn.cursor() as cur:
         cur.execute(OVERTURE_VENUES_SQL, (bbox.min_lng, bbox.min_lat, bbox.max_lng, bbox.max_lat))
-        return [Venue(*row) for row in cur.fetchall()]
+        return [Venue(*row[:8], blocked=row[8]) for row in cur.fetchall()]
 
 
 def _set(cur, key: str, value: str) -> None:
@@ -449,10 +459,12 @@ def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str) -> tuple[Lo
     by_id = {p.osm_id: p for p in places}
     ids = list(by_id)
     with conn.cursor() as cur:
-        cur.execute("SELECT id, licence_class FROM public.sources WHERE key = 'osm'")
+        cur.execute("SELECT id, licence_class, paused OR opted_out FROM public.sources WHERE key = 'osm'")
         src = cur.fetchone()
         if src is None:
             raise RuntimeError("the 'osm' source is missing from public.sources; run the migrations")
+        if src[2]:
+            raise RuntimeError("the 'osm' source is paused or opted out in public.sources; nothing was loaded")
         cur.execute(
             "SELECT e.external_id, e.place_id::text, "
             "       CASE WHEN p.listing_status = 'removed' "
@@ -501,6 +513,12 @@ def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str) -> tuple[Lo
             raw = {**p.raw_facts, "match": pair.evidence()}
             cur.execute(UPSERT_SOURCE, {**_params(p, place_id=place_id, version=version), "raw": json.dumps(raw)})
         report.matched = len(result.matched)
+
+        # The twin of a removed or held place: add nothing, and write its OSM ID on that row so
+        # later runs skip it by ID.
+        for pair in result.skipped:
+            cur.execute(LINK_EXTERNAL_ID, {"osm_id": pair.osm.key, "place_id": pair.other.key})
+        report.skipped_removed += len(result.skipped)
 
         _set(cur, "tonightly.source", "osm")
         for v in result.new:

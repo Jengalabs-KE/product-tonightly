@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
@@ -71,6 +71,8 @@ class Venue:
     status: str = "unverified"
     phone: str | None = None
     website: str | None = None
+    brand: bool = False  # OSM `brand` tag: phone and website belong to the chain, not this branch
+    blocked: bool = False  # a place we took down, or one under an open takedown: never a target
 
 
 @dataclass
@@ -99,6 +101,8 @@ class MatchResult:
     matched: list[Pair] = field(default_factory=list)
     new: list[Venue] = field(default_factory=list)
     unsure: list[Pair] = field(default_factory=list)
+    # The best match or unsure target is removed or under a takedown: nothing is added or queued.
+    skipped: list[Pair] = field(default_factory=list)
 
     def counts(self) -> dict[str, int]:
         return {"matched": len(self.matched), "new": len(self.new), "unsure": len(self.unsure)}
@@ -193,6 +197,14 @@ def shared_contact(a: Venue, b: Venue) -> bool:
     return bool(sa and sa == sb)
 
 
+def _contact_keys(v: Venue) -> set[str]:
+    if v.brand:
+        return set()
+    keys = {f"p:{k}" for k in [_phone_key(v.phone)] if k}
+    keys |= {f"w:{k}" for k in [_site_key(v.website)] if k}
+    return keys
+
+
 def _pair(osm: Venue, other: Venue, contact: bool) -> Pair:
     return Pair(
         osm=osm,
@@ -210,7 +222,7 @@ def verdict(p: Pair) -> str:
     n, d, fit = p.name_score, p.distance_m, p.category_fit
     if d > SEARCH_RADIUS_M:
         return "none"
-    if fit != "clash" and not (p.type_clash and not p.contact) and (
+    if fit != "clash" and not p.type_clash and (
         (n >= NAME_STRONG and d <= MATCH_STRONG_M)
         or (n >= NAME_NEAR and d <= MATCH_NEAR_M)
         or (p.contact and 0.6 <= n < NAME_STRONG and d <= MATCH_CONTACT_M)
@@ -245,25 +257,31 @@ class _Grid:
 def match(osm_venues: Iterable[Venue], others: Iterable[Venue]) -> MatchResult:
     """Sort every OSM venue into matched, new or unsure against the other source's venues."""
     osm_venues = list(osm_venues)
-    grid = _Grid(others)
-    osm_grid = _Grid(osm_venues)
+    others_list = list(others)
+    grid = _Grid(others_list)
     result = MatchResult()
     proposals: list[Pair] = []
 
+    # A phone or website proves the same venue only if it is unique across the whole run: held
+    # by one place on the other side and one OSM venue in the extract. A chain's website or
+    # call-centre number is held by many, wherever they are.
+    other_count: Counter[str] = Counter(k for c in others_list for k in _contact_keys(c))
+    osm_count: Counter[str] = Counter(k for o in osm_venues for k in _contact_keys(o))
+
+    def proof(o: Venue, c: Venue) -> bool:
+        shared = _contact_keys(o) & _contact_keys(c)
+        return any(other_count[k] == 1 and osm_count[k] == 1 for k in shared)
+
     for o in osm_venues:
-        near = [c for c in grid.near(o) if distance_m(o, c) <= SEARCH_RADIUS_M]
-        # A phone or website proves the same branch only if it names exactly one place on each
-        # side. A chain's shared website or call-centre number names many.
-        sharing = [c for c in near if shared_contact(o, c)]
-        crowded = any(x is not o and shared_contact(o, x) and distance_m(o, x) <= SEARCH_RADIUS_M
-                      for x in osm_grid.near(o))
-        unique = {id(sharing[0])} if len(sharing) == 1 and not crowded else set()
-        scored = [(verdict(p), p) for p in (_pair(o, c, id(c) in unique) for c in grid.near(o))]
+        scored = [(verdict(p), p) for p in (_pair(o, c, proof(o, c)) for c in grid.near(o))]
         matches = sorted((p for v, p in scored if v == "match"), key=_rank, reverse=True)
         unsure = sorted((p for v, p in scored if v == "unsure"), key=_rank, reverse=True)
         if matches:
             best = matches[0]
-            if len(matches) > 1 and best.name_score - matches[1].name_score < 0.05 and not best.contact:
+            if best.other.blocked:
+                best.reason = "removed_or_held"
+                result.skipped.append(best)
+            elif len(matches) > 1 and best.name_score - matches[1].name_score < 0.05 and not best.contact:
                 # Two branches of the same chain, both close: a person picks the right one.
                 best.reason = "two_candidates"
                 result.unsure.append(best)
@@ -273,8 +291,12 @@ def match(osm_venues: Iterable[Venue], others: Iterable[Venue]) -> MatchResult:
             else:
                 proposals.append(best)
         elif unsure:
-            unsure[0].reason = "weak_match"
-            result.unsure.append(unsure[0])
+            if unsure[0].other.blocked:
+                unsure[0].reason = "removed_or_held"
+                result.skipped.append(unsure[0])
+            else:
+                unsure[0].reason = "weak_match"
+                result.unsure.append(unsure[0])
         else:
             result.new.append(o)
 
@@ -290,4 +312,5 @@ def match(osm_venues: Iterable[Venue], others: Iterable[Venue]) -> MatchResult:
             result.unsure.append(loser)
     result.matched.sort(key=lambda p: p.osm.key)
     result.unsure.sort(key=lambda p: p.osm.key)
+    result.skipped.sort(key=lambda p: p.osm.key)
     return result

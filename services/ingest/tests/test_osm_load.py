@@ -1,6 +1,9 @@
 """Loads Overture then OSM fixtures into the local database inside a transaction, then rolls back."""
 
+from dataclasses import replace
 from pathlib import Path
+
+import pytest
 
 from tonightly_ingest import osm
 from tonightly_ingest.areas import AREAS
@@ -166,3 +169,87 @@ def test_open_takedown_hold_blocks_osm_refresh(db_conn):
             "now() + interval '24 hours')", (place_id,))
     report, _ = osm.load_osm(db_conn, club, NAIROBI, "2026-12-03T00:00:00Z")
     assert (report.skipped_removed, report.refreshed, report.new) == (1, 0, 0)
+
+
+# Review round 2 ---------------------------------------------------------------------------------
+
+
+def count_places(cur, name):
+    cur.execute("SELECT count(*) FROM places WHERE name = %s", (name,))
+    return cur.fetchone()[0]
+
+
+def test_removed_overture_place_is_not_resurrected_by_first_osm_run(src_con, db_conn):
+    """Finding 1 (a): remove the rooftop bar's Overture place, then the first OSM run."""
+    load_places(db_conn, transform(src_con, NAIROBI, "fixture-release"), "fixture-release")
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT id::text FROM places WHERE source_ids ->> 'overture' = 'fixture-01'")
+        removed = cur.fetchone()[0]
+    remove_place(db_conn, removed)
+    places, version = osm_places()
+
+    report, _ = osm.load_osm(db_conn, places, NAIROBI, version)
+
+    assert report.skipped_removed == 1
+    assert report.new == 2  # not 3: the rooftop bar did not come back
+    with db_conn.cursor() as cur:
+        assert count_places(cur, "Fixture Rooftop Bar") == 1
+        cur.execute("SELECT listing_status FROM places WHERE name = 'Fixture Rooftop Bar'")
+        assert cur.fetchone()[0] == "removed"
+        # The OSM ID now sits on the removed row, so later runs skip it by ID.
+        cur.execute("SELECT place_id::text FROM place_external_ids WHERE system = 'osm' AND external_id = 'node/1001'")
+        assert cur.fetchone()[0] == removed
+        cur.execute("SELECT count(*) FROM place_sources WHERE source = 'osm' AND place_id = %s", (removed,))
+        assert cur.fetchone()[0] == 0
+    again, _ = osm.load_osm(db_conn, places, NAIROBI, "2026-12-03T00:00:00Z")
+    assert (again.new, again.matched, again.skipped_removed) == (0, 0, 1)
+
+
+def test_removed_osm_place_is_not_resurrected_under_a_new_osm_id(db_conn):
+    """Finding 1 (b): a removed OSM-only venue comes back as a new OSM ID (node redrawn as a way)."""
+    places, version = osm_places()
+    club = [p for p in places if p.osm_id == "node/1003"]
+    osm.load_osm(db_conn, club, NAIROBI, version)
+    with db_conn.cursor() as cur:
+        removed = str(place_of(cur, "node/1003"))
+    remove_place(db_conn, removed)
+
+    redrawn = [replace(club[0], osm_id="way/9003")]
+    report, _ = osm.load_osm(db_conn, redrawn, NAIROBI, version)
+
+    assert (report.new, report.skipped_removed) == (0, 1)
+    with db_conn.cursor() as cur:
+        assert count_places(cur, "Fixture Dance Club") == 1
+        cur.execute("SELECT place_id::text FROM place_external_ids WHERE external_id = 'way/9003'")
+        assert cur.fetchone()[0] == removed
+
+
+def test_osm_twin_of_a_held_place_adds_nothing(src_con, db_conn):
+    """Finding 4: a place under an open takedown is not a target for OSM values."""
+    load_places(db_conn, transform(src_con, NAIROBI, "fixture-release"), "fixture-release")
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT id::text FROM places WHERE source_ids ->> 'overture' = 'fixture-01'")
+        held = cur.fetchone()[0]
+        cur.execute(
+            "INSERT INTO takedown_requests (channel, scope, targets, due_at) VALUES "
+            "('email', 'item', jsonb_build_array(jsonb_build_object('table', 'places', 'id', %s::text)), "
+            "now() + interval '24 hours')", (held,))
+    places, version = osm_places()
+    report, _ = osm.load_osm(db_conn, places, NAIROBI, version)
+    assert report.new == 2 and report.skipped_removed == 1
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM place_field_values v JOIN sources s ON s.id = v.source_id "
+                    "WHERE v.place_id = %s AND s.key = 'osm'", (held,))
+        assert cur.fetchone()[0] == 0
+        cur.execute("SELECT count(*) FROM place_sources WHERE place_id = %s AND source = 'osm'", (held,))
+        assert cur.fetchone()[0] == 0
+        assert count_places(cur, "Fixture Rooftop Bar") == 1
+
+
+def test_paused_osm_source_stops_the_load(db_conn):
+    """Finding 5: a purged (paused) source is not loaded again by the next run."""
+    places, version = osm_places()
+    with db_conn.cursor() as cur:
+        cur.execute("UPDATE sources SET paused = true WHERE key = 'osm'")
+    with pytest.raises(RuntimeError, match="paused or opted out"):
+        osm.load_osm(db_conn, places, NAIROBI, version)

@@ -160,3 +160,57 @@ def test_unique_contact_still_proves_the_same_venue():
     r = match([a], [b])
     assert r.counts() == {"matched": 1, "new": 0, "unsure": 0}
     assert r.matched[0].contact
+
+
+# Review round 2 ---------------------------------------------------------------------------------
+
+
+def test_branch_suffix_with_brand_website_goes_to_review():
+    """Finding 2: OSM "KFC" (tagged brand) and Overture "KFC Sarit Centre", 180 m apart, same site."""
+    site = "https://www.kfc.co.ke"
+    r = match([om(1, "KFC", 0.0, category="food", website=site, brand=True)],
+              [ov("o1", "KFC Sarit Centre", 0.0016, category="food", website=site)])
+    assert r.counts() == {"matched": 0, "new": 0, "unsure": 1}
+    assert not r.unsure[0].contact
+
+
+def test_contact_must_be_unique_across_the_whole_run():
+    """Finding 2: a call-centre number held by many branches is no proof, wherever they are."""
+    phone = "+254 700 111 222"
+    far = [ov(f"f{i}", "Pizza Inn Branch", 0.05 * (i + 1), category="food", phone=phone) for i in range(3)]
+    r = match([om(1, "Pizza Inn", 0.0, category="food", phone=phone)],
+              [ov("o1", "Pizza Inn Westlands", 0.0016, category="food", phone=phone), *far])
+    assert r.counts() == {"matched": 0, "new": 0, "unsure": 1}
+    # Held by two OSM venues in the extract: also no proof.
+    r = match([om(1, "Pizza Inn", 0.0, category="food", phone=phone),
+               om(2, "Pizza Inn", 0.05, category="food", phone=phone)],
+              [ov("o1", "Pizza Inn Westlands", 0.0016, category="food", phone=phone)])
+    assert [p.contact for p in r.matched + r.unsure] == [False] * len(r.matched + r.unsure)
+    assert r.matched == []
+
+
+def test_type_clash_with_shared_site_goes_to_review():
+    """Finding 3: a hotel's bar and its restaurant that share the hotel's website stay separate."""
+    site = "https://sky-hotel.example"
+    r = match([om(1, "Sky Bar", 0.0004, website=site)], [ov("o1", "Sky Restaurant", category="food", website=site)])
+    assert r.counts() == {"matched": 0, "new": 0, "unsure": 1}
+
+
+def test_twin_of_a_removed_place_is_skipped_not_new():
+    """Finding 1: the best match or unsure target is removed or held: insert nothing."""
+    removed = ov("o1", "Fixture Rooftop Bar", blocked=True)
+    r = match([om(1, "Fixture Rooftop Bar")], [removed])
+    assert (r.counts(), [p.osm.key for p in r.skipped]) == ({"matched": 0, "new": 0, "unsure": 0}, ["node/1"])
+    # A weak (unsure-grade) twin of a held place is skipped too.
+    r = match([om(2, "Fixture Rooftop Bar", 0.0015)], [removed])  # 165 m: not a match, unsure
+    assert (r.counts(), len(r.skipped)) == ({"matched": 0, "new": 0, "unsure": 0}, 1)
+    # A live place of that name stays a normal match.
+    r = match([om(1, "Fixture Rooftop Bar")], [ov("o2", "Fixture Rooftop Bar")])
+    assert r.counts()["matched"] == 1 and not r.skipped
+
+
+def test_branch_suffix_220_m_apart_is_not_merged_on_the_website():
+    site = "https://www.javahouseafrica.com"
+    r = match([om(1, "Java House", 0.0, category="food", website=site, brand=True)],
+              [ov("o1", "Java House Westlands", 0.0021, category="food", website=site)])  # ~234 m
+    assert r.counts()["matched"] == 0

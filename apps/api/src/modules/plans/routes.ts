@@ -12,6 +12,7 @@ import { addLoopPitch } from "../pitches/routes";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { bumpVersion, scheduleTimers } from "./lock";
+import { loopHandlers, loopPlanRow } from "./loop-routes";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
 
 const MAX_WINDOW_HOURS = 18;
@@ -92,6 +93,7 @@ async function nairobiId(tx: Tx): Promise<string | null> {
 }
 
 export const planHandlers: Handlers = {
+  ...loopHandlers,
   createPlan: handler("createPlan", async ({ deps, user, body }) => {
     const loop = body.preset !== undefined || body.mode !== undefined || body.shape !== undefined || body.options !== undefined ||
       body.slots !== undefined || body.headCount !== undefined;
@@ -219,6 +221,19 @@ export const planHandlers: Handlers = {
         await settleDeadline(tx, row.id);
       }
       if (body.mode === "open") await openVote(tx, row.id, user.userId);
+    });
+    return readPlanView(deps, params.planId, user.userId);
+  }),
+
+  /** Same as `slots` on PATCH /plans/:planId, on its own path (shapes B and C, organiser, Plan still open). */
+  setPlanSlots: handler("setPlanSlots", async ({ deps, user, params, body }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      const row = await loopPlanRow(tx, params.planId, user.userId);
+      await requireOrganiser(tx, row, user.userId);
+      requireOpen(row);
+      await setSlots(tx, row, body.slots, await dbNow(tx));
+      await bumpVersion(tx, row.id);
+      await settleDeadline(tx, row.id);
     });
     return readPlanView(deps, params.planId, user.userId);
   }),

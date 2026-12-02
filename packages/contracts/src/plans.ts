@@ -202,6 +202,22 @@ export const UpdatePlanBody = z
     message: "lock and repick go alone",
   });
 
+/**
+ * Group loop: lock now on a place by its own path (POST /plans/:planId/lock/place). `pick` is
+ * "Just pick" (organiser or co-organiser, any place that breaks no limit); `outside` is "We decided
+ * in the chat" (organiser only). The same rules as `lock` on PATCH /plans/:planId.
+ */
+export const LockPlaceBody = z.strictObject({
+  pitchId: Uuid,
+  how: z.enum(["pick", "outside"]).default("pick"),
+});
+
+/** Group loop, after the lock: "Pick another" (POST /plans/:planId/repick), to a listed place. */
+export const RepickBody = z.strictObject({ pitchId: Uuid });
+
+/** Group loop, shapes B and C: replace the time slots (PUT /plans/:planId/slots), 1 to 3. */
+export const SetSlotsBody = z.strictObject({ slots: z.array(IsoTime).min(1).max(3) });
+
 export const PlanPreview = z.object({
   title: z.string().nullable(),
   occasion: Occasion,

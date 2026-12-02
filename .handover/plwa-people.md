@@ -1,1 +1,56 @@
-Status: started
+Status: finished
+Model and effort I ran as: sonnet (Sonnet 5.5), high
+What I did: Built free Tilly in a 1:1 WhatsApp chat in `services/whatsapp/src/people/` as a pure state machine (`transition`) plus a service that runs it through the gateway's own sender, with 68 scripted chats (English, Swahili, Sheng) and a rule-based scorer.
+Wired the API module: plans kept as rows, "Book" as one agent-outbox row, three app routes, one worker command, an on/off switch. All on the simulator: nothing is sent to Meta, no key, no model.
+Everything is fixed copy and rules; the C-WAC v1 notice is word for word. `src/people/README.md` has the flow, the cap, the assumptions and the limits.
+
+Files changed (all new unless marked):
+- `services/whatsapp/src/people/`: `types.ts machine.ts budget.ts huddle.ts deadlines.ts time.ts reader.ts messages.ts payload.ts service.ts booking.ts suggest.ts store.ts gateway.ts sim.ts cli.ts index.ts README.md`
+- `services/whatsapp/evals/people-cases.ts`, `people-run.ts`
+- `services/whatsapp/test/people/` (5 test files and `support.ts`). **This folder is outside the list in the brief.** The package's vitest only runs `test/**`, so `pnpm test` would not run tests placed anywhere else; the venue part did the same (`test/venue/`). Only new files; no existing file outside the list was edited.
+- `apps/api/src/modules/whatsapp/`: new `people.ts`, `people.migration.sql`, `test-offline/` (4 files). Edited: `runtime.ts` (builds a `PeopleGateway`; loads and writes the plan rows in the gateway's own transaction), `jobs.ts` (`people_command`; `runCommand` exported for the test), `contract.ts` and `routes.ts` (3 routes), `config.ts` (`peopleFlow`), `.env.example`, `README.md`.
+- `.handover/plwa-people.md`
+
+Tests run and result:
+- `pnpm install --frozen-lockfile`: not needed (the repo's `node_modules` was in place). I built `packages/huddle-engine`, `geo`, `contracts` once (`pnpm --filter ... build`, output is gitignored): the API imports their built files, and without them `apps/api` has 21 type errors in other modules (base failures, not mine).
+- `services/whatsapp` `pnpm typecheck`: pass (no output). `pnpm lint`: pass (`eslint .`, no output). `pnpm sim`: "All checks passed".
+- `services/whatsapp` `pnpm test`: pass. Last lines: `Test Files  26 passed (26)` / `Tests  758 passed (758)`. Base was 527, so 231 new, in 5 files under `test/people/` (`done-when` 36, `machine` 35, `reader` 137, `service` 19, `eval` 4).
+- Evals (inside that run, and `pnpm exec tsx src/people/cli.ts`): **68 of 68** scripted chats reach the expected step (need 36 of 40+): `en 35/35, sw 19/19, sheng 14/14`. Each is also checked for the cap, nothing before JOIN, nothing after STOP, nothing on a venue number, no number in the logs. The first run found 1 real leak (a "hello" from a friend in a plan got the gateway's help text, outside the cap); fixed.
+- `apps/api` `pnpm typecheck` (`tsc --noEmit`): pass, no output (after the three builds above). `pnpm lint` (`eslint .`): pass, no output.
+- `apps/api` offline tests: `pnpm exec vitest run --config src/modules/whatsapp/test-offline/vitest.config.ts`: `Test Files  2 passed | 1 skipped (3)` / `Tests  16 passed | 9 skipped (25)`. The 9 skipped are the SQL tests, which need a Postgres.
+- Same with `PEOPLE_TEST_PG_URL` pointing at a throwaway local Postgres 16 that I started and then removed: `Test Files  3 passed (3)` / `Tests  25 passed (25)`. This ran the real SQL (the migration twice, load, write, update, delete, the hand-off row, the three routes). It found 2 mistakes in my first draft of the test (the camelCase setting, a tick missing), not in the code.
+- NOT run: the module's existing database tests (`test/*.test.ts`, 47 tests; they need Docker and the local Supabase stack, which a cloud session does not have). They should be run on the server (through the heavy-test gate) before merge. What they could notice is listed in the API README.
+- I broke the code on purpose 8 ways (cap 5, reserved slots off, consent check off, STOP not marking, second hand-off allowed, friends allowed to Book, STOP not passed to the flow, ...). Seven were caught at once; one (consent check inside `canSend`) was not, so I added `who can be sent what` tests, then it was caught.
+
+Self-check against the brief:
+- **One message such as 'dinner Friday at 8, take everyone's suggestions' starts a plan with that time (test):** `done-when` "'dinner Friday at 8, take everyone's suggestions' starts a plan for Friday 8pm in Nairobi" (17:00Z, occasion dinner, suggestions on). Also: the first reply is the C-WAC words with two buttons and nothing else is done before the yes; a past time is refused and asked again; a non-plan message starts nothing; the fifth plan in a month is refused. 23 day/time examples and 11 start phrases in English, Swahili and Sheng in `reader.test.ts`.
+- **A friend gets nothing before JOIN, and STOP ends all messages at once (test each):** `done-when` "a friend gets nothing before JOIN ..." (nobody but the organiser is sent anything through open, cutoff, lock and reminder; a friend who has not said yes gets only the notice; a friend who says no gets one line; typed words before the yes change nothing) and "STOP in the middle of a plan" (one confirmation, nothing at cutoff, lock or reminder), "STOP ends the messages of every plan", the Swahili/Sheng STOP phrases, "after STOP a JOIN gets no answer", the organiser's STOP ends the plan. Mutation: removing the STOP hand-over fails 6 tests.
+- **No friend gets more than 4 messages for one plan (test):** `done-when` "no friend gets more than 4": a friend who taps and types everything (JOIN x6, 6 votes, out/back x4, 14 chatter lines, ideas) gets at most 4 and "It's on" and the reminder are among them; 5 such friends; the same friend in two plans has 4 each; a retried webhook is handled once. `machine` "400 random runs ... never more than 4". The only message outside the cap is the confirmation after STOP (the gateway's; the test shows 4 plan messages + that 1).
+- **The cutoff picks by the huddle rules and 'It's on' goes to everyone in (test):** `machine` "the cutoff by the huddle rules" (most picks; a tie to the organiser's pick; then best fit; then first added; nobody picked: first option; out/stopped/unanswered do not count) and the K1/K2/K3 worked table of plan/12 (made 1pm for 8pm: 3:00pm; 4pm: 5:30pm; 6:30pm: 6:50pm). `done-when` "most picks wins; 'It's on' goes once to each person who is in and to nobody else" (an out friend and one who never answered get none; not again on the next tick). `apps/api/.../huddle-parity.test.ts`: the engine's own `decideSimple` and `k1Cutoff/k2/k3` against my copy on 2,000 random plans each: same winner, same reason, same times. That test found a real bug (an organiser who is out could still break a tie with an old pick); fixed.
+- **Book hands the plan to the booking flow and sends nothing to a venue (test):** `done-when` "Book hands the plan to the booking flow ...": one hand-off with place, time (17:00Z), head count and the organiser's reference; with a venue number configured and an opted-in venue present, nothing goes out on the venue number or to the venue and no booking thread is opened; a second Book changes nothing; a friend or a stranger tapping the organiser's button changes nothing; "walk in" makes no hand-off; booking down: the organiser is told and can retry; a source scan that no file in `src/people` mentions the venue line, `requestBooking` or the booking store. API: "a Book on WhatsApp ... sends nothing to anyone but the organiser", and the hand-off is one `whatsapp_agent_events` row (checked on a real Postgres).
+- **Of the 40 or more eval chats, at least 36 reach the expected step (counts pasted):** 68 of 68 (above). `eval.test.ts` asserts >= 40 chats, >= 36 passing, and that the scorer fails a wrong step, time or head count.
+- **Your tests cover each line above (names in the hand-over):** names above.
+- **The hand-over says `Status: finished` and is pushed:** yes (first line; pushed to `claude/plwa-people-a1-bwyikh`).
+- Other rules held: consent first (JOIN/yes before anything); phone numbers only as hashes (no number or message text in rows or logs: tested); no friend's name kept; zero spend (no key, no model, fake transport, fixture suggestions); no workflow or CI change; no mention of the AI vendor in code or copy; made-up data only.
+
+Known limits (all in `services/whatsapp/src/people/README.md`):
+1. **The organiser's decision prompt needs a template.** Free text goes only inside the 24-hour window. A plan made a day ahead reaches its cutoff after that window has closed, so "X won. Book?" cannot go; the leader is locked 15 minutes later and "It's on" goes (template). The organiser can type "book" or "walk in", and anything they write while the plan waits for them gets the prompt they missed (tested). The fix is one utility template `plan_decision` (wording and buttons proposed in the README); `messages.templateFor` already uses it once it is in the catalogue. I may not edit `templates/` or `meta/`.
+2. **Plans need `people.migration.sql` moved into `supabase/migrations`** (one line in the check on `whatsapp_state.kind`). Until then a restart loses open plans on a real database; the simulator and tests are not affected. Verified on a scratch Postgres 16 only.
+3. **No app Plan is created.** A WhatsApp plan lives in the flow's store; the app lists it (`GET /me/whatsapp/plans`). A B09 Plan created from the WhatsApp start (a `PlanPort` next to `BookingPort`) is the next step. The "No, use the link" reply links to `<planLinkBase>/<code>`, which needs that.
+4. **The booking agent (B29) does not read `book_requested` yet,** and must ask the organiser to approve before writing to a venue.
+5. Tilly's suggestions are the fixture ones (the `SuggestionProvider` is the switch to services/agents). Replies are English only; Swahili and Sheng are read by word lists. Unclear text gets a one-line pointer only when the person has a spare message.
+6. The consent type `whatsapp_chat` in B08's `consents` enum is not added (the yes is recorded as `wa_plan_updates` with notice `c-wac-v1`). The C-WAC words are a draft for the advocate: the switch `WA_PEOPLE_FLOW` is **off by default in staging and production**.
+7. "It's on" goes at the lock (organiser's answer, or 15 minutes after the cutoff), not at the cutoff itself; this is my reading of plan/12 K2 and the cap (assumption 2 in the README).
+8. A poster, photo or voice note from a person in a plan goes to the gateway's poster flow; its replies are not counted as plan messages.
+
+What is left or risky (for the integrator and the Mac):
+- Run the module's existing database tests and `pnpm turbo run lint typecheck test --filter='...[origin/main]'` on the server. I did not run full CI (rule 11).
+- Move `people.migration.sql` into `supabase/migrations`; add the `plan_decision` template (catalogue, pack, Meta) and `meta/` for it.
+- `services/whatsapp/src/index.ts` does not export the people code (not in my list); the API imports it by path, as `lib.ts` does for the gateway.
+- `STATUS.md` was not updated (not in my list).
+- Risk: free typed text from a person in a plan is read by rules. A reviewer should try odd phrasings; the cap and the consent checks do not depend on the reader (a wrong reading can at worst be a wrong vote or an ignored message, never an extra message).
+
+Blocked on (only if blocked): nothing.
+
+## Founder said
+nothing

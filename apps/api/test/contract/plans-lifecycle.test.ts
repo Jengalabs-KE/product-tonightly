@@ -1,0 +1,340 @@
+/**
+ * Contract tests: the group loop (plan/12 G3, first part) on huddle engine v2 and the G2 schema.
+ * Create in Simple mode by preset, add options and slots, pick and vote, open the vote, lock
+ * ("Lock on X?", "Just pick", "We decided in the chat", the K2 timer) and re-pick.
+ * Every name and place here is made up.
+ */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
+
+let env: TestEnv;
+beforeAll(async () => {
+  env = await testEnv();
+});
+afterAll(async () => env.close());
+
+type Who = Awaited<ReturnType<typeof signIn>>;
+
+/** An organiser and friends who joined by the link; a group-loop Plan with these places. */
+async function loopPlan(opts: { friends?: number; places?: number; mode?: "simple" | "open"; options?: number } = {}) {
+  const places = await seedPlaces(env, opts.places ?? 3);
+  const org = await signIn(env);
+  const { plan } = await org.client.call("createPlan", {
+    body: { occasion: "dinner", ...tomorrowEvening(), preset: "simple", ...(opts.mode ? { mode: opts.mode } : {}),
+      options: places.slice(0, opts.options ?? places.length) },
+  });
+  const friends: Who[] = [];
+  for (let i = 0; i < (opts.friends ?? 3); i++) {
+    const f = await signIn(env);
+    await f.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    friends.push(f);
+  }
+  const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
+  const pitch = (placeId: string) => pitches.find((p) => p.placeId === placeId)!.id;
+  return { org, friends, plan, places, pitches, pitch };
+}
+
+const vote = (who: Who, planId: string, pitchId: string, value: "in" | "maybe" | "pass" | "love") =>
+  who.client.call("castVote", { params: { planId, pitchId }, body: { value } });
+
+async function counts(planId: string) {
+  const rows = await env.admin.sql<{ pitchId: string; value: string; kind: string; n: number }[]>`
+    select pitch_id, value, kind, count(*)::int as n from public.votes where plan_id = ${planId} group by 1, 2, 3`;
+  return rows;
+}
+
+describe("create: Simple mode by preset", () => {
+  it("the Simple preset is the default: shape A, 2 or 3 options, K1 cutoff and K2 lock timers", async () => {
+    const { org, plan, pitches } = await loopPlan({ friends: 0 });
+    expect(plan.status).toBe("voting");
+    expect(plan.loop).toMatchObject({ mode: "simple", shape: "pick_place", headCount: null, lockReason: null, slots: [] });
+    expect(pitches).toHaveLength(3);
+    const cutoff = Date.parse(plan.loop!.cutoff!);
+    expect(Date.parse(plan.loop!.lockAt!) - cutoff).toBe(15 * 60_000); // K2 = K1 + 15 min
+    expect(cutoff).toBeLessThan(Date.parse(tomorrowEvening().proposedWindow.start));
+    expect(plan.deadline).toBe(plan.loop!.cutoff);
+    const timers = await env.admin.sql<{ kind: string; due: Date }[]>`
+      select kind, due_at as due from public.job_timers where target_id = ${plan.id} and fired_at is null order by kind`;
+    expect(timers.map((t) => t.kind)).toEqual(["plan_deadline", "plan_lock_confirm"]);
+    expect(timers.find((t) => t.kind === "plan_deadline")!.due.getTime()).toBe(cutoff);
+    expect((await org.client.call("getPlan", { params: { planId: plan.id } })).plan.loop?.mode).toBe("simple");
+
+    // A shape alone also makes a Simple plan; a plain body keeps the older flow (today's apps).
+    const s = await org.client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening(), shape: "pick_place" } });
+    expect(s.plan.loop).toMatchObject({ mode: "simple", shape: "pick_place" });
+    const old = await org.client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening() } });
+    expect(old.plan.loop).toBeNull();
+  });
+
+  it("refuses a set-up the mode or shape does not allow", async () => {
+    const places = await seedPlaces(env, 4);
+    const org = await signIn(env);
+    const t = tomorrowEvening();
+    // Simple mode offers at most 3; "when?" plans are under "More options" only; RSVP has no cutoff.
+    await expectApiError(org.client.call("createPlan", { body: { occasion: "dinner", ...t, preset: "simple", options: places } }), 400);
+    await expectApiError(org.client.call("createPlan", { body: { occasion: "dinner", ...t, shape: "pick_time", options: [places[0]!], slots: [t.proposedWindow.start] } }), 400);
+    await expectApiError(org.client.call("createPlan", { body: { occasion: "dinner", ...t, shape: "pick_both", mode: "open" } }), 400); // needs slots
+    await expectApiError(org.client.call("createPlan", { body: { occasion: "dinner", ...t, shape: "rsvp", options: [places[0]!],
+      deadline: new Date(Date.parse(t.proposedWindow.start) - 3600_000).toISOString() } }), 400);
+    await expectApiError(org.client.call("createPlan", { body: { occasion: "dinner", ...t, shape: "rsvp", options: places.slice(0, 2) } }), 400);
+    const g = await signIn(env, { guest: "Halima" });
+    await expectApiError(g.client.call("createPlan", { body: { occasion: "dinner", ...t, preset: "simple" } }), 403, "guest_not_allowed");
+  });
+
+  it("shape D (RSVP) is locked at share on its one place, with K4 and no vote", async () => {
+    const [placeId] = await seedPlaces(env, 1);
+    const org = await signIn(env);
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), shape: "rsvp", options: [placeId!] } });
+    expect(plan.status).toBe("locked");
+    expect(plan.loop).toMatchObject({ shape: "rsvp", lockReason: "organiser_pick", cutoff: null, lockAt: null });
+    expect(plan.loop!.rsvpBy).not.toBeNull();
+    const timers = await env.admin.sql<{ kind: string }[]>`select kind from public.job_timers where target_id = ${plan.id} and fired_at is null`;
+    expect(timers.map((t) => t.kind)).toEqual(["plan_rsvp_by"]);
+    const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
+    await expectApiError(vote(org, plan.id, pitches[0]!.id, "in"), 409, "plan_closed");
+    const r = await org.client.call("getResult", { params: { planId: plan.id } });
+    expect(r.result).toMatchObject({ winningPitchId: pitches[0]!.id, lockReason: "organiser_pick" });
+    // Friends still say "I'm in" by the link: the plan is locked, not closed.
+    const f = await signIn(env);
+    expect((await f.client.call("joinPlan", { body: { linkCode: plan.linkCode! } })).state).toBe("in");
+    await expectApiError(vote(f, plan.id, pitches[0]!.id, "in"), 409, "plan_closed");
+  });
+});
+
+describe("options and slots", () => {
+  it("Simple mode: the organiser offers up to 3; friends pick, they don't add", async () => {
+    const places = await seedPlaces(env, 4);
+    const { org, friends, plan } = await loopPlan({ friends: 1, places: 2 });
+    const [b] = friends;
+    await expectApiError(b!.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[0]! } }), 403);
+    const third = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[0]! } });
+    expect(third.allowance).toEqual({ limit: 3, used: 3, left: 0 });
+    await expectApiError(org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[0]! } }), 409, "already_pitched");
+    await expectApiError(org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[1]! } }), 409, "pool_full");
+  });
+
+  it("the open vote: up to 6 places, one suggestion per friend, the organiser fills the rest", async () => {
+    const extra = await seedPlaces(env, 5);
+    const { org, friends, plan } = await loopPlan({ friends: 1, places: 2, mode: "open" });
+    const [b] = friends;
+    const s = await b!.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: extra[0]! } });
+    expect(s.pitch.mine).toBe(true);
+    expect(s.allowance).toEqual({ limit: 1, used: 1, left: 0 });
+    await expectApiError(b!.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: extra[1]! } }), 409, "pitch_limit");
+    for (const id of extra.slice(1, 4)) await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: id } });
+    await expectApiError(org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: extra[4]! } }), 409, "pool_full");
+  });
+
+  it("slots: up to 3 on a \"when?\" plan, replaced by the organiser; refused on shape A", async () => {
+    const [placeId] = await seedPlaces(env, 1);
+    const org = await signIn(env);
+    const t = tomorrowEvening();
+    const at = (h: number) => new Date(Date.parse(t.proposedWindow.start) + h * 3600_000).toISOString();
+    const { plan } = await org.client.call("createPlan", {
+      body: { occasion: "dinner", ...t, mode: "open", shape: "pick_time", options: [placeId!], slots: [at(0), at(1)] },
+    });
+    expect(plan.loop!.slots.map((s) => s.startsAt)).toEqual([at(0), at(1)]);
+    const up = await org.client.call("updatePlan", { params: { planId: plan.id }, body: { slots: [at(2), at(0), at(1)] } });
+    expect(up.plan.loop!.slots.map((s) => [s.position, s.startsAt])).toEqual([[1, at(0)], [2, at(1)], [3, at(2)]]);
+    await expectApiError(org.client.call("updatePlan", { params: { planId: plan.id }, body: { slots: [at(0), at(1), at(2), at(3)] } }), 400);
+    await expectApiError(org.client.call("updatePlan", { params: { planId: plan.id }, body: { slots: ["2020-01-01T10:00:00.000Z"] } }), 400);
+    const a = await loopPlan({ friends: 1 });
+    await expectApiError(a.org.client.call("updatePlan", { params: { planId: a.plan.id }, body: { slots: [at(0)] } }), 400);
+    await expectApiError(a.friends[0]!.client.call("updatePlan", { params: { planId: a.plan.id }, body: { slots: [at(0)] } }), 403);
+  });
+});
+
+describe("picks and votes", () => {
+  it("Simple mode: one pick each, a new pick replaces the old one, and only In is a pick", async () => {
+    const { friends, plan, places, pitch } = await loopPlan({ friends: 1 });
+    const [b] = friends;
+    const first = await vote(b!, plan.id, pitch(places[0]!), "in");
+    expect(first.vote).toMatchObject({ value: "in", kind: "pick" });
+    await vote(b!, plan.id, pitch(places[1]!), "in");
+    const mine = await b!.client.call("myVotes", { params: { planId: plan.id } });
+    expect(mine.votes).toEqual([expect.objectContaining({ pitchId: pitch(places[1]!), value: "in", kind: "pick" })]);
+    await expectApiError(vote(b!, plan.id, pitch(places[0]!), "pass"), 409);
+    await expectApiError(vote(b!, plan.id, pitch(places[0]!), "maybe"), 409);
+  });
+
+  it("a pick is also \"I'm in\"", async () => {
+    const { org, plan, pitch, places } = await loopPlan({ friends: 0 });
+    const c = await signIn(env);
+    await org.client.call("follow", { params: { userId: c.userId } }).catch(() => undefined);
+    await c.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    await env.admin.sql`update public.plan_members set state = 'invited' where plan_id = ${plan.id} and user_id = ${c.userId}`;
+    await vote(c, plan.id, pitch(places[0]!), "in");
+    const v = await org.client.call("getPlan", { params: { planId: plan.id } });
+    expect(v.plan.members.find((m) => m.userId === c.userId)!.state).toBe("in");
+  });
+
+  it("opening the vote turns picks into In votes; nobody is counted twice", async () => {
+    const { org, friends, plan, places, pitch } = await loopPlan({ friends: 5 });
+    const [b, c, d, e] = friends;
+    const B = pitch(places[1]!);
+    const C = pitch(places[2]!);
+    // 3 friends pick B in Simple mode.
+    for (const f of [b!, c!, d!]) await vote(f, plan.id, B, "in");
+    await expectApiError(friends[0]!.client.call("updatePlan", { params: { planId: plan.id }, body: { mode: "open" } }), 403);
+    const opened = await org.client.call("updatePlan", { params: { planId: plan.id }, body: { mode: "open" } });
+    expect(opened.plan.loop!.mode).toBe("open");
+    expect(await counts(plan.id)).toEqual([{ pitchId: B, value: "in", kind: "vote", n: 3 }]);
+
+    // e votes In on C; c (a B picker) votes In on C too: c holds one In on B and one on C.
+    await vote(e!, plan.id, C, "in");
+    await vote(c!, plan.id, C, "in");
+    // b votes In on B again: the same one In, not a second.
+    const again = await vote(b!, plan.id, B, "in");
+    expect(again.vote.kind).toBe("vote");
+    const after = await counts(plan.id);
+    expect(after.find((r) => r.pitchId === B)).toEqual({ pitchId: B, value: "in", kind: "vote", n: 3 });
+    expect(after.find((r) => r.pitchId === C)).toEqual({ pitchId: C, value: "in", kind: "vote", n: 2 });
+    const [perPerson] = await env.admin.sql<{ n: number }[]>`
+      select count(*)::int as n from public.votes where plan_id = ${plan.id} and user_id = ${b!.userId} and pitch_id = ${B}`;
+    expect(perPerson!.n).toBe(1);
+    const totals = await org.client.call("planTotals", { params: { planId: plan.id } });
+    expect(totals.totals.pitches.find((p) => p.pitchId === B)!.in).toBe(3);
+
+    // d passes on B: that replaces d's In. B 2, C 2; B has a Pass, so C wins on fewest Pass.
+    await vote(d!, plan.id, B, "pass");
+    // Opening twice changes nothing; Love is not offered in the open vote.
+    await org.client.call("updatePlan", { params: { planId: plan.id }, body: { mode: "open" } });
+    await expectApiError(vote(e!, plan.id, B, "love"), 400);
+    const locked = await org.client.call("lockPlan", { params: { planId: plan.id } });
+    expect(locked.result).toMatchObject({ winningPitchId: C, lockReason: "organiser_pick" });
+    expect(locked.result.counts!.find((x) => x.pitchId === B)).toMatchObject({ in: 2, pass: 1 });
+    expect(locked.result.counts!.find((x) => x.pitchId === C)).toMatchObject({ in: 2, pass: 0 });
+  });
+});
+
+describe("lock", () => {
+  it("everyone passing on everything gives no winner: the lock is refused and the K2 timer does not lock", async () => {
+    const { org, friends, plan, pitches } = await loopPlan({ friends: 2, mode: "open", places: 2 });
+    for (const who of [org, ...friends]) for (const p of pitches) await vote(who, plan.id, p.id, "pass");
+    await expectApiError(org.client.call("lockPlan", { params: { planId: plan.id } }), 409, "conflict");
+    await expectApiError(org.client.call("getResult", { params: { planId: plan.id } }), 404);
+    // Past K2: the timer asks the organiser and never locks.
+    await env.admin.sql`update public.plans set deadline = now() - interval '20 minutes',
+                          settings = settings || '{"custom_deadline": true}'::jsonb where id = ${plan.id}`;
+    await env.admin.sql`update public.job_timers set due_at = now() - interval '1 minute' where target_id = ${plan.id} and fired_at is null`;
+    await env.worker.tick();
+    expect((await org.client.call("getPlan", { params: { planId: plan.id } })).plan.status).toBe("voting");
+    const asked = await env.admin.sql`select 1 from public.notifications where user_id = ${org.userId} and type = 'plan_lock_prompt'
+                                         and payload ->> 'planId' = ${plan.id}`;
+    expect(asked.length).toBeGreaterThan(0);
+  });
+
+  it("a tie in Simple mode goes to the organiser's pick", async () => {
+    const { org, friends, plan, places, pitch } = await loopPlan({ friends: 2 });
+    const [b] = friends;
+    // A 1 (b), B 1 (the organiser): a tie, and the organiser picked B.
+    await vote(b!, plan.id, pitch(places[0]!), "in");
+    await vote(org, plan.id, pitch(places[1]!), "in");
+    const r = await org.client.call("lockPlan", { params: { planId: plan.id } });
+    expect(r.result.winningPitchId).toBe(pitch(places[1]!));
+    expect(r.result.why).toMatchObject({ code: "tie_organiser_pick" });
+    expect(r.result.why!.line).toContain("A tie, 1 each");
+  });
+
+  it("a tie in the open vote goes to fewest Pass; the line says why", async () => {
+    const { org, friends, plan, places, pitch } = await loopPlan({ friends: 3, mode: "open", places: 2 });
+    const [b, c, d] = friends;
+    const A = pitch(places[0]!);
+    const B = pitch(places[1]!);
+    await vote(b!, plan.id, A, "in");
+    await vote(c!, plan.id, B, "in");
+    await vote(d!, plan.id, A, "pass");
+    const r = await org.client.call("lockPlan", { params: { planId: plan.id } });
+    expect(r.result).toMatchObject({ winningPitchId: B, lockReason: "organiser_pick" });
+    expect(r.result.why!.code).toBe("fewest_pass");
+    const rows = await env.admin.sql<{ why: { code: string } }[]>`select why from public.plan_results where plan_id = ${plan.id}`;
+    expect(rows).toHaveLength(1);
+  });
+
+  it("a vote after the lock is refused, and so is a second lock", async () => {
+    const { org, friends, plan, places, pitch } = await loopPlan({ friends: 2 });
+    const [b, c] = friends;
+    await vote(b!, plan.id, pitch(places[0]!), "in");
+    await expectApiError(b!.client.call("lockPlan", { params: { planId: plan.id } }), 403);
+    const r = await org.client.call("lockPlan", { params: { planId: plan.id } });
+    expect(r.result).toMatchObject({ winningPitchId: pitch(places[0]!), lockedHow: "organiser_pick" });
+    expect(r.result.why!.line).toContain("1 of 3 picked it");
+    await expectApiError(vote(c!, plan.id, pitch(places[1]!), "in"), 409, "plan_closed");
+    await expectApiError(vote(b!, plan.id, pitch(places[1]!), "in"), 409, "plan_closed");
+    await expectApiError(org.client.call("lockPlan", { params: { planId: plan.id } }), 409, "plan_closed");
+    await expectApiError(org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: places[2]! } }), 409);
+    const v = await org.client.call("getPlan", { params: { planId: plan.id } });
+    expect(v.plan.status).toBe("locked");
+    expect(v.plan.loop).toMatchObject({ lockReason: "organiser_pick", decidedPitchId: pitch(places[0]!) });
+    const timers = await env.admin.sql`select 1 from public.job_timers where target_id = ${plan.id} and fired_at is null
+                                          and kind in ('plan_deadline', 'plan_lock_confirm')`;
+    expect(timers).toHaveLength(0);
+    const changes = await env.admin.sql<{ what: string }[]>`select what from public.plan_changes where plan_id = ${plan.id} and what = 'lock'`;
+    expect(changes).toHaveLength(1);
+  });
+
+  it("\"Just pick\" against the vote shows the vote; \"We decided in the chat\" is the organiser's", async () => {
+    const { org, friends, plan, places, pitch } = await loopPlan({ friends: 2 });
+    const [b, c] = friends;
+    await vote(b!, plan.id, pitch(places[0]!), "in");
+    await vote(c!, plan.id, pitch(places[0]!), "in");
+    await expectApiError(b!.client.call("updatePlan", { params: { planId: plan.id }, body: { lock: { pitchId: pitch(places[2]!), how: "pick" } } }), 403);
+    await expectApiError(b!.client.call("updatePlan", { params: { planId: plan.id }, body: { lock: { pitchId: pitch(places[2]!), how: "outside" } } }), 403);
+    const r = await org.client.call("updatePlan", { params: { planId: plan.id }, body: { lock: { pitchId: pitch(places[2]!), how: "pick" } } });
+    expect(r.plan.loop).toMatchObject({ lockReason: "organiser_pick", decidedPitchId: pitch(places[2]!) });
+    const res = await org.client.call("getResult", { params: { planId: plan.id } });
+    expect(res.result.why!.line).toMatch(/The vote had .* ahead, 2 to 0/);
+
+    const o = await loopPlan({ friends: 1 });
+    const done = await o.org.client.call("updatePlan", { params: { planId: o.plan.id }, body: { lock: { pitchId: o.pitch(o.places[1]!), how: "outside" } } });
+    expect(done.plan.loop!.lockReason).toBe("outside");
+    expect((await o.org.client.call("getResult", { params: { planId: o.plan.id } })).result.why!.line).toBe("Decided in the group chat.");
+    // lock goes alone, and only on group-loop Plans.
+    await expectApiError(o.org.client.call("updatePlan", { params: { planId: o.plan.id }, body: { title: "x", lock: { pitchId: o.pitch(o.places[1]!), how: "pick" } } as never }), 400);
+    const old = await o.org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    await expectApiError(o.org.client.call("updatePlan", { params: { planId: old.plan.id }, body: { mode: "open" } }), 400);
+  });
+
+  it("at K2 the timer locks on the leader: default_pick when nobody but the organiser replied", async () => {
+    const { org, plan, places, pitch } = await loopPlan({ friends: 2 });
+    await vote(org, plan.id, pitch(places[1]!), "in");
+    await env.admin.sql`update public.plans set deadline = now() - interval '20 minutes',
+                          settings = settings || '{"custom_deadline": true}'::jsonb where id = ${plan.id}`;
+    await env.admin.sql`update public.job_timers set due_at = now() - interval '1 minute' where target_id = ${plan.id} and fired_at is null`;
+    await env.worker.tick();
+    const v = await org.client.call("getPlan", { params: { planId: plan.id } });
+    expect(v.plan.status).toBe("locked");
+    expect(v.plan.loop).toMatchObject({ lockReason: "default_pick", decidedPitchId: pitch(places[1]!) });
+  });
+});
+
+describe("re-pick", () => {
+  it("Swap to the runner-up, or Pick another; the organiser's, not a friend's; logged as a change", async () => {
+    const { org, friends, plan, places, pitch } = await loopPlan({ friends: 3, mode: "open" });
+    const [b, c, d] = friends;
+    const [A, B, C] = places.map((p) => pitch(p));
+    await vote(b!, plan.id, A!, "in");
+    await vote(c!, plan.id, A!, "in");
+    await vote(d!, plan.id, B!, "in");
+    // Not before the lock.
+    await expectApiError(org.client.call("pickOtherWinner", { params: { planId: plan.id } }), 409, "plan_closed");
+    const locked = await org.client.call("lockPlan", { params: { planId: plan.id } });
+    expect(locked.result.winningPitchId).toBe(A);
+
+    await expectApiError(b!.client.call("pickOtherWinner", { params: { planId: plan.id } }), 403);
+    const swapped = await org.client.call("pickOtherWinner", { params: { planId: plan.id } });
+    expect(swapped.result).toMatchObject({ winningPitchId: B, lockReason: "repick_swap" });
+
+    await expectApiError(org.client.call("updatePlan", { params: { planId: plan.id }, body: { repick: { pitchId: B! } } }), 409);
+    await expectApiError(b!.client.call("updatePlan", { params: { planId: plan.id }, body: { repick: { pitchId: C! } } }), 403);
+    const other = await org.client.call("updatePlan", { params: { planId: plan.id }, body: { repick: { pitchId: C! } } });
+    expect(other.plan).toMatchObject({ status: "locked", loop: { lockReason: "repick_swap", decidedPitchId: C } });
+    const changes = await env.admin.sql<{ what: string }[]>`select what from public.plan_changes where plan_id = ${plan.id} and what = 'place'`;
+    expect(changes).toHaveLength(2);
+    // Still no votes after the lock.
+    await expectApiError(vote(b!, plan.id, C!, "in"), 409, "plan_closed");
+    // Not while a booking is under way (bookings follow plan/12 2.5, G4).
+    await env.admin.sql`update public.plans set status = 'booking' where id = ${plan.id}`;
+    await expectApiError(org.client.call("updatePlan", { params: { planId: plan.id }, body: { repick: { pitchId: A! } } }), 409, "plan_closed");
+  });
+});

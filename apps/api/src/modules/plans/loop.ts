@@ -1,0 +1,419 @@
+/**
+ * The group loop of plan/12 (G3, first part) on huddle engine v2 and the G2 schema.
+ *
+ * Simple mode is the default preset: the organiser offers 2 or 3 options and each friend's one tap
+ * is a pick (an In of kind `pick`). "More options" opens the vote: picks become In votes of kind
+ * `vote`, and friends vote In / Maybe / Pass on up to 6 places. The winner rules, the cutoff (K1),
+ * the lock confirm (K2) and "Just pick" all come from the engine; this file only loads the Plan,
+ * stores the result and keeps the timers.
+ *
+ * Every function here runs with the service key, inside the API or the worker. The engine input
+ * carries first names and votes; what is stored for the group (plan_results) is counts and one
+ * line, never who voted what.
+ */
+import { scoreAll, v2 } from "@tonightly/huddle-engine";
+import type { Tx } from "../../lib/db";
+import { ApiError } from "../../lib/errors";
+import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
+
+export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
+export const LOOP_WEIGHTS_VERSION = "v2-fit@0.1.0";
+
+/** Timer kinds the group loop owns on a Plan (plan/12 1.6). */
+const LOOP_TIMERS = ["plan_deadline", "plan_nudge", "plan_lock_confirm", "plan_rsvp_by"] as const;
+
+export interface Loop {
+  state: PlanState;
+  row: PlanRow;
+  plan: v2.Plan;
+  input: v2.PlanInput;
+  /** Pitch id to the name of the place or event it offers. */
+  pitchName: Map<string, string>;
+}
+
+function loopState(status: string): v2.PlanState {
+  if (status === "gathering" || status === "voting") return "open";
+  return status as v2.PlanState;
+}
+
+/** The table time: the agreed window's start, else the proposed one's (shape A and D's fixed time). */
+function tableTime(row: PlanRow): number {
+  return (row.aStart ?? row.wStart ?? row.createdAt).getTime();
+}
+
+/** Reads everything the v2 engine needs for one Plan. Service key only. */
+export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boolean } = {}): Promise<Loop> {
+  const state = await loadPlanState(tx, planId, { forUpdate: opts.forUpdate ?? false, withProfiles: true, placesFor: "all" });
+  const { row } = state;
+  const zone = row.timeZone ?? "Africa/Nairobi";
+  const table = tableTime(row);
+
+  const names = await tx<{ id: string; firstName: string | null }[]>`
+    select u.id, u.first_name from public.users u
+     where u.id in (select user_id from public.plan_members where plan_id = ${planId})`;
+  const nameOf = new Map(names.map((n) => [n.id, n.firstName ?? "Someone"]));
+  const people: v2.Person[] = state.members.map((m) => ({
+    id: m.userId,
+    kind: "member",
+    name: nameOf.get(m.userId) ?? "Someone",
+    in: m.state === "in",
+    reachable: true,
+    joinedAt: m.joinedAt.getTime(),
+  }));
+  const guests = await tx<{ id: string; kind: "light" | "named"; firstName: string; state: string; reachable: boolean; createdAt: Date }[]>`
+    select id, kind, first_name, state, reachable, created_at from public.plan_guests
+     where plan_id = ${planId} and join_approved order by created_at, id`;
+  for (const g of guests) {
+    people.push({
+      id: g.id,
+      kind: g.kind === "light" ? "light_guest" : "named_guest",
+      name: g.firstName,
+      in: g.state === "in",
+      reachable: g.reachable,
+      joinedAt: g.createdAt.getTime(),
+    });
+  }
+
+  // Fit and the profile limits come from the v1 scorer with v2's config (no stand-in votes). Votes
+  // are left out on purpose: the count decides, the fit only orders and breaks ties.
+  const fitOf = new Map<string, { fit: number; eligible: boolean; name: string }>();
+  if (state.places && state.profiles && state.pool.length > 0) {
+    const scored = scoreAll({
+      plan: state.plan,
+      members: state.profiles,
+      places: state.places,
+      pitches: state.pool,
+      votes: [],
+      now: state.now,
+      config: v2.V2_FIT_CONFIG,
+    });
+    for (const s of scored.scores) fitOf.set(s.placeId, { fit: s.score, eligible: s.eligible, name: s.name });
+  }
+  const targetNames = await tx<{ id: string; name: string | null }[]>`
+    select x.id, coalesce(p.name, e.title) as name from public.pitches x
+      left join public.places p on p.id = x.place_id left join public.events e on e.id = x.event_id
+     where x.plan_id = ${planId} and x.status = 'active'`;
+  const pitchName = new Map(targetNames.map((t) => [t.id, t.name ?? "This place"]));
+  const options: v2.Option[] = state.poolRows.map((p) => {
+    const f = fitOf.get(p.targetId);
+    const o: v2.Option = {
+      placeId: p.id,
+      name: pitchName.get(p.id) ?? f?.name ?? "This place",
+      fit: f?.fit ?? 0,
+      addedAt: p.createdAt.getTime(),
+      addedBy: p.byTilly || !p.pitchedBy ? "concierge" : p.pitchedBy,
+    };
+    if (f && !f.eligible) o.breaksLimit = true;
+    return o;
+  });
+
+  const voteRows = await tx<{ personId: string; pitchId: string; value: v2.VoteValue; kind: v2.VoteKind; castAt: Date }[]>`
+    select coalesce(v.user_id, v.guest_id) as person_id, v.pitch_id, v.value, v.kind, v.cast_at
+      from public.votes v join public.pitches p on p.id = v.pitch_id
+     where v.plan_id = ${planId} and p.status = 'active'`;
+  const votes: v2.Vote[] = voteRows.map((v) => ({ personId: v.personId, placeId: v.pitchId, value: v.value, kind: v.kind, at: v.castAt.getTime() }));
+
+  const cantRows = await tx<{ personId: string; pitchId: string; source: "member" | "guest"; override: v2.CantOverride | null; createdAt: Date }[]>`
+    select coalesce(user_id, guest_id) as person_id, pitch_id, source, override, created_at
+      from public.plan_cants where plan_id = ${planId}`;
+  const cants: v2.Cant[] = cantRows.map((c) => ({ personId: c.personId, placeId: c.pitchId, source: c.source, at: c.createdAt.getTime() }));
+  const overrides: Partial<Record<string, v2.CantOverride>> = {};
+  for (const c of cantRows) if (c.override) overrides[c.pitchId] = c.override;
+
+  const slotRows = await tx<{ id: string; startsAt: Date }[]>`
+    select id, starts_at from public.plan_slots where plan_id = ${planId} order by position`;
+  const answerRows = await tx<{ personId: string; slotId: string }[]>`
+    select coalesce(user_id, guest_id) as person_id, slot_id from public.plan_slot_answers where plan_id = ${planId} and works`;
+
+  const plan: v2.Plan = {
+    id: row.id,
+    mode: row.mode,
+    shape: row.shape,
+    state: loopState(row.status),
+    organiserId: row.organiserId ?? "",
+    createdAt: row.createdAt.getTime(),
+    sharedAt: row.createdAt.getTime(),
+    tableTime: table,
+    utcOffsetMin: Math.round(zoneOffset(zone, table) / 60_000),
+    repickAsksOn: true,
+    suggestAnotherOn: row.settings.suggest_another === true,
+  };
+  if (row.coOrganiserId) plan.coOrganiserId = row.coOrganiserId;
+  if (row.settings.custom_deadline === true && row.deadline) plan.cutoffOverride = row.deadline.getTime();
+  if (row.headCount != null) plan.headCountOverride = row.headCount;
+  if (row.lockReason) plan.lockReason = row.lockReason as v2.LockReason;
+  if (row.decidedPitchId) plan.lockedPlaceId = row.decidedPitchId;
+
+  const input: v2.PlanInput = {
+    plan,
+    people,
+    options,
+    votes,
+    cants,
+    overrides,
+    slots: slotRows.map((s) => ({ id: s.id, start: s.startsAt.getTime() })),
+    slotAnswers: answerRows,
+    now: state.now,
+  };
+  return { state, row, plan, input, pitchName };
+}
+
+/** K1 (or the organiser's cutoff), K2 and K4 for a Plan. */
+export function loopTimes(plan: v2.Plan): { cutoff?: number; lockAt?: number; rsvpBy?: number } {
+  const cutoff = v2.cutoffOf(plan);
+  const out: { cutoff?: number; lockAt?: number; rsvpBy?: number } = {};
+  if (cutoff !== undefined) {
+    out.cutoff = cutoff;
+    out.lockAt = v2.k2LockAt(cutoff);
+  }
+  const rsvpBy = v2.rsvpByOf(plan);
+  if (rsvpBy !== undefined) out.rsvpBy = rsvpBy;
+  return out;
+}
+
+/**
+ * Stores the cutoff (K1, unless the organiser set one) and replaces the Plan's timers with ones
+ * for its current version: K1 the lock prompt (`plan_deadline`), K2 the lock on the leader
+ * (`plan_lock_confirm`), and K4 "RSVP by" on shape D (`plan_rsvp_by`).
+ */
+export async function settleLoop(tx: Tx, planId: string): Promise<void> {
+  let loop = await loadLoop(tx, planId, { forUpdate: true });
+  const t = loopTimes(loop.plan);
+  if (loop.row.settings.custom_deadline !== true) {
+    await tx`update public.plans set deadline = ${t.cutoff !== undefined ? new Date(t.cutoff) : null},
+               rsvp_by = ${t.rsvpBy !== undefined ? new Date(t.rsvpBy) : null}, updated_at = now() where id = ${planId}`;
+    loop = await loadLoop(tx, planId, { forUpdate: true });
+  } else if (loop.row.shape === "rsvp") {
+    await tx`update public.plans set rsvp_by = ${t.rsvpBy !== undefined ? new Date(t.rsvpBy) : null}, updated_at = now() where id = ${planId}`;
+  }
+  await scheduleLoopTimers(tx, loop);
+}
+
+export async function scheduleLoopTimers(tx: Tx, loop: Loop): Promise<void> {
+  const { row, state } = loop;
+  await tx`update public.job_timers set fired_at = now(), result = 'replaced', updated_at = now()
+            where target_id = ${row.id} and kind = any(${[...LOOP_TIMERS]}::text[]) and fired_at is null`;
+  const t = loopTimes(loop.plan);
+  const add = async (kind: (typeof LOOP_TIMERS)[number], at: number | undefined) => {
+    if (at === undefined || at <= state.now) return;
+    await tx`insert into public.job_timers (kind, target_id, due_at, expected_version)
+             values (${kind}, ${row.id}, ${new Date(at)}, ${row.stateVersion})`;
+  };
+  if (isOpen(row.status)) {
+    await add("plan_deadline", t.cutoff);
+    await add("plan_lock_confirm", t.lockAt);
+  }
+  if (row.shape === "rsvp" && !["cancelled", "expired", "happened"].includes(row.status)) await add("plan_rsvp_by", t.rsvpBy);
+}
+
+export function decideLoop(loop: Loop): v2.PlanDecision {
+  return v2.decidePlan(loop.input);
+}
+
+/** Counts per place for the group. Never who. */
+function countsOf(decision: v2.Decision) {
+  return decision.ranking.map((t) => ({ pitchId: t.placeId, in: t.in, maybe: t.maybe, pass: t.pass, picks: t.picks }));
+}
+
+async function message(tx: Tx, planId: string, kind: string, body: string) {
+  await tx`insert into public.plan_messages (plan_id, author_kind, kind, body) values (${planId}, 'system', ${kind}, ${body})`;
+}
+
+/**
+ * Locks the Plan on one place (T2 to T5) or moves the lock to another (T20). Stores the reason and
+ * the one "why" line with counts only, stops the open timers, logs the change and tells people.
+ * Locking never sends anything to a venue.
+ */
+export async function lockLoop(
+  tx: Tx,
+  loop: Loop,
+  pick: { pitchId: string; reason: v2.LockReason; why: v2.Why; by: string | null },
+  decision: v2.Decision,
+): Promise<void> {
+  const { row } = loop;
+  const runnerUps = decision.ranking.map((t) => t.placeId).filter((id) => id !== pick.pitchId).slice(0, 2);
+  const counts = countsOf(decision);
+  const why = { code: pick.why.code, line: pick.why.line, ...(pick.why.cantsOverridden ? { cantsOverridden: pick.why.cantsOverridden } : {}) };
+  const inCount = loop.input.people.filter((p) => p.in).length;
+  await tx`insert into public.plan_results (plan_id, winning_pitch_id, runner_up_ids, score_parts, reasons, locked_how, lock_reason,
+                                            why, counts, tie_break, engine_version, weights_version)
+           values (${row.id}, ${pick.pitchId}, ${runnerUps}, ${tx.json({ status: "decided", summary: pick.why.line, inCount, scores: [] } as never)},
+                   ${tx.json([pick.why.line])}, ${pick.reason}, ${pick.reason}, ${tx.json(why as never)},
+                   ${tx.json({ pitches: counts } as never)}, ${pick.why.code === "coin_flip" ? "coin_flip" : null},
+                   ${LOOP_ENGINE_VERSION}, ${LOOP_WEIGHTS_VERSION})`;
+  const changed = pick.reason === "repick_swap" || pick.reason === "repick_vote";
+  await tx`update public.plans set status = 'locked', decided_pitch_id = ${pick.pitchId}, lock_reason = ${pick.reason},
+             state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
+  await tx`update public.job_timers set fired_at = now(), result = 'locked', updated_at = now()
+            where target_id = ${row.id} and kind = any(${["plan_deadline", "plan_nudge", "plan_lock_confirm"]}::text[]) and fired_at is null`;
+  const name = loop.pitchName.get(pick.pitchId) ?? "the place";
+  await tx`insert into public.plan_changes (plan_id, what, by_user, by_kind, summary)
+           values (${row.id}, ${changed ? "place" : "lock"}, ${pick.by}, ${pick.by ? "user" : "system"},
+                   ${(changed ? `Changed to ${name}.` : `Locked on ${name}.`).slice(0, 200)})`;
+  await message(tx, row.id, changed ? "repicked" : "locked", pick.why.line);
+  // "It's on" for members who are in (guests are reached by lines the organiser posts, plan/12 1.7).
+  await tx`insert into public.notifications (user_id, type, payload)
+           select user_id, ${changed ? "plan_place_changed" : "plan_locked"}, ${tx.json({ planId: row.id, winningPitchId: pick.pitchId, lockReason: pick.reason })}
+             from public.plan_members where plan_id = ${row.id} and join_approved and state = 'in'
+              and user_id is distinct from ${pick.by}`;
+}
+
+const nothingPasses = () =>
+  new ApiError(409, "conflict", "No place can win yet: everyone passed, or every place was ruled out. Add a place or use \"Just pick\".");
+
+/** "Lock on X now?" Yes: the organiser or co-organiser locks on the leader (T3, T4, or T2 on the leader). */
+export async function lockOnLeader(tx: Tx, planId: string, by: string): Promise<void> {
+  const loop = await loadLoop(tx, planId, { forUpdate: true });
+  requireHost(loop, by);
+  requireLoopOpen(loop.row);
+  const { place } = decideLoop(loop);
+  if (place.status === "nothing_passes" || place.placeId === undefined) throw nothingPasses();
+  const step = v2.lockStep(loop.input, place);
+  const organiserName = loop.input.people.find((p) => p.id === by)?.name ?? "The organiser";
+  let reason: v2.LockReason;
+  if (step.action === "lock") reason = step.reason;
+  else if (step.action === "prompt") reason = step.prompt === "cutoff" ? "deadline" : "early_agree";
+  else reason = "organiser_pick";
+  // Locking on the leader keeps the vote's own "why" line (the step that decided it).
+  const c = v2.confirmLeader(place, organiserName, reason);
+  if (!c) throw nothingPasses();
+  await lockLoop(tx, loop, { pitchId: c.placeId, reason: c.lockReason, why: c.why, by }, place);
+}
+
+/** "Just pick" (T2) or "We decided in the chat" (T5). */
+export async function lockOnPlace(tx: Tx, planId: string, by: string, pitchId: string, how: "pick" | "outside"): Promise<void> {
+  const loop = await loadLoop(tx, planId, { forUpdate: true });
+  requireLoopOpen(loop.row);
+  const { place } = decideLoop(loop);
+  if (how === "outside") {
+    // T5 is the organiser's alone (plan/12 1.3).
+    if (by !== loop.row.organiserId) throw new ApiError(403, "forbidden", "Only the organiser can say the group decided in the chat.");
+    if (!loop.input.options.some((o) => o.placeId === pitchId)) throw new ApiError(404, "not_found", "No such place in this Plan.");
+    const c = v2.decidedInChat(pitchId);
+    await lockLoop(tx, loop, { pitchId, reason: c.lockReason, why: c.why, by }, place);
+    return;
+  }
+  requireHost(loop, by);
+  const r = v2.justPick(loop.input, by, pitchId, place);
+  if (!r.ok) throw refusal(r.reason);
+  await lockLoop(tx, loop, { pitchId, reason: r.lockReason, why: r.why, by }, place);
+}
+
+/**
+ * "Pick another" after the lock (T20): the organiser or co-organiser moves the Plan to another
+ * listed place that breaks no limit, or (with no place given) to the runner-up. Bookings follow
+ * plan/12 2.5, which is G4's part: here only a Plan that is locked and not booking moves.
+ */
+export async function repickLoop(tx: Tx, planId: string, by: string, pitchId?: string): Promise<void> {
+  const loop = await loadLoop(tx, planId, { forUpdate: true });
+  requireHost(loop, by);
+  if (loop.row.status !== "locked")
+    throw new ApiError(409, "plan_closed", loop.row.status === "booking" || loop.row.status === "booked"
+      ? "A booking is under way. Changing the place goes through the booking sheet."
+      : "Only a decided Plan can change its place.");
+  if (loop.row.shape === "rsvp") throw new ApiError(409, "conflict", "An RSVP plan has one place. Cancel it or start a new one.");
+  const current = loop.row.decidedPitchId;
+  // Ranked as the vote stands now (the locked place included), so "the runner-up" is the best other place.
+  const { place } = v2.decidePlan({ ...loop.input, plan: { ...loop.plan, state: "open" } });
+  const target = pitchId ?? place.ranking.map((t) => t.placeId).find((id) => id !== current);
+  if (!target) throw new ApiError(409, "conflict", "There is no other place to move to. Add one first.");
+  if (target === current) throw new ApiError(409, "conflict", "The Plan is already on that place.");
+  const option = loop.input.options.find((o) => o.placeId === target);
+  if (!option) throw new ApiError(404, "not_found", "No such place in this Plan.");
+  if (option.breaksLimit) throw new ApiError(409, "conflict", "That place doesn't fit everyone's needs, so it can't be picked.");
+  const s = v2.swapWhy(target);
+  const why = { ...s.why, line: `Changed to ${option.name}. ${s.why.line}`.replace(/\s+$/, "") };
+  await lockLoop(tx, loop, { pitchId: target, reason: s.lockReason, why, by }, place);
+  await tx`update public.plan_repick_asks set status = 'swapped', closed_at = now(), updated_at = now()
+            where plan_id = ${planId} and status = 'open'`;
+}
+
+/**
+ * "More options" (open the vote). Each Simple-mode pick becomes an In of kind `vote` on the same
+ * place: the vote row is the same row, so nobody holds two Ins on one place (04 step 5).
+ */
+export async function openVote(tx: Tx, planId: string, by: string): Promise<void> {
+  const loop = await loadLoop(tx, planId, { forUpdate: true });
+  if (by !== loop.row.organiserId) throw new ApiError(403, "forbidden", "Only the organiser can open the vote.");
+  requireLoopOpen(loop.row);
+  if (loop.row.mode === "open") return;
+  await tx`update public.votes set kind = 'vote', updated_at = now() where plan_id = ${planId} and kind = 'pick'`;
+  await tx`update public.plans set mode = 'open', state_version = state_version + 1, updated_at = now() where id = ${planId}`;
+  await tx`insert into public.plan_changes (plan_id, what, by_user, summary) values (${planId}, 'mode', ${by}, 'The vote is open: In, Maybe or Pass on each place.')`;
+  await message(tx, planId, "vote_opened", "The vote is open. Your pick counts as In; say In, Maybe or Pass on the other places.");
+  await settleLoop(tx, planId);
+}
+
+/**
+ * The timer (K1, K2) or a change: at K2 lock on the leader; at K1 ask the organiser
+ * ("Lock on X? Yes / Pick another"). Nothing passes: ask the organiser, never lock.
+ */
+export async function evaluateLoop(
+  tx: Tx,
+  planId: string,
+  opts: { trigger: "deadline" | "vote" | "organiser" | "lock_confirm"; expectedVersion?: number | null },
+): Promise<{ locked: true; how: v2.LockReason } | { locked: false; action: "open" | "stale" | "closed" | "prompt" }> {
+  const loop = await loadLoop(tx, planId, { forUpdate: true });
+  if (!isOpen(loop.row.status)) return { locked: false, action: "closed" };
+  if (opts.expectedVersion != null && opts.expectedVersion !== loop.row.stateVersion) return { locked: false, action: "stale" };
+  // A vote never locks a Plan (plan/12 T3: there is no automatic "everyone voted" lock).
+  if (opts.trigger === "vote") return { locked: false, action: "open" };
+  const { place } = decideLoop(loop);
+  const step = v2.lockStep(loop.input, place);
+  if (step.action === "lock" && step.placeId !== undefined) {
+    const organiserName = loop.input.people.find((p) => p.id === loop.row.organiserId)?.name ?? "The organiser";
+    const c = v2.confirmLeader(place, organiserName, step.reason);
+    if (c) {
+      await lockLoop(tx, loop, { pitchId: c.placeId, reason: c.lockReason, why: c.why, by: null }, place);
+      return { locked: true, how: c.lockReason };
+    }
+  }
+  if (step.action === "prompt" && loop.row.organiserId) {
+    await tx`insert into public.notifications (user_id, type, payload)
+             values (${loop.row.organiserId}, 'plan_lock_prompt', ${tx.json({ planId, prompt: step.prompt, pitchId: step.placeId ?? null })})`;
+    return { locked: false, action: "prompt" };
+  }
+  return { locked: false, action: "open" };
+}
+
+export function requireHost(loop: Loop, by: string): void {
+  if (by !== loop.row.organiserId && by !== loop.row.coOrganiserId)
+    throw new ApiError(403, "forbidden", "Only the organiser or co-organiser can do that.");
+}
+
+export function requireLoopOpen(row: PlanRow): void {
+  if (!isOpen(row.status)) throw new ApiError(409, "plan_closed", "This Plan is decided or closed. Votes and changes are off.");
+}
+
+function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_place"): ApiError {
+  switch (reason) {
+    case "not_allowed":
+      return new ApiError(403, "forbidden", "Only the organiser or co-organiser can pick.");
+    case "breaks_limit":
+      return new ApiError(409, "conflict", "That place doesn't fit everyone's needs, so it can't be picked.");
+    case "not_open":
+      return new ApiError(409, "plan_closed", "This Plan is decided or closed.");
+    case "unknown_place":
+      return new ApiError(404, "not_found", "No such place in this Plan.");
+  }
+}
+
+/** The group-loop block of the Plan view. */
+export async function loopView(tx: Tx, planId: string) {
+  const loop = await loadLoop(tx, planId);
+  const t = loopTimes(loop.plan);
+  const iso = (n: number | undefined) => (n !== undefined ? new Date(n).toISOString() : null);
+  const slots = await tx<{ id: string; position: number; startsAt: Date }[]>`
+    select id, position, starts_at from public.plan_slots where plan_id = ${planId} order by position`;
+  return {
+    mode: loop.row.mode,
+    shape: loop.row.shape,
+    headCount: loop.row.headCount,
+    cutoff: iso(t.cutoff),
+    lockAt: iso(t.lockAt),
+    rsvpBy: loop.row.rsvpBy ? loop.row.rsvpBy.toISOString() : iso(t.rsvpBy),
+    lockReason: (loop.row.lockReason ?? null) as v2.LockReason | null,
+    decidedPitchId: loop.row.decidedPitchId,
+    slots: slots.map((s) => ({ id: s.id, position: s.position, startsAt: s.startsAt.toISOString() })),
+  };
+}

@@ -2,6 +2,7 @@ import { Badge, Button, Chip, ChipRow, Icon, MyBubble, Notice, Text, TillyBubble
 import { useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import type { AskOption, AskQuota } from "../model/contract";
+import { FAILURE_COPY } from "../model/failure";
 import { plannable, type Turn } from "../model/thread";
 import { OptionRow, PickCard, type CardHandlers } from "./OptionCard";
 
@@ -29,6 +30,17 @@ function Searching({ step, detail }: { step: "ours" | "web"; detail?: string }) 
         <Text variant="caption" weight={700} color={step === "web" ? "primary" : "text-2"}>{step === "web" ? "Searching the web…" : "Searching our places and events…"}</Text>
         {detail ? <Text variant="caption" color="muted">{detail}</Text> : null}
       </View>
+    </View>
+  );
+}
+
+/** Before the first thing arrives from Tilly: the Ask is sent and nothing is back yet. */
+function Thinking() {
+  const c = useTheme().colors;
+  return (
+    <View style={{ flexDirection: "row", gap: 10, alignItems: "center", marginLeft: 42 }} role="status" aria-live="polite" testID="state-thinking">
+      <ActivityIndicator size="small" color={c.primary} />
+      <Text variant="caption" weight={700} color="text-2">Tilly is thinking…</Text>
     </View>
   );
 }
@@ -76,11 +88,15 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
         </View>
       ) : null}
 
+      {turn.status === "streaming" && !turn.searching && !turn.understood.length && !turn.options.length ? <Thinking /> : null}
       {turn.searching ? <Searching step={turn.searching.step} detail={turn.searching.detail} /> : null}
 
       {a?.kind === "options" ? <TillyBubble showName={!results}>{a.intro}</TillyBubble> : null}
       {a && a.kind !== "options" ? (
-        <TillyBubble showName={!results}>{a.kind === "clarify" ? a.question : a.message}</TillyBubble>
+        // The state names ("state-nothing", "state-capped") are for tests and the Mac walk: each case reads as its own state.
+        <View testID={a.kind === "no_results" ? "state-nothing" : a.kind === "rate_limited" ? "state-capped" : `state-${a.kind}`}>
+          <TillyBubble showName={!results}>{a.kind === "clarify" ? a.question : a.message}</TillyBubble>
+        </View>
       ) : null}
       {a?.kind === "options" && a.searched ? (
         <View style={{ flexDirection: "row", gap: 6, alignItems: "center", marginLeft: 42 }}>
@@ -132,8 +148,8 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
       {turn.status === "stopped" ? <Text variant="caption" color="muted" style={{ marginLeft: 42 }}>Stopped. Tilly is on your newer question.</Text> : null}
 
       {turn.status === "failed" ? (
-        <View style={{ gap: 10 }}>
-          <Notice tone="warning" icon={/connection/.test(turn.error ?? "") ? "wifi-slash" : "warning-circle"}>{turn.error ?? "That didn't work on our side. Try again in a moment."}</Notice>
+        <View style={{ gap: 10 }} testID={turn.failure === "offline" ? "state-offline" : "state-error"}>
+          <Notice tone="warning" icon={turn.failure === "offline" ? "wifi-slash" : "warning-circle"}>{turn.error ?? FAILURE_COPY.error}</Notice>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             <Button variant="secondary" size="sm" icon="arrow-clockwise" onPress={() => h.onRetry(turn)}>Try again</Button>
             <Button variant="secondary" size="sm" icon="magnifying-glass" onPress={() => h.onNav("/explore")} testID="search-instead">Search instead</Button>

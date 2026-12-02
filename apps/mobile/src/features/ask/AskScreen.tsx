@@ -3,24 +3,22 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView, View } from "react-native";
 import { hasRoute } from "@/src/shell/api";
-import { PLATFORM } from "@/src/shell/config";
 import { useOffline } from "@/src/shell/OfflineBanner";
 import { Screen } from "@/src/shell/Screen";
-import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
+import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import world from "./fixture/world.json";
 import { openLink, openOption, planHref, saveOption } from "./components/actions";
 import { Composer, type ComposerHandle } from "./components/Composer";
 import { FeedbackSheet } from "./components/FeedbackSheet";
 import { CHAT_STARTERS, EXAMPLES, QuotaLine, TurnView } from "./components/TurnView";
-import type { AskOption, AskStreamEvent, VoiceNote } from "./model/contract";
+import type { AskOption, AskStreamEvent } from "./model/contract";
+import { classify, FAILURE_COPY } from "./model/failure";
 import type { World } from "./model/fixtureTilly";
 import { uuid } from "./model/ids";
 import { EMPTY_THREAD, threadReducer, type Turn } from "./model/thread";
-import { useTilly, useWho } from "./model/useTilly";
+import { useTilly } from "./model/useTilly";
 import { fixturePosters, livePosters } from "./poster/posterPort";
 import { PosterSheet } from "./poster/PosterSheet";
-import { answerMic, micAnswer, type MicAnswer } from "./voice/micConsent";
-import { useRecorder } from "./voice/recorder";
 import { VoiceSheet } from "./voice/VoiceSheet";
 
 /** Level 2 may take 15 s (plan/03); past this the phone gives up and says so. */
@@ -29,20 +27,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Ask and Tilly chat (B15; screens "Ask results" and "Tilly chat" in design/prototype).
- * Route: /ask. Optional params: q (ask this at once), voice=1 (open the microphone), poster=1
+ * Route: /ask. Optional params: q (ask this at once), voice=1 (open the voice sheet: "Voice is coming soon"), poster=1
  * (open "send us an event"), chat=1 (open as a chat with Tilly).
  */
 export function AskScreen() {
   const params = useLocalSearchParams<{ q?: string; voice?: string; poster?: string; chat?: string }>();
   const router = useRouter();
   const c = useTheme().colors;
-  const { kv } = useShell();
   const api = useApi();
   const analytics = useAnalytics();
   const session = useSession();
-  const who = useWho();
   const tilly = useTilly();
-  const recorder = useRecorder();
   // B31's routes are real: posters go there unless the fixture is chosen on purpose (tests, flow F-6).
   const posters = useMemo(() => (process.env.EXPO_PUBLIC_TILLY === "fixture" || !hasRoute("createSubmission") ? fixturePosters({ posters: (world as unknown as World).posters, anchor: (world as unknown as World).anchor }) : livePosters(api)), [api]);
 
@@ -56,7 +51,6 @@ export function AskScreen() {
   const [voiceOpen, setVoiceOpen] = useState(params.voice === "1");
   const [posterOpen, setPosterOpen] = useState(params.poster === "1");
   const [feedbackFor, setFeedbackFor] = useState<Turn | null>(null);
-  const [mic, setMic] = useState<MicAnswer | "loading">("loading");
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   // "Tonight · 8pm" and "checked 2h ago" are worked out against this clock, refreshed each minute.
@@ -79,15 +73,14 @@ export function AskScreen() {
   useEffect(() => {
     let live = true;
     void tilly.quota().then((q) => live && dispatch({ type: "quota", quota: q })).catch(() => undefined);
-    void micAnswer(kv, who).then((m) => live && setMic(m));
     return () => {
       live = false;
     };
-  }, [tilly, kv, who]);
+  }, [tilly]);
 
   useEffect(() => () => inflight.current?.ctrl.abort(), []);
 
-  const ask = useCallback(async (input: { text?: string; voice?: VoiceNote }, opts: { followUp?: boolean } = {}) => {
+  const ask = useCallback(async (input: { text: string }, opts: { followUp?: boolean } = {}) => {
     // A newer Ask replaces one still running: that turn says it stopped, so nothing spins for ever.
     if (inflight.current) {
       inflight.current.ctrl.abort();
@@ -96,9 +89,10 @@ export function AskScreen() {
     const ctrl = new AbortController();
     const id = uuid();
     inflight.current = { ctrl, id };
-    const mode = input.voice ? "voice" : "text";
+    // Voice is not switched on (no free speech-to-text on the phone yet): every Ask here is typed.
+    const mode = "text";
     const prevRun = opts.followUp ? [...thread.turns].reverse().find((t) => t.runId)?.runId : undefined;
-    dispatch({ type: "start", id, text: input.text ?? "", mode });
+    dispatch({ type: "start", id, text: input.text, mode });
     // Only a chat follows the newest turn; a results page (first Ask, or an edited question) stays at the top.
     follow.current = Boolean(opts.followUp);
     setNotice(null);
@@ -111,7 +105,7 @@ export function AskScreen() {
         timedOut = true;
         ctrl.abort();
         // Cards already shown stay usable: the turn ends with what it has.
-        dispatch({ type: "slow", id, message: "Tilly took too long. Try again, or search our places instead." });
+        dispatch({ type: "slow", id, message: FAILURE_COPY.slow });
       }, TIME_LIMIT_MS);
     };
     arm();
@@ -131,20 +125,26 @@ export function AskScreen() {
       }
     };
     try {
-      await tilly.ask({ text: input.text, voice: input.voice, mode, conversationId: conversationId.current, followUpOf: prevRun, channel: "app" }, onEvent, ctrl.signal);
+      await tilly.ask({ text: input.text, mode, conversationId: conversationId.current, followUpOf: prevRun, channel: "app" }, onEvent, ctrl.signal);
       // The stream ended. If no answer came (a cut connection), say so; a finished turn ignores this.
-      if (!ctrl.signal.aborted) dispatch({ type: "fail", id, message: "Tilly stopped before answering. Try again in a moment." });
+      if (!ctrl.signal.aborted) dispatch({ type: "fail", id, message: FAILURE_COPY.cut });
     } catch (e) {
       if (ctrl.signal.aborted && !timedOut) return;
-      if (!timedOut) dispatch({ type: "fail", id, message: offlineRef.current || (e instanceof Error && /network|fetch|offline|internet|resolve host|connect/i.test(e.message)) ? "We can't reach Tilly right now. Check your connection and try again." : "That didn't work on our side. Try again in a moment." });
+      if (!timedOut) {
+        // Offline, "too many", or an error: each is its own state (model/failure.ts).
+        const f = classify(e, offlineRef.current);
+        if (f.kind === "capped") {
+          dispatch({ type: "capped", id, message: f.message });
+          AccessibilityInfo.announceForAccessibility(f.message);
+        } else dispatch({ type: "fail", id, message: f.message, kind: f.kind });
+      }
     } finally {
       clearTimeout(timer);
-      if (input.voice) recorder.discard(input.voice);
       if (inflight.current?.ctrl === ctrl) inflight.current = null;
     }
-  }, [tilly, analytics, recorder, thread.turns]);
+  }, [tilly, analytics, thread.turns]);
 
-  // Opened with a question (the microphone and poster sheets open from their own params above).
+  // Opened with a question (the voice and poster sheets open from their own params above).
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
@@ -175,9 +175,7 @@ export function AskScreen() {
       void ask({ text }, { followUp: true });
     },
     onFeedback: (t: Turn) => setFeedbackFor(t),
-    // A voice note that failed before it was heard is gone from the phone: record it again.
     onRetry: (t: Turn) => {
-      if (t.mode === "voice" && !t.text) return setVoiceOpen(true);
       // The only Ask failed: start the results page again rather than turn it into a chat.
       if (thread.turns.length === 1) {
         conversationId.current = uuid();
@@ -192,11 +190,6 @@ export function AskScreen() {
   // Clarify buttons sit in the answer itself, so only follow-ups go in the bar.
   const chips = last?.status === "done" && (last.answer?.kind === "options" || last.answer?.kind === "no_results") ? (last.answer.followUps ?? []) : [];
   const outOfAsks = thread.quota?.asksLeft === 0;
-
-  async function onConsent(yes: boolean) {
-    await answerMic({ kv, who, api: signedIn ? api : null, analytics, surface: `${PLATFORM}.ask` }, yes);
-    setMic(yes ? "yes" : "no");
-  }
 
   const header = !chat && thread.turns.length === 1 ? (
     <View style={{ flexDirection: "row", gap: 10, alignItems: "center", paddingHorizontal: 16, paddingBottom: 8 }}>
@@ -266,11 +259,7 @@ export function AskScreen() {
         ))}
       </ScrollView>
 
-      <VoiceSheet open={voiceOpen && mic !== "loading"} onClose={() => setVoiceOpen(false)} recorder={recorder} consent={mic === "loading" ? null : mic} onConsent={onConsent}
-        onNote={(note) => {
-          setVoiceOpen(false);
-          void ask({ voice: note }, { followUp: thread.turns.length > 0 });
-        }} />
+      <VoiceSheet open={voiceOpen} onClose={() => setVoiceOpen(false)} />
       <PosterSheet open={posterOpen} onClose={() => setPosterOpen(false)} port={posters} signedIn={signedIn}
         onSignIn={() => {
           setPosterOpen(false);

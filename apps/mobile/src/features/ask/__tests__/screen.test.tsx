@@ -21,27 +21,6 @@ vi.mock("expo-router", async () => {
   return { router: s.router, useRouter: () => s.router, useLocalSearchParams: () => params, usePathname: () => "/ask", Redirect: () => null };
 });
 
-const fake = { available: true, permission: true, asked: 0, started: 0, cancelled: 0, startDelay: 0, startedAtLastCancel: 0 };
-vi.mock("../voice/recorder", () => ({
-  useRecorder: () => ({
-    available: fake.available,
-    requestPermission: async () => {
-      fake.asked++;
-      return fake.permission;
-    },
-    start: async () => {
-      if (fake.startDelay) await new Promise((r) => setTimeout(r, fake.startDelay));
-      fake.started++;
-    },
-    stop: async () => ({ uri: "blob:note", mimeType: "audio/webm", seconds: 2 }),
-    cancel: async () => {
-      fake.cancelled++;
-      fake.startedAtLastCancel = fake.started;
-    },
-    discard: () => undefined,
-  }),
-}));
-
 const { AskScreen } = await import("../AskScreen");
 
 async function setup(o: { signedIn?: boolean } = {}) {
@@ -70,7 +49,6 @@ async function setup(o: { signedIn?: boolean } = {}) {
 
 beforeEach(() => {
   for (const k of Object.keys(params)) delete params[k];
-  Object.assign(fake, { available: true, permission: true, asked: 0, started: 0, cancelled: 0, startDelay: 0, startedAtLastCancel: 0 });
   vi.clearAllMocks();
 });
 afterEach(() => vi.useRealTimers());
@@ -159,45 +137,37 @@ describe("Ask screen", () => {
   });
 });
 
-describe("voice Ask and the microphone consent (C-MIC)", () => {
-  it("asks C-MIC at first use only, before the phone's own pop-up", async () => {
-    const { wrap, api } = await setup({ signedIn: true });
+describe("the voice button (no free speech-to-text yet: it records nothing)", () => {
+  it("says 'Voice is coming soon', records nothing, asks no permission and calls no route", async () => {
+    const { wrap, api, kv } = await setup({ signedIn: true });
     render(wrap(<AskScreen />));
     await screen.findByTestId("ask-empty");
-    expect(screen.queryByTestId("mic-consent")).toBeNull();
+    api.calls.length = 0;
     fireEvent.click(screen.getByRole("button", { name: "Ask by voice" }));
-    expect(await screen.findByTestId("mic-consent")).toBeTruthy();
-    expect(fake.asked).toBe(0);
-    fireEvent.click(screen.getByTestId("consent-microphone-yes"));
-    await screen.findByTestId("voice-hold");
-    expect(fake.asked).toBe(1);
-    await waitFor(() => expect(api.callsTo("/me/consents").map((c) => c.body)).toEqual([{ type: "microphone", granted: true, wordingVersion: "c-mic-1", surface: "web.ask" }]));
-
-    // Hold, talk, let go: the Ask goes with the voice note and shows what Tilly heard.
-    const hold = screen.getByTestId("voice-hold");
-    fireEvent.mouseDown(hold);
-    fireEvent.pointerDown(hold);
-    await waitFor(() => expect(fake.started).toBe(1));
-    await new Promise((r) => setTimeout(r, 400));
-    fireEvent.mouseUp(hold);
-    fireEvent.pointerUp(hold);
-    await screen.findByTestId("turn-done");
-
-    // Next time: straight to talking.
-    fireEvent.click(screen.getByRole("button", { name: "Ask by voice" }));
-    await screen.findByTestId("voice-hold");
+    const soon = await screen.findByTestId("voice-soon");
+    expect(soon.textContent).toContain("Voice is coming soon");
+    // No C-MIC question (nothing is recorded), no hold-to-talk button, no call of any kind.
     expect(screen.queryByTestId("mic-consent")).toBeNull();
+    expect(screen.queryByTestId("voice-hold")).toBeNull();
+    expect(api.calls).toHaveLength(0);
+    expect(await kv.get("tonightly.ask.mic.device")).toBeNull();
+    expect(navigator.mediaDevices?.getUserMedia).toBeUndefined();
   });
 
-  it("opened with voice=1 after an earlier yes, it goes straight to talking", async () => {
+  it("opened with voice=1 it shows the same words; Type instead closes it and typing works", async () => {
     params.voice = "1";
-    const { wrap, kv } = await setup();
-    await kv.set("tonightly.ask.mic.device", "yes");
+    const { wrap } = await setup();
     render(wrap(<AskScreen />));
-    expect(await screen.findByTestId("voice-hold")).toBeTruthy();
-    expect(screen.queryByTestId("mic-consent")).toBeNull();
+    expect(await screen.findByTestId("voice-soon")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("voice-type-instead"));
+    await waitFor(() => expect(screen.queryByTestId("voice-soon")).toBeNull());
+    fireEvent.change(screen.getByTestId("ask-input"), { target: { value: "comedy tomorrow" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ask Tilly" }));
+    await screen.findByTestId("turn-done");
   });
+});
 
+describe("Ask screen, follow-ups on the fixture", () => {
   it("a newer Ask stops the one still running, and the composer keeps working", async () => {
     process.env.EXPO_PUBLIC_TILLY_FAST = "0";
     try {
@@ -213,52 +183,6 @@ describe("voice Ask and the microphone consent (C-MIC)", () => {
     } finally {
       process.env.EXPO_PUBLIC_TILLY_FAST = "1";
     }
-  });
-
-  it("closing the sheet while the microphone starts lets go of it", async () => {
-    params.voice = "1";
-    fake.startDelay = 300;
-    const { wrap, kv } = await setup();
-    await kv.set("tonightly.ask.mic.device", "yes");
-    render(wrap(<AskScreen />));
-    const hold = await screen.findByTestId("voice-hold");
-    fireEvent.mouseDown(hold);
-    fireEvent.pointerDown(hold);
-    await new Promise((r) => setTimeout(r, 50)); // pressed; the microphone is still getting ready
-    expect(fake.started).toBe(0);
-    fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1)!);
-    await waitFor(() => expect(fake.started).toBe(1));
-    // Released after it started, so it is not left recording with the sheet gone.
-    await waitFor(() => expect(fake.startedAtLastCancel).toBe(1));
-    await waitFor(() => expect(screen.queryByTestId("voice-hold")).toBeNull());
-  });
-
-  it("Type instead never triggers the phone's pop-up", async () => {
-    const { wrap } = await setup();
-    render(wrap(<AskScreen />));
-    await screen.findByTestId("ask-empty");
-    fireEvent.click(screen.getByRole("button", { name: "Ask by voice" }));
-    fireEvent.click(await screen.findByTestId("consent-microphone-no"));
-    await waitFor(() => expect(screen.queryByTestId("mic-consent")).toBeNull());
-    expect(fake.asked).toBe(0);
-  });
-
-  it("a build without the audio module offers typing", async () => {
-    fake.available = false;
-    params.voice = "1";
-    const { wrap } = await setup();
-    render(wrap(<AskScreen />));
-    expect(await screen.findByTestId("voice-unavailable")).toBeTruthy();
-  });
-
-  it("the phone saying no shows how to turn it on", async () => {
-    fake.permission = false;
-    const { wrap } = await setup();
-    render(wrap(<AskScreen />));
-    await screen.findByTestId("ask-empty");
-    fireEvent.click(screen.getByRole("button", { name: "Ask by voice" }));
-    fireEvent.click(await screen.findByTestId("consent-microphone-yes"));
-    expect(await screen.findByText(/microphone switched off for Plansy/)).toBeTruthy();
   });
 });
 

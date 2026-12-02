@@ -2,6 +2,9 @@
  * C-MIC v1 (docs/legal/07), asked at the first spoken Ask and never before. The words are the
  * document's, with the app's new name (Plansy, founder, 30 Nov 2026); B37 updates the document.
  * Our ask comes first; "Type instead" never triggers the phone's own pop-up (rule 6).
+ *
+ * Not asked today: the voice button records nothing while there is no free on-device speech-to-text
+ * (voice/VoiceSheet.tsx). These words come back in front of the first recording once there is one.
  */
 import type { Analytics } from "@tonightly/analytics";
 import type { Client } from "@tonightly/contracts";

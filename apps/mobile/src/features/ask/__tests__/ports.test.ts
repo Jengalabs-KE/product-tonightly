@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createAnalytics, memoryTransport } from "@tonightly/analytics";
-import type { Client } from "@tonightly/contracts";
+import { ApiCallError, type Client } from "@tonightly/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { memoryKv } from "@/src/shell/kv.web";
 import world from "../fixture/world.json";
@@ -12,7 +12,6 @@ import { fixturePosters, livePosters } from "../poster/posterPort";
 import { checkImage } from "../poster/pick.types";
 import { C_POS } from "../poster/PosterSheet";
 import { tillyMode } from "../model/useTilly";
-import { mimeForUri, speechOptions } from "../voice/audioFormat";
 import { C_MIC, answerMic, micAnswer } from "../voice/micConsent";
 
 const W = world as unknown as World;
@@ -85,22 +84,14 @@ describe("the live Ask client (proposed routes)", () => {
     expect(JSON.parse(init!.body as string)).toEqual({ text: "jazz tonight", mode: "text", conversationId: "c1", channel: "app" });
   });
 
-  it("uploads a voice note first and sends only its path", async () => {
-    const calls: string[] = [];
-    const fetchFn = vi.fn(async (url: string, init?: RequestInit) => {
-      calls.push(`${init?.method ?? "GET"} ${url}`);
-      if (url === "blob:note") return { ok: true, blob: async () => new Blob(["x"], { type: "audio/webm" }) } as unknown as Response;
-      if (url.endsWith("/ask/voice-uploads")) return { ok: true, json: async () => ({ voicePath: "v/1.webm", uploadUrl: "https://store.test/put" }) } as unknown as Response;
-      if (url === "https://store.test/put") return { ok: true } as Response;
-      return { ok: true, text: async () => '{"type":"heard","text":"comedy"}\n' } as unknown as Response;
-    });
-    const t = liveTilly({ baseUrl: "https://api.test", getToken: async () => null, deviceId: "d", fetch: fetchFn as unknown as typeof fetch });
-    const got: AskStreamEvent[] = [];
-    await t.ask({ voice: { uri: "blob:note", mimeType: "audio/webm", seconds: 2.4 }, mode: "voice", conversationId: "c", channel: "app" }, (e) => got.push(e));
-    expect(calls).toEqual(["GET blob:note", "POST https://api.test/ask/voice-uploads", "PUT https://store.test/put", "POST https://api.test/ask"]);
-    expect(JSON.parse(fetchFn.mock.calls[3]![1]!.body as string)).toMatchObject({ voicePath: "v/1.webm", mode: "voice" });
-    expect(JSON.parse(fetchFn.mock.calls[3]![1]!.body as string).voice).toBeUndefined();
-    expect(got).toEqual([{ type: "heard", text: "comedy" }]);
+  it("never uploads a voice note: no voice-upload call, no paid speech service", async () => {
+    const fetchFn = vi.fn(async () => ({ ok: true, text: async () => "" }) as unknown as Response);
+    const t = liveTilly({ baseUrl: "https://api.test", getToken: async () => "tok", deviceId: "d", fetch: fetchFn as unknown as typeof fetch });
+    const note = { uri: "blob:note", mimeType: "audio/webm", seconds: 2.4 };
+    await expect(t.ask({ voice: note, mode: "voice", conversationId: "c", channel: "app" }, () => undefined)).rejects.toThrow("Voice is coming soon");
+    // A voice mode with no file is refused the same way: the server's voice path would reach its paid host.
+    await expect(t.ask({ text: "x", mode: "voice", conversationId: "c", channel: "app" }, () => undefined)).rejects.toThrow("Voice is coming soon");
+    expect(fetchFn).not.toHaveBeenCalled();
   });
 
   it("an answer built the B04 way (requestId, no follow-ups) is shown, not dropped", () => {
@@ -116,27 +107,19 @@ describe("the live Ask client (proposed routes)", () => {
     expect(b).toMatchObject({ runId: "req-2", notes: [], followUps: [], feedback: "Wrong or missing? Tell us" });
   });
 
-  it("a release build never uses the made-up Tilly unless asked to", () => {
-    expect(tillyMode(undefined, false)).toBe("live");
-    expect(tillyMode("fixture", false)).toBe("fixture");
-    expect(tillyMode(undefined, true)).toBe("fixture");
+  it("the real route is the default; the made-up Tilly only when asked for on purpose", () => {
+    expect(tillyMode(undefined)).toBe("live");
+    expect(tillyMode("live")).toBe("live");
+    expect(tillyMode("")).toBe("live");
+    expect(tillyMode("fixture")).toBe("fixture");
   });
 
-  it("an API error becomes a plain message", async () => {
-    const fetchFn = vi.fn(async () => ({ ok: false, status: 429, json: async () => ({ error: { message: "Too many Asks. Try again in a minute." } }) }) as unknown as Response);
+  it("an API error is the typed client's ApiCallError, with the server's code and wait", async () => {
+    const fetchFn = vi.fn(async () => ({ ok: false, status: 429, json: async () => ({ error: { code: "rate_limited", message: "Too many Asks. Try again in a minute.", retryAfterSeconds: 60 } }) }) as unknown as Response);
     const t = liveTilly({ baseUrl: "https://api.test", getToken: async () => null, deviceId: "d", fetch: fetchFn as unknown as typeof fetch });
-    await expect(t.quota()).rejects.toThrow("Too many Asks. Try again in a minute.");
-  });
-});
-
-describe("voice notes on phones", () => {
-  it("record speech as mono AAC and say what the file is", () => {
-    // expo-audio's HIGH_QUALITY preset (AAC in .m4a on both phones), cut down for speech.
-    const high = { extension: ".m4a", sampleRate: 44100, numberOfChannels: 2, bitRate: 128000, android: { outputFormat: "mpeg4", audioEncoder: "aac" } };
-    expect(speechOptions(high)).toEqual({ ...high, numberOfChannels: 1, bitRate: 48000 });
-    expect(mimeForUri("file:///cache/rec-1.m4a")).toBe("audio/mp4");
-    expect(mimeForUri("file:///cache/rec-1.3gp")).toBe("audio/3gpp");
-    expect(mimeForUri("file:///cache/rec-1.WEBM?x=1")).toBe("audio/webm");
+    const e = await t.quota().catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ApiCallError);
+    expect(e).toMatchObject({ status: 429, code: "rate_limited", message: "Too many Asks. Try again in a minute.", retryAfterSeconds: 60 });
   });
 });
 

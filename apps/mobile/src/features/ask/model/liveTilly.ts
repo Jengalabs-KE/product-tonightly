@@ -1,16 +1,23 @@
 /**
- * Tilly over the network: the routes this workstream proposes to B28 and B09 (README, "Routes for B28
- * and B09"). Not used until `packages/contracts` has `askStream`; then `pickTilly` switches to it.
+ * Tilly over the network: the real Ask routes of apps/api (`src/modules/ask`, B28).
  *
- * - POST /ask                  AskRequest (voice as `voicePath`) → newline-delimited AskStreamEvent
- * - POST /ask/voice-uploads    { contentType, bytes, seconds } → { voicePath, uploadUrl, expiresAt }
+ * - POST /ask                  AskBody → newline-delimited AskStreamEvent (cards stream as they are found)
  * - POST /ask/:runId/feedback  AskFeedback → { ok: true }
  * - GET  /ask/quota            → AskQuota
  *
- * The phone deletes nothing on the server; the voice note is deleted there once turned into text
- * (C-MIC: at most 7 days).
+ * Failures are thrown as `ApiCallError`, the error the shared typed client throws (`createClient` in
+ * packages/contracts), so `classify` and `messageFor` read them the same way. The routes themselves
+ * are not in `packages/contracts` yet (the API lists them in its own route table), and `POST /ask`
+ * answers with a stream, not one JSON body, so this file makes the three calls with the same
+ * headers as the typed client: the access token and `x-device-id`.
+ *
+ * Voice: this client never uploads a voice note. `POST /ask/voice-uploads` leads to a speech-to-text
+ * host that costs money, and the rule for now is no paid service (Nilay, 2 Dec 2026). A voice Ask is
+ * refused here, before any call; the screen shows "Voice is coming soon".
  */
+import { ApiCallError, ErrorBody } from "@tonightly/contracts";
 import type { AskFeedback, AskQuota, AskRequest, AskStreamEvent } from "./contract";
+import { FAILURE_COPY } from "./failure";
 import { COPY, type TillyPort } from "./port";
 
 export interface LiveDeps {
@@ -19,8 +26,6 @@ export interface LiveDeps {
   deviceId: string;
   /** A fetch whose response body can be read as it arrives (expo/fetch on phones): the Ask stream. */
   fetch: typeof fetch;
-  /** The plain fetch, for reading the local voice file and the upload PUT (Android). Defaults to `fetch`. */
-  plainFetch?: typeof fetch;
 }
 
 const EVENT_TYPES = new Set(["run", "heard", "understood", "searching", "options", "answer", "error"]);
@@ -93,50 +98,51 @@ export function liveTilly(d: LiveDeps): TillyPort {
     const t = await d.getToken();
     return { ...(json ? { "content-type": "application/json" } : {}), accept: "application/json", "x-device-id": d.deviceId, ...(t ? { authorization: `Bearer ${t}` } : {}) };
   };
-  async function ok(res: Response): Promise<Response> {
-    if (res.ok) return res;
-    let msg = `HTTP ${res.status}`;
+  /** One call: a refused connection (offline, no signal) becomes `ApiCallError(0, "network")`; a stopped Ask stays an abort. */
+  async function send(input: string, init: RequestInit): Promise<Response> {
+    let res: Response;
     try {
-      const j = (await res.json()) as { error?: { message?: string } };
-      if (j?.error?.message) msg = j.error.message;
-    } catch {
-      // Not JSON.
+      res = await d.fetch(input, init);
+    } catch (e) {
+      if (init.signal?.aborted) throw e;
+      throw new ApiCallError(0, "network", e instanceof Error ? e.message : "network error");
     }
-    throw new Error(msg);
+    if (res.ok) return res;
+    // The API's own error shape (`{ error: { code, message, retryAfterSeconds } }`), as the typed client reads it.
+    let code: ApiCallError["code"] = res.status === 429 ? "rate_limited" : res.status >= 500 ? "unavailable" : "internal";
+    let message = `HTTP ${res.status}`;
+    let retry: number | undefined;
+    try {
+      const parsed = ErrorBody.safeParse(await res.json());
+      if (parsed.success) ({ code, message, retryAfterSeconds: retry } = parsed.data.error);
+    } catch {
+      // Not JSON (a proxy's page): the status says enough.
+    }
+    throw new ApiCallError(res.status, code, message, retry);
   }
 
   return {
     mode: "live",
 
     async quota() {
-      const res = await ok(await d.fetch(url("/ask/quota"), { headers: await headers(false) }));
+      const res = await send(url("/ask/quota"), { headers: await headers(false) });
       return (await res.json()) as AskQuota;
     },
 
     async feedback(f: AskFeedback) {
-      await ok(await d.fetch(url(`/ask/${encodeURIComponent(f.runId)}/feedback`), { method: "POST", headers: await headers(), body: JSON.stringify(f) }));
+      await send(url(`/ask/${encodeURIComponent(f.runId)}/feedback`), { method: "POST", headers: await headers(), body: JSON.stringify(f) });
     },
 
     async ask(req: AskRequest, onEvent, signal) {
-      let voicePath: string | undefined;
-      if (req.voice) {
-        const plain = d.plainFetch ?? d.fetch;
-        const blob = await (await plain(req.voice.uri)).blob();
-        const up = await ok(await d.fetch(url("/ask/voice-uploads"), {
-          method: "POST", headers: await headers(), signal,
-          body: JSON.stringify({ contentType: req.voice.mimeType, bytes: blob.size, seconds: Math.round(req.voice.seconds) }),
-        }));
-        const { voicePath: path, uploadUrl } = (await up.json()) as { voicePath: string; uploadUrl: string };
-        await ok(await plain(uploadUrl, { method: "PUT", headers: { "content-type": req.voice.mimeType }, body: blob, signal }));
-        voicePath = path;
-      }
-      const body = { text: req.text, voicePath, mode: req.mode, conversationId: req.conversationId, followUpOf: req.followUpOf, channel: req.channel };
-      const res = await ok(await d.fetch(url("/ask"), { method: "POST", headers: { ...(await headers()), accept: "application/x-ndjson" }, body: JSON.stringify(body), signal }));
+      // No voice upload, so nothing paid can be reached from a voice note (see the header).
+      if (req.voice || req.mode === "voice") throw new ApiCallError(400, "bad_request", FAILURE_COPY.voice);
+      const body = { text: req.text, mode: req.mode, conversationId: req.conversationId, followUpOf: req.followUpOf, channel: req.channel };
+      const res = await send(url("/ask"), { method: "POST", headers: { ...(await headers()), accept: "application/x-ndjson" }, body: JSON.stringify(body), signal });
       const lines = lineReader(onEvent);
       const reader = res.body?.getReader?.();
       if (!reader) {
         // No streaming body on this platform: the answer arrives at once.
-        lines.push(await res.text());
+        lines.push(await res.text().catch(() => ""));
         lines.end();
         return;
       }
@@ -147,9 +153,16 @@ export function liveTilly(d: LiveDeps): TillyPort {
       if (signal?.aborted) stop();
       try {
         for (;;) {
-          const { done, value } = await reader.read();
-          if (done || signal?.aborted) break;
-          lines.push(dec.decode(value, { stream: true }));
+          let chunk: ReadableStreamReadResult<Uint8Array>;
+          try {
+            chunk = await reader.read();
+          } catch (e) {
+            // The connection dropped part-way: cards already shown stay, and the turn says it could not finish.
+            if (signal?.aborted) return;
+            throw new ApiCallError(0, "network", e instanceof Error ? e.message : "network error");
+          }
+          if (chunk.done || signal?.aborted) break;
+          lines.push(dec.decode(chunk.value, { stream: true }));
         }
         lines.push(dec.decode());
         lines.end();

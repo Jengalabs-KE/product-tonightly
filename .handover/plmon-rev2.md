@@ -6,8 +6,9 @@ What I did: Reviewed the round 1 fix diff only (`e74db5d..f12d8ce` on `oracle/pl
 
 ## Result
 
-Round 2: 8 findings: 0 blockers, 0 majors, 5 minors, 3 lows. Tests: pass. Verdict: minors only.
-Under decision 144, this round ends review. The minors and lows go to OPEN-ITEMS.md.
+Round 2: 8 findings: 0 blockers, 0 majors, 5 minors, 3 lows. Verdict: minors only.
+Tests: fail. The full repo test run does not pass, but every failure is in a package this branch does not touch, and the same failures are at base 59b2c21 (details below). The change's own suite passes 32/32.
+For the orchestrator: decision 144 ends review only with `Tests: pass`. The plmon change has no blocker or major. The failing test (`packages/analytics`, "missing buzz_label_shown") comes from the B46 buzz merge (838b0a9), not from plmon. Fixing it belongs to B46, or Nilay decides; the plmon fixer's file list cannot touch it.
 
 ## Round 1 blocker and majors: each one checked
 
@@ -38,7 +39,17 @@ Round 1 #17 and #18 are still open. Both are orchestrator items: list the unbuil
 
 ## Full run output
 
-(filled in below)
+The branch changes nothing under packages/, apps/, services/ or docs/product/ (`git diff --stat 59b2c21 HEAD -- docs/product packages apps services` is empty).
+- `pnpm install --frozen-lockfile`: installed 1192 packages. It reported ERR_PNPM_IGNORED_BUILDS for the build scripts of esbuild and sharp.
+- `pnpm -r run build`: exit 0.
+- `pnpm -r --no-bail run lint`: exit 1. Only services/ingest and services/warehouse failed: "failed to connect to the docker API at unix:///var/run/docker.sock" (no Docker in this container).
+- `pnpm -r --no-bail run typecheck`: exit 0.
+- `pnpm -r --no-bail run test`: exit 1.
+  - packages/analytics: `Tests  1 failed | 38 passed (39)`, `test/plan.test.ts > tracking plan > covers every event named in docs/product/18`, "AssertionError: missing buzz_label_shown". It failed in 2 more runs, so it is a real failure at base (B46 merge 838b0a9).
+  - packages/huddle-engine: `Tests  1 failed | 173 passed (174)`, property "raising your vote for the winner never makes it lose" (fast-check, random seed -1901880755). It passed 174/174 in 2 more runs. The test is flaky, or that seed finds a real counterexample. That belongs to the huddle owner, not to plmon.
+  - apps/web: `Tests  1 failed | 138 passed (139)`, venue mock menu (G4). It passed 139/139 in 2 more runs. Flaky.
+  - services/ingest and services/warehouse: need Docker (as for lint).
+  - Every other package passed, for example: geo 122, ui-web 294, agents 284, payments 190, whatsapp 355, ui-native 348, notify 134, ranking 85, trust 59.
 
 ## Rules
 
@@ -48,4 +59,4 @@ Round 1 #17 and #18 are still open. Both are orchestrator items: list the unbuil
 
 ## Founder said
 
-(nothing)
+(nothing: Nilay typed nothing in this session)

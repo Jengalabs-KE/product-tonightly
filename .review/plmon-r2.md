@@ -10,5 +10,6 @@ Majors: 0
 6. [low] infra/monitoring/test.sh:124-128 The concurrent-writer test depends on timing. With `--snapshot` removed from pg_dump (the core of the round 1 #3 fix), it still passed 1 run out of 3. Fix: make the write certain, for example a PG_PREFIX wrapper that inserts one row just before it runs pg_dump.
 7. [low] infra/monitoring/README.md:34-35 The `disk` and `backup` rows still describe the old checks: repo folder only, and age only in `infra/staging/backups`. healthcheck.sh's CHECKS text was updated. Fix: copy that text in.
 8. [low] docs/runbooks/restore.md:65,86 Line 65 gives a reason that is no longer true: a nightly dump no longer becomes "the newest backup" for `--restore-db`. The reason now is that it would prune a good nightly dump. Line 86 lists `PASS` or `FAIL` and leaves out `NOTRUN`. Fix: update both lines.
-Tests: pass
+Tests: fail
 Verdict: minors only
+Note: the change's own suite passes (infra/monitoring/test.sh 32/32, 4 runs). The full repo test run fails in packages this branch does not touch, and the same failures are already at base 59b2c21: packages/analytics plan.test.ts "missing buzz_label_shown" (fails every run; comes from the B46 buzz merge 838b0a9), and services/ingest and services/warehouse, which need Docker (none in this container). huddle-engine (a random property test) and apps/web each failed once, then passed twice. Typecheck: pass. Lint: fails only on the two Docker-bound packages. See .handover/plmon-rev2.md.

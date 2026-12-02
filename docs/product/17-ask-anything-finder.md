@@ -21,7 +21,7 @@ WhatsApp rules we follow:
 - A topic classifier and buttons keep the number on going-out tasks.
 - We get written confirmation of the use case from Meta or our WhatsApp Business Solution Provider before launch.
 - The app works fully if the number is ever suspended; a second compliant number is kept ready.
-- We never read private WhatsApp groups, Communities or Status, and never read Channels without an official route. Posters people **forward to us** are fine, with a clear notice of how we use them.
+- We never read private WhatsApp groups, Communities or Status, and never read Channels without an official route. Posters people **forward to us** are fine, with a clear notice of how we use them. The only exceptions are for plans (decision 36, `07` rule 9): a Plansy-made Plan group that each member joins by their own yes, where Tilly acts only on messages meant for it (V1 at the earliest), and the hand-run desk test (WG-T), run by a person. The finder never reads either.
 
 ## Flow
 

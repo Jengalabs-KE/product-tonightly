@@ -11,7 +11,7 @@ Inputs: `knowledge/research/2026-11-29-always-fresh-hub-research.md`, `knowledge
   - We never log in (with a real, fake or "burner" account) to collect data.
   - We never get around captchas, login walls, rate limits or IP blocks, and never buy "unblocker" proxy services.
   - We honour robots.txt and "no bots" notices on venue and ticketing sites.
-  - We never read private WhatsApp groups, Communities or Status, and never read WhatsApp Channels without an official route.
+  - We never read private WhatsApp groups, Communities or Status, and never read WhatsApp Channels without an official route. The only exceptions are for plans, never for discovery (decision 36, `07` rule 9): a Plansy-made Plan group that each member joins by their own yes (V1 at the earliest), and the hand-run desk test (WG-T), run by a person. Nothing from either is used to find places or events.
   - We store facts, not copies: no re-hosted posters, photos of people, captions or comments without permission.
   - Scraping infrastructure is kept separate from the official Meta developer app and the Plansy WhatsApp number.
 

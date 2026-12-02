@@ -33,7 +33,7 @@ Bottom bar with 5 tabs. Labels follow N-12 (`plan/13` section 6, taken as recomm
 | 5 | Diet and faith | Chips | A5 |
 | 6 | Taste picks | Food and going-out tiles across categories | A6, P2 |
 | 7 | Permissions (in context) | Location, contacts, notifications, each when first needed | L1 |
-| 8 | Home | Ask bar, Tonight strip, For You and Friends tabs | H1, H2, O9 |
+| 8 | Today (home) | Ask bar, Tonight strip, For You and Friends tabs | H1, H2, O9 |
 | 9 | Ask results | Short intro, result cards with Verified/Found/Unconfirmed labels, "still searching" state, follow-up chips | O9, `17` |
 | 10 | Explore | Search, chips, categories, feeds list | B1–B4 |
 | 11 | Search results | List and map toggle, filters | B3, B6 |

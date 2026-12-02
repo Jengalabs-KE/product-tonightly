@@ -21,6 +21,7 @@ import { saveHandlers } from "./modules/saves/routes";
 import { squareUpHandlers } from "./modules/squareup/routes";
 import { submissionHandlers } from "./modules/submissions/routes";
 import { notifyHandlers, systemHandlers, uploadHandlers } from "./modules/system/routes";
+import { mountPrivacy, privacyRoutes } from "./modules/privacy";
 import { mountTakes, takeRoutes } from "./modules/takes";
 import { userHandlers } from "./modules/users/routes";
 import { voteHandlers } from "./modules/votes/routes";
@@ -64,6 +65,7 @@ export const extraRouteTables = {
   takes: takeRoutes, // B30
   ask: askRoutes, // B28, mounted by mountAsk
   askStream: askStreamRoutes, // B28's streamed POST /ask, mounted by mountAsk
+  privacy: privacyRoutes, // B37r data rights, mounted by mountPrivacy
 } as const;
 
 /**
@@ -99,6 +101,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
   mountRoutes(app, deps, allHandlers);
   mountTakes(app, deps); // B30's table (extraRouteTables.takes)
   mountAsk(app, deps); // B28's table and the /ask stream (extraRouteTables.ask, askStream)
+  mountPrivacy(app, deps); // B37r data rights (extraRouteTables.privacy)
   app.notFound((c) => errorResponse(deps, c, new ApiError(404, "not_found", "No such endpoint.")));
   app.onError((e, c) => errorResponse(deps, c, e));
   return app;

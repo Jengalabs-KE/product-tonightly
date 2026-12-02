@@ -692,6 +692,18 @@ describe('actions of the main path', () => {
     expect(has(r, 'record_opt_out')).toBe(true);
   });
 
+  it('after STOP on a confirmed table, a cancel or size change sends nothing to the venue', () => {
+    const b = ok(next(bookingIn('confirmed'), reply('STOP', { confidence: 1 }), at(sent(), 30)));
+    const small = next(b, { type: 'party_size_changed', partySize: 7 }, at(sent(), 31));
+    expect(sends(small)).toEqual([]);
+    expect(small.booking.confirmed?.partySize).toBe(6);
+    const ap = approvalFor(b, { action: 'booking_cancel', details: { placeId: b.details.placeId, slot: b.confirmed!.slot, partySize: 6 } }, at(sent(), 32));
+    const cancel = next(b, { type: 'cancel', approval: ap }, at(sent(), 32));
+    expect(cancel.booking.state).toBe('cancelled_by_user');
+    expect(sends(cancel)).toEqual([]);
+    expect(cancel.actions).toContainEqual(expect.objectContaining({ type: 'offer_self_route', routes: ['call_self'] }));
+  });
+
   it('STOP after the end is still recorded', () => {
     for (const s of TERMINAL_STATES) {
       const r = next(bookingIn(s), reply('STOP', { confidence: 1 }), at(sent(), 30));

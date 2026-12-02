@@ -346,6 +346,8 @@ export interface Booking {
   lastVenueReplyAt: string | null;
   /** The venue has been told the table is not needed or released. Later replies are noted only. */
   closedToVenue: boolean;
+  /** The venue said STOP. Nothing more is sent to it from this booking, whatever the state. */
+  venueOptedOut: boolean;
   followUpSent: boolean;
   unclearCount: number;
   infoRounds: number;
@@ -382,6 +384,7 @@ export function createBooking(input: { id: string; planId: string; organiserId: 
     venueAnswered: false,
     lastVenueReplyAt: null,
     closedToVenue: false,
+    venueOptedOut: false,
     followUpSent: false,
     unclearCount: 0,
     infoRounds: 0,
@@ -748,6 +751,10 @@ class Step {
    */
   send(step: SendStep, approvalId: string | null, coveredBy: ApprovalAction): string | null {
     if (!approvalId) throw new Error(`invariant: send ${step} without an approval`);
+    if (this.b.venueOptedOut) {
+      this.actions.push({ type: 'offer_self_route', routes: ['call_self'], reason: `venue said stop: ${step} not sent` });
+      return null;
+    }
     const template = step === 'request' ? 'venue_booking_request' : step === 'followup' ? 'venue_booking_followup' : step === 'closing' && !this.windowOpen() ? 'venue_booking_closed' : undefined;
     if (!template && !this.windowOpen()) {
       this.actions.push({ type: 'offer_self_route', routes: ['self_whatsapp', 'call_self'], reason: `free-form ${step} outside the 24-hour window` });
@@ -1178,6 +1185,7 @@ function onReply(b: Booking, r: VenueReply, now: Date, cfg: BookingRulesConfig):
 
   // STOP is honoured at once, in every state (8.5; plan/12 2.6 rule 7).
   if (answer === 'STOP') {
+    s.b.venueOptedOut = true;
     s.actions.push({ type: 'record_opt_out', messageId: r.messageId });
     s.actions.push({ type: 'flag_venue_ops', reason: 'venue said stop' });
     if (TERMINAL_STATES.includes(b.state) || b.state === 'confirmed') {

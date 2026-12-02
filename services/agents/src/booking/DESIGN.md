@@ -163,7 +163,8 @@ These are choices. Each has a test. Review 1 may overrule any of them; the chang
 4. **A deposit marked paid is never released automatically** (`plan/12` 2.3 and 2.5): at the hard stop it goes to the
    desk, and `withdraw` with reason `plan_moved_on` is refused. The organiser can still withdraw by hand.
 5. **STOP after confirmation keeps the table.** The opt-out is recorded, ops are told, the organiser is told; nothing
-   more is sent to the venue. STOP after the end is still recorded.
+   more is sent to the venue: a later cancel or change gives the organiser the call-yourself route instead. STOP after
+   the end is still recorded.
 6. **A reply after we told the venue to release** (counter expiry) is shown, not acted on.
 7. **A late acceptance by the gateway** (a request in flight when the booking was withdrawn or expired) sends the
    closing note once.
@@ -200,6 +201,9 @@ One database transaction per event, with `update bookings ... where state_versio
    (`wa_message_id`, `parsed_answer`, `parse_confidence`) for a reply.
 4. `agent_actions`: one row per `send` with the approval ID, and one per `log_refusal`.
 5. `audit_log` last.
+
+Spend the approval only when `next` returns `moved` or `stayed`. A `refused` outcome (a failed 8.1 check) leaves the
+approval unspent, so the organiser can tap again after, say, a pause is lifted.
 
 `job_timers`: `schedule_timer` inserts a row with `expected_version`; `cancel_timer` sets `fired_at` and
 `result = 'cancelled'`. The approval is spent with `useApproval` (`modules/approvals/gate.ts`) in the same

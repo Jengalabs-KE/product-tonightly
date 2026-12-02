@@ -150,7 +150,7 @@ Bottom bar with 5 tabs. Labels follow N-12 (`plan/13` section 6, taken as recomm
 8. Morning: "Did you go?" and the review prompt → Review composer (36).
 
 ### F-4a. The open vote ("More options")
-1. From New plan (21) or Plan home (23), "More options": shape, slots (24), deadline.
+1. From New plan (21) or Plan home (23), "More options": shape, slots (24), deadline. If friends already picked, each pick becomes an In on the same place, one In per friend per place, nobody counted twice (`04` step 5, "Picks when the vote opens").
 2. Friends: "I'm in, Mama Rocks works" on top, then In / Maybe / Pass on up to 6 places (27) or swipe (28, app only); one Can't; one suggestion (26); private needs (25).
 3. Lock and the winner rule as in `04` step 7, then F-4 from step 4.
 

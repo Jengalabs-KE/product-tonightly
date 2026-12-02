@@ -119,6 +119,8 @@ Slots: up to 3, set by the organiser. Most people in wins; a tie goes to the ear
 ### Step 5. The open vote: suggestions, Can't and what people see
 Only when the organiser opened the vote. In Simple mode none of this is shown.
 
+**Picks when the vote opens (keeps people's choice).** If friends already picked in Simple mode, opening the vote ("More options", also after sharing) turns each pick into an **In of kind `vote` on the same place**. Each friend holds **at most one In per place**, and nobody is counted twice: a friend who votes on a place they picked changes that one answer, it does not add a second. Picks are never dropped. Example: 3 friends pick B, the organiser opens the vote, 2 friends vote In on C. B has 3 In and C has 2, so B leads; C wins only if more friends vote In on it. If one of the 3 B pickers also votes In on C, they hold one In on B and one on C (two places, one In each), so B still has 3. If a B picker votes Pass on B, that replaces their In. Friends who have not voted again keep their pick as their In.
+
 | Rule | Detail |
 | --- | --- |
 | Who can suggest | Members and light guests 1 place each; the organiser fills the rest; named guests none; Tilly 2 at most, giving way to people's picks. |

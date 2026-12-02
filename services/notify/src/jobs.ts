@@ -1,11 +1,12 @@
 import type { NotifyDb } from "./db";
 import {
-  produceAlerts,
+  produceNewNearYou,
+  produceOpeningSoon,
   produceReminders,
   produceReviewNudges,
-  produceThursdayIdeas,
   type IdeasSource,
 } from "./producers";
+import { produceSavedPlaceAlerts, produceThursdayNudge } from "./producers/index";
 import type { Notifier } from "./service";
 
 /**
@@ -49,9 +50,23 @@ export function createNotifyJobs(o: NotifyJobsOptions): Record<string, NotifyJob
     /** 10:00: "How was it?" the morning after. */
     "notify.review_nudges": async () => ({ queued: await produce((tx, cfg) => produceReviewNudges(tx, { now: now(), cfg }))() }),
     /** 11:00: favourite-place events, opening tomorrow, new near you. */
-    "notify.alerts": async () => produce((tx, cfg) => produceAlerts(tx, { now: now(), cfg }))(),
+    "notify.alerts": async () =>
+      produce(async (tx, cfg) => {
+        const env = { now: now(), cfg };
+        // Saved-place alerts (events and offers, one per person per place per day) replace the old per-event producer.
+        const saved = await produceSavedPlaceAlerts(tx, env);
+        return {
+          favourite_place_event: saved.queued,
+          opening_soon: await produceOpeningSoon(tx, env),
+          new_near_you: await produceNewNearYou(tx, env),
+        };
+      })(),
     /** 16:00 daily; does something only on Thursdays. */
-    "notify.thursday_ideas": async () => ({ queued: await produce((tx, cfg) => produceThursdayIdeas(tx, { now: now(), cfg, ideas: o.ideas }))() }),
+    "notify.thursday_ideas": async () => {
+      // Organisers of active Crews with no weekend plan only (the old every-member producer is not run).
+      const r = await produce((tx, cfg) => produceThursdayNudge(tx, { now: now(), cfg, ideas: o.ideas }))();
+      return { queued: r.queued };
+    },
   };
 }
 

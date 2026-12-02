@@ -346,8 +346,15 @@ export const selfBookingHandlers: SelfHandlers = {
       const plan = await memberPlan(tx, params.planId, user.userId, true);
       const b = await loadBooking(tx, plan.id, params.bookingId);
       if (b.arrivedAt) throw new ApiError(409, "conflict", "Already checked in.");
-      if (b.state !== "confirmed") throw new ApiError(409, "conflict", "Only a confirmed table can be checked in.");
-      const row = await changeBooking(tx, b, { state: "completed", arrivedAt: "now", checkedInBy: user.userId }, "checked_in");
+      // T11: a self-route booking nobody answered is closed as completed, "user_reported", when the group says "We're here".
+      const unanswered = b.state === "handed_off" && isSelfRoute(b.route) && !b.awaitingApproval;
+      if (b.state !== "confirmed" && !unanswered) throw new ApiError(409, "conflict", "Only a confirmed table can be checked in.");
+      if (unanswered) await stopSelfChecks(tx, b.id, "checked_in");
+      const row = await changeBooking(tx, b,
+        unanswered
+          ? { state: "completed", confirmedBy: "user_reported", confirmedSlot: b.requestedSlot, arrivedAt: "now", checkedInBy: user.userId }
+          : { state: "completed", arrivedAt: "now", checkedInBy: user.userId },
+        "checked_in");
       // T11: a check-in moves the plan to happened.
       if (!CLOSED.includes(plan.status)) await setPlanStatus(tx, plan, "happened");
       return { booking: bookingOut(row) };

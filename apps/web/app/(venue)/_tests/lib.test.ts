@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { changeLine } from "../_lib/changes";
 import { checklist, checklistDone } from "../_lib/checklist";
 import { ago, dueIn, maskPhone, money, parseShillings, slotText } from "../_lib/format";
 import { checkHours, checkSpecialDays, clock, fromEdit, summarise, toEdit } from "../_lib/hours";
@@ -104,5 +105,12 @@ describe("format and labels", () => {
     expect(bookingStatus("sent").text).toBe("New request");
     expect(bookingNeedsYou({ state: "waiting" } as never)).toBe(true);
     expect(bookingNeedsYou({ state: "confirmed" } as never)).toBe(false);
+  });
+});
+
+describe("change log lines", () => {
+  it("names who did what in plain words", () => {
+    expect(changeLine({ at: "2026-12-01T09:00:00.000Z", by: "Achieng", action: "listing", fields: ["hours", "phone"] })).toBe("Achieng changed hours, phone");
+    expect(changeLine({ at: "2026-12-01T09:00:00.000Z", by: null, action: "menu", fields: ["menu"] })).toBe("Someone on your team saved the menu");
   });
 });

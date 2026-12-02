@@ -6,9 +6,10 @@
  *   shapes with B22's own schemas, so a change there fails here.
  * - B30 (on main, apps/api/src/modules/takes/contract.ts): Takes at the venue and the one reply.
  *   Mirrored the same way (only the fields this page reads).
- * - PROPOSED for B09 (no route exists yet): the listing editor, photos, menu and allergens,
- *   bookings, remove-or-correct requests and uploads. Until B09 builds them, the local mock
- *   (`_mock/`) answers them when VENUE_MOCK=1. The written rules for each are in the README.
+ * - B44v (packages/contracts/src/venues.ts): the listing editor, photos, menu and allergens,
+ *   bookings, remove-or-correct requests, uploads and the change log. Mirrored the same way;
+ *   `_tests/contract-drift.test.ts` parses these shapes with B44v's schemas. (The sections below
+ *   still say PROPOSED: that is where they were first written, for the mock.)
  */
 
 export type IsoTime = string;
@@ -283,5 +284,16 @@ export type VenueRequest = {
 };
 export type RequestResponse = { request: VenueRequest };
 export type RequestList = { requests: VenueRequest[] };
+
+// B44v: the change log ------------------------------------------------------------------------------
+
+export type VenueChange = {
+  at: IsoTime;
+  /** First name of the team member, or null if the account is gone. */
+  by: string | null;
+  action: "listing" | "still_right" | "photos_added" | "photo_removed" | "menu";
+  fields: string[];
+};
+export type VenueChangeList = { changes: VenueChange[] };
 
 export type Ok = { ok: true };

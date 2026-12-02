@@ -1,11 +1,12 @@
 /**
  * F-10 (docs/product/11, tests/e2e/flows.ts): venue claim on the light venue page, in a real browser
- * at phone size, against the real API (claims, opt-in, sign-in, Takes) and the local mock (listing,
- * menu, bookings, requests). Checks the database rows too. Screenshots in light and dark.
+ * at phone size, against the real API (claims, opt-in, sign-in, Takes, and B44v's listing, menu,
+ * bookings and requests). Checks the database rows too. Screenshots in light and dark.
  *
  *   node "app/(venue)/_e2e/f10.mjs" --web http://127.0.0.1:5184 --db tonightly_b20 --log <harness log> --out <dir>
  *
- * Needs the harness (harness.ts) running with VENUE_MOCK=1. Refuses the shared postgres database.
+ * Needs the harness (harness.ts) running, with Storage set (SUPABASE_URL and the service key: the local
+ * stack's, free). Refuses the shared postgres database.
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -200,11 +201,11 @@ await page.getByText("Menu saved. It's live on your page now.").waitFor();
 await page.getByText(new RegExp(`${ticked} of ${n} confirmed`)).first().waitFor();
 // G4 where it counts, on the server: a save that drops a risk read from the menu is refused.
 const ownerToken = await page.evaluate(() => JSON.parse(localStorage.getItem("tn.venue.session.v1") ?? "{}").accessToken);
-const menuNow = await (await fetch(`${WEB}/venues/mock-api/venues/${placeId}/menu`, { headers: { authorization: `Bearer ${ownerToken}` } })).json();
+const menuNow = await (await fetch(`${API}/venues/${placeId}/menu`, { headers: { authorization: `Bearer ${ownerToken}` } })).json();
 const lockedDish = menuNow.menu.items.find((i) => i.mayContainFromMenu.length);
 if (!lockedDish) fail("saved menu kept no locked risk");
 const dropped = menuNow.menu.items.map((i) => ({ id: i.id, name: i.name, section: i.section, priceMinor: i.priceMinor, dietLabels: i.allergensConfirmed ? i.dietLabels : [], allergens: i.allergens, mayContain: i === lockedDish ? [] : i.mayContain, allergensConfirmed: i.allergensConfirmed }));
-const g4 = await fetch(`${WEB}/venues/mock-api/venues/${placeId}/menu`, { method: "PUT", headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" }, body: JSON.stringify({ items: dropped }) });
+const g4 = await fetch(`${API}/venues/${placeId}/menu`, { method: "PUT", headers: { authorization: `Bearer ${ownerToken}`, "content-type": "application/json" }, body: JSON.stringify({ items: dropped }) });
 const g4body = await g4.text();
 if (g4.status !== 400 || !/can't be removed/.test(g4body)) fail(`a save dropping a menu risk got ${g4.status} ${g4body}`);
 await shot("v5-menu-saved-light");
@@ -289,7 +290,7 @@ for (const path of ["", "/menu", "/bookings", "/takes", "/help"]) {
   await p2.getByRole("heading", { name: "This page is for the venue's team" }).waitFor();
 }
 await shot("refused-member-light", p2);
-const asOther = (path, init = {}) => fetch(`${WEB}/venues/mock-api${path}`, { ...init, headers: { authorization: `Bearer ${other.accessToken}`, "content-type": "application/json" } });
+const asOther = (path, init = {}) => fetch(`${API}${path}`, { ...init, headers: { authorization: `Bearer ${other.accessToken}`, "content-type": "application/json" } });
 for (const [path, init] of [[`/venues/${placeId}/listing`, {}], [`/venues/${placeId}/listing`, { method: "PATCH", body: JSON.stringify({ phone: "0712 000 000" }) }], [`/venues/${placeId}/bookings?when=upcoming`, {}]]) {
   const r = await asOther(path, init);
   if (r.status !== 403) fail(`member got ${r.status} on ${init.method ?? "GET"} ${path}`);

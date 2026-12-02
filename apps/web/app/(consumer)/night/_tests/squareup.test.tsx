@@ -1,0 +1,374 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { squareUp as b23 } from "../../../../../../services/payments/src/squareup";
+import { loadNight, loadSquareUp, createSquareUp, sendShareAction, notePosted, discardSquareUp, postToChat, toContractSplit } from "../_night/load";
+import { NoAccess, ProblemBlock } from "../_night/parts";
+import { squareUp as copySquareUp } from "../_night/b23/squareup";
+import { anyonePaid, canRemind, computeSplit, formatKsh, normalisePhone, outstanding, parseAmount, shareLine, splitMessage, type DraftItem, type SplitDraft } from "../_night/split";
+import { CollectorView, PayerView, SetupView, messageFromView } from "../_night/SquareUpView";
+import { ACHIENG, ME, OTIENO, PLAN, STRANGER, WANJIRU, makeWorld } from "./world";
+import type { NightCard } from "../_night/card";
+import type { SquareUpView } from "@tonightly/contracts";
+import { ApiCallError } from "@tonightly/contracts";
+
+const html = (el: React.ReactElement) => renderToStaticMarkup(el);
+const text = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+const NAMES = { [ME]: "Amani", [WANJIRU]: "Wanjiru", [OTIENO]: "Otieno", [ACHIENG]: "Achieng" };
+
+async function setup(o: Parameters<typeof makeWorld>[0] = {}, as = ME) {
+  const world = makeWorld(o);
+  const n = await loadNight(world.api(as), PLAN, as);
+  if (n.kind !== "ready") throw new Error("no card");
+  return { world, card: n.card };
+}
+const draft = (over: Partial<SplitDraft> = {}): SplitDraft => ({ mode: "even", total: "", tip: 0, members: [ME, WANJIRU, OTIENO, ACHIENG], fixed: {}, items: [], ...over });
+const item = (id: string, price: string, sharedBy: string[] = [], quantity = 1): DraftItem => ({ id, label: id, price, quantity, sharedBy });
+
+describe("Square up splits evenly and by item, and the shares add up to the bill exactly", () => {
+  it("even: KSh 11,680 by four is 2,920 each", () => {
+    const a = computeSplit(draft({ total: "11,680" }));
+    expect(a.ok && a.result.lines.map((l) => l.share)).toEqual([2920, 2920, 2920, 2920]);
+    expect(a.ok && a.result.totalShillings).toBe(11680);
+  });
+
+  it("even: every awkward bill from KSh 1 to 12,345.67, 1 to 9 people, four tip choices: shares add up and nobody is more than a shilling from anyone else", () => {
+    const bills = ["1", "2", "7", "99", "100", "101", "999.99", "1,000", "1,234", "11,680", "11,680.50", "12,345.67", "0.50", "5.01"];
+    const ids = [ME, WANJIRU, OTIENO, ACHIENG, "a", "b", "c", "d", "e"];
+    let checked = 0;
+    for (const bill of bills) for (let n = 1; n <= 9; n++) for (const tip of [0, 5, 10, 15] as const) {
+      const a = computeSplit(draft({ total: bill, tip, members: ids.slice(0, n) }));
+      if (!a.ok) { expect(parseAmount(bill)).toBe(50); continue; } // a bill under one shilling rounds up and is still fine: only the "0.50" bill may not split
+      const shares = a.result.lines.map((l) => l.share);
+      const billUp = Math.ceil((parseAmount(bill)!) / 100);
+      expect(sum(shares)).toBe(a.result.totalShillings);
+      expect(a.result.totalShillings).toBe(billUp + a.result.tipShillings);
+      expect(Math.max(...shares) - Math.min(...shares)).toBeLessThanOrEqual(1);
+      expect(shares.every(Number.isInteger)).toBe(true);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(400);
+  });
+
+  it("by item: each person pays for what they had, shared items split between the sharers, and the shares add up", () => {
+    const a = computeSplit(draft({
+      mode: "by_item", tip: 10, members: [ME, WANJIRU, OTIENO],
+      items: [item("nyama", "2,400", [ME]), item("pilau", "850", [WANJIRU, OTIENO]), item("drinks", "1,500", [], 2), item("kachumbari", "300")],
+    }));
+    expect(a.ok).toBe(true);
+    if (!a.ok) return;
+    const r = a.result;
+    expect(r.mode).toBe("by_item");
+    expect(sum(r.lines.map((l) => l.share))).toBe(r.totalShillings);
+    expect(r.billShillings).toBe(2400 + 850 + 3000 + 300);
+    expect(r.tipShillings).toBe(655); // 10% of 6,550
+    expect(r.totalShillings).toBe(6550 + 655);
+    // Amani had the nyama (2,400) and a third of drinks (1,000) and kachumbari (100); Wanjiru and Otieno split the pilau.
+    const by = Object.fromEntries(r.lines.map((l) => [l.memberId, l.share]));
+    expect(by[ME]!).toBeGreaterThan(by[WANJIRU]!);
+    expect(by[WANJIRU]!).toBeGreaterThan(0);
+  });
+
+  it("by item: an item shared by someone who is not in the split is refused in plain words", () => {
+    const a = computeSplit(draft({ mode: "by_item", members: [ME, WANJIRU], items: [item("steak", "1,000", [OTIENO])] }));
+    expect(a).toEqual({ ok: false, message: "Pick who shared steak: the people you picked aren't in the split." });
+  });
+
+  it("custom: fixed amounts stay fixed and the rest is shared, adding up to the bill", () => {
+    const a = computeSplit(draft({ mode: "custom", total: "10,000", fixed: { [WANJIRU]: "2,500", [OTIENO]: "1,000" } }));
+    expect(a.ok).toBe(true);
+    if (!a.ok) return;
+    const by = Object.fromEntries(a.result.lines.map((l) => [l.memberId, l.share]));
+    expect(by[WANJIRU]).toBe(2500);
+    expect(by[OTIENO]).toBe(1000);
+    expect(sum(Object.values(by))).toBe(10000);
+    expect(computeSplit(draft({ mode: "custom", total: "1,000", fixed: { [WANJIRU]: "2,500" } }))).toEqual({ ok: false, message: "The fixed amounts add up to more than the bill." });
+    expect(computeSplit(draft({ mode: "custom", total: "1,000", fixed: { [WANJIRU]: "2.5" } }))).toEqual({ ok: false, message: "Fixed amounts are whole shillings, like 2,500." });
+  });
+
+  it("says what to fix: empty, not a number, too big, nobody in the split", () => {
+    expect(computeSplit(draft())).toMatchObject({ ok: false, empty: true, message: "Type the bill total." });
+    expect(computeSplit(draft({ total: "abc" }))).toMatchObject({ ok: false, message: "Type the bill total as a number, like 11,680." });
+    expect(computeSplit(draft({ total: "0" }))).toMatchObject({ ok: false });
+    expect(computeSplit(draft({ total: "20,000,000" }))).toMatchObject({ ok: false, message: "That bill looks too big. Check the total." });
+    expect(computeSplit(draft({ total: "100", members: [] }))).toMatchObject({ ok: false, empty: true });
+    expect(computeSplit(draft({ mode: "by_item", items: [] }))).toMatchObject({ ok: false, empty: true });
+    expect(computeSplit(draft({ mode: "by_item", items: [item("x", "")] }))).toMatchObject({ ok: false, message: "Add a price for x." });
+  });
+
+  it("the sums are B23's: the copy matches the original and gives the same answers", () => {
+    const strip = (s: string) => s.split("\n").filter((l) => !l.startsWith("//") && !/from "[^"]*money(\.js)?";$/.test(l));
+    // Tests run from apps/web.
+    const original = readFileSync(`${process.cwd()}/../../services/payments/src/squareup.ts`, "utf8");
+    const copy = readFileSync(`${process.cwd()}/app/(consumer)/night/_night/b23/squareup.ts`, "utf8");
+    expect(strip(copy)).toEqual(strip(original));
+    const money = readFileSync(`${process.cwd()}/../../services/payments/src/money.ts`, "utf8");
+    const moneyCopy = readFileSync(`${process.cwd()}/app/(consumer)/night/_night/b23/money.ts`, "utf8");
+    expect(strip(moneyCopy)).toEqual(strip(money));
+    const input = { mode: "even" as const, members: ["a", "b", "c"], totalCents: 1_000_099, tip: { kind: "percent" as const, percent: 12.5 } };
+    expect(copySquareUp(input)).toEqual(b23(input));
+  });
+
+  it("the route's own answer adds up: lines sum to the total, for even, custom and by item", async () => {
+    const cases: SplitDraft[] = [
+      draft({ total: "11,680.50", tip: 10 }),
+      draft({ mode: "custom", total: "9,999", tip: 5, fixed: { [WANJIRU]: "1,234" } }),
+      draft({ mode: "by_item", tip: 15, items: [item("a", "333.33", [ME, WANJIRU]), item("b", "999", [], 3), item("c", "50.5", [OTIENO])] }),
+    ];
+    for (const d of cases) {
+      const { world } = await setup();
+      const a = computeSplit(d);
+      if (!a.ok) throw new Error(a.message);
+      const made = await createSquareUp(world.api(ME), PLAN, a.input, "+254700000001", "Saffron Yard");
+      expect(made.ok).toBe(true);
+      if (!made.ok) return;
+      expect(sum(made.squareUp.lines.map((l) => l.due))).toBe(made.squareUp.totalShillings);
+      expect(made.squareUp.billShillings + made.squareUp.tipShillings).toBe(made.squareUp.totalShillings);
+      // The page showed the same shares the route kept.
+      expect(made.squareUp.lines.map((l) => l.due)).toEqual(a.result.lines.map((l) => l.due));
+    }
+  });
+});
+
+describe("an 'I paid' tick is saved and shown to the organiser", () => {
+  async function squared() {
+    const { world, card } = await setup();
+    const a = computeSplit(draft({ total: "11,680" }));
+    if (!a.ok) throw new Error("split");
+    const made = await createSquareUp(world.api(ME), PLAN, a.input, "+254700000001", "Saffron Yard");
+    if (!made.ok) throw new Error(made.message);
+    return { world, card, su: made.squareUp };
+  }
+  const collectorHtml = (card: NightCard, su: SquareUpView) =>
+    html(<CollectorView card={card} su={su} names={NAMES} busy={null} error={null} postBusy={false} postError={null} restartError={null} onAct={() => undefined} onPostAgain={() => undefined} onRestart={() => undefined} />);
+
+  it("the payer's tick is one saved call, and the organiser's next read shows it, still owed until they confirm", async () => {
+    const { world, card } = await squared();
+    expect(outstanding((await loadSquareUp(world.api(ME), PLAN) as { squareUp: SquareUpView }).squareUp)).toBe(2920 * 3);
+    // Wanjiru taps "I've paid": one call, saved on the server.
+    const ticked = await sendShareAction(world.api(WANJIRU), PLAN, WANJIRU, "mark_paid");
+    expect(ticked.ok).toBe(true);
+    expect(world.callsTo("squareUpShare")).toHaveLength(1);
+    expect(world.callsTo("squareUpShare")[0]!.req).toEqual({ params: { planId: PLAN, userId: WANJIRU }, body: { action: "mark_paid" } });
+    // The organiser reads it again (the page does so every 15 seconds) and sees the tick.
+    const read = await loadSquareUp(world.api(ME), PLAN);
+    expect(read.kind).toBe("ready");
+    const su = (read as { squareUp: SquareUpView }).squareUp;
+    expect(su.lines.find((l) => l.userId === WANJIRU)!.state).toBe("marked_paid");
+    const out = text(collectorHtml(card, su));
+    expect(out).toContain("Wanjiru");
+    expect(out).toContain("Says paid · waiting for you to confirm");
+    expect(out).toContain("You're still owed KSh 8,760"); // a tick is not money received
+    // The organiser confirms: now it is paid.
+    const confirmed = await sendShareAction(world.api(ME), PLAN, WANJIRU, "confirm");
+    expect(confirmed.ok && confirmed.squareUp.lines.find((l) => l.userId === WANJIRU)!.state).toBe("confirmed");
+    expect(text(collectorHtml(card, (confirmed as { squareUp: SquareUpView }).squareUp))).toContain("You're still owed KSh 5,840");
+  });
+
+  it("only the person who owes a share can tick it, and only the organiser can confirm", async () => {
+    const { world } = await squared();
+    const other = await sendShareAction(world.api(OTIENO), PLAN, WANJIRU, "mark_paid");
+    expect(other).toEqual({ ok: false, message: "Only the person who owes a share can mark it paid." });
+    const notOrganiser = await sendShareAction(world.api(WANJIRU), PLAN, WANJIRU, "confirm");
+    expect(notOrganiser).toEqual({ ok: false, message: "Only the person who paid the bill can do that." });
+    const su = ((await loadSquareUp(world.api(ME), PLAN)) as { squareUp: SquareUpView }).squareUp;
+    expect(su.lines.find((l) => l.userId === WANJIRU)!.state).toBe("owed");
+  });
+
+  it("the payer's page says the amount, who gets it and what happens next before any tap, and never asks for a card or PIN", async () => {
+    const { world } = await squared();
+    const n = await loadNight(world.api(WANJIRU), PLAN, WANJIRU);
+    if (n.kind !== "ready") throw new Error("card");
+    const su = ((await loadSquareUp(world.api(WANJIRU), PLAN)) as { squareUp: SquareUpView }).squareUp;
+    const out = html(<PayerView card={n.card} su={su} names={NAMES} busy={false} error={null} onCopy={async () => true} onMarkPaid={() => undefined} />);
+    const t = text(out);
+    expect(t).toContain("You pay Amani");
+    expect(t).toContain("KSh 2,920");
+    expect(t).toContain("+254 700 000 001");
+    expect(t).toContain("Copy number");
+    expect(t).toContain("Copy amount");
+    expect(t).toContain("I've paid KSh 2,920");
+    expect(t).toContain("Plansy never touches the money and never asks for your PIN");
+    expect(out).not.toMatch(/<input/);
+    expect(out).not.toMatch(/type="password"/i);
+  });
+
+  it("after the tick, the payer sees they are waiting; the organiser's confirmation shows as paid", async () => {
+    const { world } = await squared();
+    await sendShareAction(world.api(WANJIRU), PLAN, WANJIRU, "mark_paid");
+    const n = await loadNight(world.api(WANJIRU), PLAN, WANJIRU);
+    if (n.kind !== "ready") throw new Error("card");
+    const su1 = ((await loadSquareUp(world.api(WANJIRU), PLAN)) as { squareUp: SquareUpView }).squareUp;
+    const waiting = text(html(<PayerView card={n.card} su={su1} names={NAMES} busy={false} error={null} onCopy={async () => true} onMarkPaid={() => undefined} />));
+    expect(waiting).toContain("Waiting for Amani");
+    expect(waiting).not.toContain("I've paid KSh");
+    await sendShareAction(world.api(ME), PLAN, WANJIRU, "confirm");
+    const su2 = ((await loadSquareUp(world.api(WANJIRU), PLAN)) as { squareUp: SquareUpView }).squareUp;
+    expect(text(html(<PayerView card={n.card} su={su2} names={NAMES} busy={false} error={null} onCopy={async () => true} onMarkPaid={() => undefined} />))).toContain("Amani confirmed your KSh 2,920");
+  });
+
+  it("a failed tick says so and the same tap can be tried again", async () => {
+    const { world } = await squared();
+    world.failNext("squareUpShare");
+    const bad = await sendShareAction(world.api(WANJIRU), PLAN, WANJIRU, "mark_paid");
+    expect(bad).toEqual({ ok: false, message: "That didn't work on our side. Try again in a moment." });
+    expect((await sendShareAction(world.api(WANJIRU), PLAN, WANJIRU, "mark_paid")).ok).toBe(true);
+    const n = await loadNight(world.api(WANJIRU), PLAN, WANJIRU);
+    if (n.kind !== "ready") throw new Error("card");
+    const su = ((await loadSquareUp(world.api(WANJIRU), PLAN)) as { squareUp: SquareUpView }).squareUp;
+    const out = text(html(<PayerView card={n.card} su={su} names={NAMES} busy={false} error="That didn't work on our side. Try again in a moment." onCopy={async () => true} onMarkPaid={() => undefined} />));
+    expect(out).toContain("That didn't work on our side");
+  });
+
+  it("the settled Square up shows everyone as paid and no number", async () => {
+    const { world, card } = await squared();
+    for (const id of [WANJIRU, OTIENO, ACHIENG]) {
+      await sendShareAction(world.api(id), PLAN, id, "mark_paid");
+      await sendShareAction(world.api(ME), PLAN, id, "confirm");
+    }
+    const su = ((await loadSquareUp(world.api(ME), PLAN)) as { squareUp: SquareUpView }).squareUp;
+    expect(su.status).toBe("settled");
+    expect(su.payTo).toBeNull();
+    const out = text(collectorHtml(card, su));
+    expect(out).toContain("All squared up");
+    expect(out).toContain("Everyone is squared up.");
+    expect(out).not.toContain("Start over");
+  });
+
+  it("reminders: at most two per person, noted on the route, and start over only while nobody has paid", async () => {
+    const { world } = await squared();
+    expect((await sendShareAction(world.api(ME), PLAN, OTIENO, "remind")).ok).toBe(true);
+    expect((await sendShareAction(world.api(ME), PLAN, OTIENO, "remind")).ok).toBe(true);
+    const su = ((await loadSquareUp(world.api(ME), PLAN)) as { squareUp: SquareUpView }).squareUp;
+    const line = su.lines.find((l) => l.userId === OTIENO)!;
+    expect(canRemind(line)).toBe(false);
+    expect((await sendShareAction(world.api(ME), PLAN, OTIENO, "remind")).ok).toBe(false);
+    expect(anyonePaid(su)).toBe(false);
+    await sendShareAction(world.api(WANJIRU), PLAN, WANJIRU, "mark_paid");
+    expect(await discardSquareUp(world.api(ME), PLAN)).toEqual({ ok: false, message: "Someone has already paid, so this Square up can't start over." });
+  });
+});
+
+describe("Square up has loading, empty, offline and error states", () => {
+  it("empty: no Square up yet gives the calculator, with nothing worked out until a bill is typed", async () => {
+    const { world, card } = await setup();
+    expect(await loadSquareUp(world.api(ME), PLAN)).toEqual({ kind: "ready", squareUp: null });
+    const out = html(<SetupView card={card} busy={false} error={null} onShare={() => undefined} />);
+    expect(out).toContain('data-testid="square-up-setup"');
+    expect(text(out)).toContain("Type the bill total.");
+    expect(text(out)).toContain("Who paid the bill?");
+    expect(text(out)).toContain("Nobody pays through Plansy");
+  });
+
+  it("offline and error are told apart, with a plain message", async () => {
+    const { world } = await setup();
+    world.setOffline(true);
+    const off = await loadSquareUp(world.api(ME), PLAN);
+    expect(off).toMatchObject({ kind: "error", offline: true });
+    expect(text(html(<ProblemBlock offline message={(off as { message: string }).message} onRetry={() => undefined} />))).toContain("You're offline");
+    world.setOffline(false);
+    world.failNext("getSquareUp", new ApiCallError(500, "internal", "stack trace here"));
+    const bad = await loadSquareUp(world.api(ME), PLAN);
+    expect(bad).toMatchObject({ kind: "error", offline: false });
+    expect(JSON.stringify(bad)).not.toContain("stack trace");
+    expect(text(html(<ProblemBlock offline={false} message={(bad as { message: string }).message} onRetry={() => undefined} />))).toContain("Something went wrong");
+  });
+
+  it("a person not in the plan gets no Square up and no plan data", async () => {
+    const { world } = await setup();
+    expect(await loadSquareUp(world.api(STRANGER), PLAN)).toEqual({ kind: "no_access" });
+    expect(text(html(<NoAccess />))).toContain("We can't find that plan");
+    const a = computeSplit(draft({ total: "100" }));
+    if (!a.ok) throw new Error("split");
+    const made = await createSquareUp(world.api(STRANGER), PLAN, a.input, "+254700000001", null);
+    expect(made).toEqual({ ok: false, message: "No such Plan." });
+  });
+
+  it("a failed share says why, and a refused one can be tried again", async () => {
+    const { world } = await setup();
+    const a = computeSplit(draft({ total: "1,000" }));
+    if (!a.ok) throw new Error("split");
+    world.failNext("createSquareUp");
+    expect((await createSquareUp(world.api(ME), PLAN, a.input, "+254700000001", null))).toEqual({ ok: false, message: "That didn't work on our side. Try again in a moment." });
+    expect((await createSquareUp(world.api(ME), PLAN, a.input, "+254700000001", null)).ok).toBe(true);
+    // A second one while one is open is the route's 409, in its own words.
+    expect((await createSquareUp(world.api(ME), PLAN, a.input, "+254700000001", null))).toMatchObject({ ok: false, message: "This Plan already has a Square up. Start over first." });
+    // The page's error shows in the setup view.
+    const n = await loadNight(world.api(ME), PLAN, ME);
+    if (n.kind !== "ready") throw new Error("card");
+    expect(text(html(<SetupView card={n.card} busy={false} error="That didn't work on our side. Try again in a moment." onShare={() => undefined} />))).toContain("That didn't work on our side");
+  });
+
+  it("the crew message did not post: the organiser's view says so and offers to post again", async () => {
+    const { world, card } = await setup();
+    const a = computeSplit(draft({ total: "11,680" }));
+    if (!a.ok) throw new Error("split");
+    const made = await createSquareUp(world.api(ME), PLAN, a.input, "+254700000001", "Saffron Yard");
+    if (!made.ok) throw new Error("create");
+    expect(made.squareUp.postedAt).toBeNull();
+    const out = text(html(<CollectorView card={card} su={made.squareUp} names={NAMES} busy={null} error={null} postBusy={false} postError={null} restartError={null} onAct={() => undefined} onPostAgain={() => undefined} onRestart={() => undefined} />));
+    expect(out).toContain("Your crew hasn't seen the split yet");
+    expect(out).toContain("Post in the plan chat");
+    // Posting works: the chat has the words, and the route notes it.
+    const msg = messageFromView(made.squareUp, NAMES);
+    expect(await postToChat(world.api(ME), PLAN, msg)).toBe(true);
+    const noted = await notePosted(world.api(ME), PLAN);
+    expect(noted.ok && noted.squareUp.postedAt).not.toBeNull();
+    expect(world.chat[0]).toBe("Square up for Saffron Yard: KSh 11,680 in all. Wanjiru KSh 2,920, Otieno KSh 2,920, Achieng KSh 2,920. Please send it to Amani on M-Pesa: +254 700 000 001. Then tap \"I've paid\" in Plansy.");
+    expect(await discardSquareUp(world.api(ME), PLAN)).toEqual({ ok: true });
+    expect(await loadSquareUp(world.api(ME), PLAN)).toEqual({ kind: "ready", squareUp: null });
+  });
+
+  it("a plan that is not decided has no night and no Square up from the route", async () => {
+    const { world } = await setup({ status: "voting", noWinner: true });
+    const a = computeSplit(draft({ total: "100" }));
+    if (!a.ok) throw new Error("split");
+    expect(await createSquareUp(world.api(ME), PLAN, a.input, "+254700000001", null)).toEqual({ ok: false, message: "Square up opens once the Plan is decided." });
+  });
+});
+
+describe("Square up never moves money and never asks for a card or PIN", () => {
+  it("the setup page asks only for the bill, the people and the organiser's own M-Pesa number", async () => {
+    const { card } = await setup();
+    const out = html(<SetupView card={card} busy={false} error={null} onShare={() => undefined} />);
+    const labels = [...out.matchAll(/<label[^>]*>([^<]*)<\/label>/g)].map((m) => m[1]);
+    expect(labels).toEqual(["Bill total (KSh)", "Your M-Pesa number"]);
+    expect(out).not.toMatch(/cvv|card number|expiry|password|\bpin\b(?! never)/i);
+  });
+
+  it("the folder calls only the plan, night, Square up and chat routes (no payment route)", () => {
+    const dir = join(process.cwd(), "app/(consumer)/night/_night");
+    const src = readdirSync(dir).filter((f) => /\.tsx?$/.test(f)).map((f) => readFileSync(join(dir, f), "utf8")).join("\n");
+    const called = [...src.matchAll(/api\.call\("([A-Za-z]+)"/g)].map((m) => m[1]);
+    expect(new Set(called)).toEqual(new Set(["getPlan", "listPitches", "getResult", "getPlace", "getNight", "nightHere", "nightHomeSafe", "getSquareUp", "createSquareUp", "squareUpShare", "squareUpPosted", "discardSquareUp", "postMessage"]));
+    // No STK push, Daraja, payment intent, till or card code in the folder (the maths copy is B23's calculator).
+    const code = readdirSync(dir).filter((f) => /\.tsx?$/.test(f)).map((f) => readFileSync(join(dir, f), "utf8")).join("\n").replace(/\/\/.*$/gm, "");
+    expect(code).not.toMatch(/stk|daraja|paymentIntent|createIntent|@tonightly\/payments|type="password"/i);
+  });
+
+  it("the split is sent to the route as words and numbers only", () => {
+    const a = computeSplit(draft({ mode: "by_item", tip: 10, items: [item("a", "100", [ME, WANJIRU])] }));
+    if (!a.ok) throw new Error("split");
+    expect(JSON.stringify(toContractSplit(a.input))).not.toMatch(/phone|number/i);
+  });
+});
+
+describe("small helpers", () => {
+  it("formats and reads numbers", () => {
+    expect(formatKsh(11680)).toBe("KSh 11,680");
+    expect(parseAmount("KSh 11 680.5")).toBe(1168050);
+    expect(parseAmount("1e5")).toBeNull();
+    expect(normalisePhone("0712 345 678")).toBe("+254712345678");
+    expect(normalisePhone("+254 712 345 678")).toBe("+254712345678");
+    expect(normalisePhone("712345678")).toBe("+254712345678");
+    expect(normalisePhone("12345")).toBeNull();
+    expect(normalisePhone("0712abc678")).toBeNull();
+  });
+  it("share lines and messages", () => {
+    expect(shareLine("marked_paid", { collector: false, me: false, collectorName: "Amani" }).text).toBe("Says paid · waiting for Amani to confirm");
+    expect(shareLine("owed", { collector: false, me: true, collectorName: "Amani" }).text).toBe("Not paid yet");
+    expect(splitMessage({ venue: null, collector: "Amani", payTo: "+254 700 000 001", lines: [], total: 500 })).toBe('Square up: KSh 500 in all. Please send it to Amani on M-Pesa: +254 700 000 001. Then tap "I\'ve paid" in Plansy.');
+  });
+});

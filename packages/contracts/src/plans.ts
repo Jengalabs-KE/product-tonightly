@@ -43,7 +43,44 @@ export const PlanSettings = z.object({
 });
 export const PlanSettingsInput = PlanSettings.partial().strict();
 
-export const MemberRole = z.enum(["organiser", "cohost", "member"]);
+/**
+ * The group loop of plan/12 (G3). Simple mode is the default preset: 2 or 3 options, one pick each.
+ * "More options" opens the vote (In / Maybe / Pass on up to 6 places). Shapes B and C (time slots)
+ * exist under "More options" only; shape D is an RSVP plan, locked from the start.
+ */
+export const PlanMode = z.enum(["simple", "open"]);
+export const PlanShape = z.enum(["pick_place", "pick_time", "pick_both", "rsvp"]);
+/** Presets fill mode and shape in one tap. Only Simple mode's is defined so far (04 step 1). */
+export const PlanPreset = z.enum(["simple"]);
+export const LockReason = z.enum([
+  "early_agree",
+  "deadline",
+  "default_pick",
+  "organiser_pick",
+  "concierge_pick",
+  "outside",
+  "repick_swap",
+  "repick_vote",
+]);
+export const PlanSlot = z.object({ id: Uuid, position: z.number().int(), startsAt: IsoTime });
+/** The group-loop part of a Plan. Null on a Plan made before the group loop (B09). */
+export const PlanLoop = z.object({
+  mode: PlanMode,
+  shape: PlanShape,
+  /** Set by hand, or null: everyone who is in. */
+  headCount: z.number().int().nullable(),
+  /** K1 (or the organiser's own cutoff). Null on shape D. */
+  cutoff: IsoTime.nullable(),
+  /** K2: the Plan locks on the leader at this time. Null on shape D. */
+  lockAt: IsoTime.nullable(),
+  /** K4, shape D only: the prompt to give the venue the final number. */
+  rsvpBy: IsoTime.nullable(),
+  lockReason: LockReason.nullable(),
+  decidedPitchId: Uuid.nullable(),
+  slots: z.array(PlanSlot),
+});
+
+export const MemberRole = z.enum(["organiser", "co_organiser", "cohost", "member"]);
 export const MemberState = z.enum(["invited", "in", "maybe", "out"]);
 
 export const PlanMember = z.object({
@@ -53,7 +90,7 @@ export const PlanMember = z.object({
   kind: z.enum(["member", "guest"]),
   role: MemberRole,
   state: MemberState,
-  joinedVia: z.enum(["app", "link", "whatsapp", "keycode"]),
+  joinedVia: z.enum(["app", "link", "whatsapp", "keycode", "crew_link", "added_by_organiser", "name_chip"]),
   joinApproved: z.boolean(),
   answered: z.boolean(),
   joinedAt: IsoTime,
@@ -90,6 +127,8 @@ export const Plan = z.object({
   pitchAllowance: PitchAllowance,
   version: z.number().int(),
   createdAt: IsoTime,
+  /** Present on group-loop Plans (G3) only. */
+  loop: PlanLoop.nullable().optional(),
 });
 export type Plan = z.infer<typeof Plan>;
 export const PlanResponse = z.object({ plan: Plan });
@@ -120,6 +159,19 @@ export const CreatePlanBody = z.strictObject({
   settings: PlanSettingsInput.optional(),
   /** People to invite now (they must share a Crew with you). */
   memberIds: z.array(Uuid).max(39).optional(),
+  /**
+   * Group loop (G3). Any of preset, mode, shape or options makes a group-loop Plan; mode then
+   * defaults to Simple and shape to pick_place. Without them the Plan runs the older B09 flow,
+   * which today's apps still call.
+   */
+  preset: PlanPreset.optional(),
+  mode: PlanMode.optional(),
+  shape: PlanShape.optional(),
+  /** Places to offer now ("use these 3"): 2 or 3 in Simple mode, up to 6 in the open vote, 1 on shapes B and D. */
+  options: z.array(Uuid).min(1).max(6).optional(),
+  /** Shapes B and C: up to 3 start times. */
+  slots: z.array(IsoTime).min(1).max(3).optional(),
+  headCount: z.number().int().min(1).max(40).optional(),
 });
 
 export const UpdatePlanBody = z
@@ -130,8 +182,25 @@ export const UpdatePlanBody = z
     proposedWindow: TimeRange,
     deadline: IsoTime,
     settings: PlanSettingsInput,
+    /** Group loop: "More options" opens the vote. Picks become In votes. One way only. */
+    mode: z.literal("open"),
+    /** Group loop, shapes B and C: replace the time slots (up to 3). */
+    slots: z.array(IsoTime).min(1).max(3),
+    /** Group loop: the head count by hand, or null for everyone who is in. */
+    headCount: z.number().int().min(1).max(40).nullable(),
+    /**
+     * Group loop: lock now on a place. `pick` is "Just pick" (T2, organiser or co-organiser, any
+     * place that breaks no limit); `outside` is "We decided in the chat" (T5, organiser).
+     * Locking on the leader is POST /plans/:planId/lock.
+     */
+    lock: z.strictObject({ pitchId: Uuid, how: z.enum(["pick", "outside"]) }),
+    /** Group loop, after the lock: "Pick another" (T20), to another listed place. */
+    repick: z.strictObject({ pitchId: Uuid }),
   })
-  .partial();
+  .partial()
+  .refine((b) => !(b.lock || b.repick) || Object.keys(b).length === 1, {
+    message: "lock and repick go alone",
+  });
 
 export const PlanPreview = z.object({
   title: z.string().nullable(),
@@ -266,11 +335,14 @@ export const CastVoteBody = z.strictObject({
   value: VoteValue,
   via: z.enum(["list", "swipe", "whatsapp"]).default("list"),
 });
+export const VoteKind = z.enum(["pick", "vote", "repick"]);
 export const MyVote = z.object({
   pitchId: Uuid,
   value: VoteValue,
   via: z.enum(["list", "swipe", "whatsapp"]),
   castAt: IsoTime,
+  /** Group loop: a Simple-mode pick, an open vote, or a quick re-pick vote. */
+  kind: VoteKind.optional(),
 });
 export const VoteResponse = z.object({
   vote: MyVote,
@@ -331,13 +403,13 @@ export const PitchScore = z.object({
 });
 export const PlanResult = z.object({
   planId: Uuid,
-  status: z.enum(["decided", "no_members", "no_pitches", "no_eligible", "all_vetoed"]),
+  status: z.enum(["decided", "no_members", "no_pitches", "no_eligible", "all_vetoed", "needs_organiser", "nothing_passes"]),
   winningPitchId: Uuid.nullable(),
   runnerUpIds: z.array(Uuid),
   reasons: z.array(z.string()),
   summary: z.string().nullable(),
   help: z.string().nullable(),
-  lockedHow: z.enum(["all_voted", "deadline", "organiser", "extension"]),
+  lockedHow: z.enum(["all_voted", "deadline", "organiser", "extension", ...LockReason.options]),
   tieBreak: z.string().nullable(),
   /** "It was a tie, so we flipped a coin": shown with a "pick the other" button for the organiser. */
   tieMessage: z.string().nullable(),
@@ -348,6 +420,13 @@ export const PlanResult = z.object({
   scores: z.array(PitchScore),
   engineVersion: z.string(),
   lockedAt: IsoTime,
+  /** Group loop: the lock reason and "why this won" (one line for the card). */
+  lockReason: LockReason.nullable().optional(),
+  why: z.object({ code: z.string(), line: z.string() }).nullable().optional(),
+  /** Group loop: counts per place, never names. */
+  counts: z
+    .array(z.object({ pitchId: Uuid, in: z.number().int(), maybe: z.number().int(), pass: z.number().int(), picks: z.number().int() }))
+    .optional(),
 });
 export const ResultResponse = z.object({ result: PlanResult });
 export const ReopenPlanBody = z.strictObject({ deadline: IsoTime.optional() });

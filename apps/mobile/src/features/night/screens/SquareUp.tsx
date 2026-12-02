@@ -5,19 +5,19 @@
  * Each payer sends it from their own M-Pesa and taps "I've paid". Plansy never holds the money.
  *
  * Money screens show the amount, who gets it and what happens next before any tap, with no jokes,
- * no bounce and no confetti (DESIGN-NOTES principle 4). The STK Push screens (V1) show only when
- * the flag is on and the venue has a partner till.
+ * no bounce and no confetti (DESIGN-NOTES principle 4). Nothing on these screens starts a payment,
+ * and none asks for a card or an M-Pesa PIN.
  */
-import { Button, Card, Chip, Icon, Notice, SegmentedControl, Sheet, Text, TextField, Toggle, formatClock, useTheme } from "@tonightly/ui-native";
+import { ApiCallError } from "@tonightly/contracts";
+import { Button, Card, Chip, ErrorState, Icon, Notice, SegmentedControl, Sheet, Text, TextField, Toggle, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
 import { formatPhone, normalisePhone } from "@/src/shell/phone";
 import { whatsappShareUrl } from "../../plan/logic/invite";
-import { dayText } from "../../plan/logic/time";
 import type { NightCard } from "../logic/card";
 import {
   MAX_REMINDERS,
@@ -25,7 +25,6 @@ import {
   canRemind,
   computeSplit,
   formatKsh,
-  maskPhone,
   modeLine,
   reminderMessage,
   shareLine,
@@ -37,7 +36,6 @@ import {
 } from "../logic/split";
 import { useNightPorts, useSquareUp } from "../data/ports";
 import { SquareUpRefused, anyonePaid, outstanding, type PayTo, type ShareAction, type SquareUp } from "../data/squareUp";
-import { CHECK_PHONE_SECONDS, waitingWords, type PaySheet, type StkStatus } from "../data/stk";
 import { useNight } from "../data/useNight";
 import { NightFrame, PlanHeader, SavedCopyNotice, SectionLabel, useBack } from "../ui/parts";
 
@@ -53,7 +51,8 @@ export function SquareUpScreen() {
 }
 
 function SquareUpView({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> }) {
-  const { su } = useSquareUp(card.planId, card.myId);
+  const names = useMemo(() => Object.fromEntries(card.people.map((p) => [p.id, p.name])), [card.people]);
+  const { su, error, reload } = useSquareUp(card.planId, card.myId, names);
   const { now } = useNightPorts();
   const goBack = useBack(`/plan/${card.planId}/directions`);
   const sub = [card.venue?.name, card.title].filter(Boolean).join(" · ");
@@ -62,7 +61,13 @@ function SquareUpView({ card, n }: { card: NightCard; n: ReturnType<typeof useNi
       {su === undefined ? (
         <Screen testID="square-up">
           <PlanHeader title="Square up" sub={sub} onBack={goBack} />
-          <View style={{ paddingTop: 60, alignItems: "center" }} accessible aria-label="Loading"><ActivityIndicator /></View>
+          {error ? (
+            <View testID="square-up-error">
+              <ErrorState kind={n.q.offline ? "network" : "broke"} onAction={reload} />
+            </View>
+          ) : (
+            <View style={{ paddingTop: 60, alignItems: "center" }} accessible aria-label="Loading"><ActivityIndicator /></View>
+          )}
         </Screen>
       ) : su === null ? (
         <Setup card={card} n={n} sub={sub} onBack={goBack} now={now()} />
@@ -84,7 +89,7 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
   const c = useTheme().colors;
   const api = useApi();
   const analytics = useAnalytics();
-  const { squareUps, stk, venueTill } = useNightPorts();
+  const { squareUps } = useNightPorts();
   const names = useMemo(() => Object.fromEntries(card.people.map((p) => [p.id, p.me ? "You" : p.name])), [card.people]);
   const realNames = useMemo(() => Object.fromEntries(card.people.map((p) => [p.id, p.name])), [card.people]);
   const candidates = card.people.filter((p) => p.state === "in" || p.state === "maybe" || p.me);
@@ -98,21 +103,10 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
   const [number, setNumber] = useState("");
   const [numberErr, setNumberErr] = useState<string | null>(null);
   const [showNumber, setShowNumber] = useState(false);
-  const [payKind, setPayKind] = useState<"mpesa" | "till">("mpesa");
-  const [till, setTill] = useState<{ registeredName: string; till: string } | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const sharing = useRef(false);
   const [err, setErr] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!stk || !card.venue?.placeId) return;
-    let live = true;
-    void venueTill(card.venue.placeId).then((t) => live && setTill(t)).catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [stk, venueTill, card.venue?.placeId]);
 
   const iPaid = paidBy === card.myId;
   // The person who paid comes first (B23: rounding ties go to the earliest).
@@ -123,7 +117,7 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
   const draft: SplitDraft = { mode, total, tip, members, fixed: fixedShown, items };
   const answer = computeSplit(draft);
   const myLine = answer.ok ? answer.result.lines.find((l) => l.memberId === card.myId) : undefined;
-  const payTo: PayTo | null = payKind === "till" && till ? { kind: "till", ...till } : (() => {
+  const payTo: PayTo | null = (() => {
     const e = normalisePhone(number);
     return e ? { kind: "mpesa", number: e } : null;
   })();
@@ -137,10 +131,8 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
   const review = () => {
     setErr(null);
     if (!answer.ok) return setErr(answer.message);
-    if (payKind === "mpesa") {
-      if (!normalisePhone(number)) return setNumberErr("Type the M-Pesa number to pay, like 0712 345 678.");
-      if (!showNumber) return setErr("Turn on \"Post this number in the plan chat\" so the crew can pay you.");
-    }
+    if (!normalisePhone(number)) return setNumberErr("Type the M-Pesa number to pay, like 0712 345 678.");
+    if (!showNumber) return setErr("Turn on \"Post this number in the plan chat\" so the crew can pay you.");
     setConfirm(true);
   };
 
@@ -166,6 +158,8 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
       if (posted) await squareUps.notePosted(card.planId, card.myId).catch(() => undefined);
     } catch (e) {
       setErr(e instanceof SquareUpRefused ? e.message : messageFor(e));
+      // "Already has a Square up": it was made (a reply got lost, or on another phone). Show it.
+      if (e instanceof ApiCallError && e.status === 409) void squareUps.get(card.planId, card.myId, realNames).catch(() => undefined);
     } finally {
       sharing.current = false;
       setBusy(false);
@@ -182,7 +176,7 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
       <PlanHeader title="Square up" sub={sub} onBack={onBack} />
       <SavedCopyNotice n={n} now={now} />
 
-      <SectionLabel first>{payKind === "till" ? "Who's sharing the split?" : "Who paid the bill?"}</SectionLabel>
+      <SectionLabel first>Who paid the bill?</SectionLabel>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }} aria-label="Who paid the bill">
         {candidates.map((p) => (
           <Chip key={p.id} selected={paidBy === p.id} onPress={() => { setPaidBy(p.id); setChosen((cur) => (cur.includes(p.id) ? cur : [...cur, p.id])); }}>{p.me ? "I did" : p.name}</Chip>
@@ -269,26 +263,13 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
 
       {iPaid ? (
         <>
-          {stk && till ? (
-            <>
-              <SectionLabel>How does everyone pay?</SectionLabel>
-              <SegmentedControl label="How does everyone pay" value={payKind} onChange={(v) => setPayKind(v as "mpesa" | "till")}
-                options={[{ value: "mpesa", label: "Pay me back" }, { value: "till", label: `Pay ${card.venue?.name ?? "the venue"}` }]} />
-            </>
-          ) : null}
-          {payKind === "mpesa" ? (
-            <>
-              <SectionLabel>Where to send it</SectionLabel>
-              <TextField label="Your M-Pesa number" value={number} keyboardType="phone-pad" placeholder="0712 345 678" outline error={numberErr ?? undefined}
-                onChangeText={(t) => { setNumber(t); setNumberErr(null); }} testID="pay-number" />
-              <View style={{ marginTop: 8 }}>
-                <Toggle checked={showNumber} onChange={setShowNumber} label="Post this number in the plan chat"
-                  description="Everyone in the plan can see it there, with each person's amount, so they can send it to you." />
-              </View>
-            </>
-          ) : (
-            <Notice tone="plain">{`Each person pays their own part to ${till?.registeredName} (till ${till?.till}) with an M-Pesa prompt on their phone. Plansy never holds the money.`}</Notice>
-          )}
+          <SectionLabel>Where to send it</SectionLabel>
+          <TextField label="Your M-Pesa number" value={number} keyboardType="phone-pad" placeholder="0712 345 678" outline error={numberErr ?? undefined}
+            onChangeText={(t) => { setNumber(t); setNumberErr(null); }} testID="pay-number" />
+          <View style={{ marginTop: 8 }}>
+            <Toggle checked={showNumber} onChange={setShowNumber} label="Post this number in the plan chat"
+              description="Everyone in the plan can see it there, with each person's amount, so they can send it to you." />
+          </View>
         </>
       ) : null}
       {err ? <View style={{ marginTop: 12 }} testID="setup-error"><Notice tone="error">{err}</Notice></View> : null}
@@ -296,7 +277,7 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
       <Sheet open={confirm} title="Before you share" onClose={() => setConfirm(false)}>
         {answer.ok && payTo ? (
           <View style={{ gap: 10 }} testID="confirm-split">
-            {answer.result.lines.filter((l) => payTo.kind === "till" || l.memberId !== paidBy).map((l) => (
+            {answer.result.lines.filter((l) => l.memberId !== paidBy).map((l) => (
               <View key={l.memberId} style={{ flexDirection: "row", justifyContent: "space-between" }}>
                 <Text variant="body">{names[l.memberId] ?? "Friend"}</Text>
                 <Text variant="label">{formatKsh(l.due)}</Text>
@@ -304,9 +285,7 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
             ))}
             <View style={{ height: 1, backgroundColor: c.line }} />
             <Text variant="body" color="text-2">
-              {payTo.kind === "mpesa"
-                ? `They send it to you on M-Pesa: ${formatPhone(payTo.number)}. We post the amounts and this number in the plan chat. Each person taps "I've paid" and you confirm when it arrives. Plansy never touches the money.`
-                : `Each person gets an M-Pesa prompt to pay ${payTo.registeredName} (till ${payTo.till}). We post the amounts in the plan chat.`}
+              {`They send it to you on M-Pesa: ${formatPhone(payTo.number)}. We post the amounts and this number in the plan chat. Each person taps "I've paid" and you confirm when it arrives. Plansy never touches the money.`}
             </Text>
             <Button full loading={busy} onPress={() => void share()} testID="share-split">Share in the plan chat</Button>
             <Button full variant="ghost" onPress={() => setConfirm(false)}>Not yet</Button>
@@ -320,10 +299,9 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
     return splitMessage({
       venue: made.venue,
       collector: made.collectorName,
-      payTo: made.payTo.kind === "mpesa" ? formatPhone(made.payTo.number) : `${made.payTo.registeredName} till ${made.payTo.till}`,
-      lines: made.result.lines.map((l) => ({ name: realNames[l.memberId] ?? "Friend", amount: l.due, collector: made.payTo.kind === "mpesa" && l.memberId === made.collectorId })),
+      payTo: formatPhone(made.payTo.number),
+      lines: made.result.lines.map((l) => ({ name: realNames[l.memberId] ?? "Friend", amount: l.due, collector: l.memberId === made.collectorId })),
       total: made.result.totalShillings,
-      till: made.payTo.kind === "till",
     });
   }
 }
@@ -356,7 +334,7 @@ function useAct(card: NightCard, su: SquareUp) {
 }
 
 function payToText(p: PayTo): string {
-  return p.kind === "mpesa" ? formatPhone(p.number) : `${p.registeredName}, till ${p.till}`;
+  return p.number ? formatPhone(p.number) : "their M-Pesa";
 }
 
 function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnType<typeof useNight>; su: SquareUp; sub: string; onBack: () => void }) {
@@ -374,8 +352,8 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
     setPosting(true);
     setPostErr(null);
     const ok = await api.call("postMessage", { params: { planId: su.planId }, body: { body: splitMessage({
-      venue: su.venue, collector: su.collectorName, payTo: payToText(su.payTo), total: su.result.totalShillings, till: su.payTo.kind === "till",
-      lines: su.shares.map((s) => ({ name: su.names[s.memberId] ?? "Friend", amount: s.state === "owed" || s.state === "marked_paid" ? s.amount : 0, collector: s.memberId === su.collectorId && su.payTo.kind === "mpesa" })),
+      venue: su.venue, collector: su.collectorName, payTo: payToText(su.payTo), total: su.result.totalShillings,
+      lines: su.shares.map((s) => ({ name: su.names[s.memberId] ?? "Friend", amount: s.state === "owed" || s.state === "marked_paid" ? s.amount : 0, collector: s.memberId === su.collectorId })),
     }) } }).then(() => true).catch(() => false);
     if (ok) await squareUps.notePosted(su.planId, card.myId).catch(() => undefined);
     else setPostErr("Still couldn't reach Plansy. Try again in a moment, or share it on WhatsApp.");
@@ -385,11 +363,10 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
   const people = su.result.lines.length;
   const selected = su.shares.find((s) => s.memberId === row) ?? null;
   const name = (id: string) => (id === card.myId ? "You" : su.names[id] ?? "Friend");
-  const mine = su.shares.find((s) => s.memberId === card.myId);
 
   const remind = async (memberId: string) => {
     const share = su.shares.find((s) => s.memberId === memberId);
-    if (!share || su.payTo.kind !== "mpesa") return;
+    if (!share || !su.payTo.number) return;
     if (await act(memberId, "remind")) {
       // From the collector's own WhatsApp: Plansy has no one's number.
       await device.open(whatsappShareUrl(reminderMessage({ name: su.names[memberId] ?? "", amount: share.amount, collector: su.collectorName, payTo: payToText(su.payTo), venue: su.venue })));
@@ -401,19 +378,17 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
       <PlanHeader title="Square up" sub={sub} onBack={onBack} />
       <SavedCopyNotice n={n} now={now()} />
       <View style={{ alignItems: "center", gap: 4, marginTop: 8 }} testID="collector-head">
-        <Text variant="caption" color="muted">{owed > 0 ? (su.payTo.kind === "till" ? `Still to pay ${su.payTo.registeredName}` : "You're still owed") : "All squared up"}</Text>
+        <Text variant="caption" color="muted">{owed > 0 ? "You're still owed" : "All squared up"}</Text>
         <Text variant="display" heading testID="owed">{owed > 0 ? formatKsh(owed) : "Done"}</Text>
         <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{modeLine(su.result, people).replace("Your share of", "Bill").replace("What you had of", "Bill")}</Text>
       </View>
 
-      {su.payTo.kind === "till" && mine && mine.state === "owed" ? <PayBox card={card} su={su} /> : null}
-
       <SectionLabel>Who pays what</SectionLabel>
       <View testID="shares">
         {su.shares.map((s) => {
-          const isCollector = s.memberId === su.collectorId && su.payTo.kind === "mpesa";
+          const isCollector = s.memberId === su.collectorId;
           const line = shareLine(s, { collector: isCollector, me: s.memberId === card.myId, collectorName: "you" });
-          const tappable = !isCollector && s.state !== "confirmed" && s.state !== "waived" && su.payTo.kind === "mpesa";
+          const tappable = !isCollector && s.state !== "confirmed" && s.state !== "waived" && !su.settled;
           const body = (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 56, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: c.line }}>
               <View style={{ flex: 1 }}>
@@ -433,7 +408,7 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
           );
         })}
       </View>
-      <Text variant="caption" color="muted" style={{ marginTop: 8 }}>{`Pay to: ${payToText(su.payTo)}. Tap a name when their money arrives.`}</Text>
+      <Text variant="caption" color="muted" style={{ marginTop: 8 }}>{su.settled ? "Everyone is squared up." : `Pay to: ${payToText(su.payTo)}. Tap a name when their money arrives.`}</Text>
       {su.postedAt === null ? (
         <View style={{ marginTop: 10, gap: 8 }} testID="not-posted">
           <Notice tone="warning">Your crew hasn't seen the split yet: it didn't reach the plan chat. Post it again, or share it on WhatsApp.</Notice>
@@ -442,15 +417,17 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
         </View>
       ) : !squareUps.live ? (
         <Text variant="caption" color="muted" style={{ marginTop: 4 }} testID="this-phone">Kept on this phone. Your crew sees the split in the plan chat; mark each payment here as it arrives.</Text>
-      ) : null}
+      ) : (
+        <Text variant="caption" color="muted" style={{ marginTop: 4 }} testID="ticks-note">{"When someone taps \"I've paid\", it shows here. Tap their name once the money is in your M-Pesa."}</Text>
+      )}
       {err ? <View style={{ marginTop: 10 }}><Notice tone="error">{err}</Notice></View> : null}
 
       <View style={{ gap: 8, marginTop: 18 }}>
         <Button variant="secondary" icon="whatsapp-logo" onPress={() => void device.open(whatsappShareUrl(splitMessage({
-          venue: su.venue, collector: su.collectorName, payTo: payToText(su.payTo), total: su.result.totalShillings, till: su.payTo.kind === "till",
-          lines: su.shares.map((s) => ({ name: su.names[s.memberId] ?? "Friend", amount: s.state === "owed" || s.state === "marked_paid" ? s.amount : 0, collector: s.memberId === su.collectorId && su.payTo.kind === "mpesa" })),
+          venue: su.venue, collector: su.collectorName, payTo: payToText(su.payTo), total: su.result.totalShillings,
+          lines: su.shares.map((s) => ({ name: su.names[s.memberId] ?? "Friend", amount: s.state === "owed" || s.state === "marked_paid" ? s.amount : 0, collector: s.memberId === su.collectorId })),
         })))} testID="share-again">Share on WhatsApp</Button>
-        {!anyonePaid(su) ? <Button variant="ghost" onPress={() => setRestart(true)} testID="start-over">Start over</Button> : null}
+        {!anyonePaid(su) && !su.settled ? <Button variant="ghost" onPress={() => setRestart(true)} testID="start-over">Start over</Button> : null}
       </View>
 
       <Sheet open={!!selected} title={selected ? `${name(selected.memberId)} · ${formatKsh(selected.amount)}` : ""} onClose={() => { setRow(null); setWaiving(false); }}>
@@ -483,7 +460,7 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
 
       <Sheet open={restart} title="Start over?" onClose={() => setRestart(false)}>
         <View style={{ gap: 10 }}>
-          <Text variant="body" color="text-2">This clears the split on this phone. Tell your crew in the plan chat if you share a new one.</Text>
+          <Text variant="body" color="text-2">This clears the split for everyone in the plan. Tell your crew in the plan chat if you share a new one.</Text>
           {restartErr ? <Notice tone="error">{restartErr}</Notice> : null}
           <Button full variant="danger" onPress={() => void squareUps.discard(su.planId, card.myId).then(() => setRestart(false)).catch((e: unknown) => setRestartErr(e instanceof Error ? e.message : "That didn't work."))} testID="start-over-confirm">Start over</Button>
           <Button full variant="ghost" onPress={() => setRestart(false)}>Keep it</Button>
@@ -527,40 +504,32 @@ function Payer({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnType<ty
 
 /** The payer's own amount, who gets it and what happens next, before any tap. */
 function PayBox({ card, su }: { card: NightCard; su: SquareUp }) {
-  const api = useApi();
-  const { squareUps, stk } = useNightPorts();
+  const { device } = useNightPorts();
   const { act, busy, err } = useAct(card, su);
   const [sure, setSure] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const { device } = useNightPorts();
-  /** Copy where the phone allows it; otherwise the share sheet, which has Copy on every phone. */
-  const copyNumber = async (num: string) => {
-    // M-Pesa's Send money takes the local form: "0000123456".
-    const local = num.startsWith("+254") ? `0${num.slice(4)}` : num;
-    if (await device.copy(local)) setCopied(true);
-    else await device.share(local, "M-Pesa number");
-  };
-  const [paying, setPaying] = useState(false);
+  const [copied, setCopied] = useState<"number" | "amount" | null>(null);
   const mine = su.shares.find((s) => s.memberId === card.myId);
-  const onPaid = useCallback(() => act(card.myId, "mark_paid"), [act, card.myId]);
-  const pay = useStkPayment(su.planId, su.id, card.myId, mine?.amount ?? 0, !mine || mine.state !== "owed", onPaid);
   if (!mine) return null;
   const amount = formatKsh(mine.amount);
-  const toWho = su.payTo.kind === "mpesa" ? su.collectorName : su.payTo.registeredName;
+
+  /** Copy where the phone allows it; otherwise the share sheet, which has Copy on every phone. */
+  const copy = async (what: "number" | "amount") => {
+    // M-Pesa's Send money takes the local form for the number ("0000123456") and plain digits for the amount.
+    const text = what === "number" ? (su.payTo.number.startsWith("+254") ? `0${su.payTo.number.slice(4)}` : su.payTo.number) : String(mine.amount);
+    if (await device.copy(text)) setCopied(what);
+    else await device.share(text, what === "number" ? "M-Pesa number" : "Amount");
+  };
 
   const markPaid = async () => {
-    if (await act(card.myId, "mark_paid")) {
-      setSure(false);
-      // On this phone only, the collector learns from the plan chat.
-      if (!squareUps.live) await api.call("postMessage", { params: { planId: su.planId }, body: { body: `I've sent my ${amount} to ${su.collectorName} on M-Pesa.` } }).catch(() => undefined);
-    }
+    // One call per tap: the collector sees the tick the next time their screen reads the Square up.
+    if (await act(card.myId, "mark_paid")) setSure(false);
   };
 
   const head = mine.amount <= 0 && mine.state !== "waived" ? { over: "Nothing to pay", big: formatKsh(0), line: "Your part is already covered." }
-    : mine.state === "confirmed" ? { over: "All squared up", big: "Paid", line: `${su.payTo.kind === "mpesa" ? su.collectorName : "The venue"} confirmed your ${amount}.` }
+    : mine.state === "confirmed" ? { over: "All squared up", big: "Paid", line: `${su.collectorName} confirmed your ${amount}.` }
     : mine.state === "waived" ? { over: `${su.collectorName} let you off`, big: "Nothing to pay", line: "No need to send anything." }
     : mine.state === "marked_paid" ? { over: `Waiting for ${su.collectorName}`, big: amount, line: `You said you've sent it. ${su.collectorName} confirms when it arrives.` }
-    : { over: `You pay ${toWho}`, big: amount, line: modeLine(su.result, su.result.lines.length) };
+    : { over: `You pay ${su.collectorName}`, big: amount, line: modeLine(su.result, su.result.lines.length) };
 
   return (
     <View testID="pay-box" style={{ gap: 12 }}>
@@ -569,177 +538,33 @@ function PayBox({ card, su }: { card: NightCard; su: SquareUp }) {
         <Text variant="display" heading testID="pay-amount">{head.big}</Text>
         <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{head.line}</Text>
       </View>
-      {mine.state === "owed" && mine.amount > 0 ? (
-        su.payTo.kind === "mpesa" ? (
-          <Card style={{ padding: 16 }}>
-            <View style={{ gap: 8 }} testID="pay-organiser">
-              <Text variant="label">{`Send ${amount} to ${su.collectorName}`}</Text>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                <Text variant="title-3" testID="pay-to-number" style={{ flex: 1 }}>{formatPhone(su.payTo.number)}</Text>
-                <Button size="sm" variant="secondary" onPress={() => void copyNumber(su.payTo.kind === "mpesa" ? su.payTo.number : "")} testID="copy-number">{copied ? "Copied" : "Copy"}</Button>
-              </View>
-              <Text variant="caption" color="muted">In M-Pesa: Send money, this number, {amount}. Then come back and tap below. {su.collectorName} confirms when it arrives. Plansy never touches the money.</Text>
-              <Button full onPress={() => setSure(true)} testID="ive-paid">{`I've paid ${amount}`}</Button>
+      {mine.state === "owed" && mine.amount > 0 && su.payTo.number ? (
+        <Card style={{ padding: 16 }}>
+          <View style={{ gap: 8 }} testID="pay-organiser">
+            <Text variant="label">{`Send ${amount} to ${su.collectorName}`}</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Text variant="title-3" testID="pay-to-number" style={{ flex: 1 }}>{formatPhone(su.payTo.number)}</Text>
+              <Button size="sm" variant="secondary" onPress={() => void copy("number")} testID="copy-number">{copied === "number" ? "Copied" : "Copy number"}</Button>
             </View>
-          </Card>
-        ) : stk ? (
-          pay.paidUnsettled ? (
-            <View style={{ gap: 8 }} testID="stk-paid-unsettled">
-              <Notice tone={pay.saveFailed ? "error" : "success"}>{pay.saveFailed ? `M-Pesa says you paid ${amount}, but we couldn't save it yet. Don't pay again.` : `M-Pesa says you paid ${amount}. Saving it…`}</Notice>
-              {pay.saveFailed ? <Button full variant="secondary" onPress={() => void pay.retrySave()} testID="stk-save-again">Try saving again</Button> : null}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Text variant="title-3" testID="pay-to-amount" style={{ flex: 1 }}>{amount}</Text>
+              <Button size="sm" variant="secondary" onPress={() => void copy("amount")} testID="copy-amount">{copied === "amount" ? "Copied" : "Copy amount"}</Button>
             </View>
-          ) : pay.waiting ? (
-            <Button full variant="secondary" onPress={() => setPaying(true)} testID="stk-in-progress">Payment in progress: see M-Pesa</Button>
-          ) : (
-            <View style={{ gap: 8 }}>
-              {pay.earlier ? (
-                <View testID="stk-earlier-split">
-                  <Notice tone="warning">{`M-Pesa says you paid ${formatKsh(pay.earlier.amount)} for an earlier split. That payment doesn't count for this one. Talk to ${su.collectorName} before you pay again.`}</Notice>
-                </View>
-              ) : null}
-              <Button full onPress={() => setPaying(true)} testID="stk-pay">{`Pay ${amount}`}</Button>
-            </View>
-          )
-        ) : (
-          <Notice tone="plain">{`Pay ${su.payTo.registeredName} at the venue (till ${su.payTo.till}).`}</Notice>
-        )
+            <Text variant="caption" color="muted">In M-Pesa: Send money, this number, {amount}. Then come back and tap below. {su.collectorName} confirms when it arrives. Plansy never touches the money and never asks for your PIN.</Text>
+            <Button full onPress={() => setSure(true)} testID="ive-paid">{`I've paid ${amount}`}</Button>
+          </View>
+        </Card>
       ) : null}
       {err ? <Notice tone="error">{err}</Notice> : null}
 
       <Sheet open={sure} title={`Sent ${amount}?`} onClose={() => setSure(false)}>
         <View style={{ gap: 10 }} testID="confirm-paid">
           <Text variant="body" color="text-2">{`Only tap this after M-Pesa confirms you sent ${amount} to ${su.collectorName}. They'll see it and confirm when it arrives.`}</Text>
-          <Button full loading={busy === `${card.myId}:mark_paid`} onPress={() => void markPaid()} testID="ive-paid-confirm">Yes, I've sent it</Button>
+          {err ? <Notice tone="error">{err}</Notice> : null}
+          <Button full loading={busy === `${card.myId}:mark_paid`} onPress={() => void markPaid()} testID="ive-paid-confirm">{err ? "Try again" : "Yes, I've sent it"}</Button>
           <Button full variant="ghost" onPress={() => setSure(false)}>Not yet</Button>
         </View>
       </Sheet>
-
-      {paying && su.payTo.kind === "till" && stk ? (
-        <StkPay card={card} su={su} amount={mine.amount} st={pay.st} setSt={pay.setSt} onClose={() => setPaying(false)} />
-      ) : null}
     </View>
-  );
-}
-
-// STK Push (V1, behind the flag) ----------------------------------------------------------------
-
-const FINAL: readonly StkStatus["state"][] = ["succeeded", "failed"];
-
-/**
- * The payment in progress lives in PayBox, not in the sheet: closing the sheet while M-Pesa is still
- * answering keeps checking, and the screen never offers "Pay" again until the result is final (D5, D6).
- */
-function useStkPayment(planId: string, squareUpId: string, memberId: string, amount: number, settled: boolean, onPaid: () => Promise<boolean>) {
-  const { stk } = useNightPorts();
-  const [st, setSt] = useState<StkStatus | null>(null);
-  const [saveFailed, setSaveFailed] = useState(false);
-  const tried = useRef<string | null>(null);
-  useEffect(() => {
-    if (!stk) return;
-    let live = true;
-    void stk.latest(planId, memberId).then((p) => live && setSt(p)).catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, [stk, planId, memberId]);
-  useEffect(() => {
-    if (!stk || !st || FINAL.includes(st.state)) return;
-    const id = setInterval(() => void stk.status(st.intentId).then(setSt).catch(() => undefined), 2000);
-    return () => clearInterval(id);
-  }, [stk, st]);
-  // Only a payment for this split, at this share's amount, can settle it. One made before the
-  // collector started over (another split, maybe another amount) never does.
-  const forThis = !!st && st.squareUpId === squareUpId && st.amount === amount;
-  // A success settles this share once (also one that arrived while the screen was closed).
-  const settle = useCallback(async () => {
-    setSaveFailed(!(await onPaid()));
-  }, [onPaid]);
-  useEffect(() => {
-    if (st?.state === "succeeded" && forThis && !settled && tried.current !== st.intentId) {
-      tried.current = st.intentId;
-      void settle();
-    }
-  }, [st, forThis, settled, settle]);
-  return {
-    st: forThis || (st && !FINAL.includes(st.state)) ? st : null,
-    setSt,
-    waiting: !!st && !FINAL.includes(st.state),
-    /** Paid with M-Pesa, but the share isn't settled yet: never offer "Pay" again. */
-    paidUnsettled: st?.state === "succeeded" && forThis && !settled,
-    /** A success for an earlier split: shown, never counted. */
-    earlier: st?.state === "succeeded" && !forThis ? st : null,
-    saveFailed,
-    retrySave: settle,
-  };
-}
-
-/** "Dinner at Saffron Yard, Sat 5 Dec, 8:00pm, table for 5" (D2: venue, date, time, party size). */
-function forWhatText(card: NightCard): string {
-  const parts = [[card.title, card.venue?.name].filter(Boolean).join(" at ")];
-  if (card.planDate) parts.push(dayText(card.planDate));
-  if (card.startMin !== null) parts.push(formatClock(card.startMin));
-  if (card.booking?.confirmed) parts.push(`table for ${card.booking.partySize}`);
-  return `Your share of ${parts.join(", ")}`;
-}
-
-function StkPay({ card, su, amount, st, setSt, onClose }: { card: NightCard; su: SquareUp; amount: number; st: StkStatus | null; setSt: (s: StkStatus) => void; onClose: () => void }) {
-  const { stk, now } = useNightPorts();
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [phone, setPhone] = useState("");
-  const payTo = su.payTo.kind === "till" ? su.payTo : null;
-  const e164 = normalisePhone(phone);
-  const forWhat = forWhatText(card);
-  const refundRule = "Bill shares go straight to the venue. Ask the venue about any refund.";
-  const sheet: PaySheet | null = payTo && e164 ? { planId: su.planId, squareUpId: su.id, memberId: card.myId, amount, payeeName: payTo.registeredName, till: payTo.till, forWhat, refundRule, fee: 0, phone: e164, phoneMasked: maskPhone(e164) } : null;
-
-  if (!stk || !payTo) return null;
-  const pay = async () => {
-    if (!sheet) return setErr("Type the M-Pesa number that should get the PIN prompt.");
-    setBusy(true);
-    setErr(null);
-    try {
-      // The tap on this exact sheet is the approval (D3); the start is refused without it.
-      const { approvalId } = await stk.approve(sheet);
-      setSt(await stk.start(sheet, approvalId));
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "That didn't work.");
-    } finally {
-      setBusy(false);
-    }
-  };
-  const w = st ? waitingWords(st, now()) : null;
-  return (
-    <Sheet open title={st && st.state !== "failed" ? "M-Pesa" : "Before you pay"} onClose={onClose}>
-      {!st || st.state === "failed" ? (
-        <View style={{ gap: 8 }} testID="stk-sheet">
-          {st?.state === "failed" ? <Notice tone="error">{`Not paid. ${st.reason ?? ""} Nothing left your M-Pesa.`}</Notice> : null}
-          {[["Amount", formatKsh(amount)], ["To", `${payTo.registeredName}, till ${payTo.till}`], ["For", forWhat], ["Fee", "No fee"], ["PIN prompt on", sheet ? sheet.phoneMasked : "Type your number below"]].map(([k, v]) => (
-            <View key={k} style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
-              <Text variant="caption" color="muted">{k}</Text>
-              <Text variant="label" style={{ flex: 1, textAlign: "right" }}>{v}</Text>
-            </View>
-          ))}
-          <Text variant="caption" color="muted">{refundRule}</Text>
-          <TextField label="M-Pesa number for the PIN prompt" value={phone} onChangeText={(t) => { setPhone(t); setErr(null); }} keyboardType="phone-pad" outline testID="stk-phone" />
-          {err ? <Notice tone="error">{err}</Notice> : null}
-          <Button full loading={busy} disabled={!sheet} onPress={() => void pay()} testID="stk-confirm">{st?.state === "failed" ? "Try again" : `Pay ${formatKsh(amount)}`}</Button>
-          <Text variant="caption" color="muted" style={{ textAlign: "center" }}>Sandbox only: no real money moves in this version.</Text>
-        </View>
-      ) : st.state === "succeeded" ? (
-        <View style={{ gap: 8 }} testID="stk-done">
-          <Notice tone="success">{`Paid ${formatKsh(amount)} to ${payTo.registeredName}.`}</Notice>
-          {st.receipt ? <Text variant="caption" color="muted">{`M-Pesa receipt ${st.receipt}`}</Text> : null}
-          <Button full onPress={onClose} testID="stk-close">Done</Button>
-        </View>
-      ) : (
-        <View style={{ gap: 8, alignItems: "center" }} testID="stk-waiting">
-          <ActivityIndicator />
-          <Text variant="title-3">{w?.title}</Text>
-          <Text variant="body" color="text-2" style={{ textAlign: "center" }}>{w?.body}</Text>
-          <Text variant="caption" color="muted">{`We wait up to ${CHECK_PHONE_SECONDS} seconds for M-Pesa, then keep checking, even if you close this.`}</Text>
-        </View>
-      )}
-    </Sheet>
   );
 }

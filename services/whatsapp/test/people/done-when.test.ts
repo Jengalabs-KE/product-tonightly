@@ -280,7 +280,7 @@ describe('no friend gets more than 4 messages for one plan', () => {
     const second = d.sessions().at(-1)!;
     await tapAs(d, A.phone, { action: 'cy', sessionId: second.id });
     await d.say(B.phone, `JOIN ${second.code}`, B.name); // no notice again
-    const p = second.id && d.sessions().find((x) => x.id === second.id)!.participants[d.hash(B.phone)]!;
+    const p = d.sessions().find((x) => x.id === second.id)!.participants[d.hash(B.phone)]!;
     expect(p.consent).toBe('yes');
     expect(p.sentKinds[0]).toBe('welcome');
     for (let i = 0; i < 8; i++) await d.say(B.phone, 'hello');

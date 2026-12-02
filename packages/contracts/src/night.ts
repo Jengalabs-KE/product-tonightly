@@ -119,10 +119,11 @@ export const SquareUpResponse = z.object({ squareUp: SquareUpView.nullable() });
 
 // Upload links ---------------------------------------------------------------------------------------
 
-export const UploadKind = z.enum(["take_photo", "avatar"]);
+/** The phone's names (apps/mobile/src/features/me/data/types.ts). `take_voice` is answered with a 400 that points to Ask. */
+export const UploadKind = z.enum(["take_photo", "take_voice", "profile_photo"]);
 export const ImageType = z.enum(["image/jpeg", "image/png", "image/webp"]);
 
-export const CreateUploadBody = z.strictObject({ kind: UploadKind, contentType: ImageType });
+export const CreateUploadBody = z.strictObject({ purpose: UploadKind, contentType: ImageType, bytes: z.number().int().positive() });
 
 export const UploadLink = z.object({
   bucket: z.enum(["takes", "avatars"]),
@@ -130,6 +131,8 @@ export const UploadLink = z.object({
   path: z.string(),
   /** One-time signed link: PUT the file to it. */
   uploadUrl: z.string(),
+  method: z.literal("PUT"),
+  headers: z.record(z.string(), z.string()),
   expiresAt: IsoTime,
   maxBytes: z.number().int(),
 });
@@ -177,7 +180,7 @@ export const squareUpRoutes = {
 } as const;
 
 export const uploadRoutes = {
-  createUploadLink: r({ method: "POST", path: "/uploads", access: "member", limit: "write", body: CreateUploadBody,
+  createUploadLink: r({ method: "POST", path: "/me/uploads", access: "member", limit: "write", body: CreateUploadBody,
     response: UploadLink, status: 201, summary: "A one-time link to upload a Take photo or your profile photo. The buckets are private." }),
 } as const;
 

@@ -268,12 +268,12 @@ describe("upload links", () => {
 
   it("201: a one-time link into your own folder, written down; Takes accept the path", async () => {
     const a = await signIn(env);
-    const photo = await a.client.call("createUploadLink", { body: { kind: "take_photo", contentType: "image/jpeg" } });
+    const photo = await a.client.call("createUploadLink", { body: { purpose: "take_photo", contentType: "image/jpeg", bytes: 120_000 } });
     expect(photo.bucket).toBe("takes");
     expect(photo.path).toMatch(new RegExp(`^${a.userId}/[0-9a-f-]{36}\\.jpg$`));
     expect(photo.uploadUrl).toContain("/upload/sign/takes/");
     expect(signer.signed).toEqual([{ bucket: "takes", path: photo.path }]);
-    const avatar = await a.client.call("createUploadLink", { body: { kind: "avatar", contentType: "image/png" } });
+    const avatar = await a.client.call("createUploadLink", { body: { purpose: "profile_photo", contentType: "image/png", bytes: 50_000 } });
     expect(avatar.bucket).toBe("avatars");
     expect(avatar.path.endsWith(".png")).toBe(true);
     const rows = await env.admin.sql<{ bucket: string }[]>`select bucket from public.upload_links where user_id = ${a.userId} order by bucket`;
@@ -284,15 +284,47 @@ describe("upload links", () => {
 
   it("4xx: signed out, a web guest, a bad type or kind; 503 with no Storage set up", async () => {
     const a = await signIn(env);
-    await expectApiError(caller(env).client.call("createUploadLink", { body: { kind: "avatar", contentType: "image/jpeg" } }), 401);
+    await expectApiError(caller(env).client.call("createUploadLink", { body: { purpose: "profile_photo", contentType: "image/jpeg", bytes: 50_000 } }), 401);
     const guest = await signIn(env, { guest: "Guest" });
-    await expectApiError(guest.client.call("createUploadLink", { body: { kind: "avatar", contentType: "image/jpeg" } }), 403);
-    expect((await a.raw("POST", "/uploads", { kind: "avatar", contentType: "image/gif" })).status).toBe(400);
-    expect((await a.raw("POST", "/uploads", { kind: "menu", contentType: "image/jpeg" })).status).toBe(400);
-    expect((await a.raw("POST", "/uploads", { kind: "avatar", contentType: "image/jpeg", path: "someone-else/x.jpg" })).status).toBe(400);
+    await expectApiError(guest.client.call("createUploadLink", { body: { purpose: "profile_photo", contentType: "image/jpeg", bytes: 50_000 } }), 403);
+    expect((await a.raw("POST", "/me/uploads", { purpose: "profile_photo", contentType: "image/gif", bytes: 10 })).status).toBe(400);
+    expect((await a.raw("POST", "/me/uploads", { purpose: "menu", contentType: "image/jpeg", bytes: 10 })).status).toBe(400);
+    expect((await a.raw("POST", "/me/uploads", { purpose: "profile_photo", contentType: "image/jpeg", bytes: 10, path: "someone-else/x.jpg" })).status).toBe(400);
+    // The old body (kind, no bytes) is no longer accepted; neither is a too-big file or a voice note here.
+    expect((await a.raw("POST", "/me/uploads", { kind: "avatar", contentType: "image/jpeg" })).status).toBe(400);
+    expect((await a.raw("POST", "/me/uploads", { purpose: "take_photo", contentType: "image/jpeg", bytes: 6 * 1024 * 1024 })).status).toBe(400);
+    expect((await a.raw("POST", "/me/uploads", { purpose: "take_voice", contentType: "image/jpeg", bytes: 10 })).status).toBe(400);
     setUploadSigner(null);
-    await expectApiError(a.client.call("createUploadLink", { body: { kind: "avatar", contentType: "image/jpeg" } }), 503);
+    await expectApiError(a.client.call("createUploadLink", { body: { purpose: "profile_photo", contentType: "image/jpeg", bytes: 50_000 } }), 503);
     expect(signer.signed).toEqual([]);
+  });
+
+  it("the phone's exact request works: POST /me/uploads {purpose, contentType, bytes} answers a PUT link", async () => {
+    const a = await signIn(env);
+    const res = await a.raw("POST", "/me/uploads", { purpose: "take_photo", contentType: "image/jpeg", bytes: 245_000 });
+    expect(res.status).toBe(201);
+    const up = (await res.json()) as { uploadUrl: string; method: string; headers: Record<string, string>; path: string; expiresAt: string };
+    expect(up).toMatchObject({ method: "PUT", headers: { "content-type": "image/jpeg" } });
+    expect(up.path).toMatch(new RegExp(`^${a.userId}/[0-9a-f-]{36}\\.jpg$`));
+    expect(up.uploadUrl).toContain("/upload/sign/takes/");
+    expect((await a.raw("POST", "/uploads", { kind: "take_photo", contentType: "image/jpeg" })).status).toBe(404);
+  });
+
+  it("the daily cap holds for parallel calls, and a link that failed to sign costs nothing", async () => {
+    const a = await signIn(env);
+    const body = { purpose: "take_photo", contentType: "image/jpeg", bytes: 10 };
+    // 58 links used already; five calls at once may take only the last two.
+    for (let i = 0; i < 58; i++) {
+      await env.admin.sql`insert into public.upload_links (bucket, path, user_id) values ('takes', ${`${a.userId}/${randomUUID()}.jpg`}, ${a.userId})`;
+    }
+    const results = await Promise.all(Array.from({ length: 5 }, () => a.raw("POST", "/me/uploads", body)));
+    expect(results.filter((r) => r.status === 201)).toHaveLength(2);
+    expect(results.filter((r) => r.status === 429)).toHaveLength(3);
+    const b = await signIn(env);
+    setUploadSigner({ signUpload: async () => { throw new Error("storage down"); }, signRead: async () => "" });
+    expect((await b.raw("POST", "/me/uploads", body)).status).toBeGreaterThanOrEqual(500);
+    const [n] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.upload_links where user_id = ${b.userId}`;
+    expect(n!.n).toBe(0);
   });
 
   it("the buckets are private and no policy lets anyone write to them without a signed link", async () => {

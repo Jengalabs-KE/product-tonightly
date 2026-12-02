@@ -8,6 +8,7 @@ import type { Listing } from "../../_lib/types";
 import { useVenueArea } from "../VenueArea";
 import { ButtonLink, OpensSoon, Section } from "../ui";
 import { BookingMethodCard, WhatsappCard } from "./BookingCard";
+import { ChangesCard } from "./ChangesCard";
 import { AboutCard, ContactCard, NotesCard, TagsCard } from "./DetailsCards";
 import { HoursCard, OpenStatusCard } from "./HoursCard";
 import { PhotosCard } from "./PhotosCard";
@@ -41,6 +42,7 @@ export function ListingPage() {
             <PhotosCard listing={listing} canEdit={canEdit} />
             <AboutCard listing={listing} canEdit={canEdit} />
             <TagsCard listing={listing} canEdit={canEdit} />
+            <ChangesCard refreshKey={listing.lastVerified} />
           </div>
         </div>
       ) : (

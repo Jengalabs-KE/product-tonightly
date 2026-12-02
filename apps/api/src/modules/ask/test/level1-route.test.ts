@@ -13,7 +13,7 @@ let env: AskEnv;
 const ROOFTOP = "rooftop bar in Westlands";
 
 beforeAll(async () => {
-  env = await askEnv({ liveWeb: false });
+  env = await askEnv({ liveWeb: false, noModelKey: true });
   await seedTagged(env, { area: "Westlands", tag: "rooftop", category: "drinks", n: 3 });
   await env.admin.sql`delete from public.budget_days`;
 });

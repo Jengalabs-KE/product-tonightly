@@ -79,11 +79,11 @@ def test_unsure_matches_go_to_review_not_merged():
     assert clash.unsure[0].category_fit == "clash"
 
 
-def test_shared_phone_confirms_a_looser_name():
+def test_shared_phone_does_not_make_a_different_name_match():
+    """A phone never merges two places whose names differ (branch suffix): a person decides."""
     r = match([om(1, "Fixture Rooftop Lounge Westlands", 0.0011, phone="+254 20 000 0001")],
               [ov("o1", "Fixture Rooftop", phone="020 000 0001")])
-    assert r.counts() == {"matched": 1, "new": 0, "unsure": 0}
-    assert r.matched[0].contact
+    assert r.counts() == {"matched": 0, "new": 0, "unsure": 1}
 
 
 def test_closed_venues():
@@ -152,14 +152,13 @@ def test_chain_website_on_two_osm_branches_is_ignored():
     assert [p.osm.key for p in r.unsure] == ["node/1"]
 
 
-def test_unique_contact_still_proves_the_same_venue():
-    # Different spelling of the name, 200 m apart, one phone shared by exactly one place each side.
-    a = om(1, "Fixture Roof", 0.0, phone="+254 20 000 0001")
-    b = ov("o1", "Fixture Roof Terrace", 0.0018, phone="020 000 0001")
-    assert 0.6 <= name_similarity(a.name, b.name) < 0.92
+def test_unique_contact_is_evidence_but_never_a_merge():
+    # A unique phone is evidence, not a merge: a person decides a pair that is not close enough.
+    a = om(1, "Fixture Roof Terrace", 0.0, phone="+254 20 000 0001")
+    b = ov("o1", "Fixture Roof Terrace", 0.0021, phone="020 000 0001")  # same name, ~230 m
     r = match([a], [b])
-    assert r.counts() == {"matched": 1, "new": 0, "unsure": 0}
-    assert r.matched[0].contact
+    assert r.counts() == {"matched": 0, "new": 0, "unsure": 1}
+    assert r.unsure[0].contact
 
 
 # Review round 2 ---------------------------------------------------------------------------------
@@ -201,9 +200,11 @@ def test_twin_of_a_removed_place_is_skipped_not_new():
     removed = ov("o1", "Fixture Rooftop Bar", blocked=True)
     r = match([om(1, "Fixture Rooftop Bar")], [removed])
     assert (r.counts(), [p.osm.key for p in r.skipped]) == ({"matched": 0, "new": 0, "unsure": 0}, ["node/1"])
-    # A weak (unsure-grade) twin of a held place is skipped too.
+    assert r.skipped[0].reason == "removed_or_held"  # a real match: the loader pins its ID
+    # A weak (unsure-grade) twin of a held place is skipped too, but not pinned (reason differs).
     r = match([om(2, "Fixture Rooftop Bar", 0.0015)], [removed])  # 165 m: not a match, unsure
     assert (r.counts(), len(r.skipped)) == ({"matched": 0, "new": 0, "unsure": 0}, 1)
+    assert r.skipped[0].reason == "removed_or_held_unsure"
     # A live place of that name stays a normal match.
     r = match([om(1, "Fixture Rooftop Bar")], [ov("o2", "Fixture Rooftop Bar")])
     assert r.counts()["matched"] == 1 and not r.skipped
@@ -213,4 +214,35 @@ def test_branch_suffix_220_m_apart_is_not_merged_on_the_website():
     site = "https://www.javahouseafrica.com"
     r = match([om(1, "Java House", 0.0, category="food", website=site, brand=True)],
               [ov("o1", "Java House Westlands", 0.0021, category="food", website=site)])  # ~234 m
+    assert r.counts()["matched"] == 0
+
+
+def test_branch_suffix_220_m_apart_same_site_goes_to_review_without_brand_tag():
+    """Chain rule: "KFC" vs "KFC Sarit Centre", 220 m apart, same brand website, no brand tag: review."""
+    site = "https://www.kfc.co.ke"
+    r = match([om(1, "KFC", 0.0, category="food", website=site)],
+              [ov("o1", "KFC Sarit Centre", 0.002, category="food", website=site)])
+    assert r.counts() == {"matched": 0, "new": 0, "unsure": 1}
+    # Same for a shared call-centre number.
+    phone = "+254 700 111 222"
+    r = match([om(1, "Pizza Inn", 0.0, category="food", phone=phone)],
+              [ov("o1", "Pizza Inn Westlands", 0.0021, category="food", phone=phone)])
+    assert r.counts()["matched"] == 0
+
+
+def test_contact_counts_branches_already_joined():
+    """On a later run the joined branches are not targets, but they still hold the chain's site."""
+    site = "kfc.co.ke"
+    todo = om(3, "KFC", 0.0, category="food", website=site)
+    target = ov("o3", "KFC", 0.0021, category="food", website=site)  # same name, ~230 m
+    joined_others = [ov("o1", "KFC", 0.05, category="food", website=site)]
+    # Seen alone the site looks unique, so it counts as evidence.
+    assert match([todo], [target]).unsure[0].contact
+    # Counted over every place in the box (joined ones too), it is a chain's site: review.
+    r = match([todo], [target], all_osm=[todo], all_others=[target, *joined_others])
+    assert r.counts() == {"matched": 0, "new": 0, "unsure": 1}
+    assert not r.unsure[0].contact
+    # Also over every OSM venue in the extract, linked ones included.
+    linked = om(9, "KFC", 0.06, category="food", website=site)
+    r = match([todo], [target], all_osm=[todo, linked], all_others=[target])
     assert r.counts()["matched"] == 0

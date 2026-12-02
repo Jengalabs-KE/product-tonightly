@@ -357,6 +357,13 @@ WHERE p.location OPERATOR(extensions.&&) extensions.st_makeenvelope(%s, %s, %s, 
   )
 """
 
+BOX_VENUES_SQL = """
+SELECT p.id::text, p.name, extensions.st_x(p.location::extensions.geometry),
+       extensions.st_y(p.location::extensions.geometry), p.category, p.status, p.phone, p.website
+FROM public.places p
+WHERE p.location OPERATOR(extensions.&&) extensions.st_makeenvelope(%s, %s, %s, %s, 4326)::extensions.geography
+"""
+
 POINT = "extensions.st_setsrid(extensions.st_makepoint(%(lng)s, %(lat)s), 4326)::extensions.geography"
 
 INSERT_PLACE = f"""
@@ -432,6 +439,13 @@ def overture_venues(conn, bbox: BBox) -> list[Venue]:
         return [Venue(*row[:8], blocked=row[8]) for row in cur.fetchall()]
 
 
+def box_venues(conn, bbox: BBox) -> list[Venue]:
+    """Every place in the box, whatever its source or state. Used only to count shared contacts."""
+    with conn.cursor() as cur:
+        cur.execute(BOX_VENUES_SQL, (bbox.min_lng, bbox.min_lat, bbox.max_lng, bbox.max_lat))
+        return [Venue(*row) for row in cur.fetchall()]
+
+
 def _set(cur, key: str, value: str) -> None:
     cur.execute("SELECT set_config(%s, %s, true)", (key, value))
 
@@ -503,7 +517,12 @@ def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str) -> tuple[Lo
 
         # 2. Everything else is matched against Overture places in the box.
         todo = [as_venue(by_id[i]) for i in ids if i not in linked and i not in waiting]
-        result = match(todo, overture_venues(conn, bbox))
+        # A phone or website proves a venue only if unique over every place in the box (joined ones
+        # too) and every OSM venue in the extract (linked and waiting ones too).
+        result = match(
+            todo, overture_venues(conn, bbox),
+            all_osm=[as_venue(p) for p in places], all_others=box_venues(conn, bbox),
+        )
 
         for pair in result.matched:
             p, place_id = by_id[pair.osm.key], pair.other.key
@@ -516,8 +535,11 @@ def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str) -> tuple[Lo
 
         # The twin of a removed or held place: add nothing, and write its OSM ID on that row so
         # later runs skip it by ID.
+        # Only a real match is pinned. An unsure-grade twin is skipped this run and left unlinked, so a
+        # different live venue nearby is not swallowed for good, and a lifted hold is judged afresh.
         for pair in result.skipped:
-            cur.execute(LINK_EXTERNAL_ID, {"osm_id": pair.osm.key, "place_id": pair.other.key})
+            if pair.reason == "removed_or_held":
+                cur.execute(LINK_EXTERNAL_ID, {"osm_id": pair.osm.key, "place_id": pair.other.key})
         report.skipped_removed += len(result.skipped)
 
         _set(cur, "tonightly.source", "osm")

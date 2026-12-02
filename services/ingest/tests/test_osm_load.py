@@ -253,3 +253,85 @@ def test_paused_osm_source_stops_the_load(db_conn):
         cur.execute("UPDATE sources SET paused = true WHERE key = 'osm'")
     with pytest.raises(RuntimeError, match="paused or opted out"):
         osm.load_osm(db_conn, places, NAIROBI, version)
+
+
+# Check c1, findings A and chain rule ---------------------------------------------------------------
+
+
+def _overture_place(db_conn, name, lat, ov_id, website=None):
+    """One live Overture place, written straight to the database (the fixture holds only a few)."""
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT id, licence_class FROM sources WHERE key = 'overture'")
+        src = cur.fetchone()
+        cur.execute(
+            "INSERT INTO places (name, category, location, website, status, source_ids, first_seen, last_seen) "
+            "VALUES (%s, 'food', extensions.st_setsrid(extensions.st_makepoint(%s, %s), 4326)::extensions.geography, "
+            "%s, 'unverified', jsonb_build_object('overture', %s::text), now(), now()) RETURNING id::text",
+            (name, 36.82, lat, website, ov_id))
+        place_id = cur.fetchone()[0]
+        cur.execute(
+            "INSERT INTO place_sources (place_id, source, source_id, licence, attribution, fetched_at, release, "
+            "raw_facts) "
+            "VALUES (%s, 'overture', %s, 'CDLA-Permissive-2.0', 'Overture Maps Foundation', now(), 'r', '{}'::jsonb)",
+            (place_id, ov_id))
+    return place_id, src
+
+
+def _osm_venue(osm_id, name, lat, website=None, brand=False):
+    tags = {"amenity": "restaurant", "name": name, **({"brand": name} if brand else {})}
+    return osm.OsmPlace(
+        osm_id=osm_id, name=name, category="food", subcategory="restaurant", lng=36.82, lat=lat,
+        address=None, locality=None, country="KE", phone=None, website=website, instagram=None, hours=None,
+        status="unverified", licence="ODbL-1.0", attribution="© OpenStreetMap contributors (ODbL 1.0)",
+        raw_facts={"version": "v", "osm_type": "node", "matched_tag": "amenity", "tags": tags,
+                   "url": f"https://www.openstreetmap.org/{osm_id}"},
+    )
+
+
+def test_unsure_twin_of_a_removed_place_is_skipped_but_not_pinned(db_conn):
+    """Finding A: a different branch 421 m from a removed "Java House" is not swallowed for good."""
+    removed, _ = _overture_place(db_conn, "Java House", -1.28, "probe-o2")
+    remove_place(db_conn, removed)
+    branch = _osm_venue("node/7002", "Java House", -1.28 + 0.0038)  # ~420 m: same name, unsure grade
+    report, _ = osm.load_osm(db_conn, [branch], NAIROBI, "v")
+    assert (report.new, report.skipped_removed) == (0, 1)
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM place_external_ids WHERE external_id = 'node/7002'")
+        assert cur.fetchone()[0] == 0  # not pinned to the removed row
+        assert count_places(cur, "Java House") == 1
+
+
+def test_unsure_twin_of_a_held_place_is_not_merged_after_the_hold_is_lifted(db_conn):
+    """Finding A: "Chicken Inn Yaya Centre" 180 m from a held "Chicken Inn" goes to review, never merged."""
+    held, _ = _overture_place(db_conn, "Chicken Inn", -1.28, "probe-o3")
+    with db_conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO takedown_requests (channel, scope, targets, due_at) VALUES "
+            "('email', 'item', jsonb_build_array(jsonb_build_object('table', 'places', 'id', %s::text)), "
+            "now() + interval '24 hours') RETURNING id", (held,))
+        req = cur.fetchone()[0]
+    branch = _osm_venue("node/7003", "Chicken Inn Yaya Centre", -1.28 + 0.0016)
+    report, _ = osm.load_osm(db_conn, [branch], NAIROBI, "v")
+    assert (report.new, report.skipped_removed) == (0, 1)
+    with db_conn.cursor() as cur:
+        cur.execute("DELETE FROM takedown_requests WHERE id = %s", (req,))  # the hold is lifted
+    report, _ = osm.load_osm(db_conn, [branch], NAIROBI, "v")
+    assert (report.refreshed, report.matched) == (0, 0)
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM place_sources WHERE place_id = %s AND source = 'osm'", (held,))
+        assert cur.fetchone()[0] == 0  # nothing from the other branch is filed on "Chicken Inn"
+
+
+def test_chain_branch_with_brand_site_is_not_merged_on_a_later_run(db_conn):
+    """Chain rule: on a later run, joined branches still make the site a chain's, so no contact proof."""
+    site = "https://www.kfc.co.ke"
+    _overture_place(db_conn, "KFC", -1.30, "probe-k2", website=site)  # joined already, 2.5 km away
+    sarit, _ = _overture_place(db_conn, "KFC Sarit Centre", -1.28, "probe-k3", website=site)
+    first = _osm_venue("node/8002", "KFC", -1.30, website=site)
+    osm.load_osm(db_conn, [first], NAIROBI, "v")  # run 1: joins "KFC" by name
+    third = _osm_venue("node/8003", "KFC", -1.28 + 0.002, website=site)  # 220 m from Sarit Centre
+    report, result = osm.load_osm(db_conn, [first, third], NAIROBI, "v")
+    assert report.matched == 0 and not result.matched
+    with db_conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM place_sources WHERE place_id = %s AND source = 'osm'", (sarit,))
+        assert cur.fetchone()[0] == 0

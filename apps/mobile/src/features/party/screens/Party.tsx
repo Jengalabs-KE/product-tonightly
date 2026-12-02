@@ -130,7 +130,7 @@ export function PartyScreen() {
       <View testID="party-where"><Card flat style={{ padding: 16, flexDirection: "row", gap: 12 }}>
         <Icon name="map-pin" size={20} color={c["text-muted"]} />
         <View style={{ flex: 1 }}>
-          <Text variant="label">{address ?? state.view.venue?.name ?? p.areaName ?? (isHost ? "No address yet" : "Shown once the host lets you in")}</Text>
+          <Text variant="label">{address ?? state.view.venue?.name ?? p.areaName ?? (isHost ? "No address yet" : state.view.rsvp?.declined || p.status === "cancelled" ? "No address for this one" : "Shown once the host lets you in")}</Text>
           {isHost && address ? <Text variant="caption" color="muted">Only guests you let in see this.</Text> : null}
         </View>
       </Card></View>

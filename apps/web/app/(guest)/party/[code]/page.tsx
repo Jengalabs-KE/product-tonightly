@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { siteUrl } from "../../_lib/server";
 import { formatWhen } from "../../_lib/format";
 import { LinkGone } from "../../_components/LinkGone";
+import { PartyGone } from "../_components/PartyGone";
 import { GuestParty } from "../_components/GuestParty";
 import { getPartyPreview } from "../_lib/server";
 
@@ -11,7 +12,7 @@ type Props = { params: Promise<{ code: string }> };
 export default async function GuestPartyPage({ params }: Props) {
   const { code } = await params;
   const r = await getPartyPreview(code);
-  if (!r.ok) return <LinkGone reason={r.reason} what="party" />;
+  if (!r.ok) return r.reason === "expired" ? <PartyGone /> : <LinkGone reason={r.reason} what="party" />;
   return <GuestParty code={code} preview={r.preview} />;
 }
 

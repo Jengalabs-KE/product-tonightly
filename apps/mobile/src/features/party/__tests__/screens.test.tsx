@@ -99,6 +99,16 @@ describe("Host a party (createParty)", () => {
     expect(share).toHaveBeenCalled();
   });
 
+  it("adding the same question twice keeps one row (no duplicate keys)", async () => {
+    const h = await harness();
+    render(h.wrap(<NewPartyScreen now={NOW} />));
+    for (let n = 0; n < 2; n++) {
+      fireEvent.change(id("party-question"), { target: { value: "Food?" } });
+      fireEvent.click(id("party-question-add"));
+    }
+    expect(screen.getAllByText("Food?")).toHaveLength(1);
+  });
+
   it("stops a party with no name or one that starts too soon, in plain words, without calling the API", async () => {
     const h = await harness();
     render(h.wrap(<NewPartyScreen now={NOW} />));

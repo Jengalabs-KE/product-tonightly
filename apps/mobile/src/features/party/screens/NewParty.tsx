@@ -45,6 +45,7 @@ export function NewPartyScreen({ now: nowProp }: { now?: Date } = {}) {
   const addQuestion = () => {
     const q = question.trim();
     if (!q) return;
+    if (d.questions.some((x) => x.toLowerCase() === q.toLowerCase())) return;
     set({ questions: [...d.questions, q] });
     setQuestion("");
   };
@@ -105,7 +106,7 @@ export function NewPartyScreen({ now: nowProp }: { now?: Date } = {}) {
 
       <SectionLabel>Ask your guests (optional)</SectionLabel>
       {d.questions.map((q, i) => (
-        <View key={q} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}>
+        <View key={`${i}-${q}`} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}>
           <Text variant="body" style={{ flex: 1 }}>{q}</Text>
           <Pressable role="button" aria-label={`Remove: ${q}`} onPress={() => set({ questions: d.questions.filter((_, j) => j !== i) })} style={{ padding: 10 }}>
             <Icon name="x" size={16} color={c["text-muted"]} />

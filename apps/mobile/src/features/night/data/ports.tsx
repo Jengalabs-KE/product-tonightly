@@ -2,6 +2,7 @@
  * Which Square up and device ports the night screens use. By default: the live Square up routes
  * through the app's typed client and the phone's own tools. Screen tests hand in their own.
  */
+import type { Client } from "@tonightly/contracts";
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useShell } from "@/src/shell/Shell";
 import { phoneDevice, type NightDevice } from "./device";
@@ -12,9 +13,22 @@ export interface NightPorts {
   squareUps?: SquareUpPort;
   device?: NightDevice;
   now?: () => number;
+  /** How often the open Square up is read again (tests make it short). */
+  pollMs?: number;
 }
 
 const Ctx = createContext<NightPorts>({});
+
+/** One live port per client, so every screen part that changes the Square up tells every part that shows it. */
+const liveByClient = new WeakMap<object, SquareUpPort>();
+function liveFor(api: Client): SquareUpPort {
+  let port = liveByClient.get(api);
+  if (!port) {
+    port = liveSquareUps(api);
+    liveByClient.set(api, port);
+  }
+  return port;
+}
 
 export function NightPortsProvider({ ports, children }: { ports: NightPorts; children: ReactNode }) {
   return <Ctx.Provider value={ports}>{children}</Ctx.Provider>;
@@ -25,9 +39,10 @@ export function useNightPorts(): Required<NightPorts> {
   const { api } = useShell();
   return useMemo(
     () => ({
-      squareUps: given.squareUps ?? liveSquareUps(api),
+      squareUps: given.squareUps ?? liveFor(api),
       device: given.device ?? phoneDevice,
       now: given.now ?? Date.now,
+      pollMs: given.pollMs ?? SQUARE_UP_POLL_MS,
     }),
     [given, api],
   );
@@ -46,7 +61,7 @@ export function useSquareUp(
   viewerId: string | null,
   names: Record<string, string>,
 ): { su: SquareUp | null | undefined; error: boolean; reload(): void } {
-  const { squareUps } = useNightPorts();
+  const { squareUps, pollMs } = useNightPorts();
   const [su, setSu] = useState<SquareUp | null | undefined>(undefined);
   const [error, setError] = useState(false);
   const [n, setN] = useState(0);
@@ -67,12 +82,12 @@ export function useSquareUp(
         .catch(() => live && setError(true));
     void read();
     const off = squareUps.subscribe(planId, viewerId, (x) => live && (setSu(x), setError(false)));
-    const timer = setInterval(() => void read(), SQUARE_UP_POLL_MS);
+    const timer = setInterval(() => void read(), pollMs);
     return () => {
       live = false;
       off();
       clearInterval(timer);
     };
-  }, [squareUps, planId, viewerId, namesKey, n]);
+  }, [squareUps, pollMs, planId, viewerId, namesKey, n]);
   return { su, error, reload: () => setN((x) => x + 1) };
 }

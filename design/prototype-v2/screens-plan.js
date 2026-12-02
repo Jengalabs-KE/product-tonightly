@@ -23,6 +23,8 @@
 const PL = FRIDAY;
 const plTop = () => '<div class="sb-space"></div><div class="pl-navsp"></div>';
 /* a 40pt icon tile at the start of a choice card */
+/* the kit's errorState takes no target, so point its retry button at the screen it reloads */
+const plRetry = (html, go) => html.replace('<button class="btn', `<button data-go="${go}" class="btn`);
 const plIc = (icon, tone = '') => `<span class="pl-ic ${tone}">${IF(icon)}</span>`;
 /* Tilly's one line inside a card: sparkle plus Subheadline */
 const plWhy = t => `<div class="pl-why">${IF('sparkle')}<span>${t}</span></div>`;
@@ -32,10 +34,10 @@ const plThumb = (p, n, s = 72) => `<div class="pl-th">${ph(p, { w: s, h: s, cls:
 const plVote = (mine, [i, m, p]) => `<div class="pl-vote">${[['in', 'check', 'In', i], ['maybe', 'question', 'Maybe', m], ['pass', 'x', 'Pass', p]]
   .map(([k, ic, t, n]) => `<span class="v ${k} ${mine === k ? 'on' : ''}">${IB(ic)}${t}<b class="tnum">${n}</b></span>`).join('')}</div>`;
 /* who is in, by name; Maybe and Pass as counts (GD-10) */
-const plVoters = (inWho, m, p) => {
+const plVoters = (inWho, m, p, cant = 0) => {
   const ns = inWho.map(n => n === PL.me ? 'You' : n);
   const names = ns.length > 1 ? `${ns.slice(0, -1).join(', ')} and ${ns[ns.length - 1]}` : ns[0];
-  const rest = [m && `${m} maybe`, p && `${p} pass`].filter(Boolean).join(' · ');
+  const rest = [m && `${m} maybe`, p && `${p} pass`, cant && `${cant} can't`].filter(Boolean).join(' · ');
   return `<div class="pl-voters">${ns.length ? `${avStack(inWho, 20)}<span><b class="strong">${names}</b> in</span>` : '<span>Nobody in yet</span>'}${rest ? `<span class="mu">· ${rest}</span>` : ''}</div>`;
 };
 /* a sheet behind a sheet. sheetBehind lives in screens-ios.js; fall back to plain paper if it moves */
@@ -74,18 +76,19 @@ ${dock(btn('Send 4 invites', { go: 'plan-home', icon: 'paper-plane-tilt' }), 'Fr
 /* ================= Availability (Wanjiru's phone) ================= */
 function plAvail({ answers = true } = {}) {
   const strip = answers
-    ? `<div class="pl-strip">${ringAv('Amani', 'in', 40, '8:00pm')}${ringAv('Kamau', 'in', 40, '8:00pm')}${ringAv('Achieng', 'in', 40, 'From 8:30')}${ringCount(1, 'Waiting', 40)}</div>`
+    ? `<div class="pl-strip">${ringAv('Amani', 'in', 40, '8:00pm')}${ringAv('Kamau', 'in', 40, '8:00pm')}${ringAv('Achieng', 'in', 40, 'From 8:30')}${ringAv('Wanjiru', 'wait', 40, 'You')}${ringCount(1, 'Waiting', 40)}</div>`
     : inlineEmpty('No answers yet. Yours is the first.', { icon: 'hourglass-simple' });
   return `
 ${sbar()}${nav({ back: 'plan-home', title: PL.title, collapses: false, right: gb('chat-circle-dots', 'plan-chat') })}
 <div class="main no-tabs">
   ${plTop()}
-  <div class="pad">${kitCard(`
+  <div class="pad mt-4">${kitCard(`
     <div class="row gap-3">${ph('saffronRoom', { w: 56, h: 56, cls: 'pl-th56', pos: 'center 40%' })}
       <div class="grow"><div class="row gap-1 fn mu">${av('Amani', 20)}Amani asked</div><div class="hl mt-1">Dinner · ${PL.day} · ${PL.time}</div><div class="fn mu">Westlands · about 2 hours</div></div></div>
     ${hr()}
     <div class="row between"><span class="fn-em">So far</span><span class="fn mu tnum">${answers ? '3' : '0'} of 5 answered</span></div>
     <div class="mt-3">${strip}</div>`)}</div>
+  <div class="pad mt-4">${tillyLine(answers ? '<b>8:00pm works for 2 so far</b>, and your window fits it. I suggest a time to Amani once all 5 answer.' : 'Answer first and the crew sees one more tick. I suggest a time to Amani once all 5 answer.')}</div>
   <div class="pad mt-6"><div class="t2">Can you make it?</div></div>
   <div class="pad stack-2 mt-3">
     ${choice({ lead: plIc('check-circle', 'ok'), title: 'Works for me', sub: `${PL.day} · ${PL.time}` })}
@@ -93,7 +96,6 @@ ${sbar()}${nav({ back: 'plan-home', title: PL.title, collapses: false, right: gb
       <div class="mt-5">${slider({ range: [.3, .9], ticks: ['6pm', '7pm', '8pm', '9pm', '10pm', '11pm'], on: 2 })}</div>`, { sel: true, pad: 'dense' })}
     ${choice({ lead: plIc('x-circle'), title: "Can't make it", sub: 'Only a count shows. Your reason stays private.' })}
   </div>
-  <div class="pad mt-5">${tillyLine(answers ? '<b>8:00pm works for 2 so far</b>, and your window fits it. I suggest a time to Amani once all 5 answer.' : 'Answer first and the crew sees one more tick. I suggest a time to Amani once all 5 answer.')}</div>
 </div>
 ${dock(btn('Send my answer', { go: 'private-needs' }), 'Answers close Fri 6pm · 23h 18m left')}${hbar()}`;
 }
@@ -124,12 +126,18 @@ ${plBehind('saffron')}
 /* ================= Suggest (Wanjiru): one place per person ================= */
 const plSuggestTop = (q = '') => `
   <div class="pad">${searchField({ placeholder: 'Search places for Friday dinner', value: q, clear: !!q })}</div>
-  <div class="pad mt-4"><div class="hl">You can suggest 1 place</div><div class="fn mu">Tilly adds up to 2 that fit everyone. Your crew's picks come first.</div></div>`;
+  <div class="pad mt-5"><div class="t2">Suggest 1 place</div><div class="sb mu mt-1">Your 1 suggestion. Tilly adds up to 2 more that fit everyone.</div></div>`;
+const plInPlan = () => grp([
+    li({ img: 'saffron', title: 'Saffron Yard', sub: 'Kamau suggested · KSh 2,400', chev: true, go: 'place' }),
+    li({ img: 'kiko', title: "Kiko's Kitchen", sub: 'Achieng suggested · KSh 900 · walk-in only', chev: true, go: 'place' }),
+  ], { head: 'Already in the plan', cls: 'img-rows' });
+const plPicksHead = '<div class="grp-h big">Or take one of Tilly\'s picks</div>';
 screen('suggest', { group: 'plan', name: "Suggest: 1 place each, Tilly's picks with one line on why (Wanjiru)" }, () => `
 ${sbar()}${nav({ back: 'private-needs', title: 'Suggest a place', collapses: false })}
 <div class="main no-tabs">
   ${plTop()}${plSuggestTop()}
-  <div class="grp-h big">Tilly's picks</div>
+  ${plInPlan()}
+  ${plPicksHead}
   <div class="pad stack-3">
     ${kitCard(`${ph('lantern', { w: 361, h: 150, cls: '', style: 'height:150px', pos: 'center 60%', inner: `<div class="tl">${tag("Tilly's pick", { glass: true, icon: 'sparkle' })}</div>` })}
       <div class="pl-body"><div class="row between"><span class="hl">Lantern House</span>${check(true)}</div>
@@ -142,10 +150,7 @@ ${sbar()}${nav({ back: 'private-needs', title: 'Suggest a place', collapses: fal
         <div class="fn mt-1">${srcRating('4.4', 'Google', 640)}</div>
         <div class="mt-1">${statusText('No allergen info yet · flagged for 1 of you', { tone: 'wn', icon: 'warning-circle' })}</div></div></div>`)}
   </div>
-  ${grp([
-    li({ img: 'saffron', title: 'Saffron Yard', sub: 'Kamau suggested · KSh 2,400', chev: true, go: 'place' }),
-    li({ img: 'kiko', title: "Kiko's Kitchen", sub: 'Achieng suggested · KSh 900 · walk-in only', chev: true, go: 'place' }),
-  ], { head: 'Already in the plan', cls: 'img-rows', foot: 'Each person suggests 1 place. Voting opens when picks close.' })}
+  <div class="grp-f">Each person suggests 1 place. Voting opens when picks close.</div>
 </div>
 ${dock(btn('Suggest Lantern House', { go: 'vote-list' }))}${hbar()}`);
 screen('suggest-empty', { group: 'plan', name: 'Suggest, empty: no place matches the search' }, () => `
@@ -158,7 +163,8 @@ screen('suggest-loading', { group: 'plan', name: "Suggest, loading: Tilly is che
 ${sbar()}${nav({ back: 'private-needs', title: 'Suggest a place', collapses: false })}
 <div class="main no-tabs">
   ${plTop()}${plSuggestTop()}
-  <div class="grp-h big">Tilly's picks</div>
+  ${plInPlan()}
+  ${plPicksHead}
   <div class="pad">${tillyLine('Checking 5 diets, 5 budgets and travel from 5 places…')}</div>
   <div class="pad mt-3">${kitCard(`<span class="skel pl-sk150"></span><div class="pl-body">${skeleton('text')}</div>`, { pad: 'flush' })}</div>
   <div class="mt-4">${skeleton('row', { n: 2 })}</div>
@@ -167,11 +173,11 @@ screen('suggest-error', { group: 'plan', name: "Suggest, error: Tilly's picks di
 ${sbar()}${nav({ back: 'private-needs', title: 'Suggest a place', collapses: false })}
 <div class="main no-tabs">
   ${plTop()}${plSuggestTop()}
-  ${errorState({ title: "Tilly's picks didn't load", body: 'Search still works. Your suggestion saves when you are back online.' })}
+  ${plRetry(errorState({ title: "Tilly's picks didn't load", body: "Search still works. Try again in a moment.", retry: 'Try again' }), 'suggest')}
 </div>${hbar()}`);
 
 /* ================= Vote list (Amani, organiser) ================= */
-function plVoteCard({ p, name, meta, rating, fit, warn, lead, rank, n, mine, inWho }) {
+function plVoteCard({ p, name, meta, rating, fit, warn, lead, rank, n, mine, inWho, cant = 0 }) {
   return kitCard(`
     <div class="row gap-3 pl-top">${plThumb(p, rank)}
       <div class="grow"><div class="hl ell">${name}</div><div class="fn mu ell">${meta}</div>
@@ -179,7 +185,8 @@ function plVoteCard({ p, name, meta, rating, fit, warn, lead, rank, n, mine, inW
         <div class="mt-1">${warn ? statusText(warn, { tone: 'wn', icon: 'warning-circle' }) : statusText(fit, { tone: 'ok', icon: 'check-circle' })}</div></div></div>
     ${plVote(mine, n)}
     <div class="mt-3">${tally(n)}</div>
-    ${plVoters(inWho, n[1], n[2])}`, { lead });
+    ${plVoters(inWho, n[1], n[2], cant)}
+    <div class="pl-cant">${btn("Can't go here", { kind: 'plain', size: 'sm', full: false, go: 'vote-cant' })}</div>`, { lead });
 }
 const plVoteHead = () => `
   <div class="mt-2">${stepBar(2, { steps: PLAN_STEPS_FULL })}</div>
@@ -195,11 +202,8 @@ ${sbar()}${nav({ back: 'plan-home', title: 'Vote', collapses: false, right: btn(
   <div class="pad stack-3 mt-3">
     ${plVoteCard({ p: 'saffron', name: 'Saffron Yard', meta: 'Indian grill · Westlands · KSh 2,400', rating: srcRating('4.5', 'Google', 980), fit: 'Fits 5 of 5 diets · 10 to 21 min', lead: true, rank: 1, n: [o.saffron.in.length, o.saffron.maybe, o.saffron.pass], mine: 'in', inWho: o.saffron.in })}
     ${plVoteCard({ p: 'lantern', name: 'Lantern House', meta: 'Rooftop grill · Westlands · KSh 1,800', rating: srcRating('4.6', 'Google', '1.2k'), fit: 'Fits 5 of 5 diets · 9 to 22 min', rank: 2, n: [o.lantern.in.length, o.lantern.maybe, o.lantern.pass], mine: 'maybe', inWho: o.lantern.in })}
-    ${plVoteCard({ p: 'kiko', name: "Kiko's Kitchen", meta: 'Street food · Westlands · walk-in', rating: srcRating('4.3', 'Google', 410), warn: 'No allergen info · ranked lower', rank: 3, n: [o.kiko.in.length, o.kiko.maybe, o.kiko.pass], mine: 'pass', inWho: o.kiko.in })}
+    ${plVoteCard({ p: 'kiko', name: "Kiko's Kitchen", meta: 'Street food · Westlands · walk-in', rating: srcRating('4.3', 'Google', 410), warn: 'No allergen info · ranked lower', rank: 3, n: [o.kiko.in.length, o.kiko.maybe, o.kiko.pass], mine: 'pass', inWho: o.kiko.in, cant: 1 })}
   </div>
-  <div class="mt-6"></div>${grp([
-    li({ plainIcon: 'calendar-x', title: "I can't make it", sub: 'The crew sees a count. Never your name or reason.', chev: true, go: 'vote-cant' }),
-  ], { cls: 'ico-rows' })}
 </div>
 ${dock(btn('Lock Saffron Yard now', { go: 'deciding', icon: 'lock-simple' }), 'Or wait: votes close Fri 6pm · 23h 18m left')}${hbar()}`;
 });
@@ -221,23 +225,25 @@ ${sbar()}${nav({ back: 'plan-home', title: 'Vote', collapses: false })}
 <div class="main no-tabs">
   ${plTop()}${stepBar(2, { steps: PLAN_STEPS_FULL })}
   <div class="mt-4">${offlineBar('Offline. Your 3 votes are saved and send when you reconnect.')}</div>
-  ${errorState({ title: "Couldn't load the latest votes", body: 'You are seeing votes from 6:12pm. Nothing you tapped is lost.' })}
+  ${plRetry(errorState({ title: "Votes didn't load", body: 'Your 3 taps are saved and send when you reconnect.', retry: 'Try again' }), 'vote-list')}
 </div>${hbar()}`);
 
-/* ================= Can't make it: private reason (spec 11 #27) ================= */
-screen('vote-cant', { group: 'plan', name: "Can't make it: a private reason, only a count shows" }, () => `
-${plBehind('saffron')}
-<div class="sheet grouped pl-sheet">${sheetHead({ title: "Can't make it", left: 'close', back: 'vote-list' })}
-  <div class="pad mt-2">${callout({ tone: 'pri', icon: 'lock-simple', title: 'Your reason stays with Tilly', body: 'The crew sees "1 can\'t". Never your name and never why.' })}</div>
+/* ================= Can't go here: a place, a private reason (spec 04 step 5, spec 11 #27) =================
+   One per person per plan, on a place. It removes that place for everyone. The organiser sees a count per place. */
+screen('vote-cant', { group: 'plan', name: "Can't go here: one place, a private reason, only a count shows" }, () => `
+${plBehind('kiko')}
+<div class="sheet grouped pl-sheet">${sheetHead({ title: "Can't go to Kiko's Kitchen?", left: 'close', back: 'vote-list' })}
+  <div class="pad mt-2">${callout({ tone: 'pri', icon: 'lock-simple', title: 'Removes it for everyone', body: 'The organiser sees a count, never who or why.' })}</div>
   ${grp([
-    li({ title: 'Work runs late', check: true }),
-    li({ title: 'Too far for me on Friday' }),
+    li({ title: 'Allergy or diet', check: true }),
     li({ title: 'Over my budget' }),
+    li({ title: 'Too far for me' }),
+    li({ title: 'Been there too recently' }),
     li({ title: 'Something else' }),
   ], { head: 'Why? Only Tilly sees this' })}
-  <div class="pad mt-4">${field({ label: 'Note for Tilly (optional)', placeholder: 'Free after 9? Tell Tilly here', multiline: true })}</div>
-  <div class="grp-f">Tilly uses it to suggest a better day next time, then forgets it.</div>
-  ${dock(btn("Send: I can't make it", { go: 'plan-home' }), 'You can change your mind until picks close.')}
+  <div class="pad mt-4">${field({ label: 'Note for Tilly (optional)', placeholder: 'Anything Tilly should know' })}</div>
+  <div class="grp-f">One Can't per plan, and the list always keeps 2 places. You can change it until picks close.</div>
+  ${dock(btn("Can't go here", { go: 'vote-list' }), 'Shows as "1 can\'t" on this place.')}
 </div>${hbar()}`);
 
 /* ================= Deciding: the short drumroll (Amani) =================
@@ -245,16 +251,15 @@ ${plBehind('saffron')}
    (twice-only rule). While counting, the three cards are face-on with names and no counts, so nothing spoils.
    Most In wins; a tie goes to the fewest Pass, then the most Maybe. The "why" is on It's on. */
 screen('deciding', { group: 'plan', name: 'Deciding: under 2 seconds, no confetti, no spoilers', cls: 'plain' }, () => `
-<div class="ambient"><img src="${photoURL('saffron', 200, 300)}" alt=""></div>
+<div class="ambient pl-amb"><img src="${photoURL('saffron', 200, 300)}" alt=""></div>
 ${sbar()}${nav({ back: 'vote-list', close: true, collapses: false })}
 <div class="main no-tabs layer" data-go="its-on">
   ${plTop()}
-  <div class="pad center mt-6"><div class="fn mu tnum">Counting 4 votes</div><div class="t1 mt-1">Drumroll, please.</div></div>
+  <div class="pad center pl-dtop"><div class="fn mu tnum">Counting 4 votes</div><div class="t1 mt-1">Drumroll, please.</div></div>
   <div class="pl-stage">
-    ${[['lantern', 'Lantern House', 'a'], ['saffron', 'Saffron Yard', 'b w'], ['kiko', "Kiko's Kitchen", 'c']].map(([p, n, k]) => `<div class="pl-c ${k}">${ph(p, { w: 120, h: 168, cls: '', style: 'position:absolute;inset:0', scrim: true, inner: `<div class="ov"><div class="fn-em">${n}</div></div>` })}</div>`).join('')}
+    ${[['lantern', 'Lantern House', 'a'], ['saffron', 'Saffron Yard', 'b w'], ['kiko', "Kiko's Kitchen", 'c']].map(([p, n, k]) => `<div class="pl-c ${k}">${ph(p, { w: 140, h: 196, cls: 'pl-cph', scrim: true, inner: `<div class="ov pl-c-cap"><div class="fn-em">${n}</div></div>` })}</div>`).join('')}
   </div>
-  <div class="pad pl-count-line">${spinner(16)}<span class="fn t-2">Most In wins. A tie goes to the fewest Pass, then the most Maybe.</span></div>
-  <div class="pad mt-6">${tillyLine('Your crew sees the winner at the same moment you do. Then I ask for the table.')}</div>
+  <div class="pad pl-count-line">${spinner(16)}<span class="sb t-2">Checking a table for 5…</span></div>
 </div>${hbar()}`);
 
 /* ================= Booking tracker (Amani, Friday 6:42pm) ================= */
@@ -321,18 +326,18 @@ screen('re-plan', { group: 'plan', name: 'Re-plan: venue offered 9pm, next pick,
 ${sbar()}${nav({ back: 'booking-tracker', title: 'Change of plan', collapses: false })}
 <div class="main no-tabs">
   ${plTop()}
-  <div class="pad"><div class="row gap-2">${ph('saffron', { w: 28, h: 28, cls: 'pl-th28' })}<span class="fn mu"><b class="strong">Saffron Yard</b> replied on WhatsApp · 6:44pm</span></div>
+  <div class="pad mt-2"><div class="t2">8:00 is full. 9:00 is free.</div>
+    <div class="row gap-2 mt-3">${ph('saffron', { w: 28, h: 28, cls: 'pl-th28' })}<span class="fn mu"><b class="strong">Saffron Yard</b> replied on WhatsApp · 6:44pm</span></div>
     <div class="stack-1 mt-2"><div class="bub-in">Sorry, 8:00 is fully booked. We can do 9:00pm for 5.</div></div>
-    <div class="row gap-1 fn mu mt-2">${I('info')}Your 8:00 ask is closed. Nothing was charged.</div>
   </div>
-  <div class="pad mt-5">${tillyLine('8:00 is gone. Choose what happens next. <span class="mu">Your crew hears once you choose.</span>')}</div>
-  <div class="pad stack-2 mt-4">
+  <div class="pad mt-6">${tillyLine('Your 8:00 ask is closed and nothing was charged. Choose what happens next.')}</div>
+  <div class="pad stack-3 mt-6">
     ${choice({ lead: plIc('clock', 'pri'), title: 'Take 9:00pm', sub: "Same place, 30 min later. Inside everyone's window.", on: true })}
     ${choice({ lead: ph('lantern', { w: 40, h: 40, cls: 'pl-th40' }), title: 'Next pick: Lantern House', sub: 'Runner-up · 1 in · Tilly asks for 8:30pm' })}
     ${choice({ lead: plIc('chart-bar', 'pri'), title: 'Quick re-pick', sub: 'Crew picks between the two. Closes 6:55pm.' })}
   </div>
 </div>
-${dock(btn('Take 9:00pm at Saffron Yard', { go: 'booked' }) + btn('Call Saffron Yard', { kind: 'plain', icon: 'phone' }))}${hbar()}`);
+${dock(btn('Take 9:00pm at Saffron Yard', { go: 'booked' }) + btn('Call Saffron Yard', { kind: 'plain', icon: 'phone' }), 'Your crew hears once you choose.')}${hbar()}`);
 
 /* ================= Crews (Plan tab, Crews segment) ================= */
 const plCrewsTop = () => `
@@ -346,23 +351,24 @@ ${plCrewsTop()}
     ${avStack(CREW, 44)}
     <div class="t2 mt-3">${PL.crewName}</div>
     <div class="fn mu">5 people · since March · usually Fridays in Westlands</div>
+    <div class="mt-3">${btn('Plan with this crew', { kind: 'tinted', size: 'sm', full: false, icon: 'calendar-plus', go: 'new-plan' })}</div>
     <div class="mt-4">${stats([['14', 'plans'], ['11', 'booked'], ['4.4', 'avg Take', 'star']])}</div>
   </div>
-  ${secHead('Favourites', { see: 'See all' })}
-  <div class="hs">${[['lantern', 'Lantern House', 'Rooftop grill', '4 visits'], ['kiko', "Kiko's Kitchen", 'Street food', '3 visits'], ['saffronRoom', 'Saffron Yard', 'Indian grill', '2 visits']].map(([p, n, m, c]) => pcard({ p, name: n, meta: m, sub: c, w: 150, ratio: .8 })).join('')}</div>
+  ${secHead('Favourites', { see: 'See all', go: 'saves' })}
+  <div class="hs">${[['lantern', 'Lantern House', 'Rooftop grill', '4 visits'], ['kiko', "Kiko's Kitchen", 'Street food', '3 visits'], ['saffronRoom', 'Saffron Yard', 'Indian grill', '2 visits']].map(([p, n, m, c]) => pcard({ p, name: n, meta: m, sub: `<span class="fn mu">${c}</span>`, w: 150, ratio: .8 })).join('')}</div>
   ${grp([
     li({ img: 'mercato', title: 'Mercato Verde', sub: 'Achieng saved it · garden table', chev: true, go: 'place' }),
     li({ img: 'ember', title: 'Ember & Ash', sub: 'New grill · 3 of you saved it', chev: true, go: 'place' }),
     li({ img: 'kanzi', title: 'Kanzi Rooftop', sub: 'Wanjiru: "next birthday?"', chev: true, go: 'place' }),
   ], { head: 'Try next · from your saves', cls: 'img-rows' })}
   ${grp([
-    li({ img: 'lantern2', title: 'Lantern House', sub: 'Sat 22 Nov · 5 went · squared up', value: srcRating('4.5', ''), chev: true }),
-    li({ img: 'kiko', title: "Kiko's Kitchen", sub: 'Fri 7 Nov · 4 went · KSh 950 each', value: srcRating('4.2', ''), chev: true }),
-    li({ img: 'thornhill', title: 'Thornhill Gardens', sub: 'Sun 26 Oct · 5 went · brunch', value: srcRating('4.6', ''), chev: true }),
+    li({ img: 'lantern2', title: 'Lantern House', sub: 'Sat 22 Nov · 5 went · squared up', value: srcRating('4.5', ''), chev: true, go: 'booked' }),
+    li({ img: 'kiko', title: "Kiko's Kitchen", sub: 'Fri 7 Nov · 4 went · KSh 950 each', value: srcRating('4.2', ''), chev: true, go: 'booked' }),
+    li({ img: 'thornhill', title: 'Thornhill Gardens', sub: 'Sun 26 Oct · 5 went · brunch', value: srcRating('4.6', ''), chev: true, go: 'booked' }),
   ], { head: 'Past plans', cls: 'img-rows' })}
   ${grp([
-    li({ lead: avStack(['Dev', 'Otieno', 'Halima'], 28), title: 'Office lunch gang', sub: '8 people · 6 plans · last Bean & Bloom', chev: true }),
-    li({ lead: avStack(['Zara', 'Imani', 'Sami'], 28), title: 'Family Sundays', sub: '6 people · 9 plans · last Thornhill Gardens', chev: true }),
+    li({ lead: avStack(['Dev', 'Otieno', 'Halima'], 28), title: 'Office lunch gang', sub: '8 people · 6 plans · last Bean & Bloom', chev: true, go: 'crews' }),
+    li({ lead: avStack(['Zara', 'Imani', 'Sami'], 28), title: 'Family Sundays', sub: '6 people · 9 plans · last Thornhill Gardens', chev: true, go: 'crews' }),
   ], { head: 'Other crews', cls: 'av-rows' })}
 </div>${tabbar('plan')}${hbar()}`);
 screen('crews-empty', { group: 'plan', name: 'Crews, empty: no crew yet' }, () => `

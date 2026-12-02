@@ -56,7 +56,7 @@ export function createNotifyJobs(o: NotifyJobsOptions): Record<string, NotifyJob
         // Saved-place alerts (events and offers, one per person per place per day) replace the old per-event producer.
         const saved = await produceSavedPlaceAlerts(tx, env);
         return {
-          favourite_place_event: saved.queued,
+          saved_place: saved.queued,
           opening_soon: await produceOpeningSoon(tx, env),
           new_near_you: await produceNewNearYou(tx, env),
         };

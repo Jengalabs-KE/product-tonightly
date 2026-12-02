@@ -41,9 +41,18 @@ export async function produceSavedPlaceAlerts(tx: Tx, env: ProducerEnv): Promise
   const now = env.now.toISOString();
   const dayEnd = zoned(addDays(today, 1), "00:00", tz);
 
-  const events = await tx.unsafe<{ userId: string; placeId: string; itemId: string; startsAt: Date }[]>(
-    `select s.user_id, e.place_id, e.id as item_id, e.starts_at
-       from public.saves s
+  // Saved places, plus places the person often visits (2 or more visits in 90 days, only with
+  // personalisation on: the same rule as src/producers.ts). A place both saved and visited counts as saved.
+  const events = await tx.unsafe<{ userId: string; placeId: string; itemId: string; startsAt: Date; via: string }[]>(
+    `select distinct on (s.user_id, e.id) s.user_id, e.place_id, e.id as item_id, e.starts_at, s.via
+       from (select user_id, place_id, 'saves' as via from public.saves where place_id is not null
+             union
+             select v.user_id, v.place_id, 'visits' as via from public.visits v
+              where v.place_id is not null and v.visit_date >= ($1::date - 90)
+                and coalesce((select c.granted from public.consents c where c.user_id = v.user_id and c.type = 'personalisation'
+                               order by c.at desc, c.created_at desc limit 1), true)
+                and coalesce((select tp.personalisation from public.taste_profiles tp where tp.user_id = v.user_id), true)
+              group by v.user_id, v.place_id having count(*) >= 2) s
        join public.events e on e.place_id = s.place_id
        join public.places pl on pl.id = e.place_id and pl.listing_status = 'live'
        join public.users u on u.id = s.user_id and u.status = 'active' and u.deleted_at is null
@@ -54,7 +63,8 @@ export async function produceSavedPlaceAlerts(tx: Tx, env: ProducerEnv): Promise
         and ${ageOk("greatest(coalesce(e.age_limit, 0), coalesce(pl.age_limit, 0))", "$1")}
         and ($3::uuid is null or s.user_id = $3::uuid)
         and not exists (select 1 from public.notifications n where n.user_id = s.user_id
-                         and n.type in ('favourite_place_event') and n.payload ->> 'eventId' = e.id::text)`,
+                         and n.type in ('favourite_place_event') and n.payload ->> 'eventId' = e.id::text)
+      order by s.user_id, e.id, s.via`,
     [today, now, only],
   );
 
@@ -79,11 +89,11 @@ export async function produceSavedPlaceAlerts(tx: Tx, env: ProducerEnv): Promise
   const day = 24 * H;
   const candidates: SavedPlaceCandidate[] = [
     ...events.map((e) => ({
-      userId: e.userId, placeId: e.placeId, kind: "event" as const, itemId: e.itemId, startsAt: new Date(e.startsAt),
+      userId: e.userId, placeId: e.placeId, kind: "event" as const, via: e.via, itemId: e.itemId, startsAt: new Date(e.startsAt),
       expiresAt: new Date(Math.min(new Date(e.startsAt).getTime(), env.now.getTime() + day)),
     })),
     ...offers.map((o) => ({
-      userId: o.userId, placeId: o.placeId, kind: "offer" as const, itemId: o.itemId, startsAt: null,
+      userId: o.userId, placeId: o.placeId, kind: "offer" as const, via: "saves", itemId: o.itemId, startsAt: null,
       expiresAt: new Date(Math.min(o.validTo ? zoned(addDays(o.validTo, 1), "00:00", tz).getTime() : Infinity, env.now.getTime() + day)),
     })),
   ];
@@ -127,7 +137,7 @@ export async function produceSavedPlaceAlerts(tx: Tx, env: ProducerEnv): Promise
       userId: pick.userId,
       type: isEvent ? "favourite_place_event" : "deal_alert",
       payload: isEvent
-        ? { eventId: pick.itemId, placeId: pick.placeId, via: "saves", expiresAt: pick.expiresAt.toISOString() }
+        ? { eventId: pick.itemId, placeId: pick.placeId, via: pick.via, expiresAt: pick.expiresAt.toISOString() }
         : { dealId: pick.itemId, placeId: pick.placeId, via: "saves", expiresAt: pick.expiresAt.toISOString() },
       dedupeKey: pick.dedupeKey,
     }, env.now);

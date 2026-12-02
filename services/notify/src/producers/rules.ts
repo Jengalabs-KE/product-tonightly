@@ -100,6 +100,8 @@ export interface SavedPlaceCandidate {
   userId: string;
   placeId: string;
   kind: "event" | "offer";
+  /** Where the place came from: a save, or often visited (the name then stays off the lock screen). */
+  via: string;
   /** The event's or the offer's id. */
   itemId: string;
   /** Events: when it starts (the soonest wins). Offers: null. */
@@ -136,6 +138,7 @@ export function pickSavedPlaceAlerts(
 
 function better(a: SavedPlaceCandidate, b: SavedPlaceCandidate): boolean {
   if (a.kind !== b.kind) return a.kind === "event";
+  if (a.via !== b.via) return a.via === "saves";
   const ta = a.startsAt?.getTime() ?? Infinity;
   const tb = b.startsAt?.getTime() ?? Infinity;
   if (ta !== tb) return ta < tb;

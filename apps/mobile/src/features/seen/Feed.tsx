@@ -3,7 +3,7 @@
  * Takes and shared visits from people you follow, newest and closest first, at most 3 per person in
  * every 10. Follow nobody yet and it shows "people with your taste" and a nudge to start a plan.
  */
-import { Avatar, Button, Card, EmptyState, IconButton, Illustration, Notice, Text } from "@tonightly/ui-native";
+import { Avatar, Button, Card, EmptyState, IconButton, Notice, Text, Thumb } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
@@ -15,7 +15,7 @@ import { useLoad } from "../me/data/load";
 import { useFollows } from "../me/data/social";
 import type { ReactionKind, SeenFeed, SeenItem, Take } from "../me/data/types";
 import { nav } from "../me/nav";
-import { ago, artFor, LoadError, Loading, nameOf, OpensSoon, PageHeader, variantFor } from "../me/ui";
+import { ago, artFor, LoadError, Loading, nameOf, OpensSoon, PageHeader } from "../me/ui";
 import { TakeBlock } from "../takes/TakeBlock";
 
 export function SeenFeedScreen() {
@@ -76,10 +76,10 @@ export function SeenFeedScreen() {
         </Pressable>
         <Pressable role="link" aria-label={`${who} went to ${i.name}${others}`} onPress={open} testID={`seen-${i.id}`} style={{ flex: 1, flexDirection: "row", gap: 12, alignItems: "center" }}>
           <View style={{ flex: 1 }}>
-            <Text variant="body"><Text variant="body" weight={700}>{who}</Text>{` went to `}<Text variant="body" weight={700}>{i.name}</Text>{others}</Text>
+            <Text variant="body-lg"><Text variant="body-lg" weight={600}>{who}</Text>{` went to `}<Text variant="body-lg" weight={600}>{i.name}</Text>{others}</Text>
             <Text variant="caption" color="muted">{[ago(i.at), i.meta].filter(Boolean).join(" · ")}</Text>
           </View>
-          <Illustration kind={artFor(i.category)} variant={variantFor(i.id)} style={{ width: 52, height: 52, borderRadius: 12 }} />
+          <Thumb />
         </Pressable>
       </Card>
     );

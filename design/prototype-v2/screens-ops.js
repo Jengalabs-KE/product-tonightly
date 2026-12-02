@@ -5,7 +5,15 @@
    barProgress, starRow, srcRating, field, choice, seg, emptyState, errorState, skeleton.
    One storyline for every ops screen: today is Fri 5 Dec 2026. Saffron Yard was claimed on 22 Nov, its menu read on 23 Nov,
    and 36 of 42 dishes had allergens confirmed on 24 Nov (the consumer place and menu pages say the same).
-   All venues, staff and guests are made up. Phone numbers are masked placeholders. */
+   All venues, staff and guests are made up. Phone numbers are masked placeholders.
+   Motion (MOTION-AND-PLAY.md, desktop rules; all off under Reduce Motion):
+   - Approve, Reject, Confirm dishes: the row slides out left (--dur-base, --ease-exit) and the next row takes focus; the list count ticks down.
+   - Inline edit (queue values): the hover outline fades in over --dur-fast; Enter saves with a one-frame tick, Esc restores.
+   - Hold alarm (desk): at 15 minutes the hold row's alarm icon rings once (scale 1 → 1.15 → 1) and a toast slides in; no looping pulse.
+   - Takedown clock: the bar grows once a minute with no animation; it never flashes.
+   - Purge dialog: scales in from 0.96 with the console blurring behind (--dur-base, --ease-enter); the danger button stays disabled until the typed text matches.
+   - Claim: while waiting for the YES the spinner turns; on the reply the step dots fill green one by one (60 ms apart), then the done card.
+   Phones (venue owners often use the venue page on a phone): Confirm, Post reply and Send request give a light haptic tap; Purge has no phone path. */
 { // block scope: these helpers stay private to this file
 
 /* ---------- shared facts (one source, so screens agree) ---------- */
@@ -169,7 +177,7 @@ const LFIELDS = [
 const listingRows = () => LFIELDS.map(([f, v, s, d, a]) => {
   f = `<span style="white-space:nowrap">${f}</span>`;
   const stale = daysAgo(d === 'Today' ? '5 Dec' : d) > 30;
-  return [f, `<div class="ell" style="max-width:360px">${v}</div>`, s, stale ? `${statusText(d, { tone: 'wn' })}<span class="s" style="white-space:nowrap">${daysAgo(d)} days ago</span>` : `<span class="${d === 'Today' ? 'ok semi' : 'mu'}">${d}</span>`, plain(a)];
+  return [f, v, s, stale ? `${statusText(d, { tone: 'wn' })}<span class="s" style="white-space:nowrap">${daysAgo(d)} days ago</span>` : `<span class="${d === 'Today' ? 'ok semi' : 'mu'}">${d}</span>`, plain(a)];
 });
 const readyCard = () => kitCard(`<div class="row between"><span class="hl">Get your page ready</span><span class="fn mu tnum">4 of 5 done</span></div>
   <div class="mt-3">${barProgress(.8, '', { tone: 'ok', size: 'md' })}</div>
@@ -179,7 +187,7 @@ const readyCard = () => kitCard(`<div class="row between"><span class="hl">Get y
 desk('venue-listing', { group: 'ops', name: 'Venue: listing editor (V4)', url: 'venues.plansy.app/saffron-yard/listing' }, () => vPage('venue-listing', 'Listing', 'Edits go live at once, are logged, and reset the “checked” date guests see.',
   `${statusText('Saved 2 min ago', { tone: 'ok', icon: 'check-circle' })}${ghost('View public page', { icon: 'arrow-square-out', go: 'web-place' })}`,
   `${flush(`${head('Your facts', tag('1 to update', 'wn'), 'Where each fact came from, and when it was last checked')}
-    ${widths([160, 0, 180, 112, 88], table({ cols: [['Field'], ['What guests see'], ['Source'], ['Checked'], ['', 'n']], rows: listingRows() }))}
+    ${widths([140, 0, 160, 104, 84], table({ cols: [['Field'], ['What guests see'], ['Source'], ['Checked'], ['', 'n']], rows: listingRows() })).replace('<table class="tbl">', '<table class="tbl" style="table-layout:fixed">')}
     ${foot(`<span class="fn-em">Photos</span>${['saffron', 'saffronFood', 'saffronDish', 'saffronRoom'].map(p => ph(p, { w: 96, h: 72, cls: 'o-shot' })).join('')}<span class="o-add">${I('plus')}</span><span class="fn mu grow">4 photos, all yours (22 Nov). Add 2 more for a fuller page.</span>`)}`, 'align-self:start')}
   <div class="stack-4">
     ${readyCard()}
@@ -254,7 +262,7 @@ const CONFIRMED = [
   ['Garlic naan', 'Breads', '250', '- - c c - - -', 'Veg'],
   ['Peanut chikki sundae', 'Dessert', '650', 'c - - c - - -', 'Veg'],
   ['Badam lassi', 'Drinks', '400', '- c - c - - -', 'Veg'],
-].map(([n, s, p, a, d]) => [n, s, p, a, d, '', true]);
+].map(([n, s, p, a, d]) => [n, s, p, a, d, '', false]);
 desk('venue-menu-loading', { group: 'ops', name: 'Venue: menu, reading a new PDF (loading)', url: 'venues.plansy.app/saffron-yard/menu' }, () => vPage('venue-menu', 'Menu and allergens', MENU_SUB, '',
   `<div class="stack-3">${kitCard(`<div class="row gap-2">${spinner(18)}<div class="grow"><div class="fn-em">Reading Saffron-Yard-menu-Dec.pdf</div><div class="cp mu">Page 2 of 4 · about a minute</div></div></div><div class="mt-3">${barProgress(.5, '', { size: 'md' })}</div><div class="cp mu mt-3">You can leave this page. Your current menu stays live until you confirm the new one.</div>`)}</div>
   ${flush(`<div class="o-ch"><div class="row gap-2">${menuChips(0)}</div></div>${skeleton('row', { n: 7 })}`, 'align-self:start')}`, 'grid-template-columns:280px 1fr;gap:24px'));
@@ -304,7 +312,7 @@ desk('venue-bookings-empty', { group: 'ops', name: 'Venue: bookings, none yet (e
   `${emptyCard({ icon: 'calendar-blank', title: 'No Plansy bookings yet', body: 'When a group picks you, the request comes to your WhatsApp and shows here. Most venues get their first within a week of claiming.', action: ghost('See your public page', { icon: 'arrow-square-out', go: 'web-place' }) })}${kitCard(`<div class="hl">Ready for requests</div><div class="stack-2 mt-3 fn"><div>${statusText('Booking requests on', { tone: 'ok', icon: 'check-circle' })}</div><div>${statusText('Hours checked today', { tone: 'ok', icon: 'check-circle' })}</div><div>${statusText(`${MENU.toCheck} dishes to check`, { tone: 'wn', icon: 'warning' })}</div></div>`, { style: 'align-self:start' })}`, 'grid-template-columns:1fr 360px;gap:24px'));
 desk('venue-bookings-error', { group: 'ops', name: 'Venue: bookings, WhatsApp number bounced (error)', url: 'venues.plansy.app/saffron-yard/bookings' }, () => vPage('venue-bookings', 'Bookings from Plansy', BOOK_SUB, bookRight(),
   `<div class="stack-4">${callout({ icon: 'warning-circle', tone: 'er', title: 'Requests to your WhatsApp are bouncing', body: `Since 16:40, messages to <span class="tnum">${PHONE}</span> fail. We've paused new requests and our desk is calling you. Guests already booked are not affected.`, action: sm('Change the number', { kind: 'tinted', go: 'venue-listing' }) })}
-    ${bookStats()}${errorCard({ title: "Couldn't load your bookings", body: 'The list will be back in a moment. Nothing you confirmed is lost.' })}</div>${skelSide()}`, 'grid-template-columns:1fr 360px;gap:24px;align-items:start'));
+    ${bookStats()}${kitCard(errorState({ title: "Couldn't load your bookings", body: 'The list will be back in a moment. Nothing you confirmed is lost.' }))}</div>${skelSide()}`, 'grid-template-columns:1fr 360px;gap:24px;align-items:start'));
 
 /* =====================================================================
    V7: reviews. Takes with verified-visit badges, one public reply each.
@@ -505,7 +513,7 @@ desk('admin-desk', { group: 'ops', name: 'Admin: bookings desk (X8)', url: 'admi
           <div class="stack-2 mt-3 fn t-2"><div><b class="strong">If yes:</b> ask for the table or area, note a terrace seat, then tap Mark confirmed.</div><div><b class="strong">If full:</b> ask for the nearest time tonight (7:30–9:30pm), then tap Offer a new time.</div><div><b class="strong">If they ask about money:</b> “Plansy charges you nothing. No deposit.”</div><div><b class="strong">No answer twice:</b> offer the group their second pick.</div></div></div>
       </div>
     </div>
-    ${foot(`${sm('Call venue', { icon: 'phone-call' })}${sm('Mark confirmed', { kind: 'tinted', icon: 'check' })}${sm('Offer a new time', { kind: 'tinted', icon: 'clock' })}<span class="grow"></span>${tillyText('Tilly paused here', 'pause')}`)}`, 'display:flex;flex-direction:column;min-height:0')}
+    ${foot(`${sm('Call venue', { icon: 'phone-call' })}${sm('Mark confirmed', { kind: 'tinted', icon: 'check' })}${sm('Offer a new time', { kind: 'tinted', icon: 'clock' })}`)}`, 'display:flex;flex-direction:column;min-height:0')}
   ${deskRight()}`, 'grid-template-columns:280px 1fr 280px;gap:16px'));
 
 desk('admin-desk-loading', { group: 'ops', name: 'Admin: bookings desk (loading)', url: 'admin.plansy.app/desk' }, () => aPage('admin-desk', 'Bookings desk', DSUB,
@@ -545,7 +553,7 @@ const rowMenu = (who) => `<div class="o-menu">
 const srcRows = (menuOn = 'S6', who = 'Faith') => SRCS.map(([id, n, d, lic, lic2, [risk, rk], rel, items, opt, last, on]) => [
   two(`<div class="ell">${n}</div>`, `<span class="ell" style="display:block"><b>${id}</b> · <span class="${rk === 'er' ? 'er semi' : ''}">${lic}</span>, ${lic2}</span>`), tag(risk, { tone: rk, size: 'sm' }), reli(rel), items, `<span class="${opt ? '' : 'mu'}">${opt}</span>`,
   last === 'FAIL' ? two(statusText('Failed 06:00', { tone: 'er', icon: 'warning-circle' }), '<span class="pt">Retry</span> · timed out') : `<span class="${on ? 'mu' : 'er'}">${last}</span>`,
-  toggle(on, { size: 'sm' }), `<div class="o-rel">${btn('', { kind: 'plain', size: 'sm', icon: 'dots-three', full: false })}${id === menuOn ? rowMenu(who) : ''}</div>`]);
+  `<div class="row">${toggle(on, { size: 'sm' })}</div>`, `<div class="o-rel">${btn('', { kind: 'plain', size: 'sm', icon: 'dots-three', full: false })}${id === menuOn ? rowMenu(who) : ''}</div>`]);
 const srcTable = (menuOn, who) => flush(`${head('Sources', `<div style="width:220px">${searchField({ placeholder: 'Filter sources' })}</div>`, 'Each field stores its source, fetch date and licence class')}
   ${widths([0, 96, 104, 72, 76, 120, 60, 52], table({ cols: [['Source and licence'], ['Risk'], ['Reliability', 'n'], ['Items', 'n'], ['Opt-outs', 'n'], ['Last run'], ['On'], ['']], rows: srcRows(menuOn, who) })).replace('<table class="tbl">', '<table class="tbl" style="table-layout:fixed">')}
   ${foot(`<span class="cp mu grow">Reliability starts from the source type (claimed venue 1.0, user mention 0.4), moves with each verifier's correction, and shows red under ${RELI_MIN.toFixed(2)}. We never get past logins, CAPTCHAs or rate limits.</span>`)}`, 'align-self:start');

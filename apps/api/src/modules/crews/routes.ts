@@ -1,8 +1,7 @@
 import { isoReq, type Tx } from "../../lib/db";
 import { bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
-
-const MAX_CREW = 40;
+import { crewLinkHandlers, MAX_CREW } from "./link";
 
 /** A Crew as one of its members sees it, read as that member (row-level security applies). */
 async function readCrew(tx: Tx, crewId: string, me: string) {
@@ -53,6 +52,9 @@ async function ownerOf(tx: Tx, crewId: string, userId: string): Promise<void> {
 }
 
 export const crewHandlers: Handlers = {
+  // The invite link: make, read, turn off, remake and join (link.ts).
+  ...crewLinkHandlers,
+
   createCrew: handler("createCrew", async ({ deps, user, body }) => {
     const ids = [...new Set(body.memberIds ?? [])].filter((id) => id !== user.userId);
     if (ids.length + 1 > MAX_CREW) throw bad(`A Crew has at most ${MAX_CREW} people.`);

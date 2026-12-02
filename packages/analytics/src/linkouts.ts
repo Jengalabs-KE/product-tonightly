@@ -11,8 +11,12 @@
  * No imports: the API imports this file directly, and the phone app may read the types.
  */
 
-/** Where a link-out goes. Matches the `outbound_link_tapped` kinds that leave the app. */
-export const LINKOUT_TARGETS = ["ticket", "venue_site", "directions"] as const;
+/**
+ * Where a link-out goes: the `outbound_link_tapped` kinds that leave the app (plan.ts) for a place
+ * or event page. `ride` is the ride-app referral (docs/business/01 income line). Hotel offers are
+ * not a target yet: they come with B25 (stays), when a hotel has a record to link from.
+ */
+export const LINKOUT_TARGETS = ["ticket", "venue_site", "directions", "ride"] as const;
 export type LinkoutTarget = (typeof LINKOUT_TARGETS)[number];
 
 export const LINKOUT_SUBJECTS = ["place", "event"] as const;
@@ -30,7 +34,19 @@ export interface LinkoutClick {
   day: string;
   /** Salted hash for de-duplication, or null to count every tap. Never a raw id. */
   visitorKey: string | null;
+  /**
+   * Salted hash of the day and the caller's network, or null. Caps made-up visitor keys: one
+   * network gets at most LINKOUT_MAX_KEYS_PER_NETWORK distinct keys per listing, target and day;
+   * after that its taps count once between them. Never a raw IP.
+   */
+  networkKey?: string | null;
 }
+
+/** A shared Wi-Fi or carrier network has many real people; more distinct keys than this is a script. */
+export const LINKOUT_MAX_KEYS_PER_NETWORK = 20;
+
+/** The key a network's overflow taps share. */
+export const overflowKey = (networkKey: string): string => `net:${networkKey}`;
 
 export interface LinkoutDayCount {
   day: string;
@@ -84,6 +100,8 @@ export class MemoryLinkoutStore implements LinkoutStore {
   private readonly counts = new Map<string, Map<string, number>>();
   /** day -> set of "visitorKey|subject|target" */
   private readonly seen = new Map<string, Set<string>>();
+  /** "day|network|subject|target" -> distinct visitor keys seen from that network */
+  private readonly networks = new Map<string, Set<string>>();
 
   constructor(private readonly keepSeenDays = 2) {}
 
@@ -93,7 +111,15 @@ export class MemoryLinkoutStore implements LinkoutStore {
       this.prune(click.day);
       let today = this.seen.get(click.day);
       if (!today) this.seen.set(click.day, (today = new Set()));
-      const k = `${click.visitorKey}|${subject}|${click.target}`;
+      let key = click.visitorKey;
+      if (click.networkKey) {
+        const net = `${click.networkKey}|${subject}|${click.target}`;
+        const keys = this.networks.get(`${click.day}|${net}`) ?? new Set<string>();
+        if (!keys.has(key) && keys.size >= LINKOUT_MAX_KEYS_PER_NETWORK) key = overflowKey(click.networkKey);
+        else keys.add(key);
+        this.networks.set(`${click.day}|${net}`, keys);
+      }
+      const k = `${key}|${subject}|${click.target}`;
       if (today.has(k)) return false;
       today.add(k);
     }
@@ -114,15 +140,17 @@ export class MemoryLinkoutStore implements LinkoutStore {
   }
 
   /** What the store holds, for privacy tests: every string it keeps. */
-  dump(): { counts: [string, [string, number][]][]; seen: [string, string[]][] } {
+  dump(): { counts: [string, [string, number][]][]; seen: [string, string[]][]; networks: [string, string[]][] } {
     return {
       counts: [...this.counts].map(([s, m]) => [s, [...m]]),
       seen: [...this.seen].map(([d, s]) => [d, [...s]]),
+      networks: [...this.networks].map(([k, s]) => [k, [...s]]),
     };
   }
 
   private prune(today: string): void {
     const oldest = addDays(today, -this.keepSeenDays);
     for (const day of this.seen.keys()) if (day < oldest) this.seen.delete(day);
+    for (const k of this.networks.keys()) if (k.slice(0, 10) < oldest) this.networks.delete(k);
   }
 }

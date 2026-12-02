@@ -3,17 +3,18 @@
  * event records come from a stub, the counts from the in-memory store. The database read of live
  * listings is covered in linkouts-db.test.ts.
  */
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { MemoryLinkoutStore, type LinkoutStore } from "../../../../packages/analytics/src/linkouts";
 import { loadConfig } from "../../src/config";
 import { makeDeps, type Deps } from "../../src/deps";
 import type { Db } from "../../src/lib/db";
+import { unauthorised } from "../../src/lib/errors";
 import { errorResponse } from "../../src/lib/http";
 import { MemoryStorage, MockSmsProvider, silentLogger, type IdTokenVerifier } from "../../src/lib/providers";
 import { signAccessToken } from "../../src/modules/auth/tokens";
-import { mountLinkouts, type LinkoutRecord, type LinkoutRecords } from "../../src/modules/linkouts";
+import { mintVisitorToken, mountLinkouts, type LinkoutRecord, type LinkoutRecords } from "../../src/modules/linkouts";
 
 const PLACE = randomUUID();
 const EVENT = randomUUID();
@@ -41,7 +42,7 @@ let store: MemoryLinkoutStore;
 let app: Hono;
 let clock: Date;
 
-function build(over: { store?: LinkoutStore } = {}) {
+function build(over: { store?: LinkoutStore; staffCheck?: boolean } = {}) {
   const config = loadConfig({ TONIGHTLY_ENV: "test", TRUST_PROXY: "1" });
   deps = makeDeps({
     config,
@@ -54,7 +55,9 @@ function build(over: { store?: LinkoutStore } = {}) {
   deps.limiter = { hit: async () => {} } as unknown as Deps["limiter"];
   store = new MemoryLinkoutStore();
   app = new Hono();
-  mountLinkouts(app, deps, { store: over.store ?? store, records, now: () => clock });
+  // Reads: the test's own gate (a header) unless a test asks for the real staff check.
+  const canRead = over.staffCheck ? undefined : async (c: Context) => { if (!c.req.header("x-staff")) throw unauthorised(); };
+  mountLinkouts(app, deps, { store: over.store ?? store, records, now: () => clock, canRead });
   app.onError((e, c) => errorResponse(deps, c, e));
 }
 
@@ -66,9 +69,10 @@ interface Counts {
   from: string;
   to: string;
   days: { day: string; target: string; clicks: number }[];
-  totals: Record<"ticket" | "venue_site" | "directions", number>;
+  totals: Record<"ticket" | "venue_site" | "directions" | "ride", number>;
 }
-const counts = async (kind: "places" | "events", id: string, q = "") => (await app.request(`/${kind}/${id}/linkouts${q}`)).json() as Promise<Counts>;
+const STAFF = { "x-staff": "1" };
+const counts = async (kind: "places" | "events", id: string, q = "") => (await app.request(`/${kind}/${id}/linkouts${q}`, { headers: STAFF })).json() as Promise<Counts>;
 
 beforeEach(() => {
   clock = new Date("2026-12-02T18:00:00.000Z"); // 21:00 in Nairobi
@@ -170,18 +174,85 @@ describe("counting once per user per target per day", () => {
       { day: "2026-12-02", target: "venue_site", clicks: 1 },
       { day: "2026-12-03", target: "ticket", clicks: 1 },
     ]);
-    expect(out.totals).toEqual({ ticket: 3, venue_site: 1, directions: 0 });
+    expect(out.totals).toEqual({ ticket: 3, venue_site: 1, directions: 0, ride: 0 });
   });
 
-  it("signed out: once per device per day, else once per network per day", async () => {
-    for (let i = 0; i < 2; i++) await tap(`/out/place/${PLACE}/venue_site`, { "x-device-id": "device-one" });
-    await tap(`/out/place/${PLACE}/venue_site`, { "x-device-id": "device-two" });
-    for (let i = 0; i < 2; i++) await tap(`/out/place/${PLACE}/venue_site`, { "x-forwarded-for": "198.51.100.20" });
-    // A forged or expired token is treated as signed out, and the link still works.
-    const forged = await tap(`/out/place/${PLACE}/venue_site`, { authorization: "Bearer not-a-token", "x-device-id": "device-one" });
-    expect(forged.status).toBe(302);
-    const out = await counts("places", PLACE);
-    expect(out.totals.venue_site).toBe(3);
+  it("signed out: a cookie /out sets on the first tap counts the person once a day", async () => {
+    const first = await tap(`/out/place/${PLACE}/venue_site`);
+    const cookie = first.headers.get("set-cookie")!;
+    expect(cookie).toMatch(/^lo_v=/);
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/SameSite=Lax/i);
+    const jar = { cookie: cookie.split(";")[0]! };
+    for (let i = 0; i < 3; i++) {
+      const again = await tap(`/out/place/${PLACE}/venue_site`, jar);
+      expect(again.headers.get("set-cookie")).toBeNull(); // a known visitor is not given a new cookie
+    }
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(1);
+  });
+
+  it("4 different people on one IP, each with their own id, count 4 (not 1)", async () => {
+    // Plain taps from one network: the first tap of each person gets its own cookie.
+    const jars: string[] = [];
+    for (let i = 0; i < 4; i++) jars.push((await tap(`/out/event/${EVENT}/ticket`)).headers.get("set-cookie")!.split(";")[0]!);
+    for (const jar of jars) await tap(`/out/event/${EVENT}/ticket`, { cookie: jar }); // second taps are not counted
+    // Two more people open links the app signed for them (?v=), same IP, no cookie jar.
+    const vA = mintVisitorToken(deps, randomUUID());
+    const vB = mintVisitorToken(deps, randomUUID());
+    await tap(`/out/event/${EVENT}/ticket?v=${vA}`);
+    await tap(`/out/event/${EVENT}/ticket?v=${vB}`);
+    await tap(`/out/event/${EVENT}/ticket?v=${vA}`);
+    expect((await counts("events", EVENT)).totals.ticket).toBe(6);
+  });
+
+  it("a forged id is not trusted: x-device-id is ignored, a bad cookie or v token is a new visitor", async () => {
+    for (let i = 0; i < 3; i++) await tap(`/out/place/${PLACE}/venue_site`, { "x-device-id": "device-one" }); // header ignored: 3 new visitors
+    const real = (await tap(`/out/place/${PLACE}/venue_site`)).headers.get("set-cookie")!.split(";")[0]!;
+    const [id, exp] = real.slice("lo_v=".length).split(".");
+    const forged = await tap(`/out/place/${PLACE}/venue_site`, { cookie: `lo_v=${id}.${exp}.${"0".repeat(32)}` });
+    expect(forged.headers.get("set-cookie")).toMatch(/^lo_v=/); // not accepted: a fresh cookie is issued
+    const expired = mintVisitorToken(deps, randomUUID(), Date.parse("2026-12-01T00:00:00Z"));
+    expect((await tap(`/out/place/${PLACE}/venue_site?v=${expired}`)).status).toBe(302); // still reaches the link
+    expect((await tap(`/out/place/${PLACE}/venue_site`, { authorization: "Bearer not-a-token" })).status).toBe(302);
+  });
+
+  it("one network can't make up visitors: after 20 distinct visitors its taps share one count", async () => {
+    for (let i = 0; i < 50; i++) await tap(`/out/place/${PLACE}/venue_site?v=${mintVisitorToken(deps, randomUUID())}`);
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(21); // 20 distinct + the rest counted once
+    // Another network is not held back by it.
+    await tap(`/out/place/${PLACE}/venue_site?v=${mintVisitorToken(deps, randomUUID())}`, { "x-forwarded-for": "198.51.100.99" });
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(22);
+    // A visitor already counted from that network still counts once, not as overflow.
+    const known = mintVisitorToken(deps, randomUUID());
+    await tap(`/out/place/${PLACE}/venue_site?v=${known}`, { "x-forwarded-for": "198.51.100.99" });
+    await tap(`/out/place/${PLACE}/venue_site?v=${known}`, { "x-forwarded-for": "198.51.100.99" });
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(23);
+  });
+});
+
+describe("hostile map and ride values", () => {
+  it("names that exist on every object are not map or ride apps", async () => {
+    for (const v of ["toString", "constructor", "valueOf", "toLocaleString", "hasOwnProperty", "isPrototypeOf", "__proto__", "propertyIsEnumerable"]) {
+      const m = await tap(`/out/place/${PLACE}/directions?map=${v}`);
+      expect(m.status, v).toBe(400);
+      expect(m.headers.get("location"), v).toBeNull();
+      expect((await tap(`/out/place/${PLACE}/ride?ride=${v}`)).status, v).toBe(400);
+    }
+    expect(await store.daily({ kind: "place", id: PLACE }, "2000-01-01", "2100-01-01")).toEqual([]);
+  });
+});
+
+describe("rides", () => {
+  it("a ride link is built from the record's location on a fixed ride-app host, and counted", async () => {
+    const r = await tap(`/out/place/${PLACE}/ride`);
+    expect(r.status).toBe(302);
+    const u = new URL(r.headers.get("location")!);
+    expect(u.host).toBe("m.uber.com");
+    expect(u.searchParams.get("dropoff[latitude]")).toBe("-1.29");
+    expect(u.searchParams.get("dropoff[longitude]")).toBe("36.78");
+    expect((await tap(`/out/place/${PLACE}/ride?to=${encodeURIComponent("https://evil.example/")}`)).status).toBe(400);
+    expect((await tap(`/out/place/${BARE}/ride`)).status).toBe(404); // no location, no ride link
+    expect((await counts("places", PLACE)).totals.ride).toBe(1);
   });
 });
 
@@ -209,7 +280,7 @@ describe("no personal data", () => {
 
   it("the read route gives counts only", async () => {
     await tap(`/out/place/${PLACE}/venue_site`, { "x-device-id": "d1" });
-    const r = await app.request(`/places/${PLACE}/linkouts?days=7`);
+    const r = await app.request(`/places/${PLACE}/linkouts?days=7`, { headers: STAFF });
     expect(r.status).toBe(200);
     const body = (await r.json()) as Counts;
     expect(body).toEqual({
@@ -217,19 +288,19 @@ describe("no personal data", () => {
       from: "2026-11-26",
       to: "2026-12-02",
       days: [{ day: "2026-12-02", target: "venue_site", clicks: 1 }],
-      totals: { ticket: 0, venue_site: 1, directions: 0 },
+      totals: { ticket: 0, venue_site: 1, directions: 0, ride: 0 },
     });
   });
 });
 
 describe("the read route", () => {
   it("checks its input and the listing", async () => {
-    expect((await app.request(`/places/${PLACE}/linkouts?days=0`)).status).toBe(400);
-    expect((await app.request(`/places/${PLACE}/linkouts?days=91`)).status).toBe(400);
-    expect((await app.request(`/places/${PLACE}/linkouts?days=two`)).status).toBe(400);
-    expect((await app.request(`/places/${randomUUID()}/linkouts`)).status).toBe(404);
-    expect((await app.request(`/events/${PLACE}/linkouts`)).status).toBe(404);
-    expect((await app.request(`/places/nope/linkouts`)).status).toBe(404);
+    expect((await app.request(`/places/${PLACE}/linkouts?days=0`, { headers: STAFF })).status).toBe(400);
+    expect((await app.request(`/places/${PLACE}/linkouts?days=91`, { headers: STAFF })).status).toBe(400);
+    expect((await app.request(`/places/${PLACE}/linkouts?days=two`, { headers: STAFF })).status).toBe(400);
+    expect((await app.request(`/places/${randomUUID()}/linkouts`, { headers: STAFF })).status).toBe(404);
+    expect((await app.request(`/events/${PLACE}/linkouts`, { headers: STAFF })).status).toBe(404);
+    expect((await app.request(`/places/nope/linkouts`, { headers: STAFF })).status).toBe(404);
     const ok = await counts("events", EVENT);
     expect(ok).toMatchObject({ from: "2026-11-03", to: "2026-12-02", days: [] });
   });
@@ -241,5 +312,24 @@ describe("the read route", () => {
     await tap(`/out/place/${PLACE}/venue_site`, { "x-device-id": "d1" });
     expect((await counts("places", PLACE, "?days=1")).totals.venue_site).toBe(1);
     expect((await counts("places", PLACE, "?days=90")).totals.venue_site).toBe(2);
+  });
+});
+
+describe("who may read the counts", () => {
+  it("signed-out and forged callers are refused; counts are not public", async () => {
+    build({ staffCheck: true }); // the real staff check, no stub
+    await tap(`/out/place/${PLACE}/venue_site`);
+    for (const headers of [{} as Record<string, string>, { authorization: "Bearer not-a-token" }, { authorization: "Basic abc" }]) {
+      for (const path of [`/places/${PLACE}/linkouts`, `/events/${EVENT}/linkouts`]) {
+        const r = await app.request(path, { headers });
+        expect(r.status, path).toBe(401);
+        expect(JSON.stringify(await r.json())).not.toContain("clicks");
+      }
+    }
+  });
+
+  it("a signed-in person with no staff role is refused (real database: linkouts-db.test.ts)", async () => {
+    const r = await app.request(`/places/${PLACE}/linkouts`); // no staff header on the test gate
+    expect(r.status).toBe(401);
   });
 });

@@ -27,6 +27,13 @@ export const MAP_PROVIDERS = {
 } as const;
 export type MapProvider = keyof typeof MAP_PROVIDERS;
 
+/** Ride apps we build ride links for (the ride referral income line). Fixed here, like the maps. */
+export const RIDE_PROVIDERS = {
+  uber: (p: { lat: number; lng: number }) =>
+    `https://m.uber.com/ul/?action=setPickup&pickup=my_location&dropoff[latitude]=${p.lat}&dropoff[longitude]=${p.lng}`,
+} as const;
+export type RideProvider = keyof typeof RIDE_PROVIDERS;
+
 /** A stored link we are willing to send people to: http or https, no user name or password in it. */
 export function safeStoredUrl(raw: string | null): URL | null {
   if (!raw) return null;
@@ -48,13 +55,18 @@ export type Resolved = { ok: true; url: string } | { ok: false; reason: "no_link
 /**
  * The link for one target. `to` (optional) must be on the same host as the record's link for that
  * target (a "www." difference is allowed) and use https, or http only if the record's link does.
- * Directions never take a `to`: the map link is built from the record's location.
+ * Directions and rides never take a `to`: the map link is built from the record's location.
  */
-export function resolveLinkout(rec: LinkoutRecord, target: LinkoutTarget, opts: { to?: string; map?: MapProvider } = {}): Resolved {
+export function resolveLinkout(rec: LinkoutRecord, target: LinkoutTarget, opts: { to?: string; map?: MapProvider; ride?: RideProvider } = {}): Resolved {
   if (target === "directions") {
     if (opts.to !== undefined) return { ok: false, reason: "off_record" };
     if (!rec.location) return { ok: false, reason: "no_link" };
     return { ok: true, url: MAP_PROVIDERS[opts.map ?? "google"](rec.location) };
+  }
+  if (target === "ride") {
+    if (opts.to !== undefined) return { ok: false, reason: "off_record" };
+    if (!rec.location) return { ok: false, reason: "no_link" };
+    return { ok: true, url: RIDE_PROVIDERS[opts.ride ?? "uber"](rec.location) };
   }
   const base = safeStoredUrl(target === "ticket" ? rec.ticketUrl : rec.website);
   if (!base) return { ok: false, reason: "no_link" };

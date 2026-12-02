@@ -52,12 +52,15 @@
         {
           "locationWhenInUsePermission": "Plansy uses your location while the app is open to show what's near you and to find places that are fair for everyone in your plan. We don't keep a history of where you've been.",
           "isAndroidBackgroundLocationEnabled": false,
-          "isAndroidForegroundServiceEnabled": false
+          "isAndroidForegroundServiceEnabled": false,
+          "locationAlwaysPermission": false,
+          "locationAlwaysAndWhenInUsePermission": false
         }
       ],
       [
         "expo-audio",
         {
+          "enableBackgroundPlayback": false,
           "microphonePermission": "Hold to talk for up to 60 seconds. Plansy turns your voice note into text for your review or search. The recording is deleted once your review is posted, or after 7 days if you don't post it."
         }
       ],
@@ -66,7 +69,7 @@
         {
           "photosPermission": "Plansy uses photos you choose from your library to add to your reviews and takes. It never opens the camera.",
           "cameraPermission": false,
-          "microphonePermission": false
+          "microphonePermission": "Hold to talk for up to 60 seconds. Plansy turns your voice note into text for your review or search. The recording is deleted once your review is posted, or after 7 days if you don't post it."
         }
       ]
     ],

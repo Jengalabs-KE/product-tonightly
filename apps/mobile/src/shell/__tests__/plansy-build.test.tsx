@@ -1,6 +1,7 @@
 // B36: the app is called Plansy wherever a person sees it, the API address comes from the build's
 // environment, the Android test build is set up, and deep links keep the scheme the code uses.
 import { render, screen } from "@testing-library/react";
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +10,7 @@ import { ApiCallError } from "@tonightly/contracts";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { messageFor } from "../api";
 import { APP_NAME, PlansyWordmark } from "../brand";
+import { webUrlFrom, LOCAL_WEB_URL } from "@/src/features/plan/logic/invite";
 import { apiUrlFrom, LOCAL_API_URL, LOCAL_PRIVACY_URL, missingReleaseSettings, privacyUrlFrom } from "../config";
 import { pathFromLink, safeSystemPath, SCHEME } from "../links";
 
@@ -172,14 +174,40 @@ describe("the Android test build", () => {
     expect(plugin("expo-location")).toMatchObject({ isAndroidBackgroundLocationEnabled: false });
     expect(plugin("expo-location")?.locationWhenInUsePermission).toMatch(/while the app is open/);
     expect(plugin("expo-audio")?.microphonePermission).toMatch(/Hold to talk for up to 60 seconds/);
-    expect(plugin("expo-image-picker")).toMatchObject({ cameraPermission: false, microphonePermission: false });
+    expect(plugin("expo-image-picker")).toMatchObject({ cameraPermission: false });
+    expect(plugin("expo-image-picker")?.microphonePermission).not.toBe(false);
+    expect(plugin("expo-audio")).toMatchObject({ enableBackgroundPlayback: false });
+    expect(plugin("expo-location")).toMatchObject({ locationAlwaysPermission: false, locationAlwaysAndWhenInUsePermission: false });
     expect(plugin("expo-image-picker")?.photosPermission).toMatch(/Plansy/);
+  });
+
+  it("the resolved manifest keeps the microphone, and asks for no background audio or always-on location", () => {
+    const root = join(__dirname, "../../..");
+    // Resolve app.json the way a build does: every plugin runs, nothing is installed or sent anywhere.
+    const out = JSON.parse(execFileSync(join(root, "node_modules/.bin/expo"), ["config", "--type", "introspect", "--json"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })) as { android: { permissions?: string[]; blockedPermissions?: string[] }; ios: { infoPlist: Record<string, unknown> } };
+    const perms: string[] = out.android?.permissions ?? [];
+    const blocked: string[] = out.android?.blockedPermissions ?? [];
+    expect(perms).toContain("android.permission.RECORD_AUDIO");
+    expect(blocked).not.toContain("android.permission.RECORD_AUDIO"); // the old setting stripped it
+    expect(perms.filter((x) => x.includes("FOREGROUND_SERVICE"))).toEqual([]);
+    const plist = out.ios.infoPlist;
+    expect(String(plist.NSMicrophoneUsageDescription)).toMatch(/Hold to talk for up to 60 seconds/);
+    expect(plist.UIBackgroundModes).toBeUndefined();
+    expect(plist.NSLocationAlwaysUsageDescription).toBeUndefined();
+    expect(plist.NSLocationAlwaysAndWhenInUseUsageDescription).toBeUndefined();
   });
 
   it("keeps the Android package and iOS bundle id that sign-in and the stores already use", () => {
     expect(appJson.expo.android.package).toBe("app.tonightly.dev");
     expect(appJson.expo.ios.bundleIdentifier).toBe("app.tonightly.dev");
     expect(Number.isInteger(appJson.expo.android.versionCode)).toBe(true);
+  });
+});
+
+describe("invite web link", () => {
+  it("blank or spaces fall back to the local site, never a relative link; a slash is trimmed", () => {
+    for (const v of [undefined, "", "   "]) expect(webUrlFrom(v)).toBe(LOCAL_WEB_URL);
+    expect(webUrlFrom(" https://example.invalid/ ")).toBe("https://example.invalid");
   });
 });
 

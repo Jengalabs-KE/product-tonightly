@@ -142,7 +142,7 @@ Prototype bugs: **L1** fixed (one tab config, #32, web uses it too), **L2** fixe
 
 ## Tabs (open founder decision)
 
-Built with decision #32 (Tonight, Explore, Plan, Activity, Me). `tabs-compare.html` shows the home with #32, Brand v2's Today, Explore, Plans, Crews, You, and a recommended mix. **Recommendation:** keep #32's five places (Activity is where "needs you" lives; Crews repeats Plans) but take two words from Brand v2: **Today · Explore · Plans · Activity · Me**. One line in `config.js` once he decides.
+Built with decision #32 (Tonight, Explore, Plan, Activity, Me). `tabs-compare.html` shows the home with #32, Brand v2's Today, Explore, Plans, Crews, You, and a recommended mix. **Recommendation:** keep #32's five places (Activity is where "needs you" lives; Crews repeats Plans) but take two words from Brand v2: **Today · Explore · Plans · Activity · Me**. **Decided 2 Dec (DECISIONS #41): Today · Explore · Plans · Activity · Me**, now the prototype's set.
 
 ## Still open, or for the founder
 

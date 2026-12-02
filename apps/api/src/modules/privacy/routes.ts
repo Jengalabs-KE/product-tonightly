@@ -57,14 +57,30 @@ export const STAFF_DECISION_SECTIONS: ReadonlySet<string> = new Set([
   "purge_runs.requested_by", "payer_pauses.lifted_by",
 ]);
 
-/** Takes the staff-decision sections out of the export document; their row counts go in `staff_decisions`. */
-export function withoutStaffDecisions(doc: Record<string, unknown>): Record<string, unknown> {
+/** History sections: `<table>_history.changed_by` holds the OLD row of a record the caller only changed. */
+const HISTORY_SECTION = /_history\.changed_by$/;
+
+/**
+ * Takes out of the export document what is about other people's cases: the staff-decision sections
+ * (all dropped) and every `<table>_history.changed_by` section (kept only for rows whose old row is the
+ * caller's own, i.e. `row_data.author_id` is the caller). Counts of what was left out go in `staff_decisions`.
+ */
+export function withoutStaffDecisions(doc: Record<string, unknown>, userId: string): Record<string, unknown> {
   const tables = { ...((doc.tables as Record<string, unknown[]> | undefined) ?? {}) };
   const counts: Record<string, number> = {};
   for (const name of Object.keys(tables)) {
+    const rows = Array.isArray(tables[name]) ? tables[name]! : [];
     if (STAFF_DECISION_SECTIONS.has(name)) {
-      counts[name] = Array.isArray(tables[name]) ? tables[name]!.length : 0;
+      counts[name] = rows.length;
       delete tables[name];
+    } else if (HISTORY_SECTION.test(name)) {
+      const own = rows.filter((r) => {
+        const data = (r as { row_data?: { author_id?: unknown } } | null)?.row_data;
+        return typeof data?.author_id === "string" && data.author_id.toLowerCase() === userId.toLowerCase();
+      });
+      if (rows.length > own.length) counts[name] = rows.length - own.length;
+      if (own.length) tables[name] = own;
+      else delete tables[name];
     }
   }
   return Object.keys(counts).length ? { ...doc, tables, staff_decisions: counts } : { ...doc, tables };
@@ -111,6 +127,9 @@ function readme(exportedAt: string, sections: string[]): string {
     "Phone numbers and some contact details are stored sealed (encrypted or hashed). We cannot read",
     "them back, so the file shows them as \"stored sealed\". Photos and voice notes are listed by their",
     "file path; ask us for the files themselves if you need them.",
+    "",
+    "Cases other people decided or records you only changed (reports, takedowns, edits to other people's",
+    "Takes or places) are not included; \"staff_decisions\" in data.json only counts how many we left out.",
     "",
     "Sections in data.json (table.column that links the row to you):",
     ...sections.map((s) => `  - ${s}`),
@@ -169,7 +188,7 @@ export const privacyHandlers: PrivacyHandlers = {
   downloadMyData: async ({ deps, user, c }) => {
     const { data, others } = await deps.db.service(user.userId, async (tx) => {
       const [row] = await tx<{ doc: Record<string, unknown> }[]>`select private.export_user_data(${user.userId}) as doc`;
-      const doc = withoutStaffDecisions(row!.doc);
+      const doc = withoutStaffDecisions(row!.doc, user.userId);
       const others = await otherPeople(tx, user.userId, doc);
       await tx`
         insert into public.data_requests (user_id, type, status, done_date)

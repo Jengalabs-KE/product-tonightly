@@ -19,7 +19,7 @@ Self-check against the brief:
 - No token: skipped with a plain reason: `test_off_by_default` (source switched off; no token; no venues; TikTok no token; zero calls made in all of them; a token placed in config or in `token_env` is refused). Also `test_personal_accounts_are_never_read` (not marked business: "not reachable", no call; Meta saying the account does not exist: same flag).
 - Opted-out venue's items dropped by collect(): `test_opt_out` (an event at an opted-out place is dropped and listed in `dropped`; the rest comes through; a connected venue that opts out loses every item, FB and TikTok).
 - Unchanged account costs one call: `test_unchanged_account_costs_one_call` (3 calls, then 1; a new post means a full read; a week later a full read anyway). The token stays out of URLs, stored page memory and errors: `test_token_only_in_the_header`.
-- No file outside the list changed: `git status --short` before commit showed only the three new paths above; the diff check against the base is pasted below. I did not add a permanent test for it: it would fail as soon as the Mac merges other parts.
+- No file outside the list changed: `git status --short` before commit showed only the three new paths above; `git diff --stat 12413b1..HEAD` lists 13 files, all inside the allowed list (the adapter, the test, 10 fixtures, this hand-over); a name check for anything outside the list printed nothing. I did not add a permanent test for it: it would fail as soon as the Mac merges other parts.
 - Hand-over says `Status: finished` and is pushed: this file.
 Known limits:
 - Meta's Page events edge was not re-checked by plan/10 (404 on 30 Nov, marked [U]). The adapter reads `/{page_id}/events` as the plan expects. Test with a team Page before promising it.

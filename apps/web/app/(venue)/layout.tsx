@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import "@tonightly/ui-web/styles.css";
 import "./_styles/venue.css";
 import { VenueSessionProvider } from "./_lib/session";
-import { venueMockOn } from "./_mock/gate";
 
 /**
  * The light venue page (K0, screens V1 to V8). Private tools for a venue's team, so search engines
@@ -15,5 +14,5 @@ export const metadata: Metadata = {
 };
 
 export default function VenueLayout({ children }: { children: React.ReactNode }) {
-  return <VenueSessionProvider mockOn={venueMockOn()}>{children}</VenueSessionProvider>;
+  return <VenueSessionProvider>{children}</VenueSessionProvider>;
 }

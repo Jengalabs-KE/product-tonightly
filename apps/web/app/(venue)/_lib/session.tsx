@@ -10,7 +10,7 @@
 import { ApiCallError, createClient, type Client, type ResponseOf } from "@tonightly/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createVenueCaller, type VenueCaller } from "./client";
-import { apiBase, MOCK_BASE } from "./config";
+import { apiBase } from "./config";
 
 type Session = ResponseOf<"otpVerify">;
 export type Me = Session["user"];
@@ -69,7 +69,6 @@ type Ctx = {
   state: SessionState;
   api: Client;
   venue: VenueCaller;
-  mockOn: boolean;
   signedIn: (s: Session) => void;
   signOut: () => Promise<void>;
 };
@@ -78,7 +77,7 @@ const SessionCtx = createContext<Ctx | null>(null);
 
 const toStored = (s: Session | Stored): Stored => ({ accessToken: s.accessToken, refreshToken: s.refreshToken, expiresAt: s.expiresAt, sessionEndsAt: s.sessionEndsAt, user: s.user });
 
-export function VenueSessionProvider({ children, mockOn }: { children: ReactNode; mockOn: boolean }) {
+export function VenueSessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ status: "loading", me: null });
   const current = useRef<Stored | null>(null);
   const inflight = useRef<Promise<Stored | null> | null>(null);
@@ -169,9 +168,9 @@ export function VenueSessionProvider({ children, mockOn }: { children: ReactNode
 
   const venue = useMemo<VenueCaller>(() => {
     // eslint-disable-next-line react-hooks/refs
-    const c = createVenueCaller({ baseUrl: apiBase(), mockBase: MOCK_BASE, mockOn, getToken, fetch: (input, init) => withDevice(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(20_000) }) });
+    const c = createVenueCaller({ baseUrl: apiBase(), getToken, fetch: (input, init) => withDevice(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(20_000) }) });
     return (name, req) => retrying(() => c(name, req));
-  }, [getToken, withDevice, mockOn, retrying]);
+  }, [getToken, withDevice, retrying]);
 
   useEffect(() => {
     const s = readStored();
@@ -219,7 +218,7 @@ export function VenueSessionProvider({ children, mockOn }: { children: ReactNode
     adopt(null);
   }, [adopt, api]);
 
-  const value = useMemo<Ctx>(() => ({ state, api, venue, mockOn, signedIn, signOut }), [state, api, venue, mockOn, signedIn, signOut]);
+  const value = useMemo<Ctx>(() => ({ state, api, venue, signedIn, signOut }), [state, api, venue, signedIn, signOut]);
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
 }
 

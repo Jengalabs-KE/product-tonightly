@@ -1,6 +1,6 @@
 /**
  * LOCAL TEST HARNESS for the venue page: one process on one port (5184) that serves
- *   /__api/*          B09's API with B22's WhatsApp routes and B30's Takes routes mounted
+ *   /__api/*          B09's API with B22's WhatsApp, B30's Takes and B44v's venue routes mounted
  *                     (app.ts does not mount them yet; requests in the README),
  *   /__sim/whatsapp   a made-up venue's WhatsApp message, signed with the local test secret and
  *                     sent through the real webhook (local only: it refuses any other TONIGHTLY_ENV),
@@ -12,7 +12,7 @@
  *   cd apps/web
  *   WEB_TEST_DB=tonightly_b20 ./node_modules/.bin/tsx src/consumer/e2e/setup/build-db.ts   # places, events
  *   NEXT_PUBLIC_API_URL=http://127.0.0.1:5184/__api npx next build                           # once
- *   DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54422/tonightly_b20 VENUE_MOCK=1 \
+ *   DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54422/tonightly_b20 \
  *     ./node_modules/.bin/tsx "app/(venue)/_e2e/harness.ts" > /tmp/venue-harness.log 2>&1 &
  */
 import { randomUUID } from "node:crypto";
@@ -24,9 +24,9 @@ import next from "next";
 type AnyFn = (...a: never[]) => unknown;
 type Hono = { fetch: (req: Request, env?: unknown) => Promise<Response> };
 const apiSrc = (p: string) => import(new URL(`../../../../api/src/${p}`, import.meta.url).href) as Promise<Record<string, AnyFn & (new (...a: never[]) => unknown)>>;
-const [{ buildApp }, { loadConfig }, { runtimeDeps }, { Worker }, { mountTakes }, { loadWhatsappConfig }, { mountWhatsapp }, { startWhatsappWorker, whatsappJobHandlers }, { InboundBuilder }, { WhatsappRuntime }] = await Promise.all([
+const [{ buildApp }, { loadConfig }, { runtimeDeps }, { Worker }, { mountTakes }, { loadWhatsappConfig }, { mountWhatsapp }, { startWhatsappWorker, whatsappJobHandlers }, { InboundBuilder }, { WhatsappRuntime }, { mountVenues }] = await Promise.all([
   apiSrc("app.ts"), apiSrc("config.ts"), apiSrc("runtime.ts"), apiSrc("worker/worker.ts"), apiSrc("modules/takes/index.ts"),
-  apiSrc("modules/whatsapp/config.ts"), apiSrc("modules/whatsapp/index.ts"), apiSrc("modules/whatsapp/jobs.ts"), apiSrc("modules/whatsapp/lib.ts"), apiSrc("modules/whatsapp/runtime.ts"),
+  apiSrc("modules/whatsapp/config.ts"), apiSrc("modules/whatsapp/index.ts"), apiSrc("modules/whatsapp/jobs.ts"), apiSrc("modules/whatsapp/lib.ts"), apiSrc("modules/whatsapp/runtime.ts"), apiSrc("modules/venues/index.ts"),
 ]);
 
 const PORT = 5184;
@@ -50,6 +50,7 @@ const api: Hono = call(buildApp!, deps, { corsOrigins: [`http://${HOST}:${PORT}`
 const wa = call(loadWhatsappConfig!, config);
 call(mountWhatsapp!, api, deps, wa);
 call(mountTakes!, api, deps);
+call(mountVenues!, api, deps); // B44v: listing, photos, menu, bookings, requests
 
 // The WhatsApp worker, in this process.
 const waDeps = call(runtimeDeps!, config, "whatsapp-worker");

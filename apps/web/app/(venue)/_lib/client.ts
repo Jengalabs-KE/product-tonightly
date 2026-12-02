@@ -1,7 +1,7 @@
 /**
  * The typed caller for the venue routes in routes.ts. It works exactly like createClient in
  * @tonightly/contracts (same headers, same error class, same JSON rules), but over the venue table,
- * and sends `pending` routes to the local mock when it is on.
+ * and refuses `pending` routes with "opens soon" (none since B44v).
  */
 import { ApiCallError, ErrorBody, fillPath } from "@tonightly/contracts";
 import { NotOpenYet } from "./errors";
@@ -9,9 +9,6 @@ import { venueRoutes, type VenueRequestOf, type VenueResponseOf, type VenueRoute
 
 export type VenueClientOptions = {
   baseUrl: string;
-  /** Same-origin base of the mock; used for pending routes only when `mockOn`. */
-  mockBase: string;
-  mockOn: boolean;
   getToken?: () => string | null | Promise<string | null>;
   headers?: Record<string, string>;
   fetch?: typeof fetch;
@@ -34,8 +31,8 @@ export function createVenueCaller(opts: VenueClientOptions): VenueCaller {
   const f = opts.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(20_000) }));
   return async (name, req) => {
     const def = venueRoutes[name];
-    if (def.backend === "pending" && !opts.mockOn) throw new NotOpenYet(name);
-    const base = def.backend === "pending" ? opts.mockBase : opts.baseUrl;
+    if (def.backend === "pending") throw new NotOpenYet(name);
+    const base = opts.baseUrl;
     const r = (req ?? {}) as { params?: Record<string, string>; query?: Record<string, unknown>; body?: unknown };
     const url = buildUrl(base, def.path, r.params, r.query);
     const headers: Record<string, string> = { accept: "application/json", ...opts.headers };

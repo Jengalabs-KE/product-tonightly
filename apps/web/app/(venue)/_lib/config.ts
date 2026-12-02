@@ -5,8 +5,6 @@ export function apiBase(): string {
   return process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_TONIGHTLY_API_URL || "http://127.0.0.1:5185";
 }
 
-/** Same-origin path of the local mock of the routes B09 has not built yet (`venues/mock-api`). */
-export const MOCK_BASE = "/venues/mock-api";
 
 /** The venue terms the claim screen shows (docs/legal/03-venue-terms.md, version VT-1). */
 export const VENUE_TERMS_VERSION = "VT-1";

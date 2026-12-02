@@ -98,7 +98,7 @@ function NotYours() {
 }
 
 function Steps({ place }: { place: ClaimPlace }) {
-  const { venue, api, state, mockOn } = useVenueSession();
+  const { venue, api, state } = useVenueSession();
   const me = state.status === "signed-in" ? state.me : null;
   const [phase, setPhase] = useState<Phase>("start");
   const [loaded, setLoaded] = useState(false);
@@ -258,7 +258,7 @@ function Steps({ place }: { place: ClaimPlace }) {
           <Text variant="overline" color="accent" as="p">Claim your listing</Text>
           <Text variant="title-1" as="h1" id="v-start">Is this your place?</Text>
           <Text variant="body" color="text-2" as="p">Claim it free to fix your hours, menu, photos and allergy info, and to see bookings from Tonightly. It takes about 10 minutes.</Text>
-          {rejected ? <Notice tone="plain">Your last claim for {place.name} was not approved. If you run it, try again{mockOn ? ": documents work best" : " with a link from your website or Instagram"}.</Notice> : null}
+          {rejected ? <Notice tone="plain">Your last claim for {place.name} was not approved. If you run it, try again: documents work best.</Notice> : null}
           {place.isClaimed ? (
             <Notice tone="warning">Someone has already claimed {place.name}. If you run it now, go on: our team checks your claim, and the earlier one ends if yours is right.</Notice>
           ) : null}
@@ -277,8 +277,8 @@ function Steps({ place }: { place: ClaimPlace }) {
               body={place.whatsapp ? `Send one message from the venue's WhatsApp, ${maskPhone(place.whatsapp)}. Done in a minute.` : "There is no WhatsApp number on this listing. Use a link or documents."} />
             <Option on={method === "site_link"} onPick={() => setMethod("site_link")} icon="link" title="A link from your website or Instagram"
               body="A page on your own site or your Instagram bio that links to your Tonightly page. Our team checks it, usually within 1 working day." />
-            <Option on={method === "documents"} disabled={!mockOn} onPick={() => setMethod("documents")} icon="storefront" title="Documents"
-              body={mockOn ? "A business permit or liquor licence with the venue's name. Our team checks it, usually within 1 working day." : "Document upload opens soon. Use the WhatsApp code or a link for now."} />
+            <Option on={method === "documents"} onPick={() => setMethod("documents")} icon="storefront" title="Documents"
+              body="A business permit or liquor licence with the venue's name. Our team checks it, usually within 1 working day." />
           </div>
           {method === "site_link" ? (
             <TextField label="Link to the page" type="url" inputMode="url" placeholder="https://saffronyard.co.ke/about" value={siteLink} outline
@@ -406,7 +406,7 @@ function Steps({ place }: { place: ClaimPlace }) {
           <CredentialMark pill>Claimed and verified</CredentialMark>
           <Text variant="title-1" as="h1" id="v-done"><span ref={doneRef} tabIndex={-1} className="v-focus-target">{place.name} is yours</span></Text>
           <Text variant="body" color="text-2" as="p">
-            {mockOn ? "Next: check your hours, how guests book, photos and your menu. About 10 minutes." : "Next: your Takes and booking requests are ready now; editing your hours, photos and menu opens soon."}
+            Next: check your hours, how guests book, photos and your menu. About 10 minutes.
             {claim.whatsappBookings ? " Booking requests on WhatsApp are on." : ""}
           </Text>
           <ButtonLink href={`/venues/${place.id}`} full>Go to your venue page</ButtonLink>

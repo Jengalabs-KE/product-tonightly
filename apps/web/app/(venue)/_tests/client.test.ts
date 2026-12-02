@@ -1,7 +1,7 @@
 import { ApiCallError } from "@tonightly/contracts";
 import { describe, expect, it } from "vitest";
 import { createVenueCaller } from "../_lib/client";
-import { NotOpenYet, errorText } from "../_lib/errors";
+import { errorText } from "../_lib/errors";
 import { matchRoute, venueRoutes } from "../_lib/routes";
 
 function fakeFetch(status: number, body: unknown, seen: Array<{ url: string; init: RequestInit }>) {
@@ -14,29 +14,27 @@ function fakeFetch(status: number, body: unknown, seen: Array<{ url: string; ini
 describe("venue caller", () => {
   it("sends live routes to the API with the token and device header", async () => {
     const seen: Array<{ url: string; init: RequestInit }> = [];
-    const call = createVenueCaller({ baseUrl: "http://api.test/", mockBase: "/venues/mock-api", mockOn: true, getToken: () => "tok", headers: { "x-device-id": "web-venue-1" }, fetch: fakeFetch(200, { whatsapp: { state: "off" } }, seen) });
+    const call = createVenueCaller({ baseUrl: "http://api.test/", getToken: () => "tok", headers: { "x-device-id": "web-venue-1" }, fetch: fakeFetch(200, { whatsapp: { state: "off" } }, seen) });
     await call("getVenueWhatsapp", { params: { placeId: "p/1" } });
     expect(seen[0]!.url).toBe("http://api.test/venues/p%2F1/whatsapp");
     const h = seen[0]!.init.headers as Record<string, string>;
     expect(h.authorization).toBe("Bearer tok");
     expect(h["x-device-id"]).toBe("web-venue-1");
   });
-  it("sends pending routes to the mock only when it is on, and says 'opens soon' otherwise", async () => {
+  it("sends every route to the API (B44v serves the ones the mock used to)", async () => {
+    expect(Object.values(venueRoutes).every((d) => d.backend === "live")).toBe(true);
     const seen: Array<{ url: string; init: RequestInit }> = [];
-    const on = createVenueCaller({ baseUrl: "http://api.test", mockBase: "/venues/mock-api", mockOn: true, fetch: fakeFetch(200, { bookings: [], nextBefore: null }, seen) });
-    await on("listVenueBookings", { params: { placeId: "abc" }, query: { when: "past" } });
-    expect(seen[0]!.url).toBe("/venues/mock-api/venues/abc/bookings?when=past");
-    const off = createVenueCaller({ baseUrl: "http://api.test", mockBase: "/venues/mock-api", mockOn: false, fetch: fakeFetch(200, {}, seen) });
-    await expect(off("getVenueListing", { params: { placeId: "abc" } })).rejects.toBeInstanceOf(NotOpenYet);
-    expect(seen).toHaveLength(1);
+    const call = createVenueCaller({ baseUrl: "http://api.test", fetch: fakeFetch(200, { bookings: [], nextBefore: null }, seen) });
+    await call("listVenueBookings", { params: { placeId: "abc" }, query: { when: "past" } });
+    expect(seen[0]!.url).toBe("http://api.test/venues/abc/bookings?when=past");
   });
   it("turns API errors into the shared error class, with the API's words", async () => {
-    const call = createVenueCaller({ baseUrl: "http://api.test", mockBase: "/m", mockOn: true, fetch: fakeFetch(403, { error: { code: "forbidden", message: "This page is for the venue's team." } }, []) });
+    const call = createVenueCaller({ baseUrl: "http://api.test", fetch: fakeFetch(403, { error: { code: "forbidden", message: "This page is for the venue's team." } }, []) });
     const e = await call("getVenueListing", { params: { placeId: "x" } }).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ApiCallError);
     expect((e as ApiCallError).status).toBe(403);
     expect(errorText(e)).toBe("This page is for the venue's team.");
-    const broke = createVenueCaller({ baseUrl: "http://api.test", mockBase: "/m", mockOn: true, fetch: fakeFetch(502, undefined, []) });
+    const broke = createVenueCaller({ baseUrl: "http://api.test", fetch: fakeFetch(502, undefined, []) });
     expect(errorText(await broke("listMyVenues").catch((x: unknown) => x))).toMatch(/our side/);
   });
   it("matches paths to route names, static before dynamic", () => {

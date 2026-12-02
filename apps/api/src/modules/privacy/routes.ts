@@ -2,8 +2,8 @@
  * Delete my account and download my data (B37r, docs/product/12 "Data rights").
  *
  * Deletion: the request marks the account (`users.deleted_at`, DELETION_GRACE_DAYS ahead), records a
- * `data_requests` row and signs the person out on every other device; the asking session can undo for
- * UNDO_MINUTES. Until the date they can sign in again and cancel. The nightly `system.retention_sweep` job then runs `private.delete_account` (B08), which
+ * `data_requests` row and signs the person out on every other device; the asking session can undo until its
+ * access token runs out (about 15 minutes; see UNDO_MINUTES). The nightly `system.retention_sweep` job then runs `private.delete_account` (B08), which
  * removes the account and everything that names it, keeps Takes only as "former user" if the person
  * asked, and leaves no raw identifier behind.
  *
@@ -19,7 +19,11 @@ import { DELETION_GRACE_DAYS, type DeletionStatus, type PrivacyRouteName } from 
 import type { PrivacyCtx } from "./binder";
 import { buildZip } from "./zip";
 
-/** How long the session that asked for deletion can still undo it. */
+/**
+ * Cap on how long the session that asked for deletion lives. In practice the person can undo until that
+ * session's access token runs out (about 15 minutes), because sign-in and refresh do not yet accept an
+ * account whose deletion is pending (README, "Needs the auth owner").
+ */
 export const UNDO_MINUTES = 30;
 
 export type PrivacyHandler = (ctx: PrivacyCtx) => Promise<unknown>;
@@ -40,6 +44,31 @@ async function readStatus(tx: Tx, userId: string): Promise<DeletionStatus> {
 const SEALED = /(_hash|_enc|_hmac)$/;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 export const OTHER_PERSON = "[another person]";
+
+/**
+ * Sections where the person is only named as the staff member who decided something (a report, a
+ * takedown, a queue item). The rows are other people's cases and hold their free text, so the
+ * download leaves them out and says how many there were.
+ */
+export const STAFF_DECISION_SECTIONS: ReadonlySet<string> = new Set([
+  "moderation_actions.staff_id", "reports.decided_by", "verification_queue.assigned_to",
+  "verification_queue.decided_by", "takedown_requests.decided_by", "venue_changes.checked_by",
+  "spot_checks.checked_by", "merges.by_staff", "agent_pauses.set_by", "staff_roles.granted_by",
+  "purge_runs.requested_by", "payer_pauses.lifted_by",
+]);
+
+/** Takes the staff-decision sections out of the export document; their row counts go in `staff_decisions`. */
+export function withoutStaffDecisions(doc: Record<string, unknown>): Record<string, unknown> {
+  const tables = { ...((doc.tables as Record<string, unknown[]> | undefined) ?? {}) };
+  const counts: Record<string, number> = {};
+  for (const name of Object.keys(tables)) {
+    if (STAFF_DECISION_SECTIONS.has(name)) {
+      counts[name] = Array.isArray(tables[name]) ? tables[name]!.length : 0;
+      delete tables[name];
+    }
+  }
+  return Object.keys(counts).length ? { ...doc, tables, staff_decisions: counts } : { ...doc, tables };
+}
 
 /**
  * The file as the person gets it: sealed values marked as such, and every other person's account ID
@@ -140,11 +169,12 @@ export const privacyHandlers: PrivacyHandlers = {
   downloadMyData: async ({ deps, user, c }) => {
     const { data, others } = await deps.db.service(user.userId, async (tx) => {
       const [row] = await tx<{ doc: Record<string, unknown> }[]>`select private.export_user_data(${user.userId}) as doc`;
-      const others = await otherPeople(tx, user.userId, row!.doc);
+      const doc = withoutStaffDecisions(row!.doc);
+      const others = await otherPeople(tx, user.userId, doc);
       await tx`
         insert into public.data_requests (user_id, type, status, done_date)
         values (${user.userId}, 'export', 'done', current_date)`;
-      return { data: row!.doc, others };
+      return { data: doc, others };
     });
     const exportedAt = new Date().toISOString();
     const sections = Object.keys((data.tables as Record<string, unknown> | undefined) ?? {}).sort();

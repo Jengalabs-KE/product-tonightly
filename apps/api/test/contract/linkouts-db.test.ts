@@ -113,6 +113,21 @@ describe("counts are kept in the database", () => {
     expect(clicks).toBe(LINKOUT_MAX_KEYS_PER_NETWORK + 1); // the counts stay
   });
 
+  it("through the routes: 30 signed-in people on one IP count 30; 30 cookie-less taps from one IP count 21", async () => {
+    const [p] = await seedPlaces(env, 1);
+    await env.admin.sql`update public.places set website = 'https://crowd.example/' where id = ${p!}`;
+    for (let i = 0; i < 30; i++) {
+      const u = await signIn(env);
+      await env.app.request(`/out/place/${p}/venue_site`, { headers: { "x-forwarded-for": "203.0.113.77", authorization: `Bearer ${u.session.accessToken}` } });
+    }
+    const sum = async (id: string) => (await env.admin.sql<{ clicks: number }[]>`select coalesce(sum(clicks),0)::int as clicks from public.linkout_daily where subject_id = ${id}`)[0]!.clicks;
+    expect(await sum(p!)).toBe(30);
+    const [q] = await seedPlaces(env, 1);
+    await env.admin.sql`update public.places set website = 'https://crowd2.example/' where id = ${q!}`;
+    for (let i = 0; i < 30; i++) await tap(`/out/place/${q}/venue_site`, "203.0.113.78");
+    expect(await sum(q!)).toBe(21);
+  });
+
   it("through the routes: 4 people on one IP count 4 and the numbers are in the table", async () => {
     const [p] = await seedPlaces(env, 1);
     await env.admin.sql`update public.places set website = 'https://four.example/' where id = ${p!}`;

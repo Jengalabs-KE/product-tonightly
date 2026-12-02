@@ -1,0 +1,19 @@
+Check: 2
+Fixed: 1
+Still open: 0
+1. [fixed] r2 #1 (major) services/notify/src/producers/saved-place.ts:44-67 — `produceSavedPlaceAlerts` now picks up places the person often visits as well as places they saved. The visits part of the query matches main's `produceFavouritePlaceEvents` (src/producers.ts:229-234) word for word: 2 or more visits in 90 days, latest personalisation consent not false, taste profile personalisation not false. `distinct on (user, event) ... order by ..., s.via` keeps one row per event, and `saves` wins when a place is both saved and visited. The payload carries `via: pick.via` (line 140), so a visited place's alert says `via: "visits"` and templates.ts:181 keeps the place and event name off the lock screen. The same one-per-place-per-day key (`saved_place:<place>:<date>`) applies to both sources. The job still runs this producer (jobs.ts:57). Tests: unit test/al-producers.test.ts "a saved place wins over the same place often visited" (passes); database test test/db/al-producers.test.ts:170 "a visited, unsaved place with a new event: one alert with via visits, through the job; a single visit gives nothing" goes through `notify.alerts` as r2 asked. Nobody has run it yet, the fixer included (see Tests).
+Tests: pass   (unit, typecheck and lint on the branch at a0160f2; the database tests could not run here, see below)
+
+Notes (not findings)
+- What I read: the fix diff only, 623d8c8..a0160f2 (commit c3ef09e), and its tests. Commit 473e0e4 (.claude/settings.json, the founder's 2 Dec pre-approval) is not part of the fix. I did not review it.
+- Low #4 (job count label) is fixed too: jobs.ts:59 reports `saved_place`, test/jobs-wiring.test.ts checks it. Minors #2 and #3 and low #5 are not fixed. Under decision 144 they go to OPEN-ITEMS.md.
+- Checks I ran (cloud session, branch as it is at a0160f2):
+  - `pnpm install --frozen-lockfile`: packages installed; it exits with the expected ignored-builds note (esbuild, sharp), as in round 2.
+  - `pnpm -C services/notify test`: Test Files 7 passed (7), Tests 163 passed (163).
+  - `pnpm -C services/notify exec tsc --noEmit`: exit 0, no output.
+  - `pnpm -C services/notify exec eslint` on the six changed source and test files: exit 0, no output.
+  - Database tests (`vitest.db.config.ts`): NOT run. They need the local Supabase container (`supabase_db_tonightly`), and this session has no Docker daemon, PostGIS or pgvector. So the new database test has still not run anywhere. Run it on jenga-cloud before merge: `pnpm --filter ./services/notify exec vitest run --config vitest.db.config.ts test/db/al-producers.test.ts`.
+  - My own probe, in place of that test (scratch only, not committed): it reads the events query out of saved-place.ts as written and runs it on a minimal schema in an in-memory Postgres (PGlite). Result: PROBE PASS. Two visits, no save: one row per new event, `via: visits`. Saved and visited: `via: saves` only, no duplicates. One visit: nothing. Latest personalisation consent false: nothing. Revoked, then granted again: rows. Taste-profile personalisation off: nothing. One of the two visits older than 90 days: nothing. Event already alerted: nothing. The `onlyUserId` filter works. This shows the SQL parses and selects the right rows. It does not test the real migrations' tables or the send path.
+- Not a defect: `better()` in rules.ts:141 now prefers `saves` over `visits`. `via` is fixed per person and place, though, and the cap groups by person and place, so in the live path this tie-break never decides anything. It is harmless.
+- Rules: the fix commit has no AI credit line and no secrets. The test names are made up. No main changes, no workflow changes.
+- Decision 144: the one round 2 major is fixed with a test, and nothing is left open, so Nilay does not need to be told.

@@ -5,13 +5,15 @@
  */
 import { ApiCallError, ErrorBody, fillPath } from "@tonightly/contracts";
 import { NotOpenYet } from "./errors";
-import { venueRoutes, type VenueRequestOf, type VenueResponseOf, type VenueRouteName } from "./routes";
+import { venueRoutes, type VenueRouteDef, type VenueRequestOf, type VenueResponseOf, type VenueRouteName } from "./routes";
 
 export type VenueClientOptions = {
   baseUrl: string;
   getToken?: () => string | null | Promise<string | null>;
   headers?: Record<string, string>;
   fetch?: typeof fetch;
+  /** Route table to call over. Only tests pass this (to prove a pending route is refused); the page uses `venueRoutes`. */
+  routes?: Record<string, VenueRouteDef>;
 };
 
 export type VenueCaller = <N extends VenueRouteName>(name: N, req?: VenueRequestOf<N>) => Promise<VenueResponseOf<N>>;
@@ -30,7 +32,8 @@ export function buildUrl(base: string, path: string, params?: Record<string, str
 export function createVenueCaller(opts: VenueClientOptions): VenueCaller {
   const f = opts.fetch ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(20_000) }));
   return async (name, req) => {
-    const def = venueRoutes[name];
+    const def = (opts.routes ?? venueRoutes)[name];
+    if (!def) throw new NotOpenYet(name);
     if (def.backend === "pending") throw new NotOpenYet(name);
     const base = opts.baseUrl;
     const r = (req ?? {}) as { params?: Record<string, string>; query?: Record<string, unknown>; body?: unknown };

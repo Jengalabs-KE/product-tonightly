@@ -44,6 +44,7 @@ sidebar as in the prototype. Light and dark follow the device.
   `_lib/client.ts` for the venue routes, built from the contract's `fillPath`, `ErrorBody` and
   `ApiCallError`, over the table in `_lib/routes.ts`. Each route there names its owner and whether
   the API serves it (`live`) or not yet (`pending`, shown as "opens soon"; none today).
+  A pending route is refused before any request is sent, so nothing is ever answered by a stand-in.
 - **Shapes:** `_lib/types.ts`. apps/web has no zod, so B22's and B30's shapes are mirrored as
   types; `_tests/contract-drift.test.ts` parses them with B22's and B30's own schemas and checks every
   live route's method, path and access, so a change there fails here.
@@ -75,6 +76,22 @@ B44v added `GET /venues/:placeId/changes` (the change log, shown as "Recent chan
 | `GET /venues/:placeId/bookings?when=upcoming|past&before=` | From the `venue_bookings` view (never `notes`): time (confirmed, else asked), first name, party, route, state, code, asked at (the view needs `route` and `created_at`: B08 request 7). Upcoming until 3 hours after the time; past goes back 90 days only (the terms ask venues to delete guests' details then). Paged. |
 | `POST /venues/:placeId/requests`, `GET` | `takedown_requests`, written by B09 with the service key (app roles are forced to channel `site_form`): channel `venue_page`, requester verified, scope `venue` or `item`, `due_at` = received + 24 h (trigger). Needs `place_id` and `requested_by` columns and a kind mapping (B08 request 7): `correct_details`, `correct_menu` and `not_this_venue` → `correct`, `end_claim` → `other` (staff end the claim and its `venue_staff` rows), `remove_event` and `remove_photo` → `remove_content`, `stop_reading` → `stop_reading`, `remove_listing` → `remove_listing`, `closed_for_good` → `other` (or a new value). Detail 10-1,000, optional https link, 5 open a day per venue. |
 
+## Route status (2 Dec 2026, B44v live)
+
+| Owner | Routes | Status | Test |
+| --- | --- | --- | --- |
+| B22 | 7: claims, claim code, withdraw, WhatsApp opt-in get, put, delete | live | `_tests/live.test.ts` (one call per route) |
+| B30 | 4: place Takes, reply put and delete, report | live | same |
+| B44v | 17: `/me/venues`, claim uploads, listing get, patch, confirm, uploads, photos add and delete, menu get and put, extractions start, get, discard, bookings, requests create and list, changes | live | same |
+| (none) | pending | no route is pending | `a route the API does not serve yet stays pending and says so` |
+
+**The mock is gone.** There is no `VENUE_MOCK` flag, no `_mock/` folder and no mock route any more, so
+it cannot turn on in staging or production (`the mock cannot turn on in staging or production`). If a
+new route is added to `_lib/routes.ts` before the API serves it, mark it `pending`: the page then says
+"opens soon" and sends nothing. If a stand-in is ever needed again it must be on only with
+`VENUE_MOCK=1` and `TONIGHTLY_ENV` local or test, as the guest page's party mock is
+(`(guest)/_lib/party-mock-gate.ts`).
+
 ## Run it
 
 Own database and port 5184 only; never the shared `postgres` database.
@@ -98,7 +115,7 @@ is in the log.
 
 ## Checks (30 Nov 2026)
 
-- Unit tests: 61 in `_tests/` (hours, listing rules, G4 menu rules including re-readings and renames,
+- Unit tests: 101 in `_tests/` (since B44v live: `live.test.ts`, one call per route, pending and no-mock rules); the 61 before: (hours, listing rules, G4 menu rules including re-readings and renames,
   checklist, the caller, the mock's access, freshness and upload rules, contract drift against B22's
   and B30's own schemas).
 - F-10 in a real browser (`_e2e/f10.mjs`) on a production build, phone size, about 30 s: claim link,

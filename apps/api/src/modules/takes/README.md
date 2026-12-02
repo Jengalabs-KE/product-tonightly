@@ -12,7 +12,7 @@ Specs: `docs/product/06-reviews-and-trust.md`, `plan/02-data-model.md` section 8
 
 ```bash
 cd apps/api
-npx vitest run --config src/modules/takes/vitest.config.ts        # 83 tests, own database tonightly_b30 (built first, about 20 s)
+npx vitest run --config src/modules/takes/vitest.config.ts        # 94 tests, own database tonightly_b30 (built first, about 20 s)
 TEST_DB_REUSE=1 npx vitest run --config src/modules/takes/vitest.config.ts   # reuse it
 pnpm --filter @tonightly/trust test                               # 59 rule tests, no database
 supabase test db --db-url postgresql://postgres:postgres@127.0.0.1:54422/tonightly_b30   # pgTAP, incl. b30_takes_test.sql
@@ -34,7 +34,8 @@ supabase test db --db-url postgresql://postgres:postgres@127.0.0.1:54422/tonight
 | Place stats | migration trigger | `place_stats` refreshes on every Take write, whichever path writes: weighted rating (null under 5 live Takes = "New on Plansy"), criteria averages, counts by level, the 1–5 spread, tags from Takes into `place_tags`, removals for fraud in 90 days. |
 | Ratings shown | `GET /places/:id/ratings` | Separate rows: Friends (people you follow) and Plansy with count, verified share, spread and criteria. "New on Plansy" under 5. "We removed X reviews for breaking our rules" for 90 days. Never mixed with outside ratings (those are B25's). |
 | Tags and custom tags | `takes.ts` resolveTags | Shared slugs must be on the list. Typed tags are cleaned (no digits runs, emails or odd characters); one matching a shared tag counts as it; the rest wait in `takes.custom_tags`. A moderator can add one to the shared list once 10 different people used it; it then moves into `takes.tags` everywhere. Rejected ones are dropped. |
-| Photos | createTake, updateTake | Paths must be in the author's own folder of the `takes` bucket (`<user id>/<file>.jpg|png|webp`). Up to 6. |
+| Photos | createTake, updateTake | Uploaded by a one-time signed link (`POST /me/uploads`, system module). Paths must be in the author's own folder of the `takes` bucket (`<user id>/<file>.jpg|png|webp`). Up to 6. They show in the order the author sent them, also after an edit. Readers get a short-lived signed read link per photo (`url`). |
+| "Did you go?" | `didyougo.ts` | `GET /me/did-you-go` gives the one Plan to ask about now: you said "in", it is decided, its time started 3 hours to 7 days ago, you have not answered, posted a Take from it, or opened the push "How was it?" for it. `POST /me/did-you-go/:planId/seen` once the app showed it: never asked again. The answer itself goes to `PUT /plans/:planId/night/went`. "Shown" is an in-app `notifications` row (`did_you_go:<plan>`, state `opened`, no content): not in Activity, not counted towards push caps. |
 | Reactions | `social.ts` | Yummy, Helpful, Found it for anyone; Want to go, Happy you went, Love your writing for mutual follows. Not on your own Take. |
 | Comments | `social.ts` | Anyone may comment; only the Take's author replies, one level deep. Up and down votes by others (counts kept by a trigger). The author can switch comments off. |
 | Venue replies | `social.ts` | The claimed venue's owner or manager, one per Take, editable for 48 hours from the first reply (deleting and posting again keeps that window; `takes.venue_reply_until`). No phone numbers or emails, nothing offered for a changed review. The author is notified. |

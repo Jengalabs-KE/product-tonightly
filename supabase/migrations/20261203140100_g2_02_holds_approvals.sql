@@ -146,7 +146,8 @@ begin
   return new;
 end $$;
 
--- After insert: mark used once, or stop once. Nothing else changes.
+-- After insert: mark used once, or stop once. Nothing else changes. (uses_left is generated: a
+-- BEFORE trigger does not see its new value, so it is left out of the comparison.)
 create or replace function private.approval_guard() returns trigger
 language plpgsql set search_path = '' as $$
 begin
@@ -168,7 +169,7 @@ begin
     return new;
   end if;
   if old.stopped_at is null and new.stopped_at is not null
-     and (to_jsonb(new) - 'stopped_at' - 'updated_at') = (to_jsonb(old) - 'stopped_at' - 'updated_at') then
+     and (to_jsonb(new) - 'stopped_at' - 'updated_at' - 'uses_left') = (to_jsonb(old) - 'stopped_at' - 'updated_at' - 'uses_left') then
     new.stopped_at := now();
     return new;
   end if;
@@ -257,6 +258,21 @@ begin
   return true;
 end $$;
 
+-- The organiser's "Stop" on a hold or swap sheet: ends every standing approval of theirs on that
+-- booking that is not used yet. Returns how many it stopped. (The service key has no update right
+-- on user_approvals; this and the two gates are the only ways in.)
+create or replace function private.stop_standing_approvals(for_user uuid, for_target uuid)
+returns integer language plpgsql security definer set search_path = '' as $$
+declare
+  n integer;
+begin
+  update public.user_approvals set stopped_at = now()
+   where user_id = for_user and target_table = 'bookings' and target_id = for_target
+     and standing and used_at is null and stopped_at is null;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
 -- 3. Timers: the K names (plan/12 1.6) -----------------------------------------------------------
 alter table public.job_timers drop constraint job_timers_kind_check;
 alter table public.job_timers add constraint job_timers_kind_check check (kind in (
@@ -280,6 +296,8 @@ alter table public.venue_messaging_optins
   add column wrong_number       boolean not null default false;
 
 -- 5. Function rights -----------------------------------------------------------------------------
-revoke execute on function private.use_standing_approval(uuid, uuid, text, uuid, jsonb), private.g2_booking_scope()
+revoke execute on function private.use_standing_approval(uuid, uuid, text, uuid, jsonb),
+  private.stop_standing_approvals(uuid, uuid), private.g2_booking_scope()
   from public, anon, authenticated, service_role;
-grant execute on function private.use_standing_approval(uuid, uuid, text, uuid, jsonb) to service_role;
+grant execute on function private.use_standing_approval(uuid, uuid, text, uuid, jsonb),
+  private.stop_standing_approvals(uuid, uuid) to service_role;

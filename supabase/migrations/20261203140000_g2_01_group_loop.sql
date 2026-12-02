@@ -197,7 +197,8 @@ create unique index plan_cants_one_per_member on public.plan_cants (plan_id, use
 create unique index plan_cants_one_per_guest on public.plan_cants (plan_id, guest_id) where guest_id is not null;
 create index plan_cants_pitch_idx on public.plan_cants (pitch_id);
 -- The plan is always the pitch's plan (B08's helper reads pitch_id and sets plan_id).
-create trigger plan_cants_set_plan before insert or update of pitch_id, plan_id on public.plan_cants
+-- Triggers fire by name: the plan is set (1) before the guard reads it (2).
+create trigger plan_cants_1_set_plan before insert or update of pitch_id, plan_id on public.plan_cants
   for each row execute function private.vote_set_plan();
 
 create or replace function private.g2_cant_guard() returns trigger
@@ -218,7 +219,7 @@ begin
   end if;
   return new;
 end $$;
-create trigger plan_cants_guard before insert or update on public.plan_cants
+create trigger plan_cants_2_guard before insert or update on public.plan_cants
   for each row execute function private.g2_cant_guard();
 
 -- 8. Time slots (shapes B and C) ----------------------------------------------------------------

@@ -1,5 +1,9 @@
 # Status
 
+## 2 Dec 2026: launch hold lifted for the 2–8 Dec sprint
+
+Nilay lifted the launch hold on 2 Dec for this week's sprint lanes, and N-1 to N-23 are taken as recommended (DECISIONS #39, sprint D5). **Running:** P4 prototype v2 on the Mac; server lanes P7 (G0 spec) and P1 (B42 API wiring) via the orchestrator. **Next:** P2 staging setup (Thu), then the Mac deploys to staging with Nilay's accounts; merges as branches are handed over.
+
 ## 1 Dec 2026: two-week sprint plan (proposal; waits Nilay's go)
 
 `plan/14-two-week-sprint.md`: all of `plan/13`'s beta scope built and reviewed on staging by Tue 15 Dec, in two sprints on the 1 Dec and 8 Dec resets. Readable copy: https://claude.ai/artifact/AKwfWjDULdYH9XYR4EfZvL. **Running:** nothing (usage 92% before the 1 Dec 18:00 EAT reset). **Next:** Nilay lifts the hold and answers the four same-day inputs (plan/14 s6), then batch A launches at the reset.

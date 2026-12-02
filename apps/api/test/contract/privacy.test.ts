@@ -18,7 +18,8 @@ import { caller, expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, t
 let env: TestEnv;
 beforeAll(async () => {
   env = await testEnv();
-  mountPrivacy(env.app, env.deps);
+  // Until the integrator adds mountPrivacy to buildApp (README), the test mounts it; after, buildApp does.
+  if (!env.app.routes.some((r) => r.path === "/me/data-export")) mountPrivacy(env.app, env.deps);
   // Takes (for "keep my Takes as former user") are mounted by the route table on oracle/p1wire.
   if (!env.app.routes.some((r) => r.path === "/takes")) mountTakes(env.app, env.deps);
 });

@@ -1,11 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- loosely typed mocks and fixtures */
 import { beforeEach, describe, expect, it } from 'vitest';
-import { PLAN } from '../../src/sim/demo.js';
+import { PLAN, VENUES } from '../../src/sim/demo.js';
 import { HOUR, MINUTE } from '../../src/util/clock.js';
 import { copy } from '../../src/templates/copy.js';
 import { encodeVenueTap, HARD_STOP_BEFORE_SLOT_MS, MAX_MESSAGES_PER_BOOKING, type ReplyContext, type TapAnswer, type VenueReplyContext } from '../../src/venue/index.js';
 import { BOOKING_RULES } from '../../src/flows/venue.js';
-import { openRequest, setup, STRANGER, tapped, typed, V, V2, type Demo } from './support.js';
+import { bookingInput, openRequest, setup, STRANGER, tapped, typed, V, V2, type Demo } from './support.js';
 
 let d: Demo;
 let ctx: VenueReplyContext;
@@ -85,7 +85,8 @@ describe('button replies update the booking (request)', () => {
     const r = await tapRequest('no');
     expect(r).toMatchObject({ handled: true, update: { kind: 'venue_cancelled' }, notify: { kind: 'venue_cancelled' }, desk: { priority: 'urgent' } });
     expect(events()).toContain('needs_human');
-    expect(booking().state).toBe('needs_human');
+    expect(booking().state).toBe('confirmed');
+    expect((booking() as any).venueCancelled).toBe(true);
   });
 
   it('an Another time tap on the request buttons after the venue\'s yes goes to the desk as venue_wants_other_time', async () => {
@@ -322,7 +323,8 @@ describe('after a venue\'s yes: reminder, change and cancel', () => {
     const r = await reminder('no');
     expect(r).toMatchObject({ handled: true, update: { kind: 'venue_cancelled' }, notify: { kind: 'venue_cancelled' }, desk: { priority: 'urgent' } });
     expect(events()).toContain('needs_human');
-    expect(booking().state).toBe('needs_human');
+    expect(booking().state).toBe('confirmed');
+    expect((booking() as any).venueCancelled).toBe(true);
   });
   it('reminder: Another time asks which time and tells the desk', async () => {
     await confirmed();
@@ -492,7 +494,7 @@ describe('round 2 fixes: a venue cancel with the desk is not repeated', () => {
   it('a repeat No tap goes to the desk with no new notice, no Tilly event and no message', async () => {
     const first = await noTap('request');
     expect(first).toMatchObject({ handled: true, update: { kind: 'venue_cancelled' } });
-    expect(booking().state).toBe('needs_human');
+    expect((booking() as any).venueCancelled).toBe(true);
     const before = events().length;
     for (const kind of ['request', 'reminder'] as const) {
       const r = await noTap(kind);
@@ -510,5 +512,45 @@ describe('round 2 fixes: a venue cancel with the desk is not repeated', () => {
     expect(r.handled && r.desk).toBeTruthy();
     expect(r.handled && r.venueMessage).toBeFalsy();
     expect(r.handled && r.notify).toBeFalsy();
+  });
+});
+
+describe('round 2 check fixes', () => {
+  const WORDING = [
+    'not quite all good', 'not really still on', "it's not really all good", 'not exactly still on', "we won't be still on",
+    "doesn't look all good", 'nothing is all good', 'hatuko still on', 'not, all good', 'not.. all good',
+  ];
+  it.each(WORDING)('request: "%s" never reads as yes', async (text) => {
+    const r = await typed(d, ctx, V, text, requestId);
+    expect(r.handled && r.reading.answer).not.toBe('yes');
+    expect(booking().state).not.toBe('confirmed');
+  });
+  it.each(WORDING)('reminder: "%s" goes to the desk, never yes, booking not confirmed again', async (text) => {
+    await tapped(d, ctx, V, tapId('request', 'yes'), 'Yes', requestId);
+    const r = await typed(d, ctx, V, text);
+    expect(r.handled && r.reading.answer).not.toBe('yes');
+    expect(r.handled && r.update.kind).not.toBe('still_on');
+    expect(r.handled && r.desk).toBeTruthy();
+  });
+  it.each(['all good', 'still on, see you', "we're good", 'No problem, all good'])('reminder: "%s" is still a friendly yes', async (text) => {
+    await tapped(d, ctx, V, tapId('request', 'yes'), 'Yes', requestId);
+    const r = await typed(d, ctx, V, text);
+    expect(r).toMatchObject({ handled: true, update: { kind: 'still_on' } });
+  });
+
+  it('after a venue cancel (No tap), the plan can book another place at once', async () => {
+    await tapRequest('yes');
+    const cancel = await tapRequest('no');
+    expect(cancel).toMatchObject({ handled: true, update: { kind: 'venue_cancelled' } });
+    const next = await d.gw.requestBooking(bookingInput(d, { bookingId: 'bk_2', venueId: VENUES.mercato.venueId, placeName: VENUES.mercato.name, venuePublicPhone: V2 }));
+    expect(next.route).toBe('whatsapp');
+  });
+  it('a later tap or typed word from the cancelled venue still goes to the desk', async () => {
+    await tapRequest('yes');
+    await tapRequest('no');
+    for (const r of [await tapRequest('yes'), await typed(d, ctx, V, 'sorry about that')]) {
+      expect(r).toMatchObject({ handled: true, update: { kind: 'sent_to_desk' } });
+      expect(r.handled && r.notify).toBeFalsy();
+    }
   });
 });

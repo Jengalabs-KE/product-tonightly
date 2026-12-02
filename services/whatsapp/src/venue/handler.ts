@@ -2,7 +2,7 @@ import type { FlowContext } from '../flows/context.js';
 import type { PhoneHash } from '../privacy/hash.js';
 import type { BookingRequest } from '../store/state.js';
 import type { InboundEvent } from '../webhook/parse.js';
-import { type BookingUpdate, applyVenueReply, deskSummary, type GroupNotice, type VenueMessage, type VenueOutcome } from './apply.js';
+import { type BookingUpdate, applyVenueReply, isVenueCancelled, deskSummary, type GroupNotice, type VenueMessage, type VenueOutcome } from './apply.js';
 import { type DeskItem, type DeskQueue } from './desk.js';
 import { decodeVenueTap, type ReplyContext, type VenueTap } from './payload.js';
 import { readVenueReply, type VenueReading } from './reader.js';
@@ -127,7 +127,7 @@ function findBookingForText(ctx: VenueReplyContext, from: PhoneHash, replyTo: st
   const open = ctx.bookings.openForVenue(from, replyTo);
   if (open) return { booking: open, ambiguous: false };
   const mine = ctx.bookings.all().filter((b) => b.venueHash === from);
-  const withDesk = mine.filter((b) => b.state === 'needs_human').sort(byActivity)[0];
+  const withDesk = mine.filter((b) => b.state === 'needs_human' || isVenueCancelled(b)).sort(byActivity)[0];
   if (withDesk) return { booking: withDesk, ambiguous: false };
   const now = ctx.clock.now().getTime();
   const confirmed = mine.filter((b) => b.state === 'confirmed' && b.slot.getTime() > now - 3 * 60 * 60_000 && b.slot.getTime() < now + 2 * ONE_DAY_MS).sort(byActivity);

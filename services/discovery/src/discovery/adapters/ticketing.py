@@ -64,8 +64,46 @@ def _has_word(text: str, names, skip_roads: bool = False) -> bool:
     return False
 
 
+# Never read, on any ticket site: APIs and the buying path (Mookh's robots.txt disallows them too).
+NEVER_PATHS = re.compile(r"^/(?:[^/]+/)*?(?:api|ticket|tickets|checkout|embed)(?:/|$)", re.I)
 _VISIBLE_DROP = re.compile(r"<(script|style|head|footer|nav)\b.*?</\1>", re.S | re.I)
 _KES_AMOUNT = re.compile(r"\b(?:KES|KSh|Kshs?)\.?\s?(\d{1,3}(?:,\d{3})+|\d{2,6})(?![\d,])", re.I)
+
+
+_NOT_THIS_EVENT = re.compile(r"related|similar|recommend|also[-_ ]?like|more[-_ ]events|upcoming|trending|carousel|sidebar", re.I)
+_NOT_A_TICKET = re.compile(r"sold[ -]?out|minimum spend|min\.? spend|table for|bottle", re.I)
+_TICKET_BLOCK = re.compile(r"ticket", re.I)
+
+
+def _ticket_text(html: str) -> str:
+    """The text where this event's ticket prices are: the ticket block (an element whose id or class says
+    "ticket") inside <main>, else the <main> area, else the body. Other events' strips ("you may also
+    like"), asides, table minimum spends and sold-out tiers are left out."""
+    from lxml import html as lh
+
+    try:
+        doc = lh.fromstring(html)
+    except Exception:  # noqa: BLE001 (unreadable markup: no price rather than a wrong one)
+        return ""
+    for bad in doc.xpath("//script|//style|//head|//footer|//nav|//aside|//template|//noscript"):
+        bad.drop_tree()
+
+    def tag(e) -> str:
+        return f"{e.get('id') or ''} {e.get('class') or ''}"
+
+    for e in list(doc.iter()):
+        if not isinstance(e.tag, str) or e.getparent() is None:
+            continue
+        if _NOT_THIS_EVENT.search(tag(e)) or (e.tag in ("li", "tr", "p", "div", "section")
+                                              and _NOT_A_TICKET.search(" ".join(e.itertext())[:300])
+                                              and not len(e.xpath(".//li|.//tr|.//p|.//div|.//section"))):
+            e.drop_tree()
+    mains = doc.xpath("//main") or [doc]
+    root = mains[0]
+    blocks = [e for e in root.iter() if isinstance(e.tag, str) and _TICKET_BLOCK.search(tag(e))
+              and not any(_TICKET_BLOCK.search(tag(a)) for a in e.iterancestors() if a is not root)]
+    parts = blocks or [root]
+    return " ".join(" ".join(b.itertext()) for b in parts)
 
 
 def _when_ticketsasa(value: str, tz) -> datetime | None:
@@ -145,6 +183,8 @@ class TicketingAdapter(JsonLdAdapter):
     # -------------------------------------------------------------- finding event pages
 
     def _wanted(self, url: str) -> bool:
+        if NEVER_PATHS.search(urlsplit(url).path):
+            return False  # our own rule, whatever the site's robots.txt says today
         inc, exc = self.opt.get("include"), self.opt.get("exclude")
         if inc and not re.search(inc, url):
             return False
@@ -218,8 +258,7 @@ class TicketingAdapter(JsonLdAdapter):
         markup's description (the organiser's words) is not read; amounts outside 50 to 300,000 are ignored."""
         if item.fields.get("price_min") is not None:
             return
-        text = _VISIBLE_DROP.sub(" ", html)
-        text = re.sub(r"<[^>]+>", " ", text)
+        text = _ticket_text(html)
         amounts = []
         for m in _KES_AMOUNT.finditer(text):
             try:

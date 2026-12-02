@@ -205,6 +205,12 @@ class PoliteFetcher:
     cache: bool = True
 
     max_redirects: int = 5
+    #: hosts that are never fetched, by any path (a ticket site that is switched off); subdomains included
+    held_hosts: set[str] = field(default_factory=set)
+
+    def is_held(self, host: str) -> bool:
+        h = (host or "").strip("[]").lower().rstrip(".").removeprefix("www.")
+        return any(h == x or h.endswith("." + x) for x in self.held_hosts)
 
     def get(self, url: str, headers: dict[str, str] | None = None) -> Response:
         """GET with every rule applied. `headers` may carry If-None-Match / If-Modified-Since; a 304
@@ -237,6 +243,8 @@ class PoliteFetcher:
             raise Blocked(f"{url}: points at a private address; never fetched")
         if is_social_host(parts.hostname or ""):
             raise Blocked(f"{url}: a social platform; read through its official API only, never fetched")
+        if self.is_held(parts.hostname or ""):
+            raise Blocked(f"{url}: this site is switched off until it is approved; never fetched")
         if self.optout.url_blocked(url):
             raise Blocked(f"{url}: opted out")
         host = host_of(url)
@@ -326,7 +334,8 @@ class PoliteFetcher:
                 nxt = urljoin(robots_url, resp.location)
                 np = urlsplit(nxt)
                 if (np.scheme not in ("http", "https") or self.optout.url_blocked(nxt) or host_of(nxt) in self._blocked_hosts
-                        or is_private_host(np.hostname or "") or is_social_host(np.hostname or "")):
+                        or is_private_host(np.hostname or "") or is_social_host(np.hostname or "")
+                        or self.is_held(np.hostname or "")):
                     raise Blocked(f"{robots_url}: redirects somewhere we do not fetch")
                 if _login_path(np.path):
                     raise Blocked(f"{robots_url}: redirects to a login page; robots.txt cannot be read")

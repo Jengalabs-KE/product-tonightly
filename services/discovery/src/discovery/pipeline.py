@@ -16,7 +16,7 @@ from typing import Any, Callable
 from .adapters import REGISTRY, AdapterContext
 from .config import CityConfig, SourceConfig
 from .dedupe import Cluster, KnownVenue, VenueRegistry, dedupe
-from .fetch import Blocked, Fetcher, FetchError
+from .fetch import Blocked, Fetcher, FetchError, PoliteFetcher
 from .freshness import next_check_at
 from .models import Decision, Event, EventStatus, Item, to_jsonable
 from .normalise import normalise
@@ -183,6 +183,8 @@ def run(
     if not sources:
         report.errors.append(f"no enabled source matches {source_name!r} in {city.id}")
         return report
+    if isinstance(fetcher, PoliteFetcher):
+        fetcher.held_hosts |= city.held_hosts()  # switched-off ticket sites are never fetched, by any path
     if not dry_run:
         store.ensure_sources(city, now)
     store.load_optouts_into(optout)

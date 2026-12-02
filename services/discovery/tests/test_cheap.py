@@ -105,7 +105,8 @@ def test_mookh_reads_event_pages_from_the_sitemap_and_respects_robots(city):
     assert ev.fields["organiser"] is None and ev.fields["price_min"] == 1000
     fetched = " ".join(ctx.fetcher.log)
     assert "/legal/" not in fetched and "/api/" not in fetched  # excluded by rule, and by robots.txt
-    assert any("disallowed by robots.txt" in e for e in res.errors)
+    # /api/ links are dropped by our own rule before any request (b26lite review fix), so robots.txt is not even asked.
+    assert not any("/api/" in e for e in res.errors)
 
 
 def test_quicket_listing_blocks_are_enough_and_zero_without_currency_is_unknown(city):

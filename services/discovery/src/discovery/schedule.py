@@ -34,7 +34,7 @@ from zoneinfo import ZoneInfo
 
 from .budget import BudgetedFetcher, CompanyBudget, SourceBudget, load_company_budget, month_spend, record_spend
 from .config import CityConfig, SourceConfig
-from .fetch import Fetcher
+from .fetch import Fetcher, PoliteFetcher
 from .freshness import run_rechecks
 from .monitor import (
     Alert,
@@ -149,6 +149,8 @@ class Scheduler:
         self.store = store
         self.db = store.db
         self.fetcher = fetcher
+        if isinstance(fetcher, PoliteFetcher):
+            fetcher.held_hosts |= city.held_hosts()  # switched-off ticket sites are never fetched, by any path
         self.optout = optout
         self.data_dir = data_dir
         self.var_dir = var_dir

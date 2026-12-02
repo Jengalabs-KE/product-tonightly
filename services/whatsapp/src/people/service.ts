@@ -314,7 +314,7 @@ export class PeopleService {
    * One input through the machine, then its effects. `swap`: for an unclear message or a "Vote now" tap, send this kind
    * instead of the status answer the input would give (the machine only knows the input).
    */
-  private async run(s: Session, input: Input, swap?: MessageKind): Promise<void> {
+  private async run(s: Session, input: Input, swap?: MessageKind): Promise<string | undefined> {
     const fresh = this.store.get(s.id) ?? s;
     const r = transition(fresh, input, this.env());
     if (r.refused) {
@@ -324,6 +324,7 @@ export class PeopleService {
     if (r.session !== fresh || r.effects.length) this.store.put(r.session);
     const effects = swap ? r.effects.map((e) => (e.type === 'send' && e.kind === 'status' ? { ...e, kind: swap } : e)) : r.effects;
     await this.apply(r.session, effects);
+    return r.refused?.reason;
   }
 
   /** Timers: ideas close, the cutoff, the automatic lock, reminders, the end of the night. Safe to run every minute. */
@@ -346,9 +347,8 @@ export class PeopleService {
     const s = this.store.get(sessionId);
     if (!s) return { ok: false, reason: 'unknown_plan' };
     if (s.organiser !== by) return { ok: false, reason: 'not_organiser' };
-    const before = JSON.stringify(s);
-    await this.run(s, { type: 'organiser', from: by, action });
-    return JSON.stringify(this.store.get(sessionId)) === before ? { ok: false, reason: 'nothing_changed' } : { ok: true };
+    const refused = await this.run(s, { type: 'organiser', from: by, action });
+    return refused ? { ok: false, reason: refused } : { ok: true };
   }
 
   async forget(who: PhoneHash): Promise<string[]> {
@@ -444,24 +444,30 @@ export class PeopleService {
 
   /** A plan for the organiser's app or an operator: counts and names the organiser may see; no phone hashes. */
   summary(s: Session) {
-    const ps = Object.values(s.participants);
-    return {
-      id: s.id,
-      code: s.code,
-      status: s.status,
-      occasion: s.occasion,
-      startsAt: s.startsAt ?? null,
-      cutoffAt: s.cutoffAt ?? null,
-      lockAt: s.lockAt ?? null,
-      takeSuggestions: s.takeSuggestions,
-      options: s.options.map((o) => ({ id: o.id, name: o.name, picks: ps.filter((p) => p.vote === o.id && p.consent === 'yes' && p.rsvp === 'in' && !p.stopped).length })),
-      winner: s.winnerId ? (s.options.find((o) => o.id === s.winnerId)?.name ?? null) : null,
-      winnerReason: s.winnerReason ?? null,
-      in: ps.filter((p) => p.consent === 'yes' && p.rsvp === 'in' && !p.stopped).length,
-      out: ps.filter((p) => p.rsvp === 'out' && p.consent === 'yes').length,
-      waiting: ps.filter((p) => p.consent === 'pending').length,
-      handoff: s.handoff ? { kind: s.handoff.kind, placeName: s.handoff.placeName, partySize: s.handoff.partySize } : null,
-    };
+    return summarySession(s);
   }
 }
 
+
+/** What an app may show of a plan: counts, the options and the winner. No phone hashes and no names of friends. */
+export function summarySession(s: Session) {
+  const ps = Object.values(s.participants);
+  const counted = (p: (typeof ps)[number]) => p.consent === 'yes' && p.rsvp === 'in' && !p.stopped;
+  return {
+    id: s.id,
+    code: s.code,
+    status: s.status,
+    occasion: s.occasion,
+    startsAt: s.startsAt ?? null,
+    cutoffAt: s.cutoffAt ?? null,
+    lockAt: s.lockAt ?? null,
+    takeSuggestions: s.takeSuggestions,
+    options: s.options.map((o) => ({ id: o.id, name: o.name, picks: ps.filter((p) => p.vote === o.id && counted(p)).length })),
+    winner: s.winnerId ? (s.options.find((o) => o.id === s.winnerId)?.name ?? null) : null,
+    winnerReason: s.winnerReason ?? null,
+    in: ps.filter(counted).length,
+    out: ps.filter((p) => p.rsvp === 'out' && p.consent === 'yes' && !p.stopped).length,
+    waiting: ps.filter((p) => p.consent === 'pending' && !p.stopped).length,
+    handoff: s.handoff ? { kind: s.handoff.kind, placeName: s.handoff.placeName, partySize: s.handoff.partySize } : null,
+  };
+}

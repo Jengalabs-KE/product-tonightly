@@ -8,7 +8,12 @@ import { PeopleService, type PeopleOptions } from './service.js';
 import { FixtureSuggestions, type SuggestionProvider } from './suggest.js';
 
 export interface PeopleGatewayDeps extends GatewayDeps {
-  people?: Partial<Omit<PeopleOptions, 'booking' | 'suggestions'>> & { booking?: BookingPort; suggestions?: SuggestionProvider };
+  people?: Partial<Omit<PeopleOptions, 'booking' | 'suggestions'>> & {
+    booking?: BookingPort;
+    suggestions?: SuggestionProvider;
+    /** The switch for the whole flow (default on). Off: every message goes to the gateway as it did before. */
+    enabled?: boolean;
+  };
 }
 
 /**
@@ -24,16 +29,19 @@ export interface PeopleGatewayDeps extends GatewayDeps {
 export class PeopleGateway extends Gateway {
   readonly people: PeopleService;
   readonly booking: BookingPort;
+  /** Off: the gateway behaves as it did before this flow existed. */
+  readonly peopleEnabled: boolean;
 
   constructor(cfg: GatewayConfig, deps: PeopleGatewayDeps = {}) {
     const { people: opts, ...rest } = deps;
     super(cfg, rest);
+    this.peopleEnabled = opts?.enabled ?? true;
     this.booking = opts?.booking ?? new MemoryBookingPort();
     this.people = new PeopleService(this.ctx, { ...opts, booking: this.booking, suggestions: opts?.suggestions ?? new FixtureSuggestions() });
   }
 
   override async handleEvent(ev: InboundEvent): Promise<boolean> {
-    if (ev.kind !== 'message' || this.lineOf(ev.phoneNumberId) !== 'people' || Number.isNaN(ev.at.getTime())) return super.handleEvent(ev);
+    if (!this.peopleEnabled || ev.kind !== 'message' || this.lineOf(ev.phoneNumberId) !== 'people' || Number.isNaN(ev.at.getTime())) return super.handleEvent(ev);
     const c = this.ctx;
     const who = c.hasher.hash(ev.from);
     const intent = classify(ev.content);
@@ -50,9 +58,16 @@ export class PeopleGateway extends Gateway {
     return super.handleEvent(ev);
   }
 
-  /** Run every minute with the gateway's own tick. */
+  /** Run every minute with the gateway's own tick. With the flow off, the plans already open still finish. */
   override async tick(): Promise<void> {
     await super.tick();
     await this.people.tick();
+  }
+
+  /** Account deletion: the person leaves every plan here too (a plan they started ends, and its names go). */
+  override async forgetPerson(memberRef: string): Promise<boolean> {
+    const h = this.ctx.contacts.resolve(memberRef);
+    if (h) await this.people.forget(h);
+    return super.forgetPerson(memberRef);
   }
 }

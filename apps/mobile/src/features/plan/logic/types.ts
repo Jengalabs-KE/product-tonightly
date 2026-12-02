@@ -19,3 +19,27 @@ export type CrewSummary = ResponseOf<"listCrews">["crews"][number];
 export type Crew = ResponseOf<"getCrew">["crew"];
 export type PlaceCard = ResponseOf<"searchPlaces">["places"][number];
 export type Place = ResponseOf<"getPlace">["place"];
+
+/**
+ * What the screens need to know about a booking, from either route: the phone's own record (B14's
+ * stand-in) or G4's self-booking contract (`packages/contracts/src/bookings.ts`, `Booking`). The
+ * state words are the booking log's (plan/12 2.1, 2.3).
+ */
+export interface BookingView {
+  state: string;
+  route: "call" | "message" | "walk_in" | "agent";
+  intent: "hold" | "request";
+  venue: string;
+  code: string | null;
+  /** The table time, ms. */
+  slot: number | null;
+  partySize: number | null;
+  /** The plan card's words ("Confirmed by you", "Booked with Plansy"). */
+  label: string | null;
+  /** Outside the standing approval: why the organiser is asked. */
+  approvalNeeded: string[] | null;
+  /** The venue's own hold limit, in its words ("5:00pm"). */
+  holdLimit: string | null;
+  /** The last log line's `what`: "still_on_check" marks a table released by K14. */
+  cause: string | null;
+}

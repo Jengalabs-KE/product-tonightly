@@ -18,6 +18,10 @@ import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { useBooking, useBookings } from "../data/bookingPort";
 import { currentBooking, type LocalBookings } from "../data/booking";
 import { CantMakeIt, PlanFrame, nameOf, useBack } from "../ui/parts";
+import { bookingWords } from "../logic/copy";
+import { whyLine } from "../logic/cards";
+import { useDeskBooking } from "../data/deskPort";
+import { viewOfLocal } from "../data/deskBooking";
 
 export function PlanResultScreen() {
   const { planId, deciding } = useLocalSearchParams<{ planId: string; deciding?: string }>();
@@ -128,9 +132,13 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
     }
   };
 
-  const bookingLine = booking
-    ? booking.state === "confirmed" ? "You're booked." : ["declined", "no_reply"].includes(booking.state) ? "The venue couldn't take it. Let's re-plan." : ["withdrawn", "cancelled_by_user"].includes(booking.state) ? null : "Booking in progress."
+  const deskView = useDeskBooking(plan.id);
+  const view = deskView ?? viewOfLocal(booking);
+  const words = view ? bookingWords({ state: view.state, venue: view.venue, confirmBy: plan.loop?.cutoff ? Date.parse(plan.loop.cutoff) + 20 * 60_000 : null, slot: view.slot, holdLimit: view.holdLimit, label: view.label }) : null;
+  const bookingLine = view && !["withdrawn", "cancelled_by_user"].includes(view.state)
+    ? `${words!.title}. ${words!.line}`
     : plan.status === "booked" ? "You're booked." : plan.status === "booking" ? "Booking in progress." : null;
+  const why = whyLine({ result, reason: plan.loop?.lockReason ?? null, winner: winner?.target?.name ?? null, organiser: plan.members.find((m) => m.role === "organiser")?.firstName ?? null });
   const people = going.length || 1;
   const timeText = day && window ? windowText(window, day) : "";
 
@@ -169,6 +177,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
                     ))}
                   </View>
                 ) : null}
+                {why ? <Text variant="caption" style={{ marginTop: 8 }} testID="why-line">{why}</Text> : null}
                 {winScore?.flags.length ? <Text variant="caption" color="warning" style={{ marginTop: 6 }}>{winScore.flags[0]}</Text> : null}
               </View>
             </Card>
@@ -214,7 +223,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
           {winner && result?.status === "decided" ? (
             <View style={{ alignSelf: "stretch", marginTop: 16, gap: 8 }}>
               {bookingLine ? (
-                <Notice tone={bookingLine.startsWith("You're") ? "success" : "dusk"}>{bookingLine}</Notice>
+                <Notice tone={words?.tone === "warning" ? "warning" : bookingLine.startsWith("You're") || words?.tone === "success" ? "success" : "dusk"} >{bookingLine}</Notice>
               ) : null}
               {iOrganise && winner.placeId && (!booking || ["withdrawn", "cancelled_by_user"].includes(booking.state)) && plan.status !== "booked" ? (
                 <>

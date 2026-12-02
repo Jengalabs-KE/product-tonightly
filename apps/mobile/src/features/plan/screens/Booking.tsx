@@ -18,6 +18,11 @@ import { dayOf, dayText, isoAt, minutesOf, windowText } from "../logic/time";
 import type { Pitch, Place } from "../logic/types";
 import { REPLAN, WAITING, currentBooking, type Booking, type BookingRoute, type PreviewOutcome, type LocalBookings } from "../data/booking";
 import { useBooking, useBookings } from "../data/bookingPort";
+import { useDeskBooking } from "../data/deskPort";
+import { bookingWords } from "../logic/copy";
+import { holdConfirmBy } from "../logic/loop";
+import { cardsFor } from "../logic/cards";
+import { PlanCard } from "../ui/cards";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { CantMakeIt, PlanFrame, PlanHeader, Row, SectionLabel, Stepper, useBack } from "../ui/parts";
 import { planTitle } from "./Plans";
@@ -58,6 +63,8 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
   const place: Place | null | undefined = !pitch?.placeId ? null : loaded?.id === pitch.placeId ? loaded.place : undefined;
 
   const sub = `${planTitle(plan)} · ${pitch?.target?.name ?? "Booking"}`;
+  const view = useDeskBooking(plan.id);
+  if (view && !booking) return <DeskStatus q={q} d={d} view={view} sub={sub} back={back} />;
   if (booking === undefined || place === undefined) {
     return (
       <Screen testID="plan-booking">
@@ -82,6 +89,27 @@ function BookingScreen({ q, d, self, pitchId }: { q: UsePlan; d: PlanBundle; sel
   return (
     <Tracker q={q} d={d} booking={booking} pitch={pitch} place={place} sub={sub} preview={!port.live && (port as LocalBookings).testMode ? (port as LocalBookings).preview : null}
       onRebook={(pid, own) => { setTarget(pid); setSelfMode(own); setFresh(true); }} />
+  );
+}
+
+/** A booking the desk or the agent holds (G4, G8): its state in plain words, and what to do next. */
+function DeskStatus({ q, d, view, sub, back }: { q: UsePlan; d: PlanBundle; view: NonNullable<ReturnType<typeof useDeskBooking>>; sub: string; back: () => void }) {
+  const router = useRouter();
+  const plan = d.plan;
+  const words = bookingWords({ state: view.state, venue: view.venue, confirmBy: holdConfirmBy(plan), slot: view.slot, holdLimit: view.holdLimit, label: view.label });
+  const cards = cardsFor({ plan, now: Date.now(), iOrganise: plan.myRole === "organiser", me: { state: plan.myState }, pitches: d.pitches, totals: d.totals, result: d.result, availability: d.availability, booking: view, venue: view.venue })
+    .filter((c) => ["table_lost", "released_by_check", "cant_reach", "hold_limit", "hold_unanswered", "next_place", "money_asked", "confirm_needed", "agent_active", "did_they_say_yes", "no_show", "released"].includes(c.kind));
+  const can = new Set(["next_place", "self_route", "walk_ins", "call_script", "take_over", "keep_table"] as const);
+  return (
+    <Screen testID="plan-booking">
+      <PlanHeader title="Booking" sub={sub} onBack={back} />
+      <Notice tone={words.tone === "plain" ? "plain" : words.tone} icon="seal-check"><Text variant="label" testID="desk-status">{words.title}</Text>{` ${words.line}`}</Notice>
+      {view.code ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{`Reference ${view.code}`}</Text> : null}
+      <View style={{ gap: 10, marginTop: 12 }}>
+        {cards.map((c) => <PlanCard key={c.kind} card={c} can={can} onAction={(a) => router.push((a === "next_place" ? `/plan/${plan.id}/result` : `/plan/${plan.id}/booking?self=1`) as never)} />)}
+      </View>
+      <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
+    </Screen>
   );
 }
 
@@ -344,6 +372,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
         <PlanHeader title="Booking" sub={sub} onBack={back} close />
         <View style={{ alignItems: "center", marginTop: 6 }}><Mark size={96} label={null} /></View>
         <Text variant="display" heading style={{ textAlign: "center", marginTop: 6 }} testID="booked">You're booked.</Text>
+        <Text variant="body" color="text-2" style={{ textAlign: "center", marginTop: 4 }} testID="booking-words">{bookingWords({ state: "confirmed", venue, slot: null, label: booking.route === "whatsapp" ? "Booked with Plansy" : "Confirmed by you" }).line}</Text>
         <Card style={{ padding: 18, marginTop: 18 }}>
           <Text variant="title-3">{venue}</Text>
           <Text variant="body" color="text-2">{`${dayText(det.planDate)}, ${formatClock(det.time)} · Table for ${det.partySize}`}</Text>
@@ -398,7 +427,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
         <Card flat style={{ paddingHorizontal: 16, paddingTop: 18, paddingBottom: 6, marginTop: 12 }}>
           <TrackerSteps steps={steps} />
         </Card>
-        <View style={{ marginTop: 12 }}><Notice tone="success" icon="seal-check">You haven't been charged. Your crew sees "Booking in progress".</Notice></View>
+        <View style={{ marginTop: 12 }}><Notice tone="success" icon="seal-check">{`${bookingWords({ state: booking.state, venue, slot: null }).title}. You haven't been charged. Your crew sees "Booking in progress".`}</Notice></View>
         {preview ? <PreviewLinks onPick={(o) => preview(plan.id, o)} /> : null}
         {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
         <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
@@ -426,7 +455,7 @@ function Tracker({ q, d, booking, pitch, place, sub, preview, onRebook }: {
 
   // Re-plan (screen 32): the runner-up, a quick re-vote, or book it yourself.
   const runnerUp = (d.result?.runnerUpIds ?? []).map((id) => d.pitches.find((p) => p.id === id)).find((p) => p && p.placeId && p.id !== pitch.id) ?? null;
-  const why = booking.state === "declined" ? `${venue} can't take you at ${formatClock(det.time)}.` : booking.state === "no_reply" ? `${venue} didn't reply in time.` : "The request was cancelled.";
+  const why = booking.state === "declined" ? `${bookingWords({ state: "declined", venue }).title}: ${venue} can't take you at ${formatClock(det.time)}.` : booking.state === "no_reply" ? `${bookingWords({ state: "no_reply", venue }).title}: ${venue} didn't reply in time.` : "Cancelled: the request was cancelled.";
   return (
     <Screen testID="plan-booking">
       <PlanHeader title="Re-plan" sub={sub} onBack={back} />

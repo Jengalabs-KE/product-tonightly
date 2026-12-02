@@ -12,6 +12,7 @@ import { askRoutes, askStreamRoutes, mountAsk } from "./modules/ask";
 import { crewHandlers, plannedWithHandlers } from "./modules/crews/routes";
 import { followHandlers } from "./modules/follows/routes";
 import { nightHandlers } from "./modules/night/routes";
+import { guestHandlers } from "./modules/guests/routes";
 import { partyHandlers } from "./modules/parties/routes";
 import { pitchHandlers } from "./modules/pitches/routes";
 import { discoveryHandlers } from "./modules/places/discovery";
@@ -48,6 +49,7 @@ export const allHandlers: Handlers = {
   ...placeHandlers,
   ...discoveryHandlers, // B25 search and feeds, wired in B42
   ...approvalHandlers,
+  ...guestHandlers, // guest page v2
   ...partyHandlers, // B31
   ...submissionHandlers, // B31
   ...notifyHandlers, // B24 settings, Activity, opened, staff dry run (B42 step 2)

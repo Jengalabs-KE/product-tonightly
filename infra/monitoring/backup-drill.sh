@@ -26,6 +26,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 ENV_FILE="${MONITORING_ENV_FILE:-$HERE/monitoring.env}"
 if [ -f "$ENV_FILE" ]; then set -a; . "$ENV_FILE"; set +a; fi
+# shellcheck source=schemas.sh
+. "$HERE/schemas.sh"
 
 APPLY=0; FROM_LATEST=0
 for a in "$@"; do
@@ -47,9 +49,13 @@ NIGHTLY="$BACKUPS/nightly"
 WORK=${DRILL_WORK_DIR:-$BACKUPS/drill}
 LOG="$BACKUPS/drill-log.tsv"
 ADMIN_USER=${DRILL_ADMIN_USER:-supabase_admin}
-# pg_restore errors that do not fail the drill (extensions and objects the owner role may not create in a scratch database).
-# Anything else fails it. A regular expression; can be changed in monitoring.env.
-ALLOWED_ERRORS=${DRILL_ALLOWED_ERRORS:-'extension|already exists|must be owner of|role .* does not exist|permission denied to (create|set)'}
+# pg_restore errors that do not fail the drill. Measured on the Supabase image (17.x) on jenga-cloud with the prepared scratch database
+# and the app-schema dump: exactly 4 error lines, all harmless: 'schema "public" already exists' (x1) and 'permission denied to change
+# default privileges' (x3, ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin, which postgres may not run). Anything else fails the drill.
+# A regular expression; can be changed in monitoring.env.
+ALLOWED_ERRORS=${DRILL_ALLOWED_ERRORS:-'schema "public" already exists|permission denied to change default privileges'}
+# How the scratch database is prepared (extensions, vault, managed schemas): 'supabase' (default) or 'none' (a plain Postgres, used by test.sh part 2).
+PREP=${DRILL_SCRATCH_PREP:-supabase}
 
 # Guards: the scratch database can never be staging, the main database or any other real database.
 [[ "$SCRATCH" =~ ^[a-z_][a-z0-9_]{2,40}_drill$ ]] || { echo "STOP: DRILL_DB must be a plain name ending in _drill." >&2; exit 2; }
@@ -66,13 +72,12 @@ die_norun() { echo "STOP: $*" >&2; FAILED=1; finish NOTRUN "$*"; exit 1; }
 
 pg_admin() { $PG_PREFIX psql -X -q -tA -v ON_ERROR_STOP=1 -U "$ADMIN_USER" "$@"; }
 pg_owner() { $PG_PREFIX psql -X -q -tA -v ON_ERROR_STOP=1 -U postgres "$@"; }
-# One line per table: schema.table|row count. Exact counts, every schema except the system ones and the ones Supabase manages itself
-# (auth, storage, realtime ... are Supabase's own, and are not ours to compare). Our schemas: public, private, staging_ops, ranking, pseudo and any later one.
+# One line per table: schema.table|row count. Exact counts, only the schemas in schemas.sh (the ones that are backed up and restored).
+SCHEMA_LIST=$(printf "'%s'," "${APP_SCHEMAS[@]}"); SCHEMA_LIST=${SCHEMA_LIST%,}
 COUNT_SQL="select table_schema || '.' || table_name || '|' ||
   (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text
   from information_schema.tables where table_type = 'BASE TABLE'
-  and table_schema not in ('information_schema', 'auth', 'storage', 'realtime', 'extensions', 'graphql', 'graphql_public', 'vault', 'pgsodium', 'pgsodium_masks', 'supabase_functions', 'supabase_migrations', '_realtime', '_analytics', 'net', 'pgbouncer', 'cron', 'pgtle', 'topology', 'tiger', 'tiger_data')
-  and table_schema !~ '^pg_'
+  and table_schema in ($SCHEMA_LIST)
   order by 1"
 
 T0=$(date +%s); LAST=$T0
@@ -146,15 +151,15 @@ if [ "$FROM_LATEST" = 1 ]; then
     echo "    using ${DUMP#"$ROOT"/}"
   else note_dry; fi
 else
-  step "Open a repeatable-read snapshot of $DB, then dump from it (custom format, same command deploy.sh uses, plus --snapshot; the dump file is deleted at the end)"
+  step "Open a repeatable-read snapshot of $DB, then dump from it (custom format, same command and schema list as deploy.sh, plus --snapshot; the dump file is deleted at the end)"
   show "$PG_PREFIX psql -U postgres -d $DB   # begin isolation level repeatable read; select pg_export_snapshot();  (stays open until the counts are read)"
   show "mkdir -p ${WORK#"$ROOT"/}"
-  show "$PG_PREFIX pg_dump -U postgres -Fc --snapshot=<id> -d $DB > ${WORK#"$ROOT"/}/drill-<UTC time>.dump"
+  show "$PG_PREFIX pg_dump -U postgres -Fc ${SCHEMA_ARGS[*]} --snapshot=<id> -d $DB > ${WORK#"$ROOT"/}/drill-<UTC time>.dump"
   if [ "$APPLY" = 1 ]; then
     mkdir -p "$WORK"; chmod 700 "$WORK"
     DUMP="$WORK/drill-$(date -u +%Y%m%dT%H%M%SZ).dump"
     snap_open || die_norun "could not open a snapshot on $DB"
-    $PG_PREFIX pg_dump -U postgres -Fc --snapshot="$SNAPID" -d "$DB" >"$DUMP" || die "pg_dump failed"
+    $PG_PREFIX pg_dump -U postgres -Fc "${SCHEMA_ARGS[@]}" --snapshot="$SNAPID" -d "$DB" >"$DUMP" || die "pg_dump failed"
   else note_dry; fi
 fi
 if [ "$APPLY" = 1 ]; then
@@ -164,18 +169,25 @@ if [ "$APPLY" = 1 ]; then
 fi
 
 step "Read the staging row counts ($([ "$FROM_LATEST" = 1 ] && echo "live, read-only" || echo "inside the same snapshot as the dump"))"
-show "$PG_PREFIX psql -U postgres -d $DB -c \"<one exact count(*) per table in every schema except the system and Supabase-managed ones>\""
+show "$PG_PREFIX psql -U postgres -d $DB -c \"<one exact count(*) per table in each schema in schemas.sh>\""
 if [ "$APPLY" = 1 ]; then
   if [ "$FROM_LATEST" = 1 ]; then BEFORE=$(pg_owner -d "$DB" -c "$COUNT_SQL") || die "could not count rows in $DB"
   else BEFORE=$(snap_counts) || die "could not count rows in $DB (snapshot)"; snap_close; fi
   echo "    $(grep -c . <<<"$BEFORE" || true) tables counted"; lap "count-before"
 else note_dry; fi
 
-step "Create the scratch database $SCRATCH"
+step "Create the scratch database $SCRATCH and prepare it the way staging is built (no migration, no data)"
 show "$PG_PREFIX psql -U $ADMIN_USER -d postgres -c \"create database $SCRATCH owner postgres\""
+show "$PG_PREFIX psql -U $ADMIN_USER -d $SCRATCH < ${HERE#"$ROOT"/}/drill-scratch.sql   # extensions, vault, grants"
+show "$PG_PREFIX pg_dump -U $ADMIN_USER -d postgres --schema-only -n auth -n realtime -n storage | $PG_PREFIX psql -U $ADMIN_USER -d $SCRATCH   # Supabase's own schemas, structure only"
 if [ "$APPLY" = 1 ]; then
   pg_admin -d postgres -c "create database $SCRATCH owner postgres" >/dev/null || die_norun "could not create $SCRATCH"
   CREATED=1
+  if [ "$PREP" = supabase ]; then
+    pg_admin -d "$SCRATCH" <"$HERE/drill-scratch.sql" >/dev/null || die_norun "could not prepare $SCRATCH (extensions, vault)"
+    $PG_PREFIX pg_dump -U "$ADMIN_USER" -d postgres --schema-only --no-publications --no-subscriptions -n auth -n realtime -n storage \
+      | $PG_PREFIX psql -X -q -U "$ADMIN_USER" -d "$SCRATCH" >/dev/null 2>&1 || die_norun "could not copy the managed schemas into $SCRATCH"
+  fi
   lap "create-scratch"
 else note_dry; fi
 

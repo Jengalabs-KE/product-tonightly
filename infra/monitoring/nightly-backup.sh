@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Plansy staging nightly backup. Same dump format as infra/staging/deploy.sh, but its own folder
+# Plansy staging nightly backup. Same dump format and same schema list (schemas.sh) as infra/staging/deploy.sh, but its own folder
 # (infra/staging/backups/nightly/) and file prefix, so it never counts as deploy.sh's pre-deploy backup
 # (`deploy.sh rollback --restore-db` reads only infra/staging/backups/*.dump) and never prunes those. DRY RUN IS THE DEFAULT.
 #
@@ -14,6 +14,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 ENV_FILE="${MONITORING_ENV_FILE:-$HERE/monitoring.env}"
 if [ -f "$ENV_FILE" ]; then set -a; . "$ENV_FILE"; set +a; fi
+# shellcheck source=schemas.sh
+. "$HERE/schemas.sh"
 
 APPLY=0
 for a in "$@"; do
@@ -37,14 +39,14 @@ tmp="$BACKUPS/.partial-$$.dump"
 echo "Plansy staging nightly backup   Mode: $([ "$APPLY" = 1 ] && echo APPLY || echo 'DRY RUN')   Database: $DB   Keep: $KEEP"
 run() { printf '    $ %s\n' "$*"; }
 echo "[1] Make the folder"; run mkdir -p "${BACKUPS#"$ROOT"/}"
-echo "[2] Dump to a temporary file"; run "$PG_PREFIX pg_dump -U postgres -Fc -d $DB > ${tmp#"$ROOT"/}"
+echo "[2] Dump to a temporary file"; run "$PG_PREFIX pg_dump -U postgres -Fc ${SCHEMA_ARGS[*]} -d $DB > ${tmp#"$ROOT"/}"
 echo "[3] Check the whole dump can be read (a cut-off dump fails here) and is not empty"; run "$PG_PREFIX pg_restore -f /dev/null < ${tmp#"$ROOT"/}"
 echo "[4] Move it into place"; run mv "${tmp#"$ROOT"/}" "${final#"$ROOT"/}"
 echo "[5] Keep only the newest $KEEP dumps"; run "ls -1t ${BACKUPS#"$ROOT"/}/*.dump | tail -n +$((KEEP + 1)) | xargs -r rm --"
 if [ "$APPLY" = 0 ]; then echo "Dry run finished: 5 steps listed, nothing touched. Add --apply to run them."; exit 0; fi
 
 mkdir -p "$BACKUPS"; trap 'rm -f -- "$tmp"' EXIT
-$PG_PREFIX pg_dump -U postgres -Fc -d "$DB" >"$tmp" || { echo "STOP: pg_dump failed." >&2; exit 1; }
+$PG_PREFIX pg_dump -U postgres -Fc "${SCHEMA_ARGS[@]}" -d "$DB" >"$tmp" || { echo "STOP: pg_dump failed." >&2; exit 1; }
 [ -s "$tmp" ] || { echo "STOP: the dump is empty." >&2; exit 1; }
 $PG_PREFIX pg_restore -f /dev/null <"$tmp" >/dev/null 2>&1 || { echo "STOP: the dump is not a readable archive." >&2; exit 1; }
 mv -- "$tmp" "$final"

@@ -92,13 +92,23 @@ out=$(grep -n 'docker compose' "$HERE/healthcheck.sh" | grep -v '^[0-9]*: *#' ||
 bad=$(grep -n 'docker compose' "$ROOT"/docs/runbooks/*.md | grep -v 'rotate-a-key.md' || true)
 [ -z "$bad" ] && pass "runbooks: no hand-run docker compose outside rotate-a-key.md (which loads .env.staging first)" || fail "runbooks: docker compose line without the settings loaded" "$bad"
 
+# --- one schema list for backup, drill and deploy.sh
+. "$HERE/schemas.sh"
+grep -q 'SCHEMA_ARGS' "$HERE/nightly-backup.sh" && grep -q 'SCHEMA_ARGS' "$HERE/backup-drill.sh" && pass "nightly backup and drill both dump with the shared schema list (schemas.sh)" || fail "nightly backup or drill does not use SCHEMA_ARGS"
+out=$(bash "$HERE/nightly-backup.sh" 2>&1); has "$out" "-n public -n private -n pseudo -n ranking -n wh_export -n staging_ops" && pass "nightly backup dry run names the app schemas only" || fail "nightly backup dry run: schema list" "$out"
+DEPLOY_SH=$(git -C "$ROOT" show oracle/p2stage:infra/staging/deploy.sh 2>/dev/null || cat "$ROOT/infra/staging/deploy.sh" 2>/dev/null || true)
+if [ -n "$DEPLOY_SH" ]; then
+  theirs=$(grep -m1 '^APP_SCHEMAS=' <<<"$DEPLOY_SH" | sed 's/^APP_SCHEMAS=(\(.*\))/\1/')
+  [ "$theirs" = "${APP_SCHEMAS[*]}" ] && pass "schemas.sh equals APP_SCHEMAS in deploy.sh ($theirs)" || fail "schema lists differ" "deploy.sh: $theirs / schemas.sh: ${APP_SCHEMAS[*]}"
+else SKIPPED=1; echo "  SKIP  deploy.sh not found (branch oracle/p2stage not here): schema lists not compared"; fi
+
 echo "Part 2: throwaway Postgres"
 PGBIN=${PGBIN:-$(ls -d /usr/lib/postgresql/*/bin 2>/dev/null | sort -V | tail -1)}
 if [ -z "$PGBIN" ] || [ ! -x "$PGBIN/initdb" ] || ! command -v psql >/dev/null; then
-  SKIPPED=1; echo "  SKIP  no Postgres server binaries here: part 2 not run"
+  echo "  (no Postgres server binaries here: part 2 runs against the Supabase container in part 3)"
 else
   PGDIR=$(mktemp -d /tmp/plmon-test-XXXXXX); chmod 755 "$PGDIR"; [ "$(id -u)" != 0 ] || chown nobody "$PGDIR"
-  export PGHOST="$PGDIR" PGPORT=5186 PG_PREFIX=env
+  export PGHOST="$PGDIR" PGPORT=5186 PG_PREFIX=env DRILL_SCRATCH_PREP=none
   if run_pg_user "$PGBIN/initdb" -D "$PGDIR/data" -U postgres --auth=trust >/dev/null 2>&1 \
      && run_pg_user "$PGBIN/pg_ctl" -D "$PGDIR/data" -o "-c listen_addresses='' -c unix_socket_directories=$PGDIR -p $PGPORT" -l "$PGDIR/log" -w start >/dev/null 2>&1; then
     P="psql -X -q -U postgres"
@@ -161,6 +171,27 @@ SQL
   else
     SKIPPED=1; echo "  SKIP  could not start a throwaway Postgres here: part 2 not run"
   fi
+fi
+
+echo "Part 3: the real Supabase image (when the container is running): throwaway database built like staging"
+CT=${SUPABASE_DB_CONTAINER:-supabase_db_tonightly}
+if [ -n "$PGBIN" ] && [ -x "$PGBIN/initdb" ]; then echo "  (part 2 ran on local binaries; part 3 is for servers without them)"
+elif ! docker inspect "$CT" >/dev/null 2>&1; then SKIPPED=1; echo "  SKIP  no Postgres binaries and no container $CT: parts 2 and 3 not run"
+else
+  unset PGHOST PGPORT DRILL_SCRATCH_PREP; export PG_PREFIX="docker exec -i $CT"
+  TDB=tonightly_plmonmon$$; BK3="$T/backups3"; export STAGING_BACKUPS="$BK3" STAGING_DB=$TDB DRILL_DB=${TDB}_drill
+  dropdb3() { docker exec -i "$CT" psql -X -q -U supabase_admin -d postgres -c "drop database if exists $1 with (force)" >/dev/null 2>&1; }
+  trap 'dropdb3 $TDB; dropdb3 ${TDB}_drill; cleanup' EXIT
+  if TEST_DB_NAME=$TDB bash "$ROOT/apps/api/scripts/test-db.sh" >"$T/tdb.out" 2>&1; then
+    out=$(bash "$HERE/backup-drill.sh" --apply 2>&1); rc=$?
+    [ $rc = 0 ] && [ "$(tail -n 1 "$BK3/drill-log.tsv" | cut -f2)" = PASS ] && pass "drill on the Supabase image: a fresh drill with the DEFAULT allow-list PASSES" || fail "drill on the Supabase image (exit $rc)" "$out"
+    has "$out" "tables: " && ! has "$out" "tables: 0" && pass "drill on the Supabase image: app-schema tables counted and restored identically" || fail "drill on the Supabase image: counts" "$out"
+    bash "$HERE/nightly-backup.sh" --apply >/dev/null 2>&1; ls "$BK3"/nightly/*.dump >/dev/null 2>&1 && pass "nightly backup on the Supabase image: app-schema dump written and readable" || fail "nightly backup on the Supabase image"
+    out=$(bash "$HERE/backup-drill.sh" --apply --from-latest 2>&1); rc=$?
+    [ $rc = 0 ] && [ "$(tail -n 1 "$BK3/drill-log.tsv" | cut -f2)" = PASS ] && pass "drill --from-latest on the Supabase image: the nightly (app-schema) dump PASSES" || fail "drill --from-latest on the Supabase image (exit $rc)" "$out"
+    [ -z "$(docker exec -i "$CT" psql -X -q -tA -U postgres -d postgres -c "select 1 from pg_database where datname='${TDB}_drill'")" ] && pass "drill on the Supabase image: scratch database dropped" || fail "scratch database left behind"
+  else fail "could not build the throwaway database with test-db.sh" "$(tail -3 "$T/tdb.out")"; fi
+  dropdb3 $TDB; dropdb3 ${TDB}_drill
 fi
 
 echo

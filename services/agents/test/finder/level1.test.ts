@@ -208,8 +208,6 @@ describe('Ask level 1 with no model key', () => {
       const results = await Promise.all(ASKS.map(run));
       const passed = results.filter((r) => r.ok).length;
       const withCards = ASKS.filter((c) => c.kind === 'options' || c.kind === 'no_results');
-      // eslint-disable-next-line no-console
-      console.log(`level 1 fixture Asks: ${passed}/${ASKS.length} returned the expected cards (${withCards.length} with cards)`);
       expect(ASKS.length).toBeGreaterThanOrEqual(30);
       expect(withCards.length).toBeGreaterThanOrEqual(30);
       expect(ASKS.filter((c) => c.lang === 'sw').length).toBeGreaterThanOrEqual(8);

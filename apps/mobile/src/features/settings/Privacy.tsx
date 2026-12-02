@@ -3,7 +3,7 @@
  * your visits, Takes and plans; every consent with one-tap withdrawal; allergies, diet and faith
  * (edit or delete all at once); blocked people; signed-in phones.
  */
-import { Button, Chip, Notice, Sheet, Text, Toggle } from "@tonightly/ui-native";
+import { Button, Chip, Notice, Sheet, Text, Toggle } from "../me/kit";
 import { useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";

@@ -4,7 +4,7 @@
  * channel (B24's rule). Some messages can't be switched off on their own (sign-in codes, a venue
  * that needs your answer); B24 lists only the ones that can.
  */
-import { Chip, Notice, Text, Toggle } from "@tonightly/ui-native";
+import { Chip, Notice, Text, Toggle } from "../me/kit";
 import { useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";

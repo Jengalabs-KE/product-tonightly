@@ -3,7 +3,7 @@
  * interests, notifications, language, low-data mode, privacy and permissions, your data, signed-in
  * phones, and Sign out. Every privacy right is two taps from here (docs/legal/07 rule 7).
  */
-import { Button, Text, Toggle } from "@tonightly/ui-native";
+import { Button, Text, Toggle } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";

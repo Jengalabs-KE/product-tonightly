@@ -4,7 +4,7 @@
  * (reg. 12, Data Protection (General) Regulations 2021). You choose whether your Takes go too or
  * stay public as "Former user" with no name or photo.
  */
-import { Button, Notice, Sheet, Text, TextField, Toggle } from "@tonightly/ui-native";
+import { Button, Notice, Sheet, Text, TextField, Toggle } from "../me/kit";
 import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
 import { useState } from "react";

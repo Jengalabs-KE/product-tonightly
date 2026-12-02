@@ -3,7 +3,7 @@
  * (persona, taste picks, start areas and budget from onboarding) and Language.
  */
 import { ApiCallError } from "@tonightly/contracts";
-import { Button, Chip, Notice, Text, TextField } from "@tonightly/ui-native";
+import { Button, Chip, Notice, Text, TextField } from "../me/kit";
 import { useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";

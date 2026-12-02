@@ -332,7 +332,14 @@ export function applyVenueReply(booking: BookingRequest, reading: VenueReading, 
   // ---------------------------------------------------------------------------------------
   // After a venue's yes: reminder, change and cancel. A typed reply never changes the booking here.
 
+  /** A venue cancel (or other desk case) is already with the desk: pass the new words on, say nothing, notify no one. */
+  function withDeskAlready(): VenueOutcome {
+    touch();
+    return out({ kind: 'sent_to_desk', reason: 'venue wrote again while the desk handles the booking' }, { desk: deskItem('venue wrote again while the desk handles the booking', 'urgent') });
+  }
+
   function applyReminder(): VenueOutcome {
+    if (b.state === 'needs_human') return withDeskAlready();
     if (b.state !== 'confirmed') return toDesk(`reply to a reminder, but the booking is ${b.state}`);
     b.lastActivityAt = now;
     switch (reading.answer) {
@@ -348,6 +355,8 @@ export function applyVenueReply(booking: BookingRequest, reading: VenueReading, 
         if (reading.source !== 'button') return toDesk('typed "no" after confirming; a person confirms before the organiser is told', 'urgent');
         // A tap on No after its yes: the organiser and the desk hear at once (plan 03, 8.6).
         events.push({ type: 'needs_human', bookingId: b.bookingId, at: now, reason: 'venue cancelled after confirming' });
+        // The cancel is with the desk now: later taps and typed words go to the desk, with no second notice.
+        b.state = 'needs_human';
         return out(
           { kind: 'venue_cancelled' },
           { desk: deskItem('venue cancelled after confirming', 'urgent'), notify: { kind: 'venue_cancelled' }, ...(capped(false) ? {} : { venueMessage: handed() }) },
@@ -373,6 +382,7 @@ export function applyVenueReply(booking: BookingRequest, reading: VenueReading, 
   }
 
   function applyChange(): VenueOutcome {
+    if (b.state === 'needs_human') return withDeskAlready();
     if (b.state !== 'confirmed') return toDesk(`reply to a change request, but the booking is ${b.state}`);
     b.lastActivityAt = now;
     if (reading.answer === 'wait') return out({ kind: 'waiting' });

@@ -24,7 +24,7 @@ Graph transport (see `VenueReplyContext`); it hands back the message to send.
 - Another time is a counter-offer for the **organiser's tap**; it is never accepted here.
 - A deposit, pre-order or payment ask goes to the desk as urgent; the agent never agrees to money.
 - After a venue's yes, a typed reply never changes the booking: "sorry full" to a reminder is an
-  urgent desk item and a notice to the organiser, "can do 9pm" is a request for another time.
+  urgent desk item; the organiser is told only once a person or a tap confirms it, "can do 9pm" is a request for another time.
 - A reply from a number that is not the venue's (or a tap for another venue's booking) is ignored and
   logged with a hash of the number, never the number.
 

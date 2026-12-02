@@ -1,0 +1,18 @@
+Check: 2
+Fixed: 0
+Still open: 2
+Tests: pass
+
+Scope: only the round 2 fix (.handover/pllo-fix2.md, commit a4cf3bf, `git diff 40522bd f382a1e`) and its tests. In scope was one major (round 2 finding 1) plus the minors the fixer also changed (2, 3, 6).
+
+1. [major] still open: apps/api/src/modules/linkouts/visitor.ts:76 Round 2 finding 1 (crowds on one network undercounted) is fixed only for a person's first tap of the day. The fix sets `lo_v` from a valid `v`, and the next tap reads the cookie first, with `verified` false, so the cap applies again, even when the tap also carries `v`. Checked: 25 real `v` people on one IP each tap one event (counts 25), then tap a place link with their `v` and the cookie that tap set: the place counts 21. Same with plain taps (21). On the web this is normal use: a signed-in user's second link of the day already has the cookie. The new tests miss it because each tap starts with an empty cookie jar. Fix: keep "verified" with the id. For example, sign a flag into the cookie when it is set from Bearer or `v` (`id.exp.flag.sig`, with the flag inside the HMAC), and treat a cookie whose id equals a valid `v` id on the same tap as verified. Test: 25 `v` people on one IP, each with a cookie set by an earlier `v` tap, tap a second listing with and without `v`: 25.
+
+2. [major] new, made by this fix: apps/api/src/modules/linkouts/visitor.ts:79 The per-network cap can now be got round completely. `v` tokens and `lo_v` cookies are the same format with the same HMAC (`mint`/`sign`, prefix `linkout-v|`), and `parse` accepts either. So anyone can tap /out with no cookie, take the `lo_v` value from Set-Cookie and send it back as `?v=`. That id then counts as "cannot be made up" and skips the cap. Checked from one IP: 50 cookie-less taps on one link, then each cookie value replayed as `?v=` on another link, counts 50 (it was 21 before this fix). Taking a cookie and replaying it on the same link counts 51 for 50 taps. A short script can do this without limit, so the H9 link-out number can be inflated at will. The round 2 cap test still passes because it never sends a cookie value as `v`. Strictly this is a forged input, which the severity table calls minor. I rated it major because the fix removed a rule that held in round 2 (one network cannot make up more than 20 visitors) and the input is free to get. Fix: give `v` its own signing domain (e.g. `linkout-vt|` in `mintVisitorToken`, and a separate parse for `v`), so a cookie value is never a valid `v`. Test: a cookie value replayed as `?v=` 50 times from one IP still counts 21.
+
+Minors the fixer also changed (all hold, each with a passing test): 2 (cookie before `v`: the sharer plus 3 friends count 4), 3 (a `v` tap sets the cookie, and a later plain tap counts once; I also checked that `v` plus that cookie on a repeat tap still counts 1), 6 (IPv6 capped per /48; IPv4 and mapped IPv4 unchanged in `ipKey`).
+
+Tests I ran (cloud session, on the branch as it is at f382a1e):
+- apps/api `vitest run test/contract/linkouts.test.ts` (in memory, with a config without the database global setup): 22 passed (22).
+- apps/api `tsc --noEmit`: pass (after building packages/geo and packages/huddle-engine). `eslint` on the linkouts module and both linkouts test files: pass.
+- Not run: test/contract/linkouts-db.test.ts. There is no Docker daemon in this container, and setting up the Supabase stack would not fit the 15-minute time box. The fixer reports that the database test passes (16 files, 178 tests). Findings 1 and 2 are in visitor.ts, before the store, so they apply to the database store as well.
+- The attack tests were in a temporary file that I deleted. None of it is committed.

@@ -216,6 +216,23 @@ describe("a link turned off, a closed plan and an error each show their own stat
   });
 });
 
+describe("loading and error states", () => {
+  it("loading shows a calm line while the API is asked, with no plan data", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { default: Loading } = await import("../p/[code]/loading");
+    const html = renderToStaticMarkup(React.createElement(Loading));
+    expect(html).toContain("Opening your plan");
+    expect(html).toContain('role="status"');
+    expect(html).not.toMatch(/Test Kitchen|Nia|Dinner/);
+  });
+  it("a page that breaks while loading shows the 'can't open this right now' message", async () => {
+    const { default: Failed } = await import("../p/[code]/error");
+    const el = Failed() as ReactElement<Record<string, unknown>>;
+    expect(el.type).toBe(Message);
+    expect(el.props.kind).toBe("unavailable");
+  });
+});
+
 describe("the mock is never used on staging or production", () => {
   it.each(["staging", "production"])("TONIGHTLY_ENV=%s with GUEST_PLAN_MOCK=1 still calls the API", async (env) => {
     vi.stubEnv("TONIGHTLY_ENV", env);

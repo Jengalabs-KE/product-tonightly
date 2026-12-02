@@ -152,21 +152,15 @@ export function checkTiming(now: Date, slot: Date, venueOpenNow: boolean, utcOff
   } else if (venueOpenNow || inWindow) {
     return { ok: true, sendAt: 'now' };
   }
-  // Next opening of the window: today if before it opens, else tomorrow (pilot: the next desk day too).
-  let at = fromLocal(utcOffsetMinutes, p.year, p.month, p.day, cfg.sendFromHour);
-  if (at.getTime() <= now.getTime()) at = new Date(at.getTime() + 24 * HOUR_MS);
-  if (cfg.sendOnlyInDeskHours) {
-    for (let i = 0; i < 7; i++) {
-      const start = Math.max(cfg.sendFromHour, cfg.deskHours.fromHour);
-      const q = localParts(at, utcOffsetMinutes);
-      const cand = fromLocal(utcOffsetMinutes, q.year, q.month, q.day, start);
-      if (cfg.deskHours.days.includes(q.weekday) && cand.getTime() > now.getTime()) {
-        at = cand;
-        break;
-      }
-      at = new Date(fromLocal(utcOffsetMinutes, q.year, q.month, q.day).getTime() + 24 * HOUR_MS);
-    }
+  // Next opening of the window: today if before it opens, else tomorrow. Pilot: the next desk day's opening.
+  const openHour = cfg.sendOnlyInDeskHours ? Math.max(cfg.sendFromHour, cfg.deskHours.fromHour) : cfg.sendFromHour;
+  let at: Date | null = null;
+  for (let i = 0; i < 8 && !at; i++) {
+    const cand = fromLocal(utcOffsetMinutes, p.year, p.month, p.day + i, openHour);
+    const day = localParts(cand, utcOffsetMinutes).weekday;
+    if (cand.getTime() > now.getTime() && (!cfg.sendOnlyInDeskHours || cfg.deskHours.days.includes(day))) at = cand;
   }
+  if (!at) return { ok: false, reason: 'closed_now' };
   if (at.getTime() <= latest) return { ok: true, sendAt: 'queued', at: at.toISOString() };
   return { ok: false, reason: 'closed_now' };
 }

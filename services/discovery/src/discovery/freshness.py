@@ -13,6 +13,7 @@ Stale rule: an event in the next 3 days not re-checked for 48 hours shows
 from __future__ import annotations
 
 import re
+from urllib.parse import urlsplit
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
@@ -151,6 +152,11 @@ def recheck_url(item: Item) -> str | None:
     return item.website if item.website and item.website.startswith("http") else None
 
 
+def _url_held(fetcher, url: str) -> bool:
+    is_held = getattr(fetcher, "is_held", None)
+    return bool(is_held and is_held(urlsplit(url).hostname or ""))
+
+
 def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: datetime, dry_run: bool = False) -> list[RecheckResult]:
     due = {i.id: i for i in store.due_for_recheck(now)}
     for it in store.items(["live", "pending"]):
@@ -170,6 +176,13 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
             continue
         if optout.url_blocked(url):
             results.append(RecheckResult(item.id, item.display_name, url, None, before, before, "skipped"))
+            continue
+        if _url_held(fetcher, url):
+            # A switched-off ticket site: no request and no page counted against the tick's budget.
+            # Look again tomorrow so it leaves the queue and cannot starve the other events.
+            results.append(RecheckResult(item.id, item.display_name, url, None, before, before, "skipped: site switched off"))
+            if not dry_run:
+                store.update_item(item, now, next_check_at=now + timedelta(days=1))
             continue
         try:
             resp = fetcher.get(url)

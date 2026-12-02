@@ -329,10 +329,12 @@ class Extractor:
         since = (now - timedelta(hours=24)).isoformat()
         states = ("pending", "submitted") if with_pending else ("submitted",)
         row = self.db.execute(
-            f"""select coalesce(sum(case when status in ({",".join("?" * len(states))}) then 1 else 0 end), 0),
+            f"""select coalesce(sum(case when status in ({",".join("?" * len(states))})
+                                        then case tier when 'L' then {ESTIMATE_MICRO_USD["L"]} else {ESTIMATE_MICRO_USD["S"]} end
+                                        else 0 end), 0),
                        coalesce(sum(case when updated_at >= ? then cost_micro_usd else 0 end), 0)
                   from discovery_extractions where source_id = ?""", (*states, since, source_id)).fetchone()
-        committed = int(row[0]) * ESTIMATE_MICRO_USD["S"] + int(row[1])
+        committed = int(row[0]) + int(row[1])
         return self.source_room(source_id) - committed
 
     def _over_source_budget(self, source_id: str, now: datetime) -> bool:

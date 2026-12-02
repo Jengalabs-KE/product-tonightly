@@ -5,8 +5,52 @@ function screen(id, meta, fn) { SCREENS.push({ id, kind: 'phone', ...meta, fn })
 
 const leadingLine = 'Saffron Yard is leading';
 
+
+/* ================= Today feed (decision 42: the feed lives on Today) ================= */
+const buzz = (t, onPhoto = true) => `<span class="tag ${onPhoto ? 'glass' : 'buzz'}">${IF('trend-up')}${t}</span>`;
+function todayFeed() {
+  const trending = `${shelfHead('Trending in Nairobi', 'See all', 'explore-up')}
+  <div class="fn mu pad" style="margin:-6px 0 12px">Talked about this week on Instagram, ticket sites, the press and Plansy.</div>
+  <div class="hs">${[
+    { p: 'kanzi', name: 'Kanzi Rooftop', meta: 'Cocktails · Westlands · 12 min', b: '150+ mentions', why: 'Instagram 41 posts · 38 saves on Plansy' },
+    { p: 'salsa', name: 'Salsa Social', meta: 'Thu 8pm · Kilimani · KSh 500', b: 'Selling fast', why: 'Mookh: 80% sold · 22 shares' },
+    { p: 'ember', name: 'Ember & Ash', meta: 'Grill · Kilimani · 15 min', b: '90+ mentions', why: 'Press: Nation Lifestyle · 19 Takes' },
+  ].map(c => `<div class="pcard" data-go="buzz" style="width:248px">${ph(c.p, { w: 248, h: 300, scrim: true, style: 'width:248px;height:300px', inner: `<div class="tl">${buzz(c.b)}</div><div class="ov"><div class="hl">${c.name}</div><div class="fn" style="color:var(--on-photo-2)">${c.meta}</div></div>` })}<div class="fn mu ell" style="margin-top:8px">${I('info')} ${c.why}</div></div>`).join('')}</div>`;
+  const weekend = `${shelfHead('This weekend', 'See all', 'explore-up')}
+  <div class="hs">${[
+    { p: 'sundowner', name: 'Afro House Sundowner', meta: 'Sat 4pm · Lantern House · KSh 1,500', tagHtml: tag('Sat 6 Dec', 'glass') },
+    { p: 'openmic', name: 'Laugh Lab Open Mic', meta: 'Fri 8pm · The Copper Pot · Free', tagHtml: tag('Fri 5 Dec', 'glass') },
+    { p: 'thornhill', name: 'Garden brunch', meta: 'Sun 11am · Thornhill Gardens', tagHtml: tag('Sun 7 Dec', 'glass') },
+  ].map(c => pcard({ ...c, w: 200 })).join('')}</div>`;
+  const friends = `${shelfHead('From your friends', 'See all', 'seen')}
+  <div class="pad">
+    <div class="fcard" data-go="seen">
+      <div class="row gap12">${av('Wanjiru', 36)}<div class="grow"><div class="hl">Wanjiru <span class="mu" style="font-weight:400">at Lantern House</span></div><div class="fn mu">2h · with 3 friends</div></div><span class="fn mu">${seal()} Visit</span></div>
+      ${ph('lantern', { w: 329, h: 220, cls: 'r-md', style: 'height:200px;margin-top:12px' })}
+      <div class="row gap4" style="margin-top:10px;color:var(--primary);font-size:15px">${[1, 2, 3, 4].map(() => IF('star')).join('')}${IF('star-half')}<span class="fn mu" style="margin-left:6px">Drinks 5 · Vibe 5 · Value 4</span></div>
+      <div class="sb" style="margin-top:6px">Best sunset in Westlands. Go before 6 for a rail seat.</div>
+      <div class="row" style="gap:20px;margin-top:10px;color:var(--text-2)"><span class="fn">${I('fork-knife')} Yummy 12</span><span class="fn">${I('thumbs-up')} Helpful 4</span><span class="fn pt semi">${I('bookmark-simple')} Want to go</span></div>
+    </div>
+  </div>
+  <div style="margin-top:12px">${grp([
+    li({ avatar: 'Brian', title: '<span class="semi">Brian</span> went to Kiko\'s Kitchen', sub: 'Last night · with Kamau and Otieno', go: 'seen', right: ph('kiko', { w: 44, h: 44, cls: 'thumb r-md', style: 'width:44px;height:44px' }) }),
+    li({ avatar: 'Achieng', title: '<span class="semi">Achieng</span> saved Mercato Verde', sub: '"Ask for the garden table." · Sat', go: 'seen', right: ph('mercato', { w: 44, h: 44, cls: 'thumb r-md', style: 'width:44px;height:44px' }) }),
+    li({ avatar: 'Kamau', title: '<span class="semi">Kamau</span> is going to Salsa Social', sub: 'Thu 8pm · 2 friends going', go: 'place', right: ph('salsa', { w: 44, h: 44, cls: 'thumb r-md', style: 'width:44px;height:44px' }) }),
+  ], { cls: 'av-rows' })}</div>`;
+  const fresh = `${shelfHead('New this week', 'See all', 'explore-up')}
+  <div class="hs">${[
+    { p: 'copper', name: 'The Copper Pot', meta: 'Bar · Opened Mon · Westlands', tagHtml: tag('New', 'glass') },
+    { p: 'bean', name: 'Bean & Bloom', meta: 'Brunch · New menu · Lavington', tagHtml: tag('New menu', 'glass') },
+    { p: 'cocktail', name: 'Nightjar Lounge', meta: 'Cocktails · Opened Fri · CBD', tagHtml: tag('New', 'glass') },
+  ].map(c => pcard({ ...c, w: 168, ratio: 1 })).join('')}</div>`;
+  const coll = `${shelfHead('Collections', 'See all', 'explore-up')}
+  <div class="pad coll">${[['lantern2', 'Rooftops', 24], ['jazz', 'Live music', 31], ['thornhill', 'Sunday brunch', 18], ['saffronRoom', 'Date night', 27]].map(([p, t, n]) => `<div data-go="explore-up">${ph(p, { w: 174, h: 120, cls: 'r-lg', scrim: true, style: 'height:110px', inner: `<div class="ov" style="bottom:10px;left:12px"><div class="hl">${t}</div><div class="fn" style="color:var(--on-photo-2)">${n} places</div></div>` })}</div>`).join('')}</div>
+  <div class="fn mu pad center" style="margin:24px 0 8px">Buzz shows only when enough people are talking. Tap a label to see where it comes from.</div>`;
+  return trending + weekend + friends + fresh + coll;
+}
+
 /* ================= Tonight (calm home) ================= */
-screen('tonight', { group: 'core', name: 'Tonight (home)', audit: [1, 5, 10, 12] }, theme => {
+screen('tonight', { group: 'core', name: 'Today (home and feed)', audit: [1, 5, 10, 12] }, theme => {
   const shelf1 = `${shelfHead('Tonight near you', 'See all', 'explore')}
   <div class="hs">${[
     { p: 'sundowner', name: 'Afro House Sundowner', meta: 'Lantern House · till 11pm', go: 'place', tagHtml: tag('Live', 'live') },
@@ -14,12 +58,6 @@ screen('tonight', { group: 'core', name: 'Tonight (home)', audit: [1, 5, 10, 12]
     { p: 'kanzi', name: 'Kanzi Rooftop', meta: 'Cocktails · 12 min' },
     { p: 'kiko', name: "Kiko's Kitchen", meta: 'Walk in now · 8 min' },
   ].map(c => pcard({ ...c, w: 156 })).join('')}</div>`;
-  const shelf2 = `${shelfHead('Friends went', 'See all', 'seen')}
-  ${grp([
-    ['Wanjiru', 'Lantern House', '"Best sunset in Westlands."', '2h', 'lantern'],
-    ['Brian', "Kiko's Kitchen", 'with Kamau and Otieno', 'Last night', 'kiko'],
-    ['Achieng', 'Mercato Verde', '"Ask for the garden table."', 'Sat', 'mercato'],
-  ].map(([n, p, q, t, img]) => li({ avatar: n, title: `<span class="semi">${n}</span> · ${p}`, sub: `${q} · ${t}`, go: 'seen', right: ph(img, { w: 44, h: 44, cls: 'thumb r-md', style: 'width:44px;height:44px' }) })), { cls: 'av-rows' })}`;
   const hero = (onPoster) => `
     <div class="fn" style="color:var(--on-photo-2)">Amani's crew · Friday 8:00pm</div>
     <div class="t1" style="margin-top:2px">Friday dinner</div>
@@ -34,7 +72,7 @@ screen('tonight', { group: 'core', name: 'Tonight (home)', audit: [1, 5, 10, 12]
     <div style="position:absolute;top:106px;left:16px;right:16px;color:var(--on-photo);z-index:2"><span class="lt">${homeTitle()}</span><div class="sb" style="color:var(--on-photo-2);margin-top:2px">${I('navigation-arrow')} <b style="color:var(--on-photo);font-weight:600">Westlands</b> ${I('caret-down')}</div>
       <div class="search glass" data-go="ask" style="margin-top:14px;color:var(--on-photo-2);background:color-mix(in srgb,var(--color-neutral-grey-950) 35%,transparent)">${I('magnifying-glass')}Ask Plansy<span class="mic">${I('microphone')}</span></div></div>
     <div class="ov" style="bottom:22px" data-go="plan-home">${hero(true)}</div>` })}
-  ${shelf1}${shelf2}
+  ${shelf1}${todayFeed()}
 </div>${tabbar('home')}${hbar()}`;
   }
   return `${sbar()}${nav({ title: homeTitle(), right: meBtn() })}
@@ -43,9 +81,47 @@ screen('tonight', { group: 'core', name: 'Tonight (home)', audit: [1, 5, 10, 12]
   ${largeTitle(homeTitle(), `<div class="subt">${I('navigation-arrow')}<b>Westlands</b>${I('caret-down')}</div>`)}
   <div class="pad" style="margin-top:12px"><div class="search" data-go="ask">${I('magnifying-glass')}Ask Plansy<span class="mic">${I('microphone')}</span></div></div>
   <div class="pad" style="margin-top:20px" data-go="plan-home">${ph('saffron', { w: 361, h: 420, cls: 'r-xl', style: 'height:420px', scrim: true, inner: `<div class="ov" style="bottom:16px">${hero(false)}</div>` })}</div>
-  ${shelf1}${shelf2}
+  ${shelf1}${todayFeed()}
 </div>${tabbar('home')}${hbar()}`;
 });
+
+
+/* ================= Explore, list pulled up: trending and collections ================= */
+screen('explore-up', { group: 'core', name: 'Explore, list pulled up (trending, collections)', audit: [5] }, () => `
+<div style="position:absolute;inset:0">${mapArt()}</div>
+${sbar()}
+<div class="sheet" style="top:64px;padding-bottom:110px;z-index:60;overflow:hidden">
+  <div class="grab"></div>
+  <div class="pad" style="margin-top:8px"><div class="search">${I('magnifying-glass')}Places, events, areas<span class="mic">${I('sliders-horizontal')}</span></div></div>
+  <div style="margin-top:12px"><div class="seg"><div>Nearby</div><div class="on">Trending</div><div>Collections</div></div></div>
+  <div class="fn mu pad" style="margin-top:12px">Rising this week in Westlands</div>
+  <div style="margin-top:8px">${grp([
+    ['kanzi', 'Kanzi Rooftop', 'Cocktails · 12 min · KSh 2,000', '150+ mentions'],
+    ['salsa', 'Salsa Social', 'Thu 8pm · Kilimani · KSh 500', 'Selling fast'],
+    ['ember', 'Ember & Ash', 'Grill · 15 min · KSh 2,200', '90+ mentions'],
+    ['lantern', 'Lantern House', 'Rooftop grill · 9 min', '60+ mentions'],
+  ].map(([img, t, m, b], i) => li({ img, title: `<span class="mu tnum" style="margin-right:8px">${i + 1}</span>${t}`, sub: `${m}<div style="margin-top:6px">${buzz(b, false)}</div>`, go: i === 0 ? 'buzz' : 'place' })), { cls: 'img-rows' })}</div>
+  ${shelfHead('Collections', 'See all')}
+  <div class="pad coll">${[['lantern2', 'Rooftops', 24], ['jazz', 'Live music', 31]].map(([p, t, n]) => `<div>${ph(p, { w: 174, h: 110, cls: 'r-lg', scrim: true, style: 'height:100px', inner: `<div class="ov" style="bottom:10px;left:12px"><div class="hl">${t}</div><div class="fn" style="color:var(--on-photo-2)">${n} places</div></div>` })}</div>`).join('')}</div>
+</div>${tabbar('explore')}${hbar()}`);
+
+/* ================= Why it's buzzing (sheet over a place) ================= */
+screen('buzz', { group: 'core', name: "Why it's buzzing (where the talk comes from)", cls: 'plain', audit: [5] }, () => `
+<div style="position:absolute;inset:0">${ph('kanzi', { w: 393, h: 852, cls: '', style: 'height:852px', scrim: true })}</div>
+${sbar(true)}
+<div class="sheet" style="top:250px;z-index:60;padding-bottom:40px">
+  <div class="grab"></div>
+  <div class="row between pad" style="margin-top:12px"><span class="t3">Why Kanzi Rooftop is buzzing</span>${gb('x')}</div>
+  <div class="pad" style="margin-top:6px">${buzz('150+ mentions this week', false)}</div>
+  <div style="margin-top:16px">${grp([
+    li({ plainIcon: 'instagram-logo', title: 'Instagram', sub: '41 posts by 23 accounts', value: 'Open', chev: true }),
+    li({ plainIcon: 'bookmark-simple', title: 'Plansy', sub: '38 people saved it · 6 Takes', chev: true }),
+    li({ plainIcon: 'newspaper', title: 'Press', sub: 'Nation Lifestyle, "Best new rooftops"', value: 'Open', chev: true }),
+    li({ plainIcon: 'share-network', title: 'Forwarded posters', sub: '6 shared to Plansy on WhatsApp', chev: true }),
+  ], { cls: 'ico-rows' })}</div>
+  <div class="fn mu pad" style="margin-top:14px">Counted over the last 7 days from sources we are allowed to read. Buzz never changes a rating or the group vote.</div>
+  <div class="pad" style="margin-top:18px">${btn('Add to a plan', { go: 'new-plan' })}</div>
+</div>${hbar()}`);
 
 /* ================= Explore ================= */
 screen('explore', { group: 'core', name: 'Explore (map and list)', audit: [5], bugs: ['L4'] }, () => `

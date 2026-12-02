@@ -395,3 +395,10 @@
 .theme-dark .soft-row{background:var(--surface)}
 .main.col>*{flex:none}
 .theme-dark .li .ico:not(.plain){color:var(--color-neutral-grey-950)}
+
+/* Today feed */
+.tag.buzz{background:var(--primary-soft);color:var(--primary-text)}
+.fcard{background:var(--surface);border-radius:var(--radius-lg);padding:14px;cursor:pointer}
+.theme-dark .fcard{background:var(--surface-2)}
+.coll{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.coll .pho{width:100%!important}

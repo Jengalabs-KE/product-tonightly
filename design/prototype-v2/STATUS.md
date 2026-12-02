@@ -7,7 +7,8 @@
 - Maybe is back in the full Huddle on iOS and Android (In / Maybe / Pass, decision 17; Jacaranda for Tilly and Maybe). Hint text shortened to one line.
 - Re-shot and looked at: huddle, huddle-android, booking, plan-share, plan-options, tabs-compare. The booking sheet scrolls cleanly with GD-18's "How the ask is sent".
 - README: GD-18 on the booking sheet.
-- Private preview for Nilay (2 Dec): https://claude.ai/artifact/P2vNSPnETGF3QNkzfi5YTu (every screen, light and dark). **Approved by Nilay on 2 Dec** (DECISIONS #41); merged to main. P5 (UI-1 kit) builds from it. Tabs decided the same day: Today · Explore · Plans · Activity · Me (`config.js` TAB_SET 'recommended'); every screen re-shot. Open for him: tabs (#32 or Today · Explore · Plans · Activity · Me).
+- Private preview for Nilay (2 Dec): https://claude.ai/artifact/P2vNSPnETGF3QNkzfi5YTu (every screen, light and dark). **Approved by Nilay on 2 Dec** (DECISIONS #41); merged to main. P5 (UI-1 kit) builds from it. Tabs decided the same day: Today · Explore · Plans · Activity · Me (`config.js` TAB_SET 'recommended'); every screen re-shot.
+- Feed added the same day (DECISIONS #42): Today now carries Trending in Nairobi (buzz labels), This weekend, From your friends, New this week and Collections (`shots/tonight-feed1..4-*`); new screens `explore-up` and `buzz`. Open for him: tabs (#32 or Today · Explore · Plans · Activity · Me).
 
 # 30 Nov 2026 (stopped because the Mac closed)
 

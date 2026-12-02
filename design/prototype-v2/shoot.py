@@ -11,7 +11,7 @@ found = re.findall(r"^(screen|droid|desk)\('([\w-]+)'", src, re.M)
 kinds = {"screen": "phone", "droid": "droid", "desk": "desk"}
 items = [(i, kinds[k]) for k, i in found]
 want = set(sys.argv[1:])
-extra = [("tonight", "phone", "scrolled", "&scroll=420")]
+extra = [("tonight", "phone", "scrolled", "&scroll=420"), ("tonight", "phone", "feed1", "&scroll=700"), ("tonight", "phone", "feed2", "&scroll=1350"), ("tonight", "phone", "feed3", "&scroll=2000"), ("tonight", "phone", "feed4", "&scroll=3000")]
 jobs = []
 for sid, kind in items:
     if want and sid not in want: continue

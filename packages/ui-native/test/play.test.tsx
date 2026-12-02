@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import {
   CrewBoard, DropCard, HapticsProvider, LEVELS, MOTIONS, NewFromFriendsPill, PLAY_COPY, ReactionBar, SAMPLE_BOARD, SAMPLE_DROP_WRAPPED, SAMPLE_REACTIONS,
-  SAMPLE_STAMP, StampEarned, StreakCard, SAMPLE_STREAK, ThemeProvider, XP_RULES, countdownText, levelName, levelProgress, motionPlan, reactionLine, sortBoard,
+  SAMPLE_STAMP, StampEarned, StreakCard, SAMPLE_STREAK, ThemeProvider, XP_RULES, countdownText, levelName, levelProgress, motionPlan, reactionLine, ReactionSummary, sortBoard,
   themeColors, tokens,
 } from "../src/v2";
 import { StoryFrame, stories } from "../src/v2/stories";
@@ -67,6 +67,18 @@ describe("play: reactions", () => {
   it("with no reactions yet shows the three pills without counts", () => {
     render(<ReactionBar reactions={[]} />);
     expect(screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Yummy, 0", "Helpful, 0", "Found it, 0"]);
+  });
+
+  it("with no first name the count is still the real count", () => {
+    expect(reactionLine(undefined, 1)).toBe("1 person found this yummy");
+    expect(reactionLine(undefined, 12)).toBe("12 people found this yummy");
+    expect(reactionLine("", 3)).toBe("3 people found this yummy");
+    expect(reactionLine(undefined, 5, "helpful")).toBe("5 people found this helpful");
+  });
+
+  it("ReactionSummary with strangers only says the real count", () => {
+    render(<ThemeProvider><ReactionSummary people={[]} count={12} /></ThemeProvider>);
+    expect(screen.getByText("12 people found this yummy")).toBeTruthy();
   });
 
   it("the summary line uses real counts", () => {

@@ -46,7 +46,7 @@ Self-check against the brief:
 - Your tests cover each line above: yes, named above. Screen states have tests too:
   - App: party loading, error offline, Try again; bad id; list loading, empty, error, retry; create blocked with a plain message; API refusal keeps the form.
   - Web: called off, full or closed, expired, outage, `/party/new` behind sign-in.
-- The hand-over says `Status: finished` and is pushed: yes, this file, on `claude/plparty-build-a1-o35i46`.
+- The hand-over says `Status: finished` and is pushed: yes, this file, on this attempt's own branch.
 
 Known limits:
 - The app screens are not reachable yet. Expo Router needs route files under `apps/mobile/app/`, which this part may not touch. The three one-line files are written out in `apps/mobile/src/features/party/README.md`. The Plan tab also needs a "Host a party" entry, and deep links in `src/shell/links.ts` need a `party/<id>` pattern.

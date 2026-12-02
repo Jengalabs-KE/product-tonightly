@@ -78,7 +78,20 @@ describe('button replies update the booking (request)', () => {
     expect(again).toMatchObject({ handled: true, update: { kind: 'late_reply', reason: 'booking_ended' } });
     expect(booking().code).toBe(code);
     expect(events().filter((t: string) => t === 'venue_confirmed')).toHaveLength(1);
-    await tapRequest('no'); // a No after a Yes does not undo it either
+  });
+
+  it('a No tap on the request buttons after the venue\'s yes is a venue cancelling: urgent desk item, organiser notice, Tilly needs_human', async () => {
+    await tapRequest('yes');
+    const r = await tapRequest('no');
+    expect(r).toMatchObject({ handled: true, update: { kind: 'venue_cancelled' }, notify: { kind: 'venue_cancelled' }, desk: { priority: 'urgent' } });
+    expect(events()).toContain('needs_human');
+    expect(booking().state).toBe('confirmed');
+  });
+
+  it('an Another time tap on the request buttons after the venue\'s yes goes to the desk as venue_wants_other_time', async () => {
+    await tapRequest('yes');
+    const r = await tapRequest('alt');
+    expect(r).toMatchObject({ handled: true, update: { kind: 'venue_wants_other_time' }, desk: {} });
     expect(booking().state).toBe('confirmed');
   });
 
@@ -318,10 +331,12 @@ describe('after a venue\'s yes: reminder, change and cancel', () => {
     if (r.handled) expect((r.venueMessage!.message as any).body).toBe(copy.venueAskTime);
     expect(booking().state).toBe('confirmed');
   });
-  it('reminder: typed "ndio" is still on; typed "sorry full" is a venue cancelling; typed "can do 9pm" is a request for another time; none change the booking', async () => {
+  it('reminder: typed "ndio" is still on; typed "sorry full" goes to the desk, urgent, with no organiser notice yet; typed "can do 9pm" is a request for another time; none change the booking', async () => {
     await confirmed();
     expect(await typed(d, ctx, V, 'ndio')).toMatchObject({ update: { kind: 'still_on' } });
-    expect(await typed(d, ctx, V, 'sorry full')).toMatchObject({ update: { kind: 'venue_cancelled' }, desk: { priority: 'urgent' } });
+    const full = await typed(d, ctx, V, 'sorry full');
+    expect(full).toMatchObject({ update: { kind: 'sent_to_desk' }, desk: { priority: 'urgent' } });
+    expect(full.handled && full.notify).toBeFalsy(); // held until a person or a tap confirms
     const r = await typed(d, ctx, V, 'can do 9pm');
     expect(r).toMatchObject({ update: { kind: 'venue_wants_other_time' } });
     if (r.handled && r.update.kind === 'venue_wants_other_time') expect(r.update.time?.toISOString()).toBe('2026-12-04T18:00:00.000Z');
@@ -414,5 +429,25 @@ describe('constants stay in step with the booking flow', () => {
     expect(HARD_STOP_BEFORE_SLOT_MS).toBe(BOOKING_RULES.hardStopBeforeSlotMs);
     expect(HARD_STOP_BEFORE_SLOT_MS).toBe(2 * HOUR);
     expect(MAX_MESSAGES_PER_BOOKING).toBe(BOOKING_RULES.maxMessagesPerBooking);
+  });
+});
+
+describe('friendly replies that start with "no" are not a refusal', () => {
+  const PHRASES = ['No shida', 'hapana shida', 'no issue', 'No changes, all good', 'no change, see you', "No, it's fine", 'no it\'s ok'];
+  it.each(PHRASES)('request: "%s" is not a decline', async (text) => {
+    const r = await typed(d, ctx, V, text, requestId);
+    expect(r).toMatchObject({ handled: true });
+    expect(booking().state).not.toBe('declined');
+    expect(r.handled && r.notify).toBeFalsy();
+    expect(r.handled && r.reading.answer).not.toBe('no');
+  });
+  it.each(PHRASES)('reminder: "%s" does not cancel and does not notify the organiser', async (text) => {
+    await tapped(d, ctx, V, tapId('request', 'yes'), 'Yes', requestId);
+    expect(booking().state).toBe('confirmed');
+    const r = await typed(d, ctx, V, text);
+    expect(r).toMatchObject({ handled: true, update: { kind: 'still_on' } });
+    expect(r.handled && r.notify).toBeFalsy();
+    expect(r.handled && r.desk).toBeFalsy();
+    expect(booking().state).toBe('confirmed');
   });
 });

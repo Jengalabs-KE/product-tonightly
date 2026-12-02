@@ -113,7 +113,11 @@ function swahiliTimes(t: string): string {
 
 /** Swahili words the English rules in flows/venue-reply.ts do not know, turned into words they do. */
 const SW_WORDS: Array<[RegExp, string]> = [
-  [/\b(hakuna|hamna) (shida|tatizo|wasiwasi)\b/g, 'no problem'],
+  [/\b(hakuna|hamna|hapana|no) (shida|tatizo|wasiwasi|issues?|problems?|worries|changes?)\b/g, 'no problem'],
+  // "No, it's fine" / "no it's ok" is a friendly yes, not a refusal.
+  [/\bno,? (it'?s|its|that'?s|thats|all|everything'?s) (fine|ok|okay|good|all good|alright|all right)\b/g, 'no problem'],
+  // Plainly positive replies that would otherwise read as "wait" or unclear.
+  [/\b(can'?t wait to (host|see|have) (you|them)|all good|still on|we'?re good|we are good)\b/g, 'no problem'],
   [/\b(hatuna|hakuna|hamna) (nafasi|meza)\b/g, 'no space'],
   [/\b(tuna|tunayo|zipo|ipo) (nafasi|meza)\b|\b(nafasi|meza) (ipo|zipo)\b|\b(tuko|tupo) tayari\b/g, 'we have a table'],
   [/\b(do not|don't|dont|didn't|cannot|can't|cant) have (any |a |enough )?(space|table|tables|room|seats?|availability)\b|\bnot enough (space|room|seats?)\b|\bno (room|availability)\b/g, 'no space'],

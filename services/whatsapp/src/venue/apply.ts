@@ -191,6 +191,8 @@ export function applyVenueReply(booking: BookingRequest, reading: VenueReading, 
 
   // ---------------------------------------------------------------------------------------
   function applyRequest(): VenueOutcome {
+    // An older request button tapped after the venue's yes: No and Another time are handled as on a reminder.
+    if (b.state === 'confirmed' && reading.source === 'button' && (reading.answer === 'no' || reading.answer === 'other_time')) return applyReminder();
     if ((ENDED_STATES as readonly string[]).includes(b.state)) {
       return out({ kind: 'late_reply', reason: 'booking_ended' }, { venueMessage: say(text(copy.venueClosed), 'venue_reply', true) });
     }
@@ -341,7 +343,10 @@ export function applyVenueReply(booking: BookingRequest, reading: VenueReading, 
       case 'wait':
         return out({ kind: 'waiting' });
       case 'no':
-        // A venue cancelling after its yes: the organiser and the desk hear at once (plan 03, 8.6).
+        // A typed "no" may be a friendly phrase we misread: the desk looks first, the organiser is told only
+        // once a person or a tap confirms it.
+        if (reading.source !== 'button') return toDesk('typed "no" after confirming; a person confirms before the organiser is told', 'urgent');
+        // A tap on No after its yes: the organiser and the desk hear at once (plan 03, 8.6).
         events.push({ type: 'needs_human', bookingId: b.bookingId, at: now, reason: 'venue cancelled after confirming' });
         return out(
           { kind: 'venue_cancelled' },

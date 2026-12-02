@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ROWS, WORKSTREAMS, coverageTable } from "./harness/rows.js";
-import { IllegalStep, PlanWalk } from "./harness/walk.js";
+import { HoldRegister, IllegalStep, PlanWalk } from "./harness/walk.js";
 import { at } from "./harness/world.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -73,6 +73,42 @@ describe("the plan walk", () => {
     const b = new PlanWalk("pick_place", at("16:00")).go("T1").go("T2");
     expect(() => b.go("T22")).toThrow(IllegalStep);
     expect(() => new PlanWalk("rsvp", at("16:00")).go("T1").go("T22")).not.toThrow();
+  });
+
+  it("a swap while a request is unanswered withdraws it: swap, then book again is legal (T20/T21 from booking)", () => {
+    for (const swap of ["T20", "T21"] as const) {
+      const w = new PlanWalk("pick_place", at("16:00")).go("T1").go("T2").go("T7").go(swap);
+      expect(w.state).toBe("locked");
+      expect(() => w.go("T7")).not.toThrow();
+    }
+  });
+
+  it("every step that leaves booking clears the attempt (T9a, T9b, T10 is not from booking, T12, T25 after booked)", () => {
+    const cancelled = new PlanWalk("pick_place", at("16:00")).go("T1").go("T2").go("T7").go("T12");
+    expect(cancelled.state).toBe("cancelled");
+    for (const [step] of [["T9a"], ["T9b"]] as const) {
+      const w = new PlanWalk("pick_place", at("16:00")).go("T1").go("T2").go("T7").go(step).go("T7");
+      expect(w.state).toBe("booking");
+    }
+    const lost = new PlanWalk("pick_place", at("16:00")).go("T1").go("T2").go("T7").go("T8").go("T25").go("T7");
+    expect(lost.state).toBe("booking");
+    const reopen = new PlanWalk("pick_place", at("16:00")).go("T1").go("T2").go("T7").go("T8").go("T10", "open").go("T2").go("T7");
+    expect(reopen.state).toBe("booking");
+  });
+
+  it("T23 is refused with no hold armed, and a hold confirms to booked only from locked", () => {
+    expect(() => new PlanWalk("pick_place", at("16:00")).go("T1").go("T23", "locked")).toThrow(/needs a hold/);
+    const open = new PlanWalk("pick_place", at("16:00")).go("T1").go("T22");
+    expect(() => open.go("T23", "booked")).toThrow(/only when the plan has locked/);
+    const ok = new PlanWalk("pick_place", at("16:00")).go("T1").go("T22").go("T2").go("T23", "booked");
+    expect(ok.state).toBe("booked");
+  });
+
+  it("a hold ends when the plan is cancelled, so a new plan may hold", () => {
+    const holds = new HoldRegister();
+    const a = new PlanWalk("pick_place", at("16:00"), { holds, crewNight: "n", planId: "a" }).go("T1").go("T22").go("T12");
+    expect(a.state).toBe("cancelled");
+    expect(() => new PlanWalk("pick_place", at("16:00"), { holds, crewNight: "n", planId: "b" }).go("T1").go("T22")).not.toThrow();
   });
 
   it("fails the pass line on a live plan or a pending timer", () => {

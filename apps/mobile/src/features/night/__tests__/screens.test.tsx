@@ -1,3 +1,4 @@
+import { ApiCallError } from "@tonightly/contracts";
 import { ThemeProvider } from "@tonightly/ui-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ShellProvider } from "@/src/shell/Shell";
@@ -379,6 +380,35 @@ describe("home safe", () => {
     // Nothing more goes out once told.
     await new Promise((r) => setTimeout(r, 50));
     expect(night.callsTo("nightHomeSafe")).toHaveLength(2);
+  });
+
+  it("409 on 'I'm home' says the plan was called off, offers no retry and sends nothing more", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    night.failNext("nightHomeSafe", new ApiCallError(409, "conflict" as never, "Plan cancelled."), 1);
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 2 * H })(<HomeSafeScreen />));
+    fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
+    fireEvent.click(await find("im-home"));
+    expect((await find("home-note")).textContent).toContain("This plan was called off");
+    expect(id("home-note").textContent).not.toContain("couldn't reach");
+    expect(id("home-done").textContent).toContain("This plan was called off");
+    expect(screen.queryByTestId("tell-again")).toBeNull();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(night.callsTo("nightHomeSafe")).toHaveLength(1);
+  });
+
+  it.each([403, 404])("%i on 'I'm home' says the person is no longer on the plan, with no retry", async (status) => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    night.failNext("nightHomeSafe", new ApiCallError(status, (status === 403 ? "forbidden" : "not_found") as never, "Not yours."), 1);
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 2 * H })(<HomeSafeScreen />));
+    fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
+    fireEvent.click(await find("im-home"));
+    expect((await find("home-note")).textContent).toContain("You're no longer on this plan");
+    expect(id("home-note").textContent).not.toContain("couldn't reach");
+    expect(screen.queryByTestId("tell-again")).toBeNull();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(night.callsTo("nightHomeSafe")).toHaveLength(1);
   });
 
   it("turns the check on, sets two alerts, and 'I'm home' tells the crew with one route call and words only", async () => {

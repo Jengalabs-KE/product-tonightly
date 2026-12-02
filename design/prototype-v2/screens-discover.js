@@ -294,8 +294,8 @@ screen('right-now-error', { group: 'discover', name: 'Right now: location off' }
   ${body}
 </div>${hbar()}`;
 screen('menu', { group: 'discover', name: 'Menu: allergens per dish; unconfirmed dishes show no allergen chips' }, () => menuPage(`
-  <div class="pad mt-4">${callout({ icon: 'seal-check', tone: 'ok', title: 'Allergens checked by the venue', body: '24 Nov · 36 of 42 dishes confirmed. The other 6 say “not confirmed”.' })}</div>
-  <div class="pad mt-3 fn mu">${I('eye-slash')} 8 dishes hidden: 7 with peanuts or shellfish, 1 not confirmed (Peanuts is set to Severe). <span class="pt semi" data-go="menu">Show them</span></div>
+  <div class="pad mt-4">${callout({ icon: 'seal-check', tone: 'ok', title: 'Allergens checked by the venue', body: '24 Nov · 36 of 42 dishes confirmed. The other 6 are hidden for you.' })}</div>
+  <div class="pad mt-3 fn mu">${I('eye-slash')} 13 dishes hidden: 7 with peanuts or shellfish, 6 not confirmed (Peanuts is set to Severe). <span class="pt semi" data-go="menu">Show them</span></div>
   ${grp([
     dish({ img: 'saffronFood', name: 'Tandoori lamb chops', desc: 'Four chops, mint chutney, onion salad', price: 'KSh 1,850', al: ['dairy'], st: safe, note: 'most ordered' }),
     dish({ img: 'saffronDish', name: 'Paneer tikka', desc: 'Charred paneer, peppers, green chutney. Vegetarian.', price: 'KSh 1,100', al: ['dairy'], st: safe }),

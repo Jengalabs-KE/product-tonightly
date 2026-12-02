@@ -1,7 +1,7 @@
 import type { GatewayConfig } from '../config.js';
 import type { ListSection, OutboundMessage, ReplyButton } from '../send/messages.js';
 import { fit } from '../send/messages.js';
-import type { TemplateName } from '../templates/catalogue.js';
+import { TEMPLATES, type TemplateName } from '../templates/catalogue.js';
 import { formatDay, formatTime } from '../util/clock.js';
 import { countedParticipants } from './huddle.js';
 import { encodePeopleTap } from './payload.js';
@@ -256,6 +256,16 @@ export function templateFor(kind: MessageKind, v: View): { name: TemplateName; v
   if (kind === 'reminder' && w && s.startsAt) {
     const d = new Date(s.startsAt);
     return { name: 'plan_reminder', vars: [w.name, formatTime(d, tz), formatDay(d, tz), mapLink(w.name)], buttonPayloads: [encodePeopleTap({ action: 'late', sessionId: s.id }), out] };
+  }
+  // The organiser's decision needs a template of its own (Book, Pick another, We'll walk in). It is proposed in
+  // people/README.md as `plan_decision`; until it is in the catalogue and approved, the prompt goes only inside the 24-hour window.
+  if (kind === 'decide' && w && s.startsAt && 'plan_decision' in TEMPLATES) {
+    const picks = Object.values(s.participants).filter((p) => p.vote === w.id && p.consent === 'yes' && p.rsvp === 'in').length;
+    return {
+      name: 'plan_decision' as TemplateName,
+      vars: [cap(s.occasion), w.name, String(picks), String(countedParticipants(s.participants).length), s.lockAt ? formatTime(new Date(s.lockAt), tz) : ''],
+      buttonPayloads: [encodePeopleTap({ action: 'book', sessionId: s.id }), encodePeopleTap({ action: 'other', sessionId: s.id }), encodePeopleTap({ action: 'walk', sessionId: s.id })],
+    };
   }
   if (kind === 'vote' && s.cutoffAt) {
     const voted = Object.values(s.participants).filter((p) => p.vote && p.consent === 'yes' && p.rsvp === 'in').length;

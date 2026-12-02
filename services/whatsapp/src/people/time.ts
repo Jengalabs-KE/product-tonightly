@@ -149,6 +149,9 @@ function weekdayOf(day: LocalDay): number {
 
 function readDay(t: string, now: Date, tz: string): LocalDay | undefined {
   const today = localToday(now, tz);
+  // A day that has gone (so the plan can say "that day has passed" and ask again).
+  if (/\b(juzi|day before yesterday)\b/.test(t)) return addDays(today, -2);
+  if (/\b(yesterday|jana|last night)\b/.test(t)) return addDays(today, -1);
   if (/\b(kesho kutwa|day after tomorrow)\b/.test(t)) return addDays(today, 2);
   if (/\b(tomorrow|tmrw|tomorow|kesho)\b/.test(t)) return addDays(today, 1);
   if (/\b(today|tonight|tonite|leo|usiku wa leo|2day|2nite)\b/.test(t)) return today;
